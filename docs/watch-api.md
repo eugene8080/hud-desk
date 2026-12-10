@@ -1,6 +1,6 @@
 # HUD Watch bridge API v1
 
-Updated: 2026-12-09 UTC
+Updated: 2026-12-10 UTC
 
 The HUD Desk bridge serves smaller JSON responses for the Garmin Connect IQ app at `https://<pc>.<tailnet>.ts.net:8443`. On the watch, Garmin Connect sends requests from the phone over Tailscale. The simulator sends them from the PC. Every `/api/watch/*` request on the main bridge, including CORS preflight, must pass the bridge's configured private-host gate. The public relay does not serve these routes. A request that carries `Tailscale-Funnel-Request` (any value) is outside the gate (`403 private-route`), like `cf-ray` today, so a misconfigured Funnel on the private port cannot open mail, chat, coding or the watch routes.
 
@@ -50,7 +50,9 @@ At most 12 items, ordered by `ask` first and then newest activity. Titles are up
 
 ```json
 {
-  "h": "<handle>", "t": "<title>", "s": "ask", "lines": ["<conversation line>"],
+  "h": "<handle>", "t": "<title>", "s": "ask",
+  "lines": ["Check the cursor", "Still me", "The cursor stays put", "while new lines append"],
+  "who": "UuAa", "join": "----",
   "older": "<opaque cursor or null>",
   "menu": { "id": "<menu id>", "q": "<question>", "opts": [{ "v": "1", "label": "<choice label>" }] },
   "replies": ["<quick reply label>"]
@@ -59,11 +61,18 @@ At most 12 items, ordered by `ask` first and then newest activity. Titles are up
 
 Returns up to `n` nonempty conversation lines, oldest first. `n` defaults to 12 when omitted (old watches that send no `n` keep today's page size). Values outside 1–40, or a non-integer, get 400 `bad-request`.
 
-Each source line longer than 80 characters is wrapped into several display lines of at most 80 at word boundaries; a single word longer than 80 is hard-split. Conversation text is not clipped by the per-line limit. Under the 8,192-byte answer budget the bridge drops whole lines from the old end of the page (never mid-JSON).
+`who` and `join` are strings with exactly one character per entry of `lines`, in the same order (both have `lines.length` characters, at most 40). The example above is a user message of two source lines and an agent message of two source lines. The `/ ` and `> ` prefixes are not part of `lines`; the role is only in `who`.
 
-`older` is an opaque cursor for the next older page, or `null` when nothing older is available. Pass it as `before=<cursor>` to receive the `n` lines just before that point, oldest first, with a new `older`. Cursors stay valid while new output is appended at the end. A `/clear`, compaction, restarted session, or a mismatch between screen text and saved history that invalidates the anchor returns 409 `cursor-expired` (reload the newest page). A malformed cursor returns 400 `bad-request`.
+- `who`: `U` is the first display line of a user message and `u` is any later line of that message (a later source line, or a wrap of one). `A` and `a` are the same for an agent message. `?` is a line with no role prefix, including live screen text that is not in the formatted form, and every wrap of such a line.
+- `join`: `-` is a new source line. Every `U` and every `A` line is `-`. `+` is this bridge's wrap of the previous display line at a space (the watch joins with a space). `=` is a hard split inside a word (the watch joins with nothing).
 
-Line source: the live screen text when present; when a terminal menu hides screen text, the saved history (or limited scrollback) from `GET /api/history`. When the saved history ends with the screen text, pages continue into that older history rather than stopping at the start of the screen. `older` is `null` only after the oldest line of that combined source. A paged answer carries the same current `menu` and `replies` as the newest page so the watch can still answer from any page.
+A page that continues a message from the older page keeps that role on its top line (`u` or `a`, not a new `U` or `A`). A Markdown quote whose formatted line is a continuation (`> ` only after the two-space indent) stays in the current message.
+
+Each source line longer than 80 characters is wrapped into several display lines of at most 80 at word boundaries; a single word longer than 80 is hard-split. Conversation text is not clipped by the per-line limit. Under the 8,192-byte answer budget the bridge drops whole lines from the old end of the page (never mid-JSON) and drops the same number of characters from the front of `who` and `join`. Both strings count toward that budget.
+
+`older` is an opaque cursor for the next older page, or `null` when nothing older is available. Pass it as `before=<cursor>` to receive the `n` lines just before that point, oldest first, with a new `older`. Cursors stay valid while new output is appended at the end, and for the same text across repeated requests. A `/clear`, compaction, restarted session, or a mismatch between screen text and saved history that invalidates the anchor returns 409 `cursor-expired` (reload the newest page). A cursor saved before `who` and `join` were added can also return 409 once: cleaning now runs per message, so anchors into the old cleaned text can miss. Reload the newest page; cursors taken after that stay valid. A malformed cursor returns 400 `bad-request`.
+
+Line source: the live screen text when present; when a terminal menu hides screen text, the saved history (or limited scrollback) from `GET /api/history`. Both can carry the same `/ `, `> ` and two-space prefixes (the terminal reader and the saved transcript use one formatter); roles are read from those prefixes before cleaning. When the saved history ends with the screen text, pages continue into that older history rather than stopping at the start of the screen. `older` is `null` only after the oldest line of that combined source. A paged answer carries the same current `menu` and `replies` as the newest page so the watch can still answer from any page.
 
 The title has the same limit as the Coding list. The menu is `null` when closed. An open menu sets `s` to `ask`, with up to 200 characters for the question and nine options in menu order. Option and reply labels have up to 60 characters. Replies are the labels from `GET /api/replies`, in its original order.
 
@@ -213,3 +222,4 @@ The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtu
 - Coding thread lines wrap at 80 characters instead of clipping; `n` (1–40, default 12) and `before`/`older` page backward through screen text and extending saved history; invalid cursors are 400, expired cursors are 409 `cursor-expired`.
 - Chat photos (2026-12-08): the `photo` flag on chat messages, `POST /api/watch/chat/photo`, and the header-free one-time link `GET /api/watch/img/<token>`.
 - Public image listener (2026-12-09): optional Funnel-facing listener for `GET`/`HEAD` `/api/watch/img/<token>` only; absolute `url` when on; `HEAD` does not spend a fetch; private-host gate refuses `Tailscale-Funnel-Request`.
+- Coding thread roles (2026-12-10): `who` and `join` sit beside `lines`. A cursor from before this change can 409 once because per-message cleaning moves the anchors; reload the newest page.

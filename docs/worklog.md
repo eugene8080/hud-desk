@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker watch-who (Cursor Grok 4.7; NOT merged, no beta, no bridge restart): HUD Watch
+`GET /api/watch/coding/thread` now returns `who` and `join`, one character per `lines` entry, in that order.
+Roles are taken from the formatMessages prefixes before cleaning (`/ ` user, `> ` agent, two spaces continue;
+anything else is `?`), then each message is cleaned with the existing plain() pass and wrapped at 80. On a
+typical thread the only line-text change is that a user line no longer starts with `/ `; agent lines and
+continuations of ordinary prose already lost `> ` and the indent. A user line whose own text starts with a
+Markdown quote or a list marker is cleaned too (the `/ ` prefix used to shield that first line). `U`/`A` is
+the first display line of a message, `u`/`a` any later source line or wrap; `join` is `-` for a new source
+line, `+` for a wrap at a space, `=` for a hard split. A page that continues a message keeps `u` or `a` on
+its top line. Both strings count toward the 8,192-byte budget and lose characters from the front when lines
+are dropped. Over-budget pages drop those lines before shortening the menu and replies, and the `older`
+cursor is rewritten inside that drop so its bytes cannot push the answer over 8,192 (previously fields were
+clipped first and `older` was set after the size check). Offsets are into the per-message cleaned text and
+stay stable for the same text; a cursor from the live bridge can answer 409 once. Checked: npm test 1,456
+tests, 1,454 pass, 2 skipped, 0 fail; `npx --prefix app tsc -p app --noEmit` passed. New tests are
+tests/watch-who.test.mjs (synthetic fixtures). docs/watch-api.md describes `who` and `join` with an example
+and the one-time 409. NOT done: CLAUDE.md Current state (this brief forbids that edit); no merge, no beta,
+no bridge restart, no push; the photo route and the photo section of docs/watch-api.md left for watch-crop;
+no live bridge request and no real session read.
+
 2026-12-10 UTC HUD Watch build sideloaded (coordinator; no app or bridge change). hud-watch's newer build replaced
 the 60,188 B one in the 2026-12-09 Funnel entry: 60,396 B (hud-watch ea83d77: the 7ac7ac9 changes plus a stricter
 photo-URL check), built 2026-12-09 11:51 UTC. The first 12 h watcher ended without the watch (23:53 UTC); a second
