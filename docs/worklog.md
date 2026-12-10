@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.245 (bridge 1.0.245): coordinator merged worker phone-bar-icons (Cursor) after one review
+round (the selected icon was hidden under its pill; fixed: icon above the pill in the pill's ink, 11.19:1 dark,
+5.42:1 light) and ships the Bloomberg company route merged earlier (worker markets-company-bridge, Codex; merge
+1814ce8): GET /api/markets/company behind the token and the private-host gate, 15-minute fundamentals cache, price
+from the quote cache. The app does not call it until worker markets-company-app lands. Eugene's choice for the bar
+(2026-12-10): "do i need any text at all? why not just icons?". Merged tree after the release edits: app tsc passes;
+`node --test --test-concurrency=8` 1,529 tests, 1,527 pass, 2 skipped, 0 fail. beta:update: 1.0.245 on channel beta,
+786,274 B; 1.0.233 still In Review. Prototype build restored. bridge:restart: started via the task, health 200 after
+1.6 s; /api/capabilities bridgeVersion 1.0.245, markets.providers bloomberg with company: true. NOT done: his phone
+check of the bar.
+
 2026-12-10 UTC worker phone-bar-icons follow-up (Cursor; NOT merged, no beta): the selected bar icon was hidden
 under its pill. The pill is a positioned ::before, which paints after an in-flow SVG, so the green pill covered
 the icon. The stroke was already --sel-ink, not the pill fill. The icon now stacks above the pill (z-index 1)

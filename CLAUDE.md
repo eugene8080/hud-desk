@@ -88,19 +88,20 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
-- 2026-12-10 UTC worker phone-bar-icons (Cursor; NOT merged, no beta): the phone bottom bar is icons only
+- 2026-12-10 UTC beta 1.0.245 (bridge 1.0.245): worker phone-bar-icons (Cursor) merged: the phone bottom bar is icons only
   (aria-label and title keep the name; a filled pill marks the page on screen). The selected icon stacks above
   the pill in the pill's ink (black on the green pill in the dark theme, 11.19:1; the accent on the light tint,
   5.42:1). Seven 44 px buttons, 316 px, fit a 320 px phone. A glasses picture of Markets shows a licence line
   for Bloomberg or Twelve Data and none for Demo. Rebased on main b40052b. npm test 1,529 tests, 1,527 pass,
-  0 fail, 2 skipped. Open: his phone check; coordinator merge and release. See docs/worklog.md.
+  0 fail, 2 skipped. Same beta ships the Bloomberg company route (entry below; app pages: worker
+  markets-company-app). Open: his phone check. See docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.244 (app; bridge 1.0.242): worker markets-twelvedata (Codex) merged: Markets without a PC
   (Twelve Data with the user's own key on the phone, per-source watchlists, 8 requests a minute shared, cached quotes
   with their time). HUD Desk's network whitelist kept [] (coordinator; a listed origin could block every user's
   bridge; Twelve Data works with [] on his installed 1.0.244, 2026-12-10). Open: workers markets-company-bridge (Codex) and
   markets-company-app (Claude) for his investor company view; phone-bar-icons (Cursor). Contest: HUD Desk in the
   Finance track, posts drafted in store/promo-posts-2026-12.md (TODOS.md).
-- 2026-12-10 UTC worker markets-company-bridge (Codex, pending merge): added the private Markets company route,
+- 2026-12-10 UTC worker markets-company-bridge (Codex; merged 1814ce8, live in bridge 1.0.245): added the private Markets company route,
   Bloomberg fiscal history and product segments, and a 15-minute fundamentals cache. Live checks on IBM, NVDA
   and 700 HK passed both arithmetic checks. NTM and CY analyst counts were empty for all three. Product segment
   EBIT was available for NVDA. See docs/markets.md and docs/worklog.md. App pages and release are separate.
@@ -484,7 +485,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.244. When Even Hub
+  1.0.245. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
