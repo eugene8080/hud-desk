@@ -92,7 +92,8 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   merged for HUD Watch: `src` in every chat photo answer and an optional `crop` (source pixels, clamped, never
   enlarged; downloaded pictures kept 5 min in memory) for sharp zoom; `who`/`join` per coding thread line for chat
   bubbles. The photo through Garmin's servers on 443 PASSED (2026-12-10). Watch builds 69,564 B (hud-watch) and
-  72,796 B (coordinator) sideloaded; 74,492 B waits for the watch. Open: his zoom with crops. See docs/worklog.md.
+  72,796 B (coordinator) sideloaded; 74,492 B waits for the watch. His zoom with crops PASSED the same day ("photos
+  work zoom works"; 6 requests from the kept picture at 106-150 ms, Garmin fetched 20-44 KB JPEGs). See docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.238 (app only, bridge 1.0.237): worker hermes-filter (Codex) merged: Filter by Agent reads
   All agents, Claude, Codex, other agents, Hermes Agent last; All agents includes Hermes; under All agents the
   workspace picker lists Orca sections then Hermes Bots / Sessions / Scheduled jobs, each group on its own saved

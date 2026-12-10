@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC HUD Watch zoom: PASSED on the watch (coordinator; no code change). Eugene: "photos work zoom works"
+(watch build 72,796 B, bridge 1.0.239). Bridge log, in order (the log does not record whether a request carried crop;
+the multi-second ones are first opens that download from Beeper): photo 200 2,669 ms -> Garmin GET 200 31,605 B; four
+photo 200 in 106-150 ms -> one GET 200 44,042 B; photo 200 115 ms -> GET 200 20,525 B; photo 200 3,761 ms (a second
+download: another photo, or the first after its 5 minutes) -> GET 200 31,878 B; photo 200 111 ms -> GET 200 21,890 B.
+Totals: 8 photo requests (2 downloads, 6 from the kept picture), 5 image fetches, all GET 200 in 0-1 ms with UA
+Apache-HttpClient/4.5.14 (Java/21.0.11); no HEAD, retry, 400 or 429. Three kept-picture links were never fetched (the
+watch drops a crop for a view the user has left). Reported to hud-watch. Coding thread pages took 1.6-2.4 s each in
+the same session (as before 1.0.239). NOT done: the 74,492 B build (Compact default, Line width; rebuilt with
+hud-watch ec535e3, sha256 e325567dc6e29df6...) waits for the watch.
+
 2026-12-10 UTC beta 1.0.239 (bridge 1.0.239, app unchanged): HUD Watch sharp photo zoom and coding threads as chats
 (coordinator). Facts first: (1) Eugene opened a photo on the watch through Funnel 443 and it loaded; the public
 listener logged one GET 200, 40,250 B, 0 ms, UA 'Apache-HttpClient/4.5.14 (Java/21.0.11)' (no HEAD, no retry) after
