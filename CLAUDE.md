@@ -88,7 +88,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
-- 2026-12-10 UTC worker markets-manual-refresh (Codex; follow-up pending merge): highlighted ticker headers and
+- 2026-12-10 UTC beta 1.0.248 (app only, bridge 1.0.245): markets-manual-refresh follow-up (Codex) merged: highlighted ticker headers and
   display choices on both ticker views, chart page hints on the glasses, and a Charts jump on the phone.
   Company tickers stay in their layout while loading and on provider errors. All seven large-cap fixture pages
   fit every font setting. See docs/markets.md and docs/worklog.md.
@@ -497,7 +497,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.247. When Even Hub
+  1.0.248. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

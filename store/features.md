@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.247**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.248**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -755,5 +755,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.247: Markets reads prices only when you open Markets or a ticker, or ask for a refresh (the phone's refresh button, Refresh in the glasses' long-press menu, or a click on a ticker's page). No more reading every 15 seconds: it saves your Twelve Data allowance and battery. Every page still shows the data time.
+1.0.248: Markets company pages always open for a stock with company data (a loading page while Bloomberg answers, errors shown in place) instead of sometimes the old text page. Each page fits one screen, the ticker row is highlighted, page 1 points to the charts on pages 4-7 (the phone has a Charts jump), and long-press offers Refresh, the font, extra dimming and the background.
 <!-- whatsnew:end -->

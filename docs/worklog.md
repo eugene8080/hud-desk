@@ -16,7 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-10 UTC worker markets-manual-refresh (Codex; ticker follow-up pending merge): both ticker screens
+2026-12-10 UTC beta 1.0.248 (app only; bridge 1.0.245): coordinator merged the markets-manual-refresh follow-up
+(Codex; commit 56c1da6) for Eugene's G2 check of 1.0.246/1.0.247: a ticker click 'only sometimes' opened the company
+view, else the old native-text detail page. Cause found by the worker: the old code skipped the company request when
+the capability metadata was missing and fell through to the quote page on any company error; now a company ticker
+always opens its layout (loading page, errors in place) and only providers without company support show the quote
+page. Also: long-press Refresh / font / extra dimming / background on both ticker views, highlighted ticker row, all
+seven pages of a large-cap synthetic fixture fit every font setting in nine languages, 'Swipe for charts, Pg 4-7' on
+the glasses and a Charts jump on the phone (Eugene: 'what charts?'). Coordinator looked at the previews (pixel font and
+native text, page 1). Started the same day: worker markets-intraday-bridge (Cursor) for the intraday line chart, and
+the app side goes to the Markets worker next (Eugene: every security page in the picture style, no native text; a line
+chart of today's or the last session). After the release edits: app tsc passes; `node --test --test-concurrency=8`
+1,552 tests, 1,550 pass, 2 skipped, 0 fail. beta:update: 1.0.248 on channel beta; 1.0.233 still In Review.
+Prototype build restored; no bridge restart (bridge unchanged). NOT done: his G2 check of 1.0.248.
+
+2026-12-10 UTC worker markets-manual-refresh (Codex; ticker follow-up merged, beta 1.0.248): both ticker screens
 have a fixed highlighted header and the existing font, extra dimming and background choices. Changing one
 returns to the same ticker and page. The early company pages show the chart page range and the phone has a
 Charts jump. Company pages use a fixed 576x288 image even in Native mode. The earlier quote fallback used
