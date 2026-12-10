@@ -1,12 +1,32 @@
 # Orca Glass TODOs
 Updated: 2026-12-10
 
-Current beta: **1.0.239**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
+Current beta: **1.0.240**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
 v1.0.199). 1.0.178 Approved, not public.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
 ## Open work
+
+- [ ] **Markets module and the HUD Markets app for Even's 'Daily Utility' contest, Finance track (Eugene,
+  2026-12-10: "i want to win it").** Rules (hub.evenrealities.com/challenge, read 2026-12-10): tracks Transit,
+  Finance, Routines; one entry and one track per app; one cash award per creator; the nominated build must be
+  reviewed and PUBLISHED before 21 Dec 00:00 GMT+8 (= 20 Dec 16:00 UTC), no grace period; scoring track fit 20,
+  user value 30, usability and reliability 20, usage evidence 30 (Even Hub installs, launches, retention in the
+  window 7-21 Dec); Finance entries must name the data source, timestamps and delay; no trading; demos use invented
+  data. HUD Desk stays entered in Routines (1.0.233, In Review since 2026-12-08). Plan, Eugene's choices 2026-12-10:
+  ONE codebase, TWO apps: a Markets module in HUD Desk (it stays there after the contest; later News headlines per
+  ticker and WhatsApp commands from Messaging), also packed as a separate app 'HUD Markets' entered in Finance.
+  With a PC bridge: Bloomberg through blpapi on the bridge PC (consensus forward EPS, revenue, EBITDA, fwd P/E,
+  EV/EBITDA, target, ratings). Phone only: Eugene first chose Yahoo Finance; markets-phone then found (2026-12-10)
+  that the Even WebView enforces CORS on plugin fetches (hub.evenrealities.com/docs/build/networking) and Yahoo's
+  chart endpoint sends no Access-Control-Allow-Origin (its terms, section 6.10.9, also require permission for
+  automated collection). Eugene's choice the same day: Twelve Data with the user's own free key (CORS allowed; free
+  Basic 8/min, 800/day, quotes only, no forward estimates), plus a demo mode with invented data for judges. No real
+  Bloomberg data in the repo, screenshots or store material.
+  Workers 2026-12-10: markets-core (Claude: module, bridge provider interface, Bloomberg) and markets-phone (Codex:
+  phone-only feasibility, Yahoo provider, `markets:pack`, draft store/hud-markets.md). Eugene's steps: create the
+  'HUD Markets' app on Even Hub, submit it to the Finance track by about 15 Dec (review takes 2+ days), publish.
 
 - [ ] **HUD Watch: little context for a session waiting on a question.** 2026-12-08 live check (beta 1.0.235):
   for a Claude session at a choice menu the screen read is empty (the menu covers it) and /api/history gives 6

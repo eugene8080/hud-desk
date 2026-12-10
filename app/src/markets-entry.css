@@ -1,0 +1,58 @@
+@font-face {
+  font-family: "HD Mono";
+  src: url("./fonts/hd-mono.woff2") format("woff2");
+  font-weight: 400 650;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  color: #f2f2f2;
+  background: #080b09;
+  font: 16px/1.45 "HD Mono", ui-monospace, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main {
+  max-width: 540px;
+  margin: auto;
+  padding: max(18px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom));
+}
+
+header { margin: 0 0 16px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 1.65rem; }
+h2 { font-size: 1rem; }
+p { color: #b9c5be; }
+a, #market-source { color: #77dea0; }
+section {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 14px;
+  border: 1px solid #34433a;
+  border-radius: 12px;
+  background: #141a16;
+}
+
+form, #market-watchlist { display: grid; gap: 8px; }
+.fields { display: flex; gap: 8px; }
+.fields input { flex: 1; min-width: 0; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+button, input, select {
+  font: inherit;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #728178;
+  border-radius: 7px;
+  color: inherit;
+  background: #202922;
+}
+
+button, select { cursor: pointer; }
+button[aria-current="true"] { border-color: #77dea0; color: #a1edbb; }
+:focus-visible { outline: 2px solid #a1edbb; outline-offset: 2px; }
+.quote-price { color: #f2f2f2; font-size: 1.4rem; }
+#market-status:empty { display: none; }

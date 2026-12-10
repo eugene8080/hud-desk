@@ -16,6 +16,81 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC coordinator merged worker markets-phone (Codex; merge b53e9d2; no beta: HUD Desk's own package is
+unchanged). Review: app/app.markets.json whitelists only https://api.twelvedata.com; a bridge origin is added only at
+pack time from HUD_MARKETS_BRIDGE_ORIGIN (nothing private tracked); the HUD Desk build path is unchanged (vite builds
+markets.html only in mode 'markets'). Merged tree: npm test 1,482 tests, 1,480 pass, 2 skipped, 0 fail; app tsc and
+build pass; `npm run markets:pack` -> .local/markets/hud-markets-1.0.240.ehpk, 79,140 B, no warnings. Open: (1)
+Twelve Data's terms: the Basic plan is "not licensed for commercial use" and a business plan is required when data
+is shown to users of an app; whether each user's own free key for their own display is allowed is NOT confirmed
+(store/hud-markets.md). (2) HUD Markets has its own glasses/phone UI (app/src/markets-entry.ts) beside the HUD Desk
+Markets module that worker markets-core is building; fold them into one after the contest (shared shapes already:
+app/src/markets-contract.ts). (3) The public HUD Markets build cannot reach a user's bridge (static whitelist), so
+Bloomberg stays in HUD Desk. (4) Real phone and G2 check; creating the app on Even Hub and the Finance submission are
+Eugene's steps.
+
+2026-12-10 UTC beta 1.0.240 (bridge 1.0.240, app unchanged): HUD Watch Coding threads fast (coordinator). Why:
+Eugene, on the 76,540 B watch build: "swiping in the chats and code feels slow" and "even light is too strong". The
+bridge log showed GET /api/watch/coding/thread at 1.3-2.4 s per page while chat pages took 6-15 ms; hud-watch
+confirmed chats never wait on the bridge while scrolling, Coding waited on open, after each reply and on older pages.
+Worker watch-thread-speed (Codex; entry below): the cost was the orca CLI process for each read (screen 635-1,017 ms,
+history 632-986 ms); the bridge now asks Orca over its local Windows pipe (read methods only: terminal.list,
+terminal.show, terminal.read, worktree.ps, agent.list; the auth token from Orca's runtime file, never logged; any
+error, timeout over 750 ms or unexpected answer falls back to the CLI; sending to terminals still uses the CLI), runs
+the list, screen and history reads in parallel, and keeps built older pages for up to 4 sessions (60 s idle) while
+the terminal's incarnation, output stamp and transcript file revision match. This also speeds the glasses' Coding
+reads (same functions). Review: the transcript path check is kept (moved into transcriptFile); the route log adds
+list/thread/history/build/revision ms and cache=0|1. Merge 7e1403f (no conflicts; pushed with the other coordinator
+session's ddd86a3). Merged tree: npm test 1,478 tests, 1,476 pass, 0 fail, 2 skipped; app tsc passes. After the
+release edits: the same. beta:update: 1.0.240 on channel beta, 765,484 B; prototype build restored. bridge:restart:
+health 200 after 1.6 s; GET /api/watch/hello bridge 1.0.240. Live, read only (GET with the watch key on 3 sessions,
+times and counts only): newest page (40 lines) 18-51 ms, again 7-36 ms, older page 6-19 ms (were 1.3-2.4 s); log
+fields e.g. list=2ms thread=37ms history=38ms build=10ms. The older-page cache did not hit in this check (revision=0ms
+cache=0 on two sessions, so the revision read returned nothing there; pages are fast without it). Watch side the same hour (hud-watch c3e0564, 79,132 B, sideloaded 2026-12-10 13:43:18 UTC, read back identical): taps
+Faint 15%/6 ms, Light (default) 25%/10 ms, Medium 40%/18 ms, Off (the system's own scroll tap is not reachable from
+Connect IQ); glides by elapsed time, flicks 1.7x farther (up to 3 screens); Coding prefetches the older page.
+GARMIN/Apps/LOGS and an empty HudWatch-fenix847mm.TXT created on the watch so the app's [perf] lines are written; a
+watcher copies it back after he unplugs and reconnects. Cleanup: branches watch-crop, watch-who and
+watch-thread-speed deleted (all merged); git no longer lists their worktrees; the watch-who folder is gone. The
+watch-crop and watch-thread-speed folders are empty but stay locked by another process (not an Orca terminal: the
+one idle shell left in watch-crop was closed; most likely Orca's own folder watch), so Orca still lists both and
+refuses to drop them until the folders are deleted. NOT done: his feel check; the [perf] numbers from the watch;
+removing those two Orca entries (from Orca's UI, or after an Orca restart, which needs Eugene).
+
+2026-12-10 UTC office download proxy is a block list; HyperFrames' browser downloaded (coordinator; no app or
+bridge change). The pc-settings session made the EYWFS download proxy a block list (live 12:51 UTC; record: pc-settings
+guides/nas-download-proxy.md 'Block list (2026-12-10)'): every HTTPS host passes except Anthropic and OpenAI names, IP
+literals, port 80 and private addresses. So storage.googleapis.com now passes; the 2026-12-09 entry below says
+HyperFrames' chrome-headless-shell was not on the proxy's list, which no longer holds. With Eugene's OK ("download
+ok") `hyperframes browser ensure` ran through the pinned 0.10.28 launcher with only that process pointed at the office
+proxy (26 s): chrome-headless-shell 158.0.8127.107 in the user's HyperFrames cache, 286 MB unpacked; `doctor --json`
+Chrome, FFmpeg, FFprobe ok. NOT checked: the proxy's own log for that request.
+
+2026-12-10 UTC worker watch-thread-speed (Codex GPT-6; NOT merged, no beta, no bridge restart). Read-only bridge
+functions on three live Windows Orca terminal sessions, sizes and timings only. With a warm session list,
+before: list 0 ms, screen 635–1,017 ms, history 632–986 ms, build 0–18 ms, newest 1,287–2,005 ms. After: list
+0 ms, screen 3–8 ms, history 5–139 ms, build 0–12 ms, revision checks 4–14 ms, newest 7–156 ms. Four older
+cache hits took 3–4 ms total with no screen, history or list read. Targets met for the warm local terminal path.
+Standalone cold listing still took 1,154–1,676 ms after the change (1,523 ms before), including Hermes discovery.
+The new path reads through Orca's local Windows pipe with CLI fallback, starts independent reads concurrently, and
+keeps built older pages for up to four verified sessions with a 60 s idle expiry. File and terminal revision checks
+force a fresh read after changes. Saved transcript lookup alone was 1–3 ms after warming, so no new parsed-text cache
+was added. The bridge and watch test set passed 75/75 with synthetic fixtures. The full app suite is left for the
+merge checkout, which has the app dependencies. No live terminal input, Watch device check, request to the running
+bridge, release, or push to main. `CLAUDE.md` is reserved for the coordinator per the dispatch.
+
+2026-12-10 UTC worker markets-phone (Codex GPT-6): `npm run markets:pack` built HUD Markets
+(com.eugene8080.hudmarkets, app 1.0.239, 79,013 B, Even CLI warnings empty). Fresh simulator startup and swipe
+worked with three fictional quotes. WebView2 rejected Yahoo Finance chart fetch without CORS, and loaded Twelve
+Data with its public demo key over the same authorization-header path as a personal key. Provider and key survived
+a WebView reload; removing the key removed its quote and switching to Demo repainted the native frame. The Twelve Data detail answer matches the Bloomberg bridge
+wire fields and carries source, last quote time when available, and explicit unknown delay. A local bridge-origin
+pack accepted a direct pairing and rendered consensus from a synthetic bridge response. HUD Desk's manifest is
+unchanged. npm test 1,475 tests, 1,473 pass, 2 skipped, 0 fail; HUD Desk build and standalone tsc pass.
+Feasibility and packaging in docs/markets-phone.md. Draft and invented screenshots in store/hud-markets.md.
+Open: installed phone/G2 and optional live Bloomberg checks, confirmation of Twelve Data's terms for free BYOK
+inside a distributed app, coordinator integration and Even Hub submission. No version bump, upload, bridge restart or push.
+
 2026-12-10 UTC HUD Watch zoom: PASSED on the watch (coordinator; no code change). Eugene: "photos work zoom works"
 (watch build 72,796 B, bridge 1.0.239). Bridge log, in order (the log does not record whether a request carried crop;
 the multi-second ones are first opens that download from Beeper): photo 200 2,669 ms -> Garmin GET 200 31,605 B; four

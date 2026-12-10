@@ -365,6 +365,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   // did not answer (the Widget then shows '-' and keeps its notices; an empty list would read as 'all closed').
   const orcaRows = async () => { const snapshot = await orcaSnapshot(); return snapshot.available ? snapshot.threads : null; };
   return { routes, orcaAvailable: async () => (await orcaSnapshot()).available, orcaKnown, orcaRows,
+    peekOrcaRow: handle => listing?.threads.find(row => row.handle === handle),
     summaryThreads: () => listThreads(true) };
 }
 
@@ -403,7 +404,7 @@ export function createBridge({
   marketsConfig = null, marketsOptions = null,
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
-  const { routes, orcaAvailable, orcaKnown, orcaRows, summaryThreads } = codingRoutes(agents, orcaClient, orcaSnapshotMs);
+  const { routes, orcaAvailable, orcaKnown, orcaRows, peekOrcaRow, summaryThreads } = codingRoutes(agents, orcaClient, orcaSnapshotMs);
   const settings = readMailConfig(mailConfig);
   const mail = settings && createMail(settings, { imaging, ...mailOptions });
   const beeperSettings = readBeeperConfig(beeperConfig);
@@ -520,6 +521,7 @@ export function createBridge({
     ...(watchOptions.photoConvert && { convert: watchOptions.photoConvert }) });
   const watchRoutes = createWatch({
     coding: routes, chat, codingAvailable: orcaKnown, summaryThreads, now: watchOptions.now, photos: watchPhotos,
+    threadRevision: orcaClient.watchThreadRevision, peekThreadRow: peekOrcaRow,
     decode: (bytes, fmt) => decodeWatchAudio(ffmpeg(), bytes, fmt),
     async availableLanguages() {
       if (!ffmpeg()) return [];

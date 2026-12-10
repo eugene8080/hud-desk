@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 const manifest = JSON.parse(readFileSync(new URL('./app.json', import.meta.url), 'utf8'));
 const relayOrigin = process.env.ORCA_GLASS_RELAY_ORIGIN || '';
 if (relayOrigin) {
@@ -11,7 +12,7 @@ if (relayOrigin) {
 }
 
 // .ehpk として Even App 内から開かれる時もファイルを辿れるよう相対パスで出力する
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [{
     name: 'include-upstream-license',
@@ -65,9 +66,13 @@ export default defineConfig({
   }],
   // Match the simulator's explicit IPv4 URL; Windows localhost may bind ::1 only.
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
+  build: mode === 'markets' ? {
+    rollupOptions: { input: fileURLToPath(new URL('./markets.html', import.meta.url)) },
+  } : undefined,
   define: {
     __BRIDGE_ORIGIN__: JSON.stringify(process.env.ORCA_GLASS_BRIDGE_ORIGIN || ''),
     __RELAY_ORIGIN__: JSON.stringify(relayOrigin),
     __APP_VERSION__: JSON.stringify(manifest.version),
+    __MARKETS_BRIDGE_ORIGIN__: JSON.stringify(mode === 'markets' ? process.env.HUD_MARKETS_BRIDGE_ORIGIN || '' : ''),
   },
-});
+}));
