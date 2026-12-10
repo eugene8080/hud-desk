@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.250 (bridge 1.0.250): coordinator merged worker markets-intraday-bridge (Cursor; 8cf8992,
+merge c1b5414): Bloomberg IntradayBarRequest (TRADE, then BID / BEST_BID), GET /api/markets/intraday, providers[]
+intraday: true. Review: read-only; the route keeps only the contract keys (symbol, source, asOf, delayNote, currency,
+session, live, intervalMin, points, previousClose, open, high, low, last); previous close is PX_YEST_CLOSE only for
+today's session, else the prior session's last bar; session date in the exchange's zone (MIC map, else
+TIME_ZONE_NUM). On the merge: app tsc passes; `node --test --test-concurrency=8 tests/*.test.mjs` 1,578 tests, 1,576
+pass, 0 fail, 2 skipped. Eugene's check of 1.0.249 the same day: Twelve Data prices and the AAPL intraday chart work
+(after he updated from 1.0.248, whose watchlist read 'no price' on every row); the Bloomberg SPX page had no chart (the
+bridge route was not live yet; this release). Worker markets-twelve-credits (Antigravity, the first Antigravity
+worker) started for a Twelve Data credit indicator. Uploaded to the beta channel (evenhub ls: 1.0.250 beta). Bridge
+restarted (npm run bridge:restart, health 200 after 2.1 s); /api/capabilities bridgeVersion 1.0.250, Bloomberg
+intraday: true. Live route check through the private host (shapes only, about 21:55 UTC): SPX Index 82 points,
+NDX Index 87 (live), HSI Index 71, NVDA US Equity 80; every answer had a session date, previousClose, open, high,
+low, last and currency, not stale, 1.3-2.3 s.
+
 2026-12-10 UTC beta 1.0.249 (app only; bridge 1.0.245): coordinator merged worker preview-gestures (Claude;
 c4c1a20, merge a625ca6) on top of worker markets-manual-refresh's intraday app follow-up (Codex; 80dd83e, merge
 df2f0a5fdd). Review of preview-gestures: the gesture recogniser (app/src/preview-gestures.ts) only classifies; every
@@ -103,7 +118,7 @@ the median renderer time for the four chart pages was 22–32 ms per page with t
 Final npm test passed 1,550 of 1,552 with 2 skipped and 0 failures. The app build and TypeScript check passed.
 Merge, release and physical-device checks remain with the coordinator.
 
-2026-12-10 UTC worker markets-intraday-bridge (Cursor; not merged, no beta, no bridge restart, no push): the bridge
+2026-12-10 UTC worker markets-intraday-bridge (Cursor; merged, beta 1.0.250): the bridge
 side of the Markets intraday line. `GET /api/markets/intraday` (pairing token and private-host gate) returns today's
 session, or the last one when today's has not started, from one read-only IntradayBarRequest on `//blp/refdata`
 (TRADE, then BID, then BEST_BID if TRADE has no bars; interval 5; `gapFillInitialBar` false; times UTC; 96-hour

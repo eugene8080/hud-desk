@@ -95,12 +95,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC beta 1.0.250 (bridge 1.0.250): worker markets-intraday-bridge (Cursor) merged: Bloomberg intraday bars
+  (GET /api/markets/intraday), so Bloomberg ticker pages draw the intraday chart. Running: worker markets-twelve-credits
+  (Antigravity, dispatch ctx_71ec20e71c23): Twelve Data credit indicator. Contest: Finance entry text and 'new since
+  1.0.199' note due about Sat 12 Dec (TODOS.md). Open: Eugene's phone/G2 check of 1.0.249 gestures and of the
+  Bloomberg chart.
 - 2026-12-10 UTC beta 1.0.249 (app only, bridge 1.0.245): workers preview-gestures (Claude) and markets-manual-refresh's
-  intraday app follow-up (Codex, 80dd83e) merged and released. Still running: worker markets-intraday-bridge (Cursor,
-  dispatch ctx_07d7d84edb16): Bloomberg GET /api/markets/intraday; until it ships (BRIDGE_VERSION bump, bridge
-  restart) a Bloomberg ticker page shows 'Intraday unavailable' instead of the chart. Contest: Finance entry text and
-  'new since 1.0.199' note due about Sat 12 Dec (TODOS.md). Open: Eugene's G2 check of 1.0.248 and phone/G2 check of
-  1.0.249.
+  intraday app follow-up (Codex, 80dd83e) merged. Twelve Data prices and the intraday chart work on his phone.
 - 2026-12-10 UTC worker markets-manual-refresh (Codex; merged, beta 1.0.249): every HUD Desk ticker page uses the company
   picture layout. The intraday line appears on the first quote page and after the company overview, with the same
   chart on the phone. Bloomberg waits for the advertised bridge route. Twelve Data shares its credit budget with
@@ -113,7 +114,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   display choices on both ticker views, chart page hints on the glasses, and a Charts jump on the phone.
   Company tickers stay in their layout while loading and on provider errors. All seven large-cap fixture pages
   fit every font setting. See docs/markets.md and docs/worklog.md.
-- 2026-12-10 UTC worker markets-intraday-bridge (Cursor; not merged): Bloomberg intraday bars on
+- 2026-12-10 UTC worker markets-intraday-bridge (Cursor; merged, beta 1.0.250): Bloomberg intraday bars on
   GET /api/markets/intraday (today's session, or the last one before the open; 5-minute bars, at most 120 points).
   Live check: TRADE for SPX, IBM, 700 HK, EURUSD and CL1; 700 HK was not live (before the Hong Kong open). No app
   change, no beta, no bridge restart. See docs/markets.md 'Intraday chart'.
@@ -522,7 +523,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.249. When Even Hub
+  1.0.250. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
