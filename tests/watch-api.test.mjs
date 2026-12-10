@@ -14,7 +14,7 @@ import { createBridge } from '../bridge/server.mjs';
 import { BRIDGE_VERSION } from '../bridge/version.mjs';
 import { WatchError } from '../bridge/watch-audio.mjs';
 import { watchKey } from '../bridge/watch-key.mjs';
-import { PHOTO_BYTES, PHOTO_PATH } from '../bridge/watch-photo.mjs';
+import { clampCrop, PHOTO_BYTES, PHOTO_PATH, SOURCE_CACHE_MS } from '../bridge/watch-photo.mjs';
 import { PUBLIC_IMAGE_RATE, readPublicImagesConfig } from '../bridge/watch-public-img.mjs';
 import { pcmWav } from '../bridge/whisper.mjs';
 
@@ -57,7 +57,8 @@ async function serve(t, options = {}) {
   });
   Object.assign(messages[13], { type: 'VOICE', text: '', attachments: [] });
   Object.assign(messages[14], { type: 'IMAGE', text: '' });
-  // options.photos: { '<message id>': <image bytes> } gives those messages an image attachment (caption kept).
+  // options.photos: { '<message id>': <image bytes> } gives those messages an image attachment (caption kept). It is
+  // read at each download, so a test can change a picture later; an empty Buffer makes the download fail.
   const assets = [];
   for (const id of Object.keys(options.photos ?? {})) {
     Object.assign(messages.find(message => message.id === id), {
@@ -483,7 +484,7 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
     photos: { 'msg-10': Buffer.from('photo ten'), 'msg-14': Buffer.from('photo fourteen') },
     watch: { ffmpeg: () => 'fixture-ffmpeg', async photoConvert(ffmpegPath, bytes) {
       converted.push([ffmpegPath, bytes.toString()]);
-      return { jpeg: FAKE_JPEG, w: 300, h: 200 };
+      return { jpeg: FAKE_JPEG, w: 300, h: 200, src: { w: 3000, h: 2000 } };
     } },
   });
   const { msgs } = (await get('chat?id=chat-2')).data;
@@ -501,9 +502,11 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
   assert.deepEqual(assets, []);
   const first = await post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
   assert.equal(first.status, 200);
-  assert.deepEqual(Object.keys(first.data), ['url', 'w', 'h']);
+  // Without crop: today's url, w and h, plus the source size (2026-12-10).
+  assert.deepEqual(Object.keys(first.data), ['url', 'w', 'h', 'src']);
   assert.match(first.data.url, LINK);
   assert.deepEqual([first.data.w, first.data.h], [300, 200]);
+  assert.deepEqual(first.data.src, { w: 3000, h: 2000 });
   assert.deepEqual(converted, [['fixture-ffmpeg', 'photo fourteen']]);
   assert.equal((await post('chat/photo', { id: 'chat-2', msg: 'msg-14' }, { bearer: PAIR })).status, 200);
 
@@ -577,7 +580,7 @@ test('a photo the decoder refuses answers 502 and is no longer flagged; no ffmpe
     photos: { 'msg-10': Buffer.from('still photo'), 'msg-14': Buffer.from('animated sticker') },
     watch: { ffmpeg: () => ffmpegPath, async photoConvert(_ffmpegPath, bytes) {
       if (bytes.toString() === 'animated sticker') throw new WatchError('image-failed', 502);
-      return { jpeg: FAKE_JPEG, w: 1, h: 1 };
+      return { jpeg: FAKE_JPEG, w: 1, h: 1, src: { w: 1, h: 1 } };
     } },
   });
   const flagged = async () => (await get('chat?id=chat-2')).data.msgs.filter(row => row.photo).map(row => row.id);
@@ -593,6 +596,134 @@ test('a photo the decoder refuses answers 502 and is no longer flagged; no ffmpe
   assert.deepEqual(unavailable.data, error('images-unavailable'));
   assert.equal(assets.length, downloads);
 });
+
+// ---- Photo zoom (2026-12-10): the crop field, src in every answer, and the 5-minute source cache ----
+// A fake conversion with the bridge's own clamping: it answers what watchJpeg would for a 4000 x 3000 picture.
+function cropConvert(calls, { fail } = {}) {
+  return async (_ffmpegPath, bytes, options) => {
+    calls.push({ bytes: bytes.toString(), crop: options?.crop ?? null, src: options?.src ?? null });
+    const src = options?.src ?? { w: 4000, h: 3000 };
+    if (!options?.crop) return { jpeg: FAKE_JPEG, w: 454, h: 341, src };
+    if (fail?.(options.crop)) throw new WatchError('image-failed', 502);
+    const crop = clampCrop(options.crop, src);
+    return { jpeg: FAKE_JPEG, w: Math.min(454, crop.w), h: Math.min(454, crop.h), src, crop };
+  };
+}
+
+test('watch photo crop: malformed crops are 400 before any download; src and the clamped crop are answered',
+  async t => {
+    const calls = [];
+    const { get, post, request, assets } = await serve(t, {
+      photos: { 'msg-10': Buffer.from('photo ten') },
+      watch: { ffmpeg: () => 'fixture-ffmpeg', photoConvert: cropConvert(calls) },
+    });
+    const photo = (crop, opts) => post('chat/photo', { id: 'chat-2', msg: 'msg-10', crop }, opts);
+    for (const crop of [
+      null, [], [0, 0, 10, 10], 'x=0', 5, true, {}, { x: 0, y: 0, w: 10 }, { x: 0.5, y: 0, w: 10, h: 10 },
+      { x: '0', y: 0, w: 10, h: 10 }, { x: 0, y: 0, w: 0, h: 10 }, { x: 0, y: 0, w: 10, h: -1 },
+    ]) {
+      const refused = await photo(crop);
+      assert.equal(refused.status, 400, JSON.stringify(crop));
+      assert.deepEqual(refused.data, error('bad-request'));
+    }
+    // A number JSON reads as Infinity (1e400) is not a finite integer either.
+    const infinite = await request('/api/watch/chat/photo', { method: 'POST',
+      data: Buffer.from('{"id":"chat-2","msg":"msg-10","crop":{"x":1e400,"y":0,"w":10,"h":10}}') });
+    assert.equal(infinite.status, 400);
+    assert.deepEqual(assets, []);
+    assert.deepEqual(calls, []);
+
+    const plain = await post('chat/photo', { id: 'chat-2', msg: 'msg-10' });
+    assert.equal(plain.status, 200);
+    assert.deepEqual(Object.keys(plain.data), ['url', 'w', 'h', 'src']);
+    assert.deepEqual(plain.data.src, { w: 4000, h: 3000 });
+    const inside = await photo({ x: 1000, y: 500, w: 200, h: 200 });
+    assert.equal(inside.status, 200);
+    assert.deepEqual(Object.keys(inside.data), ['url', 'w', 'h', 'src', 'crop']);
+    assert.match(inside.data.url, LINK);
+    assert.deepEqual([inside.data.w, inside.data.h], [200, 200]);
+    assert.deepEqual(inside.data.src, { w: 4000, h: 3000 });
+    assert.deepEqual(inside.data.crop, { x: 1000, y: 500, w: 200, h: 200 });
+    assert.deepEqual((await request(inside.data.url, { bearer: '' })).body, FAKE_JPEG);
+    // Negative x and overshoot are clamped; the answer names the rectangle used.
+    const clamped = await photo({ x: -100, y: 2900, w: 300, h: 300 });
+    assert.equal(clamped.status, 200);
+    assert.deepEqual(clamped.data.crop, { x: 0, y: 2900, w: 200, h: 100 });
+    // Nothing left after clamping: 400, and the photo stays offered (not image-failed).
+    for (const crop of [{ x: 4000, y: 0, w: 10, h: 10 }, { x: -20, y: 0, w: 20, h: 10 }, { x: 0, y: 3000, w: 5, h: 5 }]) {
+      const empty = await photo(crop);
+      assert.equal(empty.status, 400, JSON.stringify(crop));
+      assert.deepEqual(empty.data, error('bad-request'));
+    }
+    assert.equal((await get('chat?id=chat-2')).data.msgs.find(row => row.id === 'msg-10').photo, true);
+    // One download for all of it; the first answer's measured size went to every later conversion.
+    assert.deepEqual(assets, ['msg-10']);
+    assert.deepEqual(calls.map(call => call.src), [null, ...Array(calls.length - 1).fill({ w: 4000, h: 3000 })]);
+    // The crop route keeps the key and the private-host gate.
+    assert.equal((await photo({ x: 0, y: 0, w: 5, h: 5 }, { bearer: 'bad-token' })).status, 401);
+    assert.equal((await photo({ x: 0, y: 0, w: 5, h: 5 }, { host: 'public.example.test' })).status, 403);
+  });
+
+test('watch photo sources: reused for 5 minutes after the last use, at most 4, a failed download not kept',
+  async t => {
+    const calls = [];
+    const photos = {
+      'msg-5': Buffer.from('photo five'), 'msg-6': Buffer.from('photo six'), 'msg-7': Buffer.from('photo seven'),
+      'msg-8': Buffer.from('photo eight'), 'msg-9': Buffer.from('photo nine'), 'msg-10': Buffer.alloc(0),
+    };
+    const { get, post, assets, advance } = await serve(t, {
+      photos, watch: { ffmpeg: () => 'fixture-ffmpeg', photoConvert: cropConvert(calls, { fail: crop => crop.w === 13 }) },
+    });
+    const open = async (msg, crop) => {
+      const answer = await post('chat/photo', { id: 'chat-2', msg, ...(crop && { crop }) });
+      return answer.status;
+    };
+    const downloads = () => assets.length;
+    assert.equal(await open('msg-5'), 200);
+    assert.deepEqual(assets, ['msg-5']);
+    // Each use restarts the 5 minutes on the watch's clock; a crop request is a use.
+    advance(SOURCE_CACHE_MS - 1);
+    assert.equal(await open('msg-5', { x: 0, y: 0, w: 100, h: 100 }), 200);
+    advance(SOURCE_CACHE_MS - 1);
+    assert.equal(await open('msg-5'), 200);
+    assert.equal(downloads(), 1);
+    advance(SOURCE_CACHE_MS);
+    assert.equal(await open('msg-5'), 200);
+    assert.deepEqual(assets, ['msg-5', 'msg-5']);
+
+    // At most 4 pictures, least recently used out first.
+    for (const msg of ['msg-6', 'msg-7', 'msg-8']) assert.equal(await open(msg), 200);
+    assert.equal(await open('msg-5', { x: 1, y: 1, w: 50, h: 50 }), 200); // msg-5 is now the most recent
+    assert.equal(downloads(), 5);
+    assert.equal(await open('msg-9'), 200); // drops msg-6
+    assert.equal(downloads(), 6);
+    for (const msg of ['msg-7', 'msg-8', 'msg-5', 'msg-9']) assert.equal(await open(msg), 200, msg);
+    assert.equal(downloads(), 6);
+    assert.equal(await open('msg-6'), 200);
+    assert.equal(assets.at(-1), 'msg-6');
+    assert.equal(downloads(), 7);
+
+    // A failed download is not kept: the next request downloads again.
+    const failed = await post('chat/photo', { id: 'chat-2', msg: 'msg-10' });
+    assert.equal(failed.status, 502);
+    assert.deepEqual(failed.data, error('beeper-response'));
+    photos['msg-10'] = Buffer.from('photo ten');
+    assert.equal(await open('msg-10'), 200);
+    assert.deepEqual(assets.slice(-2), ['msg-10', 'msg-10']);
+    assert.equal(await open('msg-10', { x: 0, y: 0, w: 10, h: 10 }), 200);
+    assert.equal(downloads(), 9);
+
+    // A crop the decoder refuses marks the message like any image-failed photo, and drops its picture.
+    const refused = await post('chat/photo', { id: 'chat-2', msg: 'msg-10', crop: { x: 0, y: 0, w: 13, h: 13 } });
+    assert.equal(refused.status, 502);
+    assert.deepEqual(refused.data, error('image-failed'));
+    assert.equal(Object.hasOwn((await get('chat?id=chat-2')).data.msgs.find(row => row.id === 'msg-10'), 'photo'), false);
+    assert.equal(await open('msg-10'), 200);
+    assert.equal(downloads(), 10);
+    // A successful answer offers the photo again.
+    assert.equal((await get('chat?id=chat-2')).data.msgs.find(row => row.id === 'msg-10').photo, true);
+    assert(calls.every(call => call.bytes.startsWith('photo ')));
+  });
 
 // Fixture pictures made here with ffmpeg's lavfi sources (no files, no network).
 function picture(source, args) {
@@ -695,6 +826,34 @@ test('watch photo link serves a JPEG within 454 x 454 and 60 KB, aspect kept, me
     assert(!logs.join('\n').includes(secret));
   });
 
+test('watch photo crop with ffmpeg: the link serves the region asked for, from the kept picture',
+  { skip: !ffmpeg && 'ffmpeg unavailable' }, async t => {
+    // 400 x 300: top-left red, top-right green, bottom-left blue, bottom-right white.
+    const quad = picture('color=c=red:s=200x150[a];color=c=lime:s=200x150[b];color=c=blue:s=200x150[c];' +
+      'color=c=white:s=200x150[d];[a][b]hstack[top];[c][d]hstack[bottom];[top][bottom]vstack',
+    ['-frames:v', '1', '-q:v', '2', '-f', 'mjpeg']);
+    const { post, request, assets } = await serve(t, { photos: { 'msg-10': quad }, watch: { ffmpeg: () => ffmpeg } });
+    const plain = await post('chat/photo', { id: 'chat-2', msg: 'msg-10' });
+    assert.equal(plain.status, 200, JSON.stringify(plain.data));
+    assert.deepEqual([plain.data.w, plain.data.h, plain.data.src], [400, 300, { w: 400, h: 300 }]);
+    const answer = await post('chat/photo', { id: 'chat-2', msg: 'msg-10', crop: { x: 150, y: 100, w: 400, h: 400 } });
+    assert.equal(answer.status, 200, JSON.stringify(answer.data));
+    assert.deepEqual(answer.data.crop, { x: 150, y: 100, w: 250, h: 200 });
+    assert.deepEqual([answer.data.w, answer.data.h, answer.data.src], [250, 200, { w: 400, h: 300 }]);
+    assert.deepEqual(assets, ['msg-10']);
+    const image = await request(answer.data.url, { bearer: '' });
+    assert.equal(image.status, 200);
+    assert.deepEqual([jpegInfo(image.body).width, jpegInfo(image.body).height], [250, 200]);
+    const decoded = spawnSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', 'pipe:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
+      { input: image.body, windowsHide: true });
+    assert.equal(decoded.status, 0);
+    // The crop starts at (150, 100): red until x 50 / y 50 of the crop, green right of it, blue and white below.
+    const pixel = (x, y) => [...decoded.stdout.subarray((y * 250 + x) * 3, (y * 250 + x) * 3 + 3)];
+    for (const [x, y, colour] of [[25, 25, [255, 0, 0]], [150, 25, [0, 255, 0]], [25, 125, [0, 0, 255]], [150, 125, [255, 255, 255]]]) {
+      assert(pixel(x, y).every((value, i) => Math.abs(value - colour[i]) <= 24), `${x},${y}: ${pixel(x, y)}`);
+    }
+  });
+
 // ---- Public image listener (2026-12-09): Funnel-facing GET/HEAD of /api/watch/img/<token> only ----
 const PUBLIC_ORIGIN = 'https://pc.example.ts.net:10000';
 const PUBLIC_LOG = /^\[watch\] public \/api\/watch\/img\/\* \d{3} (GET|HEAD|\S+) bytes=\d+ \d+ms ua=.+$/;
@@ -714,7 +873,7 @@ test('readPublicImagesConfig accepts a port and https origin and refuses anythin
 test('public image listener is off by default and binds 127.0.0.1 only when configured', async t => {
   const off = await serve(t, {
     photos: { 'msg-14': Buffer.from('photo fourteen') },
-    watch: { ffmpeg: () => 'fixture-ffmpeg', async photoConvert() { return { jpeg: FAKE_JPEG, w: 2, h: 2 }; } },
+    watch: { ffmpeg: () => 'fixture-ffmpeg', async photoConvert() { return { jpeg: FAKE_JPEG, w: 2, h: 2, src: { w: 2, h: 2 } }; } },
   });
   assert.equal(off.server.watchPublicImages, null);
   const pathAnswer = await off.post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
@@ -725,7 +884,7 @@ test('public image listener is off by default and binds 127.0.0.1 only when conf
     photos: { 'msg-14': Buffer.from('photo fourteen') },
     watch: {
       ffmpeg: () => 'fixture-ffmpeg',
-      async photoConvert() { return { jpeg: FAKE_JPEG, w: 2, h: 2 }; },
+      async photoConvert() { return { jpeg: FAKE_JPEG, w: 2, h: 2, src: { w: 2, h: 2 } }; },
       publicImages: { port: 0, origin: PUBLIC_ORIGIN },
     },
   });
@@ -746,7 +905,7 @@ test('public image listener serves GET and HEAD, rate-limits, and 404s every oth
     watch: {
       ffmpeg: () => 'fixture-ffmpeg',
       now: () => time,
-      async photoConvert() { return { jpeg: FAKE_JPEG, w: 3, h: 3 }; },
+      async photoConvert() { return { jpeg: FAKE_JPEG, w: 3, h: 3, src: { w: 3, h: 3 } }; },
       publicImages: { port: 0, origin: PUBLIC_ORIGIN },
     },
   });
@@ -816,7 +975,7 @@ test('public image rate cap keeps at most 60 counted hits under a flood', async 
     watch: {
       ffmpeg: () => 'fixture-ffmpeg',
       now: () => time,
-      async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1 }; },
+      async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1, src: { w: 1, h: 1 } }; },
       publicImages: { port: 0, origin: PUBLIC_ORIGIN },
     },
   });
@@ -846,7 +1005,7 @@ test('public image suppressed refusals log the real count when the window drains
     watch: {
       ffmpeg: () => 'fixture-ffmpeg',
       now: () => time,
-      async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1 }; },
+      async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1, src: { w: 1, h: 1 } }; },
       publicImages: { port: 0, origin: PUBLIC_ORIGIN },
     },
   });
@@ -870,7 +1029,7 @@ test('public image suppressed refusals log the real count when the window drains
 test('tailscale-funnel-request is outside the private-host gate on watch, chat and img routes', async t => {
   const { get, request, post } = await serve(t, {
     photos: { 'msg-14': Buffer.from('photo fourteen') },
-    watch: { ffmpeg: () => 'fixture-ffmpeg', async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1 }; } },
+    watch: { ffmpeg: () => 'fixture-ffmpeg', async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1, src: { w: 1, h: 1 } }; } },
   });
   const link = (await post('chat/photo', { id: 'chat-2', msg: 'msg-14' })).data.url;
   for (const [path, bearer, body] of [

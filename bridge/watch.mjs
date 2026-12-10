@@ -4,7 +4,7 @@ import { articlePlainText } from '../app/src/chat-article.mjs';
 import { BeeperError } from './beeper.mjs';
 import { BRIDGE_VERSION } from './version.mjs';
 import { WatchError, WATCH_AUDIO_BYTES } from './watch-audio.mjs';
-import { PHOTO_PATH } from './watch-photo.mjs';
+import { parseCrop, PHOTO_PATH } from './watch-photo.mjs';
 
 const JSON_BYTES = 8 * 1024;
 const SUMMARY_BYTES = 160;
@@ -321,21 +321,33 @@ export function createWatch({
     },
     // The photo of one message for the watch: prepared before the answer (so the fetch is quick and w x h are the
     // JPEG's real size), then a one-time link the phone fetches without Authorization (bridge/watch-photo.mjs).
+    // Optional crop (2026-12-10, zoom and pan): { x, y, w, h } in source pixels after EXIF rotation, the space of
+    // the answer's src. The answer then also carries the clamped rectangle actually used.
     'POST /api/watch/chat/photo': async (_params, input) => {
       const chatId = id(input.id), messageId = id(input.msg);
+      // A malformed crop is 400 before any Beeper read; an empty one after clamping is 400 from the conversion.
+      const crop = Object.hasOwn(input, 'crop') ? parseCrop(input.crop) : null;
       if (!chat) throw new WatchError('chat-unavailable', 503);
       // Checked before the download: no Beeper read when the picture could not be converted anyway.
       if (!photos?.available()) throw new WatchError('images-unavailable', 503);
-      const bytes = await chat.watchPhoto(chatId, messageId);
-      if (!bytes) throw new WatchError('photo-unavailable', 404);
       const key = photoKey(chatId, messageId);
+      // A picture downloaded in the last 5 minutes is reused (memory only): each zoom or pan step asks for a crop of
+      // the same picture. A failed download throws before set(), so it is never kept.
+      let source = photos.sources.get(key);
+      if (!source) {
+        const bytes = await chat.watchPhoto(chatId, messageId);
+        if (!bytes) throw new WatchError('photo-unavailable', 404);
+        source = photos.sources.set(key, bytes);
+      }
       let photo;
-      try { photo = await photos.prepare(bytes); }
+      try { photo = await photos.prepare(source, crop); }
       catch (error) {
         if (error?.code === 'image-failed') {
           failedPhotos.delete(key);
           failedPhotos.set(key, true);
           if (failedPhotos.size > FAILED_PHOTOS) failedPhotos.delete(failedPhotos.keys().next().value);
+          // Its chat row no longer offers the photo, so the picture is not kept either.
+          photos.sources.delete(key);
         }
         throw error;
       }
@@ -343,7 +355,10 @@ export function createWatch({
       // Absolute URL when the public image listener is up (Garmin's servers fetch makeImageRequest); else a path.
       const token = photos.issue(photo.jpeg);
       const base = photos.publicOrigin || '';
-      return { url: base + PHOTO_PATH + token, w: photo.w, h: photo.h };
+      return {
+        url: base + PHOTO_PATH + token, w: photo.w, h: photo.h, src: { w: photo.src.w, h: photo.src.h },
+        ...(crop && { crop: { x: photo.crop.x, y: photo.crop.y, w: photo.crop.w, h: photo.crop.h } }),
+      };
     },
     'POST /api/watch/chat/send': (_params, input) =>
       chatCall('POST /api/chat/send', null, { chatId: id(input.id), text: messageText(input.text) }),

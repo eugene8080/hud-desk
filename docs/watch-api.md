@@ -111,32 +111,56 @@ Stickers and GIFs either work or are not flagged, with one exception. A still st
 Send `{ "id": "<chat id>", "msg": "<message id>" }`. The response is:
 
 ```json
-{ "url": "/api/watch/img/<token>", "w": 454, "h": 303 }
+{ "url": "/api/watch/img/<token>", "w": 454, "h": 303, "src": { "w": 3000, "h": 2000 } }
 ```
 
 or, when the public image listener is configured and started:
 
 ```json
-{ "url": "https://<pc>.<tailnet>.ts.net/api/watch/img/<token>", "w": 454, "h": 303 }
+{ "url": "https://<pc>.<tailnet>.ts.net/api/watch/img/<token>", "w": 454, "h": 303, "src": { "w": 3000, "h": 2000 } }
 ```
 
-The bridge reads the image from Beeper (read only) and prepares the JPEG before it answers, so the fetch is quick. `w` and `h` are the size in pixels of the JPEG behind the link. `url` is a path on the same origin as the request when the public listener is off (prefix it with the bridge origin the watch uses for its other requests). When the public listener is on, `url` is an absolute HTTPS URL on that listener's configured origin.
+The bridge reads the image from Beeper (read only) and prepares the JPEG before it answers, so the fetch is quick. `w` and `h` are the size in pixels of the JPEG behind the link. `src` is the size in pixels of the source picture after EXIF rotation, as FFmpeg decodes it (the bridge measures it with FFmpeg, not with a parser of its own); every answer has it, with or without `crop`. `url` is a path on the same origin as the request when the public listener is off (prefix it with the bridge origin the watch uses for its other requests). When the public listener is on, `url` is an absolute HTTPS URL on that listener's configured origin.
+
+#### Crop (zoom and pan, 2026-12-10)
+
+To show part of the picture sharply, add `crop`, a rectangle in source pixels after EXIF rotation (the same space as `src`):
+
+```json
+{ "id": "<chat id>", "msg": "<message id>", "crop": { "x": 1000, "y": 500, "w": 800, "h": 600 } }
+```
+
+The answer is then `{ url, w, h, src, crop }`:
+
+```json
+{ "url": "/api/watch/img/<token>", "w": 454, "h": 341, "src": { "w": 4000, "h": 3000 }, "crop": { "x": 1000, "y": 500, "w": 800, "h": 600 } }
+```
+
+- `x`, `y`, `w` and `h` are integers. `crop` present but not a plain object (including `null`), any of the four missing or not a finite integer (`1.5`, `"10"`, a number JSON reads as infinite such as `1e400`), or `w` or `h` below 1: 400 `bad-request`, before the bridge reads anything from Beeper.
+- The bridge clamps the rectangle to the picture: a negative `x` or `y` moves that edge to 0, and a rectangle past the right or bottom edge stops there. The `crop` in the answer is the clamped rectangle the bridge used. Example: `{ "x": -100, "y": 2900, "w": 300, "h": 300 }` on a 4000 x 3000 picture answers `"crop": { "x": 0, "y": 2900, "w": 200, "h": 100 }`. Nothing left after clamping (for example `x` at or past `src.w`, or `x + w` at or below 0): 400 `bad-request`; the message keeps its `photo` flag.
+- The JPEG is that region, fitted in 454 x 454 with its aspect ratio kept and never enlarged: a 200 x 200 crop answers a 200 x 200 JPEG (enlarging it for the screen is the watch's job). The 61,440-byte limit and the steps to meet it (quality first, then size) are the same as for the whole picture, so `w` x `h` can be smaller than the fitted size for a very detailed region.
+- Typical use: open the photo without `crop`, read `src`, then ask for the rectangle in view at each zoom or pan step.
+- The other rules are unchanged: the watch key, the one-time link (60 seconds, 3 fetches, at most 8 live), and `502 image-failed` (a crop the decoder refuses, or one that no size fits, removes the message's `photo` flag like any other).
+- Without `crop` the answer has no `crop` field.
+
+The bridge keeps each downloaded picture in memory, keyed by chat and message, until 5 minutes after its last use (a request with or without `crop` is a use). At most 4 pictures and 64 MB in total are kept; the least recently used goes first. Another request for a kept picture does not read Beeper. A failed download is not kept, and a picture whose conversion fails with `image-failed` is dropped. The pictures are never written to disk and are gone after a bridge restart.
 
 Why absolute: Connect IQ's `Communications.makeImageRequest` is not fetched by the phone. Garmin's image servers on the internet fetch the URL, convert it and forward it through Garmin Connect. A tailnet-only bridge (`tailscale serve` to the main port) is unreachable to them, so every opened photo needs a public entry point for this route only.
 
+- 400 `bad-request`: a missing or invalid `id` or `msg`, a malformed `crop`, or a `crop` with nothing left after clamping (see Crop above).
 - 404 `photo-unavailable`: the message has no image, or the chat has no message with that ID.
 - 503 `images-unavailable`: the bridge has no FFmpeg. The bridge checks this before it downloads anything.
 - 502 `image-failed`: the decoder refused the picture (for example, a format it does not support or corrupt data), or no size fits the byte limit.
 - 503 `chat-unavailable`: Beeper is not configured.
 - Beeper errors while reading the image (for example `502 beeper-response` for an asset over 25 MB) keep their status and code.
 
-Each call prepares a new JPEG and issues a new link. The bridge converts one photo at a time.
+Each call prepares a new JPEG and issues a new link. The bridge converts one photo at a time. Each conversion decodes the whole source picture again (decoded pixels are not kept): measured 2026-12-10 with FFmpeg 9.1, a 4000 x 3000 JPEG kept in memory answered in about 180-240 ms with or without `crop` (6.2 MB source) and 125-135 ms (1.1 MB source); the first request for a picture also downloads it and measures its size once.
 
 ### `GET` / `HEAD` `/api/watch/img/<token>`
 
 No `Authorization` header. A successful `GET` answers `image/jpeg` with `content-length`, `cache-control: no-store` and `x-content-type-options: nosniff`. `HEAD` returns the same headers and no body, and does not spend a fetch. The JPEG:
 
-- fits in 454 x 454 pixels, keeps the aspect ratio, and is never enlarged;
+- fits in 454 x 454 pixels, keeps the aspect ratio, and is never enlarged (with `crop`: the cropped region);
 - is at most 61,440 bytes (60 KB): the JPEG quality goes down first, then the size, until it fits;
 - is a baseline JPEG with one plain JFIF header and no EXIF, GPS, XMP, ICC or comment segment;
 - is upright when FFmpeg applies the source's EXIF orientation while it decodes (FFmpeg 9.1 does; older builds may not);
@@ -202,7 +226,7 @@ The response is `{ "text": "<transcript>", "lang": "<detected or requested langu
 
 The watch HTTP log records the matched route, HTTP status, result count and elapsed time. It omits headers, queries, request bodies, chat names, message text and transcripts. The photo link is a credential for 60 seconds. Its log line on the main bridge names `/api/watch/img/*`, never the token, and records the number of JPEG bytes served (`bytes=`) instead of a count. The public listener logs `[watch] public /api/watch/img/* <status> <GET|HEAD> bytes=<n> <ms>ms ua=<User-Agent, printable ASCII, at most 60 characters>`; never the token, never the path of a refused request, never an IP. Refused-request lines are capped at about 10 per minute, then one line with the count. Nothing else about a picture is logged.
 
-The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtures. The dictation tests generate Ogg Opus and PCM WAV through FFmpeg and substitute the inference engines. The photo tests generate their pictures with FFmpeg (a large noise JPEG with EXIF and a comment added, a translucent PNG, an animated GIF), or substitute the conversion. The watch app can use its own fixture server in the simulator.
+The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtures. The dictation tests generate Ogg Opus and PCM WAV through FFmpeg and substitute the inference engines. The photo tests generate their pictures with FFmpeg (a large noise JPEG with EXIF and a comment added, a translucent PNG, an animated GIF, a four-colour quadrant JPEG, the same with an EXIF orientation 6 added), or substitute the conversion. The watch app can use its own fixture server in the simulator.
 
 ## Changes from draft v0
 
@@ -213,3 +237,4 @@ The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtu
 - Coding thread lines wrap at 80 characters instead of clipping; `n` (1–40, default 12) and `before`/`older` page backward through screen text and extending saved history; invalid cursors are 400, expired cursors are 409 `cursor-expired`.
 - Chat photos (2026-12-08): the `photo` flag on chat messages, `POST /api/watch/chat/photo`, and the header-free one-time link `GET /api/watch/img/<token>`.
 - Public image listener (2026-12-09): optional Funnel-facing listener for `GET`/`HEAD` `/api/watch/img/<token>` only; absolute `url` when on; `HEAD` does not spend a fetch; private-host gate refuses `Tailscale-Funnel-Request`.
+- Photo zoom (2026-12-10): `src` in every `POST /api/watch/chat/photo` answer; optional `crop` (source pixels after EXIF rotation, clamped, 400 when malformed or empty, never enlarged) answered with the clamped `crop`; downloaded pictures kept in memory 5 minutes after the last use (at most 4 and 64 MB).
