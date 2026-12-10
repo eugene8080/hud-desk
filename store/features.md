@@ -529,14 +529,14 @@ Rule for every agent: each beta release updates this file in the release commit:
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
 
-### Markets (2026-12-10; only when the bridge has a market data source: Bloomberg on the PC)
+### Markets (2026-12-10)
 
 - A watchlist on the glasses: one row per ticker with its name, last price and the day's % change, and '+', '-' or
   '=' in the left column for up, down or unchanged. Row 0 shows the data source and the data time ('Bloomberg
-  08:00'); '(old)' when the source failed and the last prices are kept (up to 30 minutes). Nine tickers a page in
-  native text, more in a pixel font; swipe past the end for the next page. The list is read again every 15 seconds
-  while it is on screen (every minute while the glasses are off the face).
-- Click a ticker: its detail page. Price, change, last trade time and market cap; then the consensus estimates
+  08:00'). When Bloomberg fails, '(old)' marks prices kept for up to 30 minutes. Bloomberg shows nine tickers per
+  page in native text and more in a pixel font. Swipe past the end for the next page. The glass list checks for
+  updates every 15 seconds while on screen and every minute while off the face.
+- Click a Bloomberg ticker for price, change, last trade time and market cap, then the consensus estimates
   (Bloomberg BEst) for the current and the next fiscal year: EPS, P/E, revenue, EBITDA, EV/EBITDA; the 12-month
   target price with its upside; the analysts' buy / hold / sell counts and average rating; the next earnings date;
   and the source, data time and delay note. The bottom row keeps the source and time in view. Tap reads it again;
@@ -544,10 +544,14 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Bloomberg through the PC: the Bloomberg Terminal on the bridge PC (Desktop API, read-only reference data). Real-time
   or delayed by exchange, as the Terminal's entitlements allow. When the Terminal is closed or not logged in, the
   glasses say so; tap the row to try again (it also tries every 30 seconds).
+- Twelve Data on the phone: add your own key under Settings → Markets. See quotes on the glasses without a PC,
+  with previous close, open/high/low, volume and the 52-week range when supplied. The source, quote time and
+  exchange- and plan-dependent delay appear with the data. Basic allows eight requests per minute and 800 per day.
 - Long-press menu: Refresh, the data source, the menu font and Extra dimming.
 - Phone: Markets' card lists the watchlist with each price and change as the glasses show them; Up / Down / Remove per
   ticker and an Add field ('IBM US Equity', '700 HK Equity', 'SPX Index'; without a yellow key, Equity is added).
-  The list is kept on the PC, so the glasses and the phone show the same one. Up to 30 tickers.
+  Bloomberg keeps up to 30 tickers on the PC. Twelve Data keeps up to eight on the phone. The glasses show the
+  selected source's watchlist.
 - No trading: Markets reads prices and estimates only.
 - Demo mode: invented companies and prices labelled 'Demo data'.
 

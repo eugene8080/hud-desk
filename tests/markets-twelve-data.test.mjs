@@ -7,7 +7,7 @@ const providerSource = await readFile(new URL('../app/src/markets-twelve-data.ts
 const { outputText } = ts.transpileModule(providerSource, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { normalizeTwelveDataQuote, requestTwelveDataDetail } = await import(
+const { normalizeTwelveDataQuote, requestTwelveDataDetail, createTwelveDataReader } = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
 );
 
@@ -60,5 +60,76 @@ test('HUD Markets has separate phone networking permissions', async () => {
     ['network', ['https://api.twelvedata.com']],
   ]);
   assert.notEqual(desk.package_id, markets.package_id);
-  assert.deepEqual(desk.permissions.find(permission => permission.name === 'network').whitelist, []);
+  assert.deepEqual(desk.permissions.find(permission => permission.name === 'network').whitelist, ['https://api.twelvedata.com']);
+});
+
+test('batched quote carries price, session and 52-week fields, and isolates the bad ticker', async () => {
+  const reader = createTwelveDataReader(async url => {
+    assert.deepEqual(url.searchParams.get('symbol').split(','), ['NWTQ', 'FNDX']);
+    return Response.json({
+      NWTQ: { ...quote, previous_close: '43', open: '41', high: '44', low: '40', volume: '1200',
+        fifty_two_week: { low: '13.01', high: '61.05' } },
+      FNDX: { status: 'error', code: 404, message: 'invented provider error' },
+    });
+  });
+  const [data, error] = await reader.quotes(['NWTQ', 'FNDX'], 'invented-key');
+  assert.deepEqual([data.previousClose, data.open, data.high, data.low, data.volume, data.yearLow, data.yearHigh],
+    [43, 41, 44, 40, 1200, 13.01, 61.05]);
+  assert.equal(error.error, 'unknown symbol');
+});
+
+test('concurrent lists and details share the rolling eight-symbol budget across reloads', async () => {
+  let now = Date.UTC(2026, 0, 15, 21);
+  const calls = [];
+  const fake = async url => {
+    const symbols = url.searchParams.get('symbol').split(',');
+    calls.push({ time: now, symbols });
+    return Response.json(symbols.length === 1 ? quote : Object.fromEntries(symbols.map(s => [s, quote])));
+  };
+  let rate = '';
+  const storage = { load: async () => rate, save: async value => { rate = value; } };
+  const list = Array.from({ length: 8 }, (_, i) => `NWTQ${i}`);
+  let reader = createTwelveDataReader(fake, () => now, storage);
+  const key = 'invented-key';
+  const [rows, detail, blocked] = await Promise.all([reader.quotes(list, key), reader.quotes([list[2]], key), reader.quotes(['FNDX'], key)]);
+  assert.equal(rows.length, 8);
+  assert.deepEqual(detail[0], rows[2]);
+  assert.equal(blocked[0].retrySeconds, 60);
+  assert.deepEqual(calls[0].symbols, list);
+  assert.equal(calls.length, 1);
+  reader = createTwelveDataReader(fake, () => now, storage);
+  now += 59_999;
+  assert.equal((await reader.quotes(list, key))[0].retrySeconds, 1);
+  now++;
+  assert.equal((await reader.quotes(['FNDX'], key))[0].last, 42.5);
+  await reader.quotes(list, key);
+  for (const { time } of calls) {
+    assert.ok(calls.filter(call => call.time <= time && time - call.time < 60_000)
+      .reduce((credits, call) => credits + call.symbols.length, 0) <= 8);
+  }
+});
+
+test('HTTP and in-batch credit errors cool down all requests and keep the last quote and time', async () => {
+  for (const batched of [false, true]) {
+    let clock = Date.UTC(2026, 0, 15, 20, 46);
+    let calls = 0;
+    const key = 'invented-private-key';
+    const reader = createTwelveDataReader(async () => {
+      calls++;
+      if (calls === 1) return Response.json(quote);
+      const error = { status: 'error', code: 429, message: key };
+      return batched ? Response.json({ NWTQ: error, FNDX: quote }, { headers: { 'Retry-After': '90' } })
+        : Response.json(error, { status: 429, headers: { 'Retry-After': '90' } });
+    }, () => clock);
+    const [old] = await reader.quotes(['NWTQ'], key);
+    clock += 60_000;
+    const [row] = await reader.quotes(batched ? ['NWTQ', 'FNDX'] : ['NWTQ'], key);
+    assert.deepEqual(row, { ...old, retrySeconds: 90, cached: true });
+    assert.ok(!JSON.stringify(row).includes(key));
+    clock += 30_000;
+    const [waiting] = await reader.quotes(['NWTQ'], key);
+    assert.equal(waiting.retrySeconds, 60);
+    assert.equal(waiting.time, old.time);
+    assert.equal(calls, 2);
+  }
 });

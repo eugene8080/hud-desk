@@ -18,6 +18,15 @@ export type MarketQuote = {
   asOf?: string;
   // In currency units (not millions).
   marketCap?: number;
+  previousClose?: number;
+  open?: number;
+  high?: number;
+  low?: number;
+  volume?: number;
+  yearLow?: number;
+  yearHigh?: number;
+  retrySeconds?: number;
+  cached?: boolean;
   // 'unknown symbol' | 'no price' | 'no data'
   error?: string;
 };

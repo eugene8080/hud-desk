@@ -3,7 +3,7 @@
 // Pure helpers only (no screen code; main.ts draws the glasses pages, phone-markets.ts the card):
 // - the shapes the bridge answers (bridge/markets.mjs) and any phone-side provider must answer too;
 // - MarketsSource, the seam between the pages and where the data comes from: the bridge (api.markets, Bloomberg on
-//   the PC) today; a phone-only source (HUD Markets' Yahoo provider) fits the same four calls;
+//   the PC) and the phone-side Twelve Data provider share the same four calls;
 // - the watchlist row, the row 0 label, the detail page's lines and the error words.
 //
 // Every page that shows data shows its source, the data time and the delay note (Even's Finance track rules).
@@ -11,6 +11,7 @@
 // native font and every pixel font draw those, and finance readers know them in every language.
 import { intlLocale, t, type Key } from './i18n';
 import type { SessionColumns } from './session-list';
+import { TWELVE_DATA, TWELVE_DATA_DELAY } from './markets-twelve-data';
 
 // ---- Shapes: app/src/markets-contract.ts (shared with HUD Markets, app/src/markets-entry.ts) ----
 import type { MarketDetail, MarketQuote, MarketQuotes, MarketsChange, MarketsEnvelope, MarketsSettings, MarketYear } from './markets-contract';
@@ -69,6 +70,10 @@ export function marketMarker(quote: MarketQuote): string {
 }
 // One watchlist row: the symbol and the name as the title, the price and the day's % change on the right.
 export function marketColumns(quote: MarketQuote): SessionColumns {
+  if (quote.retrySeconds !== undefined || quote.cached || quote.error?.startsWith('twelve-')) {
+    const title = `${displaySymbol(quote.symbol)} · ${marketQuoteStatus(quote)}`;
+    return { marker: '?', title, right: ok(quote.last) ? formatPrice(quote.last) : '' };
+  }
   const title = quote.name ? `${displaySymbol(quote.symbol)}  ${quote.name}` : displaySymbol(quote.symbol);
   if (quote.error || !ok(quote.last)) return { marker: '?', title, right: marketsErrorText(quote.error ?? 'no price') };
   const pct = ok(quote.changePct) ? ` ${formatPct(quote.changePct)}` : '';
@@ -110,6 +115,8 @@ const ERROR_KEYS: Record<string, Key> = {
   'terminal-offline': 'marketsTerminalOffline', 'not-logged-in': 'marketsNotLoggedIn', 'not-entitled': 'marketsNotEntitled',
   'no-python': 'marketsNoPython', 'no-blpapi': 'marketsNoPython', timeout: 'marketsTimeout',
   'unknown symbol': 'marketsUnknownSymbol', 'bad symbol': 'marketsBadSymbol', 'no price': 'marketsNoPrice', 'no data': 'marketsNoPrice',
+  'twelve-key-required': 'marketsKeyRequired', 'twelve-key-access': 'marketsKeyAccess', 'twelve-unavailable': 'marketsTwelveUnavailable',
+  'markets-needs-bridge': 'marketsBridgeRequired', 'twelve-storage': 'marketsStorage',
 };
 // The words for a failure code; an unknown code is shown after 'Markets failed' so its reason is never hidden.
 export function marketsErrorText(code: string): string {
@@ -119,7 +126,28 @@ export function marketsErrorText(code: string): string {
 
 // The delay note in the interface language for a known provider; the provider's own (English) note otherwise.
 export function delayText(provider: string, delayNote: string): string {
+  if (provider === TWELVE_DATA && (!delayNote || delayNote === TWELVE_DATA_DELAY)) return t('marketsTwelveDelay');
   return provider === 'bloomberg' ? t('marketsDelayBloomberg') : delayNote;
+}
+
+export function marketQuoteStatus(quote: MarketQuote): string {
+  if (quote.retrySeconds !== undefined) return t('marketsTwelveLimit', quote.retrySeconds);
+  if (quote.cached) return t('marketsCached');
+  return quote.error ? marketsErrorText(quote.error) : '';
+}
+
+export function quoteTimeText(quote: MarketQuote, now = Date.now()): string {
+  const time = tradeText(quote.time, now);
+  return time ? t('marketsQuoteTime', time) : t('marketsQuoteTimeUnknown');
+}
+
+export function twelveDataListNote(rows: MarketQuote[], note: string): string {
+  const priced = rows.filter(row => ok(row.last));
+  const time = priced.length && priced.every(row => row.time) ? priced.map(row => row.time!).sort()[0] : undefined;
+  const trade = tradeText(time, Date.now());
+  const label = trade ? t('marketsOldestQuote', trade) : t('marketsQuoteTimeUnknown');
+  const delay = !note || note === TWELVE_DATA_DELAY ? t('marketsTwelveDelayShort') : note;
+  return [priced.length ? label : '', delay].filter(Boolean).join(' · ');
 }
 
 // ---- The detail page ----
@@ -138,15 +166,26 @@ const pairs = (items: [string, number | undefined, (n: number) => string][]) =>
 export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
   const { quote, estimates } = detail;
   const lines: string[] = [quote.name ? `${displaySymbol(detail.symbol)} · ${quote.name}` : displaySymbol(detail.symbol)];
-  if (quote.error || !ok(quote.last)) lines.push(marketsErrorText(quote.error ?? 'no price'));
+  const status = marketQuoteStatus(quote);
+  if (status) lines.push(status);
+  if (!ok(quote.last)) {
+    if (!status) lines.push(marketsErrorText('no price'));
+  }
   else {
     const change = [ok(quote.change) ? formatChange(quote.change) : '', ok(quote.changePct) ? formatPct(quote.changePct) : ''].filter(Boolean).join('  ');
     lines.push(`${formatPrice(quote.last)}${quote.currency ? ` ${quote.currency}` : ''}${change ? `  ${change}` : ''}`);
     const trade = tradeText(quote.time, now);
-    const facts = [trade ? t('marketsLastTrade', trade) : '', ok(quote.marketCap) ? t('marketsCap', formatBig(quote.marketCap)) : ''].filter(Boolean);
+    const facts = [detail.provider === TWELVE_DATA ? quoteTimeText(quote, now) : trade ? t('marketsLastTrade', trade) : '',
+      ok(quote.marketCap) ? t('marketsCap', formatBig(quote.marketCap)) : ''].filter(Boolean);
     if (facts.length) lines.push(facts.join(' · '));
   }
-  if (estimates) {
+  if (detail.provider === TWELVE_DATA) {
+    const previous = pairs([[t('marketsPreviousClose'), quote.previousClose, formatPrice]]);
+    const session = pairs([[t('marketsOpen'), quote.open, formatPrice], [t('marketsHigh'), quote.high, formatPrice], [t('marketsLow'), quote.low, formatPrice]]);
+    const volume = pairs([[t('marketsVolume'), quote.volume, formatBig]]);
+    const range = ok(quote.yearLow) && ok(quote.yearHigh) ? t('marketsYearRange', formatPrice(quote.yearLow), formatPrice(quote.yearHigh)) : '';
+    lines.push(...[previous, session, volume, range].filter(Boolean), t('marketsNeedBloomberg'));
+  } else if (estimates) {
     lines.push(estimates.currency ? t('marketsConsensusIn', estimates.currency) : t('marketsConsensus'));
     let any = false;
     for (const year of estimates.years ?? []) {
@@ -178,10 +217,17 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
 }
 // 'Bloomberg · data 08:00 · delay per Terminal licence' (and why the data is old, when it is).
 export function sourceLine(answer: MarketsEnvelope, now = Date.now()): string {
-  const parts = [t('marketsSource', answer.source), t('marketsDataAt', dataTime(answer.asOf, now)), delayText(answer.provider, answer.delayNote)];
+  const time = dataTime(answer.asOf, now);
+  const parts = [t(answer.provider === TWELVE_DATA ? 'marketsSourceLinked' : 'marketsSource', answer.source),
+    time ? t('marketsDataAt', time) : '', delayText(answer.provider, answer.delayNote)];
   if (answer.stale) parts.push(t('marketsOldBecause', marketsErrorText(answer.stale.error)));
   return parts.filter(Boolean).join(' · ');
 }
 // The detail page's bottom row: source and data time, always in view while the page turns.
-export const detailHint = (answer: MarketsEnvelope, now = Date.now()) =>
-  answer.stale ? t('marketsHeadStale', answer.source, dataTime(answer.asOf, now)) : `${answer.source} ${dataTime(answer.asOf, now)}`;
+export function detailHint(answer: MarketDetail, now = Date.now()) {
+  if (answer.provider === TWELVE_DATA) {
+    const trade = tradeText(answer.quote.time, now);
+    return [answer.source, trade || t('marketsQuoteTimeUnknown'), t('marketsTwelveDelayShort')].join(' · ');
+  }
+  return answer.stale ? t('marketsHeadStale', answer.source, dataTime(answer.asOf, now)) : `${answer.source} ${dataTime(answer.asOf, now)}`.trim();
+}

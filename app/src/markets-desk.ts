@@ -1,0 +1,106 @@
+import type { MarketsSource } from './markets';
+import type { MarketQuote, MarketsProviderInfo, MarketsSettings } from './markets-contract';
+import { createTwelveDataReader, TWELVE_DATA, TWELVE_DATA_DELAY, TWELVE_DATA_MAX, twelveDataSymbol } from './markets-twelve-data';
+
+type Storage = { get(key: string): Promise<string>; set(key: string, value: string): Promise<void> };
+const SOURCE = 'markets-source', LIST = 'markets-twelve-list', KEY = 'markets-twelve-key', RATE = 'markets-twelve-rate';
+const BLOOMBERG = 'bloomberg';
+const phone: MarketsProviderInfo = { id: TWELVE_DATA, name: 'Twelve Data', source: 'Twelve Data', delayNote: TWELVE_DATA_DELAY, where: 'phone' };
+const pc: MarketsProviderInfo = { id: BLOOMBERG, name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' };
+
+export const phoneMarketsModules = <T extends string>(modules: T[], phoneSelected: boolean): (T | 'markets')[] =>
+  phoneSelected && !modules.some(module => module === 'markets') ? [...modules, 'markets'] : modules;
+
+export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridgeOffersMarkets: () => boolean,
+  request: typeof fetch = fetch, now = Date.now) {
+  const reader = createTwelveDataReader(request, now, { load: () => storage.get(RATE), save: value => storage.set(RATE, value) });
+  let provider: string = BLOOMBERG;
+  let key = '';
+  let list = ['AAPL', 'MSFT'];
+
+  function symbols(entries: unknown[]): string[] {
+    const result = entries.map(value => typeof value === 'string' ? twelveDataSymbol(value) : null);
+    if (result.some(value => value === null)) throw new Error('bad symbol');
+    return [...new Set(result as string[])].slice(0, TWELVE_DATA_MAX);
+  }
+
+  async function init() {
+    const [saved, savedKey, savedList] = await Promise.all([SOURCE, KEY, LIST].map(name => storage.get(name).catch(() => '')));
+    provider = saved === TWELVE_DATA ? TWELVE_DATA : BLOOMBERG;
+    key = savedKey;
+    try {
+      const entries: unknown = JSON.parse(savedList);
+      if (Array.isArray(entries)) list = symbols(entries);
+    } catch { /* Use the initial watchlist if storage is unreadable. */ }
+  }
+
+  async function write(name: string, value: string) {
+    try { await storage.set(name, value); }
+    catch { throw new Error('twelve-storage'); }
+  }
+
+  function needBridge() {
+    if (!bridgeOffersMarkets()) throw new Error('markets-needs-bridge');
+    return bridge;
+  }
+
+  async function settings(): Promise<MarketsSettings> {
+    const remote = provider === BLOOMBERG && bridgeOffersMarkets() ? await bridge.settings().catch(() => undefined) : undefined;
+    const watchlist = provider === TWELVE_DATA ? [...list] : remote?.watchlist ?? [];
+    return {
+      ok: true, provider, watchlist, watchlists: { ...remote?.watchlists, [TWELVE_DATA]: [...list] },
+      providers: [remote?.providers.find(item => item.id === BLOOMBERG) ?? pc, phone],
+      max: provider === TWELVE_DATA ? TWELVE_DATA_MAX : remote?.max ?? 0,
+    };
+  }
+
+  function envelope(items: MarketQuote[]) {
+    const times = items.filter(item => item.last !== undefined && item.asOf).map(item => item.asOf!);
+    return { ok: true as const, provider: TWELVE_DATA, source: phone.source, delayNote: phone.delayNote,
+      asOf: times.sort()[0] ?? '' };
+  }
+
+  const source: MarketsSource = {
+    settings,
+    async saveSettings(change) {
+      const next = change.provider ?? provider;
+      if (next !== BLOOMBERG && next !== TWELVE_DATA) throw new Error('bad provider');
+      if (change.watchlist) {
+        if (next === TWELVE_DATA) {
+          const nextList = symbols(change.watchlist);
+          await write(LIST, JSON.stringify(nextList));
+          list = nextList;
+        } else await needBridge().saveSettings({ watchlist: change.watchlist });
+      }
+      if (next !== provider) {
+        await write(SOURCE, next);
+        provider = next;
+      }
+      return settings();
+    },
+    async quotes(selected = provider) {
+      if (selected !== TWELVE_DATA) return needBridge().quotes(selected);
+      const items = await reader.quotes(list, key);
+      return { ...envelope(items), items };
+    },
+    async detail(symbol, selected = provider) {
+      if (selected !== TWELVE_DATA) return needBridge().detail(symbol, selected);
+      if (twelveDataSymbol(symbol) !== symbol) throw new Error('bad symbol');
+      const [quote] = await reader.quotes([symbol], key);
+      return { ...envelope([quote]), symbol, quote };
+    },
+  };
+
+  return {
+    init,
+    source,
+    phoneSelected: () => provider === TWELVE_DATA,
+    keySaved: () => !!key,
+    async saveKey(value: string) {
+      const clean = value.trim();
+      await write(KEY, clean);
+      key = clean;
+      reader.clear();
+    },
+  };
+}

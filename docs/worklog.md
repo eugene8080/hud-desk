@@ -63,6 +63,18 @@ the coordinator updates Current state on merge), TODOS.md, app/, store/, version
 push, and no request to the live bridge. app/node_modules was absent, so npm --prefix app ci was run first
 (the lockfile only) so the suite could load typescript. Follow-up: GET /api/watch/summary through serve() returns 200 with { v:1, ask:1, work:1, unread:2, at:AT/1000 } in at most 160 bytes, and a second request within 30 s on the injected clock does not call listThreads again; tests/watch-api.test.mjs 10/10 (26 pass, 0 fail each) beside npm test (that suite 1,513 tests, 1,511 pass, 0 fail, 2 skipped).
 
+2026-12-10 UTC worker markets-twelvedata (Codex; NOT merged, no beta): HUD Desk's Markets card is available in
+Settings before PC pairing. It offers Twelve Data with a phone-local key and watchlist, Bloomberg through the PC,
+and the existing Demo mode. Twelve Data batches up to eight symbols, shares a rolling eight-credit budget across
+phone and glasses with local rate reservations, and displays cached quotes with their time during a quota wait.
+The detail shows session and 52-week fields, with source, quote time and delay in nine languages. Even's installed
+WebView requires the full Twelve Data API origin in the manifest. Pairing rejects that origin as a PC bridge
+because the beta packer can derive a default from the first whitelist entry. Synthetic checks cover unpaired and
+unreachable PCs, quotas, provenance, key isolation and localization. npm test: 1,520 tests, 1,518 pass, 2 skipped,
+0 fail. TypeScript and the app build passed.
+The physical G2 and installed-package check, CLAUDE.md current-state update, merge and release remain with the
+coordinator. No live data, beta upload, bridge restart, version change or push.
+
 2026-12-10 UTC beta 1.0.243 (app only; bridge stays 1.0.242): coordinator reviewed and merged worker module-strip
 (Claude; merge cd47ea2). Review: onEvent takes SCROLL_TOP/BOTTOM, click and double-click only while the strip is open
 (a hold still goes to the list); every other page and any other key closes it; choosePhoneModule does the switch;

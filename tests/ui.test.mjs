@@ -14,6 +14,15 @@ import * as textMatch from '../app/src/text-match.mjs';
 // The real dictionary, shared by every module below (one language state).
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
+const marketModules = Object.create(null);
+for (const name of ['markets-twelve-data', 'markets-desk', 'markets']) {
+  const exports = {};
+  const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  vm.runInNewContext(source, { exports, URL, AbortSignal, Intl, require: key => key === './i18n' ? i18nExports : marketModules[key] });
+  marketModules[`./${name}`] = exports;
+}
 const textExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: textExports, TextEncoder });
 const pageLimitsExports = {};
@@ -263,6 +272,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       FOREGROUND_ENTER_EVENT: 4, FOREGROUND_EXIT_EVENT: 5, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 },
   }, { get: (target, key) => target[key] ?? Property });
   const imports = {
+    ...marketModules,
+    './markets-desk': { ...marketModules['./markets-desk'], createDeskMarkets: (...args) =>
+      marketModules['./markets-desk'].createDeskMarkets(...args, options.marketFetch ?? (() => { throw new Error('Unexpected fetch'); })) },
     '@evenrealities/even_hub_sdk': sdk,
     './api': { api, isAiHandle: handle => handle.startsWith('ai:'), setDemo: options.setDemo ?? (() => {}), setApiLang() {}, setConnection() {}, currentBase: () => '' },
     './ai-chat': aiExports,
@@ -317,7 +329,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './list-find': listFindExports,
     './text-match.mjs': textMatch,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
-    './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']),
+    './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']), marketsQuotes() {},
       setBridgeUpdate: available => bridgeUpdates.push(available),
       renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']),
       showModulePage: () => { const moved = phoneState.page !== 'home'; phoneState.page = 'home'; if (moved) phoneCalls.push(['showModulePage']); return moved; },
@@ -387,6 +399,44 @@ const voiceHint = h => {
 };
 
 const moduleHarness = options => harness(15, false, 'tap', '', 0, false, '', '', '', options);
+
+test('HUD Desk opens Twelve Data Markets on glasses with no paired PC or reachable bridge', async () => {
+  for (const paired of [false, true]) {
+    const apiTrace = [];
+    const secret = 'invented-markets-credential';
+    const calls = [];
+    const h = await moduleHarness({ paired, apiTrace, healthError: new Error('Failed to fetch'),
+      storage: { code: paired ? 'eho1.fixture.code' : '' },
+      marketFetch: async (url, options) => {
+        calls.push({ url: url.href, header: options.headers.Authorization });
+        const symbols = url.searchParams.get('symbol').split(',');
+        const quote = { name: 'Invented Foundry', close: '44.12', currency: 'USD', last_quote_at: 1768509900 };
+        return Response.json(symbols.length === 1 ? quote : Object.fromEntries(symbols.map(symbol => [symbol, quote])));
+      },
+    });
+    const phone = h.phone();
+    assert.equal(lastConnection(h), paired ? 'offline' : 'unpaired');
+    assert.equal(phone.marketsOffered(), true);
+    const markets = phone.marketsSource();
+    await markets.saveSettings({ provider: 'twelve-data', watchlist: ['NWTQ', 'FNDX'] });
+    await phone.marketsSaveKey(secret);
+    phone.marketsChanged();
+    await h.flush();
+    await phone.setModule('markets');
+    await h.flush();
+    assert.equal(phone.modules().selected, 'markets');
+    assert.match(JSON.stringify(h.pages), /NWTQ.*Invented Foundry/);
+    await h.pickRow(1);
+    assert.match(voiceBody(h), /44\.12 USD/);
+    assert.match(voiceHint(h), /Twelve Data .*delay/);
+    assert.equal(calls.length, 1, 'detail shares the glasses list fetch');
+    assert.equal(calls[0].header, `apikey ${secret}`);
+    assert.equal(new URL(calls[0].url).origin, 'https://api.twelvedata.com');
+    assert.doesNotMatch(JSON.stringify([calls[0].url, h.pages, h.upgrades, h.diagPages, apiTrace]), new RegExp(secret));
+    assert.equal(apiTrace.includes('threads'), false);
+    if (!paired) assert.deepEqual(apiTrace, []);
+  }
+});
 
 // Startup order (2026-12-04): capabilities overlaps health; threads only when Coding is the start module;
 // the diag line carries h/t/c/d step times.
