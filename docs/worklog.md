@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.242 (bridge 1.0.242): coordinator reviewed and merged worker markets-currency (Cursor;
+merge 269452c). Review: detail() asks the quote first for CRNCY, then 1FY and 2FY with EQY_FUND_CRNCY set to it (the
+provider's request queue still runs them one at a time); the Python worker's override check admits the codes; a quote
+with no three-letter CRNCY sends no override and labels with EQY_FUND_CRNCY; minor units (GBp, ZAr, ILs) are sent as
+Bloomberg spells them, checked by the worker on the Terminal (yes/no only). The script and the notes print no values.
+Merged tree: npm test 1,503 tests, 1,501 pass, 2 skipped, 0 fail (the same after the release edits; one run after
+the edits hung in tests/antigravity.test.mjs, as did an orphaned run from 08:08 UTC: both stopped; the file passes
+alone in 8 s and the rerun passed in 162 s). beta:update: 1.0.242 on channel beta, 776,146 B; 1.0.233 still In
+Review. Prototype build restored. bridge:restart: started via the task, health 200 after 2.1 s; /api/capabilities
+bridgeVersion 1.0.242 with markets.providers = bloomberg. Live through the running bridge (codes and yes/no only):
+/api/markets/detail 700 HK price HKD estimates HKD, BABA US USD/USD, IBM US USD/USD, 1FY P/E = price / EPS yes
+for all three. NOT done: his G2 check of a CNY reporter's detail page.
+
 2026-12-10 UTC Markets live field check (coordinator; read-only, Terminal logged in; no values printed):
 `node scripts/markets-fields.mjs`: all 21 fields exist (FLDS); SPX Index, IBM US Equity and 700 HK Equity answer quote
 and detail; market cap is in currency units (yes for all three); BEST_SALES under 1e7 for all probed securities, which
@@ -26,6 +39,7 @@ with the price currency; with the override EQY_FUND_CRNCY=<the quote's CRNCY> al
 target price stay the same; IBM (USD/USD) passes both ways. Fix dispatched: worker markets-currency (Cursor). Same
 time, Eugene's request: a module strip on row 0 (click the module button, swipe along Coding ... Markets, click to
 switch; short forms when the row is too narrow): worker module-strip (Claude). Both NOT merged.
+
 2026-12-10 UTC worker markets-currency (Cursor; NOT merged, no beta, no bridge restart, no push): Bloomberg consensus
 estimates are converted into the quote's currency. BEST_EPS, BEST_SALES and BEST_EBITDA come back in EQY_FUND_CRNCY,
 so a listing priced in another currency was labelled with the price currency over unconverted figures.

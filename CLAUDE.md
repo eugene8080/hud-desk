@@ -88,7 +88,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
-- 2026-12-10 UTC worker markets-currency (Cursor; NOT merged, no beta, no bridge restart, no push): Bloomberg BEst
+- 2026-12-10 UTC beta 1.0.242 (bridge 1.0.242): worker markets-currency (Cursor) merged: Bloomberg BEst
   EPS, sales and EBITDA are converted into the quote currency with an EQY_FUND_CRNCY override. A minor-unit quote
   keeps Bloomberg's spelling (GBp, ZAr, ILs were checked; the major currency misses the P/E by the 100x minor-unit
   factor). When CRNCY is missing or not three letters, the label is the EQY_FUND_CRNCY answer. Live check, no
@@ -99,8 +99,8 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   bridge/markets-bloomberg.mjs + .py: Python blpapi worker, BDP, BEST_* 1FY/2FY), glasses watchlist and detail pages,
   phone Markets card, Demo data, nine languages; HUD Markets (`npm run markets:pack`, com.eugene8080.hudmarkets) for
   Even's Finance track: demo data and Twelve Data with the user's own key; shapes in app/src/markets-contract.ts.
-  Live field check 2026-12-10: fields all exist; estimates of CNY reporters (700 HK, 9988 HK, BABA US) come in CNY
-  but are labelled with the price currency (worker markets-currency, NOT merged). Open: his G2/phone check, Twelve
+  Live field check 2026-12-10: fields all exist; estimates of CNY reporters (700 HK, 9988 HK, BABA US) came in CNY
+  under the price currency's label (fixed in beta 1.0.242, entry above). Open: his G2/phone check, Twelve
   Data BYOK terms, creating HUD Markets on Even Hub (TODOS.md). Worker module-strip (row 0 module strip, Eugene's
   request 2026-12-10) NOT merged. See docs/markets.md.
 - 2026-12-10 UTC beta 1.0.240 (bridge 1.0.240, app unchanged): worker watch-thread-speed (Codex) merged: the bridge
@@ -461,7 +461,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.241. When Even Hub
+  1.0.242. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.241**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.242**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -732,5 +732,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.241: new Markets module. A watchlist on the glasses: last price, change and the data time for each symbol; click one for price, market cap and analyst consensus (forward EPS, revenue, EBITDA, forward P/E, EV/EBITDA, target price, buy/hold/sell, next earnings). Data comes from a Bloomberg Terminal on your PC through the bridge; Demo data with invented companies works without one. Edit the watchlist on the phone's Markets card.
+1.0.242: Markets: analyst estimates (forward EPS, revenue, EBITDA) are now in the same currency as the price. For companies that report in another currency, such as Hong Kong and US listings of Chinese companies, the estimates came in the reporting currency under the price currency's label. London, Johannesburg and Tel Aviv prices in pence, cents or agorot keep that unit. Bridge update.
 <!-- whatsnew:end -->
