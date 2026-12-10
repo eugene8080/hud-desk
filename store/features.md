@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.245**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.246**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -754,5 +754,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.245: the phone's bottom bar shows icons only, so every module fits a narrow phone; the page on screen sits on a green pill, and each icon keeps its name for screen readers. Sharing a glasses picture of Markets now reminds you that Bloomberg or Twelve Data market data is licensed to you. The bridge can read a company's fundamentals, estimates and segments from Bloomberg for the coming company pages. Bridge update.
+1.0.246: company pages in Markets, for a Bloomberg Terminal on your PC or Demo data. Click a stock for valuation (market cap, net cash, TEV), forward EPS and P/E, quarterly beats and misses, fiscal years with estimates, and charts of EPS, EBIT and segments on the glasses; the phone shows the same with full charts. Tap a ticker on the phone to open it on the glasses. Twelve Data keeps its quote page.
 <!-- whatsnew:end -->

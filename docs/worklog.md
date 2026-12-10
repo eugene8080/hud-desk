@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.246 (app only; bridge stays 1.0.245): coordinator reviewed and merged worker
+markets-company-app (Claude; merge 228c7b8): Eugene's investor company view (fields from his workbooks' formulas)
+on the glasses (up to seven pages as 288x144 tiles: overview with valuation and forward multiples, quarterly EPS,
+fiscal years, EPS, GAAP EBIT, revenue and EBIT by segment) and the phone (SVG charts), Demo companies, phone tap opens
+a ticker on the G2, the Twelve Data terms note, one source line per page, no company pages for Twelve Data (Eugene's
+scope ruling). Merge fix: phone-bar-icons and this worker both declared marketsProviderId in app/src/main.ts; kept one
+(the type-checked assignment). Merged tree: app tsc passes; `node --test --test-concurrency=8` 1,542 tests, 1,540
+pass, 2 skipped, 0 fail. Live through the running bridge 1.0.245 (shapes and counts only, no values): NVDA US and
+700 HK answer /api/markets/company with valuation, 7 forward rows (6 with EPS and P/E, 0 analyst counts), 8 quarters
+(8 estimates, 7 adjusted actuals), 5 actual + 5 estimate years, LTM, revenue segments (NVDA 3 series, 700 HK 4),
+EBIT segments NVDA only. After the release edits: the same suite 1,540 pass, 0 fail. beta:update: 1.0.246 on
+channel beta, 802,137 B; 1.0.233 still In Review. Prototype build restored; no bridge restart (bridge unchanged).
+NOT done: the glasses and phone drawn from a
+live Bloomberg answer (only Demo renders exist); his G2 and phone check.
+
 2026-12-10 UTC beta 1.0.245 (bridge 1.0.245): coordinator merged worker phone-bar-icons (Cursor) after one review
 round (the selected icon was hidden under its pill; fixed: icon above the pill in the pill's ink, 11.19:1 dark,
 5.42:1 light) and ships the Bloomberg company route merged earlier (worker markets-company-bridge, Codex; merge
@@ -65,7 +80,7 @@ regeneration, site/index.html (a site change needs his OK; the home sentence sti
 modules). His phone check is open. Rebased onto main at b40052b (beta 1.0.244): marketsProviderId stays beside
 the Twelve Data desk source.
 
-2026-12-10 UTC worker markets-company-app (Claude; NOT merged, no beta, no bridge restart, nothing pushed): HUD Desk
+2026-12-10 UTC worker markets-company-app (Claude; merged 228c7b8, beta 1.0.246): HUD Desk
 Markets company view on the glasses and the phone, built against the shared contract and Demo data (the bridge route
 of worker markets-company-bridge merged meanwhile; this branch is rebased on it). Glasses: a click on a company's row,
 when the provider says company: true (Bloomberg, Demo data), opens up to seven pages drawn as pictures in the reader's
