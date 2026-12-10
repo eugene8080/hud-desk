@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker markets-currency (Cursor; NOT merged, no beta, no bridge restart, no push): Bloomberg consensus
+estimates are converted into the quote's currency. BEST_EPS, BEST_SALES and BEST_EBITDA come back in EQY_FUND_CRNCY,
+so a listing priced in another currency was labelled with the price currency over unconverted figures.
+bridge/markets-bloomberg.mjs detail() reads CRNCY on a quote request first (this provider keeps no quote cache; the
+route cache does not pass the row in), then starts the 1FY and 2FY requests together with EQY_FUND_CRNCY set to that
+code. The worker still runs one request at a time, so a detail is three reference-data requests. A minor-unit quote
+keeps Bloomberg's spelling (lower-case last letter) and that code is the label. Checked on the Terminal, read only,
+currency codes and yes/no: VOD, HSBA, SHEL and BARC LN Equity (GBp), NPN SJ Equity (ZAr), TEVA and LUMI IT Equity
+(ILs). Overriding to that code made 1FY P/E match price / 1FY EPS within 5 %; overriding to the major currency (GBP,
+ZAR, ILS) matched only after scaling EPS by 100, so the major currency is not sent. ILa and ZAc were not the codes
+these listings returned. When CRNCY is missing or not three letters, no override is sent and the label is the
+EQY_FUND_CRNCY field on the 1FY answer. scripts/markets-fields.mjs prints the price currency, the reporting
+EQY_FUND_CRNCY (no override) and the estimates currency, plus the P/E yes/no; the default list adds BABA US Equity
+next to SPX Index, IBM US Equity and 700 HK Equity. Live run, no figures printed: all 21 fields found; SPX and IBM
+price USD, fund USD, estimates USD, P/E yes; 700 HK price HKD, fund CNY, estimates HKD, P/E yes; BABA price USD,
+fund CNY, estimates USD, P/E yes; market cap in currency units yes on all four. npm test 1,503 tests, 1,501 pass,
+0 fail, 2 skipped; app tsc and the app build pass. NOT done: no app change (the glasses already show
+estimates.currency); no app.json bump, no beta upload, no bridge restart, no push (the coordinator merges and
+releases); his G2 and phone check.
+
 2026-12-10 UTC HUD Watch swipe timing from his watch (coordinator; no code, no beta). Eugene used the 79,132 B build
 (unplugged 13:52:55 UTC, plugged in again 16:40:08 UTC); the coordinator copied the app log
 (GARMIN/Apps/LOGS/HudWatch-fenix847mm.TXT, 3,144 bytes, 34 [perf] lines, numbers only) and sent every line to the

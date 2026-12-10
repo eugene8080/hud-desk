@@ -12,8 +12,12 @@
 // Python: config.local.json markets.bloomberg.python, else the first `python` / `python3` on PATH whose
 // `import blpapi` works (checked once, again after a failure at most every 5 minutes).
 //
-// Field units (docs/markets.md 'Fields'): BEST_SALES and BEST_EBITDA come in millions of the estimate currency; this
-// provider multiplies them to currency units, so every amount in the shapes is in plain currency units.
+// Field units (docs/markets.md 'Fields'): BEST_EPS, BEST_SALES and BEST_EBITDA come back in the fundamentals
+// currency (EQY_FUND_CRNCY), which is not always the pricing currency. detail() reads the quote's CRNCY, then sets
+// EQY_FUND_CRNCY on the 1FY and 2FY requests so those figures are converted into the quote's currency. A minor-unit
+// quote keeps Bloomberg's spelling (GBp, ZAr, ILs): upper-casing it to the major currency would leave the price in
+// minor units, and price / EPS would miss BEST_PE_RATIO. BEST_SALES and BEST_EBITDA are millions of that currency;
+// this provider multiplies them to currency units, so every amount in the shapes is in plain currency units.
 import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
@@ -104,6 +108,21 @@ export function fiscalPeriod(value) {
   return `20${match[2]}-${String(month).padStart(2, '0')}`;
 }
 
+// The currency a BEst request should be converted into, or undefined when CRNCY cannot be one.
+// Three letters. Already-upper codes are sent in upper case (HKD, USD). A minor-unit quote is the exception:
+// Bloomberg spells the last letter in lower case (GBp pence, ZAr cents, ILs agorot) and that is a different
+// currency from the major code. Sending GBP for a GBp price puts EPS in pounds while the price stays in pence,
+// so price / EPS is 100 times BEST_PE_RATIO. Checked 2026-12-10 (read only, codes and yes/no): the quote's own
+// code matched the P/E for VOD, HSBA, SHEL and BARC LN Equity (GBp), NPN SJ Equity (ZAr), TEVA and LUMI IT
+// Equity (ILs); the major code matched only after scaling EPS by 100. The label uses this same code.
+export function estimateCurrency(value) {
+  if (typeof value !== 'string') return undefined;
+  const code = value.trim();
+  if (/^[A-Z]{2}[a-z]$/.test(code)) return code;
+  if (/^[A-Za-z]{3}$/.test(code)) return code.toUpperCase();
+  return undefined;
+}
+
 // One BDP row as the provider-neutral quote (docs/markets.md 'Quote').
 export function toQuote(symbol, row, utc, asOf) {
   if (!row || typeof row !== 'object') return { symbol, error: 'no data', asOf };
@@ -129,12 +148,14 @@ function toYear(label, row) {
 }
 
 // The detail answer's estimates block from the two BDP rows (1FY with the detail fields, 2FY).
+// `currency` is the quote's CRNCY when those rows were requested with that EQY_FUND_CRNCY override (so BEST_EPS,
+// BEST_SALES and BEST_EBITDA are in the quote's currency), or the answer's own EQY_FUND_CRNCY when the quote had
+// no three-letter currency. It is never assumed from the price currency in that second case (docs/markets.md 'Currency').
 export function toEstimates(first, second, currency) {
   const ratings = { buy: count(first?.TOT_BUY_REC), hold: count(first?.TOT_HOLD_REC), sell: count(first?.TOT_SELL_REC),
     average: num(first?.EQY_REC_CONS) };
   const kept = Object.fromEntries(Object.entries(ratings).filter(([, value]) => value !== undefined));
   const estimates = {
-    // BEst figures come in the security's pricing currency (docs/markets.md 'Currency'); the quote's CRNCY.
     currency, years: [toYear('FY1', first), toYear('FY2', second)],
     targetPrice: num(first?.BEST_TARGET_PRICE), ratings: Object.keys(kept).length ? kept : undefined,
     nextEarnings: day(first?.EXPECTED_REPORT_DT),
@@ -299,14 +320,31 @@ export function createBloombergProvider({
       const asOf = nowIso();
       return symbols.map(symbol => toQuote(symbol, data[symbol], utc, asOf));
     },
+    // Quote first, for CRNCY. This provider does not keep a quote cache (the route cache is above it and does not
+    // pass the row in), so the quote request always runs. The two fiscal years are then started together; the
+    // worker still runs one request at a time. EQY_FUND_CRNCY converts BEST_EPS, BEST_SALES and BEST_EBITDA into
+    // the quote currency. With no three-letter CRNCY the override is omitted and the 1FY request asks for
+    // EQY_FUND_CRNCY so the label is that answer.
     async detail(symbol) {
-      const [first, second] = [await bdp([symbol], [...QUOTE_FIELDS, ...YEAR_FIELDS, ...DETAIL_FIELDS], { BEST_FPERIOD_OVERRIDE: FISCAL_YEARS[0] }),
-        await bdp([symbol], YEAR_FIELDS, { BEST_FPERIOD_OVERRIDE: FISCAL_YEARS[1] })];
+      const quoted = await bdp([symbol], QUOTE_FIELDS);
       const asOf = nowIso();
-      const quote = toQuote(symbol, first.data[symbol], first.utc, asOf);
+      const row = quoted.data[symbol];
+      const quote = toQuote(symbol, row, quoted.utc, asOf);
       if (quote.error === 'unknown symbol') return { quote };
-      return { quote, estimates: toEstimates(first.data[symbol], second.data[symbol], quote.currency) };
+      const currency = estimateCurrency(row?.CRNCY);
+      const yearOverrides = year => (currency
+        ? { BEST_FPERIOD_OVERRIDE: year, EQY_FUND_CRNCY: currency }
+        : { BEST_FPERIOD_OVERRIDE: year });
+      const firstFields = [...YEAR_FIELDS, ...DETAIL_FIELDS, ...(currency ? [] : ['EQY_FUND_CRNCY'])];
+      const [first, second] = await Promise.all([
+        bdp([symbol], firstFields, yearOverrides(FISCAL_YEARS[0])),
+        bdp([symbol], YEAR_FIELDS, yearOverrides(FISCAL_YEARS[1])),
+      ]);
+      const label = currency ?? estimateCurrency(first.data[symbol]?.EQY_FUND_CRNCY);
+      return { quote, estimates: toEstimates(first.data[symbol], second.data[symbol], label) };
     },
+    // One reference-data read for the live field check (scripts/markets-fields.mjs). Not a route.
+    async reference(securities, fields, overrides) { return bdp(securities, fields, overrides); },
     // The live field check (scripts/markets-fields.mjs, docs/markets.md): FLDS metadata for each mnemonic.
     async fieldInfo(fields) { return (await run({ op: 'fieldinfo', fields })).data ?? {}; },
     close() { closed = true; stopWorker(); },
