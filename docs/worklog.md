@@ -44,7 +44,10 @@ tests, 1,500 pass, 0 fail, 2 skipped; app tsc and build pass. Simulator previews
 now serves api.markets from the Demo data): .local/markets-preview/ in this worktree (list and detail in native text and
 in Terminus, the long-press menu). app/node_modules here is a junction to the main checkout's, as in the other worktrees.
 NOT done: the live check; his G2 and phone check; a Ctrl shortcut for Markets; minor-unit securities (GBp); News per
-ticker and WhatsApp commands (seams only, docs/markets.md); site/ and the store description.
+ticker and WhatsApp commands (seams only, docs/markets.md); site/ and the store description. Open UI question: with all
+six modules the phone's bottom bar has seven buttons, 378-400 px in the Latin languages and Japanese at the 12 px names:
+fits a 412 px phone, overflows a 360 px one; a 10 px step would fit but breaks the four-text-sizes rule, so it was not
+kept (options in docs/markets.md 'Not done').
 
 2026-12-10 UTC coordinator merged worker markets-phone (Codex; merge b53e9d2; no beta: HUD Desk's own package is
 unchanged). Review: app/app.markets.json whitelists only https://api.twelvedata.com; a bridge origin is added only at

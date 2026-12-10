@@ -183,6 +183,13 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
   listened on 8194). The field list above is from Bloomberg's documented mnemonics and Eugene's notes; the unit and
   currency assumptions are marked "to verify". Run `scripts/markets-fields.mjs` once the Terminal is open.
 - His G2 and phone check.
+- **Phone bottom bar with all six modules** (Coding, Email, Messaging, Reader, AI Chat, Markets) plus Settings: seven
+  buttons need 386 px (English), 389 (Spanish), 393 (German), 400 (French), 378 (Italian), 386 (Japanese), 322
+  (Korean, Chinese) at the 12 px names (the model of tests/phone-style.test.mjs). That fits a 412 px phone (limit 404)
+  but not a 360 px one (limit 352): there the row overflows. Only a bridge that offers every module shows seven
+  buttons. A 10 px name size would fit at 360 px (German 352 of 352) but breaks the four-text-sizes rule
+  (tests/phone-style.test.mjs 'four text sizes only'), so it was tried and reverted. Options for Eugene: a fifth text
+  size for a full bar, an icon-only Settings button, shorter module names in the bar, or a bar that scrolls.
 - No Ctrl+1..6 shortcut for Markets (Ctrl+1..5 stay Coding .. AI Chat, Ctrl+6 Settings); row 0, the phone bar and
   Ctrl+Shift+P reach it.
 - No per-ticker alerts, charts, intraday history, News or WhatsApp commands. No trading of any kind.
