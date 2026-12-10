@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC coordinator merged worker markets-phone (Codex; merge b53e9d2; no beta: HUD Desk's own package is
+unchanged). Review: app/app.markets.json whitelists only https://api.twelvedata.com; a bridge origin is added only at
+pack time from HUD_MARKETS_BRIDGE_ORIGIN (nothing private tracked); the HUD Desk build path is unchanged (vite builds
+markets.html only in mode 'markets'). Merged tree: npm test 1,482 tests, 1,480 pass, 2 skipped, 0 fail; app tsc and
+build pass; `npm run markets:pack` -> .local/markets/hud-markets-1.0.240.ehpk, 79,140 B, no warnings. Open: (1)
+Twelve Data's terms: the Basic plan is "not licensed for commercial use" and a business plan is required when data
+is shown to users of an app; whether each user's own free key for their own display is allowed is NOT confirmed
+(store/hud-markets.md). (2) HUD Markets has its own glasses/phone UI (app/src/markets-entry.ts) beside the HUD Desk
+Markets module that worker markets-core is building; fold them into one after the contest (shared shapes already:
+app/src/markets-contract.ts). (3) The public HUD Markets build cannot reach a user's bridge (static whitelist), so
+Bloomberg stays in HUD Desk. (4) Real phone and G2 check; creating the app on Even Hub and the Finance submission are
+Eugene's steps.
+
 2026-12-10 UTC beta 1.0.240 (bridge 1.0.240, app unchanged): HUD Watch Coding threads fast (coordinator). Why:
 Eugene, on the 76,540 B watch build: "swiping in the chats and code feels slow" and "even light is too strong". The
 bridge log showed GET /api/watch/coding/thread at 1.3-2.4 s per page while chat pages took 6-15 ms; hud-watch
