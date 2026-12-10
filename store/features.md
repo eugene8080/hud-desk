@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.243**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.244**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -740,5 +740,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.243: module strip. Click the module button at the top left of a list ([Email]) and the top row lists every module in the phone's order: Coding, Email, Messaging, Reader, AI Chat, Markets. Swipe to move the brackets and click to switch; click the same module or double-click to close. Names are shortened only where a language's full names do not fit. Keyboard: Enter on the top row, the arrows, then Enter or Esc. Tab still goes to the next module.
+1.0.244: Markets works without a PC. In Settings > Markets choose Twelve Data and paste your own free key (twelvedata.com): the glasses show quotes with the source, quote time and delay, and each data source keeps its own watchlist. Bloomberg through your PC and Demo data stay. The free key allows 8 requests a minute; HUD Desk shares them between the phone and the glasses and shows the last quotes with their time while it waits.
 <!-- whatsnew:end -->

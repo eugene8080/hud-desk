@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.244 (app; bridge stays 1.0.242, --bridge-unchanged: the only bridge/ change since 1.0.242
+is watch-test-clock's behaviour-neutral summaryWaitMs option, entry below): coordinator merged worker
+markets-twelvedata (Codex, dispatched by the watch coordinator; merge 287965a) and, in f46ac5c, set HUD Desk's
+app/app.json network whitelist back to [] (the worker had listed https://api.twelvedata.com). Why: Even's networking
+page says "Anything not in the whitelist is blocked" and does not say what [] does; HUD Desk has always shipped [] and
+reaches each user's own bridge origin (known only from the pairing code), so a listed quotes origin could cut every
+user off their PC. Open: Eugene checks Twelve Data with his own key on the installed 1.0.244; only if the WebView
+blocks it, test a listed origin on the private HUD Desk Personal package first (docs/markets.md 'Twelve Data in HUD
+Desk'). Also merged: worker promo-posts (Claude; store/promo-posts-2026-12.md, drafts only, nothing posted). Tests on
+the merged tree: two full runs failed only 'Start-BridgeFromTaskAction under powershell.exe 5.1: caller pipe reaches
+EOF' (tests/bridge-restart-fallback.test.mjs; 'sleep child did not write its pid'; five workers loading the PC; the
+file passes 11/11 alone, twice); `node --test --test-concurrency=8` passed 1,521 tests, 1,519 pass, 2 skipped, 0 fail.
+Workers closed: hermes-filter, markets-core, markets-phone, markets-currency, module-strip, promo-posts (merged;
+previews copied to .local/worker-previews/). Started: markets-company-bridge (Codex) and markets-company-app (Claude):
+Eugene's investor company view (fields read from the formulas of his two workbooks, no values).
+
 2026-12-10 UTC HUD Watch scroll cache measured on his watch (coordinator; no orca-glass code). hud-watch build
 83,484 B (hud-watch 89b7718: content drawn once into tiles and copied per frame, taps deferred during fast flicks,
 layout reuses measured items) sideloaded 17:47 UTC (read back identical), app log emptied (read back 0 bytes), his

@@ -88,6 +88,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC beta 1.0.244 (app; bridge 1.0.242): worker markets-twelvedata (Codex) merged: Markets without a PC
+  (Twelve Data with the user's own key on the phone, per-source watchlists, 8 requests a minute shared, cached quotes
+  with their time). HUD Desk's network whitelist kept [] (coordinator; a listed origin could block every user's
+  bridge). Open: his Twelve Data check on the installed 1.0.244; workers markets-company-bridge (Codex) and
+  markets-company-app (Claude) for his investor company view; phone-bar-icons (Cursor). Contest: HUD Desk in the
+  Finance track, posts drafted in store/promo-posts-2026-12.md (TODOS.md).
 - 2026-12-10 UTC beta 1.0.242 (bridge 1.0.242): worker markets-currency (Cursor) merged: Bloomberg BEst
   EPS, sales and EBITDA are converted into the quote currency with an EQY_FUND_CRNCY override. A minor-unit quote
   keeps Bloomberg's spelling (GBp, ZAr, ILs were checked; the major currency misses the P/E by the 100x minor-unit
@@ -468,7 +474,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.243. When Even Hub
+  1.0.244. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
