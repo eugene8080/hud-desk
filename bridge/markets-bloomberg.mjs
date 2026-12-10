@@ -1,8 +1,8 @@
 // Markets: the 'bloomberg' provider (docs/markets.md; bridge/markets.mjs has the provider interface).
 //
 // The Bloomberg Terminal on the bridge PC serves its Desktop API on localhost:8194 (bbcomm). Node has no blpapi, so a
-// small Python worker (bridge/markets-bloomberg.py) holds one blpapi session and runs reference-data requests (BDP)
-// for the bridge, as the Chat voice worker does for speech (bridge/chat-voice.mjs): JSON lines over stdin/stdout,
+// small Python worker (bridge/markets-bloomberg.py) holds one blpapi session and runs reference-data requests (BDP,
+// BDS, BDH) and intraday bars for the bridge, as the Chat voice worker does for speech (bridge/chat-voice.mjs): JSON lines over stdin/stdout,
 // one request at a time, stopped after a few idle minutes.
 //
 // Before the worker is used, a TCP probe of the port answers in about a millisecond whether anything listens: with
@@ -330,6 +330,113 @@ function startWorker({ python, host, port, connectMs, spawn }) {
 
 export const BLOOMBERG_DELAY_NOTE = 'Bloomberg Terminal (Desktop API) on the PC: real-time or delayed by exchange, as the Terminal\'s exchange entitlements allow.';
 
+// Intraday chart (docs/markets.md 'Intraday chart'). Five-minute bars, the last four days (96 hours), at most 120
+// points of the latest exchange date. The bar request can try three event types, each with the worker's own 9 s
+// deadline, so this one call waits longer than a quote.
+export const INTRADAY_INTERVAL_MIN = 5;
+export const INTRADAY_LOOKBACK_MS = 4 * 24 * 60 * 60 * 1000;
+export const MAX_INTRADAY_POINTS = 120;
+const INTRADAY_TIMEOUT_MS = 30_000;
+const LIVE_BAR_MS = 30 * 60_000;
+// Primary-exchange MIC (ID_MIC_PRIM_EXCH) to an IANA zone, so the session date follows daylight saving. An unmapped
+// or empty MIC uses TIME_ZONE_NUM (hours from GMT, a fixed offset) and then UTC.
+const MIC_ZONE = Object.assign(Object.create(null), {
+  XNYS: 'America/New_York', XNAS: 'America/New_York', XASE: 'America/New_York', ARCX: 'America/New_York',
+  BATS: 'America/New_York', XNMS: 'America/New_York', XNGS: 'America/New_York', XNIM: 'America/New_York',
+  XCBO: 'America/Chicago', XCME: 'America/Chicago', XCBT: 'America/Chicago', XNYM: 'America/New_York', XCEC: 'America/New_York',
+  XTSE: 'America/Toronto', XTSX: 'America/Toronto',
+  XLON: 'Europe/London', XDUB: 'Europe/Dublin', XPAR: 'Europe/Paris', XAMS: 'Europe/Amsterdam', XBRU: 'Europe/Brussels',
+  XLIS: 'Europe/Lisbon', XMAD: 'Europe/Madrid', XMIL: 'Europe/Rome', XETR: 'Europe/Berlin', XFRA: 'Europe/Berlin',
+  XSWX: 'Europe/Zurich', XSTO: 'Europe/Stockholm', XHEL: 'Europe/Helsinki', XCSE: 'Europe/Copenhagen', XOSL: 'Europe/Oslo',
+  XWBO: 'Europe/Vienna', XWAR: 'Europe/Warsaw', XPRA: 'Europe/Prague', XBUD: 'Europe/Budapest', XATH: 'Europe/Athens',
+  XIST: 'Europe/Istanbul', XJSE: 'Africa/Johannesburg', XTAE: 'Asia/Jerusalem', XHKG: 'Asia/Hong_Kong',
+  XSHG: 'Asia/Shanghai', XSHE: 'Asia/Shanghai', XTKS: 'Asia/Tokyo', XOSE: 'Asia/Tokyo', XSES: 'Asia/Singapore',
+  XKRX: 'Asia/Seoul', XKOS: 'Asia/Seoul', XTAI: 'Asia/Taipei', XBOM: 'Asia/Kolkata', XNSE: 'Asia/Kolkata',
+  XASX: 'Australia/Sydney', XNZE: 'Pacific/Auckland',
+});
+
+export function exchangeZone(mic, offsetHours) {
+  const code = typeof mic === 'string' ? mic.trim().toUpperCase() : '';
+  if (code in MIC_ZONE) return { source: 'mic', timeZone: MIC_ZONE[code] };
+  if (typeof offsetHours === 'number' && Number.isFinite(offsetHours) && offsetHours >= -12 && offsetHours <= 14) {
+    return { source: 'offset', offsetMinutes: Math.round(offsetHours * 60) };
+  }
+  return { source: 'utc' };
+}
+
+// The exchange-local calendar date of a UTC instant: YYYY-MM-DD.
+export function exchangeDate(utcMs, zone) {
+  if (zone?.timeZone) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone.timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date(utcMs));
+    const value = type => parts.find(part => part.type === type)?.value ?? '';
+    return `${value('year')}-${value('month')}-${value('day')}`;
+  }
+  return new Date(utcMs + (zone?.offsetMinutes || 0) * 60_000).toISOString().slice(0, 10);
+}
+
+// Evenly spaced, always keeping the first and the last. More than 120 bars cannot collide: the step is above one index.
+export function thinPoints(points, max = MAX_INTRADAY_POINTS) {
+  if (points.length <= max) return points.slice();
+  const last = points.length - 1;
+  const chosen = [];
+  const seen = new Set();
+  for (let i = 0; i < max; i++) {
+    const index = i === max - 1 ? last : Math.round((i * last) / (max - 1));
+    if (seen.has(index)) continue;
+    seen.add(index);
+    chosen.push(points[index]);
+  }
+  return chosen;
+}
+
+const barStamp = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(value) ? value : undefined;
+
+// The latest exchange date's bars, plus the fields the chart needs. Null when nothing usable came back.
+// previousFrom is PX_YEST_CLOSE when the session is today and that field is present (it is the close before today);
+// otherwise the last bar of an earlier date in the window (PX_YEST_CLOSE would be this session's own close). The route
+// does not send previousFrom, eventType, zone, tried or barCount.
+export function buildIntradayView({
+  symbol, bars, now, zone, previousCloseField, currency, eventType, tried,
+  source = 'Bloomberg', delayNote = BLOOMBERG_DELAY_NOTE,
+} = {}) {
+  const where = zone && typeof zone === 'object' ? zone : { source: 'utc' };
+  const parsed = [];
+  for (const bar of Array.isArray(bars) ? bars : []) {
+    const time = barStamp(bar?.time);
+    const ms = time ? Date.parse(time) : NaN;
+    const close = num(bar?.close);
+    if (!Number.isFinite(ms) || close === undefined) continue;
+    parsed.push({ ms, time, open: num(bar?.open), high: num(bar?.high), low: num(bar?.low), close });
+  }
+  const ordered = [...new Map(parsed.map(bar => [bar.ms, bar])).values()].sort((a, b) => a.ms - b.ms);
+  if (!ordered.length) return null;
+  const session = exchangeDate(ordered.at(-1).ms, where);
+  const rows = ordered.filter(bar => exchangeDate(bar.ms, where) === session);
+  if (!rows.length) return null;
+  const today = exchangeDate(now, where);
+  const latest = rows.at(-1);
+  const live = session === today && latest.ms - now <= 60_000 && now - latest.ms <= LIVE_BAR_MS;
+  const prior = ordered.findLast(bar => exchangeDate(bar.ms, where) < session);
+  const field = num(previousCloseField);
+  const previousFrom = session === today && field !== undefined ? 'PX_YEST_CLOSE' : prior ? 'prior-session' : undefined;
+  const highs = rows.map(bar => bar.high).filter(value => value !== undefined);
+  const lows = rows.map(bar => bar.low).filter(value => value !== undefined);
+  const view = {
+    symbol, source, asOf: new Date(now).toISOString(), delayNote,
+    currency: text(currency)?.slice(0, 8), session, live, intervalMin: INTRADAY_INTERVAL_MIN,
+    points: thinPoints(rows.map(bar => ({ t: bar.time, close: bar.close }))),
+    previousClose: previousFrom === 'PX_YEST_CLOSE' ? field : prior?.close,
+    open: rows[0].open, high: highs.length ? Math.max(...highs) : undefined,
+    low: lows.length ? Math.min(...lows) : undefined, last: latest.close,
+    eventType: typeof eventType === 'string' ? eventType : undefined,
+    zone: where.source, previousFrom, barCount: rows.length,
+    tried: Array.isArray(tried) ? tried.filter(item => typeof item === 'string') : undefined,
+  };
+  return Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined));
+}
+
 // createBloombergProvider(options): the provider object of bridge/markets.mjs. Options (config.local.json
 // markets.bloomberg; tests pass fakes): python, host ('127.0.0.1'), port (8194), connectMs (3000), requestTimeoutMs
 // (12000), idleMs (10 min), and for tests spawn, probe (port check), findPython, env, log.
@@ -356,7 +463,7 @@ export function createBloombergProvider({
   }
   function stopWorker() { clearTimeout(idle); worker?.stop(); worker = null; }
   // One worker request, queued behind the last one. Checks the port first so a closed Terminal answers at once.
-  function run(body) {
+  function run(body, timeoutMs = requestTimeoutMs) {
     const work = queue.then(async () => {
       if (closed) throw asError('failed');
       const executable = await locate();
@@ -365,7 +472,7 @@ export function createBloombergProvider({
       clearTimeout(idle);
       if (!worker?.alive) worker = startWorker({ python: executable, host, port, connectMs, spawn });
       try {
-        return await worker.request(body, requestTimeoutMs);
+        return await worker.request(body, timeoutMs);
       } catch (error) {
         // no-blpapi: the found Python lost blpapi (or another took its place on PATH): look again next time.
         if (error?.code === 'no-blpapi') found = null;
@@ -507,6 +614,32 @@ export function createBloombergProvider({
     historical, company,
     // The live field check (scripts/markets-fields.mjs, docs/markets.md): FLDS metadata for each mnemonic.
     async fieldInfo(fields) { return (await run({ op: 'fieldinfo', fields })).data ?? {}; },
+    // Today's session, or the last one when today's has not started. Quote currency keeps Bloomberg's spelling
+    // (GBp). The bar request covers the last four days; the view keeps the latest exchange date (docs/markets.md).
+    async intraday(symbol, quote) {
+      if (quote?.error === 'unknown symbol') throw new MarketsError('unknown symbol', 404);
+      const at = now();
+      const end = new Date(at);
+      const start = new Date(at - INTRADAY_LOOKBACK_MS);
+      const fields = ['PX_YEST_CLOSE', 'TIME_ZONE_NUM', 'ID_MIC_PRIM_EXCH', ...(quote?.currency ? [] : ['CRNCY'])];
+      const { data } = await bdp([symbol], fields);
+      const row = data[symbol];
+      if (!row || typeof row !== 'object') throw new MarketsError('failed', 502);
+      if (row._error) throw new MarketsError('unknown symbol', 404);
+      const answer = await run({
+        op: 'intraday', security: symbol, interval: INTRADAY_INTERVAL_MIN,
+        start: start.toISOString(), end: end.toISOString(),
+      }, Math.max(requestTimeoutMs, INTRADAY_TIMEOUT_MS));
+      const payload = answer.data && typeof answer.data === 'object' ? answer.data : {};
+      if (payload._error) throw new MarketsError('unknown symbol', 404);
+      const view = buildIntradayView({
+        symbol, bars: payload.bars, now: at, zone: exchangeZone(row.ID_MIC_PRIM_EXCH, num(row.TIME_ZONE_NUM)),
+        previousCloseField: row.PX_YEST_CLOSE, currency: quote?.currency ?? row.CRNCY,
+        eventType: payload.eventType, tried: payload.tried,
+      });
+      if (!view) throw new MarketsError('no data', 502);
+      return view;
+    },
     close() { closed = true; stopWorker(); },
   };
 }

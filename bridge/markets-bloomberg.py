@@ -12,13 +12,17 @@ Requests (the bridge validates them first; this script checks them again):
   {"id": 4, "op": "bds", "securities": [...], "fields": [...], "overrides": {...}} -> named bulk rows
   {"id": 5, "op": "bdh", "securities": [...], "fields": [...], "start": "YYYYMMDD", "end": "YYYYMMDD",
    "period": "YEARLY" | "QUARTERLY", "currency"?: "USD", "overrides"?: {...}} -> dated fiscal rows
+  {"id": 6, "op": "intraday", "security": "IBM US Equity", "interval": 5,
+   "start": "YYYY-MM-DDTHH:MM:SSZ", "end": "YYYY-MM-DDTHH:MM:SSZ"}
+   -> one IntradayBarRequest (then BID / BEST_BID if TRADE has no bars). Bars are
+   {time ISO UTC, open, high, low, close, volume}; eventType is the type that answered.
 Answers:
   {"id": 1, "ok": true, "data": {...}, "utc": true}
   {"id": 1, "ok": false, "error": "<code>", "message": "<short reason>"}
 Error codes: terminal-offline (no session: the Terminal is not running), not-logged-in (the session starts but the
 reference-data service does not open), not-entitled, timeout, bad-request, failed.
 
-Reads only: reference data and field metadata. No subscriptions, no order or trading services.
+Reads only: reference data, intraday bars and field metadata. No subscriptions, no order or trading services.
 Values: numbers as numbers (NaN as null), dates as 'YYYY-MM-DD', times as 'HH:MM:SS', date-times as ISO 8601.
 `utc` says whether the request asked Bloomberg for UTC times (ReferenceDataRequest.useUTCTime).
 """
@@ -41,6 +45,12 @@ SECURITY_RE = re.compile(r"^[A-Za-z0-9 ./=:+&'-]{1,64}$")
 MAX_SECURITIES = 50
 MAX_FIELDS = 60
 MAX_OVERRIDES = 8
+# IntradayBarRequest (Bloomberg Core Developer Guide, Intraday Bar): one security and one event type per request.
+# The guide's event types are TRADE, BID, ASK, BEST_BID and BEST_ASK. Bid ticks are published as BID or BEST_BID
+# depending on the exchange. Equities, equity indices and commodities usually answer TRADE. A currency is quoted,
+# so TRADE is often empty and BID is the bar. The first of these with at least one bar is the answer.
+INTRADAY_EVENTS = ("TRADE", "BID", "BEST_BID")
+MAX_INTRADAY_DAYS = 5
 # Per-event wait for one request's answer, and the whole request's deadline (the bridge has its own, longer one).
 EVENT_MS = 4000
 REQUEST_SECONDS = 9.0
@@ -120,8 +130,11 @@ class Bloomberg:
         self.session = None
         self.fields_open = False
 
-    def drain(self, queue: Any) -> list:
-        """Every message of one request, until its RESPONSE. Raises timeout / bad-request / not-entitled / failed."""
+    def drain(self, queue: Any, soft_security: bool = False) -> list | None:
+        """Every message of one request, until its RESPONSE. Raises timeout / bad-request / not-entitled / failed.
+
+        With soft_security, a BAD_SEC response is None instead of an error (an unknown intraday security).
+        """
         blpapi = self.blpapi
         deadline = time.monotonic() + REQUEST_SECONDS
         messages: list = []
@@ -140,10 +153,20 @@ class Bloomberg:
                         raise WorkerError("failed", "Bloomberg request failed", reset=True)
                 continue
             for message in batch:
+                if soft_security and self.bad_security(message):
+                    return None
                 self.raise_response_error(message)
                 messages.append(message)
             if kind == blpapi.Event.RESPONSE:
                 return messages
+
+    @staticmethod
+    def bad_security(message: Any) -> bool:
+        if not message.hasElement("responseError"):
+            return False
+        error = message.getElement("responseError")
+        category = error.getElementAsString("category") if error.hasElement("category") else ""
+        return category.upper() == "BAD_SEC"
 
     @staticmethod
     def raise_response_error(message: Any) -> None:
@@ -161,10 +184,10 @@ class Bloomberg:
             raise WorkerError("not-logged-in", short(text), reset=True)
         raise WorkerError("failed", short(text), reset=True)
 
-    def send(self, request: Any) -> list:
+    def send(self, request: Any, soft_security: bool = False) -> list | None:
         queue = self.blpapi.EventQueue()
         self.session.sendRequest(request, eventQueue=queue)
-        return self.drain(queue)
+        return self.drain(queue, soft_security=soft_security)
 
     def ref_request(self, kind: str, securities: list[str], fields: list[str], overrides: dict[str, str]) -> Any:
         session = self.start()
@@ -254,6 +277,88 @@ class Bloomberg:
                                                      for i in range(rows.numValues()))
         return result
 
+    def intraday(self, security: str, interval: int, start: dt.datetime, end: dt.datetime) -> dict:
+        """Intraday bars for one security. TRADE first; BID then BEST_BID when that type has no bars.
+
+        A BAD_SEC answer stops the fallback (the security is unknown). Times in the bars are UTC.
+        """
+        tried: list[str] = []
+        for event in INTRADAY_EVENTS:
+            bars = self.intraday_once(security, event, interval, start, end)
+            tried.append(event)
+            if bars is None:
+                return {"_error": "unknown security", "bars": [], "eventType": event, "tried": tried}
+            if bars:
+                return {"bars": bars, "eventType": event, "tried": tried}
+        return {"bars": [], "eventType": tried[-1], "tried": tried}
+
+    def intraday_once(self, security: str, event: str, interval: int, start: dt.datetime, end: dt.datetime) -> list | None:
+        """One IntradayBarRequest. None means the security was rejected; [] means that event type had no bars."""
+        session = self.start()
+        request = session.getService("//blp/refdata").createRequest("IntradayBarRequest")
+        request.set("security", security)
+        request.set("eventType", event)
+        request.set("interval", interval)
+        # Naive UTC, as the Desktop API's intraday datetimes are UTC (Core Developer Guide).
+        request.set("startDateTime", start)
+        request.set("endDateTime", end)
+        request.set("gapFillInitialBar", False)
+        messages = self.send(request, soft_security=True)
+        if messages is None:
+            return None
+        return self.read_bars(messages)
+
+    def read_bars(self, messages: list) -> list:
+        bars: list = []
+        for message in messages:
+            if not message.hasElement("barData"):
+                continue
+            data = message.getElement("barData")
+            if not data.hasElement("barTickData"):
+                continue
+            rows = data.getElement("barTickData")
+            for i in range(rows.numValues()):
+                row = rows.getValueAsElement(i)
+                stamp = self.bar_time(row)
+                close = self.bar_number(row, "close")
+                if stamp is None or close is None:
+                    continue
+                bars.append({"time": stamp, "open": self.bar_number(row, "open"), "high": self.bar_number(row, "high"),
+                             "low": self.bar_number(row, "low"), "close": close, "volume": self.bar_number(row, "volume")})
+        return bars
+
+    def bar_time(self, row: Any) -> str | None:
+        if not row.hasElement("time"):
+            return None
+        try:
+            text = iso(row.getElement("time").getValueAsDatetime())
+        except Exception:
+            return None
+        if not text or "T" not in text:
+            return None
+        # Intraday bar times are UTC. A naive datetime from blpapi has no offset; treat it as UTC.
+        return text if text.endswith("Z") else text + "Z"
+
+    def bar_number(self, row: Any, name: str) -> float | None:
+        if not row.hasElement(name):
+            return None
+        element = row.getElement(name)
+        try:
+            if element.isNull():
+                return None
+        except Exception:
+            pass
+        try:
+            number = float(element.getValueAsFloat())
+        except Exception:
+            try:
+                number = float(element.getValueAsInteger())
+            except Exception:
+                return None
+        if math.isnan(number) or math.isinf(number):
+            return None
+        return number
+
     def value(self, element: Any) -> Any:
         """One scalar as JSON. Arrays and sequences are not requested by the bridge and come back as None."""
         blpapi = self.blpapi
@@ -338,6 +443,32 @@ def overrides_of(value: Any) -> dict[str, str]:
     return value
 
 
+_UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$")
+
+
+def parse_utc(value: Any) -> dt.datetime:
+    if not isinstance(value, str) or not _UTC_RE.fullmatch(value):
+        raise WorkerError("bad-request", "bad date")
+    try:
+        return dt.datetime.strptime(value[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc)
+    except ValueError as error:
+        raise WorkerError("bad-request", "bad date") from error
+
+
+def intraday_window(request: dict) -> tuple[str, int, dt.datetime, dt.datetime]:
+    """The security, the interval (1-60 minutes) and a UTC window of at most five days. End datetimes are naive UTC."""
+    security = request.get("security")
+    if not isinstance(security, str) or not SECURITY_RE.fullmatch(security):
+        raise WorkerError("bad-request", "bad security")
+    interval = request.get("interval")
+    if type(interval) is not int or not 1 <= interval <= 60:
+        raise WorkerError("bad-request", "bad interval")
+    start, end = parse_utc(request.get("start")), parse_utc(request.get("end"))
+    if end < start or (end - start).total_seconds() > MAX_INTRADAY_DAYS * 86400:
+        raise WorkerError("bad-request", "bad date range")
+    return security, interval, start.replace(tzinfo=None), end.replace(tzinfo=None)
+
+
 def handle(bloomberg: Bloomberg, request: dict) -> dict:
     op = request.get("op")
     if op == "ping":
@@ -367,6 +498,9 @@ def handle(bloomberg: Bloomberg, request: dict) -> dict:
             return {"data": bloomberg.bdh(securities, fields, overrides, period, request["start"], request["end"], currency)}
         data, utc = bloomberg.bdp(securities, fields, overrides, bulk=op == "bds")
         return {"data": data, "utc": utc}
+    if op == "intraday":
+        security, interval, start, end = intraday_window(request)
+        return {"data": bloomberg.intraday(security, interval, start, end), "utc": True}
     if op == "fieldinfo":
         return {"data": bloomberg.fieldinfo(strings(request.get("fields"), FIELD_RE, MAX_FIELDS))}
     raise WorkerError("bad-request", "unknown op")

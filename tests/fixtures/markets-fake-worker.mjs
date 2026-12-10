@@ -11,12 +11,18 @@ emit({ ready: true, blpapi: 'fake' });
 // Invented securities and values (no real market data).
 const ROWS = {
   'NWTR US Equity': { NAME: 'NORTHWIND TRAILS', LONG_COMP_NAME: 'Northwind Trails Inc', PX_LAST: 42.5, CHG_NET_1D: 0.85, CHG_PCT_1D: 2.04,
-    CRNCY: 'USD', LAST_UPDATE_DT: '2026-12-09', TIME: '21:00:00', CUR_MKT_CAP: 12_300_000_000 },
+    CRNCY: 'USD', LAST_UPDATE_DT: '2026-12-09', TIME: '21:00:00', CUR_MKT_CAP: 12_300_000_000,
+    ID_MIC_PRIM_EXCH: 'XNYS', TIME_ZONE_NUM: -5, PX_YEST_CLOSE: 39 },
   'CTSO HK Equity': { NAME: 'CONTOSO HOLDINGS', PX_LAST: 18.02, CHG_NET_1D: -0.4, CHG_PCT_1D: -2.17, CRNCY: 'HKD',
     LAST_UPDATE_DT: '2026-12-10', TIME: '08:08:00', CUR_MKT_CAP: 98_000_000_000 },
   // Minor-unit quote: BEST_EPS is multiplied by 100 only when the request's EQY_FUND_CRNCY is exactly GBp.
   'PENCE LN Equity': { NAME: 'PENCE EXAMPLE', LONG_COMP_NAME: 'Pence Example plc', PX_LAST: 210, CHG_NET_1D: 1, CHG_PCT_1D: 0.48,
-    CRNCY: 'GBp', LAST_UPDATE_DT: '2026-12-10', TIME: '09:00:00', CUR_MKT_CAP: 3_000_000_000, EQY_FUND_CRNCY: 'GBP' },
+    CRNCY: 'GBp', LAST_UPDATE_DT: '2026-12-10', TIME: '09:00:00', CUR_MKT_CAP: 3_000_000_000, EQY_FUND_CRNCY: 'GBP',
+    ID_MIC_PRIM_EXCH: 'XLON', TIME_ZONE_NUM: 0, PX_YEST_CLOSE: 180 },
+  // Known to reference data, with no intraday bars.
+  'FLAT US Equity': { NAME: 'FLAT EXAMPLE', PX_LAST: 1, CHG_NET_1D: 0, CHG_PCT_1D: 0, CRNCY: 'USD',
+    LAST_UPDATE_DT: '2026-12-10', TIME: '15:00:00', CUR_MKT_CAP: 1_000_000,
+    ID_MIC_PRIM_EXCH: 'XNYS', TIME_ZONE_NUM: -5, PX_YEST_CLOSE: 1 },
   // No pricing currency. EQY_FUND_CRNCY is the label; an override on this row is a wrong request (EPS 0.01).
   'BARE XX Equity': { NAME: 'BARE EXAMPLE', LONG_COMP_NAME: 'Bare Example Co', PX_LAST: 10, CHG_NET_1D: 0.1, CHG_PCT_1D: 1,
     LAST_UPDATE_DT: '2026-12-10', TIME: '10:00:00', CUR_MKT_CAP: 2_000_000_000, EQY_FUND_CRNCY: 'EUR' },
@@ -84,6 +90,27 @@ createInterface({ input: process.stdin }).on('line', line => {
       data[symbol] = { PG_REVENUE: REVENUE_ROWS, PG_OPERATING_INCOME: EBIT_ROWS };
     }
     emit({ id: request.id, ok: true, data });
+    return;
+  }
+  if (request.op === 'intraday') {
+    const end = Date.parse(request.end), start = Date.parse(request.start);
+    if (request.interval !== 5 || !Number.isFinite(end) || end - start !== 4 * 24 * 60 * 60 * 1000) {
+      emit({ id: request.id, ok: false, error: 'bad-request', message: 'bad intraday window' });
+      return;
+    }
+    if (!ROWS[request.security]) {
+      emit({ id: request.id, ok: true, data: { _error: 'unknown security', bars: [], eventType: 'TRADE', tried: ['TRADE'] }, utc: true });
+      return;
+    }
+    if (request.security === 'FLAT US Equity') {
+      emit({ id: request.id, ok: true, data: { bars: [], eventType: 'TRADE', tried: ['TRADE', 'BID', 'BEST_BID'] }, utc: true });
+      return;
+    }
+    // Invented bars: one on the previous UTC day, then six five-minute bars ending five minutes before `end`.
+    const bar = (ms, close) => ({ time: new Date(ms).toISOString(), open: close - 0.5, high: close + 0.5, low: close - 1, close, volume: 100 });
+    const bars = [bar(end - 24 * 60 * 60 * 1000, 10)];
+    for (let i = 6; i >= 1; i--) bars.push(bar(end - i * 5 * 60 * 1000, 10 + i));
+    emit({ id: request.id, ok: true, data: { bars, eventType: 'TRADE', tried: ['TRADE'] }, utc: true });
     return;
   }
   if (request.op === 'bdp') {

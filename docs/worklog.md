@@ -103,6 +103,32 @@ the median renderer time for the four chart pages was 22–32 ms per page with t
 Final npm test passed 1,550 of 1,552 with 2 skipped and 0 failures. The app build and TypeScript check passed.
 Merge, release and physical-device checks remain with the coordinator.
 
+2026-12-10 UTC worker markets-intraday-bridge (Cursor; not merged, no beta, no bridge restart, no push): the bridge
+side of the Markets intraday line. `GET /api/markets/intraday` (pairing token and private-host gate) returns today's
+session, or the last one when today's has not started, from one read-only IntradayBarRequest on `//blp/refdata`
+(TRADE, then BID, then BEST_BID if TRADE has no bars; interval 5; `gapFillInitialBar` false; times UTC; 96-hour
+window; the worker rejects more than five days or an interval outside 1-60). The view keeps the latest bar's
+exchange date, at most 120 points. `live` is that date equal to today in the exchange zone and the latest bar at
+most 30 minutes old. `previousClose` is `PX_YEST_CLOSE` when the session is today, otherwise the prior session's
+last bar. Currency is the quote's `CRNCY`, minor units left as Bloomberg spells them. Cache 60 seconds while live,
+15 minutes when not, one request in flight, stale for 30 minutes. Bloomberg's capabilities entry sets `intraday: true`.
+Zone: `ID_MIC_PRIM_EXCH` mapped to an IANA name, else `TIME_ZONE_NUM` (FLDS: "Time Zone Number"; a number from -12
+to 14 is hours from UTC), else the UTC date.
+
+Live check `node scripts/markets-fields.mjs --intraday` (counts and shapes only, no prices): field info PX_YEST_CLOSE
+Double "Yesterday Close Price", TIME_ZONE_NUM Double "Time Zone Number", ID_MIC_PRIM_EXCH String "Primary Exchange
+MIC". SPX Index bars=82 points=82 session=9999-99-99 live=yes event=TRADE tried=TRADE zone=utc previous=PX_YEST_CLOSE
+(tz empty, mic empty). IBM US Equity bars=81 points=81 live=yes event=TRADE zone=mic previous=PX_YEST_CLOSE (tz a
+number in range, mic mapped, offset date matches the MIC date). 700 HK Equity bars=70 points=70 live=no event=TRADE
+zone=mic previous=prior-session (offset date matches): the read was before the Hong Kong open, so the latest bar's
+exchange date was not today. EURUSD Curncy bars=260 points=120 live=yes event=TRADE zone=utc previous=PX_YEST_CLOSE
+(tz empty, mic empty). CL1 Comdty bars=198 points=120 live=yes event=TRADE zone=mic previous=PX_YEST_CLOSE (offset
+date matches). TRADE answered all five. BID and BEST_BID were not used.
+
+`node --test --test-concurrency=8 tests/*.test.mjs`: 1,553 tests, 1,551 pass, 2 skipped, 0 fail. App `tsc --noEmit`
+passes. `npm --prefix app run build` passes. NOT done: no `app/` edit (the Markets app worker draws the chart and
+adds the type), no version bump, no beta upload, no bridge restart, no push. The coordinator merges and releases.
+
 2026-12-10 UTC beta 1.0.247 (app only; bridge 1.0.245): coordinator merged worker markets-manual-refresh (Codex;
 commit 0c838db; Eugene: "can't we just only fetch when you hit refresh instead of polling every 15 seconds?"). Review:
 every Markets timer is gone (watchlist 15 s / away 60 s / retry 30 s / detail and company 60 s in app/src/main.ts;
