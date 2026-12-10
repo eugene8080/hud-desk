@@ -1,7 +1,11 @@
 // orca CLI の薄いラッパー。全て `--json` で呼び、result を返す。
 import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createConnection } from 'node:net';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { orcaExecutable } from './platform.mjs';
+import { orcaExecutable, orcaUserDataDir } from './platform.mjs';
 import { parseChoices, validateChoice } from './choices.mjs';
 import { sessionTitles, sessionTitle } from './session-titles.mjs';
 import { activityState, agentAttention, orcaReadState, reportedElapsed } from './activity.mjs';
@@ -20,6 +24,10 @@ async function readChat(handle) {
 
 const run = promisify(execFile);
 const ORCA = orcaExecutable();
+const desktopRuntime = process.platform === 'win32' && ![
+  'ORCA_BIN', 'ORCA_CLI_COMMAND', 'ORCA_DEV_REPO_ROOT', 'ORCA_USER_DATA_PATH',
+  'ORCA_ENVIRONMENT', 'ORCA_PAIRING_CODE',
+].some(key => process.env[key]);
 
 export function looksLikeShellPrompt(line) {
   return /^\s*(?:PS\s+.+>|[A-Za-z]:\\[^>]*>|[^\s@]+@[^\s]+\s+\S+\s+%\s*$|\$\s*$)/.test(line);
@@ -36,6 +44,55 @@ export async function orca(args, { timeoutMs = 15000 } = {}) {
   return out.result;
 }
 
+// Orca's local CLI uses newline-delimited RPC on Windows. The CLI remains the
+// fallback for custom/remote runtimes and for desktop versions with older RPCs.
+// Only the read call sites below use this path. Never log the descriptor or frames.
+async function desktopRead(method, params) {
+  if (!desktopRuntime) throw new Error('Use the configured Orca CLI');
+  const { authToken, runtimeId, transports } = JSON.parse(await readFile(join(orcaUserDataDir(), 'orca-runtime.json'), 'utf8'));
+  const endpoint = transports?.find(transport => transport.kind === 'named-pipe')?.endpoint;
+  if (typeof endpoint !== 'string' || !/^\\\\\.\\pipe\\orca-[\w-]+$/i.test(endpoint) ||
+      typeof authToken !== 'string' || !authToken || typeof runtimeId !== 'string' || !runtimeId) {
+    throw new Error('Invalid local Orca runtime descriptor');
+  }
+  return new Promise((resolve, reject) => {
+    const id = randomUUID();
+    const socket = createConnection(endpoint);
+    const fail = () => socket.destroy(new Error('Local Orca read unavailable'));
+    const timer = setTimeout(fail, 750);
+    let buffer = '';
+    socket.once('error', reject);
+    socket.once('close', () => {
+      clearTimeout(timer);
+      reject(new Error('Local Orca read closed'));
+    });
+    socket.once('connect', () => socket.write(JSON.stringify({ id, authToken, method, params }) + '\n'));
+    socket.setEncoding('utf8').on('data', chunk => {
+      buffer += chunk;
+      if (Buffer.byteLength(buffer) > 16 * 1024 * 1024) return fail();
+      let end;
+      while ((end = buffer.indexOf('\n')) >= 0) {
+        let frame;
+        try { frame = JSON.parse(buffer.slice(0, end)); } catch { return fail(); }
+        buffer = buffer.slice(end + 1);
+        if (frame?._keepalive) continue;
+        if (frame?.ok !== true || frame.id !== id || frame._meta?.runtimeId !== runtimeId ||
+            !frame.result || typeof frame.result !== 'object') return fail();
+        resolve(frame.result);
+        socket.destroy();
+        return;
+      }
+    });
+  });
+}
+
+function readOrca(method, params, args, valid, options) {
+  return desktopRead(method, params).then(result => {
+    if (!valid(result)) throw new Error('Unsupported local Orca response');
+    return result;
+  }).catch(() => orca(args, options));
+}
+
 // Claude Code はタイトル先頭に状態記号を付ける: ✳ = 入力待ち、◐◓◑◒ 等 = 作業中
 function stateFromTitle(title) {
   if (!title) return 'unknown';
@@ -49,10 +106,11 @@ function stateFromTitle(title) {
 export async function listThreads({ onBindings, onWorktrees, timeoutMs } = {}) {
   const options = { timeoutMs };
   const [{ terminals, visualLayouts }, { worktrees }, agents] = await Promise.all([
-    orca(['terminal', 'list', '--include-visual-layouts'], options),
-    orca(['worktree', 'ps'], options),
+    readOrca('terminal.list', { includeVisualLayouts: true }, ['terminal', 'list', '--include-visual-layouts'],
+      r => Array.isArray(r.terminals) && r.visualLayouts !== undefined, options),
+    readOrca('worktree.ps', {}, ['worktree', 'ps'], r => Array.isArray(r.worktrees), options),
     // Chats (not terminal panes) come only from the agent list; a failure there keeps the terminals.
-    orca(['agent', 'list'], options).then(r => r.agents, () => []),
+    readOrca('agent.list', {}, ['agent', 'list'], r => Array.isArray(r.agents), options).then(r => r.agents, () => []),
   ]);
   onWorktrees?.(Array.isArray(worktrees) ? worktrees : []);
   const hermesDiscovery = hermes.discover();
@@ -191,24 +249,19 @@ export function codexAnswersOnly(lines) {
   return out;
 }
 
-// スレッドのエージェント種別(terminal show の agentIdentity)。変わらないので覚えておく
-const agentCache = new Map();
-async function agentOf(handle) {
-  if (!agentCache.has(handle)) {
-    const r = await orca(['terminal', 'show', '--terminal', handle]).catch(() => null);
-    agentCache.set(handle, r?.terminal?.agentIdentity ?? null);
-  }
-  return agentCache.get(handle);
-}
+const showTerminal = handle => readOrca('terminal.show', { terminal: handle },
+  ['terminal', 'show', '--terminal', handle], r => r.terminal?.handle === handle);
+const terminalScreen = handle => readOrca('terminal.read', { terminal: handle, screen: true },
+  ['terminal', 'read', '--terminal', handle, '--screen'],
+  r => r.terminal?.handle === handle && r.terminal.source === 'screen' && Array.isArray(r.terminal.tail));
 
 export async function readThread(handle) {
   if (isHermes(handle)) return hermes.read(handle);
   if (isChat(handle)) { const { text } = await readChat(handle); return { text, menu: null, progress: '' }; }
-  const live = await requireLiveTerminal(handle);
-  const { terminal } = await orca(['terminal', 'read', '--terminal', handle, '--screen']);
+  const [live, { terminal }] = await Promise.all([requireLiveTerminal(handle), terminalScreen(handle)]);
   const lines = terminal.tail || [];
   const menu = parseChoices(lines);
-  const agent = await agentOf(handle);
+  const agent = live.agentIdentity ?? null;
   const answer = menu ? '' : terminalConversation(lines, agent, terminal.columns ?? terminal.cols ?? live.columns ?? live.cols);
   // Orca's agentIdentity can survive after Codex exits back to PowerShell.
   // Native voice must see a current Codex input row, never type into that shell.
@@ -236,7 +289,9 @@ export async function readHistory(handle) {
   } catch (e) { reason = `Saved conversation unavailable: ${e.message}`; }
   const fallback = await requireLiveTerminal(handle);
   if (fallback.incarnationId !== live.incarnationId) throw new Error('Terminal changed while loading history');
-  const { terminal } = await orca(['terminal', 'read', '--terminal', handle, '--limit', '1000']);
+  const { terminal } = await readOrca('terminal.read', { terminal: handle, limit: 1000 },
+    ['terminal', 'read', '--terminal', handle, '--limit', '1000'],
+    r => r.terminal?.handle === handle && Array.isArray(r.terminal.tail));
   // This is bounded Orca scrollback, not an invented or inferred conversation.
   const columns = terminal.columns ?? terminal.cols ?? fallback.columns ?? fallback.cols;
   return { text: terminalConversation(terminal.tail || [], fallback.agentIdentity, columns) || (['codex', 'claude', 'cursor', 'openclaude'].includes(fallback.agentIdentity) ? '' : '> Conversation-only text is unavailable for this terminal format.'), limited: true, source: 'terminal-buffer', reason };
@@ -252,12 +307,27 @@ export async function readHistoryImage(handle, index) {
 
 export async function requireLiveTerminal(handle) {
   if (typeof handle !== 'string' || !handle) throw new Error('Missing terminal handle');
-  const { terminal } = await orca(['terminal', 'show', '--terminal', handle]);
+  const { terminal } = await showTerminal(handle);
   if (!terminal?.connected || terminal.orphaned) {
     throw new Error('Terminal is disconnected or orphaned.');
   }
   if (terminal.agentIdentity === 'hermes') throw new Error('Select the verified Hermes gateway session, not its terminal.');
   return terminal;
+}
+
+// A watch page hit gets a fresh terminal identity and output stamp without
+// reading its screen or scrollback. Check the saved binding and its file too:
+// /clear can change the transcript while leaving the terminal handle intact.
+export async function watchThreadRevision(handle) {
+  if (!handle.startsWith('term_')) return null;
+  const { terminal } = await desktopRead('terminal.show', { terminal: handle });
+  if (terminal?.handle !== handle || !terminal.connected || terminal.orphaned ||
+      !terminal.incarnationId || !Number.isFinite(terminal.lastOutputAt)) return null;
+  const { conversationRevision } = await import('./conversation.mjs');
+  const saved = await conversationRevision(terminal);
+  if (saved === null) return null;
+  return createHash('sha256').update(JSON.stringify([terminal.incarnationId, terminal.lastOutputAt, terminal.preview,
+    terminal.title, terminal.agentIdentity, terminal.agentWait, terminal.columns, terminal.cols, saved])).digest('hex');
 }
 
 export async function activity(handle) {

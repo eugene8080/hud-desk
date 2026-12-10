@@ -15,6 +15,8 @@ const LANGS = ['en', 'yue', 'auto'];
 const LINE_CHARS = 80;
 const DEFAULT_LINES = 12;
 const MAX_LINES = 40;
+const THREAD_CACHE_AGE = 60_000;
+const THREAD_CACHE_SIZE = 4;
 // Messages whose image the decoder refused (an animated sticker on an older ffmpeg, a format it lacks): their chat
 // rows stop offering a photo. Keys are [chat id, message id]; the oldest go first.
 const FAILED_PHOTOS = 256;
@@ -44,6 +46,13 @@ const isId = value => typeof value === 'string' && value.length > 0 &&
   Buffer.byteLength(value) <= MAX_ID_BYTES && !/[\p{Cc}\s]/u.test(value);
 const badRequest = () => new WatchError('bad-request', 400);
 const cursorExpired = () => new WatchError('cursor-expired', 409);
+const codingThreadPath = '/api/watch/coding/thread';
+
+async function timed(timing, key, read) {
+  const start = performance.now();
+  try { return await read(); }
+  finally { timing[key] = (timing[key] ?? 0) + Math.round(performance.now() - start); }
+}
 
 // Split one cleaned line into display rows of at most LINE_CHARS at word boundaries.
 // join is how this row attaches to the previous row of the same source line: '-' for the
@@ -200,6 +209,11 @@ function chooseSource(screenRaw, historyRaw) {
   return screenRaw;
 }
 
+function findAnchor(entries, before) {
+  return entries.findIndex(entry =>
+    entry.offset === before.o && entry.seg === before.s && lineFingerprint(entry.text) === before.f);
+}
+
 function id(value) {
   if (!isId(value)) throw badRequest();
   return value;
@@ -255,7 +269,7 @@ function summaryRoute(threads, unreadChats, now) {
 }
 
 export function createWatch({
-  coding, chat, codingAvailable, summaryThreads, decode, availableLanguages, transcribe, photos,
+  coding, chat, codingAvailable, summaryThreads, decode, availableLanguages, transcribe, photos, threadRevision, peekThreadRow,
   now = Date.now,
 }) {
   const listThreads = () => coding['GET /api/threads']();
@@ -265,6 +279,52 @@ export function createWatch({
     if (!row) throw new WatchError('session-not-found', 404);
     return row;
   };
+  const threadPages = new Map();
+  const revisionOf = (h, timing) => threadRevision
+    ? timed(timing, 'revision', async () => {
+      try { return await threadRevision(h); } catch { return null; }
+    })
+    : Promise.resolve(null);
+  async function loadThreadPage(h, before, timing) {
+    const started = now();
+    for (const [handle, page] of threadPages) {
+      if (started - page.usedAt >= THREAD_CACHE_AGE) threadPages.delete(handle);
+    }
+    const saved = before && threadPages.get(h);
+    const anchor = saved ? findAnchor(saved.entries, before) : -1;
+    const startRevision = revisionOf(h, timing);
+    if (anchor >= 0 && await startRevision === saved.revision && threadPages.get(h) === saved &&
+        now() - saved.usedAt < THREAD_CACHE_AGE) {
+      saved.usedAt = now();
+      threadPages.delete(h);
+      threadPages.set(h, saved);
+      timing.cache = 1;
+      return { ...saved, row: peekThreadRow?.(h) ?? saved.row, end: anchor };
+    }
+
+    const rowRead = timed(timing, 'list', () => codingRow(h));
+    const threadRead = timed(timing, 'thread', () => readThread(h));
+    const historyRead = timed(timing, 'history', () =>
+      coding['GET /api/history'](new URLSearchParams({ handle: h }))).catch(() => null);
+    // The listing decides whether this handle can be served. Keep that error
+    // ahead of a failed speculative screen read, as in the sequential route.
+    void threadRead.catch(() => {});
+    const row = await rowRead;
+    const [thread, history, revision] = await Promise.all([threadRead, historyRead, startRevision]);
+    const buildStart = performance.now();
+    const entries = roleEntries(chooseSource(thread.text || '', history?.text || ''));
+    const end = before ? findAnchor(entries, before) : entries.length;
+    timing.build = Math.round(performance.now() - buildStart);
+    if (revision != null && history != null) {
+      const checked = await revisionOf(h, timing);
+      if (revision === checked) {
+        threadPages.delete(h);
+        threadPages.set(h, { row, menu: thread.menu, entries, revision, usedAt: now() });
+        if (threadPages.size > THREAD_CACHE_SIZE) threadPages.delete(threadPages.keys().next().value);
+      }
+    }
+    return { row, menu: thread.menu, entries, end };
+  }
   const chatCall = (key, params, body) => {
     if (!chat) throw new WatchError('chat-unavailable', 503);
     return chat.routes[key](params, body);
@@ -288,34 +348,20 @@ export function createWatch({
         }));
       return fit({ items }, items.map(row => [row, 't']), items);
     },
-    'GET /api/watch/coding/thread': async params => {
+    ['GET ' + codingThreadPath]: async (params, _input, timing = {}) => {
       const h = id(params.get('h'));
       const n = parseLineCount(params);
       const beforeRaw = params.get('before');
       const before = beforeRaw === null ? null : decodeCursor(beforeRaw);
-      const row = await codingRow(h);
-      const thread = await readThread(h);
-      // Screen text when present; saved history when a menu hides it, or when history extends past the screen.
-      const screenRaw = thread.text || '';
-      let historyRaw = '';
-      try {
-        const history = await coding['GET /api/history'](new URLSearchParams({ handle: h }));
-        historyRaw = history?.text || '';
-      } catch { /* Unreadable history leaves the screen text only. */ }
-      const entries = roleEntries(chooseSource(screenRaw, historyRaw));
-      let end = entries.length;
-      if (before) {
-        const at = entries.findIndex(entry =>
-          entry.offset === before.o && entry.seg === before.s && lineFingerprint(entry.text) === before.f);
-        if (at < 0) throw cursorExpired();
-        end = at;
-      }
+      const { row, menu: liveMenu, entries, end } = await loadThreadPage(h, before, timing);
+      if (end < 0) throw cursorExpired();
+      const buildStart = performance.now();
       const start = Math.max(0, end - n);
       const selected = entries.slice(start, end);
       const lines = selected.map(entry => entry.text);
-      const menu = thread.menu ? {
-        id: thread.menu.id, q: display(thread.menu.question, 200),
-        opts: thread.menu.options.slice(0, 9).map(option => ({ v: option.value, label: display(option.label, 60) })),
+      const menu = liveMenu ? {
+        id: liveMenu.id, q: display(liveMenu.question, 200),
+        opts: liveMenu.options.slice(0, 9).map(option => ({ v: option.value, label: display(option.label, 60) })),
       } : null;
       const replies = coding['GET /api/replies']().map(label => display(label, 60));
       let older = start > 0 ? encodeCursor(entries[start]) : null;
@@ -344,6 +390,7 @@ export function createWatch({
       shrink();
       if (sizeOf(result) > JSON_BYTES) fit(result, fields);
       shrink();
+      timing.build = (timing.build ?? 0) + Math.round(performance.now() - buildStart);
       return result;
     },
     'POST /api/watch/coding/choice': async (_params, input) => {
@@ -463,6 +510,8 @@ export function createWatch({
 // imagePeek(token): the same JPEG without spending a fetch (HEAD), or null (bridge/watch-photo.mjs peek()).
 export async function handleWatch(req, res, url, route, { authorized, privateHostAllowed, raw, send, log = console.log, image, imagePeek }) {
   const started = Date.now();
+  const timing = route && req.method === 'GET' && url.pathname === codingThreadPath
+    ? { list: 0, thread: 0, history: 0, build: 0, revision: 0, cache: 0 } : undefined;
   const answer = (status, error) => send(res, status, { ok: false, error });
   // The photo link carries its credential in the path: it is logged as '/api/watch/img/*' with the bytes served.
   const photoLink = url.pathname.startsWith(PHOTO_PATH);
@@ -516,7 +565,7 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
         if (input === null || typeof input !== 'object' || Array.isArray(input)) return answer(400, 'bad-request');
       }
     }
-    const result = await route(url.searchParams, input);
+    const result = await route(url.searchParams, input, timing);
     if (sizeOf(result) > (url.pathname === '/api/watch/summary' ? SUMMARY_BYTES : JSON_BYTES)) {
       return answer(502, 'response-too-large');
     }
@@ -530,6 +579,7 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
   } finally {
     const ms = Date.now() - started;
     if (photoLink) log(`[watch] ${PHOTO_PATH}* ${res.statusCode} bytes=${served} ${ms}ms`);
-    else log(`[watch] ${route ? url.pathname : '/api/watch/*'} ${res.statusCode} count=${count} ${ms}ms`);
+    else log(`[watch] ${route ? url.pathname : '/api/watch/*'} ${res.statusCode} count=${count} ${ms}ms` +
+      (timing ? ` list=${timing.list}ms thread=${timing.thread}ms history=${timing.history}ms build=${timing.build}ms revision=${timing.revision}ms cache=${timing.cache}` : ''));
   }
 }

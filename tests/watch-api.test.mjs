@@ -195,6 +195,18 @@ test('watch gate applies to preflights and unknown routes and rejects forwarded 
   assert(logs.every(line => /^\[watch\] \/api\/watch\/\S+ \d{3} count=\d+ \d+ms$/.test(line)));
 });
 
+test('watch coding thread logs only numeric timing fields and records an older-page cache hit', async t => {
+  const { get, logs } = await serve(t, { orca: {
+    watchThreadRevision: async () => 'fixture-revision',
+    readHistory: async () => ({ text: '' }),
+  } });
+  const latest = await get('coding/thread?h=session-0&n=2');
+  assert.equal(latest.status, 200);
+  assert.equal((await get('coding/thread?h=session-0&before=' + latest.data.older)).status, 200);
+  assert.match(logs[0], /^\[watch\] \/api\/watch\/coding\/thread 200 count=2 \d+ms list=\d+ms thread=\d+ms history=\d+ms build=\d+ms revision=\d+ms cache=0$/);
+  assert.match(logs[1], /^\[watch\] \/api\/watch\/coding\/thread 200 count=\d+ \d+ms list=0ms thread=0ms history=0ms build=\d+ms revision=\d+ms cache=1$/);
+});
+
 test('coding projects attention order, sanitized history and menu choices, and guards all writes', async t => {
   const { get, post, closeMenu, writes } = await serve(t);
   const { items } = (await get('coding')).data;

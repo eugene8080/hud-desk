@@ -76,6 +76,8 @@ Line source: the live screen text when present; when a terminal menu hides scree
 
 The title has the same limit as the Coding list. The menu is `null` when closed. An open menu sets `s` to `ask`, with up to 200 characters for the question and nine options in menu order. Option and reply labels have up to 60 characters. Replies are the labels from `GET /api/replies`, in its original order.
 
+The bridge reads the listing, live screen and saved history concurrently. For Windows Orca terminals with a verifiable revision, it keeps built conversation lines for up to four sessions in memory, expiring each 60 seconds after last use. An older page reuses them after checking the live terminal incarnation, output and saved transcript revision. The newest page reads the live screen again. The route log adds numeric `list`, `thread`, `history`, `build`, and `revision` timings in milliseconds and a `cache` hit flag (0 or 1).
+
 ### `POST /api/watch/coding/choice`
 
 Send `{ "h": "<handle>", "menuId": "<id>", "v": "<value>" }`. The response is `{ "ok": true, "sent": "<label>" }`. A stale menu ID gets 409 `menu-changed`. Reload the thread to get the current choices. An invalid option for the current menu gets 400 `unknown-choice`.
