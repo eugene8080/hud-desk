@@ -16,6 +16,29 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.240 (bridge 1.0.240, app unchanged): HUD Watch Coding threads fast (coordinator). Why:
+Eugene, on the 76,540 B watch build: "swiping in the chats and code feels slow" and "even light is too strong". The
+bridge log showed GET /api/watch/coding/thread at 1.3-2.4 s per page while chat pages took 6-15 ms; hud-watch
+confirmed chats never wait on the bridge while scrolling, Coding waited on open, after each reply and on older pages.
+Worker watch-thread-speed (Codex; entry below): the cost was the orca CLI process for each read (screen 635-1,017 ms,
+history 632-986 ms); the bridge now asks Orca over its local Windows pipe (read methods only: terminal.list,
+terminal.show, terminal.read, worktree.ps, agent.list; the auth token from Orca's runtime file, never logged; any
+error, timeout over 750 ms or unexpected answer falls back to the CLI; sending to terminals still uses the CLI), runs
+the list, screen and history reads in parallel, and keeps built older pages for up to 4 sessions (60 s idle) while
+the terminal's incarnation, output stamp and transcript file revision match. This also speeds the glasses' Coding
+reads (same functions). Review: the transcript path check is kept (moved into transcriptFile); the route log adds
+list/thread/history/build/revision ms and cache=0|1. Merge 7e1403f (no conflicts; pushed with the other coordinator
+session's ddd86a3). Merged tree: npm test 1,478 tests, 1,476 pass, 0 fail, 2 skipped; app tsc passes. After the
+release edits: the same. beta:update: 1.0.240 on channel beta, 765,484 B; prototype build restored. bridge:restart:
+health 200 after 1.6 s; GET /api/watch/hello bridge 1.0.240. Live, read only (GET with the watch key on 3 sessions,
+times and counts only): newest page (40 lines) 18-51 ms, again 7-36 ms, older page 6-19 ms (were 1.3-2.4 s); log
+fields e.g. list=2ms thread=37ms history=38ms build=10ms. The older-page cache did not hit in this check (revision=0ms
+cache=0 on two sessions, so the revision read returned nothing there; pages are fast without it). Watch side the same hour (hud-watch c3e0564, 79,132 B, sideloaded 2026-12-10 13:43:18 UTC, read back identical): taps
+Faint 15%/6 ms, Light (default) 25%/10 ms, Medium 40%/18 ms, Off (the system's own scroll tap is not reachable from
+Connect IQ); glides by elapsed time, flicks 1.7x farther (up to 3 screens); Coding prefetches the older page.
+GARMIN/Apps/LOGS and an empty HudWatch-fenix847mm.TXT created on the watch so the app's [perf] lines are written; a
+watcher copies it back after he unplugs and reconnects. NOT done: his feel check; the [perf] numbers from the watch.
+
 2026-12-10 UTC office download proxy is a block list; HyperFrames' browser downloaded (coordinator; no app or
 bridge change). The pc-settings session made the EYWFS download proxy a block list (live 12:51 UTC; record: pc-settings
 guides/nas-download-proxy.md 'Block list (2026-12-10)'): every HTTPS host passes except Anthropic and OpenAI names, IP

@@ -88,6 +88,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC beta 1.0.240 (bridge 1.0.240, app unchanged): worker watch-thread-speed (Codex) merged: the bridge
+  reads Orca (terminal list/show/read, worktree ps, agent list) over Orca's local Windows pipe, falling back to the
+  orca CLI on any failure; the watch coding thread route reads in parallel and serves older pages from memory while
+  the terminal and transcript revision match. Worker's read-only measure: newest page 1.3-2.0 s -> 7-156 ms, older
+  pages 3-4 ms. Watch build 79,132 B (lighter taps, faster glides, Coding prefetch) sideloaded with an empty app log
+  file for [perf] lines. See docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.239 (bridge 1.0.239, app unchanged): workers watch-crop (Claude) and watch-who (Cursor)
   merged for HUD Watch: `src` in every chat photo answer and an optional `crop` (source pixels, clamped, never
   enlarged; downloaded pictures kept 5 min in memory) for sharp zoom; `who`/`join` per coding thread line for chat
@@ -439,7 +445,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.239. When Even Hub
+  1.0.240. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
