@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC HUD Watch swipe timing from his watch (coordinator; no code, no beta). Eugene used the 79,132 B build
+(unplugged 13:52:55 UTC, plugged in again 16:40:08 UTC); the coordinator copied the app log
+(GARMIN/Apps/LOGS/HudWatch-fenix847mm.TXT, 3,144 bytes, 34 [perf] lines, numbers only) and sent every line to the
+hud-watch session (orchestration msg_ae36794afa99). Reading: 26 flicks and 8 drags; median frame interval 78 ms
+(about 13 fps, range 52-222 ms); median draw 64.5 ms (40-111 ms), about 80% of each frame, so swiping is limited by
+the watch's drawing, not by the bridge. Draws scrolling one way (moved>0, median 67 ms) cost more than the other way
+(median 49 ms). One stall: a flick on an 11-item list with a 1,618 ms frame; every other frame's max was 44-95 ms.
+Same afternoon, bridge 1.0.241 (restarted by the Markets release), read-only check of 3 Coding sessions through the
+watch API: newest page 42-72 ms, same page again 16-17 ms, older page 5-9 ms; the coding list 558 ms on the first call
+after the restart. Open: a faster draw (hud-watch's repo); his feel check of the bubble taps. NOT done: no new watch
+build (none announced); the log file stays on the watch.
+
 2026-12-10 UTC beta 1.0.241 (bridge 1.0.241): coordinator reviewed and merged worker markets-core (Claude; merge
 41a3deb) after markets-phone (merge b53e9d2). Review: /api/markets/* sit behind the pairing token and the
 private-host gate; securities are checked against a character allow list before use and reach Python as JSON lines on

@@ -100,7 +100,8 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   orca CLI on any failure; the watch coding thread route reads in parallel and serves older pages from memory while
   the terminal and transcript revision match. Worker's read-only measure: newest page 1.3-2.0 s -> 7-156 ms, older
   pages 3-4 ms. Watch build 79,132 B (lighter taps, faster glides, Coding prefetch) sideloaded with an empty app log
-  file for [perf] lines. See docs/worklog.md.
+  file for [perf] lines. His swipe log (2026-12-10, 34 lines, sent to hud-watch): median frame 78 ms, draw 64.5 ms
+  (about 80%), so swiping is draw-bound on the watch; bridge Coding pages 5-72 ms on 1.0.241. See docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.239 (bridge 1.0.239, app unchanged): workers watch-crop (Claude) and watch-who (Cursor)
   merged for HUD Watch: `src` in every chat photo answer and an optional `crop` (source pixels, clamped, never
   enlarged; downloaded pictures kept 5 min in memory) for sharp zoom; `who`/`join` per coding thread line for chat
