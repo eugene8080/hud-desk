@@ -40,12 +40,18 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   (invented, for screenshots and reviewers). Open Twelve Data question: Basic 'is not licensed for commercial use';
   its terms do not address a free app where each user brings a key (store/hud-markets.md 'Internal release notes').
   Work: worker markets-twelvedata (Codex, dispatched 2026-12-10 by the watch coordinator; merged by the Markets
-  coordinator): Twelve Data source in HUD Desk, working with no bridge paired. Open before submitting: the phone bar
-  overflows a 360 px phone (docs/markets.md; Eugene to choose: icon-only Settings button recommended, shorter
-  names, a scrolling bar, or a fifth text size); no licence note yet on a shared glasses picture of Markets;
-  Eugene's G2 and phone check of Markets; then the coordinator drafts the Finance entry text and a 'new since
-  1.0.199' note, Eugene uploads with Add to submission choosing Finance (target 12-13 Dec), publishes after
-  approval, and posts on Reddit/Discord during 14-20 Dec.
+  coordinator): Twelve Data source in HUD Desk, working with no bridge paired. Phone bar on a 360 px phone: Eugene
+  2026-12-10 "do i need any text at all? why not just icons?" -> worker phone-bar-icons (Cursor): icons only, names
+  as accessible labels, a gear for Settings, fits 320 px; the same worker adds a licence note before a glasses
+  picture of Markets (Bloomberg or Twelve Data) is shared. Both NOT merged. Open before submitting: Eugene's G2 and
+  phone check of Markets; then the coordinator drafts the Finance entry text and a 'new since 1.0.199' note, Eugene
+  uploads with Add to submission choosing Finance (target 12-13 Dec) and publishes after approval.
+  Posts (corrected 2026-12-10): retention counts only users active in week one (7-13 Dec GMT+8, ends Sun 13 Dec
+  16:00 UTC) who return 14-20 Dec, launches per active user also needs users in both weeks, and week one needs 10+
+  users or retention is N/A. So the first Reddit/Discord post goes out by Fri 11 / Sat 12 Dec, a second when the
+  Finance version is public. What people install today is public 1.0.199 (1.0.233 still In Review);
+  store/reddit-reader-post.md shows 1.0.233's Reader tabs, so post it only saying those parts are in the beta, or
+  rewrite it around what 1.0.199 has. Eugene's choice, open.
   Earlier the same day (superseded): one codebase, two apps, HUD Desk kept in Routines and HUD Markets in Finance.
   No real Bloomberg data in the repo, screenshots or store material.
 
