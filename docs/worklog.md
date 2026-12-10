@@ -66,6 +66,18 @@ was added. The bridge and watch test set passed 75/75 with synthetic fixtures. T
 merge checkout, which has the app dependencies. No live terminal input, Watch device check, request to the running
 bridge, release, or push to main. `CLAUDE.md` is reserved for the coordinator per the dispatch.
 
+2026-12-10 UTC worker markets-phone (Codex GPT-6): `npm run markets:pack` built HUD Markets
+(com.eugene8080.hudmarkets, app 1.0.239, 79,013 B, Even CLI warnings empty). Fresh simulator startup and swipe
+worked with three fictional quotes. WebView2 rejected Yahoo Finance chart fetch without CORS, and loaded Twelve
+Data with its public demo key over the same authorization-header path as a personal key. Provider and key survived
+a WebView reload; removing the key removed its quote and switching to Demo repainted the native frame. The Twelve Data detail answer matches the Bloomberg bridge
+wire fields and carries source, last quote time when available, and explicit unknown delay. A local bridge-origin
+pack accepted a direct pairing and rendered consensus from a synthetic bridge response. HUD Desk's manifest is
+unchanged. npm test 1,475 tests, 1,473 pass, 2 skipped, 0 fail; HUD Desk build and standalone tsc pass.
+Feasibility and packaging in docs/markets-phone.md. Draft and invented screenshots in store/hud-markets.md.
+Open: installed phone/G2 and optional live Bloomberg checks, confirmation of Twelve Data's terms for free BYOK
+inside a distributed app, coordinator integration and Even Hub submission. No version bump, upload, bridge restart or push.
+
 2026-12-10 UTC HUD Watch zoom: PASSED on the watch (coordinator; no code change). Eugene: "photos work zoom works"
 (watch build 72,796 B, bridge 1.0.239). Bridge log, in order (the log does not record whether a request carried crop;
 the multi-second ones are first opens that download from Beeper): photo 200 2,669 ms -> Garmin GET 200 31,605 B; four

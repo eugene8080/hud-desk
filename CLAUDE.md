@@ -94,6 +94,9 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   the terminal and transcript revision match. Worker's read-only measure: newest page 1.3-2.0 s -> 7-156 ms, older
   pages 3-4 ms. Watch build 79,132 B (lighter taps, faster glides, Coding prefetch) sideloaded with an empty app log
   file for [perf] lines. See docs/worklog.md.
+- 2026-12-10 UTC worker markets-phone: HUD Markets opens an invented watchlist without pairing. Phone-only Twelve Data
+  uses the user's own key. A local pack can whitelist one Bloomberg bridge origin. Simulator and pack passed. Installed
+  phone and G2 verification, Twelve Data BYOK terms confirmation and submission remain open. See docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.239 (bridge 1.0.239, app unchanged): workers watch-crop (Claude) and watch-who (Cursor)
   merged for HUD Watch: `src` in every chat photo answer and an optional `crop` (source pixels, clamped, never
   enlarged; downloaded pictures kept 5 min in memory) for sharp zoom; `who`/`join` per coding thread line for chat
