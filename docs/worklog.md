@@ -16,6 +16,35 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.239 (bridge 1.0.239, app unchanged): HUD Watch sharp photo zoom and coding threads as chats
+(coordinator). Facts first: (1) Eugene opened a photo on the watch through Funnel 443 and it loaded; the public
+listener logged one GET 200, 40,250 B, 0 ms, UA 'Apache-HttpClient/4.5.14 (Java/21.0.11)' (no HEAD, no retry) after
+POST /api/watch/chat/photo 200 in 3,600 ms. He saw only part of the picture (a spreadsheet screenshot) and asked for
+zoom and pan; he also asked for coding threads that look like chats. (2) Contracts agreed with hud-watch: photo `src`
+and optional `crop` in SOURCE pixels after EXIF rotation (the coordinator changed hud-watch's proposal from fitted to
+source pixels); coding thread `who` + `join` (two strings, not hud-watch's one, so the top line of a page keeps its
+role). The 61,440 B cap came from hud-watch's own 2026-12-08 proposal, not a Garmin limit. (3) Workers: watch-crop
+(Claude) and watch-who (Cursor), entries below. watch-who: one review fix sent back (8aa2834: a blank row inside a
+message stays in it). watch-crop: its terminal was closed (Eugene asked the other coordinator session to close both
+workers' terminals) before it committed; that session committed it on the branch (5bdb63b), started a merge, then
+reset main and handed the release here. Review of watch-crop: crop numbers reach FFmpeg only as validated integers;
+crop and scale run inside FFmpeg (the raw frame stays within 454 x 454); src from FFmpeg's own measure pass; cache 4
+pictures / 64 MB / 5 min LRU. Merges ff6e4f9 (watch-who) and 4cab241 (watch-crop); conflicts only in docs/worklog.md
+and docs/watch-api.md (both kept). Merged tree: npm test 1,471 tests, 1,468 pass, 1 fail, 2 skipped (the failing
+test's name was not captured: the output filter missed the spec reporter's lines); rerun with the spec reporter:
+1,469 pass, 0 fail, 2 skipped; app tsc and build pass. After the release edits: 1,469 pass, 0 fail, 2 skipped. beta:update: 1.0.239 on channel
+beta, 765,485 B; 1.0.233 still In Review (untouched). Prototype build restored. bridge:restart via the task: health 200 after 2.1 s;
+GET /api/watch/hello bridge 1.0.239. Live, read only on Beeper, with the watch key through the tailnet origin (statuses,
+times and sizes only): one WhatsApp photo, src 1080 x 1350: whole 200 in 3,593 ms (download + measure), 363 x 454;
+then from the kept picture: centre quarter 200 in 119 ms (crop 270,337 540x675 -> 363 x 454), top-left 400 x 400 200
+in 133 ms (400 x 400, not enlarged), clamped (x -100, past the bottom) 200 in 118 ms (crop 0,1300 200x50 -> 200 x
+50), empty after clamping 400 bad-request, x 1.5 400 bad-request; every url absolute on 443; the log names no token.
+(4) Watch builds this day: 69,564 B (hud-watch
+049a8b5, coding as chat + photo zoom; sideloaded by hud-watch) and 72,796 B (929079d, Text size Standard/Compact;
+sideloaded by the coordinator 2026-12-10 11:09:38 UTC, read back identical). 74,492 B (3318bde: Compact default, Line
+width Fit screen / Wide middle) waits for the watch (12 h watcher). NOT done: his zoom on the watch with crops;
+removing the two worktrees (after this release, as Eugene asked).
+
 2026-12-10 UTC beta 1.0.238 (app only; bridge stays 1.0.237): coordinator reviewed and merged worker hermes-filter
 (Codex; merge 473c7d1). Eugene, 2026-12-10: put Hermes Agent back in the general Filter by Agent list ('All Agents,
 Claude, Codex, Cursor, Hermes Agent') and include Hermes under All agents, as less confusing; this reverses the

@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC beta 1.0.239 (bridge 1.0.239, app unchanged): workers watch-crop (Claude) and watch-who (Cursor)
+  merged for HUD Watch: `src` in every chat photo answer and an optional `crop` (source pixels, clamped, never
+  enlarged; downloaded pictures kept 5 min in memory) for sharp zoom; `who`/`join` per coding thread line for chat
+  bubbles. The photo through Garmin's servers on 443 PASSED (2026-12-10). Watch builds 69,564 B (hud-watch) and
+  72,796 B (coordinator) sideloaded; 74,492 B waits for the watch. Open: his zoom with crops. See docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.238 (app only, bridge 1.0.237): worker hermes-filter (Codex) merged: Filter by Agent reads
   All agents, Claude, Codex, other agents, Hermes Agent last; All agents includes Hermes; under All agents the
   workspace picker lists Orca sections then Hermes Bots / Sessions / Scheduled jobs, each group on its own saved
@@ -433,7 +438,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.238. When Even Hub
+  1.0.239. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

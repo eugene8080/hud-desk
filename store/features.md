@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.238**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.239**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -710,5 +710,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.238: Coding's Filter by Agent now reads All agents, Claude, Codex, any other agent with sessions, then Hermes Agent last. All agents includes Hermes sessions again. Under All agents, Filter by Workspace lists your Orca workspaces followed by Hermes Bots, Sessions and Scheduled jobs. Saved workspace choices keep showing what they showed. Glasses and phone page alike; the bridge is unchanged.
+1.0.239: bridge only. For the HUD Watch companion (in development): Coding threads tell the watch which lines are yours and which are the agent's, so it can draw them as chat bubbles, and a watch photo can ask for a sharp crop of the part in view when you zoom. Nothing changes on the glasses or the phone.
 <!-- whatsnew:end -->
