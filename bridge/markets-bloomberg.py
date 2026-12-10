@@ -9,6 +9,9 @@ Requests (the bridge validates them first; this script checks them again):
   {"id": 1, "op": "bdp", "securities": ["IBM US Equity"], "fields": ["PX_LAST"], "overrides": {"K": "V"}}
   {"id": 2, "op": "fieldinfo", "fields": ["PX_LAST"]}      -> FLDS metadata (mnemonic, datatype, description)
   {"id": 3, "op": "ping"}                                  -> starts the session, answers {"session": "ready"}
+  {"id": 4, "op": "bds", "securities": [...], "fields": [...], "overrides": {...}} -> named bulk rows
+  {"id": 5, "op": "bdh", "securities": [...], "fields": [...], "start": "YYYYMMDD", "end": "YYYYMMDD",
+   "period": "YEARLY" | "QUARTERLY", "currency"?: "USD", "overrides"?: {...}} -> dated fiscal rows
 Answers:
   {"id": 1, "ok": true, "data": {...}, "utc": true}
   {"id": 1, "ok": false, "error": "<code>", "message": "<short reason>"}
@@ -163,26 +166,30 @@ class Bloomberg:
         self.session.sendRequest(request, eventQueue=queue)
         return self.drain(queue)
 
-    def bdp(self, securities: list[str], fields: list[str], overrides: dict[str, str]) -> tuple[dict, bool]:
-        """Reference data (BDP). Returns ({security: {field: value, '_error'?, '_errors'?}}, utc)."""
+    def ref_request(self, kind: str, securities: list[str], fields: list[str], overrides: dict[str, str]) -> Any:
         session = self.start()
-        request = session.getService("//blp/refdata").createRequest("ReferenceDataRequest")
+        request = session.getService("//blp/refdata").createRequest(kind)
         for security in securities:
             request.append("securities", security)
         for field in fields:
             request.append("fields", field)
-        # Times in UTC, so the bridge can label them without guessing the Terminal's time zone setting.
-        utc = True
-        try:
-            request.set("useUTCTime", True)
-        except Exception:
-            utc = False
         if overrides:
             element = request.getElement("overrides")
             for key, value in overrides.items():
                 override = element.appendElement()
                 override.setElement("fieldId", key)
                 override.setElement("value", value)
+        return request
+
+    def bdp(self, securities: list[str], fields: list[str], overrides: dict[str, str], bulk: bool = False) -> tuple[dict, bool]:
+        """Reference data (BDP). Returns ({security: {field: value, '_error'?, '_errors'?}}, utc)."""
+        request = self.ref_request("ReferenceDataRequest", securities, fields, overrides)
+        # Times in UTC, so the bridge can label them without guessing the Terminal's time zone setting.
+        utc = True
+        try:
+            request.set("useUTCTime", True)
+        except Exception:
+            utc = False
         result: dict = {}
         for message in self.send(request):
             if not message.hasElement("securityData"):
@@ -197,7 +204,9 @@ class Bloomberg:
                 values: dict = {}
                 data = row.getElement("fieldData") if row.hasElement("fieldData") else None
                 for field in fields:
-                    values[field] = self.value(data.getElement(field)) if data is not None and data.hasElement(field) else None
+                    element = data.getElement(field) if data is not None and data.hasElement(field) else None
+                    read = self.bulk_rows if bulk else self.value
+                    values[field] = read(element) if element is not None else None
                 if row.hasElement("fieldExceptions"):
                     problems = {}
                     exceptions = row.getElement("fieldExceptions")
@@ -213,6 +222,37 @@ class Bloomberg:
                         values["_errors"] = problems
                 result[security] = values
         return result, utc
+
+    def named_values(self, row: Any) -> dict:
+        return {str(column.name()): self.value(column) for column in row.elements()}
+
+    def bulk_rows(self, element: Any) -> list[dict] | None:
+        if not element.isArray() or element.datatype() != self.blpapi.DataType.SEQUENCE:
+            return None
+        return [self.named_values(element.getValueAsElement(i)) for i in range(element.numValues())]
+
+    def bdh(self, securities: list[str], fields: list[str], overrides: dict[str, str],
+            period: str, start: str, end: str, currency: str | None) -> dict:
+        request = self.ref_request("HistoricalDataRequest", securities, fields, overrides)
+        request.set("periodicityAdjustment", "FISCAL")
+        request.set("periodicitySelection", period)
+        request.set("startDate", start)
+        request.set("endDate", end)
+        if currency:
+            request.set("currency", currency)
+        result: dict = {}
+        for message in self.send(request):
+            if not message.hasElement("securityData"):
+                continue
+            security = message.getElement("securityData")
+            symbol = security.getElementAsString("security")
+            if security.hasElement("securityError"):
+                result[symbol] = {"_error": "unknown security"}
+            elif security.hasElement("fieldData"):
+                rows = security.getElement("fieldData")
+                result.setdefault(symbol, []).extend(self.named_values(rows.getValueAsElement(i))
+                                                     for i in range(rows.numValues()))
+        return result
 
     def value(self, element: Any) -> Any:
         """One scalar as JSON. Arrays and sequences are not requested by the bridge and come back as None."""
@@ -282,7 +322,7 @@ def iso(value: Any) -> str | None:
 def strings(value: Any, pattern: re.Pattern[str], limit: int) -> list[str]:
     if not isinstance(value, list) or not 0 < len(value) <= limit:
         raise WorkerError("bad-request", "bad list")
-    if not all(isinstance(item, str) and pattern.match(item) for item in value):
+    if not all(isinstance(item, str) and pattern.fullmatch(item) for item in value):
         raise WorkerError("bad-request", "bad item")
     return value
 
@@ -293,7 +333,7 @@ def overrides_of(value: Any) -> dict[str, str]:
     if not isinstance(value, dict) or len(value) > MAX_OVERRIDES:
         raise WorkerError("bad-request", "bad overrides")
     for key, item in value.items():
-        if not FIELD_RE.match(key) or not isinstance(item, str) or not re.match(r"^[A-Za-z0-9 ._-]{1,20}$", item):
+        if not FIELD_RE.fullmatch(key) or not isinstance(item, str) or not re.fullmatch(r"[A-Za-z0-9 ._-]{1,20}", item):
             raise WorkerError("bad-request", "bad override")
     return value
 
@@ -303,10 +343,29 @@ def handle(bloomberg: Bloomberg, request: dict) -> dict:
     if op == "ping":
         bloomberg.start()
         return {"session": "ready"}
-    if op == "bdp":
+    if op in ("bdp", "bds", "bdh"):
         securities = strings(request.get("securities"), SECURITY_RE, MAX_SECURITIES)
         fields = strings(request.get("fields"), FIELD_RE, MAX_FIELDS)
-        data, utc = bloomberg.bdp(securities, fields, overrides_of(request.get("overrides")))
+        overrides = overrides_of(request.get("overrides"))
+        if op == "bdh":
+            period, currency = request.get("period"), request.get("currency")
+            if period not in ("YEARLY", "QUARTERLY"):
+                raise WorkerError("bad-request", "bad period")
+            if currency is not None and (not isinstance(currency, str) or not re.fullmatch(r"[A-Za-z]{3}", currency)):
+                raise WorkerError("bad-request", "bad currency")
+            dates = []
+            for key in ("start", "end"):
+                value = request.get(key)
+                try:
+                    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{8}", value):
+                        raise ValueError()
+                    dates.append(dt.datetime.strptime(value, "%Y%m%d").date())
+                except ValueError as error:
+                    raise WorkerError("bad-request", "bad date") from error
+            if not 0 <= (dates[1] - dates[0]).days <= 3660:
+                raise WorkerError("bad-request", "bad date range")
+            return {"data": bloomberg.bdh(securities, fields, overrides, period, request["start"], request["end"], currency)}
+        data, utc = bloomberg.bdp(securities, fields, overrides, bulk=op == "bds")
         return {"data": data, "utc": utc}
     if op == "fieldinfo":
         return {"data": bloomberg.fieldinfo(strings(request.get("fields"), FIELD_RE, MAX_FIELDS))}

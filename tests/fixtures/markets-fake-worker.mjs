@@ -26,6 +26,27 @@ const YEARS = {
   '2FY': { BEST_EPS: 2.45, BEST_SALES: 5900, BEST_EBITDA: 1350, BEST_PE_RATIO: 17.3, BEST_EV_TO_BEST_EBITDA: 10.1, BEST_FISCAL_PERIOD_DT: '12/27 Y' },
 };
 const DETAIL = { BEST_TARGET_PRICE: 50, TOT_BUY_REC: 9, TOT_HOLD_REC: 5, TOT_SELL_REC: 1, EQY_REC_CONS: 4.2, EXPECTED_REPORT_DT: '2027-02-03' };
+const COMPANY_HEADER = { EQY_FISCAL_YR_END: '12/2025', LATEST_PERIOD_END_DT_FULL_RECORD: '2026-09-30', BS_SH_OUT: 500, NET_DEBT: -350 };
+const COMPANY_FORECASTS = {
+  '1BF': { BEST_EPS: 2.25, BEST_EPS_NUMEST: 6 },
+  '1CY': { BEST_EPS: 2.125, BEST_EPS_NUMEST: 8 },
+  '2CY': { BEST_EPS: -2.25, BEST_EPS_NUMEST: 7 },
+  '2025Q1': { BEST_EPS: 1, BEST_FISCAL_PERIOD_DT: '3/25 Q1' },
+  '2026Q1': { BEST_EPS: 1.125, BEST_FISCAL_PERIOD_DT: '3/26 Q1' },
+  '2026Q2': { BEST_EPS: 1.625, BEST_FISCAL_PERIOD_DT: '6/26 Q2' },
+  '2026Q3': { BEST_EPS: 1.5, BEST_FISCAL_PERIOD_DT: '6/26 Q2' },
+};
+const REVENUE_ROWS = [
+  { 'Metric Name': 'Equipment / Services', 'Product Geographic Hierarchy Level': 1, 'Period 1 Value': 50, 'Period 3 Value': 30, 'Period 5 Value': 10 },
+  { 'Metric Name': 'Equipment', 'Product Geographic Hierarchy Level': 2, 'Period 1 Value': 40 },
+  { 'Metric Name': 'Other', 'Product Geographic Hierarchy Level': 1, 'Period 1 Value': 0 },
+];
+const EBIT_ROWS = [{ ...REVENUE_ROWS[0], 'Period 1 Value': -12 }];
+
+function historyRow(date, revenue, ebit, eps, adjusted) {
+  return { date, SALES_REV_TURN: revenue, EBIT: ebit, EARN_FOR_COMMON: 500 * eps,
+    IS_SH_FOR_DILUTED_EPS: 500, IS_DILUTED_EPS: eps, IS_COMP_EPS_ADJUSTED: adjusted };
+}
 
 // The currency the bridge should have sent. Mirrors estimateCurrency in bridge/markets-bloomberg.mjs: a wrong or
 // missing override answers BEST_EPS 0.01, so a test that expects the normal EPS fails closed. A matching minor-unit
@@ -46,13 +67,35 @@ createInterface({ input: process.stdin }).on('line', line => {
   const request = JSON.parse(line);
   if (mode === 'hang') return;
   if (mode === 'not-logged-in') { emit({ id: request.id, ok: false, error: 'not-logged-in', message: 'the reference data service did not open' }); return; }
+  if (request.op === 'bdh' || request.op === 'bds') {
+    const [symbol] = request.securities;
+    const overrides = request.overrides;
+    const data = {};
+    const currency = ROWS[symbol]?.CRNCY;
+    if (request.op === 'bdh' && overrides?.FILING_STATUS === 'MR' && overrides?.EQY_FUND_CRNCY === currency && request.currency === currency) {
+      data[symbol] = request.period === 'YEARLY'
+        ? Array.from({ length: 5 }, (_, i) => historyRow(`${2021 + i}-12-31`, 600 + 100 * i, 40 + 10 * i, i))
+        : [historyRow('2025-03-31', 210, 10, 1, 0.875), historyRow('2025-12-31', 250, 25, 1.25, 1.5),
+          historyRow('2026-03-31', 300, 30, 1.5, 1.375),
+          ...(mode === 'company-gap' ? [] : [historyRow('2026-06-30', 350, 45, 1.75)]),
+          historyRow('2026-09-30', 400, 50, 1.875, 2), historyRow('2026-12-31', 999, 999, 99, 99)];
+    }
+    if (request.op === 'bds' && overrides?.FUND_PER === 'Y' && overrides?.EQY_FUND_YEAR === '2025' && overrides?.PRODUCT_GEO_OVERRIDE === 'P' && overrides?.EQY_FUND_CRNCY === currency) {
+      data[symbol] = { PG_REVENUE: REVENUE_ROWS, PG_OPERATING_INCOME: EBIT_ROWS };
+    }
+    emit({ id: request.id, ok: true, data });
+    return;
+  }
   if (request.op === 'bdp') {
     const data = {};
     for (const security of request.securities) {
       const row = ROWS[security];
       if (!row) { data[security] = { _error: 'unknown security' }; continue; }
-      const year = applyCurrency({ ...(YEARS[request.overrides?.BEST_FPERIOD_OVERRIDE] ?? {}) }, row, request.overrides);
-      const all = { ...row, ...year, ...DETAIL };
+      const period = request.overrides?.BEST_FPERIOD_OVERRIDE;
+      const year = applyCurrency({ ...YEARS[period], ...COMPANY_FORECASTS[period] }, row, request.overrides);
+      const company = request.overrides?.FUND_PER === 'Q' && row.CRNCY === request.overrides.EQY_FUND_CRNCY ? COMPANY_HEADER : {};
+      const all = { ...row, ...year, ...DETAIL, ...company };
+      if (request.fields.includes('BEST_EBIT')) all.BEST_EBIT = 125;
       data[security] = Object.fromEntries(request.fields.map(field => [field, all[field] ?? null]));
     }
     emit({ id: request.id, ok: true, data, utc: true });

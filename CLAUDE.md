@@ -94,6 +94,10 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   bridge). Open: his Twelve Data check on the installed 1.0.244; workers markets-company-bridge (Codex) and
   markets-company-app (Claude) for his investor company view; phone-bar-icons (Cursor). Contest: HUD Desk in the
   Finance track, posts drafted in store/promo-posts-2026-12.md (TODOS.md).
+- 2026-12-10 UTC worker markets-company-bridge (Codex, pending merge): added the private Markets company route,
+  Bloomberg fiscal history and product segments, and a 15-minute fundamentals cache. Live checks on IBM, NVDA
+  and 700 HK passed both arithmetic checks. NTM and CY analyst counts were empty for all three. Product segment
+  EBIT was available for NVDA. See docs/markets.md and docs/worklog.md. App pages and release are separate.
 - 2026-12-10 UTC beta 1.0.242 (bridge 1.0.242): worker markets-currency (Cursor) merged: Bloomberg BEst
   EPS, sales and EBITDA are converted into the quote currency with an EQY_FUND_CRNCY override. A minor-unit quote
   keeps Bloomberg's spelling (GBp, ZAr, ILs were checked; the major currency misses the P/E by the 100x minor-unit
