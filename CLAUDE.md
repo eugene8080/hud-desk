@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC privacy policy (coordinator; website only): store/privacy-and-terms.md and site/privacy.html now
+  name the cloud choices for voice and pictures, Antigravity in AI Chat, News feeds, library folders, the share sheet,
+  the Chrome extension and the phone's offline copies; home page 'Where each part runs' table to match. Published with
+  Eugene's OK. See docs/worklog.md.
 - 2026-12-10 UTC HUD Watch build 60,396 B (hud-watch ea83d77) sideloaded to his watch (read back identical); the
   watch used the bridge after it. Open: his photo try through Garmin's servers on 443. See docs/worklog.md.
 - 2026-12-09 UTC video tools (coordinator): Claude Eyes, the HyperFrames skills and Take One installed as Claude skills
@@ -291,8 +295,8 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   shows the bridge's exact
   model and local/cloud location in nine languages. An unnamed CLI model displays as the engine's
   default. Marker shows GPU when its runtime confirms it (worklog). Bridge 1.0.202. Awaits his G2/phone check.
-  HELD for Eugene's approval (publishing): the branch's site/ and store/privacy-and-terms.md corrections for
-  cloud voice/pictures, kept on local branch hold/site-cloud-privacy (a push of site/ deploys the website).
+  The held site/ and store/privacy-and-terms.md corrections for cloud voice/pictures were published 2026-12-10
+  (Eugene's OK; entry at the top of this list).
 - 2026-12-06 UTC worker cloud-label-prefer: AI Readout names the bridge's selected engine in all nine languages.
   The picture response supplies the engine and the bridge caches readouts per engine. AI Labels is available with
   Ollama vision. Prefer cloud takes Claude for pictures and PDFs and OpenRouter for voice when available

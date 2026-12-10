@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC privacy policy and home page brought up to the current data flows (coordinator; website only, no app or
+bridge change). Eugene, 2026-12-10: "update the public privacy page". The policy (store/privacy-and-terms.md ->
+site/privacy.html, `npm run site:privacy`) dated 3 Dec still said Whisper on the PC transcribes voice and Ollama reads
+pictures; the 2026-12-06 correction had stayed on local branch hold/site-cloud-privacy (a site push publishes). Now,
+checked against the code, docs/reader.md 'Where data goes' and docs/local-cloud-ai.md: Voice (OpenRouter or Gemini when
+selected for voice), a new Pictures paragraph (AI Readout to Claude, Codex, OpenRouter or Gemini when selected; AI Labels
+Ollama only), Messaging voice notes and translation on the PC, Reader (News feeds fetched by the PC, library folders and
+online-only files downloaded by their sync client, PDF conversion per document or for every new PDF, the Android share
+sheet and the desktop Chrome extension with the add-only key, 'Fetch through the PC's Chrome' with that Chrome profile's
+sign-ins, the phone's offline copies), Antigravity added to the AI Chat engines, storage and controls (phone copies,
+Clear phone copy). Privacy Policy dated 10 December 2026; Terms of Use unchanged (3 December). Home page: the Coding voice
+bullet, the AI Readout caption and the 'Where each part runs' table (voice, pictures, PDF, a new 'Reader links and News'
+row, Antigravity). tests/site.test.mjs and tests/store-features.test.mjs pass. Branch hold/site-cloud-privacy deleted
+(superseded; its commits are already in main's history). NOT changed: store/launch-posts.md drafts (they say Whisper on
+the PC, which stays the default).
+
 2026-12-10 UTC HUD Watch build sideloaded (coordinator; no app or bridge change). hud-watch's newer build replaced
 the 60,188 B one in the 2026-12-09 Funnel entry: 60,396 B (hud-watch ea83d77: the 7ac7ac9 changes plus a stricter
 photo-URL check), built 2026-12-09 11:51 UTC. The first 12 h watcher ended without the watch (23:53 UTC); a second
