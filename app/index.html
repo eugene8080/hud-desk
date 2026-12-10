@@ -320,9 +320,12 @@
       .library-root { padding-block: 8px; border-top: 1px solid var(--line); }
       /* Markets (2026-12-10): one row per ticker: symbol and name, price and change, then Up / Down / Remove. */
       .mkt-row { display: flex; align-items: center; gap: 8px; padding-block: 6px; border-top: 1px solid var(--line); }
-      .mkt-sym { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      /* The ticker keeps 8 characters (2026-12-10: at 360 px a Twelve Data row's quote time took the whole width and
+         left one character per line); the price column wraps instead, its quote time in the small size. */
+      .mkt-sym { flex: 1; min-width: 8ch; overflow-wrap: anywhere; }
       .mkt-name { display: block; font-size: var(--s1); }
-      .mkt-px { display: flex; flex-direction: column; align-items: flex-end; font-family: var(--font-value); font-variant-numeric: tabular-nums; }
+      .mkt-px { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; text-align: right; font-family: var(--font-value); font-variant-numeric: tabular-nums; }
+      .mkt-px .muted { font-size: var(--s1); }
       .mkt-chg.up { color: var(--ok); } .mkt-chg.down { color: var(--bad-text); }
       .mkt-actions { display: flex; gap: 4px; flex: none; }
       .mkt-actions .mkt-btn { margin: 0; padding: 0; width: var(--tap); }

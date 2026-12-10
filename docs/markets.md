@@ -21,7 +21,10 @@ Every page that shows data names its source, the data time and the delay (Even's
 - **Failure**: one selectable row naming why (`Bloomberg Terminal not running`, `... not logged in`, `No Python with
   blpapi on the PC`, `Data source did not answer`), `Retry` on the right; a click tries again, and it is tried again
   every 30 s.
-- **Detail page** (click a row; `openMarketDetail`, lines from `detailLines`): name, price with currency and change,
+- **Company view** (click a company's row when the provider says `company: true`): pages you swipe through; section
+  'Company view' below.
+- **Detail page** (click an index's row, any row of a provider without the company view, or the company view's
+  long-press Price and consensus; `openMarketDetail`, lines from `detailLines`): name, price with currency and change,
   last trade time and market cap; `Consensus (USD)`; per fiscal year (`FY26`, or `FY3/27` for a March year end) EPS
   and P/E, then revenue, EBITDA and EV/EBITDA; target price with its upside; analysts' buy / hold / sell and the
   average rating out of 5; next earnings date; then `Source ... · data ... · <delay>`. Missing figures are left out
@@ -40,7 +43,8 @@ The Markets card (`app/src/phone-markets.ts`, `app/index.html` `#markets-card`) 
 watchlist in the glasses' order with each price and change as the glasses last read them (the card also reads them
 itself when it opens), Up / Down / Remove per ticker, an Add field, the source line, and the data source when there
 is more than one. Bloomberg saves its watchlist on the PC (`POST /api/markets/settings`), and Twelve Data saves its
-watchlist on the phone. The glasses read the same watchlist as the card.
+watchlist on the phone. The glasses read the same watchlist as the card. A tap on a ticker opens it on the glasses and
+its company view (or quote) under the row (section 'Company view').
 
 ## Twelve Data in HUD Desk
 
@@ -51,8 +55,10 @@ watchlist on the phone. The glasses read the same watchlist as the card.
    Use the phone card to add, reorder or remove symbols. The app checks ticker spelling and shows provider access or
    symbol errors on the affected row. Coverage of symbols such as 0700.HK depends on the plan.
 4. Tap a ticker on the glasses for price and change, previous close, open/high/low, volume and the 52-week range
-   when supplied. Consensus estimates require Bloomberg. The glasses identify Twelve Data, quote time or its
-   absence, and the delay note. The phone links the source attribution to Twelve Data and shows each quote's time.
+   when supplied (quotes only: no consensus or company pages). The page's foot names Twelve Data, the quote time or
+   its absence, and the delay note, once (since 2026-12-10 the page has no second source line in its body). The phone
+   links the source attribution to Twelve Data and shows each quote's time; under the key field one note says the key
+   is your own Twelve Data account under Twelve Data's terms, linked to https://twelvedata.com/terms.
 
 Basic allows eight requests per minute and 800 per day. A watchlist holds up to eight symbols. HUD Desk batches
 eligible symbols into one `/quote` fetch, with one credit per symbol, and shares a rolling eight-credit budget and a
@@ -125,7 +131,7 @@ Reader): the watchlist is personal and the Desktop API licence is for the Termin
 | `GET /api/markets/detail?provider=&symbol=` | `MarketDetail` |
 | `GET /api/markets/company?provider=&symbol=` | `{ company: CompanyView, stale? }` |
 
-`GET /api/capabilities` has `markets: { providers: [{ id, name, source, delayNote, where }] }` and `markets` in
+`GET /api/capabilities` has `markets: { providers: [{ id, name, source, delayNote, where, company? }] }` and `markets` in
 `modules` when a provider is usable on this PC (a Python with blpapi is found; the Terminal may still be closed) or
 `markets.enabled` is true. Bridges before it omit both; the app then offers no Markets module.
 
@@ -248,6 +254,97 @@ Run `node scripts/markets-fields.mjs --company "IBM US Equity" "NVDA US Equity" 
 check. It emits field names, shapes, counts and yes/no checks. The ratios check TEV arithmetic and whether the latest
 annual derived EPS is within 5% of `IS_DILUTED_EPS`.
 
+### On the glasses and the phone (app, worker markets-company-app)
+
+Which ticker opens what: a click on a watchlist row (`main.ts` `openMarketSecurity`) opens the company view when the
+provider in use says `company: true` (in `capabilities.markets.providers`: Bloomberg on a bridge with the route, and
+the Demo data provider) and the symbol is a company (`companyCandidate`: not ` Index`, ` Curncy`, ` Comdty`, ` Corp`,
+` Govt`, ` Mtge`, ` Muni`, ` Pfd`, ` M-Mkt`). Otherwise, and whenever the company read fails, it opens the detail page,
+which names the failure (Terminal closed) or shows what the provider has (an index, a bridge without the route).
+Twelve Data never asks for it (Eugene, 2026-12-10: "consensus data is pretty much bloomberg only ... we don't need the
+consensus data screens when ppl don't have bbg"): its detail page is the quote alone, with no line about what it lacks.
+
+**Glasses pages** (`app/src/markets-company.ts` builds the models, `app/src/markets-company-glasses.ts` draws them).
+Every page is one 576x288 picture sent as the reader's four 288x144 image tiles (the SDK's limits: four images, at
+most 288 wide and 144 high), with one blank text container taking the gestures, whatever the list font: tables need
+columns that line up and charts need pixels. A page leaves out what the provider did not give, and a page with no data
+is left out (Bloomberg had no segment EBIT for IBM and 700 HK).
+
+1. Overview: symbol and name; next earnings, fiscal year-end month, last fiscal year, currency and 'millions'; the
+   valuation sum (Shares (m), x Price, = Mkt cap, (-) Net cash or (+) Net debt, = TEV, a rule above each total; missing
+   totals worked out as the contract defines them); forward multiples (NTM and CY rows: EPS, P/E, and an Analysts
+   column only when a row has a count). Side by side when both fit, else one under the other.
+2. Quarterly EPS (adjusted or GAAP, from the rows' basis): Est, Act, Beat/(Miss); a miss in brackets; a quarter not yet
+   reported dim. A surprise is worked out (actual - estimate) only on an adjusted basis: a GAAP actual is not compared
+   with an adjusted estimate (the bridge leaves it out too).
+3. Fiscal years: Revenue, EBIT and EPS per year with A or E; estimates dim (his workbooks print them in red); LTM last,
+   under a rule.
+4. EPS (FY history and estimates), 5. GAAP EBIT (reported years, then LTM after a half-slot gap), 6. Revenue by
+   segment, 7. EBIT by segment.
+
+Each page has its title and number on top ('Pg3/7') and at the foot, over a rule, the source, the data time and the
+delay (`companySource`; a kept answer adds 'old: <reason>'), wrapped onto a second row when long and never cut. The
+font is the largest monospace pixel font from the list font (else the reader's pixel font) down in which the page fits
+(`companyPageFont`); tests check every page in every language in nine reader fonts.
+
+Navigation, as the detail page: swipe (or Left/Right, Up/Down on a keyboard) turns the page, nothing past the first or
+last; a click reads the view again and sends only the tiles that changed; it is also read again every minute while on
+screen (the bridge keeps fundamentals 15 minutes, prices 10 s); double-click goes back to the watchlist with the cursor
+on that row. Long-press menu: Refresh and Price and consensus (id 1151, the detail page: day's change, target price,
+ratings; its double-click comes back to the company view).
+
+**Chart rules on the glasses** (green, 16 steps, no colour): one zero line and no y-axis, because every bar carries its
+value (in the largest monospace font in which every label fits its slot; when none fits, no labels, never cut ones);
+negative bars hang below zero with their label underneath; estimates are hollow outlines and their labels dim; LTM is
+a half-lit (checker) bar with an outline. Stacked segments: positive pieces stack up from zero and negative ones down,
+in the data's order, with 1 px of black between pieces; fills in order solid, rising hatch, dim solid, dots, falling
+hatch, outline (the two hatches three apart: rising and falling 4 px hatches read alike where they meet). More than six
+segments: the fifth on are added into 'Other'. The legend on the right lists the segments top-down as the stack reads,
+each with its fill and its value in the latest period, then the total; when a column has gains and losses, a 2 px net
+mark (black above and below it) crosses the column at the net value and the legend shows its key.
+
+**Phone** (`app/src/phone-markets.ts`, `app/src/phone-company.ts`). The ticker and name of each watchlist row is a
+button in the link colour (underlined while open; no chevron: at 360 px the row has about 78 px for the ticker beside
+the price and the three 44 px buttons). A tap opens that security on the glasses (`openMarketFromPhone`: Markets first
+when the glasses show another module, the watchlist cursor on its row so a double-click comes back to it, then the same
+page a click opens) and, under the row, its sections; a second tap closes them. One ticker is open at a time. A click on
+the glasses opens the same ticker's sections on the phone. The sections are the glasses' pages in HTML: facts, the
+valuation sum and forward multiples (side by side from 480 px of card width), quarterly EPS, fiscal years, then four
+SVG charts and the source line. Without `company: true`, or when the company read fails, the quote detail (the glasses'
+detail page lines). A drawn panel is kept while its data, language and width are the same, so the 15 s quote refresh
+neither redraws the charts nor closes an open table.
+
+**Chart rules on the phone** (the dataviz method; colours are tokens on `.cv` in `app/index.html`): actuals in the
+accent, estimates hollow (the accent outline on an 18 % accent wash), LTM after a wider gap; bars at most 24 px wide
+with a 4 px rounded data end and a square base; one zero line, no y-axis or gridlines, a value on every bar. A label is
+never clipped: when the labels are wider than their slot they drop the currency's mark (the title names the currency),
+then go on every other bar counted back from the latest; the period labels thin the same way (every figure is in the
+tables above). Segments: five hues checked with the dataviz validator on both surfaces (light `#2a78d6 #1baf7a #6250d6
+#e87ba4 #eda100` on `#ffffff`, dark `#3987e5 #199e70 #9085e9 #d55181 #c98500` on `#161616`: adjacent pairs pass CVD and
+normal vision; light aqua, magenta and yellow are under 3:1 on white, so every column carries its total, the legend its
+values and the Numbers table every figure), no orange (Eugene's rule) and no red (a loss reads as red), grey for the
+sixth or 'Other'; a 2 px surface gap between pieces; the net mark ringed in the surface colour. Text uses the text
+tokens, never a series colour. Each bar has a `<title>` (period and value), each chart an accessible name listing its
+values, each segment chart a 'Numbers' table (segments by period, then the total).
+
+**Demo data** (`app/src/markets-demo.ts`): every invented equity has a company view, so reviewers and screenshots see
+each page without Bloomberg; the provider says `company: true` and its source stays 'Demo data'. Two are written out
+by hand for the two shapes of his workbook screens: Fabrikam Instruments (FBKM, a profitable grower, fiscal year to
+January, a negative Corporate line in segment EBIT) and Relecloud Launch Systems (RLCD, new in the default watchlist: a
+loss-maker whose segments turn profitable one by one while Deep space loses more each year; no P/E on a loss, 'n.m.').
+The others are worked out from their quote and two consensus years (`generatedView`: EPS, revenue and EBIT agree after
+a 22 % tax; segments add up to each year). Years count from the current year, so the pages read as a December view
+whenever the demo runs. The quote detail's FY1 and FY2 are the company view's next two fiscal years.
+
+Number style (his workbooks): amounts in millions with thousands separators in the interface language, negatives in
+brackets ('(3,505)'); EPS with the currency's mark ('$4.90', 'HK$1.35', '£0.48', else the code: 'CHF 2.00'; a loss
+'($0.38)'); multiples '13.5x', and 'n.m.' for a loss, zero or 1,000x and over; shares in millions.
+
+Previews (Demo data only; `.local/company-preview/` in the worker's worktree, not tracked): every glasses page of
+Fabrikam and Relecloud in Terminus 6x12 (English), Relecloud in Japanese and Fabrikam in German in UW ttyp0 8x15
+(`glasses-<ticker>-<lang>-<font>-<page>.png`), and the phone card at 360 and 412 px, light and dark, with Fabrikam,
+Relecloud and the Twelve Data quote and terms line open (`phone-<state>-<width>-<theme>.png`).
+
 ## Config (`bridge/config.local.json`, all optional)
 
 ```
@@ -285,7 +382,12 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
   size for a full bar, an icon-only Settings button, shorter module names in the bar, or a bar that scrolls.
 - No Ctrl+1..6 shortcut for Markets (Ctrl+1..5 stay Coding .. AI Chat, Ctrl+6 Settings); row 0, the phone bar and
   Ctrl+Shift+P reach it.
-- No per-ticker alerts, charts, intraday history, News or WhatsApp commands. No trading of any kind.
+- No per-ticker alerts, intraday history, News or WhatsApp commands; no price charts (the company view charts
+  fundamentals only). No trading of any kind.
+- Company view (worker markets-company-app, 2026-12-10): not seen on his G2 or phone yet; Bloomberg's live answer not
+  drawn yet (the app was built against the contract and Demo data; the bridge route merged the same day). No
+  EBITDA, capex, cost lines or cash flow pages (the contract has none), no geographic segments, no per-bar tap
+  tooltips on the phone beyond each bar's `<title>` (every value is on the bar or in a table).
 - `site/` and the store description do not mention Markets yet (the coordinator writes those at release).
 - Sharing a glasses picture of the Markets pages (phone 'Glasses picture') shows no warning. Bloomberg data is for the
   Terminal user only; `app/src/share.ts` PRIVATE_MODULES would show the mail/chat wording, so a Markets-specific note
