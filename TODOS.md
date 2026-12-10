@@ -8,6 +8,23 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Markets module and the HUD Markets app for Even's 'Daily Utility' contest, Finance track (Eugene,
+  2026-12-10: "i want to win it").** Rules (hub.evenrealities.com/challenge, read 2026-12-10): tracks Transit,
+  Finance, Routines; one entry and one track per app; one cash award per creator; the nominated build must be
+  reviewed and PUBLISHED before 21 Dec 00:00 GMT+8 (= 20 Dec 16:00 UTC), no grace period; scoring track fit 20,
+  user value 30, usability and reliability 20, usage evidence 30 (Even Hub installs, launches, retention in the
+  window 7-21 Dec); Finance entries must name the data source, timestamps and delay; no trading; demos use invented
+  data. HUD Desk stays entered in Routines (1.0.233, In Review since 2026-12-08). Plan, Eugene's choices 2026-12-10:
+  ONE codebase, TWO apps: a Markets module in HUD Desk (it stays there after the contest; later News headlines per
+  ticker and WhatsApp commands from Messaging), also packed as a separate app 'HUD Markets' entered in Finance.
+  With a PC bridge: Bloomberg through blpapi on the bridge PC (consensus forward EPS, revenue, EBITDA, fwd P/E,
+  EV/EBITDA, target, ratings). Phone only: Yahoo Finance ("phone only using yahoo finance, pc bridge using
+  bloomberg api"; Eugene knows it has no official API and its terms forbid automated use); a free licensed service
+  with the user's own key is the fallback. No real Bloomberg data in the repo, screenshots or store material.
+  Workers 2026-12-10: markets-core (Claude: module, bridge provider interface, Bloomberg) and markets-phone (Codex:
+  phone-only feasibility, Yahoo provider, `markets:pack`, draft store/hud-markets.md). Eugene's steps: create the
+  'HUD Markets' app on Even Hub, submit it to the Finance track by about 15 Dec (review takes 2+ days), publish.
+
 - [ ] **HUD Watch: little context for a session waiting on a question.** 2026-12-08 live check (beta 1.0.235):
   for a Claude session at a choice menu the screen read is empty (the menu covers it) and /api/history gives 6
   lines, so the watch shows about 10 lines and cannot page back, exactly when Eugene must choose 1-5. Sessions

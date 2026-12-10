@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC office download proxy is a block list; HyperFrames' browser downloaded (coordinator; no app or
+bridge change). The pc-settings session made the EYWFS download proxy a block list (live 12:51 UTC; record: pc-settings
+guides/nas-download-proxy.md 'Block list (2026-12-10)'): every HTTPS host passes except Anthropic and OpenAI names, IP
+literals, port 80 and private addresses. So storage.googleapis.com now passes; the 2026-12-09 entry below says
+HyperFrames' chrome-headless-shell was not on the proxy's list, which no longer holds. With Eugene's OK ("download
+ok") `hyperframes browser ensure` ran through the pinned 0.10.28 launcher with only that process pointed at the office
+proxy (26 s): chrome-headless-shell 158.0.8127.107 in the user's HyperFrames cache, 286 MB unpacked; `doctor --json`
+Chrome, FFmpeg, FFprobe ok. NOT checked: the proxy's own log for that request.
+
 2026-12-10 UTC worker watch-thread-speed (Codex GPT-6; NOT merged, no beta, no bridge restart). Read-only bridge
 functions on three live Windows Orca terminal sessions, sizes and timings only. With a warm session list,
 before: list 0 ms, screen 635–1,017 ms, history 632–986 ms, build 0–18 ms, newest 1,287–2,005 ms. After: list
