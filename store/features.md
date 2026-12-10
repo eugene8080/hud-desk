@@ -534,9 +534,9 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 - A watchlist on the glasses: one row per ticker with its name, last price and the day's % change, and '+', '-' or
   '=' in the left column for up, down or unchanged. Row 0 shows the data source and the data time ('Bloomberg
-  08:00'). When Bloomberg fails, '(old)' marks prices kept for up to 30 minutes. Bloomberg shows nine tickers per
-  page in native text and more in a pixel font. Swipe past the end for the next page. The glass list checks for
-  updates every 15 seconds while on screen and every minute while off the face.
+  08:00'). When a read fails, '(old)' marks the last prices. Bloomberg shows nine tickers per
+  page in native text and more in a pixel font. Swipe past the end for the next page. The glasses read prices on open
+  and when you choose Refresh. Returning from a ticker keeps the watchlist and its data time.
 - Company view: click a Bloomberg ticker (or a Demo data one) for the screens a professional investor keeps for a
   company, as pages you swipe through: an overview (next earnings, fiscal year-end month, last fiscal year,
   currency; shares x price = market cap, net cash or net debt, = TEV; forward EPS and P/E for the next twelve months
@@ -545,16 +545,16 @@ Rule for every agent: each beta release updates this file in the release commit:
   months); and four charts: EPS, GAAP EBIT, revenue by segment and EBIT by segment. Amounts are in millions with
   losses in brackets, '(3,505)'; EPS with the currency's mark, '$4.90'; multiples as '13.5x'. The charts are drawn
   for the green display: values on every bar, losses below the zero line, estimates hollow, segments told apart by
-  fill. Every page names the source, data time and delay. Tap reads it again; double-tap goes back to the
-  watchlist; the long-press menu adds Price and consensus.
+  fill. Every page names the source, data time and delay. Tap or choose Refresh to read again. Double-tap goes
+  back to the watchlist. The long-press menu also offers Price and consensus.
 - Price and consensus (the long-press menu of the company view, or a click on an index): price, change, last trade
   time and market cap, then the consensus estimates (Bloomberg BEst) for the current and the next fiscal year: EPS,
   P/E, revenue, EBITDA, EV/EBITDA; the 12-month target price with its upside; the analysts' buy / hold / sell counts
-  and average rating; the next earnings date; and the source, data time and delay note. Tap reads it again;
-  double-tap goes back.
+  and average rating; the next earnings date; and the source, data time and delay note. Tap or choose Refresh
+  to read again. Double-tap goes back.
 - Bloomberg through the PC: the Bloomberg Terminal on the bridge PC (Desktop API, read-only reference data). Real-time
   or delayed by exchange, as the Terminal's entitlements allow. When the Terminal is closed or not logged in, the
-  glasses say so; tap the row to try again (it also tries every 30 seconds).
+  glasses show the reason. Open Markets or choose Refresh to try again.
 - Twelve Data on the phone: add your own key under Settings → Markets (your own Twelve Data account; its terms apply
   to your key). See quotes on the glasses without a PC, with previous close, open/high/low, volume and the 52-week
   range when supplied. Quotes only: no consensus or company pages. The source, quote time and exchange- and

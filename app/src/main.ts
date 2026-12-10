@@ -70,9 +70,9 @@ import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, pa
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
-import { detailHint, detailLines, displaySymbol, marketColumns, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuotes, type MarketsSource } from './markets';
+import { detailHint, detailLines, displaySymbol, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createDeskMarkets, phoneMarketsModules } from './markets-desk';
-import { companyCandidate, companyOffered, companyPages, companySource, type CompanyPage } from './markets-company';
+import { companyCandidate, companyOffered, companyPages, companySource, readMarketSecurity, type CompanyPage } from './markets-company';
 import { renderCompanyPage } from './markets-company-glasses';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
@@ -1022,7 +1022,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
         textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 })] : [])],
     imageObject: FINE_TILE_IDS.map((tile, i) => new ImageContainerProperty({ ...tile, zOrderIndex: i + 1 })),
   } as unknown as typeof page;
-  if (s.kind === 'text' && s.voice) page = voicePage(s, content) as typeof page;
+  if (s.kind === 'text' && s.voice) page = { ...voicePage(s, content), ...menu } as typeof page;
   try {
     if (!started) {
       // Bootstrap with the small, hardware-proven native text shape. The richer
@@ -1975,8 +1975,8 @@ function cancelModuleSwitch() {
   moduleRevision++;
 }
 
-function showModule(mounted?: SessionMenuScreen) {
-  if (activeModule === 'markets') return marketsHome(undefined, undefined, mounted);
+function showModule(mounted?: SessionMenuScreen, opening = false) {
+  if (activeModule === 'markets') return opening ? refreshMarkets(mounted) : marketsHome(undefined, undefined, mounted);
   if (marketsDisconnected && activeModule !== 'reader') return show(marketsDisconnected);
   if (activeModule === 'ai') return aiHome(undefined, undefined, mounted);
   if (activeModule === 'reader') return readerHome(undefined, undefined, mounted);
@@ -2062,8 +2062,8 @@ async function finishModuleSwitch(owner: Screen | null, revision: number) {
       const mounted = await showModuleList(activeModule, page, cursor, cached.content);
       if (current !== mounted || revision !== moduleRevision) return;
       modulePending = false;
-      await showModule(mounted);
-    } else await showModule();
+      await showModule(mounted, true);
+    } else await showModule(undefined, true);
   } finally {
     if (revision === moduleRevision) modulePending = false;
   }
@@ -2099,7 +2099,7 @@ function cycleModule(screen: SessionMenuScreen) {
   paintModuleHeading(screen, revision, strip);
   moduleTimer = setTimeout(() => {
     moduleTimer = undefined;
-    if (screen.module === activeModule && moduleCache.has(activeModule)) { modulePending = false; return; }
+    if (screen.module === activeModule && activeModule !== 'markets' && moduleCache.has(activeModule)) { modulePending = false; return; }
     void finishModuleSwitch(screen, revision).catch(e => diag((e as Error).message));
   }, 400);
 }
@@ -2200,7 +2200,7 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
     onPick: (i) => { if (i === 0) openStrip(list); else if (!modulePending) screen.onPick(i - 1); } };
   positions[module] = { page, cursor };
   if (screen.stride) moduleStrides[module] = screen.stride;
-  if (!mounted) visit({ key: `list:${module}`, label: moduleLabel(module), module, open: () => showModule() }, false);
+  if (!mounted) visit({ key: `list:${module}`, label: moduleLabel(module), module, open: () => showModule(undefined, true) }, false);
   if (screen.count !== undefined) moduleCache.set(module, { page, content: screen });
   if (mounted) { await refreshModuleRows(mounted, list, screen.onPick); return mounted; }
   await show(list);
@@ -3244,25 +3244,16 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
 }
 
 // ---- Markets (2026-12-10; app/src/markets.ts, bridge/markets.mjs, docs/markets.md) ----
-// The watchlist: one row per ticker (symbol and name, last price, day's % change, '+' / '-' / '=' in the gutter), row 0's
-// right label the source and data time ('Bloomberg 08:00'). Read again in place every 15 s while on screen (60 s while
-// the glasses are off the face); the bridge serves repeats from a 10 s cache, so the Terminal sees at most one request
-// per refresh. A click opens the ticker's detail page; the long-press menu has Refresh, the data source and (from
-// showModuleList) the font and dimming rows. A failure (the Terminal closed, not logged in) is one row naming it; a
-// click on it tries again, and it is tried again every 30 s.
-const MARKETS_POLL_MS = 15_000, MARKETS_AWAY_POLL_MS = 60_000, MARKETS_RETRY_MS = 30_000, MARKETS_DETAIL_POLL_MS = 60_000;
+// The watchlist keeps its last data and timestamp for paging, searching and returning from a ticker.
 const MARKETS_PROVIDER_MENU_ID = 1150;
-let marketsTimer: ReturnType<typeof setTimeout> | undefined;
-// The source the list last showed, for the long-press menu's data-source row, and its provider id
-// for the glasses-picture licence line (share.ts; Demo shows none).
-let marketsSourceName = '';
+let marketsWatchlist: MarketWatchlist = {};
+let marketsQuoteRequest: Promise<MarketWatchlist> | undefined;
+const marketSecurities = new Map<string, MarketSecurity>();
 let marketsProviderId = '';
 let marketsRevision = 0;
 let marketsBridgeOffered = false;
 let marketsDisconnected: TextScreen | null = null;
 let marketDetailScreen: TextScreen | undefined;
-// The company view (2026-12-10): the provider the list last read and the providers the bridge describes (company: true
-// marks those that answer GET /api/markets/company).
 let marketCompanyScreen: TextScreen | undefined;
 let marketsProviders: MarketsProviderInfo[] = [];
 const deskMarkets = createDeskMarkets({
@@ -3271,8 +3262,29 @@ const deskMarkets = createDeskMarkets({
 }, api.markets, () => marketsBridgeOffered);
 const marketsSource = (): MarketsSource => demoConnection ? api.markets : deskMarkets.source;
 
-async function marketsChanged(fromPicker = false) {
+function resetMarketsReads() {
   marketsRevision++;
+  marketsWatchlist = {};
+  marketsQuoteRequest = undefined;
+  marketsProviderId = '';
+  marketSecurities.clear();
+}
+
+async function marketsChanged(settings?: MarketsSettings, fromPicker = false) {
+  const previous = marketsWatchlist.answer;
+  resetMarketsReads();
+  if (settings) {
+    const provider = settings.providers.find(item => item.id === settings.provider);
+    marketsProviderId = settings.provider;
+    if (provider) {
+      const kept = previous?.provider === provider.id ? previous : undefined;
+      marketsWatchlist.answer = {
+        ok: true, provider: provider.id, source: provider.source, delayNote: provider.delayNote,
+        asOf: kept?.asOf ?? '', stale: kept?.stale,
+        items: settings.watchlist.map(symbol => kept?.items.find(item => item.symbol === symbol) ?? { symbol }),
+      };
+    }
+  }
   moduleCache.delete('markets');
   if (!demoConnection) {
     modules = phoneMarketsModules(modules.filter(module => module !== 'markets' || marketsBridgeOffered), deskMarkets.phoneSelected());
@@ -3287,47 +3299,69 @@ async function marketsChanged(fromPicker = false) {
   }
   if (marketsDisconnected && current === marketsDisconnected && deskMarkets.phoneSelected()) return choosePhoneModule('markets');
   const s = current;
-  if (fromPicker || (s && (s === marketDetailScreen || s === marketCompanyScreen))) return marketsHome(0, marketsFirstRow);
-  if (s?.kind === 'list' && s.module === 'markets' && !modulePending) return marketsHome(positions.markets.page, undefined, s);
+  if (fromPicker) return marketsHome(0, marketsFirstRow);
+  if (s && (s === marketDetailScreen || s === marketCompanyScreen)) return marketsHome(0, marketsFirstRow);
+  if (s?.kind === 'list' && s.module === 'markets' && !modulePending) return marketsHome(undefined, undefined, s);
 }
 
-async function marketsHome(page = positions.markets.page, selected = positions.markets.cursor, mounted?: SessionMenuScreen) {
-  clearTimeout(marketsTimer);
+// The phone and glasses can open together. They share the same in-flight watchlist read.
+function readMarketsWatchlist(): Promise<MarketWatchlist> {
+  if (marketsQuoteRequest) return marketsQuoteRequest;
+  const revision = marketsRevision;
+  const previous = marketsWatchlist.answer;
+  marketsQuoteRequest = marketsSource().quotes().then(answer => ({ answer, error: answer.stale?.error }), error => {
+    const code = marketReadError(error);
+    diag('Markets: ' + code);
+    return { error: code, answer: previous && { ...previous, stale: { error: code } } };
+  }).then(result => {
+    if (revision === marketsRevision) {
+      marketsWatchlist = result;
+      marketsProviderId = result.answer?.provider ?? '';
+      marketsQuoteRequest = undefined;
+      phone?.marketsQuotes(result);
+    }
+    return result;
+  });
+  return marketsQuoteRequest;
+}
+
+async function refreshMarkets(mounted?: SessionMenuScreen, page?: number, selected?: number) {
+  const owner = current, revision = moduleRevision, dataRevision = marketsRevision;
+  await readMarketsWatchlist();
+  if (current === owner && revision === moduleRevision && dataRevision === marketsRevision) {
+    return marketsHome(page, selected, mounted);
+  }
+}
+
+async function refreshMarketsFromPhone() {
+  const owner = current, revision = moduleRevision, dataRevision = marketsRevision;
+  const result = await readMarketsWatchlist();
+  if (current === owner && revision === moduleRevision && dataRevision === marketsRevision &&
+      owner?.kind === 'list' && owner.module === 'markets' && !modulePending) {
+    await marketsHome(undefined, undefined, owner).catch(error => diag(marketReadError(error)));
+  }
+  return result;
+}
+
+const marketsRowsPerPage = () => marketsPageSize() - Number(!!marketsWatchlist.error);
+
+async function marketsHome(page = positions.markets.page, selected = positions.markets.cursor, mounted?: SessionMenuScreen): Promise<void> {
   selectThread(null);
-  const owner = current, revision = moduleRevision, fontRevision = listFontRevision, dataRevision = marketsRevision;
-  const size = marketsPageSize();
-  const active = () => current === owner && revision === moduleRevision && fontRevision === listFontRevision && marketsRevision === dataRevision;
-  const back = () => { void marketsHome(); };
-  const refresh = { id: 1001, label: tr('refresh'), run: back };
-  const providerRow = () => ({ id: MARKETS_PROVIDER_MENU_ID, label: tr('marketsProvider', marketsSourceName || '-'), run: (up?: Up) => pickMarketsProvider(up) });
-  // Read again in place while the list stays on screen.
-  const again = (shown: SessionMenuScreen, at: number, delay: number) => {
-    clearTimeout(marketsTimer);
-    marketsTimer = setTimeout(() => {
-      if (current === shown && activeModule === 'markets' && fontRevision === listFontRevision && !shown.paging && !modulePending) void marketsHome(at, undefined, shown);
-    }, delay);
-  };
-  let answer: MarketQuotes;
-  try {
-    answer = await marketsSource().quotes();
-  } catch (error) {
-    const code = ((error as Error)?.message || String(error)).replace(/\s+/g, ' ').trim() || 'failed';
-    diag(`Markets: ${code}`);
-    if (!active()) return;
-    const failed: SessionColumns = { marker: '?', title: marketsErrorText(code), right: tr('marketsRetry') };
-    const shown = await showModuleList('markets', 0, marketsFirstRow, {
+  const { answer, error } = marketsWatchlist;
+  const refresh = { id: 1001, label: tr('refresh'), run: () => refreshMarkets() };
+  const providerRow = { id: MARKETS_PROVIDER_MENU_ID, label: tr('marketsProvider', answer?.source || '-'), run: (up?: Up) => pickMarketsProvider(up) };
+  if (!answer) {
+    const failed: SessionColumns = { marker: error ? '?' : '', title: error ? marketsErrorText(error) : tr('loadingShort'),
+      right: error ? tr('marketsRetry') : '' };
+    await showModuleList('markets', 0, marketsFirstRow, {
       items: [compactRow(failed)], columns: [failed], count: '', firstItem: 0, itemCount: 0,
-      menuActions: [refresh, providerRow()], onPick: back,
+      menuActions: [refresh, providerRow], onPick: () => { if (error) void refreshMarkets(); },
     }, mounted);
-    again(shown, 0, MARKETS_RETRY_MS);
     return;
   }
-  if (!active()) return;
-  marketsSourceName = answer.source;
-  marketsProviderId = typeof answer.provider === 'string' ? answer.provider : '';
-  phone?.marketsQuotes?.(answer);
+  const size = marketsRowsPerPage();
   const pages = Math.max(1, Math.ceil(answer.items.length / size));
-  if (page >= pages) page = pages - 1;
+  page = Math.min(page, pages - 1);
   const rows = answer.items.slice(page * size, (page + 1) * size);
   const empty: SessionColumns = { marker: '', title: tr('marketsEmpty'), right: '' };
   const columns = rows.length ? rows.map(marketColumns) : [empty];
@@ -3336,64 +3370,49 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
     headings.push(columns.length + marketsFirstRow);
     columns.push({ marker: '', title: twelveDataListNote(rows, answer.delayNote), right: '' });
   }
-  const shown = await showModuleList('markets', page, selected, {
+  if (error) {
+    headings.push(columns.length + marketsFirstRow);
+    columns.push({ marker: '?', title: marketsErrorText(error), right: '' });
+  }
+  await showModuleList('markets', page, selected, {
     items: columns.map(compactRow), columns, stride: { size, limit: Infinity, first: marketsFirstRow },
     headings,
     count: marketsHead(answer, page, pages), firstItem: 0, itemCount: rows.length,
     onPreviousPage: page > 0 ? () => marketsHome(page - 1, -1) : undefined,
     onNextPage: page + 1 < pages ? () => marketsHome(page + 1, marketsFirstRow) : undefined,
-    menuActions: [refresh, providerRow()],
+    menuActions: [refresh, providerRow],
     onPick: index => { const row = rows[index]; if (row) void openMarketSecurity(row.symbol, () => marketsHome()); },
   }, mounted);
-  again(shown, page, glassesAway() ? MARKETS_AWAY_POLL_MS : MARKETS_POLL_MS);
 }
 
-// The detail page of one ticker: the price block, the consensus block, then source, data time and delay; the bottom
-// row keeps the source and data time in view. Drawn like the share review page: the menu font's pixel pages (swipe
-// to turn) or the native voice page (nine rows, scrolled by the glasses). A click reads it again, a double-click goes
-// back; it is read again every minute while on screen (the bridge keeps a detail for a minute).
-async function openMarketDetail(symbol: string, back: () => unknown, up?: Up) {
-  clearTimeout(marketsTimer);
-  const owner = current;
-  const dataRevision = marketsRevision;
-  const leave = () => { void Promise.resolve(up ? up() : back()).catch(e => diag((e as Error).message)); };
-  const read = async (): Promise<{ text: string; hint: string }> => {
-    try {
-      const detail = await marketsSource().detail(symbol);
-      const hint = detailHint(detail);
-      return { text: detailLines(detail).join('\n'), hint: detail.provider === TWELVE_DATA ? hint : `${hint} · ${tr('marketsDetailHint')}` };
-    } catch (error) {
-      const code = (error as Error)?.message || 'failed';
-      diag(`Markets detail: ${code}`);
-      return { text: `${displaySymbol(symbol)}\n${marketsErrorText(code)}`, hint: tr('marketsDetailHint') };
-    }
+// The quote and consensus pages retain their data time and their current page on refresh.
+async function openMarketDetail(symbol: string, first: MarketSecurity, read: () => Promise<MarketSecurity>, back: () => unknown) {
+  const content = (result: MarketSecurity) => {
+    if (!('detail' in result)) return { text: displaySymbol(symbol) + '\n' + marketsErrorText('error' in result ? result.error : 'failed'), hint: tr('marketsDetailHint') };
+    const detail = result.detail, hint = detailHint(detail);
+    const lines = detailLines(detail);
+    if (result.companyError) lines.splice(1, 0, marketsErrorText(result.companyError));
+    return { text: lines.join('\n'), hint: detail.provider === TWELVE_DATA ? hint : hint + ' · ' + tr('marketsDetailHint') };
   };
-  if (current?.kind === 'list' && current.module === 'markets') listToast(tr('loadingShort'));
-  const first = await read();
-  if (current !== owner || marketsRevision !== dataRevision) return;
+  const { text, hint } = content(first);
   const fine = listText === 'native' ? undefined : listText;
   const screen: TextScreen = fine
-    ? { kind: 'text', title: ' ', text: first.text, fine, sharePage: { hint: first.hint } }
-    : { kind: 'text', title: ' ', text: first.text, voice: true, voiceHint: first.hint };
+    ? { kind: 'text', title: ' ', text, fine, sharePage: { hint } }
+    : { kind: 'text', title: ' ', text, voice: true, voiceHint: hint };
   marketDetailScreen = screen;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let reading = false;
   const refresh = async () => {
-    clearTimeout(timer);
     if (current !== screen || reading) return;
     reading = true;
     try {
-      const next = await read();
+      const next = content(await read());
       if (current === screen) await redrawSharePage(screen, next.text, next.hint);
-    } finally {
-      reading = false;
-      if (current === screen) timer = setTimeout(() => { void refresh(); }, MARKETS_DETAIL_POLL_MS);
-    }
+    } finally { reading = false; }
   };
+  screen.menuActions = [{ id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } }];
   screen.onClick = () => { void refresh(); };
-  screen.onBack = () => { if (current !== screen) return; clearTimeout(timer); leave(); };
+  screen.onBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
   await show(screen);
-  if (current === screen) timer = setTimeout(() => { void refresh(); }, MARKETS_DETAIL_POLL_MS);
 }
 
 // The data source (long-press menu): the providers this bridge (and the phone) offer, the one in use marked.
@@ -3414,7 +3433,7 @@ async function pickMarketsProvider(up?: Up) {
       if (provider.id === settings.provider) { back(); return; }
       choosing = true;
       void marketsSource().saveSettings({ provider: provider.id })
-        .then(() => marketsChanged(true))
+        .then(next => marketsChanged(next, true))
         .catch(error => { listToast(marketsErrorText((error as Error)?.message || 'failed')); back(); })
         .finally(() => { choosing = false; });
     },
@@ -3428,7 +3447,6 @@ async function pickMarketsProvider(up?: Up) {
 // page. The pages (overview, quarterly EPS, fiscal years, EPS, GAAP EBIT, revenue and EBIT by segment; a page without
 // data is left out) are pictures in four tiles, whatever the list font: swipe turns them, a click reads them again, a
 // double-click goes back to the watchlist, the long-press menu has Refresh and the detail page ('Price and consensus').
-// Read again every minute while on screen, as the detail page is.
 type CompanyScreen = { view: CompanyRead; provider: string; pages: CompanyPage[]; footer: string };
 const MARKETS_COMPANY_DETAIL_ID = 1151;
 const companyScreenOf = (view: CompanyRead, provider: string): CompanyScreen => ({ view, provider, pages: companyPages(view), footer: companySource(view, provider) });
@@ -3456,42 +3474,43 @@ function moveCompanyPage(s: TextScreen, step: number) {
   return run;
 }
 
-function openMarketSecurity(symbol: string, back: () => unknown, up?: Up) {
+async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, phoneRead?: Promise<MarketSecurity>) {
+  const owner = current, revision = moduleRevision, dataRevision = marketsRevision;
+  const provider = marketsProviderId || undefined;
   const providers = demoConnection ? marketsProviders : deskMarkets.phoneSelected() ? [] : marketsProviders;
-  if (companyCandidate(symbol) && companyOffered(marketsProviderId, providers) && marketsSource().company) return openMarketCompany(symbol, back, up);
-  phone?.marketsSecurity?.(symbol);
-  return openMarketDetail(symbol, back, up);
+  const company = companyCandidate(symbol) && companyOffered(marketsProviderId, providers);
+  const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision;
+  const load = async (company: boolean, request?: Promise<MarketSecurity>) => {
+    const key = (company ? 'company:' : 'detail:') + symbol;
+    const result = await (request ?? readMarketSecurity(marketsSource(), symbol, provider, company, marketSecurities.get(key)));
+    if (dataRevision === marketsRevision && !('error' in result)) {
+      const resultKey = ('view' in result ? 'company:' : 'detail:') + symbol;
+      marketSecurities.set(resultKey, result);
+    }
+    return result;
+  };
+  if (owner?.kind === 'list' && owner.module === 'markets') listToast(tr('loadingShort'));
+  const request = load(company, phoneRead);
+  if (!phoneRead) phone?.marketsSecurity?.(symbol, request);
+  const first = await request;
+  if (!active()) return;
+  const leave = up ?? back;
+  if (!('view' in first)) return openMarketDetail(symbol, first, () => load(false), leave);
+  return openMarketCompany(first.view, provider ?? '', load, leave);
 }
 
-async function openMarketCompany(symbol: string, back: () => unknown, up?: Up) {
-  clearTimeout(marketsTimer);
-  const owner = current, dataRevision = marketsRevision, provider = marketsProviderId;
-  const leave = () => { void Promise.resolve(up ? up() : back()).catch(e => diag((e as Error).message)); };
-  if (current?.kind === 'list' && current.module === 'markets') listToast(tr('loadingShort'));
-  phone?.marketsSecurity?.(symbol);
-  let view: CompanyRead;
-  try {
-    view = await marketsSource().company!(symbol, provider || undefined);
-  } catch (error) {
-    // The detail page names the failure (the Terminal closed) or shows what the provider has (an index).
-    diag(`Markets company: ${(error as Error)?.message || 'failed'}`);
-    if (current !== owner || marketsRevision !== dataRevision) return;
-    return openMarketDetail(symbol, back, up);
-  }
-  if (current !== owner || marketsRevision !== dataRevision) return;
+async function openMarketCompany(view: CompanyRead, provider: string, load: (company: boolean) => Promise<MarketSecurity>, back: () => unknown) {
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: 0, companyView: companyScreenOf(view, provider) };
   marketCompanyScreen = screen;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let reading = false;
-  // Read again and send only the tiles that changed; the page stays where it is (fewer pages: the last one).
+  // Send only the tiles that changed, keeping the page in view.
   const refresh = async () => {
-    clearTimeout(timer);
     if (current !== screen || reading) return;
     reading = true;
     try {
-      const next = await marketsSource().company!(symbol, provider || undefined);
-      if (current !== screen) return;
-      screen.companyView = companyScreenOf(next, provider);
+      const next = await load(true);
+      if (current !== screen || !('view' in next)) return;
+      screen.companyView = companyScreenOf(next.view, provider);
       const run = readerWrites.then(async () => {
         if (current !== screen) return;
         screen.offset = Math.min(screen.offset ?? 0, screen.companyView!.pages.length - 1);
@@ -3499,41 +3518,36 @@ async function openMarketCompany(symbol: string, back: () => unknown, up?: Up) {
       });
       readerWrites = run.catch(() => {});
       await run;
-    } catch (error) {
-      diag(`Markets company: ${(error as Error)?.message || 'failed'}`);
-    } finally {
-      reading = false;
-      if (current === screen) timer = setTimeout(() => { void refresh(); }, MARKETS_DETAIL_POLL_MS);
-    }
+    } finally { reading = false; }
   };
   screen.menuActions = [
-    { id: 1001, label: tr('refresh'), run: () => { void refresh(); } },
-    // The detail page (target price, ratings, the day's change); its double-click comes back to this page.
-    { id: MARKETS_COMPANY_DETAIL_ID, label: tr('marketsCoDetail'), run: () => {
-      clearTimeout(timer);
-      return openMarketDetail(symbol, () => { screen.tiles = undefined; return show(screen).then(() => { if (current === screen) timer = setTimeout(() => { void refresh(); }, MARKETS_DETAIL_POLL_MS); }); });
+    { id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } },
+    // The detail page's double-click restores the company page and its data time.
+    { id: MARKETS_COMPANY_DETAIL_ID, label: tr('marketsCoDetail'), run: async up => {
+      const owner = current;
+      const first = await load(false);
+      if (current !== owner) return;
+      return openMarketDetail(view.symbol, first, () => load(false), up ?? (() => { screen.tiles = undefined; return show(screen); }));
     } },
   ];
   screen.onClick = () => { void refresh(); };
-  screen.onBack = () => { if (current !== screen) return; clearTimeout(timer); leave(); };
+  screen.onBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
   await show(screen);
-  if (current === screen) timer = setTimeout(() => { void refresh(); }, MARKETS_DETAIL_POLL_MS);
 }
 
-// A tap on a ticker in the phone's Markets card (Eugene, 2026-12-10: "can you make them clickable so that g2 goes to that
-// securities page?"): the glasses switch to Markets when they show another module, the watchlist cursor moves to that
-// row (so a double-click comes back to it), and the security opens as a click on its row would open it.
-async function openMarketFromPhone(symbol: string) {
+// A phone tap may switch modules, which reads the watchlist once. The ticker request is shared with the card.
+let marketPhoneOpening = 0;
+async function openMarketFromPhone(symbol: string, request?: Promise<MarketSecurity>) {
   if (!modules.includes('markets')) return;
+  const opening = ++marketPhoneOpening;
   if (activeModule !== 'markets') await choosePhoneModule('markets');
-  let items: string[];
-  try { items = (await marketsSource().quotes()).items.map(item => item.symbol); }
-  catch (error) { diag(`Markets: ${(error as Error)?.message || 'failed'}`); return; }
-  const index = items.indexOf(symbol);
-  if (index < 0 || activeModule !== 'markets') return;
-  const size = marketsPageSize();
-  positions.markets = { page: Math.floor(index / size), cursor: index % size + marketsFirstRow };
-  await openMarketSecurity(symbol, () => marketsHome(positions.markets.page, positions.markets.cursor));
+  if (opening !== marketPhoneOpening || activeModule !== 'markets') return;
+  const index = marketsWatchlist.answer?.items.findIndex(item => item.symbol === symbol) ?? -1;
+  if (index >= 0) {
+    const size = marketsRowsPerPage();
+    positions.markets = { page: Math.floor(index / size), cursor: index % size + marketsFirstRow };
+  }
+  await openMarketSecurity(symbol, () => marketsHome(), undefined, request);
 }
 
 async function askAi(screen: TextScreen, up?: Up) {
@@ -6595,8 +6609,7 @@ async function quickOpenItems(): Promise<FinderItem[]> {
     return pages.flatMap(page => page?.items ?? []).map(item => ({ label: readerTitle(item), run: () => openDocument(item) }));
   }
   if (activeModule === 'markets') {
-    const answer = await marketsSource().quotes();
-    return answer.items.map(item => ({ label: marketColumns(item).title, run: (up: Up) => openMarketSecurity(item.symbol, () => marketsHome(), up) }));
+    return (marketsWatchlist.answer?.items ?? []).map(item => ({ label: marketColumns(item).title, run: (up: Up) => openMarketSecurity(item.symbol, () => marketsHome(), up) }));
   }
   if (activeModule === 'ai') {
     const pages = await Promise.all([0, 1, 2, 3, 4].map(page => api.ai.chats(page).catch(() => null)));
@@ -6949,8 +6962,9 @@ async function loadFindPage(f: ListFind, page: number): Promise<FindPage | null>
     return { rows: rows(readerFirstRow + readerLead(), result.items.map(item => readerColumns(item, { native: listText === 'native' }))), hasMore: result.hasMore };
   }
   if (f.module === 'markets') {
-    const answer = await marketsSource().quotes();
-    const size = marketsPageSize();
+    const answer = marketsWatchlist.answer;
+    if (!answer) return null;
+    const size = marketsRowsPerPage();
     const visible = answer.items.slice(page * size, (page + 1) * size);
     if (!visible.length) return null;
     return { rows: rows(marketsFirstRow, visible.map(marketColumns)), hasMore: (page + 1) * size < answer.items.length };
@@ -7176,7 +7190,7 @@ function ideKey(ev: KeyboardEvent): boolean {
 // cursor on that action.
 function showActionMenu(origin: Screen | null = current, selected = 0) {
   const s = origin;
-  if (!s || composing || (s.kind === 'list' && s.textPicker) || (s.kind === 'text' && s.voice)) return;
+  if (!s || composing || (s.kind === 'list' && s.textPicker) || (s.kind === 'text' && s.voice && s !== marketDetailScreen)) return;
   // A reader's labels name the current font and background: rebuild them, a page may have changed one.
   if (s.kind === 'text' && s.reader) s.menuActions = readerMenu(s);
   const redraw = s.kind === 'list' ? s.listRedraw : undefined;
@@ -8110,7 +8124,7 @@ function onEvent(e: EvenHubEvent) {
     if (screen?.kind === 'list' && ((screen.module && !modulePending) || screen.listRedraw)) {
       const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
       if (action) void sessionCursorWrites.then(() => { if (current === screen) action.run(); });
-    } else if (screen?.kind === 'text' && screen.reader && !screen.voice) {
+    } else if (screen?.kind === 'text' && ((screen.reader && !screen.voice) || screen === marketDetailScreen || screen === marketCompanyScreen)) {
       const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
       if (action) void readerWrites.then(() => { if (current === screen) return action.run(); }).catch(err => diag((err as Error).message));
     }
@@ -8426,6 +8440,7 @@ async function pointBridge(pairing: Pairing, typedOrigin: string) {
 async function connect() {
   phone?.commitSwipeDelete();
   connectionRevision++;
+  resetMarketsReads();
   cancelModuleSwitch();
   moduleCache.clear();
   // The phone's list cards show nothing from the last connection (or the other namespace).
@@ -8491,7 +8506,7 @@ async function connect() {
     modules = phoneMarketsModules(offeredModules(), deskMarkets.phoneSelected());
     activeModule = deskMarkets.phoneSelected() ? 'markets' : 'coding';
     phone?.connection({ state: 'unpaired' });
-    return showModule();
+    return showModule(undefined, true);
   }
   phone?.connection({ state: 'connecting' });
   try {
@@ -8539,7 +8554,7 @@ async function connect() {
     modules = phoneMarketsModules(offeredModules(offlineReader ? ['reader'] : []), deskMarkets.phoneSelected());
     activeModule = offlineReader ? 'reader' : deskMarkets.phoneSelected() ? 'markets' : 'coding';
     phone?.connection({ state: 'offline', error: (e as Error).message });
-    return showModule();
+    return showModule(undefined, true);
   }
 }
 
@@ -8589,7 +8604,7 @@ async function openSavedOrHome(connection: Connection, known?: Thread[], knownCa
   if (activeModule === 'email') return mailHome();
   if (activeModule === 'chat') return chatHome();
   if (activeModule === 'reader') return readerHome();
-  if (activeModule === 'markets') return marketsHome();
+  if (activeModule === 'markets') return refreshMarkets();
   const handle = await prefs.get('open-thread');
   if (handle) {
     const list = known ?? await api.threads().catch(() => []);
@@ -8899,11 +8914,12 @@ async function main() {
     // Markets (2026-12-10; app/src/phone-markets.ts): the phone's Markets card edits the watchlist the glasses show.
     marketsOffered: () => demoConnection ? modules.includes('markets') : true,
     marketsSource: () => marketsSource(),
-    marketsChanged: () => { void marketsChanged(); },
+    marketsReadWatchlist: refreshMarketsFromPhone,
+    marketsChanged: settings => { void marketsChanged(settings); },
     marketsKeySaved: () => deskMarkets.keySaved(),
     marketsSaveKey: key => deskMarkets.saveKey(key),
     marketsEnterDemo: () => setDemoMode(true, true),
-    marketsOpenOnGlasses: symbol => openMarketFromPhone(symbol),
+    marketsOpenOnGlasses: (symbol, request) => openMarketFromPhone(symbol, request),
     openLibraryFile: openLibraryFromPhone,
     readerFilesOffered: () => readerDocs.files && modules.includes('reader'),
     uploadToReader: file => uploadFile(file),

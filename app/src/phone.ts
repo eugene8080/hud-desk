@@ -18,7 +18,7 @@ import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { createPhoneLibrary } from './phone-library';
 import { createPhoneNews } from './phone-news';
 import { createPhoneMarkets } from './phone-markets';
-import type { MarketQuotes, MarketsSource } from './markets';
+import type { MarketSecurity, MarketWatchlist, MarketsSettings, MarketsSource } from './markets';
 import { createPhoneOffline } from './phone-offline';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
@@ -143,16 +143,16 @@ export type PhoneDeps = {
   // capabilities again: the glasses' News row).
   newsOffered?(): boolean;
   newsChanged?(): void;
-  // Markets (2026-12-10; capabilities.markets; app/src/phone-markets.ts): offered, where the watchlist is kept and read, and
-  // a change (the glasses' Markets list reads again).
+  // Markets (app/src/phone-markets.ts): the phone card shares the watchlist and ticker reads with the glasses.
   marketsOffered?(): boolean;
   marketsSource?(): MarketsSource;
-  marketsChanged?(): void;
+  marketsReadWatchlist?(): Promise<MarketWatchlist>;
+  marketsChanged?(settings?: MarketsSettings): void;
   marketsKeySaved?(): boolean;
   marketsSaveKey?(key: string): Promise<void>;
   marketsEnterDemo?(): Promise<void>;
   // A tap on a watchlist ticker opens that security on the glasses (main.ts openMarketFromPhone, 2026-12-10).
-  marketsOpenOnGlasses?(symbol: string): unknown;
+  marketsOpenOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
   // Reading without the PC (2026-12-07; app/src/phone-offline.ts, main.ts): the phone copy of documents and News articles.
   // copyAvailable: not Demo mode. copyKeep(item, true) saves a document on the phone and keeps it; false removes the copy.
   copyAvailable?(): boolean;
@@ -440,7 +440,8 @@ export function createPhone(deps: PhoneDeps) {
   const markets = createPhoneMarkets({
     offered: () => !!deps.marketsOffered?.() && !!deps.marketsSource,
     source: () => deps.marketsSource!(),
-    changed: () => deps.marketsChanged?.(),
+    readWatchlist: deps.marketsReadWatchlist,
+    changed: settings => deps.marketsChanged?.(settings),
     keySaved: deps.marketsKeySaved,
     saveKey: deps.marketsSaveKey,
     enterDemo: deps.marketsEnterDemo,
@@ -500,12 +501,14 @@ export function createPhone(deps: PhoneDeps) {
     return true;
   }
   function chooseModule(module: GlassModule) {
-    const moved = setPage('home') || module !== deps.modules().selected;
+    const fromSettings = setPage('home');
+    const sameModule = module === deps.modules().selected;
     // setModule switches the glasses (main.ts choosePhoneModule; nothing when it is already the module) and
     // draws the page again; the render below covers the same module chosen from Settings.
     void deps.setModule(module);
     render();
-    if (moved) toTop();
+    if (fromSettings && sameModule && module === 'markets') markets.refreshWatchlist();
+    if (fromSettings || !sameModule) toTop();
   }
   byId('tab-settings').addEventListener('click', showSettings);
   byId('conn-toggle').addEventListener('click', () => {
@@ -1114,7 +1117,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('ai-recent-card').hidden = !ai;
     library.render(reading, !byId('page-settings').hidden);
     news.render(!byId('page-settings').hidden);
-    markets.render(page === 'settings' || selected === 'markets', page === 'settings');
+    markets.render(page === 'settings' || selected === 'markets', page === 'settings', selected === 'markets');
     offlineCopy.render(!byId('page-settings').hidden);
     renderFolds();
     renderLists();
@@ -2476,7 +2479,7 @@ export function createPhone(deps: PhoneDeps) {
     // The phone copy changed (a sync, a keep, a clear): the Settings part and the document list draw again.
     refreshOffline: () => { offlineCopy.render(!byId('page-settings').hidden); renderDocs(); },
     // The glasses' Markets list read new quotes: the phone's card shows the same ones.
-    marketsQuotes: (answer: MarketQuotes) => markets.showQuotes(answer), reloadMarkets: () => markets.reload(),
+    marketsQuotes: (result: MarketWatchlist) => markets.showQuotes(result), reloadMarkets: () => markets.reload(),
     // The glasses opened a security: the card opens the same one under its row.
-    marketsSecurity: (symbol: string) => markets.showSecurity(symbol) };
+    marketsSecurity: (symbol: string, request: Promise<MarketSecurity>) => markets.showSecurity(symbol, request) };
 }

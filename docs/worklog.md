@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker markets-manual-refresh (Codex; pending merge): HUD Desk Markets reads on module and
+ticker open and on Refresh. The phone and glasses share the opening read. Returning to the watchlist, paging
+and searching use the displayed snapshot. Removed the 15 s watchlist poll, 60 s off-face poll, 30 s failure
+retry and 60 s detail and company polls (including the company return from Price and consensus). Refresh
+is available on both ticker views and uses the existing nine-language label. Failures keep available data
+with the original timestamp and publish the reason. Twelve Data still enforces its rolling request budget.
+Tests use invented responses and fake timers. Final npm test: 1,547 total, 1,545 passed, 2 skipped, 0 failed.
+App build and TypeScript check passed. An earlier concurrency-8 run hit a Windows EPERM rename in the
+self-host configuration test. That test passed alone and in the final npm test. Merge, beta and on-device
+checks remain with the coordinator.
+
 2026-12-10 UTC beta 1.0.246 (app only; bridge stays 1.0.245): coordinator reviewed and merged worker
 markets-company-app (Claude; merge 228c7b8): Eugene's investor company view (fields from his workbooks' formulas)
 on the glasses (up to seven pages as 288x144 tiles: overview with valuation and forward multiples, quarterly EPS,
