@@ -37,8 +37,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Data sources in HUD Desk's Markets: Bloomberg through the bridge (consensus estimates; needs the user's own
   Terminal), Twelve Data on the phone with the user's own free key (no PC; quotes only; chosen 2026-12-10 over
   Finnhub and Financial Modeling Prep, docs/markets-phone.md; Yahoo refused: no CORS, terms 6.10.9), Demo data
-  (invented, for screenshots and reviewers). Open Twelve Data question: Basic 'is not licensed for commercial use';
-  its terms do not address a free app where each user brings a key (store/hud-markets.md 'Internal release notes').
+  (invented, for screenshots and reviewers). Twelve Data terms: Basic 'is not licensed for commercial use' and they do
+  not address a free app where each user brings a key (store/hud-markets.md 'Internal release notes'). Eugene's
+  decision 2026-12-10: keep bring-your-own-key, no email to Twelve Data ("i'm comfortable w bring your own key"); the
+  phone shows 'Uses your own Twelve Data account; Twelve Data's terms apply to your key' (worker markets-company-app).
+  Twelve Data works on his installed 1.0.244 (whitelist [], 2026-12-10).
   Work: worker markets-twelvedata (Codex, dispatched 2026-12-10 by the watch coordinator; merged by the Markets
   coordinator): Twelve Data source in HUD Desk, working with no bridge paired. Phone bar on a 360 px phone: Eugene
   2026-12-10 "do i need any text at all? why not just icons?" -> worker phone-bar-icons (Cursor): icons only, names
