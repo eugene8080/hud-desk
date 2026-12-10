@@ -44,35 +44,43 @@ export function sessionSource(handle: string): SessionSource {
 }
 // Orca Panes = Orca's terminal panes and chats. Unattached = everything else: the plain CLI sessions
 // and Hermes. Hermes counts as unattached: it is its own app (Hermes Desktop, its bots and scheduled
-// jobs), the bridge reads it from the Hermes gateway, and Filter by Agent already keeps it apart
-// (Hermes Agent lists only Hermes sessions, every other choice none).
+// jobs) and the bridge reads it from the Hermes gateway.
 export const inOrca = (t: Pick<Thread, 'handle'>) => { const source = sessionSource(t.handle); return source === 'orca-terminal' || source === 'orca-chat'; };
 export const inOrigin = (t: Pick<Thread, 'handle'>, origin: SessionOrigin) => origin === 'all' || (origin === 'orca') === inOrca(t);
 export const originThreads = <T extends Pick<Thread, 'handle'>>(threads: T[], origin: SessionOrigin): T[] =>
   origin === 'all' ? threads : threads.filter(t => inOrigin(t, origin));
 
-// Filter by Agent: agent ids after Hermes Agent. All agents ('all', every agent but Hermes), Claude
-// and Codex always; then any other agent seen in the session list; a saved choice that has no
-// sessions right now stays selectable.
+// Filter by Agent lists All agents, Claude, Codex, other discovered agents, then Hermes Agent.
 // Under Orca Panes or Unattached only the agents with sessions there are offered (Claude and Codex
 // too); the saved choice still stays, so it can be seen and changed.
-export function orcaAgents(threads: Thread[], viewProvider: string, origin: SessionOrigin = 'all'): string[] {
-  const always = origin === 'all' ? ['claude', 'codex'] : [];
-  const ids = ['all', ...always, ...originThreads(threads, origin).map(t => t.agent).filter(a => !!a && a !== 'hermes')]
-    .filter((id, index, all) => all.indexOf(id) === index);
-  if (viewProvider !== 'hermes' && !ids.includes(viewProvider)) ids.push(viewProvider);
-  return ids;
-}
 // The Hermes Agent row: always under All (as before); under Orca Panes or Unattached when Hermes has
 // sessions there (never under Orca) or it is the saved choice.
-export const hermesOffered = (threads: Thread[], viewProvider: string, origin: SessionOrigin = 'all') =>
+const hermesOffered = (threads: Thread[], viewProvider: string, origin: SessionOrigin) =>
   origin === 'all' || viewProvider === 'hermes' || originThreads(threads, origin).some(t => t.agent === 'hermes');
 
-// The Coding list's sessions: the Sessions setting, then the agent (Hermes Agent: Hermes sessions
-// only; any other choice: no Hermes), then the workspace selection (null = all).
-export function codingThreads(threads: Thread[], origin: SessionOrigin, viewProvider: string, workspaces: Set<string> | null): Thread[] {
-  return originThreads(threads, origin).filter(t => (viewProvider === 'hermes' ? t.agent === 'hermes' : t.agent !== 'hermes' && (viewProvider === 'all' || t.agent === viewProvider))
-    && (workspaces === null || !!t.workspaceId && workspaces.has(t.workspaceId)));
+export function filterAgents(threads: Thread[], viewProvider: string, origin: SessionOrigin = 'all'): string[] {
+  const seen = new Set([...originThreads(threads, origin).map(t => t.agent), viewProvider]);
+  const primary = ['claude', 'codex'].filter(id => origin === 'all' || seen.has(id));
+  const others = [...seen].filter(id => id && !['all', 'claude', 'codex', 'hermes'].includes(id));
+  return ['all', ...primary, ...others, ...(hermesOffered(threads, viewProvider, origin) ? ['hermes'] : [])];
+}
+
+export const matchesAgent = (thread: Pick<Thread, 'agent'>, provider: string) => provider === 'all' || thread.agent === provider;
+export const agentFilterName = (id: string, agentName: (id: string) => string) =>
+  id === 'all' ? tr('allAgents') : id === 'hermes' ? 'Hermes Agent' : agentName(id);
+export type WorkspaceScope = 'orca' | 'hermes';
+export type WorkspaceSelections = Record<WorkspaceScope, Set<string> | null>;
+const workspaceScope = (thread: Pick<Thread, 'agent'>): WorkspaceScope => thread.agent === 'hermes' ? 'hermes' : 'orca';
+export const workspaceScopes = (provider: string): WorkspaceScope[] =>
+  provider === 'all' ? ['orca', 'hermes'] : [provider === 'hermes' ? 'hermes' : 'orca'];
+
+// Each session uses the saved workspace selection for its group. A null selection includes
+// all workspaces in that group, even when the other group has explicit picks.
+export function codingThreads(threads: Thread[], origin: SessionOrigin, viewProvider: string, workspaces: WorkspaceSelections): Thread[] {
+  return originThreads(threads, origin).filter(thread => {
+    const chosen = workspaces[workspaceScope(thread)];
+    return matchesAgent(thread, viewProvider) && (chosen === null || !!thread.workspaceId && chosen.has(thread.workspaceId));
+  });
 }
 
 // Preserve an explicit "None". If a previously nonempty filter loses all its IDs, restore "All".
@@ -84,9 +92,10 @@ export function pruneFilter(picks: Set<string> | null, offered: Iterable<string>
 }
 
 export const availableAgent = (threads: Thread[], provider: string) =>
-  provider === 'hermes' || orcaAgents(threads, 'all').includes(provider) ? provider : 'all';
+  filterAgents(threads, 'all').includes(provider) ? provider : 'all';
 
-export function availableWorkspaces(threads: Thread[], catalog: Workspace[], hermes: boolean): string[] {
+export function availableWorkspaces(threads: Thread[], catalog: Workspace[], scope: WorkspaceScope): string[] {
+  const hermes = scope === 'hermes';
   return [
     ...catalog.filter(workspace => !!workspace.hermes === hermes).map(workspace => workspace.id),
     ...threads.flatMap(thread => thread.workspaceId && (thread.agent === 'hermes') === hermes ? [thread.workspaceId] : []),
@@ -103,9 +112,25 @@ export type PickerSection = { title?: string; rows: PickerRow[] };
 // Unavailable so they can be cleared. Empty sections are dropped.
 // Under Orca Panes or Unattached only the workspaces with sessions there are listed (a catalog entry
 // with none is left out); a saved one without is listed as Unavailable, as above.
-export function workspaceSections(threads: Thread[], catalog: Workspace[], hermesOnly: boolean,
-  chosen: Set<string> | null, knownNames: Map<string, string> = new Map(), origin: SessionOrigin = 'all'): PickerSection[] {
-  const sessions = originThreads(threads, origin).filter(t => (t.agent === 'hermes') === hermesOnly);
+export function workspaceSections(threads: Thread[], catalog: Workspace[], provider: string,
+  chosen: WorkspaceSelections, knownNames: Map<string, string>, origin: SessionOrigin):
+  (PickerSection & { scope: WorkspaceScope })[] {
+  const visible = originThreads(threads, origin);
+  const sections = workspaceScopes(provider).flatMap(scope =>
+    workspaceGroupSections(visible, catalog, scope, origin).map(section => ({ ...section, scope })));
+  const known = new Map(catalog.map(w => [w.id, w.name]));
+  for (const scope of workspaceScopes(provider)) {
+    const listed = new Set(sections.filter(section => section.scope === scope).flatMap(section => section.rows.map(([id]) => id)));
+    const rows = [...chosen[scope] || []].filter(id => !listed.has(id)).map((id): PickerRow => [id,
+      known.get(id) || knownNames.get(id) || tr('unavailableSuffix', id.replaceAll('\\', '/').split('/').pop() || tr('workspaceFallback'))]);
+    if (rows.length) sections.push({ title: tr('unavailableSection'), rows, scope });
+  }
+  return sections;
+}
+
+function workspaceGroupSections(threads: Thread[], catalog: Workspace[], scope: WorkspaceScope, origin: SessionOrigin): PickerSection[] {
+  const hermesOnly = scope === 'hermes';
+  const sessions = threads.filter(t => workspaceScope(t) === scope);
   const withSessions = new Set(sessions.map(t => t.workspaceId).filter(Boolean));
   const entries = catalog.filter(w => !!w.hermes === hermesOnly && (origin === 'all' || withSessions.has(w.id)));
   const names = new Map<string, string>(entries.map(w => [w.id, w.name]));
@@ -130,11 +155,6 @@ export function workspaceSections(threads: Thread[], catalog: Workspace[], herme
     const others = rows.filter(([id]) => !recentIds.has(id)).sort((a, b) => a[1].localeCompare(b[1]));
     sections = recent.length ? [{ title: tr('recentWorkspaces'), rows: recent }, { title: tr('otherWorkspaces'), rows: others }] : [{ rows: others }];
   }
-  const listed = new Set(rows.map(([id]) => id));
-  const known = new Map(catalog.map(w => [w.id, w.name]));
-  const elsewhere = [...chosen || []].filter(id => !listed.has(id)).map((id): PickerRow => [id,
-    known.get(id) || knownNames.get(id) || tr('unavailableSuffix', id.replaceAll('\\', '/').split('/').pop() || tr('workspaceFallback'))]);
-  if (elsewhere.length) sections.push({ title: tr('unavailableSection'), rows: elsewhere });
   return sections.filter(x => x.rows.length);
 }
 
@@ -146,6 +166,13 @@ export function toggleWorkspace(chosen: Set<string> | null, id: string): Set<str
   return next;
 }
 
-export function workspaceSummary(chosen: Set<string> | null, names: Map<string, string>): string {
-  return chosen === null ? tr('allWorkspaces') : chosen.size === 0 ? tr('noneSelected') : chosen.size === 1 ? names.get([...chosen][0]) || tr('countSelected', 1) : tr('countSelected', chosen.size);
+export function workspaceSummary(chosen: WorkspaceSelections, provider: string, names: Map<string, string>): string {
+  const scopes = workspaceScopes(provider);
+  const active = scopes.map(scope => chosen[scope]).filter(picks => picks !== null);
+  if (!active.length) return tr('allWorkspaces');
+  const ids = active.flatMap(picks => [...picks]);
+  if (!ids.length && scopes.length > active.length) {
+    return `${tr('allWorkspaces')} (${chosen.hermes === null ? 'Hermes' : 'Orca'})`;
+  }
+  return ids.length === 0 ? tr('noneSelected') : ids.length === 1 ? names.get(ids[0]) || tr('countSelected', 1) : tr('countSelected', ids.length);
 }

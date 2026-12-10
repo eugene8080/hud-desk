@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC worker hermes-filter (Codex, app only): All agents includes Hermes on the glasses and phone.
+  Hermes Agent is last, and the combined workspace picker uses the existing Orca and Hermes selections.
+  Synthetic native previews and checks are in docs/worklog.md. Coordinator merge and release remain open.
 - 2026-12-10 UTC privacy policy (coordinator; website only): store/privacy-and-terms.md and site/privacy.html now
   name the cloud choices for voice and pictures, Antigravity in AI Chat, News feeds, library folders, the share sheet,
   the Chrome extension and the phone's offline copies; home page 'Where each part runs' table to match. Published with

@@ -400,13 +400,21 @@ the workspaces of Hermes sessions (the Orca workspace of a Hermes pane, or a Her
 profile group) instead of the Orca catalogue. Earlier selections remain visible so
 they can be cleared.
 
-## Separate Hermes and Orca filters (2026-11-05, beta 1.0.36)
+## All agents and workspace filters (2026-12-10)
 
-Hermes is not part of Orca, so the two never mix. Filter by Agent is a native-text
-page: `<-`, `Hermes Agent`, a divider (not selectable), `All Orca Sessions`, `Claude`,
-`Codex`, then any other Orca agent seen. With Hermes Agent the session list shows only
-Hermes sessions and Filter by Workspace opens the Hermes page (Bots, Sessions,
-Scheduled jobs), saved as `view-hermes-workspaces`. Every other choice shows only Orca
-sessions (All Orca Sessions excludes Hermes) and opens the Orca page (Recent/Other),
-saved as `view-workspaces`. Each page lists only its own workspaces; a saved selection
-that no longer exists shows under `Unavailable` so it can be cleared.
+The glasses and phone list **All agents**, **Claude**, **Codex**, other discovered
+agents such as **Cursor**, then **Hermes Agent**. All agents includes Hermes.
+Each named agent shows its own sessions. Under Orca Panes, Hermes Agent appears
+only when it is the saved agent choice. Under Unattached, it also appears when
+there are Hermes sessions.
+
+All agents shows the Orca workspace sections first, followed by Hermes Bots,
+Sessions and Scheduled jobs. A named Orca agent opens the Orca workspace sections
+and Hermes Agent opens the Hermes sections. The two existing saved preferences
+apply independently in All agents. A saved `view-workspaces` selection limits
+Orca and other non-Hermes rows, and a saved `view-hermes-workspaces` selection
+limits Hermes rows. Each group defaults to All. This preserves existing picks
+and includes all Hermes sessions for users who had only saved Orca workspaces.
+Picking a workspace changes its group's preference. All workspaces clears both
+preferences from All agents or just the active group's preference from a named
+agent.
