@@ -203,7 +203,9 @@ test('coding projects attention order, sanitized history and menu choices, and g
   assert.equal(items[4].a, 'other');
   const h = 'session-0';
   const thread = (await get('coding/thread?h=' + h)).data;
-  assert.deepEqual(Object.keys(thread), ['h', 't', 's', 'lines', 'older', 'menu', 'replies']);
+  assert.deepEqual(Object.keys(thread), ['h', 't', 's', 'lines', 'who', 'join', 'older', 'menu', 'replies']);
+  assert.equal(thread.who.length, thread.lines.length);
+  assert.equal(thread.join.length, thread.lines.length);
   assert.equal(thread.s, 'ask');
   assert.equal(thread.lines.length, 12);
   // Default fixture: 14 source lines; the last wraps at the space then hard-splits the rest.

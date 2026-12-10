@@ -46,14 +46,17 @@ const badRequest = () => new WatchError('bad-request', 400);
 const cursorExpired = () => new WatchError('cursor-expired', 409);
 
 // Split one cleaned line into display rows of at most LINE_CHARS at word boundaries.
+// join is how this row attaches to the previous row of the same source line: '-' for the
+// first row, '+' when the break was a space (the watch inserts one), '=' when a word was cut.
 function wrapLine(line, max = LINE_CHARS) {
   const chars = Array.from(line);
-  if (chars.length <= max) return [line];
+  if (chars.length <= max) return [{ text: line, join: '-' }];
   const parts = [];
   let i = 0;
+  let join = '-';
   while (i < chars.length) {
     if (chars.length - i <= max) {
-      parts.push(chars.slice(i).join(''));
+      parts.push({ text: chars.slice(i).join(''), join });
       break;
     }
     let space = -1;
@@ -64,11 +67,13 @@ function wrapLine(line, max = LINE_CHARS) {
       }
     }
     if (space > 0) {
-      parts.push(chars.slice(i, i + space).join(''));
+      parts.push({ text: chars.slice(i, i + space).join(''), join });
       i += space + 1;
+      join = '+';
     } else {
-      parts.push(chars.slice(i, i + max).join(''));
+      parts.push({ text: chars.slice(i, i + max).join(''), join });
       i += max;
+      join = '=';
     }
   }
   return parts;
@@ -78,18 +83,69 @@ function lineFingerprint(line) {
   return createHash('sha256').update(line).digest('hex').slice(0, 8);
 }
 
-// Display rows with source anchors: offset from the start of the plain text, segment within that source line.
-function wrappedEntries(sourceText) {
+// formatMessages (bridge/reader-text.mjs) marks turns before any cleaning: "/ " starts a user
+// message, "> " starts an agent message, and two spaces continue the current message. Screen
+// text from GET /api/thread uses that same form when the terminal reader built it. Anything
+// else, including lines before the first prefixed line, has no role. A blank row stays in the
+// current message: formatMessages writes one as two spaces, and a trim upstream can turn that
+// into an empty line. Opening a '?' message there would pull every later continuation with it.
+function splitMessages(raw) {
+  const messages = [];
+  let current = null;
+  for (const line of String(raw ?? '').split('\n')) {
+    if (!line.trim()) {
+      if (current) current.lines.push(line);
+      continue;
+    }
+    if (line.startsWith('/ ')) {
+      current = { role: 'U', lines: [line.slice(2)] };
+      messages.push(current);
+    } else if (line.startsWith('> ')) {
+      current = { role: 'A', lines: [line.slice(2)] };
+      messages.push(current);
+    } else if (line.startsWith('  ') && current) {
+      current.lines.push(line.slice(2));
+    } else if (current?.role === '?') {
+      current.lines.push(line);
+    } else {
+      current = { role: '?', lines: [line] };
+      messages.push(current);
+    }
+  }
+  return messages;
+}
+
+// Roles are read off the raw prefixes, then each message is cleaned on its own (so a Markdown
+// quote or fence cannot run into the next message) and wrapped. Offsets are into that cleaned
+// text and stay put for the same source. A cursor from before this cleaning can miss once.
+function roleEntries(raw) {
+  const pieces = [];
+  for (const message of splitMessages(raw)) {
+    const text = plain(message.lines.join('\n'));
+    if (text) pieces.push({ role: message.role, text });
+  }
   const entries = [];
   let offset = 0;
-  const parts = String(sourceText ?? '').split('\n');
-  for (let i = 0; i < parts.length; i++) {
-    const raw = parts[i];
-    const cleaned = cleanLine(raw);
-    if (cleaned) {
-      wrapLine(cleaned).forEach((text, seg) => entries.push({ text, offset, seg }));
+  for (let p = 0; p < pieces.length; p++) {
+    const { role, text } = pieces[p];
+    const parts = text.split('\n');
+    let seen = false;
+    for (let i = 0; i < parts.length; i++) {
+      const rawLine = parts[i];
+      const cleaned = cleanLine(rawLine);
+      if (cleaned) {
+        wrapLine(cleaned).forEach((part, seg) => {
+          entries.push({
+            text: part.text, offset, seg,
+            who: seen ? role.toLowerCase() : role,
+            join: seg === 0 ? '-' : part.join,
+          });
+          seen = true;
+        });
+      }
+      offset += rawLine.length;
+      if (i < parts.length - 1 || p < pieces.length - 1) offset += 1;
     }
-    offset += raw.length + (i < parts.length - 1 ? 1 : 0);
   }
   return entries;
 }
@@ -126,6 +182,8 @@ function parseLineCount(params) {
 }
 
 // Prefer saved history when it ends with the screen text so paging can continue into older history.
+// The comparison uses cleaned text, the same way it did before roles were kept. The caller then
+// reads roles from the matching raw string, whose prefixes cleaning would have removed.
 function mergeConversation(screen, historyText) {
   if (!screen) return historyText || '';
   if (!historyText) return screen;
@@ -133,6 +191,13 @@ function mergeConversation(screen, historyText) {
     return historyText;
   }
   return screen;
+}
+
+function chooseSource(screenRaw, historyRaw) {
+  const history = plain(historyRaw);
+  const chosen = mergeConversation(plain(screenRaw), history);
+  if (historyRaw && chosen === history) return historyRaw;
+  return screenRaw;
 }
 
 function id(value) {
@@ -231,12 +296,13 @@ export function createWatch({
       const row = await codingRow(h);
       const thread = await readThread(h);
       // Screen text when present; saved history when a menu hides it, or when history extends past the screen.
-      const screen = plain(thread.text || '');
-      let history = null;
-      try { history = await coding['GET /api/history'](new URLSearchParams({ handle: h })); }
-      catch { /* Unreadable history leaves the screen text only. */ }
-      const source = mergeConversation(screen, plain(history?.text || ''));
-      const entries = wrappedEntries(source);
+      const screenRaw = thread.text || '';
+      let historyRaw = '';
+      try {
+        const history = await coding['GET /api/history'](new URLSearchParams({ handle: h }));
+        historyRaw = history?.text || '';
+      } catch { /* Unreadable history leaves the screen text only. */ }
+      const entries = roleEntries(chooseSource(screenRaw, historyRaw));
       let end = entries.length;
       if (before) {
         const at = entries.findIndex(entry =>
@@ -253,17 +319,31 @@ export function createWatch({
       } : null;
       const replies = coding['GET /api/replies']().map(label => display(label, 60));
       let older = start > 0 ? encodeCursor(entries[start]) : null;
-      const result = { h, t: display(row.title, 40), s: menu ? 'ask' : state(row), lines, older, menu, replies };
-      // Clip title/menu/replies only; drop whole conversation lines from the old end under the byte budget.
+      const result = {
+        h, t: display(row.title, 40), s: menu ? 'ask' : state(row), lines,
+        who: selected.map(entry => entry.who).join(''), join: selected.map(entry => entry.join).join(''),
+        older, menu, replies,
+      };
+      // Drop whole conversation lines from the old end first, so a long page keeps the menu and
+      // replies at their character limits. who and join lose the same characters from the front
+      // and both count toward the budget. The cursor is updated inside the drop so its bytes
+      // cannot push the answer over. Field clipping runs only when one remaining line still does not fit.
       const fields = [[result, 't'], ...replies.map((_, i) => [replies, i])];
       if (menu) fields.push([menu, 'q'], ...menu.opts.map(option => [option, 'label']));
-      const beforeFit = lines.length;
-      fit(result, fields, lines, true);
-      const dropped = beforeFit - lines.length;
-      if (dropped > 0) {
-        const next = start + dropped;
-        result.older = next > 0 && next < entries.length ? encodeCursor(entries[next]) : null;
-      }
+      let dropped = 0;
+      const shrink = () => {
+        while (sizeOf(result) > JSON_BYTES && lines.length) {
+          lines.shift();
+          result.who = result.who.slice(1);
+          result.join = result.join.slice(1);
+          dropped++;
+          const next = start + dropped;
+          result.older = next > 0 && next < entries.length ? encodeCursor(entries[next]) : null;
+        }
+      };
+      shrink();
+      if (sizeOf(result) > JSON_BYTES) fit(result, fields);
+      shrink();
       return result;
     },
     'POST /api/watch/coding/choice': async (_params, input) => {
