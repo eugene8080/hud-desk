@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.241 (bridge 1.0.241): coordinator reviewed and merged worker markets-core (Claude; merge
+41a3deb) after markets-phone (merge b53e9d2). Review: /api/markets/* sit behind the pairing token and the
+private-host gate; securities are checked against a character allow list before use and reach Python as JSON lines on
+stdin (no shell, `python -I`); the worker probes localhost:8194 first and answers terminal-offline fast. Merged tree:
+npm test 1,502 tests, 1,500 pass, 2 skipped, 0 fail (the same after the release edits); app tsc and build pass;
+`npm run markets:pack` still packs HUD Markets. beta:update: 1.0.241 on channel beta, 776,146 B; 1.0.233 still In
+Review (untouched). Prototype build restored. bridge:restart: started via the task, health 200 after 1.6 s;
+/api/capabilities bridgeVersion 1.0.241 with markets.providers = bloomberg. NOT done: the live Bloomberg field check
+(the Terminal was closed all session; `node scripts/markets-fields.mjs` prints names and status only, never values;
+units/currency of CUR_MKT_CAP, BEST_SALES, BEST_EBITDA unverified); Eugene's G2 and phone check; the phone bottom bar
+with every module overflows a 360 px wide phone (fits 412 px; docs/markets.md options); News per ticker and WhatsApp
+commands (seams in docs/markets.md); HUD Markets on Even Hub (Eugene creates the app; Twelve Data BYOK terms open).
+
 2026-12-10 UTC worker markets-core (Claude; NOT merged, no beta, no bridge restart, no push): HUD Desk Markets module
 with Bloomberg through the bridge (docs/markets.md). Bridge: bridge/markets.mjs (provider interface; settings per
 provider in .local/markets/settings.json; GET/POST /api/markets/settings, GET /api/markets/quotes, GET
