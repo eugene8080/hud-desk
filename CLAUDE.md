@@ -89,11 +89,11 @@ facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
 - 2026-12-10 UTC worker phone-bar-icons (Cursor; NOT merged, no beta): the phone bottom bar is icons only
-  (aria-label and title keep the name; a filled pill marks the page on screen; the selected icon is the pill's
-  ink, black on the green pill in the dark theme, so it stays visible). Seven 44 px buttons, 316 px, fit a
-  320 px phone. A glasses picture of Markets shows a licence line for Bloomberg or Twelve Data and none for
-  Demo. Open: his phone check; coordinator merge and release. See docs/worklog.md and docs/markets.md
-  'Phone bar and a shared picture'.
+  (aria-label and title keep the name; a filled pill marks the page on screen). The selected icon stacks above
+  the pill in the pill's ink (black on the green pill in the dark theme, 11.19:1; the accent on the light tint,
+  5.42:1). Seven 44 px buttons, 316 px, fit a 320 px phone. A glasses picture of Markets shows a licence line
+  for Bloomberg or Twelve Data and none for Demo. Rebased on main b40052b. npm test 1,529 tests, 1,527 pass,
+  0 fail, 2 skipped. Open: his phone check; coordinator merge and release. See docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.244 (app; bridge 1.0.242): worker markets-twelvedata (Codex) merged: Markets without a PC
   (Twelve Data with the user's own key on the phone, per-source watchlists, 8 requests a minute shared, cached quotes
   with their time). HUD Desk's network whitelist kept [] (coordinator; a listed origin could block every user's

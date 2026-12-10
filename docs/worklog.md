@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker phone-bar-icons follow-up (Cursor; NOT merged, no beta): the selected bar icon was hidden
+under its pill. The pill is a positioned ::before, which paints after an in-flow SVG, so the green pill covered
+the icon. The stroke was already --sel-ink, not the pill fill. The icon now stacks above the pill (z-index 1)
+and the Settings dot above that (z-index 2). The colour stays --sel-ink: black #000 on #5fd38d in the dark
+theme (11.19:1) and #0d6b3b on the 13% accent tint in light (5.42:1). Test: 'the selected bar icon uses the
+pill ink, a different colour from the pill, at least 3:1 in both themes'. Rebased onto main b40052b (beta
+1.0.244). npm test: 1,529 tests, 1,527 pass, 0 fail, 2 skipped, 167 s. The 12 Demo previews were rendered
+again (.local/phone-bar-preview/, English and German, 320 / 360 / 412, Markets and Settings); the Markets
+arrow and the Settings gear are black on the green pill. NOT done: no version bump, beta, bridge restart, push.
+
 2026-12-10 UTC worker phone-bar-icons (Cursor; NOT merged, no beta, no bridge restart, no push): the phone's bottom
 bar is icons only, so seven buttons fit a 320 px phone, and a glasses picture of Markets names the licence when
 the source is Bloomberg or Twelve Data. Eugene, 2026-12-10: "do i need any text at all? why not just icons?".

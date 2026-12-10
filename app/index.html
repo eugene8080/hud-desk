@@ -221,23 +221,25 @@
          to the foot of the viewport on every page, above the gesture bar's inset. Icons only: the modules the
          bridge offers, while connected, then Settings. Each button is one 44 px target and an equal share of
          the row, at most 120 px, the row centred (a lone Settings button while not paired stays a button, not
-         a band). The shown page's icon sits on a filled pill. Names are the accessible name and the title.
-         Seven buttons fit a 320 px phone (tests/phone-style.test.mjs). */
+         a band). The shown page's icon sits on a filled pill, in the pill's ink (black on the green pill in the
+         dark theme, the accent on the tint in light): the same colours the old selected label used. The pill is a
+         positioned ::before, which paints after an in-flow icon and hid it; the icon is stacked above the pill.
+         Names are the accessible name and the title. Seven buttons fit a 320 px phone (tests/phone-style.test.mjs). */
       .app-bar {
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; flex-wrap: nowrap; justify-content: center; gap: 0;
         padding: 4px 4px max(4px, env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line);
       }
       .mod {
-        position: relative; flex: 1 1 0; min-width: var(--tap); max-width: 120px; display: flex; align-items: center; justify-content: center;
+        position: relative; z-index: 0; flex: 1 1 0; min-width: var(--tap); max-width: 120px; display: flex; align-items: center; justify-content: center;
         min-height: var(--tap); height: var(--tap); margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted);
       }
-      .mod svg { width: 24px; height: 24px; flex: none; }
+      .mod svg { position: relative; z-index: 1; width: 24px; height: 24px; flex: none; }
       .mod.on { color: var(--sel-ink); }
-      .mod.on::before { content: ""; position: absolute; width: 40px; height: 32px; border-radius: 999px; background: var(--sel-bg); }
+      .mod.on::before { content: ""; position: absolute; z-index: 0; width: 40px; height: 32px; border-radius: 999px; background: var(--sel-bg); }
       /* Settings' red dot while the bridge is not connected (offline or not paired), so the state shows from a
          module page too; the button's aria-label then names the state. Warning colour while a bridge update is
          available (connected): red wins when the bridge is down. */
-      .mod .bar-dot { position: absolute; top: 4px; left: calc(50% + 8px); width: 12px; height: 12px; padding: 0; border-radius: 50%;
+      .mod .bar-dot { position: absolute; z-index: 2; top: 4px; left: calc(50% + 8px); width: 12px; height: 12px; padding: 0; border-radius: 50%;
         background: var(--bad); border: 2px solid var(--surface); }
       .mod .bar-dot.warn { background: var(--warn); }
 

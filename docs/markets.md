@@ -278,7 +278,8 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
 The phone's bottom bar is icons only (Eugene: "do i need any text at all? why not just icons?"). Coding, Email,
 Messaging, Reader, AI Chat, Markets and Settings are seven 44 px targets, evenly spaced, and they fit a 320 px
 phone (316 px in the model of tests/phone-style.test.mjs; also 360 and 412). The shown page's icon sits on a
-filled pill. Each name is the button's accessible name and its long-press hint, not drawn. Only a bridge that
+filled pill, drawn in the pill's ink (black on the green pill in the dark theme, 11:1; the accent on the light
+tint, 5.4:1) so the icon stays visible. Each name is the button's accessible name and its long-press hint, not drawn. Only a bridge that
 offers every module shows seven buttons. The labelled bar overflowed 360 px (German 393 of 352 at 12 px); a 10 px
 name was tried and reverted because it broke the four-text-sizes rule.
 

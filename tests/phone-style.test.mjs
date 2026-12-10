@@ -211,11 +211,26 @@ test('segmented controls and the bottom bar fit at 360 and 412 px in all nine la
   assert.equal(i18n.dictionaryFor('it').tabSettings, 'Opzioni');
   // The CSS the bar's sum above models. No name, so no extra text size.
   assert.match(css, new RegExp(`\\.app-bar \\{[^}]*flex-wrap: nowrap; justify-content: center; gap: ${headerModel.BAR_GAP_PX};[^}]*padding: 4px ${headerModel.BAR_SIDE_PX}px max\\(4px, env\\(safe-area-inset-bottom, 0px\\)\\);`));
-  assert.match(css, /\.mod \{\s*position: relative; flex: 1 1 0; min-width: var\(--tap\); max-width: 120px;[\s\S]*?min-height: var\(--tap\); height: var\(--tap\);/);
+  assert.match(css, /\.mod \{\s*position: relative; z-index: 0; flex: 1 1 0; min-width: var\(--tap\); max-width: 120px;[\s\S]*?min-height: var\(--tap\); height: var\(--tap\);/);
   assert.doesNotMatch(css, /\.mod span \{/);
   assert.doesNotMatch(css.slice(css.indexOf('.app-bar {'), css.indexOf('.mod .bar-dot')), /font-size:/, 'the bar adds no text size');
-  assert.match(css, /\.mod\.on::before \{ content: ""; position: absolute; width: 40px; height: 32px; border-radius: 999px; background: var\(--sel-bg\); \}/);
+  assert.match(css, /\.mod\.on::before \{ content: ""; position: absolute; z-index: 0; width: 40px; height: 32px; border-radius: 999px; background: var\(--sel-bg\); \}/);
+  // The pill is positioned, so it paints over an in-flow icon. The icon stays above it.
+  assert.match(css, /\.mod svg \{ position: relative; z-index: 1; width: 24px; height: 24px; flex: none; \}/);
   console.log(rows.filter(r => r.includes('bar') || r.startsWith('360')).join('\n'));
+});
+
+test('the selected bar icon uses the pill ink, a different colour from the pill, at least 3:1 in both themes', () => {
+  assert.match(css, /\.mod\.on \{ color: var\(--sel-ink\); \}/);
+  assert.match(css, /\.mod\.on::before \{[^}]*background: var\(--sel-bg\)/);
+  assert.match(css, /\.mod svg \{ position: relative; z-index: 1;/, 'the icon paints above the pill');
+  for (const [name, tokens] of [['dark', dark], ['light', light]]) {
+    const ink = colour(tokens, '--sel-ink');
+    const pill = colour(tokens, '--sel-bg');
+    assert.notDeepEqual(ink.map(v => Math.round(v)), pill.map(v => Math.round(v)), `${name}: the selected icon matches the pill`);
+    const r = ratio(ink, pill);
+    assert.ok(r >= 3, `${name}: selected icon on its pill ${r.toFixed(2)}:1`);
+  }
 });
 
 test('the bottom bar: fixed to the foot on every page, above the gesture bar, the page padded so no row hides under it', () => {
