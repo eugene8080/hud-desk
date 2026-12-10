@@ -13,6 +13,8 @@ reading) is In Review since 2026-12-08 16:15 UTC (still In Review 2026-12-10 17:
 the beta (1.0.241 and later; beta now 1.0.243). The posts are written around 1.0.199 and name the newer parts as
 coming.
 
+Published by Eugene 2026-12-10 (public): 16:9 narrated version https://www.youtube.com/watch?v=OzjeC5L65EA and the Short, music version, https://www.youtube.com/shorts/MG6FFBWgG-8. The URLs are filled in below.
+
 Wording rules (Eugene, from `store/reddit-reader-post.md` and the brief):
 
 - His own experience in the first person; no claim about Even's product. The company is Even Realities.
@@ -76,7 +78,7 @@ Hub serves. The table is by app version.
 
 ## 2. Reddit: r/EvenRealities
 
-Post type: a text post with links (Reddit autolinks plain URLs). Replace `<16:9 URL>` and `<Short URL>` with the two
+Post type: a text post with links (Reddit autolinks plain URLs). Replace `https://www.youtube.com/watch?v=OzjeC5L65EA` and `https://www.youtube.com/shorts/MG6FFBWgG-8` with the two
 new YouTube links after the uploads (section 6). Flair: check the subreddit; the 2026-12-03 draft in
 `store/launch-posts.md` used EvenHub/AppDev.
 
@@ -101,8 +103,8 @@ I built HUD Desk for my own G2. It puts what runs on my PC on the glasses. It is
 
 **Videos**
 
-- 1 minute, four everyday situations (scenes made with AI; the glasses display is the real app): <16:9 URL>
-- As a Short: <Short URL>
+- 1 minute, four everyday situations (scenes made with AI; the glasses display is the real app): https://www.youtube.com/watch?v=OzjeC5L65EA
+- As a Short: https://www.youtube.com/shorts/MG6FFBWgG-8
 - 4-minute tour: https://www.youtube.com/watch?v=HtZRN_1xOh0
 
 **Coming:** 1.0.233 adds Reader tabs, News feeds of your papers and offline reading on the phone. Then Markets: a watchlist with Twelve Data quotes (your own free key) or Bloomberg through your PC (needs your Terminal).
@@ -128,7 +130,7 @@ The `< >` round the two non-video links stops Discord from embedding them, so on
 
 ```markdown
 **HUD Desk** for G2: your coding agents, chats, email, articles and AI chat, from your own PC. Free and open source; no server of mine.
-New 1-minute video (scenes made with AI; the glasses display is the real app): <16:9 URL>
+New 1-minute video (scenes made with AI; the glasses display is the real app): https://www.youtube.com/watch?v=OzjeC5L65EA
 Some features in it (offline reading, the Reader's tabs) are in the beta and reach the public build when Even Realities approves the update. Markets comes after that.
 Install from Even Hub (demo mode needs no PC): <https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass>
 Setup: <https://eugene8080.github.io/hud-desk/?ref=discord>
