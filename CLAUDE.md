@@ -90,7 +90,8 @@ facts) and update this section in the same commit.
 Updated 2026-12-10 UTC from the newest worklog entries:
 - 2026-12-10 UTC lifestyle Short (worktree huddesk-vid, Claude; branch not merged): a third cut 9x16-short at 58.4 s
   (YouTube blocks a claimed Short over one minute); `node scripts/make-video.mjs --lifestyle --cut short`, sound by
-  music/lifestyle_master_short.py; out/hud-desk-lifestyle-9x16-short-music.mp4 and -narrated.mp4. Upload is his. See
+  music/lifestyle_master_short.py; out/hud-desk-lifestyle-9x16-short-music.mp4 and -narrated.mp4. PUBLISHED on
+  YouTube by Eugene 2026-12-10 (link not recorded). See
   docs/worklog.md and docs/video/storyboard-lifestyle.md 'The Short'. Same day two other 9:16 POV framings (a moved
   crop; a band with black above) were rejected by Eugene and reverted: the Short keeps the centred crop.
 - 2026-12-10 UTC privacy policy (coordinator; website only): store/privacy-and-terms.md and site/privacy.html now

@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC lifestyle Short PUBLISHED on YouTube by Eugene ("published"), the 58.4 s 9x16-short cut with the
+centred POV framing (commit 930850a). NOT recorded: the link and which version (music or narrated) he uploaded; the
+claim's track (Studio) is still unread.
+
 2026-12-10 UTC lifestyle: the three 72.3 s 9:16 joined files deleted at Eugene's request ("delete these three that are
 over one minute"): out/hud-desk-lifestyle-9x16.mp4 (72.27 s, 43,491,729 B), -music.mp4 and -narrated.mp4 (72.28 s,
 46,361,283 B each), checked against his screenshot's sizes before deleting. Kept: the Short (three files, 58.4 s), the
