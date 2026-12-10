@@ -33,7 +33,7 @@ import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, la
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
-import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin } from './filters';
+import { filterAgents, agentFilterName, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
 import { createPhone, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
 import { PHONE_CHAT_PAGE } from './phone-chat';
@@ -351,17 +351,16 @@ let inkLevel = 15;
 let mailSignatureOn = false;
 const textBrightness = () => nativeTextColor(inkLevel);
 let usageResetMode: ResetMode = 'computer';
-let viewWorkspaces: Set<string> | null = null;
-// Hermes is not part of Orca: it has its own workspace selection and page.
-let viewHermesWorkspaces: Set<string> | null = null;
-const hermesView = () => viewProvider === 'hermes';
-const activeWorkspaces = () => hermesView() ? viewHermesWorkspaces : viewWorkspaces;
-function setActiveWorkspaces(value: Set<string> | null) {
+const workspaceKeys = { orca: 'view-workspaces', hermes: 'view-hermes-workspaces' } as const;
+let viewWorkspaces: WorkspaceSelections = { orca: null, hermes: null };
+async function setWorkspaces(scopes: WorkspaceScope[], value: Set<string> | null) {
   moduleCache.delete('coding');
-  if (hermesView()) viewHermesWorkspaces = value; else viewWorkspaces = value;
+  const writes = scopes.map(scope => {
+    viewWorkspaces[scope] = value;
+    return prefs.set(workspaceKeys[scope], value === null ? 'all' : JSON.stringify([...value]));
+  });
+  await Promise.all(writes);
 }
-const saveWorkspaces = (hermes: boolean, value: Set<string> | null) =>
-  prefs.set(hermes ? 'view-hermes-workspaces' : 'view-workspaces', value === null ? 'all' : JSON.stringify([...value]));
 function reconcileSessionFilters(threads: Thread[], catalog?: Workspace[]) {
   const provider = availableAgent(threads, viewProvider);
   if (provider !== viewProvider) {
@@ -369,20 +368,12 @@ function reconcileSessionFilters(threads: Thread[], catalog?: Workspace[]) {
     void prefs.set('view-provider', provider);
   }
   if (catalog && (catalog.length || threads.length)) {
-    const coding = pruneFilter(viewWorkspaces, availableWorkspaces(threads, catalog, false));
-    const hermes = pruneFilter(viewHermesWorkspaces, availableWorkspaces(threads, catalog, true));
-    if (coding !== viewWorkspaces) {
-      viewWorkspaces = coding;
-      void saveWorkspaces(false, coding);
-    }
-    if (hermes !== viewHermesWorkspaces) {
-      viewHermesWorkspaces = hermes;
-      void saveWorkspaces(true, hermes);
+    for (const scope of workspaceScopes('all')) {
+      const chosen = pruneFilter(viewWorkspaces[scope], availableWorkspaces(threads, catalog, scope));
+      if (chosen !== viewWorkspaces[scope]) void setWorkspaces([scope], chosen);
     }
   }
 }
-// A glasses change also redraws the phone page's filters.
-const saveActiveWorkspaces = async () => { await saveWorkspaces(hermesView(), activeWorkspaces()); phone?.render(); };
 let phone: ReturnType<typeof createPhone> | null = null;
 // The phone page's Appearance: Light, Dark or System (app/src/theme.ts), set up once the bridge is up.
 let theme: ReturnType<typeof createTheme> | null = null;
@@ -1906,7 +1897,7 @@ function startMenuSpinner(screen: SessionMenuScreen) {
         row.busy = t?.state === 'busy'; row.marker = t ? readMarker(t, codingSeen) : '?';
       }
       // Row 0's unread count follows (the list's sessions on other pages included).
-      const unread = codingUnread(codingThreads(latest, viewOrigin, viewProvider, activeWorkspaces()));
+      const unread = codingUnread(codingThreads(latest, viewOrigin, viewProvider, viewWorkspaces));
       if (unread !== moduleUnread.coding && activeModule === 'coding' && !modulePending) {
         moduleUnread.coding = screen.unread = unread;
         // Pixel lists draw row 0 with the cursor's tile (below); native text rewrites row 0.
@@ -2214,21 +2205,18 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
     const fontRevision = listFontRevision;
     const [allThreads, catalog] = await Promise.all([
       api.threads().catch(e => { if (mounted || current !== owner || revision !== moduleRevision) return null; throw e; }),
-      viewWorkspaces?.size || viewHermesWorkspaces?.size ? api.workspaces().catch(() => undefined) : undefined,
+      viewWorkspaces.orca?.size || viewWorkspaces.hermes?.size ? api.workspaces().catch(() => undefined) : undefined,
     ]);
     if (!allThreads) return; // The cached rows remain usable during a refresh failure.
     if (current !== owner || revision !== moduleRevision || fontRevision !== listFontRevision) return;
     reconcileSessionFilters(allThreads, catalog);
     const left = leaving ? allThreads.find(t => t.handle === leaving) : undefined;
     setCodingSeen(withBaseline(allThreads, left ? markSeen(left, codingSeen) : codingSeen));
-    // The Sessions setting first (All, Orca Panes, Unattached). Hermes Agent lists only Hermes
-    // sessions; the Coding filters exclude Hermes. Each side applies its own workspace selection.
-    const selection = activeWorkspaces();
     // The order (2026-12-02): Recent = the bridge's; Agent activity after the read marks above are set, so
     // a finished session just read here leaves the 'finished' class.
     const threads = codingListOf(allThreads);
     for (const t of allThreads) if (t.workspaceId) workspaceNames.set(t.workspaceId, (t.agent === 'hermes' ? t.workspaceLabel : t.workspaceName) || t.workspaceLabel || t.workspaceName || tr('workspaceFallback'));
-    const workspaceFilter = workspaceSummary(selection, workspaceNames);
+    const workspaceFilter = workspaceSummary(viewWorkspaces, viewProvider, workspaceNames);
     // Native: nine rows under row 0, two filters plus seven sessions. A pixel font: as many as it fits.
     const pageSize = codingPageSize();
     const pageCount = Math.max(1, Math.ceil(threads.length / pageSize));
@@ -2278,7 +2266,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
 const CODING_SORT_MENU_ID = 1005;
 // The sessions the Coding list shows, in its order: the Sessions setting, the agent and workspace filters, then
 // Recent or Agent activity. home() reads it, and so do Find and Search (2026-12-02).
-const codingListOf = (allThreads: Thread[]) => codingOrder(codingThreads(allThreads, viewOrigin, viewProvider, activeWorkspaces()),
+const codingListOf = (allThreads: Thread[]) => codingOrder(codingThreads(allThreads, viewOrigin, viewProvider, viewWorkspaces),
   codingSortNow(), t => readMarker(t, codingSeen) === '/');
 // A session's row: '[repo/worktree/Agent]' fitted for native text; rightFit lets a pixel font fit it in its own widths.
 const codingColumns = (t: Thread): SessionColumns => ({ marker: readMarker(t, codingSeen), title: compactSessionTitle(t.title, t.handle),
@@ -5341,8 +5329,7 @@ async function mailLabels(page: number, selected: number, refresh = false, searc
   }
 }
 
-// Filter by Agent: Hermes Agent, All agents (2026-12-01, Eugene: "it should say all agents instead of
-// all coding sessions"), then each agent harness (Claude, Codex, then any others seen). No
+// Filter by Agent: All agents, Claude, Codex, other agents seen, then Hermes Agent. No
 // title, divider or back row (double-click returns, 2026-11-10): ten rows. A list
 // longer than one page ends with a non-selectable 'v more below' row, and later
 // pages start with '^ more above'; swiping onto either turns the page.
@@ -5360,7 +5347,6 @@ function viewOptions(page?: number, selected?: number) {
     const threads = await api.threads();
     if (current !== owner) return;
     reconcileSessionFilters(threads);
-    const orca = orcaAgents(threads, viewProvider, viewOrigin);
     const choose = (id: string) => async () => {
       delete pageUp.agents; // a choice shows the filtered list
       const store = prefs;
@@ -5372,11 +5358,9 @@ function viewOptions(page?: number, selected?: number) {
       phone?.render();
       await home(0, 0);
     };
-    const label = (id: string, name: string) => `${name}${viewProvider === id ? ' ✓' : ''}`;
-    const actions: { label: string; run: () => unknown }[] = [
-      ...(hermesOffered(threads, viewProvider, viewOrigin) ? [{ label: label('hermes', 'Hermes Agent'), run: choose('hermes') }] : []),
-      ...orca.map(id => ({ label: label(id, id === 'all' ? tr('allAgents') : providerName(id)), run: choose(id) })),
-    ];
+    const actions = filterAgents(threads, viewProvider, viewOrigin).map(id => ({
+      label: `${agentFilterName(id, providerName)}${viewProvider === id ? ' ✓' : ''}`, run: choose(id),
+    }));
     // The sort row (2026-12-02): 'Sort: [Recent] Agent activity' under the Sessions toggle while the bridge
     // sends Orca's times; a click selects the other order and the cursor stays on it.
     const lead = codingSortBridge ? 2 : 1;
@@ -5389,7 +5373,7 @@ function viewOptions(page?: number, selected?: number) {
       i += room;
     }
     // Open on the page that holds the current choice.
-    const ticked = (rows: typeof actions) => rows.findIndex(a => a.label.endsWith(' ✓'));
+    const ticked = (rows: { label: string }[]) => rows.findIndex(a => a.label.endsWith(' ✓'));
     const at = Math.max(0, Math.min(page ?? Math.max(0, pages.findIndex(rows => ticked(rows) >= 0)), pages.length - 1));
     const cue = { run: () => {} };
     const toggle = { label: originToggleLabel(), run: async () => {
@@ -5432,12 +5416,11 @@ function workspaceOptions(page = 0, selected = WORKSPACE_DONE_ROW) {
     const [threads, catalog] = await Promise.all([api.threads(), api.workspaces().catch(() => undefined)]);
     if (current !== owner) return;
     reconcileSessionFilters(threads, catalog);
-    const hermesOnly = hermesView();
-    const chosen = activeWorkspaces();
-    const sections = workspaceSections(threads, catalog ?? [], hermesOnly, chosen, workspaceNames, viewOrigin);
+    const scopes = workspaceScopes(viewProvider);
+    const sections = workspaceSections(threads, catalog ?? [], viewProvider, viewWorkspaces, workspaceNames, viewOrigin);
     // Flatten to headings and rows, then page them below the toggle, Done and All.
-    const flat: ({ heading: string } | { row: PickerRow })[] = sections.filter(x => x.rows.length)
-      .flatMap(x => [...(x.title ? [{ heading: x.title }] : []), ...x.rows.map(row => ({ row }))]);
+    const flat: ({ heading: string } | { row: PickerRow; scope: WorkspaceScope })[] = sections
+      .flatMap(section => [...(section.title ? [{ heading: section.title }] : []), ...section.rows.map(row => ({ row, scope: section.scope }))]);
     const perPage = listRows() - 3;
     const pages: typeof flat[] = [[]];
     for (const entry of flat) {
@@ -5446,7 +5429,13 @@ function workspaceOptions(page = 0, selected = WORKSPACE_DONE_ROW) {
       pages.at(-1)!.push(entry);
     }
     page = Math.max(0, Math.min(page, pages.length - 1));
-    const save = async () => { positions.coding.page = 0; await saveActiveWorkspaces(); };
+    const save = async (scopes: WorkspaceScope[], value: Set<string> | null, row: number) => {
+      const owner = current;
+      positions.coding.page = 0;
+      await setWorkspaces(scopes, value);
+      phone?.render();
+      if (current === owner) await workspaceOptions(page, row);
+    };
     const actions: { label: string; run: () => unknown }[] = [
       { label: originToggleLabel(), run: async () => {
         const owner = current;
@@ -5455,17 +5444,16 @@ function workspaceOptions(page = 0, selected = WORKSPACE_DONE_ROW) {
         if (current === owner) await workspaceOptions(page, 0);
       } },
       { label: tr('done'), run: () => { delete pageUp.workspaces; return home(); } },
-      { label: `[${chosen === null ? 'x' : ' '}] ${tr('allWorkspaces')}`, run: async () => { const owner = current; setActiveWorkspaces(null); await save(); if (current === owner) await workspaceOptions(page, 2); } },
+      { label: `[${scopes.every(scope => viewWorkspaces[scope] === null) ? 'x' : ' '}] ${tr('allWorkspaces')}`, run: () => save(scopes, null, 2) },
     ];
     const headings: number[] = [];
     for (const entry of pages[page]) {
       const index = actions.length;
       if ('heading' in entry) { headings.push(index); actions.push({ label: entry.heading, run: () => {} }); continue; }
       const [id, name] = entry.row;
-      actions.push({ label: `[${chosen?.has(id) ? 'x' : ' '}] ${name}`, run: async () => {
-        setActiveWorkspaces(toggleWorkspace(activeWorkspaces(), id));
-        const owner = current; await save(); if (current === owner) await workspaceOptions(page, index);
-      } });
+      const { scope } = entry;
+      actions.push({ label: `[${viewWorkspaces[scope]?.has(id) ? 'x' : ' '}] ${name}`,
+        run: () => save([scope], toggleWorkspace(viewWorkspaces[scope], id), index) });
     }
     let selection = selected < 0 ? actions.length - 1 : Math.min(selected, actions.length - 1);
     while (headings.includes(selection)) selection--;
@@ -8259,11 +8247,11 @@ async function loadPreferences() {
   mailSignatureOn = await prefs.get(MAIL_SIGNATURE_KEY) === 'on';
   const resetMode = await prefs.get('usage-reset-mode');
   usageResetMode = RESET_MODES.includes(resetMode as ResetMode) ? resetMode as ResetMode : 'computer';
-  viewWorkspaces = viewHermesWorkspaces = null;
-  for (const [key, set] of [['view-workspaces', (v: Set<string>) => { viewWorkspaces = v; }], ['view-hermes-workspaces', (v: Set<string>) => { viewHermesWorkspaces = v; }]] as const) {
+  viewWorkspaces = { orca: null, hermes: null };
+  for (const scope of workspaceScopes('all')) {
     try {
-      const stored = JSON.parse(await prefs.get(key) || 'null');
-      if (Array.isArray(stored) && stored.every(id => typeof id === 'string')) set(new Set(stored));
+      const stored = JSON.parse(await prefs.get(workspaceKeys[scope]) || 'null');
+      if (Array.isArray(stored) && stored.every(id => typeof id === 'string')) viewWorkspaces[scope] = new Set(stored);
     } catch { /* Older or corrupt preferences safely restore all workspaces. */ }
   }
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
@@ -8375,7 +8363,7 @@ async function main() {
     chatSort: () => chat?.sort() ?? 'recent',
     chatSortOffered: () => chat?.sortOffered() ?? chatSortBridge,
     setChatSort: sort => setChatSort(sort, true),
-    filters: () => ({ origin: viewOrigin, provider: viewProvider, orca: viewWorkspaces, hermes: viewHermesWorkspaces }),
+    filters: () => ({ origin: viewOrigin, provider: viewProvider, ...viewWorkspaces }),
     reconcileSessionFilters,
     setSessionOrigin: async origin => { await setSessionOrigin(parseSessionOrigin(origin)); refreshGlasses(); },
     codingSort: () => codingSort,
@@ -8387,9 +8375,10 @@ async function main() {
       await store.set('view-provider', id);
       if (store === prefs) refreshGlasses();
     },
-    setWorkspaces: async (hermes, value) => {
-      if (hermes) viewHermesWorkspaces = value; else viewWorkspaces = value;
-      await saveWorkspaces(hermes, value);
+    setWorkspaces: async (scopes, value) => {
+      const store = prefs;
+      await setWorkspaces(scopes, value);
+      if (store !== prefs) return;
       refreshGlasses();
     },
     resetMode: () => usageResetMode,

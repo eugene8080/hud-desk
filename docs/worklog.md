@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker hermes-filter (Codex, app only). Filter by Agent lists All agents, Claude, Codex,
+other discovered agents, then Hermes Agent. All agents includes Hermes sessions and offers both sets of
+workspace sections. The existing Orca and Hermes workspace preferences apply to their own rows in All
+agents, so an old Orca-only selection still includes unrestricted Hermes. A named agent shows its own
+sessions. Hermes remains Unattached. The synthetic G2 simulator check verified the agent order, the three
+combined workspace pages, seven Hermes sessions and one explicitly confirmed fixture reply. Previews are
+`.local/hermes-filter-preview/agent-filter-visible.png` and
+`.local/hermes-filter-preview/all-agents-workspaces-visible.png`. Production build and standalone type
+check passed. The default test run stalled in Antigravity, which passed 3/3 in isolation. The full
+`npm test -- --test-concurrency=4 --test-timeout=180000` rerun passed 1,447, skipped 2 and failed 0.
+Coordinator owns merge and release. This worker made no app version, beta, push or bridge changes.
+
 2026-12-10 UTC privacy policy and home page brought up to the current data flows (coordinator; website only, no app or
 bridge change). Eugene, 2026-12-10: "update the public privacy page". The policy (store/privacy-and-terms.md ->
 site/privacy.html, `npm run site:privacy`) dated 3 Dec still said Whisper on the PC transcribes voice and Ollama reads

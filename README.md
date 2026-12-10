@@ -26,7 +26,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 
 **Coding (Claude Code and Codex, with or without Orca)**
 - [Plain Claude Code and Codex CLI sessions](docs/local-agents.md) without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes Agent, with model and status. Orca chat sessions are listed read-only (the Orca CLI cannot send to a chat).
-- Filter by Agent and by one or more Orca workspaces; rows show `[workspace/Agent]`. Usage for Codex, Claude and Cursor drawn as bars, with reset times.
+- Filter by Agent or by workspace. All agents includes Hermes and offers Orca workspaces and Hermes groups in the same picker. Rows show `[workspace/Agent]`. Usage for Codex, Claude and Cursor drawn as bars, with reset times.
 - Book-style reader: whole-page swipes, `/` your turns, `>` replies, one status row with model, activity animation, timer and page.
 - Hold to talk, review the transcript, then click to send. Voice uses local Whisper by default, with cloud options in Settings. Numbered prompts open as choices.
 

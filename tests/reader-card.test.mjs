@@ -183,9 +183,9 @@ test('no phone select offers a divider, a disabled option or a placeholder as a 
   } });
   c.phone.connection({ state: 'connected', ms: 10 });
   await settle();
-  // The Agent list: Hermes Agent, then All agents and each agent, each a choice with its count.
+  // All agents counts Hermes too, and Hermes Agent comes last.
   const agents = [...c.document.getElementById('agent-filter').querySelectorAll('option')].map(o => o.textContent);
-  assert.deepEqual(agents, ['Hermes Agent (1)', 'All agents (2)', 'Claude (1)', 'Codex (1)']);
+  assert.deepEqual(agents, ['All agents (3)', 'Claude (1)', 'Codex (1)', 'Hermes Agent (1)']);
   // The AI settings: a model list with no model saved, and OpenRouter's search with nothing found.
   c.click(c.document.getElementById('tab-settings'));
   await settle();

@@ -87,6 +87,17 @@ every bot and job to the workspace list with `hermes: 'bot' | 'job'`, so bots an
 without sessions appear. Grouping is for filtering only; send targets remain exact
 handles. Live check 2026-11-05: 7 bots, 2 sessions, 2 jobs, matching Desktop.
 
+On the glasses and phone, **All agents** includes Hermes and offers Recent and Other
+workspaces followed by Bots, Sessions and Scheduled jobs. Choose **Hermes Agent**
+at the bottom of Filter by Agent to see the Hermes sessions and sections by themselves.
+The Sessions toggle counts Hermes as Unattached.
+
+All agents uses both existing workspace preferences. `view-workspaces` filters
+Orca and other non-Hermes rows, and `view-hermes-workspaces` filters Hermes rows.
+A saved Orca-only selection still admits every Hermes workspace when the Hermes
+preference is All or unset. Picking a workspace edits its group's preference, and
+All workspaces clears the preferences for the groups on the current picker.
+
 ## Pending Hermes questions (clarify) (2026-11-05)
 
 A Hermes agent can stop and ask the user one to five questions with options (the

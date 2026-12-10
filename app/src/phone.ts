@@ -3,7 +3,7 @@
 // Session titles and workspace names come from the PC, so every value is set with
 // textContent, never innerHTML.
 import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
-import { orcaAgents, hermesOffered, originThreads, originLabel, SESSION_ORIGINS, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin } from './filters';
+import { filterAgents, agentFilterName, matchesAgent, originThreads, originLabel, SESSION_ORIGINS, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
 import { CHAT_SORTS, CODING_SORTS, sortLabel, type ChatSort, type CodingSort } from './sort';
 import { extraDimmingLabel, intlLocale, t as tr, type Key } from './i18n';
@@ -99,7 +99,7 @@ export type PhoneDeps = {
   // The glasses own these values; the phone reads and writes them through main.ts
   // so both screens stay in step (main re-renders the glasses after a phone change).
   // origin: Sessions All / Orca Panes / Unattached (2026-11-30), applied before the agent and workspace.
-  filters(): { origin: SessionOrigin; provider: string; orca: Set<string> | null; hermes: Set<string> | null };
+  filters(): WorkspaceSelections & { origin: SessionOrigin; provider: string };
   reconcileSessionFilters?(threads: Thread[], catalog?: Workspace[]): void;
   setSessionOrigin(origin: SessionOrigin): Promise<void>;
   // Coding's order (2026-12-02; app/src/sort.ts): Recent or Agent activity, one saved setting with the glasses'
@@ -108,7 +108,7 @@ export type PhoneDeps = {
   codingSortOffered(): boolean;
   setCodingSort(sort: CodingSort): Promise<void>;
   setProvider(id: string): Promise<void>;
-  setWorkspaces(hermes: boolean, value: Set<string> | null): Promise<void>;
+  setWorkspaces(scopes: WorkspaceScope[], value: Set<string> | null): Promise<void>;
   resetMode(): ResetMode;
   setResetMode(mode: ResetMode): Promise<void>;
   agentName(id: string): string;
@@ -2355,41 +2355,38 @@ export function createPhone(deps: PhoneDeps) {
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
     });
-    // Agent select: Hermes Agent, then All agents and each agent, as the glasses' Filter by Agent
-    // lists them, with session counts so an empty filter is visible before choosing it. Counts and
-    // agents are those under the Sessions setting; Hermes Agent only when it is offered there.
+    // Use the glasses' agent order. Counts reflect the current Sessions setting.
     // Every option is a choice: no divider or disabled placeholder (Eugene, 2026-12-01: "sometimes
     // there are selection bubbles where there is no option"; Android's picker in the Even WebView
     // draws a radio button for every <option>, the old '──────────' divider included).
     const select = byId<HTMLSelectElement>('agent-filter');
     const shown = originThreads(threads, f.origin);
-    const count = (id: string) => shown.filter(t => id === 'hermes' ? t.agent === 'hermes' : t.agent !== 'hermes' && (id === 'all' || t.agent === id)).length;
-    const options: [string, string][] = [
-      ...(hermesOffered(threads, f.provider, f.origin) ? [['hermes', 'Hermes Agent']] as [string, string][] : []),
-      ...orcaAgents(threads, f.provider, f.origin).map((id): [string, string] => [id, id === 'all' ? tr('allAgents') : deps.agentName(id)])];
-    select.replaceChildren(...options.map(([id, label]) => {
+    const count = (id: string) => shown.filter(t => matchesAgent(t, id)).length;
+    select.replaceChildren(...filterAgents(threads, f.provider, f.origin).map(id => {
+      const label = agentFilterName(id, deps.agentName);
       const option = el('option', '', `${label} (${count(id)})`);
       option.value = id;
       option.selected = id === f.provider;
       return option;
     }));
-    const chosen = hermes ? f.hermes : f.orca;
+    const scopes = workspaceScopes(f.provider);
     byId('ws-label').textContent = hermes ? tr('workspaceHermesLabel') : tr('workspaceLabel');
-    byId('ws-summary').textContent = workspaceSummary(chosen, names);
+    byId('ws-summary').textContent = workspaceSummary(f, f.provider, names);
     byId('ws-toggle').setAttribute('aria-expanded', String(workspacesOpen));
     syncPickRows();
     const list = byId('ws-list');
     list.hidden = !workspacesOpen;
     if (!workspacesOpen) return;
     // Sessions per workspace under the Sessions setting, as the lab shows them on the right.
-    const inWorkspace = (id: string) => shown.filter(t => t.workspaceId === id && (hermes ? t.agent === 'hermes' : t.agent !== 'hermes')).length;
-    const save = (value: Set<string> | null) => async () => { await deps.setWorkspaces(hermes, value); renderFilters(); };
-    const sections = workspaceSections(threads, catalog, hermes, chosen, names, f.origin);
+    const inWorkspace = (id: string, scope: WorkspaceScope) => shown.filter(t => t.workspaceId === id && (t.agent === 'hermes') === (scope === 'hermes')).length;
+    const save = async (scopes: WorkspaceScope[], value: Set<string> | null) => { await deps.setWorkspaces(scopes, value); renderFilters(); };
+    const sections = workspaceSections(threads, catalog, f.provider, f, names, f.origin);
     list.replaceChildren(
-      checkbox(tr('allWorkspaces'), chosen === null, save(null)),
-      ...sections.flatMap(section => [
-        ...(section.title ? [el('div', 'section', section.title)] : []),
-        ...section.rows.map(([id, name]) => checkbox(name, !!chosen?.has(id), () => save(toggleWorkspace(deps.filters()[hermes ? 'hermes' : 'orca'], id))(), inWorkspace(id))),
+      checkbox(tr('allWorkspaces'), scopes.every(scope => f[scope] === null), () => save(scopes, null)),
+      ...sections.flatMap(({ title, rows, scope }) => [
+        ...(title ? [el('div', 'section', title)] : []),
+        ...rows.map(([id, name]) => checkbox(name, !!f[scope]?.has(id),
+          () => save([scope], toggleWorkspace(deps.filters()[scope], id)), inWorkspace(id, scope))),
       ]),
     );
   }

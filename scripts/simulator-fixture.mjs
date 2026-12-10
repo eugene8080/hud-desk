@@ -40,6 +40,7 @@ const hermesScenario = process.env.ORCA_GLASS_SIM_SCENARIO === 'hermes'
   ? await (await import('./hermes-fixture.mjs')).createHermesFixture() : null;
 if (hermesScenario) Object.assign(fixture, hermesScenario);
 const api = `
+export { isAiHandle } from '/src/api.ts';
 const timing=(module,phase)=>{if(${moduleDelay > 0})console.log('Module timing '+JSON.stringify({module,phase,at:performance.now()}));};
 const timed=async(module,load)=>{timing(module,'fetch start');try{return await load();}finally{timing(module,'fetch end');}};
 const request=async(query='')=>{const r=await fetch('/__fixture'+query);return r.json();};
@@ -106,7 +107,7 @@ if(${timingLog})window.addEventListener('evenHubEvent',e=>console.log('Hub event
 </script>`;
 const server = await createServer({
   root: fileURLToPath(new URL('../app/', import.meta.url)), configFile: false,
-  define: { __BRIDGE_ORIGIN__: '""', __APP_VERSION__: JSON.stringify(JSON.parse((await import('node:fs')).readFileSync(new URL('../app/app.json', import.meta.url), 'utf8')).version) },
+  define: { __BRIDGE_ORIGIN__: '""', __RELAY_ORIGIN__: '""', __APP_VERSION__: JSON.stringify(JSON.parse((await import('node:fs')).readFileSync(new URL('../app/app.json', import.meta.url), 'utf8')).version) },
   server: { host: '127.0.0.1', port, strictPort: true },
   plugins: [{
     name: 'isolated-native-simulator', enforce: 'pre',
