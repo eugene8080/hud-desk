@@ -368,10 +368,13 @@ class Retime:
     sped up. cap = scale * max(2.0 s, 0.28 s a word of the step's caption); the stretch before the first input keeps at
     most 0.6 s and the one after the last input cap + 0.4 s. fwd maps a recording time to clip time, inv the other way."""
 
-    def __init__(self, timeline: "Timeline", start: float, end: float, scale: float = 1.0, min_cap: float = 2.0):
+    def __init__(self, timeline: "Timeline", start: float, end: float, scale: float = 1.0, min_cap: float = 2.0,
+                 tail: float | None = None):
         # min_cap: the least a step keeps (the tour 2.0 s; the lifestyle video, which has no step captions, less). A step's
         # own 'keep' (scripts/make-video.mjs h.step) replaces the rule for that step. A huge min_cap (cafe realtime) also
         # keeps the lead-in before the first input, so recording time matches the POV clip's clock.
+        # tail: what the stretch after the last input keeps, in place of its cap + 0.4 s. The lifestyle Short ends a
+        # recording early (before a later input) and keeps all of the recording up to that point (math.inf).
         events = sorted((e for e in timeline.events if start <= e["t"] <= end), key=lambda e: e["t"])
         caption = ""
         first_cap = min_cap if min_cap >= 100 else 0.6
@@ -386,7 +389,8 @@ class Retime:
         for i, ((a, cap), (b, _)) in enumerate(zip(marks, marks[1:])):
             if b <= a:
                 continue
-            keep = min(b - a, cap + (0.4 if i == len(marks) - 2 and i > 0 else 0.0))
+            last = i == len(marks) - 2 and i > 0
+            keep = min(b - a, tail if (last and tail is not None) else cap + (0.4 if last else 0.0))
             self.segments.append((a, b, at, keep))
             at += keep
         self.length = at
@@ -751,6 +755,11 @@ def join(plan: dict) -> None:
 # line on the first and the last shot saying what is AI. Two cuts: 16:9 1920x1080 and 9:16 1080x1920, each its own folder
 # of shot clips (the tour's clip format, so any subset joins with -c copy) and an order.txt. The joined videos crossfade
 # every cut by 0.3 s (re-encoded) and are silent: the coordinator adds the music.
+# A third cut, the Short (9x16-short, Eugene 2026-12-10): the 9:16 layout with shorter shots, so the joined video stays at
+# 59 s or less. YouTube blocks worldwide a Short longer than one minute that carries a Content ID claim of any type
+# (docs/video/storyboard-lifestyle.md 'YouTube'). Each scene's `short` in scripts/make-video.mjs gives its lengths.
+LS_CUTS = ("16x9", "9x16", "9x16-short")
+LS_SHORT_MAX = 59.0            # the joined Short must not be longer than this (seconds); the build stops if it is
 LS_XFADE = 0.3                 # seconds of crossfade between two shots in the joined cuts
 LS_WIDE = (4.0, 5.0, 6.0)      # shortest, usual and longest wide shot (seconds)
 LS_WIDE_LEAD = 0.3             # the first 0.3 s of an AI clip are skipped (generators often start on a settling frame)
@@ -902,13 +911,16 @@ def lens_mask(width: int, height: int, box: tuple[int, int, int, int], strength:
 
 
 class LifestyleCut:
-    """One cut of the lifestyle video (16:9 or 9:16): renders every shot clip into its folder."""
+    """One cut of the lifestyle video (16:9, 9:16, or the 9:16 Short): renders every shot clip into its folder.
+    short: the 9:16 layout with each scene's `short` lengths (wide, pov, until) and the plan's shortEnd for the end card."""
 
-    def __init__(self, plan: dict, portrait: bool):
-        self.plan, self.portrait = plan, portrait
+    def __init__(self, plan: dict, portrait: bool, short: bool = False):
+        if short and not portrait:
+            raise ValueError("the Short is a 9:16 cut")
+        self.plan, self.portrait, self.short = plan, portrait, short
         self.ffmpeg = plan["ffmpeg"]
         self.w, self.h = (1080, 1920) if portrait else (1920, 1080)
-        self.name = "9x16" if portrait else "16x9"
+        self.name = "9x16-short" if short else ("9x16" if portrait else "16x9")
         self.folder = Path(plan["out"]) / self.name
         self.folder.mkdir(parents=True, exist_ok=True)
         self.contact = Path(plan["out"]) / "contact"
@@ -924,6 +936,18 @@ class LifestyleCut:
         self.lay = ({"scale": 2, "smooth": 1080, "x": 0, "y": 690, "gw": 1080, "gh": 540} if portrait
                     else {"scale": 2, "smooth": None, "x": 384, "y": 176, "gw": 1152, "gh": 576})
         self.report: dict = {}
+
+    def short_seconds(self, scene: dict, key: str) -> float | None:
+        """In the Short: the scene's `short` length for 'wide' or 'pov' (seconds, rounded up to whole 16-frame blocks by
+        frames_for). None in the other cuts, or when the scene gives none (that shot keeps its usual length)."""
+        if not self.short:
+            return None
+        value = (scene.get("short") or {}).get(key)
+        if value is None:
+            return None
+        if not isinstance(value, (int, float)) or value <= 0:
+            raise ValueError(f"{scene['id']}: short.{key} must be a positive number of seconds, got {value!r}")
+        return float(value)
 
     # -- overlays ------------------------------------------------------------------------------------------------------
     def overlay(self, kind: str, text: str) -> Image.Image | None:
@@ -1122,6 +1146,7 @@ class LifestyleCut:
         stem = f"{index:02d}-{scene['slug']}-wide" + ("" if source else "-placeholder")
         caption = scene["caption"]
         still = source is not None and source.suffix.lower() in IMAGE_SUFFIXES
+        limit = self.short_seconds(scene, "wide")  # the Short's length for this wide shot (None: the usual length)
         report = {"source": source.name if source else None, "panel": timeline is not None}
         spec, placement = fitted_panel(scene.get("panel") or {}, source)
         report["placement"] = placement
@@ -1165,13 +1190,14 @@ class LifestyleCut:
             draw.text((cx - self.small_face.getlength(hint) / 2, cy + 60), hint, font=self.small_face, fill=(120, 128, 124, 255))
             base = np.asarray(card.convert("RGB"), dtype=np.float32) / 255
             self.report[scene["id"]] = report
-            return self.write(stem, frames_for(LS_PLACEHOLDER_WIDE), lambda i: finish(base.copy(), i / FPS))
+            return self.write(stem, frames_for(limit or LS_PLACEHOLDER_WIDE), lambda i: finish(base.copy(), i / FPS))
 
         if still:
             # A still (Ken Burns): cover-cropped (9:16: around the scene's cropX), upscaled with lanczos, pushed in slowly
             # over LS_STILL_SECONDS; nothing moves, so the screen-locked panel always fits.
             image = Image.open(source).convert("RGB")
-            frames = frames_for(LS_STILL_SECONDS)
+            # The push-in runs over the shot's own frames, so a shorter Short still pushes in the same 5 %, a little faster.
+            frames = frames_for(limit or LS_STILL_SECONDS)
             aspect = self.w / self.h
             bw, bh = (image.width, image.width / aspect) if image.width / image.height < aspect else (image.height * aspect, image.height)
             cx = image.width * (crop_x if self.portrait else 0.5)
@@ -1192,7 +1218,8 @@ class LifestyleCut:
         # ffmpeg.
         available = clip_seconds(self.ffmpeg, source)
         lead = LS_WIDE_LEAD if available - LS_WIDE_LEAD >= LS_WIDE[0] else 0.0
-        length = min(LS_WIDE[1], LS_WIDE[2], available - lead)
+        # The Short takes the first `limit` seconds of the same stretch (the same start, so the same panel timing).
+        length = min(limit or LS_WIDE[1], LS_WIDE[2], available - lead)
         frames = frames_for(length)
         if timeline is not None:
             motion = camera_motion(self.ffmpeg, source, lead, length)
@@ -1244,8 +1271,22 @@ class LifestyleCut:
         stem = f"{index:02d}-{scene['slug']}-pov" + ("" if source else "-placeholder")
         # realtime: keep every gap (hand-synced cafe POV). Else the lifestyle min_cap pacing.
         min_cap = 1e9 if scene.get("realtime") else LS_MIN_CAP
-        retime = Retime(timeline, 0.0, timeline.end, 1.0, min_cap)
+        # The Short: `until` (a step index, counted as the panel's `step` is) ends the recording just before that input, so
+        # its badge and what it opens are not shown, and the stretch before it keeps all its recorded time; `pov` then
+        # cuts the shot to that length (whole blocks). Every step before the cut keeps the usual pacing, so the
+        # narration's places inside the shot stay where they are in the 9:16 cut.
+        end, tail = timeline.end, None
+        until = (scene.get("short") or {}).get("until") if self.short else None
+        if until is not None:
+            steps = [e for e in timeline.events if "badge" in e]
+            if not isinstance(until, int) or not 0 < until < len(steps):
+                raise ValueError(f"{scene['id']}: short.until must be a step index 1-{len(steps) - 1}, got {until!r}")
+            end, tail = steps[until]["t"] - 0.05, math.inf
+        retime = Retime(timeline, 0.0, end, 1.0, min_cap, tail)
         frames = frames_for(retime.length)
+        limit = self.short_seconds(scene, "pov")
+        if limit is not None:
+            frames = min(frames, frames_for(limit))
         seconds = frames / FPS
         # Cafe (and any scene with once: true): play the POV clip once, hold the last frame if the shot is longer.
         bg, real = self.background(source, seconds, index, hold_last=bool(scene.get("once") or scene.get("realtime")))
@@ -1254,6 +1295,8 @@ class LifestyleCut:
         mask = lens_mask(self.w, self.h, box, 0.40, 0.04) if real else lens_mask(self.w, self.h, box, 0.5, 0.15)
         badges = []
         for e in timeline.events:
+            if until is not None and e["t"] > end:  # an input after the Short's cut: neither its badge nor its keys
+                continue
             if e.get("badge"):
                 badges.append((retime.fwd(e["t"]), e["badge"]))
             elif e.get("key"):
@@ -1276,8 +1319,12 @@ class LifestyleCut:
         return self.write(stem, frames, render)
 
     def end(self, index: int, source: Path | None) -> dict:
-        """The end card over the last wide shot (or the placeholder clip), heavily blurred and dark; the AI line too."""
-        frames = frames_for(LS_END)
+        """The end card over the last wide shot (or the placeholder clip), heavily blurred and dark; the AI line too. The
+        Short uses the plan's shortEnd (seconds) when it gives one."""
+        short_end = self.plan.get("shortEnd") if self.short else None
+        if short_end is not None and (not isinstance(short_end, (int, float)) or short_end <= 0):
+            raise ValueError(f"shortEnd must be a positive number of seconds, got {short_end!r}")
+        frames = frames_for(short_end or LS_END)
         seconds = frames / FPS
         bg = None
         if source is not None and source.suffix.lower() in IMAGE_SUFFIXES:
@@ -1359,11 +1406,12 @@ def fitted_panel(spec: dict, source: Path | None) -> tuple[dict, str]:
     return base, "default (tuned for another picture)"
 
 
-def lifestyle_join(plan: dict) -> None:
-    """order.txt per cut (a hand-edited list is kept, as in join()), the crossfaded joins, the contact sheet."""
+def lifestyle_join(plan: dict, cuts: list[str]) -> None:
+    """order.txt per cut (a hand-edited list is kept, as in join()), the crossfaded joins of the given cuts, the contact
+    sheet (a row for every cut whose folder has shots, joined in this run or not). The Short must come out at
+    LS_SHORT_MAX seconds or less: the build fails otherwise (its file is deleted), since a longer one is no use."""
     out, ffmpeg = Path(plan["out"]), plan["ffmpeg"]
-    sheets = []
-    for name in ("16x9", "9x16"):
+    for name in cuts:
         folder = out / name
         if not folder.exists():
             continue
@@ -1397,6 +1445,13 @@ def lifestyle_join(plan: dict) -> None:
             continue
         durations = [probe_seconds(ffmpeg, p) for p in files]
         total = sum(durations) - LS_XFADE * (len(files) - 1)
+        target = out / f"hud-desk-lifestyle-{name}.mp4"
+        if name == "9x16-short" and total > LS_SHORT_MAX:
+            # Checked before the encode: the shot lengths alone decide it. A stale joined Short is removed so it cannot be
+            # uploaded by mistake.
+            target.unlink(missing_ok=True)
+            raise RuntimeError(f"9x16-short would be {total:.2f} s, over {LS_SHORT_MAX:.0f} s: shorten a scene's `short` "
+                               f"lengths in scripts/make-video.mjs, or drop a shot from 9x16-short/order.txt")
         inputs = [arg for p in files for arg in ("-i", str(p))]
         chain, label, length = [], "0:v", durations[0]
         for k in range(1, len(files)):
@@ -1404,20 +1459,26 @@ def lifestyle_join(plan: dict) -> None:
             chain.append(f"[{label}][{k}:v]xfade=transition=fade:duration={LS_XFADE}:offset={length - LS_XFADE:.6f}[{nxt}]")
             label, length = nxt, length + durations[k] - LS_XFADE
         chain.append(f"[{label}]fade=t=in:st=0:d=0.5,fade=t=out:st={total - 0.6:.6f}:d=0.6,format=yuv420p[vout]")
-        target = out / f"hud-desk-lifestyle-{name}.mp4"
         subprocess.run([ffmpeg, "-y", "-v", "error", *inputs, "-f", "lavfi", "-t", f"{total:.6f}", "-i", "anullsrc=r=48000:cl=stereo",
                         "-filter_complex", ";".join(chain), "-map", "[vout]", "-map", f"{len(files)}:a",
                         "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p",
                         "-g", str(FPS), "-keyint_min", str(FPS), "-sc_threshold", "0", "-r", str(FPS),
                         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-t", f"{total:.6f}",
                         "-movflags", "+faststart", str(target)], check=True)
-        log(f"joined {target.name}: {probe_seconds(ffmpeg, target):.1f} s ({len(files)} shots)")
-        sheets.append((name, [out / "contact" / f"{name}-{p.name[:2]}.png" for p in files]))
-    # The contact sheet: one frame per shot, a row for each cut.
-    rows = [(name, [p for p in shots if p.exists()]) for name, shots in sheets]
-    rows = [(name, shots) for name, shots in rows if shots]
+        log(f"joined {target.name}: {probe_seconds(ffmpeg, target):.2f} s ({len(files)} shots)")
+    # The contact sheet: one frame per shot, a row for each cut that has an order.txt (also the cuts not joined this run).
+    rows = []
+    for name in LS_CUTS:
+        order = out / name / "order.txt"
+        if not order.exists():
+            continue
+        names = [line[6:-1] for line in order.read_text(encoding="utf-8").splitlines() if line.startswith("file '")]
+        shots = [out / "contact" / f"{name}-{n[:2]}.png" for n in names]
+        shots = [p for p in shots if p.exists()]
+        if shots:
+            rows.append((name, shots))
     if rows:
-        tw = {"16x9": (288, 162), "9x16": (122, 216)}
+        tw = {"16x9": (288, 162), "9x16": (122, 216), "9x16-short": (122, 216)}
         width = max(8 + len(shots) * (tw[name][0] + 8) for name, shots in rows)
         height = sum(tw[name][1] + 34 for name, _ in rows) + 8
         sheet = Image.new("RGB", (width, height), (14, 14, 14))
@@ -1428,20 +1489,31 @@ def lifestyle_join(plan: dict) -> None:
             for i, p in enumerate(shots):
                 x = 8 + i * (tw[name][0] + 8)
                 sheet.paste(Image.open(p).convert("RGB").resize(tw[name], Image.Resampling.LANCZOS), (x, y))
-                draw.text((x, y + tw[name][1] + 4), f"{name} {p.stem.split('-')[-1]}", font=label, fill=(200, 255, 210))
+                draw.text((x, y + tw[name][1] + 4), f"{name.replace('9x16-short', 'short')} {p.stem.split('-')[-1]}", font=label,
+                          fill=(200, 255, 210))
             y += tw[name][1] + 34
         sheet.save(out / "hud-desk-lifestyle-contact-sheet.png")
         log(f"contact sheet: {sum(len(s) for _, s in rows)} shots")
+
+
+def lifestyle_cuts(plan: dict) -> list[str]:
+    """The cuts this run builds and joins (plan 'cuts', make-video.mjs --cut), in LS_CUTS order; all three by default."""
+    names = plan.get("cuts") or list(LS_CUTS)
+    unknown = [n for n in names if n not in LS_CUTS]
+    if unknown:
+        raise ValueError(f"unknown lifestyle cut(s) {unknown}; known: {', '.join(LS_CUTS)}")
+    return [n for n in LS_CUTS if n in names]
 
 
 def lifestyle(plan: dict) -> None:
     folder, out = Path(plan["dir"]), Path(plan["out"])
     only = set(plan["only"])
     scenes = plan["scenes"]
+    cuts = lifestyle_cuts(plan)
     reports: dict = {}
     if only:
-        for portrait in (False, True):
-            cut = LifestyleCut(plan, portrait)
+        for name in cuts:
+            cut = LifestyleCut(plan, portrait=name != "16x9", short=name == "9x16-short")
             index = 1
             for k, scene in enumerate(scenes):
                 wide_src = lifestyle_sources(folder, "wide", scene["n"], scene["slug"], scene.get("still"))
@@ -1472,7 +1544,7 @@ def lifestyle(plan: dict) -> None:
             for sid, line in sorted(lines.items()):
                 log(f"{name} {sid} wide: {line.get('source') or 'placeholder'}, panel {'yes' if line.get('panel') else 'NO'}"
                     f"{', camera motion %.1f%%' % (line['motion'] * 100) if line.get('motion') is not None else ''}")
-    lifestyle_join(plan)
+    lifestyle_join(plan, cuts)
 
 
 def source_kind(path: Path | None) -> str:

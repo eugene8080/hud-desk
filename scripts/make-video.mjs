@@ -31,8 +31,10 @@
 //   node scripts/make-video.mjs --lifestyle --capture        record the four situations, then build
 //   node scripts/make-video.mjs --lifestyle --capture --scene L2   record one situation again, then build
 //   node scripts/make-video.mjs --lifestyle --join           join the order.txt lists again (hand edits are kept)
-// Output: LIFESTYLE_DIR/capture/LN/ (recordings), LIFESTYLE_DIR/out/16x9/ and out/9x16/ (one clip per shot, order.txt),
-// out/hud-desk-lifestyle-16x9.mp4 and -9x16.mp4 (0.3 s crossfades, silent), out/hud-desk-lifestyle-contact-sheet.png.
+//   node scripts/make-video.mjs --lifestyle --cut short      build and join only the vertical Short (also: 16x9, 9x16)
+// Output: LIFESTYLE_DIR/capture/LN/ (recordings), LIFESTYLE_DIR/out/16x9/, out/9x16/ and out/9x16-short/ (one clip per
+// shot, order.txt), out/hud-desk-lifestyle-16x9.mp4, -9x16.mp4 and -9x16-short.mp4 (0.3 s crossfades, silent; the Short
+// 59 s or less), out/hud-desk-lifestyle-contact-sheet.png.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -562,6 +564,13 @@ const yogurtQuestion = () => {
 // 2026-12-08 for his stills: plane head right of centre looking right (panel over the aisle, clear of his face), couch head
 // left looking up-right, store head left-centre looking right; the final cafe still (head left, looking right) needs none.
 // All panels sit on the side he faces. still: a wide shot's still by file name (used after an exact wide-N-<slug> clip).
+// short: the vertical Short's lengths (Eugene, 2026-12-10: 59 s or less; YouTube blocks worldwide a Short over one minute
+// that has a Content ID claim of any type). wide and pov are seconds, rounded up to whole 16-frame blocks (0.533 s); a POV
+// keeps its usual pacing up to its cut, so the narration's places inside each shot are the 9:16 cut's. until: the POV
+// ends just before that step (counted as `panel.step`: 0 = the first input). With SHORT_END and 0.3 s crossfades the
+// Short is 4.8 + 7.467 + 4.267 + 8.533 + 4.267 + 9.6 + 4.267 + 13.333 + 4.267 - 8 x 0.3 = 58.4 s
+// (docs/video/storyboard-lifestyle.md 'The Short'); video-compose.py refuses a Short over 59 s.
+const SHORT_END = 4.25;
 const lifestyleScenes = [
   // Cafe POV synced to Eugene's tap+swipe clip (pov-1-cafe.mp4, ~10 s; measured on source-720p/pov-1-cafe.mp4):
   // typing until ~3.2 s, tap contact ~3.50 s, swipe right-to-left ~5.10-5.35 s (page turn at 5.20 s). The clip plays
@@ -571,6 +580,8 @@ const lifestyleScenes = [
     // still: Eugene's final cafe still, used by this name (2026-12-08); head in the left third looking right, so the panel
     // takes the default place (upper right, in front of his gaze).
     still: 'still-1-cafe_v2.jpeg', panel: { step: 0, lead: 0.4 }, once: true, realtime: true,
+    // Short: the first wide keeps 4.8 s (the opening line, the icon and the AI line); the POV ends 2.3 s after the swipe.
+    short: { wide: 4.8, pov: 7.45 },
     setup: async h => {
       await h.load();
       await h.module(1);
@@ -612,6 +623,9 @@ const lifestyleScenes = [
   { id: 'L2', n: 2, slug: 'plane', name: 'On the plane', caption: 'On the plane: your articles and books, offline',
     panel: { step: 0, lead: 0.3, fit: { source: 'wide-2-plane.mp4', sha1: '8291ef16d498', x: 0.665, y: 0.07, w: 0.31, cropX: 0.66 } },
     note: 'Public domain: The Sun (New York), 1897; The Adventures of Sherlock Holmes.',
+    // Short: the article, its page turn, back, the book opens on its printed contents; it ends before the hold (step 5),
+    // so the Contents menu and the chapter are only in the 16:9 and 9:16 cuts.
+    short: { wide: 4.25, pov: 8.5, until: 5 },
     setup: async h => {
       await h.clearPhoneCopy();
       await h.load({}, { code: LIFESTYLE_CODE });
@@ -660,6 +674,7 @@ const lifestyleScenes = [
   // send (the fixture sends nothing).
   { id: 'L3', n: 3, slug: 'couch', name: 'On the couch', caption: 'On the couch: chats and voice replies', transcript: 'sam-reply',
     panel: { step: 0, lead: 0.4, fit: { source: 'wide-3-couch.mp4', sha1: 'ca3a215b31eb', cropX: 0.355 } },
+    short: { wide: 4.25 },  // the POV as in the 9:16 cut (9.6 s): chat, hold, Whisper's text, sent
     setup: async h => { await h.load(); await h.module(3); await h.findRow('Sam'); },
     run: async h => {
       await h.step('tap', '', () => h.input('click'), 2400, 2.2);
@@ -672,6 +687,8 @@ const lifestyleScenes = [
   // Its wide shot's panel starts at the send (step 4): 'Tap to send', Thinking, then the answer appears.
   { id: 'L4', n: 4, slug: 'store', name: 'At the store', caption: 'At the store: ask AI by voice', transcript: yogurtQuestion,
     panel: { step: 4, lead: 1.0, fit: { source: 'wide-4-store.mp4', sha1: 'acb4054ea1ed', x: 0.60, y: 0.06, cropX: 0.495 } },
+    // Short: the POV loses 0.5 s of the answer's hold; the answer stays 3.6 s on screen (it appears 9.7 s in).
+    short: { wide: 4.25, pov: 13.3 },
     // The list opens with the cursor on its module row; one swipe puts it on 'New chat'.
     setup: async h => { await h.load(); await h.module(5); await h.silent('down'); },
     run: async h => {
@@ -684,14 +701,16 @@ const lifestyleScenes = [
     } },
 ];
 
-function composeLifestyle(ids) {
+// cuts: which cuts to build and join (video-compose.py LS_CUTS); null = all three.
+const LIFESTYLE_CUTS = { '16x9': '16x9', '9x16': '9x16', short: '9x16-short', '9x16-short': '9x16-short' };
+function composeLifestyle(ids, cuts = null) {
   // The placeholder scene behind the glasses until Eugene's clips arrive: the tour's conference-room clip.
   const backgrounds = [join(OUT, 'background'), join(mainCheckout(), '.local', 'video', 'background')];
   const placeholder = backgrounds.flatMap(folder => {
     try { return readdirSync(folder).filter(name => /\.(mp4|mov)$/i.test(name)).sort().map(name => join(folder, name)); } catch { return []; }
   })[0] ?? null;
   const plan = { mode: 'lifestyle', root, ffmpeg: ffmpegPath(), version: VERSION, dir: LIFESTYLE_DIR, out: join(LIFESTYLE_DIR, 'out'),
-    placeholder, only: ids,
+    placeholder, only: ids, cuts, shortEnd: SHORT_END,
     scenes: lifestyleScenes.map(({ setup, run, transcript, ...rest }) => rest),
     end: { title: 'HUD Desk', sub: 'for Even Realities G2', url: 'eugene8080.github.io/hud-desk' },
     aiLine: 'Scenes made with AI. The glasses display is the real app.',
@@ -710,10 +729,17 @@ const sceneArg = argv.includes('--scene') ? argv[argv.indexOf('--scene') + 1] : 
 if (flag('--lifestyle')) {
   const ids = sceneArg ? sceneArg.split(',').map(s => s.trim().toUpperCase()) : lifestyleScenes.map(s => s.id);
   for (const id of ids) if (!lifestyleScenes.some(s => s.id === id)) throw new Error(`No lifestyle scene ${id} (L1-L4).`);
+  // --cut 16x9,9x16,short: only these cuts (default all three); e.g. --cut short builds and joins the Short alone.
+  const cutArg = argv.includes('--cut') ? argv[argv.indexOf('--cut') + 1] : null;
+  const cuts = cutArg ? [...new Set(cutArg.split(',').map(s => {
+    const cut = LIFESTYLE_CUTS[s.trim().toLowerCase()];
+    if (!cut) throw new Error(`No lifestyle cut '${s}' (16x9, 9x16, short).`);
+    return cut;
+  }))] : null;
   if (flag('--capture')) await capture(lifestyleScenes.filter(s => ids.includes(s.id)), join(LIFESTYLE_DIR, 'capture'), { lifestyle: true });
   // --join: only join the order.txt lists again. Otherwise build the asked scenes' clips (every shot of a situation, and
   // the end card when all are built), then join.
-  if (!flag('--no-compose')) composeLifestyle(flag('--join') ? [] : ids);
+  if (!flag('--no-compose')) composeLifestyle(flag('--join') ? [] : ids, cuts);
 } else {
   const ids = sceneArg ? sceneArg.split(',').map(s => s.trim().padStart(2, '0')) : scenes.map(s => s.id);
   for (const id of ids) if (!scenes.some(s => s.id === id)) throw new Error(`No scene ${id}.`);

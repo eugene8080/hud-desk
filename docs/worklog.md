@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC lifestyle video: the vertical Short at 58.4 s (worktree huddesk-vid, Claude; no app or bridge change).
+Eugene: "make the vertical Short 59 s or less" (YouTube blocked the 72.3 s 9:16 cut as a Short on 2026-12-09: over one
+minute with a Content ID claim). A third cut, 9x16-short: scripts/make-video.mjs gives each scene `short` lengths
+(SHORT_END for the end card) and `--cut 16x9|9x16|short`; scripts/video-compose.py renders the 9:16 layout with them
+(Retime `tail`; a POV can end before a step, `until`), refuses a Short over 59 s, and keeps every cut's row in the
+contact sheet. Shots: wides 4.8/4.267 s (5.333), cafe POV 7.467 (10.133), plane POV 8.533 (14.933: ends on the book's
+printed contents, before the hold; the Contents menu and the chapter are out), couch POV 9.6 (unchanged), store POV
+13.333 (13.867; the answer 3.6 s on screen), end 4.267 (4.8). `--cut short` rendered in 2 min 31 s; the 16:9 and 9:16
+clips and joined files kept their 2026-12-08 times (not rebuilt). Sound: new music/lifestyle_master_short.py (gitignored,
+beside the v4 script, same chain): music-only Product Launch with the same two-bar loop (-10.0 LUFS, +1.4 dBTP as v4);
+narrated on Jonas Blakewood from 1.640 s to its own ending, no jump (-16.2 LUFS, -1.0 dBTP); each narration line at the
+same offset inside its shot as in the 9:16 cut, checked by the script against the next crossfade. Output:
+out/hud-desk-lifestyle-9x16-short-music.mp4 and -narrated.mp4, picture 58.400 s, AAC 58.421 s. Checked: ffprobe
+durations; eight frames (cafe swipe, plane list and book contents with no hold badge, couch release, store answer,
+end card). NOT done: no listen by ear (the agent cannot hear; levels and placements measured only); the upload and the
+claim's track are Eugene's; no 16:9 change (not under the Shorts rule). Branch eugene8080/huddesk-vid, not merged.
+
 2026-12-10 UTC privacy policy and home page brought up to the current data flows (coordinator; website only, no app or
 bridge change). Eugene, 2026-12-10: "update the public privacy page". The policy (store/privacy-and-terms.md ->
 site/privacy.html, `npm run site:privacy`) dated 3 Dec still said Whisper on the PC transcribes voice and Ollama reads

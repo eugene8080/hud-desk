@@ -254,14 +254,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   (tour 3:59 with music, short 0:57 with music, scene clips to edit). Eugene posts: Day 1-2 YouTube Shorts and X, linked
   in the Reddit thread (store/reddit-reader-post.md). Remake: node scripts/make-video.mjs (docs/video/storyboard-1.0.233.md).
 
-- [ ] **Lifestyle video (Eugene, 2026-12-08): four situations, AI-made scenes, the real glasses display.** Worker
-  video-lifestyle (Claude, 2026-12-08) recorded the four glasses sequences and built both cuts: wide shots from Eugene's
-  four AI stills with the floating panel of the real glasses frames, POV shots on placeholders (see docs/worklog.md).
-  Waits on Eugene: the Higgsfield clips from docs/video/lifestyle-shots.md (composition line in every wide prompt; the
-  cafe still is final: still-1-cafe_v2.jpeg, used by that name), saved under the exact
-  names wide-N-<slug>.mp4 and pov-N-<slug>.mp4 in the main checkout's .local/video/lifestyle/; then `node scripts/make-video.mjs
-  --lifestyle` (no simulator needed), a look at out/report.json (a moving camera drops the panel) and the per-situation
-  panel positions; the coordinator adds the music Eugene picks. Storyboard: docs/video/storyboard-lifestyle.md.
+- [ ] **Lifestyle video (Eugene, 2026-12-08): four situations, AI-made scenes, the real glasses display.** Built from
+  his Higgsfield clips (wide-N-<slug>.mp4, pov-N-<slug>.mp4 in the main checkout's .local/video/lifestyle/): 16:9 and 9:16
+  cuts, 72.3 s, music-only and narrated (masters v4, his OK 2026-12-09). YouTube blocked the 9:16 cut as a Short
+  (2026-12-09: a Short over one minute with a Content ID claim). 2026-12-10: the Short cut, 58.4 s:
+  out/hud-desk-lifestyle-9x16-short-music.mp4 and -narrated.mp4 (rebuild: `node scripts/make-video.mjs --lifestyle --cut
+  short`, then music/lifestyle_master_short.py). Waits on Eugene: upload the Short; which track the claim names (Studio,
+  claim details) is still unread. Storyboard: docs/video/storyboard-lifestyle.md 'The Short'.
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
