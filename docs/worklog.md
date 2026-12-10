@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC Markets live field check (coordinator; read-only, Terminal logged in; no values printed):
+`node scripts/markets-fields.mjs`: all 21 fields exist (FLDS); SPX Index, IBM US Equity and 700 HK Equity answer quote
+and detail; market cap is in currency units (yes for all three); BEST_SALES under 1e7 for all probed securities, which
+matches the provider's 'millions' rule. FAILED: 700 HK Equity's 1FY P/E does not match price / 1FY EPS within 5 %. A
+probe straight to bridge/markets-bloomberg.py (yes/no and currency codes only): 700 HK and 9988 HK (price HKD), BABA US
+(price USD) have EQY_FUND_CRNCY CNY, so BEST_EPS / BEST_SALES / BEST_EBITDA come in CNY while the glasses label them
+with the price currency; with the override EQY_FUND_CRNCY=<the quote's CRNCY> all four pass, BEST_EPS changes, P/E and
+target price stay the same; IBM (USD/USD) passes both ways. Fix dispatched: worker markets-currency (Cursor). Same
+time, Eugene's request: a module strip on row 0 (click the module button, swipe along Coding ... Markets, click to
+switch; short forms when the row is too narrow): worker module-strip (Claude). Both NOT merged.
+
 2026-12-10 UTC HUD Watch swipe timing from his watch (coordinator; no code, no beta). Eugene used the 79,132 B build
 (unplugged 13:52:55 UTC, plugged in again 16:40:08 UTC); the coordinator copied the app log
 (GARMIN/Apps/LOGS/HudWatch-fenix847mm.TXT, 3,144 bytes, 34 [perf] lines, numbers only) and sent every line to the

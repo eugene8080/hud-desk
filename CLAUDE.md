@@ -93,8 +93,10 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   bridge/markets-bloomberg.mjs + .py: Python blpapi worker, BDP, BEST_* 1FY/2FY), glasses watchlist and detail pages,
   phone Markets card, Demo data, nine languages; HUD Markets (`npm run markets:pack`, com.eugene8080.hudmarkets) for
   Even's Finance track: demo data and Twelve Data with the user's own key; shapes in app/src/markets-contract.ts.
-  Open: live Terminal field check, his G2/phone check, Twelve Data BYOK terms, creating HUD Markets on Even Hub
-  (TODOS.md). See docs/markets.md.
+  Live field check 2026-12-10: fields all exist; estimates of CNY reporters (700 HK, 9988 HK, BABA US) come in CNY
+  but are labelled with the price currency (worker markets-currency, NOT merged). Open: his G2/phone check, Twelve
+  Data BYOK terms, creating HUD Markets on Even Hub (TODOS.md). Worker module-strip (row 0 module strip, Eugene's
+  request 2026-12-10) NOT merged. See docs/markets.md.
 - 2026-12-10 UTC beta 1.0.240 (bridge 1.0.240, app unchanged): worker watch-thread-speed (Codex) merged: the bridge
   reads Orca (terminal list/show/read, worktree ps, agent list) over Orca's local Windows pipe, falling back to the
   orca CLI on any failure; the watch coding thread route reads in parallel and serves older pages from memory while
