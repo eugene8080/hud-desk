@@ -6638,9 +6638,9 @@ const glassEvent = (eventType: OsEventTypeList) => onEvent({ sysEvent: { eventTy
 // - double-tap: DOUBLE_CLICK (back). A screen with no way back (a module list) does nothing: there the ring's
 //   double-click closes the app, and the phone never closes it (as Esc on a keyboard).
 // - hold: the long-press menu. An app cannot open the firmware's long-press popup (SDK 0.0.16), so the phone opens
-//   the same actions as a list on the glasses (Ctrl+,). Where a hold talks (a Coding or Chat conversation) or the
-//   screen has no menu (the Email label search talks too), the hold is the ring's: LONG_PRESS now, LONG_PRESS_RELEASE
-//   on the lift.
+//   the same actions as a list on the glasses (Ctrl+,). Where a hold talks (a Coding, Messaging or AI Chat
+//   conversation) or the screen has no menu (the Email label search talks too), the hold is the ring's: LONG_PRESS
+//   now, LONG_PRESS_RELEASE on the lift.
 // - swipe up / down: SCROLL_TOP / SCROLL_BOTTOM (the cursor up / down and the page turn past the ends; a text page
 //   turns). Swipe left / right: whole pages, as since 1.0.170 (left = next); on the open module strip the next or the
 //   previous module.
@@ -6663,7 +6663,7 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
       glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return;
     case 'hold': {
-      // A reader with `hold` talks (Coding, Chat); a document's hold (DocReader.onHold) is its Delete, which the menu has.
+      // A reader with `hold` talks (Coding, Messaging, AI Chat); a document's hold (DocReader.onHold) is its Delete, which the menu has.
       const talks = s.kind === 'text' && !!s.reader && !(s.reader instanceof DocReader) && !!s.reader.hold;
       if (!talks) {
         if (s.kind === 'list' && s.strip !== undefined) closeStrip(s);

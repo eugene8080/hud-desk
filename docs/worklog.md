@@ -16,6 +16,35 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker preview-gestures (Claude; NOT merged, no beta, app only): the phone's 'On your glasses' preview
+controls the glasses in every module, as the ring does (Eugene: "if I tap and hold it should bring up the context menu if
+I double tap, it should also go back ... the glasses is mainly for viewing"). app/src/preview-gestures.ts recognises the
+gesture on #glasses-canvas; main.ts previewGesture sends it down the ring's path (glassEvent -> onEvent). Tap = CLICK,
+sent 280 ms after the lift unless a second tap starts within 280 ms and 40 px (then one DOUBLE_CLICK, no CLICK); hold =
+still 10 px for 400 ms (as hold Space); swipe = 40 px, or a 24 px fling at 0.6 px/ms, on the larger axis. Up/down =
+SCROLL_TOP/SCROLL_BOTTOM; left/right = whole pages as since 1.0.170 (the open module strip moves instead). A tap on a
+list row moves the cursor there, then clicks (aligned native text: row 0 28 px, then 27 px rows from y 28; compact menu
+and native pickers 27 px from y 0/4, Extra dimming's two columns; pixel fonts fineListLayout rows, Terminus 12 px from
+y 12; firmware lists 27 px from y 40, sent as the firmware's list click); a heading does nothing; off the rows a plain
+CLICK. Hold (accepted by the coordinator): an app cannot open the firmware's long-press popup, so the phone opens the
+screen's long-press actions as a list (showActionMenu, the Ctrl+, list); a page where a hold talks (Coding, Messaging,
+AI Chat conversations) and a screen without actions (the Email label search) get the ring's LONG_PRESS, then
+LONG_PRESS_RELEASE on the lift. Double-tap on a screen without a way back (a module list) does nothing (the ring's
+double-click would close the app). Feedback: a ripple, a held ring, a row flash, the swipe arrow. #glasses-canvas has
+touch-action none (no scroll, zoom, selection or long-press menu on it); the page scrolls elsewhere; the Settings sample
+keeps the page-turn swipe. Hint 'Tap, double-tap, hold or swipe here to control your glasses' (glassesControlHint, nine
+languages, two lines at most at 360 and 412 px). Checks: app tsc passes; `node --test --test-concurrency=8
+tests/*.test.mjs` 1,568 tests, 1,566 pass, 2 skipped, 0 fail (new: tests/preview-gestures.test.mjs 9 tests; 6 new
+'phone preview' tests in tests/ui.test.mjs; one in tests/phone-style.test.mjs; the old preview list-swipe test changed to
+the new behaviour: a tap and a vertical drag now act); app build passes. Simulator (official, demo data, 360 x 760 CSS px,
+CDP touch events; scripts/check-preview-gestures-simulator.mjs; Vite and simulator in named Orca tabs): every step passed
+(swipe down x2 and up move the cursor, a tap on row 4 opens that session, double-tap returns, hold opens the action list,
+double-tap leaves it, a tap on row 0 opens the strip, a left swipe moves along it, double-tap closes it, a left swipe on
+the one-page list turns nothing, the page never scrolled). The canvas is drawn 320 x 160 CSS px there, so a native row is
+about 15 CSS px tall and a Terminus row about 7. Pictures in .local/preview-gestures/ of the worktree (untracked).
+NOT done: Eugene's phone and G2 check (TODOS.md); a tap on a module's name in the open strip (row 0 picks the bracketed
+one, as a click does); site/index.html; version bump, beta, push (coordinator).
+
 2026-12-10 UTC beta 1.0.248 (app only; bridge 1.0.245): coordinator merged the markets-manual-refresh follow-up
 (Codex; commit 56c1da6) for Eugene's G2 check of 1.0.246/1.0.247: a ticker click 'only sometimes' opened the company
 view, else the old native-text detail page. Cause found by the worker: the old code skipped the company request when
