@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>HUD Markets</title>
+    <link rel="stylesheet" href="./src/markets-entry.css" />
+  </head>
+  <body>
+    <main>
+      <header><h1>HUD Markets</h1><p id="market-source">Demo data</p></header>
+      <section aria-labelledby="watchlist-heading">
+        <h2 id="watchlist-heading">Watchlist</h2>
+        <div id="market-watchlist"></div>
+        <form id="market-add" hidden>
+          <label for="market-symbol">Symbol</label>
+          <div class="fields">
+            <input id="market-symbol" maxlength="64" required autocomplete="off" autocapitalize="characters" placeholder="AAPL" />
+            <button type="submit">Add</button>
+          </div>
+        </form>
+      </section>
+      <section aria-label="Selected quote" id="market-detail" aria-live="polite"></section>
+      <section aria-labelledby="sources-heading">
+        <h2 id="sources-heading">Data source</h2>
+        <label for="market-provider">Provider</label>
+        <select id="market-provider">
+          <option value="demo">Demo data</option>
+          <option value="twelve-data">Twelve Data</option>
+          <option value="bloomberg" hidden>Bloomberg via PC</option>
+        </select>
+        <form id="market-key-form" hidden>
+          <label for="market-key">Your Twelve Data API key</label>
+          <p>Use a key from your Twelve Data account. HUD Markets stores the key on this phone and sends it directly to Twelve Data.</p>
+          <input id="market-key" type="password" required autocomplete="off" spellcheck="false" maxlength="128" />
+          <div class="fields"><button type="submit">Save key</button><button id="market-remove-key" type="button">Remove key</button></div>
+        </form>
+        <form id="market-pair-form" hidden>
+          <label for="market-pair">HUD Desk pairing code</label>
+          <input id="market-pair" type="password" required autocomplete="off" spellcheck="false" />
+          <div class="fields"><button type="submit">Pair bridge</button><button id="market-remove-pair" type="button">Remove pairing</button></div>
+        </form>
+        <p id="market-status" role="status"></p>
+      </section>
+    </main>
+    <script type="module" src="./src/markets-entry.ts"></script>
+  </body>
+</html>

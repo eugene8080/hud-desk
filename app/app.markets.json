@@ -1,0 +1,14 @@
+{
+  "package_id": "com.eugene8080.hudmarkets",
+  "edition": "202601",
+  "name": "HUD Markets",
+  "entrypoint": "markets.html",
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Fetches stock quotes directly from Twelve Data using your own API key. Demo data works offline.",
+      "whitelist": ["https://api.twelvedata.com"]
+    }
+  ],
+  "supported_languages": ["en"]
+}
