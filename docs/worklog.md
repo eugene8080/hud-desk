@@ -16,7 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-10 UTC worker markets-manual-refresh (Codex; pending merge): HUD Desk Markets reads on module and
+2026-12-10 UTC beta 1.0.247 (app only; bridge 1.0.245): coordinator merged worker markets-manual-refresh (Codex;
+commit 0c838db; Eugene: "can't we just only fetch when you hit refresh instead of polling every 15 seconds?"). Review:
+every Markets timer is gone (watchlist 15 s / away 60 s / retry 30 s / detail and company 60 s in app/src/main.ts;
+none in phone-markets.ts, markets-desk.ts, phone-company.ts). Reads: Markets opened, a ticker opened (glasses click or
+phone tap), and refresh (phone button, glasses menu, click on a ticker page). The same worker continues on Eugene's
+company-page points (follow-up, not in this beta). Eugene's G2 check the same day: module strip (1.0.243) works,
+icon-only bar (1.0.245) works, NVDA company page (1.0.246) works with live Bloomberg data, a little overflow on the
+overview, charts not seen yet ('still waiting on the charts'); asked for the usual long-press font/dimming/background
+menu and a highlighted top row on the ticker pages (sent to the worker). After the release edits: app tsc passes;
+`node --test --test-concurrency=8` 1,547 tests, 1,545 pass, 2 skipped, 0 fail. beta:update: 1.0.247 on channel beta,
+802,463 B; 1.0.233 still In Review. Prototype build restored; no bridge restart (bridge unchanged).
+
+2026-12-10 UTC worker markets-manual-refresh (Codex; merged, beta 1.0.247): HUD Desk Markets reads on module and
 ticker open and on Refresh. The phone and glasses share the opening read. Returning to the watchlist, paging
 and searching use the displayed snapshot. Removed the 15 s watchlist poll, 60 s off-face poll, 30 s failure
 retry and 60 s detail and company polls (including the company return from Price and consensus). Refresh
