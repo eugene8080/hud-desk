@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC lifestyle Short rendered with HyperFrames (worktree huddesk-vid, Claude; Eugene's request): same cut, no
+  extras, in the new gitignored `.local/video/lifestyle/hyperframes/` (project `lifestyle-short/`, renders
+  `out/...-hf-music.mp4` and `-hf-narrated.mp4`); nothing in out/ or music/ changed. Timing identical; the picture is
+  further from the shot clips than the published file (green glasses text), and the music-only sound is limited about
+  1.2 dB. Open: whether he wants HyperFrames extras. See docs/video/storyboard-lifestyle.md.
 - 2026-12-10 UTC lifestyle Short (worktree huddesk-vid, Claude; branch not merged): a third cut 9x16-short at 58.4 s
   (YouTube blocks a claimed Short over one minute); `node scripts/make-video.mjs --lifestyle --cut short`, sound by
   music/lifestyle_master_short.py; out/hud-desk-lifestyle-9x16-short-music.mp4 and -narrated.mp4. PUBLISHED on

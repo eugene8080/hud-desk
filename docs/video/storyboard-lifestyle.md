@@ -254,6 +254,66 @@ picture 58.400 s, AAC 58.421 s (the encoder's last frame). For YouTube: upload o
 request ("delete these three that are over one minute"); their shot clips in `out/9x16/` and the WAV masters remain.
 A build with no `--cut` (or `--cut 9x16`) makes the silent `hud-desk-lifestyle-9x16.mp4` again.
 
+## The Short rendered with HyperFrames (2026-12-10 UTC)
+
+Eugene, 2026-12-10: "render the lifestyle short with hyperframes. start a new folder. don't overright". Made: the same cut
+through HyperFrames (CLI 0.10.28 through the pinned plugin launcher), with no extras: no new titles, captions or
+transitions (those wait on his answer). Nothing in `out/`, `out/9x16-short/` or `music/` changed: the project reads byte
+copies, SHA-1 checked against the sources (`asset-sha1.txt`).
+
+- Folder `hyperframes/` in the lifestyle folder (gitignored): the project `lifestyle-short/` (`index.html` is the whole
+  composition; `assets/shots/` the nine shot clips of `out/9x16-short/`; `assets/sound/` the two WAV masters;
+  `assets/vendor/gsap.min.js` GSAP 3.15.0 from the CLI's own vendored copy, so the render browser fetches no CDN), the
+  renders in `hyperframes/out/`, and two measuring scripts, `compare_with_ffmpeg_cut.py` and `contact_sheet.py`.
+- Composition: the nine shots as `<video>` clips on two alternating lanes at the Short's shot starts (frames 0, 135,
+  350, 469, 716, 835, 1114, 1233, 1624; times rounded down to 4 decimals, so no shot loses its first frame). Each
+  incoming shot's opacity rises linearly over 0.3 s (the same mix as ffmpeg's xfade=fade); the first shot fades in from
+  black over 0.5 s, the end card out over 0.6 s. One `<audio>` carries the master; the variable `soundtrack` (music only
+  by default, or narrated) picks it. `check`: 0 errors, one warning `first_frame_empty` (frame 0 is black, as in the
+  published file).
+- Render: `render --quality delivery --fps 30 -o ../out/hud-desk-lifestyle-9x16-short-hf-music.mp4`, and the same with
+  `--variables '{"soundtrack":"assets/sound/master441-short-narrated.wav"}'` for `-hf-narrated.mp4` (1 min 12 s and
+  1 min 5 s). Telemetry off (`HYPERFRAMES_NO_TELEMETRY=1`); no usage note or feedback sent to HeyGen. The preview
+  (Studio) was not started: it is a long-running server (CLAUDE.md 'Terminal policy') and opens the default browser.
+
+Measured against the published files (`hyperframes/out/compare-music.json`, `compare-narrated.json`,
+`contact-hf-vs-published.png`):
+
+|                     | Published (ffmpeg join)                        | HyperFrames                                        |
+|---------------------|------------------------------------------------|----------------------------------------------------|
+| Picture             | 58.400 s, 1752 frames, H.264 High yuv420p 30 fps | 58.400 s, 1752 frames, H.264 High yuv420p 30 fps |
+| Video bit rate      | 4.8 Mbit/s, a key frame every 1 s, no colour tags | 9.3 Mbit/s, 8 key frames (every 8.3 s), tagged BT.709 |
+| File (music only)   | 37,572,201 B                                   | 69,593,348 B                                       |
+| Sound               | AAC-LC 44.1 kHz 320 kbit/s (Windows aac_mf), 58.421 s | AAC-LC 48 kHz 192 kbit/s (ffmpeg's own AAC), 58.400 s |
+| Music-only level    | -10.1 LUFS, true peak +0.5 dBTP                | -11.4 LUFS, true peak -1.3 dBTP                    |
+| Narrated level      | -16.2 LUFS, true peak -1.0 dBTP                | -16.2 LUFS, true peak -1.1 dBTP                    |
+
+- Timing: the same. Per-frame PSNR, HyperFrames against published: median 39.5 dB, minimum 35.8 dB, no frame under
+  35 dB. In every shot the same frame matches better than the published frame one before or after, so no shot slipped
+  by a frame. Sound against the master: lag 0.0 ms.
+- Picture fidelity: the published file is closer to the shot clips, at half the bit rate. Six mid-shot frames against
+  the source clips: published luma 48.5-55.9 dB, chroma 48.2-58.3 dB; HyperFrames luma 45.7-49.1 dB, chroma 40.7-48.6 dB.
+  In the glasses panel of the four POV shots, HyperFrames chroma is 36.4-40.4 dB (published 44.9-48.7 dB). The
+  difference sits on thin saturated green: the glasses' text and 'HUD Desk' (the contact sheet's |diff| x8 row).
+  HyperFrames decodes each clip to images and composites them in the browser; the published join mixes in yuv420p. The
+  exact lossy step inside HyperFrames is not traced. Whether it shows at normal size: not checked by Eugene.
+- Colour: mean difference under 0.5 of 255 levels (Y +0.2, U and V -0.4): no matrix or range shift.
+- Music-only sound: HyperFrames turns the loud passages down. Of the 0.5 s windows, those whose master peak is above
+  -3 dBFS (111 of 116) lose 0.1-1.75 dB (median 1.2 dB); the quieter ones pass at 0 dB. Sample peak -1.5 dBFS. A hand
+  run of the CLI's own ffmpeg mix (amix normalize=0, float, 48 kHz) and AAC steps keeps the level (-10.1 LUFS,
+  +0.5 dBFS), so the limiting happens in another stage of the render (not traced). Null test after level match: the
+  residual is 23.1 dB below the music and 25.6 dB below the narrated mix, which is ffmpeg's own AAC encoder (the v3
+  notes above measured -23 dB for it). YouTube plays both files at -14 LUFS, so the level difference is not heard
+  there; the limiting still changes the music-only track's peaks.
+- Narrated sound: level unchanged (gain -0.04 dB); the narrated master peaks at -1.0 dBTP and passes.
+- Claude Eyes (narrated render): 58.4 s, nine scenes S1-S9 (15 cuts: the glasses' page changes inside the POV shots
+  count as cuts), all nine narration lines in the transcript, and the glasses text read by OCR (the code, the 1897
+  article, the yogurt answer).
+- The two HyperFrames renders have identical pictures (PSNR inf).
+
+To edit it in Studio: `node %USERPROFILE%\.claude\skills\hyperframes\scripts\plugin-cli.mjs preview` in
+`hyperframes/lifestyle-short/` (an Orca terminal tab).
+
 ## Build
 
 ```

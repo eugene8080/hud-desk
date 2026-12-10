@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC lifestyle Short rendered with HyperFrames (worktree huddesk-vid, Claude; Eugene's request through the
+coordinator: "render the lifestyle short with hyperframes. start a new folder. don't overright"). New gitignored folder
+`.local/video/lifestyle/hyperframes/`: the project `lifestyle-short/` (the nine shot clips of out/9x16-short/ and the
+two WAV masters as SHA-1-checked copies, 0.3 s linear crossfades, 0.5 s fade in, 0.6 s fade out, a `soundtrack`
+variable) and the renders `out/hud-desk-lifestyle-9x16-short-hf-music.mp4` and `-hf-narrated.mp4` (58.400 s, 1752
+frames, 1080x1920). Same cut only, no extras (titles, captions, transitions wait on his answer). Nothing in out/ or
+music/ changed. Checked: HyperFrames `check` 0 errors (warning: frame 0 black, as published); per-frame PSNR against the
+published Short median 39.5 dB, no frame slipped; sound lag 0 ms; Eyes: nine scenes, all nine narration lines, glasses
+text readable. Differences: the HyperFrames picture is further from the shot clips (glasses-panel chroma 36.4-40.4 dB
+against 44.9-48.7 dB published) at twice the bit rate (9.3 vs 4.8 Mbit/s, 69.6 vs 37.6 MB); sound is 48 kHz ffmpeg AAC
+192k (published 44.1 kHz aac_mf 320k); the music-only sound is limited by about 1.2 dB on loud passages (-11.4 vs
+-10.1 LUFS, peak -1.5 dBFS; stage not traced), the narrated sound unchanged (-16.2 LUFS). Not done: the Studio
+preview (long-running server, opens the default browser); no usage note or feedback sent to HeyGen (telemetry off).
+Open: Eugene's choice of extras, if any. Details: docs/video/storyboard-lifestyle.md 'The Short rendered with HyperFrames'.
+
 2026-12-10 UTC lifestyle Short PUBLISHED on YouTube by Eugene: https://www.youtube.com/shorts/MG6FFBWgG-8, the
 music-only file out/hud-desk-lifestyle-9x16-short-music.mp4 (58.4 s, centred POV framing, commit 930850a). Open: the
 claim's track (Studio) is still unread.
