@@ -95,19 +95,21 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC beta 1.0.251 (app only, bridge 1.0.250): worker markets-twelve-credits (Antigravity) merged: Twelve
+  Data daily-limit messages with the reset time, this phone's credits today, a provider switch reads at once, failed
+  rows retry on Refresh. No workers running. Contest: Finance entry text and 'new since 1.0.199' note due about Sat
+  12 Dec (TODOS.md). Open: Eugene's phone/G2 check of 1.0.249 gestures and of the Bloomberg chart (1.0.250).
 - 2026-12-10 UTC beta 1.0.250 (bridge 1.0.250): worker markets-intraday-bridge (Cursor) merged: Bloomberg intraday bars
-  (GET /api/markets/intraday), so Bloomberg ticker pages draw the intraday chart. Running: worker markets-twelve-credits
-  (Antigravity, dispatch ctx_71ec20e71c23): Twelve Data credit indicator. Contest: Finance entry text and 'new since
-  1.0.199' note due about Sat 12 Dec (TODOS.md). Open: Eugene's phone/G2 check of 1.0.249 gestures and of the
-  Bloomberg chart.
-- 2026-12-10 UTC worker markets-twelve-credits (Antigravity; NOT merged, app/docs/tests only): Twelve Data daily-credit
+  (GET /api/markets/intraday), so Bloomberg ticker pages draw the intraday chart. Bridge restarted; live route check by
+  shape passed (SPX, NDX, HSI, NVDA).
+- 2026-12-10 UTC worker markets-twelve-credits (Antigravity; merged, beta 1.0.251, app/docs/tests only): Twelve Data daily-credit
   indicator (glasses row 0 `Daily limit, resets HH:MM`, affected rows `Today's credits used up, resets HH:MM`, phone
   watchlist top banner `Twelve Data: today's credits used up, resets HH:MM`; per-minute `s` <= 90 then `min`), phone
   UTC-day credit counter (`Twelve Data credits today: N (this phone)`, persisted across reloads; `/api_usage` costs 1
   credit so never called), nine languages, and 1.0.248 'no price' fixes (provider switch now refreshes instead of
   rendering bare placeholders; error rows no longer cached for 60 s; minor-unit 3-letter currencies accepted).
   `tsc`, app build and `node --test --test-concurrency=8 tests/*.test.mjs` (1,578 tests, 1,576 pass, 0 fail, 2 skipped)
-  passed. Awaits coordinator merge and release. See docs/markets.md and docs/worklog.md.
+  passed. See docs/markets.md and docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.249 (app only, bridge 1.0.245): workers preview-gestures (Claude) and markets-manual-refresh's
   intraday app follow-up (Codex, 80dd83e) merged. Twelve Data prices and the intraday chart work on his phone.
 - 2026-12-10 UTC worker markets-manual-refresh (Codex; merged, beta 1.0.249): every HUD Desk ticker page uses the company
@@ -531,7 +533,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.250. When Even Hub
+  1.0.251. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

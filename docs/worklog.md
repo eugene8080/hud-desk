@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.251 (app only; bridge 1.0.250): coordinator merged worker markets-twelve-credits
+(Antigravity, the first Antigravity worker; 3e9b36b, merge 2e8ec1d) for Eugene's 1.0.248 report ('? no price' on every
+Twelve Data row; "maybe there should be an indicator if the user used it up"). Review: a daily 429 sets dailyReset
+(next 00:00 UTC, Twelve Data Basic) and rows, row 0 and the phone banner name the reset time; per-minute waits read
+seconds up to 90, then minutes; the phone counts its own credits per UTC day (persisted with the rate record);
+/api_usage is never called (1 credit a call, per Twelve Data's support page the worker cites). Causes of 1.0.248's rows
+found by the worker: a provider switch drew the watchlist without reading it (now refreshMarkets), error rows were
+cached for 60 s so Refresh did not retry (no longer cached), and minor-unit currencies such as GBp failed the
+3-capital-letter check. On the merge: app tsc passes; `node --test --test-concurrency=8 tests/*.test.mjs` 1,584
+tests, 1,582 pass, 0 fail, 2 skipped. Not checked live (no Twelve Data key here). Tests and upload: in this release's
+commit.
+
 2026-12-10 UTC beta 1.0.250 (bridge 1.0.250): coordinator merged worker markets-intraday-bridge (Cursor; 8cf8992,
 merge c1b5414): Bloomberg IntradayBarRequest (TRADE, then BID / BEST_BID), GET /api/markets/intraday, providers[]
 intraday: true. Review: read-only; the route keeps only the contract keys (symbol, source, asOf, delayNote, currency,
@@ -31,7 +43,7 @@ intraday: true. Live route check through the private host (shapes only, about 21
 NDX Index 87 (live), HSI Index 71, NVDA US Equity 80; every answer had a session date, previousClose, open, high,
 low, last and currency, not stale, 1.3-2.3 s.
 
-2026-12-10 UTC worker markets-twelve-credits (Antigravity; NOT merged): HUD Desk Markets Twelve Data daily-credit
+2026-12-10 UTC worker markets-twelve-credits (Antigravity; merged, beta 1.0.251): HUD Desk Markets Twelve Data daily-credit
 indicator, UTC-day credit counter, and 1.0.248 'no price' investigation/fixes (app, docs, tests only; no bridge
 change). Daily reset rule checked against Twelve Data's official docs (`support.twelvedata.com/en/articles/5615854-credits`
 and `twelvedata.com/docs/advanced`): the free Basic plan's 800-credit daily cap resets at 00:00 UTC (`00:00:00`); paid
