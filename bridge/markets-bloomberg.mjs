@@ -81,6 +81,13 @@ export const YEAR_FIELDS = ['BEST_EPS', 'BEST_SALES', 'BEST_EBITDA', 'BEST_PE_RA
 // the next expected report date.
 export const DETAIL_FIELDS = ['BEST_TARGET_PRICE', 'TOT_BUY_REC', 'TOT_HOLD_REC', 'TOT_SELL_REC', 'EQY_REC_CONS', 'EXPECTED_REPORT_DT'];
 export const FISCAL_YEARS = ['1FY', '2FY'];
+export const COMPANY_HEADER_FIELDS = ['NAME', 'EXPECTED_REPORT_DT', 'EQY_FISCAL_YR_END', 'EQY_FUND_CRNCY',
+  'LATEST_PERIOD_END_DT_FULL_RECORD', 'BS_SH_OUT', 'NET_DEBT'];
+export const COMPANY_HISTORY_FIELDS = ['SALES_REV_TURN', 'EBIT', 'EARN_FOR_COMMON', 'IS_SH_FOR_DILUTED_EPS', 'IS_DILUTED_EPS'];
+export const COMPANY_ACTUAL_EPS = 'IS_COMP_EPS_ADJUSTED';
+export const COMPANY_FORWARD_FIELDS = ['BEST_EPS', 'BEST_EPS_NUMEST'];
+export const COMPANY_ESTIMATE_FIELDS = ['BEST_EPS', 'BEST_SALES', 'BEST_EBIT', 'BEST_FISCAL_PERIOD_DT'];
+export const COMPANY_SEGMENT_FIELDS = ['PG_REVENUE', 'PG_OPERATING_INCOME'];
 // BEST_SALES and BEST_EBITDA are in millions; the shapes carry plain currency units.
 const MILLIONS = 1e6;
 
@@ -89,6 +96,71 @@ const text = value => typeof value === 'string' && value.trim() ? value.trim().s
 const day = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.slice(0, 10)) ? value.slice(0, 10) : undefined;
 const clock = value => typeof value === 'string' && /^\d{2}:\d{2}(:\d{2})?$/.test(value) ? value.length === 5 ? `${value}:00` : value : undefined;
 const count = value => Number.isInteger(value) && value >= 0 ? value : num(value) !== undefined && value >= 0 ? Math.round(value) : undefined;
+
+function fiscalMonth(value) {
+  const match = typeof value === 'string' && /^(\d{1,2})\/\d{4}$/.exec(value.trim());
+  const month = match ? Number(match[1]) : undefined;
+  return month >= 1 && month <= 12 ? month : undefined;
+}
+
+function monthIndex(date) {
+  return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+}
+
+function historyRows(rows, end) {
+  return Array.isArray(rows) ? rows.filter(row => day(row.date) && row.date <= end).sort((a, b) => a.date.localeCompare(b.date)) : [];
+}
+
+export function fiscalHistoryRequest(period, end, currency) {
+  const years = period === 'YEARLY' ? 7 : 4;
+  return { period, start: `${Number(end.slice(0, 4)) - years}0101`, end: end.replaceAll('-', ''), currency,
+    overrides: { FILING_STATUS: 'MR', ...(currency && { EQY_FUND_CRNCY: currency }) } };
+}
+
+export function derivedDilutedEps(row) {
+  const earnings = num(row?.EARN_FOR_COMMON);
+  const shares = num(row?.IS_SH_FOR_DILUTED_EPS);
+  return earnings !== undefined && shares > 0 ? earnings / shares : undefined;
+}
+
+// BDS Period 1 is the latest annual period. The first hierarchy level contains the reported
+// segments, with deeper levels breaking down their components. Stacking both double-counts them.
+function segmentSeries(rows, lastFiscalYear) {
+  if (!Array.isArray(rows)) return undefined;
+  const periods = Array.from({ length: 5 }, (_, i) => `FY${lastFiscalYear - 4 + i}`);
+  const series = rows.filter(row => row['Product Geographic Hierarchy Level'] === 1 &&
+      typeof row['Metric Name'] === 'string' && row['Metric Name'].trim())
+    .map(row => ({ name: row['Metric Name'], values: periods.map((_, i) => num(row[`Period ${5 - i} Value`]) ?? null) }))
+    .filter(row => row.values.some(value => value !== null));
+  return series.length ? { periods, series } : undefined;
+}
+
+function companyQuarter(label, expectedMonth, row, consensus) {
+  const comparable = num(row?.[COMPANY_ACTUAL_EPS]);
+  const actual = comparable ?? num(row?.IS_DILUTED_EPS);
+  // Reject a response to an explicit override that resolves to a different reporting period.
+  const match = typeof consensus?.BEST_FISCAL_PERIOD_DT === 'string' && /^(\d{1,2})\/(\d{2}) Q([1-4])$/.exec(consensus.BEST_FISCAL_PERIOD_DT.trim());
+  const estimate = match && match[3] === label.at(-1) && Math.abs((2000 + Number(match[2])) * 12 + Number(match[1]) - 1 - expectedMonth) <= 1
+    ? num(consensus.BEST_EPS) : undefined;
+  return { label, estimate, actual, basis: comparable !== undefined ? 'adjusted' : actual !== undefined ? 'gaap' : undefined,
+    surprise: comparable !== undefined && estimate !== undefined ? comparable - estimate : undefined };
+}
+
+function sumQuarters(rows, read) {
+  const values = rows.map(read);
+  return values.length === 4 && values.every(value => value !== undefined) ? values.reduce((sum, value) => sum + value, 0) : undefined;
+}
+
+// Refresh the price-derived fields without forcing another fundamentals request. A known quote
+// currency must match the company's currency before it can be used for valuation or multiples.
+export function priceCompany(company, quote) {
+  const price = company.currency && !quote?.error && estimateCurrency(quote?.currency) === company.currency ? num(quote?.last) : undefined;
+  const { sharesM, netDebtM } = company.valuation ?? {};
+  const marketCapM = price !== undefined && sharesM !== undefined ? price * sharesM : undefined;
+  const tevM = marketCapM !== undefined && netDebtM !== undefined ? marketCapM + netDebtM : undefined;
+  return { ...company, valuation: { price, sharesM, marketCapM, netDebtM, tevM },
+    ...(company.forward && { forward: company.forward.map(row => ({ ...row, pe: price !== undefined && row.eps > 0 ? price / row.eps : undefined })) }) };
+}
 
 // The last trade: 'YYYY-MM-DDTHH:MM:SSZ' when Bloomberg gave the date and the time in UTC, the date alone otherwise.
 export function tradeTime(row, utc) {
@@ -309,6 +381,93 @@ export function createBloombergProvider({
     const answer = await run({ op: 'bdp', securities, fields, ...(overrides && { overrides }) });
     return { data: answer.data && typeof answer.data === 'object' ? answer.data : {}, utc: answer.utc === true };
   }
+  async function historical(securities, fields, options) {
+    return (await run({ op: 'bdh', securities, fields, ...options })).data ?? {};
+  }
+  async function company(symbol, quote) {
+    if (!quote) {
+      const { data, utc } = await bdp([symbol], QUOTE_FIELDS);
+      quote = toQuote(symbol, data[symbol], utc, nowIso());
+    }
+    if (quote.error === 'unknown symbol') throw new MarketsError('unknown symbol', 404);
+    const quoteCurrency = estimateCurrency(quote.currency);
+    const currencyOverride = quoteCurrency ? { EQY_FUND_CRNCY: quoteCurrency } : {};
+    const ref = async (fields, overrides = {}) => (await bdp([symbol], fields, { ...currencyOverride, ...overrides })).data[symbol];
+    const header = await ref(COMPANY_HEADER_FIELDS, { FUND_PER: 'Q' });
+    if (header?._error) throw new MarketsError('unknown symbol', 404);
+    const currency = quoteCurrency ?? estimateCurrency(header?.EQY_FUND_CRNCY);
+    const fiscalYearEndMonth = fiscalMonth(header?.EQY_FISCAL_YR_END);
+    const lastReportedPeriod = day(header?.LATEST_PERIOD_END_DT_FULL_RECORD);
+    const end = lastReportedPeriod ?? nowIso().slice(0, 10);
+    const readHistory = async (period, fields) => historyRows(
+      (await historical([symbol], fields, fiscalHistoryRequest(period, end, currency)))[symbol], end);
+    const years = await readHistory('YEARLY', COMPANY_HISTORY_FIELDS);
+    if (!years.length && !fiscalYearEndMonth && !lastReportedPeriod) throw new MarketsError('not-supported', 404);
+
+    const consensus = (period, fields) => ref(fields, { BEST_FPERIOD_OVERRIDE: period });
+    const firstYear = years.at(-1);
+    const actualMonth = firstYear && monthIndex(firstYear.date);
+    // A 52/53-week year can end a few days across the nominal month boundary.
+    const endMonth = firstYear && (fiscalYearEndMonth
+      ? actualMonth + ((fiscalYearEndMonth - 1 - actualMonth % 12 + 18) % 12 - 6)
+      : actualMonth);
+    const lastFiscalYear = firstYear ? Math.floor(endMonth / 12) : undefined;
+    const periods = ['1BF', ...Array.from({ length: 6 }, (_, i) => `${i + 1}CY`)];
+    const calendarYear = new Date(now()).getUTCFullYear();
+    // The worker already runs one request at a time. Queue one company read at a time so a watchlist
+    // refresh can run between reads and a Terminal failure stops the rest of this company's requests.
+    const forward = [];
+    for (const [i, period] of periods.entries()) {
+      const row = await consensus(period, COMPANY_FORWARD_FIELDS);
+      forward.push({ label: i === 0 ? 'NTM' : `CY${calendarYear + i - 1}`, period,
+        eps: num(row?.BEST_EPS), analysts: count(row?.BEST_EPS_NUMEST) });
+    }
+    const recent = await readHistory('QUARTERLY', [...COMPANY_HISTORY_FIELDS, COMPANY_ACTUAL_EPS]);
+    const quarterlyHistory = firstYear ? new Map(recent.map(row => [Math.round((monthIndex(row.date) - endMonth) / 3), row])) : null;
+    const quarters = firstYear ? [] : undefined;
+    const forecasts = new Map();
+    let segments;
+    if (firstYear) {
+      for (let i = 1; i <= 5; i++) {
+        const row = await consensus(`${i}FY`, COMPANY_ESTIMATE_FIELDS);
+        const period = fiscalPeriod(row?.BEST_FISCAL_PERIOD_DT);
+        if (period) forecasts.set(Number(period.slice(0, 4)), row);
+      }
+      for (let i = 0; i < 8; i++) {
+        const label = `${lastFiscalYear + Math.floor(i / 4)}Q${i % 4 + 1}`;
+        const row = await consensus(label, ['BEST_EPS', 'BEST_FISCAL_PERIOD_DT']);
+        quarters.push(companyQuarter(label, endMonth + (i - 3) * 3, quarterlyHistory.get(i - 3), row));
+      }
+      const bulk = await run({ op: 'bds', securities: [symbol], fields: COMPANY_SEGMENT_FIELDS,
+        overrides: { ...currencyOverride, FUND_PER: 'Y', PRODUCT_GEO_OVERRIDE: 'P', EQY_FUND_YEAR: String(lastFiscalYear) } });
+      segments = bulk?.data?.[symbol];
+    }
+    const annualActuals = years.slice(-5).map(row => {
+      const fiscalYear = lastFiscalYear + Math.round((monthIndex(row.date) - endMonth) / 12);
+      return { label: `FY${fiscalYear}`, fiscalYear, kind: 'actual', revenueM: num(row.SALES_REV_TURN),
+        ebitM: num(row.EBIT), eps: derivedDilutedEps(row) };
+    });
+    const annual = firstYear ? [...annualActuals, ...Array.from({ length: 5 }, (_, i) => {
+      const fiscalYear = lastFiscalYear + i + 1;
+      const row = forecasts.get(fiscalYear);
+      return { label: `FY${fiscalYear}`, fiscalYear, kind: 'estimate', revenueM: num(row?.BEST_SALES), ebitM: num(row?.BEST_EBIT), eps: num(row?.BEST_EPS) };
+    })] : undefined;
+    const latestFour = recent.slice(-4);
+    const latest = latestFour.at(-1);
+    const contiguous = latestFour.length === 4 && latest?.date === lastReportedPeriod &&
+      latestFour.every((row, i) => Math.round((monthIndex(latest.date) - monthIndex(row.date)) / 3) === 3 - i);
+    const ltm = contiguous ? {
+      revenueM: sumQuarters(latestFour, row => num(row.SALES_REV_TURN)),
+      ebitM: sumQuarters(latestFour, row => num(row.EBIT)),
+      eps: sumQuarters(latestFour, row => derivedDilutedEps(row)),
+    } : undefined;
+    const revenue = segmentSeries(segments?.PG_REVENUE, lastFiscalYear);
+    const ebit = segmentSeries(segments?.PG_OPERATING_INCOME, lastFiscalYear);
+    return priceCompany({ symbol, name: text(header?.NAME) ?? quote.name, source: 'Bloomberg', asOf: nowIso(), delayNote: BLOOMBERG_DELAY_NOTE,
+      currency, units: 'millions', fiscalYearEndMonth, lastFiscalYear, lastReportedPeriod, nextEarnings: day(header?.EXPECTED_REPORT_DT),
+      valuation: { sharesM: num(header?.BS_SH_OUT), netDebtM: num(header?.NET_DEBT) }, forward, quarters, annual, ltm,
+      segments: revenue || ebit ? { revenue, ebit } : undefined }, quote);
+  }
   const nowIso = () => new Date(now()).toISOString();
   return {
     id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: BLOOMBERG_DELAY_NOTE, where: 'bridge',
@@ -345,6 +504,7 @@ export function createBloombergProvider({
     },
     // One reference-data read for the live field check (scripts/markets-fields.mjs). Not a route.
     async reference(securities, fields, overrides) { return bdp(securities, fields, overrides); },
+    historical, company,
     // The live field check (scripts/markets-fields.mjs, docs/markets.md): FLDS metadata for each mnemonic.
     async fieldInfo(fields) { return (await run({ op: 'fieldinfo', fields })).data ?? {}; },
     close() { closed = true; stopWorker(); },

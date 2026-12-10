@@ -52,6 +52,7 @@ A provider is one data source behind one shape (`bridge/markets.mjs`):
   available() -> Promise<boolean>,       // usable on this PC at all
   quote(symbols) -> Promise<Quote[]>,    // one per symbol, in order; a bad symbol is a row with `error`
   detail(symbol) -> Promise<{ quote, estimates? }>,
+  company?(symbol, quote) -> Promise<CompanyView>,
   close() }
 ```
 
@@ -60,7 +61,7 @@ Errors are `MarketsError(code, status)`. Watchlists are kept per provider, becau
 
 - **bloomberg** (`bridge/markets-bloomberg.mjs`, `bridge/markets-bloomberg.py`): the Bloomberg Terminal on the bridge
   PC through the Desktop API (bbcomm, `localhost:8194`). Node has no blpapi, so a Python worker holds one blpapi
-  session and runs reference-data requests (BDP) for the bridge over JSON lines on stdin/stdout, one at a time, and
+  session and runs reference-data (BDP, BDS) and fiscal historical (BDH) requests over JSON lines on stdin/stdout, one at a time, and
   stops after 10 idle minutes (the pattern of `bridge/chat-voice.mjs`). Before each request a TCP probe of the port
   answers in about 1 ms whether anything listens, so a closed Terminal is named at once (blpapi's own session start
   takes about 17 s per attempt without a Terminal, measured 2026-12-10). Python: `markets.bloomberg.python` in
@@ -87,6 +88,7 @@ Reader): the watchlist is personal and the Desktop API licence is for the Termin
 | `POST /api/markets/settings` `{ provider?, watchlist? }` | `MarketsSettings`; `watchlist` is the chosen provider's whole list (max 30) |
 | `GET /api/markets/quotes?provider=&symbols=` | `MarketQuotes`; `symbols` comma-separated, default the watchlist |
 | `GET /api/markets/detail?provider=&symbol=` | `MarketDetail` |
+| `GET /api/markets/company?provider=&symbol=` | `{ company: CompanyView, stale? }` |
 
 `GET /api/capabilities` has `markets: { providers: [{ id, name, source, delayNote, where }] }` and `markets` in
 `modules` when a provider is usable on this PC (a Python with blpapi is found; the Terminal may still be closed) or
@@ -170,6 +172,46 @@ its datatype, and per security which shape fields came back. It also prints the 
 `EQY_FUND_CRNCY` (read with no currency override) and the estimates' currency code, plus two yes/no checks (market
 cap in units; 1FY P/E matches price / EPS within 5 % on the converted figures). It prints no price, estimate, ratio
 or count. Default securities: SPX Index, IBM US Equity, 700 HK Equity, BABA US Equity. Result: the worklog.
+
+## Company view
+
+`GET /api/markets/company` uses the pairing token and private-host gate. Bloomberg advertises `company: true`
+on its entry in `capabilities.markets.providers`. A provider with no company support answers HTTP 404
+`{ ok: false, error: 'not-supported' }`. The app supplies its own Demo company.
+
+The bridge caches fundamentals in memory for 15 minutes per provider and normalized symbol, with one request in
+flight per key. Price comes from the same quote cache as the watchlist (10 seconds by default). The bridge
+recalculates market cap, TEV and P/E using that price without reading the fundamentals again. `company.asOf` is the
+UTC fundamentals read time. During a provider failure, a company read less than 30 minutes ago can come back with
+`stale: { error }` alongside it. Missing figures are omitted, except for `null` gaps in segment series.
+
+The quote's `CRNCY` sets `EQY_FUND_CRNCY` on BDP and BDS, and the BDH `currency` and `EQY_FUND_CRNCY` parameters.
+Minor units keep Bloomberg's spelling and scale, such as `GBp`. If the pricing currency is unavailable, the company
+uses the reporting currency from `EQY_FUND_CRNCY` and leaves out price-derived figures whose currency cannot be confirmed.
+Bloomberg performs the currency conversion. Company amount fields use millions of the displayed currency.
+
+| Company data | Bloomberg requests and units |
+| --- | --- |
+| Header | BDP `NAME`, `EXPECTED_REPORT_DT`, `EQY_FISCAL_YR_END`, `EQY_FUND_CRNCY`, `LATEST_PERIOD_END_DT_FULL_RECORD`, `FUND_PER=Q`. Dates use `YYYY-MM-DD`. The most recent fiscal-year BDH row determines `lastFiscalYear`. |
+| Valuation | Quote `PX_LAST` in currency per share. BDP `BS_SH_OUT` in millions of shares and `NET_DEBT` in millions of currency with `FUND_PER=Q`. Both pass through at Bloomberg's scale. Negative net debt means net cash. Market cap is shares in millions times price. TEV is market cap plus net debt. |
+| Forward multiples | BDP `BEST_EPS` and `BEST_EPS_NUMEST`, `BEST_FPERIOD_OVERRIDE=1BF` (NTM) or `1CY` through `6CY` (current calendar year through five years ahead). EPS is currency per share. Contributor counts are whole numbers where supplied. P/E is price divided by positive EPS. |
+| Quarterly EPS | BDP `BEST_EPS` with explicit fiscal `BEST_FPERIOD_OVERRIDE` such as `2026Q1`; `BEST_FISCAL_PERIOD_DT` verifies the resolved quarter. Actuals use fiscal quarterly BDH `IS_COMP_EPS_ADJUSTED` (`basis: 'adjusted'`). Surprise is adjusted actual less estimate. If adjusted EPS is missing, reported `IS_DILUTED_EPS` can be shown as `basis: 'gaap'` and surprise is omitted. The grid starts at Q1 of the last reported fiscal year and spans eight quarters. |
+| FY history | BDH `HistoricalDataRequest` with `periodicityAdjustment=FISCAL`, `periodicitySelection=YEARLY` and `FILING_STATUS=MR`. Up to five fiscal years. `SALES_REV_TURN`, `EBIT` and `EARN_FOR_COMMON` are in millions of currency. `IS_SH_FOR_DILUTED_EPS` is in millions of diluted weighted-average shares. Currency-per-share EPS is `EARN_FOR_COMMON / IS_SH_FOR_DILUTED_EPS`. |
+| FY estimates | BDP `BEST_EPS`, `BEST_SALES` and `BEST_EBIT`, `BEST_FPERIOD_OVERRIDE=1FY` through `5FY`. `BEST_FISCAL_PERIOD_DT` assigns each result to the fiscal year Bloomberg returned. EPS is currency per share. Sales and EBIT pass through in millions. |
+| LTM | BDH as for FY history with `periodicitySelection=QUARTERLY`. Sum the last four consecutive quarters ending at the latest reported period. Each metric needs all four values. Revenue and EBIT are in millions and EPS is the sum of quarterly GAAP diluted EPS calculated from income and shares. The tested `FUND_PER=LTM` and `FUND_PER=T` BDP reads returned the latest FY figures even when the last four quarters differed. |
+| Product segments | BDS `PG_REVENUE` and `PG_OPERATING_INCOME`, `PRODUCT_GEO_OVERRIDE=P`, `FUND_PER=Y` and `EQY_FUND_YEAR` set to the latest fiscal year. The worker returns named columns `Metric Name`, `Product Geographic Hierarchy Level` and `Period 1 Value` through `Period 5 Value` (newest first). The bridge keeps level 1 to avoid stacking a segment with its subsegments. The values pass through in millions and are returned oldest first, with Bloomberg's names and `null` for gaps. |
+
+Segment coverage varies by issuer. The `PG_` fields used here do not supply segment EBITDA or capex. Manually keyed
+SpaceX segment rows in the workbook and geographic segment charts have no source in this view. The company contract
+has no rows for EBITDA, capex, cost of sales, R&D, SG&A or operating cash flow.
+
+Live check on 2026-12-10 UTC found `BEST_EPS_NUMEST` populated under FY and quarterly overrides and empty for the
+NTM and calendar-year rows on IBM, NVDA and 700 HK. The bridge leaves those count cells empty when Bloomberg does.
+`PG_OPERATING_INCOME` returned product segments for NVDA and was empty for IBM and 700 HK.
+
+Run `node scripts/markets-fields.mjs --company "IBM US Equity" "NVDA US Equity" "700 HK Equity"` for a read-only live
+check. It emits field names, shapes, counts and yes/no checks. The ratios check TEV arithmetic and whether the latest
+annual derived EPS is within 5% of `IS_DILUTED_EPS`.
 
 ## Config (`bridge/config.local.json`, all optional)
 

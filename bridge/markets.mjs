@@ -6,6 +6,7 @@
 //     available() -> Promise<boolean>,      // usable on this PC at all (bloomberg: a Python with blpapi)
 //     quote(symbols) -> Promise<Quote[]>,   // one per symbol, in order; a bad symbol is a row with `error`
 //     detail(symbol) -> Promise<{ quote, estimates? }>,
+//     company?(symbol, quote) -> Promise<CompanyView>,
 //     close() }
 // Errors are MarketsError(code, status) (bridge/markets-bloomberg.mjs). The bridge has 'bloomberg'
 // (bridge/markets-bloomberg.mjs); the phone-only 'yahoo' provider of HUD Markets lives in the app and returns the
@@ -16,6 +17,7 @@
 //   POST /api/markets/settings { provider?, watchlist? } -> Settings (watchlist: the chosen provider's list, whole)
 //   GET  /api/markets/quotes?provider=&symbols=    -> Quotes (symbols: comma-separated; default the watchlist)
 //   GET  /api/markets/detail?provider=&symbol=     -> Detail
+//   GET  /api/markets/company?provider=&symbol=    -> { company, stale? }
 // Every answer that carries data names its source, the time the bridge read it (asOf) and the provider's delay note
 // (Even's Finance track rules: source, timestamps, delay).
 //
@@ -26,7 +28,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createBloombergProvider, MarketsError } from './markets-bloomberg.mjs';
+import { createBloombergProvider, estimateCurrency, MarketsError, priceCompany } from './markets-bloomberg.mjs';
 
 export { MarketsError };
 
@@ -49,6 +51,7 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
   const byId = new Map(list.map(provider => [provider.id, provider]));
   const quoteTtlMs = positive(settingsConfig.quoteTtlMs, 10_000);
   const detailTtlMs = positive(settingsConfig.detailTtlMs, 60_000);
+  const companyTtlMs = 15 * 60_000;
   const staleMs = 30 * 60_000;
   const file = join(dir, 'settings.json');
 
@@ -82,7 +85,8 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     await writing;
     settings = next;
   }
-  const describe = provider => ({ id: provider.id, name: provider.name, source: provider.source, delayNote: provider.delayNote, where: provider.where ?? 'bridge' });
+  const describe = provider => ({ id: provider.id, name: provider.name, source: provider.source, delayNote: provider.delayNote,
+    where: provider.where ?? 'bridge', ...(typeof provider.company === 'function' && { company: true }) });
   async function settingsAnswer() {
     const current = await load();
     return { ok: true, provider: current.provider, watchlist: current.watchlists[current.provider] ?? [],
@@ -113,6 +117,7 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
   // ---- Quotes and details, cached per provider and symbol ----
   const quotes = new Map(); // `${provider}|${symbol}` -> { at, item }
   const details = new Map(); // `${provider}|${symbol}` -> { at, value }
+  const companies = new Map(); // `${provider}|${symbol}` -> { at, value }
   const inflight = new Map(); // a request key -> its promise
   function shared(key, run) {
     if (inflight.has(key)) return inflight.get(key);
@@ -135,7 +140,7 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     return unique(symbols);
   }
   const envelope = (provider, asOf) => ({ ok: true, provider: provider.id, source: provider.source, delayNote: provider.delayNote, asOf });
-  async function readQuotes(query) {
+  async function readQuotes(query, requireFresh = false) {
     const current = await load();
     const provider = chosen(query, current);
     const symbols = symbolsOf(query, provider, current);
@@ -161,7 +166,7 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     });
     if (failure) {
       // Nothing kept to show: the failure is the answer (the glasses name it).
-      if (items.every(item => !item)) throw failure;
+      if (requireFresh || items.every(item => !item)) throw failure;
       return { ...envelope(provider, oldestAsOf(items, now)), stale: { error: failure.code },
         items: items.map((item, i) => item ?? { symbol: symbols[i], error: 'no data' }) };
     }
@@ -192,6 +197,41 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     }
   }
 
+  async function readCompany(query) {
+    const provider = chosen(query, await load());
+    const symbol = provider.normalize(query.get('symbol') ?? '');
+    if (!symbol) throw new MarketsError('bad symbol', 400);
+    if (typeof provider.company !== 'function') throw new MarketsError('not-supported', 404);
+    const key = `${provider.id}|${symbol}`;
+    return shared(`c|${key}`, async () => {
+      const kept = companies.get(key);
+      let quote;
+      try {
+        const result = await readQuotes(new URLSearchParams({ provider: provider.id, symbols: symbol }), true);
+        quote = result.items[0];
+        if (quote?.error === 'unknown symbol') throw new MarketsError('unknown symbol', 404);
+        const currency = estimateCurrency(quote?.currency);
+        if (kept && now() - kept.at < companyTtlMs && (!currency || currency === kept.value.currency)) {
+          return { company: priceCompany(kept.value, quote) };
+        }
+        const value = await provider.company(symbol, quote);
+        companies.delete(key);
+        companies.set(key, { at: now(), value });
+        if (companies.size > 100) companies.delete(companies.keys().next().value);
+        return { company: priceCompany(value, quote) };
+      } catch (error) {
+        const failure = error instanceof MarketsError ? error : new MarketsError('failed', 502);
+        log(`[markets] ${provider.id} company failed: ${failure.code}`);
+        if (kept && now() - kept.at < staleMs) {
+          const lastQuote = quotes.get(key);
+          const priceQuote = quote ?? (lastQuote && now() - lastQuote.at < staleMs ? lastQuote.item : undefined);
+          return { company: priceCompany(kept.value, priceQuote), stale: { error: failure.code } };
+        }
+        throw failure;
+      }
+    });
+  }
+
   // Capabilities: whether to offer the module, and the providers. Bloomberg is offered when a Python with blpapi is
   // found (the Terminal itself may be closed: the glasses then say so) or when markets.enabled is true.
   let offeredAt = -Infinity, offeredValue = null, offeredPending = null;
@@ -211,6 +251,7 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
       'POST /api/markets/settings': (_query, body) => changeSettings(body),
       'GET /api/markets/quotes': query => readQuotes(query),
       'GET /api/markets/detail': query => readDetail(query),
+      'GET /api/markets/company': query => readCompany(query),
     },
     // { providers } for GET /api/capabilities, or null when no provider is usable on this PC.
     async capabilities() {

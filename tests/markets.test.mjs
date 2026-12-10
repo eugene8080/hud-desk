@@ -63,6 +63,7 @@ async function bridgeWith(t, options = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'markets-test-'));
   const clock = { now: Date.UTC(2026, 11, 10, 8, 0, 0) };
   const fake = fakeProvider(clock);
+  if (options.company) options.company(fake, clock);
   const server = createBridge({ token: TOKEN, mailConfig: null, beeperConfig: {}, privateHosts: ['127.0.0.1'],
     marketsConfig: options.config ?? {}, marketsOptions: { providers: [fake.provider], dir, now: () => clock.now, log: () => {} } }).listen(0, '127.0.0.1');
   t.after(async () => { await new Promise(resolve => server.close(resolve)); await rm(dir, { recursive: true, force: true }); });
@@ -128,6 +129,63 @@ test('Markets is offered in capabilities with its providers, and its routes need
   assert.equal(outside.status, 403);
   assert.deepEqual(outside.data, { ok: false, error: 'private-route' });
   assert.equal((await call(port, 'GET', '/api/markets/nothing')).status, 404);
+});
+
+test('company requires a pairing token and a private host and rejects unsupported providers', async t => {
+  const path = '/api/markets/company?provider=sample&symbol=abc';
+  const { port } = await bridgeWith(t);
+  assert.equal((await call(port, 'GET', path, undefined, '')).status, 401);
+  assert.deepEqual(await call(port, 'GET', path, undefined, TOKEN, 'example.org'), { status: 403, data: { ok: false, error: 'private-route' } });
+  assert.deepEqual(await call(port, 'GET', path), { status: 404, data: { ok: false, error: 'not-supported' } });
+  assert.equal((await call(port, 'GET', '/api/markets/company?symbol=%40')).status, 400);
+});
+
+test('company shares concurrent requests, reuses and refreshes quotes, expires fundamentals and serves stale data', async t => {
+  let reads = 0, quotePrice = 12, failCompany = false;
+  const { port, clock, fake } = await bridgeWith(t, { company: ({ provider }) => {
+    const baseQuote = provider.quote;
+    provider.quote = async symbols => (await baseQuote(symbols)).map(row => ({ ...row, last: quotePrice }));
+    provider.company = async (symbol, quote) => {
+      reads++;
+      assert.equal(quote.last, quotePrice);
+      if (failCompany) throw new MarketsError('timeout', 504);
+      return { symbol, units: 'millions', source: 'Sample', currency: 'USD', asOf: quote.asOf,
+        valuation: { sharesM: 100, netDebtM: -150 }, forward: [{ label: 'NTM', period: '1BF', eps: 2 }] };
+    };
+  } });
+  const caps = await call(port, 'GET', '/api/capabilities');
+  assert.equal(caps.data.markets.providers[0].company, true);
+  const path = '/api/markets/company?symbol=abc';
+  await call(port, 'GET', '/api/markets/quotes?symbols=abc');
+  const [one, two] = await Promise.all([call(port, 'GET', path), call(port, 'GET', '/api/markets/company?symbol=ABC')]);
+  assert.deepEqual(one, two);
+  assert.equal(one.status, 200);
+  assert.deepEqual(Object.keys(one.data), ['company']);
+  assert.deepEqual(one.data.company.valuation, { price: 12, sharesM: 100, marketCapM: 1200, netDebtM: -150, tevM: 1050 });
+  assert.equal(one.data.company.forward[0].pe, 6);
+  assert.equal(reads, 1);
+  assert.equal(fake.state.calls.quote, 1);
+  quotePrice = 20;
+  clock.now += 899_999;
+  const warm = (await call(port, 'GET', path)).data.company;
+  assert.equal(warm.valuation.marketCapM, 2000);
+  assert.equal(warm.forward[0].pe, 10);
+  assert.equal(warm.asOf, one.data.company.asOf);
+  assert.equal(reads, 1);
+  assert.equal(fake.state.calls.quote, 2);
+  fake.state.fail = 'terminal-offline';
+  clock.now += 10_000;
+  assert.deepEqual(await call(port, 'GET', path), { status: 200, data: { company: warm, stale: { error: 'terminal-offline' } } });
+  assert.equal(reads, 1);
+  fake.state.fail = null;
+  failCompany = true;
+  const stale = await call(port, 'GET', path);
+  assert.equal(stale.status, 200);
+  assert.deepEqual(stale.data, { company: warm, stale: { error: 'timeout' } });
+  assert.equal(reads, 2);
+  clock.now += 900_000;
+  assert.deepEqual(await call(port, 'GET', path), { status: 504, data: { ok: false, error: 'timeout' } });
+  assert.equal(reads, 3);
 });
 
 test('a bridge without a markets config offers no Markets module', async t => {
@@ -271,6 +329,52 @@ test('the Bloomberg provider reads quotes and a detail through the worker protoc
   assert.deepEqual(detail.estimates.ratings, { buy: 9, hold: 5, sell: 1, average: 4.2 });
   assert.equal(detail.estimates.nextEarnings, '2027-02-03');
   assert.deepEqual(await provider.detail('NOPE US Equity'), { quote: { symbol: 'NOPE US Equity', error: 'unknown symbol', asOf: '2026-12-10T08:00:00.000Z' } });
+});
+
+test('company reads HKD and minor-unit fundamentals, matching fiscal quarters and parsing product segments', async t => {
+  const provider = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('ok'), probe: async () => true,
+    now: () => Date.UTC(2026, 11, 10, 8, 0, 0) });
+  t.after(() => provider.close());
+  const company = await provider.company('CTSO HK Equity');
+  assert.equal(company.units, 'millions');
+  assert.equal(company.currency, 'HKD');
+  assert.equal(company.fiscalYearEndMonth, 12);
+  assert.equal(company.lastFiscalYear, 2025);
+  assert.equal(company.lastReportedPeriod, '2026-09-30');
+  assert.equal(company.nextEarnings, '2027-02-03');
+  assert.deepEqual(company.valuation, { price: 18.02, sharesM: 500, netDebtM: -350, marketCapM: 9010, tevM: 8660 });
+  assert.deepEqual(company.forward.slice(0, 3), [
+    { label: 'NTM', period: '1BF', eps: 2.25, analysts: 6, pe: 18.02 / 2.25 },
+    { label: 'CY2026', period: '1CY', eps: 2.125, analysts: 8, pe: 18.02 / 2.125 },
+    { label: 'CY2027', period: '2CY', eps: -2.25, analysts: 7, pe: undefined },
+  ]);
+  assert.equal(company.forward.length, 7);
+  assert.equal(company.quarters.length, 8);
+  assert.deepEqual(company.quarters[0], { label: '2025Q1', estimate: 1, actual: 0.875, surprise: -0.125, basis: 'adjusted' });
+  assert.deepEqual(company.quarters[4], { label: '2026Q1', estimate: 1.125, actual: 1.375, surprise: 0.25, basis: 'adjusted' });
+  assert.deepEqual(company.quarters[5], { label: '2026Q2', estimate: 1.625, actual: 1.75, surprise: undefined, basis: 'gaap' });
+  assert.equal(company.quarters[6].estimate, undefined);
+  assert.equal(company.quarters[7].actual, undefined);
+  assert.equal(company.annual.length, 10);
+  assert.deepEqual(company.annual[4], { label: 'FY2025', fiscalYear: 2025, kind: 'actual', revenueM: 1000, ebitM: 80, eps: 4 });
+  assert.deepEqual(company.annual[5], { label: 'FY2026', fiscalYear: 2026, kind: 'estimate', revenueM: 5400, ebitM: 125, eps: 2.1 });
+  assert.deepEqual(company.ltm, { revenueM: 1300, ebitM: 150, eps: 6.375 });
+  assert.deepEqual(company.segments.revenue, { periods: ['FY2021', 'FY2022', 'FY2023', 'FY2024', 'FY2025'],
+    series: [{ name: 'Equipment / Services', values: [10, null, 30, null, 50] }, { name: 'Other', values: [null, null, null, null, 0] }] });
+  assert.equal(company.segments.ebit.series[0].values.at(-1), -12);
+  const gbp = await provider.company('PENCE LN Equity');
+  assert.equal(gbp.currency, 'GBp');
+  assert.equal(gbp.forward[0].eps, 225);
+  assert.equal(gbp.forward[0].pe, 210 / 225);
+  assert.equal(gbp.ltm.revenueM, 1300);
+  assert.ok(gbp.segments.revenue);
+});
+
+test('company does not roll LTM across a missing quarter', async t => {
+  const provider = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('company-gap'), probe: async () => true,
+    now: () => Date.UTC(2026, 11, 10, 8, 0, 0) });
+  t.after(() => provider.close());
+  assert.equal((await provider.company('CTSO HK Equity')).ltm, undefined);
 });
 
 test('detail asks for BEst figures in the quote currency, keeps a minor unit, and does not guess when the quote has none', async t => {

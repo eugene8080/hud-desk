@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker markets-company-bridge (Codex, pending merge). Added the private Bloomberg CompanyView route,
+15-minute fundamentals cache with quote repricing and stale fallback, fiscal BDH history and BDS product segments.
+Quarterly surprise uses `IS_COMP_EPS_ADJUSTED`. LTM sums four consecutive reported quarters. Live shape checks on
+IBM, NVDA and 700 HK returned 5 FY actuals, 5 estimate rows and 7 adjusted quarterly actuals each. TEV and derived
+EPS checks passed for all three. NTM and calendar-year analyst counts were empty. Product segment EBIT returned
+for NVDA. Focused Markets tests 17 passed. Full `npm test` ran 1,517 tests with 1,515 passed and 2 skipped. App
+typecheck and build passed. See docs/markets.md for fields, units and coverage. App edits, version bumps, beta
+upload, bridge restart and push were outside this dispatch.
+
 2026-12-10 UTC HUD Watch scroll cache measured on his watch (coordinator; no orca-glass code). hud-watch build
 83,484 B (hud-watch 89b7718: content drawn once into tiles and copied per frame, taps deferred during fast flicks,
 layout reuses measured items) sideloaded 17:47 UTC (read back identical), app log emptied (read back 0 bytes), his
