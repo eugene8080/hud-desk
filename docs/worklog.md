@@ -37,7 +37,12 @@ cache=0 on two sessions, so the revision read returned nothing there; pages are 
 Faint 15%/6 ms, Light (default) 25%/10 ms, Medium 40%/18 ms, Off (the system's own scroll tap is not reachable from
 Connect IQ); glides by elapsed time, flicks 1.7x farther (up to 3 screens); Coding prefetches the older page.
 GARMIN/Apps/LOGS and an empty HudWatch-fenix847mm.TXT created on the watch so the app's [perf] lines are written; a
-watcher copies it back after he unplugs and reconnects. NOT done: his feel check; the [perf] numbers from the watch.
+watcher copies it back after he unplugs and reconnects. Cleanup: branches watch-crop, watch-who and
+watch-thread-speed deleted (all merged); git no longer lists their worktrees; the watch-who folder is gone. The
+watch-crop and watch-thread-speed folders are empty but stay locked by another process (not an Orca terminal: the
+one idle shell left in watch-crop was closed; most likely Orca's own folder watch), so Orca still lists both and
+refuses to drop them until the folders are deleted. NOT done: his feel check; the [perf] numbers from the watch;
+removing those two Orca entries (from Orca's UI, or after an Orca restart, which needs Eugene).
 
 2026-12-10 UTC office download proxy is a block list; HyperFrames' browser downloaded (coordinator; no app or
 bridge change). The pc-settings session made the EYWFS download proxy a block list (live 12:51 UTC; record: pc-settings
