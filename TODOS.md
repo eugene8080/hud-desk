@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-10
 
-Current beta: **1.0.239**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
+Current beta: **1.0.240**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
 v1.0.199). 1.0.178 Approved, not public.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -18,9 +18,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   ONE codebase, TWO apps: a Markets module in HUD Desk (it stays there after the contest; later News headlines per
   ticker and WhatsApp commands from Messaging), also packed as a separate app 'HUD Markets' entered in Finance.
   With a PC bridge: Bloomberg through blpapi on the bridge PC (consensus forward EPS, revenue, EBITDA, fwd P/E,
-  EV/EBITDA, target, ratings). Phone only: Yahoo Finance ("phone only using yahoo finance, pc bridge using
-  bloomberg api"; Eugene knows it has no official API and its terms forbid automated use); a free licensed service
-  with the user's own key is the fallback. No real Bloomberg data in the repo, screenshots or store material.
+  EV/EBITDA, target, ratings). Phone only: Eugene first chose Yahoo Finance; markets-phone then found (2026-12-10)
+  that the Even WebView enforces CORS on plugin fetches (hub.evenrealities.com/docs/build/networking) and Yahoo's
+  chart endpoint sends no Access-Control-Allow-Origin (its terms, section 6.10.9, also require permission for
+  automated collection). Eugene's choice the same day: Twelve Data with the user's own free key (CORS allowed; free
+  Basic 8/min, 800/day, quotes only, no forward estimates), plus a demo mode with invented data for judges. No real
+  Bloomberg data in the repo, screenshots or store material.
   Workers 2026-12-10: markets-core (Claude: module, bridge provider interface, Bloomberg) and markets-phone (Codex:
   phone-only feasibility, Yahoo provider, `markets:pack`, draft store/hud-markets.md). Eugene's steps: create the
   'HUD Markets' app on Even Hub, submit it to the Finance track by about 15 Dec (review takes 2+ days), publish.
