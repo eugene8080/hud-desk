@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC HUD Watch scroll cache measured on his watch (coordinator; no orca-glass code). hud-watch build
+83,484 B (hud-watch 89b7718: content drawn once into tiles and copied per frame, taps deferred during fast flicks,
+layout reuses measured items) sideloaded 17:47 UTC (read back identical), app log emptied (read back 0 bytes), his
+session (cache On, then Off, then On), log copied back 18:05 UTC: 6,828 bytes, 43 gestures, 15 layout lines, numbers
+only, no 'cache=refused'. Gestures with 3+ frames: cache ON median frame 54.5 ms (about 18 fps, range 49-66 ms;
+the watch app's Timer floor is 50 ms), draw median 27.5 ms, worst frame 144 ms; cache OFF median frame 73 ms (about
+14 fps), draw median 60 ms, worst frame 239 ms. A bubble tap now costs 14-16 ms (estimated about 42 ms before). No
+mid-swipe stall (the old log had one 1,618 ms frame). What remains is layout before a screen moves: 1,065-1,443 ms
+when a Coding thread opens or an older page lands, 90-548 ms for chats. Every line sent to hud-watch (orchestration
+msg_9ac4a7b36dd3). Open: his own impression of the speed; a faster layout is hud-watch's call.
+Same evening: the watch-test-clock follow-up merged (tests only): GET /api/watch/summary is again covered over HTTP
+through the bridge (200, the counts, at most 160 bytes, the 30 s reuse); tests/watch-api.test.mjs 26/26 three times.
+
 2026-12-10 UTC watch coordinator merged worker watch-test-clock (merge be8b7c5; NO beta, no bridge restart).
 BEHAVIOUR-NEUTRAL BRIDGE CHANGE: bridge/watch.mjs createWatch takes summaryWaitMs, default SUMMARY_WAIT (2,700 ms);
 bridge/server.mjs passes nothing, so the live summary wait and race are the same as in bridge 1.0.242. A beta whose
