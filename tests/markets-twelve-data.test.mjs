@@ -60,7 +60,8 @@ test('HUD Markets has separate phone networking permissions', async () => {
     ['network', ['https://api.twelvedata.com']],
   ]);
   assert.notEqual(desk.package_id, markets.package_id);
-  assert.deepEqual(desk.permissions.find(permission => permission.name === 'network').whitelist, ['https://api.twelvedata.com']);
+  // HUD Desk keeps [] (coordinator 2026-12-10): a non-empty list may block each user's own bridge origin.
+  assert.deepEqual(desk.permissions.find(permission => permission.name === 'network').whitelist, []);
 });
 
 test('batched quote carries price, session and 52-week fields, and isolates the bad ticker', async () => {

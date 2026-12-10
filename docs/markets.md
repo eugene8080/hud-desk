@@ -62,9 +62,14 @@ for at least a minute, or until the daily reset if reported. Coverage and delay 
 [Twelve Data batch requests](https://support.twelvedata.com/en/articles/5203360-batch-api-requests)
 
 The key stays in Even's local app storage on the phone and goes only to `https://api.twelvedata.com` in the
-Authorization header. **Remove key** clears the saved key and cached quotes. Even's installed app requires that full
-HTTPS origin in `app/app.json` before the WebView applies its separate CORS checks. The provider's Authorization
-preflight passed in the earlier networking probe. [Even networking](https://hub.evenrealities.com/docs/build/networking) ·
+Authorization header. **Remove key** clears the saved key and cached quotes. Manifest: HUD Desk's `app/app.json`
+network whitelist stays `[]` (coordinator, 2026-12-10). Even's networking page says "Anything not in the whitelist
+is blocked" and does not say what an empty list does; HUD Desk has always shipped `[]` and reaches each user's own
+bridge origin, which only the pairing code knows, so `[]` does not block in practice. Listing
+`https://api.twelvedata.com` could block every bridge origin not listed, which would cut HUD Desk off from every
+PC. Open: check Twelve Data on an installed beta with `[]` (Eugene's phone); only if it is blocked there, test a
+listed origin on a private package before HUD Desk ships one. HUD Markets (`app/app.markets.json`) lists the origin.
+The provider's Authorization preflight passed in the earlier networking probe. [Even networking](https://hub.evenrealities.com/docs/build/networking) ·
 [HUD Markets phone networking and packaging](markets-phone.md)
 
 Use the Bloomberg choice with a paired PC for Terminal data, or choose Demo data to enter the existing Demo mode.

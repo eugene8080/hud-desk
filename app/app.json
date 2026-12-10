@@ -10,7 +10,7 @@
     {
       "name": "network",
       "desc": "Connects to the HUD Desk bridge on your own PC over Tailscale (agent sessions, email, messaging, reader, AI chat). The address comes from your pairing code.",
-      "whitelist": ["https://api.twelvedata.com"]
+      "whitelist": []
     },
     {
       "name": "g2-microphone",

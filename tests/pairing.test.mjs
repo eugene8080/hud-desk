@@ -31,12 +31,15 @@ test('a build without an origin resolves to nothing and never asks a discovery s
   assert.equal(api.parseCode('not a code'), null);
 });
 
-test('the app manifest allows the quotes API without shipping a bridge, tunnel or discovery origin', () => {
+test('the app manifest ships no origin: no bridge, tunnel, discovery or quotes origin', () => {
   // A listed bridge origin would publish the developer's PC and tailnet names in every public package.
   // Each user's address comes from their pairing code (eho3) or the Bridge address field.
   const manifest = JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url), 'utf8'));
   const network = manifest.permissions.find(p => p.name === 'network');
-  assert.deepEqual(network.whitelist ?? [], ['https://api.twelvedata.com']);
+  // [] (coordinator 2026-12-10): Even's docs say anything not listed is blocked and do not say what [] does; HUD Desk
+  // reaches each user's bridge with [], so a listed quotes origin could cut every bridge off. Twelve Data is checked
+  // on an installed beta with [] first (docs/markets.md 'Twelve Data in HUD Desk').
+  assert.deepEqual(network.whitelist ?? [], []);
   assert.doesNotMatch(JSON.stringify(manifest), /ts\.net|pscap/i);
 });
 
