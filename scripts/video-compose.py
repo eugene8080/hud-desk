@@ -814,13 +814,22 @@ class LoopClip:
     FADE = 1.0
 
     def __init__(self, ffmpeg: str, source: Path, width: int, height: int, small: int, blur: float, gain: float,
-                 start: float = 0.0, need: float | None = None, eq: str = "", hold_last: bool = False):
+                 start: float = 0.0, need: float | None = None, eq: str = "", hold_last: bool = False,
+                 crop_x: float | None = None):
+        # crop_x: where the cover crop is centred, as a share of the scaled source's width (None: the middle). The 9:16
+        # lifestyle POV shots need it: their window is only 32 % of a 16:9 clip's width, and the hands (the phone swipe at
+        # the cafe, the finger on the plane's armrest) are off-centre (scene povCropX, scripts/make-video.mjs).
         self.width, self.height, self.gain, self.hold_last = width, height, gain, hold_last
         portrait = height > width
         sw = small if not portrait else round(small * width / height)
         sh = round(sw * height / width)
         sw, sh = sw - sw % 2, sh - sh % 2
-        vf = (f"scale={sw}:{sh}:force_original_aspect_ratio=increase:flags=area,crop={sw}:{sh},"
+        if crop_x is not None and not 0.0 <= crop_x <= 1.0:
+            raise ValueError(f"crop_x must be a share of the width (0-1), got {crop_x!r}")
+        # The crop's left edge, clamped inside the frame (commas inside the expression escaped for the filter graph).
+        crop = (f"crop={sw}:{sh}" if crop_x is None else
+                f"crop={sw}:{sh}:min(max(iw*{crop_x}-{sw // 2}\\,0)\\,iw-{sw}):(ih-{sh})/2")
+        vf = (f"scale={sw}:{sh}:force_original_aspect_ratio=increase:flags=area,{crop},"
               f"{f'gblur=sigma={blur},' if blur else ''}{eq + ',' if eq else ''}fps={FPS}")
         # Only the part a shot needs (plus the fade) when the clip is long enough; the whole clip otherwise.
         # hold_last: decode the whole clip once (no loop pad).
@@ -854,11 +863,13 @@ class LoopClip:
 class StillClip:
     """A still picture as a background (an AI still instead of a clip): cover-cropped, blurred and dimmed like a clip."""
 
-    def __init__(self, source: Path, width: int, height: int, blur: float, gain: float):
+    def __init__(self, source: Path, width: int, height: int, blur: float, gain: float, crop_x: float | None = None):
+        # crop_x: as LoopClip's (the crop's centre as a share of the scaled picture's width; None: the middle).
         image = Image.open(source).convert("RGB")
         scale = max(width / image.width, height / image.height)
         image = image.resize((math.ceil(image.width * scale), math.ceil(image.height * scale)), Image.Resampling.LANCZOS)
-        left, top = (image.width - width) // 2, (image.height - height) // 2
+        left = (image.width - width) // 2 if crop_x is None else int(min(max(image.width * crop_x - width / 2, 0), image.width - width))
+        top = (image.height - height) // 2
         image = image.crop((left, top, left + width, top + height))
         if blur:
             image = image.filter(ImageFilter.GaussianBlur(radius=blur))
@@ -973,7 +984,9 @@ class LifestyleCut:
             blend(frame, image, (self.w - image.width) // 2, y)
             if note:
                 n = self.overlay("note", note)
-                ny = (self.lay["y"] + self.lay["gh"] + 40) if self.portrait else y - n.height - 10
+                # 9:16: directly under the caption, above the display. Under the display it covered the plane's raised
+                # index finger (Eugene, 2026-12-10; checked with Eyes at 18.45 s of the Short): the hands are below.
+                ny = (y + image.height + 12) if self.portrait else y - n.height - 10
                 blend(frame, n, (self.w - n.width) // 2, ny)
         if ai_line:
             image = self.overlay("ai", self.plan["aiLine"])
@@ -1252,13 +1265,16 @@ class LifestyleCut:
             reader.kill()
             reader.wait()
 
-    def background(self, source: Path | None, seconds: float, index: int, *, hold_last: bool = False) -> tuple[LoopClip | StillClip | None, bool]:
+    def background(self, source: Path | None, seconds: float, index: int, *, hold_last: bool = False,
+                   crop_x: float | None = None) -> tuple[LoopClip | StillClip | None, bool]:
         """The scene behind the lens: Eugene's POV clip (or still), else the placeholder clip from its own place, else none
-        (black). hold_last: play the POV clip once from the start and hold its last frame (no loop crossfade)."""
+        (black). hold_last: play the POV clip once from the start and hold its last frame (no loop crossfade). crop_x:
+        the 9:16 window's centre in his clip (share of its width; None: the middle); the placeholder stays centred."""
         if source is not None and source.suffix.lower() in IMAGE_SUFFIXES:
-            return StillClip(source, self.w, self.h, 1.2 * self.w / LS_POV_SMALL, LS_POV_GAIN), True
+            return StillClip(source, self.w, self.h, 1.2 * self.w / LS_POV_SMALL, LS_POV_GAIN, crop_x), True
         if source is not None:
-            return LoopClip(self.ffmpeg, source, self.w, self.h, LS_POV_SMALL, 1.2, LS_POV_GAIN, hold_last=hold_last), True
+            return LoopClip(self.ffmpeg, source, self.w, self.h, LS_POV_SMALL, 1.2, LS_POV_GAIN, hold_last=hold_last,
+                            crop_x=crop_x), True
         placeholder = self.plan.get("placeholder")
         if placeholder and Path(placeholder).exists():
             total = clip_seconds(self.ffmpeg, Path(placeholder))
@@ -1289,7 +1305,15 @@ class LifestyleCut:
             frames = min(frames, frames_for(limit))
         seconds = frames / FPS
         # Cafe (and any scene with once: true): play the POV clip once, hold the last frame if the shot is longer.
-        bg, real = self.background(source, seconds, index, hold_last=bool(scene.get("once") or scene.get("realtime")))
+        # povCropX (9:16 cuts only; 16:9 shows the clip's whole width): the window's centre, so the hands stay in frame
+        # (Eugene, 2026-12-10: the centred 9:16 window hid the cafe's phone swipe and the plane's finger).
+        crop_x = scene.get("povCropX") if self.portrait else None
+        if crop_x is not None and (not isinstance(crop_x, (int, float)) or not 0.0 <= crop_x <= 1.0):
+            raise ValueError(f"{scene['id']}: povCropX must be a share of the clip's width (0-1), got {crop_x!r}")
+        bg, real = self.background(source, seconds, index, hold_last=bool(scene.get("once") or scene.get("realtime")),
+                                   crop_x=None if crop_x is None else float(crop_x))
+        if self.portrait:
+            self.report.setdefault(scene["id"], {})["povCropX"] = crop_x
         lay = self.lay
         box = (lay["x"], lay["y"], lay["x"] + lay["gw"], lay["y"] + lay["gh"])
         mask = lens_mask(self.w, self.h, box, 0.40, 0.04) if real else lens_mask(self.w, self.h, box, 0.5, 0.15)

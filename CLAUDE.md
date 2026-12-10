@@ -91,7 +91,8 @@ Updated 2026-12-10 UTC from the newest worklog entries:
 - 2026-12-10 UTC lifestyle Short (worktree huddesk-vid, Claude; branch not merged): a third cut 9x16-short at 58.4 s
   (YouTube blocks a claimed Short over one minute); `node scripts/make-video.mjs --lifestyle --cut short`, sound by
   music/lifestyle_master_short.py; out/hud-desk-lifestyle-9x16-short-music.mp4 and -narrated.mp4. Upload is his. See
-  docs/worklog.md and docs/video/storyboard-lifestyle.md 'The Short'.
+  docs/worklog.md and docs/video/storyboard-lifestyle.md 'The Short'. Same day: both 9:16 cuts' POV window moved per
+  situation (`povCropX`; the centred one hid the cafe phone swipe and the plane finger), the plane note above the display.
 - 2026-12-10 UTC privacy policy (coordinator; website only): store/privacy-and-terms.md and site/privacy.html now
   name the cloud choices for voice and pictures, Antigravity in AI Chat, News feeds, library folders, the share sheet,
   the Chrome extension and the phone's offline copies; home page 'Where each part runs' table to match. Published with

@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC lifestyle 9:16 POV window (worktree huddesk-vid, Claude; no app or bridge change). Eugene on the first
+Short: "cannot see the swipe on the phone in the cafe scene", nor the plane's index finger. Checked with Eyes on his
+POV clips (2560x1440): the 9:16 POV shots cut the middle 32 % of the width (34-66 %); the cafe phone is at 67-78 % (tap
+3.3-3.5 s, swipe right to left 4.8-5.2 s), the plane hand at 23-37 % (the finger lifts and swipes 2.25-2.75 s and
+3.0-3.5 s), the store cup at 30-45 %, the couch clip has no hands. The same crop was in the 72.3 s 9:16 cut since
+2026-12-08, not new in the Short. Fix: scene `povCropX` (make-video.mjs; LoopClip/StillClip crop_x in video-compose.py,
+9:16 cuts only): cafe 0.66, plane 0.35, store 0.42; windows previewed on the source frames first. The first rebuild
+showed the plane's raised finger running into the public-domain note (Eyes, 18.45 s of the Short): in 9:16 the note now
+sits under the caption, above the display. Rebuilt with `--cut 9x16,short` (then `--scene L2`); the 16:9 cut not
+touched; sound unchanged (both 9:16 cuts remuxed from their WAV masters; 72.28 s and 58.42 s). Checked with Eyes on the
+final Short: the cafe tap at 8.0 s and the swipe at 9.4-9.6 s with the phone in frame, the plane hand and finger
+(17.9-19.1 s) clear of the note, the store cup whole. Previews sent again.
+
 2026-12-10 UTC lifestyle video: the vertical Short at 58.4 s (worktree huddesk-vid, Claude; no app or bridge change).
 Eugene: "make the vertical Short 59 s or less" (YouTube blocked the 72.3 s 9:16 cut as a Short on 2026-12-09: over one
 minute with a Content ID claim). A third cut, 9x16-short: scripts/make-video.mjs gives each scene `short` lengths
