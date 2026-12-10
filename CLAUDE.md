@@ -88,6 +88,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC coordinator state (late): main has worker markets-manual-refresh's 80dd83e merged but NOT released
+  (every ticker page in the picture layout, no native text; intraday line chart of the latest session on quote page 1
+  and after the company overview; Twelve Data time_series; Demo bars; tests 1,554 pass on the merge). Release it as the
+  next beta TOGETHER with worker markets-intraday-bridge (Cursor, dispatch ctx_07d7d84edb16, started late: its brief
+  sat unsent until the coordinator submitted it): Bloomberg GET /api/markets/intraday, needs BRIDGE_VERSION bump and a
+  bridge restart. Worker preview-gestures (Claude, WIP cb73642, resumed as dispatch ctx_40670d62270a): ring gestures
+  on the phone's 'On your glasses' preview (tap, double-tap, hold = action menu, swipes, row tap). Contest: Finance
+  entry text and 'new since 1.0.199' note due about Sat 12 Dec (TODOS.md). Eugene's G2 check of 1.0.248 open.
 - 2026-12-10 UTC worker markets-manual-refresh (Codex; pending merge): every HUD Desk ticker page uses the company
   picture layout. The intraday line appears on the first quote page and after the company overview, with the same
   chart on the phone. Bloomberg waits for the advertised bridge route. Twelve Data shares its credit budget with
