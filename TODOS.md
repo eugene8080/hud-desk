@@ -259,8 +259,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   cuts, 72.3 s, music-only and narrated (masters v4, his OK 2026-12-09). YouTube blocked the 9:16 cut as a Short
   (2026-12-09: a Short over one minute with a Content ID claim). 2026-12-10: the Short cut, 58.4 s:
   out/hud-desk-lifestyle-9x16-short-music.mp4 and -narrated.mp4 (rebuild: `node scripts/make-video.mjs --lifestyle --cut
-  short`, then music/lifestyle_master_short.py). PUBLISHED by Eugene on YouTube as a Short, 2026-12-10 (his word; the
-  link and which version, music or narrated, are not recorded here). Open: which track the claim names (Studio, claim
+  short`, then music/lifestyle_master_short.py). PUBLISHED by Eugene on YouTube as a Short, 2026-12-10:
+  https://www.youtube.com/shorts/MG6FFBWgG-8 (hud-desk-lifestyle-9x16-short-music.mp4, music-only). Open: which track the claim names (Studio, claim
   details) is still unread. Storyboard: docs/video/storyboard-lifestyle.md 'The Short'.
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
