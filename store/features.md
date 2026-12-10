@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-08. Current beta: **1.0.237**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.238**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -710,5 +710,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.237: bridge only. Watch photos (Garmin companion in development): Garmin's servers fetch a photo the watch opens, so a bridge can serve those one-time photo links on a separate image-only listener for Tailscale Funnel. It is off unless configured; every other route stays private and refuses Funnel traffic. Nothing changes on the glasses or the phone.
+1.0.238: Coding's Filter by Agent now reads All agents, Claude, Codex, any other agent with sessions, then Hermes Agent last. All agents includes Hermes sessions again. Under All agents, Filter by Workspace lists your Orca workspaces followed by Hermes Bots, Sessions and Scheduled jobs. Saved workspace choices keep showing what they showed. Glasses and phone page alike; the bridge is unchanged.
 <!-- whatsnew:end -->

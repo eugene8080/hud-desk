@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.238 (app only; bridge stays 1.0.237): coordinator reviewed and merged worker hermes-filter
+(Codex; merge 473c7d1). Eugene, 2026-12-10: put Hermes Agent back in the general Filter by Agent list ('All Agents,
+Claude, Codex, Cursor, Hermes Agent') and include Hermes under All agents, as less confusing; this reverses the
+2026-11-05 split (300663f). Now, glasses and phone page: All agents, Claude, Codex, other agents with sessions, Hermes
+Agent last (app/src/filters.ts filterAgents); All agents includes Hermes; a named agent shows only its own sessions;
+Hermes stays Unattached in the Sessions toggle. Filter by Workspace under All agents lists the Orca sections, then
+Bots / Sessions / Scheduled jobs; the two saved selections ('view-workspaces', 'view-hermes-workspaces') each apply to
+their own group, so an old Orca-only selection still shows every Hermes workspace. Review: read the filters.ts,
+main.ts and phone.ts diff. Merged tree: npm test 1,449 tests, 1,447 pass, 2 skipped, 0 fail; app tsc and build pass.
+After the release edits: npm test the same (the first rerun failed store-features 'Current beta' until features.md
+and README named 1.0.238). beta:update refused once: bridge/server.mjs changed after the 1.0.237 stamp (4644ab5,
+createBridge's watchConfig default; live behaviour unchanged), so the upload used --bridge-unchanged. 1.0.238 on
+channel beta, 765,487 B; 1.0.233 still In Review (untouched). Prototype build restored. No bridge restart (app only).
+Worker previews (synthetic): the hermes-filter worktree's .local/hermes-filter-preview/. NOT done: Eugene's G2 and
+phone check.
+
 2026-12-10 UTC worker hermes-filter (Codex, app only). Filter by Agent lists All agents, Claude, Codex,
 other discovered agents, then Hermes Agent. All agents includes Hermes sessions and offers both sets of
 workspace sections. The existing Orca and Hermes workspace preferences apply to their own rows in All

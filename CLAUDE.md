@@ -88,9 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
-- 2026-12-10 UTC worker hermes-filter (Codex, app only): All agents includes Hermes on the glasses and phone.
-  Hermes Agent is last, and the combined workspace picker uses the existing Orca and Hermes selections.
-  Synthetic native previews and checks are in docs/worklog.md. Coordinator merge and release remain open.
+- 2026-12-10 UTC beta 1.0.238 (app only, bridge 1.0.237): worker hermes-filter (Codex) merged: Filter by Agent reads
+  All agents, Claude, Codex, other agents, Hermes Agent last; All agents includes Hermes; under All agents the
+  workspace picker lists Orca sections then Hermes Bots / Sessions / Scheduled jobs, each group on its own saved
+  selection. Reverses the 2026-11-05 split at Eugene's request. His G2 and phone check open.
 - 2026-12-10 UTC privacy policy (coordinator; website only): store/privacy-and-terms.md and site/privacy.html now
   name the cloud choices for voice and pictures, Antigravity in AI Chat, News feeds, library folders, the share sheet,
   the Chrome extension and the phone's offline copies; home page 'Where each part runs' table to match. Published with
@@ -432,7 +433,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.237. When Even Hub
+  1.0.238. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
