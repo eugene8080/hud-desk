@@ -162,9 +162,12 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
               : code !== undefined || !value ? errorRow(symbol, 'twelve-unavailable')
               : normalizeTwelveDataQuote(value, symbol, asOf);
             if ('name' in row && row.name?.includes(key)) row.name = symbol;
-            cache.set(symbol, { ...row, asOf });
+            if (row.error && cache.get(symbol)?.last !== undefined) failed.set(symbol, row);
+            else cache.set(symbol, { ...row, asOf });
           } catch {
-            cache.set(symbol, { ...errorRow(symbol, 'no price'), asOf });
+            const row = errorRow(symbol, 'no price');
+            if (cache.get(symbol)?.last !== undefined) failed.set(symbol, row);
+            else cache.set(symbol, { ...row, asOf });
           }
         }
         if (throttled.size) await saveRate();

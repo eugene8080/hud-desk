@@ -56,8 +56,9 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
 
   function envelope(items: MarketQuote[]) {
     const times = items.filter(item => item.last !== undefined && item.asOf).map(item => item.asOf!);
+    const error = items.find(item => item.cached && item.error)?.error;
     return { ok: true as const, provider: TWELVE_DATA, source: phone.source, delayNote: phone.delayNote,
-      asOf: times.sort()[0] ?? '' };
+      asOf: times.sort()[0] ?? '', ...(error && { stale: { error } }) };
   }
 
   const source: MarketsSource = {

@@ -29,6 +29,12 @@ export type MarketsSource = {
   company?(symbol: string, provider?: string): Promise<CompanyRead>;
 };
 
+export type MarketWatchlist = { answer?: MarketQuotes; error?: string };
+export type MarketSecurity = { view: CompanyRead } | { detail: MarketDetail; companyError?: string } | { error: string };
+
+export const marketReadError = (error: unknown): string =>
+  ((error as Error)?.message || String(error)).replace(/\s+/g, ' ').trim() || 'failed';
+
 // ---- Numbers ----
 // Intl's group separator in some languages is a narrow or no-break space the glasses' fonts lack (session-list.ts
 // formatCount); Intl's minus in some locales is U+2212. Both become ASCII.
@@ -192,7 +198,7 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
     const range = ok(quote.yearLow) && ok(quote.yearHigh) ? t('marketsYearRange', formatPrice(quote.yearLow), formatPrice(quote.yearHigh)) : '';
     // Quotes only: no line about the consensus it lacks (Eugene, 2026-12-10: "we don't need the consensus data screens
     // when ppl don't have bbg").
-    lines.push(...[previous, session, volume, range].filter(Boolean));
+    lines.push(...[previous, session, volume, range, detail.stale ? t('marketsOldBecause', marketsErrorText(detail.stale.error)) : ''].filter(Boolean));
   } else if (estimates) {
     lines.push(estimates.currency ? t('marketsConsensusIn', estimates.currency) : t('marketsConsensus'));
     let any = false;
@@ -237,8 +243,9 @@ export function sourceLine(answer: MarketsEnvelope, now = Date.now()): string {
 // The detail page's bottom row: source and data time, always in view while the page turns.
 export function detailHint(answer: MarketDetail, now = Date.now()) {
   if (answer.provider === TWELVE_DATA) {
-    const trade = tradeText(answer.quote.time, now);
-    return [answer.source, trade || t('marketsQuoteTimeUnknown'), t('marketsTwelveDelayShort')].join(' · ');
+    const trade = tradeText(answer.quote.time, now) || t('marketsQuoteTimeUnknown');
+    const head = answer.stale ? t('marketsHeadStale', answer.source, trade) : [answer.source, trade].join(' · ');
+    return [head, t('marketsTwelveDelayShort')].join(' · ');
   }
   return answer.stale ? t('marketsHeadStale', answer.source, dataTime(answer.asOf, now)) : `${answer.source} ${dataTime(answer.asOf, now)}`.trim();
 }

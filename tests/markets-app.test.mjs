@@ -162,11 +162,12 @@ test('Demo data: invented companies, the source is Demo data, a change of watchl
 });
 
 // The phone card on the real page, with a stub source that keeps a list in memory.
-function phoneCard({ fail = null } = {}) {
+function phoneCard({ fail = null, mirrored = false } = {}) {
   const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
-  const card = load('phone-markets.ts', { document, require: name => imports[name] });
+  const card = load('phone-markets.ts', { document, require: name => imports[name], setTimeout, clearTimeout, setInterval, clearInterval });
   let watchlist = ['NWTR US Equity', 'CTSO HK Equity', 'BAD US Equity'];
-  const calls = { saves: [], changed: 0 };
+  const calls = { saves: [], changed: 0, quotes: 0 };
+  let quoteError = '';
   const provider = { id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: 'x', where: 'bridge' };
   const settings = () => ({ ok: true, provider: 'bloomberg', watchlist: [...watchlist], watchlists: { bloomberg: [...watchlist] }, providers: [provider], max: 4 });
   const source = {
@@ -177,12 +178,18 @@ function phoneCard({ fail = null } = {}) {
       watchlist = change.watchlist.map(entry => /\s/.test(entry.trim()) ? entry.trim().toUpperCase().replace(/ EQUITY$/, '') + ' Equity' : entry);
       return settings();
     },
-    quotes: async () => ({ ok: true, provider: 'bloomberg', source: 'Bloomberg', delayNote: 'Bloomberg Terminal.', asOf: ASOF,
-      items: watchlist.map(symbol => symbol.startsWith('BAD') ? { symbol, error: 'unknown symbol' } : { ...QUOTE, symbol, changePct: symbol.startsWith('CTSO') ? -1.5 : 2.04 }) }),
+    quotes: async () => {
+      calls.quotes++;
+      if (quoteError) throw new Error(quoteError);
+      return { ok: true, provider: 'bloomberg', source: 'Bloomberg', delayNote: 'Bloomberg Terminal.', asOf: ASOF,
+        items: watchlist.map(symbol => symbol.startsWith('BAD') ? { symbol, error: 'unknown symbol' } : { ...QUOTE, symbol, changePct: symbol.startsWith('CTSO') ? -1.5 : 2.04 }) };
+    },
     detail: async () => DETAIL,
   };
-  const phone = card.createPhoneMarkets({ offered: () => true, source: () => source, changed: () => { calls.changed++; } }, document);
-  return { document, phone, calls, rows: () => [...document.querySelectorAll('#markets-list .mkt-row')] };
+  const readWatchlist = async () => ({ answer: await source.quotes() });
+  const phone = card.createPhoneMarkets({ offered: () => true, source: () => source, changed: () => { calls.changed++; },
+    ...(mirrored && { readWatchlist }) }, document);
+  return { document, phone, calls, readWatchlist, failQuotes: error => { quoteError = error; }, rows: () => [...document.querySelectorAll('#markets-list .mkt-row')] };
 }
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
 
@@ -232,7 +239,78 @@ test('phone card: the watchlist with prices as on the glasses, Up / Down / Remov
     assert.equal(input.placeholder, 'At most 4 tickers');
     // One data source: no choice shown.
     assert.equal(document.getElementById('markets-provider-box').hidden, true);
+    assert.equal(calls.quotes, 1, 'editing the watchlist does not read prices');
   });
+});
+
+test('phone card reads on open and Refresh, keeps timed data on failure, and then waits', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  await inLangAsync('en', async () => {
+    const { document, phone, calls, rows, failQuotes } = phoneCard();
+    const readout = document.getElementById('markets-source');
+    const refresh = async () => {
+      document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
+      await settle();
+    };
+    phone.render(true);
+    await settle();
+    assert.equal(calls.quotes, 1);
+    const timed = readout.textContent;
+    t.mock.timers.tick(300_000);
+    phone.render(true);
+    await settle();
+    assert.equal(calls.quotes, 1);
+    failQuotes('terminal-offline');
+    await refresh();
+    assert.equal(calls.quotes, 2);
+    assert.ok(readout.textContent.startsWith(timed));
+    assert.match(readout.textContent, /old: Bloomberg Terminal not running/);
+    assert.match(rows()[0].querySelector('.mkt-px').textContent, /42.50/);
+    t.mock.timers.tick(300_000);
+    await settle();
+    assert.equal(calls.quotes, 2, 'failure schedules no retry');
+    failQuotes('');
+    await refresh();
+    assert.equal(calls.quotes, 3);
+    assert.equal(readout.textContent, timed);
+    phone.render(false);
+    phone.render(true);
+    await settle();
+    assert.equal(calls.quotes, 4);
+  });
+});
+
+test('the phone card shares the glasses watchlist read on open, including when Settings is showing', async () => {
+  const { document, phone, calls, readWatchlist, rows } = phoneCard({ mirrored: true });
+  phone.render(true, true, true);
+  await settle();
+  assert.equal(calls.quotes, 0, 'the glasses own the opening read');
+  phone.showQuotes(await readWatchlist());
+  assert.equal(calls.quotes, 1);
+  assert.match(rows()[0].querySelector('.mkt-px').textContent, /42.50/);
+  document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
+  await settle();
+  assert.equal(calls.quotes, 2, 'Refresh asks for one shared read');
+});
+
+test('Twelve Data returns the same timed quote when a later explicit read fails', async () => {
+  let now = NOW, status = 200, calls = 0;
+  const data = desk.createDeskMarkets({ get: async () => '', set: async () => {} }, {}, () => false, async () => {
+    calls++;
+    return Response.json(status === 200 ? { close: '42.5', currency: 'USD', last_quote_at: 1768509900 } : {}, { status });
+  }, () => now);
+  await data.source.saveSettings({ provider: 'twelve-data', watchlist: ['NWTQ'] });
+  await data.saveKey('invented-key');
+  const first = await data.source.quotes();
+  status = 503;
+  now += 60_000;
+  const kept = await data.source.detail('NWTQ');
+  assert.equal(kept.quote.last, first.items[0].last);
+  assert.equal(kept.quote.time, first.items[0].time);
+  assert.equal(kept.asOf, first.asOf);
+  assert.equal(kept.stale.error, 'twelve-unavailable');
+  assert.match(markets.detailHint(kept, NOW), /\(old\)/);
+  assert.equal(calls, 2);
 });
 
 test('phone card: a bridge failure is named, in the card language', async () => {
@@ -318,12 +396,16 @@ test('the Settings Markets card offers a password field, key removal, plan limit
   password.closest('form').dispatchEvent(new document.defaultView.Event('submit'));
   await settle();
   assert.equal(password.value, '');
+  document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
+  await settle();
   assert.match(document.querySelector('#markets-list').textContent, /42\.50.*Quote time/);
   const attribution = document.querySelector('#markets-source a');
   assert.equal(attribution.href, 'https://twelvedata.com/');
   assert.match(attribution.parentElement.textContent, /^Source: Twelve Data.*delay depends on the exchange and your plan/);
   const remove = [...password.closest('form').querySelectorAll('button')].find(button => button.textContent === 'Remove key');
   remove.dispatchEvent(new document.defaultView.Event('click'));
+  await settle();
+  document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
   await settle();
   assert.match(document.querySelector('#markets-list').textContent, /Add your Twelve Data key/);
 });

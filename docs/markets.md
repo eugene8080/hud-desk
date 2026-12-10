@@ -13,14 +13,15 @@ Every page that shows data names its source, the data time and the delay (Even's
 
 - **Watchlist** (`app/src/main.ts` `marketsHome`, rows from `app/src/markets.ts` `marketColumns`): row 0 is
   `[Markets]`, the version, and on the right the source and data time (`Bloomberg 08:00`, in the phone's time zone).
-  `(old)` follows the time when the provider failed and the bridge answered kept prices; `2/3` follows when the list
+  `(old)` follows the time when a failed read leaves the last prices on screen. `2/3` follows when the list
   has more than one page. One row per ticker: `+` / `-` / `=` in the gutter (up, down, unchanged; `?` no price), the
   symbol without ` Equity` and the name, then the last price and the day's % change on the right. Nine rows a page in
-  native text, more in a pixel font. The list is read again in place every 15 s while on screen (60 s while the
-  glasses are off the face); the bridge serves repeats within 10 s from memory.
-- **Failure**: one selectable row naming why (`Bloomberg Terminal not running`, `... not logged in`, `No Python with
-  blpapi on the PC`, `Data source did not answer`), `Retry` on the right; a click tries again, and it is tried again
-  every 30 s.
+  native text, more in a pixel font. Opening Markets reads the list once, including when the app starts on Markets.
+  Use the module switch, the module strip, the phone bar, or Ctrl+Shift+P. Refresh in the long-press menu or Ctrl+R
+  reads it again. Paging, finding a ticker and returning from a ticker keep the same list and data time.
+- **Failure**: the watchlist shows why (`Bloomberg Terminal not running`, `... not logged in`, `No Python with
+  blpapi on the PC`, `Data source did not answer`) and keeps the last prices and time with an `(old)` marker when
+  available. With no prices yet, select the Retry row or use Refresh. Markets waits for an open or refresh after a failure.
 - **Company view** (click a company's row when the provider says `company: true`): pages you swipe through; section
   'Company view' below.
 - **Detail page** (click an index's row, any row of a provider without the company view, or the company view's
@@ -30,7 +31,7 @@ Every page that shows data names its source, the data time and the delay (Even's
   average rating out of 5; next earnings date; then `Source ... · data ... · <delay>`. Missing figures are left out
   (an index has no consensus block). Drawn like the share review page: the native voice page (nine rows, scrolled
   by the glasses) or the menu font's pixel pages (swipe to turn). The bottom row keeps source and data time in view.
-  Tap reads it again; double-tap goes back; read again every minute while on screen.
+  Opening reads it once. Tap the page or choose Refresh in its long-press menu to read again. Double-tap goes back.
 - **Long-press menu** (list): Refresh, `Data: <source>` (a picker of the providers the bridge offers), the menu font
   and Extra dimming. Ctrl+P (Quick Open) lists the watchlist; Ctrl+F finds a ticker in the list.
 - Previews (Demo data, simulator, 2026-12-10): `.local/markets-preview/` in the worker's worktree (not tracked):
@@ -40,9 +41,10 @@ Every page that shows data names its source, the data time and the delay (Even's
 ## Phone
 
 The Markets card (`app/src/phone-markets.ts`, `app/index.html` `#markets-card`) appears on the Markets module and in Settings. It shows the
-watchlist in the glasses' order with each price and change as the glasses last read them (the card also reads them
-itself when it opens), Up / Down / Remove per ticker, an Add field, the source line, and the data source when there
-is more than one. Bloomberg saves its watchlist on the PC (`POST /api/markets/settings`), and Twelve Data saves its
+watchlist in the glasses' order with each price and change, Up / Down / Remove per ticker, an Add field, the source
+line, and the data source when there is more than one. The module page shares its read with the glasses. Opening
+the card in Settings can also read the list. The phone's Refresh button reads the watchlist and the ticker panel,
+if one is open. Watchlist edits keep available prices and apply to the next read. Bloomberg saves its watchlist on the PC (`POST /api/markets/settings`), and Twelve Data saves its
 watchlist on the phone. The glasses read the same watchlist as the card. A tap on a ticker opens it on the glasses and
 its company view (or quote) under the row (section 'Company view').
 
@@ -288,9 +290,9 @@ font is the largest monospace pixel font from the list font (else the reader's p
 (`companyPageFont`); tests check every page in every language in nine reader fonts.
 
 Navigation, as the detail page: swipe (or Left/Right, Up/Down on a keyboard) turns the page, nothing past the first or
-last; a click reads the view again and sends only the tiles that changed; it is also read again every minute while on
-screen (the bridge keeps fundamentals 15 minutes, prices 10 s); double-click goes back to the watchlist with the cursor
-on that row. Long-press menu: Refresh and Price and consensus (id 1151, the detail page: day's change, target price,
+last. Opening reads the view once. A click reads it again and sends only the tiles that changed. Double-click goes
+back to the watchlist with the cursor on that row. The bridge serves cached fundamentals for 15 minutes and
+cached prices for 10 seconds. Long-press menu: Refresh and Price and consensus (id 1151, the detail page: day's change, target price,
 ratings; its double-click comes back to the company view).
 
 **Chart rules on the glasses** (green, 16 steps, no colour): one zero line and no y-axis, because every bar carries its
@@ -311,8 +313,8 @@ page a click opens) and, under the row, its sections; a second tap closes them. 
 the glasses opens the same ticker's sections on the phone. The sections are the glasses' pages in HTML: facts, the
 valuation sum and forward multiples (side by side from 480 px of card width), quarterly EPS, fiscal years, then four
 SVG charts and the source line. Without `company: true`, or when the company read fails, the quote detail (the glasses'
-detail page lines). A drawn panel is kept while its data, language and width are the same, so the 15 s quote refresh
-neither redraws the charts nor closes an open table.
+detail page lines). The phone and glasses share the ticker read on open. A watchlist refresh keeps the panel's
+charts and open tables while its data, language and width are the same.
 
 **Chart rules on the phone** (the dataviz method; colours are tokens on `.cv` in `app/index.html`): actuals in the
 accent, estimates hollow (the accent outline on an 18 % accent wash), LTM after a wider gap; bars at most 24 px wide

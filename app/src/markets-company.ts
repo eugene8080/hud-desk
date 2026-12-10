@@ -3,15 +3,36 @@
 // for the glasses (app/src/markets-company-glasses.ts draws them as pictures) and the phone (app/src/phone-company.ts
 // draws them in HTML and SVG).
 //
-// Pure helpers only, no screen code:
+// Shared between the two screens:
 // - parseCompanyView: the bridge's answer checked field by field. A wrong type, a non-finite number or an over-long
 //   label is dropped, never shown; only a missing symbol, source, time or unit makes the whole answer unusable.
 // - the number style of his workbooks: amounts in millions with thousands separators, negatives in brackets
 //   '(3,505)', EPS with the currency's mark '$4.90', multiples '13.5x', a miss in brackets.
 // - the page models both screens draw: tables of cells and chart series, in the interface language.
 import { intlLocale, t } from './i18n';
-import { dateText, displaySymbol, fixed, formatPrice, sourceLine } from './markets';
+import { dateText, displaySymbol, fixed, formatPrice, marketReadError, sourceLine, type MarketSecurity, type MarketsSource } from './markets';
 import type { CompanyRead, CompanyView, SegmentSeries } from './markets-contract';
+
+// The phone and glasses share one read when they open the same ticker. Keep the original data time on failure.
+export async function readMarketSecurity(source: MarketsSource, symbol: string, provider: string | undefined,
+  company: boolean, previous?: MarketSecurity): Promise<MarketSecurity> {
+  let companyError: string | undefined;
+  if (company && source.company) {
+    try { return { view: await source.company(symbol, provider) }; }
+    catch (error) {
+      companyError = marketReadError(error);
+      if (previous && 'view' in previous) return { view: { ...previous.view, stale: { error: companyError } } };
+    }
+  }
+  try {
+    const detail = await source.detail(symbol, provider);
+    return { detail, companyError };
+  } catch (error) {
+    const code = marketReadError(error);
+    if (previous && 'detail' in previous) return { detail: { ...previous.detail, stale: { error: code } } };
+    return { error: code };
+  }
+}
 
 // ---- Parsing ----
 // Limits: generous for real data (Bloomberg gives 7 forward rows, 8 quarters, 10 years), small enough that a bad answer

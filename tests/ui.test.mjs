@@ -454,13 +454,19 @@ function demoMarketsSource() {
   const demo = marketModules['./markets-demo'], company = marketModules['./markets-company'];
   const call = (path, query = {}, body = {}) => demo.demoMarkets(path.startsWith('POST') ? 'POST' : 'GET', path.replace(/^(GET|POST) /, ''), new URLSearchParams(query), body);
   const calls = [];
+  const failures = new Set();
+  const read = (kind, symbol) => {
+    calls.push(symbol ? [kind, symbol] : [kind]);
+    if (failures.has(kind)) throw new Error('terminal-offline');
+    return call('GET /api/markets/' + kind, symbol ? { symbol } : {});
+  };
   return {
-    calls,
+    calls, failures,
     settings: async () => call('GET /api/markets/settings'),
     saveSettings: async change => call('POST /api/markets/settings', {}, change),
-    quotes: async () => call('GET /api/markets/quotes'),
-    detail: async symbol => { calls.push(['detail', symbol]); return call('GET /api/markets/detail', { symbol }); },
-    company: async symbol => { calls.push(['company', symbol]); return company.parseCompanyAnswer(JSON.parse(JSON.stringify(call('GET /api/markets/company', { symbol })))); },
+    quotes: async () => read('quotes'),
+    detail: async symbol => read('detail', symbol),
+    company: async symbol => company.parseCompanyAnswer(JSON.parse(JSON.stringify(read('company', symbol)))),
   };
 }
 test('Markets company view on the glasses: click opens the pages, swipe turns them, back returns to the row; a phone tap opens a security', async () => {
@@ -470,6 +476,7 @@ test('Markets company view on the glasses: click opens the pages, swipe turns th
   const phone = h.phone();
   await phone.setModule('markets');
   await h.flush();
+  assert.deepEqual(markets.calls, [['quotes']]);
   assert.match(JSON.stringify(h.pages.at(-1)), /FBKM US/);
   const tiles = () => h.images.filter(image => image.imageData?.length === 288 * 144);
   // FBKM is the watchlist's fourth entry: row 4 under row 0.
@@ -492,28 +499,103 @@ test('Markets company view on the glasses: click opens the pages, swipe turns th
   await h.scroll('down');
   await h.flush();
   assert.equal(tiles().length, atEnd, 'no page after the last');
+  await h.debounce();
+  assert.deepEqual(markets.calls, [['quotes'], ['company', 'FBKM US Equity']], 'paging and elapsed timers do not read');
+  await h.tap();
+  await h.menu(1001);
+  assert.deepEqual(markets.calls.slice(2), [['company', 'FBKM US Equity'], ['company', 'FBKM US Equity']], 'company click and menu refresh read once each');
+  await h.menu(1151);
+  assert.deepEqual(markets.calls.at(-1), ['detail', 'FBKM US Equity']);
+  await h.back();
+  assert.deepEqual(markets.calls.at(-1), ['detail', 'FBKM US Equity'], 'returning to the company does not read again');
   // Back: the watchlist with the cursor on FBKM.
   await h.back();
   await h.flush();
   assert.equal(cursorRow(h), 4);
+  assert.equal(markets.calls.length, 5, 'back to the list does not read');
   // The index has no company: its click opens the detail page.
   await h.pickRow(1);
   await h.flush();
   assert.deepEqual(markets.calls.at(-1), ['detail', 'DEMO500 Index']);
+  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName), ['Refresh']);
+  await h.tap();
+  await h.menu(1001);
+  assert.deepEqual(markets.calls.slice(5), Array(3).fill(['detail', 'DEMO500 Index']), 'detail open, click and menu refresh');
+  await h.debounce();
+  assert.equal(markets.calls.length, 8, 'detail has no scheduled reads');
   await h.back();
   await h.flush();
   // From the phone while the glasses show Coding: Markets first, then RLCD's company view; back lands on its row (5).
   await phone.setModule('coding');
   await h.flush();
   assert.equal(phone.modules().selected, 'coding');
-  await phone.marketsOpenOnGlasses('RLCD US Equity');
+  const symbol = 'RLCD US Equity';
+  const panelRead = markets.company(symbol).then(view => ({ view }));
+  await phone.marketsOpenOnGlasses(symbol, panelRead);
   await h.flush();
   assert.equal(phone.modules().selected, 'markets');
-  assert.deepEqual(markets.calls.at(-1), ['company', 'RLCD US Equity']);
+  assert.deepEqual(markets.calls.slice(8), [['company', symbol], ['quotes']], 'phone tap shares its one ticker read and opens Markets once');
   assert.equal(h.pages.at(-1).imageObject.length, 4);
   await h.back();
   await h.flush();
   assert.equal(cursorRow(h), 5, 'back from a phone-opened security lands on its row');
+  assert.equal(markets.calls.length, 10);
+});
+
+test('Markets startup, module strip and keyboard each read once; failed reads wait for an explicit request', async () => {
+  const markets = demoMarketsSource();
+  const provider = marketModules['./markets-demo'].DEMO_MARKETS_PROVIDER;
+  const h = await moduleHarness({ markets, capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] } },
+    storage: { lang: 'en', module: 'markets' } });
+  const phone = h.phone();
+  assert.deepEqual(markets.calls, [['quotes']], 'startup on Markets');
+  const count = () => markets.calls.length;
+  // Simulate five minutes: each tick runs all scheduled timeouts up to 60 s and lets async work settle.
+  const minutes = async () => {
+    for (let i = 0; i < 5; i++) {
+      for (const [id, { fn, delay }] of [...h.timeouts]) {
+        if (delay <= 60_000 && h.timeouts.delete(id)) fn();
+      }
+      await h.flush();
+    }
+  };
+  await minutes();
+  await h.deviceStatus({ connectType: 'connected', isWearing: false, isInCase: false });
+  await minutes();
+  assert.equal(count(), 1, 'no watchlist reads while idle or off the face');
+  const stamp = container(h, 'menu-count').content.trim();
+  markets.failures.add('quotes');
+  await h.menu(1001);
+  assert.equal(count(), 2);
+  assert.match(JSON.stringify(h.pages.at(-1)), /Bloomberg Terminal not running/);
+  assert.match(container(h, 'menu-count').content, /\(old\)/);
+  assert.ok(container(h, 'menu-count').content.includes(stamp));
+  await minutes();
+  assert.equal(count(), 2, 'watchlist failure scheduled no retry');
+  await h.pickRow(1);
+  const hint = voiceHint(h).split(' · ')[0];
+  markets.failures.add('detail');
+  await h.tap();
+  assert.match(voiceBody(h), /Bloomberg Terminal not running/);
+  assert.ok(voiceHint(h).includes(hint) && voiceHint(h).includes('(old)'));
+  await minutes();
+  assert.equal(count(), 4, 'detail failure scheduled no retry');
+  await h.back();
+  assert.equal(count(), 4);
+  markets.failures.delete('quotes');
+  await phone.setModule('coding');
+  await stripTo(h);
+  assert.equal(phone.modules().selected, 'markets');
+  assert.equal(count(), 5, 'module strip');
+  await phone.setModule('coding');
+  await h.key('p', { ctrlKey: true, shiftKey: true });
+  for (const c of 'markets') await h.key(c);
+  await h.debounce();
+  await h.key('Enter');
+  assert.equal(phone.modules().selected, 'markets');
+  assert.equal(count(), 6, 'keyboard palette');
+  await h.key('r', { ctrlKey: true });
+  assert.equal(count(), 7, 'keyboard refresh');
 });
 
 // Startup order (2026-12-04): capabilities overlaps health; threads only when Coding is the start module;

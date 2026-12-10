@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC worker markets-manual-refresh (Codex; pending merge): HUD Desk Markets reads on open and
+  Refresh. Phone taps share a ticker read with the glasses. Paging, searching and backing out use the
+  displayed snapshot. A failed read keeps available data and its time with an old marker. See docs/markets.md.
 - 2026-12-10 UTC beta 1.0.246 (app only, bridge 1.0.245): worker markets-company-app (Claude) merged: the Markets
   company view (overview, forward multiples, quarterly beats, fiscal years, EPS/EBIT/segment charts) on the glasses
   and the phone for Bloomberg and Demo data; phone tap opens a ticker on the G2; Twelve Data keeps its quote page.

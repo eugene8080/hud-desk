@@ -353,7 +353,10 @@ function phoneCard({ provider = 'demo', companyFlag = true, saveKey = false } = 
       if (provider === 'twelve-data') delete answer.estimates;
       return answer;
     },
-    company: async symbol => co.parseCompanyAnswer(plain(call('GET /api/markets/company', { symbol }))),
+    company: async symbol => {
+      calls.push(['company', symbol]);
+      return co.parseCompanyAnswer(plain(call('GET /api/markets/company', { symbol })));
+    },
   };
   const phone = card.createPhoneMarkets({ offered: () => true, source: () => source, changed() {}, openOnGlasses: symbol => { opened.push(symbol); },
     ...(saveKey && { saveKey: async () => {}, keySaved: () => false }) }, document);
@@ -363,22 +366,23 @@ function phoneCard({ provider = 'demo', companyFlag = true, saveKey = false } = 
 
 test('phone tap on a ticker: the glasses open it and the phone shows its sections under the row; a second tap closes them', async () => {
   await inLangAsync('en', async () => {
-    const { document, phone, opened, row, tap } = phoneCard();
+    const { document, phone, opened, calls, row, tap } = phoneCard();
     phone.render(true);
     await settle();
     const button = row('FBKM US').querySelector('.mkt-open');
     assert.equal(button.getAttribute('aria-expanded'), 'false');
     assert.ok(!button.querySelector('.chev'), 'no chevron: at 360 px it broke tickers mid-word');
     await tap('FBKM US');
+    assert.deepEqual(calls, [['company', 'FBKM US Equity']]);
     assert.deepEqual(opened, ['FBKM US Equity']);
     assert.equal(row('FBKM US').querySelector('.mkt-open').getAttribute('aria-expanded'), 'true');
     const panel = document.getElementById('mkt-co-fbkm-us-equity');
     assert.ok(panel && panel.previousElementSibling === row('FBKM US'), 'the sections sit under the row');
     assert.equal(panel.getAttribute('aria-label'), 'Company view: FBKM US');
     assert.equal(panel.querySelectorAll('svg').length, 4);
-    // A quote refresh (the glasses read the list every 15 s) keeps the drawn panel, so an open table stays open.
+    // A watchlist refresh from the glasses keeps the drawn panel and the open table.
     panel.querySelector('details').open = true;
-    phone.showQuotes(demo.demoMarkets('GET', '/api/markets/quotes', new URLSearchParams(), {}));
+    phone.showQuotes({ answer: demo.demoMarkets('GET', '/api/markets/quotes', new URLSearchParams(), {}) });
     assert.equal(document.getElementById('mkt-co-fbkm-us-equity'), panel);
     // Another ticker: one open at a time; tapping it again closes it (the glasses stay where they are).
     await tap('RLCD US');
@@ -389,6 +393,11 @@ test('phone tap on a ticker: the glasses open it and the phone shows its section
     assert.equal(opened.length, 2);
     assert.equal(document.getElementById('mkt-co-rlcd-us-equity'), null);
     assert.equal(row('RLCD US').querySelector('.mkt-open').getAttribute('aria-expanded'), 'false');
+    await tap('RLCD US');
+    assert.deepEqual(calls.slice(1), Array(2).fill(['company', 'RLCD US Equity']), 'reopening reads the ticker again');
+    document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
+    await settle();
+    assert.deepEqual(calls.slice(1), Array(3).fill(['company', 'RLCD US Equity']), 'phone Refresh also reads the open ticker');
     // The index: no company behind it; the phone shows its quote detail, as the glasses' detail page does.
     await tap('DEMO500 Index');
     assert.equal(opened.at(-1), 'DEMO500 Index');
@@ -424,6 +433,20 @@ test('phone tap without a company view: Twelve Data shows the quote alone, an ol
     await old.tap('FBKM US');
     assert.match(old.document.getElementById('mkt-co-fbkm-us-equity').textContent, /EPS/);
   });
+});
+
+test('a failed company refresh keeps the original view, source time and error without fetching quote detail', async () => {
+  const old = co.parseCompanyAnswer(plain(demo.demoMarkets('GET', '/api/markets/company', new URLSearchParams({ symbol: 'FBKM US Equity' }), {})));
+  let calls = 0;
+  const source = {
+    company: async () => { calls++; throw new Error('terminal-offline'); },
+    detail: async () => { assert.fail('an available company view should stay open'); },
+  };
+  const result = await co.readMarketSecurity(source, old.symbol, 'demo', true, { view: old });
+  assert.equal(calls, 1);
+  assert.equal(result.view.asOf, old.asOf);
+  assert.equal(result.view.stale.error, 'terminal-offline');
+  assert.match(co.companySource(result.view, 'demo'), /old: Bloomberg Terminal not running/);
 });
 
 test('Twelve Data terms: one note under the key field in all nine languages, its words linked to the terms, no overflow at 360 px', async () => {

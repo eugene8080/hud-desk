@@ -6,9 +6,9 @@
 // when the source has them (Bloomberg, Demo data), else the quote detail the glasses show (Eugene, 2026-12-10: "we
 // don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
-import { detailLines, displaySymbol, formatPct, formatPrice, marketMarker, marketsErrorText, marketQuoteStatus, quoteTimeText, sourceLine, type CompanyRead, type MarketDetail, type MarketQuote, type MarketQuotes,
-  type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
-import { companyCandidate, companyOffered } from './markets-company';
+import { detailLines, displaySymbol, formatPct, formatPrice, marketMarker, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
+  type CompanyRead, type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
+import { companyCandidate, companyOffered, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA } from './markets-twelve-data';
 import { renderCompanyPanel } from './phone-company';
 
@@ -18,16 +18,17 @@ export const TWELVE_DATA_TERMS = 'https://twelvedata.com/terms';
 export type MarketsDeps = {
   offered(): boolean;
   source(): MarketsSource;
-  // The watchlist or provider changed: the glasses' Markets list reads again.
-  changed(): void;
+  // The glasses supply the watchlist when their Markets module opens.
+  readWatchlist?(): Promise<MarketWatchlist>;
+  changed(settings?: MarketsSettings): void;
   keySaved?(): boolean;
   saveKey?(key: string): Promise<void>;
   enterDemo?(): Promise<void>;
   // A tap on a ticker: the glasses show that security (main.ts openMarketFromPhone).
-  openOnGlasses?(symbol: string): unknown;
+  openOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
 };
-// One ticker's sections on the phone: the company view, else the quote detail; note: why neither could be read.
-type CompanyState = { view?: CompanyRead; detail?: MarketDetail; note?: string; loading?: boolean };
+// The last result stays on screen while a refresh is in flight.
+type CompanyState = { result?: MarketSecurity; request?: Promise<MarketSecurity> };
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = doc.createElement(tag);
@@ -77,30 +78,35 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
 
   let settings: MarketsSettings | null = null;
   let quotes: MarketQuotes | null = null;
-  let loadError = '', busy = false, shown = false, inSettings = false, generation = 0;
+  let loadError = '', busy = false, shown = false, inSettings = false, generation = 0, watchlistLoad = 0;
   // The ticker whose sections are open under its row (one at a time), and each ticker's company view as last read.
   let openSymbol: string | null = null;
   const companies = new Map<string, CompanyState>();
-  // A drawn panel is kept while its view, language and width are the same, so a quote refresh (every 15 s while the
-  // glasses read the list) does not draw the charts again or close an open 'Numbers' table.
+  // Keep the chart and its open tables when only the watchlist redraws.
   const panels = new Map<string, { key: string; view: CompanyRead; node: HTMLElement }>();
   const panelId = (symbol: string) => `mkt-co-${symbol.replace(/[^A-Za-z0-9]/g, '-').toLowerCase()}`;
 
-  async function load() {
-    const current = ++generation;
+  function showQuotes({ answer, error }: MarketWatchlist) {
+    if (loadError && status.textContent === loadError) status.textContent = '';
+    quotes = answer ?? null;
+    loadError = error ? marketsErrorText(error) : '';
+    draw();
+  }
+
+  async function load(readQuotes: boolean) {
+    const current = ++watchlistLoad;
     try {
       const next = await deps.source().settings();
-      if (current !== generation) return;
+      if (current !== watchlistLoad) return;
       settings = next;
-      loadError = '';
       draw();
-      const answer = await deps.source().quotes(next.provider);
-      if (current !== generation) return;
-      quotes = answer;
-    } catch (e) {
-      if (current === generation) loadError = marketsErrorText((e as Error).message);
-    } finally {
-      if (current === generation) draw();
+      if (!readQuotes) return;
+      const result = deps.readWatchlist ? await deps.readWatchlist() : { answer: await deps.source().quotes(next.provider) };
+      if (current === watchlistLoad) showQuotes(result);
+    } catch (error) {
+      if (current !== watchlistLoad) return;
+      const code = marketReadError(error);
+      showQuotes({ error: code, answer: quotes && quotes.provider === settings?.provider ? { ...quotes, stale: { error: code } } : undefined });
     }
   }
 
@@ -112,18 +118,18 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     draw();
     try {
       const current = ++generation;
+      watchlistLoad++;
       const next = await write();
       if (current !== generation) {
         deps.changed();
         return;
       }
+      if (!next || next.provider !== settings?.provider) quotes = null;
       if (next) settings = next;
-      quotes = null;
       loadError = '';
       companies.clear();
       status.textContent = done ?? tr('marketsSaved');
-      deps.changed();
-      void load();
+      deps.changed(settings ?? undefined);
     } catch (e) {
       status.textContent = marketsErrorText((e as Error).message);
     } finally { busy = false; draw(); }
@@ -136,7 +142,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     void update(async () => { await save(value); keyInput.value = ''; });
   }
 
-  const quoteOf = (symbol: string): MarketQuote | undefined => quotes?.items.find(item => item.symbol === symbol);
+  const quoteOf = (symbol: string): MarketQuote | undefined => shownQuotes()?.items.find(item => item.symbol === symbol);
   function move(at: number, by: -1 | 1) {
     if (!settings) return;
     const next = [...settings.watchlist];
@@ -154,43 +160,34 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     return b;
   }
 
-  // One ticker's sections, read once per open (the refresh button reads them again): the company view when the provider
-  // says company: true and the ticker is a company; else, or when that read fails, the quote detail, as the glasses do.
-  async function loadCompany(symbol: string) {
-    if (!settings) return;
-    const provider = settings.provider, source = deps.source();
-    const known = companies.get(symbol);
-    if (known && (known.view || known.detail || known.note || known.loading)) return;
-    const current = generation;
-    companies.set(symbol, { loading: true });
-    try {
-      let state: CompanyState | null = null;
-      if (provider !== TWELVE_DATA && companyCandidate(symbol) && companyOffered(provider, settings.providers) && source.company) {
-        state = await source.company(symbol, provider).then(view => ({ view }), () => null);
-      }
-      state ??= { detail: await source.detail(symbol, provider) };
-      if (current === generation) companies.set(symbol, state);
-    } catch (e) {
-      if (current === generation) companies.set(symbol, { note: marketsErrorText((e as Error)?.message || 'failed') });
-    } finally {
-      if (current !== generation) companies.delete(symbol);
+  function loadCompany(symbol: string, shared?: Promise<MarketSecurity>) {
+    if (!settings && !shared) return;
+    const prior = companies.get(symbol);
+    if (!shared && prior?.request) return prior.request;
+    const provider = settings?.provider;
+    const company = !!settings && settings.provider !== TWELVE_DATA && companyCandidate(symbol) && companyOffered(settings.provider, settings.providers);
+    const request = shared ?? readMarketSecurity(deps.source(), symbol, provider, company, prior?.result);
+    companies.set(symbol, { result: prior?.result, request });
+    void request.then(result => {
+      if (companies.get(symbol)?.request !== request) return;
+      companies.set(symbol, { result });
       draw();
-    }
+    });
+    return request;
   }
   function toggleCompany(symbol: string) {
     const opening = openSymbol !== symbol;
     openSymbol = opening ? symbol : null;
     if (opening) {
-      // Eugene's request: the glasses go to the security as well.
-      void Promise.resolve(deps.openOnGlasses?.(symbol)).catch(() => {});
-      void loadCompany(symbol);
+      const request = loadCompany(symbol);
+      if (request) void Promise.resolve(deps.openOnGlasses?.(symbol, request)).catch(() => {});
     }
     draw();
   }
   function drawPanel(symbol: string): HTMLElement {
-    const state = companies.get(symbol);
+    const state = companies.get(symbol)?.result;
     const width = Math.round(list.clientWidth) || 320;
-    if (state?.view && settings) {
+    if (state && 'view' in state && settings) {
       const key = `${state.view.asOf}|${state.view.symbol}|${getLang()}|${width}`;
       const kept = panels.get(symbol);
       if (kept?.key === key && kept.view === state.view) return kept.node;
@@ -206,8 +203,10 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     node.setAttribute('role', 'region');
     node.setAttribute('aria-label', displaySymbol(symbol));
     // The quote detail: the glasses' detail page lines without its first (the row above names the security).
-    if (state?.detail) node.append(...detailLines(state.detail).slice(1).map(line => el(doc, 'p', '', line)));
-    else node.append(el(doc, 'p', 'muted', state?.note ?? tr('loadingShort')));
+    if (state && 'detail' in state) {
+      if (state.companyError) node.append(el(doc, 'p', 'muted', marketsErrorText(state.companyError)));
+      node.append(...detailLines(state.detail).slice(1).map(line => el(doc, 'p', '', line)));
+    } else node.append(el(doc, 'p', 'muted', state && 'error' in state ? marketsErrorText(state.error) : tr('loadingShort')));
     return node;
   }
 
@@ -251,25 +250,28 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     return [row, drawPanel(symbol)];
   }
 
+  const shownQuotes = () => quotes?.provider === settings?.provider ? quotes : null;
+
   function draw() {
     if (!shown) return;
+    const available = shownQuotes();
     const watchlist = settings?.watchlist ?? [];
-    if (openSymbol && !watchlist.includes(openSymbol)) openSymbol = null;
+    if (openSymbol && settings && !watchlist.includes(openSymbol)) openSymbol = null;
     list.replaceChildren(...(settings
       ? watchlist.length ? watchlist.flatMap((symbol, at) => drawRow(symbol, at, watchlist.length)) : [el(doc, 'p', 'muted', tr('marketsEmptyPhone'))]
       : [el(doc, 'p', 'muted', loadError || tr('loadingShort'))]));
     // The source, the data time and the delay of what the list shows (the contest's rules: every view names them).
-    source.textContent = quotes ? sourceLine(quotes) : '';
-    if (quotes?.provider === TWELVE_DATA) {
+    source.textContent = available ? sourceLine(available) : '';
+    if (available?.provider === TWELVE_DATA) {
       const text = source.textContent;
-      const at = text.indexOf(quotes.source);
+      const at = text.indexOf(available.source);
       if (at >= 0) {
         const link = getKey.cloneNode(false) as HTMLAnchorElement;
-        link.textContent = quotes.source;
-        source.replaceChildren(text.slice(0, at), link, text.slice(at + quotes.source.length));
+        link.textContent = available.source;
+        source.replaceChildren(text.slice(0, at), link, text.slice(at + available.source.length));
       }
     }
-    source.hidden = !quotes;
+    source.hidden = !available;
     if (loadError && settings) status.textContent = loadError;
     // The data source: a choice only when the PC (or the phone) offers more than one.
     const demo = settings?.provider === 'demo';
@@ -339,31 +341,33 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   removeKey.addEventListener('click', () => setKey(''));
   refresh.addEventListener('click', () => {
     status.textContent = '';
-    companies.clear();
-    void load().then(() => { if (openSymbol) void loadCompany(openSymbol); });
+    void load(true);
+    if (openSymbol) void loadCompany(openSymbol);
   });
 
   return {
     // Called by phone.ts render(): the card follows the module page.
-    render(onModulePage: boolean, settingsPage = false) {
+    render(onModulePage: boolean, settingsPage = false, onGlasses = false) {
+      const opening = !shown;
       inSettings = settingsPage;
       if (inSettings && settingsAnchor && card.parentElement !== settingsAnchor.parentElement) settingsAnchor.after(card);
       if (!inSettings && card.parentElement !== homeParent) homeParent.append(card);
       const visible = onModulePage && deps.offered();
       card.hidden = !visible;
-      if (visible && !shown) { shown = true; void load(); }
-      if (!visible) { shown = false; generation++; }
+      if (visible && opening) { shown = true; void load(!deps.readWatchlist || (inSettings && !onGlasses)); }
+      if (!visible && shown) { shown = false; generation++; watchlistLoad++; openSymbol = null; }
       else draw();
     },
     // The glasses read new quotes: the card shows the same ones.
-    showQuotes(answer: MarketQuotes) { if (answer.provider === settings?.provider) { quotes = answer; draw(); } },
-    reload() { quotes = null; companies.clear(); if (shown) void load().then(() => { if (openSymbol) void loadCompany(openSymbol); }); },
-    reset() { settings = null; quotes = null; loadError = ''; keyInput.value = ''; shown = false; generation++; companies.clear(); openSymbol = null; },
+    showQuotes,
+    refreshWatchlist() { if (shown) void load(true); },
+    reload() { quotes = null; loadError = ''; companies.clear(); openSymbol = null; if (shown) void load(!deps.readWatchlist); },
+    reset() { settings = null; quotes = null; loadError = ''; keyInput.value = ''; shown = false; generation++; watchlistLoad++; companies.clear(); openSymbol = null; },
     // The glasses opened a security (their own click): the phone opens the same one under its row.
-    showSecurity(symbol: string) {
-      if (openSymbol === symbol) return;
+    showSecurity(symbol: string, request?: Promise<MarketSecurity>) {
       openSymbol = symbol;
-      if (shown) { void loadCompany(symbol); draw(); }
+      void loadCompany(symbol, request);
+      draw();
     },
   };
 }
