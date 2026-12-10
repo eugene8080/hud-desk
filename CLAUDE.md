@@ -28,6 +28,13 @@ appropriate"). Pick the agent and model per task.
 Balance Codex, Cursor and Claude across worker launches (Eugene, 2026-12-04: "you can use codex, cursor, claude
 in balance now, i'm at 3 days reset and 44% claude usage"; this replaces the 2026-12-03 Codex/Cursor-only week).
 Spread the launches rather than defaulting to one agent; their commits carry their own Agent trailer.
+Antigravity joins the mix (Eugene, 2026-12-10: "I have a antigravity ultra plan now. you can also delegate to it ...
+balance it out"): `worker-start --agent antigravity` (CLI `agy`, signed in; `agy models` lists Gemini 4 and Claude
+models). Check usage, the coordinator's own included, about once an hour in long sessions ("check the usage including
+your own once an hour during long sessions") and send new workers to the agents with the most room: Orca's
+`orca account list --json` -> `result.rateLimits` (Claude 5-hour and weekly, Codex weekly, Cursor monthly; never
+print the account email) and `agy usage` (Antigravity, percent remaining). 2026-12-10 21:40 UTC: Claude 12% 5-hour /
+39% weekly, Codex 3% weekly, Cursor 31% monthly, Antigravity 0%.
 2026-11-04 Eugene authorizes reading his
 existing Claude sessions and user-initiated G2 numbered/voice input. Do not
 autonomously prompt, launch or submit live Claude choices for tests. Use synthetic
@@ -88,19 +95,17 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
-- 2026-12-10 UTC coordinator state (late): main has worker markets-manual-refresh's 80dd83e merged but NOT released
-  (every ticker page in the picture layout, no native text; intraday line chart of the latest session on quote page 1
-  and after the company overview; Twelve Data time_series; Demo bars; tests 1,554 pass on the merge). Release it as the
-  next beta TOGETHER with worker markets-intraday-bridge (Cursor, dispatch ctx_07d7d84edb16, started late: its brief
-  sat unsent until the coordinator submitted it): Bloomberg GET /api/markets/intraday, needs BRIDGE_VERSION bump and a
-  bridge restart. Worker preview-gestures (Claude, WIP cb73642, resumed as dispatch ctx_40670d62270a): ring gestures
-  on the phone's 'On your glasses' preview (tap, double-tap, hold = action menu, swipes, row tap). Contest: Finance
-  entry text and 'new since 1.0.199' note due about Sat 12 Dec (TODOS.md). Eugene's G2 check of 1.0.248 open.
-- 2026-12-10 UTC worker markets-manual-refresh (Codex; pending merge): every HUD Desk ticker page uses the company
+- 2026-12-10 UTC beta 1.0.249 (app only, bridge 1.0.245): workers preview-gestures (Claude) and markets-manual-refresh's
+  intraday app follow-up (Codex, 80dd83e) merged and released. Still running: worker markets-intraday-bridge (Cursor,
+  dispatch ctx_07d7d84edb16): Bloomberg GET /api/markets/intraday; until it ships (BRIDGE_VERSION bump, bridge
+  restart) a Bloomberg ticker page shows 'Intraday unavailable' instead of the chart. Contest: Finance entry text and
+  'new since 1.0.199' note due about Sat 12 Dec (TODOS.md). Open: Eugene's G2 check of 1.0.248 and phone/G2 check of
+  1.0.249.
+- 2026-12-10 UTC worker markets-manual-refresh (Codex; merged, beta 1.0.249): every HUD Desk ticker page uses the company
   picture layout. The intraday line appears on the first quote page and after the company overview, with the same
   chart on the phone. Bloomberg waits for the advertised bridge route. Twelve Data shares its credit budget with
   quotes. See docs/markets.md and docs/worklog.md.
-- 2026-12-10 UTC worker preview-gestures (Claude; NOT merged, no beta, app only): the phone's 'On your glasses' preview is
+- 2026-12-10 UTC worker preview-gestures (Claude; merged, beta 1.0.249, app only): the phone's 'On your glasses' preview is
   the ring: tap = click (a list row: cursor there, then click), double-tap = back (never closes the app), hold = the
   long-press actions as a list (talk pages: the ring's hold), swipes up/down = cursor, left/right = pages. Simulator check
   passed (scripts/check-preview-gestures-simulator.mjs). Open: his phone check. See docs/session-list.md and docs/worklog.md.
@@ -513,7 +518,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.248. When Even Hub
+  1.0.249. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

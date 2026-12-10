@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.248**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.249**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -769,5 +769,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.248: Markets company pages always open for a stock with company data (a loading page while Bloomberg answers, errors shown in place) instead of sometimes the old text page. Each page fits one screen, the ticker row is highlighted, page 1 points to the charts on pages 4-7 (the phone has a Charts jump), and long-press offers Refresh, the font, extra dimming and the background.
+1.0.249: Control your glasses from the phone: tap, double-tap, hold or swipe on the 'On your glasses' preview, as with the ring. Tap a row to open it, double-tap to go back, hold for the actions. Markets: every security page, indices too, is a picture page that fits the screen, with a line chart of today's session (or the last one before the open) for Twelve Data and Demo data. The Bloomberg chart comes in the next update.
 <!-- whatsnew:end -->

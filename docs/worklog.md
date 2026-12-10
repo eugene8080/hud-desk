@@ -16,7 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-10 UTC worker markets-manual-refresh (Codex; intraday app follow-up pending merge): all HUD Desk
+2026-12-10 UTC beta 1.0.249 (app only; bridge 1.0.245): coordinator merged worker preview-gestures (Claude;
+c4c1a20, merge a625ca6) on top of worker markets-manual-refresh's intraday app follow-up (Codex; 80dd83e, merge
+df2f0a5fdd). Review of preview-gestures: the gesture recogniser (app/src/preview-gestures.ts) only classifies; every
+gesture goes down the ring's path (main.ts previewGesture -> glassEvent -> onEvent); a hold opens showActionMenu except
+where a hold talks; double-tap does nothing where the ring's double-click would close the app; a row tap writes the
+cursor first, then clicks. On the merge: app tsc passes; `node --test --test-concurrency=8 tests/*.test.mjs` 1,572
+tests, 1,570 pass, 0 fail, 2 skipped. Released without waiting for worker markets-intraday-bridge (Cursor, still
+running): until its bridge route is advertised, a Bloomberg ticker page shows 'Intraday unavailable: ...' in place of
+the chart; Twelve Data and Demo draw it. Open: Eugene's phone and G2 check (gestures; picture pages, SPX overflow).
+Tests and upload: in this release's commit.
+
+2026-12-10 UTC worker markets-manual-refresh (Codex; intraday app follow-up merged, beta 1.0.249): all HUD Desk
 ticker pages now use four 288x144 tiles, even with the Native menu font. Quote pages wrap inside their own
 picture pagination. The intraday chart opens on page 1 for quote tickers and page 2 after a company's
 overview, with the latest session and a dashed previous-close line when available. The phone shows the
@@ -30,7 +41,7 @@ one temporary-file EPERM in the macOS setup test. That test passed in isolation.
 rerun had 1,554 pass, 2 skip and 0 fail. Release and live Bloomberg or physical G2 checks remain with
 the coordinator.
 
-2026-12-10 UTC worker preview-gestures (Claude; NOT merged, no beta, app only): the phone's 'On your glasses' preview
+2026-12-10 UTC worker preview-gestures (Claude; merged, beta 1.0.249, app only): the phone's 'On your glasses' preview
 controls the glasses in every module, as the ring does (Eugene: "if I tap and hold it should bring up the context menu if
 I double tap, it should also go back ... the glasses is mainly for viewing"). app/src/preview-gestures.ts recognises the
 gesture on #glasses-canvas; main.ts previewGesture sends it down the ring's path (glassEvent -> onEvent). Tap = CLICK,
