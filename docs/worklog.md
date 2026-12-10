@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC watch coordinator merged worker watch-test-clock (merge be8b7c5; NO beta, no bridge restart).
+BEHAVIOUR-NEUTRAL BRIDGE CHANGE: bridge/watch.mjs createWatch takes summaryWaitMs, default SUMMARY_WAIT (2,700 ms);
+bridge/server.mjs passes nothing, so the live summary wait and race are the same as in bridge 1.0.242. A beta whose
+'Bridge files changed' check stops on this commit can pass --bridge-unchanged for it. Review: the rewritten test calls
+createWatch directly, so no test now sends GET /api/watch/summary over HTTP through createBridge (server wiring,
+watch key, 200, 160-byte cap); follow-up sent to the same worker (dispatch ctx_b8b95cb9f597) to add one HTTP test
+through serve() without a wall-clock bound. Merged tree, first full run: 1,512 tests, 1,509 pass, 1 fail, 2 skipped;
+the failure was tests/reader-delete.test.mjs:70 'a folder document: its file goes to the Recycle Bin ... the scan
+does not bring it back' (line 98: the restored file not found by the next scan), unrelated to this merge (Reader
+only; passes 5/5 alone): a load flake, open (passed to the Markets coordinator, who owns the Reader releases).
+Second full run: 1,512 tests, 1,510 pass, 0 fail, 2 skipped.
+
 2026-12-10 UTC worker watch-test-clock (Cursor; NOT merged, no beta, no bridge restart): the HUD Watch summary
 test no longer depends on wall-clock time. Cause, recorded under beta 1.0.243: tests/watch-api.test.mjs
 'watch refreshes summary after 30 seconds and bounds a hung refresh' failed once under full-suite load. It waits
