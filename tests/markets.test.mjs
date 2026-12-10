@@ -64,6 +64,7 @@ async function bridgeWith(t, options = {}) {
   const clock = { now: Date.UTC(2026, 11, 10, 8, 0, 0) };
   const fake = fakeProvider(clock);
   if (options.company) options.company(fake, clock);
+  if (options.intraday) options.intraday(fake, clock);
   const server = createBridge({ token: TOKEN, mailConfig: null, beeperConfig: {}, privateHosts: ['127.0.0.1'],
     marketsConfig: options.config ?? {}, marketsOptions: { providers: [fake.provider], dir, now: () => clock.now, log: () => {} } }).listen(0, '127.0.0.1');
   t.after(async () => { await new Promise(resolve => server.close(resolve)); await rm(dir, { recursive: true, force: true }); });
@@ -186,6 +187,76 @@ test('company shares concurrent requests, reuses and refreshes quotes, expires f
   clock.now += 900_000;
   assert.deepEqual(await call(port, 'GET', path), { status: 504, data: { ok: false, error: 'timeout' } });
   assert.equal(reads, 3);
+});
+
+test('intraday requires a pairing token and a private host and rejects a provider without it', async t => {
+  const path = '/api/markets/intraday?provider=sample&symbol=abc';
+  const { port } = await bridgeWith(t);
+  assert.equal((await call(port, 'GET', path, undefined, '')).status, 401);
+  assert.deepEqual(await call(port, 'GET', path, undefined, TOKEN, 'example.org'), { status: 403, data: { ok: false, error: 'private-route' } });
+  assert.deepEqual(await call(port, 'GET', path), { status: 404, data: { ok: false, error: 'not-supported' } });
+  assert.equal((await call(port, 'GET', '/api/markets/intraday?symbol=%40')).status, 400);
+});
+
+test('intraday caches a live session for a minute and a closed one for 15 minutes, shares one read, and keeps a stale chart', async t => {
+  let reads = 0, live = true, fail = false;
+  const { port, clock, fake } = await bridgeWith(t, { intraday: ({ provider }) => {
+    provider.intraday = async (symbol, quote) => {
+      reads++;
+      assert.equal(quote.currency, 'USD');
+      if (fail) throw new MarketsError('timeout', 504);
+      const at = new Date(clock.now).toISOString();
+      return {
+        symbol, source: 'Sample', asOf: at, delayNote: provider.delayNote, currency: quote.currency,
+        session: live ? '2026-12-10' : '2026-12-09', live, intervalMin: 5,
+        points: [{ t: '2026-12-10T14:30:00.000Z', close: 10 }, { t: '2026-12-10T14:35:00.000Z', close: 11 }],
+        previousClose: 9, open: 10, high: 11, low: 9.5, last: 11,
+        eventType: 'TRADE', zone: 'mic', previousFrom: 'PX_YEST_CLOSE', barCount: 2, tried: ['TRADE'],
+      };
+    };
+  } });
+  assert.equal((await call(port, 'GET', '/api/capabilities')).data.markets.providers[0].intraday, true);
+  const path = '/api/markets/intraday?symbol=abc';
+  const [one, two] = await Promise.all([call(port, 'GET', path), call(port, 'GET', '/api/markets/intraday?symbol=ABC')]);
+  assert.deepEqual(one, two);
+  assert.equal(one.status, 200);
+  assert.equal(reads, 1);
+  assert.equal(fake.state.calls.quote, 1);
+  assert.deepEqual(Object.keys(one.data), ['intraday']);
+  assert.equal(one.data.intraday.eventType, undefined);
+  assert.equal(one.data.intraday.live, true);
+  assert.equal(one.data.intraday.previousClose, 9);
+  assert.deepEqual(one.data.intraday.points, [{ t: '2026-12-10T14:30:00.000Z', close: 10 }, { t: '2026-12-10T14:35:00.000Z', close: 11 }]);
+  clock.now += 59_000;
+  await call(port, 'GET', path);
+  assert.equal(reads, 1);
+  assert.equal(fake.state.calls.quote, 1, 'a cached chart does not read the quote again');
+  clock.now += 2_000;
+  assert.equal((await call(port, 'GET', path)).data.intraday.asOf, '2026-12-10T08:01:01.000Z');
+  assert.equal(reads, 2);
+  live = false;
+  const closed = await call(port, 'GET', '/api/markets/intraday?symbol=shut');
+  assert.equal(closed.data.intraday.live, false);
+  assert.equal(closed.data.intraday.session, '2026-12-09');
+  const closedReads = reads;
+  clock.now += 15 * 60_000 - 1_000;
+  await call(port, 'GET', '/api/markets/intraday?symbol=shut');
+  assert.equal(reads, closedReads);
+  clock.now += 1_000;
+  await call(port, 'GET', '/api/markets/intraday?symbol=shut');
+  assert.equal(reads, closedReads + 1);
+  fail = true;
+  clock.now += 15 * 60_000;
+  const stale = await call(port, 'GET', '/api/markets/intraday?symbol=shut');
+  assert.equal(stale.status, 200);
+  assert.deepEqual(stale.data.stale, { error: 'timeout' });
+  assert.equal(stale.data.intraday.session, '2026-12-09');
+  clock.now += 16 * 60_000;
+  assert.deepEqual(await call(port, 'GET', '/api/markets/intraday?symbol=shut'), { status: 504, data: { ok: false, error: 'timeout' } });
+  fail = false;
+  const before = reads;
+  assert.deepEqual(await call(port, 'GET', '/api/markets/intraday?symbol=bad'), { status: 404, data: { ok: false, error: 'unknown symbol' } });
+  assert.equal(reads, before);
 });
 
 test('a bridge without a markets config offers no Markets module', async t => {
@@ -395,6 +466,35 @@ test('detail asks for BEst figures in the quote currency, keeps a minor unit, an
   assert.equal(bare.quote.currency, undefined);
   assert.equal(bare.estimates.currency, 'EUR');
   assert.deepEqual(bare.estimates.years.map(year => year.eps), [2.1, 2.45]);
+});
+
+test('the Bloomberg provider keeps the latest session from intraday bars and the quote currency', async t => {
+  const provider = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('ok'), probe: async () => true,
+    now: () => Date.UTC(2026, 11, 10, 15, 0, 0) });
+  t.after(() => provider.close());
+  const view = await provider.intraday('NWTR US Equity');
+  assert.equal(view.currency, 'USD');
+  assert.equal(view.session, '2026-12-10');
+  assert.equal(view.live, true);
+  assert.equal(view.zone, 'mic');
+  assert.equal(view.eventType, 'TRADE');
+  assert.deepEqual(view.tried, ['TRADE']);
+  assert.equal(view.previousFrom, 'PX_YEST_CLOSE');
+  assert.equal(view.previousClose, 39);
+  assert.equal(view.barCount, 6);
+  assert.equal(view.intervalMin, 5);
+  assert.equal(view.open, 15.5);
+  assert.equal(view.high, 16.5);
+  assert.equal(view.low, 10);
+  assert.equal(view.last, 11);
+  assert.equal(view.points[0].t, '2026-12-10T14:30:00.000Z');
+  assert.equal(view.points.at(-1).close, 11);
+  const pence = await provider.intraday('PENCE LN Equity');
+  assert.equal(pence.currency, 'GBp');
+  assert.equal(pence.session, '2026-12-10');
+  assert.equal(pence.previousClose, 180);
+  await assert.rejects(provider.intraday('FLAT US Equity'), { code: 'no data' });
+  await assert.rejects(provider.intraday('NOPE US Equity'), { code: 'unknown symbol' });
 });
 
 test('the Bloomberg provider names a logged-out Terminal, a missing blpapi and a worker that does not answer', async t => {

@@ -96,6 +96,7 @@ A provider is one data source behind one shape (`bridge/markets.mjs`):
   quote(symbols) -> Promise<Quote[]>,    // one per symbol, in order; a bad symbol is a row with `error`
   detail(symbol) -> Promise<{ quote, estimates? }>,
   company?(symbol, quote) -> Promise<CompanyView>,
+  intraday?(symbol, quote) -> Promise<IntradayView>,
   close() }
 ```
 
@@ -104,7 +105,7 @@ Errors are `MarketsError(code, status)`. Watchlists are kept per provider, becau
 
 - **bloomberg** (`bridge/markets-bloomberg.mjs`, `bridge/markets-bloomberg.py`): the Bloomberg Terminal on the bridge
   PC through the Desktop API (bbcomm, `localhost:8194`). Node has no blpapi, so a Python worker holds one blpapi
-  session and runs reference-data (BDP, BDS) and fiscal historical (BDH) requests over JSON lines on stdin/stdout, one at a time, and
+  session and runs reference-data (BDP, BDS), fiscal historical (BDH) and intraday bar requests over JSON lines on stdin/stdout, one at a time, and
   stops after 10 idle minutes (the pattern of `bridge/chat-voice.mjs`). Before each request a TCP probe of the port
   answers in about 1 ms whether anything listens, so a closed Terminal is named at once (blpapi's own session start
   takes about 17 s per attempt without a Terminal, measured 2026-12-10). Python: `markets.bloomberg.python` in
@@ -132,8 +133,9 @@ Reader): the watchlist is personal and the Desktop API licence is for the Termin
 | `GET /api/markets/quotes?provider=&symbols=` | `MarketQuotes`; `symbols` comma-separated, default the watchlist |
 | `GET /api/markets/detail?provider=&symbol=` | `MarketDetail` |
 | `GET /api/markets/company?provider=&symbol=` | `{ company: CompanyView, stale? }` |
+| `GET /api/markets/intraday?provider=&symbol=` | `{ intraday: IntradayView, stale? }` |
 
-`GET /api/capabilities` has `markets: { providers: [{ id, name, source, delayNote, where, company? }] }` and `markets` in
+`GET /api/capabilities` has `markets: { providers: [{ id, name, source, delayNote, where, company?, intraday? }] }` and `markets` in
 `modules` when a provider is usable on this PC (a Python with blpapi is found; the Terminal may still be closed) or
 `markets.enabled` is true. Bridges before it omit both; the app then offers no Markets module.
 
@@ -143,7 +145,8 @@ errors inside an answer: `unknown symbol`, `no price`, `no data`.
 
 Cache: a quote is served from memory for 10 s (`markets.quoteTtlMs`), a detail for 60 s (`markets.detailTtlMs`);
 concurrent asks share one request. When the provider fails, quotes and details read in the last 30 minutes come back
-with `stale: { error }` and their own (older) `asOf`.
+with `stale: { error }` and their own (older) `asOf`. An intraday chart uses the same stale window; its fresh
+lifetime is in 'Intraday chart'.
 
 ## Shapes
 
@@ -347,6 +350,60 @@ Fabrikam and Relecloud in Terminus 6x12 (English), Relecloud in Japanese and Fab
 (`glasses-<ticker>-<lang>-<font>-<page>.png`), and the phone card at 360 and 412 px, light and dark, with Fabrikam,
 Relecloud and the Twelve Data quote and terms line open (`phone-<state>-<width>-<theme>.png`).
 
+## Intraday chart
+
+`GET /api/markets/intraday` uses the pairing token and the private-host gate. Bloomberg sets `intraday: true` on its
+entry in `capabilities.markets.providers`. A provider with no intraday support answers HTTP 404
+`{ ok: false, error: 'not-supported' }`. An unknown symbol is 404 `unknown symbol`. A window with no usable bars is
+502 `no data`. The app draws the chart (the Markets app worker); this route only returns the series.
+
+The bridge asks for the last four days (96 hours, inside the worker's five-day limit) of 5-minute bars and keeps the
+bars whose exchange date is the latest bar's exchange date. That is today's session when it has started, and the
+previous session before the open, after a weekend, or on a holiday. A session that trades across local midnight
+(some futures, currencies) shows that latest date only, not the earlier part of the same trading day.
+
+`live` is true when that date is today in the exchange zone and the latest bar is at most 30 minutes old (a bar up
+to one minute ahead of the bridge clock still counts). There is no separate market-status field: a cash close more
+than 30 minutes ago is not live, even on the same date.
+
+The exchange zone is `ID_MIC_PRIM_EXCH` when that MIC is one the bridge maps to an IANA name (so New York and London
+follow daylight saving). Otherwise `TIME_ZONE_NUM`. FLDS names that field only "Time Zone Number" (a double). A
+number from -12 to 14 is read as hours from UTC. On 2026-12-10 the three names that returned it (IBM, 700 HK, CL1)
+also had a mapped MIC, and that hour offset gave the same date as the MIC. SPX Index and EURUSD Curncy returned
+neither field, so their session date is the UTC date. A US cash session finishes in the UTC evening, still on the
+New York date, so those bars keep the right date. The check records which source was used (`zone=mic`,
+`zone=offset` or `zone=utc`).
+
+`previousClose` is `PX_YEST_CLOSE` when the session date is today and Bloomberg returned it: that field is the close
+before today. When the session is an earlier date, `PX_YEST_CLOSE` is that session's own close, so the baseline is
+the last bar of the previous date in the four-day window (`previous=prior-session`). It is omitted when the window
+has no earlier session. `open` is the first bar's open; `high` and `low` are the max and min across every bar of the
+session, including bars the chart does not plot; `last` is the last bar's close. `currency` is the quote's `CRNCY`,
+with a minor unit left as Bloomberg spells it (`GBp`), the same rule as detail since 1.0.242.
+
+Points are `{ t, close }` in UTC, oldest first, at most 120. A session with more bars (a 24-hour currency day is
+about 288 five-minute bars) is thinned evenly; the first and the last bar stay. The worker does not invent a bar:
+`gapFillInitialBar` is false.
+
+The chart is cached per provider and symbol: 60 seconds while `live` is true, 15 minutes when it is not, one
+request in flight per key. A failed read returns a chart from the last 30 minutes with `stale: { error }` and the
+original `asOf`.
+
+The worker sends one `IntradayBarRequest` on `//blp/refdata` (read only: no subscription, no order service). The
+Core Developer Guide's intraday bar event types are TRADE, BID, ASK, BEST_BID and BEST_ASK, one type per request,
+with start and end in UTC. Interval here is 5, and the worker rejects an interval outside 1-60 or a window longer
+than five days. Bid ticks are published as BID or BEST_BID depending on the exchange. The request tries TRADE, then
+BID, then BEST_BID, and keeps the first type that returns a bar. On 2026-12-10 TRADE answered every name that was
+checked: SPX Index (82 bars), IBM US Equity (81), 700 HK Equity (70), EURUSD Curncy (260, thinned to 120) and
+CL1 Comdty (198, thinned to 120). BID and BEST_BID were not needed. 700 HK was not live, and its baseline was the
+prior session's last bar: the read was before the Hong Kong open, so the latest bar's exchange date was not today.
+The others were live, and the baseline was `PX_YEST_CLOSE`. The check prints counts and shapes only.
+
+`IntradayView` is `{ symbol, source, asOf, delayNote?, currency?, session: 'YYYY-MM-DD', live, intervalMin,
+points: [{ t, close }], previousClose?, open?, high?, low?, last? }`. `session` is the exchange date. The wire
+does not include the event type, the zone source or which close was used; `node scripts/markets-fields.mjs --intraday`
+prints those, plus counts and shapes, and no price.
+
 ## Config (`bridge/config.local.json`, all optional)
 
 ```
@@ -392,8 +449,9 @@ and AI Chat keep their own line. `app/src/share.ts` `sharePictureNote`.
 - His G2 and phone check, including the icon-only bar and the Markets licence line.
 - No Ctrl+1..6 shortcut for Markets (Ctrl+1..5 stay Coding .. AI Chat, Ctrl+6 Settings); row 0, the phone bar and
   Ctrl+Shift+P reach it.
-- No per-ticker alerts, intraday history, News or WhatsApp commands; no price charts (the company view charts
-  fundamentals only). No trading of any kind.
+- No per-ticker alerts, News or WhatsApp commands. The bridge serves today's session, or the last one before the
+  open, at `GET /api/markets/intraday` (section 'Intraday chart'). The glasses and phone chart is the Markets app
+  worker. The company view charts fundamentals only. No trading of any kind.
 - Company view (worker markets-company-app, 2026-12-10): not seen on his G2 or phone yet; Bloomberg's live answer not
   drawn yet (the app was built against the contract and Demo data; the bridge route merged the same day). No
   EBITDA, capex, cost lines or cash flow pages (the contract has none), no geographic segments, no per-bar tap

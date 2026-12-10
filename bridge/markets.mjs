@@ -7,6 +7,7 @@
 //     quote(symbols) -> Promise<Quote[]>,   // one per symbol, in order; a bad symbol is a row with `error`
 //     detail(symbol) -> Promise<{ quote, estimates? }>,
 //     company?(symbol, quote) -> Promise<CompanyView>,
+//     intraday?(symbol, quote) -> Promise<IntradayView>,
 //     close() }
 // Errors are MarketsError(code, status) (bridge/markets-bloomberg.mjs). The bridge has 'bloomberg'
 // (bridge/markets-bloomberg.mjs); the phone-only 'yahoo' provider of HUD Markets lives in the app and returns the
@@ -18,13 +19,16 @@
 //   GET  /api/markets/quotes?provider=&symbols=    -> Quotes (symbols: comma-separated; default the watchlist)
 //   GET  /api/markets/detail?provider=&symbol=     -> Detail
 //   GET  /api/markets/company?provider=&symbol=    -> { company, stale? }
+//   GET  /api/markets/intraday?provider=&symbol=   -> { intraday, stale? }
 // Every answer that carries data names its source, the time the bridge read it (asOf) and the provider's delay note
 // (Even's Finance track rules: source, timestamps, delay).
 //
 // Cache (so the glasses can refresh often without hammering the Terminal): a quote is served from memory for
-// quoteTtlMs (10 s), a detail for detailTtlMs (60 s); concurrent asks for the same data share one request. When the
+// quoteTtlMs (10 s), a detail for detailTtlMs (60 s), a company for 15 min. An intraday chart is kept for 60 s while
+// its session is live and for 15 min when it is not. Concurrent asks for the same data share one request. When the
 // provider fails, quotes read in the last staleMs (30 min) are answered with `stale` naming the failure, so the
-// glasses keep the last prices with a mark instead of a blank list.
+// glasses keep the last prices with a mark instead of a blank list. A company or an intraday chart read in that
+// same window comes back the same way.
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +56,8 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
   const quoteTtlMs = positive(settingsConfig.quoteTtlMs, 10_000);
   const detailTtlMs = positive(settingsConfig.detailTtlMs, 60_000);
   const companyTtlMs = 15 * 60_000;
+  const intradayLiveTtlMs = 60_000;
+  const intradayClosedTtlMs = 15 * 60_000;
   const staleMs = 30 * 60_000;
   const file = join(dir, 'settings.json');
 
@@ -86,7 +92,8 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     settings = next;
   }
   const describe = provider => ({ id: provider.id, name: provider.name, source: provider.source, delayNote: provider.delayNote,
-    where: provider.where ?? 'bridge', ...(typeof provider.company === 'function' && { company: true }) });
+    where: provider.where ?? 'bridge', ...(typeof provider.company === 'function' && { company: true }),
+    ...(typeof provider.intraday === 'function' && { intraday: true }) });
   async function settingsAnswer() {
     const current = await load();
     return { ok: true, provider: current.provider, watchlist: current.watchlists[current.provider] ?? [],
@@ -118,6 +125,7 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
   const quotes = new Map(); // `${provider}|${symbol}` -> { at, item }
   const details = new Map(); // `${provider}|${symbol}` -> { at, value }
   const companies = new Map(); // `${provider}|${symbol}` -> { at, value }
+  const intradays = new Map(); // `${provider}|${symbol}` -> { at, value }
   const inflight = new Map(); // a request key -> its promise
   function shared(key, run) {
     if (inflight.has(key)) return inflight.get(key);
@@ -232,6 +240,34 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     });
   }
 
+  async function readIntraday(query) {
+    const provider = chosen(query, await load());
+    const symbol = provider.normalize(query.get('symbol') ?? '');
+    if (!symbol) throw new MarketsError('bad symbol', 400);
+    if (typeof provider.intraday !== 'function') throw new MarketsError('not-supported', 404);
+    const key = `${provider.id}|${symbol}`;
+    return shared(`i|${key}`, async () => {
+      const kept = intradays.get(key);
+      const ttl = kept?.value?.live === true ? intradayLiveTtlMs : intradayClosedTtlMs;
+      if (kept && now() - kept.at < ttl) return { intraday: kept.value };
+      try {
+        const quoted = await readQuotes(new URLSearchParams({ provider: provider.id, symbols: symbol }), true);
+        const quote = quoted.items[0];
+        if (quote?.error === 'unknown symbol') throw new MarketsError('unknown symbol', 404);
+        const value = intradayAnswer(await provider.intraday(symbol, quote));
+        intradays.delete(key);
+        intradays.set(key, { at: now(), value });
+        if (intradays.size > 100) intradays.delete(intradays.keys().next().value);
+        return { intraday: value };
+      } catch (error) {
+        const failure = error instanceof MarketsError ? error : new MarketsError('failed', 502);
+        log(`[markets] ${provider.id} intraday failed: ${failure.code}`);
+        if (kept && now() - kept.at < staleMs) return { intraday: kept.value, stale: { error: failure.code } };
+        throw failure;
+      }
+    });
+  }
+
   // Capabilities: whether to offer the module, and the providers. Bloomberg is offered when a Python with blpapi is
   // found (the Terminal itself may be closed: the glasses then say so) or when markets.enabled is true.
   let offeredAt = -Infinity, offeredValue = null, offeredPending = null;
@@ -252,6 +288,7 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
       'GET /api/markets/quotes': query => readQuotes(query),
       'GET /api/markets/detail': query => readDetail(query),
       'GET /api/markets/company': query => readCompany(query),
+      'GET /api/markets/intraday': query => readIntraday(query),
     },
     // { providers } for GET /api/capabilities, or null when no provider is usable on this PC.
     async capabilities() {
@@ -264,6 +301,16 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
   };
 }
 
+// The chart contract (docs/markets.md 'Intraday chart'). Provider notes used by the live check stay off the wire.
+const INTRADAY_KEYS = ['symbol', 'source', 'asOf', 'delayNote', 'currency', 'session', 'live', 'intervalMin', 'points',
+  'previousClose', 'open', 'high', 'low', 'last'];
+function intradayAnswer(value) {
+  if (!value || typeof value !== 'object' || typeof value.symbol !== 'string' || typeof value.session !== 'string'
+    || typeof value.live !== 'boolean' || !Array.isArray(value.points)) throw new MarketsError('failed', 502);
+  const view = {};
+  for (const key of INTRADAY_KEYS) if (value[key] !== undefined) view[key] = value[key];
+  return view;
+}
 function positive(value, fallback) {
   return Number.isInteger(value) && value > 0 && value <= 24 * 3600_000 ? value : fallback;
 }

@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC worker markets-intraday-bridge (Cursor; not merged): Bloomberg intraday bars on
+  GET /api/markets/intraday (today's session, or the last one before the open; 5-minute bars, at most 120 points).
+  Live check: TRADE for SPX, IBM, 700 HK, EURUSD and CL1; 700 HK was not live (before the Hong Kong open). No app
+  change, no beta, no bridge restart. See docs/markets.md 'Intraday chart'.
 - 2026-12-10 UTC beta 1.0.247 (app only, bridge 1.0.245): worker markets-manual-refresh (Codex) merged: Markets reads on open and
   Refresh. Phone taps share a ticker read with the glasses. Paging, searching and backing out use the
   displayed snapshot. A failed read keeps available data and its time with an old marker. See docs/markets.md.

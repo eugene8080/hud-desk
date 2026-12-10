@@ -11,19 +11,22 @@
 //   node scripts/markets-fields.mjs                       # SPX Index, IBM US Equity, 700 HK Equity, BABA US Equity
 //   node scripts/markets-fields.mjs "AAPL US Equity" ...  # other public securities
 //   node scripts/markets-fields.mjs --company             # company check for IBM, NVDA and 700 HK by default
+//   node scripts/markets-fields.mjs --intraday            # intraday shape check: SPX, IBM, 700 HK, EURUSD, CL1
 // Python: config.local.json markets.bloomberg.python, else the first python with blpapi on PATH.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { COMPANY_ACTUAL_EPS, COMPANY_ESTIMATE_FIELDS, COMPANY_FORWARD_FIELDS, COMPANY_HEADER_FIELDS,
-  COMPANY_HISTORY_FIELDS, COMPANY_SEGMENT_FIELDS, createBloombergProvider, derivedDilutedEps, DETAIL_FIELDS,
-  estimateCurrency, fiscalHistoryRequest, QUOTE_FIELDS, YEAR_FIELDS } from '../bridge/markets-bloomberg.mjs';
+  COMPANY_HISTORY_FIELDS, COMPANY_SEGMENT_FIELDS,   createBloombergProvider, derivedDilutedEps, DETAIL_FIELDS,
+  estimateCurrency, exchangeDate, exchangeZone, fiscalHistoryRequest, QUOTE_FIELDS, YEAR_FIELDS } from '../bridge/markets-bloomberg.mjs';
 
 const localFile = fileURLToPath(new URL('../bridge/config.local.json', import.meta.url));
 const local = existsSync(localFile) ? JSON.parse(readFileSync(localFile, 'utf8')) : {};
 const companyOnly = process.argv.includes('--company');
-const args = process.argv.slice(2).filter(arg => arg !== '--company');
+const intradayOnly = process.argv.includes('--intraday');
+const args = process.argv.slice(2).filter(arg => arg !== '--company' && arg !== '--intraday');
 const provider = createBloombergProvider(local.markets?.bloomberg ?? {});
-const securities = args.length ? args : companyOnly ? ['IBM US Equity', 'NVDA US Equity', '700 HK Equity']
+const securities = args.length ? args : intradayOnly ? ['SPX Index', 'IBM US Equity', '700 HK Equity', 'EURUSD Curncy', 'CL1 Comdty']
+  : companyOnly ? ['IBM US Equity', 'NVDA US Equity', '700 HK Equity']
   : ['SPX Index', 'IBM US Equity', '700 HK Equity', 'BABA US Equity'];
 const codeOf = value => estimateCurrency(value) ?? 'none';
 const shape = value => value === null || value === undefined ? 'empty' : typeof value;
@@ -56,14 +59,62 @@ async function checkCompany(symbol, quote) {
   console.log(`  Latest FY EARN_FOR_COMMON / IS_SH_FOR_DILUTED_EPS within 5% of IS_DILUTED_EPS: ${yesNo(Number.isFinite(calculated) && Number.isFinite(reported) && Math.abs(calculated - reported) <= Math.abs(reported) * 0.05)}`);
 }
 
+function checkIntraday(symbol, view) {
+  const session = typeof view.session === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(view.session) ? view.session.replaceAll(/\d/g, '9') : 'empty';
+  const points = Array.isArray(view.points) ? view.points.length : 'empty';
+  console.log(`${symbol}: intraday bars=${view.barCount ?? 'empty'} points=${points} session=${session} live=${yesNo(view.live)} ` +
+    `event=${view.eventType ?? 'empty'} tried=${Array.isArray(view.tried) ? view.tried.join(',') : 'empty'} zone=${view.zone ?? 'empty'} ` +
+    `previous=${view.previousFrom ?? 'none'} interval=${view.intervalMin ?? 'empty'} ` +
+    `${['open', 'high', 'low', 'last', 'previousClose', 'currency'].map(key => `${key}=${shape(view[key])}`).join(' ')}`);
+  if (typeof points === 'number' && points > 120) {
+    console.log('  OVER 120 points');
+    process.exitCode = 1;
+  }
+}
+
 try {
-  if (!companyOnly) {
+  if (intradayOnly) {
+    const names = ['PX_YEST_CLOSE', 'TIME_ZONE_NUM', 'ID_MIC_PRIM_EXCH'];
+    const started = Date.now();
+    const info = await provider.fieldInfo(names);
+    console.log(`Intraday field info (${Date.now() - started} ms):`);
+    for (const field of names) {
+      const row = info[field];
+      console.log(`  ${field}: ${row?.error ? `NOT FOUND (${row.error})` : row ? `${row.datatype} | ${row.description}` : 'NOT FOUND'}`);
+    }
+    for (const security of securities) {
+      const symbol = provider.normalize(security);
+      if (!symbol) { console.log(`${security}: not a security string`); continue; }
+      const t0 = Date.now();
+      try {
+        const [quote] = await provider.quote([symbol]);
+        if (quote.error === 'unknown symbol') { console.log(`${symbol}: intraday unknown symbol`); process.exitCode = 1; continue; }
+        const view = await provider.intraday(symbol, quote);
+        checkIntraday(symbol, view);
+        const zoneRow = (await provider.reference([symbol], ['TIME_ZONE_NUM', 'ID_MIC_PRIM_EXCH'])).data?.[symbol];
+        const hours = zoneRow?.TIME_ZONE_NUM;
+        const offsetOk = typeof hours === 'number' && Number.isFinite(hours) && hours >= -12 && hours <= 14;
+        const mic = typeof zoneRow?.ID_MIC_PRIM_EXCH === 'string' ? zoneRow.ID_MIC_PRIM_EXCH.trim() : '';
+        const micState = !mic ? 'empty' : exchangeZone(mic, undefined).source === 'mic' ? 'mapped' : 'unmapped';
+        console.log(`  tz=${shape(hours)} offset=${offsetOk ? 'in-range' : 'unused'} mic=${micState}`);
+        const latest = Date.parse(view.points?.at(-1)?.t ?? '');
+        if (micState === 'mapped' && offsetOk && Number.isFinite(latest)) {
+          const same = exchangeDate(latest, exchangeZone(mic, undefined)) === exchangeDate(latest, exchangeZone('', hours));
+          console.log(`  offset date matches MIC date: ${same ? 'yes' : 'NO'}`);
+        }
+        console.log(`  read ${Date.now() - t0} ms`);
+      } catch (error) {
+        console.log(`${symbol}: intraday ${error.code ?? 'failed'} (${Date.now() - t0} ms)`);
+        process.exitCode = 1;
+      }
+    }
+  } else if (!companyOnly) {
     const started = Date.now();
     const info = await provider.fieldInfo([...new Set([...QUOTE_FIELDS, ...YEAR_FIELDS, ...DETAIL_FIELDS])]);
     console.log(`Field info (${Date.now() - started} ms):`);
     for (const [field, row] of Object.entries(info)) console.log(`  ${field}: ${row.error ? `NOT FOUND (${row.error})` : `${row.datatype} | ${row.description}`}`);
   }
-  for (const security of securities) {
+  if (!intradayOnly) for (const security of securities) {
     const symbol = provider.normalize(security);
     if (!symbol) { console.log(`${security}: not a security string`); continue; }
     const t0 = Date.now();
