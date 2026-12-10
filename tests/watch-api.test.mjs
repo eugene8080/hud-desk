@@ -6,11 +6,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { performance } from 'node:perf_hooks';
 import test from 'node:test';
 import { validateChoice } from '../bridge/choices.mjs';
 import { executable } from '../bridge/platform.mjs';
 import { createBridge } from '../bridge/server.mjs';
+import { createWatch } from '../bridge/watch.mjs';
 import { BRIDGE_VERSION } from '../bridge/version.mjs';
 import { WatchError } from '../bridge/watch-audio.mjs';
 import { watchKey } from '../bridge/watch-key.mjs';
@@ -403,28 +403,42 @@ test('watch chat list, message page, transcription and writes use bounded fixtur
   assert(!logs.join('\n').includes('海'));
 });
 
-test('watch refreshes summary after 30 seconds and bounds a hung refresh', async t => {
-  let calls = 0, hang = false;
-  const { get, advance } = await serve(t, { orca: { async listThreads() {
-    calls++;
-    if (hang) return new Promise(() => {});
-    return [{ state: 'busy' }, { needsYouAt: AT }];
-  } } });
-  assert.deepEqual((await get('summary')).data, { v: 1, ask: 1, work: 1, unread: 2, at: AT / 1000 });
+test('watch refreshes summary after 30 seconds and bounds a hung refresh', async () => {
+  // The live bridge passes no summaryWaitMs, so its race still waits SUMMARY_WAIT (2,700 ms).
+  // This call injects a short wait. The hung refresh is never resolved until after the answers,
+  // so a pass means the race returned on that wait and did not follow the hung promise.
+  const summaryWaitMs = 20;
+  let time = AT, calls = 0, hang = false, settled = false;
+  let releaseHang = () => {};
+  const hung = new Promise(resolve => { releaseHang = resolve; });
+  hung.then(() => { settled = true; });
+  const watch = createWatch({
+    coding: {},
+    async summaryThreads() {
+      calls++;
+      if (hang) return await hung;
+      return [{ state: 'busy' }, { needsYouAt: AT }];
+    },
+    chat: { watchUnread: () => 2 },
+    now: () => time,
+    summaryWaitMs,
+  });
+  const summary = () => watch['GET /api/watch/summary']();
+  assert.deepEqual(await summary(), { v: 1, ask: 1, work: 1, unread: 2, at: AT / 1000 });
   const initialCalls = calls;
   hang = true;
-  advance(29_999);
-  assert.equal((await get('summary')).data.at, AT / 1000);
+  time += 29_999;
+  assert.equal((await summary()).at, AT / 1000);
   assert.equal(calls, initialCalls);
-  advance(1);
-  const started = performance.now();
-  const answers = await Promise.all([get('summary'), get('summary')]);
-  assert(performance.now() - started < 3000, 'summary exceeded 3 seconds');
+  time += 1;
+  const answers = await Promise.all([summary(), summary()]);
+  assert.equal(settled, false);
   assert.equal(calls, initialCalls + 1);
-  for (const answer of answers) {
-    assert.equal(answer.status, 200);
-    assert.deepEqual(answer.data, { v: 1, ask: 0, work: 0, unread: 0, at: 0, stale: true });
-  }
+  assert.deepEqual(answers, [
+    { v: 1, ask: 0, work: 0, unread: 0, at: 0, stale: true },
+    { v: 1, ask: 0, work: 0, unread: 0, at: 0, stale: true },
+  ]);
+  releaseHang();
 });
 
 test('watch clips multibyte data to the JSON byte budget without changing message IDs', async t => {

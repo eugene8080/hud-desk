@@ -16,6 +16,28 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker watch-test-clock (Cursor; NOT merged, no beta, no bridge restart): the HUD Watch summary
+test no longer depends on wall-clock time. Cause, recorded under beta 1.0.243: tests/watch-api.test.mjs
+'watch refreshes summary after 30 seconds and bounds a hung refresh' failed once under full-suite load. It waits
+the real SUMMARY_WAIT (2,700 ms, a setTimeout in the summary refresh race in bridge/watch.mjs) and then asserts
+the answer came within 3,000 ms of performance.now(); under load that took 4.1 s. It passes alone.
+createWatch now takes summaryWaitMs, default SUMMARY_WAIT (2,700). The bridge's createWatch call passes nothing,
+so the live wait and the race are unchanged. The test calls createWatch with summaryWaitMs 20 and an injected
+now: inside 30 s the snapshot is reused and summaryThreads is not called again; after 30 s two concurrent
+requests share one refresh; a hung refresh (its promise still pending) answers both with
+{ v:1, ask:0, work:0, unread:0, at:0, stale:true }. No wall-clock assertion.
+Scan of tests/watch-*.test.mjs: that was the only real timer plus a tight performance.now()/Date.now() bound.
+Left as they are: tests/watch-photo.test.mjs sleeps 5 ms inside a fake converter and asserts conversions run one
+at a time, not elapsed time; tests/watch-thread-speed.test.mjs already advances an injected clock;
+tests/watch-who.test.mjs and tests/watch-crop.test.mjs have no such bound; the other watch-api cases advance an
+injected clock (photo link, source cache, public-image rate) and do not bound the wall clock.
+Loops while npm test ran beside them: tests/watch-api.test.mjs 20/20 runs, each 25 pass, 0 fail, 0 skipped.
+That load suite: 1,512 tests, 1,510 pass, 0 fail, 2 skipped, 196 s. Then npm test once: 1,512 tests, 1,510 pass,
+0 fail, 2 skipped, 201 s. tests/antigravity.test.mjs did not stall. NOT done: CLAUDE.md (this brief forbids it;
+the coordinator updates Current state on merge), TODOS.md, app/, store/, version files, beta, bridge restart,
+push, and no request to the live bridge. app/node_modules was absent, so npm --prefix app ci was run first
+(the lockfile only) so the suite could load typescript.
+
 2026-12-10 UTC beta 1.0.243 (app only; bridge stays 1.0.242): coordinator reviewed and merged worker module-strip
 (Claude; merge cd47ea2). Review: onEvent takes SCROLL_TOP/BOTTOM, click and double-click only while the strip is open
 (a hold still goes to the list); every other page and any other key closes it; choosePhoneModule does the switch;
