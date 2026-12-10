@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC beta 1.0.243 (app only; bridge stays 1.0.242): coordinator reviewed and merged worker module-strip
+(Claude; merge cd47ea2). Review: onEvent takes SCROLL_TOP/BOTTOM, click and double-click only while the strip is open
+(a hold still goes to the list); every other page and any other key closes it; choosePhoneModule does the switch;
+head writes for the same page join; previews (native and Terminus, English and German, store fixture without
+Markets) in the worker's .local/module-strip-preview/. Merged tree: app tsc passes; npm test after the release edits:
+first run 1,512 tests, 1,509 pass, 1 fail ('watch refreshes summary after 30 seconds and bounds a hung refresh',
+tests/watch-api.test.mjs:422, a wall-clock 3 s bound that took 4.1 s under load; bridge code not in this merge; the
+file passed 3 of 3 alone), rerun 1,510 pass, 2 skipped, 0 fail. beta:update: 1.0.243 on channel beta, 777,517 B;
+1.0.233 still In Review. Prototype build restored. No bridge restart (bridge unchanged). NOT done: his G2 check; site/index.html still says row 0 switches modules (a
+site change needs his OK); a preview with Markets in the strip (the store fixture has no Markets).
+
 2026-12-10 UTC beta 1.0.242 (bridge 1.0.242): coordinator reviewed and merged worker markets-currency (Cursor;
 merge 269452c). Review: detail() asks the quote first for CRNCY, then 1FY and 2FY with EQY_FUND_CRNCY set to it (the
 provider's request queue still runs them one at a time); the Python worker's override check admits the codes; a quote

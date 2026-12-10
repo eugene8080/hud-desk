@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.242**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.243**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -736,5 +736,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.242: Markets: analyst estimates (forward EPS, revenue, EBITDA) are now in the same currency as the price. For companies that report in another currency, such as Hong Kong and US listings of Chinese companies, the estimates came in the reporting currency under the price currency's label. London, Johannesburg and Tel Aviv prices in pence, cents or agorot keep that unit. Bridge update.
+1.0.243: module strip. Click the module button at the top left of a list ([Email]) and the top row lists every module in the phone's order: Coding, Email, Messaging, Reader, AI Chat, Markets. Swipe to move the brackets and click to switch; click the same module or double-click to close. Names are shortened only where a language's full names do not fit. Keyboard: Enter on the top row, the arrows, then Enter or Esc. Tab still goes to the next module.
 <!-- whatsnew:end -->

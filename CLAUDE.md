@@ -94,7 +94,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   factor). When CRNCY is missing or not three letters, the label is the EQY_FUND_CRNCY answer. Live check, no
   figures: 700 HK price HKD / fund CNY / estimates HKD, P/E yes; BABA price USD / fund CNY / estimates USD, P/E yes;
   SPX and IBM both USD, P/E yes. npm test 1,503 tests, 1,501 pass, 0 fail, 2 skipped. See docs/markets.md.
-- 2026-12-10 UTC worker module-strip (Claude; NOT merged, no beta; app only): a click on row 0 opens the module strip
+- 2026-12-10 UTC beta 1.0.243 (app only, bridge 1.0.242): worker module-strip (Claude) merged: a click on row 0 opens the module strip
   (every offered module in the phone bar's order, the one on screen bracketed; swipe to move, click to switch, click
   the same one / double-click / Esc to close; Tab and Ctrl+1..5 still switch directly). Short forms only where full
   names do not fit (today: native Japanese, AI Chat -> AI). Keys page row 'Module strip, next'. See docs/worklog.md and
@@ -106,8 +106,8 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   Even's Finance track: demo data and Twelve Data with the user's own key; shapes in app/src/markets-contract.ts.
   Live field check 2026-12-10: fields all exist; estimates of CNY reporters (700 HK, 9988 HK, BABA US) came in CNY
   under the price currency's label (fixed in beta 1.0.242, entry above). Open: his G2/phone check, Twelve
-  Data BYOK terms, creating HUD Markets on Even Hub (TODOS.md). Worker module-strip (row 0 module strip, Eugene's
-  request 2026-12-10) NOT merged. See docs/markets.md.
+  Data BYOK terms, creating HUD Markets on Even Hub (TODOS.md). Module strip on row 0: beta 1.0.243 (entry
+  above). See docs/markets.md.
 - 2026-12-10 UTC beta 1.0.240 (bridge 1.0.240, app unchanged): worker watch-thread-speed (Codex) merged: the bridge
   reads Orca (terminal list/show/read, worktree ps, agent list) over Orca's local Windows pipe, falling back to the
   orca CLI on any failure; the watch coding thread route reads in parallel and serves older pages from memory while
@@ -466,7 +466,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.242. When Even Hub
+  1.0.243. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
