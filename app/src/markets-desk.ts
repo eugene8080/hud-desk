@@ -25,7 +25,12 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   }
 
   async function init() {
-    const [saved, savedKey, savedList] = await Promise.all([SOURCE, KEY, LIST].map(name => storage.get(name).catch(() => '')));
+    const [saved, savedKey, savedList] = await Promise.all([
+      storage.get(SOURCE).catch(() => ''),
+      storage.get(KEY).catch(() => ''),
+      storage.get(LIST).catch(() => ''),
+      reader.load(),
+    ]);
     provider = saved === TWELVE_DATA ? TWELVE_DATA : BLOOMBERG;
     key = savedKey;
     try {
@@ -57,8 +62,9 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   function envelope(items: MarketQuote[]) {
     const times = items.filter(item => item.last !== undefined && item.asOf).map(item => item.asOf!);
     const error = items.find(item => item.cached && item.error)?.error;
+    const dailyLimitReset = items.find(item => item.dailyLimitReset)?.dailyLimitReset;
     return { ok: true as const, provider: TWELVE_DATA, source: phone.source, delayNote: phone.delayNote,
-      asOf: times.sort()[0] ?? '', ...(error && { stale: { error } }) };
+      asOf: times.sort()[0] ?? '', ...(error && { stale: { error } }), ...(dailyLimitReset && { dailyLimitReset }) };
   }
 
   const source: MarketsSource = {
@@ -110,6 +116,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     source,
     phoneSelected: () => provider === TWELVE_DATA,
     keySaved: () => !!key,
+    creditsToday: () => reader.creditsToday(),
     async saveKey(value: string) {
       const clean = value.trim();
       await write(KEY, clean);

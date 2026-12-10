@@ -80,10 +80,32 @@ See [Twelve Data's timezone documentation](https://support.twelvedata.com/en/art
 
 Basic allows eight requests per minute and 800 per day. A watchlist holds up to eight symbols. HUD Desk batches
 eligible symbols into one `/quote` fetch, with one credit per symbol. The watchlist, detail and intraday reads share
-the rolling eight-credit budget across the phone and glasses. Quote and intraday data have one-minute caches.
-The phone stores the rate reservations across reloads.
-While throttled, rows show cached prices when available and a retry countdown. A provider credit error pauses requests
-for at least a minute, or until the daily reset if reported. Coverage and delay depend on the exchange and plan.
+the rolling eight-credit budget across the phone and glasses. Quote and intraday data have one-minute caches (error
+rows such as `no price` or unavailable responses are not cached, so Refresh retries them immediately). Switching data
+source reads the new source's watchlist instead of leaving unread placeholder rows. The phone stores the rate
+reservations, daily reset time and this phone's UTC-day credit count across reloads.
+
+**Credits and limits (2026-12-10)**:
+- **Daily reset**: Twelve Data's free Basic plan caps usage at 800 API credits per day and resets at **00:00 UTC**
+  (`00:00:00` UTC); paid plans have no daily cap, only per-minute limits
+  ([Twelve Data Credits](https://support.twelvedata.com/en/articles/5615854-credits),
+  [Twelve Data Advanced docs](https://twelvedata.com/docs/advanced)).
+- **Daily limit reached**: a daily `429` (including Twelve Data's *"for the current day"* error) pauses requests until
+  the next `00:00 UTC` (or a later `Retry-After`). The glasses' Markets head (row 0) shows `Daily limit, resets HH:MM`
+  in the phone's time zone, each affected row shows `Today's credits used up, resets HH:MM` (keeping any cached price),
+  and the phone's Markets card shows `Twelve Data: today's credits used up, resets HH:MM` once at the top of the
+  watchlist rather than repeating it on every row.
+- **Per-minute limit**: keeps `Twelve Data limit reached, retry in N s` up to 90 s, then `retry in N min` above 90 s,
+  preserving cached prices when available.
+- **Credits used today & `/api_usage`**: Twelve Data's `/api_usage` endpoint costs **1 API credit per request**
+  ([Control over API usage](https://support.twelvedata.com/en/articles/5713553-control-over-api-usage),
+  [Twelve Data Advanced docs](https://twelvedata.com/docs/advanced)), so HUD Desk does **not** call `/api_usage`.
+  Instead, the phone counts its own reserved Twelve Data credits per UTC day (one per symbol in a `/quote` batch, one
+  per `/time_series` call; persisted in the rate storage across WebView reloads and reset at `00:00 UTC`) and shows
+  `Twelve Data credits today: N (this phone)` in the Twelve Data section of the phone's Markets card (both on the
+  Markets page and in Settings → Markets).
+
+Coverage and delay depend on the exchange and plan.
 [Twelve Data batch requests](https://support.twelvedata.com/en/articles/5203360-batch-api-requests)
 
 The key stays in Even's local app storage on the phone and goes only to `https://api.twelvedata.com` in the

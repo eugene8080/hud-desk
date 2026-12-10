@@ -6,7 +6,7 @@
 // when the source has them (Bloomberg, Demo data), else the quote detail the glasses show (Eugene, 2026-12-10: "we
 // don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
-import { detailLines, displaySymbol, formatPct, formatPrice, marketMarker, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
+import { dailyLimitText, detailLines, displaySymbol, fixed, formatPct, formatPrice, marketMarker, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
   type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA } from './markets-twelve-data';
@@ -23,6 +23,7 @@ export type MarketsDeps = {
   changed(settings?: MarketsSettings): void;
   keySaved?(): boolean;
   saveKey?(key: string): Promise<void>;
+  creditsToday?(): number;
   enterDemo?(): Promise<void>;
   // A tap on a ticker: the glasses show that security (main.ts openMarketFromPhone).
   openOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
@@ -65,6 +66,13 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   getKey.target = '_blank';
   getKey.rel = 'noreferrer';
   const limits = el(doc, 'p', 'note');
+  const creditsToday = el(doc, 'p', 'note');
+  creditsToday.id = 'markets-credits';
+  creditsToday.hidden = true;
+  const dailyLimit = el(doc, 'p', 'note');
+  dailyLimit.id = 'markets-daily-limit';
+  dailyLimit.hidden = true;
+  list.before(dailyLimit);
   const terms = el(doc, 'p', 'note');
   terms.id = 'markets-terms';
   const symbolNote = el(doc, 'p', 'note');
@@ -72,7 +80,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   keyActions.append(keyInput, saveKey);
   const keyLinks = el(doc, 'div', 'doc-actions');
   keyLinks.append(removeKey, getKey);
-  keyForm.append(keyLabel, keyActions, keyLinks, limits, terms);
+  keyForm.append(keyLabel, keyActions, keyLinks, limits, creditsToday, terms);
   providerBox.after(keyForm);
   tickerNote.after(symbolNote);
 
@@ -211,7 +219,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     return node;
   }
 
-  function drawRow(symbol: string, at: number, count: number) {
+  function drawRow(symbol: string, at: number, count: number, dailyBanner: boolean) {
     const row = el(doc, 'div', 'mkt-row');
     const quote = quoteOf(symbol);
     // The ticker and name: a button that opens the security on the glasses and its sections under the row.
@@ -234,7 +242,10 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       if (typeof quote.changePct === 'number') value.append(el(doc, 'span', `mkt-chg${mark === '+' ? ' up' : mark === '-' ? ' down' : ''}`, formatPct(quote.changePct)));
       if (settings?.provider === TWELVE_DATA) value.append(el(doc, 'span', 'muted', quoteTimeText(quote)));
     }
-    if (quote && marketQuoteStatus(quote)) value.append(el(doc, 'span', 'muted', marketQuoteStatus(quote)));
+    const rowStatus = quote
+      ? (quote.dailyLimitReset && dailyBanner ? (quote.cached ? tr('marketsCached') : '') : marketQuoteStatus(quote))
+      : '';
+    if (rowStatus) value.append(el(doc, 'span', 'muted', rowStatus));
     row.append(value);
     const actions = el(doc, 'div', 'mkt-actions');
     actions.append(
@@ -256,10 +267,13 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   function draw() {
     if (!shown) return;
     const available = shownQuotes();
+    const dailyReset = available?.dailyLimitReset ?? available?.items.find(item => item.dailyLimitReset)?.dailyLimitReset;
+    dailyLimit.hidden = !dailyReset;
+    dailyLimit.textContent = dailyReset ? dailyLimitText(dailyReset) : '';
     const watchlist = settings?.watchlist ?? [];
     if (openSymbol && settings && !watchlist.includes(openSymbol)) openSymbol = null;
     list.replaceChildren(...(settings
-      ? watchlist.length ? watchlist.flatMap((symbol, at) => drawRow(symbol, at, watchlist.length)) : [el(doc, 'p', 'muted', tr('marketsEmptyPhone'))]
+      ? watchlist.length ? watchlist.flatMap((symbol, at) => drawRow(symbol, at, watchlist.length, !!dailyReset)) : [el(doc, 'p', 'muted', tr('marketsEmptyPhone'))]
       : [el(doc, 'p', 'muted', loadError || tr('loadingShort'))]));
     // The source, the data time and the delay of what the list shows (the contest's rules: every view names them).
     source.textContent = available ? sourceLine(available) : '';
@@ -306,6 +320,9 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     removeKey.disabled = busy || !deps.keySaved?.();
     getKey.textContent = tr('marketsGetKey');
     limits.textContent = tr('marketsBasicLimits');
+    const usedToday = phone && deps.creditsToday ? deps.creditsToday() : undefined;
+    creditsToday.hidden = usedToday === undefined;
+    if (usedToday !== undefined) creditsToday.textContent = tr('marketsTwelveCreditsToday', fixed(usedToday, 0));
     // 'Uses your own Twelve Data account; Twelve Data's terms apply to your key.', the terms phrase linked.
     const sentence = tr('marketsTwelveTerms'), phrase = tr('marketsTwelveTermsLink'), cut = sentence.indexOf(phrase);
     const termsLink = el(doc, 'a', '', phrase);

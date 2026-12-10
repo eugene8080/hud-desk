@@ -82,12 +82,15 @@ export function marketMarker(quote: MarketQuote): string {
 }
 // One watchlist row: the symbol and the name as the title, the price and the day's % change on the right.
 export function marketColumns(quote: MarketQuote): SessionColumns {
-  if (quote.retrySeconds !== undefined || quote.cached || quote.error?.startsWith('twelve-')) {
+  if (quote.dailyLimitReset || quote.retrySeconds !== undefined || quote.cached || quote.error?.startsWith('twelve-')) {
     const title = `${displaySymbol(quote.symbol)} · ${marketQuoteStatus(quote)}`;
     return { marker: '?', title, right: ok(quote.last) ? formatPrice(quote.last) : '' };
   }
   const title = quote.name ? `${displaySymbol(quote.symbol)}  ${quote.name}` : displaySymbol(quote.symbol);
-  if (quote.error || !ok(quote.last)) return { marker: '?', title, right: marketsErrorText(quote.error ?? 'no price') };
+  if (quote.error || !ok(quote.last)) {
+    const right = quote.error || quote.asOf !== undefined ? marketsErrorText(quote.error ?? 'no price') : '';
+    return { marker: '?', title, right };
+  }
   const pct = ok(quote.changePct) ? ` ${formatPct(quote.changePct)}` : '';
   return { marker: marketMarker(quote), title, right: `${formatPrice(quote.last)}${pct}` };
 }
@@ -116,11 +119,25 @@ export function tradeText(time: string | undefined, now = Date.now()): string {
   return dataTime(time, now);
 }
 
+// Reset time in the phone's time zone ('08:00'), using the same clock formatting as dataTime.
+function resetTime(iso: string | undefined): string {
+  const ms = Date.parse(iso ?? '');
+  return Number.isFinite(ms) ? hm(ms) : '';
+}
+// Full daily-limit sentence for the phone's watchlist banner and detail/intraday errors.
+export function dailyLimitText(iso: string | undefined): string {
+  const reset = resetTime(iso);
+  return reset ? t('marketsTwelveDaily', reset) : t('marketsIntradayCredit');
+}
+
 // Row 0's right label: the source and the data time ('Bloomberg 08:00'), '(old)' while the provider failed and the
-// prices are kept ones, and the page ('2/3') when the watchlist has more than one.
-export function marketsHead(answer: Pick<MarketsEnvelope, 'source' | 'asOf' | 'stale'>, page = 0, pages = 1, now = Date.now()): string {
+// prices are kept ones, or the daily-limit reset when Twelve Data's daily credits are used up, and the page ('2/3')
+// when the watchlist has more than one.
+export function marketsHead(answer: Pick<MarketsEnvelope, 'source' | 'asOf' | 'stale' | 'dailyLimitReset'>, page = 0, pages = 1, now = Date.now()): string {
+  const reset = resetTime(answer.dailyLimitReset);
   const time = dataTime(answer.asOf, now);
-  const head = answer.stale ? t('marketsHeadStale', answer.source, time) : `${answer.source} ${time}`.trim();
+  const head = reset ? t('marketsTwelveDailyHead', reset)
+    : answer.stale ? t('marketsHeadStale', answer.source, time) : `${answer.source} ${time}`.trim();
   return pages > 1 ? `${head} ${page + 1}/${pages}` : head;
 }
 
@@ -135,6 +152,7 @@ const ERROR_KEYS: Record<string, Key> = {
 };
 // The words for a failure code; an unknown code is shown after 'Markets failed' so its reason is never hidden.
 export function marketsErrorText(code: string): string {
+  if (code.startsWith('twelve-daily:')) return dailyLimitText(code.slice('twelve-daily:'.length));
   const key = ERROR_KEYS[code];
   return key ? t(key) : t('marketsFailed', code || '?');
 }
@@ -146,7 +164,14 @@ export function delayText(provider: string, delayNote: string): string {
 }
 
 export function marketQuoteStatus(quote: MarketQuote): string {
-  if (quote.retrySeconds !== undefined) return t('marketsTwelveLimit', quote.retrySeconds);
+  if (quote.dailyLimitReset) {
+    const reset = resetTime(quote.dailyLimitReset);
+    return reset ? t('marketsTwelveDailyRow', reset) : t('marketsIntradayCredit');
+  }
+  if (quote.retrySeconds !== undefined) {
+    const seconds = Math.max(1, Math.ceil(quote.retrySeconds));
+    return seconds <= 90 ? t('marketsTwelveLimit', seconds) : t('marketsTwelveLimitMin', Math.ceil(seconds / 60));
+  }
   if (quote.cached) return t('marketsCached');
   return quote.error ? marketsErrorText(quote.error) : '';
 }
@@ -201,7 +226,7 @@ const pairs = (items: [string, number | undefined, (n: number) => string][]) =>
 export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
   const { quote, estimates } = detail;
   const lines: string[] = [quote.name ? `${displaySymbol(detail.symbol)} · ${quote.name}` : displaySymbol(detail.symbol)];
-  const status = marketQuoteStatus(quote);
+  const status = quote.dailyLimitReset ? dailyLimitText(quote.dailyLimitReset) : marketQuoteStatus(quote);
   if (status) lines.push(status);
   if (!ok(quote.last)) {
     if (!status) lines.push(marketsErrorText('no price'));

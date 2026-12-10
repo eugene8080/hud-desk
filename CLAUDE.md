@@ -100,6 +100,14 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (Antigravity, dispatch ctx_71ec20e71c23): Twelve Data credit indicator. Contest: Finance entry text and 'new since
   1.0.199' note due about Sat 12 Dec (TODOS.md). Open: Eugene's phone/G2 check of 1.0.249 gestures and of the
   Bloomberg chart.
+- 2026-12-10 UTC worker markets-twelve-credits (Antigravity; NOT merged, app/docs/tests only): Twelve Data daily-credit
+  indicator (glasses row 0 `Daily limit, resets HH:MM`, affected rows `Today's credits used up, resets HH:MM`, phone
+  watchlist top banner `Twelve Data: today's credits used up, resets HH:MM`; per-minute `s` <= 90 then `min`), phone
+  UTC-day credit counter (`Twelve Data credits today: N (this phone)`, persisted across reloads; `/api_usage` costs 1
+  credit so never called), nine languages, and 1.0.248 'no price' fixes (provider switch now refreshes instead of
+  rendering bare placeholders; error rows no longer cached for 60 s; minor-unit 3-letter currencies accepted).
+  `tsc`, app build and `node --test --test-concurrency=8 tests/*.test.mjs` (1,578 tests, 1,576 pass, 0 fail, 2 skipped)
+  passed. Awaits coordinator merge and release. See docs/markets.md and docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.249 (app only, bridge 1.0.245): workers preview-gestures (Claude) and markets-manual-refresh's
   intraday app follow-up (Codex, 80dd83e) merged. Twelve Data prices and the intraday chart work on his phone.
 - 2026-12-10 UTC worker markets-manual-refresh (Codex; merged, beta 1.0.249): every HUD Desk ticker page uses the company

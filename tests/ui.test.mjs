@@ -451,6 +451,46 @@ test('HUD Desk opens Twelve Data Markets on glasses with no paired PC or reachab
   }
 });
 
+test('switching Markets provider refreshes quotes instead of showing no-price placeholders, and daily 429 updates row 0 and rows', async () => {
+  let daily = false;
+  const markets = demoMarketsSource();
+  const provider = { id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' };
+  const h = await moduleHarness({
+    paired: true,
+    markets,
+    capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] } },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'markets', 'markets-twelve-key': 'invented-key', 'markets-twelve-list': '["NWTQ","FNDX"]' },
+    marketFetch: async url => {
+      assert.notEqual(url.pathname, '/api_usage');
+      if (daily) {
+        return Response.json({
+          status: 'error', code: 429,
+          message: 'You have run out of API credits for the current day. 800 API credits were used, with the current limit being 800.',
+        }, { status: 429 });
+      }
+      const quote = { name: 'Invented Foundry', close: '44.12', currency: 'USD', last_quote_at: 1768509900 };
+      return Response.json({ NWTQ: quote, FNDX: { ...quote, name: 'Second Foundry', close: '19.50' } });
+    },
+  });
+  const phone = h.phone();
+  const next = await phone.marketsSource().saveSettings({ provider: 'twelve-data' });
+  phone.marketsChanged(next);
+  await h.flush();
+  const body = () => container(h, 'body').content;
+  assert.doesNotMatch(body(), /no price/, 'switching provider reads quotes instead of leaving no-price placeholders');
+  assert.match(body(), /NWTQ.*Invented Foundry/);
+  assert.equal(phone.marketsCreditsToday(), 2);
+  // Trigger a daily 429 on a newly added ticker so it is not served from the 1-minute cache.
+  daily = true;
+  const withNew = await phone.marketsSource().saveSettings({ watchlist: ['NWTQ', 'FNDX', 'RLCD'] });
+  phone.marketsChanged(withNew);
+  await h.flush();
+  await h.menu(1001);
+  assert.match(container(h, 'menu-count').content, /Daily limit, resets \d\d:\d\d/);
+  assert.match(body(), /RLCD · Today's credits used up, resets \d\d:\d\d/);
+  assert.equal(phone.marketsCreditsToday(), 3);
+});
+
 // The Markets company view (2026-12-10): a click on a ticker whose provider says company: true opens the company pages
 // (pictures in four tiles); a swipe turns them; a double-click goes back to the watchlist on the same row. A tap on a
 // ticker in the phone's Markets card (Eugene: "can you make them clickable so that g2 goes to that securities page?")

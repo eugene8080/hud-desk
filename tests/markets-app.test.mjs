@@ -78,6 +78,8 @@ test('watchlist rows: the move as + / - / =, the price and % on the right, a fai
     assert.equal(markets.marketColumns({ ...QUOTE, change: 0, changePct: 0 }).marker, '=');
     assert.deepEqual(plain(markets.marketColumns({ symbol: 'SPX Index', last: 5123.4 })), { marker: '?', title: 'SPX Index', right: '5,123.40' });
     assert.deepEqual(plain(markets.marketColumns({ symbol: 'NOPE US Equity', error: 'unknown symbol' })), { marker: '?', title: 'NOPE US', right: 'unknown ticker' });
+    assert.deepEqual(plain(markets.marketColumns({ symbol: 'NEWX' })), { marker: '?', title: 'NEWX', right: '' });
+    assert.deepEqual(plain(markets.marketColumns({ symbol: 'NEWX', error: 'no price' })), { marker: '?', title: 'NEWX', right: 'no price' });
   });
   for (const lang of LANGS) inLang(lang, () => {
     for (const quote of [{ ...QUOTE, last: 98765.43, changePct: -12.34 }, { symbol: 'X US Equity', error: 'unknown symbol' }, { symbol: 'X US Equity', error: 'no price' }]) {
@@ -435,10 +437,25 @@ test('Twelve Data details and limit rows display localized time, provenance and 
     const atLimit = markets.marketColumns({ symbol: 'NWTQ', retrySeconds: 47 });
     assert.ok(atLimit.title.includes(i18n.t('marketsTwelveLimit', 47)));
     assert.match(atLimit.title, /47/);
+    assert.ok(markets.marketQuoteStatus({ symbol: 'NWTQ', retrySeconds: 90 }).includes(i18n.t('marketsTwelveLimit', 90)));
+    assert.ok(markets.marketQuoteStatus({ symbol: 'NWTQ', retrySeconds: 91 }).includes(i18n.t('marketsTwelveLimitMin', 2)));
     const cached = markets.marketColumns({ symbol: 'NWTQLONGTICKER:DEMO', retrySeconds: 900, cached: true, last: 42.5 });
     const rendered = list.menuNativeText([cached]);
-    assert.ok(rendered.includes(i18n.t('marketsTwelveLimit', 900)), `${lang}: the retry countdown survives ticker shortening`);
+    assert.ok(rendered.includes(i18n.t('marketsTwelveLimitMin', 15)), `${lang}: the minute retry countdown survives ticker shortening`);
     assert.ok(list.glassWidth(rendered + cached.right) < 540, `${lang}: the cached price and retry countdown fit`);
+    const dailyIso = '2026-12-11T00:00:00.000Z';
+    const localReset = hm(Date.parse(dailyIso));
+    const dailyHead = markets.marketsHead({ source: 'Twelve Data', asOf: ASOF, dailyLimitReset: dailyIso }, 1, 2, NOW);
+    assert.ok(dailyHead.includes(localReset), `${lang}: daily head includes local reset time`);
+    assert.ok(list.glassWidth(dailyHead) <= list.MENU_COUNT.width - 6, `${lang}: '${dailyHead}' ${list.glassWidth(dailyHead)} px > ${list.MENU_COUNT.width - 6}`);
+    const dailyRow = markets.marketColumns({ symbol: 'NWTQ', dailyLimitReset: dailyIso, cached: true, last: 42.5 });
+    const dailyRendered = list.menuNativeText([dailyRow]);
+    assert.ok(dailyRendered.includes('NWTQ') && dailyRendered.includes(localReset), `${lang}: daily row keeps ticker and reset time`);
+    assert.ok(list.glassWidth(dailyRendered + dailyRow.right) < 540, `${lang}: daily row fits`);
+    const dailyDetail = markets.detailLines({ ...detail, quote: { ...quote, dailyLimitReset: dailyIso } }, NOW);
+    assert.ok(dailyDetail.includes(i18n.t('marketsTwelveDaily', localReset)), `${lang}: detail shows full daily message`);
+    assert.ok(list.glassWidth(i18n.t('marketsTwelveDaily', localReset)) <= 548, `${lang}: detail daily line fits`);
+    assert.equal(markets.marketsErrorText(`twelve-daily:${dailyIso}`), i18n.t('marketsTwelveDaily', localReset));
     assert.ok(list.glassWidth(markets.detailHint(detail, NOW)) < 538, `${lang}: detail footer fits`);
     const note = markets.twelveDataListNote([quote], twelve.TWELVE_DATA_DELAY);
     assert.ok(note.includes(i18n.t('marketsTwelveDelayShort')));
@@ -446,4 +463,57 @@ test('Twelve Data details and limit rows display localized time, provenance and 
   });
   const english = markets.detailLines(detail, NOW).join('\n');
   assert.match(english, /Previous close 41\.65.*\nOpen 41\.00 · High 43\.00 · Low 40\.00\nVolume 1\.1K\n52-week range 15\.00–50\.00/);
+});
+
+test('phone Markets card shows daily limit once at the top of the watchlist and tracks this phone\'s Twelve Data credits today', async () => {
+  await inLangAsync('en', async () => {
+    const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
+    const card = load('phone-markets.ts', { document, require: name => imports[name] });
+    const stored = new Map([['markets-source', 'twelve-data'], ['markets-twelve-list', '["NWTQ","FNDX","BADX"]'], ['markets-twelve-key', 'invented-key']]);
+    const storage = { get: async name => stored.get(name) ?? '', set: async (name, value) => { stored.set(name, value); } };
+    let clock = Date.UTC(2026, 11, 10, 14, 0);
+    let step = 0;
+    const fakeFetch = async url => {
+      assert.notEqual(url.pathname, '/api_usage');
+      step++;
+      if (step === 1) {
+        return Response.json({
+          NWTQ: { name: 'Northwind', close: '42.50', currency: 'USD', percent_change: '1.20', last_quote_at: 1768509900 },
+          FNDX: { name: 'Foundry', close: '18.25', currency: 'USD', percent_change: '-0.50', last_quote_at: 1768509900 },
+          BADX: { status: 'error', code: 404, message: 'not found' },
+        });
+      }
+      return Response.json({
+        status: 'error', code: 429,
+        message: 'You have run out of API credits for the current day. 800 API credits were used, with the current limit being 800.',
+      }, { status: 429 });
+    };
+    const withoutPC = desk.createDeskMarkets(storage, {}, () => false, fakeFetch, () => clock);
+    await withoutPC.init();
+    const marketsCard = card.createPhoneMarkets({
+      offered: () => true, source: () => withoutPC.source, changed() {},
+      keySaved: withoutPC.keySaved, saveKey: withoutPC.saveKey, creditsToday: withoutPC.creditsToday,
+    }, document);
+    marketsCard.render(true, false);
+    await settle();
+    assert.equal(document.getElementById('markets-daily-limit').hidden, true);
+    assert.equal(document.getElementById('markets-credits').hidden, false);
+    assert.equal(document.getElementById('markets-credits').textContent, 'Twelve Data credits today: 3 (this phone)');
+    // Next minute: daily 429 hits. Banner shows once at top of watchlist, NOT repeated on every row.
+    clock += 60_000;
+    document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
+    await settle();
+    const reset = hm(Date.UTC(2026, 11, 11, 0, 0));
+    const banner = document.getElementById('markets-daily-limit');
+    assert.equal(banner.hidden, false);
+    assert.equal(banner.textContent, `Twelve Data: today's credits used up, resets ${reset}`);
+    const listText = document.getElementById('markets-list').textContent;
+    assert.doesNotMatch(listText, /credits used up/i, 'daily limit banner is not repeated on every row');
+    assert.match(listText, /42\.50.*Cached quote/);
+    assert.equal(document.getElementById('markets-credits').textContent, 'Twelve Data credits today: 6 (this phone)');
+    // Reload keeps the persisted daily credit count before any new fetch.
+    const reloaded = desk.createDeskMarkets(storage, {}, () => false, fakeFetch, () => clock);
+    await reloaded.init();
+    assert.equal(reloaded.creditsToday(), 6);
+  });
 });
