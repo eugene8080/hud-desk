@@ -88,6 +88,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC worker markets-currency (Cursor; NOT merged, no beta, no bridge restart, no push): Bloomberg BEst
+  EPS, sales and EBITDA are converted into the quote currency with an EQY_FUND_CRNCY override. A minor-unit quote
+  keeps Bloomberg's spelling (GBp, ZAr, ILs were checked; the major currency misses the P/E by the 100x minor-unit
+  factor). When CRNCY is missing or not three letters, the label is the EQY_FUND_CRNCY answer. Live check, no
+  figures: 700 HK price HKD / fund CNY / estimates HKD, P/E yes; BABA price USD / fund CNY / estimates USD, P/E yes;
+  SPX and IBM both USD, P/E yes. npm test 1,503 tests, 1,501 pass, 0 fail, 2 skipped. See docs/markets.md.
 - 2026-12-10 UTC beta 1.0.241 (bridge 1.0.241; restarted, capabilities show markets): workers markets-core (Claude)
   and markets-phone (Codex) merged. HUD Desk Markets module: Bloomberg through the bridge (bridge/markets.mjs,
   bridge/markets-bloomberg.mjs + .py: Python blpapi worker, BDP, BEST_* 1FY/2FY), glasses watchlist and detail pages,

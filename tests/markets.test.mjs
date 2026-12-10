@@ -12,7 +12,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createBridge } from '../bridge/server.mjs';
 import { createMarkets, MarketsError } from '../bridge/markets.mjs';
-import { bloombergSecurity, createBloombergProvider, fiscalPeriod, toEstimates, toQuote, tradeTime } from '../bridge/markets-bloomberg.mjs';
+import { bloombergSecurity, createBloombergProvider, estimateCurrency, fiscalPeriod, toEstimates, toQuote, tradeTime } from '../bridge/markets-bloomberg.mjs';
 
 const FAKE_WORKER = fileURLToPath(new URL('./fixtures/markets-fake-worker.mjs', import.meta.url));
 const TOKEN = 'markets-fixture';
@@ -91,6 +91,15 @@ test('Bloomberg rows map to the provider-neutral shapes: UTC trade time, fiscal 
   assert.equal(fiscalPeriod('6/27 Y'), '2027-06');
   assert.equal(fiscalPeriod('Incorrect Override Value'), undefined);
   assert.equal(fiscalPeriod('3/26 Q'), undefined);
+  assert.equal(estimateCurrency('HKD'), 'HKD');
+  assert.equal(estimateCurrency(' usd '), 'USD');
+  assert.equal(estimateCurrency('GBp'), 'GBp');
+  assert.equal(estimateCurrency('ZAr'), 'ZAr');
+  assert.equal(estimateCurrency('ILs'), 'ILs');
+  assert.equal(estimateCurrency('US$'), undefined);
+  assert.equal(estimateCurrency('GB'), undefined);
+  assert.equal(estimateCurrency(''), undefined);
+  assert.equal(estimateCurrency(undefined), undefined);
   const asOf = '2026-12-10T08:00:00.000Z';
   assert.deepEqual(toQuote('NWTR US Equity', { NAME: 'NORTHWIND', LONG_COMP_NAME: 'Northwind Trails Inc', PX_LAST: 42.5, CHG_NET_1D: 0.85,
     CHG_PCT_1D: 2.04, CRNCY: 'USD', LAST_UPDATE_DT: '2026-12-09', TIME: '21:00:00', CUR_MKT_CAP: 1.23e10 }, true, asOf), {
@@ -262,6 +271,26 @@ test('the Bloomberg provider reads quotes and a detail through the worker protoc
   assert.deepEqual(detail.estimates.ratings, { buy: 9, hold: 5, sell: 1, average: 4.2 });
   assert.equal(detail.estimates.nextEarnings, '2027-02-03');
   assert.deepEqual(await provider.detail('NOPE US Equity'), { quote: { symbol: 'NOPE US Equity', error: 'unknown symbol', asOf: '2026-12-10T08:00:00.000Z' } });
+});
+
+test('detail asks for BEst figures in the quote currency, keeps a minor unit, and does not guess when the quote has none', async t => {
+  const provider = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('ok'), probe: async () => true,
+    now: () => Date.UTC(2026, 11, 10, 8, 0, 0) });
+  t.after(() => provider.close());
+  // The fixture returns the normal EPS only when EQY_FUND_CRNCY on the request is the quote currency. HKD is already
+  // upper case. GBp must be sent unchanged: the fixture then scales EPS by 100, standing in for pence.
+  const hkd = await provider.detail('CTSO HK Equity');
+  assert.equal(hkd.estimates.currency, 'HKD');
+  assert.deepEqual(hkd.estimates.years.map(year => year.eps), [2.1, 2.45]);
+  const pence = await provider.detail('PENCE LN Equity');
+  assert.equal(pence.quote.currency, 'GBp');
+  assert.equal(pence.estimates.currency, 'GBp');
+  assert.deepEqual(pence.estimates.years.map(year => year.eps), [210, 245]);
+  // No CRNCY: no override (a sent one would force EPS to 0.01) and the label is the answer's EQY_FUND_CRNCY.
+  const bare = await provider.detail('BARE XX Equity');
+  assert.equal(bare.quote.currency, undefined);
+  assert.equal(bare.estimates.currency, 'EUR');
+  assert.deepEqual(bare.estimates.years.map(year => year.eps), [2.1, 2.45]);
 });
 
 test('the Bloomberg provider names a logged-out Terminal, a missing blpapi and a worker that does not answer', async t => {

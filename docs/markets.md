@@ -119,24 +119,26 @@ MarketsSettings { ok: true, provider, watchlist, watchlists: { [provider]: symbo
 
 ## Bloomberg fields
 
-Watchlist row: one BDP for the whole list. Detail: two BDPs, `BEST_FPERIOD_OVERRIDE` `1FY` (with the quote and the
-non-year fields) and `2FY`. Every request sets `useUTCTime`.
+Watchlist row: one BDP for the whole list. Detail: one BDP for the quote (its `CRNCY`), then two BDPs started
+together, `BEST_FPERIOD_OVERRIDE` `1FY` (with the non-year fields) and `2FY`. Both carry `EQY_FUND_CRNCY` set to
+that `CRNCY` when it is three letters (Currency, below). The worker still runs one request at a time. Every
+request sets `useUTCTime`.
 
 | Shape | Field | Notes |
 | --- | --- | --- |
 | `name` | `LONG_COMP_NAME`, else `NAME` | |
 | `last` | `PX_LAST` | |
 | `change`, `changePct` | `CHG_NET_1D`, `CHG_PCT_1D` | |
-| `currency` | `CRNCY` | also the estimates' currency (see below) |
+| `currency` | `CRNCY` | the price currency; also the estimates' currency after the override below |
 | `time` | `LAST_UPDATE_DT` + `TIME` | UTC through `useUTCTime`; the date alone when no time |
-| `marketCap` | `CUR_MKT_CAP` | currency units (to verify live) |
-| `years[].eps` | `BEST_EPS` | with `BEST_FPERIOD_OVERRIDE` `1FY` / `2FY` |
-| `years[].revenue` | `BEST_SALES` | millions, multiplied to units |
-| `years[].ebitda` | `BEST_EBITDA` | millions, multiplied to units |
-| `years[].pe` | `BEST_PE_RATIO` | |
+| `marketCap` | `CUR_MKT_CAP` | currency units (live check 2026-12-10: yes, at least 1e6, on the four default securities) |
+| `years[].eps` | `BEST_EPS` | `BEST_FPERIOD_OVERRIDE` `1FY` / `2FY`, converted by `EQY_FUND_CRNCY` |
+| `years[].revenue` | `BEST_SALES` | millions of that currency, multiplied to units |
+| `years[].ebitda` | `BEST_EBITDA` | millions of that currency, multiplied to units |
+| `years[].pe` | `BEST_PE_RATIO` | a ratio; price / EPS matches it once EPS is in the quote currency |
 | `years[].evEbitda` | `BEST_EV_TO_BEST_EBITDA` | |
 | `years[].period` | `BEST_FISCAL_PERIOD_DT` | `12/26 Y` -> `2026-12`; anything else (a rejected override) -> none |
-| `targetPrice` | `BEST_TARGET_PRICE` | 12-month |
+| `targetPrice` | `BEST_TARGET_PRICE` | 12-month, already in the pricing currency |
 | `ratings` | `TOT_BUY_REC`, `TOT_HOLD_REC`, `TOT_SELL_REC`, `EQY_REC_CONS` | average 1 sell .. 5 buy |
 | `nextEarnings` | `EXPECTED_REPORT_DT` | |
 
@@ -144,13 +146,30 @@ Why `1FY` / `2FY` and not `1BF` / `2BF`: the BEST_* fields without an override a
 `1FY`..`5FY` are discrete fiscal years; `1BF` is a rolling 12-month blend of two fiscal years, not a year (Eugene's
 own Bloomberg notes in his bbg-mcp repo, which this follows). `BEST_FISCAL_PERIOD_DT` shows which period came back.
 
-Currency: the estimates are labelled with the quote's `CRNCY` (BEst figures in the security's pricing currency). To
-verify live: the check below compares price / 1FY EPS with the 1FY P/E. A security quoted in a minor unit (GBp) may
-need `EQY_FUND_CRNCY`: not handled.
+Currency: `BEST_EPS`, `BEST_SALES` and `BEST_EBITDA` come back in the fundamentals currency (`EQY_FUND_CRNCY`). That
+is often not the pricing currency (`CRNCY`): a Hong Kong listing can be priced in HKD while the company reports in
+CNY. Detail reads `CRNCY` on a quote request, then sends the `1FY` and `2FY` requests with `EQY_FUND_CRNCY` set to
+that code, which converts those three figures into the quote's currency. The estimates are labelled with the same
+code. `BEST_TARGET_PRICE` is already in the pricing currency. `BEST_PE_RATIO` is a ratio; with EPS in the quote's
+currency, price / 1FY EPS matches it (the live check, within 5 %).
 
-Live check: `node scripts/markets-fields.mjs [securities]` (read only) prints, per field, whether FLDS knows it and its
-datatype, and per security which shape fields came back, plus two yes/no checks (market cap in units; P/E matches
-price / EPS). It prints no value. Result: see the worklog entry of 2026-12-10 (worker markets-core).
+A three-letter `CRNCY` is sent in upper case, except a minor-unit quote. Bloomberg spells those with a lower-case
+last letter (`GBp` pence, `ZAr` South African cents, `ILs` agorot). That spelling is sent unchanged and is the
+label. Upper-casing it to the major currency (`GBP`, `ZAR`, `ILS`) leaves the price in minor units and the
+estimates in major units, so price / EPS is 100 times the P/E. Checked 2026-12-10 on the Terminal (read only;
+currency codes and yes/no, no figures): VOD, HSBA, SHEL and BARC LN Equity (`GBp`), NPN SJ Equity (`ZAr`), TEVA
+and LUMI IT Equity (`ILs`). The quote's own code matched; the major currency matched only after scaling EPS by
+100. The same spelling covers any quote in that form. `ILa` and `ZAc` are the same class of code; these listings
+returned `ILs` and `ZAr`, and those are the spellings that were checked.
+
+When `CRNCY` is missing or not three letters, the year requests send no `EQY_FUND_CRNCY` override. The `1FY`
+request asks for the field, and the label is that answer, so it is never assumed to be the price currency.
+
+Live check: `node scripts/markets-fields.mjs [securities]` (read only) prints, per field, whether FLDS knows it and
+its datatype, and per security which shape fields came back. It also prints the price currency code, the reporting
+`EQY_FUND_CRNCY` (read with no currency override) and the estimates' currency code, plus two yes/no checks (market
+cap in units; 1FY P/E matches price / EPS within 5 % on the converted figures). It prints no price, estimate, ratio
+or count. Default securities: SPX Index, IBM US Equity, 700 HK Equity, BABA US Equity. Result: the worklog.
 
 ## Config (`bridge/config.local.json`, all optional)
 
@@ -179,9 +198,6 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
 
 ## Not done (2026-12-10)
 
-- Live check against the Terminal: not run during this work (the Terminal was closed on the bridge PC; nothing
-  listened on 8194). The field list above is from Bloomberg's documented mnemonics and Eugene's notes; the unit and
-  currency assumptions are marked "to verify". Run `scripts/markets-fields.mjs` once the Terminal is open.
 - His G2 and phone check.
 - **Phone bottom bar with all six modules** (Coding, Email, Messaging, Reader, AI Chat, Markets) plus Settings: seven
   buttons need 386 px (English), 389 (Spanish), 393 (German), 400 (French), 378 (Italian), 386 (Japanese), 322
@@ -193,7 +209,6 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
 - No Ctrl+1..6 shortcut for Markets (Ctrl+1..5 stay Coding .. AI Chat, Ctrl+6 Settings); row 0, the phone bar and
   Ctrl+Shift+P reach it.
 - No per-ticker alerts, charts, intraday history, News or WhatsApp commands. No trading of any kind.
-- Securities quoted in minor units (GBp, ILa): price and estimates may differ by 100x in the detail page.
 - `site/` and the store description do not mention Markets yet (the coordinator writes those at release).
 - Sharing a glasses picture of the Markets pages (phone 'Glasses picture') shows no warning. Bloomberg data is for the
   Terminal user only; `app/src/share.ts` PRIVATE_MODULES would show the mail/chat wording, so a Markets-specific note
