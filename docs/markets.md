@@ -195,6 +195,9 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
 - No per-ticker alerts, charts, intraday history, News or WhatsApp commands. No trading of any kind.
 - Securities quoted in minor units (GBp, ILa): price and estimates may differ by 100x in the detail page.
 - `site/` and the store description do not mention Markets yet (the coordinator writes those at release).
+- Sharing a glasses picture of the Markets pages (phone 'Glasses picture') shows no warning. Bloomberg data is for the
+  Terminal user only; `app/src/share.ts` PRIVATE_MODULES would show the mail/chat wording, so a Markets-specific note
+  (nine languages) is needed. Not built.
 
 ## HUD Markets on the phone
 
