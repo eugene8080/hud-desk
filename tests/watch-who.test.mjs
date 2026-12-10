@@ -96,6 +96,24 @@ test('watch coding thread marks a space wrap with + and a hard split with =', as
   assert(page.lines.every(line => Array.from(line).length <= 80));
 });
 
+test('a blank row inside a message keeps the following lines in that message', async t => {
+  const screen = [
+    '/ Hello from the user',
+    '',
+    '  still the user',
+    '> Agent reply',
+    '',
+    '  continues',
+  ].join('\n');
+  const { get } = await serve(t, { screen });
+  const page = (await get('coding/thread?h=session-0')).data;
+  aligned(page);
+  assert.deepEqual(page.lines, ['Hello from the user', 'still the user', 'Agent reply', 'continues']);
+  assert.equal(page.who, 'UuAa');
+  assert.equal(page.join, '----');
+  assert(!page.who.includes('?'));
+});
+
 test('a Markdown quote on a continuation line stays inside the agent message', async t => {
   const screen = [
     '> The agent said',

@@ -32,7 +32,7 @@ clipped first and `older` was set after the size check). Offsets are into the pe
 stay stable for the same text; a cursor from the live bridge can answer 409 once. Checked: npm test 1,456
 tests, 1,454 pass, 2 skipped, 0 fail; `npx --prefix app tsc -p app --noEmit` passed. New tests are
 tests/watch-who.test.mjs (synthetic fixtures). docs/watch-api.md describes `who` and `join` with an example
-and the one-time 409. NOT done: CLAUDE.md Current state (this brief forbids that edit); no merge, no beta,
+and the one-time 409. A blank or whitespace-only row inside a user or agent message stays in that message, so a trim that turns the two-space blank into an empty line does not open a ? message that later continuations would follow; rechecked npm test 1,457 tests, 1,455 pass, 2 skipped, 0 fail. NOT done: CLAUDE.md Current state (this brief forbids that edit); no merge, no beta,
 no bridge restart, no push; the photo route and the photo section of docs/watch-api.md left for watch-crop;
 no live bridge request and no real session read.
 

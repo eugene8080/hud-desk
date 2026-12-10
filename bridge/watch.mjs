@@ -86,11 +86,17 @@ function lineFingerprint(line) {
 // formatMessages (bridge/reader-text.mjs) marks turns before any cleaning: "/ " starts a user
 // message, "> " starts an agent message, and two spaces continue the current message. Screen
 // text from GET /api/thread uses that same form when the terminal reader built it. Anything
-// else, including lines before the first prefixed line, has no role.
+// else, including lines before the first prefixed line, has no role. A blank row stays in the
+// current message: formatMessages writes one as two spaces, and a trim upstream can turn that
+// into an empty line. Opening a '?' message there would pull every later continuation with it.
 function splitMessages(raw) {
   const messages = [];
   let current = null;
   for (const line of String(raw ?? '').split('\n')) {
+    if (!line.trim()) {
+      if (current) current.lines.push(line);
+      continue;
+    }
     if (line.startsWith('/ ')) {
       current = { role: 'U', lines: [line.slice(2)] };
       messages.push(current);
