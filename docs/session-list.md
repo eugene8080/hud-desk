@@ -305,6 +305,11 @@ Native font ... add the font selection to the main menu's context menu too". Wor
 
 ## Read marks (2026-11-27, beta 1.0.95)
 
+Markets uses the same gutter marks. A moving dot means a quote is being read. `?` means the read failed, was
+limited or returned no price. `/` means the price moved by at least the threshold since you opened the ticker.
+`-` means the move is below the threshold or this is the first usable price. The phone mirrors these marks
+and lets you set the threshold under Settings > Markets. See [Markets](markets.md).
+
 Eugene: Orca shows a bell for unread sessions and a dot for read ones; Coding should use `/` for
 unread and `-` for read, like Email and Messaging. Marks now: `/` unread, `-` read, the moving dot while
 working, `?` unknown. Logic: `app/src/coding-read.ts`.

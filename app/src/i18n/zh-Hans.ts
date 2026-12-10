@@ -1157,5 +1157,7 @@ export const zhHans: Record<Key, string> = {
   marketsCoNumbers: "数据",
   marketsCoChart: "{0}：{1}",
   marketsTwelveTerms: "使用您自己的 Twelve Data 账户；您的密钥适用 Twelve Data 的条款。",
+  marketsNewThreshold: "价格变动达到以下幅度时标为新",
+  marketsMarkLegend: "/ 新变动 · - 已查看 · • 读取中 · ? 未知",
   marketsTwelveTermsLink: "Twelve Data 的条款",
 };

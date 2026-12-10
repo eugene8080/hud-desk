@@ -95,6 +95,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC worker markets-marks (Codex; NOT merged): HUD Desk Markets uses the house marks on the glasses
+  and phone, with per-provider seen prices and a 1% default threshold in Settings > Markets. App tsc, build and
+  1,589 tests (1,587 pass, 0 fail, 2 skipped). Demo simulator captures in `.local/markets-marks/`. See
+  docs/worklog.md and docs/markets.md.
 - 2026-12-10 UTC beta 1.0.251 (app only, bridge 1.0.250): worker markets-twelve-credits (Antigravity) merged: Twelve
   Data daily-limit messages with the reset time, this phone's credits today, a provider switch reads at once, failed
   rows retry on Refresh. No workers running. Contest: Finance entry text and 'new since 1.0.199' note due about Sat

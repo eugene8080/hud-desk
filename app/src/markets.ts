@@ -12,6 +12,7 @@
 import { intlLocale, t, type Key } from './i18n';
 import type { SessionColumns } from './session-list';
 import { TWELVE_DATA, TWELVE_DATA_DELAY } from './markets-twelve-data';
+import { marketMarker } from './markets-read';
 
 // ---- Shapes: app/src/markets-contract.ts (shared with HUD Markets, app/src/markets-entry.ts) ----
 import type { CompanyRead, IntradayView, MarketDetail, MarketQuote, MarketQuotes, MarketsChange, MarketsEnvelope, MarketsSettings, MarketYear } from './markets-contract';
@@ -30,7 +31,7 @@ export type MarketsSource = {
   intraday?(symbol: string, provider?: string): Promise<IntradayView>;
 };
 
-export type MarketWatchlist = { answer?: MarketQuotes; error?: string };
+export type MarketWatchlist = { answer?: MarketQuotes; error?: string; reading?: boolean; failed?: boolean };
 export type IntradayRead = { intraday?: IntradayView; intradayError?: string };
 export type MarketSecurity = IntradayRead & ({ view: CompanyRead } | { detail: MarketDetail } | { error: string });
 
@@ -74,25 +75,20 @@ export function formatBig(value: number): string {
 // ---- Symbols and the watchlist row ----
 // 'NWTR US Equity' -> 'NWTR US': an equity's yellow key is the default and takes room; other keys stay ('SPX Index').
 export const displaySymbol = (symbol: string) => symbol.replace(/ Equity$/, '');
-// The gutter mark: '+' up, '-' down, '=' unchanged, '?' no price. Plain ASCII: every glasses font draws it.
-export function marketMarker(quote: MarketQuote): string {
-  const move = ok(quote.changePct) ? quote.changePct : ok(quote.change) ? quote.change : undefined;
-  if (quote.error || !ok(quote.last) || move === undefined) return '?';
-  return move > 0 ? '+' : move < 0 ? '-' : '=';
-}
 // One watchlist row: the symbol and the name as the title, the price and the day's % change on the right.
-export function marketColumns(quote: MarketQuote): SessionColumns {
+export function marketColumns(quote: MarketQuote, marker = marketMarker(quote), busy = false): SessionColumns {
+  const state = { marker, ...(busy && { busy }) };
   if (quote.dailyLimitReset || quote.retrySeconds !== undefined || quote.cached || quote.error?.startsWith('twelve-')) {
     const title = `${displaySymbol(quote.symbol)} · ${marketQuoteStatus(quote)}`;
-    return { marker: '?', title, right: ok(quote.last) ? formatPrice(quote.last) : '' };
+    return { ...state, title, right: ok(quote.last) ? formatPrice(quote.last) : '' };
   }
   const title = quote.name ? `${displaySymbol(quote.symbol)}  ${quote.name}` : displaySymbol(quote.symbol);
   if (quote.error || !ok(quote.last)) {
     const right = quote.error || quote.asOf !== undefined ? marketsErrorText(quote.error ?? 'no price') : '';
-    return { marker: '?', title, right };
+    return { ...state, title, right };
   }
   const pct = ok(quote.changePct) ? ` ${formatPct(quote.changePct)}` : '';
-  return { marker: marketMarker(quote), title, right: `${formatPrice(quote.last)}${pct}` };
+  return { ...state, title, right: `${formatPrice(quote.last)}${pct}` };
 }
 
 // ---- Times ----

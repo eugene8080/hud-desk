@@ -1149,5 +1149,7 @@ export const ja: Record<Key, string> = {
   marketsCoNumbers: "数値",
   marketsCoChart: "{0}：{1}",
   marketsTwelveTerms: "ご自身のTwelve Dataアカウントを使います。キーにはTwelve Dataの規約が適用されます。",
+  marketsNewThreshold: "新着と表示する価格変動率",
+  marketsMarkLegend: "/ 新しい値動き · - 確認済み · • 読み込み中 · ? 不明",
   marketsTwelveTermsLink: "Twelve Dataの規約",
 };

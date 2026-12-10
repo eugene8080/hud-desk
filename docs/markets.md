@@ -14,11 +14,19 @@ Every page that shows data names its source, the data time and the delay (Even's
 - **Watchlist** (`app/src/main.ts` `marketsHome`, rows from `app/src/markets.ts` `marketColumns`): row 0 is
   `[Markets]`, the version, and on the right the source and data time (`Bloomberg 08:00`, in the phone's time zone).
   `(old)` follows the time when a failed read leaves the last prices on screen. `2/3` follows when the list
-  has more than one page. One row per ticker: `+` / `-` / `=` in the gutter (up, down, unchanged; `?` no price), the
-  symbol without ` Equity` and the name, then the last price and the day's % change on the right. Nine rows a page in
+  has more than one page. Each row shows the ticker and name, with the last price and the day's signed % change
+  on the right. Nine rows a page in
   native text, more in a pixel font. Opening Markets reads the list once, including when the app starts on Markets.
   Use the module switch, the module strip, the phone bar, or Ctrl+Shift+P. Refresh in the long-press menu or Ctrl+R
-  reads it again. Paging, finding a ticker and returning from a ticker keep the same list and data time.
+  reads it again. Paging, finding a ticker and returning from a ticker keep the list and its refresh time.
+- **Marks**: moving dots while a quote read is in progress, with available prices left visible. `?` means the price
+  is missing, the read failed, or the provider limited it. A failed read may still show the last available price.
+  `/` means the price moved by at least the chosen percentage in either direction since the last time you opened
+  the ticker. `-` means it is within the threshold. The first usable quote starts at `-` and becomes the baseline.
+  Opening a ticker on the glasses or tapping it on the phone records the usable price shown by Price and consensus
+  or the company overview. For a valid row, the watchlist takes that price when it differs from the list price.
+  The phone stores up to 300 prices as `[provider, symbol, price]` entries, oldest first. Bloomberg, Twelve Data
+  and Demo keep separate baselines. Removing a symbol forgets its baseline for that provider.
 - **Failure**: the watchlist shows why (`Bloomberg Terminal not running`, `... not logged in`, `No Python with
   blpapi on the PC`, `Data source did not answer`) and keeps the last prices and time with an `(old)` marker when
   available. With no prices yet, select the Retry row or use Refresh. Markets waits for an open or refresh after a failure.
@@ -44,7 +52,9 @@ The Markets card (`app/src/phone-markets.ts`, `app/index.html` `#markets-card`) 
 watchlist in the glasses' order with each price and change, Up / Down / Remove per ticker, an Add field, the source
 line, and the data source when there is more than one. The module page shares its read with the glasses. Opening
 the card in Settings can also read the list. The phone's Refresh button reads the watchlist and the ticker panel,
-if one is open. Watchlist edits keep available prices and apply to the next read. Bloomberg saves its watchlist on the PC (`POST /api/markets/settings`), and Twelve Data saves its
+if one is open. The marks before the tickers match the glasses. Under **Settings > Markets**, choose 0.5%, 1%, 2% or 5%
+in **Mark a ticker new after a move of**. The default is 1%. Watchlist edits keep available prices and apply to the
+next read. Bloomberg saves its watchlist on the PC (`POST /api/markets/settings`), and Twelve Data saves its
 watchlist on the phone. The glasses read the same watchlist as the card. A tap on a ticker opens it on the glasses and
 its company view (or quote) under the row (section 'Company view').
 

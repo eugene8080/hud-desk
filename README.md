@@ -64,6 +64,12 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 
 Other agents may appear in the session list and filters, but discovery does not guarantee full reader support. Tool output, internal reasoning and terminal chrome are filtered. New-session creation remains Codex-only.
 
+### Markets
+
+The watchlist shows the last price and the day's signed percentage change. The gutter shows a moving dot while
+reading, `?` for a missing or failed quote, `/` when the price has moved enough since you opened the ticker, and
+`-` otherwise. Set the threshold in the phone's Markets settings. See [Markets](docs/markets.md).
+
 ### Hermes support (beta 1.0.28)
 
 Browse live and saved sessions from the existing authenticated local Hermes gateway.

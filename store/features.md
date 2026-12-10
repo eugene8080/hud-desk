@@ -542,8 +542,10 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 ### Markets (2026-12-10)
 
-- A watchlist on the glasses: one row per ticker with its name, last price and the day's % change, and '+', '-' or
-  '=' in the left column for up, down or unchanged. Row 0 shows the data source and the data time ('Bloomberg
+- A watchlist on the glasses: one row per ticker with its name, last price and the day's signed % change. The
+  gutter shows a moving dot while reading, '?' for missing, failed or limited quotes, '/' for a move at or above the
+  threshold since you opened the ticker, and '-' for smaller moves and the first quote. The phone shows the same marks.
+  Settings > Markets lets you choose 0.5%, 1%, 2% or 5%, with 1% as the default. Row 0 shows the data source and the data time ('Bloomberg
   08:00'). When a read fails, '(old)' marks the last prices. Bloomberg shows nine tickers per
   page in native text and more in a pixel font. Swipe past the end for the next page. The glasses read prices on open
   and when you choose Refresh. Returning from a ticker keeps the watchlist and its data time.
