@@ -26,6 +26,8 @@ export type MarketQuote = {
   yearLow?: number;
   yearHigh?: number;
   retrySeconds?: number;
+  // ISO UTC reset time when Twelve Data's daily credit allowance is used up (00:00 UTC on Basic).
+  dailyLimitReset?: string;
   cached?: boolean;
   // 'unknown symbol' | 'no price' | 'no data'
   error?: string;
@@ -56,6 +58,8 @@ export type MarketsEnvelope = {
   // When the data was read (ISO, UTC): for a list, the oldest row's.
   asOf: string;
   stale?: { error: string };
+  // ISO UTC reset time when Twelve Data's daily credit allowance is used up.
+  dailyLimitReset?: string;
 };
 
 export type MarketDetail = MarketsEnvelope & {

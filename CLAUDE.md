@@ -95,6 +95,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC worker markets-twelve-credits (Antigravity; NOT merged, app/docs/tests only): Twelve Data daily-credit
+  indicator (glasses row 0 `Daily limit, resets HH:MM`, affected rows `Today's credits used up, resets HH:MM`, phone
+  watchlist top banner `Twelve Data: today's credits used up, resets HH:MM`; per-minute `s` <= 90 then `min`), phone
+  UTC-day credit counter (`Twelve Data credits today: N (this phone)`, persisted across reloads; `/api_usage` costs 1
+  credit so never called), nine languages, and 1.0.248 'no price' fixes (provider switch now refreshes instead of
+  rendering bare placeholders; error rows no longer cached for 60 s; minor-unit 3-letter currencies accepted).
+  `tsc`, app build and `node --test --test-concurrency=8 tests/*.test.mjs` (1,578 tests, 1,576 pass, 0 fail, 2 skipped)
+  passed. Awaits coordinator merge and release. See docs/markets.md and docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.249 (app only, bridge 1.0.245): workers preview-gestures (Claude) and markets-manual-refresh's
   intraday app follow-up (Codex, 80dd83e) merged and released. Still running: worker markets-intraday-bridge (Cursor,
   dispatch ctx_07d7d84edb16): Bloomberg GET /api/markets/intraday; until it ships (BRIDGE_VERSION bump, bridge

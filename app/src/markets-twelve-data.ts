@@ -20,7 +20,7 @@ export function normalizeTwelveDataQuote(input: unknown, symbol: string, asOf: s
   if (!input || typeof input !== 'object') throw new Error('Twelve Data returned an unreadable quote.');
   const quote = input as Record<string, unknown>;
   const last = numeric(quote.close);
-  if (last === undefined || typeof quote.currency !== 'string' || !/^[A-Z]{3}$/.test(quote.currency)) {
+  if (last === undefined || typeof quote.currency !== 'string' || !/^[A-Za-z]{3}$/.test(quote.currency)) {
     throw new Error('Twelve Data did not return a price and currency for this symbol.');
   }
   // "timestamp" is the candle's opening time. It cannot date the quote.
@@ -72,7 +72,7 @@ function providerError(value: unknown) {
   if (error?.status !== 'error') return;
   const message = typeof error.message === 'string' ? error.message : '';
   const limit = Number(error.code) === 429 || /(?:credit|quota).*(?:limit|exceed|run out)|(?:limit|exceed|run out).*credit/i.test(message);
-  return { code: limit ? 429 : Number(error.code), daily: limit && /daily|per day|today/i.test(message) };
+  return { code: limit ? 429 : Number(error.code), daily: limit && /\b(?:daily|per day|today|current day|for the day|next day)\b/i.test(message) };
 }
 
 export async function requestTwelveDataDetail(
@@ -139,19 +139,35 @@ function retryAt(response: Response, time: number, daily: boolean) {
   return Number.isFinite(retry) ? Math.max(retry, fallback) : fallback;
 }
 
-type RateState = { credits: number[]; cooldown: number };
+type RateState = { credits: number[]; cooldown: number; dailyReset?: number; day?: string; dayUsed?: number };
 type RateStorage = { load(): Promise<string>; save(value: string): Promise<void> };
 
+const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
+
 // Phone and glasses share one reader. Reserve credits before fetch and serialize batches so a
-// 429 can stop all callers. Only the quota timestamps survive a WebView reload.
+// 429 can stop all callers. Quota timestamps, daily reset and this phone's UTC-day credit count
+// survive a WebView reload. Twelve Data's /api_usage endpoint costs 1 credit per request, so we
+// never call it.
 export function createTwelveDataReader(request: typeof fetch = fetch, now = Date.now, storage?: RateStorage) {
   const cache = new Map<string, MarketQuote>();
   const series = new Map<string, IntradayView>();
   let credits: number[] = [];
   let cooldown = 0;
+  let dailyReset = 0;
+  let day = '';
+  let dayUsed = 0;
   let revision = 0;
   let pending = Promise.resolve<unknown>(undefined);
   let loaded = false;
+
+  function syncDay(time: number) {
+    const today = utcDay(time);
+    if (day !== today) {
+      day = today;
+      dayUsed = 0;
+    }
+    if (dailyReset && dailyReset <= time) dailyReset = 0;
+  }
 
   async function loadRate() {
     if (loaded) return;
@@ -159,14 +175,30 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
       const state = JSON.parse(await storage?.load() || '{}') as Partial<RateState>;
       if (Array.isArray(state.credits)) credits = state.credits.filter(Number.isFinite).sort((a, b) => a - b).slice(-TWELVE_DATA_MAX);
       if (typeof state.cooldown === 'number' && Number.isFinite(state.cooldown)) cooldown = state.cooldown;
+      if (typeof state.dailyReset === 'number' && Number.isFinite(state.dailyReset)) dailyReset = state.dailyReset;
+      if (typeof state.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(state.day)
+          && typeof state.dayUsed === 'number' && Number.isFinite(state.dayUsed) && state.dayUsed >= 0) {
+        day = state.day;
+        dayUsed = Math.floor(state.dayUsed);
+      }
     } catch { /* An empty or unreadable record has no reservations. */ }
+    syncDay(now());
     loaded = true;
   }
-  const saveRate = () => storage?.save(JSON.stringify({ credits, cooldown }));
+  const saveRate = () => storage?.save(JSON.stringify({ credits, cooldown, dailyReset, day, dayUsed }));
   async function reserve(size: number, start: number) {
+    const prevCredits = credits.length, prevDay = day, prevUsed = dayUsed, prevDailyReset = dailyReset;
+    syncDay(start);
     credits.push(...Array<number>(size).fill(start));
+    dayUsed += size;
     try { await saveRate(); }
-    catch { throw new Error('twelve-storage'); }
+    catch {
+      credits.length = prevCredits;
+      day = prevDay;
+      dayUsed = prevUsed;
+      dailyReset = prevDailyReset;
+      throw new Error('twelve-storage');
+    }
   }
   function enqueue<T>(run: (generation: number) => Promise<T>) {
     const generation = revision;
@@ -179,6 +211,7 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
     const errorRow = (symbol: string, error: string) => ({ symbol, error });
     await loadRate();
     const start = now();
+    syncDay(start);
     if (generation !== revision || !key) return symbols.map(symbol => errorRow(symbol, 'twelve-key-required'));
     credits = credits.filter(credit => start - credit < MINUTE);
     const eligible = [...new Set(symbols)].filter(symbol => {
@@ -203,7 +236,9 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
           const error = top ?? providerError(value);
           const code = response.ok ? error?.code : response.status;
           if (code === 429 || error?.code === 429) {
-            cooldown = Math.max(cooldown, retryAt(response, received, !!error?.daily));
+            const until = retryAt(response, received, !!error?.daily);
+            cooldown = Math.max(cooldown, until);
+            if (error?.daily) dailyReset = Math.max(dailyReset, until);
             throttled.add(symbol);
             continue;
           }
@@ -213,12 +248,11 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
               : code !== undefined || !value ? errorRow(symbol, 'twelve-unavailable')
               : normalizeTwelveDataQuote(value, symbol, asOf);
             if ('name' in row && row.name?.includes(key)) row.name = symbol;
-            if (row.error && cache.get(symbol)?.last !== undefined) failed.set(symbol, row);
+            // Never cache error rows: a transient 'no price' or unavailable row should retry on the next Refresh.
+            if (row.error) failed.set(symbol, row);
             else cache.set(symbol, { ...row, asOf });
           } catch {
-            const row = errorRow(symbol, 'no price');
-            if (cache.get(symbol)?.last !== undefined) failed.set(symbol, row);
-            else cache.set(symbol, { ...row, asOf });
+            failed.set(symbol, errorRow(symbol, 'no price'));
           }
         }
         if (throttled.size) await saveRate();
@@ -228,10 +262,13 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
     }
     return symbols.map(symbol => {
       const cached = cache.get(symbol);
+      const current = now();
+      if (dailyReset && dailyReset <= current) dailyReset = 0;
       const waiting = Math.max(cooldown, credits.length >= TWELVE_DATA_MAX ? credits[0] + MINUTE : 0);
-      if (waiting > now() && (throttled.has(symbol) || (eligible.includes(symbol) && !batch.includes(symbol)))) {
-        return { ...(cached?.last !== undefined ? { ...cached, cached: true } : { symbol }),
-          retrySeconds: Math.ceil((waiting - now()) / 1000) };
+      if (waiting > current && (throttled.has(symbol) || (eligible.includes(symbol) && !batch.includes(symbol)))) {
+        const base = cached?.last !== undefined ? { ...cached, cached: true } : { symbol };
+        if (dailyReset > current) return { ...base, dailyLimitReset: new Date(dailyReset).toISOString() };
+        return { ...base, retrySeconds: Math.ceil((waiting - current) / 1000) };
       }
       const failure = failed.get(symbol);
       if (failure && cached?.last !== undefined) return { ...cached, cached: true, error: failure.error };
@@ -240,6 +277,10 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
   }
 
   return {
+    load: () => enqueue(() => loadRate()),
+    creditsToday() {
+      return day === utcDay(now()) ? dayUsed : 0;
+    },
     quotes(symbols: string[], key: string) {
       return enqueue(generation => read(symbols, key, generation));
     },
@@ -249,10 +290,13 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
         await loadRate();
         if (!key || generation !== revision) throw new Error('twelve-key-required');
         const start = now(), cached = series.get(symbol);
+        syncDay(start);
         credits = credits.filter(credit => start - credit < MINUTE);
         if (cached && start - Date.parse(cached.asOf) < MINUTE) return cached;
         const wait = Math.max(cooldown, credits.length >= TWELVE_DATA_MAX ? credits[0] + MINUTE : 0);
-        if (wait > start) throw new Error('twelve-limit');
+        if (wait > start) {
+          throw new Error(dailyReset > start ? `twelve-daily:${new Date(dailyReset).toISOString()}` : 'twelve-limit');
+        }
         await reserve(1, start);
         if (generation !== revision) throw new Error('twelve-key-required');
         const { response, result } = await requestData('/time_series',
@@ -260,9 +304,11 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
         if (generation !== revision) throw new Error('twelve-key-required');
         const error = providerError(result), code = response.ok ? error?.code : response.status;
         if (code === 429 || error?.code === 429) {
-          cooldown = Math.max(cooldown, retryAt(response, now(), !!error?.daily));
+          const until = retryAt(response, now(), !!error?.daily);
+          cooldown = Math.max(cooldown, until);
+          if (error?.daily) dailyReset = Math.max(dailyReset, until);
           await saveRate();
-          throw new Error('twelve-limit');
+          throw new Error(error?.daily ? `twelve-daily:${new Date(dailyReset).toISOString()}` : 'twelve-limit');
         }
         if (code === 401 || code === 403) throw new Error('twelve-key-access');
         if (!response.ok || error) throw new Error('twelve-unavailable');
@@ -275,7 +321,7 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
       revision++;
       cache.clear();
       series.clear();
-      // Keep reservations and cooldown even when a key is removed and re-entered.
+      // Keep reservations, daily count and cooldown even when a key is removed and re-entered.
     },
   };
 }

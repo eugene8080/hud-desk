@@ -16,6 +16,39 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker markets-twelve-credits (Antigravity; NOT merged): HUD Desk Markets Twelve Data daily-credit
+indicator, UTC-day credit counter, and 1.0.248 'no price' investigation/fixes (app, docs, tests only; no bridge
+change). Daily reset rule checked against Twelve Data's official docs (`support.twelvedata.com/en/articles/5615854-credits`
+and `twelvedata.com/docs/advanced`): the free Basic plan's 800-credit daily cap resets at 00:00 UTC (`00:00:00`); paid
+plans have no daily cap. `/api_usage` checked (`support.twelvedata.com/en/articles/5713553-control-over-api-usage` and
+`twelvedata.com/docs/advanced`): costs 1 API credit per request, so HUD Desk never calls it. Changes:
+(1) Daily limit reached (`app/src/markets-twelve-data.ts`, `app/src/markets-contract.ts`, `app/src/markets-desk.ts`,
+`app/src/markets.ts`, `app/src/phone-markets.ts`): `providerError` now matches Twelve Data's *"for the current day"*
+429 wording (in addition to daily/per day/today), persists `dailyReset` (next 00:00 UTC or later `Retry-After`) in the
+rate store, sets `dailyLimitReset` on affected rows and the envelope, and throws `twelve-daily:<iso>` on intraday.
+Glasses row 0 (`marketsHead`) reads `Daily limit, resets HH:MM` in the phone's time zone (fits `MENU_COUNT`, 270 px,
+including `2/2` in all nine languages), each affected glasses row reads `<SYM> · Today's credits used up, resets HH:MM`
+(keeping any cached price), detail/intraday errors read `Twelve Data: today's credits used up, resets HH:MM`, and the
+phone Markets card shows that full line once at the top of the watchlist rather than on every row. Per-minute limits
+keep `retry in N s` up to 90 s and switch to `retry in N min` above 90 s.
+(2) Credits used today: `createTwelveDataReader` counts this phone's reserved Twelve Data credits per UTC day (1 per
+symbol in `/quote`, 1 per `/time_series`; persisted in rate storage, loaded in `deskMarkets.init()`, reset at 00:00
+UTC) and the phone Markets card (Markets page and Settings > Markets) shows `Twelve Data credits today: N (this phone)`.
+(3) 1.0.248 'no price' rows: ruled out a single bad symbol in a batched `/quote` corrupting valid rows (errors are
+isolated per symbol). Found and fixed three causes: (a) `marketsChanged` in `app/src/main.ts` populated bare
+`{ symbol }` placeholders without fetching when switching data source and `marketColumns` rendered any unread row
+without `last` as `no price` (now switching provider refreshes quotes, and unread placeholder rows without `error` or
+`asOf` leave the right column blank until read); (b) `createTwelveDataReader` cached error rows including `'no price'`
+in `cache` with `asOf` for 60 s so Refresh did not retry them for a minute (error rows now go to `failed` only);
+(c) `normalizeTwelveDataQuote` rejected mixed-case minor-unit 3-letter currency codes such as `GBp` (widened to
+`/^[A-Za-z]{3}$/`).
+(4) Added five keys across all nine languages (`app/src/i18n/*.ts`) and updated `docs/markets.md`.
+Checks: `npx --prefix app tsc -p app --noEmit` passed; `npm --prefix app run build` passed; `node --test
+--test-concurrency=8 tests/*.test.mjs` ran 1,578 tests (1,576 pass, 0 fail, 2 skipped), including new synthetic tests
+in `tests/markets-twelve-data.test.mjs`, `tests/markets-app.test.mjs` and `tests/ui.test.mjs`.
+NOT done: no live Twelve Data key test, no physical G2/phone check, no `app/app.json` bump, no beta upload, no bridge
+restart, no merge or push (coordinator).
+
 2026-12-10 UTC beta 1.0.249 (app only; bridge 1.0.245): coordinator merged worker preview-gestures (Claude;
 c4c1a20, merge a625ca6) on top of worker markets-manual-refresh's intraday app follow-up (Codex; 80dd83e, merge
 df2f0a5fdd). Review of preview-gestures: the gesture recogniser (app/src/preview-gestures.ts) only classifies; every

@@ -3287,6 +3287,7 @@ function resetMarketsReads() {
 async function marketsChanged(settings?: MarketsSettings, fromPicker = false) {
   const previous = marketsWatchlist.answer;
   resetMarketsReads();
+  const switched = !settings || previous?.provider !== settings.provider;
   if (settings) {
     const provider = settings.providers.find(item => item.id === settings.provider);
     marketsProviderId = settings.provider;
@@ -3313,9 +3314,9 @@ async function marketsChanged(settings?: MarketsSettings, fromPicker = false) {
   }
   if (marketsDisconnected && current === marketsDisconnected && deskMarkets.phoneSelected()) return choosePhoneModule('markets');
   const s = current;
-  if (fromPicker) return marketsHome(0, marketsFirstRow);
-  if (s && (s === marketDetailScreen || s === marketCompanyScreen)) return marketsHome(0, marketsFirstRow);
-  if (s?.kind === 'list' && s.module === 'markets' && !modulePending) return marketsHome(undefined, undefined, s);
+  if (fromPicker) return switched ? refreshMarkets(undefined, 0, marketsFirstRow) : marketsHome(0, marketsFirstRow);
+  if (s && (s === marketDetailScreen || s === marketCompanyScreen)) return switched ? refreshMarkets(undefined, 0, marketsFirstRow) : marketsHome(0, marketsFirstRow);
+  if (s?.kind === 'list' && s.module === 'markets' && !modulePending) return switched ? refreshMarkets(s) : marketsHome(undefined, undefined, s);
 }
 
 // The phone and glasses can open together. They share the same in-flight watchlist read.
@@ -9201,6 +9202,7 @@ async function main() {
     marketsChanged: settings => { void marketsChanged(settings); },
     marketsKeySaved: () => deskMarkets.keySaved(),
     marketsSaveKey: key => deskMarkets.saveKey(key),
+    marketsCreditsToday: () => deskMarkets.creditsToday(),
     marketsEnterDemo: () => setDemoMode(true, true),
     marketsOpenOnGlasses: (symbol, request) => openMarketFromPhone(symbol, request),
     openLibraryFile: openLibraryFromPhone,

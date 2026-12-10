@@ -150,6 +150,7 @@ export type PhoneDeps = {
   marketsChanged?(settings?: MarketsSettings): void;
   marketsKeySaved?(): boolean;
   marketsSaveKey?(key: string): Promise<void>;
+  marketsCreditsToday?(): number;
   marketsEnterDemo?(): Promise<void>;
   // A tap on a watchlist ticker opens that security on the glasses (main.ts openMarketFromPhone, 2026-12-10).
   marketsOpenOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
@@ -444,6 +445,7 @@ export function createPhone(deps: PhoneDeps) {
     changed: settings => deps.marketsChanged?.(settings),
     keySaved: deps.marketsKeySaved,
     saveKey: deps.marketsSaveKey,
+    creditsToday: deps.marketsCreditsToday,
     enterDemo: deps.marketsEnterDemo,
     openOnGlasses: deps.marketsOpenOnGlasses,
   });
