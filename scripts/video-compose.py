@@ -768,6 +768,7 @@ LS_END = 4.5                   # the end card
 LS_MIN_CAP = 1.5               # Retime min_cap: the least each input keeps when its step names no 'keep'
 LS_POV_SMALL = 854             # decode width of a POV clip: blurred a little, then scaled up per frame
 LS_POV_GAIN = 0.86             # the world through the lens: a little darker, so the display's light reads
+LS_POV_BAND_FEATHER = 60       # px: the fade at the top edge of a 9:16 POV band (scene povSpan), black above it
 LS_PLACEHOLDER_GAIN = 0.72     # the tour's treatment of the conference-room clip
 # The floating display on the wide shots (Eugene, 2026-12-08): the REAL glasses frames of that situation's recording,
 # black keyed out (screen blend) with a green glow, tilted a little as a panel in front of and beside the person, in the
@@ -815,21 +816,43 @@ class LoopClip:
 
     def __init__(self, ffmpeg: str, source: Path, width: int, height: int, small: int, blur: float, gain: float,
                  start: float = 0.0, need: float | None = None, eq: str = "", hold_last: bool = False,
-                 crop_x: float | None = None):
+                 crop_x: float | None = None, span: tuple[float, float] | None = None):
         # crop_x: where the cover crop is centred, as a share of the scaled source's width (None: the middle). The 9:16
-        # lifestyle POV shots need it: their window is only 32 % of a 16:9 clip's width, and the hands (the phone swipe at
-        # the cafe, the finger on the plane's armrest) are off-centre (scene povCropX, scripts/make-video.mjs).
+        # lifestyle POV shots need it: their window is only 32 % of a 16:9 clip's width, and the hands can be off-centre
+        # (scene povCropX, scripts/make-video.mjs).
+        # span (x0, x1): instead of a cover crop, show this part of the source's width (shares) across the whole output
+        # width, at its own aspect, as a band at the bottom of the frame; black above it, with a LS_POV_BAND_FEATHER fade
+        # at the band's top edge (scene povSpan; Eugene, 2026-12-10: the whole keyboard and the phone, the TV, both knees
+        # and the hand, "leave a bit of black space at the top").
         self.width, self.height, self.gain, self.hold_last = width, height, gain, hold_last
+        self.band_h: int | None = None
         portrait = height > width
         sw = small if not portrait else round(small * width / height)
         sh = round(sw * height / width)
         sw, sh = sw - sw % 2, sh - sh % 2
         if crop_x is not None and not 0.0 <= crop_x <= 1.0:
             raise ValueError(f"crop_x must be a share of the width (0-1), got {crop_x!r}")
-        # The crop's left edge, clamped inside the frame (commas inside the expression escaped for the filter graph).
-        crop = (f"crop={sw}:{sh}" if crop_x is None else
-                f"crop={sw}:{sh}:min(max(iw*{crop_x}-{sw // 2}\\,0)\\,iw-{sw}):(ih-{sh})/2")
-        vf = (f"scale={sw}:{sh}:force_original_aspect_ratio=increase:flags=area,{crop},"
+        if span is not None:
+            x0, x1 = span
+            if not 0.0 <= x0 < x1 <= 1.0:
+                raise ValueError(f"span must be two shares of the width, 0 <= x0 < x1 <= 1, got {span!r}")
+            src_w, src_h = probe_size(ffmpeg, source)
+            band = round(width * src_h / (src_w * (x1 - x0)))
+            band -= band % 2
+            if band >= height:
+                raise ValueError(f"span {span!r} of {source.name} is narrower than the {width}x{height} frame's own shape: "
+                                 f"use a crop (povCropX) instead")
+            self.band_h = band
+            sh = round(sw * band / width)
+            sh -= sh % 2
+            # The span's columns, every row, scaled to the small decode size (the band's shape).
+            crop = f"crop=iw*{x1 - x0:.6f}:ih:iw*{x0:.6f}:0,scale={sw}:{sh}:flags=area"
+        else:
+            # The crop's left edge, clamped inside the frame (commas inside the expression escaped for the filter graph).
+            crop = (f"scale={sw}:{sh}:force_original_aspect_ratio=increase:flags=area,crop={sw}:{sh}" if crop_x is None else
+                    f"scale={sw}:{sh}:force_original_aspect_ratio=increase:flags=area,"
+                    f"crop={sw}:{sh}:min(max(iw*{crop_x}-{sw // 2}\\,0)\\,iw-{sw}):(ih-{sh})/2")
+        vf = (f"{crop},"
               f"{f'gblur=sigma={blur},' if blur else ''}{eq + ',' if eq else ''}fps={FPS}")
         # Only the part a shot needs (plus the fade) when the clip is long enough; the whole clip otherwise.
         # hold_last: decode the whole clip once (no loop pad).
@@ -856,16 +879,53 @@ class LoopClip:
                 w = (t - (length - fade)) / fade
                 j = min(n - 1, int((t - (length - fade)) * FPS))
                 small = small * (1 - w) + self.clip[j].astype(np.float32) * w
+        if self.band_h is not None:
+            return band_frame(small, self.width, self.height, self.band_h, self.gain)
         image = Image.fromarray(small.astype(np.uint8)).resize((self.width, self.height), Image.Resampling.BILINEAR)
         return np.asarray(image, dtype=np.float32) / 255 * self.gain
+
+
+def probe_size(ffmpeg: str, path: Path) -> tuple[int, int]:
+    """(width, height) of a clip's first video stream, by the ffprobe beside ffmpeg (as probe_seconds)."""
+    probe = str(Path(ffmpeg).with_name("ffprobe.exe" if ffmpeg.lower().endswith(".exe") else "ffprobe")) if os.sep in ffmpeg or "/" in ffmpeg else "ffprobe"
+    result = subprocess.run([probe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                             "-of", "csv=p=0:s=x", str(path)], capture_output=True, text=True, check=True)
+    w, h = (int(v) for v in result.stdout.strip().split("x")[:2])
+    return w, h
+
+
+def band_frame(small: np.ndarray, width: int, height: int, band_h: int, gain: float) -> np.ndarray:
+    """A POV band (povSpan): the small decoded frame scaled to width x band_h at the bottom of a black width x height
+    frame, its top edge faded over LS_POV_BAND_FEATHER px so there is no hard line under the display."""
+    image = Image.fromarray(np.asarray(small, dtype=np.uint8)).resize((width, band_h), Image.Resampling.BILINEAR)
+    band = np.asarray(image, dtype=np.float32) / 255 * gain
+    feather = min(LS_POV_BAND_FEATHER, band_h)
+    band[:feather] *= np.linspace(0.0, 1.0, feather, dtype=np.float32)[:, None, None]
+    frame = np.zeros((height, width, 3), dtype=np.float32)
+    frame[height - band_h:] = band
+    return frame
 
 
 class StillClip:
     """A still picture as a background (an AI still instead of a clip): cover-cropped, blurred and dimmed like a clip."""
 
-    def __init__(self, source: Path, width: int, height: int, blur: float, gain: float, crop_x: float | None = None):
-        # crop_x: as LoopClip's (the crop's centre as a share of the scaled picture's width; None: the middle).
+    def __init__(self, source: Path, width: int, height: int, blur: float, gain: float, crop_x: float | None = None,
+                 span: tuple[float, float] | None = None):
+        # crop_x, span: as LoopClip's (span: that part of the width as a band at the bottom, black above).
         image = Image.open(source).convert("RGB")
+        if span is not None:
+            x0, x1 = span
+            if not 0.0 <= x0 < x1 <= 1.0:
+                raise ValueError(f"span must be two shares of the width, 0 <= x0 < x1 <= 1, got {span!r}")
+            part = image.crop((round(image.width * x0), 0, round(image.width * x1), image.height))
+            band_h = round(width * part.height / part.width)
+            if band_h >= height:
+                raise ValueError(f"span {span!r} of {source.name} is narrower than the frame's own shape: use povCropX")
+            part = part.resize((width, band_h), Image.Resampling.LANCZOS)
+            if blur:
+                part = part.filter(ImageFilter.GaussianBlur(radius=blur))
+            self.still = band_frame(np.asarray(part), width, height, band_h, gain)
+            return
         scale = max(width / image.width, height / image.height)
         image = image.resize((math.ceil(image.width * scale), math.ceil(image.height * scale)), Image.Resampling.LANCZOS)
         left = (image.width - width) // 2 if crop_x is None else int(min(max(image.width * crop_x - width / 2, 0), image.width - width))
@@ -1266,15 +1326,16 @@ class LifestyleCut:
             reader.wait()
 
     def background(self, source: Path | None, seconds: float, index: int, *, hold_last: bool = False,
-                   crop_x: float | None = None) -> tuple[LoopClip | StillClip | None, bool]:
+                   crop_x: float | None = None, span: tuple[float, float] | None = None) -> tuple[LoopClip | StillClip | None, bool]:
         """The scene behind the lens: Eugene's POV clip (or still), else the placeholder clip from its own place, else none
         (black). hold_last: play the POV clip once from the start and hold its last frame (no loop crossfade). crop_x:
-        the 9:16 window's centre in his clip (share of its width; None: the middle); the placeholder stays centred."""
+        the 9:16 window's centre in his clip (share of its width; None: the middle); span: that part of its width as a band
+        at the bottom, black above (LoopClip). The placeholder stays a centred crop."""
         if source is not None and source.suffix.lower() in IMAGE_SUFFIXES:
-            return StillClip(source, self.w, self.h, 1.2 * self.w / LS_POV_SMALL, LS_POV_GAIN, crop_x), True
+            return StillClip(source, self.w, self.h, 1.2 * self.w / LS_POV_SMALL, LS_POV_GAIN, crop_x, span), True
         if source is not None:
             return LoopClip(self.ffmpeg, source, self.w, self.h, LS_POV_SMALL, 1.2, LS_POV_GAIN, hold_last=hold_last,
-                            crop_x=crop_x), True
+                            crop_x=crop_x, span=span), True
         placeholder = self.plan.get("placeholder")
         if placeholder and Path(placeholder).exists():
             total = clip_seconds(self.ffmpeg, Path(placeholder))
@@ -1307,13 +1368,24 @@ class LifestyleCut:
         # Cafe (and any scene with once: true): play the POV clip once, hold the last frame if the shot is longer.
         # povCropX (9:16 cuts only; 16:9 shows the clip's whole width): the window's centre, so the hands stay in frame
         # (Eugene, 2026-12-10: the centred 9:16 window hid the cafe's phone swipe and the plane's finger).
+        # povSpan (9:16 cuts only): show that part of the clip's width (x0, x1 shares) as a band at the bottom, black
+        # above, when the action needs more width than a crop has (Eugene, 2026-12-10: the whole keyboard and the phone;
+        # the TV, both knees and the left hand). A scene gives one of the two.
         crop_x = scene.get("povCropX") if self.portrait else None
+        span = scene.get("povSpan") if self.portrait else None
         if crop_x is not None and (not isinstance(crop_x, (int, float)) or not 0.0 <= crop_x <= 1.0):
             raise ValueError(f"{scene['id']}: povCropX must be a share of the clip's width (0-1), got {crop_x!r}")
+        if span is not None:
+            if crop_x is not None:
+                raise ValueError(f"{scene['id']}: give povCropX or povSpan, not both")
+            if (not isinstance(span, list) or len(span) != 2 or not all(isinstance(v, (int, float)) for v in span)
+                    or not 0.0 <= span[0] < span[1] <= 1.0):
+                raise ValueError(f"{scene['id']}: povSpan must be [x0, x1], shares of the clip's width, got {span!r}")
         bg, real = self.background(source, seconds, index, hold_last=bool(scene.get("once") or scene.get("realtime")),
-                                   crop_x=None if crop_x is None else float(crop_x))
+                                   crop_x=None if crop_x is None else float(crop_x),
+                                   span=None if span is None else (float(span[0]), float(span[1])))
         if self.portrait:
-            self.report.setdefault(scene["id"], {})["povCropX"] = crop_x
+            self.report.setdefault(scene["id"], {}).update({"povCropX": crop_x, "povSpan": span})
         lay = self.lay
         box = (lay["x"], lay["y"], lay["x"] + lay["gw"], lay["y"] + lay["gh"])
         mask = lens_mask(self.w, self.h, box, 0.40, 0.04) if real else lens_mask(self.w, self.h, box, 0.5, 0.15)

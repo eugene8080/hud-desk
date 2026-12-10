@@ -228,10 +228,12 @@ Shot starts in the Short: 0, 4.500, 11.667, 15.633, 23.867, 27.833, 37.133, 41.1
 
 The POV window (2026-12-10, Eugene on the first Short: "cannot see the swipe on the phone in the cafe scene", nor the
 plane's index finger): every 9:16 POV shot had cut the middle 32 % of his clip (34-66 % of its width), where neither
-the phone (67-78 %) nor the plane hand (23-37 %) is. Both 9:16 cuts now use each situation's `povCropX` (Build, below);
-in the Short the cafe's tap is at 8.0 s and its swipe at 9.3-9.7 s, the plane finger at 17.9-18.4 s and 18.6-19.1 s.
-In 9:16 the plane's public-domain note now sits under the caption, above the display: under the display it covered the
-raised finger (18.45 s).
+the phone (67-78 %) nor the plane hand (23-37 %) is. A shifted crop (cafe 0.66, plane 0.35) then showed half the
+keyboard and lost the TV and a knee (Eugene: "i want to see the whole keyboard and the phone"; "both feet, the tv and
+the left hand"); both 9:16 cuts now show the cafe and the plane as a wider band at the bottom with black above
+(`povSpan`, Build below). In the Short the cafe's tap is at 8.0 s and its swipe at 9.3-9.7 s, the plane finger at
+17.9-18.4 s and 18.6-19.1 s. In 9:16 the plane's public-domain note sits under the caption, above the display (under
+the display it covered the raised finger in the cropped version).
 
 Sound (script `music/lifestyle_master_short.py` in the lifestyle folder, gitignored like the other mix scripts; the same
 v4 chain: 44.1 kHz, no resampler, float, 24-bit WAV masters `music/master441-short-music.wav` and `-narrated.wav`, muxed
@@ -277,10 +279,13 @@ picture; a wide shot falls back to `still-N-<slug>`). The build picks them up by
 
 With the clips: a wide shot is cut to 5 s from 0.3 s in (all the clip has when it is shorter, never more than 6 s),
 cover-cropped to the cut's shape (the 9:16 cut around the situation's cropX: the head and the space right of it). In the
-9:16 cuts a POV clip is cover-cropped around the situation's `povCropX` (the window is 32 % of the clip's width; a
-centred one hid the hands, Eugene 2026-12-10): cafe 0.66 (keyboard and phone: the tap at 3.5 s and the swipe at 4.8-5.2 s
-of his clip), plane 0.35 (the hand on the armrest, the finger at 2.25-2.75 s and 3.0-3.5 s), store 0.42 (the cup), couch
-centred (no hands); measured on his clips with Eyes. A POV clip is blurred a little (sigma 1.2 at 854 px)
+9:16 cuts a 9:16 crop is only 32 % of a POV clip's width (a centred one hid the hands, Eugene 2026-12-10), so each
+situation sets its view (measured on his clips with Eyes): `povSpan` [x0, x1] shows that part of the width across the
+frame as a band at the bottom, black above it (60 px fade at its top edge; Eugene: "leave a bit of black space at the
+top"): cafe [0.24, 0.86], band 980 px (both hands, the whole keyboard, the phone; the tap at 3.5 s and the swipe at
+4.8-5.2 s of his clip), plane [0.06, 0.77], band 856 px (the window, the TV, both knees, the left hand on the armrest;
+the finger at 2.25-2.75 s and 3.0-3.5 s); `povCropX` centres a 9:16 crop instead: store 0.42 (the whole cup); couch
+centred (no hands). A POV clip is blurred a little (sigma 1.2 at 854 px)
 and darkened to 86 %; a longer recording loops it with a 1 s crossfade, except a scene with `once`/`realtime` (cafe): the
 clip plays once from the start and the last frame holds. The end card sits over the last wide shot, blurred and dark.
 

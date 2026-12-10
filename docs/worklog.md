@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC lifestyle 9:16 cafe and plane POV as a band with black above (worktree huddesk-vid, Claude). Eugene on
+the shifted crops (entry below): the cafe "shows half the keyboard, i want to see the whole keyboard and the phone"; the
+plane: "i want to see both feet, the tv and the left hand ... maybe leave a bit of black space at the top?". A 9:16 crop
+is 32 % of the clip's width and cannot hold that. New scene `povSpan` [x0, x1] (LoopClip/StillClip span, band_frame in
+video-compose.py; 9:16 cuts only): that part of the clip's width across the frame, as a band at the bottom, black above
+with a 60 px fade. Cafe [0.24, 0.86] (band 980 px), plane [0.06, 0.77] (856 px), chosen on a mock-up of the source
+frames first; the store keeps povCropX 0.42, the couch the centred crop. Rebuilt `--scene L1,L2 --cut 9x16,short` and
+remuxed (72.28 s and 58.42 s). Checked with Eyes on the Short at 6.5, 9.5, 16.2 and 18.4 s: the whole keyboard, the
+phone and both hands (the right hand on the phone mid-swipe at 9.5 s); the window, the TV, both knees and the left
+hand; the caption and the note on black above. Previews sent. The 16:9 cut not touched.
+
 2026-12-10 UTC lifestyle 9:16 POV window (worktree huddesk-vid, Claude; no app or bridge change). Eugene on the first
 Short: "cannot see the swipe on the phone in the cafe scene", nor the plane's index finger. Checked with Eyes on his
 POV clips (2560x1440): the 9:16 POV shots cut the middle 32 % of the width (34-66 %); the cafe phone is at 67-78 % (tap
