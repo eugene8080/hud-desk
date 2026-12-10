@@ -536,24 +536,37 @@ Rule for every agent: each beta release updates this file in the release commit:
   08:00'). When Bloomberg fails, '(old)' marks prices kept for up to 30 minutes. Bloomberg shows nine tickers per
   page in native text and more in a pixel font. Swipe past the end for the next page. The glass list checks for
   updates every 15 seconds while on screen and every minute while off the face.
-- Click a Bloomberg ticker for price, change, last trade time and market cap, then the consensus estimates
-  (Bloomberg BEst) for the current and the next fiscal year: EPS, P/E, revenue, EBITDA, EV/EBITDA; the 12-month
-  target price with its upside; the analysts' buy / hold / sell counts and average rating; the next earnings date;
-  and the source, data time and delay note. The bottom row keeps the source and time in view. Tap reads it again;
+- Company view: click a Bloomberg ticker (or a Demo data one) for the screens a professional investor keeps for a
+  company, as pages you swipe through: an overview (next earnings, fiscal year-end month, last fiscal year,
+  currency; shares x price = market cap, net cash or net debt, = TEV; forward EPS and P/E for the next twelve months
+  and six calendar years, with the analyst count when Bloomberg gives one); quarterly EPS for eight quarters
+  (estimate, actual, beat or (miss)); fiscal years (revenue, EBIT and EPS, actual or estimate, and the last twelve
+  months); and four charts: EPS, GAAP EBIT, revenue by segment and EBIT by segment. Amounts are in millions with
+  losses in brackets, '(3,505)'; EPS with the currency's mark, '$4.90'; multiples as '13.5x'. The charts are drawn
+  for the green display: values on every bar, losses below the zero line, estimates hollow, segments told apart by
+  fill. Every page names the source, data time and delay. Tap reads it again; double-tap goes back to the
+  watchlist; the long-press menu adds Price and consensus.
+- Price and consensus (the long-press menu of the company view, or a click on an index): price, change, last trade
+  time and market cap, then the consensus estimates (Bloomberg BEst) for the current and the next fiscal year: EPS,
+  P/E, revenue, EBITDA, EV/EBITDA; the 12-month target price with its upside; the analysts' buy / hold / sell counts
+  and average rating; the next earnings date; and the source, data time and delay note. Tap reads it again;
   double-tap goes back.
 - Bloomberg through the PC: the Bloomberg Terminal on the bridge PC (Desktop API, read-only reference data). Real-time
   or delayed by exchange, as the Terminal's entitlements allow. When the Terminal is closed or not logged in, the
   glasses say so; tap the row to try again (it also tries every 30 seconds).
-- Twelve Data on the phone: add your own key under Settings → Markets. See quotes on the glasses without a PC,
-  with previous close, open/high/low, volume and the 52-week range when supplied. The source, quote time and
-  exchange- and plan-dependent delay appear with the data. Basic allows eight requests per minute and 800 per day.
+- Twelve Data on the phone: add your own key under Settings → Markets (your own Twelve Data account; its terms apply
+  to your key). See quotes on the glasses without a PC, with previous close, open/high/low, volume and the 52-week
+  range when supplied. Quotes only: no consensus or company pages. The source, quote time and exchange- and
+  plan-dependent delay appear once, at the foot of the page. Basic allows eight requests per minute and 800 per day.
 - Long-press menu: Refresh, the data source, the menu font and Extra dimming.
 - Phone: Markets' card lists the watchlist with each price and change as the glasses show them; Up / Down / Remove per
   ticker and an Add field ('IBM US Equity', '700 HK Equity', 'SPX Index'; without a yellow key, Equity is added).
   Bloomberg keeps up to 30 tickers on the PC. Twelve Data keeps up to eight on the phone. The glasses show the
-  selected source's watchlist.
+  selected source's watchlist. Tap a ticker and the glasses open it (switching to Markets first); under the row the
+  phone shows the same company view, with charts and a numbers table per segment chart, or the quote for Twelve Data.
 - No trading: Markets reads prices and estimates only.
-- Demo mode: invented companies and prices labelled 'Demo data'.
+- Demo mode: invented companies and prices labelled 'Demo data', each with a full company view (a profitable grower
+  and a loss-maker with losing segments among them), so the company view can be seen without Bloomberg.
 
 ### Bluetooth keyboard (paired with the phone, while HUD Desk is open in the Even app)
 

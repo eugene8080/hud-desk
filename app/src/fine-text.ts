@@ -403,7 +403,8 @@ export function inkSpan(font: FineFont, ch: string): [number, number] | null {
   return lo <= hi ? [lo, hi] : null;
 }
 
-class Surface {
+// Exported for pages drawn as one picture outside this file (the Markets company view, app/src/markets-company-glasses.ts).
+export class Surface {
   readonly pixels = new Uint8ClampedArray(SCREEN.width * SCREEN.height);
   private canvas: CanvasRenderingContext2D | null = null;
   private canvasUsed = false;
@@ -1175,12 +1176,14 @@ export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = I
 // (keys right-aligned, bars, label columns), so they draw in monospace fonts only: a proportional
 // reader font starts from the largest monospace font no taller than it (UW ttyp0 8x15 for all 15).
 const MONO_BY_SIZE = FONTS_BY_SIZE.filter(font => !isProportional(font));
-function fitting(font: FineFont, fits: (font: FineFont) => boolean): FineFont {
+export function fitting(font: FineFont, fits: (font: FineFont) => boolean): FineFont {
   const start = isProportional(font) ? MONO_BY_SIZE.findIndex(f => TABLES[f].height <= TABLES[font].height) : MONO_BY_SIZE.indexOf(font);
   return MONO_BY_SIZE.slice(Math.max(0, start)).find(fits) ?? MONO_BY_SIZE[MONO_BY_SIZE.length - 1];
 }
 // The monospace font a grid screen (Usage) draws in for this reader font.
 export const gridFont = (font: FineFont) => fitting(font, () => true);
+// A font's line height in pixels (its cell height; a proportional font's line).
+export const fontHeight = (font: FineFont) => TABLES[font].height;
 const keysPerColumn = (font: FineFont) => Math.floor((SCREEN.height - TOP - 4) / TABLES[font].height);
 export const keysPageFont = (rows: number, font: FineFont) => fitting(font, f => rows + 1 <= 2 * keysPerColumn(f));
 export function renderKeysPage(rows: string[], readerFont: FineFont, level = INK_MAX): number[][] {

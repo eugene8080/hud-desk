@@ -53,6 +53,13 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fonts/pro
 const fineExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fine-text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: fineExports, require: name => ({ './i18n': i18nExports, './text': textExports, './fonts/glyphs': glyphExports, './fonts/proportional': propExports })[name], Uint8ClampedArray });
 const renderFineText = (text, ...args) => fineExports.renderFineScreen({ text, userTurns: [] }, ...args);
+// The Markets company view (2026-12-10): main.ts imports its models and the glasses renderer; the Demo data answers it.
+for (const name of ['markets-company', 'markets-company-glasses', 'markets-demo']) {
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+    { exports, Intl, require: key => key === './i18n' ? i18nExports : key === './fine-text' ? fineExports : marketModules[key] });
+  marketModules[`./${name}`] = exports;
+}
 const sortExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/sort.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: sortExports, require: () => i18nExports });
 const filterExports = {};
@@ -234,6 +241,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     mail: options.mail,
     chat: options.chat,
     reader: options.reader,
+    markets: options.markets,
     ai: options.ai,
     search: options.search,
     transcribe: async pcm => { transcriptions.push(pcm); return { text: 'A voice test.' }; },
@@ -436,6 +444,76 @@ test('HUD Desk opens Twelve Data Markets on glasses with no paired PC or reachab
     assert.equal(apiTrace.includes('threads'), false);
     if (!paired) assert.deepEqual(apiTrace, []);
   }
+});
+
+// The Markets company view (2026-12-10): a click on a ticker whose provider says company: true opens the company pages
+// (pictures in four tiles); a swipe turns them; a double-click goes back to the watchlist on the same row. A tap on a
+// ticker in the phone's Markets card (Eugene: "can you make them clickable so that g2 goes to that securities page?")
+// switches the glasses to Markets from another module and opens that security; back lands on its row. Demo data only.
+function demoMarketsSource() {
+  const demo = marketModules['./markets-demo'], company = marketModules['./markets-company'];
+  const call = (path, query = {}, body = {}) => demo.demoMarkets(path.startsWith('POST') ? 'POST' : 'GET', path.replace(/^(GET|POST) /, ''), new URLSearchParams(query), body);
+  const calls = [];
+  return {
+    calls,
+    settings: async () => call('GET /api/markets/settings'),
+    saveSettings: async change => call('POST /api/markets/settings', {}, change),
+    quotes: async () => call('GET /api/markets/quotes'),
+    detail: async symbol => { calls.push(['detail', symbol]); return call('GET /api/markets/detail', { symbol }); },
+    company: async symbol => { calls.push(['company', symbol]); return company.parseCompanyAnswer(JSON.parse(JSON.stringify(call('GET /api/markets/company', { symbol })))); },
+  };
+}
+test('Markets company view on the glasses: click opens the pages, swipe turns them, back returns to the row; a phone tap opens a security', async () => {
+  const markets = demoMarketsSource();
+  const provider = marketModules['./markets-demo'].DEMO_MARKETS_PROVIDER;
+  const h = await moduleHarness({ markets, capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] } }, storage: { lang: 'en' } });
+  const phone = h.phone();
+  await phone.setModule('markets');
+  await h.flush();
+  assert.match(JSON.stringify(h.pages.at(-1)), /FBKM US/);
+  const tiles = () => h.images.filter(image => image.imageData?.length === 288 * 144);
+  // FBKM is the watchlist's fourth entry: row 4 under row 0.
+  const before = tiles().length;
+  await h.pickRow(4);
+  await h.flush();
+  assert.deepEqual(markets.calls.at(-1), ['company', 'FBKM US Equity']);
+  const page = h.pages.at(-1);
+  assert.equal(page.imageObject.length, 4, 'four image tiles');
+  for (const tile of page.imageObject) assert.ok(tile.width === 288 && tile.height === 144, 'each tile within the SDK image limits');
+  assert.deepEqual(Array.from(page.menuObject.menuItems, item => item.itemName), ['Refresh', 'Price and consensus']);
+  const first = tiles().length;
+  assert.ok(first - before >= 2, 'the first page is sent');
+  // A swipe turns to page 2 (Quarterly EPS): only changed tiles are sent; past the last page nothing changes.
+  await h.scroll('down');
+  await h.flush();
+  assert.ok(tiles().length > first, 'page 2 is sent');
+  for (let i = 0; i < 8; i++) { await h.scroll('down'); await h.flush(); }
+  const atEnd = tiles().length;
+  await h.scroll('down');
+  await h.flush();
+  assert.equal(tiles().length, atEnd, 'no page after the last');
+  // Back: the watchlist with the cursor on FBKM.
+  await h.back();
+  await h.flush();
+  assert.equal(cursorRow(h), 4);
+  // The index has no company: its click opens the detail page.
+  await h.pickRow(1);
+  await h.flush();
+  assert.deepEqual(markets.calls.at(-1), ['detail', 'DEMO500 Index']);
+  await h.back();
+  await h.flush();
+  // From the phone while the glasses show Coding: Markets first, then RLCD's company view; back lands on its row (5).
+  await phone.setModule('coding');
+  await h.flush();
+  assert.equal(phone.modules().selected, 'coding');
+  await phone.marketsOpenOnGlasses('RLCD US Equity');
+  await h.flush();
+  assert.equal(phone.modules().selected, 'markets');
+  assert.deepEqual(markets.calls.at(-1), ['company', 'RLCD US Equity']);
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  await h.back();
+  await h.flush();
+  assert.equal(cursorRow(h), 5, 'back from a phone-opened security lands on its row');
 });
 
 // Startup order (2026-12-04): capabilities overlaps health; threads only when Coding is the start module;

@@ -151,6 +151,8 @@ export type PhoneDeps = {
   marketsKeySaved?(): boolean;
   marketsSaveKey?(key: string): Promise<void>;
   marketsEnterDemo?(): Promise<void>;
+  // A tap on a watchlist ticker opens that security on the glasses (main.ts openMarketFromPhone, 2026-12-10).
+  marketsOpenOnGlasses?(symbol: string): unknown;
   // Reading without the PC (2026-12-07; app/src/phone-offline.ts, main.ts): the phone copy of documents and News articles.
   // copyAvailable: not Demo mode. copyKeep(item, true) saves a document on the phone and keeps it; false removes the copy.
   copyAvailable?(): boolean;
@@ -439,6 +441,7 @@ export function createPhone(deps: PhoneDeps) {
     keySaved: deps.marketsKeySaved,
     saveKey: deps.marketsSaveKey,
     enterDemo: deps.marketsEnterDemo,
+    openOnGlasses: deps.marketsOpenOnGlasses,
   });
   // Offline reading (2026-12-07): Settings > Reader > Offline reading.
   const offlineCopy = createPhoneOffline({
@@ -2458,5 +2461,7 @@ export function createPhone(deps: PhoneDeps) {
     // The phone copy changed (a sync, a keep, a clear): the Settings part and the document list draw again.
     refreshOffline: () => { offlineCopy.render(!byId('page-settings').hidden); renderDocs(); },
     // The glasses' Markets list read new quotes: the phone's card shows the same ones.
-    marketsQuotes: (answer: MarketQuotes) => markets.showQuotes(answer), reloadMarkets: () => markets.reload() };
+    marketsQuotes: (answer: MarketQuotes) => markets.showQuotes(answer), reloadMarkets: () => markets.reload(),
+    // The glasses opened a security: the card opens the same one under its row.
+    marketsSecurity: (symbol: string) => markets.showSecurity(symbol) };
 }

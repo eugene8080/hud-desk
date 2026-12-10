@@ -83,6 +83,13 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       const items = await reader.quotes(list, key);
       return { ...envelope(items), items };
     },
+    // The company view: the bridge's (Bloomberg); Twelve Data is quotes only.
+    async company(symbol, selected = provider) {
+      if (selected === TWELVE_DATA) throw new Error('company-needs-bloomberg');
+      const remote = needBridge();
+      if (!remote.company) throw new Error('company-needs-bloomberg');
+      return remote.company(symbol, selected);
+    },
     async detail(symbol, selected = provider) {
       if (selected !== TWELVE_DATA) return needBridge().detail(symbol, selected);
       if (twelveDataSymbol(symbol) !== symbol) throw new Error('bad symbol');

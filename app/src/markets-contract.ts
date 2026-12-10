@@ -67,8 +67,9 @@ export type MarketDetail = MarketsEnvelope & {
 // GET /api/markets/quotes: one row per watchlist symbol, in the watchlist's order.
 export type MarketQuotes = MarketsEnvelope & { items: MarketQuote[] };
 
-// A data source as the bridge describes it (capabilities.markets.providers, the settings answer).
-export type MarketsProviderInfo = { id: string; name: string; source: string; delayNote: string; where: 'bridge' | 'phone' };
+// A data source as the bridge describes it (capabilities.markets.providers, the settings answer). company: true when
+// the provider answers GET /api/markets/company (the company view, below); absent on providers and bridges without it.
+export type MarketsProviderInfo = { id: string; name: string; source: string; delayNote: string; where: 'bridge' | 'phone'; company?: boolean };
 
 // GET/POST /api/markets/settings: the chosen provider, its watchlist, every provider's list (symbols are
 // provider-specific: 'IBM US Equity' for Bloomberg), the providers and the most symbols one list may hold.
@@ -82,3 +83,53 @@ export type MarketsSettings = {
 };
 // POST /api/markets/settings body: either or both; watchlist is the chosen provider's whole list.
 export type MarketsChange = { provider?: string; watchlist?: string[] };
+
+// ---- The company view (2026-12-10; docs/markets.md 'Company view') ----
+// GET /api/markets/company?provider=<id>&symbol=<symbol> (behind the pairing token and the private-host gate, like
+// /api/markets/detail) -> 200 MarketsCompanyAnswer | the Markets error shape. The screens Eugene keeps in his company
+// workbooks: valuation, forward multiples, quarterly and fiscal-year EPS, revenue and EBIT, and both by segment.
+// Worker markets-company-bridge (bridge/) produces exactly this JSON; worker markets-company-app (app/) reads it through
+// app/src/markets-company.ts parseCompanyView, which drops anything malformed rather than trusting the wire.
+
+// One product-segment series per segment, annual, oldest period first; values[i] belongs to periods[i] (null: none).
+export type SegmentSeries = { periods: string[]; series: Array<{ name: string; values: Array<number | null> }> };
+
+export type CompanyView = {
+  symbol: string;
+  name?: string;
+  source: string;
+  // When the provider read it (ISO, UTC).
+  asOf: string;
+  delayNote?: string;
+  // Every amount below is in this currency (Bloomberg: EQY_FUND_CRNCY overridden to the quote's CRNCY, as detail does).
+  currency?: string;
+  // Revenue, EBIT, net debt, market cap, TEV and segment values are in millions; EPS per share; P/E a ratio.
+  units: 'millions';
+  // 1-12 (EQY_FISCAL_YR_END).
+  fiscalYearEndMonth?: number;
+  // The last reported fiscal year, e.g. 2026.
+  lastFiscalYear?: number;
+  // 'YYYY-MM-DD' (LATEST_PERIOD_END_DT_FULL_RECORD).
+  lastReportedPeriod?: string;
+  // 'YYYY-MM-DD' (EXPECTED_REPORT_DT).
+  nextEarnings?: string;
+  // sharesM BS_SH_OUT (FUND_PER=Q); netDebtM NET_DEBT (FUND_PER=Q; negative = net cash); marketCapM = sharesM * price;
+  // tevM = marketCapM + netDebtM.
+  valuation?: { price?: number; sharesM?: number; marketCapM?: number; netDebtM?: number; tevM?: number };
+  // label 'NTM' | 'CY2026' ...; period '1BF' | '1CY'..'6CY'; pe = price / eps when eps > 0; analysts BEST_EPS_NUMEST.
+  forward?: Array<{ label: string; period: string; eps?: number; pe?: number; analysts?: number }>;
+  // 8 fiscal quarters: Q1 of lastFiscalYear .. Q4 of lastFiscalYear + 1; label '2026Q1'; surprise = actual - estimate.
+  quarters?: Array<{ label: string; estimate?: number; actual?: number; surprise?: number; basis?: 'adjusted' | 'gaap' }>;
+  // Actuals: the last 5 fiscal years; estimates: lastFiscalYear + 1 .. + 5 (BEST_EPS 1FY..5FY, BEST_SALES / BEST_EBIT
+  // when available). label 'FY2022'.
+  annual?: Array<{ label: string; fiscalYear: number; kind: 'actual' | 'estimate'; revenueM?: number; ebitM?: number; eps?: number }>;
+  ltm?: { revenueM?: number; ebitM?: number; eps?: number };
+  // Annual, product segments.
+  segments?: { revenue?: SegmentSeries; ebit?: SegmentSeries };
+};
+
+// The route's answer. stale: the provider failed just now and this is a view read in the last 30 minutes (the bridge's
+// readCompany, docs/markets.md 'Company view'); error is its code, as on the other Markets answers.
+export type MarketsCompanyAnswer = { company: CompanyView; stale?: { error: string } };
+// What the app keeps of one read: the view, and whether it is a kept one.
+export type CompanyRead = CompanyView & { stale?: { error: string } };
