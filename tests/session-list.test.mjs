@@ -53,3 +53,33 @@ test('the Japanese dictionary has every English key, each non-empty with the sam
     assert.ok(new TextEncoder().encode(ja[key]).length <= 32, key);
   }
 });
+
+// The module strip (2026-12-10): the row text, the steps along it and the short forms only where needed.
+test('module strip: brackets on the cursor, labels keep their places, steps wrap, short forms widest first and only when needed', () => {
+  const text = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: text, TextEncoder });
+  const { exports: i18n } = loadI18n();
+  const list = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/session-list.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: list, __APP_VERSION__: '1.0.11', require: name => name === './i18n' ? i18n : text, TextEncoder });
+  i18n.setLang('en');
+  assert.equal(list.stripText(['Coding', 'Email', 'Messaging'], 0), '[Coding]  Email   Messaging ');
+  assert.equal(list.stripText(['Coding', 'Email', 'Messaging'], 1), ' Coding  [Email]  Messaging ');
+  assert.equal(list.stripText(['Coding', 'Email', 'Messaging'], 2), ' Coding   Email  [Messaging]');
+  // Each label starts at the same character index whichever module has the brackets (a bracket in a space's place).
+  for (let cursor = 0; cursor < 3; cursor++) assert.equal(list.stripText(['Coding', 'Email', 'Messaging'], cursor).indexOf('Messaging'), 18);
+  const all = ['coding', 'email', 'chat', 'reader', 'ai', 'markets'];
+  assert.equal(list.stepModule(all, 'coding', 1), 'email');
+  assert.equal(list.stepModule(all, 'markets', 1), 'coding', 'forward wraps to the first');
+  assert.equal(list.stepModule(all, 'coding', -1), 'markets', 'back wraps to the last');
+  assert.equal(list.stepModule(['coding'], 'coding', 1), 'coding');
+  assert.equal(list.stepModule(['coding', 'chat'], 'email', 1), 'chat', 'a module no longer offered steps from the start');
+  // Fits everything: the full names. A room that fits nothing: every short form. In between: the widest first.
+  const chars = value => value.length;
+  assert.deepEqual(list.stripLabels(all, () => true, chars), ['Coding', 'Email', 'Messaging', 'Reader', 'AI Chat', 'Markets']);
+  assert.deepEqual(list.stripLabels(all, () => false, chars), ['Code', 'Mail', 'Msg', 'Read', 'AI', 'Mkt']);
+  const full = chars(list.stripText(list.stripLabels(all, () => true, chars), 0));
+  // Messaging -> Msg saves 6 characters, the most: a room 3 characters short of the full strip shortens only it.
+  assert.deepEqual(list.stripLabels(all, value => chars(value) <= full - 3, chars), ['Coding', 'Email', 'Msg', 'Reader', 'AI Chat', 'Markets']);
+  // 8 short: Messaging (6), then AI Chat (5), the next widest saving.
+  assert.deepEqual(list.stripLabels(all, value => chars(value) <= full - 8, chars), ['Coding', 'Email', 'Msg', 'Reader', 'AI', 'Markets']);
+});

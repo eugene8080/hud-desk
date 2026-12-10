@@ -8,6 +8,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Module strip on row 0 (worker module-strip, 2026-12-10): Eugene's G2 check.** Click row 0 of a list: row 0
+  shows the modules in the phone bar's order with the one on screen in brackets; swipe to another, click to switch;
+  click the same one or double-click to close. Check in native text and one pixel font, and with a keyboard (Enter on
+  row 0, Left/Right, Enter, Esc). Also open: site/index.html still says 'Row 0 of the glasses switches modules' (a
+  site change needs his OK). docs/session-list.md 'Module strip'.
+
 - [ ] **Markets module and the HUD Markets app for Even's 'Daily Utility' contest, Finance track (Eugene,
   2026-12-10: "i want to win it").** Rules (hub.evenrealities.com/challenge, read 2026-12-10): tracks Transit,
   Finance, Routines; one entry and one track per app; one cash award per creator; the nominated build must be

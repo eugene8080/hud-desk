@@ -94,6 +94,11 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   factor). When CRNCY is missing or not three letters, the label is the EQY_FUND_CRNCY answer. Live check, no
   figures: 700 HK price HKD / fund CNY / estimates HKD, P/E yes; BABA price USD / fund CNY / estimates USD, P/E yes;
   SPX and IBM both USD, P/E yes. npm test 1,503 tests, 1,501 pass, 0 fail, 2 skipped. See docs/markets.md.
+- 2026-12-10 UTC worker module-strip (Claude; NOT merged, no beta; app only): a click on row 0 opens the module strip
+  (every offered module in the phone bar's order, the one on screen bracketed; swipe to move, click to switch, click
+  the same one / double-click / Esc to close; Tab and Ctrl+1..5 still switch directly). Short forms only where full
+  names do not fit (today: native Japanese, AI Chat -> AI). Keys page row 'Module strip, next'. See docs/worklog.md and
+  docs/session-list.md 'Module strip'. Open: his G2 check; site/index.html wording (needs his OK).
 - 2026-12-10 UTC beta 1.0.241 (bridge 1.0.241; restarted, capabilities show markets): workers markets-core (Claude)
   and markets-phone (Codex) merged. HUD Desk Markets module: Bloomberg through the bridge (bridge/markets.mjs,
   bridge/markets-bloomberg.mjs + .py: Python blpapi worker, BDP, BEST_* 1FY/2FY), glasses watchlist and detail pages,

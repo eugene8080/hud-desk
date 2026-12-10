@@ -30,8 +30,9 @@ export type SessionColumns = { marker: string; title: string; right: string; bus
 export const PDF_MARK = '*PDF*';
 export const withPdfMark = (suffix: string, hasPdf?: boolean) => hasPdf ? `${suffix} ${PDF_MARK}` : suffix;
 export const sessionHeading = () => `HUD Desk ${__APP_VERSION__}`;
-// Row 0 cycles Coding, Email, Messaging, Reader, AI Chat, Markets (2026-12-10), each after Coding only when the
-// bridge offers it.
+// The glasses modules in the phone bar's order: Coding, Email, Messaging, Reader, AI Chat, Markets (2026-12-10), each
+// after Coding only when the bridge offers it. A click on row 0 opens the module strip (moduleStrip below); Tab steps
+// to the next one (nextModule).
 export type GlassModule = 'coding' | 'email' | 'chat' | 'reader' | 'ai' | 'markets';
 export type ModulePosition = { page: number; cursor: number };
 export function offeredModules(modules?: string[]): GlassModule[] {
@@ -39,9 +40,67 @@ export function offeredModules(modules?: string[]): GlassModule[] {
   return ['coding', ...optional];
 }
 export const nextModule = (modules: GlassModule[], current: GlassModule) => modules[(modules.indexOf(current) + 1) % modules.length];
+// One step along the strip, wrapping at both ends (as Tab wraps from the last module to Coding). A module that is no
+// longer offered (the bridge dropped it while the strip was open) steps from the start.
+export function stepModule(modules: readonly GlassModule[], from: GlassModule, step: number): GlassModule {
+  const n = modules.length;
+  if (!n) return from;
+  const at = Math.max(0, modules.indexOf(from));
+  // ((x % n) + n) % n: JavaScript's % keeps the sign of a negative step, so wrap it back into 0..n-1.
+  return modules[(((at + step) % n) + n) % n];
+}
 const MODULE_LABELS = { coding: 'moduleCoding', email: 'moduleEmail', chat: 'moduleChat', reader: 'moduleReader', ai: 'moduleAi', markets: 'moduleMarkets' } as const;
 export const moduleLabel = (id: GlassModule) => t(MODULE_LABELS[id]);
+// The strip's short forms ('Code Mail Msg Read AI Mkt'), used only for the modules whose full name does not fit.
+const MODULE_SHORT_LABELS = { coding: 'moduleCodingShort', email: 'moduleEmailShort', chat: 'moduleChatShort', reader: 'moduleReaderShort',
+  ai: 'moduleAiShort', markets: 'moduleMarketsShort' } as const;
+export const moduleShortLabel = (id: GlassModule) => t(MODULE_SHORT_LABELS[id]);
 export const MENU_HEAD = { xPosition: 28, width: 548, height: 28 };
+// ---- The module strip (Eugene, 2026-12-10: "click the module at the top left of each page ... the entire top row
+// clears ... and instead shows the same row of modules in the phone app in the same order ... the user SWIPES left and
+// right and clicks once to select the new module. if the text does not fit the top row, we can do short form too") ----
+// Row 0 while the strip is open: every offered module in the phone bar's order (Settings is a phone page, never a
+// glasses module), the one under the strip's cursor bracketed as row 0's button is ('[Email]'). The others stand in
+// one space each side where the brackets would be, so a label keeps its place when the brackets move to another one
+// (a space is 5 px in the glasses' font, a bracket 7 px: a label moves 2 px at most; in a monospace pixel font not at
+// all). The width is the same for every cursor position. No unread counts: the phone bar shows none, a count that
+// changes while the strip is open would move every label after it, and row 0's button shows the module's count again
+// once it is on screen.
+export function stripText(labels: readonly string[], cursor: number): string {
+  return labels.map((label, i) => i === cursor ? `[${label}]` : ` ${label} `).join(' ');
+}
+// The labels the strip shows when `fits` measures row 0 (native text: stripFitsNative; a pixel font: its own widths,
+// main.ts): every full name when the strip fits with them, else the widest full names are replaced by their short form
+// one at a time, widest first, until it fits ("shorten only when needed"). When even every short form is too wide (no
+// language and font does that, tests/ui-languages.test.mjs), the all-short strip is returned and the row clips it.
+export function stripLabels(modules: readonly GlassModule[], fits: (text: string) => boolean, measure?: (text: string) => number): string[] {
+  const labels = modules.map(moduleLabel);
+  const short = modules.map(moduleShortLabel);
+  // Every cursor position has the same width by construction, but measure each: cheap, and safe if a font's bracket
+  // and space advances ever differ per position (kerning).
+  const fitsAll = () => labels.every((_, i) => fits(stripText(labels, i)));
+  const width = measure ?? ((text: string) => text.length);
+  while (!fitsAll()) {
+    // The full name whose short form saves the most width goes first; the first in bar order on a tie.
+    let best = -1, saving = 0;
+    labels.forEach((label, i) => {
+      if (label === short[i]) return;
+      const gain = width(label) - width(short[i]);
+      if (gain > saving) { best = i; saving = gain; }
+    });
+    if (best < 0) break; // nothing left to shorten
+    labels[best] = short[best];
+  }
+  return labels;
+}
+// Row 0's room in native text: the head container (MENU_HEAD, 548 px from x 28) less nativeRight's 6 px slack (a
+// container whose text reaches its last pixels wraps the last word onto a second, clipped line).
+export const STRIP_ROOM = MENU_HEAD.width - 6;
+export const stripFitsNative = (text: string) => glassWidth(text) <= STRIP_ROOM;
+// The strip as native text with the cursor on `cursor`.
+export function moduleStrip(modules: readonly GlassModule[], cursor: GlassModule): string {
+  return stripText(stripLabels(modules, stripFitsNative, glassWidth), modules.indexOf(cursor));
+}
 export const MENU_COUNT = { containerID: 3, containerName: 'menu-count', xPosition: 300, yPosition: 0, width: 276, height: 28 };
 // A count as the interface language writes numbers (Eugene, 2026-11-30: '16,454'; German 16.454,
 // French 16 454). Intl's thousands separator in French is U+202F, a narrow no-break space the

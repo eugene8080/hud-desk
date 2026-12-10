@@ -417,7 +417,7 @@ export const en = {
   findNotLoaded: 'Find: {0} · not on these pages',
   findOlderMessages: 'Find: {0} · in older messages',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage, talk\tSpace · hold Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nNext module\tTab\nModules, Settings\tCtrl+1-5 · 6\nDelete in Reader / AI Chat\tDel\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · # · Del\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding, Messaging and AI Chat\nReply, command\tr · /\nOpen picture, link\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next\tCtrl+F · F3\nPrevious match\tShift+F3 · Shift+Enter\nSearch content\tCtrl+F, Enter\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nThis page\t?',
+  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage, talk\tSpace · hold Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nModule strip, next\tEnter on row 0 · Tab\nModules, Settings\tCtrl+1-5 · 6\nDelete in Reader / AI Chat\tDel\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · # · Del\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding, Messaging and AI Chat\nReply, command\tr · /\nOpen picture, link\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next\tCtrl+F · F3\nPrevious match\tShift+F3 · Shift+Enter\nSearch content\tCtrl+F, Enter\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nThis page\t?',
   imageViewFit: 'Original Picture',
   imageViewZoom: 'Zoom',
   imageViewRead: 'AI Readout',
@@ -1063,6 +1063,13 @@ export const en = {
   phoneCopyDocPinned: "On phone",
   // Markets (2026-12-10; app/src/markets.ts, app/src/phone-markets.ts, docs/markets.md).
   moduleMarkets: "Markets",
+  // The module strip's short forms (row 0 after a click on the module button), used only for the names that do not fit.
+  moduleCodingShort: "Code",
+  moduleEmailShort: "Mail",
+  moduleChatShort: "Msg",
+  moduleReaderShort: "Read",
+  moduleAiShort: "AI",
+  moduleMarketsShort: "Mkt",
   marketsHeadStale: "{0} {1} (old)",
   marketsTerminalOffline: "Bloomberg Terminal not running",
   marketsNotLoggedIn: "Bloomberg Terminal not logged in",

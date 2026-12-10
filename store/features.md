@@ -30,8 +30,12 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 ### All modules
 
-- Row 0 of the home screen selects the module: [Coding], or [Email] when the bridge offers it (the
-  brackets mark it as a button). Click cycles; the title "HUD Desk <version>" sits in the centre and the module's count on the right.
+- Row 0 of every module list shows the module as a button ([Coding], [Email {388}]), the title
+  "HUD Desk <version>" in the centre and the page's range on the right. A click on the button opens the module
+  strip: row 0 then lists every module the bridge offers in the phone bar's order (Coding, Email, Messaging,
+  Reader, AI Chat, Markets) with the one on screen in brackets; swipe to another and click to switch to it, or
+  click the same one or double-click to close the strip. Names are shortened only where a language's full names
+  do not fit the row. Tab still steps to the next module.
   The app reopens in the last module. A module opened before shows its last rows at once and
   refreshes in place.
 - Phone page (in the Even app): a bar pinned to the foot of every page with the modules (Coding, Email,

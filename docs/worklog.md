@@ -60,6 +60,34 @@ fund CNY, estimates USD, P/E yes; market cap in currency units yes on all four. 
 estimates.currency); no app.json bump, no beta upload, no bridge restart, no push (the coordinator merges and
 releases); his G2 and phone check.
 
+2026-12-10 UTC worker module-strip (Claude; NOT merged, no beta, no push; app only, bridge unchanged): the module strip
+on row 0 (Eugene, 2026-12-10: click the module at the top left; the top row shows the phone bar's modules; swipe, click
+to switch; short forms if needed). A click on row 0 of a module list (or Enter there) clears the button, version and
+range and shows every offered module in the phone bar's order (Coding, Email, Messaging, Reader, AI Chat, Markets; no
+Settings), the one on screen in brackets, the others with a space in each bracket's place so names do not move. Swipe
+forward/back (Right/Down/j/PgDn, Left/Up/k/PgUp) moves the brackets, wrapping; the list cursor stays on row 0, nothing
+is read. A click (Enter) on another module switches as the phone bar does (choosePhoneModule: no 400 ms wait); a click
+on the module on screen, a double-click (never closes the app here), Esc/Backspace/u close it; Tab, Ctrl+1..5, the
+phone's bar (the module on screen too) and any other key close it; a repaint or a refresh in place keeps it. No
+unread counts in the strip (the phone bar has none; a changing count would move the names). Swipes reach the app in
+every layout: a module list is never a firmware list (native, compact and pixel fonts all capture events in one blank
+full-screen text container and draw their own cursor), so the strip intercepts SCROLL_TOP/BOTTOM in onEvent before
+the list cursor and no page is rebuilt; queued head writes for the same page join (three quick swipes, one write).
+Fit: full names when the strip fits (native: 548 px head less 6 px slack; a pixel font from the button's x to the
+right column's end), else the widest names take their short form one at a time; new i18n keys moduleCodingShort ..
+moduleMarketsShort in nine languages. Measured: every pixel font fits all six full names in all nine languages; only
+native Japanese shortens (AI Chat -> AI, 527 of 542 px; 611 px with full names). Keys page: the full 39-row page has
+no room for a row (Misc Fixed 7x14 fits 39), so 'Next module | Tab' became 'Module strip, next | Enter on row 0 · Tab'
+in nine languages. The phone's 'On your glasses' mirror draws the strip as one line (rowZeroLayout keeps a centred
+title only for 'HUD Desk ...'). Other pages: documents, chats, AI chats and the Markets detail page are text pages with
+no module name and no clickable row 0; picker lists with their own head (News feeds, a feed, Browse, Recent, Search,
+Share to a chat, '/') never take the cursor on it: no strip there. Tests: npm test 1,511 tests, 1,509 pass, 0 fail,
+2 skipped (run twice, the second after the last code change); app tsc and build pass; 8 ui tests that clicked row 0
+to cycle now use the strip or Tab. Simulator renders (store fixture, 5 modules, no Markets in it):
+.local/module-strip-preview/ in this worktree, native and Terminus, English and German, each list / strip open /
+strip on Reader / after the switch. NOT done: Eugene's G2 check; site/index.html still says 'Row 0 of the glasses
+switches modules' (a site change needs his OK); the store description block and description.txt (release step).
+
 2026-12-10 UTC HUD Watch swipe timing from his watch (coordinator; no code, no beta). Eugene used the 79,132 B build
 (unplugged 13:52:55 UTC, plugged in again 16:40:08 UTC); the coordinator copied the app log
 (GARMIN/Apps/LOGS/HudWatch-fenix847mm.TXT, 3,144 bytes, 34 [perf] lines, numbers only) and sent every line to the
