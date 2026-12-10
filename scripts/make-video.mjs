@@ -564,15 +564,6 @@ const yogurtQuestion = () => {
 // 2026-12-08 for his stills: plane head right of centre looking right (panel over the aisle, clear of his face), couch head
 // left looking up-right, store head left-centre looking right; the final cafe still (head left, looking right) needs none.
 // All panels sit on the side he faces. still: a wide shot's still by file name (used after an exact wide-N-<slug> clip).
-// The 9:16 cuts' view of the POV clip (a 9:16 crop is 32 % of a 16:9 clip's width; a centred one hid the cafe's phone
-// swipe and the plane's finger, Eugene 2026-12-10). Measured on his clips with Eyes:
-// - povSpan [x0, x1]: that part of the clip's width across the whole frame, as a band at the bottom, black above it
-//   (Eugene, 2026-12-10: "i want to see the whole keyboard and the phone"; "both feet, the tv and the left hand";
-//   "leave a bit of black space at the top"). Cafe [0.24, 0.86]: both hands, the whole keyboard (43-64 %), the phone
-//   (67-77 %), the tap at 3.5 s and the swipe 4.8-5.2 s; band 980 px. Plane [0.06, 0.77]: the window, the TV (47-63 %),
-//   both knees (42-73 %) and the left hand on the armrest (18-38 %; the finger 2.25-2.75 s and 3.0-3.5 s); band 856 px.
-// - povCropX: a 9:16 crop centred there instead (share of the width): store 0.42 (the whole cup at 30-45 %); couch none
-//   (ceiling and lamp, no hands).
 // short: the vertical Short's lengths (Eugene, 2026-12-10: 59 s or less; YouTube blocks worldwide a Short over one minute
 // that has a Content ID claim of any type). wide and pov are seconds, rounded up to whole 16-frame blocks (0.533 s); a POV
 // keeps its usual pacing up to its cut, so the narration's places inside each shot are the 9:16 cut's. until: the POV
@@ -588,7 +579,7 @@ const lifestyleScenes = [
   { id: 'L1', n: 1, slug: 'cafe', name: 'At the cafe', caption: 'At the cafe: code with any Bluetooth keyboard',
     // still: Eugene's final cafe still, used by this name (2026-12-08); head in the left third looking right, so the panel
     // takes the default place (upper right, in front of his gaze).
-    still: 'still-1-cafe_v2.jpeg', panel: { step: 0, lead: 0.4 }, once: true, realtime: true, povSpan: [0.24, 0.86],
+    still: 'still-1-cafe_v2.jpeg', panel: { step: 0, lead: 0.4 }, once: true, realtime: true,
     // Short: the first wide keeps 4.8 s (the opening line, the icon and the AI line); the POV ends 2.3 s after the swipe.
     short: { wide: 4.8, pov: 7.45 },
     setup: async h => {
@@ -631,7 +622,6 @@ const lifestyleScenes = [
   // once, so the phone keeps both; then the page loads again with the PC unreachable and the Reader lists 'On phone'.
   { id: 'L2', n: 2, slug: 'plane', name: 'On the plane', caption: 'On the plane: your articles and books, offline',
     panel: { step: 0, lead: 0.3, fit: { source: 'wide-2-plane.mp4', sha1: '8291ef16d498', x: 0.665, y: 0.07, w: 0.31, cropX: 0.66 } },
-    povSpan: [0.06, 0.77],
     note: 'Public domain: The Sun (New York), 1897; The Adventures of Sherlock Holmes.',
     // Short: the article, its page turn, back, the book opens on its printed contents; it ends before the hold (step 5),
     // so the Contents menu and the chapter are only in the 16:9 and 9:16 cuts.
@@ -697,7 +687,6 @@ const lifestyleScenes = [
   // Its wide shot's panel starts at the send (step 4): 'Tap to send', Thinking, then the answer appears.
   { id: 'L4', n: 4, slug: 'store', name: 'At the store', caption: 'At the store: ask AI by voice', transcript: yogurtQuestion,
     panel: { step: 4, lead: 1.0, fit: { source: 'wide-4-store.mp4', sha1: 'acb4054ea1ed', x: 0.60, y: 0.06, cropX: 0.495 } },
-    povCropX: 0.42,
     // Short: the POV loses 0.5 s of the answer's hold; the answer stays 3.6 s on screen (it appears 9.7 s in).
     short: { wide: 4.25, pov: 13.3 },
     // The list opens with the cursor on its module row; one swipe puts it on 'New chat'.

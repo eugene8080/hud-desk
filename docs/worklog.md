@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC lifestyle 9:16 framing reverted to the first Short (worktree huddesk-vid, Claude). Eugene on the band
+version (entry below): "no good, go back to the original sub 1 minute version". Commits 99c5f8d (povCropX, note above
+the display) and 57346eb (povSpan) reverted in code; scripts/ and the storyboard's earlier text are identical to
+bc365db, plus a storyboard note of the two rejected framings. Both 9:16 cuts rebuilt with `--cut 9x16,short` (centred
+POV crop, the plane note under the display) and remuxed from the unchanged WAV masters. The 16:9 cut not touched.
+
 2026-12-10 UTC lifestyle 9:16 cafe and plane POV as a band with black above (worktree huddesk-vid, Claude). Eugene on
 the shifted crops (entry below): the cafe "shows half the keyboard, i want to see the whole keyboard and the phone"; the
 plane: "i want to see both feet, the tv and the left hand ... maybe leave a bit of black space at the top?". A 9:16 crop
