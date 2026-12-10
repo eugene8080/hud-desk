@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC worker markets-manual-refresh (Codex; follow-up pending merge): highlighted ticker headers and
+  display choices on both ticker views, chart page hints on the glasses, and a Charts jump on the phone.
+  Company tickers stay in their layout while loading and on provider errors. All seven large-cap fixture pages
+  fit every font setting. See docs/markets.md and docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.247 (app only, bridge 1.0.245): worker markets-manual-refresh (Codex) merged: Markets reads on open and
   Refresh. Phone taps share a ticker read with the glasses. Paging, searching and backing out use the
   displayed snapshot. A failed read keeps available data and its time with an old marker. See docs/markets.md.

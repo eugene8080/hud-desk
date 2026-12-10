@@ -8,7 +8,7 @@
 import { getLang, t as tr } from './i18n';
 import { detailLines, displaySymbol, formatPct, formatPrice, marketMarker, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
   type CompanyRead, type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
-import { companyCandidate, companyOffered, readMarketSecurity } from './markets-company';
+import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA } from './markets-twelve-data';
 import { renderCompanyPanel } from './phone-company';
 
@@ -165,7 +165,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     const prior = companies.get(symbol);
     if (!shared && prior?.request) return prior.request;
     const provider = settings?.provider;
-    const company = !!settings && settings.provider !== TWELVE_DATA && companyCandidate(symbol) && companyOffered(settings.provider, settings.providers);
+    const company = !!settings && companyCandidate(symbol) && mayOfferCompany(settings.provider, settings.providers);
     const request = shared ?? readMarketSecurity(deps.source(), symbol, provider, company, prior?.result);
     companies.set(symbol, { result: prior?.result, request });
     void request.then(result => {
@@ -204,7 +204,6 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     node.setAttribute('aria-label', displaySymbol(symbol));
     // The quote detail: the glasses' detail page lines without its first (the row above names the security).
     if (state && 'detail' in state) {
-      if (state.companyError) node.append(el(doc, 'p', 'muted', marketsErrorText(state.companyError)));
       node.append(...detailLines(state.detail).slice(1).map(line => el(doc, 'p', '', line)));
     } else node.append(el(doc, 'p', 'muted', state && 'error' in state ? marketsErrorText(state.error) : tr('loadingShort')));
     return node;

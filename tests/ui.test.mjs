@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { DeviceConnectType, DeviceModel, DeviceStatus, formatEvenHubPageContainerValidationError, validateEvenHubPageContainer } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { loadI18n } from './load-i18n.mjs';
+import { largeCompany } from './fixtures/markets-large-company.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
 // Find and Search (2026-12-02): the match rule shared with the bridge, and the list's find logic.
@@ -487,7 +488,7 @@ test('Markets company view on the glasses: click opens the pages, swipe turns th
   const page = h.pages.at(-1);
   assert.equal(page.imageObject.length, 4, 'four image tiles');
   for (const tile of page.imageObject) assert.ok(tile.width === 288 && tile.height === 144, 'each tile within the SDK image limits');
-  assert.deepEqual(Array.from(page.menuObject.menuItems, item => item.itemName), ['Refresh', 'Price and consensus']);
+  assert.deepEqual(Array.from(page.menuObject.menuItems, item => item.itemID), [1001, 1151, 1004, 1006, 1109]);
   const first = tiles().length;
   assert.ok(first - before >= 2, 'the first page is sent');
   // A swipe turns to page 2 (Quarterly EPS): only changed tiles are sent; past the last page nothing changes.
@@ -517,7 +518,7 @@ test('Markets company view on the glasses: click opens the pages, swipe turns th
   await h.pickRow(1);
   await h.flush();
   assert.deepEqual(markets.calls.at(-1), ['detail', 'DEMO500 Index']);
-  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName), ['Refresh']);
+  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemID), [1001, 1004, 1006, 1109]);
   await h.tap();
   await h.menu(1001);
   assert.deepEqual(markets.calls.slice(5), Array(3).fill(['detail', 'DEMO500 Index']), 'detail open, click and menu refresh');
@@ -576,7 +577,7 @@ test('Markets startup, module strip and keyboard each read once; failed reads wa
   const hint = voiceHint(h).split(' · ')[0];
   markets.failures.add('detail');
   await h.tap();
-  assert.match(voiceBody(h), /Bloomberg Terminal not running/);
+  assert.match(voiceBody(h), /Bloomberg Terminal not\s+running/);
   assert.ok(voiceHint(h).includes(hint) && voiceHint(h).includes('(old)'));
   await minutes();
   assert.equal(count(), 4, 'detail failure scheduled no retry');
@@ -596,6 +597,140 @@ test('Markets startup, module strip and keyboard each read once; failed reads wa
   assert.equal(count(), 6, 'keyboard palette');
   await h.key('r', { ctrlKey: true });
   assert.equal(count(), 7, 'keyboard refresh');
+});
+
+test('Markets large-cap company charts turn in Native and recover from slow or rejected tiles', async () => {
+  const markets = demoMarketsSource(), views = marketModules['./markets-company'];
+  markets.company = async symbol => {
+    markets.calls.push(['company', symbol]);
+    return views.parseCompanyAnswer({ company: largeCompany(symbol) });
+  };
+  const provider = marketModules['./markets-demo'].DEMO_MARKETS_PROVIDER;
+  const h = await moduleHarness({ markets, capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] } },
+    storage: { lang: 'en', module: 'markets', 'list-text': 'native', 'reader-text': 'terminus' } });
+  const send = h.bridge.updateImageRawData;
+  await h.pickRow(4);
+  const opening = h.pages.at(-1);
+  assert.equal(opening.imageObject.length, 4);
+  assert.deepEqual(Array.from(opening.textObject, c => c.content), [' ', ' '], 'the company page has no scrollable text');
+  await h.scroll('down');
+  await h.scroll('down');
+  const tileMap = () => createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  const fiscal = tileMap();
+  let release;
+  let remaining = 2;
+  const attempted = [];
+  h.bridge.updateImageRawData = async value => {
+    attempted.push(value.containerName);
+    if (value.containerName === 'fine-0' && remaining > 0) {
+      if (remaining-- === 2) await new Promise(resolve => { release = resolve; });
+      return 'rejected';
+    }
+    return send(value);
+  };
+  await h.scroll('down');
+  assert.equal(typeof release, 'function');
+  await h.debounce();
+  const status = () => h.upgrades.findLast(upgrade => upgrade.containerName === 'market-draw')?.content;
+  assert.match(status(), /Drawing chart/);
+  release();
+  await h.flush();
+  assert.match(status(), /Tap to retry/);
+  assert.deepEqual(attempted, ['fine-0', 'fine-0', 'fine-1', 'fine-2', 'fine-3']);
+  await h.tap();
+  assert.equal(attempted.at(-1), 'fine-0', 'recover only the missing tile');
+  assert.equal(status(), ' ');
+  assert.notEqual(tileMap(), fiscal);
+  const charts = [tileMap()];
+  for (let i = 0; i < 3; i++) { await h.scroll('down'); charts.push(tileMap()); }
+  assert.equal(new Set(charts).size, 4);
+  await h.scroll('down');
+  assert.equal(tileMap(), charts.at(-1));
+  assert.deepEqual(markets.calls, [['quotes'], ['company', 'FBKM US Equity']]);
+
+  // Choose each display option on page 7 without reopening or fetching the ticker.
+  await h.menu(1004);
+  await h.scroll('down');
+  await h.tap();
+  const pixelFont = h.storage.get('list-text');
+  assert.notEqual(pixelFont, 'native');
+  await h.menu(1109);
+  await h.scroll('down');
+  await h.tap();
+  assert.notEqual(h.storage.get('reader-turn-bg'), 'dimreplies');
+  await h.menu(1006);
+  await h.pickRow(2);
+  assert.equal(h.storage.get('reader-ink'), '14');
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  const afterChoice = tileMap();
+  await h.scroll('down');
+  assert.equal(tileMap(), afterChoice, 'the display choices returned to the last chart');
+  await h.key(',', { ctrlKey: true });
+  const beforeReturn = h.images.length;
+  await h.key('Escape');
+  assert.equal(h.images.length - beforeReturn, 4, 'rebuilding the page after a menu sends all four tiles');
+  assert.equal(tileMap(), afterChoice);
+  assert.equal(markets.calls.length, 2);
+
+  await h.menu(1151);
+  assert.equal(h.pages.at(-1).imageObject.length, 4, 'quote detail in the pixel font');
+  await h.menu(1004);
+  await h.scroll('up');
+  await h.tap();
+  assert.equal(h.storage.get('list-text'), 'native');
+  const native = h.pages.at(-1);
+  assert.ok(native.textObject.some(c => c.containerName === 'market-title' && /FBKM/.test(c.content)));
+  assert.ok(native.imageObject.every(c => c.height === 28));
+  assert.deepEqual(markets.calls.at(-1), ['detail', 'FBKM US Equity']);
+  assert.equal(markets.calls.length, 3);
+});
+
+test('Markets opens a company before company capability metadata, keeps its page on a failure, and retries explicitly', async () => {
+  const markets = demoMarketsSource(), model = marketModules['./markets-company'];
+  const symbol = 'FBKM US Equity';
+  let resolveCompany, rejectCompany;
+  markets.company = async ticker => {
+    markets.calls.push(['company', ticker]);
+    return new Promise((resolve, reject) => { resolveCompany = resolve; rejectCompany = reject; });
+  };
+  const h = await moduleHarness({ markets, capabilities: { modules: ['coding', 'markets'] },
+    storage: { lang: 'en', module: 'markets' } });
+  const snapshot = () => createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  await h.pickRow(4);
+  assert.deepEqual(markets.calls, [['quotes'], ['company', symbol]]);
+  assert.equal(h.pages.at(-1).imageObject.length, 4, 'loading uses the company layout');
+  const loading = snapshot();
+  await h.tap();
+  assert.equal(markets.calls.length, 2, 'tap joins the pending read');
+  rejectCompany(new Error('timeout'));
+  await h.flush();
+  assert.notEqual(snapshot(), loading, 'the company layout draws the error');
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.equal(markets.calls.length, 2, 'a company failure is not an implicit quote request');
+  const failed = snapshot();
+  await h.menu(1151);
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'market-title'));
+  assert.deepEqual(markets.calls.at(-1), ['detail', symbol]);
+  await h.back();
+  assert.equal(snapshot(), failed, 'Price and consensus returns to the company error');
+  await h.menu(1001);
+  resolveCompany(model.parseCompanyAnswer({ company: largeCompany(symbol) }));
+  await h.flush();
+  assert.notEqual(snapshot(), failed, 'success draws the company data');
+  await h.scroll('down');
+  assert.equal(markets.calls.length, 4);
+});
+
+test('Markets opens quote detail when the company endpoint explicitly has no support', async () => {
+  const markets = demoMarketsSource(), symbol = 'FBKM US Equity';
+  markets.company = async ticker => {
+    markets.calls.push(['company', ticker]);
+    throw new Error('not-supported');
+  };
+  const h = await moduleHarness({ markets, capabilities: { modules: ['coding', 'markets'] }, storage: { lang: 'en', module: 'markets' } });
+  await h.pickRow(4);
+  assert.deepEqual(markets.calls, [['quotes'], ['company', symbol], ['detail', symbol]]);
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'market-title'));
 });
 
 // Startup order (2026-12-04): capabilities overlaps health; threads only when Coding is the start module;

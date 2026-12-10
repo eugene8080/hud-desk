@@ -391,8 +391,8 @@ export const api = {
     quotes: (provider?: string) => call<MarketQuotes>('GET', `/api/markets/quotes${provider ? `?${new URLSearchParams({ provider })}` : ''}`, undefined, 20_000),
     detail: (symbol: string, provider?: string) =>
       call<MarketDetail>('GET', `/api/markets/detail?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}) })}`, undefined, 25_000),
-    // The company view (2026-12-10; docs/markets.md 'Company view'): only for providers whose capabilities say company:
-    // true. The answer is checked field by field (app/src/markets-company.ts parseCompanyView); 'bad data' when unusable.
+    // Company support can be unknown until the first open. The caller handles an absent route and the
+    // answer is checked field by field (app/src/markets-company.ts parseCompanyView).
     // 40 s: the bridge reads several Bloomberg requests for one view.
     company: async (symbol: string, provider?: string) => parseCompanyAnswer(
       await call<unknown>('GET', `/api/markets/company?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}) })}`, undefined, 40_000)),

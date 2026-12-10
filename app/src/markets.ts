@@ -30,7 +30,7 @@ export type MarketsSource = {
 };
 
 export type MarketWatchlist = { answer?: MarketQuotes; error?: string };
-export type MarketSecurity = { view: CompanyRead } | { detail: MarketDetail; companyError?: string } | { error: string };
+export type MarketSecurity = { view: CompanyRead } | { detail: MarketDetail } | { error: string };
 
 export const marketReadError = (error: unknown): string =>
   ((error as Error)?.message || String(error)).replace(/\s+/g, ' ').trim() || 'failed';

@@ -15,7 +15,7 @@
 // fits its bar's slot; when none does the labels are left out rather than cut. Every page ends with the source, the
 // data time and the delay (Even's Finance track rules).
 import { t } from './i18n';
-import { fineCells, fitting, fontHeight, inkByte, INK_MAX, Surface, unitOf, type FineFont } from './fine-text';
+import { drawTickerHeading, fineCells, fitting, fontHeight, inkByte, INK_MAX, Surface, unitOf, type FineFont, type TurnBackground } from './fine-text';
 import { chartDomain, stackColumns, type BarChartModel, type CompanyPage, type CompanyTable, type StackChartModel } from './markets-company';
 
 const W = 576, H = 288, FRAME = 1, TOP = 4;
@@ -43,6 +43,7 @@ function cutCells(text: string, cells: number, font: FineFont): string {
 // The footer (source · data time · delay) on as few rows as fit: whole parts where they fit, a part longer than a row
 // broken by characters. Never cut: the delay note is a rule of the Finance track.
 export function wrapFooter(text: string, font: FineFont): string[] {
+  if (text.includes('\n')) return text.split('\n').flatMap(line => wrapFooter(line, font));
   const columns = columnsOf(font);
   const lines: string[] = [];
   let line = '';
@@ -60,6 +61,13 @@ export function wrapFooter(text: string, font: FineFont): string[] {
   }
   if (line) lines.push(line);
   return lines;
+}
+
+export function tickerCompanyFooter(pages: CompanyPage[], at: number, source: string): string {
+  const first = pages.findIndex(page => page.kind === 'chart');
+  if (first < 0 || at >= first) return source;
+  const range = first + 1 === pages.length ? String(pages.length) : `${first + 1}–${pages.length}`;
+  return t('marketsSwipeCharts', range) + '\n' + source;
 }
 // Columns of a table in cells: the widest of its label and its cells.
 function tableWidths(table: CompanyTable, font: FineFont): number[] {
@@ -97,12 +105,12 @@ function planFits(page: CompanyPage, font: FineFont, footer: string): Plan | nul
   }
   if (page.kind === 'table') {
     if (tableCells(page.table, font) > columns) return null;
-    y += tableHeight(page.table, font) - lh - 2;
+    y += tableHeight(page.table, font);
     return y <= bottom ? { font, footer: lines } : null;
   }
   // A chart: the title row (and the bar legend when it needs its own row), the plot, the period row.
   const legendRow = page.chart.kind === 'bars' && !legendBeside(page.chart, font) ? lh + 2 : 0;
-  return y + legendRow + CHART_PLOT_MIN + lh <= bottom ? { font, footer: lines } : null;
+  return y + lh + 3 + legendRow + CHART_PLOT_MIN + lh <= bottom ? { font, footer: lines } : null;
 }
 // The largest monospace font, from the reader's font down, in which the page fits; the smallest when none does.
 export function companyPageFont(page: CompanyPage, readerFont: FineFont, footer: string): FineFont {
@@ -112,13 +120,6 @@ export function companyPageFont(page: CompanyPage, readerFont: FineFont, footer:
 export const companyPageFits = (page: CompanyPage, font: FineFont, footer: string) => !!planFits(page, font, footer);
 
 // ---- Drawing ----
-// The title row: the page's title on the left, its number on the right ('Pg2/7'). The title gives way, never the number.
-function titleRow(s: Surface, title: string, font: FineFont, ink: Inks, at: number, count: number, legendCells = 0) {
-  const counter = t('pageCounter', at + 1, count), columns = columnsOf(font), cw = unitOf(font);
-  const counterCells = fineCells(counter, font);
-  s.text(counter, X0 + (columns - counterCells) * cw, TOP, counterCells, ink.dim);
-  s.text(title, X0, TOP, Math.max(0, columns - counterCells - GAP_CELLS - legendCells), ink.ink);
-}
 function footerRows(s: Surface, lines: string[], font: FineFont, ink: Inks) {
   const lh = fontHeight(font), top = footerTop(font, lines.length);
   s.rect(X0, top - 3, X1 - X0, 1, ink.rule);
@@ -126,16 +127,13 @@ function footerRows(s: Surface, lines: string[], font: FineFont, ink: Inks) {
 }
 // A table at (x, y): its title, the header row with a rule under it, then the rows; an estimate row dimmer, a total with
 // a rule above it. Returns the y under the table.
-// withTitle false: the page's title row already names the table.
-function drawTable(s: Surface, table: CompanyTable, x: number, y: number, font: FineFont, ink: Inks, withTitle = true): number {
+function drawTable(s: Surface, table: CompanyTable, x: number, y: number, font: FineFont, ink: Inks): number {
   const lh = fontHeight(font), cw = unitOf(font);
   const widths = tableWidths(table, font);
   const width = (widths.reduce((a, b) => a + b, 0) + GAP_CELLS * (widths.length - 1)) * cw;
   const starts = widths.map((_, c) => widths.slice(0, c).reduce((a, b) => a + b + GAP_CELLS, 0));
-  if (withTitle) {
-    s.text(table.title, x, y, fineCells(table.title, font), ink.ink);
-    y += lh + 2;
-  }
+  s.text(table.title, x, y, fineCells(table.title, font), ink.ink);
+  y += lh + 2;
   const cell = (text: string, c: number, level: number) => {
     const cells = fineCells(text, font);
     const left = table.columns[c].align === 'right' ? starts[c] + widths[c] - cells : starts[c];
@@ -155,9 +153,8 @@ function drawTable(s: Surface, table: CompanyTable, x: number, y: number, font: 
   return y;
 }
 
-function drawOverview(s: Surface, page: Extract<CompanyPage, { kind: 'overview' }>, plan: Plan, ink: Inks, at: number, count: number) {
+function drawOverview(s: Surface, page: Extract<CompanyPage, { kind: 'overview' }>, plan: Plan, ink: Inks) {
   const font = plan.font, lh = fontHeight(font), cw = unitOf(font);
-  titleRow(s, page.title, font, ink, at, count);
   let y = TOP + lh + 3;
   for (const line of plan.facts ?? []) { s.text(line, X0, y, columnsOf(font), ink.dim); y += lh; }
   y += 4;
@@ -170,11 +167,9 @@ function drawOverview(s: Surface, page: Extract<CompanyPage, { kind: 'overview' 
   footerRows(s, plan.footer, font, ink);
 }
 
-function drawTablePage(s: Surface, table: CompanyTable, plan: Plan, ink: Inks, at: number, count: number) {
+function drawTablePage(s: Surface, table: CompanyTable, plan: Plan, ink: Inks) {
   const font = plan.font, lh = fontHeight(font);
-  // The table's title is the page's title.
-  titleRow(s, table.title, font, ink, at, count);
-  drawTable(s, table, X0, TOP + lh + 3, font, ink, false);
+  drawTable(s, table, X0, TOP + lh + 3, font, ink);
   footerRows(s, plan.footer, font, ink);
 }
 
@@ -207,7 +202,7 @@ const barKeys = (chart: BarChartModel) => chart.points.some(p => p.kind === 'est
 const keyCells = (keys: string[], font: FineFont) => keys.reduce((sum, key) => sum + Math.ceil(14 / unitOf(font)) + fineCells(key, font) + GAP_CELLS, 0);
 function legendBeside(chart: BarChartModel, font: FineFont): boolean {
   const keys = barKeys(chart);
-  return !keys.length || fineCells(chart.title, font) + GAP_CELLS + keyCells(keys, font) + fineCells(t('pageCounter', 9, 9), font) <= columnsOf(font);
+  return !keys.length || fineCells(chart.title, font) + GAP_CELLS + keyCells(keys, font) <= columnsOf(font);
 }
 function drawKeys(s: Surface, keys: string[], x: number, y: number, font: FineFont, ink: Inks) {
   const lh = fontHeight(font), cw = unitOf(font);
@@ -226,16 +221,17 @@ function scale(domain: [number, number], top: number, bottom: number) {
   return (v: number) => Math.round(top + (hi - v) / (hi - lo) * (bottom - top));
 }
 
-function drawBarChart(s: Surface, chart: BarChartModel, plan: Plan, ink: Inks, at: number, count: number) {
+function drawBarChart(s: Surface, chart: BarChartModel, plan: Plan, ink: Inks) {
   const font = plan.font, lh = fontHeight(font), cw = unitOf(font);
   const keys = barKeys(chart), beside = legendBeside(chart, font);
-  titleRow(s, chart.title, font, ink, at, count, beside && keys.length ? keyCells(keys, font) + GAP_CELLS : 0);
+  const titleY = TOP + lh + 3;
+  const titleCells = columnsOf(font) - (beside && keys.length ? keyCells(keys, font) : 0);
+  s.text(chart.title, X0, titleY, titleCells);
   if (keys.length) {
     const cells = keyCells(keys, font) - GAP_CELLS;
-    const counterCells = fineCells(t('pageCounter', at + 1, count), font);
-    drawKeys(s, keys, beside ? X0 + (columnsOf(font) - counterCells - GAP_CELLS - cells) * cw : X0, beside ? TOP : TOP + lh + 3, font, ink);
+    drawKeys(s, keys, beside ? X0 + (columnsOf(font) - cells) * cw : X0, beside ? titleY : titleY + lh + 3, font, ink);
   }
-  const areaTop = TOP + lh + 3 + (beside ? 0 : lh + 2) + 2;
+  const areaTop = titleY + lh + 3 + (beside ? 0 : lh + 2) + 2;
   const areaBottom = footerTop(font, plan.footer.length) - 5;
   // Slots: one per bar; LTM after half a slot of gap, so it reads as apart from the fiscal years.
   const ltm = chart.points.some(p => p.kind === 'ltm');
@@ -273,9 +269,10 @@ function drawBarChart(s: Surface, chart: BarChartModel, plan: Plan, ink: Inks, a
 
 // The stacked chart: columns on the left, the legend on the right (fill, name, the latest period's value; then the
 // total, and the net mark when a column has both gains and losses).
-function drawStackChart(s: Surface, chart: StackChartModel, plan: Plan, ink: Inks, at: number, count: number) {
+function drawStackChart(s: Surface, chart: StackChartModel, plan: Plan, ink: Inks) {
   const font = plan.font, lh = fontHeight(font), cw = unitOf(font);
-  titleRow(s, chart.title, font, ink, at, count);
+  const titleY = TOP + lh + 3;
+  s.text(chart.title, X0, titleY, columnsOf(font));
   const columns = stackColumns(chart);
   const mixed = columns.some(c => c.top > 0 && c.bottom < 0);
   // The legend: series listed top-down as the stack reads (the last series is on top), values right-aligned.
@@ -287,7 +284,7 @@ function drawStackChart(s: Surface, chart: StackChartModel, plan: Plan, ink: Ink
   const legendCells = Math.min(Math.floor(columnsOf(font) * 0.4), swatchCells + Math.max(fineCells(t('marketsCoTotal'), font), ...rows.map(r => fineCells(r.name, font))) + GAP_CELLS + valueCells);
   const nameCells = legendCells - swatchCells - GAP_CELLS - valueCells;
   const legendX = X0 + (columnsOf(font) - legendCells) * cw;
-  let ly = TOP + lh + 3 + 2;
+  let ly = titleY + lh + 5;
   const period = chart.periods[chart.latest];
   s.text(period, legendX + (legendCells - fineCells(period, font)) * cw, ly, fineCells(period, font), ink.dim);
   ly += lh;
@@ -316,7 +313,7 @@ function drawStackChart(s: Surface, chart: StackChartModel, plan: Plan, ink: Ink
   const vh = valueFont ? fontHeight(valueFont) + 1 : 0, th = fontHeight(tickFont);
   const domain = chartDomain(chart);
   const tickY = bottom - th;
-  const y = scale(domain, TOP + lh + 3 + 2 + vh, tickY - 3 - (domain[0] < 0 ? vh : 0));
+  const y = scale(domain, titleY + lh + 5 + vh, tickY - 3 - (domain[0] < 0 ? vh : 0));
   const zero = y(0);
   columns.forEach((column, i) => {
     const x = Math.round(centre(i) - barW / 2);
@@ -347,15 +344,26 @@ function drawStackChart(s: Surface, chart: StackChartModel, plan: Plan, ink: Ink
   footerRows(s, plan.footer, font, ink);
 }
 // One page as the four tiles, in the font that fits it (companyPageFont), at the user's brightness.
-export function renderCompanyPage(page: CompanyPage, readerFont: FineFont, level: number, at: number, count: number, footer: string): number[][] {
+export function renderCompanyPage(page: CompanyPage, readerFont: FineFont, level: number, at: number, count: number, footer: string,
+  heading = page.kind === 'overview' ? page.title : '', background: TurnBackground = 'none', halo = false): number[][] {
   const font = companyPageFont(page, readerFont, footer);
   const plan = planFits(page, font, footer) ?? { font, footer: wrapFooter(footer, font), side: false, facts: page.kind === 'overview' ? wrapFooter(page.facts.join(' · '), font) : [] };
   const ink = inks(level);
   const s = new Surface(font, ink.ink);
   s.frame();
-  if (page.kind === 'overview') drawOverview(s, page, plan, ink, at, count);
-  else if (page.kind === 'table') drawTablePage(s, page.table, plan, ink, at, count);
-  else if (page.chart.kind === 'bars') drawBarChart(s, page.chart, plan, ink, at, count);
-  else drawStackChart(s, page.chart, plan, ink, at, count);
+  drawTickerHeading(s, heading, t('pageCounter', at + 1, count), X0, TOP, X1 - X0, background, halo);
+  if (page.kind === 'overview') drawOverview(s, page, plan, ink);
+  else if (page.kind === 'table') drawTablePage(s, page.table, plan, ink);
+  else if (page.chart.kind === 'bars') drawBarChart(s, page.chart, plan, ink);
+  else drawStackChart(s, page.chart, plan, ink);
   return s.tiles();
+}
+
+// Two short image bands sit behind a native text title.
+export const TICKER_BAND_HEIGHT = 28;
+export function nativeTickerBand(level: number, background: TurnBackground): number[][] {
+  const surface = new Surface('terminus', inkByte(level));
+  drawTickerHeading(surface, '', '', 4, 0, W - 8, background, false, TICKER_BAND_HEIGHT);
+  if (background === 'underline' && level > 1) surface.rect(4, TICKER_BAND_HEIGHT - 1, W - 8, 1, inkByte(1));
+  return surface.tiles().slice(0, 2).map(tile => tile.slice(0, 288 * TICKER_BAND_HEIGHT));
 }

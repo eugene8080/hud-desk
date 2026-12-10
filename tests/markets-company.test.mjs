@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadCompanyModules } from './markets-company-load.mjs';
+import { largeCompany } from './fixtures/markets-large-company.mjs';
 import { hdMonoChars, monoWidth } from './hd-mono-font.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
@@ -21,6 +22,46 @@ const inLangAsync = async (lang, fn) => { const before = i18n.getLang(); i18n.se
 const plain = value => JSON.parse(JSON.stringify(value));
 const EQUITIES = ['NWTR US Equity', 'CTSO HK Equity', 'FBKM US Equity', 'RLCD US Equity', 'TLSP US Equity', 'WWIM LN Equity'];
 const view = symbol => co.parseCompanyView(plain(demo.demoCompany(symbol)));
+
+test('large-cap Bloomberg shape fits every font and draws all seven pages with ticker bands', () => {
+  const fixture = co.parseCompanyAnswer(plain({ company: largeCompany(), stale: { error: 'terminal-offline' } }));
+  for (const lang of LANGS) inLang(lang, () => {
+    const pages = co.companyPages(fixture);
+    assert.deepEqual(Array.from(pages, page => page.kind), ['overview', 'table', 'table', 'chart', 'chart', 'chart', 'chart']);
+    assert.equal(pages[0].forward.rows.length, 7);
+    assert.equal(pages[0].valuation.rows.length, 5);
+    assert.equal(pages[0].forward.columns.length, 3, 'missing contributor counts have no column');
+    assert.equal(pages[2].table.rows.length, 11);
+    const source = co.companySource(fixture, 'bloomberg', Date.parse('2026-12-10T20:00:00Z'));
+    for (const font of ['native', ...fine.FINE_FONTS]) {
+      const base = font === 'native' ? 'terminus' : font;
+      for (const [at, page] of pages.entries()) {
+        const footer = glasses.tickerCompanyFooter(pages, at, source);
+        assert.equal(footer.includes('4–7'), at < 3);
+        assert.ok(footer.endsWith(source));
+        const fitted = glasses.companyPageFont(page, base, footer);
+        assert.ok(glasses.companyPageFits(page, fitted, footer), `${lang} ${font} page ${at + 1}`);
+        if (lang === 'en') {
+          const tiles = glasses.renderCompanyPage(page, base, 15, at, pages.length, footer, co.companyTitle(fixture), 'ink14', true);
+          assert.equal(tiles.length, 4);
+          assert.ok(tiles.every(tile => tile.length === 288 * 144 && tile.some(Boolean)));
+        }
+      }
+    }
+  });
+});
+
+test('the phone company panel jumps to the first available chart', () => {
+  const { document } = parseHTML('<html><body></body></html>');
+  const panel = phoneCompany.renderCompanyPanel(document, largeCompany(), 'bloomberg');
+  const first = panel.querySelector('.cv-chart');
+  let focused = false, scrolled = false;
+  first.focus = () => { focused = true; };
+  first.scrollIntoView = options => { scrolled = options.block === 'start'; };
+  assert.equal(panel.firstElementChild.textContent, 'Charts');
+  panel.firstElementChild.dispatchEvent(new document.defaultView.Event('click'));
+  assert.equal(focused && scrolled, true);
+});
 const pageLimits = (() => {
   const exports = {};
   const text = m.imports['./text'];
@@ -212,8 +253,10 @@ test('Demo data: every invented equity has a complete, self-consistent company v
   assert.ok(!('pe' in loss.estimates.years[0]), 'no P/E on a loss in the detail either');
   assert.equal(co.companyCandidate('DEMO500 Index'), false);
   assert.equal(co.companyCandidate('FBKM US Equity'), true);
-  assert.equal(co.companyOffered('demo', [demo.DEMO_MARKETS_PROVIDER]), true);
-  assert.equal(co.companyOffered('bloomberg', [{ id: 'bloomberg' }]), false);
+  assert.equal(co.mayOfferCompany('demo', [demo.DEMO_MARKETS_PROVIDER]), true);
+  assert.equal(co.mayOfferCompany('bloomberg', [{ id: 'bloomberg' }]), true);
+  assert.equal(co.mayOfferCompany('bloomberg', [{ id: 'bloomberg', company: false }]), false);
+  assert.equal(co.mayOfferCompany('twelve-data', []), false);
 });
 
 test('glasses: every page fits a monospace font no larger than the reader font, in all nine languages; four 288x144 tiles', () => {
@@ -353,7 +396,7 @@ function phoneCard({ provider = 'demo', companyFlag = true, saveKey = false } = 
       if (provider === 'twelve-data') delete answer.estimates;
       return answer;
     },
-    company: async symbol => {
+    company: !companyFlag ? undefined : async symbol => {
       calls.push(['company', symbol]);
       return co.parseCompanyAnswer(plain(call('GET /api/markets/company', { symbol })));
     },
