@@ -22,8 +22,9 @@ const isWide = c => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf)
 const canvasWidth = value => [...value].reduce((sum, ch) => sum + (isWide(ch.codePointAt(0)) ? 21 : ARIAL[ch.codePointAt(0).toString(16)] ?? 21), 0);
 const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: canvasWidth(value) }) }) }) };
 const list = load('session-list.ts', { __APP_VERSION__: '1.0.240', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
-const twelve = load('markets-twelve-data.ts', { URL, AbortSignal });
-const imports = { './i18n': i18n, './markets-twelve-data': twelve };
+const intraday = load('markets-intraday.ts');
+const twelve = load('markets-twelve-data.ts', { URL, AbortSignal, require: () => intraday });
+const imports = { './i18n': i18n, './markets-twelve-data': twelve, './markets-intraday': intraday };
 const markets = load('markets.ts', { require: name => imports[name] });
 imports['./markets'] = markets;
 const desk = load('markets-desk.ts', { require: name => imports[name] });

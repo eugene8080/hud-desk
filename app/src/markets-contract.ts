@@ -69,7 +69,25 @@ export type MarketQuotes = MarketsEnvelope & { items: MarketQuote[] };
 
 // A data source as the bridge describes it (capabilities.markets.providers, the settings answer). company: true when
 // the provider answers GET /api/markets/company (the company view, below); absent on providers and bridges without it.
-export type MarketsProviderInfo = { id: string; name: string; source: string; delayNote: string; where: 'bridge' | 'phone'; company?: boolean };
+export type MarketsProviderInfo = { id: string; name: string; source: string; delayNote: string; where: 'bridge' | 'phone'; company?: boolean; intraday?: boolean };
+
+/** One session of UTC bar starts, in the price currency and oldest first. */
+export type IntradayView = {
+  symbol: string;
+  source: string;
+  asOf: string;
+  delayNote?: string;
+  currency?: string;
+  session: string;
+  live: boolean;
+  intervalMin: number;
+  points: Array<{ t: string; close: number }>;
+  previousClose?: number;
+  open?: number;
+  high?: number;
+  low?: number;
+  last?: number;
+};
 
 // GET/POST /api/markets/settings: the chosen provider, its watchlist, every provider's list (symbols are
 // provider-specific: 'IBM US Equity' for Bloomberg), the providers and the most symbols one list may hold.

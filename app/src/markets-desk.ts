@@ -5,7 +5,7 @@ import { createTwelveDataReader, TWELVE_DATA, TWELVE_DATA_DELAY, TWELVE_DATA_MAX
 type Storage = { get(key: string): Promise<string>; set(key: string, value: string): Promise<void> };
 const SOURCE = 'markets-source', LIST = 'markets-twelve-list', KEY = 'markets-twelve-key', RATE = 'markets-twelve-rate';
 const BLOOMBERG = 'bloomberg';
-const phone: MarketsProviderInfo = { id: TWELVE_DATA, name: 'Twelve Data', source: 'Twelve Data', delayNote: TWELVE_DATA_DELAY, where: 'phone' };
+const phone: MarketsProviderInfo = { id: TWELVE_DATA, name: 'Twelve Data', source: 'Twelve Data', delayNote: TWELVE_DATA_DELAY, where: 'phone', intraday: true };
 const pc: MarketsProviderInfo = { id: BLOOMBERG, name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' };
 
 export const phoneMarketsModules = <T extends string>(modules: T[], phoneSelected: boolean): (T | 'markets')[] =>
@@ -96,6 +96,12 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       if (twelveDataSymbol(symbol) !== symbol) throw new Error('bad symbol');
       const [quote] = await reader.quotes([symbol], key);
       return { ...envelope([quote]), symbol, quote };
+    },
+    async intraday(symbol, selected = provider) {
+      if (selected === TWELVE_DATA) return reader.intraday(symbol, key);
+      const remote = needBridge();
+      if (!remote.intraday) throw new Error('not-supported');
+      return remote.intraday(symbol, selected);
     },
   };
 

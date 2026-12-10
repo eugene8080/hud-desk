@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker markets-manual-refresh (Codex; intraday app follow-up pending merge): all HUD Desk
+ticker pages now use four 288x144 tiles, even with the Native menu font. Quote pages wrap inside their own
+picture pagination. The intraday chart opens on page 1 for quote tickers and page 2 after a company's
+overview, with the latest session and a dashed previous-close line when available. The phone shows the
+same chart. Bloomberg uses the advertised intraday bridge route. Twelve Data serializes each one-credit
+time-series request in the rolling budget shared with quote requests. Demo uses invented bars. Synthetic
+fixtures cover the prior session, time and baseline, the 120-point limit, route advertisement, layout,
+the phone SVG and both page orders. Previews in `.local/markets-intraday-preview/` show invented SPX and
+Fabrikam data with Native selected and with UW ttyp0, plus the phone panel.
+The app build and TypeScript check passed. npm test ran 1,556 tests with 1,553 passing, 2 skipped and
+one temporary-file EPERM in the macOS setup test. That test passed in isolation. The full concurrency-8
+rerun had 1,554 pass, 2 skip and 0 fail. Release and live Bloomberg or physical G2 checks remain with
+the coordinator.
+
 2026-12-10 UTC beta 1.0.248 (app only; bridge 1.0.245): coordinator merged the markets-manual-refresh follow-up
 (Codex; commit 56c1da6) for Eugene's G2 check of 1.0.246/1.0.247: a ticker click 'only sometimes' opened the company
 view, else the old native-text detail page. Cause found by the worker: the old code skipped the company request when

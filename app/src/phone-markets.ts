@@ -7,10 +7,10 @@
 // don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
 import { detailLines, displaySymbol, formatPct, formatPrice, marketMarker, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
-  type CompanyRead, type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
+  type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA } from './markets-twelve-data';
-import { renderCompanyPanel } from './phone-company';
+import { renderCompanyPanel, renderIntradayPanel } from './phone-company';
 
 // Twelve Data's terms (Eugene, 2026-12-10): the key is the user's own account, under the provider's terms.
 export const TWELVE_DATA_TERMS = 'https://twelvedata.com/terms';
@@ -83,7 +83,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   let openSymbol: string | null = null;
   const companies = new Map<string, CompanyState>();
   // Keep the chart and its open tables when only the watchlist redraws.
-  const panels = new Map<string, { key: string; view: CompanyRead; node: HTMLElement }>();
+  const panels = new Map<string, { key: string; result: MarketSecurity; node: HTMLElement }>();
   const panelId = (symbol: string) => `mkt-co-${symbol.replace(/[^A-Za-z0-9]/g, '-').toLowerCase()}`;
 
   function showQuotes({ answer, error }: MarketWatchlist) {
@@ -190,18 +190,20 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     if (state && 'view' in state && settings) {
       const key = `${state.view.asOf}|${state.view.symbol}|${getLang()}|${width}`;
       const kept = panels.get(symbol);
-      if (kept?.key === key && kept.view === state.view) return kept.node;
-      const node = renderCompanyPanel(doc, state.view, settings.provider, width);
+      if (kept?.key === key && kept.result === state) return kept.node;
+      const node = renderCompanyPanel(doc, state.view, settings.provider, width, Date.now(), state);
       node.id = panelId(symbol);
       node.setAttribute('role', 'region');
       node.setAttribute('aria-label', tr('marketsCoOpen', displaySymbol(symbol)));
-      panels.set(symbol, { key, view: state.view, node });
+      panels.set(symbol, { key, result: state, node });
       return node;
     }
     const node = el(doc, 'div', 'cv cv-quote');
     node.id = panelId(symbol);
     node.setAttribute('role', 'region');
     node.setAttribute('aria-label', displaySymbol(symbol));
+    if (state?.intraday) node.append(renderIntradayPanel(doc, state.intraday, settings?.provider ?? '', width, state.intradayError));
+    else if (state?.intradayError) node.append(el(doc, 'p', 'note', tr('marketsNoIntraday', marketsErrorText(state.intradayError))));
     // The quote detail: the glasses' detail page lines without its first (the row above names the security).
     if (state && 'detail' in state) {
       node.append(...detailLines(state.detail).slice(1).map(line => el(doc, 'p', '', line)));

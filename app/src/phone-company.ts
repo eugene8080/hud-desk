@@ -16,7 +16,9 @@
 import { t } from './i18n';
 import { chartDomain, companyFacts, companySource, epsChart, ebitChart, forwardTable, quarterTable, segmentChart, stackColumns, valuationTable,
   yearTable, type BarChartModel, type CompanyTable, type StackChartModel } from './markets-company';
-import type { CompanyRead } from './markets-contract';
+import type { CompanyRead, IntradayView } from './markets-contract';
+import { dataTime, dateText, intradayFacts, intradayPrice, intradaySource, marketsErrorText, type IntradayRead } from './markets';
+import { intradayPlot } from './markets-intraday';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const CHART_HEIGHT = 196;
@@ -231,7 +233,31 @@ function valueText(chart: StackChartModel, series: number, period: number): stri
 }
 
 // The whole panel. width: the room the charts have (the card's inner width), so their 12 px text stays 12 px.
-export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: string, width = 320, now = Date.now()): HTMLElement {
+export function renderIntradayPanel(doc: Document, series: IntradayView, provider: string, width: number, error?: string): HTMLElement {
+  const figure = el(doc, 'figure', 'cv-chart cv-intraday');
+  const title = `${t('marketsIntraday')} · ${dateText(series.session)}`;
+  figure.append(el(doc, 'figcaption', '', title));
+  for (const fact of intradayFacts(series)) figure.append(el(doc, 'p', 'cv-facts', fact));
+  const baseline = series.previousClose === undefined ? '' : `${t('marketsPreviousClose')} ${intradayPrice(series, series.previousClose)}`;
+  if (baseline) figure.append(el(doc, 'p', 'muted cv-facts', baseline));
+  const w = Math.max(240, width), h = 146;
+  const plot = intradayPlot(series, 5, 4, w - 10, h - 24);
+  const closes = series.points.map(bar => bar.close);
+  const accessible = [title, ...intradayFacts(series), baseline,
+    intradayPrice(series, Math.min(...closes)) + ' – ' + intradayPrice(series, Math.max(...closes))].filter(Boolean);
+  const chart = svg(doc, 'svg', { viewBox: `0 0 ${w} ${h}`, class: 'cv-svg', role: 'img', 'aria-label': accessible.join(' · ') });
+  if (plot.baseline !== undefined) chart.append(svg(doc, 'line', { x1: 5, x2: w - 5, y1: plot.baseline, y2: plot.baseline, class: 'cv-intraday-baseline' }));
+  chart.append(svg(doc, 'polyline', { points: plot.points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '), class: 'cv-intraday-line' }));
+  const last = plot.points.at(-1)!;
+  chart.append(svg(doc, 'circle', { cx: last.x, cy: last.y, r: 2.5, class: 'cv-bar' }));
+  chart.append(svg(doc, 'text', { x: 5, y: h - 2, class: 'cv-tick' }, dataTime(series.points[0].t, plot.last)));
+  if (plot.first !== plot.last) chart.append(svg(doc, 'text', { x: w - 5, y: h - 2, 'text-anchor': 'end', class: 'cv-tick' },
+    dataTime(series.points.at(-1)!.t, plot.last)));
+  figure.append(chart, el(doc, 'p', 'note cv-source', intradaySource(series, provider, error)));
+  return figure;
+}
+
+export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: string, width = 320, now = Date.now(), prices?: IntradayRead): HTMLElement {
   const panel = el(doc, 'div', 'cv');
   const id = `cv-${view.symbol.replace(/[^A-Za-z0-9]/g, '-').toLowerCase()}`;
   panel.id = id;
@@ -243,7 +269,8 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
     revenue && stackChart(doc, revenue, w, `${id}-rs`),
     segEbit && stackChart(doc, segEbit, w, `${id}-es`),
   ].filter(chart => chart !== null);
-  const firstChart = charts[0];
+  const intraday = prices?.intraday && renderIntradayPanel(doc, prices.intraday, provider, width, prices.intradayError);
+  const firstChart = intraday || charts[0];
   if (firstChart) {
     const jump = el(doc, 'button', 'sec cv-jump', t('marketsCoCharts'));
     jump.type = 'button';
@@ -263,6 +290,8 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
     if (forward) pair.append(table(doc, forward, `${id}-fwd`));
     panel.append(pair);
   }
+  if (intraday) panel.append(intraday);
+  else if (prices?.intradayError) panel.append(el(doc, 'p', 'note', t('marketsNoIntraday', marketsErrorText(prices.intradayError))));
   const quarters = quarterTable(view), years = yearTable(view);
   if (quarters) panel.append(table(doc, quarters, `${id}-q`));
   if (years) panel.append(table(doc, years, `${id}-y`));

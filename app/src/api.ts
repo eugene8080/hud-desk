@@ -6,6 +6,7 @@ import type { ChatSort } from './sort';
 import type { WidgetKeyAnswer } from './widget-key';
 import type { MarketDetail, MarketQuotes, MarketsChange, MarketsProviderInfo, MarketsSettings, MarketsSource } from './markets';
 import { parseCompanyAnswer } from './markets-company';
+import { parseIntradayAnswer } from './markets-intraday';
 let token = '';
 let base = '';
 
@@ -396,6 +397,8 @@ export const api = {
     // 40 s: the bridge reads several Bloomberg requests for one view.
     company: async (symbol: string, provider?: string) => parseCompanyAnswer(
       await call<unknown>('GET', `/api/markets/company?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}) })}`, undefined, 40_000)),
+    intraday: async (symbol: string, provider?: string) => parseIntradayAnswer(
+      await call<unknown>('GET', `/api/markets/intraday?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}) })}`, undefined, 40_000)),
   } satisfies MarketsSource,
   // HUD Desk Personal (2026-12-04; capabilities.widget, app/src/widget-key.ts): the Dashboard Widget's read-only key.
   widgetKey: () => call<WidgetKeyAnswer>('GET', '/api/widget/key'),

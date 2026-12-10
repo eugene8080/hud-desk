@@ -29,8 +29,8 @@ Every page that shows data names its source, the data time and the delay (Even's
   last trade time and market cap; `Consensus (USD)`; per fiscal year (`FY26`, or `FY3/27` for a March year end) EPS
   and P/E, then revenue, EBITDA and EV/EBITDA; target price with its upside; analysts' buy / hold / sell and the
   average rating out of 5; next earnings date; then `Source ... · data ... · <delay>`. Missing figures are left out
-  (an index has no consensus block). Native and pixel detail pages keep the highlighted ticker and page counter at
-  the top. Swipe to turn a page. The bottom row keeps source and data time in view.
+  (an index has no consensus block). All ticker pages use the company picture layout, including when the list uses
+  Native. The highlighted ticker and page counter stay at the top. Swipe to turn a page.
   Opening reads it once. Tap the page or choose Refresh in its long-press menu to read again. Double-tap goes back.
 - **Long-press menu** (list): Refresh, `Data: <source>` (a picker of the providers the bridge offers), the menu font
   and Extra dimming. Ctrl+P (Quick Open) lists the watchlist; Ctrl+F finds a ticker in the list.
@@ -48,6 +48,22 @@ if one is open. Watchlist edits keep available prices and apply to the next read
 watchlist on the phone. The glasses read the same watchlist as the card. A tap on a ticker opens it on the glasses and
 its company view (or quote) under the row (section 'Company view').
 
+## Intraday price
+
+For indices, currencies, commodities and other quote pages, the first page shows the session line and its
+price, change and available open, high and low. A company ticker puts the line on page 2, after the overview.
+The phone panel puts it after the company overview or above the quote detail and labels it with the same session date.
+The dashed line marks the previous close when available. The plot uses actual bar timestamps rather than giving
+each bar the same time slot. Every chart includes its source, data time and delay.
+
+The app reads intraday data on ticker open or Refresh, sharing the request between the glasses and phone.
+Bloomberg uses `GET /api/markets/intraday?provider=&symbol=` when the bridge advertises `intraday: true`.
+Twelve Data uses one credit for the five-minute series and shares the quote reader's eight-credit rolling window
+and cooldown. It requests UTC bars and groups them by exchange date when the feed supplies its timezone.
+The most recent session in the result wins. A retained chart shows its earlier data time and the failure reason.
+With no intraday support, the picture quote still opens. Demo mode draws invented bars.
+See [Twelve Data's timezone documentation](https://support.twelvedata.com/en/articles/5745849-timezones).
+
 ## Twelve Data in HUD Desk
 
 1. Open HUD Desk in the Even Realities app with your G2 connected to the phone. Leave PC pairing blank.
@@ -63,14 +79,15 @@ its company view (or quote) under the row (section 'Company view').
    is your own Twelve Data account under Twelve Data's terms, linked to https://twelvedata.com/terms.
 
 Basic allows eight requests per minute and 800 per day. A watchlist holds up to eight symbols. HUD Desk batches
-eligible symbols into one `/quote` fetch, with one credit per symbol, and shares a rolling eight-credit budget and a
-one-minute quote cache across watchlist, detail and phone reads. The phone stores the rate reservations across reloads.
+eligible symbols into one `/quote` fetch, with one credit per symbol. The watchlist, detail and intraday reads share
+the rolling eight-credit budget across the phone and glasses. Quote and intraday data have one-minute caches.
+The phone stores the rate reservations across reloads.
 While throttled, rows show cached prices when available and a retry countdown. A provider credit error pauses requests
 for at least a minute, or until the daily reset if reported. Coverage and delay depend on the exchange and plan.
 [Twelve Data batch requests](https://support.twelvedata.com/en/articles/5203360-batch-api-requests)
 
 The key stays in Even's local app storage on the phone and goes only to `https://api.twelvedata.com` in the
-Authorization header. **Remove key** clears the saved key and cached quotes. Manifest: HUD Desk's `app/app.json`
+Authorization header. **Remove key** clears the saved key, cached quotes and chart data. Manifest: HUD Desk's `app/app.json`
 network whitelist stays `[]` (coordinator, 2026-12-10). Even's networking page says "Anything not in the whitelist
 is blocked" and does not say what an empty list does; HUD Desk has always shipped `[]` and reaches each user's own
 bridge origin, which only the pairing code knows, so `[]` does not block in practice. Listing
@@ -263,8 +280,8 @@ Loading with the ticker and source while the request runs. Missing company capab
 route eligible for one probe. An index, currency, commodity, bond or provider that lacks company support
 opens quote detail. If the company route is present and the read fails, the company page shows the reason
 and keeps any prior view and data time. Refresh can try again. Price and consensus opens detail on request.
-Twelve Data never asks for it (Eugene, 2026-12-10: "consensus data is pretty much bloomberg only ... we don't need the
-consensus data screens when ppl don't have bbg"): its detail page is the quote alone, with no line about what it lacks.
+Twelve Data offers the intraday line and quote facts. Consensus and company fundamentals are available on sources
+that provide them.
 
 **Glasses pages** (`app/src/markets-company.ts` builds the models, `app/src/markets-company-glasses.ts` draws them).
 Every page is one 576x288 picture sent as the reader's four 288x144 image tiles (the SDK's limits: four images, at
@@ -374,8 +391,8 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
 
 - **One UI for both apps**: `app/src/markets.ts` (rows, row 0 label, detail lines, error words) takes only the contract
   shapes and has no screen code, so HUD Markets' entry (`app/src/markets-entry.ts`) can draw the same list and detail
-  pages after the contest. `MarketsSource` (settings, saveSettings, quotes, detail) is the data seam: the bridge
-  (`api.markets`) today; a phone-side source (Twelve Data, Demo) can implement the same four calls.
+  pages after the contest. `MarketsSource` is the data seam for bridge, Demo and phone-side sources. Company
+  and intraday reads are optional.
 - **News per ticker**: `GET /api/markets/quotes?symbols=` already serves any symbols; a per-ticker News list would
   add a provider call (or a Reader News feed per symbol) behind a new detail-page menu row. Not built.
 - **WhatsApp commands from Messaging**: the routes take plain query strings and answer short JSON, so a Messaging
@@ -401,8 +418,7 @@ and AI Chat keep their own line. `app/src/share.ts` `sharePictureNote`.
 - His G2 and phone check, including the icon-only bar and the Markets licence line.
 - No Ctrl+1..6 shortcut for Markets (Ctrl+1..5 stay Coding .. AI Chat, Ctrl+6 Settings); row 0, the phone bar and
   Ctrl+Shift+P reach it.
-- No per-ticker alerts, intraday history, News or WhatsApp commands; no price charts (the company view charts
-  fundamentals only). No trading of any kind.
+- No per-ticker alerts, multi-session price history, News or WhatsApp commands. No trading of any kind.
 - Company view (worker markets-company-app, 2026-12-10): not seen on his G2 or phone yet; Bloomberg's live answer not
   drawn yet (the app was built against the contract and Demo data; the bridge route merged the same day). No
   EBITDA, capex, cost lines or cash flow pages (the contract has none), no geographic segments, no per-bar tap
