@@ -89,7 +89,7 @@ official G2 simulator WebView at 360 CSS px, dark, invented store-preview data. 
 ```
 picture          size     what
 ---------------  -------  --------------------------------------------------
-phone-companion  360x760  Coding: bottom bar, On your glasses strip, Sessions
+phone-companion  360x760  Coding: bottom bar (icons only, no names), On your glasses strip, Sessions
 phone-setup      360x760  Settings: Demo, Appearance Light/Dark/System, display
 phone-ai-chat    360x760  Settings: AI Chat (Ollama open) and Calendars card
 ```

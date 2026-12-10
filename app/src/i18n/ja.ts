@@ -798,6 +798,7 @@ export const ja: Record<Key, string> = {
   shareFailed: '共有できません: {0}',
   shotTitle: 'グラスの画面を共有',
   shotPrivate: 'この画面には個人的なメール、チャット、セッションの内容が含まれている可能性があります。',
+  shotMarketsLicence: 'この画像の市場データはあなたへのライセンスなので、共有する前にデータ提供者の条件を確認してください。',
   shotEmpty: 'グラスにはまだ何も表示されていません。',
   shotAlt: 'シーンに重ねたグラスの画面と HUD Desk のマーク',
   exportFolderLabel: '「PC に保存」のファイルの保存先:',

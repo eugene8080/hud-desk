@@ -195,23 +195,27 @@ test('segmented controls and the bottom bar fit at 360 and 412 px in all nine la
         rows.push(`${viewport} ${lang.padEnd(8)} ${name.padEnd(10)} ${width.toFixed(1).padStart(6)} of ${inner}`);
         assert.ok(width <= inner, `${lang} ${name} at ${viewport} px: ${width.toFixed(1)} of ${inner}`);
       }
-      // The bottom bar (2026-12-03): six buttons in one row across the whole viewport, the five modules and
-      // Settings, each name at --s1 (barWidth). At 360 px it must leave 8 px for the estimate's error.
-      const labels = ['moduleCoding', 'moduleEmail', 'moduleChat', 'moduleReader', 'moduleAi', 'tabSettings'].map(k => d[k]);
-      const bar = headerModel.barWidth(labels.map(label => monoWidth(label, headerModel.BAR_FONT_PX, chars, roboto)));
-      rows.push(`${viewport} ${lang.padEnd(8)} bar        ${bar.toFixed(1).padStart(6)} of ${viewport}`);
-      assert.ok(bar <= viewport - 8, `${lang} bottom bar at ${viewport} px: ${bar.toFixed(1)} of ${viewport} (${labels.join(', ')})`);
     }
   }
-  // Eugene's languages' full words for Settings do not fit beside five modules: German and Italian use shorter ones.
+  // Icon-only bar (Eugene, 2026-12-10): seven buttons (six modules and Settings), each one tap target.
+  // Width does not depend on language. 320 px is the narrow phone; 360 and 412 stay in the same check.
+  const seven = headerModel.barWidth(7);
+  for (const viewport of [320, 360, 412]) {
+    rows.push(`${viewport} bar        ${seven.toFixed(1).padStart(6)} of ${viewport} (7 icons)`);
+    assert.ok(seven <= viewport, `seven icon buttons at ${viewport} px: ${seven} of ${viewport}`);
+  }
+  assert.equal(headerModel.BAR_BUTTON_MIN_PX, 44);
+  assert.ok(seven <= 320, 'seven buttons fit a 320 px phone');
+  // German and Italian still name Settings 'Optionen' / 'Opzioni': the keys page and the setup steps use that word.
   assert.equal(i18n.dictionaryFor('de').tabSettings, 'Optionen');
   assert.equal(i18n.dictionaryFor('it').tabSettings, 'Opzioni');
-  // The CSS the bar's sum above models.
+  // The CSS the bar's sum above models. No name, so no extra text size.
   assert.match(css, new RegExp(`\\.app-bar \\{[^}]*flex-wrap: nowrap; justify-content: center; gap: ${headerModel.BAR_GAP_PX};[^}]*padding: 4px ${headerModel.BAR_SIDE_PX}px max\\(4px, env\\(safe-area-inset-bottom, 0px\\)\\);`));
-  assert.match(css, /\.mod \{\s*position: relative; flex: 1 1 auto; min-width: max-content; max-width: 120px;[\s\S]*?min-height: 56px; margin: 0; padding: 4px 0;[\s\S]*?font-size: var\(--s1\)/);
-  assert.match(css, new RegExp(`\\.mod span \\{ white-space: nowrap; padding: 0 ${headerModel.BAR_LABEL_PAD_PX}px; \\}`));
-  assert.match(css, new RegExp(`--s1: ${headerModel.BAR_FONT_PX}px;`));
-  console.log(rows.filter(r => r.startsWith('360')).join('\n'));
+  assert.match(css, /\.mod \{\s*position: relative; flex: 1 1 0; min-width: var\(--tap\); max-width: 120px;[\s\S]*?min-height: var\(--tap\); height: var\(--tap\);/);
+  assert.doesNotMatch(css, /\.mod span \{/);
+  assert.doesNotMatch(css.slice(css.indexOf('.app-bar {'), css.indexOf('.mod .bar-dot')), /font-size:/, 'the bar adds no text size');
+  assert.match(css, /\.mod\.on::before \{ content: ""; position: absolute; width: 40px; height: 32px; border-radius: 999px; background: var\(--sel-bg\); \}/);
+  console.log(rows.filter(r => r.includes('bar') || r.startsWith('360')).join('\n'));
 });
 
 test('the bottom bar: fixed to the foot on every page, above the gesture bar, the page padded so no row hides under it', () => {
@@ -220,11 +224,12 @@ test('the bottom bar: fixed to the foot on every page, above the gesture bar, th
   // Outside both pages, so it shows on Settings too; Settings is its last button, with the red dot.
   const before = html.slice(0, html.indexOf('<nav class="app-bar"'));
   assert.ok(before.includes('</main>') && before.lastIndexOf('<main') < before.lastIndexOf('</main>'), 'after both <main>s');
-  assert.match(bar, /<button type="button" id="tab-settings" class="mod" aria-pressed="false"><svg [^>]*aria-hidden="true"[\s\S]*?<\/svg><span data-i18n="tabSettings">Settings<\/span><span class="bar-dot" id="settings-dot" aria-hidden="true" hidden><\/span><\/button>/);
+  assert.match(bar, /<button type="button" id="tab-settings" class="mod" aria-pressed="false" aria-label="Settings" title="Settings"><svg [^>]*aria-hidden="true"[\s\S]*?<\/svg><span class="bar-dot" id="settings-dot" aria-hidden="true" hidden><\/span><\/button>/);
+  assert.doesNotMatch(bar, /data-i18n="tabSettings"/, 'Settings has no visible name');
   const rule = name => css.slice(css.indexOf(`${name} {`), css.indexOf('}', css.indexOf(`${name} {`)));
   assert.match(rule('.app-bar'), /position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;/);
   // The page ends the bar's height (and the gesture bar's inset) plus 24 px lower.
-  assert.equal(dark['--bar-h'], '65px', '1 + 4 + 56 + 4');
+  assert.equal(dark['--bar-h'], '53px', '1 + 4 + 44 + 4');
   assert.match(rule('body'), /padding: max\(12px, env\(safe-area-inset-top\)\) var\(--side\) calc\(24px \+ var\(--bar-h\) \+ env\(safe-area-inset-bottom, 0px\)\);/);
   // The WebView reports the gesture bar as an inset only with viewport-fit=cover.
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1\.0, viewport-fit=cover" \/>/);

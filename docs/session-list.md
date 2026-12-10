@@ -14,7 +14,8 @@ module-badges.
   (bridge/mail.mjs); Messaging the chats with unread messages in the network filter (bridge/beeper.mjs, chats, not
   messages); Reader the documents never opened (bridge/reader.mjs); AI Chat (new, docs/ai-chat.md) the chats with
   a reply finished but not opened. The right label `1-8 of 56` is a position and a total and stays as it was.
-- The phone's module tabs show names only, no count: unchanged.
+- The phone's bottom bar shows icons only, no count and no visible name (2026-12-10). The name is the button's
+  accessible name and its long-press hint.
 - Fit: every everyday row 0 keeps button, version and range in all nine languages (tests/ui-languages.test.mjs).
   The braces add 16 px; Japanese `[コーディング {99}]` would pass the room left of the version (about 190 of
   187 px), so the Japanese module name is now `コード` ('Code', as French `Code`; an agent translation).

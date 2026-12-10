@@ -16,6 +16,34 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker phone-bar-icons (Cursor; NOT merged, no beta, no bridge restart, no push): the phone's bottom
+bar is icons only, so seven buttons fit a 320 px phone, and a glasses picture of Markets names the licence when
+the source is Bloomberg or Twelve Data. Eugene, 2026-12-10: "do i need any text at all? why not just icons?".
+renderBar draws the icon and sets aria-label and title to the translated name; no name is drawn. Settings keeps
+its gear and its down / update aria-label states; the title stays the short name. The shown page's icon sits on
+a filled pill (measured 40 by 32 px, 10 px clear of the bottom of a 760 px capture). Each button is a 44 px
+target; barWidth(7) is 316 px. AI Chat's icon is a sparkle plus a small plus (a lone sparkle read as the chart
+at bar size). The Markets chart's arrow is slightly larger. Coding, Email, Messaging, Reader and the Settings
+gear are unchanged. --bar-h is 53 px. The four text sizes are unchanged.
+A glasses picture of Markets shows shotMarketsLicence while the provider id is bloomberg or twelve-data (case
+insensitive): "Market data on this picture is licensed to you; check your data provider's terms before you share
+it." Nine languages. Demo shows no line. Coding, Email, Messaging and AI Chat keep shotPrivate. The provider id
+comes from the quotes answer in main.ts (marketsProviderId); phone-markets.ts was not edited. The note is set
+only after a quotes read succeeds, so a share before that list returns shows no Markets line.
+Headless Chrome, Demo data only, dark, 320 / 360 / 412 px, English and German, Markets selected and Settings
+selected: .local/phone-bar-preview/ (12 PNGs, gitignored). The demo offer has no AI Chat, so those bars show six
+icons; the seven-button fit is the layout test. The preview stub (scripts/phone-preview-sdk.ts) now exports the
+SDK names the phone page imports (DeviceConnectType, DeviceModel, DeviceStatus, the page validator) and toJson,
+because the page otherwise failed to load.
+npm test: 1,515 tests, 1,512 pass, 1 fail, 2 skipped, 250 s. The failure was tests/reader-news-bridge.test.mjs
+"a teaser from the PC's Chrome hides the item" (expected true, got undefined) under the full suite. That file
+alone, immediately after: 3 pass, 0 fail. Reader news and the bridge were not edited. A second full run was
+stopped after it sat idle past the AI missing-model tests. npx --prefix app tsc -p app --noEmit: exit 0.
+npm --prefix app run build: exit 0. NOT done: app/app.json, beta upload, bridge restart, push, store screenshot
+regeneration, site/index.html (a site change needs his OK; the home sentence still says a bottom bar switches
+modules). His phone check is open. Rebased onto main at b40052b (beta 1.0.244): marketsProviderId stays beside
+the Twelve Data desk source.
+
 2026-12-10 UTC Eugene's check of beta 1.0.244 (installed from the beta channel, his phone screenshot): Twelve Data
 with his own key works with HUD Desk's network whitelist [] (watchlist of four symbols with quote times on the phone
 card; the detail page on the glasses). The bridge works in the same build. So [] does not block either origin; the

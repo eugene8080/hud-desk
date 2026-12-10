@@ -805,6 +805,7 @@ export const ko: Record<Key, string> = {
   shareFailed: '공유할 수 없습니다: {0}',
   shotTitle: '안경 화면 공유',
   shotPrivate: '이 화면에는 개인 메일, 채팅 또는 세션 내용이 있을 수 있습니다.',
+  shotMarketsLicence: '이 사진의 시장 데이터는 이용자 본인에게만 라이선스되어 있으니, 공유하기 전에 데이터 제공자의 약관을 확인하세요.',
   shotEmpty: '안경에 아직 아무것도 표시되지 않습니다.',
   shotAlt: '장면 위의 안경 화면과 HUD Desk 표시',
   exportFolderLabel: 'PC에 저장하면 파일이 저장되는 곳:',

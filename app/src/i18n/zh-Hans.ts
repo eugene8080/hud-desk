@@ -806,6 +806,7 @@ export const zhHans: Record<Key, string> = {
   shareFailed: '无法分享：{0}',
   shotTitle: '分享眼镜上的画面',
   shotPrivate: '此画面可能包含私人邮件、聊天或会话内容。',
+  shotMarketsLicence: '此图片上的市场数据仅授权给您；分享前请查看数据提供商的条款。',
   shotEmpty: '眼镜上还没有显示内容。',
   shotAlt: '眼镜画面叠在场景上，并带有 HUD Desk 标志',
   exportFolderLabel: '“保存到电脑”会把文件放在：',

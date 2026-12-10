@@ -823,6 +823,7 @@ export const en = {
   shareFailed: 'Could not share: {0}',
   shotTitle: 'Share what your glasses see',
   shotPrivate: 'This screen may show private mail, chats or session text.',
+  shotMarketsLicence: 'Market data on this picture is licensed to you; check your data provider\'s terms before you share it.',
   shotEmpty: 'The glasses show nothing yet.',
   shotAlt: 'Your glasses screen over a scene, with the HUD Desk mark',
   exportFolderLabel: 'Save on the PC puts files in:',

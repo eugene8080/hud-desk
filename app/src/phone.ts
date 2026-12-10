@@ -193,10 +193,12 @@ export type PhoneDeps = {
   exportText(name: string, text: string): Promise<ReaderExported>;
   exportImage(name: string, png: Uint8Array): Promise<ReaderExported>;
   // The glasses picture (glasses-shot.ts): PNG bytes of the screen over the strip's scene, and its file
-  // name; null when the glasses show nothing. glassesPrivate: the glasses can be showing mail, chats,
-  // session or AI chat text (the sheet warns before sharing).
+  // name; null when the glasses show nothing. glassesPrivate: the sheet shows a warning before sharing
+  // (mail, chats, session or AI chat text, or licensed market data). glassesShareNote: which line;
+  // absent means the private-modules line when glassesPrivate is true (app/src/share.ts).
   glassesPicture(): Promise<{ png: Uint8Array; name: string } | null>;
   glassesPrivate(): boolean;
+  glassesShareNote?(): 'shotPrivate' | 'shotMarketsLicence' | null;
   // Send to a chat (2026-12-02; capabilities.chatShare, Messaging offered): the recent chats for the picker
   // (newest first, every network), what a document's message carries (its link, else the file the bridge
   // attaches), and the two sends: a document (the bridge reads its file itself) and the glasses picture.
@@ -239,9 +241,10 @@ const MODULE_ICON: Record<GlassModule, string> = {
   email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/>',
   chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
   reader: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h5"/>',
-  ai: '<path d="M12 3l2 6.5 6.5 2.5-6.5 2.5L12 21l-2-6.5L3.5 12 10 9.5z"/>',
-  // Markets (2026-12-10): a rising line over an axis.
-  markets: '<path d="M3 20h18"/><path d="M4 16l5-5 4 3 7-7"/><path d="M15 7h5v5"/>',
+  // A sparkle and a small plus, so it stays a spark at bar size and does not read as the Markets chart.
+  ai: '<path d="M11 3.5 12.6 8.4 17.5 10 12.6 11.6 11 16.5 9.4 11.6 4.5 10 9.4 8.4z"/><path d="M18 14v4M16 16h4"/>',
+  // Markets (2026-12-10): a rising line over an axis, arrow at the end.
+  markets: '<path d="M3 20h18"/><path d="M4 16l5-5 4 3 7-8"/><path d="M14 6h6v6"/>',
 };
 const iconSvg = (paths: string) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
   'stroke-linejoin="round" aria-hidden="true" focusable="false">' + paths + '</svg>';
@@ -608,7 +611,14 @@ export function createPhone(deps: PhoneDeps) {
     shotStatus.textContent = tr('sharePreparing');
     byId('shot-saved').hidden = true;
     byId('shot-send').replaceChildren();
-    byId('shot-private').hidden = !deps.glassesPrivate();
+    // The same sheet for every module. Private modules keep their line; Markets uses its own while the
+    // source is Bloomberg or Twelve Data (share.ts sharePictureNote). Demo shows none.
+    const noted = deps.glassesShareNote?.();
+    const note = noted !== undefined ? noted : (deps.glassesPrivate() ? 'shotPrivate' as const : null);
+    const line = byId('shot-private');
+    line.dataset.i18n = note ?? 'shotPrivate';
+    line.textContent = tr(note ?? 'shotPrivate');
+    line.hidden = !note;
     byId('shot-share').hidden = !can.files;
     byId('shot-copy').hidden = !can.image;
     byId('shot-chat').hidden = !usableNow() || !deps.chatShareOffered();
@@ -1148,8 +1158,10 @@ export function createPhone(deps: PhoneDeps) {
         const button = el('button', `mod${on ? ' on' : ''}`);
         button.type = 'button';
         button.dataset.module = module;
-        button.innerHTML = iconSvg(MODULE_ICON[module]); // static markup; the name below as text
-        button.append(el('span', '', moduleLabel(module)));
+        const name = moduleLabel(module);
+        button.innerHTML = iconSvg(MODULE_ICON[module]); // static markup; the name is not drawn
+        button.setAttribute('aria-label', name);
+        button.title = name;
         button.setAttribute('aria-pressed', String(on));
         button.addEventListener('click', () => chooseModule(module));
         return button;
@@ -1159,15 +1171,18 @@ export function createPhone(deps: PhoneDeps) {
     settings.setAttribute('aria-pressed', String(onSettings));
     // Red dot while the bridge is down (offline / unpaired); 'connecting' shows none so a normal start does not
     // flash it. Warn-coloured dot while a bridge update is available and connected (never in Demo). One dot:
-    // red wins when down. The button's accessible name then names the state.
+    // red wins when down. The accessible name then names the state. The title stays the short name (the
+    // long-press hint); there is no visible label (Eugene, 2026-12-10).
     const down = lastConnection.state === 'offline' || lastConnection.state === 'unpaired';
     const update = lastConnection.state === 'connected' && bridgeUpdate;
     const dot = byId('settings-dot');
+    const settingsName = tr('tabSettings');
+    settings.title = settingsName;
     dot.hidden = !(down || update);
     dot.classList.toggle('warn', update && !down);
-    if (down) settings.setAttribute('aria-label', `${tr('tabSettings')} · ${connectionText(lastConnection)}`);
-    else if (update) settings.setAttribute('aria-label', `${tr('tabSettings')} · ${tr('bridgeUpdateShort')}`);
-    else settings.removeAttribute('aria-label');
+    if (down) settings.setAttribute('aria-label', `${settingsName} · ${connectionText(lastConnection)}`);
+    else if (update) settings.setAttribute('aria-label', `${settingsName} · ${tr('bridgeUpdateShort')}`);
+    else settings.setAttribute('aria-label', settingsName);
   }
 
   async function changeAiSettings(action: () => Promise<AiSettings>) {

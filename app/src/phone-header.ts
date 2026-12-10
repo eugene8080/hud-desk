@@ -116,21 +116,17 @@ export function fitHeader(header: HeaderElement | null | undefined): number {
   return index;
 }
 
-// ---- The bottom bar (2026-12-03) ----------------------------------------------------------------------
-// Six buttons in one row at the foot of the page: the modules the bridge offers, then Settings. Each is an
-// icon over its name at --s1; the names keep their full width (min-width: max-content), the rest is shared.
-// A name may not wrap, so the row's sum must fit: tests/phone-style.test.mjs measures all nine languages at
-// 360 px with this model (German's and Italian's Settings are shortened to 'Optionen' and 'Opzioni': the
-// full 'Einstellungen' and 'Impostazioni' do not fit with six buttons).
-export const BAR_FONT_PX = 12;      // the names (--s1)
+// ---- The bottom bar (2026-12-10) ----------------------------------------------------------------------
+// Icon only (Eugene, 2026-12-10: "do i need any text at all? why not just icons?"). One button per module
+// the bridge offers, then Settings. Each is a 44 px tap target; the name is the accessible name and the
+// long-press hint, not drawn. Width does not depend on language. tests/phone-style.test.mjs checks seven
+// buttons (six modules and Settings) at 320 px with this model.
 export const BAR_SIDE_PX = 4;       // the bar's padding, left and right
-export const BAR_LABEL_PAD_PX = 2;  // each side of a name
 export const BAR_GAP_PX = 0;        // between buttons (each is its own target; only the shown one is tinted)
 export const BAR_BUTTON_MIN_PX = 44;
 
-// The bar's width for these names (their widths at BAR_FONT_PX): each button its name and padding, at least
-// one tap target, plus the gaps and the bar's padding.
-export function barWidth(names: readonly number[]): number {
-  const buttons = names.reduce((sum, width) => sum + Math.max(BAR_BUTTON_MIN_PX, width + 2 * BAR_LABEL_PAD_PX), 0);
-  return buttons + Math.max(0, names.length - 1) * BAR_GAP_PX + 2 * BAR_SIDE_PX;
+// The bar's width for this many buttons: each one tap target, plus the gaps and the bar's padding.
+export function barWidth(count: number): number {
+  const n = Math.max(0, Math.floor(count));
+  return n * BAR_BUTTON_MIN_PX + Math.max(0, n - 1) * BAR_GAP_PX + 2 * BAR_SIDE_PX;
 }

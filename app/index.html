@@ -50,8 +50,8 @@
         --card-title: var(--s3); --readout: var(--s3);
         /* Spacing (compact) and shape. */
         --side: 12px; --pad: 12px; --gap: 8px; --row: 44px; --tap: 44px; --r: 14px; --r-ctl: 8px;
-        /* The bottom bar's height without the gesture-bar inset: its 1 px rule, 4 px, a 56 px button, 4 px (2026-12-03). */
-        --bar-h: 65px;
+        /* The bottom bar's height without the gesture-bar inset: its 1 px rule, 4 px, a 44 px button, 4 px (2026-12-10). */
+        --bar-h: 53px;
       }
       html[data-theme="light"] {
         color-scheme: light;
@@ -209,7 +209,7 @@
       }
       .section { margin: 12px 0 4px; font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--s1); color: var(--muted); }
 
-      /* ---- Segmented controls (2-4 choices) and the module tabs (five: they may wrap) ---------------- */
+      /* ---- Segmented controls (2-4 choices) --------------------------------------------------------- */
       .seg { display: flex; padding: 0; gap: 0; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
       html[data-theme="light"] .seg { background: var(--surface); }
       .seg-item {
@@ -217,29 +217,27 @@
         color: var(--muted); background: transparent; background-clip: padding-box; border: 3px solid transparent; border-radius: 999px;
       }
       .seg-item.on { color: var(--sel-ink); background-color: var(--sel-bg); font-weight: 600; }
-      /* The bottom bar (Eugene, 2026-12-03: "pin those to the bottom they are always there ... just a row of
-         Coding/email/messaging/reader/ai chat/settings buttons at the bottom"): one row, fixed to the foot of
-         the viewport on every page, above the gesture bar's inset. The module buttons (the modules the bridge
-         offers, while connected) then Settings; an icon over each name, the shown page's button tinted. Each
-         button is its name's width plus an equal share of the room left (so two long names never touch), at
-         most 120 px, the row centred (a lone Settings button while not paired stays a button, not a band);
-         never narrower than a name (tests/phone-style.test.mjs measures all nine languages at 360 px). */
+      /* The bottom bar (Eugene, 2026-12-10: "do i need any text at all? why not just icons?"): one row, fixed
+         to the foot of the viewport on every page, above the gesture bar's inset. Icons only: the modules the
+         bridge offers, while connected, then Settings. Each button is one 44 px target and an equal share of
+         the row, at most 120 px, the row centred (a lone Settings button while not paired stays a button, not
+         a band). The shown page's icon sits on a filled pill. Names are the accessible name and the title.
+         Seven buttons fit a 320 px phone (tests/phone-style.test.mjs). */
       .app-bar {
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; flex-wrap: nowrap; justify-content: center; gap: 0;
         padding: 4px 4px max(4px, env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line);
       }
       .mod {
-        position: relative; flex: 1 1 auto; min-width: max-content; max-width: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-        min-height: 56px; margin: 0; padding: 4px 0; border: 0; border-radius: var(--r-ctl); background: transparent;
-        color: var(--muted); font-size: var(--s1); font-weight: 500; line-height: 1.2;
+        position: relative; flex: 1 1 0; min-width: var(--tap); max-width: 120px; display: flex; align-items: center; justify-content: center;
+        min-height: var(--tap); height: var(--tap); margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted);
       }
-      .mod svg { width: 22px; height: 22px; flex: none; }
-      .mod span { white-space: nowrap; padding: 0 2px; }
-      .mod.on { background: var(--sel-bg); color: var(--sel-ink); font-weight: 600; }
+      .mod svg { width: 24px; height: 24px; flex: none; }
+      .mod.on { color: var(--sel-ink); }
+      .mod.on::before { content: ""; position: absolute; width: 40px; height: 32px; border-radius: 999px; background: var(--sel-bg); }
       /* Settings' red dot while the bridge is not connected (offline or not paired), so the state shows from a
          module page too; the button's aria-label then names the state. Warning colour while a bridge update is
          available (connected): red wins when the bridge is down. */
-      .mod .bar-dot { position: absolute; top: 6px; left: calc(50% + 7px); width: 12px; height: 12px; padding: 0; border-radius: 50%;
+      .mod .bar-dot { position: absolute; top: 4px; left: calc(50% + 8px); width: 12px; height: 12px; padding: 0; border-radius: 50%;
         background: var(--bad); border: 2px solid var(--surface); }
       .mod .bar-dot.warn { background: var(--warn); }
 
@@ -1268,7 +1266,7 @@
       </form>
     </dialog>
     <!-- Share what my glasses see (2026-12-01; glasses-shot.ts): the picture, a one-line warning when the glasses
-         show mail, chats or session text, then only what works here (2026-12-02: the Even WebView has no
+         show mail, chats or session text (Markets uses its own licence line for Bloomberg and Twelve Data), then only what works here (2026-12-02: the Even WebView has no
          long-press save): Share… (the phone's share sheet, where it shares files), Send to a chat (Messaging),
          Copy picture (where the clipboard takes a PNG), Save on the PC, Close. The chat picker opens below. -->
     <dialog id="shot-sheet" class="folder-sheet shot-sheet" aria-labelledby="shot-title">
@@ -1289,15 +1287,16 @@
         <button type="button" class="sec" id="shot-saved-copy" data-i18n="readerFolderCopy">Copy</button>
       </div>
     </dialog>
-    <!-- The bottom bar (2026-12-03): phone.ts renders the module buttons (Coding, Email, Messaging, Reader, AI Chat:
-         the ones the bridge offers, while connected) before Settings. A module button shows that module's page and
-         switches the glasses to it; Settings shows the Settings page and leaves the glasses as they are. -->
+    <!-- The bottom bar (2026-12-10): phone.ts renders one icon button per module the bridge offers, while
+         connected, before Settings. No visible names: each button's aria-label and title are the module name.
+         A module button shows that module's page and switches the glasses to it; Settings shows the Settings
+         page and leaves the glasses as they are. -->
     <div id="swipe-undo" class="swipe-undo" hidden>
       <span id="swipe-undo-label" role="status"></span>
       <button id="swipe-undo-button" type="button"></button>
     </div>
     <nav class="app-bar" id="module-switch" aria-label="Module" data-i18n-aria="moduleSelect">
-      <button type="button" id="tab-settings" class="mod" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span data-i18n="tabSettings">Settings</span><span class="bar-dot" id="settings-dot" aria-hidden="true" hidden></span></button>
+      <button type="button" id="tab-settings" class="mod" aria-pressed="false" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="bar-dot" id="settings-dot" aria-hidden="true" hidden></span></button>
     </nav>
     <!-- After an unlock (2026-12-03; main.ts): shown when the page is visible again and keys were in use before it
          was hidden. The first tap anywhere on the page does what the keyboard button does, then this goes. -->

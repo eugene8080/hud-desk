@@ -805,6 +805,7 @@ export const fr: Record<Key, string> = {
   shareFailed: 'Partage impossible : {0}',
   shotTitle: 'Partager ce que voient vos lunettes',
   shotPrivate: 'Cet écran peut montrer des e-mails, discussions ou sessions privés.',
+  shotMarketsLicence: 'Les données de marché sur cette image vous sont concédées sous licence ; vérifiez les conditions de votre fournisseur de données avant de la partager.',
   shotEmpty: 'Les lunettes n’affichent encore rien.',
   shotAlt: 'L’écran de vos lunettes sur un décor, avec la marque HUD Desk',
   exportFolderLabel: 'Enregistrer sur le PC place les fichiers dans :',

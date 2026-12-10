@@ -805,6 +805,7 @@ export const es: Record<Key, string> = {
   shareFailed: 'No se pudo compartir: {0}',
   shotTitle: 'Compartir lo que ven tus gafas',
   shotPrivate: 'Esta pantalla puede mostrar correos, chats o texto de sesiones privados.',
+  shotMarketsLicence: 'Los datos de mercado de esta imagen están bajo tu licencia; consulta las condiciones de tu proveedor de datos antes de compartirla.',
   shotEmpty: 'Las gafas aún no muestran nada.',
   shotAlt: 'La pantalla de tus gafas sobre una escena, con la marca HUD Desk',
   exportFolderLabel: 'Guardar en el PC deja los archivos en:',

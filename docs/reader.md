@@ -1510,7 +1510,9 @@ phone, through the phone's own share sheet, a copy, or a file on the PC. Nothing
   in a similar font) at 1152 x 576 (each glasses pixel 2 x 2), as see-through green over the strip's scene
   (Settings > Glasses preview) under its scrim, with a *[>_] HUD Desk* mark in the bottom-right corner. The
   sheet shows the picture, one line *This screen may show private mail, chats or session text.* when the
-  glasses' module is Coding, Email, Messaging or AI Chat, then only what works on this phone (2026-12-02:
+  glasses' module is Coding, Email, Messaging or AI Chat. A Markets page whose source is Bloomberg or Twelve
+  Data shows its own line instead (*Market data on this picture is licensed to you; check your data provider's
+  terms before you share it.*); Demo data shows none. Then only what works on this phone (2026-12-02:
   Eugene found that a long-press on the picture does nothing in the Even WebView, and the Even Hub SDK has no
   share, save or open-URL call): **Share…** (`navigator.share({ files })`, only where `canShare` says the
   WebView shares files), **Send to a chat** (where the bridge has Messaging), **Copy picture** (only where

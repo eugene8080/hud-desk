@@ -46,7 +46,7 @@ import { emptyMirror, isBlank, mirrorBridge } from './glasses-mirror';
 import { createGlassesStrip, type Scene } from './glasses-strip';
 import { sceneUrl } from './scene-assets';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
-import { PRIVATE_MODULES, SHARE_FOOTER_KEY } from './share';
+import { sharePictureNote, SHARE_FOOTER_KEY } from './share';
 import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat-share';
 import { syncPickRows } from './pick-rows';
 import { syncWidgetKey } from './widget-key';
@@ -3249,8 +3249,10 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
 const MARKETS_POLL_MS = 15_000, MARKETS_AWAY_POLL_MS = 60_000, MARKETS_RETRY_MS = 30_000, MARKETS_DETAIL_POLL_MS = 60_000;
 const MARKETS_PROVIDER_MENU_ID = 1150;
 let marketsTimer: ReturnType<typeof setTimeout> | undefined;
-// The source the list last showed, for the long-press menu's data-source row.
+// The source the list last showed, for the long-press menu's data-source row, and its provider id
+// for the glasses-picture licence line (share.ts; Demo shows none).
 let marketsSourceName = '';
+let marketsProviderId = '';
 let marketsRevision = 0;
 let marketsBridgeOffered = false;
 let marketsDisconnected: TextScreen | null = null;
@@ -3314,6 +3316,7 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
   }
   if (!active()) return;
   marketsSourceName = answer.source;
+  marketsProviderId = typeof answer.provider === 'string' ? answer.provider : '';
   phone?.marketsQuotes?.(answer);
   const pages = Math.max(1, Math.ceil(answer.items.length / size));
   if (page >= pages) page = pages - 1;
@@ -8807,7 +8810,8 @@ async function main() {
     exportText: (name, text) => api.reader.exportText(name, text),
     exportImage: (name, png) => api.reader.exportImage(name, png),
     glassesPicture,
-    glassesPrivate: () => PRIVATE_MODULES.includes(activeModule),
+    glassesPrivate: () => sharePictureNote(activeModule, marketsProviderId) != null,
+    glassesShareNote: () => sharePictureNote(activeModule, marketsProviderId),
     // Send to a chat (2026-12-02): the phone's picker lists every network's recent chats (its search finds the
     // one) in Messaging's saved order (Unread first too, where the bridge sorts); a send is one bridge call,
     // once per send id.

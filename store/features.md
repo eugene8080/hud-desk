@@ -38,8 +38,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   do not fit the row. Tab still steps to the next module.
   The app reopens in the last module. A module opened before shows its last rows at once and
   refreshes in place.
-- Phone page (in the Even app): a bar pinned to the foot of every page with the modules (Coding, Email,
-  Messaging, Reader, AI Chat, Markets; those the bridge offers) and Settings. A module button shows that module's
+- Phone page (in the Even app): a bar pinned to the foot of every page with an icon for each module (Coding,
+  Email, Messaging, Reader, AI Chat, Markets; those the bridge offers) and a gear for Settings. No names are
+  drawn; a long press names the button, and the page on screen is a filled pill behind its icon. A module button shows that module's
   cards and switches the glasses to it, linked both ways with row 0; Settings changes nothing on the
   glasses. The connection to the PC is the first card in Settings; the app opens there while the phone is
   not paired, and Settings carries a red dot while the PC is not connected. Coding's Filters, Email's

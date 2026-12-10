@@ -76,7 +76,7 @@ async function shot(name) {
 // The page's state for the checks below.
 const state = () => evaluate(`({
   page: document.getElementById('page-settings').hidden ? 'home' : 'settings',
-  bar: [...document.querySelectorAll('#module-switch > button')].map(b => b.querySelector('span').textContent + (b.classList.contains('on') ? '*' : '')),
+  bar: [...document.querySelectorAll('#module-switch > button')].map(b => (b.getAttribute('aria-label') || '') + (b.classList.contains('on') ? '*' : '')),
   barBottom: Math.round(document.getElementById('module-switch').getBoundingClientRect().bottom),
   barHeight: Math.round(document.getElementById('module-switch').getBoundingClientRect().height),
   barScroll: document.getElementById('module-switch').scrollWidth - document.getElementById('module-switch').clientWidth,
@@ -89,12 +89,12 @@ const state = () => evaluate(`({
   lang: document.documentElement.lang,
 })`);
 const bar = module => `#module-switch > button[data-module="${module}"]`;
-// An AI Chat button (its label as the app's dictionary has it) cloned from Reader's, before Settings: the six-button
-// bar for a look at its width; the demo offers no AI Chat.
+// An AI Chat button cloned from Reader's, before Settings: the demo offers no AI Chat, so this is the
+// seven-button bar (Markets is already there). Icons only: the name is the accessible name, not a span.
 const sixth = label => evaluate(`(() => { const reader = document.querySelector(${JSON.stringify(bar('reader'))});
   const ai = reader.cloneNode(true); ai.dataset.module = 'ai'; ai.classList.remove('on'); ai.setAttribute('aria-pressed', 'false');
-  ai.querySelector('svg').innerHTML = '<path d="M12 3l2 6.5 6.5 2.5-6.5 2.5L12 21l-2-6.5L3.5 12 10 9.5z"/>';
-  ai.querySelector('span').textContent = ${JSON.stringify(label)};
+  ai.setAttribute('aria-label', ${JSON.stringify(label)}); ai.title = ${JSON.stringify(label)};
+  ai.querySelector('svg').innerHTML = '<path d="M11 3.5 12.6 8.4 17.5 10 12.6 11.6 11 16.5 9.4 11.6 4.5 10 9.4 8.4z"/><path d="M18 14v4M16 16h4"/>';
   reader.parentElement.insertBefore(ai, document.getElementById('tab-settings')); return true; })()`);
 // Settings > Language: the phone's own picker cannot be driven, so the value is set and 'change' sent, as it does.
 const language = value => evaluate(`(() => { const s = document.getElementById('lang'); s.value = ${JSON.stringify(value)};
@@ -117,16 +117,16 @@ await scrollTo(0);
 let s = await state();
 console.log(JSON.stringify(s));
 assert.equal(s.page, 'home');
-// The demo offers four modules (app/src/demo.ts: no AI Chat), so its bar has five buttons.
-assert.deepEqual(s.bar, ['Coding*', 'Email', 'Messaging', 'Reader', 'Settings']);
+// The demo offers five modules (app/src/demo.ts: Markets, no AI Chat), so its bar has six icon buttons.
+assert.deepEqual(s.bar, ['Coding*', 'Email', 'Messaging', 'Reader', 'Markets', 'Settings']);
 assert.equal(s.barBottom, HEIGHT, 'the bar sits at the foot of the viewport');
-assert.equal(s.barScroll, 0, 'the six buttons fit');
+assert.equal(s.barScroll, 0, 'the icon buttons fit');
 assert.equal(s.headerOverflow, 0);
 await shot('01-coding-top.png');
 await sixth('AI Chat');
 s = await state();
-assert.deepEqual(s.bar, ['Coding*', 'Email', 'Messaging', 'Reader', 'AI Chat', 'Settings']);
-assert.equal(s.barScroll, 0, 'six buttons fit');
+assert.deepEqual(s.bar, ['Coding*', 'Email', 'Messaging', 'Reader', 'Markets', 'AI Chat', 'Settings']);
+assert.equal(s.barScroll, 0, 'seven icon buttons fit');
 await shot('01b-coding-six-buttons-forced.png');
 await tap(bar('email'));
 await tap(bar('coding'));
@@ -141,7 +141,7 @@ await setFold('filters', false);
 // 4-5. Email: the Mailbox card closed, then open.
 await tap(bar('email'));
 s = await state();
-assert.deepEqual(s.bar, ['Coding', 'Email*', 'Messaging', 'Reader', 'Settings']);
+assert.deepEqual(s.bar, ['Coding', 'Email*', 'Messaging', 'Reader', 'Markets', 'Settings']);
 await shot('04-email-top.png');
 await scrollToCard('mailbox-card', 'center');
 await shot('05-email-mailbox-closed.png');
@@ -162,7 +162,7 @@ await setFold('docs-add', false);
 await tap('#tab-settings');
 s = await state();
 assert.equal(s.page, 'settings');
-assert.deepEqual(s.bar, ['Coding', 'Email', 'Messaging', 'Reader', 'Settings*']);
+assert.deepEqual(s.bar, ['Coding', 'Email', 'Messaging', 'Reader', 'Markets', 'Settings*']);
 await scrollTo(0);
 await shot('09-settings-top.png');
 await scrollTo('end');
@@ -173,14 +173,14 @@ await wait(800);
 await tap(bar('coding'));
 await scrollTo(0);
 s = await state();
-assert.deepEqual(s.bar, ['Coding*', 'E-Mail', 'Nachrichten', 'Lesen', 'Optionen']);
+assert.deepEqual(s.bar, ['Coding*', 'E-Mail', 'Nachrichten', 'Lesen', 'Märkte', 'Optionen']);
 await shot('11-de-coding.png');
-// Six buttons (the bar with AI Chat, which the demo does not offer): an AI Chat button cloned into the bar in the
-// page, for the width check only. Not the app's own drawing; the next redraw removes it.
+// Seven buttons (AI Chat, which the demo does not offer, cloned in before Settings): a width check only.
+// Not the app's own drawing; the next redraw removes it. Names are accessible names; the icons do not grow.
 await sixth('KI-Chat');
 s = await state();
-assert.deepEqual(s.bar, ['Coding*', 'E-Mail', 'Nachrichten', 'Lesen', 'KI-Chat', 'Optionen']);
-assert.equal(s.barScroll, 0, 'German: six buttons fit');
+assert.deepEqual(s.bar, ['Coding*', 'E-Mail', 'Nachrichten', 'Lesen', 'Märkte', 'KI-Chat', 'Optionen']);
+assert.equal(s.barScroll, 0, 'German: seven icon buttons fit');
 await shot('11b-de-six-buttons-forced.png');
 // Another module and back: the app draws its own bar again (the clone goes).
 await tap(bar('email'));
