@@ -54,7 +54,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   users or retention is N/A. So the first Reddit/Discord post goes out by Fri 11 / Sat 12 Dec, a second when the
   Finance version is public. What people install today is public 1.0.199 (1.0.233 still In Review);
   store/reddit-reader-post.md shows 1.0.233's Reader tabs, so post it only saying those parts are in the beta, or
-  rewrite it around what 1.0.199 has. Eugene's choice, open.
+  rewrite it around what 1.0.199 has. Eugene chose a new post on 1.0.199 (store/promo-posts-2026-12.md). DONE
+  2026-12-10: lifestyle videos public on YouTube (16:9 narrated https://www.youtube.com/watch?v=OzjeC5L65EA, Short
+  music https://www.youtube.com/shorts/MG6FFBWgG-8; tour description updated), Reddit r/EvenRealities post with the
+  16:9 video uploaded natively (about 19:30 UTC), Discord post in even-hub-projects (tag demo; its title shows
+  literal ** to remove). Next: answer comments; the second post when the Finance version is public.
   Earlier the same day (superseded): one codebase, two apps, HUD Desk kept in Routines and HUD Markets in Finance.
   No real Bloomberg data in the repo, screenshots or store material.
 
