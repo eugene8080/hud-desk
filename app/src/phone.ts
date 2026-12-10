@@ -148,6 +148,9 @@ export type PhoneDeps = {
   marketsOffered?(): boolean;
   marketsSource?(): MarketsSource;
   marketsChanged?(): void;
+  marketsKeySaved?(): boolean;
+  marketsSaveKey?(key: string): Promise<void>;
+  marketsEnterDemo?(): Promise<void>;
   // Reading without the PC (2026-12-07; app/src/phone-offline.ts, main.ts): the phone copy of documents and News articles.
   // copyAvailable: not Demo mode. copyKeep(item, true) saves a document on the phone and keeps it; false removes the copy.
   copyAvailable?(): boolean;
@@ -430,9 +433,12 @@ export function createPhone(deps: PhoneDeps) {
   });
   // Markets (2026-12-10): the module page's Markets card (watchlist, data source).
   const markets = createPhoneMarkets({
-    offered: () => (lastConnection.state === 'connected' || lastConnection.state === 'demo') && !!deps.marketsOffered?.() && !!deps.marketsSource,
+    offered: () => !!deps.marketsOffered?.() && !!deps.marketsSource,
     source: () => deps.marketsSource!(),
     changed: () => deps.marketsChanged?.(),
+    keySaved: deps.marketsKeySaved,
+    saveKey: deps.marketsSaveKey,
+    enterDemo: deps.marketsEnterDemo,
   });
   // Offline reading (2026-12-07): Settings > Reader > Offline reading.
   const offlineCopy = createPhoneOffline({
@@ -1095,7 +1101,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('ai-recent-card').hidden = !ai;
     library.render(reading, !byId('page-settings').hidden);
     news.render(!byId('page-settings').hidden);
-    markets.render(usable && selected === 'markets');
+    markets.render(page === 'settings' || selected === 'markets', page === 'settings');
     offlineCopy.render(!byId('page-settings').hidden);
     renderFolds();
     renderLists();
@@ -1133,7 +1139,7 @@ export function createPhone(deps: PhoneDeps) {
     const bar = byId('module-switch');
     const settings = byId('tab-settings');
     const onSettings = page === 'settings';
-    const shown = usable ? offered : [];
+    const shown = usable ? offered : offered.filter(module => module === 'markets');
     const signature = JSON.stringify([shown, onSettings ? '' : selected, shown.map(module => moduleLabel(module))]);
     if (bar.dataset.bar !== signature) {
       bar.dataset.bar = signature;
@@ -2452,5 +2458,5 @@ export function createPhone(deps: PhoneDeps) {
     // The phone copy changed (a sync, a keep, a clear): the Settings part and the document list draw again.
     refreshOffline: () => { offlineCopy.render(!byId('page-settings').hidden); renderDocs(); },
     // The glasses' Markets list read new quotes: the phone's card shows the same ones.
-    marketsQuotes: (answer: MarketQuotes) => markets.showQuotes(answer) };
+    marketsQuotes: (answer: MarketQuotes) => markets.showQuotes(answer), reloadMarkets: () => markets.reload() };
 }

@@ -31,13 +31,20 @@ test('a build without an origin resolves to nothing and never asks a discovery s
   assert.equal(api.parseCode('not a code'), null);
 });
 
-test('the app manifest names no host: no bridge, tunnel or discovery origin ships in the package', () => {
+test('the app manifest allows the quotes API without shipping a bridge, tunnel or discovery origin', () => {
   // A listed bridge origin would publish the developer's PC and tailnet names in every public package.
   // Each user's address comes from their pairing code (eho3) or the Bridge address field.
   const manifest = JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url), 'utf8'));
   const network = manifest.permissions.find(p => p.name === 'network');
-  assert.deepEqual(network.whitelist ?? [], []);
+  assert.deepEqual(network.whitelist ?? [], ['https://api.twelvedata.com']);
   assert.doesNotMatch(JSON.stringify(manifest), /ts\.net|pscap/i);
+});
+
+test('a packer defaulting the bridge to the first whitelist entry cannot send a pair token to Twelve Data', async () => {
+  const app = pairing('https://api.twelvedata.com', noNetwork);
+  const code = { topic: 'fixture', token: 'invented-pair-token' };
+  assert.equal(await app.resolveBase(code), null);
+  assert.equal(await app.resolveBase(code, 'https://bridge.example.org'), 'https://bridge.example.org');
 });
 
 test('eho2 resolves only to the configured relay and requires canonical key bytes', async () => {

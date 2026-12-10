@@ -3,8 +3,8 @@
 Updated: 2026-12-10 UTC
 
 Markets is a HUD Desk module: a watchlist of tickers on the glasses, a detail page per ticker with consensus estimates,
-and a phone card to edit the list. The same data shapes serve HUD Markets, the separate Even Hub app for the Daily
-Utility contest's Finance track (section "HUD Markets on the phone" below). Markets reads prices and estimates only:
+and a phone card to edit the list. HUD Desk is the entry in Even's Daily Utility contest Finance track. The same data
+shapes serve the separate HUD Markets app (section "HUD Markets on the phone" below). Markets reads prices and estimates only:
 no trading, no orders, no subscriptions.
 
 Every page that shows data names its source, the data time and the delay (Even's Finance track rules).
@@ -36,11 +36,40 @@ Every page that shows data names its source, the data time and the delay (Even's
 
 ## Phone
 
-The Markets card (`app/src/phone-markets.ts`, `app/index.html` `#markets-card`) shows while Markets is the module: the
+The Markets card (`app/src/phone-markets.ts`, `app/index.html` `#markets-card`) appears on the Markets module and in Settings. It shows the
 watchlist in the glasses' order with each price and change as the glasses last read them (the card also reads them
 itself when it opens), Up / Down / Remove per ticker, an Add field, the source line, and the data source when there
-is more than one. A change is saved on the PC (`POST /api/markets/settings`), so glasses and phone show the same
-list, and the glasses' list is read again. Every value from the PC is `textContent`.
+is more than one. Bloomberg saves its watchlist on the PC (`POST /api/markets/settings`), and Twelve Data saves its
+watchlist on the phone. The glasses read the same watchlist as the card.
+
+## Twelve Data in HUD Desk
+
+1. Open HUD Desk in the Even Realities app with your G2 connected to the phone. Leave PC pairing blank.
+2. In **Settings → Markets**, choose **Twelve Data (phone, your own key)** under **Data source**. Use the link to
+   get a free key, paste it into the password field and tap **Save key**.
+3. Tap **Markets** in the phone's bottom bar to show the watchlist on the glasses. The list starts with AAPL and MSFT.
+   Use the phone card to add, reorder or remove symbols. The app checks ticker spelling and shows provider access or
+   symbol errors on the affected row. Coverage of symbols such as 0700.HK depends on the plan.
+4. Tap a ticker on the glasses for price and change, previous close, open/high/low, volume and the 52-week range
+   when supplied. Consensus estimates require Bloomberg. The glasses identify Twelve Data, quote time or its
+   absence, and the delay note. The phone links the source attribution to Twelve Data and shows each quote's time.
+
+Basic allows eight requests per minute and 800 per day. A watchlist holds up to eight symbols. HUD Desk batches
+eligible symbols into one `/quote` fetch, with one credit per symbol, and shares a rolling eight-credit budget and a
+one-minute quote cache across watchlist, detail and phone reads. The phone stores the rate reservations across reloads.
+While throttled, rows show cached prices when available and a retry countdown. A provider credit error pauses requests
+for at least a minute, or until the daily reset if reported. Coverage and delay depend on the exchange and plan.
+[Twelve Data batch requests](https://support.twelvedata.com/en/articles/5203360-batch-api-requests)
+
+The key stays in Even's local app storage on the phone and goes only to `https://api.twelvedata.com` in the
+Authorization header. **Remove key** clears the saved key and cached quotes. Even's installed app requires that full
+HTTPS origin in `app/app.json` before the WebView applies its separate CORS checks. The provider's Authorization
+preflight passed in the earlier networking probe. [Even networking](https://hub.evenrealities.com/docs/build/networking) ·
+[HUD Markets phone networking and packaging](markets-phone.md)
+
+Use the Bloomberg choice with a paired PC for Terminal data, or choose Demo data to enter the existing Demo mode.
+Turn Demo mode off under the connection settings to return to your real source. For provider attribution and the
+open BYOK terms question, see the [HUD Markets store notes](../store/hud-markets.md).
 
 ## Providers
 

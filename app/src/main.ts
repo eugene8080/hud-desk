@@ -70,7 +70,9 @@ import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, pa
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
-import { detailHint, detailLines, displaySymbol, marketColumns, marketsErrorText, marketsHead, type MarketQuotes, type MarketsSource } from './markets';
+import { detailHint, detailLines, displaySymbol, marketColumns, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuotes, type MarketsSource } from './markets';
+import { createDeskMarkets, phoneMarketsModules } from './markets-desk';
+import { TWELVE_DATA } from './markets-twelve-data';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
@@ -310,7 +312,8 @@ const chatPageSize = (font: ReaderText = listText) => listRows(font) - chatFirst
 const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
 // Markets (2026-12-10): one ticker per row under row 0, nine in native text.
 const marketsFirstRow = 1;
-const marketsPageSize = (font: ReaderText = listText) => listRows(font) - marketsFirstRow;
+const marketsPageSize = (font: ReaderText = listText) => listRows(font) - marketsFirstRow
+  - Number(!demoConnection && deskMarkets.phoneSelected());
 // Native: eight content rows a page (row 0 and nine rows under it). The tab row (when News and/or PC
 // exist) uses the ninth row that was free, so row 0 + tab + eight content rows stay within nine and
 // the native list does not scroll. A pixel font shows every row under row 0, minus the tab row.
@@ -1970,6 +1973,7 @@ function cancelModuleSwitch() {
 
 function showModule(mounted?: SessionMenuScreen) {
   if (activeModule === 'markets') return marketsHome(undefined, undefined, mounted);
+  if (marketsDisconnected && activeModule !== 'reader') return show(marketsDisconnected);
   if (activeModule === 'ai') return aiHome(undefined, undefined, mounted);
   if (activeModule === 'reader') return readerHome(undefined, undefined, mounted);
   if (activeModule === 'chat') return chatHome(undefined, undefined, mounted);
@@ -3247,15 +3251,42 @@ const MARKETS_PROVIDER_MENU_ID = 1150;
 let marketsTimer: ReturnType<typeof setTimeout> | undefined;
 // The source the list last showed, for the long-press menu's data-source row.
 let marketsSourceName = '';
-// The seam (app/src/markets.ts MarketsSource): the bridge today; a phone-side source can take its place.
-const marketsSource = (): MarketsSource => api.markets;
+let marketsRevision = 0;
+let marketsBridgeOffered = false;
+let marketsDisconnected: TextScreen | null = null;
+let marketDetailScreen: TextScreen | undefined;
+const deskMarkets = createDeskMarkets({
+  get: name => bridge.getLocalStorage(name),
+  set: async (name, value) => { if (!await bridge.setLocalStorage(name, value)) throw new Error('Storage write rejected'); },
+}, api.markets, () => marketsBridgeOffered);
+const marketsSource = (): MarketsSource => demoConnection ? api.markets : deskMarkets.source;
+
+async function marketsChanged(fromPicker = false) {
+  marketsRevision++;
+  moduleCache.delete('markets');
+  if (!demoConnection) {
+    modules = phoneMarketsModules(modules.filter(module => module !== 'markets' || marketsBridgeOffered), deskMarkets.phoneSelected());
+  }
+  phone?.render();
+  if (fromPicker) phone?.reloadMarkets();
+  if (marketsDisconnected && activeModule === 'markets' && !modules.includes('markets')) {
+    if (modules.includes('reader')) return choosePhoneModule('reader');
+    activeModule = 'coding';
+    phone?.render();
+    return show(marketsDisconnected);
+  }
+  if (marketsDisconnected && current === marketsDisconnected && deskMarkets.phoneSelected()) return choosePhoneModule('markets');
+  const s = current;
+  if (fromPicker || (s && s === marketDetailScreen)) return marketsHome(0, marketsFirstRow);
+  if (s?.kind === 'list' && s.module === 'markets' && !modulePending) return marketsHome(positions.markets.page, undefined, s);
+}
 
 async function marketsHome(page = positions.markets.page, selected = positions.markets.cursor, mounted?: SessionMenuScreen) {
   clearTimeout(marketsTimer);
   selectThread(null);
-  const owner = current, revision = moduleRevision, fontRevision = listFontRevision;
+  const owner = current, revision = moduleRevision, fontRevision = listFontRevision, dataRevision = marketsRevision;
   const size = marketsPageSize();
-  const active = () => current === owner && revision === moduleRevision && fontRevision === listFontRevision;
+  const active = () => current === owner && revision === moduleRevision && fontRevision === listFontRevision && marketsRevision === dataRevision;
   const back = () => { void marketsHome(); };
   const refresh = { id: 1001, label: tr('refresh'), run: back };
   const providerRow = () => ({ id: MARKETS_PROVIDER_MENU_ID, label: tr('marketsProvider', marketsSourceName || '-'), run: (up?: Up) => pickMarketsProvider(up) });
@@ -3276,7 +3307,7 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
     const failed: SessionColumns = { marker: '?', title: marketsErrorText(code), right: tr('marketsRetry') };
     const shown = await showModuleList('markets', 0, marketsFirstRow, {
       items: [compactRow(failed)], columns: [failed], count: '', firstItem: 0, itemCount: 0,
-      menuActions: [refresh], onPick: back,
+      menuActions: [refresh, providerRow()], onPick: back,
     }, mounted);
     again(shown, 0, MARKETS_RETRY_MS);
     return;
@@ -3289,9 +3320,14 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
   const rows = answer.items.slice(page * size, (page + 1) * size);
   const empty: SessionColumns = { marker: '', title: tr('marketsEmpty'), right: '' };
   const columns = rows.length ? rows.map(marketColumns) : [empty];
+  const headings = rows.length ? [] : [1];
+  if (answer.provider === TWELVE_DATA && rows.length) {
+    headings.push(columns.length + marketsFirstRow);
+    columns.push({ marker: '', title: twelveDataListNote(rows, answer.delayNote), right: '' });
+  }
   const shown = await showModuleList('markets', page, selected, {
     items: columns.map(compactRow), columns, stride: { size, limit: Infinity, first: marketsFirstRow },
-    ...(rows.length ? {} : { headings: [1] }),
+    headings,
     count: marketsHead(answer, page, pages), firstItem: 0, itemCount: rows.length,
     onPreviousPage: page > 0 ? () => marketsHome(page - 1, -1) : undefined,
     onNextPage: page + 1 < pages ? () => marketsHome(page + 1, marketsFirstRow) : undefined,
@@ -3308,11 +3344,13 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
 async function openMarketDetail(symbol: string, back: () => unknown, up?: Up) {
   clearTimeout(marketsTimer);
   const owner = current;
+  const dataRevision = marketsRevision;
   const leave = () => { void Promise.resolve(up ? up() : back()).catch(e => diag((e as Error).message)); };
   const read = async (): Promise<{ text: string; hint: string }> => {
     try {
       const detail = await marketsSource().detail(symbol);
-      return { text: detailLines(detail).join('\n'), hint: `${detailHint(detail)} · ${tr('marketsDetailHint')}` };
+      const hint = detailHint(detail);
+      return { text: detailLines(detail).join('\n'), hint: detail.provider === TWELVE_DATA ? hint : `${hint} · ${tr('marketsDetailHint')}` };
     } catch (error) {
       const code = (error as Error)?.message || 'failed';
       diag(`Markets detail: ${code}`);
@@ -3321,11 +3359,12 @@ async function openMarketDetail(symbol: string, back: () => unknown, up?: Up) {
   };
   if (current?.kind === 'list' && current.module === 'markets') listToast(tr('loadingShort'));
   const first = await read();
-  if (current !== owner) return;
+  if (current !== owner || marketsRevision !== dataRevision) return;
   const fine = listText === 'native' ? undefined : listText;
   const screen: TextScreen = fine
     ? { kind: 'text', title: ' ', text: first.text, fine, sharePage: { hint: first.hint } }
     : { kind: 'text', title: ' ', text: first.text, voice: true, voiceHint: first.hint };
+  marketDetailScreen = screen;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let reading = false;
   const refresh = async () => {
@@ -3364,7 +3403,7 @@ async function pickMarketsProvider(up?: Up) {
       if (provider.id === settings.provider) { back(); return; }
       choosing = true;
       void marketsSource().saveSettings({ provider: provider.id })
-        .then(() => { moduleCache.delete('markets'); positions.markets = { page: 0, cursor: marketsFirstRow }; return marketsHome(0, marketsFirstRow); })
+        .then(() => marketsChanged(true))
         .catch(error => { listToast(marketsErrorText((error as Error)?.message || 'failed')); back(); })
         .finally(() => { choosing = false; });
     },
@@ -8224,7 +8263,7 @@ function showDemoNote() {
 
 // The switch (or 'demo' typed as the code). On: the pairing goes to the slot first. Off: the slot comes
 // back, then the app reconnects with it. A failure leaves the stored pairing as it was.
-async function setDemoMode(on: boolean) {
+async function setDemoMode(on: boolean, fromMarkets = false) {
   if (demoBusy) return;
   demoBusy = true;
   const toggle = document.getElementById('demo-mode') as HTMLInputElement | null;
@@ -8233,7 +8272,10 @@ async function setDemoMode(on: boolean) {
   holding = false;
   try {
     try {
-      if (on) await enterDemo(pairingStore);
+      if (on) {
+        if (fromMarkets) await demoPrefs.set('module', 'markets');
+        await enterDemo(pairingStore);
+      }
       else await leaveDemo(pairingStore);
     } catch (e) { diag(tr('demoFailed', (e as Error).message)); }
     await connect();
@@ -8317,8 +8359,12 @@ async function connect() {
   }
   if (!pairing) {
     diag(tr('notPairedDiag'));
+    marketsBridgeOffered = false;
+    marketsDisconnected = { kind: 'text', title: 'HUD Desk', text: tr('notPaired') };
+    modules = phoneMarketsModules(offeredModules(), deskMarkets.phoneSelected());
+    activeModule = deskMarkets.phoneSelected() ? 'markets' : 'coding';
     phone?.connection({ state: 'unpaired' });
-    return show({ kind: 'text', title: 'HUD Desk', text: tr('notPaired') });
+    return showModule();
   }
   phone?.connection({ state: 'connecting' });
   try {
@@ -8355,22 +8401,18 @@ async function connect() {
       healthMs, threadsMs, capsMs, drawMs), true);
   } catch (e) {
     diag(tr('diagNg', (e as Error).message, tr('viaCode'), currentBase()));
-    phone?.connection({ state: 'offline', error: (e as Error).message });
+    marketsBridgeOffered = false;
+    marketsDisconnected = { kind: 'text', title: tr('offlineTitle'), text: tr('offline', (e as Error).message), onClick: () => connect() };
     // Reading without the PC (2026-12-07): when the Reader was the module in use, it opens on the phone's copy; every other
     // module keeps this page.
-    if (isUnreachable(e) && !demoConnection && await prefs.get('module') === 'reader') {
+    const offlineReader = isUnreachable(e) && !demoConnection && await prefs.get('module') === 'reader';
+    if (offlineReader) {
       bridgeAway = true;
-      activeModule = 'reader';
-      modules = offeredModules(['reader']);
-      phone?.render();
-      return readerOfflineHome();
     }
-    return show({
-      kind: 'text',
-      title: tr('offlineTitle'),
-      text: tr('offline', (e as Error).message),
-      onClick: () => connect(),
-    });
+    modules = phoneMarketsModules(offeredModules(offlineReader ? ['reader'] : []), deskMarkets.phoneSelected());
+    activeModule = offlineReader ? 'reader' : deskMarkets.phoneSelected() ? 'markets' : 'coding';
+    phone?.connection({ state: 'offline', error: (e as Error).message });
+    return showModule();
   }
 }
 
@@ -8379,7 +8421,9 @@ async function connect() {
 async function openSavedOrHome(connection: Connection, known?: Thread[], knownCapabilities?: Awaited<ReturnType<typeof api.capabilities>> | null) {
   const capabilities = knownCapabilities !== undefined ? knownCapabilities : await api.capabilities().catch(() => null);
   voiceAvailable = capabilities?.voice === true;
-  modules = offeredModules(capabilities?.modules);
+  marketsDisconnected = null;
+  marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
+  modules = phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection && deskMarkets.phoneSelected());
   applyCapabilities(capabilities);
   // Reading without the PC (2026-12-07): the bridge answered, so the phone copy syncs in the background soon.
   bridgeAway = false;
@@ -8531,6 +8575,7 @@ async function main() {
   // Every page, text and image the glasses accept is copied for the phone's 'On your glasses' strip
   // (glasses-mirror.ts, 2026-12-01).
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
+  await deskMarkets.init();
   void watchGlassesStatus().catch(() => { /* Older Even hosts may lack the status API. */ });
   // 開発用URLからも接続コードと言語だけを読み込む
   const q = new URLSearchParams(location.search);
@@ -8724,13 +8769,12 @@ async function main() {
     newsOffered: () => readerNewsApi && modules.includes('reader'),
     newsChanged: () => { void api.capabilities().then(applyCapabilities, () => {}); },
     // Markets (2026-12-10; app/src/phone-markets.ts): the phone's Markets card edits the watchlist the glasses show.
-    marketsOffered: () => modules.includes('markets'),
+    marketsOffered: () => demoConnection ? modules.includes('markets') : true,
     marketsSource: () => marketsSource(),
-    marketsChanged: () => {
-      moduleCache.delete('markets');
-      const s = current;
-      if (s?.kind === 'list' && s.module === 'markets' && !modulePending) void marketsHome(positions.markets.page, undefined, s);
-    },
+    marketsChanged: () => { void marketsChanged(); },
+    marketsKeySaved: () => deskMarkets.keySaved(),
+    marketsSaveKey: key => deskMarkets.saveKey(key),
+    marketsEnterDemo: () => setDemoMode(true, true),
     openLibraryFile: openLibraryFromPhone,
     readerFilesOffered: () => readerDocs.files && modules.includes('reader'),
     uploadToReader: file => uploadFile(file),

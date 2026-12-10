@@ -22,7 +22,11 @@ const isWide = c => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf)
 const canvasWidth = value => [...value].reduce((sum, ch) => sum + (isWide(ch.codePointAt(0)) ? 21 : ARIAL[ch.codePointAt(0).toString(16)] ?? 21), 0);
 const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: canvasWidth(value) }) }) }) };
 const list = load('session-list.ts', { __APP_VERSION__: '1.0.240', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
-const markets = load('markets.ts', { require: name => ({ './i18n': i18n })[name] });
+const twelve = load('markets-twelve-data.ts', { URL, AbortSignal });
+const imports = { './i18n': i18n, './markets-twelve-data': twelve };
+const markets = load('markets.ts', { require: name => imports[name] });
+imports['./markets'] = markets;
+const desk = load('markets-desk.ts', { require: name => imports[name] });
 const demo = load('markets-demo.ts', { require: () => ({}) });
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const inLang = (lang, fn) => { const before = i18n.getLang(); i18n.setLang(lang); try { return fn(); } finally { i18n.setLang(before); } };
@@ -157,7 +161,7 @@ test('Demo data: invented companies, the source is Demo data, a change of watchl
 // The phone card on the real page, with a stub source that keeps a list in memory.
 function phoneCard({ fail = null } = {}) {
   const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
-  const card = load('phone-markets.ts', { document, require: name => ({ './i18n': i18n, './markets': markets })[name] });
+  const card = load('phone-markets.ts', { document, require: name => imports[name] });
   let watchlist = ['NWTR US Equity', 'CTSO HK Equity', 'BAD US Equity'];
   const calls = { saves: [], changed: 0 };
   const provider = { id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: 'x', where: 'bridge' };
@@ -234,4 +238,122 @@ test('phone card: a bridge failure is named, in the card language', async () => 
     await settle();
     assert.equal(document.querySelector('#markets-list p').textContent, 'Bloomberg Terminal läuft nicht');
   });
+});
+
+test('phone source selection keeps separate Twelve Data and Bloomberg watchlists in their original stores', async () => {
+  const stored = new Map();
+  const storage = { get: async name => stored.get(name) ?? '', set: async (name, value) => { stored.set(name, value); } };
+  const twelveKey = 'invented-private-key';
+  let available = true;
+  let remote = ['NWTQ US Equity'];
+  const bridgeSaves = [];
+  const bridge = {
+    settings: async () => ({ provider: 'bloomberg', watchlist: remote, watchlists: { bloomberg: remote }, providers: [], max: 30 }),
+    saveSettings: async change => { bridgeSaves.push(plain(change)); remote = change.watchlist; return bridge.settings(); },
+  };
+  function create() {
+    return desk.createDeskMarkets(storage, bridge, () => available, async (url, options) => {
+      assert.equal(url.origin, twelve.TWELVE_DATA_ORIGIN);
+      assert.ok(!url.href.includes(twelveKey));
+      assert.equal(options.headers.Authorization, `apikey ${twelveKey}`);
+      return Response.json({ close: '12.34', currency: 'USD' });
+    }, () => NOW);
+  }
+  const first = create();
+  await first.init();
+  assert.deepEqual(plain((await first.source.settings()).watchlist), ['NWTQ US Equity']);
+  const settings = await first.source.saveSettings({ provider: 'twelve-data', watchlist: [' fndx ', '0001.XF'] });
+  assert.deepEqual(plain(settings.watchlist), ['FNDX', '0001.XF']);
+  await assert.rejects(first.source.saveSettings({ watchlist: ['BAD,TICKER'] }), /bad symbol/);
+  await first.saveKey(twelveKey);
+  assert.deepEqual(bridgeSaves, []);
+  await first.source.saveSettings({ provider: 'bloomberg' });
+  assert.deepEqual(plain((await first.source.settings()).watchlist), ['NWTQ US Equity']);
+  await first.source.saveSettings({ watchlist: ['NWTQ Index'] });
+  assert.deepEqual(bridgeSaves, [{ watchlist: ['NWTQ Index'] }]);
+  await first.source.saveSettings({ provider: 'twelve-data', watchlist: ['FNDX'] });
+
+  available = false;
+  const restarted = create();
+  await restarted.init();
+  assert.equal(restarted.phoneSelected(), true);
+  assert.equal(restarted.keySaved(), true);
+  assert.deepEqual(plain((await restarted.source.settings()).watchlist), ['FNDX']);
+  assert.equal((await restarted.source.quotes()).items[0].last, 12.34);
+  await restarted.saveKey('');
+  assert.equal(restarted.keySaved(), false);
+  assert.equal((await restarted.source.quotes()).items[0].error, 'twelve-key-required');
+  assert.ok(!JSON.stringify([...stored]).includes(twelveKey));
+});
+
+test('the Settings Markets card offers a password field, key removal, plan limits and linked attribution', async () => {
+  const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
+  const card = load('phone-markets.ts', { document, require: name => imports[name] });
+  const stored = new Map([['markets-twelve-list', '["FNDX"]']]);
+  const withoutPC = desk.createDeskMarkets({ get: async name => stored.get(name) ?? '',
+    set: async (name, value) => { stored.set(name, value); } }, {}, () => false,
+  async () => Response.json({ close: '42.5', currency: 'USD', last_quote_at: 1768509900 }), () => NOW);
+  await withoutPC.init();
+  const marketsCard = card.createPhoneMarkets({ offered: () => true, source: () => withoutPC.source, changed() {},
+    keySaved: withoutPC.keySaved, saveKey: withoutPC.saveKey, enterDemo: async () => {} }, document);
+  marketsCard.render(true, true);
+  await settle();
+  assert.ok(document.querySelector('#page-settings #markets-card'));
+  assert.equal(document.querySelector('#markets-title').textContent, 'Markets');
+  const provider = document.querySelector('#markets-provider');
+  const options = [...provider.querySelectorAll('option')];
+  assert.deepEqual(options.map(option => option.value), ['bloomberg', 'twelve-data', 'demo']);
+  options[1].selected = true;
+  provider.dispatchEvent(new document.defaultView.Event('change'));
+  await settle();
+  assert.equal(withoutPC.phoneSelected(), true);
+  const password = document.getElementById('markets-key');
+  assert.equal(password.type, 'password');
+  assert.match(password.form?.textContent ?? password.closest('form').textContent, /8 requests per minute, 800 per day/);
+  password.value = 'invented-key';
+  password.closest('form').dispatchEvent(new document.defaultView.Event('submit'));
+  await settle();
+  assert.equal(password.value, '');
+  assert.match(document.querySelector('#markets-list').textContent, /42\.50.*Quote time/);
+  const attribution = document.querySelector('#markets-source a');
+  assert.equal(attribution.href, 'https://twelvedata.com/');
+  assert.match(attribution.parentElement.textContent, /^Source: Twelve Data.*delay depends on the exchange and your plan/);
+  const remove = [...password.closest('form').querySelectorAll('button')].find(button => button.textContent === 'Remove key');
+  remove.dispatchEvent(new document.defaultView.Event('click'));
+  await settle();
+  assert.match(document.querySelector('#markets-list').textContent, /Add your Twelve Data key/);
+});
+
+test('Twelve Data details and limit rows display localized time, provenance and fields in all nine languages', () => {
+  const additions = readFileSync(new URL('../app/src/i18n/en.ts', import.meta.url), 'utf8').split('  marketsPhoneChoice:')[1];
+  const keys = ['marketsPhoneChoice', ...[...additions.matchAll(/^  (markets\w+):/gm)].map(match => match[1])];
+  const quote = { ...QUOTE, symbol: 'NWTQ', previousClose: 41.65, open: 41, high: 43, low: 40, volume: 1050, yearLow: 15, yearHigh: 50 };
+  const detail = { ...DETAIL, provider: 'twelve-data', source: 'Twelve Data', delayNote: twelve.TWELVE_DATA_DELAY,
+    symbol: quote.symbol, quote, estimates: undefined };
+  for (const lang of LANGS) inLang(lang, () => {
+    const dictionary = readFileSync(new URL(`../app/src/i18n/${lang}.ts`, import.meta.url), 'utf8');
+    for (const key of keys) {
+      assert.ok(dictionary.includes(`  ${key}:`), `${lang}: ${key}`);
+      assert.ok(i18n.t(key, 47, 99).trim(), `${lang}: ${key} is empty`);
+    }
+    const lines = markets.detailLines(detail, NOW).join('\n');
+    assert.ok(lines.includes(i18n.t('marketsNeedBloomberg')));
+    assert.ok(lines.includes(i18n.t('marketsPreviousClose')));
+    assert.ok(lines.includes(i18n.t('marketsTwelveDelay')));
+    assert.ok(lines.includes(markets.quoteTimeText(quote, NOW)));
+    assert.ok(!lines.includes(i18n.t('marketsConsensus')));
+    const atLimit = markets.marketColumns({ symbol: 'NWTQ', retrySeconds: 47 });
+    assert.ok(atLimit.title.includes(i18n.t('marketsTwelveLimit', 47)));
+    assert.match(atLimit.title, /47/);
+    const cached = markets.marketColumns({ symbol: 'NWTQLONGTICKER:DEMO', retrySeconds: 900, cached: true, last: 42.5 });
+    const rendered = list.menuNativeText([cached]);
+    assert.ok(rendered.includes(i18n.t('marketsTwelveLimit', 900)), `${lang}: the retry countdown survives ticker shortening`);
+    assert.ok(list.glassWidth(rendered + cached.right) < 540, `${lang}: the cached price and retry countdown fit`);
+    assert.ok(list.glassWidth(markets.detailHint(detail, NOW)) < 538, `${lang}: detail footer fits`);
+    const note = markets.twelveDataListNote([quote], twelve.TWELVE_DATA_DELAY);
+    assert.ok(note.includes(i18n.t('marketsTwelveDelayShort')));
+    assert.ok(list.glassWidth(note) < 540, `${lang}: list footer fits`);
+  });
+  const english = markets.detailLines(detail, NOW).join('\n');
+  assert.match(english, /Previous close 41\.65.*\nOpen 41\.00 · High 43\.00 · Low 40\.00\nVolume 1\.1K\n52-week range 15\.00–50\.00/);
 });

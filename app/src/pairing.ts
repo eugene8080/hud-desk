@@ -31,5 +31,7 @@ export function parseCode(code: string): Pairing | null {
 // Relay pairings always use the build's relay origin.
 export async function resolveBase(pairing: Pairing, typed = ''): Promise<string | null> {
   if ('routeId' in pairing) return __RELAY_ORIGIN__ || null;
-  return parseOrigin(typed) ?? pairing.origin ?? (__BRIDGE_ORIGIN__ || null);
+  const origin = parseOrigin(typed) ?? pairing.origin ?? (__BRIDGE_ORIGIN__ || null);
+  // Older packers use the first manifest origin as a default bridge. It can now be the quote API.
+  return origin === 'https://api.twelvedata.com' ? null : origin;
 }
