@@ -87,15 +87,17 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-09 UTC from the newest worklog entries:
+Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC HUD Watch build 60,396 B (hud-watch ea83d77) sideloaded to his watch (read back identical); the
+  watch used the bridge after it. Open: his photo try through Garmin's servers on 443. See docs/worklog.md.
 - 2026-12-09 UTC video tools (coordinator): Claude Eyes, the HyperFrames skills and Take One installed as Claude skills
   on the bridge PC; the skill files live in Eugene's skills repo (plugins `video` and `hyperframes`), linked by
   junctions in %USERPROFILE%\.claude\skills; HyperFrames telemetry off; Eyes checked on the lifestyle cut. See
   docs/worklog.md.
 - 2026-12-09 UTC HUD Watch photos: Funnel moved from :10000 to port 443 (coordinator; no beta). The watch asked for a
   photo and Garmin's image servers never reached :10000 (no request logged). On 443 a real link passes through
-  Funnel's public ingress (HEAD/GET 200, other paths 404); :10000 off. Open: Eugene's photo try on the watch; the
-  60,188 B watch build is not sideloaded yet (watch not connected). Undo: `tailscale funnel --https=443 off`.
+  Funnel's public ingress (HEAD/GET 200, other paths 404); :10000 off. Open: Eugene's photo try on the watch (the
+  newer 60,396 B build was sideloaded 2026-12-10, entry above). Undo: `tailscale funnel --https=443 off`.
   Same day, no beta: createBridge no longer reads the live watch block by default (only the bridge's own start
   passes it); test bridges had tried to bind the listener's port once it was set.
 - 2026-12-09 UTC beta 1.0.237 (bridge 1.0.237, app unchanged): worker watch-public-img (Cursor) merged: Garmin's

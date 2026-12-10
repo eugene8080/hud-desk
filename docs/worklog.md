@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC HUD Watch build sideloaded (coordinator; no app or bridge change). hud-watch's newer build replaced
+the 60,188 B one in the 2026-12-09 Funnel entry: 60,396 B (hud-watch ea83d77: the 7ac7ac9 changes plus a stricter
+photo-URL check), built 2026-12-09 11:51 UTC. The first 12 h watcher ended without the watch (23:53 UTC); a second
+one found it at 2026-12-10 07:33:48 UTC, checked the size again before the copy, and hud-watch's tools/sideload.py
+copied it to the watch's GARMIN/Apps folder and read it back identical (exit 0). The watch then used the bridge (log:
+/api/watch/coding, chats, chat, chat/read, all 200). hud-watch and Eugene (Telegram) told. NOT done: a photo through
+Garmin's servers on 443; no public image request from the watch yet (Eugene's next try).
+
 2026-12-09 UTC video skills moved to Eugene's skills repo (coordinator; no app or bridge change). Eugene: the skills
 belong in his skills repo, not in loose clones. They are now two plugins there (private repo, commit 8611332):
 `video` (eyes, take-one) and `hyperframes` (all nine HeyGen skills; its plugin.json version 0.10.28 is the CLI pin the
