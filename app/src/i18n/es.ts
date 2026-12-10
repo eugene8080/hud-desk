@@ -1156,5 +1156,7 @@ export const es: Record<Key, string> = {
   marketsCoNumbers: "Cifras",
   marketsCoChart: "{0}: {1}",
   marketsTwelveTerms: "Usa su propia cuenta de Twelve Data; a su clave se aplican los términos de Twelve Data.",
+  marketsNewThreshold: "Marcar un valor como nuevo tras un cambio del",
+  marketsMarkLegend: "/ Nuevo movimiento · - Visto · • Leyendo · ? Desconocido",
   marketsTwelveTermsLink: "los términos de Twelve Data",
 };

@@ -16,7 +16,7 @@ import * as textMatch from '../app/src/text-match.mjs';
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const marketModules = Object.create(null);
-for (const name of ['markets-intraday', 'markets-twelve-data', 'markets-desk', 'markets']) {
+for (const name of ['coding-read', 'markets-read', 'markets-intraday', 'markets-twelve-data', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -438,7 +438,7 @@ test('HUD Desk opens Twelve Data Markets on glasses with no paired PC or reachab
     await phone.setModule('markets');
     await h.flush();
     assert.equal(phone.modules().selected, 'markets');
-    assert.match(JSON.stringify(h.pages), /NWTQ.*Invented Foundry/);
+    assert.match(container(h, 'body').content, /NWTQ.*Invented Foundry/);
     await h.pickRow(1);
     assert.equal(h.pages.at(-1).imageObject.length, 4);
     assert.ok(h.pages.at(-1).textObject.every(c => c.content === ' '), 'quotes are picture pages in Native mode');
@@ -519,6 +519,7 @@ test('Markets company view on the glasses: click opens the pages, swipe turns th
   const provider = marketModules['./markets-demo'].DEMO_MARKETS_PROVIDER;
   const h = await moduleHarness({ markets, capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] } }, storage: { lang: 'en' } });
   const phone = h.phone();
+  const selectedRow = () => container(h, 'menu-cursor').content.split('\n').findIndex(row => row.startsWith('>'));
   await phone.setModule('markets');
   await h.flush();
   assert.deepEqual(markets.calls, [['quotes']]);
@@ -556,7 +557,7 @@ test('Markets company view on the glasses: click opens the pages, swipe turns th
   // Back: the watchlist with the cursor on FBKM.
   await h.back();
   await h.flush();
-  assert.equal(cursorRow(h), 4);
+  assert.equal(selectedRow(), 4);
   assert.equal(markets.calls.length, 5, 'back to the list does not read');
   // The index has no company: its click opens the detail page.
   await h.pickRow(1);
@@ -583,8 +584,45 @@ test('Markets company view on the glasses: click opens the pages, swipe turns th
   assert.equal(h.pages.at(-1).imageObject.length, 4);
   await h.back();
   await h.flush();
-  assert.equal(cursorRow(h), 5, 'back from a phone-opened security lands on its row');
+  assert.equal(selectedRow(), 5, 'back from a phone-opened security lands on its row');
   assert.equal(markets.calls.length, 10);
+});
+
+test('Markets animates kept quote rows, flags a move and records the price shown by both ticker entry points', async () => {
+  const markets = demoMarketsSource();
+  const provider = marketModules['./markets-demo'].DEMO_MARKETS_PROVIDER;
+  const initial = await markets.quotes();
+  const [index, company] = initial.items;
+  const changed = { ...initial, items: [{ ...index, last: index.last * 1.02 }, { ...company, last: company.last * 1.02 }] };
+  let answer = initial;
+  let finish;
+  markets.quotes = () => finish ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(answer);
+  const h = await moduleHarness({ markets, capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] } },
+    storage: { lang: 'en', module: 'markets' } });
+  const marks = () => container(h, 'menu-cursor').content.split('\n').slice(1).map(row => row.trim().at(-1));
+  assert.deepEqual(marks().slice(0, 2), ['-', '-']);
+  const previousPrices = container(h, 'menu-right').content;
+  finish = true;
+  await h.menu(1001);
+  assert.deepEqual(marks().slice(0, 2), ['·', '·']);
+  assert.equal(container(h, 'menu-right').content, previousPrices);
+  finish(changed);
+  finish = undefined;
+  answer = changed;
+  await h.flush();
+  assert.deepEqual(marks().slice(0, 2), ['/', '/']);
+
+  await h.pickRow(1);
+  await h.back();
+  assert.equal(marks()[0], '-');
+  assert.equal(h.phone().marketsMark('demo', index, false, false), '-');
+  const viewed = await markets.company(company.symbol);
+  await h.phone().marketsOpenOnGlasses(company.symbol, Promise.resolve({ view: viewed }));
+  await h.back();
+  assert.equal(marks()[1], '-');
+  assert.equal(h.phone().marketsMark('demo', company, false, false), '-');
+  const persisted = JSON.parse(await h.bridge.getLocalStorage('markets-seen-prices'));
+  assert.ok(persisted.some(([provider, symbol, price]) => provider === 'demo' && symbol === company.symbol && price === viewed.valuation.price));
 });
 
 test('Markets startup, module strip and keyboard each read once; failed reads wait for an explicit request', async () => {
@@ -612,7 +650,7 @@ test('Markets startup, module strip and keyboard each read once; failed reads wa
   markets.failures.add('quotes');
   await h.menu(1001);
   assert.equal(count(), 2);
-  assert.match(JSON.stringify(h.pages.at(-1)), /Bloomberg Terminal not running/);
+  assert.match(container(h, 'body').content, /Bloomberg Terminal not running/);
   assert.match(container(h, 'menu-count').content, /\(old\)/);
   assert.ok(container(h, 'menu-count').content.includes(stamp));
   await minutes();

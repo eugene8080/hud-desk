@@ -1187,6 +1187,8 @@ export const en = {
   marketsCoNumbers: "Numbers",
   marketsCoChart: "{0}: {1}",
   marketsTwelveTerms: "Uses your own Twelve Data account; Twelve Data's terms apply to your key.",
+  marketsNewThreshold: "Mark a ticker new after a move of",
+  marketsMarkLegend: "/ New move · - Seen · • Reading · ? Unknown",
   marketsTwelveTermsLink: "Twelve Data's terms",
 };
 

@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker markets-marks (Codex; NOT merged): HUD Desk watchlists on the glasses and phone use moving
+dots while reading, `?` for unavailable, failed or limited quotes, `/` for a move at or above the threshold since
+opening the ticker, and `-` for the first usable price or a smaller move. The day's signed change stays on the right.
+Opening a ticker on either surface records its displayed quote or company valuation price. Phone storage keeps 300
+provider/symbol prices, oldest first, and drops the entry for a removed ticker. Settings > Markets offers 0.5%, 1%
+(default), 2% and 5%, with a mark legend in nine languages. Checked all nine at 360 px and captured the native
+simulator's moving and settled rows with invented Demo quotes in `.local/markets-marks/`. Both Orca preview tabs
+were closed. `node --test --test-concurrency=8 tests/*.test.mjs` ran 1,589 tests, with 1,587 passed, 0 failed and
+2 skipped. App tsc and build passed. App/docs/tests only. Version, beta, bridge restart, merge and push left to the
+coordinator.
+
 2026-12-10 UTC beta 1.0.251 (app only; bridge 1.0.250): coordinator merged worker markets-twelve-credits
 (Antigravity, the first Antigravity worker; 3e9b36b, merge 2e8ec1d) for Eugene's 1.0.248 report ('? no price' on every
 Twelve Data row; "maybe there should be an indicator if the user used it up"). Review: a daily 429 sets dailyReset

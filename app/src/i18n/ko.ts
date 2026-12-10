@@ -1156,5 +1156,7 @@ export const ko: Record<Key, string> = {
   marketsCoNumbers: "수치",
   marketsCoChart: "{0}: {1}",
   marketsTwelveTerms: "본인의 Twelve Data 계정을 사용합니다. 키에는 Twelve Data 약관이 적용됩니다.",
+  marketsNewThreshold: "새 움직임으로 표시할 가격 변동률",
+  marketsMarkLegend: "/ 새 움직임 · - 확인함 · • 읽는 중 · ? 알 수 없음",
   marketsTwelveTermsLink: "Twelve Data 약관",
 };

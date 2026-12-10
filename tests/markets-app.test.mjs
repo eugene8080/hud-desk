@@ -25,6 +25,8 @@ const list = load('session-list.ts', { __APP_VERSION__: '1.0.240', TextEncoder, 
 const intraday = load('markets-intraday.ts');
 const twelve = load('markets-twelve-data.ts', { URL, AbortSignal, require: () => intraday });
 const imports = { './i18n': i18n, './markets-twelve-data': twelve, './markets-intraday': intraday };
+imports['./coding-read'] = load('coding-read.ts');
+const marks = imports['./markets-read'] = load('markets-read.ts', { require: name => imports[name] });
 const markets = load('markets.ts', { require: name => imports[name] });
 imports['./markets'] = markets;
 const desk = load('markets-desk.ts', { require: name => imports[name] });
@@ -71,12 +73,12 @@ test('numbers: prices, signed changes and percentages in the interface language,
   });
 });
 
-test('watchlist rows: the move as + / - / =, the price and % on the right, a failed row says why; every right label fits', () => {
+test('watchlist rows: the read mark, price and signed % on the right, and error text fit', () => {
   inLang('en', () => {
-    assert.deepEqual(plain(markets.marketColumns(QUOTE)), { marker: '+', title: 'NWTR US  Northwind Trails Inc', right: '42.50 +2.04%' });
+    assert.deepEqual(plain(markets.marketColumns(QUOTE)), { marker: '-', title: 'NWTR US  Northwind Trails Inc', right: '42.50 +2.04%' });
     assert.equal(markets.marketColumns({ ...QUOTE, change: -0.4, changePct: -2.17 }).marker, '-');
-    assert.equal(markets.marketColumns({ ...QUOTE, change: 0, changePct: 0 }).marker, '=');
-    assert.deepEqual(plain(markets.marketColumns({ symbol: 'SPX Index', last: 5123.4 })), { marker: '?', title: 'SPX Index', right: '5,123.40' });
+    assert.equal(markets.marketColumns({ ...QUOTE, change: 0, changePct: 0 }).marker, '-');
+    assert.deepEqual(plain(markets.marketColumns({ symbol: 'SPX Index', last: 5123.4 })), { marker: '-', title: 'SPX Index', right: '5,123.40' });
     assert.deepEqual(plain(markets.marketColumns({ symbol: 'NOPE US Equity', error: 'unknown symbol' })), { marker: '?', title: 'NOPE US', right: 'unknown ticker' });
     assert.deepEqual(plain(markets.marketColumns({ symbol: 'NEWX' })), { marker: '?', title: 'NEWX', right: '' });
     assert.deepEqual(plain(markets.marketColumns({ symbol: 'NEWX', error: 'no price' })), { marker: '?', title: 'NEWX', right: 'no price' });
@@ -90,6 +92,78 @@ test('watchlist rows: the move as + / - / =, the price and % on the right, a fai
     const head = markets.marketsHead({ source: 'Bloomberg', asOf: ASOF, stale: { error: 'terminal-offline' } }, 1, 3, NOW);
     assert.ok(list.glassWidth(head) <= list.MENU_COUNT.width - 6, `${lang}: '${head}' ${list.glassWidth(head)} px`);
   });
+});
+
+const markStore = (values = new Map()) => ({
+  values,
+  get: async key => values.get(key) ?? '',
+  set: async (key, value) => { values.set(key, value); },
+});
+const listed = (provider, ...items) => ({ ok: true, provider, items });
+
+test('Markets baselines the first valid read and marks a move at the threshold in either direction', async () => {
+  const store = markStore();
+  const state = marks.createMarketMarks(store);
+  const item = last => ({ symbol: 'NWTQ', last });
+  const read = last => state.marker('demo', item(last));
+  await state.baseline(listed('demo', item(0.3)));
+  assert.equal(read(0.3), '-');
+  assert.equal(read(0.3029), '-');
+  assert.equal(read(0.303), '/');
+  assert.equal(read(0.297), '/');
+  await state.markSeen('demo', 'NWTQ', 0.303);
+  assert.equal(read(0.303), '-');
+  assert.equal(read(0.306), '-');
+  assert.equal(read(0.30603), '/');
+});
+
+test('Markets reads show working dots above kept prices and use ? for missing, failed and limited quotes', () => {
+  const row = markets.marketColumns(QUOTE, marks.marketMarker(QUOTE, 40, 1, true), true);
+  assert.deepEqual(plain(row), { marker: '', busy: true, title: 'NWTR US  Northwind Trails Inc', right: '42.50 +2.04%' });
+  for (const fields of [{ last: undefined }, { error: 'unknown symbol' }, { retrySeconds: 20 },
+    { dailyLimitReset: ASOF }, { error: 'twelve-rate', cached: true }]) {
+    assert.equal(marks.marketMarker({ ...QUOTE, ...fields }, 42.5), '?');
+  }
+  assert.equal(marks.marketMarker(QUOTE, 42.5, 1, false, true), '?');
+});
+
+test('Markets reloads per-provider baselines, forgets removed symbols and bounds stored prices oldest first', async () => {
+  const store = markStore();
+  const state = marks.createMarketMarks(store);
+  const quote = { symbol: 'NWTQ', last: 100 };
+  await state.baseline(listed('demo', quote));
+  await state.baseline(listed('bloomberg', { ...quote, last: 106 }));
+  await state.baseline(listed('twelve-data', { ...quote, last: 110, retrySeconds: 5 }));
+  const reloaded = marks.createMarketMarks(store);
+  await reloaded.init();
+  assert.equal(reloaded.marker('demo', { ...quote, last: 106 }), '/');
+  assert.equal(reloaded.marker('bloomberg', { ...quote, last: 106 }), '-');
+  assert.equal(reloaded.marker('twelve-data', { ...quote, last: 106 }), '-');
+  await reloaded.retain('demo', []);
+  await reloaded.baseline(listed('demo', { ...quote, last: 106 }));
+  assert.equal(reloaded.marker('demo', { ...quote, last: 106 }), '-');
+  assert.equal(reloaded.marker('bloomberg', quote), '/');
+  const limit = imports['./coding-read'].SEEN_LIMIT;
+  await reloaded.baseline(listed('demo', ...Array.from({ length: limit + 1 }, (_, i) => ({ symbol: `NWTQ${i}`, last: i }))));
+  const saved = JSON.parse(store.values.get('markets-seen-prices'));
+  assert.equal(saved.length, limit);
+  assert.deepEqual(saved[0], ['demo', 'NWTQ1', 1]);
+});
+
+test('Markets remembers the configured 0.5%, 2% and 5% thresholds after reload', async () => {
+  const store = markStore();
+  const state = marks.createMarketMarks(store);
+  const quote = { symbol: 'NWTQ', last: 100 };
+  assert.equal(state.threshold(), 1);
+  await state.baseline(listed('demo', quote));
+  for (const threshold of [0.5, 2, 5]) {
+    await state.setThreshold(threshold);
+    const reloaded = marks.createMarketMarks(store);
+    await reloaded.init();
+    assert.equal(reloaded.threshold(), threshold);
+    assert.equal(reloaded.marker('demo', { ...quote, last: 100 + threshold - 0.01 }), '-');
+    assert.equal(reloaded.marker('demo', { ...quote, last: 100 + threshold }), '/');
+  }
 });
 
 test('row 0: source and data time, (old) while the provider is down, the page when there are more', () => {

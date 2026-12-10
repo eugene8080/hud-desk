@@ -18,7 +18,8 @@ import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { createPhoneLibrary } from './phone-library';
 import { createPhoneNews } from './phone-news';
 import { createPhoneMarkets } from './phone-markets';
-import type { MarketSecurity, MarketWatchlist, MarketsSettings, MarketsSource } from './markets';
+import type { MarketQuote, MarketSecurity, MarketWatchlist, MarketsSettings, MarketsSource } from './markets';
+import type { MarketThreshold } from './markets-read';
 import { createPhoneOffline } from './phone-offline';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
@@ -151,6 +152,10 @@ export type PhoneDeps = {
   marketsKeySaved?(): boolean;
   marketsSaveKey?(key: string): Promise<void>;
   marketsCreditsToday?(): number;
+  marketsMark?(provider: string, quote: MarketQuote, reading: boolean, failed: boolean): string;
+  marketsThreshold?(): MarketThreshold;
+  marketsSetThreshold?(value: MarketThreshold): Promise<void>;
+  marketsSeenOnPhone?(provider: string, symbol: string, result: MarketSecurity): void;
   marketsEnterDemo?(): Promise<void>;
   // A tap on a watchlist ticker opens that security on the glasses (main.ts openMarketFromPhone, 2026-12-10).
   marketsOpenOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
@@ -446,6 +451,10 @@ export function createPhone(deps: PhoneDeps) {
     keySaved: deps.marketsKeySaved,
     saveKey: deps.marketsSaveKey,
     creditsToday: deps.marketsCreditsToday,
+    marker: deps.marketsMark,
+    threshold: deps.marketsThreshold,
+    setThreshold: deps.marketsSetThreshold,
+    seenOnPhone: deps.marketsSeenOnPhone,
     enterDemo: deps.marketsEnterDemo,
     openOnGlasses: deps.marketsOpenOnGlasses,
   });

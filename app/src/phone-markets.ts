@@ -6,11 +6,12 @@
 // when the source has them (Bloomberg, Demo data), else the quote detail the glasses show (Eugene, 2026-12-10: "we
 // don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
-import { dailyLimitText, detailLines, displaySymbol, fixed, formatPct, formatPrice, marketMarker, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
+import { dailyLimitText, detailLines, displaySymbol, fixed, formatPct, formatPrice, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
   type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA } from './markets-twelve-data';
 import { renderCompanyPanel, renderIntradayPanel } from './phone-company';
+import { DEFAULT_MARKET_THRESHOLD, MARKET_THRESHOLDS, marketMarker, type MarketThreshold } from './markets-read';
 
 // Twelve Data's terms (Eugene, 2026-12-10): the key is the user's own account, under the provider's terms.
 export const TWELVE_DATA_TERMS = 'https://twelvedata.com/terms';
@@ -24,6 +25,10 @@ export type MarketsDeps = {
   keySaved?(): boolean;
   saveKey?(key: string): Promise<void>;
   creditsToday?(): number;
+  marker?(provider: string, quote: MarketQuote, reading: boolean, failed: boolean): string;
+  threshold?(): MarketThreshold;
+  setThreshold?(value: MarketThreshold): Promise<void>;
+  seenOnPhone?(provider: string, symbol: string, result: MarketSecurity): void;
   enterDemo?(): Promise<void>;
   // A tap on a ticker: the glasses show that security (main.ts openMarketFromPhone).
   openOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
@@ -82,6 +87,14 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   keyLinks.append(removeKey, getKey);
   keyForm.append(keyLabel, keyActions, keyLinks, limits, creditsToday, terms);
   providerBox.after(keyForm);
+  const thresholdBox = el(doc, 'div');
+  const thresholdLabel = el(doc, 'label');
+  const thresholdSelect = el(doc, 'select');
+  const markLegend = el(doc, 'p', 'note');
+  thresholdSelect.id = 'markets-new-threshold';
+  thresholdLabel.htmlFor = thresholdSelect.id;
+  thresholdBox.append(thresholdLabel, thresholdSelect, markLegend);
+  keyForm.after(thresholdBox);
   tickerNote.after(symbolNote);
 
   let settings: MarketsSettings | null = null;
@@ -94,9 +107,12 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   const panels = new Map<string, { key: string; result: MarketSecurity; node: HTMLElement }>();
   const panelId = (symbol: string) => `mkt-co-${symbol.replace(/[^A-Za-z0-9]/g, '-').toLowerCase()}`;
 
-  function showQuotes({ answer, error }: MarketWatchlist) {
+  let reading = false, failed = false, savingThreshold = false;
+  function showQuotes({ answer, error, reading: pending, failed: unavailable }: MarketWatchlist) {
     if (loadError && status.textContent === loadError) status.textContent = '';
     quotes = answer ?? null;
+    reading = !!pending;
+    failed = unavailable ?? (answer?.provider !== TWELVE_DATA && !!answer?.stale);
     loadError = error ? marketsErrorText(error) : '';
     draw();
   }
@@ -109,12 +125,14 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       settings = next;
       draw();
       if (!readQuotes) return;
+      reading = true;
+      draw();
       const result = deps.readWatchlist ? await deps.readWatchlist() : { answer: await deps.source().quotes(next.provider) };
       if (current === watchlistLoad) showQuotes(result);
     } catch (error) {
       if (current !== watchlistLoad) return;
       const code = marketReadError(error);
-      showQuotes({ error: code, answer: quotes && quotes.provider === settings?.provider ? { ...quotes, stale: { error: code } } : undefined });
+      showQuotes({ error: code, failed: true, answer: quotes && quotes.provider === settings?.provider ? { ...quotes, stale: { error: code } } : undefined });
     }
   }
 
@@ -132,7 +150,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
         deps.changed();
         return;
       }
-      if (!next || next.provider !== settings?.provider) quotes = null;
+      if (!next || next.provider !== settings?.provider) { quotes = null; reading = false; failed = false; }
       if (next) settings = next;
       loadError = '';
       companies.clear();
@@ -168,7 +186,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     return b;
   }
 
-  function loadCompany(symbol: string, shared?: Promise<MarketSecurity>) {
+  function loadCompany(symbol: string, shared?: Promise<MarketSecurity>, opening = false) {
     if (!settings && !shared) return;
     const prior = companies.get(symbol);
     if (!shared && prior?.request) return prior.request;
@@ -179,6 +197,9 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     void request.then(result => {
       if (companies.get(symbol)?.request !== request) return;
       companies.set(symbol, { result });
+      if (opening && shown && openSymbol === symbol && provider === settings?.provider && provider) {
+        deps.seenOnPhone?.(provider, symbol, result);
+      }
       draw();
     });
     return request;
@@ -187,7 +208,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     const opening = openSymbol !== symbol;
     openSymbol = opening ? symbol : null;
     if (opening) {
-      const request = loadCompany(symbol);
+      const request = loadCompany(symbol, undefined, true);
       if (request) void Promise.resolve(deps.openOnGlasses?.(symbol, request)).catch(() => {});
     }
     draw();
@@ -230,16 +251,26 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     // No chevron: at 360 px the row has about 78 px for the ticker beside the price and the three 44 px buttons, and a
     // 20 px chevron broke tickers mid-word. The ticker is in the link colour instead; aria-expanded tells the state.
     const label = el(doc, 'span', 'mkt-label');
-    label.append(el(doc, 'strong', '', displaySymbol(symbol)));
+    const fields = quote ?? { symbol };
+    const marker = deps.marker?.(settings!.provider, fields, reading, failed) ?? marketMarker(fields, undefined, undefined, reading, failed);
+    const mark = el(doc, 'span', 'mkt-mark muted', marker);
+    if (reading) {
+      mark.append(el(doc, 'span', 'dot ok'));
+      mark.setAttribute('role', 'img');
+      mark.setAttribute('aria-label', tr('readerWorking'));
+    }
+    label.append(mark, el(doc, 'strong', '', displaySymbol(symbol)));
     if (quote?.name) label.append(el(doc, 'span', 'muted mkt-name', quote.name));
     name.append(label);
     name.addEventListener('click', () => toggleCompany(symbol));
     row.append(name);
     const value = el(doc, 'div', 'mkt-px');
     if (quote && typeof quote.last === 'number' && (!quote.error || quote.cached)) {
-      const mark = marketMarker(quote);
       value.append(el(doc, 'span', '', formatPrice(quote.last)));
-      if (typeof quote.changePct === 'number') value.append(el(doc, 'span', `mkt-chg${mark === '+' ? ' up' : mark === '-' ? ' down' : ''}`, formatPct(quote.changePct)));
+      if (typeof quote.changePct === 'number') {
+        const direction = quote.changePct > 0 ? ' up' : quote.changePct < 0 ? ' down' : '';
+        value.append(el(doc, 'span', `mkt-chg${direction}`, formatPct(quote.changePct)));
+      }
       if (settings?.provider === TWELVE_DATA) value.append(el(doc, 'span', 'muted', quoteTimeText(quote)));
     }
     const rowStatus = quote
@@ -304,6 +335,19 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       }));
     }
     providerSelect.disabled = busy;
+    thresholdBox.hidden = !inSettings || !deps.setThreshold;
+    if (!thresholdBox.hidden) {
+      thresholdLabel.textContent = tr('marketsNewThreshold');
+      markLegend.textContent = tr('marketsMarkLegend');
+      thresholdSelect.disabled = savingThreshold;
+      const selected = deps.threshold?.() ?? DEFAULT_MARKET_THRESHOLD;
+      thresholdSelect.replaceChildren(...MARKET_THRESHOLDS.map(value => {
+        const option = el(doc, 'option', '', `${fixed(value, value === 0.5 ? 1 : 0)}%`);
+        option.value = String(value);
+        option.selected = value === selected;
+        return option;
+      }));
+    }
     const full = !!settings && watchlist.length >= settings.max;
     form.hidden = settings?.max === 0;
     add.disabled = busy || !settings || full;
@@ -352,6 +396,14 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       void change({ provider });
     }
   });
+  thresholdSelect.addEventListener('change', async () => {
+    if (!deps.setThreshold || savingThreshold) return;
+    savingThreshold = true;
+    thresholdSelect.disabled = true;
+    try { await deps.setThreshold(Number(thresholdSelect.value) as MarketThreshold); }
+    catch { status.textContent = tr('marketsStorage'); }
+    finally { savingThreshold = false; draw(); }
+  });
   keyForm.addEventListener('submit', event => {
     event.preventDefault();
     if (keyInput.value.trim()) setKey(keyInput.value);
@@ -379,8 +431,8 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     // The glasses read new quotes: the card shows the same ones.
     showQuotes,
     refreshWatchlist() { if (shown) void load(true); },
-    reload() { quotes = null; loadError = ''; companies.clear(); openSymbol = null; if (shown) void load(!deps.readWatchlist); },
-    reset() { settings = null; quotes = null; loadError = ''; keyInput.value = ''; shown = false; generation++; watchlistLoad++; companies.clear(); openSymbol = null; },
+    reload() { quotes = null; loadError = ''; reading = false; failed = false; companies.clear(); openSymbol = null; if (shown) void load(!deps.readWatchlist); },
+    reset() { settings = null; quotes = null; loadError = ''; reading = false; failed = false; keyInput.value = ''; shown = false; generation++; watchlistLoad++; companies.clear(); openSymbol = null; },
     // The glasses opened a security (their own click): the phone opens the same one under its row.
     showSecurity(symbol: string, request?: Promise<MarketSecurity>) {
       openSymbol = symbol;
