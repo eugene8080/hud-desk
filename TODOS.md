@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-10
 
-Current beta: **1.0.240**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
+Current beta: **1.0.243**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
 v1.0.199). 1.0.178 Approved, not public.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -14,25 +14,40 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   row 0, Left/Right, Enter, Esc). Also open: site/index.html still says 'Row 0 of the glasses switches modules' (a
   site change needs his OK). docs/session-list.md 'Module strip'.
 
-- [ ] **Markets module and the HUD Markets app for Even's 'Daily Utility' contest, Finance track (Eugene,
-  2026-12-10: "i want to win it").** Rules (hub.evenrealities.com/challenge, read 2026-12-10): tracks Transit,
-  Finance, Routines; one entry and one track per app; one cash award per creator; the nominated build must be
-  reviewed and PUBLISHED before 21 Dec 00:00 GMT+8 (= 20 Dec 16:00 UTC), no grace period; scoring track fit 20,
-  user value 30, usability and reliability 20, usage evidence 30 (Even Hub installs, launches, retention in the
-  window 7-21 Dec); Finance entries must name the data source, timestamps and delay; no trading; demos use invented
-  data. HUD Desk stays entered in Routines (1.0.233, In Review since 2026-12-08). Plan, Eugene's choices 2026-12-10:
-  ONE codebase, TWO apps: a Markets module in HUD Desk (it stays there after the contest; later News headlines per
-  ticker and WhatsApp commands from Messaging), also packed as a separate app 'HUD Markets' entered in Finance.
-  With a PC bridge: Bloomberg through blpapi on the bridge PC (consensus forward EPS, revenue, EBITDA, fwd P/E,
-  EV/EBITDA, target, ratings). Phone only: Eugene first chose Yahoo Finance; markets-phone then found (2026-12-10)
-  that the Even WebView enforces CORS on plugin fetches (hub.evenrealities.com/docs/build/networking) and Yahoo's
-  chart endpoint sends no Access-Control-Allow-Origin (its terms, section 6.10.9, also require permission for
-  automated collection). Eugene's choice the same day: Twelve Data with the user's own free key (CORS allowed; free
-  Basic 8/min, 800/day, quotes only, no forward estimates), plus a demo mode with invented data for judges. No real
-  Bloomberg data in the repo, screenshots or store material.
-  Workers 2026-12-10: markets-core (Claude: module, bridge provider interface, Bloomberg) and markets-phone (Codex:
-  phone-only feasibility, Yahoo provider, `markets:pack`, draft store/hud-markets.md). Eugene's steps: create the
-  'HUD Markets' app on Even Hub, submit it to the Finance track by about 15 Dec (review takes 2+ days), publish.
+- [ ] **HUD Desk enters Even's 'Daily Utility' contest in the Finance track, with its Markets module (Eugene,
+  2026-12-10: "i want to win it"; then "switch to finance and drop HUD market entry").** The separate HUD Markets app
+  is NOT entered (can be created after the contest; `npm run markets:pack` and store/hud-markets.md stay). Why
+  (rules at hub.evenrealities.com/challenge, read 2026-12-10): usage evidence (30%) is not limited to the nominated
+  version: new installs 7-20 Dec, launches per user active in both weeks 7-13 and 14-20 Dec, average session,
+  retention 7-13 -> 14-20 Dec (needs 10+ users in the base week; N/A is not scored as zero). HUD Desk has public users
+  already; HUD Markets would have started at zero about 16 Dec. One cash award per creator across all tracks; no
+  'duplicate works' to bypass the limits. Scoring: track fit 20 ('a clear task within the chosen track, supported by
+  the app's actual behavior'), user value 30 (includes 'the substantive improvement for an updated app'), usability
+  and reliability 20 ('working use on glasses'; a 3 'completes the task independently with a reproducible result'),
+  usage 30. Finance: 'Identify the data source, timestamps and any delay'; no transaction execution; demos with
+  demo or synthetic data. Deadline: the nominated version reviewed AND published before 21 Dec 00:00 GMT+8
+  (= 20 Dec 16:00 UTC), no grace period.
+  Entry route: HUD Desk is entered in Routines with 1.0.233 (In Review since 2026-12-08 16:15 UTC; still In Review
+  2026-12-10 17:30 UTC). A replacement does not need a withdrawal: 'To nominate a new version, explicitly select Add
+  to submission when submitting the update'; if it fails review or misses the deadline 'the previous valid entry
+  version remains in place'. The rules do not say whether the track can change on a replacement (section 4: 'choose
+  Add to submission, and select a track'). If the form keeps Routines, withdraw and re-enter in Finance by about
+  13 Dec (withdrawal removes the entry and 'an earlier review cannot be reused'). Publish 1.0.233 when Even approves
+  it (fallback entry; every week-1 user counts).
+  Data sources in HUD Desk's Markets: Bloomberg through the bridge (consensus estimates; needs the user's own
+  Terminal), Twelve Data on the phone with the user's own free key (no PC; quotes only; chosen 2026-12-10 over
+  Finnhub and Financial Modeling Prep, docs/markets-phone.md; Yahoo refused: no CORS, terms 6.10.9), Demo data
+  (invented, for screenshots and reviewers). Open Twelve Data question: Basic 'is not licensed for commercial use';
+  its terms do not address a free app where each user brings a key (store/hud-markets.md 'Internal release notes').
+  Work: worker markets-twelvedata (Codex, dispatched 2026-12-10 by the watch coordinator; merged by the Markets
+  coordinator): Twelve Data source in HUD Desk, working with no bridge paired. Open before submitting: the phone bar
+  overflows a 360 px phone (docs/markets.md; Eugene to choose: icon-only Settings button recommended, shorter
+  names, a scrolling bar, or a fifth text size); no licence note yet on a shared glasses picture of Markets;
+  Eugene's G2 and phone check of Markets; then the coordinator drafts the Finance entry text and a 'new since
+  1.0.199' note, Eugene uploads with Add to submission choosing Finance (target 12-13 Dec), publishes after
+  approval, and posts on Reddit/Discord during 14-20 Dec.
+  Earlier the same day (superseded): one codebase, two apps, HUD Desk kept in Routines and HUD Markets in Finance.
+  No real Bloomberg data in the repo, screenshots or store material.
 
 - [ ] **HUD Watch: little context for a session waiting on a question.** 2026-12-08 live check (beta 1.0.235):
   for a Claude session at a choice menu the screen read is empty (the menu covers it) and /api/history gives 6
