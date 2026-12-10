@@ -2,7 +2,7 @@
 
 **Read your agent sessions, email and chats on G2. Talk, type on a Bluetooth keyboard, open pictures.**
 
-HUD Desk (formerly Orca Glass, renamed 2026-11-27) connects Even Realities G2 glasses to the Claude Code and Codex sessions on your Windows PC or Mac (with or without Orca), to Gmail or any IMAP/SMTP mailbox, and to Beeper chats. The top row on the glasses switches between Coding, Email, Messaging, Reader and AI Chat as the bridge offers them. The bridge on your PC handles mail, messages, speech and local models. AI Chat can also use a cloud engine you choose.
+HUD Desk (formerly Orca Glass, renamed 2026-11-27) connects Even Realities G2 glasses to the Claude Code and Codex sessions on your Windows PC or Mac (with or without Orca), to Gmail or any IMAP/SMTP mailbox, and to Beeper chats. Click the module name at the top left of a list on the glasses and the top row lists every module the bridge offers (Coding, Email, Messaging, Reader, AI Chat, Markets, in the phone bar's order); swipe to one and click to switch. The bridge on your PC handles mail, messages, speech and local models. AI Chat can also use a cloud engine you choose.
 
 This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.com/2ero20ne/orca-glass), licensed under MIT. It is developed and tested with the Even Realities app on Android; the Even Hub app has no Android-specific code, but it has not been tried on an iPhone. The plugin ID stays `com.eugene8080.orcaglass`.
 
@@ -48,7 +48,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 - Original Picture tuned for the G2's 16 green levels (flat tones for charts and screenshots, thin edges and dithering for photos), Zoom in sections, and AI Readout with the picture-reading engine selected in Settings.
 
 **Keyboard**
-- Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `Ctrl+1` to `Ctrl+5` choose the modules; `Ctrl+6` shows the phone's Settings page (again: the module page); `?` shows every key on the glasses.
+- Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `Ctrl+1` to `Ctrl+5` choose the modules and `Tab` steps to the next one; `Enter` on the top row opens the module strip (`Left` / `Right` move, `Enter` picks, `Esc` closes); `Ctrl+6` shows the phone's Settings page (again: the module page); `?` shows every key on the glasses.
 - On every module list `Ctrl+F` finds rows as you type (`F3` / `Shift+F3` next and previous), and `Enter` searches the content: Gmail's own search, Beeper's message search, the Reader's documents, the AI chats and the Coding transcripts ([how it works](docs/search.md)).
 
 **Reader: articles, PDFs and notes ([how it works](docs/reader.md))**

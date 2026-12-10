@@ -273,7 +273,8 @@ is centered using measured native text widths, and the active module's count
 is at the right. The aligned page uses six text containers. Coding's two
 filter rows and seven session slots start at row 1.
 
-Click row 0 to cycle through modules offered by the bridge. The name updates
+Until 2026-12-10 a click on row 0 cycled through the modules offered by the bridge (since then it opens the module
+strip, below; Tab still cycles). The name updates
 immediately and the list loads after 600 ms without another click. Bridges
 with no `modules` field offer Coding. The last module is stored on the phone.
 Each module retains its page, cursor and filters when switching. Swipe up from
@@ -287,6 +288,47 @@ Coding-only behavior with a legacy capabilities response. The simulator's
 glasses screenshot endpoint returned solid green, so the layout was checked
 from container positions and content in the automation log. Physical G2
 verification is pending.
+
+## Module strip (2026-12-10)
+
+Eugene, 2026-12-10: "i want to click the module at the top left of each page. then when that happens, the entire
+top row clears of 'HUD Desk {version} {page of page}' and instead shows the same row of modules in the phone app in
+the same order ... Settings is skipped when then the user SWIPES left and right and clicks once to select the new
+module. if the text does not fit the top row, we can do short form too."
+
+- **Open:** a click on row 0 of any module list (or `Enter` there). Row 0 loses its button, version and range (or
+  Find's label) and shows every module the bridge offers in the phone bar's order, Coding, Email, Messaging, Reader,
+  AI Chat, Markets, with the one on screen in brackets: ` Coding  [Email]  Messaging   Reader   AI Chat   Markets `.
+  Settings is a phone page, never in the strip. The rows under row 0 do not change. With one module offered, a click
+  on row 0 does nothing.
+- **Move:** a swipe forward moves the brackets one module right, a swipe back one left; both wrap at the ends. The
+  list's cursor stays on row 0 and nothing is read from the bridge. Keys: `Right`, `Down`, `j`, `PgDn` right;
+  `Left`, `Up`, `k`, `PgUp` left.
+- **Pick:** a click (or `Enter`) on another module switches to it as the phone bar does: its button at once, then
+  its list at its kept page and row. A click on the module already on screen, a double-click, `Esc`, `Backspace` or
+  `u` closes the strip and row 0 is as before. A double-click in the strip never closes the app.
+- **Closed by** the phone choosing a module (the one on screen too), `Tab` (the next module), `Ctrl+1..5`, any other
+  key (which then does its usual job), and any other page replacing the list. A repaint of the same page (the
+  glasses back in the foreground) and a refresh of the list in place keep it open.
+- **Text:** the module under the brackets is `[Name]`; every other one has a space in each bracket's place, so the
+  names keep their places when the brackets move (a bracket is 7 px in the glasses' font, a space 5 px). No unread
+  counts: the phone bar shows none, a count changing while the strip is open would move the names after it, and the
+  module's own row 0 shows its count once it is on screen.
+- **Fit:** full names when the whole strip fits row 0: native text in the head container (548 px less 6 px slack,
+  measured with the firmware's advances), a pixel font from the button's x to the right column's end in its own
+  widths. Otherwise the full name whose short form saves the most is shortened first, one at a time, until it fits
+  (i18n keys `moduleCodingShort` .. `moduleMarketsShort`, English `Code Mail Msg Read AI Mkt`). Measured on
+  2026-12-10: every pixel font fits all six full names in all nine languages; native Japanese is 611 px with full
+  names, so it shows `AI` for AI Chat (527 px). tests/ui-languages.test.mjs checks every language, font, module set
+  and cursor position.
+- **How the swipes reach the app:** a module list is never a firmware list. Native text, the compact menu and the
+  pixel fonts all take swipes in one blank, full-screen event-capturing text container (`menu-input`,
+  `fine-input`) and draw the cursor themselves, so the strip takes `SCROLL_TOP` / `SCROLL_BOTTOM` before the list's
+  cursor code and no page is rebuilt: native text rewrites the head container (and the right label when it opens or
+  closes), the compact menu its body text, a pixel font the top tiles that changed.
+- **Other pages:** documents, chats, AI chats and the Markets detail page are text pages with no module name at the
+  top and no clickable row 0; the picker lists with their own head (News feeds, a feed, Browse, Recent, Search,
+  Share to a chat, the `/` picker) never put the cursor on it. None of them has the strip.
 
 ## Earlier changes
 

@@ -51,7 +51,7 @@ import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat
 import { syncPickRows } from './pick-rows';
 import { syncWidgetKey } from './widget-key';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
-import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
+import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, stepModule, moduleStrip, stripText, stripLabels, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
 import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
@@ -116,7 +116,11 @@ type Screen = (
       // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
-      find?: string; findQueued?: boolean; itemCount?: number; statusRow?: (selected: number) => string; paintedStatus?: string }
+      find?: string; findQueued?: boolean; itemCount?: number; statusRow?: (selected: number) => string; paintedStatus?: string;
+      // The module strip (2026-12-10): while set, row 0 shows every offered module with this one bracketed under the
+      // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
+      // keeps it and any other page closes it (show clears it on a list that was not on screen).
+      strip?: GlassModule }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
@@ -918,6 +922,9 @@ async function inputHint() {
 }
 
 async function show(s: Screen, reloadText = false, repaint = false) {
+  // The module strip lives only while its page stays on screen: a list shown again after another page (back from an
+  // opened item, a phone pick) starts with row 0 as usual. A repaint of the page on screen keeps it.
+  if (s.kind === 'list' && s.strip !== undefined && current !== s) s.strip = undefined;
   // Find in a list (2026-12-02) ends when anything but its module's list is shown (an opened item, another
   // module, a menu); its query stays for F3.
   if (listFinding && !(s.kind === 'list' && s.module === listFinding.module && !s.pickHead)) {
@@ -1711,11 +1718,20 @@ const rowZeroButton = (module: GlassModule = activeModule, s?: SessionMenuScreen
   moduleButton(moduleLabel(module), s?.omitUnread ? 0 : moduleUnread[module]);
 const rowZeroHeading = (right = '', s?: SessionMenuScreen) =>
   moduleHeading(moduleLabel(activeModule), undefined, s?.omitUnread ? 0 : moduleUnread[activeModule], right);
-// Row 0's right label: the Find query while Ctrl+F is on in the list (2026-12-02), else the page's range.
-const rightLabel = (s: SessionMenuScreen) => s.find ?? s.count ?? '';
+// Row 0's right label: the Find query while Ctrl+F is on in the list (2026-12-02), else the page's range. Nothing
+// while the module strip is open: the strip takes the whole row (Eugene, 2026-12-10: "the entire top row clears").
+const rightLabel = (s: SessionMenuScreen) => s.strip !== undefined ? '' : s.find ?? s.count ?? '';
 // Row 0's native text left of that label: the button and the centred version; while Find is on the button only, so a
-// long label ('Find: survey| · wrapped') never runs into the version (2026-12-02, simulator render).
-const rowZeroText = (s: SessionMenuScreen) => s.find !== undefined ? rowZeroButton(activeModule, s) : rowZeroHeading(rightLabel(s), s);
+// long label ('Find: survey| · wrapped') never runs into the version (2026-12-02, simulator render). While the module
+// strip is open: the strip, fitted to the head container in the glasses' font.
+const rowZeroText = (s: SessionMenuScreen) => s.strip !== undefined ? moduleStrip(modules, s.strip)
+  : s.find !== undefined ? rowZeroButton(activeModule, s) : rowZeroHeading(rightLabel(s), s);
+// The strip in a pixel font: fitted to the room row 0's button has in that font (from the button's x to the right
+// column's end, fineListBase), measured in the font's own widths, so a narrow font keeps more full names.
+function fineStripText(s: SessionMenuScreen, font: FineFont): string {
+  const L = fineListLayout(font), measure = fineMeasure(font);
+  return stripText(stripLabels(modules, text => measure(text) <= L.right - L.titleX, measure), modules.indexOf(s.strip!));
+}
 // The rows a list draws: a results list's last row is its status row, the snippet of the row under the cursor.
 function shownColumns(s: SessionMenuScreen): SessionColumns[] {
   const columns = s.columns ?? [];
@@ -1744,7 +1760,9 @@ function snapListCursor(s: SessionMenuScreen) {
 // What a pixel-font list shows: row 0 and the rows of a module list, or a picker's rows.
 function fineListModel(s: SessionMenuScreen): FineList {
   if (s.module || s.pickHead) return {
-    head: { button: s.pickHead ?? rowZeroButton(activeModule, s), title: s.pickHead || s.find !== undefined ? '' : sessionHeading(), count: s.toast ?? rightLabel(s) },
+    // The module strip in the button's place, alone on row 0 (no version, no count, no toast).
+    head: s.strip !== undefined && !s.pickHead ? { button: fineStripText(s, s.fine!), title: '', count: '' }
+      : { button: s.pickHead ?? rowZeroButton(activeModule, s), title: s.pickHead || s.find !== undefined ? '' : sessionHeading(), count: s.toast ?? rightLabel(s) },
     // columns[i] is screen row i + 1 (row 0 is the head); headings index screen rows.
     rows: shownColumns(s).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1) })),
   };
@@ -1768,8 +1786,8 @@ function paintFineList(s: SessionMenuScreen): Promise<number> {
   const run = listTileWrites.then(async () => {
     if (current !== s || !s.fine) return 0;
     const t0 = Date.now();
-    // What a swipe, a dot step, a toast or a module switch on row 0 changes.
-    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}`;
+    // What a swipe, a dot step, a toast, a module switch or a strip move on row 0 changes.
+    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}`;
     let drawn = state();
     let tiles = fineListScreenTiles(s);
     // The cursor's tile first: the left tile of the half its row is in (no row crosses y 144).
@@ -1969,15 +1987,61 @@ function selectModule(next: GlassModule) {
   return moduleRevision;
 }
 
-function paintModuleHeading(screen: SessionMenuScreen, revision: number) {
+// The row-0 write waiting in sessionCursorWrites, if any. It reads row 0's state when its turn comes, so a request for
+// the same page and revision while it waits joins it (quick swipes along the strip send one write, not one each, and a
+// pick does not wait behind writes of positions already passed). count: it writes the right label too.
+let headWrite: { screen: SessionMenuScreen; revision: number; count: boolean } | null = null;
+// withCount: row 0's right label too (MENU_COUNT), when the module strip opened or closed: the strip clears it and
+// takes the whole row. A move along the strip or a new module's button rewrites the head container only.
+function paintModuleHeading(screen: SessionMenuScreen, revision: number, withCount = false) {
   // A pixel-font list draws row 0 from activeModule: its tile is drawn again with the cursor's.
   if (screen.fine) { if (!screen.cursorWriting) sessionCursorWrites = updateSessionCursor(screen); return; }
+  if (headWrite?.screen === screen && headWrite.revision === revision) { headWrite.count ||= withCount; return; }
+  const job = headWrite = { screen, revision, count: withCount };
   sessionCursorWrites = sessionCursorWrites.then(async () => {
+    if (headWrite === job) headWrite = null;
     if (current !== screen || revision !== moduleRevision) return;
     const container = screen.compat ? BODY : HEAD;
     await upgradeText(new TextContainerUpgrade({ containerID: container.containerID, containerName: container.containerName,
       content: screen.compat ? compatibilityText(screen) : rowZeroText(screen) }));
+    // The compact menu draws row 0 and its label in one body text, written just above.
+    if (!job.count || screen.compat || current !== screen || revision !== moduleRevision) return;
+    await upgradeText(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName,
+      content: nativeRight(rightLabel(screen), MENU_COUNT.width) }));
   }).catch(e => diag((e as Error).message));
+}
+
+// ---- The module strip (Eugene, 2026-12-10) ----
+// A click on row 0 of a module list (or Enter there) opens it: row 0 shows every offered module in the phone bar's
+// order with the one on screen bracketed. A swipe forward (or Right, Down, j) moves the brackets one module right, a
+// swipe back one left, wrapping at the ends; the list's own cursor stays on row 0 and nothing is read from the bridge.
+// A click on another module switches to it as the phone bar does (its list at its kept page and row); a click on the
+// module already on screen, a double-click or Esc closes the strip and row 0 is as before. The swipes reach the app in
+// every list layout: a module list is never a firmware list (native text, the compact menu and the pixel fonts all
+// take the swipes in one blank event-capturing text container and draw the cursor themselves), so no page is redrawn.
+function openStrip(screen: SessionMenuScreen) {
+  // One module: nothing to choose (a click on row 0 did nothing then before the strip, too).
+  if (modules.length < 2 || current !== screen || !screen.module) return;
+  screen.strip = modules.includes(activeModule) ? activeModule : modules[0];
+  paintModuleHeading(screen, moduleRevision, true);
+}
+function moveStrip(screen: SessionMenuScreen, step: -1 | 1) {
+  if (screen.strip === undefined) return;
+  screen.strip = stepModule(modules, screen.strip, step);
+  paintModuleHeading(screen, moduleRevision);
+}
+// Back to row 0 as it was: the module button, the version and the range (or Find's label).
+function closeStrip(screen: SessionMenuScreen) {
+  if (screen.strip === undefined) return;
+  screen.strip = undefined;
+  paintModuleHeading(screen, moduleRevision, true);
+}
+function pickStrip(screen: SessionMenuScreen) {
+  const chosen = screen.strip;
+  if (chosen === undefined) return;
+  if (chosen === activeModule || !modules.includes(chosen)) { closeStrip(screen); return; }
+  // choosePhoneModule closes the strip and paints the chosen module's button at once, then shows its list.
+  void choosePhoneModule(chosen);
 }
 
 async function finishModuleSwitch(owner: Screen | null, revision: number) {
@@ -1997,21 +2061,34 @@ async function finishModuleSwitch(owner: Screen | null, revision: number) {
   }
 }
 
+// The phone bar, Ctrl+1..5, the command palette and a pick in the module strip. Any of them closes the strip: the
+// module chosen is drawn on row 0 at once, then its list. The right label the strip cleared stays blank until that
+// list is drawn (the old module's range would be wrong, and one write less keeps the switch quick).
 async function choosePhoneModule(next: GlassModule) {
-  if (!modules.includes(next) || (next === activeModule && !modulePending)) return;
+  const owner = current;
+  const strip = owner?.kind === 'list' && owner.strip !== undefined;
+  if (owner?.kind === 'list') owner.strip = undefined;
+  if (!modules.includes(next) || (next === activeModule && !modulePending)) {
+    // The module already on screen: no switch; an open strip closes and row 0 is as before.
+    if (strip && owner?.kind === 'list') paintModuleHeading(owner, moduleRevision, true);
+    return;
+  }
   cancelCapture?.();
   holding = false;
-  const owner = current;
   const revision = selectModule(next);
   if (owner?.kind === 'list' && owner.module) paintModuleHeading(owner, revision);
   await finishModuleSwitch(owner, revision).catch(e => diag((e as Error).message));
 }
 
+// Tab (and nothing else since the strip, 2026-12-10): the next module, painted at once, its list 400 ms later so
+// quick Tabs pass modules without reading each. An open strip closes.
 function cycleModule(screen: SessionMenuScreen) {
+  const strip = screen.strip !== undefined;
+  screen.strip = undefined;
   const next = nextModule(modules, activeModule);
-  if (next === activeModule) return;
+  if (next === activeModule) { if (strip) paintModuleHeading(screen, moduleRevision, true); return; }
   const revision = selectModule(next);
-  paintModuleHeading(screen, revision);
+  paintModuleHeading(screen, revision, strip);
   moduleTimer = setTimeout(() => {
     moduleTimer = undefined;
     if (screen.module === activeModule && moduleCache.has(activeModule)) { modulePending = false; return; }
@@ -2112,7 +2189,7 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
     // Find (2026-12-02): its label stays in row 0's right column on every page Find shows.
     find: listFinding?.module === module ? listFindLabel(listFinding, listText === 'native' ? undefined : listText) : undefined,
     menuActions: [...(screen.menuActions ?? []), listFontAction(), extraDimmingAction(LIST_DIMMING_ACTION, showModule)],
-    onPick: (i) => { if (i === 0) cycleModule(list); else if (!modulePending) screen.onPick(i - 1); } };
+    onPick: (i) => { if (i === 0) openStrip(list); else if (!modulePending) screen.onPick(i - 1); } };
   positions[module] = { page, cursor };
   if (screen.stride) moduleStrides[module] = screen.stride;
   if (!mounted) visit({ key: `list:${module}`, label: moduleLabel(module), module, open: () => showModule() }, false);
@@ -2128,7 +2205,7 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
   const write = sessionCursorWrites.then(async () => {
     if (current !== mounted || revision !== moduleRevision || fontRevision !== listFontRevision || mounted.paging) return;
     const cursor = Math.min(fresh.keepRow ?? mounted.selected ?? 0, fresh.items.length - 1);
-    const onPick = (i: number) => { if (i === 0) cycleModule(mounted); else if (!modulePending) pick(i - 1); };
+    const onPick = (i: number) => { if (i === 0) openStrip(mounted); else if (!modulePending) pick(i - 1); };
     // Row 0's button takes the fresh unread count (moduleUnread holds what the glasses show until here).
     const takeUnread = () => { if (fresh.unread !== undefined) moduleUnread[mounted.module!] = fresh.unread; };
     if (mounted.fine) {
@@ -2152,7 +2229,8 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
     }
     const before = moduleRowText(mounted);
     takeUnread();
-    const after = moduleRowText({ ...fresh, selected: cursor, compat: mounted.compat, menuFrame: mounted.menuFrame });
+    // An open module strip stays open across a refresh in place (row 0 keeps the strip, the right label stays blank).
+    const after = moduleRowText({ ...fresh, selected: cursor, compat: mounted.compat, menuFrame: mounted.menuFrame, strip: mounted.strip });
     mounted.paging = true;
     try {
       for (const [containerID, containerName, content] of after) {
@@ -2163,7 +2241,7 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
       if (current !== mounted || revision !== moduleRevision) return;
       Object.assign(mounted, { ...fresh, selected: cursor, paintedSelection: cursor, compat: mounted.compat, menuFrame: mounted.menuFrame,
         paintedCursor: menuCursorText(fresh.columns!, cursor, mounted.menuFrame),
-        onPick: (i: number) => { if (i === 0) cycleModule(mounted); else if (!modulePending) pick(i - 1); } });
+        onPick: (i: number) => { if (i === 0) openStrip(mounted); else if (!modulePending) pick(i - 1); } });
       positions[mounted.module!].cursor = cursor;
       phone?.renderLists();
       if (mounted.module !== 'coding') syncLoadingDots(mounted);
@@ -6161,7 +6239,8 @@ function listToast(text: string) {
   }
   const write = (content: string) => {
     sessionCursorWrites = sessionCursorWrites.then(async () => {
-      if (current !== list) return;
+      // The module strip has the whole row: no toast over it (closing it writes the range back).
+      if (current !== list || list.strip !== undefined) return;
       await upgradeText(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName,
         content: nativeRight(content, MENU_COUNT.width) }));
     }).catch(e => diag((e as Error).message));
@@ -7048,8 +7127,23 @@ function turnGlassPage(s: Screen, step: -1 | 1, refreshAtEnd: boolean): boolean 
   return false;
 }
 
+// The keys of the open module strip (2026-12-10): Left/Up/k/PageUp one module left, Right/Down/j/PageDown one right
+// (the list keys and the page keys, as a swipe would), Enter or o picks, Esc, Backspace or u closes. false: not a
+// strip key (the keydown handler then closes the strip and the key does what it does on the list).
+function stripKey(screen: SessionMenuScreen, key: string): boolean {
+  switch (key) {
+    case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'k': moveStrip(screen, -1); return true;
+    case 'ArrowRight': case 'ArrowDown': case 'PageDown': case 'j': moveStrip(screen, 1); return true;
+    case 'Enter': case 'o': pickStrip(screen); return true;
+    case 'Escape': case 'Backspace': case 'u': closeStrip(screen); return true;
+  }
+  return false;
+}
+
 function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeList) => void): boolean {
   const key = keyName(ev);
+  // An arrow whose keydown never reached the page arrives here on its keyup (the keydown handler takes the rest).
+  if (s.kind === 'list' && s.strip !== undefined && stripKey(s, key)) return true;
   if (key === 'n' && s.kind === 'text' && s.imageView?.image) {
     const view = s.imageView;
     view.invert = !(view.invert ?? view.image!.negative ?? view.image!.mean > 0.6);
@@ -7889,6 +7983,16 @@ function onEvent(e: EvenHubEvent) {
   // Ignore repeated swipes/clicks during a fetch so one edge gesture changes
   // exactly one page and cannot activate a row from the page being replaced.
   if (s.kind === 'list' && s.paging) return;
+  // The module strip (2026-12-10): swipes move along it, not the list's cursor; a click picks, a double-click closes.
+  // A hold is left to the list (row 0 asks nothing on a hold).
+  if (s.kind === 'list' && s.strip !== undefined) {
+    if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
+      moveStrip(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
+      return;
+    }
+    if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) { closeStrip(s); return; }
+    if (type === OsEventTypeList.CLICK_EVENT) { pickStrip(s); return; }
+  }
   if (s.kind === 'list' && (s.module || s.pickHead || s.workspacePicker || s.agentPicker || s.textPicker) && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
     if (s.module && modulePending) return;
     const step = type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1;
@@ -7946,7 +8050,8 @@ function onEvent(e: EvenHubEvent) {
     // 先頭項目(0)も既定値として省かれうる
     if (s.module || s.pickHead || s.workspacePicker || s.agentPicker || s.textPicker) {
       const index = e.listEvent?.currentSelectItemIndex ?? s.selected ?? 0;
-      if (s.module && index === 0) { cycleModule(s); return; }
+      // Row 0 is the module button: a click opens the module strip (2026-12-10; it cycled to the next module before).
+      if (s.module && index === 0) { openStrip(s); return; }
       // The opened row is the list position: back returns to it and j/k in the reader move from it.
       if (s.module) { positions[s.module].cursor = index; phone?.renderLists(); }
       // Finish in-flight cursor writes before reusing BODY on the next page.
@@ -8881,6 +8986,15 @@ async function main() {
       diag(`Key: Tab in Recent${ev.ctrlKey ? ' (Ctrl)' : ''}`);
       glassEvent(ev.shiftKey ? OsEventTypeList.SCROLL_TOP_EVENT : OsEventTypeList.SCROLL_BOTTOM_EVENT);
       return;
+    }
+    // The module strip takes its keys first (before Find's typing or the IDE keys); any other key closes it, then does
+    // what it does on the list (Tab the next module, Ctrl+1..5 a module, Ctrl+F Find, c a new mail).
+    const strip = current?.kind === 'list' && current.strip !== undefined ? current : null;
+    const stripName = keyName(ev);
+    // A modifier pressed alone (the Ctrl of a coming Ctrl+1) leaves the strip open until its key arrives.
+    if (strip && !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(stripName)) {
+      if (!(ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) && stripKey(strip, stripName)) { ev.preventDefault(); return; }
+      closeStrip(strip);
     }
     if (ideKey(ev)) { ev.preventDefault(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;

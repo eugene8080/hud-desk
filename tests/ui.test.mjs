@@ -366,6 +366,14 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   };
 }
 
+// The module strip (2026-12-10): a click on row 0 opens it, `steps` swipes move along it (forward = right, wrapping),
+// a click picks. The list's cursor must be on row 0, as on the glasses.
+async function stripTo(h, steps = 1) {
+  await h.tap();
+  for (let i = 0; i < Math.abs(steps); i++) await h.scroll(steps > 0 ? 'down' : 'up');
+  await h.tap(); await h.debounce();
+}
+
 const voiceBody = h => {
   // The newest voice-body text: a later in-place update, else the voice page's own container.
   const page = h.pages.findLast(p => p.textObject.some(c => c.containerName === 'voice-body'));
@@ -737,14 +745,14 @@ test("Messaging shows the owner's own chat as '<name> (You)' on the glasses and 
   }
 });
 
-test('Row zero cycles Coding, Email, Messaging, then Coding in bridge capability order', async () => {
+test('Row zero\'s module strip steps Coding, Email, Messaging, then Coding in bridge capability order', async () => {
   const { chat } = chatFixture();
   const h = await moduleHarness({ capabilities: { modules: ['chat', 'email', 'coding'] }, mail: mailFixture().fixture, chat });
   assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat']);
   // Row 0's button carries the module's unread count (2026-11-30): the fixture mail is unread, five
   // of the ten chats are; no Coding session is unread.
   for (const [name, button] of [['Email', '[Email {1}]'], ['Chat', '[Messaging {5}]'], ['Coding', '[Coding]']]) {
-    await h.tap(); await h.debounce();
+    await stripTo(h, 1);
     assert.ok(container(h, 'head').content.startsWith(button), container(h, 'head').content);
     assert.equal(h.storage.get('module'), name.toLowerCase());
   }
@@ -1065,7 +1073,7 @@ test('row zero fits the centered longest release title, module labels and counts
   }
 });
 
-test('row zero debounces module loads, wraps over offered modules, and restores each position', async () => {
+test('Tab debounces module loads; the module strip wraps over offered modules and restores each position', async () => {
   const { fixture, requests } = mailFixture();
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'future', 'email', 'email'] }, mail: fixture });
   assert.match(container(h, 'head').content, /^\[Coding\]\s+HUD Desk/);
@@ -1075,22 +1083,26 @@ test('row zero debounces module loads, wraps over offered modules, and restores 
   assert.match(container(h, 'menu-cursor').content.split('\n')[1], /^>/);
   await h.scroll('up');
   assert.match(h.upgrades.at(-1).content.split('\n')[0], /^>/);
-  await h.tap();
+  // Tab: the next module's button at once, its list 400 ms later; a Tab back before then reads nothing.
+  await h.key('Tab');
   assert.match(h.upgrades.at(-1).content, /^\[Email\]\s+HUD Desk/);
-  assert.equal([...h.timeouts.values()][0].delay, 400);
+  assert.ok([...h.timeouts.values()].some(t => t.delay === 400), 'the list waits 400 ms');
   assert.equal(requests.length, 0);
-  await h.tap(); await h.debounce();
-  assert.equal(requests.length, 0);
-  assert.equal(h.storage.get('module'), 'coding');
-  await h.tap(); await h.debounce();
+  await h.debounce();
   assert.equal(h.storage.get('module'), 'email');
   assert.equal(requests[0].page, 0);
+  await h.key('Tab'); await h.debounce();
+  assert.equal(h.storage.get('module'), 'coding');
+  assert.equal(container(h, 'body').content, codingPage);
+  // The strip: two modules offered ('future' unknown, 'email' once); a swipe back from Coding wraps to Email.
+  await stripTo(h, -1);
+  assert.equal(h.storage.get('module'), 'email');
   for (let i = 0; i < 10; i++) await h.scroll('down');
   assert.match(container(h, 'body').content, /Page 1 survey/);
-  await h.scroll('up'); await h.tap(); await h.debounce();
+  await h.scroll('up'); await stripTo(h, 1);
   assert.equal(container(h, 'body').content, codingPage);
   assert.match(container(h, 'menu-cursor').content.split('\n')[0], /^>/);
-  await h.tap(); await h.debounce();
+  await stripTo(h, 1);
   assert.match(container(h, 'body').content, /Page 1 survey/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[0], /^>/);
   await h.back();
@@ -1126,9 +1138,8 @@ test('phone and glasses use the same module and label selection in both directio
   await h.pickRow(2);
   assert.equal(phone.selectedMailLabels().has('work:INBOX'), true);
   assert.equal(h.storage.get('mail-labels'), '["work:Label_1","work:INBOX"]');
-  await h.back(); await h.scroll('up'); await h.tap();
+  await h.back(); await h.scroll('up'); await stripTo(h, 1);
   assert.equal(phone.modules().selected, 'coding');
-  await h.debounce();
   assert.match(container(h, 'head').content, /^\[Coding\]/);
   assert.equal(h.storage.get('module'), 'coding');
 });
@@ -1136,10 +1147,10 @@ test('phone and glasses use the same module and label selection in both directio
 test('a cached module paints before its delayed refresh and applies new rows without moving the cursor', async () => {
   const { fixture } = mailFixture();
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, mail: fixture });
-  await h.tap(); await h.debounce();
+  await stripTo(h, 1);
   let complete;
   h.api.threads = () => new Promise(resolve => { complete = resolve; });
-  await h.tap(); await h.debounce();
+  await stripTo(h, 1);
   assert.equal(typeof complete, 'function');
   assert.match(container(h, 'head').content, /^\[Coding\]/);
   assert.match(container(h, 'body').content, /Session 0/);
@@ -1594,7 +1605,7 @@ test('AI Chat follows Reader, lists New chat and titled sessions with provider a
     chatRecord({ id: 'standalone', item: null, title: 'How far is the trail?', engine: 'local' })]);
   const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'reader' }, reader: readerFixture().reader, mail: mail.fixture, chat: chat.chat, ai: fake.api });
   assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat', 'reader', 'ai']);
-  await h.pickRow(0); await h.debounce();
+  await h.pickRow(0); await h.scroll('down'); await h.tap(); await h.debounce();
   assert.equal(h.storage.get('module'), 'ai');
   assert.match(container(h, 'head').content, /^\[AI Chat\]/);
   assert.match(container(h, 'menu-count').content, /1-2 of 2/);
@@ -1782,14 +1793,14 @@ test('API maps only AI handles to the private AI message route, without replay',
     ['/api/say', { handle: 'terminal-1', text: 'Reply' }]]);
 });
 
-test('Row zero cycles Coding, Email, Messaging, Reader when the bridge offers the Reader, and skips it when not', async () => {
+test('Row zero\'s module strip steps Coding, Email, Messaging, Reader when the bridge offers the Reader, and skips it when not', async () => {
   const { chat } = chatFixture();
   const docs = readerFixture();
   const h = await moduleHarness({ capabilities: { modules: ['reader', 'chat', 'email', 'coding'] }, mail: mailFixture().fixture, chat, reader: docs.reader });
   assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat', 'reader']);
   // Each button with its module's unread count (2026-11-30); no Coding session is unread.
   for (const [name, button] of [['Email', '[Email {1}]'], ['Chat', '[Messaging {5}]'], ['Reader', '[Reader {2}]'], ['Coding', '[Coding]']]) {
-    await h.tap(); await h.debounce();
+    await stripTo(h, 1);
     assert.ok(container(h, 'head').content.startsWith(button), name);
     assert.equal(h.storage.get('module'), name.toLowerCase());
   }
@@ -1799,6 +1810,169 @@ test('Row zero cycles Coding, Email, Messaging, Reader when the bridge offers th
   // A saved Reader module the bridge no longer offers opens Coding.
   const fallback = await moduleHarness({ capabilities: { modules: ['coding'] }, storage: { module: 'reader' }, reader: docs.reader });
   assert.ok(container(fallback, 'head').content.startsWith('[Coding]'));
+});
+
+// ---- The module strip (Eugene, 2026-12-10: "i want to click the module at the top left of each page ... the entire
+// top row clears ... and instead shows the same row of modules in the phone app in the same order ... the user SWIPES
+// left and right and clicks once to select the new module") ----
+test('Module strip: a click on row 0 lists the offered modules in the phone bar order, the one on screen bracketed; swipes move and wrap; a click switches', async () => {
+  const { chat } = chatFixture();
+  const docs = readerFixture();
+  const mail = mailFixture();
+  const h = await moduleHarness({ capabilities: { modules: ['reader', 'chat', 'email', 'coding'] }, storage: { module: 'email' }, mail: mail.fixture, chat, reader: docs.reader });
+  assert.match(container(h, 'head').content, /^\[Email \{1\}\]\s+HUD Desk/);
+  assert.ok(container(h, 'menu-count').content.trim(), 'a range before the strip');
+  const cursor = container(h, 'menu-cursor').content;
+  assert.match(cursor.split('\n')[0], /^>/);
+  const pages = h.pages.length, requests = mail.requests.length, lists = docs.calls.list.length;
+  await h.tap();
+  // The bar's order (Coding, Email, Messaging, Reader; the bridge listed them in another), no Settings, no counts.
+  assert.equal(container(h, 'head').content, ' Coding  [Email]  Messaging   Reader ');
+  assert.equal(container(h, 'menu-count').content.trim(), '', 'the range is cleared: the strip has the row');
+  assert.equal(h.pages.length, pages, 'no page is rebuilt');
+  assert.equal(container(h, 'menu-cursor').content, cursor, "the list's cursor stays on row 0");
+  await h.scroll('down');
+  assert.equal(container(h, 'head').content, ' Coding   Email  [Messaging]  Reader ');
+  await h.scroll('down'); await h.scroll('down');
+  assert.equal(container(h, 'head').content, '[Coding]  Email   Messaging   Reader ', 'forward from Reader wraps to Coding');
+  await h.scroll('up');
+  assert.equal(container(h, 'head').content, ' Coding   Email   Messaging  [Reader]', 'back from Coding wraps to Reader');
+  // Swipes faster than the glasses answer join one head write, drawn at the newest place.
+  const heads = () => h.upgrades.filter(u => u.containerName === 'head').length;
+  const writes = heads();
+  await Promise.all([h.scroll('down'), h.scroll('down'), h.scroll('down')]);
+  assert.equal(heads() - writes, 1, 'one write for three quick swipes');
+  assert.equal(container(h, 'head').content, ' Coding   Email  [Messaging]  Reader ');
+  await h.scroll('down');
+  // Every cursor position is as wide as the others (the brackets take the place of two spaces).
+  assert.equal(container(h, 'menu-cursor').content, cursor, 'the swipes did not move the list');
+  assert.equal(h.pages.length, pages);
+  assert.equal(mail.requests.length, requests, 'nothing read while the strip moves');
+  assert.equal(docs.calls.list.length, lists);
+  assert.equal(h.storage.get('module'), 'email', 'nothing switched yet');
+  assert.equal([...h.timeouts.values()].some(t => t.delay === 400), false);
+  // A click switches as the phone bar does: at once, the Reader's list with its unread count on row 0.
+  await h.tap();
+  assert.equal(h.storage.get('module'), 'reader');
+  assert.equal(h.phone().modules().selected, 'reader');
+  await h.debounce();
+  assert.match(container(h, 'head').content, /^\[Reader \{2\}\]\s+HUD Desk/);
+  assert.ok(container(h, 'menu-count').content.trim(), 'the Reader list draws its own range');
+  assert.ok(docs.calls.list.length > lists, 'the Reader list was read after the pick');
+});
+
+test('Module strip: the module on screen, a double-click or Esc close it with no switch; Enter, arrows, j/k; Tab, Ctrl+1 and the phone close it', async () => {
+  const { chat } = chatFixture();
+  const mail = mailFixture();
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'email', 'chat'] }, storage: { module: 'email' }, mail: mail.fixture, chat });
+  const head = container(h, 'head').content, range = container(h, 'menu-count').content;
+  assert.match(head, /^\[Email \{1\}\]\s+HUD Desk/);
+  const closed = what => {
+    assert.equal(container(h, 'head').content, head, `${what}: row 0 as before`);
+    assert.equal(container(h, 'menu-count').content, range, `${what}: the range is back`);
+    assert.equal(h.storage.get('module'), 'email', `${what}: no switch`);
+    assert.equal(h.exited(), 0, `${what}: the app stays open`);
+  };
+  await h.tap();
+  assert.equal(container(h, 'head').content, ' Coding  [Email]  Messaging ');
+  await h.tap(); closed('a click on the module on screen');
+  // A double-click on a module list closes the app; in the strip it closes the strip only.
+  await h.tap(); await h.scroll('down'); await h.back(); closed('a double-click');
+  await h.tap(); await h.scroll('down'); await h.scroll('up'); await h.tap(); closed('moved back and clicked');
+  // Keyboard: Enter on row 0 opens it; Right, Down and j move right; Left, Up and k move left; Esc closes.
+  await h.key('Enter');
+  assert.equal(container(h, 'head').content, ' Coding  [Email]  Messaging ');
+  await h.key('ArrowRight'); assert.match(container(h, 'head').content, /\[Messaging\]/);
+  await h.key('ArrowLeft'); await h.key('k'); assert.match(container(h, 'head').content, /^\[Coding\]/);
+  await h.key('j'); await h.key('ArrowDown'); assert.match(container(h, 'head').content, /\[Messaging\]/);
+  await h.key('ArrowUp'); assert.match(container(h, 'head').content, /\[Email\]/);
+  await h.key('ArrowRight');
+  await h.key('Escape'); closed('Esc');
+  // A modifier alone leaves it open; the phone choosing the module on screen closes it.
+  await h.key('Enter'); await h.key('Control', { ctrlKey: true });
+  assert.match(container(h, 'head').content, /^ Coding  \[Email\]/);
+  await h.phone().setModule('email'); await h.flush(); closed('the phone choosing the module on screen');
+  // Enter picks the module under the brackets.
+  await h.key('Enter'); await h.key('ArrowRight'); await h.key('Enter'); await h.debounce();
+  assert.equal(h.storage.get('module'), 'chat');
+  assert.match(container(h, 'head').content, /^\[Messaging \{5\}\]\s+HUD Desk/);
+  // Tab with the strip open: the strip closes and Tab steps to the next module (Messaging -> Coding).
+  await h.tap(); await h.key('Tab');
+  assert.match(container(h, 'head').content, /^\[Coding\]\s+HUD Desk/);
+  await h.debounce();
+  assert.equal(h.storage.get('module'), 'coding');
+  // Ctrl+2 with the strip open: Email.
+  await h.tap(); assert.match(container(h, 'head').content, /^\[Coding\]  Email/);
+  await h.key('2', { ctrlKey: true }); await h.debounce();
+  assert.equal(h.storage.get('module'), 'email');
+  assert.match(container(h, 'head').content, /^\[Email \{1\}\]\s+HUD Desk/);
+  // The phone choosing another module with the strip open.
+  await h.tap(); await h.phone().setModule('chat'); await h.flush(); await h.debounce();
+  assert.equal(h.storage.get('module'), 'chat');
+  assert.match(container(h, 'head').content, /^\[Messaging \{5\}\]\s+HUD Desk/);
+  // The glasses back in the foreground repaint the same page: the strip stays, and a click still picks in it.
+  await h.tap(); await h.scroll('down');
+  await h.system(4); await settle(h);
+  assert.equal(container(h, 'head').content, '[Coding]  Email   Messaging ');
+  assert.equal(container(h, 'menu-count').content.trim(), '');
+  await h.key('Escape');
+  assert.match(container(h, 'head').content, /^\[Messaging \{5\}\]\s+HUD Desk/);
+  assert.equal(h.exited(), 0);
+});
+
+test('Module strip in a pixel font: drawn on row 0 of the top tiles, swipes move it and not the cursor, Esc restores, a click switches', async () => {
+  const { chat } = chatFixture();
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat', 'list-text': 'terminus' }, chat });
+  await settle(h);
+  const shown = () => shownTiles(h).map(tile => JSON.stringify(tile));
+  const before = shown(), pages = h.pages.length;
+  await h.tap(); await settle(h);
+  const open = shown();
+  assert.ok(open[0] !== before[0] || open[1] !== before[1], 'row 0 drawn again');
+  assert.deepEqual(open.slice(2), before.slice(2), 'the rows under row 0 (the bottom tiles) are unchanged');
+  // Row 0 right of the cursor's gutter holds the strip as fineListBase draws it at the button's place, nothing else
+  // (no version, no range): ' Coding  [Messaging]' (Messaging on screen) fits Terminus with full names.
+  const L = fineExports.fineListLayout('terminus');
+  const expected = fineExports.fineListBase({ head: { button: ' Coding  [Messaging]', title: '', count: '' }, rows: [] }, 'terminus', 15);
+  const drawn = new Array(576 * 288).fill(0);
+  shownTiles(h).forEach((tile, i) => tile.forEach((v, p) => { drawn[(Math.floor(i / 2) * 144 + Math.floor(p / 288)) * 576 + (i % 2) * 288 + p % 288] = v; }));
+  let differ = 0, ink = 0;
+  for (let y = L.top; y < L.top + L.line; y++) for (let x = L.titleX; x < 576; x++) {
+    if (drawn[y * 576 + x] !== expected[y * 576 + x]) differ++;
+    if (expected[y * 576 + x]) ink++;
+  }
+  assert.ok(ink > 0, 'the expected strip has ink');
+  assert.equal(differ, 0, 'row 0 is the strip');
+  await h.scroll('down'); await settle(h);
+  assert.notDeepEqual(shown(), open, 'the brackets moved');
+  await h.scroll('down'); await settle(h);
+  assert.deepEqual(shown(), open, 'two modules: two swipes come back round');
+  assert.equal(h.pages.length, pages, 'no page rebuilt');
+  await h.key('Escape'); await settle(h);
+  assert.deepEqual(shown(), before, 'Esc: row 0 as before, the cursor still on row 0');
+  await h.tap(); await h.scroll('down'); await h.tap(); await h.debounce(); await settle(h);
+  assert.equal(h.storage.get('module'), 'coding');
+});
+
+test('Module strip in the compact menu: row 0 of the body text, the range left out; a click switches', async () => {
+  const { chat } = chatFixture();
+  const h = await harness(15, false, 'tap', '', 0, true, '', '', '', { capabilities: { modules: ['coding', 'chat'] }, chat });
+  const first = () => container(h, 'body').content.split('\n')[0];
+  assert.match(first(), /^> \[Coding\]\s+HUD Desk \S+\s+\S+/);
+  await h.tap();
+  assert.equal(first().trimEnd(), '> [Coding]  Messaging');
+  await h.scroll('down');
+  assert.equal(first().trimEnd(), '>  Coding  [Messaging]');
+  await h.tap(); await h.debounce();
+  assert.equal(h.storage.get('module'), 'chat');
+});
+
+test('Module strip: one module offered, a click on row 0 opens nothing', async () => {
+  const h = await moduleHarness({});
+  const head = container(h, 'head').content, upgrades = h.upgrades.length;
+  await h.tap();
+  assert.equal(container(h, 'head').content, head);
+  assert.equal(h.upgrades.length, upgrades);
 });
 
 test('Reader list: eight documents a page, / never opened and - opened, [kind|when], a dot while converting', async () => {
@@ -3148,11 +3322,10 @@ test('Email preloads in the background while Coding is on screen, then opens fro
   assert.equal(requests.length, 1);
   assert.match(container(h, 'head').content, /^\[Coding\]/); // Coding stays on screen
   assert.ok([...h.timeouts.values()].some(t => t.delay === 180000), 'next preload in three minutes');
-  // Switching to Email paints the cached threads before any new request.
+  // Switching to Email paints the cached threads before any new request (through the strip: no 400 ms wait).
   const pages = h.pages.length;
-  await h.tap();
-  const settle = [...h.timeouts].find(([, t]) => t.delay === 400);
-  h.timeouts.delete(settle[0]); settle[1].fn(); await h.flush();
+  await h.tap(); await h.scroll('down'); await h.tap();
+  assert.equal([...h.timeouts.values()].some(t => t.delay === 400), false);
   assert.ok(h.pages.length > pages);
   assert.match(h.pages.find((page, i) => i >= pages && page.textObject.some(c => c.containerName === 'body' && /Field survey/.test(c.content))) ? 'cached' : '', /cached/);
 });
@@ -8228,11 +8401,11 @@ test('Email and Chat lists include both display settings, pickers draw in it, Em
   const { chat } = chatFixture();
   const options = { capabilities: { modules: ['coding', 'email', 'chat'] }, mail: fixture, chat };
   const h = await moduleHarness({ ...options, storage: { 'list-text': 'scientifica' } });
-  await h.tap(); await h.debounce();
+  await stripTo(h, 1);
   assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Scientifica 5x11'], [1006, 'Extra dimming: Off']]);
   // 24 rows: row 0 and Filter by Label leave 22 for threads.
   assert.equal(requests.at(-1).size, 22);
-  await h.tap(); await h.debounce();
+  await stripTo(h, 1);
   assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Scientifica 5x11'], [1006, 'Extra dimming: Off']]);
   assert.equal(h.pages.at(-1).containerTotalNum, 5);
   // The Font row opens Compare fonts from Chat too; back returns to the Chat list.
@@ -8248,7 +8421,7 @@ test('Email and Chat lists include both display settings, pickers draw in it, Em
   // Native text: unchanged pages and an eight-thread Email page.
   const { fixture: nativeMail, requests: nativeRequests } = mailFixture();
   const native = await moduleHarness({ ...options, mail: nativeMail });
-  await native.tap(); await native.debounce();
+  await stripTo(native, 1);
   assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1004, 'Font: Native ~10x27'], [1006, 'Extra dimming: Off']]);
   assert.equal(nativeRequests.at(-1).size, 8);
   assert.equal(native.pages.at(-1).containerTotalNum, 6);

@@ -1112,3 +1112,71 @@ test('the Find labels fit row 0\'s right column with the shortest query, and the
   });
   assert.deepEqual(problems, []);
 });
+
+// The module strip (2026-12-10): row 0 after a click on the module button lists every offered module. It fits row 0 in
+// every language: native text in the head container (548 px less 6 px slack, session-list.ts STRIP_ROOM), each pixel
+// font from the button's x to the right column's end (main.ts fineStripText). Full names whenever they fit; otherwise
+// the widest full names give way to their short forms one at a time; the all-short strip fits everywhere.
+// `REPORT=1` lists the widest strip per font and language.
+test('the module strip fits row 0 in every language, in native text and every pixel font, full names where they fit', () => {
+  const ALL = ['coding', 'email', 'chat', 'reader', 'ai', 'markets'];
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  const shortened = [];
+  for (const lang of LANGS) inLang(lang, () => {
+    const full = ALL.map(list.moduleLabel), short = ALL.map(list.moduleShortLabel);
+    const fonts = [['native', w, list.STRIP_ROOM], ...fine.FINE_FONTS.map(font => {
+      const L = fine.fineListLayout(font);
+      return [font, fine.fineMeasure(font), L.right - L.titleX];
+    })];
+    for (const [font, measure, room] of fonts) {
+      ALL.forEach((id, i) => {
+        expect(short[i].trim() && measure(short[i]) <= measure(full[i]), `${lang} ${id}: short form '${short[i]}' wider than '${full[i]}'`);
+        const all = list.stripText(short, i);
+        expect(within(`module strip, all short (${font})`, lang, all, measure(all), room), `${lang} ${font}: all short '${all}' ${measure(all)} of ${room} px`);
+      });
+      // Every set a bridge can offer (Coding always, any of the other five) and every cursor position.
+      for (let mask = 0; mask < 32; mask++) {
+        const modules = ['coding', ...ALL.slice(1).filter((_, b) => mask & (1 << b))];
+        const names = modules.map(list.moduleLabel);
+        const labels = list.stripLabels(modules, text => measure(text) <= room, measure);
+        modules.forEach((_, i) => {
+          const shown = list.stripText(labels, i);
+          expect(within(`module strip (${font})`, lang, shown, measure(shown), room), `${lang} ${font} ${modules.join(',')}: '${shown}' ${measure(shown)} of ${room} px`);
+        });
+        const fullFits = modules.every((_, i) => measure(list.stripText(names, i)) <= room);
+        if (fullFits) expect(labels.join('|') === names.join('|'), `${lang} ${font} ${modules.join(',')}: shortened though the full names fit`);
+        else if (mask === 31) shortened.push(`${lang} ${font}: ${labels.join(' | ')}`);
+      }
+      // native: what main.ts sends (moduleStrip) is the same fitting.
+      if (font === 'native') expect(list.moduleStrip(ALL, 'email') === list.stripText(list.stripLabels(ALL, list.stripFitsNative, w), 1), `${lang}: moduleStrip`);
+      // A pixel font draws a short form from its own glyphs wherever it draws the full names from them.
+      else {
+        const before = fine.missingGlyphs(full.join(''), font);
+        expect(fine.missingGlyphs(short.join(''), font).every(c => before.includes(c)), `${lang} ${font}: a short form needs the fallback font`);
+      }
+    }
+  });
+  assert.deepEqual(problems, []);
+  // Today one strip needs a short form: Japanese in native text, AI Chat as 'AI' (the full names are 611 px of 542).
+  // A new language, module or font that changes this shows up here.
+  assert.deepEqual(shortened, ['ja native: コード | メール | メッセージ | リーダー | AI | マーケット']);
+});
+
+// The phone's 'On your glasses' strip draws row 0 from its words (rowZeroLayout): the module strip is one line from the
+// left in every language and with the brackets on any module, never a button with the rest centred as the version.
+test('the phone strip draws the module strip as one line in every language', () => {
+  const mirror = load('glasses-mirror.ts', { Proxy, Reflect, Uint8Array, Uint8ClampedArray, ArrayBuffer });
+  const phoneWidth = value => [...value].length * 9;
+  const box = (name, geometry, content) => ({ kind: 'text', name, id: geometry.containerID ?? 1, x: geometry.xPosition, y: 0, w: geometry.width,
+    h: 28, z: 0, content, border: 0, borderColor: 15, padding: 0, level: 4 });
+  const ALL = ['coding', 'email', 'chat', 'reader', 'ai', 'markets'];
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const cursor of ALL) {
+      const strip = list.moduleStrip(ALL, cursor);
+      const row = mirror.rowZeroLayout(box('head', list.MENU_HEAD, strip), box('menu-count', list.MENU_COUNT, list.nativeRight('', list.MENU_COUNT.width)), phoneWidth);
+      assert.equal(row.button, strip.trim(), `${lang} ${cursor}`);
+      assert.equal(row.title, '', `${lang} ${cursor}: nothing centred`);
+      assert.equal(row.range, '', `${lang} ${cursor}: no range`);
+    }
+  });
+});

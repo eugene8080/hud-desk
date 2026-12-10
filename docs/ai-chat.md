@@ -4,7 +4,7 @@ Updated: 2026-12-05 UTC
 
 ## Glasses and phone
 
-Row 0 cycles **Coding → Email → Messaging → Reader → AI Chat**, skipping modules the bridge does not offer. The **Messaging** rename preserves the `chat` module ID, `/api/chat/*` routes, saved network filters, and translation settings.
+A click on row 0 opens the module strip: **Coding · Email · Messaging · Reader · AI Chat · Markets**, the modules the bridge offers in the phone bar's order; swipe to **AI Chat** and click (docs/session-list.md, 'Module strip'). Tab steps through them in the same order. The **Messaging** rename preserves the `chat` module ID, `/api/chat/*` routes, saved network filters, and translation settings.
 
 AI Chat appears when the bridge reports an available engine. **New chat** opens the engine picker, then the selected engine's model list. Local is first and selected when available. Otherwise the picker starts on **Cancel**. The order is Local (Ollama), Claude, Codex, Cursor, OpenRouter, then Google's two together at the bottom, Antigravity and Gemini (2026-12-06); phone Settings → AI Chat and the phone's chat engine sheet use the same order. Each engine row identifies local use, the cloud plan, or the user's API key. A chat opens empty. A failure on the glasses always shows its reason: a code the app knows has its own sentence, any other message (a network error, an HTTP status) reads `AI chat failed: <reason>` (2026-12-08; the bare title was a new Antigravity chat whose open failed). A new chat that cannot start returns to the engine list after the notice, so another engine is one tap away.
 

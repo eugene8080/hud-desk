@@ -174,8 +174,12 @@ export function rowZeroLayout(head: MirrorText | undefined, count: MirrorText, m
   const rangeX = range ? edge - Math.min(measure(range), room) : edge;
   const words = head?.content.trim() ?? '';
   const parts = /^(\[[^\]]*\])\s*(.*)$/.exec(words);
-  const button = parts ? parts[1] : words;
-  const title = parts ? parts[2].trim() : '';
+  // The centred title is the version ('HUD Desk 1.0.241'). Anything else after the button belongs to the button's
+  // line: the module strip (2026-12-10: 'Coding  [Email]  Messaging ...', the brackets on any module) is drawn as
+  // one line from the left, not split at its first bracket.
+  const versionTitle = !!parts && parts[2].trim().startsWith('HUD Desk');
+  const button = parts && versionTitle ? parts[1] : words;
+  const title = parts && versionTitle ? parts[2].trim() : '';
   const buttonX = head ? head.x + head.border + head.padding : 0;
   const gap = measure(' ');
   const titleX = (SCREEN_W - measure(title)) / 2;

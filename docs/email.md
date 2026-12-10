@@ -87,10 +87,11 @@ Mail response caching is disabled for HTTP clients. Bridge logs record the fixed
 
 ## Glasses UI
 
-When the bridge offers Email, select row 0 and click to switch modules. The
-name changes immediately. After 400 ms without another click, a previously
-shown list appears from its cached rows and refreshes in place, keeping the
-cursor on the same row while it exists. Row 0 (2026-11-30) reads `[Email {388}]  HUD Desk 1.0.x  1-8 of 56` (braces 2026-12-02):
+When the bridge offers Email, click row 0, swipe to **Email** in the module strip
+and click (docs/session-list.md, 'Module strip'), or press Tab or Ctrl+2. The
+name changes immediately. A previously shown list appears from its cached rows
+(after Tab: once 400 ms pass without another Tab) and refreshes in place, keeping
+the cursor on the same row while it exists. Row 0 (2026-11-30) reads `[Email {388}]  HUD Desk 1.0.x  1-8 of 56` (braces 2026-12-02):
 the unread threads of the selected labels on the button (none when nothing is unread), and on the
 right the threads on this page and how many the list holds. Email lists the last `mail.windowDays`
 days (30 on the bridge PC), so that total is the window's thread count, not the whole label (Gmail's

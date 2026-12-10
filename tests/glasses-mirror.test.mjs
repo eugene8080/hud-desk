@@ -247,3 +247,21 @@ test('native Reader titles and padded labels occupy separate columns on the same
   }
   assert.equal(draws[2].line, ' An unlabelled row');
 });
+
+// Row 0 with the module strip open (2026-12-10): one line from the left, whichever module has the brackets; a module
+// button followed by the version still splits into the button and the centred version.
+test('rowZeroLayout draws the module strip as one line and still centres the version after a module button', () => {
+  const box = (name, x, w, content) => ({ kind: 'text', name, id: 1, x, y: 0, w, h: 28, z: 0, content, border: 0, borderColor: 15, padding: 0, level: 4 });
+  const nine = value => [...value].length * 9;
+  const blank = box('menu-count', 300, 276, ' '.repeat(50));
+  for (const strip of ['[Coding]  Email   Messaging ', ' Coding  [Email]  Messaging ', ' Coding   Email  [Messaging]']) {
+    const row = mirror.rowZeroLayout(box('head', 28, 548, strip), blank, nine);
+    assert.equal(row.button, strip.trim());
+    assert.equal(row.title, '');
+    assert.equal(row.range, '');
+  }
+  const row = mirror.rowZeroLayout(box('head', 28, 548, '[Email {3}]          HUD Desk 1.0.241'), box('menu-count', 300, 276, '   1-8 of 56'), nine);
+  assert.equal(row.button, '[Email {3}]');
+  assert.equal(row.title, 'HUD Desk 1.0.241');
+  assert.equal(row.range, '1-8 of 56');
+});
