@@ -2,6 +2,7 @@
 // over a scene, as in the style lab. The copy comes from glasses-mirror.ts; this module owns the strip,
 // its Settings card (on/off and the scene) and the redraw pace.
 import { drawMirror, isBlank, isExact, type MirrorState } from './glasses-mirror';
+import { bindPreviewGestures, GLASSES_H, GLASSES_W, type GestureFeedback, type GestureTimers, type PreviewAnswer, type PreviewGesture, type SwipeDirection } from './preview-gestures';
 import scenes from './scenes/scrims.json';
 
 export const GLASSES_PREVIEW_KEY = 'phone-glasses-preview'; // 'off' hides the strip; anything else shows it
@@ -16,11 +17,17 @@ export const STRIP_REDRAW_MS = 300;
 type StripDeps = {
   state: MirrorState;
   turnPage?(step: -1 | 1): boolean | Promise<boolean>;
+  // The preview as the ring (2026-12-10, preview-gestures.ts): every gesture on the module page's preview goes here
+  // (main.ts previewGesture). Without it the preview keeps the page-turn swipe only.
+  gesture?(gesture: PreviewGesture): PreviewAnswer | Promise<PreviewAnswer>;
+  // The gesture clock (the double-tap wait, the hold): main.ts's own timers, which a test replaces.
+  gestureTimers?: GestureTimers;
+  report?(error: unknown): void;
   load(key: string): Promise<string>;
   save(key: string, value: string): Promise<unknown>;
   sceneUrl(scene: Scene): string | undefined;
   label(key: 'glassesExact' | 'glassesApprox' | 'glassesStripAlt'): string;
-  doc?: Pick<Document, 'getElementById' | 'querySelectorAll'>;
+  doc?: Pick<Document, 'getElementById' | 'querySelectorAll'> & Partial<Pick<Document, 'createElement'>>;
   timers?: { setTimeout(fn: () => void, ms: number): unknown };
 };
 
@@ -62,6 +69,67 @@ function bindSwipe(canvas: HTMLElement, turnPage: (step: -1 | 1) => boolean | Pr
     cue.textContent = step > 0 ? '←' : '→';
     flash = cue.animate([{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }], 420);
   });
+}
+
+// The arrow a swipe shows in the cue circle: the way the page or the cursor went.
+const ARROWS: Record<SwipeDirection, string> = { left: '←', right: '→', up: '↑', down: '↓' };
+// Touch feedback over the preview (2026-12-10): a ripple where a tap or a double-tap landed, a ring that stays while
+// a hold lasts, a flash over the row a tap chose, and the swipe arrow in the cue circle (1.0.170's cue). Drawn in the
+// .lens-touch layer, which takes no touches; a page without it (or without Web Animations) shows the arrow only.
+function touchFeedback(canvas: HTMLElement, layer: HTMLElement | null, doc: StripDeps['doc']): GestureFeedback {
+  let flash: Animation | undefined;
+  let held: HTMLElement | undefined;
+  const percent = (value: number, of: number) => `${(100 * value / of).toFixed(2)}%`;
+  const make = (className: string) => {
+    if (!layer || typeof doc?.createElement !== 'function') return null;
+    const element = doc.createElement('span');
+    element.className = className;
+    layer.append(element);
+    return element;
+  };
+  // Fades out, then leaves the page. Without Web Animations the element goes at once.
+  const fade = (element: HTMLElement, frames: Keyframe[], ms: number) => {
+    const animation = typeof element.animate === 'function' ? element.animate(frames, { duration: ms, easing: 'ease-out' }) : undefined;
+    if (animation) animation.onfinish = () => element.remove();
+    else element.remove();
+  };
+  const spot = (className: string, at: { x: number; y: number }) => {
+    const element = make(className);
+    if (!element) return null;
+    element.style.left = percent(at.x, GLASSES_W);
+    element.style.top = percent(at.y, GLASSES_H);
+    return element;
+  };
+  return {
+    touch(kind, at) {
+      if (kind === 'hold') {
+        held?.remove();
+        held = spot('lens-ripple held', at) ?? undefined;
+        return;
+      }
+      const ripple = spot(kind === 'double' ? 'lens-ripple double' : 'lens-ripple', at);
+      if (ripple) fade(ripple, [{ opacity: 1, transform: 'scale(.6)' }, { opacity: 0, transform: 'scale(1.4)' }], kind === 'double' ? 420 : 320);
+    },
+    release() {
+      const ring = held;
+      held = undefined;
+      if (ring) fade(ring, [{ opacity: 1 }, { opacity: 0 }], 200);
+    },
+    row(row) {
+      const band = make('lens-row');
+      if (!band) return;
+      band.style.top = percent(row.top, GLASSES_H);
+      band.style.height = percent(row.height, GLASSES_H);
+      fade(band, [{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], 450);
+    },
+    swipe(direction) {
+      const cue = canvas.nextElementSibling;
+      if (!cue) return;
+      flash?.cancel();
+      cue.textContent = ARROWS[direction];
+      flash = cue.animate([{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }], 420);
+    },
+  };
 }
 
 export function createGlassesStrip(deps: StripDeps) {
@@ -155,8 +223,20 @@ export function createGlassesStrip(deps: StripDeps) {
 
   async function start() {
     const turnPage = deps.turnPage;
+    const gesture = deps.gesture;
+    // The module page's preview: the ring's gestures (2026-12-10). The Settings sample (Settings > Glasses preview)
+    // keeps the page-turn swipe only: a tap there chooses nothing on the glasses while a scene is being picked.
+    const preview = byId('glasses-canvas');
+    if (preview && gesture) {
+      bindPreviewGestures(preview, {
+        handle: gesture,
+        timers: deps.gestureTimers ?? { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id as ReturnType<typeof setTimeout>) },
+        feedback: touchFeedback(preview, byId('glasses-touch'), doc),
+        report: deps.report,
+      });
+    }
     if (turnPage) {
-      for (const id of ['glasses-canvas', 'glasses-settings-canvas']) {
+      for (const id of gesture ? ['glasses-settings-canvas'] : ['glasses-canvas', 'glasses-settings-canvas']) {
         const canvas = byId(id);
         if (canvas) bindSwipe(canvas, step => !isBlank(deps.state) && turnPage(step));
       }

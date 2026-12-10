@@ -18,7 +18,9 @@ const load = (file, context = {}) => {
 };
 const mirror = load('glasses-mirror.ts');
 const scenes = JSON.parse(readFileSync(new URL('../app/src/scenes/scrims.json', import.meta.url), 'utf8'));
-const strip = load('glasses-strip.ts', { require: name => ({ './glasses-mirror': mirror, './scenes/scrims.json': { default: scenes } })[name] });
+const previewGestureExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/preview-gestures.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: previewGestureExports });
+const strip = load('glasses-strip.ts', { require: name => ({ './glasses-mirror': mirror, './preview-gestures': previewGestureExports, './scenes/scrims.json': { default: scenes } })[name] });
 const sceneUrl = scene => scenes[scene].file ?? undefined;
 
 // A pixel-font page: four 288 x 144 image tiles and a blank capture text container (as fine-text.ts).

@@ -15,7 +15,8 @@
 
 export const SCREEN_W = 576;
 export const SCREEN_H = 288;
-const NATIVE_LINE = 27;
+// Native text rows are 27 px apart (main.ts previewRow maps a tap on the preview to a row with it).
+export const NATIVE_LINE = 27;
 const NATIVE_FONT_PX = 15; // HD Mono advances 0.6 em: 9 px a letter (native text averages about 8.85 px)
 const TEXT_LEVELS = 4; // text brightness 0-4 (SDK MAX_TEXT_BRIGHTNESS)
 const BORDER_LEVELS = 15; // border colour 0-15

@@ -537,6 +537,16 @@
       .lens-view canvas { position: relative; display: block; width: 100%; height: auto; touch-action: pan-y pinch-zoom;
         filter: drop-shadow(0 0 1.5px rgba(0, 255, 0, .45)); }
       .lens-swipe-hint { margin: 6px 0 0 4px; color: var(--muted); font-size: var(--s1); }
+      /* The preview as the ring (2026-12-10, preview-gestures.ts): the canvas takes every touch (no page scroll, zoom,
+         selection or long-press menu on it); the touch layer above it shows where a gesture landed and takes none. */
+      #glasses-canvas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent; cursor: pointer; }
+      .lens-touch { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+      .lens-ripple { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, .9); background: rgba(255, 255, 255, .2); }
+      .lens-ripple.double { box-shadow: 0 0 0 5px rgba(255, 255, 255, .35); }
+      .lens-ripple.held { width: 48px; height: 48px; margin: -24px 0 0 -24px; border-color: #5fd38d; background: rgba(95, 211, 141, .25); }
+      .lens-row { position: absolute; left: 0; right: 0; background: rgba(255, 255, 255, .22); }
       .lens-swipe-cue { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); opacity: 0;
         pointer-events: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
         background: #15171a; color: #fff; font-size: var(--s4); }
@@ -703,8 +713,8 @@
            Settings > Glasses preview turns it off and picks the scene. -->
       <figure class="lens" id="glasses-strip" data-scene="office">
         <figcaption class="lens-bar"><span data-i18n="glassesStripTitle">On your glasses</span><b id="glasses-strip-kind"></b><button type="button" id="glasses-share" class="icon-btn" aria-label="Share what your glasses see" data-i18n-aria="shotTitle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button></figcaption>
-        <div class="lens-view"><canvas id="glasses-canvas" width="576" height="288" role="img" aria-label="What the glasses show now" aria-describedby="glasses-swipe-hint"></canvas><span class="lens-swipe-cue" aria-hidden="true"></span></div>
-        <p class="lens-swipe-hint" id="glasses-swipe-hint" data-i18n="glassesSwipeHint">Swipe to turn pages</p>
+        <div class="lens-view"><canvas id="glasses-canvas" width="576" height="288" role="img" aria-label="What the glasses show now" aria-describedby="glasses-swipe-hint"></canvas><span class="lens-swipe-cue" aria-hidden="true"></span><span class="lens-touch" id="glasses-touch" aria-hidden="true"></span></div>
+        <p class="lens-swipe-hint" id="glasses-swipe-hint" data-i18n="glassesControlHint">Tap, double-tap, hold or swipe here to control your glasses</p>
       </figure>
       <!-- The glasses' list page as a card (Eugene, 2026-12-01: "I want to be able to select the sessions from the
            phone ... just show whatever is visible on the G2"): Sessions, Mail and Chats, filled by phone.ts from the

@@ -45,6 +45,16 @@ Rule for every agent: each beta release updates this file in the release commit:
   glasses. The connection to the PC is the first card in Settings; the app opens there while the phone is
   not paired, and Settings carries a red dot while the PC is not connected. Coding's Filters, Email's
   Mailbox and Reader's Add to Reader cards collapse (closed by default, remembered on the phone).
+- The phone's 'On your glasses' preview controls the glasses in every module, as the ring does: tap = click,
+  double-tap = back, swipe up or down = the ring's swipes (the cursor, or the page on a text page), swipe left or
+  right = whole pages (the next or previous module while the module strip is open). A tap on a list row moves the
+  cursor to that row, then opens it, in native text and every pixel font; a tap on the top row opens the module
+  strip. Hold = the long-press menu: an app cannot open the glasses' own long-press popup, so the phone shows the
+  same actions as a list on the glasses (Ctrl+, on a keyboard). Where a hold talks (a Coding, Messaging or
+  AI Chat conversation, the Email label search) a hold on the preview talks until the finger lifts. A double-tap on a
+  module list does nothing (the phone never closes the app). A ripple, a held ring, a row flash or an arrow shows
+  each gesture; the hint under the preview reads 'Tap, double-tap, hold or swipe here to control your glasses'.
+  The page does not scroll, zoom or select on the preview; it scrolls everywhere else.
 - Reader shared by every module: nine text rows, whole-page swipes with `Pg X/Y` in the status row,
   hanging indents on wrapped lines, one Font list (Native ~10x27; single-pixel proportional pixel
   fonts that wrap by pixel width like Native text: Galmuri14, Helvetica 17 and Cronyx 17, and on

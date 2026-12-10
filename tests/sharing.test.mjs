@@ -297,7 +297,9 @@ test('the diagnostic line says what the WebView offers and what the last try did
 
 const mirror = load('glasses-mirror.ts', { Proxy, Reflect, Uint8Array, Uint8ClampedArray, ArrayBuffer });
 const scenes = JSON.parse(readFileSync(new URL('../app/src/scenes/scrims.json', import.meta.url), 'utf8'));
-const strip = load('glasses-strip.ts', { require: name => ({ './glasses-mirror': mirror, './scenes/scrims.json': { default: scenes } })[name], setTimeout, clearTimeout });
+const previewGestureExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/preview-gestures.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: previewGestureExports });
+const strip = load('glasses-strip.ts', { require: name => ({ './glasses-mirror': mirror, './preview-gestures': previewGestureExports, './scenes/scrims.json': { default: scenes } })[name], setTimeout, clearTimeout });
 const shot = load('glasses-shot.ts', { require: name => ({ './glasses-mirror': mirror, './glasses-strip': strip })[name], DataView, Uint8Array, atob });
 
 // A synthetic glasses screen: a frame, a line of native text and a lit image block (exact pixels).

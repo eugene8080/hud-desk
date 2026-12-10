@@ -42,7 +42,8 @@ import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type Awake
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
 import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
-import { emptyMirror, isBlank, mirrorBridge } from './glasses-mirror';
+import { emptyMirror, isBlank, mirrorBridge, NATIVE_LINE } from './glasses-mirror';
+import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
 import { createGlassesStrip, type Scene } from './glasses-strip';
 import { sceneUrl } from './scene-assets';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
@@ -6631,6 +6632,147 @@ function openNeighbor(delta: number) {
 
 const glassEvent = (eventType: OsEventTypeList) => onEvent({ sysEvent: { eventType } } as unknown as EvenHubEvent);
 
+// ---- The phone's 'On your glasses' preview as the ring (Eugene, 2026-12-10: "if I tap and hold it should bring up
+// the context menu if I double tap, it should also go back ... the glasses is mainly for viewing") ----
+// preview-gestures.ts recognises the gesture; here it goes down the ring's path (glassEvent -> onEvent), so every
+// screen in every module answers as it answers the ring and the keyboard:
+// - tap: CLICK. On a list, a tap on a row first moves the cursor to that row, so the row under the finger is the row
+//   clicked (row 0 of a module list opens the module strip, as its click does). A heading row does nothing. A tap on
+//   a text page, or off the rows, is a plain CLICK.
+// - double-tap: DOUBLE_CLICK (back). A screen with no way back (a module list) does nothing: there the ring's
+//   double-click closes the app, and the phone never closes it (as Esc on a keyboard).
+// - hold: the long-press menu. An app cannot open the firmware's long-press popup (SDK 0.0.16), so the phone opens
+//   the same actions as a list on the glasses (Ctrl+,). Where a hold talks (a Coding, Messaging or AI Chat
+//   conversation) or the screen has no menu (the Email label search talks too), the hold is the ring's: LONG_PRESS
+//   now, LONG_PRESS_RELEASE on the lift.
+// - swipe up / down: SCROLL_TOP / SCROLL_BOTTOM (the cursor up / down and the page turn past the ends; a text page
+//   turns). Swipe left / right: whole pages, as since 1.0.170 (left = next); on the open module strip the next or the
+//   previous module.
+// A gesture while the preview is blank does nothing (no page to act on), as the page-turn swipe before it.
+let previewHold: 'ring' | 'menu' | null = null;
+function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswer> {
+  if (g.kind === 'release') {
+    const held = previewHold;
+    previewHold = null;
+    // Released through the ring's path even when the page changed meanwhile: a talk must always end.
+    if (held === 'ring') glassEvent(OsEventTypeList.LONG_PRESS_RELEASE_EVENT);
+    return;
+  }
+  const s = current;
+  if (!s || isBlank(glassesState)) return;
+  switch (g.kind) {
+    case 'tap': return previewTap(s, g.at);
+    case 'double':
+      if (!s.onBack && !(s.kind === 'list' && s.strip !== undefined)) return;
+      glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
+      return;
+    case 'hold': {
+      // A reader with `hold` talks (Coding, Messaging, AI Chat); a document's hold (DocReader.onHold) is its Delete, which the menu has.
+      const talks = s.kind === 'text' && !!s.reader && !(s.reader instanceof DocReader) && !!s.reader.hold;
+      if (!talks) {
+        if (s.kind === 'list' && s.strip !== undefined) closeStrip(s);
+        if (showActionMenu(s)) { previewHold = 'menu'; return; }
+      }
+      previewHold = 'ring';
+      glassEvent(OsEventTypeList.LONG_PRESS_EVENT);
+      return;
+    }
+    case 'swipe': return previewSwipe(s, g.direction);
+  }
+}
+
+function previewSwipe(s: Screen, direction: SwipeDirection): PreviewAnswer | Promise<PreviewAnswer> {
+  if (direction === 'up' || direction === 'down') {
+    glassEvent(direction === 'up' ? OsEventTypeList.SCROLL_TOP_EVENT : OsEventTypeList.SCROLL_BOTTOM_EVENT);
+    return { moved: true };
+  }
+  const step = direction === 'left' ? 1 : -1;
+  // The open module strip takes the swipes (onEvent moveStrip); a page turn would change the list under it.
+  if (s.kind === 'list' && s.strip !== undefined) {
+    glassEvent(step > 0 ? OsEventTypeList.SCROLL_BOTTOM_EVENT : OsEventTypeList.SCROLL_TOP_EVENT);
+    return { moved: true };
+  }
+  return Promise.resolve(turnGlassPage(s, step, false)).then(moved => ({ moved }));
+}
+
+// A tap: on a list row, that row is chosen, then clicked; anywhere else a plain click.
+function previewTap(s: Screen, at: GlassesPoint): PreviewAnswer {
+  const row = s.kind === 'list' ? previewRow(s, at) : undefined;
+  if (s.kind !== 'list' || !row) { glassEvent(OsEventTypeList.CLICK_EVENT); return; }
+  const band = { top: row.top, height: row.height };
+  // The open module strip: row 0 picks the module in brackets, as a click does; a tap on a list row closes the strip
+  // and chooses that row.
+  if (s.strip !== undefined) {
+    if (row.index === 0) { glassEvent(OsEventTypeList.CLICK_EVENT); return { row: band }; }
+    closeStrip(s);
+  }
+  if (!(s.module || s.pickHead || s.workspacePicker || s.agentPicker || s.textPicker)) {
+    // A firmware list (New Session's steps, a Coding choice menu): the firmware owns its cursor, so the row goes in
+    // the click, as the firmware sends it.
+    onEvent({ listEvent: { eventType: OsEventTypeList.CLICK_EVENT, currentSelectItemIndex: row.index } } as unknown as EvenHubEvent);
+    return { row: band };
+  }
+  // A page or a module on its way: the ring's click is ignored then too.
+  if (s.paging || (s.module && modulePending)) return;
+  // A heading, or Extra dimming's title row: nothing to choose.
+  if (!listRowSelectable(s, row.index) || (s.dimmingSaved !== undefined && row.index < 1)) return;
+  if (s.selected !== row.index) {
+    s.selected = row.index;
+    if (s.module) { positions[s.module].cursor = row.index; phone?.renderLists(); }
+    if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s);
+  }
+  // onEvent clicks s.selected after the cursor write.
+  glassEvent(OsEventTypeList.CLICK_EVENT);
+  return { row: band };
+}
+
+// The list row under a point of the preview (glasses pixels), where the preview draws it: its index in s.items (row
+// 0 of a module list is index 0) and its band. undefined: no row there. The preview is the glasses' own layout: the
+// tiles of a pixel font are exact, and native text is drawn NATIVE_LINE (27 px) a row from each container's top.
+function previewRow(s: SessionMenuScreen, at: GlassesPoint): { index: number; top: number; height: number } | undefined {
+  let index: number, top: number, height: number;
+  if (s.fine) {
+    // A pixel-font list (module list, picker): rows `line` apart from `top` (fineListLayout); row 0 is the head when
+    // there is one, which is index 0 too.
+    const L = fineListLayout(s.fine);
+    index = Math.floor((at.y - L.top) / L.line);
+    if (index < 0 || index >= L.rows) return;
+    top = L.top + index * L.line;
+    height = L.line;
+  } else if (alignedList(s) && !s.compat) {
+    // Native text, aligned: row 0 (the button and the range) is 28 px; the rows below are 27 px from y 28 (MENU_LEFT).
+    if (at.y < MENU_LEFT.yPosition) { index = 0; top = 0; height = MENU_LEFT.yPosition; }
+    else {
+      index = 1 + Math.floor((at.y - MENU_LEFT.yPosition) / NATIVE_LINE);
+      top = MENU_LEFT.yPosition + (index - 1) * NATIVE_LINE;
+      height = NATIVE_LINE;
+    }
+  } else if (s.compat) {
+    // The compact menu and the native pickers: one text body, rows 27 px from its top (PICKER_TOP for a picker).
+    const first = s.workspacePicker || s.agentPicker || s.textPicker ? PICKER_TOP : 0;
+    const line = Math.floor((at.y - first) / PICKER_ROW_HEIGHT);
+    if (line < 0) return;
+    top = first + line * PICKER_ROW_HEIGHT;
+    height = PICKER_ROW_HEIGHT;
+    index = line;
+    // Extra dimming: the title, then two columns (Off-7 on the left, 8-14 on the right; compatibilityText).
+    if (s.dimmingSaved !== undefined && line >= 1) {
+      if (line > DIMMING_LEFT_ROWS) return;
+      if (at.x >= BODY.width / 2) index += DIMMING_LEFT_ROWS;
+    }
+  } else {
+    // A firmware list in BODY: the preview draws its items 27 px apart from BODY's top (the glasses scroll a long one
+    // on their own; the preview, and so this map, shows it from its first item).
+    const line = Math.floor((at.y - BODY.yPosition) / NATIVE_LINE);
+    if (line < 0) return;
+    index = line;
+    top = BODY.yPosition + line * NATIVE_LINE;
+    height = NATIVE_LINE;
+  }
+  if (index >= s.items.length) return;
+  return { index, top, height };
+}
+
 // ---- IDE keys (Eugene, 2026-11-27: "similar to typical IDEs like VS Code"; all eight chosen) ----
 // Ctrl+P quick open, Ctrl+Shift+P command palette, Ctrl+Tab recent (hold Ctrl, Tab moves, release
 // opens), Ctrl+F find in the conversation (Enter/F3 next, Shift+Enter/Shift+F3 previous), Ctrl+1/2/3/4/5
@@ -8881,6 +9023,10 @@ async function main() {
     sceneUrl,
     state: glassesState,
     turnPage: step => current ? turnGlassPage(current, step, false) : false,
+    // The preview as the ring (2026-12-10): tap, double-tap, hold and swipes on the module page's preview.
+    gesture: previewGesture,
+    gestureTimers: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id as ReturnType<typeof setTimeout>) },
+    report: e => diag((e as Error).message),
     load: key => prefs.get(key),
     save: (key, value) => prefs.set(key, value),
     label: key => tr(key),

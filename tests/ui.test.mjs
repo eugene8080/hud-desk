@@ -91,7 +91,9 @@ const pickRowsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/pick-rows.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: pickRowsExports });
 const stripExports = {};
 const scenes = JSON.parse(readFileSync(new URL('../app/src/scenes/scrims.json', import.meta.url), 'utf8'));
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-strip.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: stripExports, require: name => ({ './glasses-mirror': mirrorExports, './scenes/scrims.json': { default: scenes } })[name], setTimeout, clearTimeout });
+const previewGestureExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/preview-gestures.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: previewGestureExports });
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-strip.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: stripExports, require: name => ({ './glasses-mirror': mirrorExports, './preview-gestures': previewGestureExports, './scenes/scrims.json': { default: scenes } })[name], setTimeout, clearTimeout });
 // Sharing (2026-12-01): the glasses picture and the share helpers, the real modules (the picture is drawn only
 // when the phone asks; the scene pictures are URL strings in the app, stubbed here).
 const shotExports = {};
@@ -4463,33 +4465,68 @@ test('Space in a text box types a space and does not arm the hold', async () => 
   assert.match(voiceBody(h), /a b/);
 });
 
+// The phone's preview as the ring (2026-12-10, app/src/preview-gestures.ts): synthetic pointer events on the preview
+// canvas. The stub canvas has no drawn rectangle, so client points are glasses pixels (576 x 288). The gesture clock is
+// main.ts's setTimeout (h.timeouts): elapse(delay) runs the newest timer of that delay (280: the double-tap wait, 400:
+// the hold).
 function previewGestures(h, id = 'glasses-canvas') {
   const canvas = h.elements.get(id);
   const cues = [];
   canvas.nextElementSibling = { animate() { cues.push(this.textContent); return { cancel() {} }; } };
+  let clock = 0;
+  const fire = (type, [clientX, clientY], timeStamp) => canvas.listeners[type]?.({
+    type, clientX, clientY, timeStamp, pointerId: 1, isPrimary: true, button: 0, pointerType: 'touch', preventDefault() {},
+  });
+  const elapse = async delay => {
+    const entry = [...h.timeouts].reverse().find(([, t]) => t.delay === delay);
+    if (entry) { h.timeouts.delete(entry[0]); entry[1].fn(); }
+    await h.flush();
+    return !!entry;
+  };
   return {
-    cues,
-    async drag(points, duration = 200, end = 'pointerup') {
-      const fire = (type, [clientX, clientY], timeStamp) => canvas.listeners[type]({
-        type, clientX, clientY, timeStamp, pointerId: 1, isPrimary: true, button: 0, pointerType: 'touch',
-      });
-      fire('pointerdown', [120, 80], 0);
-      points.forEach(point => fire('pointermove', point, duration / 2));
-      await fire(end, points.at(-1) ?? [120, 80], duration);
+    cues, elapse,
+    async drag(points, duration = 200, end = 'pointerup', from = [120, 80]) {
+      clock += 1000;
+      fire('pointerdown', from, clock);
+      points.forEach(point => fire('pointermove', point, clock + duration / 2));
+      await fire(end, points.at(-1) ?? from, clock + duration);
       await h.flush();
+      await h.flush();
+    },
+    // A tap at a glasses point, then the double-tap wait (wait = false: the tap is still waiting).
+    async tap(point, wait = true) {
+      clock += 1000;
+      fire('pointerdown', point, clock);
+      fire('pointerup', point, clock + 60);
+      await h.flush();
+      if (wait) { assert.ok(await elapse(280), 'the double-tap wait'); await h.flush(); }
+    },
+    async doubleTap(point = [288, 144]) {
+      clock += 1000;
+      fire('pointerdown', point, clock);
+      fire('pointerup', point, clock + 60);
+      fire('pointerdown', point, clock + 150);
+      fire('pointerup', point, clock + 210);
+      await h.flush();
+      await h.flush();
+    },
+    // Press and stay: the hold timer runs; the answer lifts the finger.
+    async hold(point = [288, 144]) {
+      clock += 1000;
+      fire('pointerdown', point, clock);
+      assert.ok(await elapse(400), 'the hold timer');
+      return async () => { fire('pointerup', point, clock + 900); await h.flush(); };
     },
   };
 }
 
-test('phone preview turns whole list pages once, with a cue only when a page turns', async () => {
+test('phone preview: left and right swipes turn whole list pages once, with a cue only when a page turns', async () => {
   const h = await harness(10);
   const phone = previewGestures(h);
   const first = container(h, 'body').content;
   const selection = cursorRow(h);
   const pages = h.pages.length;
-  await phone.drag([]);
-  await phone.drag([[120, 30], [50, 15]]);
-  await phone.drag([[81, 80]]);
+  await phone.drag([[81, 80]]); // 39 px, slow: no swipe
   await phone.drag([[60, 80]], 200, 'pointercancel');
   await phone.drag([[180, 80]]);
   assert.equal(h.pages.length, pages);
@@ -9554,6 +9591,160 @@ test('phone preview turns Coding answer pages (same path as PageDown); list swip
   assert.equal(h.pages.length, listPages + 1);
   assert.notEqual(container(h, 'body').content, listBody);
   assert.deepEqual(list.cues, ['←']);
+});
+
+// The phone's preview as the ring (Eugene, 2026-12-10): every gesture goes down the ring's path (main.ts previewGesture).
+// The Coding list (native text, aligned): row 0 is 28 px, the rows below are 27 px from y 28 (session-list.ts MENU_LEFT).
+const nativeRowY = row => row === 0 ? 14 : 28 + (row - 1) * 27 + 13;
+// The screen row of a session on the Coding list: its line in the body (row 1 is the body's first line).
+const sessionRow = (h, title) => 1 + container(h, 'body').content.split('\n').findIndex(line => line.includes(title));
+// The sessions the glasses opened, by handle (Coding opens a session's saved history).
+function openedSessions(h) {
+  const opened = [];
+  const history = h.api.history;
+  h.api.history = async (handle, ...rest) => { opened.push(handle); return history(handle, ...rest); };
+  return opened;
+}
+
+test('phone preview: a tap on a list row moves the cursor there, then opens it; double-tap goes back; a module list never closes', async () => {
+  const h = await harness(10);
+  const phone = previewGestures(h);
+  const opened = openedSessions(h);
+  const row = sessionRow(h, 'Session 4');
+  assert.ok(row >= 3, `Session 4 on row ${row}`);
+  assert.notEqual(cursorRow(h), row);
+  const pages = h.pages.length;
+  await phone.tap([300, nativeRowY(row)], false);
+  assert.equal(h.pages.length, pages, 'nothing before the double-tap wait is over');
+  assert.deepEqual(opened, []);
+  await phone.elapse(280);
+  await h.flush();
+  assert.equal(cursorRow(h), row, 'the cursor moved to the tapped row first');
+  assert.deepEqual(opened, ['terminal-4'], 'then the click opened that row');
+  assert.ok(h.pages.length > pages, 'the session page');
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'hint'), 'a reader page');
+  // Double-tap: one DOUBLE_CLICK (back to the list on the same row) and no CLICK.
+  await phone.doubleTap();
+  assert.ok(container(h, 'menu-cursor'), 'back on the list');
+  assert.equal(cursorRow(h), row);
+  assert.equal([...h.timeouts.values()].filter(t => t.delay === 280).length, 0, 'no tap waiting');
+  assert.deepEqual(opened, ['terminal-4'], 'no click opened anything');
+  // On the module list a double-tap does nothing: the ring's double-click would close the app; the phone never does.
+  const listPages = h.pages.length;
+  await phone.doubleTap();
+  assert.equal(h.exited(), 0);
+  assert.equal(h.pages.length, listPages);
+  // A tap below the last row is a plain click: the row under the cursor opens.
+  await phone.tap([300, 285]);
+  assert.deepEqual(opened, ['terminal-4', 'terminal-4']);
+});
+
+test('phone preview: swipe up and down move the list cursor (the ring\'s SCROLL_TOP / SCROLL_BOTTOM), with an arrow', async () => {
+  const h = await harness(10);
+  const phone = previewGestures(h);
+  const start = cursorRow(h);
+  await phone.drag([[120, 140]], 200, 'pointerup', [120, 80]);
+  assert.equal(cursorRow(h), start + 1, 'swipe down: one row down');
+  await phone.drag([[120, 140]], 200, 'pointerup', [120, 80]);
+  assert.equal(cursorRow(h), start + 2);
+  await phone.drag([[120, 20]], 200, 'pointerup', [120, 80]);
+  assert.equal(cursorRow(h), start + 1, 'swipe up: one row up');
+  assert.deepEqual(phone.cues, ['↓', '↓', '↑']);
+});
+
+test('phone preview: a row tap in a pixel font (Terminus) moves the cursor to that row, then opens it', async () => {
+  const native = await harness(10);
+  const row = sessionRow(native, 'Session 6');
+  const h = await harness(10, false, 'tap', '', 0, false, '', '', '', { storage: { 'list-text': 'terminus' } });
+  await settle(h);
+  assert.ok(h.pages.at(-1).imageObject?.length === 4, 'the list in tiles');
+  const opened = openedSessions(h);
+  const phone = previewGestures(h);
+  const L = fineExports.fineListLayout('terminus');
+  // The middle of the row, and its first and last pixel lines.
+  for (const y of [L.top + row * L.line + Math.floor(L.line / 2)]) {
+    await phone.tap([200, y]);
+    await settle(h);
+  }
+  assert.deepEqual(opened, ['terminal-6'], `row ${row} at ${L.line} px a row from y ${L.top}`);
+  await h.back();
+  await settle(h);
+  // The edges of the next row up choose that row, not its neighbours.
+  const up = sessionRow(native, 'Session 5');
+  for (const y of [L.top + up * L.line, L.top + (up + 1) * L.line - 1]) {
+    await phone.tap([200, y]);
+    await settle(h);
+    await h.back();
+    await settle(h);
+  }
+  assert.deepEqual(opened, ['terminal-6', 'terminal-5', 'terminal-5']);
+});
+
+test('phone preview: a tap on row 0 opens the module strip, a tap on row 0 picks it, a tap on a list row closes it and opens the row', async () => {
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'coding' }, mail: mailFixture().fixture });
+  const phone = previewGestures(h);
+  await phone.tap([200, nativeRowY(0)]);
+  assert.equal(container(h, 'head').content.trim(), '[Coding]  Email', 'the strip on row 0');
+  // A left swipe on the open strip moves along it (not a page turn under it).
+  const pages = h.pages.length;
+  await phone.drag([[50, 80]]);
+  assert.equal(h.pages.length, pages, 'no list page turned');
+  assert.equal(container(h, 'head').content.trim(), 'Coding  [Email]');
+  await phone.drag([[190, 80]]);
+  assert.equal(container(h, 'head').content.trim(), '[Coding]  Email');
+  // A tap on row 0 is the strip's click: the module on screen closes the strip.
+  await phone.tap([200, nativeRowY(0)]);
+  assert.match(container(h, 'head').content, /^\[Coding\]\s+HUD Desk/, 'row 0 as before');
+  await phone.tap([200, nativeRowY(0)]);
+  assert.equal(container(h, 'head').content.trim(), '[Coding]  Email', 'open again');
+  const opened = openedSessions(h);
+  const row = sessionRow(h, 'Session 2');
+  await phone.tap([300, nativeRowY(row)]);
+  assert.deepEqual(opened, ['terminal-2'], 'the strip closed and the row opened');
+});
+
+test('phone preview: hold opens the long-press menu on a list; on a conversation it talks (LONG_PRESS, then the release)', async () => {
+  const h = await harness(2, true, 'hold');
+  const phone = previewGestures(h);
+  const menuLabels = [...h.pages.at(-1).menuObject.menuItems.map(item => item.itemName)];
+  const lift = await phone.hold();
+  // The firmware's popup cannot be opened by an app: the phone opens the same actions as a list (Ctrl+,).
+  assert.deepEqual(container(h, 'body').content.split('\n').map(line => line.replace(/^[> ] /, '')).slice(0, menuLabels.length), menuLabels);
+  await lift();
+  assert.deepEqual(h.mic, [], 'no talk on a list');
+  await phone.doubleTap();
+  assert.ok(container(h, 'menu-cursor'), 'double-tap returns to the list');
+  // A Coding conversation: hold talks, as on the ring (hold mode: listening until the lift).
+  h.api.thread = async () => ({ text: '> Line 1' });
+  await h.pick(2);
+  const talk = await phone.hold();
+  assert.equal(voiceHint(h), 'Listening… release to review');
+  assert.deepEqual(h.mic, [true]);
+  h.audio();
+  await talk();
+  assert.deepEqual(h.mic, [true, false], 'the lift is LONG_PRESS_RELEASE');
+  assert.match(voiceHint(h) ?? '', /send|review|edit/i);
+});
+
+test('phone preview: a tap on a text page is a plain click (the keys page closes), and the Settings sample only turns pages', async () => {
+  const h = await harness(10);
+  const phone = previewGestures(h);
+  await h.key('?');
+  assert.ok(h.pages.at(-1).imageObject?.length, 'the keys page');
+  const keysPages = h.pages.length;
+  await phone.tap([100, 100]);
+  assert.ok(h.pages.length > keysPages, 'redrawn');
+  assert.ok(container(h, 'menu-cursor'), 'the click left the keys page for the list');
+  // Settings > Glasses preview: the sample keeps the page-turn swipe; a tap there does nothing.
+  const settings = previewGestures(h, 'glasses-settings-canvas');
+  const opened = openedSessions(h);
+  const pages = h.pages.length;
+  await settings.tap([300, nativeRowY(sessionRow(h, 'Session 3'))], false);
+  assert.equal([...h.timeouts.values()].filter(t => t.delay === 280).length, 0, 'no tap gesture on the sample');
+  assert.deepEqual(opened, []);
+  await settings.drag([[60, 80]]);
+  assert.equal(h.pages.length, pages + 1, 'a left swipe turns the list page');
+  assert.deepEqual(settings.cues, ['←']);
 });
 
 test('native turns capture swipes on blank text and replace the fitted body once', async () => {

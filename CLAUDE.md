@@ -100,6 +100,10 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   picture layout. The intraday line appears on the first quote page and after the company overview, with the same
   chart on the phone. Bloomberg waits for the advertised bridge route. Twelve Data shares its credit budget with
   quotes. See docs/markets.md and docs/worklog.md.
+- 2026-12-10 UTC worker preview-gestures (Claude; NOT merged, no beta, app only): the phone's 'On your glasses' preview is
+  the ring: tap = click (a list row: cursor there, then click), double-tap = back (never closes the app), hold = the
+  long-press actions as a list (talk pages: the ring's hold), swipes up/down = cursor, left/right = pages. Simulator check
+  passed (scripts/check-preview-gestures-simulator.mjs). Open: his phone check. See docs/session-list.md and docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.248 (app only, bridge 1.0.245): markets-manual-refresh follow-up (Codex) merged: highlighted ticker headers and
   display choices on both ticker views, chart page hints on the glasses, and a Charts jump on the phone.
   Company tickers stay in their layout while loading and on provider errors. All seven large-cap fixture pages

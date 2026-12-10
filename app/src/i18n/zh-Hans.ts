@@ -659,7 +659,7 @@ export const zhHans: Record<Key, string> = {
   connMs: '{0} 毫秒',
   mirrorKey: '绿色标签：眼镜上也显示这个值。',
   glassesStripTitle: '眼镜上',
-  glassesSwipeHint: '左右滑动翻页',
+  glassesControlHint: '在此单击、双击、长按或滑动，即可操作眼镜',
   glassesExact: '精确',
   glassesApprox: '近似',
   glassesStripAlt: '眼镜当前显示的内容',

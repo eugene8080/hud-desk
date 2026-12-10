@@ -541,3 +541,46 @@ test('Settings AI Chat: each engine is a separate card, visible in both themes',
     assert.ok(ratio(theme['--ctl-line'], theme['--bg']) >= 3, `${name}: outline against the engine card`);
   }
 });
+
+// The phone's preview as the ring (Eugene, 2026-12-10; app/src/preview-gestures.ts): the module page's preview canvas
+// takes every touch (no page scroll, zoom, selection or long-press menu on it), so tap, double-tap, hold and swipes
+// reach the glasses. Everywhere else the page scrolls as before: only the canvas and the black cover take touches, the
+// Settings sample keeps vertical page scrolling, and the feedback layer takes none. The hint under the preview: two
+// lines at most at 360 and 412 px in all nine languages (--s1 12 px; the lens padding 8 px and the hint's 4 px indent
+// inside the page's 12 px sides). Widths at HD Mono advances.
+test('the preview takes the touches on its canvas only, and its control hint fits two lines at 360 and 412 px in all nine languages', () => {
+  assert.match(css, /#glasses-canvas \{ touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;/);
+  assert.match(css, /\.lens-view canvas \{[^}]*touch-action: pan-y pinch-zoom;/, 'the Settings sample lets the page scroll');
+  assert.match(css, /\.lens-touch \{[^}]*pointer-events: none;/, 'the feedback layer takes no touch');
+  const takers = [...css.matchAll(/([^{}]+)\{[^}]*touch-action: none/g)].map(m => m[1].trim().split('\n').pop().trim());
+  assert.deepEqual(takers, ['.black-cover', '#glasses-canvas']);
+  // The swipe arrow is the canvas's next element (glasses-strip.ts); the touch layer comes after it.
+  assert.match(body, /<canvas id="glasses-canvas"[^>]*><\/canvas><span class="lens-swipe-cue" aria-hidden="true"><\/span><span class="lens-touch" id="glasses-touch" aria-hidden="true"><\/span><\/div>/);
+  assert.match(body, /data-i18n="glassesControlHint">Tap, double-tap, hold or swipe here to control your glasses</);
+  assert.match(css, /\.lens-swipe-hint \{ margin: 6px 0 0 4px; color: var\(--muted\); font-size: var\(--s1\); \}/);
+  const roboto = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
+  const chars = hdMonoChars();
+  const width = text => monoWidth(text, 12, chars, roboto);
+  // Greedy wrap: at spaces; Chinese and Japanese also between characters.
+  const lines = (text, inner) => {
+    const words = text.split(/(?<=\s)|(?=[　-鿿＀-￯])|(?<=[　-鿿＀-￯])/u);
+    let count = 1, line = '';
+    for (const word of words) {
+      if (width(word.trimEnd()) > inner) return Infinity;
+      if (line && width((line + word).trimEnd()) > inner) { count++; line = word.trimStart(); } else line += word;
+    }
+    return count;
+  };
+  const rows = [];
+  for (const viewport of [360, 412]) {
+    const inner = viewport - 2 * 12 - 2 * 8 - 4;
+    for (const lang of i18n.LANGS) {
+      const text = i18n.dictionaryFor(lang).glassesControlHint;
+      assert.ok(text && text !== i18n.dictionaryFor('en').glassesControlHint || lang === 'en', `${lang} translated`);
+      const n = lines(text, inner);
+      rows.push(`${viewport} ${lang.padEnd(8)} ${n} ${Math.round(width(text))} px`);
+      assert.ok(n <= 2, `${lang} at ${viewport} px: ${n} lines`);
+    }
+  }
+  console.log(rows.filter(r => r.startsWith('360')).join('\n'));
+});

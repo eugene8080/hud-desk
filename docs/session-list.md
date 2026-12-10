@@ -1,5 +1,67 @@
 # Session list
 
+## The phone's preview as the ring (2026-12-10, unreleased)
+
+Eugene: "can you make it so that my tap and swipe and tap. Hold and all of the actions, on the ring are replicated.
+on the on your glasses screen on the app. This is not just for this markets menu but all the other modules as well
+... if I tap and hold it should bring up the context menu if I double tap, it should also go back ... the glasses is
+mainly for viewing." Worker preview-gestures.
+
+- `app/src/preview-gestures.ts` recognises one gesture from the pointer events on the module page's preview canvas
+  (`#glasses-canvas`); `main.ts` previewGesture sends it down the ring's path (glassEvent -> onEvent), so every
+  screen of every module answers as it answers the ring and the keyboard.
+- Gestures and timing (CSS px and ms; one finger, a second finger ends the gesture):
+
+  ```text
+  gesture         recognised as                              sent to the glasses
+  --------------  -----------------------------------------  ---------------------------------
+  tap             up within 10 px, before 400 ms; sent       CLICK (a list row: cursor there,
+                  280 ms after the lift if no second tap     then CLICK)
+  double-tap      a second tap within 280 ms, 40 px          DOUBLE_CLICK (back)
+  hold            still for 400 ms (as hold Space)           the long-press menu, or LONG_PRESS
+  release         the lift after a hold                      LONG_PRESS_RELEASE (after LONG_PRESS)
+  swipe up/down   past 10 px before 400 ms; 40 px, or a      SCROLL_TOP / SCROLL_BOTTOM
+                  24 px fling at 0.6 px/ms (larger axis)
+  swipe left/rt   the same, horizontal                       whole page (left = next); strip open:
+                                                             next / previous module
+  ```
+
+- **Hold.** An app cannot open the firmware's long-press popup (SDK 0.0.16), and the ring's LONG_PRESS reaches only
+  the screen's own hold (talk, a Reader Delete, the label search). So a hold on the preview opens the screen's
+  long-press actions as a list on the glasses (showActionMenu, the Ctrl+, list; its system rows Display off,
+  Brightness and Close are the firmware's and not in it). Two exceptions send the ring's LONG_PRESS, then
+  LONG_PRESS_RELEASE on the lift: a page where a hold talks (a Coding, Messaging or AI Chat conversation: a reader
+  with `hold`), and a screen with no long-press actions (the Email label picker, whose hold is the voice search). A
+  Reader document's hold (Delete) gives way to the menu, which has Delete.
+- **Double-tap** on a screen without a way back (a module list) does nothing: there the ring's double-click closes
+  the app, and the phone never closes it (as Esc on a keyboard). On the open module strip it closes the strip.
+- **Row taps.** A tap maps to the row the preview draws under the finger (the preview is the glasses' own layout).
+  Native text, aligned (module lists, pickers with a row 0): row 0 is y 0-27, row i >= 1 is y 28 + 27(i-1) to
+  28 + 27i (MENU_LEFT, `glasses-mirror.ts` NATIVE_LINE). The compact menu and native pickers: 27 px rows from the
+  body's top (y 4 for a picker); Extra dimming's two columns (Off-7 left, 8-14 right). Pixel fonts: rows
+  `fineListLayout(font).line` apart from `top` (Terminus 6x12: 12 px rows from y 12; row 0 is the head). A firmware
+  list (New Session's steps, a Coding choice menu): 27 px rows from y 40, sent as the firmware's own list click with
+  that index. The cursor moves to the row first (the module's kept cursor and the phone's cards follow), then the
+  click opens it; a heading or Extra dimming's title row does nothing; a tap off the rows is a plain CLICK. On the
+  open module strip a tap on row 0 is the strip's click; a tap on a list row closes the strip and opens the row.
+- **Size on the phone.** The preview is drawn about 320 CSS px wide on a 360 px phone (0.56 of the glasses' 576),
+  so a native row is about 15 CSS px tall and a Terminus row about 7. The row flash shows which row a tap chose; the
+  phone's list cards keep their 44 px rows.
+- **Feedback:** a ripple where a tap or double-tap landed, a green ring while a hold lasts, a flash over the row a
+  tap chose, the arrow cue (since 1.0.170) for a swipe that changed the screen (always for up and down). The layer
+  `.lens-touch` takes no touches.
+- **The page:** `#glasses-canvas` has `touch-action: none` and no selection, callout or long-press menu, so the
+  phone page does not scroll or zoom on the preview; it scrolls everywhere else. The Settings sample (Settings >
+  Glasses preview) keeps the page-turn swipe only and lets the page scroll vertically. The phone's swipe-to-delete
+  rows (Reader, AI Chat) are cards, not the preview, and are unchanged.
+- Hint under the preview: 'Tap, double-tap, hold or swipe here to control your glasses' (glassesControlHint, nine
+  languages; two lines at most at 360 and 412 px, tests/phone-style.test.mjs).
+- Tests: tests/preview-gestures.test.mjs (recognition with a fake clock), tests/ui.test.mjs 'phone preview ...'
+  (row taps in native text and Terminus, double-tap, hold menu and hold-to-talk, swipes, the module strip, a text
+  page, the Settings sample).
+- Not done: Eugene's phone and G2 check; a tap on a module's name in the open strip (row 0 picks the bracketed one,
+  as a click does).
+
 ## Row 0: the unread count in braces (2026-12-02, unreleased)
 
 Eugene: "for each of the modules for the unread messages it should be in a {} ie. [Messaging {4}]." Worker

@@ -8,6 +8,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Phone preview as the ring (worker preview-gestures, 2026-12-10): Eugene's phone check.** On the phone's 'On your
+  glasses' preview: tap a list row (it opens), double-tap (back), hold (the long-press menu as a list; talks on a Coding,
+  Messaging or AI Chat conversation), swipe up/down (cursor) and left/right (pages), in native text and one pixel font. Report
+  whether rows are big enough to hit (about 15 CSS px native, 7 px Terminus on a 360 px phone) and whether the 280 ms
+  tap wait feels slow. docs/session-list.md 'The phone's preview as the ring'.
 - [ ] **Module strip on row 0 (worker module-strip, 2026-12-10): Eugene's G2 check.** Click row 0 of a list: row 0
   shows the modules in the phone bar's order with the one on screen in brackets; swipe to another, click to switch;
   click the same one or double-click to close. Check in native text and one pixel font, and with a keyboard (Enter on
