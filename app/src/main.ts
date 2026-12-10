@@ -70,10 +70,10 @@ import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, pa
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
-import { detailHint, detailLines, displaySymbol, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
+import { detailLines, displaySymbol, intradaySource, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createDeskMarkets, phoneMarketsModules } from './markets-desk';
 import { companyCandidate, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, type CompanyPage } from './markets-company';
-import { nativeTickerBand, renderCompanyPage, tickerCompanyFooter, TICKER_BAND_HEIGHT } from './markets-company-glasses';
+import { quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
 
@@ -109,9 +109,6 @@ const FINE_CAPTURE = { containerID: 1, containerName: 'fine-input', xPosition: 0
 const FINE_TILE_IDS = FINE_TILES.map((tile, i) => ({ ...tile, containerID: 2 + i, containerName: `fine-${i}` }));
 const FINE_NATIVE_ROW = { containerID: 6, containerName: 'fine-native', xPosition: 4, yPosition: 2, width: 568, height: 28 };
 const MARKET_DRAW_STATUS = { ...FINE_NATIVE_ROW, containerName: 'market-draw', yPosition: 258 };
-const MARKET_NATIVE_BANDS = FINE_TILE_IDS.slice(0, 2).map((tile, i) => ({
-  ...tile, containerID: i + 5, containerName: 'market-heading-' + i, height: TICKER_BAND_HEIGHT, zOrderIndex: i + 1,
-}));
 // Where the top tiles end and the bottom ones begin.
 const SCREEN_HALF = FINE_TILES[2].yPosition;
 const LIST_ITEM_BYTES = 63;
@@ -130,7 +127,7 @@ type Screen = (
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
       strip?: GlassModule }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; companyView?: CompanyScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
@@ -794,28 +791,6 @@ function voicePage(s: TextScreen, content: string) {
   ] };
 }
 
-function nativeMarketDetailPage(s: TextScreen) {
-  const pages = sharePages(s), at = s.offset ?? 0;
-  const count = pages.length > 1 ? tr('pageCounter', at + 1, pages.length) : '';
-  const limit = 560 - glassTextWidth(count) - (count ? 20 : 0);
-  let title = '';
-  for (const ch of s.sharePage!.ticker!) {
-    if (glassTextWidth(title + ch) > limit) break;
-    title += ch;
-  }
-  const page = voicePage(s, pages[at]?.text || ' ');
-  const text = page.textObject;
-  text[0] = new TextContainerProperty({ ...VOICE_BODY, yPosition: 30, height: 216, isEventCapture: 1,
-    content: pages[at]?.text || ' ', paddingLength: 0, textColor: textBrightness(), zOrderIndex: 3 });
-  text.push(new TextContainerProperty({ ...FINE_NATIVE_ROW, containerID: 7, containerName: 'market-title',
-    content: title, width: Math.max(20, limit), textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }));
-  if (count) text.push(new TextContainerProperty({ ...FINE_NATIVE_ROW, containerID: 8, containerName: 'market-page',
-    xPosition: 4 + limit, width: 568 - limit, content: nativeRight(count, 568 - limit),
-    textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 6 }));
-  return { containerTotalNum: text.length + MARKET_NATIVE_BANDS.length, textObject: text,
-    imageObject: MARKET_NATIVE_BANDS.map(tile => new ImageContainerProperty(tile)) };
-}
-
 // The reader keeps its head container (stable IDs/layers) but leaves it blank.
 function screenTitle(s: Screen) { return s.kind === 'text' && s.reader ? ' ' : s.title; }
 
@@ -983,13 +958,13 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   }
   const previous = current;
   current = s;
-  if (s.kind === 'text' && (repaint || (previous !== s && (s.companyView || s.sharePage?.ticker)))) s.tiles = undefined;
+  if (s.kind === 'text' && (repaint || (previous !== s && s.tickerView))) s.tiles = undefined;
   // A module list on the glasses is the page the phone's Sessions, Mail or Chats card shows.
   if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
   // These views own their page index. bodyText clamps an ordinary text screen's offset to its text sections.
-  const ownPages = s.kind === 'text' && (s.companyView || (s.sharePage && (s.fine || s.sharePage.ticker)));
+  const ownPages = s.kind === 'text' && (s.tickerView || (s.sharePage && s.fine));
   const content = s.kind === 'text' && !ownPages ? (s.voice ? voiceBodyText(s) : bodyText(s)) : '';
-  const fine = s.kind === 'text' && !!s.fine && (!!s.reader || !!s.comparison || !!s.imageView || !!s.keysPage || !!s.usagePage || !!s.sharePage || !!s.companyView);
+  const fine = s.kind === 'text' && !!s.fine && (!!s.reader || !!s.comparison || !!s.imageView || !!s.keysPage || !!s.usagePage || !!s.sharePage || !!s.tickerView);
   const uploadText = !fine && (reloadText || (s.kind === 'text' && !!s.reader && s.text.length > 900) || new TextEncoder().encode(content).length > 999);
   // A swipe animates the native event container, even when its text fits.
   // Reuse the reader's blank head for input so the text body stays anchored.
@@ -1042,7 +1017,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
           ...(s.reader ? { imageObject: [new ImageContainerProperty({ ...STATUS_ICON, xPosition: statusIconX(s.model), zOrderIndex: 4 })] } : {}),
         };
   const fineList = s.kind === 'list' && !!s.fine;
-  if (fine || fineList) page = { containerTotalNum: s.kind === 'text' && (s.comparison === 'fonts' || s.companyView) ? 6 : 5, ...menu,
+  if (fine || fineList) page = { containerTotalNum: s.kind === 'text' && (s.comparison === 'fonts' || s.tickerView) ? 6 : 5, ...menu,
     textObject: [new TextContainerProperty({ ...FINE_CAPTURE, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
       // Compare fonts: Native text in its own container above the tiles. Not the swipe-capturing
       // container: the glasses scroll that one's text on every swipe (G2, 1.0.81).
@@ -1050,9 +1025,9 @@ async function show(s: Screen, reloadText = false, repaint = false) {
         textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 })] : [])],
     imageObject: FINE_TILE_IDS.map((tile, i) => new ImageContainerProperty({ ...tile, zOrderIndex: i + 1 })),
   } as unknown as typeof page;
-  if (s.kind === 'text' && s.companyView) page.textObject!.push(new TextContainerProperty({ ...MARKET_DRAW_STATUS,
+  if (s.kind === 'text' && s.tickerView) page.textObject!.push(new TextContainerProperty({ ...MARKET_DRAW_STATUS,
     content: ' ', textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }));
-  if (s.kind === 'text' && s.voice) page = { ...(s.sharePage?.ticker ? nativeMarketDetailPage(s) : voicePage(s, content)), ...menu } as typeof page;
+  if (s.kind === 'text' && s.voice) page = { ...voicePage(s, content), ...menu } as typeof page;
   try {
     if (!started) {
       // Bootstrap with the small, hardware-proven native text shape. The richer
@@ -1143,13 +1118,6 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     }
     if (s.kind === 'text') {
       if (fine && !s.voice) await paintFine(s, s.offset ?? 0);
-      else if (s.voice && s.sharePage?.ticker) {
-        const bands = nativeTickerBand(inkLevel, turnBackground);
-        for (const [i, tile] of MARKET_NATIVE_BANDS.entries()) {
-          if (current !== s) break;
-          await bridge.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: bands[i] })).catch(e => diag((e as Error).message));
-        }
-      }
       else if (s.reader?.coding) await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: STATUS_ICON.containerID, containerName: STATUS_ICON.containerName, imageData: statusPixels(s.activityLabel![0] === '/' ? '' : s.activityLabel![0], inkByte(inkLevel)) })).catch(e => diag((e as Error).message));
       if (s.reader) startReaderUpdates(s);
     }
@@ -1163,7 +1131,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
 // Draw a small-text page and upload only the tiles that changed. Returns false
 // when the screen changed meanwhile; throws if the glasses reject a tile.
 async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boolean> {
-  if (s.companyView) return paintCompanyTiles(s, page);
+  if (s.tickerView) return paintTickerTiles(s, page);
   const t0 = Date.now();
   const tiles = s.keysPage ? renderKeysPage(tr('keysAll').split('\n'), s.fine!, inkLevel)
     : s.usagePage ? renderUsagePage(s.usagePage, s.fine!, inkLevel)
@@ -3296,7 +3264,15 @@ let marketsProviders: MarketsProviderInfo[] = [];
 const deskMarkets = createDeskMarkets({
   get: name => bridge.getLocalStorage(name),
   set: async (name, value) => { if (!await bridge.setLocalStorage(name, value)) throw new Error('Storage write rejected'); },
-}, api.markets, () => marketsBridgeOffered);
+}, {
+  ...api.markets,
+  async intraday(symbol, provider) {
+    if (!marketsProviders.some(entry => entry.id === (provider ?? 'bloomberg') && entry.intraday === true) || !api.markets.intraday) {
+      throw new Error('not-supported');
+    }
+    return api.markets.intraday(symbol, provider);
+  },
+}, () => marketsBridgeOffered);
 const marketsSource = (): MarketsSource => demoConnection ? api.markets : deskMarkets.source;
 
 function resetMarketsReads() {
@@ -3423,39 +3399,55 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
 }
 
 // The quote and consensus pages retain their data time and their current page on refresh.
+function quoteTicker(symbol: string, result: MarketSecurity): TickerScreen {
+  const chart = marketIntradayPage(result, 'detail' in result ? result.detail.provider : marketsProviderId);
+  if (!('detail' in result)) {
+    const text = marketsErrorText('error' in result ? result.error : 'failed');
+    return { heading: displaySymbol(symbol), pages: [], footer: '', quoteText: text, intraday: chart };
+  }
+  const detail = result.detail, footer = sourceLine(detail);
+  const [heading, ...lines] = detailLines(detail);
+  if (lines.at(-1) === footer) lines.pop();
+  if (!chart && result.intradayError) lines.push(tr('marketsNoIntraday', marketsErrorText(result.intradayError)));
+  return { heading, pages: [], footer, quoteText: lines.join('\n'), intraday: chart };
+}
+
 async function openMarketDetail(symbol: string, first: MarketSecurity, read: () => Promise<MarketSecurity>, back: () => unknown) {
-  const content = (result: MarketSecurity) => {
-    if (!('detail' in result)) return { ticker: displaySymbol(symbol), text: marketsErrorText('error' in result ? result.error : 'failed'), hint: tr('marketsDetailHint') };
-    const detail = result.detail, hint = detailHint(detail);
-    const [ticker, ...lines] = detailLines(detail);
-    return { ticker, text: lines.join('\n'), hint: detail.provider === TWELVE_DATA ? hint : hint + ' · ' + tr('marketsDetailHint') };
-  };
-  const { ticker, text, hint } = content(first);
-  const screen: TextScreen = { kind: 'text', title: ' ', text, voiceHint: hint, sharePage: { ticker, hint } };
+  const screen: TextScreen = { kind: 'text', title: ' ', text: '', tickerView: quoteTicker(symbol, first) };
   marketDetailScreen = screen;
   let reading = false;
   const refresh = async () => {
     if (current !== screen || reading) return;
     reading = true;
     try {
-      const next = content(await read());
-      if (current === screen) {
-        screen.sharePage!.ticker = next.ticker;
-        await redrawSharePage(screen, next.text, next.hint);
-      }
+      const next = await read();
+      if (current !== screen) return;
+      const ticker = quoteTicker(symbol, next);
+      ticker.pendingPage = screen.tickerView?.pendingPage;
+      screen.tickerView = ticker;
+      layoutQuoteTicker(screen);
+      await repaintTicker(screen);
     } finally { reading = false; }
   };
   const actions = [{ id: 1001, label: tr('refresh'), run: async (up?: Up) => { if (up) await show(screen); await refresh(); } }];
-  screen.onClick = () => { void refresh(); };
+  screen.onClick = () => retryTickerPage(screen, refresh);
   screen.onBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
   await showMarketTicker(screen, actions);
+}
+
+function layoutQuoteTicker(screen: TextScreen) {
+  const ticker = screen.tickerView!;
+  if (ticker.quoteText === undefined) return;
+  const pages = quotePicturePages(ticker.quoteText, screen.fine!, ticker.footer);
+  ticker.pages = ticker.intraday ? [ticker.intraday, ...pages] : pages;
+  screen.offset = Math.min(screen.offset ?? 0, ticker.pages.length - 1);
 }
 
 const MARKET_BACKGROUND_ACTION = 1109;
 function showMarketTicker(screen: TextScreen, actions: NonNullable<TextScreen['menuActions']>) {
   const after = () => showMarketTicker(screen, actions);
-  screen.fine = screen.companyView ? companyFont() : listText === 'native' ? undefined : listText;
-  screen.voice = !screen.fine;
+  screen.fine = companyFont();
+  layoutQuoteTicker(screen);
   screen.menuActions = [
     ...actions,
     listFontAction(after),
@@ -3463,7 +3455,6 @@ function showMarketTicker(screen: TextScreen, actions: NonNullable<TextScreen['m
     { id: MARKET_BACKGROUND_ACTION, label: tr('background', turnBackgroundLabel(turnBackground)),
       run: (up?: Up) => openComparison(screen, 'backgrounds', up, after) },
   ].map(action => ({ ...action, label: clipBytes(action.label, 32) }));
-  if (screen.sharePage) screen.offset = Math.min(screen.offset ?? 0, sharePages(screen).length - 1);
   screen.tiles = undefined;
   return show(screen);
 }
@@ -3500,27 +3491,44 @@ async function pickMarketsProvider(up?: Up) {
 // The pages (overview, quarterly EPS, fiscal years, EPS, GAAP EBIT, revenue and EBIT by segment; a page without
 // data is left out) are pictures in four tiles, whatever the list font: swipe turns them, a click reads them again, a
 // double-click goes back to the watchlist, the long-press menu has Refresh and the detail page ('Price and consensus').
-type CompanyScreen = { view: CompanyRead; provider: string; pages: CompanyPage[]; footer: string; pendingPage?: number };
+type TickerScreen = { heading: string; pages: CompanyPage[]; footer: string; pendingPage?: number;
+  quoteText?: string; intraday?: Extract<CompanyPage, { kind: 'intraday' }> };
 const MARKETS_COMPANY_DETAIL_ID = 1151;
-const companyScreenOf = (view: CompanyRead, provider: string): CompanyScreen => ({ view, provider, pages: companyPages(view), footer: companySource(view, provider) });
-// The font the pages start from: the list's pixel font, else the reader's (pages are always pictures).
-const companyFont = (): FineFont => listText !== 'native' ? listText : smallFont;
-function companyTiles(s: TextScreen, page: number): number[][] {
-  const company = s.companyView!;
-  const at = Math.max(0, Math.min(page, company.pages.length - 1));
-  return renderCompanyPage(company.pages[at], s.fine!, inkLevel, at, company.pages.length, tickerCompanyFooter(company.pages, at, company.footer),
-    companyTitle(company.view), turnBackground, turnHalo);
+
+function marketIntradayPage(result: MarketSecurity, provider: string): Extract<CompanyPage, { kind: 'intraday' }> | undefined {
+  const series = result.intraday;
+  if (series) return { kind: 'intraday', series, footer: intradaySource(series, provider, result.intradayError) };
 }
 
-async function paintCompanyTiles(s: TextScreen, page: number): Promise<boolean> {
-  const company = s.companyView!;
+function companyScreenOf(view: CompanyRead, provider: string, result?: MarketSecurity): TickerScreen {
+  const pages = companyPages(view);
+  const series = result && marketIntradayPage(result, provider);
+  if (series) pages.splice(1, 0, series);
+  else if (result?.intradayError && pages[0].kind === 'overview') {
+    pages[0].facts.push(tr('marketsNoIntraday', marketsErrorText(result.intradayError)));
+  }
+  return { heading: companyTitle(view), pages, footer: companySource(view, provider) };
+}
+// The font the pages start from: the list's pixel font, else the reader's (pages are always pictures).
+const companyFont = (): FineFont => listText !== 'native' ? listText : smallFont;
+function tickerTiles(s: TextScreen, index: number): number[][] {
+  const company = s.tickerView!;
+  const at = Math.max(0, Math.min(index, company.pages.length - 1));
+  const page = company.pages[at];
+  const footer = page.kind === 'intraday' ? page.footer : tickerCompanyFooter(company.pages, at, company.footer);
+  return renderCompanyPage(page, s.fine!, inkLevel, at, company.pages.length, footer, company.heading, turnBackground, turnHalo);
+}
+
+async function paintTickerTiles(s: TextScreen, page: number): Promise<boolean> {
+  const company = s.tickerView!;
   const wasIncomplete = company.pendingPage !== undefined;
-  const start = Date.now(), tiles = companyTiles(s, page);
+  const start = Date.now(), tiles = tickerTiles(s, page);
   const renderMs = Date.now() - start;
   const status = (content: string) => current === s
     ? upgradeText(new TextContainerUpgrade({ ...MARKET_DRAW_STATUS, content })).catch(() => false)
     : Promise.resolve(false);
-  const chart = company.pages[page]?.kind === 'chart';
+  const kind = company.pages[page]?.kind;
+  const chart = kind === 'chart' || kind === 'intraday';
   let progress: Promise<boolean> | undefined;
   const timer = setTimeout(() => { progress = status(tr(chart ? 'marketsDrawingChart' : 'loadingShort')); }, 200);
   let sent = 0, rejected = false;
@@ -3549,12 +3557,30 @@ async function paintCompanyTiles(s: TextScreen, page: number): Promise<boolean> 
     else if (progress || wasIncomplete) await status(' ');
   }
 }
-// A swipe: the next or previous page; nothing past the first or the last.
-function moveCompanyPage(s: TextScreen, step: number) {
+function repaintTicker(screen: TextScreen) {
   const run = readerWrites.then(async () => {
-    if (current !== s || !s.companyView) return false;
-    const next = Math.max(0, Math.min((s.offset ?? 0) + step, s.companyView.pages.length - 1));
-    if (next === (s.offset ?? 0) && s.companyView.pendingPage === undefined) return false;
+    if (current !== screen || !screen.tickerView) return;
+    const page = Math.min(screen.offset ?? 0, screen.tickerView.pages.length - 1);
+    await paintFine(screen, page);
+  });
+  readerWrites = run.catch(error => diag(marketReadError(error)));
+  return readerWrites;
+}
+
+function retryTickerPage(screen: TextScreen, refresh: () => unknown) {
+  const pending = screen.tickerView?.pendingPage;
+  if (pending === undefined) { void refresh(); return; }
+  readerWrites = readerWrites.then(async () => {
+    if (current === screen && screen.tickerView?.pendingPage === pending) await paintFine(screen, pending);
+  }).catch(error => diag(marketReadError(error)));
+}
+
+// A swipe: the next or previous page; nothing past the first or the last.
+function moveTickerPage(s: TextScreen, step: number) {
+  const run = readerWrites.then(async () => {
+    if (current !== s || !s.tickerView) return false;
+    const next = Math.max(0, Math.min((s.offset ?? 0) + step, s.tickerView.pages.length - 1));
+    if (next === (s.offset ?? 0) && s.tickerView.pendingPage === undefined) return false;
     return paintFine(s, next);
   }).catch(e => {
     diag((e as Error).message);
@@ -3572,11 +3598,11 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   // An absent capability record is inconclusive. Probe the route once on ticker open.
   const company = companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, marketsProviders);
   const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision;
-  const load = async (company: boolean, request?: Promise<MarketSecurity>) => {
+  const load = async (company: boolean, request?: Promise<MarketSecurity>, includeIntraday = true) => {
     const key = (company ? 'company:' : 'detail:') + symbol;
-    const result = await (request ?? readMarketSecurity(source, symbol, provider, company, marketSecurities.get(key)));
-    if (dataRevision === marketsRevision && !('error' in result)) {
-      const resultKey = ('view' in result ? 'company:' : 'detail:') + symbol;
+    const result = await (request ?? readMarketSecurity(source, symbol, provider, company, marketSecurities.get(key), includeIntraday));
+    if (dataRevision === marketsRevision && includeIntraday && (!('error' in result) || result.intraday)) {
+      const resultKey = 'error' in result ? key : ('view' in result ? 'company:' : 'detail:') + symbol;
       marketSecurities.set(resultKey, result);
     }
     return result;
@@ -3599,15 +3625,15 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
 }
 
 async function openMarketCompany(identity: CompanyRead, provider: string, first: Promise<MarketSecurity>,
-  load: (company: boolean) => Promise<MarketSecurity>, back: () => unknown) {
+  load: (company: boolean, request?: Promise<MarketSecurity>, includeIntraday?: boolean) => Promise<MarketSecurity>, back: () => unknown) {
   const symbol = identity.symbol, revision = marketsRevision;
-  const notice = (message: string): CompanyScreen => {
+  const notice = (message: string): TickerScreen => {
     const company = companyScreenOf(identity, provider);
     company.pages = [{ kind: 'overview', title: companyTitle(identity), facts: [message], valuation: null, forward: null }];
     return company;
   };
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: 0,
-    companyView: notice(tr('marketsCompanyLoading', displaySymbol(symbol))) };
+    tickerView: notice(tr('marketsCompanyLoading', displaySymbol(symbol))) };
   marketCompanyScreen = screen;
   let reading = true;
   const apply = async (request: Promise<MarketSecurity>) => {
@@ -3618,16 +3644,10 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
         if (current === screen) await openMarketDetail(symbol, next, () => load(false), back);
         return;
       }
-      const company = 'view' in next ? companyScreenOf(next.view, provider) : notice(marketsErrorText(next.error));
-      company.pendingPage = screen.companyView?.pendingPage;
-      screen.companyView = company;
-      const run = readerWrites.then(async () => {
-        if (current !== screen) return;
-        screen.offset = Math.min(screen.offset ?? 0, screen.companyView!.pages.length - 1);
-        await paintFine(screen, screen.offset);
-      });
-      readerWrites = run.catch(() => {});
-      await run;
+      const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error));
+      company.pendingPage = screen.tickerView?.pendingPage;
+      screen.tickerView = company;
+      await repaintTicker(screen);
     } finally { reading = false; }
   };
   const refresh = () => {
@@ -3640,18 +3660,12 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
     // The detail page's double-click restores the company page and its data time.
     { id: MARKETS_COMPANY_DETAIL_ID, label: tr('marketsCoDetail'), run: async up => {
       const owner = current;
-      const first = await load(false);
+      const first = await load(false, undefined, false);
       if (current !== owner) return;
-      return openMarketDetail(symbol, first, () => load(false), up ?? (() => showMarketTicker(screen, actions)));
+      return openMarketDetail(symbol, first, () => load(false, undefined, false), up ?? (() => showMarketTicker(screen, actions)));
     } },
   ];
-  screen.onClick = () => {
-    const pending = screen.companyView?.pendingPage;
-    if (pending === undefined) { void refresh(); return; }
-    readerWrites = readerWrites.then(async () => {
-      if (current === screen && screen.companyView?.pendingPage === pending) await paintFine(screen, pending);
-    }).catch(e => diag((e as Error).message));
-  };
+  screen.onClick = () => retryTickerPage(screen, refresh);
   screen.onBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
   await showMarketTicker(screen, actions);
   await apply(first);
@@ -4639,25 +4653,20 @@ async function chatSharePicker(state: ChatShare, page = state.page, selected = s
 
 // The review page: native text on the voice reply's page (nine rows, the instruction row under the
 // divider), or in the menu font on a pixel page with the instruction in the status row.
-type SharePage = { hint: string; ticker?: string; pages?: ReaderPage[]; pagesFor?: string };
+type SharePage = { hint: string; pages?: ReaderPage[]; pagesFor?: string };
 function sharePages(s: TextScreen): ReaderPage[] {
   const page = s.sharePage!;
   const key = `${s.fine}|${s.text}`;
   if (page.pages && page.pagesFor === key) return page.pages;
-  if (s.fine) {
-    const { textWidth, rows } = fineLayout(s.fine);
-    page.pages = readerPages(s.text, fineMeasure(s.fine), textWidth, rows - Number(!!page.ticker), Infinity);
-  } else page.pages = readerPages(s.text, glassTextWidth, 552, 8);
+  const { textWidth, rows } = fineLayout(s.fine!);
+  page.pages = readerPages(s.text, fineMeasure(s.fine!), textWidth, rows, Infinity);
   page.pagesFor = key;
   return page.pages;
 }
 function shareTiles(s: TextScreen, page: number): number[][] {
   const pages = sharePages(s);
   const at = Math.max(0, Math.min(page, pages.length - 1));
-  const counter = pages.length > 1 ? tr('pageCounter', at + 1, pages.length) : '';
-  const ticker = s.sharePage!.ticker;
-  return renderFineScreen(pages[at], s.fine!, { left: s.sharePage!.hint, right: ticker ? '' : counter }, inkLevel,
-    'none', false, [], ticker ? { title: ticker, counter, background: turnBackground, halo: turnHalo } : undefined);
+  return renderFineScreen(pages[at], s.fine!, { left: s.sharePage!.hint, right: pages.length > 1 ? tr('pageCounter', at + 1, pages.length) : '' }, inkLevel);
 }
 // A swipe on a review page longer than one page (a long title in a large font).
 function moveSharePage(s: TextScreen, step: number) {
@@ -4666,8 +4675,7 @@ function moveSharePage(s: TextScreen, step: number) {
     const next = Math.max(0, Math.min((s.offset ?? 0) + step, sharePages(s).length - 1));
     if (next === (s.offset ?? 0)) return false;
     s.offset = next;
-    if (s.fine) await paintFine(s, next);
-    else await show(s);
+    await paintFine(s, next);
     return true;
   }).catch(e => {
     diag((e as Error).message);
@@ -4684,11 +4692,7 @@ function redrawSharePage(s: TextScreen, text: string, hint: string) {
       s.text = text;
       s.sharePage.hint = hint;
       s.offset = Math.min(s.offset ?? 0, sharePages(s).length - 1);
-      if (s.fine) await paintFine(s, s.offset);
-      else {
-        s.voiceHint = hint;
-        await show(s);
-      }
+      await paintFine(s, s.offset);
       return;
     }
     const before = { text: s.text, hint: s.voiceHint };
@@ -7434,7 +7438,7 @@ function turnGlassPage(s: Screen, step: -1 | 1, refreshAtEnd: boolean): boolean 
     return true;
   }
   if (s.sharePage) return moveSharePage(s, step);
-  if (s.companyView) return moveCompanyPage(s, step);
+  if (s.tickerView) return moveTickerPage(s, step);
   if (s.reader && !s.voice) return flipReader(s, step, refreshAtEnd);
   return false;
 }
@@ -8328,7 +8332,7 @@ function onEvent(e: EvenHubEvent) {
     return;
   }
   if (s.kind === 'text' && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
-    if (s.imageView || s.comparison || s.sharePage || s.companyView || s.reader) {
+    if (s.imageView || s.comparison || s.sharePage || s.tickerView || s.reader) {
       void turnGlassPage(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1, true);
     } else s.reading = true;
     return;

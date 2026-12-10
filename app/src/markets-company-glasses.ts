@@ -15,8 +15,11 @@
 // fits its bar's slot; when none does the labels are left out rather than cut. Every page ends with the source, the
 // data time and the delay (Even's Finance track rules).
 import { t } from './i18n';
-import { drawTickerHeading, fineCells, fitting, fontHeight, inkByte, INK_MAX, Surface, unitOf, type FineFont, type TurnBackground } from './fine-text';
+import { drawTickerHeading, fineCells, fineMeasure, fitting, fontHeight, inkByte, INK_MAX, Surface, unitOf, type FineFont, type TurnBackground } from './fine-text';
 import { chartDomain, stackColumns, type BarChartModel, type CompanyPage, type CompanyTable, type StackChartModel } from './markets-company';
+import { dataTime, dateText, intradayFacts, intradayPrice } from './markets';
+import { intradayPlot } from './markets-intraday';
+import { readerPages } from './text';
 
 const W = 576, H = 288, FRAME = 1, TOP = 4;
 // The content box: 3 px inside the frame on each side.
@@ -65,9 +68,14 @@ export function wrapFooter(text: string, font: FineFont): string[] {
 
 export function tickerCompanyFooter(pages: CompanyPage[], at: number, source: string): string {
   const first = pages.findIndex(page => page.kind === 'chart');
-  if (first < 0 || at >= first) return source;
-  const range = first + 1 === pages.length ? String(pages.length) : `${first + 1}–${pages.length}`;
-  return t('marketsSwipeCharts', range) + '\n' + source;
+  const intraday = pages.findIndex(page => page.kind === 'intraday');
+  const hints = [];
+  if (at === 0 && intraday > 0) hints.push(`${t('marketsIntraday')} · ${t('pageCounter', intraday + 1, pages.length)}`);
+  if (first >= 0 && at < first) {
+    const range = first + 1 === pages.length ? String(pages.length) : `${first + 1}–${pages.length}`;
+    hints.push(t('marketsSwipeCharts', range));
+  }
+  return [...hints, source].filter(Boolean).join('\n');
 }
 // Columns of a table in cells: the widest of its label and its cells.
 function tableWidths(table: CompanyTable, font: FineFont): number[] {
@@ -108,6 +116,15 @@ function planFits(page: CompanyPage, font: FineFont, footer: string): Plan | nul
     y += tableHeight(page.table, font);
     return y <= bottom ? { font, footer: lines } : null;
   }
+  if (page.kind === 'quote') {
+    return page.lines.every(line => fineCells(line, font) <= columns) && y + page.lines.length * lh <= bottom
+      ? { font, footer: lines } : null;
+  }
+  if (page.kind === 'intraday') {
+    const facts = intradayFacts(page.series).flatMap(line => wrapFooter(line, font));
+    const labels = page.series.previousClose === undefined ? 2 : 3;
+    return y + (facts.length + labels) * lh + CHART_PLOT_MIN <= bottom ? { font, footer: lines, facts } : null;
+  }
   // A chart: the title row (and the bar legend when it needs its own row), the plot, the period row.
   const legendRow = page.chart.kind === 'bars' && !legendBeside(page.chart, font) ? lh + 2 : 0;
   return y + lh + 3 + legendRow + CHART_PLOT_MIN + lh <= bottom ? { font, footer: lines } : null;
@@ -119,6 +136,13 @@ export function companyPageFont(page: CompanyPage, readerFont: FineFont, footer:
 // Whether a page fits in a font (tests check every page in every language).
 export const companyPageFits = (page: CompanyPage, font: FineFont, footer: string) => !!planFits(page, font, footer);
 
+export function quotePicturePages(text: string, base: FineFont, footer: string): CompanyPage[] {
+  const font = companyPageFont({ kind: 'quote', lines: [] }, base, footer);
+  const line = fontHeight(font), bottom = footerTop(font, wrapFooter(footer, font).length) - 4;
+  const rows = Math.max(1, Math.floor((bottom - (TOP + line + 3)) / line));
+  return readerPages(text, fineMeasure(font), columnsOf(font) * unitOf(font), rows, Infinity)
+    .map(page => ({ kind: 'quote', lines: page.text.split('\n') }));
+}
 // ---- Drawing ----
 function footerRows(s: Surface, lines: string[], font: FineFont, ink: Inks) {
   const lh = fontHeight(font), top = footerTop(font, lines.length);
@@ -343,6 +367,35 @@ function drawStackChart(s: Surface, chart: StackChartModel, plan: Plan, ink: Ink
   s.rect(X0, zero, plotX1 - X0, 1, ink.rule);
   footerRows(s, plan.footer, font, ink);
 }
+
+function drawIntraday(s: Surface, page: Extract<CompanyPage, { kind: 'intraday' }>, plan: Plan, ink: Inks) {
+  const { series } = page, font = plan.font, lh = fontHeight(font), columns = columnsOf(font);
+  const lines = [`${t('marketsIntraday')} · ${dateText(series.session)}`, ...(plan.facts ?? [])];
+  if (series.previousClose !== undefined) lines.push(`${t('marketsPreviousClose')} ${intradayPrice(series, series.previousClose)}`);
+  let y = TOP + lh + 3;
+  lines.forEach((line, i) => { s.text(line, X0, y, columns, i === 0 ? ink.dim : ink.ink); y += lh; });
+  const ticks = footerTop(font, plan.footer.length) - lh - 5;
+  const plot = intradayPlot(series, X0 + 2, y + 2, X1 - X0 - 5, ticks - y - 6);
+  if (plot.baseline !== undefined) {
+    const baseline = Math.round(plot.baseline);
+    s.pattern(X0, baseline, X1 - X0, 1, ink.dim, x => x % 8 < 4);
+  }
+  for (let i = 1; i < plot.points.length; i++) {
+    const a = plot.points[i - 1], b = plot.points[i];
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
+    for (let j = 0; j <= steps; j++) {
+      const x = Math.round(a.x + (b.x - a.x) * j / steps), y = Math.round(a.y + (b.y - a.y) * j / steps);
+      s.rect(x, y, 1, 2, ink.ink);
+    }
+  }
+  const last = plot.points.at(-1)!;
+  s.rect(Math.round(last.x) - 1, Math.round(last.y) - 1, 3, 3, ink.ink);
+  const firstLabel = dataTime(series.points[0].t, plot.last);
+  const lastLabel = dataTime(series.points.at(-1)!.t, plot.last);
+  s.text(firstLabel, X0, ticks, columns, ink.dim);
+  if (plot.first !== plot.last) s.text(lastLabel, X0 + (columns - fineCells(lastLabel, font)) * unitOf(font), ticks, columns, ink.dim);
+  footerRows(s, plan.footer, font, ink);
+}
 // One page as the four tiles, in the font that fits it (companyPageFont), at the user's brightness.
 export function renderCompanyPage(page: CompanyPage, readerFont: FineFont, level: number, at: number, count: number, footer: string,
   heading = page.kind === 'overview' ? page.title : '', background: TurnBackground = 'none', halo = false): number[][] {
@@ -354,16 +407,13 @@ export function renderCompanyPage(page: CompanyPage, readerFont: FineFont, level
   drawTickerHeading(s, heading, t('pageCounter', at + 1, count), X0, TOP, X1 - X0, background, halo);
   if (page.kind === 'overview') drawOverview(s, page, plan, ink);
   else if (page.kind === 'table') drawTablePage(s, page.table, plan, ink);
+  else if (page.kind === 'intraday') drawIntraday(s, page, plan, ink);
+  else if (page.kind === 'quote') {
+    const line = fontHeight(font);
+    page.lines.forEach((text, i) => s.text(text, X0, TOP + line + 3 + i * line, columnsOf(font)));
+    footerRows(s, plan.footer, font, ink);
+  }
   else if (page.chart.kind === 'bars') drawBarChart(s, page.chart, plan, ink);
   else drawStackChart(s, page.chart, plan, ink);
   return s.tiles();
-}
-
-// Two short image bands sit behind a native text title.
-export const TICKER_BAND_HEIGHT = 28;
-export function nativeTickerBand(level: number, background: TurnBackground): number[][] {
-  const surface = new Surface('terminus', inkByte(level));
-  drawTickerHeading(surface, '', '', 4, 0, W - 8, background, false, TICKER_BAND_HEIGHT);
-  if (background === 'underline' && level > 1) surface.rect(4, TICKER_BAND_HEIGHT - 1, W - 8, 1, inkByte(1));
-  return surface.tiles().slice(0, 2).map(tile => tile.slice(0, 288 * TICKER_BAND_HEIGHT));
 }

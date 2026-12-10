@@ -16,7 +16,7 @@ import * as textMatch from '../app/src/text-match.mjs';
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const marketModules = Object.create(null);
-for (const name of ['markets-twelve-data', 'markets-desk', 'markets']) {
+for (const name of ['markets-intraday', 'markets-twelve-data', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -58,7 +58,7 @@ const renderFineText = (text, ...args) => fineExports.renderFineScreen({ text, u
 for (const name of ['markets-company', 'markets-company-glasses', 'markets-demo']) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, Intl, require: key => key === './i18n' ? i18nExports : key === './fine-text' ? fineExports : marketModules[key] });
+    { exports, Intl, require: key => ({ './i18n': i18nExports, './fine-text': fineExports, './text': textExports, ...marketModules })[key] });
   marketModules[`./${name}`] = exports;
 }
 const sortExports = {};
@@ -418,6 +418,8 @@ test('HUD Desk opens Twelve Data Markets on glasses with no paired PC or reachab
       storage: { code: paired ? 'eho1.fixture.code' : '' },
       marketFetch: async (url, options) => {
         calls.push({ url: url.href, header: options.headers.Authorization });
+        if (url.pathname === '/time_series') return Response.json({ meta: { currency: 'USD', exchange_timezone: 'UTC' },
+          values: [{ datetime: '2026-01-15 20:45:00', close: '44.12' }] });
         const symbols = url.searchParams.get('symbol').split(',');
         const quote = { name: 'Invented Foundry', close: '44.12', currency: 'USD', last_quote_at: 1768509900 };
         return Response.json(symbols.length === 1 ? quote : Object.fromEntries(symbols.map(symbol => [symbol, quote])));
@@ -436,9 +438,9 @@ test('HUD Desk opens Twelve Data Markets on glasses with no paired PC or reachab
     assert.equal(phone.modules().selected, 'markets');
     assert.match(JSON.stringify(h.pages), /NWTQ.*Invented Foundry/);
     await h.pickRow(1);
-    assert.match(voiceBody(h), /44\.12 USD/);
-    assert.match(voiceHint(h), /Twelve Data .*delay/);
-    assert.equal(calls.length, 1, 'detail shares the glasses list fetch');
+    assert.equal(h.pages.at(-1).imageObject.length, 4);
+    assert.ok(h.pages.at(-1).textObject.every(c => c.content === ' '), 'quotes are picture pages in Native mode');
+    assert.deepEqual(calls.map(call => new URL(call.url).pathname), ['/quote', '/time_series'], 'detail reuses the list quote and adds one chart request');
     assert.equal(calls[0].header, `apikey ${secret}`);
     assert.equal(new URL(calls[0].url).origin, 'https://api.twelvedata.com');
     assert.doesNotMatch(JSON.stringify([calls[0].url, h.pages, h.upgrades, h.diagPages, apiTrace]), new RegExp(secret));
@@ -574,11 +576,10 @@ test('Markets startup, module strip and keyboard each read once; failed reads wa
   await minutes();
   assert.equal(count(), 2, 'watchlist failure scheduled no retry');
   await h.pickRow(1);
-  const hint = voiceHint(h).split(' · ')[0];
+  const fresh = createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
   markets.failures.add('detail');
   await h.tap();
-  assert.match(voiceBody(h), /Bloomberg Terminal not\s+running/);
-  assert.ok(voiceHint(h).includes(hint) && voiceHint(h).includes('(old)'));
+  assert.notEqual(createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex'), fresh, 'the old-data marker redraws the quote');
   await minutes();
   assert.equal(count(), 4, 'detail failure scheduled no retry');
   await h.back();
@@ -679,8 +680,9 @@ test('Markets large-cap company charts turn in Native and recover from slow or r
   await h.tap();
   assert.equal(h.storage.get('list-text'), 'native');
   const native = h.pages.at(-1);
-  assert.ok(native.textObject.some(c => c.containerName === 'market-title' && /FBKM/.test(c.content)));
-  assert.ok(native.imageObject.every(c => c.height === 28));
+  assert.ok(native.textObject.every(c => c.content === ' '));
+  assert.equal(native.imageObject.length, 4);
+  assert.ok(native.imageObject.every(c => c.height === 144));
   assert.deepEqual(markets.calls.at(-1), ['detail', 'FBKM US Equity']);
   assert.equal(markets.calls.length, 3);
 });
@@ -709,7 +711,8 @@ test('Markets opens a company before company capability metadata, keeps its page
   assert.equal(markets.calls.length, 2, 'a company failure is not an implicit quote request');
   const failed = snapshot();
   await h.menu(1151);
-  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'market-title'));
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.ok(!h.pages.at(-1).menuObject.menuItems.some(item => item.itemID === 1151), 'Price and consensus is the quote picture');
   assert.deepEqual(markets.calls.at(-1), ['detail', symbol]);
   await h.back();
   assert.equal(snapshot(), failed, 'Price and consensus returns to the company error');
@@ -730,7 +733,36 @@ test('Markets opens quote detail when the company endpoint explicitly has no sup
   const h = await moduleHarness({ markets, capabilities: { modules: ['coding', 'markets'] }, storage: { lang: 'en', module: 'markets' } });
   await h.pickRow(4);
   assert.deepEqual(markets.calls, [['quotes'], ['company', symbol], ['detail', symbol]]);
-  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'market-title'));
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.ok(!h.pages.at(-1).menuObject.menuItems.some(item => item.itemID === 1151));
+});
+
+test('Markets opens an index with its chart on page one and a stock with its chart after overview', async () => {
+  const markets = demoMarketsSource(), demo = marketModules['./markets-demo'];
+  markets.intraday = async symbol => {
+    markets.calls.push(['intraday', symbol]);
+    return demo.demoIntraday(symbol, Date.parse('2026-12-10T18:00:00Z'));
+  };
+  const h = await moduleHarness({ markets, capabilities: { modules: ['coding', 'markets'], markets: { providers: [demo.DEMO_MARKETS_PROVIDER] } },
+    storage: { lang: 'en', module: 'markets', 'list-text': 'native' } });
+  const frames = () => createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  const page = () => h.elements.get('diag').textContent;
+  await h.pickRow(1);
+  assert.match(page(), /Markets page 1: rendered/);
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.deepEqual(markets.calls.slice(1), [['detail', 'DEMO500 Index'], ['intraday', 'DEMO500 Index']]);
+  const first = frames();
+  await h.scroll('down');
+  assert.match(page(), /Markets page 2: rendered/);
+  assert.notEqual(frames(), first);
+  await h.back();
+  await h.pickRow(4);
+  assert.match(page(), /Markets page 1: rendered/);
+  await h.scroll('down');
+  assert.match(page(), /Markets page 2: rendered/);
+  assert.deepEqual(markets.calls.slice(3), [['company', 'FBKM US Equity'], ['intraday', 'FBKM US Equity']]);
+  await h.menu(1151);
+  assert.deepEqual(markets.calls.slice(5), [['detail', 'FBKM US Equity']], 'Price and consensus uses the quote, with the chart on the company pages');
 });
 
 // Startup order (2026-12-04): capabilities overlaps health; threads only when Coding is the start module;

@@ -537,6 +537,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   08:00'). When a read fails, '(old)' marks the last prices. Bloomberg shows nine tickers per
   page in native text and more in a pixel font. Swipe past the end for the next page. The glasses read prices on open
   and when you choose Refresh. Returning from a ticker keeps the watchlist and its data time.
+- Every ticker page uses the picture layout. The intraday line shows the latest session against the previous
+  close when available. It opens with the quote facts on indices and sits after the overview on company
+  tickers. The phone shows the same chart. Bloomberg requires a bridge that offers intraday data. Twelve Data
+  uses one credit for the line, and Demo data uses invented bars.
 - Company view: click a Bloomberg ticker (or a Demo data one) for the screens a professional investor keeps for a
   company, as pages you swipe through: an overview (next earnings, fiscal year-end month, last fiscal year,
   currency; shares x price = market cap, net cash or net debt, = TEV; forward EPS and P/E for the next twelve months

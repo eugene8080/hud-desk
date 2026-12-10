@@ -14,7 +14,7 @@ import type { SessionColumns } from './session-list';
 import { TWELVE_DATA, TWELVE_DATA_DELAY } from './markets-twelve-data';
 
 // ---- Shapes: app/src/markets-contract.ts (shared with HUD Markets, app/src/markets-entry.ts) ----
-import type { CompanyRead, MarketDetail, MarketQuote, MarketQuotes, MarketsChange, MarketsEnvelope, MarketsSettings, MarketYear } from './markets-contract';
+import type { CompanyRead, IntradayView, MarketDetail, MarketQuote, MarketQuotes, MarketsChange, MarketsEnvelope, MarketsSettings, MarketYear } from './markets-contract';
 export type { CompanyRead, CompanyView, MarketDetail, MarketEstimates, MarketQuote, MarketQuotes, MarketRatings, MarketsChange, MarketsEnvelope, MarketsProviderInfo,
   MarketsSettings, MarketYear, SegmentSeries } from './markets-contract';
 
@@ -27,10 +27,12 @@ export type MarketsSource = {
   // The company view (app/src/markets-company.ts): only sources whose provider says company: true answer it (Bloomberg,
   // Demo data); the others throw. Optional so a source without it (an older build's) still fits.
   company?(symbol: string, provider?: string): Promise<CompanyRead>;
+  intraday?(symbol: string, provider?: string): Promise<IntradayView>;
 };
 
 export type MarketWatchlist = { answer?: MarketQuotes; error?: string };
-export type MarketSecurity = { view: CompanyRead } | { detail: MarketDetail } | { error: string };
+export type IntradayRead = { intraday?: IntradayView; intradayError?: string };
+export type MarketSecurity = IntradayRead & ({ view: CompanyRead } | { detail: MarketDetail } | { error: string });
 
 export const marketReadError = (error: unknown): string =>
   ((error as Error)?.message || String(error)).replace(/\s+/g, ' ').trim() || 'failed';
@@ -129,6 +131,7 @@ const ERROR_KEYS: Record<string, Key> = {
   'unknown symbol': 'marketsUnknownSymbol', 'bad symbol': 'marketsBadSymbol', 'no price': 'marketsNoPrice', 'no data': 'marketsNoPrice',
   'twelve-key-required': 'marketsKeyRequired', 'twelve-key-access': 'marketsKeyAccess', 'twelve-unavailable': 'marketsTwelveUnavailable',
   'markets-needs-bridge': 'marketsBridgeRequired', 'twelve-storage': 'marketsStorage',
+  'twelve-limit': 'marketsIntradayCredit',
 };
 // The words for a failure code; an unknown code is shown after 'Markets failed' so its reason is never hidden.
 export function marketsErrorText(code: string): string {
@@ -151,6 +154,26 @@ export function marketQuoteStatus(quote: MarketQuote): string {
 export function quoteTimeText(quote: MarketQuote, now = Date.now()): string {
   const time = tradeText(quote.time, now);
   return time ? t('marketsQuoteTime', time) : t('marketsQuoteTimeUnknown');
+}
+
+export function intradayFacts(view: IntradayView): string[] {
+  const latest = view.last ?? view.points.at(-1)!.close;
+  const baseline = view.previousClose;
+  const change = baseline === undefined ? '' : formatChange(latest - baseline);
+  const percent = baseline ? formatPct((latest - baseline) / Math.abs(baseline) * 100) : '';
+  return [
+    [intradayPrice(view, latest), view.currency, change, percent].filter(Boolean).join(' '),
+    ([[t('marketsOpen'), view.open], [t('marketsHigh'), view.high], [t('marketsLow'), view.low]] as const)
+      .flatMap(([label, value]) => value === undefined ? [] : [`${label} ${intradayPrice(view, value)}`]).join(' · '),
+  ].filter(Boolean);
+}
+
+export const intradayPrice = (view: IntradayView, value: number) =>
+  / Curncy$|^[A-Z]{3}\/[A-Z]{3}(?::|$)/.test(view.symbol) ? fixed(value, 4) : formatPrice(value);
+
+export function intradaySource(view: IntradayView, provider: string, error?: string): string {
+  return sourceLine({ ok: true, provider, source: view.source, asOf: view.asOf, delayNote: view.delayNote ?? '',
+    ...(error && { stale: { error } }) });
 }
 
 export function twelveDataListNote(rows: MarketQuote[], note: string): string {

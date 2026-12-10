@@ -11,11 +11,24 @@
 // - the page models both screens draw: tables of cells and chart series, in the interface language.
 import { intlLocale, t } from './i18n';
 import { dateText, displaySymbol, fixed, formatPrice, marketReadError, sourceLine, type MarketSecurity, type MarketsSource } from './markets';
-import type { CompanyRead, CompanyView, SegmentSeries } from './markets-contract';
+import type { CompanyRead, CompanyView, IntradayView, SegmentSeries } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
 
 // The phone and glasses share one read when they open the same ticker. Keep the original data time on failure.
 export async function readMarketSecurity(source: MarketsSource, symbol: string, provider: string | undefined,
+  company: boolean, previous?: MarketSecurity, includeIntraday = true): Promise<MarketSecurity> {
+  const security = readMarketFacts(source, symbol, provider, company, previous);
+  if (!includeIntraday || !source.intraday) return security;
+  const series = source.intraday(symbol, provider).then(intraday => ({ intraday }), error => {
+    const code = marketReadError(error);
+    if (code === 'not-supported' || code === 'not found') return {};
+    return { intraday: previous?.intraday, intradayError: code };
+  });
+  const [facts, chart] = await Promise.all([security, series]);
+  return { ...facts, ...chart };
+}
+
+async function readMarketFacts(source: MarketsSource, symbol: string, provider: string | undefined,
   company: boolean, previous?: MarketSecurity): Promise<MarketSecurity> {
   if (company && source.company) {
     try { return { view: await source.company(symbol, provider) }; }
@@ -352,7 +365,9 @@ export function chartDomain(chart: CompanyChart): [number, number] {
 export type CompanyPage =
   | { kind: 'overview'; title: string; facts: string[]; valuation: CompanyTable | null; forward: CompanyTable | null }
   | { kind: 'table'; table: CompanyTable }
-  | { kind: 'chart'; chart: CompanyChart };
+  | { kind: 'chart'; chart: CompanyChart }
+  | { kind: 'intraday'; series: IntradayView; footer: string }
+  | { kind: 'quote'; lines: string[] };
 export function companyPages(view: CompanyView): CompanyPage[] {
   const pages: CompanyPage[] = [{ kind: 'overview', title: companyTitle(view), facts: companyFacts(view), valuation: valuationTable(view), forward: forwardTable(view) }];
   for (const table of [quarterTable(view), yearTable(view)]) if (table) pages.push({ kind: 'table', table });

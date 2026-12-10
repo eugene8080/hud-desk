@@ -62,6 +62,39 @@ test('the phone company panel jumps to the first available chart', () => {
   panel.firstElementChild.dispatchEvent(new document.defaultView.Event('click'));
   assert.equal(focused && scrolled, true);
 });
+
+test('synthetic index intraday fits every font and locale, with a previous-close line on the phone', () => {
+  const series = demo.demoIntraday('DEMO500 Index', Date.parse('2026-12-10T18:00:00Z'));
+  assert.equal(series.live, true);
+  assert.equal(demo.demoIntraday('DEMO500 Index', Date.parse('2026-12-14T08:00:00Z')).session, '2026-12-11');
+  const page = { kind: 'intraday', series };
+  for (const lang of LANGS) inLang(lang, () => {
+    const footer = m.markets.intradaySource(series, 'demo');
+    for (const base of fine.FINE_FONTS) {
+      const font = glasses.companyPageFont(page, base, footer);
+      assert.ok(glasses.companyPageFits(page, font, footer), `${lang} ${base}`);
+    }
+    const quotes = glasses.quotePicturePages('Invented quote · data timestamp\n' + 'Wide sample '.repeat(150), 'ttyp15', footer);
+    assert.ok(quotes.length > 1);
+    assert.ok(quotes.every(page => glasses.companyPageFits(page, glasses.companyPageFont(page, 'ttyp15', footer), footer)));
+  });
+  const { document } = parseHTML('<html><body></body></html>');
+  const figure = phoneCompany.renderIntradayPanel(document, series, 'demo', 320);
+  assert.ok(figure.querySelector('polyline.cv-intraday-line'));
+  assert.ok(figure.querySelector('line.cv-intraday-baseline'));
+  assert.match(figure.querySelector('.cv-source').textContent, /Demo data/);
+});
+
+test('intraday answer validation thins evenly and retains the latest bar and minor-unit currency', () => {
+  const raw = demo.demoIntraday('DEMO500 Index', Date.parse('2026-12-10T18:00:00Z'));
+  const start = Date.parse(raw.session + 'T00:00:00Z');
+  const points = Array.from({ length: 180 }, (_, i) => ({ t: new Date(start + i * 300_000).toISOString(), close: 5100 + i }));
+  const parsed = m.intraday.parseIntradayAnswer({ intraday: { ...raw, currency: 'GBp', points: [...points].reverse() } });
+  assert.equal(parsed.currency, 'GBp');
+  assert.equal(parsed.points.length, 120);
+  assert.equal(parsed.points[0].t, points[0].t);
+  assert.equal(parsed.points.at(-1).t, points.at(-1).t);
+});
 const pageLimits = (() => {
   const exports = {};
   const text = m.imports['./text'];

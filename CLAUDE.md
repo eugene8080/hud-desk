@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC worker markets-manual-refresh (Codex; pending merge): every HUD Desk ticker page uses the company
+  picture layout. The intraday line appears on the first quote page and after the company overview, with the same
+  chart on the phone. Bloomberg waits for the advertised bridge route. Twelve Data shares its credit budget with
+  quotes. See docs/markets.md and docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.248 (app only, bridge 1.0.245): markets-manual-refresh follow-up (Codex) merged: highlighted ticker headers and
   display choices on both ticker views, chart page hints on the glasses, and a Charts jump on the phone.
   Company tickers stay in their layout while loading and on provider errors. All seven large-cap fixture pages

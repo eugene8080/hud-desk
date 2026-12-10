@@ -9,9 +9,10 @@
 // others are worked out from their quote and consensus figures (generatedView). Years are counted from the current
 // year, so the pages read as a December view whenever the demo runs; every number is invented.
 import type { CompanyView, MarketDetail, MarketQuote, MarketQuotes, MarketsSettings } from './markets';
+import type { IntradayView } from './markets-contract';
 
 export const DEMO_MARKETS_PROVIDER = { id: 'demo', name: 'Demo data', source: 'Demo data', delayNote: 'Invented sample prices for the demo, not market data.',
-  where: 'bridge' as const, company: true };
+  where: 'bridge' as const, company: true, intraday: true };
 const PROVIDER = DEMO_MARKETS_PROVIDER;
 const MAX = 30;
 
@@ -230,6 +231,27 @@ function quote(symbol: string): MarketQuote {
     time: `${tradeDay()}T21:00:00Z`, ...(company.cap && { marketCap: company.cap }), asOf: asOf() };
 }
 
+export function demoIntraday(symbol: string, now = Date.now()): IntradayView | undefined {
+  const security = COMPANIES[symbol];
+  if (!security) return;
+  const start = new Date(now);
+  start.setUTCHours(14, 30, 0, 0);
+  if (+start > now) start.setUTCDate(start.getUTCDate() - 1);
+  while (start.getUTCDay() === 0 || start.getUTCDay() === 6) start.setUTCDate(start.getUTCDate() - 1);
+  const intervalMin = 5, interval = intervalMin * 60_000, length = Math.min(78, Math.floor((now - +start) / interval) + 1);
+  const previousClose = security.last - security.change;
+  const points = Array.from({ length }, (_, i) => {
+    const fraction = length < 2 ? 1 : i / (length - 1);
+    const wave = Math.sin(fraction * Math.PI) * (Math.sin(i * 0.37) + Math.cos(i * 0.11));
+    const close = previousClose + fraction * security.change + wave * Math.abs(security.last) * 0.003;
+    return { t: new Date(+start + i * interval).toISOString(), close: +close.toPrecision(8) };
+  });
+  const closes = points.map(point => point.close);
+  return { symbol, source: PROVIDER.source, delayNote: PROVIDER.delayNote, asOf: new Date(now).toISOString(),
+    currency: security.currency, session: start.toISOString().slice(0, 10), live: now < +start + 78 * interval,
+    intervalMin, points, previousClose, open: closes[0], high: Math.max(...closes), low: Math.min(...closes), last: closes.at(-1) };
+}
+
 // The company view of an invented equity; null for the index (no company behind it) and unknown symbols.
 export function demoCompany(symbol: string, year = new Date().getUTCFullYear()): CompanyView | null {
   const company = COMPANIES[symbol];
@@ -277,6 +299,13 @@ export function demoMarkets(method: string, pathname: string, query: URLSearchPa
           ...(company.next && { nextEarnings: `${new Date().getUTCFullYear() + 1}-${company.next}` }) };
       }
       return detail;
+    }
+    case 'GET /api/markets/intraday': {
+      const symbol = demoSymbol(query.get('symbol'));
+      if (!symbol) throw new Error('bad symbol');
+      const intraday = demoIntraday(symbol);
+      if (!intraday) throw new Error('unknown symbol');
+      return { intraday };
     }
     // The company view (the bridge's GET /api/markets/company answers the same shape).
     case 'GET /api/markets/company': {

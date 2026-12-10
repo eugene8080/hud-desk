@@ -704,12 +704,11 @@ function drawFindMarks(s: Surface, page: ReaderPage, marks: readonly FindMark[])
 // dim every row. (Until 1.0.112 the default was Lines 1/3, which draws nothing on such a page either.)
 // marks: the find marks on this page (drawFindMarks above); none when Find is off.
 export function renderFineScreen(page: ReaderPage, font: FineFont, status: FineStatus, level = INK_MAX, background: TurnBackground = 'none', halo = false,
-  marks: readonly FindMark[] = [], ticker?: { title: string; counter: string; background: TurnBackground; halo: boolean }): number[][] {
+  marks: readonly FindMark[] = []): number[][] {
   const s = new Surface(font, inkByte(level));
   const { line, columns, textX, textWidth, statusY, dividerY } = fineLayout(font);
   s.frame();
-  if (ticker) drawTickerHeading(s, ticker.title, ticker.counter, textX, TOP, textWidth, ticker.background, ticker.halo);
-  drawTurnRows(s, page, TOP + (ticker ? line : 0), background, undefined, halo);
+  drawTurnRows(s, page, TOP, background, undefined, halo);
   s.rect(textX, dividerY, textWidth, 1);
   const rightCells = Math.min(fineCells(status.right, font), columns);
   s.text(status.right, textX + (columns - rightCells) * unitOf(font), statusY, rightCells);

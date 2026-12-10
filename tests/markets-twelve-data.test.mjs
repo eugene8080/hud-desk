@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 
-const providerSource = await readFile(new URL('../app/src/markets-twelve-data.ts', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(providerSource, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-});
-const { normalizeTwelveDataQuote, requestTwelveDataDetail, createTwelveDataReader } = await import(
-  `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
-);
+async function load(file, require) {
+  const source = await readFile(new URL('../app/src/' + file, import.meta.url), 'utf8');
+  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+  const exports = {};
+  vm.runInThisContext('(function (exports, require) {' + outputText + '\n})')(exports, require);
+  return exports;
+}
+const intraday = await load('markets-intraday.ts');
+const { normalizeTwelveDataQuote, requestTwelveDataDetail, createTwelveDataReader } = await load('markets-twelve-data.ts', () => intraday);
 
 const quote = { name: 'Imaginary Foundry', close: '42.50', currency: 'USD', percent_change: '-1.25', timestamp: 1768500000, last_quote_at: 1768509900 };
 
@@ -22,6 +25,38 @@ test('Twelve Data uses the last quote time and keeps missing values unknown', ()
   });
   assert.equal(normalizeTwelveDataQuote({ ...quote, last_quote_at: undefined }, 'DEMO', asOf).time, undefined);
   assert.throws(() => normalizeTwelveDataQuote({ ...quote, close: '' }, 'DEMO', asOf), /price and currency/);
+});
+
+test('Twelve Data uses the latest exchange session, prior close and one credit in the shared window', async () => {
+  let now = Date.parse('2026-01-16T13:00:00Z');
+  const sent = [];
+  const read = async (url, options) => {
+    sent.push(url.pathname);
+    assert.equal(options.headers.Authorization, 'apikey invented-test-key');
+    if (url.pathname === '/quote') return Response.json(Object.fromEntries(url.searchParams.get('symbol').split(',').map(symbol => [symbol, quote])));
+    assert.equal(url.searchParams.get('interval'), '5min');
+    assert.equal(url.searchParams.get('timezone'), 'UTC');
+    return Response.json({ meta: { currency: 'USD', exchange_timezone: 'America/New_York' }, values: [
+      { datetime: '2026-01-15 21:00:00', open: '43', high: '44', low: '42', close: '43.50' },
+      { datetime: '2026-01-15 20:55:00', open: '41', high: '43', low: '40', close: '42' },
+      { datetime: '2026-01-14 21:00:00', close: '40.50' },
+    ] });
+  };
+  const reader = createTwelveDataReader(read, () => now);
+  const key = 'invented-test-key';
+  await reader.quotes(Array.from({ length: 7 }, (_, i) => 'TEST' + i), key);
+  const view = await reader.intraday('TEST0', key);
+  assert.equal(view.session, '2026-01-15');
+  assert.equal(view.live, false);
+  assert.equal(view.previousClose, 40.5);
+  assert.deepEqual(view.points.map(bar => bar.close), [42, 43.5]);
+  assert.deepEqual([view.open, view.high, view.low, view.last], [41, 44, 40, 43.5]);
+  assert.equal(await reader.intraday('TEST0', key), view);
+  await assert.rejects(reader.intraday('TEST1', key), /twelve-limit/);
+  assert.deepEqual(sent, ['/quote', '/time_series']);
+  now += 60_000;
+  await reader.intraday('TEST1', key);
+  assert.deepEqual(sent, ['/quote', '/time_series', '/time_series']);
 });
 
 test('Twelve Data keeps the credential in the auth header and rejects redirects', async () => {
