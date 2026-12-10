@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC phone Tailscale, stuck connection (Claude, worktree tailscale-reconnect; exploration only, no app or
+bridge code changed, no beta). Eugene: "can the app detect a stuck Tailscale on the phone, and reconnect it?" Findings
+in docs/tailscale-reconnect.md. Measured from the bridge PC: tailnet :8443 /healthz 200 in 17 ms; public DNS answers
+the bridge name with Funnel ingress addresses (Funnel on 443); the ingress fails :8443 at TLS after 1.0 s and answers
+:443 with a 404 (no CORS headers) after 1.4 s. So "Tailscale off on the phone" fails fast and "tunnel stuck" or "PC
+asleep" should time out (8 s GET); the phone-side rows are NOT measured. Reconnect: Even Hub SDK 0.0.16 has no URL or
+intent call; Tailscale Android exports AutomationActivity CONNECT_VPN / DISCONNECT_VPN (no BROWSABLE, so no web link
+reaches it) and the deep link tailscale://navigate/... (screens only; not tested in the Even WebView). A phone
+automation app can restart Tailscale on a failed /healthz. Options A (app: classify, name the phone's Tailscale, auto
+retry), B (automation recipe in docs), C (relay failover) wait on Eugene's choice. The 'Cannot reach your PC' text
+still says "bridge and tunnel" (tunnel removed in 1.0.73): not changed here.
+
 2026-12-10 UTC privacy policy and home page brought up to the current data flows (coordinator; website only, no app or
 bridge change). Eugene, 2026-12-10: "update the public privacy page". The policy (store/privacy-and-terms.md ->
 site/privacy.html, `npm run site:privacy`) dated 3 Dec still said Whisper on the PC transcribes voice and Ollama reads

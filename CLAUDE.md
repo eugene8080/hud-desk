@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC phone Tailscale stuck (Claude, worktree tailscale-reconnect; exploration, no code): the app can tell
+  'Tailscale off on the phone' (fast fail) from 'stuck or PC asleep' (timeout) but cannot reconnect it (no SDK call;
+  Tailscale's connect action is not web-reachable); a phone automation app can. Options A/B/C wait on Eugene.
+  docs/tailscale-reconnect.md.
 - 2026-12-10 UTC privacy policy (coordinator; website only): store/privacy-and-terms.md and site/privacy.html now
   name the cloud choices for voice and pictures, Antigravity in AI Chat, News feeds, library folders, the share sheet,
   the Chrome extension and the phone's offline copies; home page 'Where each part runs' table to match. Published with
