@@ -16,6 +16,36 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker markets-core (Claude; NOT merged, no beta, no bridge restart, no push): HUD Desk Markets module
+with Bloomberg through the bridge (docs/markets.md). Bridge: bridge/markets.mjs (provider interface; settings per
+provider in .local/markets/settings.json; GET/POST /api/markets/settings, GET /api/markets/quotes, GET
+/api/markets/detail behind the token and the private-host gate; 10 s quote and 60 s detail cache, shared in-flight
+requests, kept values up to 30 min answered with `stale`; capabilities `markets: { providers }` and 'markets' in
+modules when a Python with blpapi is found or markets.enabled is true; off in createBridge unless configured, so test
+bridges never look for Python) and bridge/markets-bloomberg.mjs + .py (TCP probe of 127.0.0.1:8194 before each request;
+first python/python3 on PATH whose `import blpapi` works, or markets.bloomberg.python; one JSON-lines BDP worker with
+one blpapi session, useUTCTime, BEST_* with BEST_FPERIOD_OVERRIDE 1FY / 2FY; 12 s deadline; 10 min idle stop). App:
+Markets module (watchlist rows with + / - / =, last and % change, row 0 'Bloomberg 08:00'; 15 s refresh in place;
+detail page price + consensus FY1/FY2 EPS, P/E, revenue, EBITDA, EV/EBITDA, target, buy/hold/sell, average rating, next
+earnings, source/time/delay line; long-press Refresh and data source), phone Markets card (watchlist with prices,
+Up/Down/Remove, Add, source line), Demo data (app/src/markets-demo.ts, invented companies, source 'Demo data'), nine
+languages. Merged main (worker markets-phone) into the branch: app/src/markets-contract.ts is the one shapes file
+(MarketQuote / MarketEstimates / MarketDetail unchanged; added the envelope, MarketQuotes, settings and provider shapes);
+the bridge route HUD Markets calls (GET /api/markets/detail?symbol=&provider=bloomberg) is this one. Checks on the bridge
+PC, Terminal closed (bbcomm running, nothing listening on 8194): the real provider found Python 3.14 with blpapi
+3.26.4.2 in 182 ms and answered terminal-offline in 2 ms; the real worker with real blpapi and no Terminal answered
+ready, then terminal-offline after about 17 s per session start (35 s for two requests), which is why the TCP probe
+comes first. Live Terminal check: NOT run (Terminal closed; the coordinator asked Eugene to open it). To run it:
+`node scripts/markets-fields.mjs` (read only; field names, datatypes and status only, no values). Unverified until
+then: CUR_MKT_CAP in units, BEST_SALES / BEST_EBITDA in millions, the estimates in CRNCY, LAST_UPDATE_DT + TIME as the
+UTC trade time. Tests: tests/markets.test.mjs (12, bridge with fakes and a fake worker) and tests/markets-app.test.mjs
+(8, rows, widths in nine languages, detail lines, Demo data, the phone card on app/index.html); full npm test 1,502
+tests, 1,500 pass, 0 fail, 2 skipped; app tsc and build pass. Simulator previews (Demo data; scripts/simulator-fixture.mjs
+now serves api.markets from the Demo data): .local/markets-preview/ in this worktree (list and detail in native text and
+in Terminus, the long-press menu). app/node_modules here is a junction to the main checkout's, as in the other worktrees.
+NOT done: the live check; his G2 and phone check; a Ctrl shortcut for Markets; minor-unit securities (GBp); News per
+ticker and WhatsApp commands (seams only, docs/markets.md); site/ and the store description.
+
 2026-12-10 UTC coordinator merged worker markets-phone (Codex; merge b53e9d2; no beta: HUD Desk's own package is
 unchanged). Review: app/app.markets.json whitelists only https://api.twelvedata.com; a bridge origin is added only at
 pack time from HUD_MARKETS_BRIDGE_ORIGIN (nothing private tracked); the HUD Desk build path is unchanged (vite builds

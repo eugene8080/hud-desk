@@ -73,6 +73,13 @@ export const api={
   },
   // The Reader list from the demo's documents (2026-11-30, row 0 previews); reading a document is not served.
   reader:{list:page=>privateRequest('/api/reader/list',{page})},
+  // Markets (2026-12-10): the Demo data (app/src/markets-demo.ts) through the same routes the bridge has.
+  markets:{
+   settings:()=>privateRequest('/api/markets/settings'),
+   saveSettings:change=>privateRequest('/api/markets/settings',null,change),
+   quotes:provider=>privateRequest('/api/markets/quotes',provider?{provider}:undefined),
+   detail:(symbol,provider)=>privateRequest('/api/markets/detail',{symbol,...(provider?{provider}:{})}),
+  },
   usage:async()=>(await request()).usage,
   transcribe:async()=>({text:(await request()).transcript}),
   choice:async(handle,menuId,value)=>{const r=await fetch('/__fixture/choice',{method:'POST',body:JSON.stringify({handle,menuId,value})});const data=await r.json();if(!r.ok)throw new Error(data.error);return data;},

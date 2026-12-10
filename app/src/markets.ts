@@ -12,23 +12,10 @@
 import { intlLocale, t, type Key } from './i18n';
 import type { SessionColumns } from './session-list';
 
-// ---- Shapes (docs/markets.md 'Shapes') ----
-export type MarketQuote = {
-  symbol: string; name?: string; last?: number; change?: number; changePct?: number; currency?: string;
-  // The last trade: ISO date-time in UTC ('2026-12-09T21:00:00Z') or a date ('2026-12-09').
-  time?: string; marketCap?: number; asOf?: string;
-  // 'unknown symbol' | 'no price' | 'no data'
-  error?: string;
-};
-export type MarketYear = { label: string; period?: string; eps?: number; revenue?: number; ebitda?: number; pe?: number; evEbitda?: number };
-export type MarketRatings = { buy?: number; hold?: number; sell?: number; average?: number };
-export type MarketEstimates = { currency?: string; years?: MarketYear[]; targetPrice?: number; ratings?: MarketRatings; nextEarnings?: string };
-export type MarketsEnvelope = { ok: true; provider: string; source: string; delayNote: string; asOf: string; stale?: { error: string } };
-export type MarketQuotes = MarketsEnvelope & { items: MarketQuote[] };
-export type MarketDetail = MarketsEnvelope & { symbol: string; quote: MarketQuote; estimates?: MarketEstimates };
-export type MarketsProviderInfo = { id: string; name: string; source: string; delayNote: string; where: 'bridge' | 'phone' };
-export type MarketsSettings = { ok: true; provider: string; watchlist: string[]; watchlists: Record<string, string[]>; providers: MarketsProviderInfo[]; max: number };
-export type MarketsChange = { provider?: string; watchlist?: string[] };
+// ---- Shapes: app/src/markets-contract.ts (shared with HUD Markets, app/src/markets-entry.ts) ----
+import type { MarketDetail, MarketQuote, MarketQuotes, MarketsChange, MarketsEnvelope, MarketsSettings, MarketYear } from './markets-contract';
+export type { MarketDetail, MarketEstimates, MarketQuote, MarketQuotes, MarketRatings, MarketsChange, MarketsEnvelope, MarketsProviderInfo,
+  MarketsSettings, MarketYear } from './markets-contract';
 
 // Where the Markets pages read from. Errors are Error objects whose message is the code ('terminal-offline', ...).
 export type MarketsSource = {
@@ -41,7 +28,7 @@ export type MarketsSource = {
 // ---- Numbers ----
 // Intl's group separator in some languages is a narrow or no-break space the glasses' fonts lack (session-list.ts
 // formatCount); Intl's minus in some locales is U+2212. Both become ASCII.
-const plain = (text: string) => text.replace(/[    ]/g, ' ').replace(/−/g, '-');
+const plain = (text: string) => text.replace(/[\u00a0\u202f\u2009\u2007]/g, ' ').replace(/\u2212/g, '-');
 function fixed(value: number, digits: number, sign = false): string {
   try {
     return plain(new Intl.NumberFormat(intlLocale('en-GB'), { minimumFractionDigits: digits, maximumFractionDigits: digits,
