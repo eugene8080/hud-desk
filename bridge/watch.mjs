@@ -241,7 +241,7 @@ function fit(payload, fields, rows, oldestFirst = false) {
   return payload;
 }
 
-function summaryRoute(threads, unreadChats, now) {
+function summaryRoute(threads, unreadChats, now, summaryWaitMs) {
   let snapshot, pending;
   return async () => {
     const started = now();
@@ -260,7 +260,7 @@ function summaryRoute(threads, unreadChats, now) {
       }).catch(() => null).finally(() => { pending = undefined; });
     let timer;
     try {
-      const result = await Promise.race([pending, new Promise(resolve => { timer = setTimeout(resolve, SUMMARY_WAIT, null); })]);
+      const result = await Promise.race([pending, new Promise(resolve => { timer = setTimeout(resolve, summaryWaitMs, null); })]);
       return result ?? { v: 1, ask: 0, work: 0, unread: 0, at: 0, stale: true };
     } finally {
       clearTimeout(timer);
@@ -270,7 +270,7 @@ function summaryRoute(threads, unreadChats, now) {
 
 export function createWatch({
   coding, chat, codingAvailable, summaryThreads, decode, availableLanguages, transcribe, photos, threadRevision, peekThreadRow,
-  now = Date.now,
+  now = Date.now, summaryWaitMs = SUMMARY_WAIT,
 }) {
   const listThreads = () => coding['GET /api/threads']();
   const readThread = h => coding['GET /api/thread'](new URLSearchParams({ handle: h }));
@@ -329,7 +329,7 @@ export function createWatch({
     if (!chat) throw new WatchError('chat-unavailable', 503);
     return chat.routes[key](params, body);
   };
-  const summary = summaryRoute(summaryThreads, () => chat ? chat.watchUnread() : 0, now);
+  const summary = summaryRoute(summaryThreads, () => chat ? chat.watchUnread() : 0, now, summaryWaitMs);
   const failedPhotos = new Map();
   const photoKey = (chatId, messageId) => JSON.stringify([chatId, messageId]);
   return {
