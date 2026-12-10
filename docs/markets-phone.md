@@ -1,6 +1,6 @@
 # HUD Markets phone networking and packaging
 
-Updated: 2026-12-10 UTC
+Updated: 2026-12-10 UTC (provider comparison added)
 
 ## Feasibility
 
@@ -28,6 +28,46 @@ Yahoo publishes venue-specific delays for its website and provides no documented
 | Financial Modeling Prep | 250 calls/day and limited US equities, personal use. Separate data-display agreement for external display. | Basic advertises annual estimates for 87 symbols, up to 10 responses per call. [Pricing](https://site.financialmodelingprep.com/pricing-plans) |
 
 Twelve Data was selected because its quote and Authorization preflight both passed public probes. See the [draft store listing](../store/hud-markets.md) for the BYOK licensing question and attribution.
+
+## Second phone source: provider comparison (2026-12-10 UTC)
+
+Eugene asked for a source with more of the Bloomberg data points than Twelve Data's quote. Research by a coordinator
+subagent from the providers' pricing pages and API docs (2026-12-10); CORS probed by the coordinator with an unrelated
+HTTPS Origin and no key: FMP, Finnhub, Alpha Vantage, Massive (Polygon, renamed 2025-10-30) and Twelve Data answer
+`Access-Control-Allow-Origin: *`; EODHD answers only its own origin; Tiingo and Yahoo send none (those three need the
+PC bridge). Cells: F free, F* free with limits, a number = cheapest plan in USD per month, No, ? unverified.
+
+| # | Data point | FMP | Finnhub | Alpha Vantage | Twelve Data | Massive |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Quote | F*/29 | F | F*/50 | F | F*/29 |
+| 2 | Previous close, OHLC, volume | F*/29 | F (volume 50) | F*/50 | F | F*/29 |
+| 3 | 52-week range | F*/29 | F | 50 | F | F (computed) |
+| 4 | Market cap | F*/29 | F | 50 | 99 | F |
+| 5 | Consensus FY1/FY2 EPS, revenue, EBITDA | F*/29 | 75 | F (no EBITDA) | 329 (no EBITDA) | No |
+| 6 | Target price | F*/29 | 75? | 50 | 329 | 99 |
+| 7 | Analyst ratings | F*/29 | F | 50 | 329 | 99 |
+| 8 | Next earnings date | F*/29 | F | F | 29? | 99 |
+| 9 | Shares, net debt, EV | F*/29 | F/? | 50 | 99 | 29 |
+| 10 | Forward EPS with analyst counts | 29 annual / 69 quarterly | 75 | F | 329 | No? |
+| 11 | Quarterly EPS surprise, 8 quarters | 29 | F (4 quarters) / 75 | F | 29 | 99 |
+| 12 | 5 reported years | F*/29 | F*/50 | F | 99 | 29 |
+| 13 | 5 estimate years | 29? | 75 | No | No | No |
+| 14 | LTM | 29 (sum) / 139 | 50? | F (sum) / 50 | 99 | 29? |
+| 15 | Segment revenue | F*/29 | ? | No | No | No |
+| 16 | Segment EBIT | No | ? | No | No | No |
+| 17 | Fiscal year end, last period | F*/29 | F | F*/50 | 99 | 29? |
+| 18 | 5-minute bars today, stocks / indices | 29 / 29 | 50 / ? | 50 / No | F / ? | 29 / 49 |
+| 19 | HK stocks / Hang Seng | 139 / 139? | No / ? | ? / No | 99 / ? | No / ? |
+
+Limits that change the reading: FMP's free tier covers about 87 symbols with end-of-day data and 250 calls a day
+(Starter $29, $19 billed yearly, US; Ultimate $139 adds HK). Alpha Vantage's free tier is 25 requests a day and its
+OVERVIEW endpoint is now Premium. Finnhub's free tier is 60 calls a minute, US real-time, personal use. Every
+provider's individual plan is for personal use; none addresses a third-party app on the user's own key (unverified).
+Popularity (client downloads a month, 2026-11/12; SDK counts undercount REST-only users): Massive 562k PyPI + 149k npm,
+Finnhub 188k, Twelve Data 124k, Alpha Vantage 104k (community client), EODHD 19k, Tiingo 11k, FMP 3k (claims 100,000+
+customers); unofficial Yahoo clients 16M. Affiliate programmes: FMP (recurring, rate behind enrolment) and EODHD (5% of
+payments for 3 months); none found for the others. Yahoo: still no official Finance API (developer.yahoo.com,
+2026-12-10).
 
 ## Build
 
