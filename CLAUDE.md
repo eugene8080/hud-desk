@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC worker markets-core (Claude; NOT merged): HUD Desk Markets module: Bloomberg through the bridge
+  (bridge/markets.mjs, bridge/markets-bloomberg.mjs + .py: Python blpapi worker, BDP, BEST_* 1FY/2FY), /api/markets/*
+  routes, glasses watchlist and detail pages, phone Markets card, Demo data, nine languages; shapes in
+  app/src/markets-contract.ts (shared with HUD Markets). Live Terminal check not run (Terminal closed). See docs/markets.md.
 - 2026-12-10 UTC beta 1.0.240 (bridge 1.0.240, app unchanged): worker watch-thread-speed (Codex) merged: the bridge
   reads Orca (terminal list/show/read, worktree ps, agent list) over Orca's local Windows pipe, falling back to the
   orca CLI on any failure; the watch coding thread route reads in parallel and serves older pages from memory while

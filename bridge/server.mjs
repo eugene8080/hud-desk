@@ -38,6 +38,7 @@ import { decodeWatchAudio, watchFfmpeg } from './watch-audio.mjs';
 import { watchKey } from './watch-key.mjs';
 import { createWatchPhotos } from './watch-photo.mjs';
 import { createPublicImageListener, readPublicImagesConfig } from './watch-public-img.mjs';
+import { createMarkets, MarketsError } from './markets.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -397,6 +398,10 @@ export function createBridge({
   // config.json watch: as a default, every test bridge and script read the live block once it was set and
   // tried to bind its port (8789, busy under the running bridge), logging a bind failure into their logs.
   watchConfig = null,
+  // Markets (2026-12-10, bridge/markets.mjs, docs/markets.md): off unless given a config. Only the bridge's own start
+  // (below) passes config.local.json `markets` (default {}): a test bridge must not look for Python or blpapi. Tests
+  // pass marketsOptions.providers (fake providers) and marketsOptions.dir (a temporary settings folder).
+  marketsConfig = null, marketsOptions = null,
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
   const { routes, orcaAvailable, orcaKnown, orcaRows, peekOrcaRow, summaryThreads } = codingRoutes(agents, orcaClient, orcaSnapshotMs);
@@ -405,6 +410,7 @@ export function createBridge({
   const beeperSettings = readBeeperConfig(beeperConfig);
   const chat = beeperSettings && createBeeper(beeperSettings, { imaging, ...beeperOptions });
   const privateHostAllowed = allowPrivateHost(privateHosts);
+  const markets = marketsConfig || marketsOptions ? createMarkets({ config: marketsConfig ?? {}, ...(marketsOptions ?? {}) }) : null;
   // allowedHost: a 'Send to HUD Desk' bookmark may point only at a host the private-host gate allows.
   const reader = createReader(readerConfig, { localAgents: localAgentsConfig, allowedHost: host => privateHostAllowed({ host }), ...readerOptions });
   // Google Calendar for AI Chat (2026-12-02, bridge/calendar.mjs): the calendars of the Gmail API accounts after
@@ -607,18 +613,24 @@ export function createBridge({
   const keptChatFeatures = chat?.features ? keptValue(() => chat.features(), 60_000) : null;
   const keptCloudProxy = reader ? keptValue(() => reader.cloudProxy(), 30_000) : null;
   const capabilities = async () => {
-    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy] = await Promise.all([
+    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo] = await Promise.all([
       keptImageRead(),
       ai ? ai.available().catch(() => []) : Promise.resolve([]),
       orcaKnown(),
       keptChatFeatures ? keptChatFeatures() : Promise.resolve(undefined),
       keptCloudProxy ? keptCloudProxy() : Promise.resolve(undefined),
+      markets ? markets.capabilities().catch(() => null) : Promise.resolve(null),
     ]);
     return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
       // localCloudAi (2026-12-05): GET/POST /api/local-cloud-ai (Local or cloud AI in phone Settings).
       localCloudAi: true,
       bridgeVersion: BRIDGE_VERSION,
-      modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), ...(reader ? ['reader'] : []), ...(aiEngines.length ? ['ai'] : [])],
+      modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), ...(reader ? ['reader'] : []), ...(aiEngines.length ? ['ai'] : []),
+        ...(marketsInfo ? ['markets'] : [])],
+      // markets (2026-12-10; bridge/markets.mjs): { providers: [{ id, name, source, delayNote, where }] } and the
+      // /api/markets/* routes. Absent when no provider is usable on this PC (no Python with blpapi) or markets.enabled
+      // is false; bridges before it omit it, and the app offers no Markets module.
+      ...(marketsInfo && { markets: marketsInfo }),
       ...(ai && { ai: aiEngines, aiChatEngine: true }),
       // aiCalendar (2026-12-02): GET/POST /api/ai/calendar, a chat's Calendar switch and the event review routes.
       // Bridges before it omit the field, and the app offers no Calendars section or Calendar switch.
@@ -681,16 +693,17 @@ export function createBridge({
     void keptImageRead().catch(() => {});
     void keptChatFeatures?.().catch(() => {});
     void keptCloudProxy?.().catch(() => {});
+    markets?.warm();
     mail?.warm();
   };
-  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch);
+  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets);
   const server = createServer(direct);
   const origin = relayOrigin(relayConfig);
   if (origin) {
     const pairing = identity ?? relayIdentity();
     // Only traffic authenticated and replay-checked by connectRelay enters this
     // adapter. Internet callers cannot claim a trusted host with an HTTP header.
-    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget, watch);
+    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget, watch, markets);
     let stopRelay;
     server.once('listening', async () => {
       try {
@@ -706,6 +719,7 @@ export function createBridge({
     server.once('close', () => stopRelay?.());
   }
   if (mail) server.once('close', mail.close);
+  if (markets) server.once('close', () => markets.close());
   if (chat) server.once('close', chat.close);
   if (reader) {
     reader.attachBrowserWake(server, privateHostAllowed);
@@ -762,7 +776,7 @@ async function relayRequest(handler, token, { method, path, contentType }, bytes
   return result;
 }
 
-async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch) {
+async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets) {
   const url = new URL(req.url, 'http://x');
   // アプリを別オリジン(固定の置き場所)から開いても呼べるようにする。認証は Bearer なので Cookie は使わない
   res.setHeader('access-control-allow-origin', '*');
@@ -786,6 +800,11 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
   }
   if (url.pathname.startsWith('/api/ai/')) {
     return handlePrivate(req, res, url, 'ai', ai?.routeFor(req.method, url.pathname), token, privateHostAllowed);
+  }
+  // Markets (2026-12-10): the watchlist and Bloomberg data stay on the private network like mail (the Desktop API
+  // licence is for the Terminal's own user): same token and private-host gate.
+  if (url.pathname.startsWith('/api/markets/')) {
+    return handlePrivate(req, res, url, 'markets', markets?.routes[key], token, privateHostAllowed);
   }
   // 'Send to HUD Desk' (2026-11-30): pages from the phone's Chrome, authorised by the add-only key only.
   // /api/reader/link (2026-12-04): a link from the Android share target or the desktop extension, same key.
@@ -849,7 +868,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
 async function handlePrivate(req, res, url, module, route, token, privateHostAllowed) {
   const started = Date.now();
   let count = 0;
-  const errorShape = error => module === 'ai' || module === 'reader' ? { ok: false, error } : { error };
+  const errorShape = error => module === 'ai' || module === 'reader' || module === 'markets' ? { ok: false, error } : { error };
   // Browsers send preflight without bearer credentials. Apply the host gate to preflight as well.
   try {
     if (req.method !== 'OPTIONS' && !authorized(req, token)) return send(res, 401, errorShape('unauthorized'));
@@ -892,6 +911,7 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       } catch {
         if (module === 'reader') throw new ReaderError('bad request', 400);
         if (module === 'ai') throw new AiError('bad request');
+        if (module === 'markets') throw new MarketsError('bad request', 400);
         throw new MailError('bad request', 400);
       }
     }
@@ -901,6 +921,8 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
     return send(res, 200, result);
   } catch (error) {
     if (module === 'ai') return error instanceof AiError
+      ? send(res, error.status, errorShape(error.code)) : send(res, 500, errorShape('internal'));
+    if (module === 'markets') return error instanceof MarketsError
       ? send(res, error.status, errorShape(error.code)) : send(res, 500, errorShape('internal'));
     // Reader answers carry ok: false with the reason (the contract in docs/reader.md).
     if (module === 'reader') {
@@ -1007,6 +1029,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   leaveOnStop();
   createBridge({
     relayConfig: config.relay, startReader: true, warmCaches: true, aiOptions: {}, watchConfig: local.watch ?? config.watch,
+    marketsConfig: local.markets ?? config.markets ?? {},
   }).listen(PORT, HOST, () => {
     console.log(`evenhub-orca bridge: http://${HOST}:${PORT}/ (pair with npm run pair)`);
     if (voiceAvailable()) warmWhisper().then(() => console.log('Local speech engine ready')).catch(e => console.error(e.message));

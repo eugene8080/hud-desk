@@ -4,6 +4,7 @@ import type { Lang } from './i18n';
 import { createRelayTransport, type RelayPairing } from './relay-transport';
 import type { ChatSort } from './sort';
 import type { WidgetKeyAnswer } from './widget-key';
+import type { MarketDetail, MarketQuotes, MarketsChange, MarketsProviderInfo, MarketsSettings, MarketsSource } from './markets';
 let token = '';
 let base = '';
 
@@ -380,7 +381,16 @@ export const api = {
   // A page the glasses rejected: one line of sizes, no text (bridge logs '[app] page rejected ...'). Older bridges answer 404.
   diagPage: (line: string) => call<{ ok: boolean }>('POST', '/api/diag/page', { line }, 5000),
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
+  // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
+  // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
+  markets: {
+    settings: () => call<MarketsSettings>('GET', '/api/markets/settings', undefined, 15_000),
+    saveSettings: (change: MarketsChange) => call<MarketsSettings>('POST', '/api/markets/settings', change, 15_000),
+    quotes: (provider?: string) => call<MarketQuotes>('GET', `/api/markets/quotes${provider ? `?${new URLSearchParams({ provider })}` : ''}`, undefined, 20_000),
+    detail: (symbol: string, provider?: string) =>
+      call<MarketDetail>('GET', `/api/markets/detail?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}) })}`, undefined, 25_000),
+  } satisfies MarketsSource,
   // HUD Desk Personal (2026-12-04; capabilities.widget, app/src/widget-key.ts): the Dashboard Widget's read-only key.
   widgetKey: () => call<WidgetKeyAnswer>('GET', '/api/widget/key'),
   // Local or cloud AI (2026-12-05): phone Settings section; choices persist on the bridge.

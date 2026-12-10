@@ -1,0 +1,283 @@
+// Markets (2026-12-10; bridge/markets.mjs, bridge/markets-bloomberg.mjs, docs/markets.md). Fixtures only: invented
+// companies and numbers, a fake provider for the routes and a fake worker process for the Bloomberg provider's
+// JSON-lines protocol (tests/fixtures/markets-fake-worker.mjs). Nothing here talks to a Bloomberg Terminal.
+import assert from 'node:assert/strict';
+import { spawn as nodeSpawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createBridge } from '../bridge/server.mjs';
+import { createMarkets, MarketsError } from '../bridge/markets.mjs';
+import { bloombergSecurity, createBloombergProvider, fiscalPeriod, toEstimates, toQuote, tradeTime } from '../bridge/markets-bloomberg.mjs';
+
+const FAKE_WORKER = fileURLToPath(new URL('./fixtures/markets-fake-worker.mjs', import.meta.url));
+const TOKEN = 'markets-fixture';
+
+function call(port, method, path, body, token = TOKEN, host = '127.0.0.1') {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({ host: '127.0.0.1', port, path, method,
+      headers: { host, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) } }, async response => {
+      let raw = '';
+      for await (const chunk of response) raw += chunk;
+      resolve({ status: response.statusCode, data: raw ? JSON.parse(raw) : null });
+    });
+    req.on('error', reject);
+    req.end(body === undefined ? undefined : JSON.stringify(body));
+  });
+}
+
+// A provider with invented data; `fail` makes the next calls throw that code; calls counts each method.
+function fakeProvider(clock) {
+  const state = { fail: null, calls: { quote: 0, detail: 0 } };
+  const quote = (symbol, asOf) => symbol.startsWith('BAD')
+    ? { symbol, error: 'unknown symbol', asOf }
+    : { symbol, name: `Sample ${symbol}`, last: 10.5, change: 0.25, changePct: 2.44, currency: 'USD', time: '2026-12-09T21:00:00Z', marketCap: 5e9, asOf };
+  return {
+    state,
+    provider: {
+      id: 'sample', name: 'Sample feed', source: 'Sample', delayNote: 'Sample data, 15 minutes delayed.', where: 'bridge',
+      normalize: text => typeof text === 'string' && /^[A-Za-z]{1,8}$/.test(text.trim()) ? text.trim().toUpperCase() : null,
+      available: async () => true,
+      async quote(symbols) {
+        state.calls.quote++;
+        if (state.fail) throw new MarketsError(state.fail, 503);
+        const asOf = new Date(clock.now).toISOString();
+        return symbols.map(symbol => quote(symbol, asOf));
+      },
+      async detail(symbol) {
+        state.calls.detail++;
+        if (state.fail) throw new MarketsError(state.fail, 503);
+        return { quote: quote(symbol, new Date(clock.now).toISOString()),
+          estimates: { currency: 'USD', years: [{ label: 'FY1', period: '2026-12', eps: 1.2 }, { label: 'FY2', eps: 1.4 }], targetPrice: 12 } };
+      },
+      close() {},
+    },
+  };
+}
+
+async function bridgeWith(t, options = {}) {
+  const dir = await mkdtemp(join(tmpdir(), 'markets-test-'));
+  const clock = { now: Date.UTC(2026, 11, 10, 8, 0, 0) };
+  const fake = fakeProvider(clock);
+  const server = createBridge({ token: TOKEN, mailConfig: null, beeperConfig: {}, privateHosts: ['127.0.0.1'],
+    marketsConfig: options.config ?? {}, marketsOptions: { providers: [fake.provider], dir, now: () => clock.now, log: () => {} } }).listen(0, '127.0.0.1');
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); await rm(dir, { recursive: true, force: true }); });
+  await once(server, 'listening');
+  return { port: server.address().port, clock, fake, dir };
+}
+
+test('bloombergSecurity writes a watchlist entry as a Bloomberg security string or refuses it', () => {
+  assert.equal(bloombergSecurity('ibm us'), 'IBM US Equity');
+  assert.equal(bloombergSecurity('  700   hk  equity '), '700 HK Equity');
+  assert.equal(bloombergSecurity('spx index'), 'SPX Index');
+  assert.equal(bloombergSecurity('EURUSD CURNCY'), 'EURUSD Curncy');
+  assert.equal(bloombergSecurity('CL1 comdty'), 'CL1 Comdty');
+  assert.equal(bloombergSecurity('/isin/US0000000001'), '/isin/US0000000001');
+  assert.equal(bloombergSecurity('IBM\nUS'), 'IBM US Equity');
+  for (const bad of ['', '   ', 'Equity', 'IBM"US', 'IBM\u0000US','a'.repeat(60), '<script>', '/isin/', null, 42]) {
+    assert.equal(bloombergSecurity(bad), null, String(bad));
+  }
+});
+
+test('Bloomberg rows map to the provider-neutral shapes: UTC trade time, fiscal periods, millions to units', () => {
+  assert.equal(tradeTime({ LAST_UPDATE_DT: '2026-12-09', TIME: '21:00:00' }, true), '2026-12-09T21:00:00Z');
+  assert.equal(tradeTime({ LAST_UPDATE_DT: '2026-12-09', TIME: '21:00:00' }, false), '2026-12-09');
+  assert.equal(tradeTime({ TIME: '21:00:00' }, true), undefined);
+  assert.equal(fiscalPeriod('12/26 Y'), '2026-12');
+  assert.equal(fiscalPeriod('6/27 Y'), '2027-06');
+  assert.equal(fiscalPeriod('Incorrect Override Value'), undefined);
+  assert.equal(fiscalPeriod('3/26 Q'), undefined);
+  const asOf = '2026-12-10T08:00:00.000Z';
+  assert.deepEqual(toQuote('NWTR US Equity', { NAME: 'NORTHWIND', LONG_COMP_NAME: 'Northwind Trails Inc', PX_LAST: 42.5, CHG_NET_1D: 0.85,
+    CHG_PCT_1D: 2.04, CRNCY: 'USD', LAST_UPDATE_DT: '2026-12-09', TIME: '21:00:00', CUR_MKT_CAP: 1.23e10 }, true, asOf), {
+    symbol: 'NWTR US Equity', name: 'Northwind Trails Inc', last: 42.5, change: 0.85, changePct: 2.04, currency: 'USD',
+    time: '2026-12-09T21:00:00Z', marketCap: 1.23e10, asOf });
+  assert.deepEqual(toQuote('X US Equity', { _error: 'unknown security' }, true, asOf), { symbol: 'X US Equity', error: 'unknown symbol', asOf });
+  assert.equal(toQuote('X US Equity', { NAME: 'X', PX_LAST: null }, true, asOf).error, 'no price');
+  const estimates = toEstimates(
+    { BEST_EPS: 2.1, BEST_SALES: 5400, BEST_EBITDA: 1200, BEST_PE_RATIO: 20.2, BEST_EV_TO_BEST_EBITDA: 11.4, BEST_FISCAL_PERIOD_DT: '12/26 Y',
+      BEST_TARGET_PRICE: 50, TOT_BUY_REC: 9, TOT_HOLD_REC: 5, TOT_SELL_REC: 1, EQY_REC_CONS: 4.2, EXPECTED_REPORT_DT: '2027-02-03' },
+    { BEST_EPS: 2.45, BEST_SALES: null, BEST_FISCAL_PERIOD_DT: '12/27 Y' }, 'USD');
+  assert.deepEqual(estimates, { currency: 'USD', targetPrice: 50, nextEarnings: '2027-02-03',
+    ratings: { buy: 9, hold: 5, sell: 1, average: 4.2 },
+    years: [{ label: 'FY1', period: '2026-12', eps: 2.1, revenue: 5.4e9, ebitda: 1.2e9, pe: 20.2, evEbitda: 11.4 },
+      { label: 'FY2', period: '2027-12', eps: 2.45 }] });
+});
+
+test('Markets is offered in capabilities with its providers, and its routes need the token and a private host', async t => {
+  const { port } = await bridgeWith(t);
+  const caps = await call(port, 'GET', '/api/capabilities');
+  assert.equal(caps.status, 200);
+  assert.ok(caps.data.modules.includes('markets'));
+  assert.deepEqual(caps.data.markets, { providers: [{ id: 'sample', name: 'Sample feed', source: 'Sample', delayNote: 'Sample data, 15 minutes delayed.', where: 'bridge' }] });
+  assert.equal((await call(port, 'GET', '/api/markets/settings', undefined, '')).status, 401);
+  const outside = await call(port, 'GET', '/api/markets/settings', undefined, TOKEN, 'example.org');
+  assert.equal(outside.status, 403);
+  assert.deepEqual(outside.data, { ok: false, error: 'private-route' });
+  assert.equal((await call(port, 'GET', '/api/markets/nothing')).status, 404);
+});
+
+test('a bridge without a markets config offers no Markets module', async t => {
+  const server = createBridge({ token: TOKEN, mailConfig: null, beeperConfig: {}, privateHosts: ['127.0.0.1'] }).listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, 'listening');
+  const caps = await call(server.address().port, 'GET', '/api/capabilities');
+  assert.ok(!caps.data.modules.includes('markets'));
+  assert.equal(caps.data.markets, undefined);
+  assert.equal((await call(server.address().port, 'GET', '/api/markets/settings')).status, 404);
+});
+
+test('settings keep one watchlist per provider, normalised, and refuse bad input', async t => {
+  const { port, dir } = await bridgeWith(t);
+  const first = await call(port, 'GET', '/api/markets/settings');
+  assert.deepEqual(first.data, { ok: true, provider: 'sample', watchlist: [], watchlists: { sample: [] },
+    providers: [{ id: 'sample', name: 'Sample feed', source: 'Sample', delayNote: 'Sample data, 15 minutes delayed.', where: 'bridge' }], max: 30 });
+  const saved = await call(port, 'POST', '/api/markets/settings', { watchlist: [' abc ', 'def', 'ABC'] });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.data.watchlist, ['ABC', 'DEF']);
+  const file = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+  assert.deepEqual(file, { version: 1, provider: 'sample', watchlists: { sample: ['ABC', 'DEF'] } });
+  for (const [body, error] of [
+    [{ watchlist: ['ok', 'not ok!'] }, 'bad symbol'], [{ watchlist: 'ABC' }, 'bad watchlist'],
+    [{ watchlist: Array.from({ length: 31 }, () => 'A') }, 'bad watchlist'], [{ provider: 'other' }, 'unknown provider'],
+    [{ trade: 'buy' }, 'bad request'], [{}, 'bad request'], [[], 'bad request'],
+  ]) {
+    const refused = await call(port, 'POST', '/api/markets/settings', body);
+    assert.equal(refused.status, 400, JSON.stringify(body));
+    assert.deepEqual(refused.data, { ok: false, error }, JSON.stringify(body));
+  }
+  assert.deepEqual((await call(port, 'GET', '/api/markets/settings')).data.watchlist, ['ABC', 'DEF']);
+});
+
+test('quotes carry source, data time and delay note, come from a short cache, and fall back to kept prices', async t => {
+  const { port, clock, fake } = await bridgeWith(t);
+  await call(port, 'POST', '/api/markets/settings', { watchlist: ['abc', 'badx'] });
+  const one = await call(port, 'GET', '/api/markets/quotes');
+  assert.equal(one.status, 200);
+  assert.deepEqual(one.data, { ok: true, provider: 'sample', source: 'Sample', delayNote: 'Sample data, 15 minutes delayed.',
+    asOf: '2026-12-10T08:00:00.000Z', items: [
+      { symbol: 'ABC', name: 'Sample ABC', last: 10.5, change: 0.25, changePct: 2.44, currency: 'USD', time: '2026-12-09T21:00:00Z', marketCap: 5e9, asOf: '2026-12-10T08:00:00.000Z' },
+      { symbol: 'BADX', error: 'unknown symbol', asOf: '2026-12-10T08:00:00.000Z' }] });
+  // Within the 10 s cache: no new provider call, the same data time.
+  clock.now += 5_000;
+  assert.equal((await call(port, 'GET', '/api/markets/quotes')).data.asOf, '2026-12-10T08:00:00.000Z');
+  assert.equal(fake.state.calls.quote, 1);
+  // After it: read again.
+  clock.now += 6_000;
+  assert.equal((await call(port, 'GET', '/api/markets/quotes')).data.asOf, '2026-12-10T08:00:11.000Z');
+  assert.equal(fake.state.calls.quote, 2);
+  // Explicit symbols (a seam for per-ticker views): normalised, deduplicated, validated.
+  assert.deepEqual((await call(port, 'GET', '/api/markets/quotes?symbols=abc,ABC')).data.items.map(item => item.symbol), ['ABC']);
+  assert.equal((await call(port, 'GET', '/api/markets/quotes?symbols=a%20b')).status, 400);
+  // The provider fails: the kept prices come back marked stale, with their own (older) data time.
+  fake.state.fail = 'terminal-offline';
+  clock.now += 60_000;
+  const stale = await call(port, 'GET', '/api/markets/quotes');
+  assert.equal(stale.status, 200);
+  assert.deepEqual(stale.data.stale, { error: 'terminal-offline' });
+  assert.equal(stale.data.asOf, '2026-12-10T08:00:11.000Z');
+  assert.equal(stale.data.items[0].last, 10.5);
+  // Past 30 minutes nothing is kept: the failure itself is the answer.
+  clock.now += 31 * 60_000;
+  const down = await call(port, 'GET', '/api/markets/quotes');
+  assert.equal(down.status, 503);
+  assert.deepEqual(down.data, { ok: false, error: 'terminal-offline' });
+});
+
+test('an empty watchlist answers no rows without calling the provider', async t => {
+  const { port, fake } = await bridgeWith(t);
+  const answer = await call(port, 'GET', '/api/markets/quotes');
+  assert.deepEqual(answer.data.items, []);
+  assert.equal(answer.data.source, 'Sample');
+  assert.equal(fake.state.calls.quote, 0);
+});
+
+test('detail carries the quote and the estimates with source, time and delay, cached for a minute', async t => {
+  const { port, clock, fake } = await bridgeWith(t);
+  const answer = await call(port, 'GET', '/api/markets/detail?symbol=abc');
+  assert.equal(answer.status, 200);
+  assert.equal(answer.data.symbol, 'ABC');
+  assert.equal(answer.data.source, 'Sample');
+  assert.equal(answer.data.delayNote, 'Sample data, 15 minutes delayed.');
+  assert.equal(answer.data.asOf, '2026-12-10T08:00:00.000Z');
+  assert.equal(answer.data.quote.last, 10.5);
+  assert.deepEqual(answer.data.estimates.years[0], { label: 'FY1', period: '2026-12', eps: 1.2 });
+  clock.now += 30_000;
+  await call(port, 'GET', '/api/markets/detail?symbol=ABC');
+  assert.equal(fake.state.calls.detail, 1);
+  assert.equal((await call(port, 'GET', '/api/markets/detail?symbol=')).status, 400);
+  fake.state.fail = 'not-logged-in';
+  clock.now += 61_000;
+  const stale = await call(port, 'GET', '/api/markets/detail?symbol=ABC');
+  assert.deepEqual(stale.data.stale, { error: 'not-logged-in' });
+  const none = await call(port, 'GET', '/api/markets/detail?symbol=XYZ');
+  assert.equal(none.status, 503);
+  assert.deepEqual(none.data, { ok: false, error: 'not-logged-in' });
+});
+
+test('markets.enabled false turns the module off; a config with no usable provider is not offered', async () => {
+  assert.equal(createMarkets({ config: { enabled: false } }), null);
+  const markets = createMarkets({ config: {}, providers: [{ id: 'x', name: 'X', source: 'X', delayNote: '', normalize: () => null, available: async () => false }], log: () => {} });
+  assert.equal(await markets.capabilities(), null);
+  const forced = createMarkets({ config: { enabled: true }, providers: [{ id: 'x', name: 'X', source: 'X', delayNote: '', normalize: () => null, available: async () => false }], log: () => {} });
+  assert.deepEqual((await forced.capabilities()).providers.map(p => p.id), ['x']);
+});
+
+// The Bloomberg provider with a fake worker: spawn(python, args) runs the fake worker in Node instead of Python.
+function fakeSpawn(mode, record = []) {
+  return (_python, args, options) => {
+    record.push(args.includes('-c') ? 'check' : 'worker');
+    // The blpapi check ('-c import blpapi') succeeds unless the mode says blpapi is missing.
+    if (args.includes('-c')) return nodeSpawn(process.execPath, ['-e', `process.exit(${mode === 'no-blpapi-check' ? 1 : 0})`], options);
+    return nodeSpawn(process.execPath, [FAKE_WORKER], { ...options, env: { ...process.env, MARKETS_FAKE_MODE: mode } });
+  };
+}
+
+test('the Bloomberg provider names a closed Terminal at once, without starting Python', async t => {
+  const record = [];
+  const provider = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('ok', record), probe: async () => false });
+  t.after(() => provider.close());
+  await assert.rejects(provider.quote(['NWTR US Equity']), error => error instanceof MarketsError && error.code === 'terminal-offline' && error.status === 503);
+  assert.deepEqual(record, ['check']);
+});
+
+test('the Bloomberg provider reads quotes and a detail through the worker protocol', async t => {
+  const provider = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('ok'), probe: async () => true,
+    now: () => Date.UTC(2026, 11, 10, 8, 0, 0) });
+  t.after(() => provider.close());
+  assert.equal(await provider.available(), true);
+  const rows = await provider.quote(['NWTR US Equity', 'NOPE US Equity']);
+  assert.equal(rows[0].name, 'Northwind Trails Inc');
+  assert.equal(rows[0].time, '2026-12-09T21:00:00Z');
+  assert.equal(rows[0].asOf, '2026-12-10T08:00:00.000Z');
+  assert.deepEqual(rows[1], { symbol: 'NOPE US Equity', error: 'unknown symbol', asOf: '2026-12-10T08:00:00.000Z' });
+  const detail = await provider.detail('CTSO HK Equity');
+  assert.equal(detail.quote.currency, 'HKD');
+  assert.equal(detail.quote.changePct, -2.17);
+  assert.deepEqual(detail.estimates.years.map(year => [year.label, year.period, year.revenue]), [['FY1', '2026-12', 5.4e9], ['FY2', '2027-12', 5.9e9]]);
+  assert.deepEqual(detail.estimates.ratings, { buy: 9, hold: 5, sell: 1, average: 4.2 });
+  assert.equal(detail.estimates.nextEarnings, '2027-02-03');
+  assert.deepEqual(await provider.detail('NOPE US Equity'), { quote: { symbol: 'NOPE US Equity', error: 'unknown symbol', asOf: '2026-12-10T08:00:00.000Z' } });
+});
+
+test('the Bloomberg provider names a logged-out Terminal, a missing blpapi and a worker that does not answer', async t => {
+  const loggedOut = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('not-logged-in'), probe: async () => true });
+  t.after(() => loggedOut.close());
+  await assert.rejects(loggedOut.quote(['NWTR US Equity']), { code: 'not-logged-in' });
+  const noPython = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('no-blpapi-check'), probe: async () => true });
+  t.after(() => noPython.close());
+  assert.equal(await noPython.available(), false);
+  await assert.rejects(noPython.quote(['NWTR US Equity']), { code: 'no-python' });
+  const missing = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('no-blpapi'), probe: async () => true });
+  t.after(() => missing.close());
+  await assert.rejects(missing.quote(['NWTR US Equity']), { code: 'no-blpapi' });
+  const hung = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('hang'), probe: async () => true, requestTimeoutMs: 300 });
+  t.after(() => hung.close());
+  await assert.rejects(hung.quote(['NWTR US Equity']), { code: 'timeout' });
+  // The worker was stopped with the deadline; the next request starts a new one (and times out again here).
+  await assert.rejects(hung.quote(['NWTR US Equity']), { code: 'timeout' });
+});

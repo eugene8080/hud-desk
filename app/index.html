@@ -318,6 +318,17 @@
       #library-nav button, #library-folders .btns button { margin: 8px 0 0; }
       .library-place, #library-status { overflow-wrap: anywhere; }
       .library-root { padding-block: 8px; border-top: 1px solid var(--line); }
+      /* Markets (2026-12-10): one row per ticker: symbol and name, price and change, then Up / Down / Remove. */
+      .mkt-row { display: flex; align-items: center; gap: 8px; padding-block: 6px; border-top: 1px solid var(--line); }
+      .mkt-sym { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      .mkt-name { display: block; font-size: var(--s1); }
+      .mkt-px { display: flex; flex-direction: column; align-items: flex-end; font-family: var(--font-value); font-variant-numeric: tabular-nums; }
+      .mkt-chg.up { color: var(--ok); } .mkt-chg.down { color: var(--bad-text); }
+      .mkt-actions { display: flex; gap: 4px; flex: none; }
+      .mkt-actions .mkt-btn { margin: 0; padding: 0; width: var(--tap); }
+      .mkt-add { display: flex; gap: 8px; align-items: center; }
+      .mkt-add input { flex: 1; min-width: 0; }
+      .mkt-add button { margin: 0; flex: none; }
       .library-root .folder-path { display: block; margin-top: 4px; }
       .library-rename { width: 100%; }
       #news-presets { display: flex; gap: var(--gap); align-items: center; margin: 8px 0; }
@@ -762,6 +773,24 @@
         <div id="ai-recent-list"></div>
         <p id="ai-recent-status" class="muted" role="status"></p>
         <p class="note" data-i18n="aiRecentNote">Start a chat on the glasses: Ask AI in a document, an email or a chat, or New chat in AI Chat.</p>
+      </section>
+      <!-- Markets (2026-12-10; app/src/phone-markets.ts, docs/markets.md): the watchlist the glasses show, with each
+           ticker's price and day's change, Up / Down / Remove and Add; the data source when there is more than one; the
+           source, data time and delay note. Every value from the PC is textContent. -->
+      <section class="card" id="markets-card" aria-labelledby="markets-title" hidden>
+        <header class="card-h"><h4 id="markets-title" data-i18n="marketsWatchlist">Watchlist</h4><button type="button" id="markets-refresh" class="icon-btn" aria-label="Refresh" data-i18n-aria="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <div id="markets-list"></div>
+        <p id="markets-source" class="note" hidden></p>
+        <form id="markets-form">
+          <label for="markets-input" data-i18n="marketsAddLabel">Add a ticker</label>
+          <div class="mkt-add">
+            <input id="markets-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="48" placeholder="IBM US Equity">
+            <button type="submit" id="markets-add" data-i18n="marketsAdd">Add</button>
+          </div>
+        </form>
+        <p class="note" id="markets-ticker-note" data-i18n="marketsTickerNote">Write tickers as on the Bloomberg Terminal: IBM US Equity, 700 HK Equity, SPX Index. Without a yellow key, Equity is added.</p>
+        <label id="markets-provider-box" hidden><span data-i18n="marketsProviderLabel">Data source</span> <select id="markets-provider"></select></label>
+        <p id="markets-status" class="muted" role="status"></p>
       </section>
       <!-- Add to calendar (2026-12-02; app/src/phone-calendar.ts): the event the AI chat open on the glasses proposed,
            the same review as the glasses page. Nothing is added without Add here or the glasses' click. -->

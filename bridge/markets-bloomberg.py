@@ -1,0 +1,358 @@
+"""Bloomberg Desktop API worker for the HUD Desk Markets module (bridge/markets-bloomberg.mjs, docs/markets.md).
+
+The bridge starts this script with `python -I -u markets-bloomberg.py <host> <port> <connect_ms>` and talks to it in
+JSON lines: one request per line on stdin, one answer per line on stdout. The first line out says whether blpapi
+loaded. The worker keeps one blpapi session to the Terminal's bbcomm (localhost:8194 by default) between requests,
+so a glasses refresh costs one reference-data round trip, not a new session.
+
+Requests (the bridge validates them first; this script checks them again):
+  {"id": 1, "op": "bdp", "securities": ["IBM US Equity"], "fields": ["PX_LAST"], "overrides": {"K": "V"}}
+  {"id": 2, "op": "fieldinfo", "fields": ["PX_LAST"]}      -> FLDS metadata (mnemonic, datatype, description)
+  {"id": 3, "op": "ping"}                                  -> starts the session, answers {"session": "ready"}
+Answers:
+  {"id": 1, "ok": true, "data": {...}, "utc": true}
+  {"id": 1, "ok": false, "error": "<code>", "message": "<short reason>"}
+Error codes: terminal-offline (no session: the Terminal is not running), not-logged-in (the session starts but the
+reference-data service does not open), not-entitled, timeout, bad-request, failed.
+
+Reads only: reference data and field metadata. No subscriptions, no order or trading services.
+Values: numbers as numbers (NaN as null), dates as 'YYYY-MM-DD', times as 'HH:MM:SS', date-times as ISO 8601.
+`utc` says whether the request asked Bloomberg for UTC times (ReferenceDataRequest.useUTCTime).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import math
+import os
+import re
+import sys
+import time
+from typing import Any
+
+FIELD_RE = re.compile(r"^[A-Z0-9_]{1,40}$")
+# A security string as the bridge sends it (bridge/markets-bloomberg.mjs bloombergSecurity): no control characters
+# and no quotes; the bridge has already normalised the yellow key.
+SECURITY_RE = re.compile(r"^[A-Za-z0-9 ./=:+&'-]{1,64}$")
+MAX_SECURITIES = 50
+MAX_FIELDS = 60
+MAX_OVERRIDES = 8
+# Per-event wait for one request's answer, and the whole request's deadline (the bridge has its own, longer one).
+EVENT_MS = 4000
+REQUEST_SECONDS = 9.0
+# blpapi responseError categories that mean "this request was wrong", not "the session is broken".
+BAD_INPUT = {"BAD_ARGS", "BAD_SEC", "BAD_FLD"}
+
+
+class WorkerError(Exception):
+    """A failure with a stable code for the bridge; `reset` drops the session so the next request starts a new one."""
+
+    def __init__(self, code: str, message: str, reset: bool = False) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.reset = reset
+
+
+def short(text: object, limit: int = 160) -> str:
+    # Messages go to the bridge log and the phone: one line, bounded, printable ASCII only.
+    flat = re.sub(r"[^ -~]", "?", " ".join(str(text).split()))
+    return flat[:limit]
+
+
+class Bloomberg:
+    def __init__(self, blpapi: Any, host: str, port: int, connect_ms: int) -> None:
+        self.blpapi = blpapi
+        self.host = host
+        self.port = port
+        self.connect_ms = connect_ms
+        self.session: Any = None
+        self.fields_open = False
+
+    def start(self) -> Any:
+        """The open session, started on first use. Raises terminal-offline / not-logged-in."""
+        if self.session is not None:
+            return self.session
+        blpapi = self.blpapi
+        opts = blpapi.SessionOptions()
+        opts.setServerHost(self.host)
+        opts.setServerPort(self.port)
+        # One attempt: the bridge has already seen the port answer (a TCP probe), so a failure here is a real one,
+        # and three attempts would hold the glasses' refresh for about a minute (measured 2026-12-10: 3 x ~20 s).
+        opts.setNumStartAttempts(1)
+        opts.setAutoRestartOnDisconnection(True)
+        try:
+            opts.setConnectTimeout(self.connect_ms)
+        except Exception:  # Older blpapi builds have no connect timeout; the bridge's deadline still applies.
+            pass
+        session = blpapi.Session(opts)
+        try:
+            started = session.start()
+        except blpapi.Exception as error:  # type: ignore[attr-defined]
+            raise WorkerError("terminal-offline", short(error)) from error
+        if not started:
+            raise WorkerError("terminal-offline", "the Bloomberg session did not start")
+        try:
+            opened = session.openService("//blp/refdata")
+        except blpapi.Exception as error:  # type: ignore[attr-defined]
+            opened = False
+        if not opened:
+            self.stop_session(session)
+            raise WorkerError("not-logged-in", "the reference data service did not open")
+        self.session = session
+        self.fields_open = False
+        return session
+
+    @staticmethod
+    def stop_session(session: Any) -> None:
+        try:
+            session.stop()
+        except Exception:
+            pass
+
+    def reset(self) -> None:
+        if self.session is not None:
+            self.stop_session(self.session)
+        self.session = None
+        self.fields_open = False
+
+    def drain(self, queue: Any) -> list:
+        """Every message of one request, until its RESPONSE. Raises timeout / bad-request / not-entitled / failed."""
+        blpapi = self.blpapi
+        deadline = time.monotonic() + REQUEST_SECONDS
+        messages: list = []
+        while True:
+            left_ms = int((deadline - time.monotonic()) * 1000)
+            if left_ms <= 0:
+                raise WorkerError("timeout", "Bloomberg did not answer in time", reset=True)
+            event = queue.nextEvent(min(EVENT_MS, left_ms))
+            kind = event.eventType()
+            if kind == blpapi.Event.TIMEOUT:
+                continue
+            batch = list(event)
+            if kind == blpapi.Event.REQUEST_STATUS:
+                for message in batch:
+                    if message.messageType() == blpapi.Names.REQUEST_FAILURE:
+                        raise WorkerError("failed", "Bloomberg request failed", reset=True)
+                continue
+            for message in batch:
+                self.raise_response_error(message)
+                messages.append(message)
+            if kind == blpapi.Event.RESPONSE:
+                return messages
+
+    @staticmethod
+    def raise_response_error(message: Any) -> None:
+        if not message.hasElement("responseError"):
+            return
+        error = message.getElement("responseError")
+        category = error.getElementAsString("category") if error.hasElement("category") else ""
+        text = error.getElementAsString("message") if error.hasElement("message") else category
+        category = category.upper()
+        if category in BAD_INPUT:
+            raise WorkerError("bad-request", short(text))
+        if category == "NO_AUTH":
+            raise WorkerError("not-entitled", short(text))
+        if "LOGIN" in text.upper() or "LOGGED" in text.upper():
+            raise WorkerError("not-logged-in", short(text), reset=True)
+        raise WorkerError("failed", short(text), reset=True)
+
+    def send(self, request: Any) -> list:
+        queue = self.blpapi.EventQueue()
+        self.session.sendRequest(request, eventQueue=queue)
+        return self.drain(queue)
+
+    def bdp(self, securities: list[str], fields: list[str], overrides: dict[str, str]) -> tuple[dict, bool]:
+        """Reference data (BDP). Returns ({security: {field: value, '_error'?, '_errors'?}}, utc)."""
+        session = self.start()
+        request = session.getService("//blp/refdata").createRequest("ReferenceDataRequest")
+        for security in securities:
+            request.append("securities", security)
+        for field in fields:
+            request.append("fields", field)
+        # Times in UTC, so the bridge can label them without guessing the Terminal's time zone setting.
+        utc = True
+        try:
+            request.set("useUTCTime", True)
+        except Exception:
+            utc = False
+        if overrides:
+            element = request.getElement("overrides")
+            for key, value in overrides.items():
+                override = element.appendElement()
+                override.setElement("fieldId", key)
+                override.setElement("value", value)
+        result: dict = {}
+        for message in self.send(request):
+            if not message.hasElement("securityData"):
+                continue
+            rows = message.getElement("securityData")
+            for i in range(rows.numValues()):
+                row = rows.getValueAsElement(i)
+                security = row.getElementAsString("security")
+                if row.hasElement("securityError"):
+                    result[security] = {"_error": "unknown security"}
+                    continue
+                values: dict = {}
+                data = row.getElement("fieldData") if row.hasElement("fieldData") else None
+                for field in fields:
+                    values[field] = self.value(data.getElement(field)) if data is not None and data.hasElement(field) else None
+                if row.hasElement("fieldExceptions"):
+                    problems = {}
+                    exceptions = row.getElement("fieldExceptions")
+                    for j in range(exceptions.numValues()):
+                        item = exceptions.getValueAsElement(j)
+                        field = item.getElementAsString("fieldId")
+                        reason = ""
+                        if item.hasElement("errorInfo"):
+                            info = item.getElement("errorInfo")
+                            reason = info.getElementAsString("message") if info.hasElement("message") else ""
+                        problems[field] = short(reason, 80)
+                    if problems:
+                        values["_errors"] = problems
+                result[security] = values
+        return result, utc
+
+    def value(self, element: Any) -> Any:
+        """One scalar as JSON. Arrays and sequences are not requested by the bridge and come back as None."""
+        blpapi = self.blpapi
+        try:
+            if element.isArray() or element.isNull():
+                return None
+        except Exception:
+            return None
+        kind = element.datatype()
+        try:
+            if kind in (blpapi.DataType.FLOAT32, blpapi.DataType.FLOAT64):
+                number = element.getValueAsFloat()
+                return None if math.isnan(number) or math.isinf(number) else number
+            if kind in (blpapi.DataType.INT32, blpapi.DataType.INT64):
+                return element.getValueAsInteger()
+            if kind == blpapi.DataType.BOOL:
+                return element.getValueAsBool()
+            if kind in (blpapi.DataType.DATE, blpapi.DataType.TIME, blpapi.DataType.DATETIME):
+                return iso(element.getValueAsDatetime())
+            if kind in (blpapi.DataType.STRING, blpapi.DataType.CHAR, blpapi.DataType.ENUMERATION):
+                return element.getValueAsString()
+        except Exception:
+            return None
+        return None
+
+    def fieldinfo(self, fields: list[str]) -> dict:
+        """FLDS metadata for each mnemonic: {mnemonic: {datatype, description} | {error}} (the live field check)."""
+        session = self.start()
+        if not self.fields_open:
+            if not session.openService("//blp/apiflds"):
+                raise WorkerError("failed", "the field service did not open")
+            self.fields_open = True
+        request = session.getService("//blp/apiflds").createRequest("FieldInfoRequest")
+        for field in fields:
+            request.append("id", field)
+        result: dict = {}
+        for message in self.send(request):
+            if not message.hasElement("fieldData"):
+                continue
+            rows = message.getElement("fieldData")
+            for i in range(rows.numValues()):
+                row = rows.getValueAsElement(i)
+                key = row.getElementAsString("id") if row.hasElement("id") else "?"
+                if row.hasElement("fieldError"):
+                    result[key] = {"error": "not a field"}
+                    continue
+                info = row.getElement("fieldInfo")
+                read = lambda name: info.getElementAsString(name) if info.hasElement(name) else ""  # noqa: E731
+                result[read("mnemonic") or key] = {"datatype": read("datatype"), "description": short(read("description"), 80)}
+        return result
+
+
+def iso(value: Any) -> str | None:
+    if isinstance(value, dt.datetime):
+        if value.tzinfo is not None:
+            value = value.astimezone(dt.timezone.utc).replace(tzinfo=None)
+            return value.isoformat(timespec="seconds") + "Z"
+        return value.isoformat(timespec="seconds")
+    if isinstance(value, dt.date):
+        return value.isoformat()
+    if isinstance(value, dt.time):
+        return value.replace(tzinfo=None).isoformat(timespec="seconds")
+    return None
+
+
+def strings(value: Any, pattern: re.Pattern[str], limit: int) -> list[str]:
+    if not isinstance(value, list) or not 0 < len(value) <= limit:
+        raise WorkerError("bad-request", "bad list")
+    if not all(isinstance(item, str) and pattern.match(item) for item in value):
+        raise WorkerError("bad-request", "bad item")
+    return value
+
+
+def overrides_of(value: Any) -> dict[str, str]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or len(value) > MAX_OVERRIDES:
+        raise WorkerError("bad-request", "bad overrides")
+    for key, item in value.items():
+        if not FIELD_RE.match(key) or not isinstance(item, str) or not re.match(r"^[A-Za-z0-9 ._-]{1,20}$", item):
+            raise WorkerError("bad-request", "bad override")
+    return value
+
+
+def handle(bloomberg: Bloomberg, request: dict) -> dict:
+    op = request.get("op")
+    if op == "ping":
+        bloomberg.start()
+        return {"session": "ready"}
+    if op == "bdp":
+        securities = strings(request.get("securities"), SECURITY_RE, MAX_SECURITIES)
+        fields = strings(request.get("fields"), FIELD_RE, MAX_FIELDS)
+        data, utc = bloomberg.bdp(securities, fields, overrides_of(request.get("overrides")))
+        return {"data": data, "utc": utc}
+    if op == "fieldinfo":
+        return {"data": bloomberg.fieldinfo(strings(request.get("fields"), FIELD_RE, MAX_FIELDS))}
+    raise WorkerError("bad-request", "unknown op")
+
+
+def main() -> None:
+    # blpapi's native library logs to the process's stdout/stderr. Keep a private handle to the real stdout for the
+    # protocol, then point fd 1 at stderr (which the bridge discards), so a library line can never break a JSON line.
+    with os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n") as protocol:
+        os.dup2(2, 1)
+
+        def emit(value: dict) -> None:
+            print(json.dumps(value, ensure_ascii=True, allow_nan=False), file=protocol, flush=True)
+
+        try:
+            host, port, connect_ms = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+        except (IndexError, ValueError):
+            emit({"ready": False, "error": "bad-request"})
+            return
+        try:
+            import blpapi  # noqa: PLC0415 - imported here so a missing package is an answer, not a crash
+        except Exception:
+            emit({"ready": False, "error": "no-blpapi"})
+            return
+        bloomberg = Bloomberg(blpapi, host, port, connect_ms)
+        emit({"ready": True, "blpapi": short(getattr(blpapi, "__version__", "?"), 20)})
+        for line in sys.stdin:
+            request_id = None
+            try:
+                request = json.loads(line)
+                if not isinstance(request, dict):
+                    raise WorkerError("bad-request", "not an object")
+                request_id = request.get("id")
+                emit({"id": request_id, "ok": True, **handle(bloomberg, request)})
+            except WorkerError as error:
+                if error.reset:
+                    bloomberg.reset()
+                emit({"id": request_id, "ok": False, "error": error.code, "message": error.message})
+            except json.JSONDecodeError:
+                emit({"id": None, "ok": False, "error": "bad-request", "message": "not JSON"})
+            except Exception as error:  # Any other blpapi failure: answer it and start a fresh session next time.
+                bloomberg.reset()
+                emit({"id": request_id, "ok": False, "error": "failed", "message": short(error)})
+        bloomberg.reset()
+
+
+if __name__ == "__main__":
+    main()
