@@ -1,0 +1,258 @@
+// The Markets company view on the phone (2026-12-10; docs/markets.md 'Company view'): the same sections as the glasses'
+// pages (app/src/markets-company.ts builds both), in HTML tables and SVG charts, under the watchlist row that opened it
+// (app/src/phone-markets.ts).
+//
+// Chart rules (the dataviz method; colours are the page's theme tokens, app/index.html '.cv'):
+// - one axis, every bar from zero; negative values below it; a value on every bar (Eugene reads his charts that way),
+//   so the bars need no y-axis or gridlines, only the zero line;
+// - EPS and EBIT are one series: actuals filled in the accent, estimates hollow (the accent outline on a light wash),
+//   the last twelve months after a wider gap; a legend only when both kinds are shown;
+// - segments are categorical: five validated hues in a fixed order (blue, aqua, violet, magenta, yellow; no orange,
+//   Eugene's rule; no red, which reads as a loss beside negative EBIT) and grey for the sixth or 'Other'; a 2 px
+//   surface gap between stacked pieces; a legend with each segment's latest value, the total, and the net mark when a
+//   column has gains and losses; the numbers per period in a 'Numbers' table under the chart;
+// - text wears the text tokens, never a series colour; each bar has a <title> (its period and value) and each chart an
+//   accessible name that lists the values.
+import { t } from './i18n';
+import { chartDomain, companyFacts, companySource, epsChart, ebitChart, forwardTable, quarterTable, segmentChart, stackColumns, valuationTable,
+  yearTable, type BarChartModel, type CompanyTable, type StackChartModel } from './markets-company';
+import type { CompanyRead } from './markets-contract';
+
+const SVG = 'http://www.w3.org/2000/svg';
+const CHART_HEIGHT = 196;
+// Room above and below the bars for their value labels, and under the plot for the period labels.
+const LABEL_ROOM = 16, TICK_ROOM = 20;
+// Widths of the 12 px value font (monospace: 0.6 em a character; a wide CJK character a full em), to decide which labels
+// fit their bar's slot before drawing: a label is never clipped or run into its neighbour.
+const textWidth = (text: string) => [...text].reduce((w, ch) => w + (/[\u1100-\uffff]/.test(ch) && !/[\u2000-\u206f£€¥]/.test(ch) ? 12 : 7.2), 0);
+// Every `step`-th label, counted back from the last bar (the latest is always labelled): 1 when all fit their slot, else
+// the smallest step whose labels fit `step` slots. The table above the charts holds every figure.
+function labelStep(texts: string[], slot: number): number {
+  const widest = Math.max(0, ...texts.map(textWidth));
+  return Math.max(1, Math.ceil((widest + 4) / slot));
+}
+const shown = (i: number, count: number, step: number) => (count - 1 - i) % step === 0;
+
+function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
+  const node = doc.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+function svg(doc: Document, tag: string, attrs: Record<string, string | number>, text = ''): SVGElement {
+  const node = doc.createElementNS(SVG, tag) as SVGElement;
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  if (text) node.textContent = text;
+  return node;
+}
+// A bar from the baseline y0 to the data end y1, its data end rounded (4 px, less on a short bar), square at the base.
+export function barPath(x: number, w: number, y0: number, y1: number, radius = 4): string {
+  const h = Math.abs(y1 - y0), r = Math.max(0, Math.min(radius, w / 2, h));
+  // The rounded corners sit at the data end: above the base for a positive bar, below it for a negative one.
+  const end = y1 < y0 ? y1 + r : y1 - r;
+  const f = (n: number) => Math.round(n * 100) / 100;
+  return `M${f(x)},${f(y0)}V${f(end)}Q${f(x)},${f(y1)} ${f(x + r)},${f(y1)}H${f(x + w - r)}Q${f(x + w)},${f(y1)} ${f(x + w)},${f(end)}V${f(y0)}Z`;
+}
+
+// ---- Tables ----
+function table(doc: Document, model: CompanyTable, id: string, className = ''): HTMLElement {
+  const section = el(doc, 'section', 'cv-block');
+  const heading = el(doc, 'h5', '', model.title);
+  heading.id = `${id}-h`;
+  const node = el(doc, 'table', `cv-table${className ? ` ${className}` : ''}`);
+  node.setAttribute('aria-labelledby', heading.id);
+  if (model.columns.some(c => c.label)) {
+    const head = el(doc, 'thead'), row = el(doc, 'tr');
+    model.columns.forEach((column, i) => {
+      const th = el(doc, 'th', column.align === 'right' ? 'num' : '', column.label);
+      th.setAttribute('scope', 'col');
+      if (i === 0 && !column.label) th.setAttribute('aria-label', t('marketsCoNumbers'));
+      row.append(th);
+    });
+    head.append(row);
+    node.append(head);
+  }
+  const body = el(doc, 'tbody');
+  for (const r of model.rows) {
+    const tr = el(doc, 'tr', [r.estimate ? 'cv-est' : '', r.rule ? 'cv-rule' : '', r.total ? 'cv-total' : ''].filter(Boolean).join(' '));
+    r.cells.forEach((cell, i) => {
+      const tone = cell.tone === 'beat' ? 'cv-beat' : cell.tone === 'miss' ? 'cv-miss' : '';
+      const td = i === 0 ? el(doc, 'th', tone, cell.text) : el(doc, 'td', [model.columns[i]?.align === 'right' ? 'num' : '', tone].filter(Boolean).join(' '), cell.text);
+      if (i === 0) td.setAttribute('scope', 'row');
+      tr.append(td);
+    });
+    body.append(tr);
+  }
+  node.append(body);
+  section.append(heading, node);
+  return section;
+}
+
+// ---- Charts ----
+function chartFrame(doc: Document, title: string, id: string): { figure: HTMLElement; caption: HTMLElement } {
+  const figure = el(doc, 'figure', 'cv-chart');
+  const caption = el(doc, 'figcaption');
+  const heading = el(doc, 'h5', '', title);
+  heading.id = `${id}-h`;
+  caption.append(heading);
+  figure.append(caption);
+  return { figure, caption };
+}
+// A row legend (head: the period its values are for) for the stacked charts; keys in a line for the bar charts.
+function legend(doc: Document, items: Array<{ swatch: string; name: string; value?: string }>, head?: string): HTMLElement {
+  const list = el(doc, 'ul', head ? 'cv-legend cv-legend-rows' : 'cv-legend');
+  if (head) list.append(el(doc, 'li', 'cv-legend-head', head));
+  for (const item of items) {
+    const li = el(doc, 'li');
+    const key = el(doc, 'span', `cv-key ${item.swatch}`);
+    key.setAttribute('aria-hidden', 'true');
+    li.append(key, el(doc, 'span', 'cv-name', item.name));
+    if (item.value !== undefined) li.append(el(doc, 'span', 'cv-lv', item.value));
+    list.append(li);
+  }
+  return list;
+}
+// The vertical scale: zero always in range; labels get their room above the top and (with negatives) below the bottom.
+function yScale(domain: [number, number], top: number, bottom: number) {
+  const [lo, hi] = domain;
+  return (v: number) => top + (hi - v) / (hi - lo) * (bottom - top);
+}
+
+function barChart(doc: Document, chart: BarChartModel, width: number, id: string): HTMLElement {
+  const { figure, caption } = chartFrame(doc, chart.title, id);
+  const kinds = new Set(chart.points.map(p => p.kind === 'ltm' ? 'actual' : p.kind));
+  if (kinds.size > 1) caption.append(legend(doc, [{ swatch: 'cv-k-actual', name: t('marketsCoActual') }, { swatch: 'cv-k-est', name: t('marketsCoEstimate') }]));
+  const domain = chartDomain(chart);
+  const root = svg(doc, 'svg', { viewBox: `0 0 ${width} ${CHART_HEIGHT}`, role: 'img', class: 'cv-svg',
+    'aria-label': t('marketsCoChart', chart.title, chart.points.map(p => `${p.label} ${p.text}`).join(', ')) });
+  const ltm = chart.points.some(p => p.kind === 'ltm');
+  const slot = (width - 4) / (chart.points.length + (ltm ? 0.5 : 0));
+  const barW = Math.min(24, Math.max(4, slot * 0.6));
+  const centre = (i: number) => 2 + slot * (i + 0.5 + (ltm && chart.points[i].kind === 'ltm' ? 0.5 : 0));
+  const plotBottom = CHART_HEIGHT - TICK_ROOM;
+  const y = yScale(domain, LABEL_ROOM, plotBottom - (domain[0] < 0 ? LABEL_ROOM : 0));
+  const zero = y(0);
+  // The value labels: with the currency's mark when every one fits its bar, else without it, else on every other bar.
+  const marked = labelStep(chart.points.map(p => p.text), slot) === 1;
+  const texts = chart.points.map(p => marked ? p.text : p.bare);
+  const valueStep = labelStep(texts, slot), tickStep = labelStep(chart.points.map(p => p.short), slot);
+  chart.points.forEach((p, i) => {
+    const x = centre(i) - barW / 2, end = y(p.value);
+    const estimate = p.kind === 'estimate';
+    const bar = svg(doc, 'path', { d: estimate ? barPath(x + 0.75, barW - 1.5, zero, end + (p.value >= 0 ? 0.75 : -0.75)) : barPath(x, barW, zero, end),
+      class: estimate ? 'cv-bar cv-bar-est' : 'cv-bar' });
+    bar.append(svg(doc, 'title', {}, `${p.label} ${estimate ? t('marketsCoEstimate') : t('marketsCoActual')}: ${p.text}`));
+    root.append(bar);
+    if (shown(i, chart.points.length, valueStep)) {
+      root.append(svg(doc, 'text', { x: centre(i), y: p.value >= 0 ? end - 4 : end + 13, 'text-anchor': 'middle', class: estimate ? 'cv-val cv-val-est' : 'cv-val' }, texts[i]));
+    }
+    if (shown(i, chart.points.length, tickStep)) root.append(svg(doc, 'text', { x: centre(i), y: CHART_HEIGHT - 5, 'text-anchor': 'middle', class: 'cv-tick' }, p.short));
+  });
+  root.append(svg(doc, 'line', { x1: 0, x2: width, y1: zero, y2: zero, class: 'cv-zero' }));
+  figure.append(root);
+  return figure;
+}
+
+export const SEGMENT_CLASSES = ['cv-s0', 'cv-s1', 'cv-s2', 'cv-s3', 'cv-s4', 'cv-s5'];
+function stackChart(doc: Document, chart: StackChartModel, width: number, id: string): HTMLElement {
+  const { figure, caption } = chartFrame(doc, chart.title, id);
+  const columns = stackColumns(chart);
+  const mixed = columns.some(c => c.top > 0 && c.bottom < 0);
+  // The legend lists the segments top-down as the stack reads (the last series is on top), each with the latest value.
+  const items = chart.series.map((s, i) => ({ swatch: SEGMENT_CLASSES[i % SEGMENT_CLASSES.length], name: s.name, value: chart.latestText[i] })).reverse();
+  items.push({ swatch: mixed ? 'cv-k-net' : 'cv-k-none', name: t('marketsCoTotal'), value: chart.totalText[chart.latest] || '-' });
+  caption.append(legend(doc, items, chart.periods[chart.latest]));
+  const domain = chartDomain(chart);
+  const root = svg(doc, 'svg', { viewBox: `0 0 ${width} ${CHART_HEIGHT}`, role: 'img', class: 'cv-svg',
+    'aria-label': t('marketsCoChart', chart.title, chart.periods.map((p, i) => `${p} ${chart.totalText[i] || '-'}`).join(', ')) });
+  const slot = (width - 4) / chart.periods.length;
+  const barW = Math.min(24, Math.max(6, slot * 0.55));
+  const centre = (i: number) => 2 + slot * (i + 0.5);
+  const plotBottom = CHART_HEIGHT - TICK_ROOM;
+  const y = yScale(domain, LABEL_ROOM, plotBottom - (domain[0] < 0 ? LABEL_ROOM : 0));
+  const zero = y(0);
+  const valueStep = labelStep(chart.totalText, slot), tickStep = labelStep(chart.short, slot);
+  columns.forEach((column, i) => {
+    const x = centre(i) - barW / 2;
+    const outermost = { up: column.pieces.filter(p => p.value > 0).at(-1), down: column.pieces.filter(p => p.value < 0).at(-1) };
+    let firstUp = true, firstDown = true;
+    for (const piece of column.pieces) {
+      // The 2 px surface gap: each piece after the first in its direction starts 2 px further from zero.
+      const up = piece.value > 0;
+      let base = y(piece.from);
+      if (up ? !firstUp : !firstDown) base += up ? -2 : 2;
+      if (up) firstUp = false; else firstDown = false;
+      const end = y(piece.to);
+      if (up ? end >= base : end <= base) continue;
+      const rounded = piece === outermost.up || piece === outermost.down;
+      const name = chart.series[piece.series].name;
+      const bar = svg(doc, 'path', { d: barPath(x, barW, base, end, rounded ? 4 : 0), class: `cv-seg ${SEGMENT_CLASSES[piece.series % SEGMENT_CLASSES.length]}` });
+      bar.append(svg(doc, 'title', {}, `${chart.periods[i]} ${name}: ${valueText(chart, piece.series, i)}`));
+      root.append(bar);
+    }
+    const total = chart.totals[i];
+    if (total !== null && mixed && column.top > 0 && column.bottom < 0) {
+      // The net mark: a short bar across the column at the net value, ringed in the surface colour.
+      root.append(svg(doc, 'line', { x1: x - 4, x2: x + barW + 4, y1: y(total), y2: y(total), class: 'cv-net-ring' }));
+      root.append(svg(doc, 'line', { x1: x - 4, x2: x + barW + 4, y1: y(total), y2: y(total), class: 'cv-net' }));
+    }
+    if (total !== null && shown(i, chart.periods.length, valueStep)) {
+      root.append(svg(doc, 'text', { x: centre(i), y: total >= 0 ? y(column.top) - 4 : y(column.bottom) + 13, 'text-anchor': 'middle', class: 'cv-val' }, chart.totalText[i]));
+    }
+    if (shown(i, chart.periods.length, tickStep)) root.append(svg(doc, 'text', { x: centre(i), y: CHART_HEIGHT - 5, 'text-anchor': 'middle', class: 'cv-tick' }, chart.short[i]));
+  });
+  root.append(svg(doc, 'line', { x1: 0, x2: width, y1: zero, y2: zero, class: 'cv-zero' }));
+  figure.append(root);
+  // The table twin: every segment's value per period, for reading exact figures and for screen readers.
+  const details = el(doc, 'details', 'cv-numbers');
+  details.append(el(doc, 'summary', '', t('marketsCoNumbers')));
+  const scroll = el(doc, 'div', 'cv-scroll');
+  scroll.tabIndex = 0;
+  scroll.setAttribute('role', 'region');
+  scroll.setAttribute('aria-label', chart.title);
+  const grid: CompanyTable = { title: chart.title, columns: [{ label: '', align: 'left' }, ...chart.periods.map(p => ({ label: p, align: 'right' as const }))],
+    rows: [...chart.series.map((s, i) => ({ cells: [{ text: s.name }, ...chart.periods.map((_, p) => ({ text: valueText(chart, i, p) }))] })),
+      { rule: true, total: true, cells: [{ text: t('marketsCoTotal') }, ...chart.totalText.map(text => ({ text: text || '-' }))] }] };
+  const numbers = table(doc, grid, `${id}-n`);
+  numbers.querySelector('h5')?.remove();
+  numbers.querySelector('table')?.setAttribute('aria-label', chart.title);
+  numbers.querySelector('table')?.removeAttribute('aria-labelledby');
+  scroll.append(numbers);
+  details.append(scroll);
+  figure.append(details);
+  return figure;
+}
+// One segment's value in one period, in the workbook style (the legend's and the table's text).
+function valueText(chart: StackChartModel, series: number, period: number): string {
+  const v = chart.series[series].values[period];
+  if (v === null || v === undefined) return '-';
+  const text = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(Math.abs(v));
+  return v < 0 ? `(${text})` : text;
+}
+
+// The whole panel. width: the room the charts have (the card's inner width), so their 12 px text stays 12 px.
+export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: string, width = 320, now = Date.now()): HTMLElement {
+  const panel = el(doc, 'div', 'cv');
+  const id = `cv-${view.symbol.replace(/[^A-Za-z0-9]/g, '-').toLowerCase()}`;
+  panel.id = id;
+  const facts = companyFacts(view);
+  if (facts.length) panel.append(el(doc, 'p', 'cv-facts muted', facts.join(' · ')));
+  const valuation = valuationTable(view), forward = forwardTable(view);
+  if (valuation || forward) {
+    const pair = el(doc, 'div', 'cv-pair');
+    if (valuation) pair.append(table(doc, valuation, `${id}-val`, 'cv-sum'));
+    if (forward) pair.append(table(doc, forward, `${id}-fwd`));
+    panel.append(pair);
+  }
+  const quarters = quarterTable(view), years = yearTable(view);
+  if (quarters) panel.append(table(doc, quarters, `${id}-q`));
+  if (years) panel.append(table(doc, years, `${id}-y`));
+  const w = Math.max(240, Math.round(width));
+  const eps = epsChart(view), ebit = ebitChart(view), revenue = segmentChart(view, 'revenue'), segEbit = segmentChart(view, 'ebit');
+  if (eps) panel.append(barChart(doc, eps, w, `${id}-eps`));
+  if (ebit) panel.append(barChart(doc, ebit, w, `${id}-ebit`));
+  if (revenue) panel.append(stackChart(doc, revenue, w, `${id}-rs`));
+  if (segEbit) panel.append(stackChart(doc, segEbit, w, `${id}-es`));
+  panel.append(el(doc, 'p', 'note cv-source', companySource(view, provider, now)));
+  return panel;
+}

@@ -3,7 +3,7 @@ import type { Lang } from './i18n';
 import type { ChatConversation, MailThread, ReaderSettings } from './api';
 import { articleChatText, articleTextFile, shareLimits, utf8Length } from './chat-article.mjs';
 import { leadSnippet, matchesWords, matchSnippet, queryWords } from './text-match.mjs';
-import { demoMarkets } from './markets-demo';
+import { DEMO_MARKETS_PROVIDER, demoMarkets } from './markets-demo';
 
 type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; unread?: boolean; needsYouAt?: number };
 
@@ -213,7 +213,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
         // Local or cloud AI (2026-12-05): sample Settings card.
         localCloudAi: true,
         // Markets (2026-12-10): the demo provider (app/src/markets-demo.ts).
-        markets: { providers: [{ id: 'demo', name: 'Demo data', source: 'Demo data', delayNote: 'Invented sample prices for the demo, not market data.', where: 'bridge' }] } };
+        markets: { providers: [DEMO_MARKETS_PROVIDER] } };
     case 'GET /api/local-cloud-ai':
     case 'POST /api/local-cloud-ai':
       return {

@@ -5,6 +5,7 @@ import { createRelayTransport, type RelayPairing } from './relay-transport';
 import type { ChatSort } from './sort';
 import type { WidgetKeyAnswer } from './widget-key';
 import type { MarketDetail, MarketQuotes, MarketsChange, MarketsProviderInfo, MarketsSettings, MarketsSource } from './markets';
+import { parseCompanyAnswer } from './markets-company';
 let token = '';
 let base = '';
 
@@ -390,6 +391,11 @@ export const api = {
     quotes: (provider?: string) => call<MarketQuotes>('GET', `/api/markets/quotes${provider ? `?${new URLSearchParams({ provider })}` : ''}`, undefined, 20_000),
     detail: (symbol: string, provider?: string) =>
       call<MarketDetail>('GET', `/api/markets/detail?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}) })}`, undefined, 25_000),
+    // The company view (2026-12-10; docs/markets.md 'Company view'): only for providers whose capabilities say company:
+    // true. The answer is checked field by field (app/src/markets-company.ts parseCompanyView); 'bad data' when unusable.
+    // 40 s: the bridge reads several Bloomberg requests for one view.
+    company: async (symbol: string, provider?: string) => parseCompanyAnswer(
+      await call<unknown>('GET', `/api/markets/company?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}) })}`, undefined, 40_000)),
   } satisfies MarketsSource,
   // HUD Desk Personal (2026-12-04; capabilities.widget, app/src/widget-key.ts): the Dashboard Widget's read-only key.
   widgetKey: () => call<WidgetKeyAnswer>('GET', '/api/widget/key'),

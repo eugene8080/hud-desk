@@ -65,6 +65,30 @@ regeneration, site/index.html (a site change needs his OK; the home sentence sti
 modules). His phone check is open. Rebased onto main at b40052b (beta 1.0.244): marketsProviderId stays beside
 the Twelve Data desk source.
 
+2026-12-10 UTC worker markets-company-app (Claude; NOT merged, no beta, no bridge restart, nothing pushed): HUD Desk
+Markets company view on the glasses and the phone, built against the shared contract and Demo data (the bridge route
+of worker markets-company-bridge merged meanwhile; this branch is rebased on it). Glasses: a click on a company's row,
+when the provider says company: true (Bloomberg, Demo data), opens up to seven pages drawn as pictures in the reader's
+four 288x144 tiles (overview with valuation sum and forward multiples, quarterly EPS, fiscal years with A/E and LTM,
+EPS, GAAP EBIT, revenue and EBIT by segment); swipe turns, click reads again, double-click back to the row, long-press
+Refresh and Price and consensus (the detail page). Phone: a tap on a ticker opens it on the G2 (Markets first, cursor
+on its row; Eugene's request relayed by the coordinator) and its sections under the row with SVG charts (segment hues
+checked with the dataviz validator, no orange, no red); without company: true the quote only. Coordinator additions
+done: Twelve Data detail page has one source line (the footer) and no 'Estimates require Bloomberg' line (Eugene's
+scope ruling: no consensus screens without Bloomberg); Twelve Data terms note under the key field linked to
+twelvedata.com/terms (one sentence; it wraps to 2-3 rows at 360 px, since one row holds about 43 characters there);
+the forward table shows Analysts only when counts exist; a GAAP-basis quarter gets no worked-out surprise; a stale
+company answer says 'old: <reason>'. Also fixed: at 360 px a Twelve Data row's quote time squeezed the ticker to one
+character per line (the ticker now keeps 8 characters). Demo data: every invented equity has a company view
+(Fabrikam Instruments grower; new Relecloud Launch Systems loss-maker in the default watchlist). Checks: npm test
+1,538 tests, 1,536 pass, 0 fail, 2 skipped; app tsc clean; app build 90 modules, index JS 2,151.87 kB (645.53 kB gzip). New tests: tests/markets-company.test.mjs (parse, number style, models,
+Demo completeness, glasses fit in 9 reader fonts x 9 languages and tile sizes, phone panel, phone tap, terms note) and
+a main.ts test in tests/ui.test.mjs (click, swipe, end of pages, back to the row, index to detail, phone tap from
+Coding). Previews (Demo data): .local/company-preview/ in the worker's worktree (glasses pages en/ja/de, phone card at
+360 and 412 px light and dark). NOT done: his G2 and phone check; Bloomberg's live answer drawn on the glasses (no
+Terminal read by this worker); CLAUDE.md Current state (left to the coordinator at merge); site/ and the store
+description; app/app.json, beta, bridge, push (coordinator). See docs/markets.md 'Company view'.
+
 2026-12-10 UTC Eugene's check of beta 1.0.244 (installed from the beta channel, his phone screenshot): Twelve Data
 with his own key works with HUD Desk's network whitelist [] (watchlist of four symbols with quote times on the phone
 card; the detail page on the glasses). The bridge works in the same build. So [] does not block either origin; the

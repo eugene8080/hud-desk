@@ -14,9 +14,9 @@ import type { SessionColumns } from './session-list';
 import { TWELVE_DATA, TWELVE_DATA_DELAY } from './markets-twelve-data';
 
 // ---- Shapes: app/src/markets-contract.ts (shared with HUD Markets, app/src/markets-entry.ts) ----
-import type { MarketDetail, MarketQuote, MarketQuotes, MarketsChange, MarketsEnvelope, MarketsSettings, MarketYear } from './markets-contract';
-export type { MarketDetail, MarketEstimates, MarketQuote, MarketQuotes, MarketRatings, MarketsChange, MarketsEnvelope, MarketsProviderInfo,
-  MarketsSettings, MarketYear } from './markets-contract';
+import type { CompanyRead, MarketDetail, MarketQuote, MarketQuotes, MarketsChange, MarketsEnvelope, MarketsSettings, MarketYear } from './markets-contract';
+export type { CompanyRead, CompanyView, MarketDetail, MarketEstimates, MarketQuote, MarketQuotes, MarketRatings, MarketsChange, MarketsEnvelope, MarketsProviderInfo,
+  MarketsSettings, MarketYear, SegmentSeries } from './markets-contract';
 
 // Where the Markets pages read from. Errors are Error objects whose message is the code ('terminal-offline', ...).
 export type MarketsSource = {
@@ -24,13 +24,17 @@ export type MarketsSource = {
   saveSettings(change: MarketsChange): Promise<MarketsSettings>;
   quotes(provider?: string): Promise<MarketQuotes>;
   detail(symbol: string, provider?: string): Promise<MarketDetail>;
+  // The company view (app/src/markets-company.ts): only sources whose provider says company: true answer it (Bloomberg,
+  // Demo data); the others throw. Optional so a source without it (an older build's) still fits.
+  company?(symbol: string, provider?: string): Promise<CompanyRead>;
 };
 
 // ---- Numbers ----
 // Intl's group separator in some languages is a narrow or no-break space the glasses' fonts lack (session-list.ts
 // formatCount); Intl's minus in some locales is U+2212. Both become ASCII.
 const plain = (text: string) => text.replace(/[\u00a0\u202f\u2009\u2007]/g, ' ').replace(/\u2212/g, '-');
-function fixed(value: number, digits: number, sign = false): string {
+// Exported for the company view (app/src/markets-company.ts), which writes its amounts in the same style.
+export function fixed(value: number, digits: number, sign = false): string {
   try {
     return plain(new Intl.NumberFormat(intlLocale('en-GB'), { minimumFractionDigits: digits, maximumFractionDigits: digits,
       ...(sign && { signDisplay: 'exceptZero' as const }) }).format(value));
@@ -89,6 +93,8 @@ function dayMonth(ms: number, withYear = false, utc = false): string {
   return plain(new Intl.DateTimeFormat(intlLocale('en-GB'), { timeZone: utc ? 'UTC' : zone(), day: 'numeric', month: 'short', ...(withYear && { year: 'numeric' }) }).format(ms));
 }
 const sameDay = (a: number, b: number) => dayMonth(a, true) === dayMonth(b, true);
+// A calendar date ('2027-02-03') as '3 Feb 2027' in the interface language (no time zone shift: the date as written).
+export const dateText = (ymd: string) => dayMonth(Date.parse(`${ymd}T12:00:00Z`), true, true);
 // The data time in the phone's time zone: '08:00' today, '9 Dec 21:00' on another day.
 export function dataTime(iso: string | undefined, now = Date.now()): string {
   const ms = Date.parse(iso ?? '');
@@ -184,7 +190,9 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
     const session = pairs([[t('marketsOpen'), quote.open, formatPrice], [t('marketsHigh'), quote.high, formatPrice], [t('marketsLow'), quote.low, formatPrice]]);
     const volume = pairs([[t('marketsVolume'), quote.volume, formatBig]]);
     const range = ok(quote.yearLow) && ok(quote.yearHigh) ? t('marketsYearRange', formatPrice(quote.yearLow), formatPrice(quote.yearHigh)) : '';
-    lines.push(...[previous, session, volume, range].filter(Boolean), t('marketsNeedBloomberg'));
+    // Quotes only: no line about the consensus it lacks (Eugene, 2026-12-10: "we don't need the consensus data screens
+    // when ppl don't have bbg").
+    lines.push(...[previous, session, volume, range].filter(Boolean));
   } else if (estimates) {
     lines.push(estimates.currency ? t('marketsConsensusIn', estimates.currency) : t('marketsConsensus'));
     let any = false;
@@ -212,7 +220,10 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
     }
     if (!any) lines.push(t('marketsNoEstimates'));
   }
-  lines.push(sourceLine(detail, now));
+  // One source line per glasses page (Eugene's 1.0.244 screenshot, 2026-12-10: the Twelve Data page showed it twice, the
+  // body copy cut at the right edge): Twelve Data's footer (detailHint) already names the source, the quote time and the
+  // delay, so its page has no body line. Bloomberg's footer has no room for the delay, so its body line stays.
+  if (detail.provider !== TWELVE_DATA) lines.push(sourceLine(detail, now));
   return lines;
 }
 // 'Bloomberg · data 08:00 · delay per Terminal licence' (and why the data is old, when it is).

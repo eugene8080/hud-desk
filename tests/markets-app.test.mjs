@@ -27,6 +27,9 @@ const imports = { './i18n': i18n, './markets-twelve-data': twelve };
 const markets = load('markets.ts', { require: name => imports[name] });
 imports['./markets'] = markets;
 const desk = load('markets-desk.ts', { require: name => imports[name] });
+// The company view (2026-12-10): the phone card imports its models and the panel.
+imports['./markets-company'] = load('markets-company.ts', { require: name => imports[name] });
+imports['./phone-company'] = load('phone-company.ts', { require: name => imports[name] });
 const demo = load('markets-demo.ts', { require: () => ({}) });
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const inLang = (lang, fn) => { const before = i18n.getLang(); i18n.setLang(lang); try { return fn(); } finally { i18n.setLang(before); } };
@@ -196,7 +199,8 @@ test('phone card: the watchlist with prices as on the glasses, Up / Down / Remov
     assert.match(document.getElementById('markets-source').textContent, /^Source Bloomberg · data \d\d:\d\d · delay per Terminal entitlement$/);
     assert.equal(document.getElementById('markets-ticker-note').hidden, false);
     // The first row's Up and the last row's Down are disabled; Down on the first swaps the first two.
-    const buttons = row => [...row.querySelectorAll('button')];
+    // The row's Up / Down / Remove (its first button is the ticker, which opens the security: tests/markets-company.test.mjs).
+    const buttons = row => [...row.querySelectorAll('.mkt-actions button')];
     assert.equal(buttons(rows()[0])[0].disabled, true);
     assert.equal(buttons(rows()[2])[1].disabled, true);
     buttons(rows()[0])[1].dispatchEvent(new document.defaultView.Event('click'));
@@ -337,9 +341,12 @@ test('Twelve Data details and limit rows display localized time, provenance and 
       assert.ok(i18n.t(key, 47, 99).trim(), `${lang}: ${key} is empty`);
     }
     const lines = markets.detailLines(detail, NOW).join('\n');
-    assert.ok(lines.includes(i18n.t('marketsNeedBloomberg')));
+    // Quotes only (Eugene, 2026-12-10: no consensus screens without Bloomberg): no line about the estimates it lacks.
+    assert.doesNotMatch(lines, /Bloomberg/, `${lang}: no placeholder for missing estimates`);
     assert.ok(lines.includes(i18n.t('marketsPreviousClose')));
-    assert.ok(lines.includes(i18n.t('marketsTwelveDelay')));
+    // One source line per page: the footer (source, quote time, delay); no body copy of it (1.0.244 showed both).
+    assert.ok(!lines.includes(i18n.t('marketsTwelveDelay')) && !lines.includes(i18n.t('marketsSourceLinked', 'Twelve Data')), `${lang}: no body source line`);
+    assert.ok(markets.detailHint(detail, NOW).includes(i18n.t('marketsTwelveDelayShort')), `${lang}: the footer names the delay`);
     assert.ok(lines.includes(markets.quoteTimeText(quote, NOW)));
     assert.ok(!lines.includes(i18n.t('marketsConsensus')));
     const atLimit = markets.marketColumns({ symbol: 'NWTQ', retrySeconds: 47 });

@@ -1,0 +1,34 @@
+// Loads the Markets company view's modules (app/src/markets-company.ts, markets-company-glasses.ts, phone-company.ts,
+// markets-demo.ts) and what they import into VM contexts, the way tests/markets-app.test.mjs loads Markets. Not a test
+// file itself (node --test runs *.test.mjs): tests/markets-company.test.mjs uses it, and so can a local preview script
+// that draws the pages to PNG. Invented data only.
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
+
+const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+
+export function loadCompanyModules(globals = {}) {
+  const { exports: i18n } = loadI18n();
+  const imports = { './i18n': i18n };
+  const require = name => {
+    if (!(name in imports)) throw new Error(`tests/markets-company-load.mjs did not load ${name}`);
+    return imports[name];
+  };
+  const load = (name, context = {}) => { const exports = {}; vm.runInNewContext(transpile(name), { exports, Intl, require, ...globals, ...context }); return exports; };
+  imports['./text'] = load('text.ts', { TextEncoder });
+  imports['./fonts/glyphs'] = load('fonts/glyphs.ts');
+  imports['./fonts/proportional'] = load('fonts/proportional.ts');
+  imports['./fine-text'] = load('fine-text.ts', { Uint8ClampedArray });
+  imports['./markets-twelve-data'] = load('markets-twelve-data.ts', { URL, AbortSignal });
+  imports['./markets'] = load('markets.ts');
+  imports['./markets-company'] = load('markets-company.ts');
+  imports['./markets-company-glasses'] = load('markets-company-glasses.ts');
+  imports['./phone-company'] = load('phone-company.ts');
+  const demo = load('markets-demo.ts');
+  return { i18n, imports, load, fine: imports['./fine-text'], markets: imports['./markets'], company: imports['./markets-company'],
+    glasses: imports['./markets-company-glasses'], phoneCompany: imports['./phone-company'], demo, twelve: imports['./markets-twelve-data'] };
+}
