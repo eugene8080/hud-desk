@@ -377,9 +377,11 @@ async function parseTranscript(file, binding) {
   const key = `${file}:${binding.id}:${binding.provider || 'codex'}`;
   const claude = CLAUDE_LIKE.has(binding.provider);
   let state = cache.get(key);
-  if (!state || info.size < state.offset || (info.size === state.size && info.mtimeMs !== state.mtime)) {
+  if (!state || info.dev !== state.dev || info.ino !== state.ino || info.size < state.size ||
+      (info.size === state.size && (info.mtimeMs !== state.mtime || info.ctimeMs !== state.ctime))) {
     // skipping: the read offset lies inside a record (after a jump to the tail); its rest is skipped.
-    state = { offset: 0, size: 0, mtime: 0, messages: [], chars: 0, limited: false, meta: null, ids: new Set(), model: '', images: [], skipping: false };
+    state = { offset: 0, size: 0, dev: info.dev, ino: info.ino, mtime: 0, ctime: 0, messages: [], chars: 0,
+      limited: false, meta: null, ids: new Set(), model: '', images: [], skipping: false };
     cache.set(key, state);
     if (cache.size > 32) cache.delete(cache.keys().next().value);
   }
@@ -450,6 +452,7 @@ async function parseTranscript(file, binding) {
   }
   state.size = info.size;
   state.mtime = info.mtimeMs;
+  state.ctime = info.ctimeMs;
   if ((state.meta?.id || state.meta?.session_id) !== binding.id || normalize(state.meta?.cwd) !== normalize(binding.cwd)) throw new Error('Transcript identity does not match the selected terminal');
   return { text: formatTranscript(state.messages), model: state.model || undefined,
     source: CLAUDE_LIKE.has(binding.provider) ? 'claude-transcript' : 'codex-transcript', limited: state.limited, messageCount: state.messages.length };
@@ -500,25 +503,24 @@ async function transcriptFile(terminal) {
 }
 
 export async function readConversation(terminal) {
-  const db = new DatabaseSync(join(profile, 'profile-state.db'), { readOnly: true });
-  let binding;
-  try {
-    const row = db.prepare("SELECT payload FROM profile_state_documents WHERE domain = 'workspaceSession'").get();
-    const session = row && JSON.parse(row.payload);
-    binding = session && (ID_ONLY[terminal.agentIdentity] ? cursorBinding(session, terminal) : transcriptBinding(session, terminal));
-  } finally { db.close(); }
-  if (!binding) return null;
+  const resolved = await transcriptFile(terminal);
+  if (!resolved) return null;
+  const { file, binding } = resolved;
   if (binding.provider === 'cursor') return readCursorStore(binding);
   if (binding.provider === 'opencode') return readOpencodeStore(binding);
   if (binding.provider === 'pi') return readPiSession(binding);
-  const file = await realpath(binding.path);
-  const roots = transcriptRoots(binding.provider);
-  const allowed = await Promise.all(roots.map(async root => {
-    const actual = await realpath(root).catch(() => null);
-    if (!actual) return false;
-    const rel = relative(resolve(actual), resolve(file));
-    return rel && !rel.startsWith('..') && !/^[A-Za-z]:/.test(rel);
-  }));
-  if (!allowed.some(Boolean) || !basename(file).endsWith(`${binding.id}.jsonl`)) throw new Error('Transcript path is outside the configured provider storage');
   return readTranscript(file, binding);
+}
+
+export async function conversationRevision(terminal) {
+  const resolved = await transcriptFile(terminal);
+  if (!resolved) return ''; // No saved transcript. Screen/scrollback freshness is checked by Orca.
+  const { file, binding } = resolved;
+  if (!file) return null; // These providers use stores without a verified per-session file revision.
+  return [file, binding.id, await transcriptFileRevision(file)];
+}
+
+export async function transcriptFileRevision(file) {
+  const info = await stat(file, { bigint: true });
+  return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(':');
 }

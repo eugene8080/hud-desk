@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker watch-thread-speed (Codex GPT-6; NOT merged, no beta, no bridge restart). Read-only bridge
+functions on three live Windows Orca terminal sessions, sizes and timings only. With a warm session list,
+before: list 0 ms, screen 635–1,017 ms, history 632–986 ms, build 0–18 ms, newest 1,287–2,005 ms. After: list
+0 ms, screen 3–8 ms, history 5–139 ms, build 0–12 ms, revision checks 4–14 ms, newest 7–156 ms. Four older
+cache hits took 3–4 ms total with no screen, history or list read. Targets met for the warm local terminal path.
+Standalone cold listing still took 1,154–1,676 ms after the change (1,523 ms before), including Hermes discovery.
+The new path reads through Orca's local Windows pipe with CLI fallback, starts independent reads concurrently, and
+keeps built older pages for up to four verified sessions with a 60 s idle expiry. File and terminal revision checks
+force a fresh read after changes. Saved transcript lookup alone was 1–3 ms after warming, so no new parsed-text cache
+was added. The bridge and watch test set passed 75/75 with synthetic fixtures. The full app suite is left for the
+merge checkout, which has the app dependencies. No live terminal input, Watch device check, request to the running
+bridge, release, or push to main. `CLAUDE.md` is reserved for the coordinator per the dispatch.
+
 2026-12-10 UTC HUD Watch zoom: PASSED on the watch (coordinator; no code change). Eugene: "photos work zoom works"
 (watch build 72,796 B, bridge 1.0.239). Bridge log, in order (the log does not record whether a request carried crop;
 the multi-second ones are first opens that download from Beeper): photo 200 2,669 ms -> Garmin GET 200 31,605 B; four
