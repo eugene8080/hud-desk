@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC Eugene's check of beta 1.0.244 (installed from the beta channel, his phone screenshot): Twelve Data
+with his own key works with HUD Desk's network whitelist [] (watchlist of four symbols with quote times on the phone
+card; the detail page on the glasses). The bridge works in the same build. So [] does not block either origin; the
+coordinator's f46ac5c choice stands. Seen in the screenshot: the glasses' Twelve Data detail page shows the source
+twice (a body line clipped at the right edge, and the footer); sent to worker markets-company-app. The phone bar with
+seven labelled buttons fits his phone (worker phone-bar-icons makes it icon-only for 360 px phones). Open: Twelve
+Data's answer on users' own Basic keys (Eugene sends the email; draft in the chat, TODOS.md contest item).
+
 2026-12-10 UTC beta 1.0.244 (app; bridge stays 1.0.242, --bridge-unchanged: the only bridge/ change since 1.0.242
 is watch-test-clock's behaviour-neutral summaryWaitMs option, entry below): coordinator merged worker
 markets-twelvedata (Codex, dispatched by the watch coordinator; merge 287965a) and, in f46ac5c, set HUD Desk's

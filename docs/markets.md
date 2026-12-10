@@ -67,8 +67,9 @@ network whitelist stays `[]` (coordinator, 2026-12-10). Even's networking page s
 is blocked" and does not say what an empty list does; HUD Desk has always shipped `[]` and reaches each user's own
 bridge origin, which only the pairing code knows, so `[]` does not block in practice. Listing
 `https://api.twelvedata.com` could block every bridge origin not listed, which would cut HUD Desk off from every
-PC. Open: check Twelve Data on an installed beta with `[]` (Eugene's phone); only if it is blocked there, test a
-listed origin on a private package before HUD Desk ships one. HUD Markets (`app/app.markets.json`) lists the origin.
+PC. Checked 2026-12-10 on Eugene's phone (installed beta 1.0.244, whitelist `[]`): Twelve Data quotes load on the
+phone card and the glasses (four symbols, quote times shown), and the PC bridge works too. So `[]` lets both through;
+keep it. HUD Markets (`app/app.markets.json`) lists the origin.
 The provider's Authorization preflight passed in the earlier networking probe. [Even networking](https://hub.evenrealities.com/docs/build/networking) ·
 [HUD Markets phone networking and packaging](markets-phone.md)
 

@@ -91,7 +91,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
 - 2026-12-10 UTC beta 1.0.244 (app; bridge 1.0.242): worker markets-twelvedata (Codex) merged: Markets without a PC
   (Twelve Data with the user's own key on the phone, per-source watchlists, 8 requests a minute shared, cached quotes
   with their time). HUD Desk's network whitelist kept [] (coordinator; a listed origin could block every user's
-  bridge). Open: his Twelve Data check on the installed 1.0.244; workers markets-company-bridge (Codex) and
+  bridge; Twelve Data works with [] on his installed 1.0.244, 2026-12-10). Open: workers markets-company-bridge (Codex) and
   markets-company-app (Claude) for his investor company view; phone-bar-icons (Cursor). Contest: HUD Desk in the
   Finance track, posts drafted in store/promo-posts-2026-12.md (TODOS.md).
 - 2026-12-10 UTC worker markets-company-bridge (Codex, pending merge): added the private Markets company route,
