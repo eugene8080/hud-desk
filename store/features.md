@@ -545,8 +545,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   months); and four charts: EPS, GAAP EBIT, revenue by segment and EBIT by segment. Amounts are in millions with
   losses in brackets, '(3,505)'; EPS with the currency's mark, '$4.90'; multiples as '13.5x'. The charts are drawn
   for the green display: values on every bar, losses below the zero line, estimates hollow, segments told apart by
-  fill. Every page names the source, data time and delay. Tap or choose Refresh to read again. Double-tap goes
-  back to the watchlist. The long-press menu also offers Price and consensus.
+  fill. The first pages tell you where to swipe for charts, and the phone panel has a Charts shortcut.
+  Every page names the source, data time and delay. Tap or choose Refresh to read again. Double-tap goes
+  back to the watchlist. The long-press menu also offers Price and consensus, font, extra dimming and background.
 - Price and consensus (the long-press menu of the company view, or a click on an index): price, change, last trade
   time and market cap, then the consensus estimates (Bloomberg BEst) for the current and the next fiscal year: EPS,
   P/E, revenue, EBITDA, EV/EBITDA; the 12-month target price with its upside; the analysts' buy / hold / sell counts

@@ -235,6 +235,25 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
   const panel = el(doc, 'div', 'cv');
   const id = `cv-${view.symbol.replace(/[^A-Za-z0-9]/g, '-').toLowerCase()}`;
   panel.id = id;
+  const w = Math.max(240, Math.round(width));
+  const eps = epsChart(view), ebit = ebitChart(view), revenue = segmentChart(view, 'revenue'), segEbit = segmentChart(view, 'ebit');
+  const charts = [
+    eps && barChart(doc, eps, w, `${id}-eps`),
+    ebit && barChart(doc, ebit, w, `${id}-ebit`),
+    revenue && stackChart(doc, revenue, w, `${id}-rs`),
+    segEbit && stackChart(doc, segEbit, w, `${id}-es`),
+  ].filter(chart => chart !== null);
+  const firstChart = charts[0];
+  if (firstChart) {
+    const jump = el(doc, 'button', 'sec cv-jump', t('marketsCoCharts'));
+    jump.type = 'button';
+    firstChart.tabIndex = -1;
+    jump.addEventListener('click', () => {
+      firstChart.focus({ preventScroll: true });
+      firstChart.scrollIntoView?.({ block: 'start' });
+    });
+    panel.append(jump);
+  }
   const facts = companyFacts(view);
   if (facts.length) panel.append(el(doc, 'p', 'cv-facts muted', facts.join(' · ')));
   const valuation = valuationTable(view), forward = forwardTable(view);
@@ -247,12 +266,7 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
   const quarters = quarterTable(view), years = yearTable(view);
   if (quarters) panel.append(table(doc, quarters, `${id}-q`));
   if (years) panel.append(table(doc, years, `${id}-y`));
-  const w = Math.max(240, Math.round(width));
-  const eps = epsChart(view), ebit = ebitChart(view), revenue = segmentChart(view, 'revenue'), segEbit = segmentChart(view, 'ebit');
-  if (eps) panel.append(barChart(doc, eps, w, `${id}-eps`));
-  if (ebit) panel.append(barChart(doc, ebit, w, `${id}-ebit`));
-  if (revenue) panel.append(stackChart(doc, revenue, w, `${id}-rs`));
-  if (segEbit) panel.append(stackChart(doc, segEbit, w, `${id}-es`));
+  panel.append(...charts);
   panel.append(el(doc, 'p', 'note cv-source', companySource(view, provider, now)));
   return panel;
 }

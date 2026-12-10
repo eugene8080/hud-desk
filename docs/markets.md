@@ -29,8 +29,8 @@ Every page that shows data names its source, the data time and the delay (Even's
   last trade time and market cap; `Consensus (USD)`; per fiscal year (`FY26`, or `FY3/27` for a March year end) EPS
   and P/E, then revenue, EBITDA and EV/EBITDA; target price with its upside; analysts' buy / hold / sell and the
   average rating out of 5; next earnings date; then `Source ... · data ... · <delay>`. Missing figures are left out
-  (an index has no consensus block). Drawn like the share review page: the native voice page (nine rows, scrolled
-  by the glasses) or the menu font's pixel pages (swipe to turn). The bottom row keeps source and data time in view.
+  (an index has no consensus block). Native and pixel detail pages keep the highlighted ticker and page counter at
+  the top. Swipe to turn a page. The bottom row keeps source and data time in view.
   Opening reads it once. Tap the page or choose Refresh in its long-press menu to read again. Double-tap goes back.
 - **Long-press menu** (list): Refresh, `Data: <source>` (a picker of the providers the bridge offers), the menu font
   and Extra dimming. Ctrl+P (Quick Open) lists the watchlist; Ctrl+F finds a ticker in the list.
@@ -258,11 +258,11 @@ annual derived EPS is within 5% of `IS_DILUTED_EPS`.
 
 ### On the glasses and the phone (app, worker markets-company-app)
 
-Which ticker opens what: a click on a watchlist row (`main.ts` `openMarketSecurity`) opens the company view when the
-provider in use says `company: true` (in `capabilities.markets.providers`: Bloomberg on a bridge with the route, and
-the Demo data provider) and the symbol is a company (`companyCandidate`: not ` Index`, ` Curncy`, ` Comdty`, ` Corp`,
-` Govt`, ` Mtge`, ` Muni`, ` Pfd`, ` M-Mkt`). Otherwise, and whenever the company read fails, it opens the detail page,
-which names the failure (Terminal closed) or shows what the provider has (an index, a bridge without the route).
+Which ticker opens what: `openMarketSecurity` opens the company layout for an eligible ticker and shows
+Loading with the ticker and source while the request runs. Missing company capability metadata leaves the
+route eligible for one probe. An index, currency, commodity, bond or provider that lacks company support
+opens quote detail. If the company route is present and the read fails, the company page shows the reason
+and keeps any prior view and data time. Refresh can try again. Price and consensus opens detail on request.
 Twelve Data never asks for it (Eugene, 2026-12-10: "consensus data is pretty much bloomberg only ... we don't need the
 consensus data screens when ppl don't have bbg"): its detail page is the quote alone, with no line about what it lacks.
 
@@ -284,16 +284,24 @@ is left out (Bloomberg had no segment EBIT for IBM and 700 HK).
 4. EPS (FY history and estimates), 5. GAAP EBIT (reported years, then LTM after a half-slot gap), 6. Revenue by
    segment, 7. EBIT by segment.
 
-Each page has its title and number on top ('Pg3/7') and at the foot, over a rule, the source, the data time and the
-delay (`companySource`; a kept answer adds 'old: <reason>'), wrapped onto a second row when long and never cut. The
-font is the largest monospace pixel font from the list font (else the reader's pixel font) down in which the page fits
-(`companyPageFont`); tests check every page in every language in nine reader fonts.
+Each page has a fixed ticker, name and counter ('Pg3/7') at the top. The band uses the Reader's background
+setting. The footer wraps the source, time and delay (`companySource`; a kept answer adds 'old: <reason>').
+Pages before the charts also give their page range. The layout fits the tables, chart and footer to one
+576x288 screen using the largest monospace pixel font that fits, starting from the menu font. Native text
+uses the Reader's pixel font for company pages. The test fixture matches the large-cap company response
+shape and exercises every menu font, including Native, in all nine languages.
 
 Navigation, as the detail page: swipe (or Left/Right, Up/Down on a keyboard) turns the page, nothing past the first or
 last. Opening reads the view once. A click reads it again and sends only the tiles that changed. Double-click goes
 back to the watchlist with the cursor on that row. The bridge serves cached fundamentals for 15 minutes and
-cached prices for 10 seconds. Long-press menu: Refresh and Price and consensus (id 1151, the detail page: day's change, target price,
-ratings; its double-click comes back to the company view).
+cached prices for 10 seconds. Both ticker menus offer Refresh, Using font, Extra dimming and Background.
+Display choices return to the ticker and page without a read. Price and consensus opens the quote detail
+from a company page. Its double-click restores the company page.
+
+Company swipes update the changed tiles. Slow chart transfers display 'Drawing chart…'. Each rejected tile
+is retried once and the other tiles still send. If a tile is still missing, tap to complete the page from memory.
+Diagnostics logs render time and tile send time separately. The company frame itself contains four images and
+a blank event capture, so it has no native scrollable text.
 
 **Chart rules on the glasses** (green, 16 steps, no colour): one zero line and no y-axis, because every bar carries its
 value (in the largest monospace font in which every label fits its slot; when none fits, no labels, never cut ones);
@@ -312,8 +320,9 @@ when the glasses show another module, the watchlist cursor on its row so a doubl
 page a click opens) and, under the row, its sections; a second tap closes them. One ticker is open at a time. A click on
 the glasses opens the same ticker's sections on the phone. The sections are the glasses' pages in HTML: facts, the
 valuation sum and forward multiples (side by side from 480 px of card width), quarterly EPS, fiscal years, then four
-SVG charts and the source line. Without `company: true`, or when the company read fails, the quote detail (the glasses'
-detail page lines). The phone and glasses share the ticker read on open. A watchlist refresh keeps the panel's
+SVG charts and the source line. The Charts button at the start of the panel jumps to the first chart.
+Providers without company support show the quote detail. Company read errors are shown in the ticker panel.
+The phone and glasses share the ticker read on open. A watchlist refresh keeps the panel's
 charts and open tables while its data, language and width are the same.
 
 **Chart rules on the phone** (the dataviz method; colours are tokens on `.cv` in `app/index.html`): actuals in the

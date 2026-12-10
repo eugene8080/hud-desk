@@ -557,8 +557,9 @@ export function scannerLevels(frame: number): number[] {
 export type FineStatus = { left: string; right: string; model?: string; scanner?: number };
 // region: the text block the rows sit in (the comparison screen indents it past the labels).
 function drawTurnRows(s: Surface, page: ReaderPage, top: number, background: TurnBackground,
-  region: { textX: number; textWidth: number; columns: number } = fineLayout(s.font), halo = false) {
-  const { line, rows } = fineLayout(s.font);
+  region: { textX: number; textWidth: number; columns: number; line?: number } = fineLayout(s.font), halo = false) {
+  const { rows } = fineLayout(s.font);
+  const line = region.line ?? fontHeight(s.font);
   const { textX, textWidth, columns } = region;
   const cell = unitOf(s.font);
   const lines = page.text.split('\n').slice(0, rows);
@@ -632,9 +633,28 @@ function drawTurnRows(s: Surface, page: ReaderPage, top: number, background: Tur
   // Tube dim, x dim, xx dim: the scanlines cross the letters of your turns too. (Tube scans the whole screen
   // afterwards, in renderFineScreen and the comparison.)
   const tube = TUBES[background];
-  if (tube && background !== 'tube') {
+  if (tube && (background !== 'tube' || region.line !== undefined)) {
     lines.forEach((_, r) => { if (page.userTurns[r]) s.scanlines(textX, top + r * line, textWidth, line, tube.pitch); });
   }
+}
+
+/** One fixed heading painted with the same band, marks and halo as a Reader turn. */
+export function drawTickerHeading(s: Surface, title: string, counter: string, x: number, y: number,
+  width: number, background: TurnBackground, halo: boolean, line = fontHeight(s.font)) {
+  const columns = Math.floor(width / unitOf(s.font));
+  // Dim replies highlights by contrast. Give the fixed heading the faint Ink band.
+  const style = background === 'dimreplies' ? 'ink58' : background;
+  const right = fineCells(counter, s.font);
+  const limit = Math.max(0, columns - (right ? right + 2 : 0) - Number(style === 'bar') * fineCells('/', s.font));
+  let left = '';
+  for (const ch of title) {
+    if (fineCells(left + ch, s.font) > limit) break;
+    left += ch;
+  }
+  const label = (style === 'bar' ? '/' : '') + left;
+  const text = counter ? label + fineBlank(columns - fineCells(label, s.font) - right, s.font) + counter : label;
+  drawTurnRows(s, { text, userTurns: [1], firstLine: 0, lastLine: 0 }, y, style,
+    { textX: x, textWidth: width, columns, line }, halo);
 }
 
 // Find marks (2026-12-02; Eugene: "The searched term is not highlighted or boxed or shown in anyway. Should we add
@@ -684,11 +704,12 @@ function drawFindMarks(s: Surface, page: ReaderPage, marks: readonly FindMark[])
 // dim every row. (Until 1.0.112 the default was Lines 1/3, which draws nothing on such a page either.)
 // marks: the find marks on this page (drawFindMarks above); none when Find is off.
 export function renderFineScreen(page: ReaderPage, font: FineFont, status: FineStatus, level = INK_MAX, background: TurnBackground = 'none', halo = false,
-  marks: readonly FindMark[] = []): number[][] {
+  marks: readonly FindMark[] = [], ticker?: { title: string; counter: string; background: TurnBackground; halo: boolean }): number[][] {
   const s = new Surface(font, inkByte(level));
   const { line, columns, textX, textWidth, statusY, dividerY } = fineLayout(font);
   s.frame();
-  drawTurnRows(s, page, TOP, background, undefined, halo);
+  if (ticker) drawTickerHeading(s, ticker.title, ticker.counter, textX, TOP, textWidth, ticker.background, ticker.halo);
+  drawTurnRows(s, page, TOP + (ticker ? line : 0), background, undefined, halo);
   s.rect(textX, dividerY, textWidth, 1);
   const rightCells = Math.min(fineCells(status.right, font), columns);
   s.text(status.right, textX + (columns - rightCells) * unitOf(font), statusY, rightCells);

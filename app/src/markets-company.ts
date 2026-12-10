@@ -12,21 +12,24 @@
 import { intlLocale, t } from './i18n';
 import { dateText, displaySymbol, fixed, formatPrice, marketReadError, sourceLine, type MarketSecurity, type MarketsSource } from './markets';
 import type { CompanyRead, CompanyView, SegmentSeries } from './markets-contract';
+import { TWELVE_DATA } from './markets-twelve-data';
 
 // The phone and glasses share one read when they open the same ticker. Keep the original data time on failure.
 export async function readMarketSecurity(source: MarketsSource, symbol: string, provider: string | undefined,
   company: boolean, previous?: MarketSecurity): Promise<MarketSecurity> {
-  let companyError: string | undefined;
   if (company && source.company) {
     try { return { view: await source.company(symbol, provider) }; }
     catch (error) {
-      companyError = marketReadError(error);
-      if (previous && 'view' in previous) return { view: { ...previous.view, stale: { error: companyError } } };
+      const companyError = marketReadError(error);
+      // Older bridges omit the route. A transport or provider error leaves the company page available to retry.
+      if (!['not-supported', 'not found', 'company-needs-bloomberg'].includes(companyError)) {
+        if (previous && 'view' in previous) return { view: { ...previous.view, stale: { error: companyError } } };
+        return { error: companyError };
+      }
     }
   }
   try {
-    const detail = await source.detail(symbol, provider);
-    return { detail, companyError };
+    return { detail: await source.detail(symbol, provider) };
   } catch (error) {
     const code = marketReadError(error);
     if (previous && 'detail' in previous) return { detail: { ...previous.detail, stale: { error: code } } };
@@ -365,6 +368,6 @@ export const companySource = (view: CompanyRead, provider: string, now = Date.no
 // Which watchlist entries can have a company view: not an index, a currency, a commodity or a bond (Bloomberg's yellow
 // keys); a provider without yellow keys sends plain tickers, which can.
 export const companyCandidate = (symbol: string) => !/ (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
-// Whether a provider answers the company view (capabilities.markets.providers or the settings answer say company: true).
-export const companyOffered = (provider: string, providers: ReadonlyArray<{ id: string; company?: boolean }> | undefined) =>
-  !!providers?.some(p => p.id === provider && p.company === true);
+// The older capability records could omit the flag. Only a definite no skips the route probe.
+export const mayOfferCompany = (provider: string, providers: ReadonlyArray<{ id: string; company?: boolean }>) =>
+  provider !== TWELVE_DATA && providers.find(item => item.id === provider)?.company !== false;

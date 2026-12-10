@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker markets-manual-refresh (Codex; ticker follow-up pending merge): both ticker screens
+have a fixed highlighted header and the existing font, extra dimming and background choices. Changing one
+returns to the same ticker and page. The early company pages show the chart page range and the phone has a
+Charts jump. Company pages use a fixed 576x288 image even in Native mode. The earlier quote fallback used
+an SDK-scrollable native body. The earlier company renderer also stopped at the first rejected tile, and
+its generic rebuild reset the page offset. The worker reproduced the transfer case with a simulated slow
+and rejected tile, then checked retry and paging through all four charts. The initial chart feedback was
+about finding the pages. The intermittent detail page could come from a missing company capability flag
+or the automatic fallback after any company read error. The company layout now opens while its read runs
+and shows real errors with Price and consensus available. An absent route still opens detail. Tests cover a
+missing flag, a pending read, an error and explicit recovery. Physical G2 transfer timing and the reported
+small scroll remain open.
+The invented large-cap fixture fits all 18 picker settings in all nine languages. Native uses Terminus by
+default, with two source footer lines for the fixture. The preview contact sheets and the per-font fit and
+timing results are in the worktree's ignored `.local/markets-ticker-pages/` directory. In the preview run,
+the median renderer time for the four chart pages was 22–32 ms per page with test jobs also running.
+Final npm test passed 1,550 of 1,552 with 2 skipped and 0 failures. The app build and TypeScript check passed.
+Merge, release and physical-device checks remain with the coordinator.
+
 2026-12-10 UTC beta 1.0.247 (app only; bridge 1.0.245): coordinator merged worker markets-manual-refresh (Codex;
 commit 0c838db; Eugene: "can't we just only fetch when you hit refresh instead of polling every 15 seconds?"). Review:
 every Markets timer is gone (watchlist 15 s / away 60 s / retry 30 s / detail and company 60 s in app/src/main.ts;
