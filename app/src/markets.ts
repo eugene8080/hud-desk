@@ -1,0 +1,200 @@
+// Markets (2026-12-10; docs/markets.md): the glasses' watchlist and detail pages, and the phone's Markets card.
+//
+// Pure helpers only (no screen code; main.ts draws the glasses pages, phone-markets.ts the card):
+// - the shapes the bridge answers (bridge/markets.mjs) and any phone-side provider must answer too;
+// - MarketsSource, the seam between the pages and where the data comes from: the bridge (api.markets, Bloomberg on
+//   the PC) today; a phone-only source (HUD Markets' Yahoo provider) fits the same four calls;
+// - the watchlist row, the row 0 label, the detail page's lines and the error words.
+//
+// Every page that shows data shows its source, the data time and the delay note (Even's Finance track rules).
+// Numbers are written in the interface language's style (Intl), with ASCII K/M/B/T for large amounts: the glasses'
+// native font and every pixel font draw those, and finance readers know them in every language.
+import { intlLocale, t, type Key } from './i18n';
+import type { SessionColumns } from './session-list';
+
+// ---- Shapes (docs/markets.md 'Shapes') ----
+export type MarketQuote = {
+  symbol: string; name?: string; last?: number; change?: number; changePct?: number; currency?: string;
+  // The last trade: ISO date-time in UTC ('2026-12-09T21:00:00Z') or a date ('2026-12-09').
+  time?: string; marketCap?: number; asOf?: string;
+  // 'unknown symbol' | 'no price' | 'no data'
+  error?: string;
+};
+export type MarketYear = { label: string; period?: string; eps?: number; revenue?: number; ebitda?: number; pe?: number; evEbitda?: number };
+export type MarketRatings = { buy?: number; hold?: number; sell?: number; average?: number };
+export type MarketEstimates = { currency?: string; years?: MarketYear[]; targetPrice?: number; ratings?: MarketRatings; nextEarnings?: string };
+export type MarketsEnvelope = { ok: true; provider: string; source: string; delayNote: string; asOf: string; stale?: { error: string } };
+export type MarketQuotes = MarketsEnvelope & { items: MarketQuote[] };
+export type MarketDetail = MarketsEnvelope & { symbol: string; quote: MarketQuote; estimates?: MarketEstimates };
+export type MarketsProviderInfo = { id: string; name: string; source: string; delayNote: string; where: 'bridge' | 'phone' };
+export type MarketsSettings = { ok: true; provider: string; watchlist: string[]; watchlists: Record<string, string[]>; providers: MarketsProviderInfo[]; max: number };
+export type MarketsChange = { provider?: string; watchlist?: string[] };
+
+// Where the Markets pages read from. Errors are Error objects whose message is the code ('terminal-offline', ...).
+export type MarketsSource = {
+  settings(): Promise<MarketsSettings>;
+  saveSettings(change: MarketsChange): Promise<MarketsSettings>;
+  quotes(provider?: string): Promise<MarketQuotes>;
+  detail(symbol: string, provider?: string): Promise<MarketDetail>;
+};
+
+// ---- Numbers ----
+// Intl's group separator in some languages is a narrow or no-break space the glasses' fonts lack (session-list.ts
+// formatCount); Intl's minus in some locales is U+2212. Both become ASCII.
+const plain = (text: string) => text.replace(/[    ]/g, ' ').replace(/−/g, '-');
+function fixed(value: number, digits: number, sign = false): string {
+  try {
+    return plain(new Intl.NumberFormat(intlLocale('en-GB'), { minimumFractionDigits: digits, maximumFractionDigits: digits,
+      ...(sign && { signDisplay: 'exceptZero' as const }) }).format(value));
+  } catch {
+    const text = value.toFixed(digits);
+    return sign && value > 0 ? `+${text}` : text;
+  }
+}
+const ok = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+// A price: two decimals, four below 1 (a currency pair, a penny stock).
+export const formatPrice = (value: number) => fixed(value, Math.abs(value) < 1 && value !== 0 ? 4 : 2);
+// A change with its sign: '+0.85', '-0.40'.
+export const formatChange = (value: number) => fixed(value, value !== 0 && Math.abs(value) < 0.01 ? 4 : 2, true);
+// Earnings per share: two decimals.
+export const formatEps = (value: number) => fixed(value, 2);
+// A percentage change with its sign: '+2.04%', '-2.17%', '0.00%'.
+export const formatPct = (value: number) => `${fixed(value, 2, true)}%`;
+// A ratio (P/E, EV/EBITDA, a rating): one decimal.
+export const formatRatio = (value: number) => fixed(value, 1);
+// A large amount: '12.3B', '980M', '1.2T'; below a thousand as is.
+export function formatBig(value: number): string {
+  const size = Math.abs(value);
+  for (const [unit, scale] of [['T', 1e12], ['B', 1e9], ['M', 1e6], ['K', 1e3]] as const) {
+    if (size >= scale) return `${fixed(value / scale, size / scale >= 100 ? 0 : 1)}${unit}`;
+  }
+  return fixed(value, 0);
+}
+
+// ---- Symbols and the watchlist row ----
+// 'NWTR US Equity' -> 'NWTR US': an equity's yellow key is the default and takes room; other keys stay ('SPX Index').
+export const displaySymbol = (symbol: string) => symbol.replace(/ Equity$/, '');
+// The gutter mark: '+' up, '-' down, '=' unchanged, '?' no price. Plain ASCII: every glasses font draws it.
+export function marketMarker(quote: MarketQuote): string {
+  const move = ok(quote.changePct) ? quote.changePct : ok(quote.change) ? quote.change : undefined;
+  if (quote.error || !ok(quote.last) || move === undefined) return '?';
+  return move > 0 ? '+' : move < 0 ? '-' : '=';
+}
+// One watchlist row: the symbol and the name as the title, the price and the day's % change on the right.
+export function marketColumns(quote: MarketQuote): SessionColumns {
+  const title = quote.name ? `${displaySymbol(quote.symbol)}  ${quote.name}` : displaySymbol(quote.symbol);
+  if (quote.error || !ok(quote.last)) return { marker: '?', title, right: marketsErrorText(quote.error ?? 'no price') };
+  const pct = ok(quote.changePct) ? ` ${formatPct(quote.changePct)}` : '';
+  return { marker: marketMarker(quote), title, right: `${formatPrice(quote.last)}${pct}` };
+}
+
+// ---- Times ----
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+function hm(ms: number): string {
+  return new Intl.DateTimeFormat(intlLocale('en-GB'), { timeZone: zone(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
+}
+function dayMonth(ms: number, withYear = false, utc = false): string {
+  return plain(new Intl.DateTimeFormat(intlLocale('en-GB'), { timeZone: utc ? 'UTC' : zone(), day: 'numeric', month: 'short', ...(withYear && { year: 'numeric' }) }).format(ms));
+}
+const sameDay = (a: number, b: number) => dayMonth(a, true) === dayMonth(b, true);
+// The data time in the phone's time zone: '08:00' today, '9 Dec 21:00' on another day.
+export function dataTime(iso: string | undefined, now = Date.now()): string {
+  const ms = Date.parse(iso ?? '');
+  if (!Number.isFinite(ms)) return '';
+  return sameDay(ms, now) ? hm(ms) : `${dayMonth(ms)} ${hm(ms)}`;
+}
+// The last trade: a date-time as dataTime; a bare date ('2026-12-09') as '9 Dec' (no time known).
+export function tradeText(time: string | undefined, now = Date.now()): string {
+  if (!time) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(time)) return dayMonth(Date.parse(`${time}T12:00:00Z`), false, true);
+  return dataTime(time, now);
+}
+
+// Row 0's right label: the source and the data time ('Bloomberg 08:00'), '(old)' while the provider failed and the
+// prices are kept ones, and the page ('2/3') when the watchlist has more than one.
+export function marketsHead(answer: Pick<MarketsEnvelope, 'source' | 'asOf' | 'stale'>, page = 0, pages = 1, now = Date.now()): string {
+  const time = dataTime(answer.asOf, now);
+  const head = answer.stale ? t('marketsHeadStale', answer.source, time) : `${answer.source} ${time}`.trim();
+  return pages > 1 ? `${head} ${page + 1}/${pages}` : head;
+}
+
+// ---- Errors ----
+const ERROR_KEYS: Record<string, Key> = {
+  'terminal-offline': 'marketsTerminalOffline', 'not-logged-in': 'marketsNotLoggedIn', 'not-entitled': 'marketsNotEntitled',
+  'no-python': 'marketsNoPython', 'no-blpapi': 'marketsNoPython', timeout: 'marketsTimeout',
+  'unknown symbol': 'marketsUnknownSymbol', 'bad symbol': 'marketsBadSymbol', 'no price': 'marketsNoPrice', 'no data': 'marketsNoPrice',
+};
+// The words for a failure code; an unknown code is shown after 'Markets failed' so its reason is never hidden.
+export function marketsErrorText(code: string): string {
+  const key = ERROR_KEYS[code];
+  return key ? t(key) : t('marketsFailed', code || '?');
+}
+
+// The delay note in the interface language for a known provider; the provider's own (English) note otherwise.
+export function delayText(provider: string, delayNote: string): string {
+  return provider === 'bloomberg' ? t('marketsDelayBloomberg') : delayNote;
+}
+
+// ---- The detail page ----
+// 'FY26' for a December year end, 'FY3/27' otherwise, the provider's 'FY1'/'FY2' when the period is unknown.
+export function yearLabel(year: MarketYear): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(year.period ?? '');
+  if (!match) return year.label;
+  const yy = match[1].slice(2), month = Number(match[2]);
+  return month === 12 ? `FY${yy}` : `FY${month}/${yy}`;
+}
+const pairs = (items: [string, number | undefined, (n: number) => string][]) =>
+  items.filter(([, value]) => ok(value)).map(([label, value, format]) => `${label} ${format(value as number)}`).join(' · ');
+
+// The detail page's lines: the price block, the consensus block, then source, data time and delay. Missing figures
+// are left out (an index has no EPS); a year with nothing is left out; an estimates block with nothing says so.
+export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
+  const { quote, estimates } = detail;
+  const lines: string[] = [quote.name ? `${displaySymbol(detail.symbol)} · ${quote.name}` : displaySymbol(detail.symbol)];
+  if (quote.error || !ok(quote.last)) lines.push(marketsErrorText(quote.error ?? 'no price'));
+  else {
+    const change = [ok(quote.change) ? formatChange(quote.change) : '', ok(quote.changePct) ? formatPct(quote.changePct) : ''].filter(Boolean).join('  ');
+    lines.push(`${formatPrice(quote.last)}${quote.currency ? ` ${quote.currency}` : ''}${change ? `  ${change}` : ''}`);
+    const trade = tradeText(quote.time, now);
+    const facts = [trade ? t('marketsLastTrade', trade) : '', ok(quote.marketCap) ? t('marketsCap', formatBig(quote.marketCap)) : ''].filter(Boolean);
+    if (facts.length) lines.push(facts.join(' · '));
+  }
+  if (estimates) {
+    lines.push(estimates.currency ? t('marketsConsensusIn', estimates.currency) : t('marketsConsensus'));
+    let any = false;
+    for (const year of estimates.years ?? []) {
+      const first = pairs([['EPS', year.eps, formatEps], ['P/E', year.pe, formatRatio]]);
+      const second = pairs([[t('marketsRevenue'), year.revenue, formatBig], ['EBITDA', year.ebitda, formatBig], ['EV/EBITDA', year.evEbitda, formatRatio]]);
+      if (!first && !second) continue;
+      any = true;
+      lines.push(`${yearLabel(year)}: ${first || second}`);
+      if (first && second) lines.push(`  ${second}`);
+    }
+    if (ok(estimates.targetPrice)) {
+      const upside = ok(quote.last) && quote.last > 0 ? ` (${formatPct((estimates.targetPrice / quote.last - 1) * 100)})` : '';
+      lines.push(`${t('marketsTarget', formatPrice(estimates.targetPrice))}${upside}`);
+      any = true;
+    }
+    const r = estimates.ratings;
+    if (r && (ok(r.buy) || ok(r.hold) || ok(r.sell))) {
+      lines.push(t('marketsAnalysts', r.buy ?? 0, r.hold ?? 0, r.sell ?? 0) + (ok(r.average) ? ` · ${t('marketsRating', formatRatio(r.average))}` : ''));
+      any = true;
+    } else if (r && ok(r.average)) { lines.push(t('marketsRating', formatRatio(r.average))); any = true; }
+    if (estimates.nextEarnings) {
+      lines.push(t('marketsNextEarnings', dayMonth(Date.parse(`${estimates.nextEarnings}T12:00:00Z`), true, true)));
+      any = true;
+    }
+    if (!any) lines.push(t('marketsNoEstimates'));
+  }
+  lines.push(sourceLine(detail, now));
+  return lines;
+}
+// 'Bloomberg · data 08:00 · delay per Terminal licence' (and why the data is old, when it is).
+export function sourceLine(answer: MarketsEnvelope, now = Date.now()): string {
+  const parts = [t('marketsSource', answer.source), t('marketsDataAt', dataTime(answer.asOf, now)), delayText(answer.provider, answer.delayNote)];
+  if (answer.stale) parts.push(t('marketsOldBecause', marketsErrorText(answer.stale.error)));
+  return parts.filter(Boolean).join(' · ');
+}
+// The detail page's bottom row: source and data time, always in view while the page turns.
+export const detailHint = (answer: MarketsEnvelope, now = Date.now()) =>
+  answer.stale ? t('marketsHeadStale', answer.source, dataTime(answer.asOf, now)) : `${answer.source} ${dataTime(answer.asOf, now)}`;

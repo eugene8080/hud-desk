@@ -1,0 +1,246 @@
+// Markets (2026-12-10; docs/markets.md): watchlist quotes and consensus estimates for the glasses' Markets module.
+//
+// A provider is one data source behind one shape:
+//   { id, name, source, delayNote, where: 'bridge',
+//     normalize(text) -> symbol | null,     // a watchlist entry in the provider's own form, or null when invalid
+//     available() -> Promise<boolean>,      // usable on this PC at all (bloomberg: a Python with blpapi)
+//     quote(symbols) -> Promise<Quote[]>,   // one per symbol, in order; a bad symbol is a row with `error`
+//     detail(symbol) -> Promise<{ quote, estimates? }>,
+//     close() }
+// Errors are MarketsError(code, status) (bridge/markets-bloomberg.mjs). The bridge has 'bloomberg'
+// (bridge/markets-bloomberg.mjs); the phone-only 'yahoo' provider of HUD Markets lives in the app and returns the
+// same shapes (docs/markets.md 'Providers').
+//
+// Routes (behind the pairing token and the private-host gate, like Mail and the Reader; server.mjs handlePrivate):
+//   GET  /api/markets/settings                     -> Settings
+//   POST /api/markets/settings { provider?, watchlist? } -> Settings (watchlist: the chosen provider's list, whole)
+//   GET  /api/markets/quotes?provider=&symbols=    -> Quotes (symbols: comma-separated; default the watchlist)
+//   GET  /api/markets/detail?provider=&symbol=     -> Detail
+// Every answer that carries data names its source, the time the bridge read it (asOf) and the provider's delay note
+// (Even's Finance track rules: source, timestamps, delay).
+//
+// Cache (so the glasses can refresh often without hammering the Terminal): a quote is served from memory for
+// quoteTtlMs (10 s), a detail for detailTtlMs (60 s); concurrent asks for the same data share one request. When the
+// provider fails, quotes read in the last staleMs (30 min) are answered with `stale` naming the failure, so the
+// glasses keep the last prices with a mark instead of a blank list.
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createBloombergProvider, MarketsError } from './markets-bloomberg.mjs';
+
+export { MarketsError };
+
+const DEFAULT_DIR = fileURLToPath(new URL('../.local/markets/', import.meta.url));
+export const MAX_WATCHLIST = 30;
+// A first watchlist for a provider with none saved: broad indices, so the module shows something at once.
+const DEFAULT_WATCHLISTS = { bloomberg: ['SPX Index', 'NDX Index', 'HSI Index'] };
+
+// createMarkets({ config, dir, providers, now, log }):
+// - config: config.local.json `markets` ({ enabled?, bloomberg?: { enabled?, python?, host?, port?, ... },
+//   quoteTtlMs?, detailTtlMs? }). enabled false turns the module off; true offers it even when no provider is usable
+//   yet (the glasses then show why).
+// - providers: tests pass fake providers; otherwise the bridge's own ('bloomberg' unless bloomberg.enabled is false).
+export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null, now = Date.now, log = line => console.log(line) } = {}) {
+  const settingsConfig = config && typeof config === 'object' ? config : {};
+  if (settingsConfig.enabled === false) return null;
+  const bloombergConfig = settingsConfig.bloomberg && typeof settingsConfig.bloomberg === 'object' ? settingsConfig.bloomberg : {};
+  const list = providers ?? (bloombergConfig.enabled === false ? [] : [createBloombergProvider({ ...bloombergConfig, log, now })]);
+  if (!list.length) return null;
+  const byId = new Map(list.map(provider => [provider.id, provider]));
+  const quoteTtlMs = positive(settingsConfig.quoteTtlMs, 10_000);
+  const detailTtlMs = positive(settingsConfig.detailTtlMs, 60_000);
+  const staleMs = 30 * 60_000;
+  const file = join(dir, 'settings.json');
+
+  // ---- Settings: the chosen provider and one watchlist per provider (symbols are provider-specific) ----
+  let settings = null, writing = Promise.resolve();
+  async function load() {
+    if (settings) return settings;
+    let saved = {};
+    try { saved = JSON.parse(await readFile(file, 'utf8')); }
+    catch (error) { if (error?.code !== 'ENOENT') log('[markets] settings unreadable, using defaults'); }
+    settings = clean(saved);
+    return settings;
+  }
+  function clean(saved) {
+    const provider = typeof saved?.provider === 'string' && byId.has(saved.provider) ? saved.provider : list[0].id;
+    const watchlists = {};
+    for (const each of list) {
+      const raw = Array.isArray(saved?.watchlists?.[each.id]) ? saved.watchlists[each.id] : DEFAULT_WATCHLISTS[each.id] ?? [];
+      watchlists[each.id] = unique(raw.map(entry => each.normalize(entry)).filter(Boolean)).slice(0, MAX_WATCHLIST);
+    }
+    return { provider, watchlists };
+  }
+  async function save(next) {
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    const body = JSON.stringify({ version: 1, ...next }, null, 2);
+    const tmp = `${file}.tmp`;
+    writing = writing.catch(() => {}).then(async () => {
+      await writeFile(tmp, body, { mode: 0o600 });
+      await renameRetry(tmp, file);
+    });
+    await writing;
+    settings = next;
+  }
+  const describe = provider => ({ id: provider.id, name: provider.name, source: provider.source, delayNote: provider.delayNote, where: provider.where ?? 'bridge' });
+  async function settingsAnswer() {
+    const current = await load();
+    return { ok: true, provider: current.provider, watchlist: current.watchlists[current.provider] ?? [],
+      watchlists: current.watchlists, providers: list.map(describe), max: MAX_WATCHLIST };
+  }
+  async function changeSettings(body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new MarketsError('bad request', 400);
+    const keys = Object.keys(body);
+    if (!keys.length || keys.some(key => key !== 'provider' && key !== 'watchlist')) throw new MarketsError('bad request', 400);
+    const current = await load();
+    let provider = current.provider;
+    if ('provider' in body) {
+      if (typeof body.provider !== 'string' || !byId.has(body.provider)) throw new MarketsError('unknown provider', 400);
+      provider = body.provider;
+    }
+    const watchlists = { ...current.watchlists };
+    if ('watchlist' in body) {
+      if (!Array.isArray(body.watchlist) || body.watchlist.length > MAX_WATCHLIST) throw new MarketsError('bad watchlist', 400);
+      const normalize = byId.get(provider).normalize;
+      const symbols = body.watchlist.map(entry => normalize(entry));
+      if (symbols.some(symbol => !symbol)) throw new MarketsError('bad symbol', 400);
+      watchlists[provider] = unique(symbols);
+    }
+    await save({ provider, watchlists });
+    return settingsAnswer();
+  }
+
+  // ---- Quotes and details, cached per provider and symbol ----
+  const quotes = new Map(); // `${provider}|${symbol}` -> { at, item }
+  const details = new Map(); // `${provider}|${symbol}` -> { at, value }
+  const inflight = new Map(); // a request key -> its promise
+  function shared(key, run) {
+    if (inflight.has(key)) return inflight.get(key);
+    const promise = Promise.resolve().then(run).finally(() => inflight.delete(key));
+    inflight.set(key, promise);
+    return promise;
+  }
+  function chosen(query, current) {
+    const id = query.get('provider') || current.provider;
+    const provider = byId.get(id);
+    if (!provider) throw new MarketsError('unknown provider', 400);
+    return provider;
+  }
+  function symbolsOf(query, provider, current) {
+    const raw = query.get('symbols');
+    if (raw === null) return current.watchlists[provider.id] ?? [];
+    if (raw.length > MAX_WATCHLIST * 64) throw new MarketsError('bad request', 400);
+    const symbols = raw.split(',').map(entry => provider.normalize(entry));
+    if (!symbols.length || symbols.length > MAX_WATCHLIST || symbols.some(symbol => !symbol)) throw new MarketsError('bad symbol', 400);
+    return unique(symbols);
+  }
+  const envelope = (provider, asOf) => ({ ok: true, provider: provider.id, source: provider.source, delayNote: provider.delayNote, asOf });
+  async function readQuotes(query) {
+    const current = await load();
+    const provider = chosen(query, current);
+    const symbols = symbolsOf(query, provider, current);
+    if (!symbols.length) return { ...envelope(provider, new Date(now()).toISOString()), items: [] };
+    const fresh = symbol => { const kept = quotes.get(`${provider.id}|${symbol}`); return kept && now() - kept.at < quoteTtlMs ? kept : null; };
+    const missing = symbols.filter(symbol => !fresh(symbol));
+    let failure = null;
+    if (missing.length) {
+      try {
+        const items = await shared(`q|${provider.id}|${missing.join(',')}`, () => provider.quote(missing));
+        const at = now();
+        for (const item of Array.isArray(items) ? items : []) {
+          if (item && typeof item.symbol === 'string') quotes.set(`${provider.id}|${item.symbol}`, { at, item });
+        }
+      } catch (error) {
+        failure = error instanceof MarketsError ? error : new MarketsError('failed', 502);
+        log(`[markets] ${provider.id} quotes failed: ${failure.code}`);
+      }
+    }
+    const items = symbols.map(symbol => {
+      const kept = quotes.get(`${provider.id}|${symbol}`);
+      return kept && (!failure || now() - kept.at < staleMs || fresh(symbol)) ? kept.item : null;
+    });
+    if (failure) {
+      // Nothing kept to show: the failure is the answer (the glasses name it).
+      if (items.every(item => !item)) throw failure;
+      return { ...envelope(provider, oldestAsOf(items, now)), stale: { error: failure.code },
+        items: items.map((item, i) => item ?? { symbol: symbols[i], error: 'no data' }) };
+    }
+    return { ...envelope(provider, oldestAsOf(items, now)), items: items.map((item, i) => item ?? { symbol: symbols[i], error: 'no data' }) };
+  }
+  async function readDetail(query) {
+    const current = await load();
+    const provider = chosen(query, current);
+    const symbol = provider.normalize(query.get('symbol') ?? '');
+    if (!symbol) throw new MarketsError('bad symbol', 400);
+    const key = `${provider.id}|${symbol}`;
+    const kept = details.get(key);
+    if (kept && now() - kept.at < detailTtlMs) return kept.value;
+    try {
+      const result = await shared(`d|${key}`, () => provider.detail(symbol));
+      const quote = result?.quote && typeof result.quote === 'object' ? result.quote : { symbol, error: 'no data' };
+      const value = { ...envelope(provider, quote.asOf ?? new Date(now()).toISOString()), symbol, quote,
+        ...(result?.estimates && { estimates: result.estimates }) };
+      details.set(key, { at: now(), value });
+      if (details.size > 100) details.delete(details.keys().next().value);
+      if (!quote.error) quotes.set(key, { at: now(), item: quote });
+      return value;
+    } catch (error) {
+      const failure = error instanceof MarketsError ? error : new MarketsError('failed', 502);
+      log(`[markets] ${provider.id} detail failed: ${failure.code}`);
+      if (kept && now() - kept.at < staleMs) return { ...kept.value, stale: { error: failure.code } };
+      throw failure;
+    }
+  }
+
+  // Capabilities: whether to offer the module, and the providers. Bloomberg is offered when a Python with blpapi is
+  // found (the Terminal itself may be closed: the glasses then say so) or when markets.enabled is true.
+  let offeredAt = -Infinity, offeredValue = null, offeredPending = null;
+  async function offered() {
+    if (settingsConfig.enabled === true) return true;
+    if (offeredValue !== null && now() - offeredAt < 5 * 60_000) return offeredValue;
+    offeredPending ??= Promise.all(list.map(provider => Promise.resolve(provider.available?.() ?? true).catch(() => false)))
+      .then(all => { offeredValue = all.some(Boolean); offeredAt = now(); return offeredValue; })
+      .finally(() => { offeredPending = null; });
+    // The first answer waits for the check; later ones answer the kept value while a re-check runs.
+    return offeredValue === null ? offeredPending : offeredValue;
+  }
+
+  return {
+    routes: {
+      'GET /api/markets/settings': () => settingsAnswer(),
+      'POST /api/markets/settings': (_query, body) => changeSettings(body),
+      'GET /api/markets/quotes': query => readQuotes(query),
+      'GET /api/markets/detail': query => readDetail(query),
+    },
+    // { providers } for GET /api/capabilities, or null when no provider is usable on this PC.
+    async capabilities() {
+      return await offered() ? { providers: list.map(describe) } : null;
+    },
+    warm() { void offered().catch(() => {}); },
+    close() { for (const provider of list) provider.close?.(); },
+    // The live field check (scripts/markets-fields.mjs): the provider's field metadata, when it has any.
+    provider: id => byId.get(id) ?? null,
+  };
+}
+
+function positive(value, fallback) {
+  return Number.isInteger(value) && value > 0 && value <= 24 * 3600_000 ? value : fallback;
+}
+function unique(values) {
+  return [...new Set(values)];
+}
+// The answer's data time: the oldest asOf among the rows shown (a cached row is older than a fresh one).
+function oldestAsOf(items, now) {
+  const times = items.map(item => Date.parse(item?.asOf ?? '')).filter(Number.isFinite);
+  return new Date(times.length ? Math.min(...times) : now()).toISOString();
+}
+// Windows can refuse a rename for a moment while another process (an indexer, an antivirus scan) has the file open.
+async function renameRetry(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try { await rename(from, to); return; }
+    catch (error) {
+      if (attempt >= 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(error?.code)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
+    }
+  }
+}
