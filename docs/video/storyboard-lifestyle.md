@@ -249,8 +249,10 @@ with `-c:v copy` and Windows `aac_mf` 320k):
   answer appears' with the answer at 50.8 s) and 54.567 s.
 
 Output in `out/`: `hud-desk-lifestyle-9x16-short-music.mp4` and `hud-desk-lifestyle-9x16-short-narrated.mp4`, 1080x1920,
-picture 58.400 s, AAC 58.421 s (the encoder's last frame). For YouTube: upload one of these as the Short; the 72.3 s
-9:16 files stay as they are.
+picture 58.400 s, AAC 58.421 s (the encoder's last frame). For YouTube: upload one of these as the Short. The 72.3 s
+9:16 joined files (`hud-desk-lifestyle-9x16.mp4`, `-music.mp4`, `-narrated.mp4`) were deleted 2026-12-10 at Eugene's
+request ("delete these three that are over one minute"); their shot clips in `out/9x16/` and the WAV masters remain.
+A build with no `--cut` (or `--cut 9x16`) makes the silent `hud-desk-lifestyle-9x16.mp4` again.
 
 ## Build
 
