@@ -273,23 +273,28 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
 - **WhatsApp commands from Messaging**: the routes take plain query strings and answer short JSON, so a Messaging
   command handler can call `quotes` / `detail` and write `detailLines()` as text. Not built.
 
+## Phone bar and a shared picture (2026-12-10)
+
+The phone's bottom bar is icons only (Eugene: "do i need any text at all? why not just icons?"). Coding, Email,
+Messaging, Reader, AI Chat, Markets and Settings are seven 44 px targets, evenly spaced, and they fit a 320 px
+phone (316 px in the model of tests/phone-style.test.mjs; also 360 and 412). The shown page's icon sits on a
+filled pill, drawn in the pill's ink (black on the green pill in the dark theme, 11:1; the accent on the light
+tint, 5.4:1) so the icon stays visible. Each name is the button's accessible name and its long-press hint, not drawn. Only a bridge that
+offers every module shows seven buttons. The labelled bar overflowed 360 px (German 393 of 352 at 12 px); a 10 px
+name was tried and reverted because it broke the four-text-sizes rule.
+
+Sharing a glasses picture of the Markets pages (phone 'Glasses picture') shows a licence line while the source
+is Bloomberg or Twelve Data: "Market data on this picture is licensed to you; check your data provider's terms
+before you share it." (nine languages, `shotMarketsLicence`). Demo data shows no line. Coding, Email, Messaging
+and AI Chat keep their own line. `app/src/share.ts` `sharePictureNote`.
+
 ## Not done (2026-12-10)
 
-- His G2 and phone check.
-- **Phone bottom bar with all six modules** (Coding, Email, Messaging, Reader, AI Chat, Markets) plus Settings: seven
-  buttons need 386 px (English), 389 (Spanish), 393 (German), 400 (French), 378 (Italian), 386 (Japanese), 322
-  (Korean, Chinese) at the 12 px names (the model of tests/phone-style.test.mjs). That fits a 412 px phone (limit 404)
-  but not a 360 px one (limit 352): there the row overflows. Only a bridge that offers every module shows seven
-  buttons. A 10 px name size would fit at 360 px (German 352 of 352) but breaks the four-text-sizes rule
-  (tests/phone-style.test.mjs 'four text sizes only'), so it was tried and reverted. Options for Eugene: a fifth text
-  size for a full bar, an icon-only Settings button, shorter module names in the bar, or a bar that scrolls.
+- His G2 and phone check, including the icon-only bar and the Markets licence line.
 - No Ctrl+1..6 shortcut for Markets (Ctrl+1..5 stay Coding .. AI Chat, Ctrl+6 Settings); row 0, the phone bar and
   Ctrl+Shift+P reach it.
 - No per-ticker alerts, charts, intraday history, News or WhatsApp commands. No trading of any kind.
 - `site/` and the store description do not mention Markets yet (the coordinator writes those at release).
-- Sharing a glasses picture of the Markets pages (phone 'Glasses picture') shows no warning. Bloomberg data is for the
-  Terminal user only; `app/src/share.ts` PRIVATE_MODULES would show the mail/chat wording, so a Markets-specific note
-  (nine languages) is needed. Not built.
 
 ## HUD Markets on the phone
 

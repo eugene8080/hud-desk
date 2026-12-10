@@ -110,7 +110,7 @@ test('the Settings connection card shows the update notice only for an older con
   p.phone.setBridgeUpdate(true);
   assert.ok(notice.hidden, 'Demo also masks a stale notice');
   assert.ok(dot.hidden, 'Demo never shows the warn dot');
-  assert.equal(settings.getAttribute('aria-label'), null);
+  assert.equal(settings.getAttribute('aria-label'), i18n.t('tabSettings'));
 
   const connect = (capabilities, state = 'connected') => {
     p.phone.connection({ state: 'connecting' });
@@ -130,7 +130,8 @@ test('the Settings connection card shows the update notice only for an older con
   connect({ bridgeVersion: LATEST_BRIDGE_VERSION });
   assert.ok(notice.hidden, 'equal version');
   assert.ok(dot.hidden, 'no update: no dot');
-  assert.equal(settings.getAttribute('aria-label'), null);
+  assert.equal(settings.getAttribute('aria-label'), i18n.t('tabSettings'));
+  assert.equal(settings.title, i18n.t('tabSettings'), 'the long-press hint stays the short name');
   connect({ bridgeVersion: '2.0.0' });
   assert.ok(notice.hidden, 'newer version');
   assert.ok(dot.hidden);

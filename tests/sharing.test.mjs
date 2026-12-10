@@ -369,6 +369,27 @@ test('the picture file name is the phone time', () => {
   assert.equal(shot.shotName(new Date(2026, 11, 1, 14, 5)), 'HUD Desk glasses 2026-12-01 14-05');
 });
 
+test('a glasses picture of Markets names the licence for Bloomberg and Twelve Data, and not for Demo', () => {
+  i18n.setLang('en');
+  assert.equal(share.sharePictureNote('markets', 'bloomberg'), 'shotMarketsLicence');
+  assert.equal(share.sharePictureNote('markets', 'twelve-data'), 'shotMarketsLicence');
+  assert.equal(share.sharePictureNote('markets', 'Twelve-Data'), 'shotMarketsLicence');
+  assert.equal(share.sharePictureNote('markets', 'demo'), null);
+  assert.equal(share.sharePictureNote('markets', ''), null);
+  assert.equal(share.sharePictureNote('markets'), null);
+  for (const module of ['coding', 'email', 'chat', 'ai']) {
+    assert.equal(share.sharePictureNote(module, 'bloomberg'), 'shotPrivate', module);
+    assert.equal(share.sharePictureNote(module), 'shotPrivate', module);
+  }
+  assert.equal(share.sharePictureNote('reader', 'bloomberg'), null);
+  // The private modules keep the line they had.
+  assert.equal(i18n.t('shotPrivate'), 'This screen may show private mail, chats or session text.');
+  for (const lang of i18n.LANGS) {
+    const dict = i18n.dictionaryFor(lang);
+    assert.ok(dict.shotMarketsLicence && dict.shotMarketsLicence !== dict.shotPrivate, lang);
+  }
+});
+
 // ---- The phone page (app/src/phone.ts in linkedom) ----------------------------------------------------------
 
 function phoneModule(document, navigator, clipboardItem) {
@@ -634,6 +655,41 @@ test('phone: the glasses picture warns before sharing mail, chats or sessions; s
   await settle();
   assert.equal(empty.$('shot-status').textContent, 'The glasses show nothing yet.');
   assert.equal(empty.$('shot-save').hidden, true);
+});
+
+test('phone: Markets shows the licence line for Bloomberg and Twelve Data, and none for Demo', async () => {
+  // The sheet follows the glasses module (glassesShareNote), not which phone card is open. The page stays
+  // on Reader so this stub does not start the Coding list load.
+  const open = (module, provider) => {
+    const p = page({
+      navigator: { share: async () => {}, canShare: () => false },
+      module: 'reader',
+      extra: {
+        glassesPrivate: () => share.sharePictureNote(module, provider) != null,
+        glassesShareNote: () => share.sharePictureNote(module, provider),
+      },
+    });
+    p.click(p.$('glasses-share'));
+    return p;
+  };
+  const bloomberg = open('markets', 'bloomberg');
+  await settle();
+  assert.equal(bloomberg.$('shot-private').hidden, false);
+  assert.equal(bloomberg.$('shot-private').textContent, 'Market data on this picture is licensed to you; check your data provider\'s terms before you share it.');
+  const twelve = open('markets', 'twelve-data');
+  await settle();
+  assert.equal(twelve.$('shot-private').hidden, false);
+  assert.equal(twelve.$('shot-private').textContent, bloomberg.$('shot-private').textContent);
+  const demo = open('markets', 'demo');
+  await settle();
+  assert.equal(demo.$('shot-private').hidden, true);
+  const email = open('email', 'bloomberg');
+  await settle();
+  assert.equal(email.$('shot-private').hidden, false);
+  assert.equal(email.$('shot-private').textContent, 'This screen may show private mail, chats or session text.');
+  const reader = open('reader');
+  await settle();
+  assert.equal(reader.$('shot-private').hidden, true);
 });
 
 test('phone Settings: the export folder with Copy and Change; a folder in the Reader folder is refused; the mail signature switch', async () => {

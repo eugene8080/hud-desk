@@ -182,5 +182,16 @@ export async function shareDocument(nav: ShareNav, doc: ShareDoc, payload: { tit
 }
 
 // What the glasses show is private when it can show mail, chats, session or AI chat text: the picture's
-// sheet says so in one line before it is shared.
+// sheet says so in one line before it is shared. The wording of that line stays shotPrivate.
 export const PRIVATE_MODULES: readonly string[] = ['coding', 'email', 'chat', 'ai'];
+// Market data licensed to one person: Bloomberg to the Terminal user, Twelve Data to the key's owner.
+// Demo ('demo') is invented and shows no line. Ids are the contract's (app/src/markets-contract.ts).
+export const LICENSED_MARKETS_PROVIDERS: readonly string[] = ['bloomberg', 'twelve-data'];
+export type SharePictureNote = 'shotPrivate' | 'shotMarketsLicence';
+// Which line the glasses-picture sheet shows, or none. A private module wins, and keeps its own line.
+export function sharePictureNote(module: string | undefined, provider?: string | null): SharePictureNote | null {
+  if (module && PRIVATE_MODULES.includes(module)) return 'shotPrivate';
+  const id = typeof provider === 'string' ? provider.trim().toLowerCase() : '';
+  if (module === 'markets' && LICENSED_MARKETS_PROVIDERS.includes(id)) return 'shotMarketsLicence';
+  return null;
+}

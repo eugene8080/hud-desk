@@ -805,6 +805,7 @@ export const it: Record<Key, string> = {
   shareFailed: 'Impossibile condividere: {0}',
   shotTitle: 'Condividi ciò che vedono i tuoi occhiali',
   shotPrivate: 'Questa schermata può mostrare e-mail, chat o testo di sessioni privati.',
+  shotMarketsLicence: 'I dati di mercato in questa immagine sono concessi in licenza a te; controlla le condizioni del tuo fornitore di dati prima di condividerla.',
   shotEmpty: 'Gli occhiali non mostrano ancora nulla.',
   shotAlt: 'Lo schermo dei tuoi occhiali su una scena, con il marchio HUD Desk',
   exportFolderLabel: 'Salva sul PC mette i file in:',

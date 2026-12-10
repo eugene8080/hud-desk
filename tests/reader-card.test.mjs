@@ -889,16 +889,18 @@ function barCard({ offered = ['coding', 'email', 'chat', 'reader', 'ai'], select
     // As main.ts: the glasses switch, then the phone page is drawn again.
     setModule: async next => { switched.push(next); module = next; c.phone.render(); }, ...extra }, fakeApi: listApi });
   const bar = () => [...c.document.querySelectorAll('#module-switch > button')];
-  const named = label => bar().find(button => button.querySelector('span').textContent === label);
+  const named = label => bar().find(button => button.title === label);
   const shown = () => ['page-home', 'page-settings'].filter(id => !c.document.getElementById(id).hidden);
   return { ...c, switched, bar, named, shown };
 }
 
-test('bottom bar: the five modules then Settings, an icon over each name; a module button shows its page and switches the glasses', async () => {
+test('bottom bar: the five modules then Settings, icons only; a module button shows its page and switches the glasses', async () => {
   const c = barCard();
   await settle();
   const doc = c.document;
-  assert.deepEqual(c.bar().map(button => button.querySelector('span').textContent), ['Coding', 'Email', 'Messaging', 'Reader', 'AI Chat', 'Settings']);
+  assert.deepEqual(c.bar().map(button => button.getAttribute('aria-label')), ['Coding', 'Email', 'Messaging', 'Reader', 'AI Chat', 'Settings']);
+  assert.deepEqual(c.bar().map(button => button.title), ['Coding', 'Email', 'Messaging', 'Reader', 'AI Chat', 'Settings']);
+  assert.deepEqual(c.bar().map(button => button.textContent.trim()), ['', '', '', '', '', ''], 'no visible name');
   assert.ok(c.bar().every(button => button.classList.contains('mod') && button.querySelector('svg[aria-hidden="true"]')), 'an icon in each button');
   assert.deepEqual(c.bar().map(button => button.getAttribute('aria-pressed')), ['false', 'false', 'false', 'true', 'false', 'false']);
   assert.deepEqual(c.bar().map(button => button.classList.contains('on')), [false, false, false, true, false, false]);
@@ -940,29 +942,48 @@ test('bottom bar: the five modules then Settings, an icon over each name; a modu
   assert.equal(doc.getElementById('conn-meta').textContent, '');
 });
 
+test('bottom bar: seven icons and no visible names; Markets and Settings are named for a screen reader and a long press', async () => {
+  const c = barCard({ offered: ['coding', 'email', 'chat', 'reader', 'ai', 'markets'], selected: 'markets' });
+  await settle();
+  const names = ['Coding', 'Email', 'Messaging', 'Reader', 'AI Chat', 'Markets', 'Settings'];
+  assert.equal(c.bar().length, 7);
+  assert.deepEqual(c.bar().map(button => button.getAttribute('aria-label')), names);
+  assert.deepEqual(c.bar().map(button => button.title), names);
+  assert.ok(c.bar().every(button => !button.textContent.trim() && button.querySelector('svg[aria-hidden="true"]')));
+  assert.ok(c.named('Markets').classList.contains('on'));
+  assert.equal(c.document.getElementById('settings-dot').hidden, true);
+  c.click(c.named('Settings'));
+  await settle();
+  assert.ok(c.named('Settings').classList.contains('on'));
+  assert.equal(c.named('Markets').classList.contains('on'), false);
+  assert.equal(c.named('Settings').getAttribute('aria-label'), 'Settings');
+});
+
 test('bottom bar: modules turned off stay hidden; while not connected only Settings shows, with a red dot that names the state', async () => {
   const c = barCard({ offered: ['coding', 'reader'], selected: 'coding' });
   await settle();
   const doc = c.document;
   const dot = doc.getElementById('settings-dot');
-  assert.deepEqual(c.bar().map(button => button.querySelector('span').textContent), ['Coding', 'Reader', 'Settings']);
+  assert.deepEqual(c.bar().map(button => button.title), ['Coding', 'Reader', 'Settings']);
   assert.equal(dot.hidden, true, 'connected: no dot');
-  assert.equal(c.named('Settings').getAttribute('aria-label'), null);
+  assert.equal(c.named('Settings').getAttribute('aria-label'), 'Settings');
+  assert.equal(c.named('Settings').title, 'Settings');
   // Starting up: no dot (a normal start does not flash it), no module buttons until connected (as the tabs before).
   c.phone.connection({ state: 'connecting' });
   assert.equal(dot.hidden, true);
-  assert.deepEqual(c.bar().map(button => button.querySelector('span').textContent), ['Settings']);
+  assert.deepEqual(c.bar().map(button => button.title), ['Settings']);
   // The bridge cannot be reached: the dot, the state in the button's name; the page stays where it is.
   c.phone.connection({ state: 'offline', error: 'timeout' });
   assert.equal(dot.hidden, false);
   assert.equal(dot.getAttribute('aria-hidden'), 'true');
   assert.equal(c.named('Settings').getAttribute('aria-label'), `Settings · ${doc.getElementById('conn-text').textContent}`);
+  assert.equal(c.named('Settings').title, 'Settings', 'the hint stays the short name while the accessible name names the state');
   assert.deepEqual(c.shown(), ['page-home'], 'offline does not move the page');
   // Connected again: the dot goes, the modules come back.
   c.phone.connection({ state: 'connected', ms: 12 });
   assert.equal(dot.hidden, true);
-  assert.deepEqual(c.bar().map(button => button.querySelector('span').textContent), ['Coding', 'Reader', 'Settings']);
-  assert.equal(c.named('Settings').getAttribute('aria-label'), null);
+  assert.deepEqual(c.bar().map(button => button.title), ['Coding', 'Reader', 'Settings']);
+  assert.equal(c.named('Settings').getAttribute('aria-label'), 'Settings');
 });
 
 test('Connected to your PC is the first card on Settings; the app opens on Settings while the phone is not paired', async () => {

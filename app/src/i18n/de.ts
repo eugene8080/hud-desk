@@ -804,6 +804,7 @@ export const de: Record<Key, string> = {
   shareFailed: 'Teilen nicht möglich: {0}',
   shotTitle: 'Teilen, was deine Brille zeigt',
   shotPrivate: 'Dieser Bildschirm kann private E-Mails, Chats oder Sitzungstext zeigen.',
+  shotMarketsLicence: 'Die Marktdaten auf diesem Bild sind für dich lizenziert; prüfe die Bedingungen deines Datenanbieters, bevor du es teilst.',
   shotEmpty: 'Die Brille zeigt noch nichts.',
   shotAlt: 'Dein Brillenbildschirm über einer Szene, mit dem HUD Desk-Zeichen',
   exportFolderLabel: 'Am PC speichern legt Dateien hier ab:',
