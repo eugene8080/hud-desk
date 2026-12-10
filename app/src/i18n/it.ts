@@ -658,7 +658,7 @@ export const it: Record<Key, string> = {
   connMs: '{0} ms',
   mirrorKey: 'Etichetta verde: anche gli occhiali mostrano questo valore.',
   glassesStripTitle: 'Sui tuoi occhiali',
-  glassesSwipeHint: 'Scorri per cambiare pagina',
+  glassesControlHint: 'Tocca, tocca due volte, tieni premuto o scorri qui per controllare gli occhiali',
   glassesExact: 'Esatto',
   glassesApprox: 'Approssimato',
   glassesStripAlt: 'Ciò che gli occhiali mostrano ora',

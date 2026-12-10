@@ -658,7 +658,7 @@ export const ko: Record<Key, string> = {
   connMs: '{0}ms',
   mirrorKey: '초록색 칩: 글래스에도 이 값이 보입니다.',
   glassesStripTitle: '글래스 화면',
-  glassesSwipeHint: '밀어서 페이지 넘기기',
+  glassesControlHint: '여기를 탭, 두 번 탭, 길게 누르기, 스와이프해 글래스를 조작하세요',
   glassesExact: '정확',
   glassesApprox: '근사',
   glassesStripAlt: '지금 글래스에 보이는 화면',

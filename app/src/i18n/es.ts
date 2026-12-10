@@ -658,7 +658,7 @@ export const es: Record<Key, string> = {
   connMs: '{0} ms',
   mirrorKey: 'Etiqueta verde: tus gafas también muestran este valor.',
   glassesStripTitle: 'En tus gafas',
-  glassesSwipeHint: 'Desliza para pasar de página',
+  glassesControlHint: 'Toca, toca dos veces, mantén pulsado o desliza aquí para controlar las gafas',
   glassesExact: 'Exacto',
   glassesApprox: 'Aproximado',
   glassesStripAlt: 'Lo que muestran ahora las gafas',

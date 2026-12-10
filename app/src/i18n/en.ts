@@ -676,7 +676,7 @@ export const en = {
   connMs: '{0} ms',
   mirrorKey: 'A green chip: your glasses show this value too.',
   glassesStripTitle: 'On your glasses',
-  glassesSwipeHint: 'Swipe to turn pages',
+  glassesControlHint: 'Tap, double-tap, hold or swipe here to control your glasses',
   glassesExact: 'Exact',
   glassesApprox: 'Approximate',
   glassesStripAlt: 'What the glasses show now',

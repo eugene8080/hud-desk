@@ -657,7 +657,7 @@ export const de: Record<Key, string> = {
   connMs: '{0} ms',
   mirrorKey: 'Grünes Kästchen: Deine Brille zeigt diesen Wert auch.',
   glassesStripTitle: 'Auf deiner Brille',
-  glassesSwipeHint: 'Zum Blättern wischen',
+  glassesControlHint: 'Hier tippen, doppeltippen, halten oder wischen, um die Brille zu steuern',
   glassesExact: 'Genau',
   glassesApprox: 'Ungefähr',
   glassesStripAlt: 'Was die Brille gerade zeigt',

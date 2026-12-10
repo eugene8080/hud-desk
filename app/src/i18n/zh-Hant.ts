@@ -660,7 +660,7 @@ export const zhHant: Record<Key, string> = {
   connMs: '{0} 毫秒',
   mirrorKey: '綠色標籤：眼鏡上也顯示這個值。',
   glassesStripTitle: '眼鏡上',
-  glassesSwipeHint: '左右滑動翻頁',
+  glassesControlHint: '在此點一下、點兩下、長按或滑動，即可操作眼鏡',
   glassesExact: '精確',
   glassesApprox: '近似',
   glassesStripAlt: '眼鏡目前顯示的內容',

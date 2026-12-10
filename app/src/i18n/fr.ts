@@ -658,7 +658,7 @@ export const fr: Record<Key, string> = {
   connMs: '{0} ms',
   mirrorKey: 'Étiquette verte : vos lunettes affichent aussi cette valeur.',
   glassesStripTitle: 'Sur vos lunettes',
-  glassesSwipeHint: 'Balayez pour changer de page',
+  glassesControlHint: 'Appuyez, appuyez deux fois, maintenez ou balayez ici pour piloter les lunettes',
   glassesExact: 'Exact',
   glassesApprox: 'Approximatif',
   glassesStripAlt: 'Ce que les lunettes affichent maintenant',
