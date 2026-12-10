@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC video skills moved to Eugene's skills repo (coordinator; no app or bridge change). Eugene: the skills
+belong in his skills repo, not in loose clones. They are now two plugins there (private repo, commit 8611332):
+`video` (eyes, take-one) and `hyperframes` (all nine HeyGen skills; its plugin.json version 0.10.28 is the CLI pin the
+launcher reads), byte-for-byte copies at the same upstream commits, each with an UPSTREAM.md (source, commit,
+licence, refresh steps). The six junctions in %USERPROFILE%\.claude\skills now point at those copies. Checked after
+the move: the launcher still pins 0.10.28 through the junction, Take One doctor 'Ready', `eyes setup` READY. The
+clones in the dev folder stay as upstream checkouts (the eyes CLI was installed from one); nothing deleted. NOT done:
+the laptop is not linked; the plugins are not installed on claude.ai (marketplace 'Check for updates' is his step).
+
 2026-12-09 UTC video tools installed on the bridge PC (coordinator; no app or bridge change). Eugene asked which of
 20 video repos would help; he approved three: Claude Eyes (moritzkremb/claude-eyes a540961, MIT), the HyperFrames skills
 (heygen-com/hyperframes 118ede4, Apache-2.0, sparse clone of skills/ only; the repo is 575 MB; CLI 0.10.28, pinned by its
