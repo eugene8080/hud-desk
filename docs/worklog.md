@@ -36,7 +36,7 @@ That load suite: 1,512 tests, 1,510 pass, 0 fail, 2 skipped, 196 s. Then npm tes
 0 fail, 2 skipped, 201 s. tests/antigravity.test.mjs did not stall. NOT done: CLAUDE.md (this brief forbids it;
 the coordinator updates Current state on merge), TODOS.md, app/, store/, version files, beta, bridge restart,
 push, and no request to the live bridge. app/node_modules was absent, so npm --prefix app ci was run first
-(the lockfile only) so the suite could load typescript.
+(the lockfile only) so the suite could load typescript. Follow-up: GET /api/watch/summary through serve() returns 200 with { v:1, ask:1, work:1, unread:2, at:AT/1000 } in at most 160 bytes, and a second request within 30 s on the injected clock does not call listThreads again; tests/watch-api.test.mjs 10/10 (26 pass, 0 fail each) beside npm test (that suite 1,513 tests, 1,511 pass, 0 fail, 2 skipped).
 
 2026-12-10 UTC beta 1.0.243 (app only; bridge stays 1.0.242): coordinator reviewed and merged worker module-strip
 (Claude; merge cd47ea2). Review: onEvent takes SCROLL_TOP/BOTTOM, click and double-click only while the strip is open

@@ -441,6 +441,24 @@ test('watch refreshes summary after 30 seconds and bounds a hung refresh', async
   releaseHang();
 });
 
+test('watch summary over HTTP returns the live counts and reuses them for 30 seconds', async t => {
+  let calls = 0;
+  const { get, advance } = await serve(t, { orca: { async listThreads() {
+    calls++;
+    return [{ state: 'busy' }, { needsYouAt: AT }];
+  } } });
+  const first = await get('summary');
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.data, { v: 1, ask: 1, work: 1, unread: 2, at: AT / 1000 });
+  assert.ok(first.bytes <= 160);
+  const initialCalls = calls;
+  advance(29_999);
+  const second = await get('summary');
+  assert.equal(second.status, 200);
+  assert.deepEqual(second.data, first.data);
+  assert.equal(calls, initialCalls);
+});
+
 test('watch clips multibyte data to the JSON byte budget without changing message IDs', async t => {
   const { get } = await serve(t, { longMessages: true });
   const response = await get('chat?id=chat-2');
