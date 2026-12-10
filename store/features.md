@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.251**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.252**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -771,5 +771,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.251: Markets with Twelve Data says when today's credits are used up and when they reset (on the glasses' Markets row and once on the phone), shows a per-minute wait in seconds or minutes, and counts this phone's Twelve Data credits today. Switching to Twelve Data now reads the prices at once, and a failed row is retried on Refresh.
+1.0.252: The Markets watchlist uses the same marks as the other modules: moving dots while a price is being read, '?' when there is no price, '/' when a security moved 1% or more since you last opened it, and '-' when you have seen it. The day's change stays in the % on the right. Phone Settings > Markets sets the move that counts as new (0.5%, 1%, 2% or 5%).
 <!-- whatsnew:end -->

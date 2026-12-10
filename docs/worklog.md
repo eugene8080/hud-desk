@@ -16,7 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-10 UTC worker markets-marks (Codex; NOT merged): HUD Desk watchlists on the glasses and phone use moving
+2026-12-10 UTC beta 1.0.252 (app only; bridge 1.0.250): coordinator merged worker markets-marks (Codex; e905648,
+merge dff1df2). Eugene asked why the watchlist showed '+' and '-' when the other modules use '/', '-' and the moving
+dots; he chose the house marks over direction marks ('^' 'v' '='). Review: app/src/markets-read.ts decides the mark
+(reading -> dots, no usable price -> '?', no seen price or a move under the threshold -> '-', a move at or past it ->
+'/'); seen prices per provider and symbol (markets-seen-prices, at most 300, oldest out); the baseline and the removal
+of dropped tickers run only on the whole-watchlist read, so a one-ticker read cannot forget the others; opening a
+ticker (glasses, or a phone tap) records its price. Coordinator looked at the settled Demo capture ('/' on the ticker
+that moved past 1%, '?' on the unknown ticker, '-' on the rest). On the merge: app tsc passes; `node --test
+--test-concurrency=8 tests/*.test.mjs` 1,589 tests, 1,587 pass, 0 fail, 2 skipped. Same day: research on phone data
+sources beyond Twelve Data (data points, popularity, affiliate programmes) for Eugene; the providers FMP, Finnhub,
+Alpha Vantage, Polygon/Massive and Twelve Data answer a browser origin with CORS '*', EODHD, Tiingo and Yahoo send none
+(coordinator probe, error responses without a key). Tests and upload: in this release's commit.
+
+2026-12-10 UTC worker markets-marks (Codex; merged, beta 1.0.252): HUD Desk watchlists on the glasses and phone use moving
 dots while reading, `?` for unavailable, failed or limited quotes, `/` for a move at or above the threshold since
 opening the ticker, and `-` for the first usable price or a smaller move. The day's signed change stays on the right.
 Opening a ticker on either surface records its displayed quote or company valuation price. Phone storage keeps 300

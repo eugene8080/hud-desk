@@ -95,13 +95,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
-- 2026-12-10 UTC worker markets-marks (Codex; NOT merged): HUD Desk Markets uses the house marks on the glasses
+- 2026-12-10 UTC beta 1.0.252 (app only, bridge 1.0.250): worker markets-marks (Codex) merged: HUD Desk Markets uses the house marks on the glasses
   and phone, with per-provider seen prices and a 1% default threshold in Settings > Markets. App tsc, build and
   1,589 tests (1,587 pass, 0 fail, 2 skipped). Demo simulator captures in `.local/markets-marks/`. See
   docs/worklog.md and docs/markets.md.
 - 2026-12-10 UTC beta 1.0.251 (app only, bridge 1.0.250): worker markets-twelve-credits (Antigravity) merged: Twelve
   Data daily-limit messages with the reset time, this phone's credits today, a provider switch reads at once, failed
-  rows retry on Refresh. No workers running. Contest: Finance entry text and 'new since 1.0.199' note due about Sat
+  rows retry on Refresh. Contest: Finance entry text and 'new since 1.0.199' note due about Sat
   12 Dec (TODOS.md). Open: Eugene's phone/G2 check of 1.0.249 gestures and of the Bloomberg chart (1.0.250).
 - 2026-12-10 UTC beta 1.0.250 (bridge 1.0.250): worker markets-intraday-bridge (Cursor) merged: Bloomberg intraday bars
   (GET /api/markets/intraday), so Bloomberg ticker pages draw the intraday chart. Bridge restarted; live route check by
@@ -537,7 +537,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.251. When Even Hub
+  1.0.252. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
