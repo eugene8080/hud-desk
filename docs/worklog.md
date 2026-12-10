@@ -25,7 +25,10 @@ Totals: 8 photo requests (2 downloads, 6 from the kept picture), 5 image fetches
 Apache-HttpClient/4.5.14 (Java/21.0.11); no HEAD, retry, 400 or 429. Three kept-picture links were never fetched (the
 watch drops a crop for a view the user has left). Reported to hud-watch. Coding thread pages took 1.6-2.4 s each in
 the same session (as before 1.0.239). Then the 74,492 B build (Compact default, Line width; rebuilt with hud-watch
-ec535e3, sha256 e325567dc6e29df6...) was sideloaded at 2026-12-10 13:07:37 UTC (read back identical).
+ec535e3, sha256 e325567dc6e29df6...) was sideloaded at 2026-12-10 13:07:37 UTC (read back identical). Eugene on it:
+"works. wide middle is good, make it the default", and asked for a tap of haptics on each chat bubble; hud-watch built
+both (499462e: Wide middle default; main menu > Bubble tap Light/Strong/Off, Light default), 76,540 B, sha256
+6df4dcff2a20ca84..., sideloaded 2026-12-10 13:24:32 UTC (read back identical). Open: his verdict on Light vs Strong.
 
 2026-12-10 UTC beta 1.0.239 (bridge 1.0.239, app unchanged): HUD Watch sharp photo zoom and coding threads as chats
 (coordinator). Facts first: (1) Eugene opened a photo on the watch through Funnel 443 and it loaded; the public
