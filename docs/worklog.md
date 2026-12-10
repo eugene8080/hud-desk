@@ -80,6 +80,37 @@ and the one-time 409. A blank or whitespace-only row inside a user or agent mess
 no bridge restart, no push; the photo route and the photo section of docs/watch-api.md left for watch-crop;
 no live bridge request and no real session read.
 
+2026-12-10 UTC worker watch-crop (Claude; NOT merged, no beta, no bridge restart): HUD Watch sharp photo zoom, bridge
+only (bridge/watch.mjs, bridge/watch-photo.mjs). Why: Eugene opened a chat photo on his watch (a spreadsheet
+screenshot) and saw only part of it; enlarging the 454 px JPEG makes small text unreadable, so hud-watch builds zoom
+and pan and asks the bridge for a sharp crop of the region in view. Changed: every POST /api/watch/chat/photo answer
+adds `src: { w, h }`, the source size after EXIF rotation, measured by FFmpeg itself (measure(): a filter graph that
+writes one grey row of width + height pixels; no second parser of the file). Optional `crop: { x, y, w, h }` in source
+pixels: not a plain object (null included), a field missing or not a finite integer, or w/h below 1 -> 400 bad-request
+before any Beeper read; clamped to the picture (negative x/y, overshoot); nothing left -> 400 (the photo flag stays).
+FFmpeg crops (exact=1) and scales the region inside the process to a size the bridge computes (at most 454 x 454,
+aspect kept, never enlarged), so the raw frame piped out stays within 454 x 454 RGBA; the crop numbers reach FFmpeg
+only as integers the bridge computed. Same 61,440 B cap and quality-then-size steps. The answer adds the clamped
+`crop`. The whole-picture path now also scales to a size the bridge computes (the same round-to-nearest as FFmpeg's
+expression; a 4000 x 3 strip gives 454 x 1 instead of a 0-pixel side). Downloaded pictures stay in memory, keyed by
+[chat id, message id], until 5 min after the last use (at most 4 and 64 MB, least recently used out first, never on
+disk), with their measured size, so a kept picture is neither downloaded nor measured again. A failed download is not
+kept; an image-failed conversion (crop or not) removes the photo flag as before and drops the kept picture. Link rules
+and bridge/watch-public-img.mjs unchanged. docs/watch-api.md: 'Crop (zoom and pan, 2026-12-10)', src, the 400 cases,
+the cache, timings. Checks: in this worktree (no app/node_modules, so the app tests and tsc cannot run here; the worker's full run never reported) the coordinator ran tests/watch-crop.test.mjs, watch-api and watch-public-img: 35 tests, 35 pass (this coordinator again with tests/watch-photo.test.mjs: 41 tests, 41 pass, 0 skipped); the full suite ran on main after the merge (1.0.239 entry); the FFmpeg tests ran (FFmpeg 9.1 on PATH): new
+tests/watch-crop.test.mjs (11 tests: crop rules, the measure row, the cache on an injected clock, crops of a
+four-colour quadrant JPEG checked by pixel colour, clamping, never enlarged, the cap on noisy crops, EXIF orientation 6:
+src 300 x 400 and the rotated top-left quarter is all blue), 3 new route tests in tests/watch-api.test.mjs (400 cases
+before any download, src/crop answers, cache reuse, 5-minute expiry, LRU of 4, failed download not kept, image-failed
+crop; a real-FFmpeg crop served through the link); `npx --prefix app tsc -p app --noEmit` on main after the merge (1.0.239 entry). Measured
+(FFmpeg 9.1, the route function with a stub download, picture kept, median of 7): 4000 x 3000 JPEG of 6.2 MB:
+whole picture 184 ms, crop 454 x 454 241 ms (two encodes for its noise), crop 1000 x 750 180 ms, crop 2000 x 1500
+186 ms, first request (measure + decode) 355 ms; of 1.1 MB: whole 126 ms, crops 127-133 ms, first 244 ms. Each
+answer decodes the whole source again (decoded pixels are not kept). NOT done: no merge, beta, BRIDGE_VERSION bump or
+bridge restart (coordinator); CLAUDE.md 'Current state' not updated (the brief excludes that file); no live request
+to the bridge, Beeper or his chats; hud-watch not touched; two requests at once for a picture not yet kept both
+download it (no shared in-flight download).
+
 2026-12-10 UTC HUD Watch build sideloaded (coordinator; no app or bridge change). hud-watch's newer build replaced
 the 60,188 B one in the 2026-12-09 Funnel entry: 60,396 B (hud-watch ea83d77: the 7ac7ac9 changes plus a stricter
 photo-URL check), built 2026-12-09 11:51 UTC. The first 12 h watcher ended without the watch (23:53 UTC); a second
