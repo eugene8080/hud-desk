@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.263 (bridge 1.0.263): coordinator merged the chat-voice-translate follow-up (Antigravity; de41511;
+merge 36002ee): Eugene's tap design for Messaging pages with his decisions (2026-12-11: translation both automatic and
+on demand; short words on the bar with a list fallback; his voice notes are Cantonese, asrLanguage 'yue' kept). One
+action: '[Tap for image]' / '[Tap to transcribe]' / '[Tap to translate]' / '[Tap for link]'; two or more: 'Image
+Transcribe Translate Link' on the bar, a tap opens the choice (swipe moves, tap runs, double-tap cancels, hold
+dictates), native list when the words do not fit; a foreign voice note offers '[Tap to translate]' after its
+transcript and the hint follows the reflowed notes; taps ignored while working; failures '[Tap to retry]'. Foreign
+detection: app/src/chat-lang.mjs (script for CJK/kana/hangul, a Latin check for other languages), shared with the
+bridge (bridge/beeper.mjs imports it), no Ollama call while Translate is Off. Coordinator review: previews
+04-multi-action-idle, 05-multi-action-choice, 02-translate-after-transcribe (v2) read as designed. NOT done: his G2
+check. Bridge restart: in this commit.
+
 2026-12-11 UTC beta 1.0.262 (bridge 1.0.262, app unchanged): coordinator merged worker watch-speech-resident (Codex;
 ea8cedb; merge acddf5b). Cause (coordinator, from process start times): Eugene's first watch dictation after a quiet
 spell took 17.2 s (workerStart 15.1 s) because FunASR had stopped after its 10-minute watch idle window; whisper-server
@@ -50,7 +62,7 @@ residency, idle expiry, key setup and revocation, background retry, and engine l
 ran 1,679 tests (1,677 passed, 0 failed, 2 skipped). This worker held beta, push, merge and bridge restart
 per the brief. Live watch verification is pending.
 
-2026-12-11 UTC worker chat-voice-translate (Antigravity Gemini 4 Neon; NOT merged): implemented Eugene's Messaging
+2026-12-11 UTC worker chat-voice-translate (Antigravity Gemini 4 Neon; merged 36002ee, beta 1.0.263): implemented Eugene's Messaging
 page tap-action design on branch `eugene8080/chat-voice-translate` (fast-forwarded onto `origin/main` `05c3217`, beta
 1.0.261) across glasses native text, every pixel font, the phone's 'On your glasses' preview, and all nine interface
 languages. Status row names a single action (`[Tap for image]`, `[Tap to transcribe]`, `[Tap to translate]`,
