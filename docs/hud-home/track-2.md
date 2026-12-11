@@ -40,11 +40,13 @@ Concept images stay outside the public repository while Eugene selects a directi
 - Offline contact sheet (opens directly from disk, no network): `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\vis-dev-board.html`
 - Quantization helper: `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\quantize_g2.py`
 
-Each direction subfolder (`01-smoked-optics\` through `05-rain-archive\`) holds:
+Each direction subfolder (`01-smoked-optics\` through `06-smoked-strata-hybrid\`) holds:
 - two full-colour cinematic mood frames (`mood-1-*.png`, `mood-2-*.png`),
 - the full-resolution generated G2 source (`g2-source-raw.png`),
 - the smooth unquantized `576 × 288` frame (`g2-576x288-raw.png`), and
 - the exact hardware-honest 16-level green `576 × 288` frame (`g2-576x288-16lvl.png`, verified every pixel `(0, level*17, 0)`).
+
+A single-file self-contained HTML bundle (`HUD-Desk-Track-2-Vis-Dev-Board.html`) with all 30 frames embedded inline also sits in the same folder for phone/offline sharing.
 
 ---
 
@@ -115,10 +117,23 @@ Each direction subfolder (`01-smoked-optics\` through `05-rain-archive\`) holds:
 - **Motion ideas**: Slow low-frequency vertical shimmer across outer rain dots; raindrop drifts with a short phosphor afterglow trail.
 - **G2 hardware note**: Clearest, least intrusive all-day wear (`91.5%` transparent black); dot-matrix bars and outer micro-dots survive `576 × 288` cleanly. Best in dim interiors and dusk/night streets; softer contrast in direct bright sunlight.
 
+### 06 — Smoked Optics + Strata Badges + Prism Cells (`06-smoked-strata-hybrid\`)
+*Recommended hybrid synthesis: Smoked Optics frosted glass wings and orb rail + Phosphor Strata solid L14 inverted urgent badges (`24M`, `◆ WAIT`, active `CODE`) + Prism Chassis slanted 10-cell LLM meters.*
+
+- **Measured G2 split**: `74.6%` level-0 clear (`100%` clear in `180 × 110` centre), `22.2%` levels 1–4 wash, `2.5%` levels 5–10, `0.7%` levels 11–15 (all 16 levels used).
+- **Palette as levels**: `L0` open central sightline plus dark transparent knockout text punched inside the three urgent inverted pills; `L1–3` vertical frosted mineral-glass washes, film grain, and dim unlit slanted cells; `L4–7` chamfered glass rims and dividers; `L9–12` lit slanted LLM cells, feeds, markets, and weather; `L14–15` solid inverted pills (`24M`, `◆ WAIT`, active `CODE`), hero `14:32`, and glowing optical orb.
+- **Type feel**: **Chakra Petch SemiBold** for time, meeting title, urgent inverted badges, and module rail; **IBM Plex Mono** (or **Chivo Mono**) for horizontal tabular telemetry, messages, markets, and coding alerts.
+- **Shapes & frames**: Rounded-outer / 45°-inner chamfered frosted glass wings paired with strictly scoped inverted urgent micro-pills and 10-cell slanted parallelogram bars.
+- **Background fill**: Calm vertical frosted wash (`L2–3` tapering to `L1–2`) with fine 1-level grain so wings read clearly over both dusk streets and sunlit windows while leaving the centre untouched.
+- **Data placement**: Identical 5-zone horizontal perimeter grid shared by Directions `01`, `02`, `04`, and `05`.
+- **Module selector**: Frosted horizontal pill pairing Strata's solid inverted `CODE` pill (daylight certainty) with Smoked Optics's glowing optical orb directly beneath it (night-time optical polish).
+- **Motion ideas**: Inverted pill cross-fades cleanly as the orb glides; slanted cells step cleanly on refresh; `◆ WAIT` pulses gently while a coding session awaits approval.
+- **G2 hardware note**: Every slanted cell (all 10 per bar) and all three inverted knockout badges (`24M`, `◆ WAIT`, `CODE`) stay razor-crisp at `576 × 288` 16-level green, solving daylight contrast without adding heavy visual weight.
+
 ---
 
-## Recommendation
+## Recommendation & multi-skin architecture
 
-1. **Primary all-day flagship — `01 Smoked Optics`**: Best equilibrium of rendered frosted-glass depth (`23.1%` low-level wash), subtle film grain, comfortable open glass (`74.3%` level-0 clear, `100%` clear centre), crisp horizontal `576 × 288` typography, and clean engineering buildability (pre-rendered grained chamfer glass sprites + live OFL font rendering + glowing orb rail).
-2. **Recommended hybrid refinement**: Use **`01 Smoked Optics`** as the calm frosted chassis, borrow **`02 Phosphor Strata`**'s solid `L14` inverted knockout pill strictly for urgent badges (`24M` countdown, waiting coding alerts, or active module highlight) so daylight legibility holds against bright windows, and optionally adopt **`04 Prism Chassis`**'s slanted 10-cell LLM bars for sharper telemetry polish.
-3. **Strong standalone alternatives depending on taste**: **`04 Prism Chassis`** if Eugene wants the boldest rendered-3D cyberpunk visor craft; **`05 Rain Archive`** if Eugene prefers near-invisible (`91.5%` clear), deeply mysterious all-day minimalism; **`02 Phosphor Strata`** if bright-daylight architectural clarity comes first.
+1. **Top candidate — `06 Smoked Optics + Strata Badges + Prism Cells` (Hybrid)**: Keeps `01 Smoked Optics`'s calm frosted glass depth (`74.6%` clear, `100%` clear centre) and clean horizontal typography while gaining `02 Phosphor Strata`'s bright-daylight punch on urgent badges and `04 Prism Chassis`'s sharp segmented telemetry.
+2. **Multiple toggleable skins without heavy maintenance**: Because Directions `01`, `02`, `04`, `05`, and `06` all share the same 5-zone horizontal perimeter grid, **one shared Track 2 layout & text engine** (one `HudData` snapshot, one set of bounding boxes, one 9-language truncation test suite) can toggle 3–4 skins via small theme descriptors (backdrop sprite/chrome + meter style + urgent badge style + module cursor style) at roughly `1.1×` maintenance rather than `4×`. Only `03 Veil Meridian` introduces a distinct curved geometry.
+3. **Suggested toggle set**: Track 1 (Aviation strokes) plus Track 2 running 3–4 lightweight skins on the shared 5-zone engine (e.g., **Hybrid** default, **Prism Visor**, **Rain Archive** quiet/night mode, and optionally **Strata** high-contrast).

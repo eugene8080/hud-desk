@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC HUD Track 2 vis-dev follow-up (Antigravity Gemini 4 Neon, direct user request; NOT merged, no beta,
+no push): added Direction 06 (`06-smoked-strata-hybrid`: Smoked Optics frosted chamfered wings + orb rail, Phosphor
+Strata solid L14 inverted knockout badges `24M` / `◆ WAIT` / active `CODE`, and Prism Chassis slanted 10-cell LLM
+bars) — 2 mood frames (dusk avenue + sunlit office daylight test) plus exact `576 × 288` 16-level green render
+(`74.6%` L0 clear, `100%` clear centre, `22.2%` L1–4 wash, 16/16 levels verified). Updated `vis-dev-board.html` (36/36
+relative links verified, mobile-responsive CSS) and built standalone self-contained `HUD-Desk-Track-2-Vis-Dev-Board.html`
+(all 30 frames embedded inline, 4.80 MB) in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\`, sent
+to Eugene's Telegram. Documented Direction 06 and the shared-engine multi-skin architecture note in
+`docs/hud-home/track-2.md`.
+
 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon + Nano Banana image generation; NOT merged, no beta,
 no push): Track 2 visual development concept art for HUD Desk's G2 home-page HUD (futuristic rendered depth, low-level
 green background fills, grain, glow, polished anti-aliased type, clear centre — original design language separate from
