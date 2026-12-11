@@ -26,8 +26,10 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
   const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
   const design = load('hud-home/hud-design.ts', {});
+  const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
+  const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger });
   const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-    './hud-fonts': fonts, './hud-catalog': catalog });
+    './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod });
   const weather = load('hud-home/hud-weather.ts', {});
   return {
     './hud-home/hud-home': home,
