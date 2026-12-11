@@ -35,6 +35,10 @@ your own once an hour during long sessions") and send new workers to the agents 
 `orca account list --json` -> `result.rateLimits` (Claude 5-hour and weekly, Codex weekly, Cursor monthly; never
 print the account email) and `agy usage` (Antigravity, percent remaining). 2026-12-10 21:40 UTC: Claude 12% 5-hour /
 39% weekly, Codex 3% weekly, Cursor 31% monthly, Antigravity 0%.
+Task size picks the agent before usage does (Eugene, 2026-12-11, after the Cursor worker on Grok 4.7 256K reached 78%
+context on the Markets settings redesign: "maybe opus would be a better worker ... or maybe a Gemini model with 1M"):
+large, many-file tasks (UI redesigns across the nine i18n files, removals across app and bridge) go to Claude (Opus)
+or Antigravity (Gemini, 1M context); Cursor and Codex get contained tasks.
 2026-11-04 Eugene authorizes reading his
 existing Claude sessions and user-initiated G2 numbered/voice input. Do not
 autonomously prompt, launch or submit live Claude choices for tests. Use synthetic
