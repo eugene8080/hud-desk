@@ -37,6 +37,13 @@ function safeReason(value) {
   return String(value ?? '').replace(/[^A-Za-z0-9 :=,;|()#/_.>\[\]·-]/g, '?').slice(0, LOG_REASON_CHARS);
 }
 
+// Content-Length when it is a whole byte count. Anything else (missing, chunked, not a decimal integer) is unknown.
+function declaredLength(header) {
+  if (typeof header !== 'string' || !/^\d{1,15}$/.test(header)) return;
+  const value = Number(header);
+  return Number.isSafeInteger(value) ? value : undefined;
+}
+
 function plain(value) {
   // Strip terminal control strings before processing visible text. Preserve line boundaries for Markdown.
   const text = stripVTControlCharacters(String(value ?? '').replace(
@@ -516,6 +523,8 @@ export function createWatch({
       let pcm;
       try { pcm = await decode(bytes, fmt); }
       finally { timing.decode = Math.max(0, now() - started); }
+      // 16 kHz mono signed 16-bit: one second is 32,000 bytes. Set only after decode returns.
+      if (Number.isInteger(pcm?.length) && pcm.length >= 0) timing.pcmBytes = pcm.length;
       let result;
       try { result = await transcribe(pcm, lang, timing); }
       catch { throw new WatchError('voice-unavailable', 503); }
@@ -547,7 +556,7 @@ export async function handleWatch(req, res, url, route, {
   };
   // The photo link carries its credential in the path: it is logged as '/api/watch/img/*' with the bytes served.
   const photoLink = url.pathname.startsWith(PHOTO_PATH);
-  let count = 0, served = 0;
+  let count = 0, served = 0, audioBytes;
   try {
     res.setHeader('cache-control', 'no-store');
     if (!privateHostAllowed(req.headers)) return answer(403, 'private-route');
@@ -587,11 +596,17 @@ export async function handleWatch(req, res, url, route, {
     if (req.method === 'POST') {
       const audio = url.pathname === '/api/watch/transcribe';
       const limit = audio ? WATCH_AUDIO_BYTES : JSON_BYTES;
-      if (Number(req.headers['content-length']) > limit) return answer(413, 'too-large');
+      const announced = audio ? declaredLength(req.headers['content-length']) : undefined;
+      if (Number(req.headers['content-length']) > limit) {
+        if (announced !== undefined) audioBytes = announced;
+        return answer(413, 'too-large');
+      }
       if (audio && !/^application\/octet-stream(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) {
+        if (announced !== undefined) audioBytes = announced;
         return answer(415, 'bad-audio');
       }
       try { input = await raw(req, limit); } catch { return answer(413, 'too-large'); }
+      if (audio) audioBytes = input.length;
       if (!audio) {
         try { input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input)); }
         catch { return answer(400, 'bad-request'); }
@@ -622,6 +637,10 @@ export async function handleWatch(req, res, url, route, {
       if (dictation) {
         const engine = display(timing.engine, 24);
         stages = ` decode=${timing.decode}ms workerStart=${timing.workerStart}ms inference=${timing.inference}ms`;
+        if (audioBytes !== undefined) stages += ` bytes=${audioBytes}`;
+        if (Number.isInteger(timing.pcmBytes) && timing.pcmBytes >= 0) {
+          stages += ` seconds=${(timing.pcmBytes / 32_000).toFixed(1)}`;
+        }
         if (engine) stages += ` engine=${engine}`;
       } else if (timing) stages = ` list=${timing.list}ms thread=${timing.thread}ms history=${timing.history}ms build=${timing.build}ms revision=${timing.revision}ms cache=${timing.cache}`;
       log(`[watch] ${path} ${res.statusCode} count=${count} ${ms}ms${stages}`);
