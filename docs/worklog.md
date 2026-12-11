@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worktree cleanup (coordinator): removed the finished worker worktrees voice-path, watch-say-errors,
+watch-speech-warm, coding-chat-wrap, markets-chart-axes, usage-antigravity, watch-transcript-engine (orca-glass) and
+watch-dictate-first (hud-watch), all merged; and eight older empty leftovers (watch-crop, watch-thread-speed,
+markets-twelvedata, hermes-filter, markets-phone, markets-manual-refresh, markets-marks, markets-yahoo). What worked,
+in order: `orca terminal close --worktree path:<wt> --all`; list reparse points (Get-ChildItem -Recurse -Depth 4
+-Attributes ReparsePoint) and delete each LINK alone (coding-chat-wrap's app
+ode_modules was a junction to the main
+checkout's app
+ode_modules; a recursive delete would have emptied it); `orca worktree rm --worktree path:<wt> --force
+--delete-branch`. Why earlier removals left empty folders: Orca reopens a plain 'Terminal 1' shell in every listed
+worktree when it restarts (it restarted 2026-12-11 ~05:40 UTC), and that shell's working folder locks the folder; Codex
+worktrees also stayed locked for some minutes after their terminals closed. After the folder is gone, Orca answers
+'already accepted removal' and still lists the twelve removed worktrees; nothing is left on disk or in git. Kept:
+chat-voice-translate (follow-up running), watch-speech-resident (new), huddesk-vid and tailscale-reconnect (other
+sessions). Not touched: workspaces\orca-glass\hud-export-test-* (two test folders from 2026-12-10, not worktrees).
+
 2026-12-11 UTC beta 1.0.261 (bridge 1.0.261, app unchanged): coordinator merged worker watch-transcript-engine (Codex;
 3dac5f2 and 5fb77b3; merge 2a24b6d). Dispatched and reviewed by the HUD Watch coordinator session for Eugene's
 request to it ("Transcript: Garmin" / "Transcript: PC bridge, Whisper"); merge, release and restart here.
