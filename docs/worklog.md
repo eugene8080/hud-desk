@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker watch-speech-warm review follow-up (Codex, NOT merged). A failed FunASR worker start
+pauses background watch warm-up for ten minutes, including when a transcription starts the worker. A background
+failure reports once during that window. Transcription requests can still retry at once. Whisper releases only
+the lock held by the finishing call. Fake tests cover the backoff deadline, explicit retries, and three
+overlapping callers. The full Node suite ran 1,633 tests (1,631 passed, 0 failed, 2 skipped). The worker did NOT
+publish a beta, push, merge, restart the bridge, or test on a live watch.
+
 2026-12-11 UTC worker watch-speech-warm (Codex, NOT merged). The bridge starts FunASR in the background after
 listen when a watch key is configured and on authorized watch activity outside the public photo link. Watch
 activity keeps the process for ten minutes idle. Messaging alone keeps it for two minutes. A watch dictation that

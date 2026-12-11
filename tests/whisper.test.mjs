@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
 import { whisperArgs, VAD_MODEL, transcribe, MODEL, startWhisper, voiceAvailable, voiceMissing, createSpeechSingleFlight } from '../bridge/whisper.mjs';
 import { resolveWhisperModel, whisperBinaries, whisperModelIsMultilingual } from '../bridge/platform.mjs';
 
@@ -66,4 +67,34 @@ test('Whisper single flight gives up at the bound without starting a second infe
   partial.resolve('partial');
   assert.equal(await first, 'partial');
   assert.equal(await run(() => 'ready again'), 'ready again');
+});
+
+test('a fail-fast Whisper caller and two waiting callers never overlap in inference', async () => {
+  const run = createSpeechSingleFlight();
+  const partial = Promise.withResolvers();
+  const releaseWatch = Promise.withResolvers();
+  const enteredWatch = Promise.withResolvers();
+  let active = 0, maxActive = 0, watchStarts = 0;
+  async function inference(gate, name) {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    if (name !== 'partial') {
+      watchStarts++;
+      enteredWatch.resolve();
+    }
+    await gate;
+    active--;
+    return name;
+  }
+  const glasses = run(() => inference(partial.promise, 'partial'));
+  const firstWatch = run(() => inference(releaseWatch.promise, 'first'), 5000);
+  const secondWatch = run(() => inference(releaseWatch.promise, 'second'), 5000);
+  partial.resolve();
+  assert.equal(await glasses, 'partial');
+  await enteredWatch.promise;
+  await setImmediate();
+  assert.equal(watchStarts, 1);
+  releaseWatch.resolve();
+  assert.deepEqual(await Promise.all([firstWatch, secondWatch]), ['first', 'second']);
+  assert.equal(maxActive, 1);
 });

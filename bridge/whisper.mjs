@@ -136,9 +136,10 @@ export function createSpeechSingleFlight() {
       }
     }
     const result = Promise.resolve().then(work);
-    running = result.then(() => {}, () => {});
+    const mine = result.then(() => {}, () => {});
+    running = mine;
     try { return await result; }
-    finally { running = undefined; }
+    finally { if (running === mine) running = undefined; }
   };
 }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createChatSpeech } from '../bridge/chat-voice.mjs';
 
-function fixture(t, { holdStart = false } = {}) {
+function fixture(t, { holdStart = false, failStarts = 0 } = {}) {
   const clock = t.mock.timers;
   clock.enable({ apis: ['Date', 'setTimeout'] });
   const workers = [];
@@ -23,7 +23,8 @@ function fixture(t, { holdStart = false } = {}) {
       };
       workers.push(worker);
       spawned.resolve(startup);
-      if (!holdStart) startup.resolve();
+      if (workers.length <= failStarts) startup.reject(new Error('Fixture model unavailable'));
+      else if (!holdStart) startup.resolve();
       return worker;
     },
   });
@@ -76,4 +77,35 @@ test('FunASR measures a cold watch start separately from inference and reports z
   assert.equal(workers[0].alive, true);
   clock.tick(1);
   assert.equal(workers[0].alive, false);
+});
+
+test('a failed FunASR warm-up suppresses subsequent background starts and failure reports for ten minutes', async t => {
+  const { speech, clock, workers } = fixture(t, { failStarts: 2 });
+  const failures = [];
+  const warm = () => speech.warmForWatch().catch(error => failures.push(error.message));
+  await Promise.all([warm(), warm(), warm()]);
+  clock.tick(599_999);
+  await warm();
+  assert.equal(workers.length, 1);
+  assert.deepEqual(failures, ['Fixture model unavailable']);
+  clock.tick(1);
+  await Promise.all([warm(), warm()]);
+  assert.equal(workers.length, 2);
+  assert.deepEqual(failures, ['Fixture model unavailable', 'Fixture model unavailable']);
+});
+
+test('failed transcription startup extends warm-up backoff but real transcriptions can retry', async t => {
+  const { speech, clock, workers } = fixture(t, { failStarts: 2 });
+  const pcm = Buffer.alloc(16_000);
+  await assert.rejects(speech.transcribe(() => Buffer.from('fixture voice note')), /Fixture model unavailable/);
+  await speech.warmForWatch();
+  assert.equal(workers.length, 1);
+  clock.tick(300_000);
+  await assert.rejects(speech.transcribePcm(pcm, 'auto'), /Fixture model unavailable/);
+  assert.equal(workers.length, 2);
+  clock.tick(300_000);
+  await speech.warmForWatch();
+  assert.equal(workers.length, 2);
+  assert.deepEqual(await speech.transcribePcm(pcm, 'yue'), { text: 'Fixture speech', language: 'yue' });
+  assert.equal(workers.length, 3);
 });

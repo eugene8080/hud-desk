@@ -14,6 +14,7 @@ export const MAX_ASSET_BYTES = 32 * 1024 * 1024;
 const MAX_SECONDS = 300;
 const CHAT_IDLE_MS = 2 * 60_000;
 const WATCH_IDLE_MS = 10 * 60_000;
+const WARM_BACKOFF_MS = 10 * 60_000;
 
 async function convert(ffmpeg, source, wav) {
   // A seekable input handles M4A files with their index at the end. Keep
@@ -80,6 +81,7 @@ function startWorker(python, settings) {
 export function createChatSpeech(settings, { start = startWorker, convertAudio = convert, now = () => performance.now() } = {}) {
   let queue = Promise.resolve(), idle, worker;
   let closed = false, active = false, ready = false, watchUntil = 0;
+  let warmAfter = 0;
   const stop = () => {
     clearTimeout(idle);
     worker?.stop();
@@ -102,17 +104,28 @@ export function createChatSpeech(settings, { start = startWorker, convertAudio =
       idle.unref();
     }
   }
+  // Keep sharing startup until its promise settles, even if the child has just exited.
+  const hasWorker = () => worker && (!ready || worker.alive);
+  const backOffWarmUp = () => { warmAfter = now() + WARM_BACKOFF_MS; };
   function ensureWorker(python, forWatch) {
-    if (worker?.alive) return worker;
+    if (hasWorker()) return worker;
     stop();
-    const starting = worker = start(python, settings);
+    let starting;
+    try {
+      starting = worker = start(python, settings);
+    } catch (error) {
+      backOffWarmUp();
+      throw error;
+    }
     void starting.ready.then(() => {
       if (worker !== starting) return;
       ready = true;
       if (forWatch) watchUntil = now() + WATCH_IDLE_MS;
       scheduleIdle();
     }, () => {
-      if (worker === starting) stop();
+      if (worker !== starting) return;
+      backOffWarmUp();
+      stop();
     });
     return starting;
   }
@@ -161,10 +174,12 @@ export function createChatSpeech(settings, { start = startWorker, convertAudio =
     async warmForWatch() {
       if (closed) return;
       watchUntil = now() + WATCH_IDLE_MS;
-      if (worker?.alive) {
+      if (hasWorker()) {
         scheduleIdle();
         return;
       }
+      // Explicit requests still use ensureWorker and may retry during this window.
+      if (now() < warmAfter) return;
       const python = pythonPath();
       if (python && ffmpegPath()) await ensureWorker(python, true).ready;
     },
