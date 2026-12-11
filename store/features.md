@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.271**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.272**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -796,5 +796,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.271: Markets opens at once on the data it last read, with its time, and refreshes in the background; Refresh reads now. Your phone keeps FMP and Twelve Data answers and the PC keeps Bloomberg's, so a company page opened again the same day costs no FMP calls. Every ticker without a price says why (daily limit and its reset, plan, key). The three phone sources share one watchlist. From 80% of a day's calls, the watchlist shows how many are used.
+1.0.272: new since 1.0.233: Markets (new): a watchlist, intraday charts and company pages with consensus estimates, earnings beats and segments; every page names its source, data time and delay. Free Twelve Data and FMP keys on the phone (no PC needed) or Bloomberg through your PC; Demo mode shows sample data. Messaging: tap to transcribe voice notes and translate into nine languages. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
 <!-- whatsnew:end -->

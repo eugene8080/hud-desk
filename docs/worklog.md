@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.272 (app only, bridge 1.0.271): 1.0.271 plus the corrected network permission text in
+app/app.json (it named only the PC bridge; it now names Markets and the phone's direct Twelve Data / FMP reads with
+the user's own keys), uploaded with the public 'new since 1.0.233' note. Eugene chose it over 1.0.270 as the
+Finance-track submission build. Same day: his entry text (typos fixed) and his description line 'Some features
+require 3rd party API, other features work without APIs' saved in store/; recommended answers for the portal's
+new 'Accounts and paid features' in store/listing.md. Flaky under full parallel load once: watch-api.test.mjs
+'bridge enables default watch speech residency ...' (passes 3/3 alone). NOT done: his phone check of 1.0.272 and
+the submission itself (his, in the Even Hub portal).
+
 2026-12-11 UTC beta 1.0.271 (bridge 1.0.271): worker markets-cache (Antigravity) merged (f9f02b8): Markets opens from
 saved data (phone IndexedDB 5 MB; bridge .local/markets-cache/, gitignored, survives restarts) and refreshes in the
 background; FMP rows always give their reason; one phone watchlist for the three phone radios; a quota line from

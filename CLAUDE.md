@@ -99,9 +99,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC beta 1.0.272 (app only, bridge 1.0.271): 1.0.271 + the corrected network permission text, with the
+  public 'new since 1.0.233' note: the Finance submission build (Eugene's choice). Running: markets-analysts
+  (Antigravity; ANR-style analyst page, forward analyst counts).
 - 2026-12-11 UTC beta 1.0.271 (bridge 1.0.271): worker markets-cache (Antigravity) merged: Markets opens from saved data
   (phone; bridge .local/markets-cache/) and refreshes in the background; FMP rows give their reason; one phone
-  watchlist; quota line from 80%. Open: his phone/G2 check. The Finance submission stays on 1.0.270.
+  watchlist; quota line from 80%. Open: his phone/G2 check. The Finance submission moved to 1.0.272 (entry above).
 - 2026-12-11 UTC beta 1.0.270 (app only): 1.0.269 re-uploaded with the public 'new since 1.0.233' note: the build
   Eugene submits to the Finance track.
 - 2026-12-11 UTC worker hud-home-editor (Claude; merged 8419315, docs only): HUD home design editor docs/hud-home/hud-home-editor.html
@@ -650,7 +653,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.271. When Even Hub
+  1.0.272. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
