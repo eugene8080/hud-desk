@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon, NOT merged): standalone Track 2 HUD style
+**Veil Meridian** (`app/src/hud-home/styles/veil-meridian.ts`, implementing `HudStyle` from `styles/types.ts` after
+merging `main` `d23e203`) with Chakra Petch SemiBold subset + OFL license under
+`app/src/hud-home/styles/veil-meridian/` (`chakra.ttf`, `chakra-OFL.txt`, `font.ts`, `font-load.ts`). Draws the four
+tapering aperture veil arcs, feathered `L1-2` elliptical crescent mist pockets, centred apex clock/date flanked by
+weather and next meeting, five horizontal LLM usage bars over rolling messages (left crescent), markets glance over
+coding alerts (right crescent), and upward-curved bottom meridian rail with a glowing pearl orb and upward plume under
+the selected module. Keeps all text baselines strictly horizontal (per `docs/hud-home/track-2.md` hardware note), uses
+the app's bundled 12x12 CJK fallback with emoji dropped, dims missing/offline slots via `drawnDesign()`, and maps Demo
+mode securities via `demoDesign()` (`DEMO500`, `DEMOTECH`, `FBKM US`). Previews rendered in headless Chromium at
+576x288 / 16 levels (`78.1%` clear glass, `100%` clear in `180x110` centre, all 16 levels used, 0 warnings) to
+`.local/hud-styles/veil-meridian/` and exported with side-by-side `compare.png` to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`. Added
+`tests/hud-style-veil-meridian.test.mjs` (7 tests) and `docs/hud-home/styles/veil-meridian.md`. Checks: `tsc --noEmit`,
+app Vite build, and full test suite (1,828 tests: 1,826 passed, 0 failed, 2 skipped). NOT done: registry/Settings
+wiring (owned by `hud-home-v1`), beta, push, or merge.
+
 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock now serves all nine company
 pages after the intraday chart for its three invented tickers, including 30 broker rows per company and weekly and
 monthly ANR history. A single mapper reads the mnemonic records. The mock route returns 404 for uncovered symbols.

@@ -99,6 +99,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon, NOT merged): standalone Track 2 HUD style
+  **Veil Meridian** (`app/src/hud-home/styles/veil-meridian.ts`, `HudStyle` contract + Chakra Petch subset, CJK fallback,
+  Demo-safe securities, 78.1% clear / 100% clear centre), previews in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`,
+  docs (`docs/hud-home/styles/veil-meridian.md`), and 7 tests (full suite 1,826/1,828 pass, 2 skipped, 0 fail). Open:
+  Eugene's review and registry wiring (`hud-home-v1`).
 - 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock has the intraday page and all
   nine company pages, including analyst recommendations and 30 invented brokers. Demo and mock prices use seeded
   paths, and Demo indices show three months of daily closes. See docs/worklog.md.
