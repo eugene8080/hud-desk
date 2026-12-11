@@ -235,9 +235,9 @@ By default, the bridge loads FunASR in the background and keeps it in memory whi
 
 After a failed FunASR start, background warm-up waits 10 minutes before trying again. In resident mode the bridge schedules that retry automatically after a startup failure, worker exit, or inference failure. Transcription requests can still start a worker immediately.
 
-If dictation reaches FunASR while it is cold or still loading, the bridge waits and then transcribes the recording. Loading can outlast the phone's Garmin Connect request timeout, so the watch may show a connection failure even if the bridge finishes successfully. The watch log records elapsed milliseconds for decode, waiting for worker startup (zero when warm), and inference, then `bytes=` (the request body length in bytes as received, when that length is known) and `seconds=` (the decoded PCM length in seconds to one decimal; 16 kHz mono 16-bit, `pcm.length / 32000`). `seconds=` is omitted when decode fails. A body refused before decode (413 `too-large` or 415 `bad-audio`) logs `bytes=` when the length is known. The engine follows when known (for example, `engine=FunASR` or `engine=Whisper`). The log omits the transcript and the audio. English dictation using local Whisper can wait up to five seconds for the shared engine to become free before returning 503.
+If dictation reaches FunASR while it is cold or still loading, the bridge waits and then transcribes the recording. Loading can outlast the phone's Garmin Connect request timeout, so the watch may show a connection failure even if the bridge finishes successfully. English dictation using local Whisper can wait up to five seconds for the shared engine to become free before returning 503.
 
-The response is `{ "text": "<transcript>", "lang": "<detected or requested language>", "ms": 123, "engine": "FunASR" }`. `ms` measures elapsed time from decode through transcription, including any wait for the engine.
+The response is `{ "text": "<transcript>", "lang": "<detected or requested language>", "ms": 123, "bytes": 40960, "engine": "FunASR" }`. `ms` measures elapsed time from decode through transcription, including any wait for the engine. `bytes` is the length of the received recording or the joined recording. Refusals also include `bytes` when the length is known. If a request was refused before the body was read, the length can come from its Content-Length header. Older watch builds can ignore `bytes`.
 
 `engine` is an optional display string of up to 24 characters. It identifies the engine that produced the text. The watch adds the `PC bridge:` prefix. Older watch builds can ignore the field.
 
@@ -248,9 +248,27 @@ The response is `{ "text": "<transcript>", "lang": "<detected or requested langu
 
 The field is omitted when there is no transcript or when a GPU-enabled Whisper build does not identify the backend it used in its startup diagnostics. Errors are 413 `too-large` for the byte or duration limit, 415 `bad-audio` for an invalid media type, format or recording, 400 `lang-unsupported` for other languages, and 503 `voice-unavailable` when the requested engine or FFmpeg is unavailable or inference fails.
 
+### `POST /api/watch/transcribe/part?upload=<id>&part=<n>`
+
+Use the same watch authorization, private host, and `application/octet-stream` media type. Use an upload ID of 8 to 32 characters from `[A-Za-z0-9_-]` and a zero-based decimal part number from 0 through 63. Send 1 through 65,536 bytes per request. The response is `{ "ok": true, "bytes": 32768 }`, where `bytes` is the running sum for this upload. Sending the same index again replaces the stored part. This endpoint stores the body in memory and returns before any decode or transcription.
+
+The bridge holds up to four open uploads. A fifth evicts the upload whose last part arrived earliest. An upload expires 120 seconds after its last stored part. Invalid query fields or an empty part return 400 `bad-request`. A wrong media type returns 415 `bad-audio`. An announced or received part over 65,536 bytes returns 413 `too-large`. An update that would raise the stored sum above 1,048,576 bytes returns 413 `too-large` and discards the upload. An older bridge returns 404 for this route.
+
+### Finish an upload with `POST /api/watch/transcribe`
+
+Add `upload=<id>&parts=<m>&total=<B>` alongside `lang` and `fmt`. Supply all three upload fields together. `parts` is the decimal part count from 2 through 64, and `total` is the decimal recording length from 1 through 1,048,576 bytes. Invalid or missing upload fields return 400 `bad-request`. Send the last part (index `m-1`) as the body. The bridge joins the stored parts at indices 0 through `m-2`, in order, followed by the body.
+
+A missing part, unknown or expired upload, or mismatch with `total` returns 409. For example, `{"ok":false,"error":"upload-incomplete","bytes":22}` reports the length of the available parts and the final body. An unknown or expired upload reports zero bytes. Stored parts stay available until expiry so the watch can resend missing parts and retry the final request. A completed join goes through the same format, byte and duration limits and engine selection as a single request. Once a valid final request identifies all required parts, any answer other than 409 discards the upload.
+
+### Dictation logs
+
+The part route logs `[watch] /api/watch/transcribe/part <status> part=<n> bytes=<part bytes> total=<stored bytes> <ms>ms`. For a refusal, `part=-1` indicates no validated index and `bytes=0` is used if the part length is unavailable.
+
+Transcription logs decode, worker startup and inference milliseconds. `bytes=` records the received or joined size when known. A joined transcription adds `parts=<m>`. `seconds=` is the decoded 16 kHz mono 16-bit PCM length divided by 32,000 and rounded to one decimal. It is omitted when decode fails. The engine follows when known, for example `engine=FunASR`. These logs omit upload IDs, transcripts and audio.
+
 ## Error codes
 
-All watch errors use the HTTP status and `{ "ok": false, "error": "<code>" }`. Adding explicit Coding refusal and transport codes is an additive v1 change: older watch builds still receive a non-200 response and keep working.
+All watch errors use the HTTP status and `{ "ok": false, "error": "<code>" }`. Dictation errors also report `bytes` when known. Adding explicit Coding refusal and transport codes is an additive v1 change: older watch builds still receive a non-200 response and keep working.
 
 ### Coding write and read errors
 
@@ -276,7 +294,7 @@ All watch errors use the HTTP status and `{ "ok": false, "error": "<code>" }`. A
 
 ## Logs and fixtures
 
-The watch HTTP log records the matched route, HTTP status, result count and elapsed time. It omits headers, queries, request bodies, chat names, message text and transcripts. For every watch answer with HTTP status >= 500, the bridge logs one extra line `[watch] <route> <status> error=<code> reason=<message>` with the error's message cut to 200 characters and filtered through the same printable allowlist as `POST /api/diag/page` (every other character becomes `?`). It never logs `input.text`, chat text or tokens. The photo link is a credential for 60 seconds. Its log line on the main bridge names `/api/watch/img/*`, never the token, and records the number of JPEG bytes served (`bytes=`) instead of a count. The public listener logs `[watch] public /api/watch/img/* <status> <GET|HEAD> bytes=<n> <ms>ms ua=<User-Agent, printable ASCII, at most 60 characters>`; never the token, never the path of a refused request, never an IP. Refused-request lines are capped at about 10 per minute, then one line with the count. Nothing else about a picture is logged.
+The watch HTTP log records the matched route, HTTP status, result count and elapsed time. It omits headers, queries, request bodies, chat names, message text and transcripts. Answers with HTTP status >= 500 add one line `[watch] <route> <status> error=<code> reason=<message>` with the error's message cut to 200 characters and filtered through the same printable allowlist as `POST /api/diag/page` (every other character becomes `?`). The part route is the sole exception and emits only its numeric log line. The photo link is a credential for 60 seconds. Its log line on the main bridge names `/api/watch/img/*`, never the token, and records the number of JPEG bytes served (`bytes=`) instead of a count. The public listener logs `[watch] public /api/watch/img/* <status> <GET|HEAD> bytes=<n> <ms>ms ua=<User-Agent, printable ASCII, at most 60 characters>`; never the token, never the path of a refused request, never an IP. Refused-request lines are capped at about 10 per minute, then one line with the count. Nothing else about a picture is logged.
 
 The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtures. The dictation tests generate Ogg Opus and PCM WAV through FFmpeg and substitute the inference engines. The photo tests generate their pictures with FFmpeg (a large noise JPEG with EXIF and a comment added, a translucent PNG, an animated GIF, a four-colour quadrant JPEG, the same with an EXIF orientation 6 added), or substitute the conversion. The watch app can use its own fixture server in the simulator.
 
@@ -291,4 +309,5 @@ The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtu
 - Public image listener (2026-12-09): optional Funnel-facing listener for `GET`/`HEAD` `/api/watch/img/<token>` only; absolute `url` when on; `HEAD` does not spend a fetch; private-host gate refuses `Tailscale-Funnel-Request`.
 - Coding thread roles (2026-12-10): `who` and `join` sit beside `lines`. A cursor from before this change can 409 once because per-message cleaning moves the anchors; reload the newest page.
 - Photo zoom (2026-12-10): `src` in every `POST /api/watch/chat/photo` answer; optional `crop` (source pixels after EXIF rotation, clamped, 400 when malformed or empty, never enlarged) answered with the clamped `crop`; downloaded pictures kept in memory 5 minutes after the last use (at most 4 and 64 MB).
-- Explicit Coding write/read error codes and >= 500 reason logging (2026-12-11, additive v1): `409 terminal-closed`, `409 read-only`, `502 send-uncertain` (must not auto-resend), `503 orca-unavailable`; every watch answer >= 500 logs one extra line with the error message filtered through the `/api/diag/page` character allowlist and cut to 200 characters (never `input.text` or tokens).
+- Explicit Coding write/read error codes and >= 500 reason logging (2026-12-11, additive v1): `409 terminal-closed`, `409 read-only`, `502 send-uncertain` (must not auto-resend), `503 orca-unavailable`. Watch reason logs use the `/api/diag/page` character allowlist and a 200-character cap.
+- Dictation uploads (2026-12-11, additive v1) add the part route, the final upload query fields and `bytes` on transcribe responses where the recording length is known.

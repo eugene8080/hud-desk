@@ -41,6 +41,19 @@ paragraph in store/privacy-and-terms.md and site/privacy.html in the SAME releas
 AI's first beta"; a site/ push publishes the website, approved for that release). NOT done: merge, his real-key and G2
 check.
 
+2026-12-11 UTC worker watch-dictation-parts review (Codex GPT-6): restored filtered reasons for unexpected
+dictation 500 responses. The part route still emits only the numeric log line. A synthetic decoder error
+verified the 500 reason log. All 86 watch tests passed. No merge, push, beta or bridge restart.
+
+2026-12-11 UTC worker watch-dictation-parts (Codex GPT-6; NOT merged, no beta, no bridge restart): the
+watch recorded 109,146 bytes of Ogg Opus in 30.6 s without recorder truncation. The bridge received
+43,610 bytes and returned 200 with 11.0 s of audio transcribed. A 12 s clip of 41,513 bytes arrived whole.
+Added watch API v1 part storage, ordered assembly, retryable 409 replies and audio byte counts on transcribe
+answers. Uploads stay in memory for up to 120 s after their latest part, with four open uploads at a time.
+The fifth evicts the least recently updated upload. Documented the wire contract and numeric part logs.
+Watch tests passed 85/85. The full suite reported 1,709 passed, zero failed and two skipped (Windows SIGTERM
+and the optional widest-string report). No push, live bridge request, device work or watch app change.
+
 2026-12-11 UTC 1.0.233 is PUBLIC on Even Hub (Eugene's screenshots; `evenhub ls`: 1.0.233 Published, channel public;
 1.0.199 now Approved, off the channel). Contest: Create with Even Hub, Daily Utility, Routines, entry 22, version
 1.0.233, 'Awaiting campaign eligibility review'; the publish-before-21-Dec rule is met. Eugene asked whether to withdraw
