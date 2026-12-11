@@ -671,9 +671,13 @@ test('phone Markets card shows daily limit once at the top of the watchlist and 
     const banner = document.getElementById('markets-daily-limit');
     assert.equal(banner.hidden, false);
     assert.equal(banner.textContent, `Twelve Data: today's credits used up, resets ${reset}`);
-    const listText = document.getElementById('markets-list').textContent;
-    assert.doesNotMatch(listText, /credits used up/i, 'daily limit banner is not repeated on every row');
-    assert.match(listText, /42\.50.*Cached quote/);
+    const rows = [...document.querySelectorAll('#markets-list .mkt-row')].map(r => r.textContent);
+    assert.match(rows[0], /42\.50.*Cached quote/);
+    assert.doesNotMatch(rows[0], /credits used up/i, 'cached-price rows do not repeat the daily limit banner');
+    assert.match(rows[1], /18\.25.*Cached quote/);
+    assert.doesNotMatch(rows[1], /credits used up/i, 'cached-price rows do not repeat the daily limit banner');
+    // Unpriced row (BADX) MUST say why it has no price (never blank).
+    assert.match(rows[2], /\?BADX.*credits used up/i);
     assert.equal(withoutPC.creditsToday(), 6);
     // Reload keeps the persisted daily credit count before any new fetch.
     const reloaded = desk.createDeskMarkets(storage, {}, () => false, fakeFetch, () => clock);

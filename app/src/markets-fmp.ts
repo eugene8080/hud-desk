@@ -9,6 +9,7 @@ import type {
   CompanyPlanSection, CompanyRead, CompanyView, DailySeriesView, IntradayView, MarketDetail, MarketEstimates,
   MarketQuote, MarketRatings, MarketYear, SegmentSeries,
 } from './markets-contract';
+import type { MarketsCache } from './markets-cache';
 import { isMarketIndex, thinIntradayPoints } from './markets-intraday';
 
 export const FMP = 'fmp';
@@ -22,6 +23,7 @@ export const FMP_TERMS_URL = 'https://site.financialmodelingprep.com/terms-of-se
 export const FMP_DELAY = 'Delay depends on your FMP plan.';
 export const FMP_MAX = 30;
 export const FMP_DEFAULT_WATCHLIST = ['AAPL', 'MSFT'];
+export const FMP_FREE_DAILY_LIMIT = 250;
 
 const MINUTE = 60_000;
 const FIFTEEN_MIN = 15 * MINUTE;
@@ -95,11 +97,11 @@ export function classifyFmpError(status: number, payload: unknown): FmpError | u
   const message = extractErrorMessage(payload);
   const invalidKey = /invalid\s+api\s*key|missing\s+api\s*key|api\s*key\s+is\s+required/i.test(message);
   if (status === 401 || invalidKey) return { kind: 'key' };
-  const isLimit = status === 429 || /limit\s+reach|rate\s+limit|too\s+many\s+requests|bandwidth\s+limit|quota\s+exceeded/i.test(message);
+  const isLimit = status === 429 || /limit\s+reach(?:ed)?|rate\s+limit|too\s+many\s+requests|bandwidth\s+limit|quota\s+exceeded/i.test(message);
   if (isLimit) {
-    const perMinute = /\bper\s+minute\b|\bminute\s+limit\b|\bcalls\s+per\s+minute\b/i.test(message)
+    const perMinute = /\bper\s+minute\b|\bminute\s+limit\b|\bcalls\s+per\s+minute\b|\bper\s+second\b/i.test(message)
       && !/\b(?:daily|per\s+day|250|day)\b/i.test(message);
-    const daily = !perMinute && /\b(?:daily|per\s+day|250|limit\s+reach|today)\b/i.test(message);
+    const daily = !perMinute && /\b(?:daily|per\s+day|250|today|quota)\b|\blimit\s+reach(?:ed)?\b/i.test(message);
     return { kind: daily ? 'daily' : 'limit' };
   }
   const isPlan = status === 402 || status === 403 ||
@@ -247,16 +249,11 @@ function parseProfile(input: unknown, symbol: string, now: number, key = ''): Fm
   };
 }
 
-export function normalizeFmpIntraday(
-  input: unknown, symbol: string, now: number,
-  meta: { exchange?: string; currency?: string; previousClose?: number } = {},
-): IntradayView {
-  if (!Array.isArray(input) || !input.length) throw new Error('no data');
-  const zone = fmpExchangeZone(symbol, meta.exchange);
-  let todayInZone: string;
-  try { todayInZone = zoneDateParts(now, zone).ymd; }
-  catch { todayInZone = utcDay(now); }
-  const valid = new Map<string, { t: string; day: string; time: number; close: number; open?: number; high?: number; low?: number }>();
+type FmpParsedBar = { t: string; day: string; time: number; close: number; open?: number; high?: number; low?: number };
+
+function parseFmpIntradayBars(input: unknown, zone: string, now: number): FmpParsedBar[] {
+  if (!Array.isArray(input) || !input.length) return [];
+  const valid = new Map<string, FmpParsedBar>();
   for (const item of input) {
     if (!item || typeof item !== 'object') continue;
     const bar = item as Record<string, unknown>;
@@ -271,18 +268,29 @@ export function normalizeFmpIntraday(
       open: numeric(bar.open), high: numeric(bar.high), low: numeric(bar.low),
     });
   }
-  const bars = [...valid.values()].sort((a, b) => a.time - b.time);
+  return [...valid.values()].sort((a, b) => a.time - b.time);
+}
+
+function buildFmpIntradayFromBars(
+  bars: FmpParsedBar[], symbol: string, now: number, zone: string,
+  meta: { currency?: string; previousClose?: number; fallbackPreviousClose?: number; asOfOverride?: string } = {},
+): { view: IntradayView; bars: FmpParsedBar[] } {
   const last = bars.at(-1);
   if (!last) throw new Error('no data');
+  let todayInZone: string;
+  try { todayInZone = zoneDateParts(now, zone).ymd; }
+  catch { todayInZone = utcDay(now); }
   const session = last.day;
   const first = bars.findIndex(bar => bar.day === session);
   const current = bars.slice(first);
   const priorClose = bars[first - 1]?.close;
-  const previousClose = session === todayInZone && meta.previousClose !== undefined ? meta.previousClose : priorClose;
-  return {
+  const previousClose = session === todayInZone && meta.previousClose !== undefined
+    ? meta.previousClose
+    : priorClose ?? meta.fallbackPreviousClose;
+  const view: IntradayView = {
     symbol,
     source: FMP_SOURCE,
-    asOf: new Date(now).toISOString(),
+    asOf: meta.asOfOverride || new Date(now).toISOString(),
     delayNote: FMP_DELAY,
     ...(meta.currency && { currency: meta.currency }),
     session,
@@ -295,6 +303,17 @@ export function normalizeFmpIntraday(
     low: Math.min(...current.map(bar => bar.low ?? bar.close)),
     last: last.close,
   };
+  return { view, bars: current };
+}
+
+export function normalizeFmpIntraday(
+  input: unknown, symbol: string, now: number,
+  meta: { exchange?: string; currency?: string; previousClose?: number } = {},
+): IntradayView {
+  const zone = fmpExchangeZone(symbol, meta.exchange);
+  const bars = parseFmpIntradayBars(input, zone, now);
+  if (!bars.length) throw new Error('no data');
+  return buildFmpIntradayFromBars(bars, symbol, now, zone, meta).view;
 }
 
 export function normalizeFmpDaily(
@@ -733,18 +752,22 @@ export function buildFmpEstimates(inputs: {
 }
 
 // ---- Reader: caching, daily UTC call counter, cooldown, plan-limit handling ----
-type RateState = { cooldown: number; dailyReset?: number; day?: string; dayUsed?: number };
+type RateState = { cooldown: number; dailyReset?: number; day?: string; dayUsed?: number; paid?: boolean };
 type RateStorage = { load(): Promise<string>; save(value: string): Promise<void> };
 type CachedPayload = { data?: unknown; planLimited?: boolean; asOf: number };
+type CachedIntraday = { view: IntradayView; bars: FmpParsedBar[]; exchange?: string; previousClose?: number; checkedAt: number };
+type FmpReadOptions = { refresh?: boolean; quote?: MarketQuote };
 
-export function createFmpReader(request: typeof fetch = fetch, now = Date.now, storage?: RateStorage) {
+export function createFmpReader(request: typeof fetch = fetch, now = Date.now, storage?: RateStorage, initialCache?: MarketsCache) {
+  let cache = initialCache;
   const quoteCache = new Map<string, MarketQuote & { exchange?: string }>();
   const profileCache = new Map<string, FmpProfile>();
   const endpointCache = new Map<string, CachedPayload>();
-  const intradayCache = new Map<string, IntradayView>();
+  const intradayCache = new Map<string, CachedIntraday>();
   const intradayPlanBlocked = new Map<string, number>();
   const dailyCache = new Map<string, { day: string; view: DailySeriesView }>();
   let batchQuoteBlocked = false;
+  let paidPlan = false;
   let cooldown = 0;
   let dailyReset = 0;
   let day = '';
@@ -752,6 +775,34 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
   let revision = 0;
   let loaded = false;
   let pending = Promise.resolve<unknown>(undefined);
+
+  function hydrateCache() {
+    if (!cache) return;
+    for (const { key, value } of cache.entriesWithPrefix<MarketQuote & { exchange?: string }>('fmp:quote:')) {
+      const sym = key.slice('fmp:quote:'.length);
+      if (sym && value && typeof value.last === 'number' && !quoteCache.has(sym)) quoteCache.set(sym, value);
+    }
+    for (const { key, value } of cache.entriesWithPrefix<FmpProfile>('fmp:profile:')) {
+      const sym = key.slice('fmp:profile:'.length);
+      if (sym && value && Number.isFinite(value.asOf) && !profileCache.has(sym)) profileCache.set(sym, value);
+    }
+    for (const { key, value } of cache.entriesWithPrefix<CachedPayload>('fmp:ep:')) {
+      const ck = key.slice('fmp:ep:'.length);
+      if (ck && value && Number.isFinite(value.asOf) && !endpointCache.has(ck)) endpointCache.set(ck, value);
+    }
+    for (const { key, value } of cache.entriesWithPrefix<CachedIntraday>('fmp:intraday:')) {
+      const sym = key.slice('fmp:intraday:'.length);
+      if (sym && value?.view && Array.isArray(value.bars) && !intradayCache.has(sym)) intradayCache.set(sym, value);
+    }
+    for (const { key, value } of cache.entriesWithPrefix<number>('fmp:intraday-plan:')) {
+      const sym = key.slice('fmp:intraday-plan:'.length);
+      if (sym && typeof value === 'number' && Number.isFinite(value) && !intradayPlanBlocked.has(sym)) intradayPlanBlocked.set(sym, value);
+    }
+    for (const { key, value } of cache.entriesWithPrefix<{ day: string; view: DailySeriesView }>('fmp:daily:')) {
+      const sym = key.slice('fmp:daily:'.length);
+      if (sym && value?.day && value?.view && !dailyCache.has(sym)) dailyCache.set(sym, value);
+    }
+  }
 
   function syncDay(time: number) {
     const today = utcDay(time);
@@ -765,6 +816,8 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
 
   async function loadRate() {
     if (loaded) return;
+    await cache?.ready().catch(() => undefined);
+    hydrateCache();
     try {
       const state = JSON.parse(await storage?.load() || '{}') as Partial<RateState>;
       if (typeof state.cooldown === 'number' && Number.isFinite(state.cooldown)) cooldown = state.cooldown;
@@ -774,12 +827,13 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
         day = state.day;
         dayUsed = Math.floor(state.dayUsed);
       }
+      if (state.paid === true) paidPlan = true;
     } catch { /* An empty or unreadable record has no state. */ }
     syncDay(now());
     loaded = true;
   }
 
-  const saveRate = () => storage?.save(JSON.stringify({ cooldown, dailyReset, day, dayUsed }));
+  const saveRate = () => storage?.save(JSON.stringify({ cooldown, dailyReset, day, dayUsed, ...(paidPlan && { paid: true }) }));
 
   async function countCall(time: number) {
     const prevDay = day, prevUsed = dayUsed, prevDailyReset = dailyReset;
@@ -843,6 +897,11 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
       }
       return { ok: false, kind: err.kind };
     }
+    // Starter+ endpoints succeeding, or succeeding past 250 calls/day without a daily limit, indicates a paid plan.
+    if (!paidPlan && (path === '/stable/batch-quote' || path === '/stable/historical-chart/5min' || dayUsed > FMP_FREE_DAILY_LIMIT)) {
+      paidPlan = true;
+      await saveRate()?.catch(() => {});
+    }
     return { ok: true, data: payload };
   }
 
@@ -855,54 +914,69 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
   }
 
   async function getCachedEndpoint(
-    cacheKey: string, path: string, query: Record<string, string>, key: string, generation: number, ttl = DAY,
+    cacheKey: string, path: string, query: Record<string, string>, key: string, generation: number, refresh = false,
   ): Promise<FetchOutcome & { cached?: boolean }> {
     const start = now();
     const hit = endpointCache.get(cacheKey);
-    if (hit && start - hit.asOf < ttl) {
+    if (!refresh && hit && utcDay(hit.asOf) === utcDay(start)) {
       if (hit.planLimited) return { ok: false, kind: 'plan', cached: true };
       return { ok: true, data: hit.data, cached: true };
     }
     const res = await callApi(path, query, key, generation);
     if (res.ok) {
-      endpointCache.set(cacheKey, { data: res.data, asOf: now() });
+      const entry: CachedPayload = { data: res.data, asOf: now() };
+      endpointCache.set(cacheKey, entry);
+      cache?.setJson(`fmp:ep:${cacheKey}`, entry);
     } else if (res.kind === 'plan') {
-      endpointCache.set(cacheKey, { planLimited: true, asOf: now() });
+      const entry: CachedPayload = { planLimited: true, asOf: now() };
+      endpointCache.set(cacheKey, entry);
+      cache?.setJson(`fmp:ep:${cacheKey}`, entry);
+    } else if (hit && !hit.planLimited) {
+      // Keep previously saved data when a forced or next-day refresh fails.
+      return { ok: true, data: hit.data, cached: true };
     }
     return res;
   }
 
-  async function ensureProfile(symbol: string, key: string, generation: number): Promise<FmpProfile | undefined> {
+  async function ensureProfile(symbol: string, key: string, generation: number, refresh = false): Promise<FmpProfile | undefined> {
     if (isFmpIndex(symbol)) return undefined;
     const hit = profileCache.get(symbol);
-    if (hit && now() - hit.asOf < DAY) return hit;
+    if (!refresh && hit && utcDay(hit.asOf) === utcDay(now())) return hit;
     const res = await callApi('/stable/profile', { symbol }, key, generation);
     if (res.ok) {
       const profile = parseProfile(res.data, symbol, now(), key);
       profileCache.set(symbol, profile);
+      cache?.setJson(`fmp:profile:${symbol}`, profile);
       return profile;
     }
     if (res.kind === 'plan') {
       const limited: FmpProfile = { symbol, asOf: now(), planLimited: true };
       profileCache.set(symbol, limited);
+      cache?.setJson(`fmp:profile:${symbol}`, limited);
       return limited;
     }
     return hit;
   }
 
-  async function readQuotes(symbols: string[], key: string, generation: number): Promise<MarketQuote[]> {
+  async function readQuotes(symbols: string[], key: string, generation: number, options?: FmpReadOptions): Promise<MarketQuote[]> {
     const errorRow = (symbol: string, error: string): MarketQuote => ({ symbol, error });
     await loadRate();
     const start = now();
+    const refresh = !!options?.refresh;
     syncDay(start);
     if (generation !== revision || !key) return symbols.map(s => errorRow(s, 'fmp-key-required'));
 
     const unique = [...new Set(symbols)];
-    const eligible = unique.filter(symbol => {
+    const failed = new Map<string, MarketQuote>();
+    const valid = unique.filter(symbol => {
+      if (fmpSymbol(symbol) === symbol) return true;
+      failed.set(symbol, errorRow(symbol, 'unknown symbol'));
+      return false;
+    });
+    const eligible = refresh ? valid : valid.filter(symbol => {
       const cached = quoteCache.get(symbol);
       return !cached?.asOf || start - Date.parse(cached.asOf) >= MINUTE;
     });
-    const failed = new Map<string, MarketQuote>();
     const throttled = new Set<string>();
 
     const storeQuoteRows = (rows: unknown[], requested: string[], received: number) => {
@@ -921,7 +995,9 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
           const profile = profileCache.get(symbol);
           const row = normalizeFmpQuote(raw, symbol, asOf, profile, key);
           const exchange = typeof raw.exchange === 'string' ? raw.exchange : undefined;
-          quoteCache.set(symbol, { ...row, exchange });
+          const stored = { ...row, exchange };
+          quoteCache.set(symbol, stored);
+          cache?.setJson(`fmp:quote:${symbol}`, stored);
         } catch {
           failed.set(symbol, errorRow(symbol, 'no price'));
         }
@@ -972,12 +1048,16 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
             await fetchSingle(sym);
           }
         }
-        // Populate currency from cached/fetched profile when the quote lacks it (cached 24 h).
+        // Populate currency from cached/fetched profile when the quote lacks it (cached for the UTC day).
         for (const sym of eligible) {
           const row = quoteCache.get(sym);
           if (!row || row.currency || isFmpIndex(sym) || cooldown > now()) continue;
           const profile = await ensureProfile(sym, key, generation);
-          if (profile?.currency) quoteCache.set(sym, { ...row, currency: profile.currency });
+          if (profile?.currency) {
+            const updated = { ...row, currency: profile.currency };
+            quoteCache.set(sym, updated);
+            cache?.setJson(`fmp:quote:${sym}`, updated);
+          }
         }
       } catch (e) {
         if ((e as Error)?.message === 'fmp-storage') return symbols.map(s => errorRow(s, 'fmp-storage'));
@@ -1007,11 +1087,39 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
     });
   }
 
-  async function readCompany(symbol: string, key: string, generation: number): Promise<CompanyRead> {
+  function hasSameDayCompany(symbol: string, time: number): boolean {
+    const today = utcDay(time);
+    const prof = profileCache.get(symbol);
+    if (!prof || utcDay(prof.asOf) !== today) return false;
+    const keys = [`inc-a:${symbol}`, `inc-q:${symbol}`, `est-a:${symbol}`, `earn:${symbol}`, `seg-p:${symbol}`];
+    if (!keys.every(k => { const h = endpointCache.get(k); return !!h && utcDay(h.asOf) === today; })) return false;
+    const bsQ = endpointCache.get(`bs-q:${symbol}`);
+    const bsA = endpointCache.get(`bs-a:${symbol}`);
+    return (!!bsQ && utcDay(bsQ.asOf) === today) || (!!bsA && utcDay(bsA.asOf) === today);
+  }
+
+  async function readCompany(symbol: string, key: string, generation: number, options?: FmpReadOptions): Promise<CompanyRead> {
     if (fmpSymbol(symbol) !== symbol) throw new Error('bad symbol');
     await loadRate();
     if (!key || generation !== revision) throw new Error('fmp-key-required');
-    const [quote] = await readQuotes([symbol], key, generation);
+    const refresh = !!options?.refresh;
+    const start = now();
+    let quote: MarketQuote;
+    if (options?.quote && typeof options.quote.last === 'number' && !options.quote.error) {
+      // Combined source supplied a Twelve Data quote: never burn an FMP quote call.
+      quote = options.quote;
+    } else if (!refresh) {
+      const cached = quoteCache.get(symbol);
+      if (cached && typeof cached.last === 'number' && cached.asOf && utcDay(Date.parse(cached.asOf)) === utcDay(start) && hasSameDayCompany(symbol, start)) {
+        // Re-opening a company page on the same UTC day costs 0 FMP calls.
+        const { exchange: _exchange, ...clean } = cached;
+        quote = clean;
+      } else {
+        [quote] = await readQuotes([symbol], key, generation, options);
+      }
+    } else {
+      [quote] = await readQuotes([symbol], key, generation, options);
+    }
     if (quote.error === 'fmp-key-required' || quote.error === 'fmp-key-access' || quote.error === 'fmp-storage') {
       throw new Error(quote.error);
     }
@@ -1020,7 +1128,8 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
     if (quote.dailyLimitReset && quote.last === undefined) throw new Error(`fmp-daily:${quote.dailyLimitReset}`);
     if (quote.retrySeconds !== undefined && quote.last === undefined) throw new Error('fmp-limit');
 
-    const profile = await ensureProfile(symbol, key, generation);
+    const profile = await ensureProfile(symbol, key, generation, refresh);
+    if (profile?.planLimited) throw new Error('fmp-plan');
     const planLimited: CompanyPlanSection[] = [];
     let stoppedByRate: string | undefined;
 
@@ -1028,7 +1137,7 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
       cacheKey: string, path: string, query: Record<string, string>, section?: CompanyPlanSection,
     ): Promise<unknown> => {
       if (stoppedByRate) return undefined;
-      const res = await getCachedEndpoint(cacheKey, path, query, key, generation);
+      const res = await getCachedEndpoint(cacheKey, path, query, key, generation, refresh);
       if (res.ok) return res.data;
       if (res.kind === 'plan') {
         if (section) planLimited.push(section);
@@ -1052,11 +1161,15 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
     const earnings = await fetchPart(`earn:${symbol}`, '/stable/earnings', { symbol, limit: '12' }, 'quarters');
     const segments = await fetchPart(`seg-p:${symbol}`, '/stable/revenue-product-segmentation', { symbol, period: 'annual', structure: 'flat' }, 'segments');
 
-    // If quote had no price AND no fundamental data came back at all, surface the error rather than a blank page.
-    const hasAnyData = quote.last !== undefined ||
+    // If FMP returned no fundamentals (and when quote was supplied by Twelve Data, FMP itself answered nothing),
+    // surface the FMP error so combined mode can fall back cleanly to Twelve Data quote detail.
+    const hasFundamentals =
       (Array.isArray(annualIncome) && annualIncome.length > 0) ||
       (Array.isArray(estimates) && estimates.length > 0) ||
-      (Array.isArray(earnings) && earnings.length > 0);
+      (Array.isArray(earnings) && earnings.length > 0) ||
+      (Array.isArray(segments) && segments.length > 0) ||
+      (profile !== undefined && !profile.planLimited);
+    const hasAnyData = (options?.quote ? false : quote.last !== undefined) || hasFundamentals;
     if (!hasAnyData) {
       if (stoppedByRate) throw new Error(stoppedByRate);
       if (planLimited.length) throw new Error('fmp-plan');
@@ -1071,11 +1184,31 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
     return staleError ? { ...view, stale: { error: staleError } } : view;
   }
 
-  async function readDetail(symbol: string, key: string, generation: number): Promise<MarketDetail> {
+  async function readDetail(symbol: string, key: string, generation: number, options?: FmpReadOptions): Promise<MarketDetail> {
     if (fmpSymbol(symbol) !== symbol) throw new Error('bad symbol');
     await loadRate();
     if (!key || generation !== revision) throw new Error('fmp-key-required');
-    const [quote] = await readQuotes([symbol], key, generation);
+    const refresh = !!options?.refresh;
+    const start = now();
+    let quote: MarketQuote;
+    if (options?.quote && typeof options.quote.last === 'number' && !options.quote.error) {
+      quote = options.quote;
+    } else if (!refresh) {
+      const cached = quoteCache.get(symbol);
+      const today = utcDay(start);
+      const hasDetailToday = !isFmpIndex(symbol) && ['pt:', 'grades:'].every(p => {
+        const h = endpointCache.get(`${p}${symbol}`);
+        return !!h && utcDay(h.asOf) === today;
+      });
+      if (cached && typeof cached.last === 'number' && cached.asOf && utcDay(Date.parse(cached.asOf)) === today && hasDetailToday) {
+        const { exchange: _exchange, ...clean } = cached;
+        quote = clean;
+      } else {
+        [quote] = await readQuotes([symbol], key, generation, options);
+      }
+    } else {
+      [quote] = await readQuotes([symbol], key, generation, options);
+    }
     const asOf = quote.asOf ?? new Date(now()).toISOString();
     const stale = quote.cached && quote.error ? { error: quote.error } : undefined;
     const envelope = {
@@ -1087,10 +1220,10 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
     if (isFmpIndex(symbol) || (quote.error && quote.last === undefined)) {
       return { ...envelope, symbol, quote };
     }
-    const profile = await ensureProfile(symbol, key, generation);
+    const profile = await ensureProfile(symbol, key, generation, refresh);
     let planBlocked = 0;
     const readCached = async (cacheKey: string, path: string, query: Record<string, string>) => {
-      const res = await getCachedEndpoint(cacheKey, path, query, key, generation);
+      const res = await getCachedEndpoint(cacheKey, path, query, key, generation, refresh);
       if (res.ok) return res.data;
       if (res.kind === 'plan') planBlocked++;
       return undefined;
@@ -1113,49 +1246,92 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
     };
   }
 
-  async function readIntraday(symbol: string, key: string, generation: number): Promise<IntradayView> {
+  async function readIntraday(symbol: string, key: string, generation: number, options?: FmpReadOptions): Promise<IntradayView> {
     if (fmpSymbol(symbol) !== symbol) throw new Error('bad symbol');
     await loadRate();
     if (!key || generation !== revision) throw new Error('fmp-key-required');
     const start = now();
+    const refresh = !!options?.refresh;
     syncDay(start);
-    const cached = intradayCache.get(symbol);
-    if (cached) {
-      const ttl = cached.live ? MINUTE : FIFTEEN_MIN;
-      if (start - Date.parse(cached.asOf) < ttl) return cached;
+    const q = quoteCache.get(symbol);
+    const p = profileCache.get(symbol);
+    const saved = intradayCache.get(symbol);
+    const exchange = q?.exchange ?? p?.exchange ?? saved?.exchange;
+    const zone = fmpExchangeZone(symbol, exchange);
+    let todayInZone: string;
+    try { todayInZone = zoneDateParts(start, zone).ymd; }
+    catch { todayInZone = utcDay(start); }
+
+    if (!refresh && saved) {
+      if (saved.view.live) {
+        if (start - saved.checkedAt < MINUTE) return saved.view;
+      } else {
+        // A closed session for today in the exchange zone is final for today.
+        if (saved.view.session === todayInZone) return saved.view;
+        if (start - saved.checkedAt < FIFTEEN_MIN) return saved.view;
+      }
     }
     const planAt = intradayPlanBlocked.get(symbol);
-    if (planAt !== undefined && start - planAt < DAY) throw new Error('fmp-plan');
+    if (!refresh && planAt !== undefined && utcDay(planAt) === utcDay(start)) throw new Error('fmp-plan');
     if (cooldown > start) {
       throw new Error(dailyReset > start ? `fmp-daily:${new Date(dailyReset).toISOString()}` : 'fmp-limit');
     }
-    const from = utcDay(start - 5 * DAY);
+    const incremental = !refresh && !!saved && saved.bars.length > 0;
+    const from = incremental ? saved.view.session : utcDay(start - 5 * DAY);
     const to = utcDay(start + DAY);
     const res = await callApi('/stable/historical-chart/5min', { symbol, from, to }, key, generation);
     if (!res.ok) {
-      if (res.kind === 'plan') intradayPlanBlocked.set(symbol, now());
+      if (res.kind === 'plan') {
+        const at = now();
+        intradayPlanBlocked.set(symbol, at);
+        cache?.setJson(`fmp:intraday-plan:${symbol}`, at);
+      }
       throw new Error(outcomeErrorCode(res));
     }
-    const q = quoteCache.get(symbol);
-    const p = profileCache.get(symbol);
-    const view = normalizeFmpIntraday(res.data, symbol, now(), {
-      exchange: q?.exchange ?? p?.exchange,
-      currency: q?.currency ?? p?.currency,
+    const received = now();
+    const parsed = parseFmpIntradayBars(res.data, zone, received);
+    let mergedBars: FmpParsedBar[];
+    let noNewBars = false;
+    if (incremental) {
+      const lastSavedTime = saved.bars.at(-1)!.time;
+      const newer = parsed.filter(bar => bar.time >= lastSavedTime);
+      noNewBars = newer.length === 0 || (newer.length === 1 && newer[0].time === lastSavedTime && newer[0].close === saved.bars.at(-1)!.close);
+      const byTime = new Map<string, FmpParsedBar>();
+      for (const bar of saved.bars) byTime.set(bar.t, bar);
+      for (const bar of newer) byTime.set(bar.t, bar);
+      mergedBars = [...byTime.values()].sort((a, b) => a.time - b.time);
+    } else {
+      mergedBars = parsed;
+    }
+    if (!mergedBars.length) throw new Error('no data');
+    const built = buildFmpIntradayFromBars(mergedBars, symbol, received, zone, {
+      currency: q?.currency ?? p?.currency ?? saved?.view.currency,
       previousClose: q?.previousClose,
+      fallbackPreviousClose: saved?.previousClose ?? saved?.view.previousClose,
+      asOfOverride: noNewBars ? saved?.view.asOf : undefined,
     });
-    intradayCache.set(symbol, view);
-    return view;
+    const stored: CachedIntraday = {
+      view: built.view,
+      bars: built.bars,
+      ...(exchange && { exchange }),
+      ...(built.view.previousClose !== undefined && { previousClose: built.view.previousClose }),
+      checkedAt: received,
+    };
+    intradayCache.set(symbol, stored);
+    cache?.setJson(`fmp:intraday:${symbol}`, stored);
+    return built.view;
   }
 
-  async function readDaily(symbol: string, key: string, generation: number): Promise<DailySeriesView> {
+  async function readDaily(symbol: string, key: string, generation: number, options?: FmpReadOptions): Promise<DailySeriesView> {
     if (fmpSymbol(symbol) !== symbol) throw new Error('bad symbol');
     await loadRate();
     if (!key || generation !== revision) throw new Error('fmp-key-required');
     const start = now();
+    const refresh = !!options?.refresh;
     syncDay(start);
     const today = utcDay(start);
     const cached = dailyCache.get(symbol);
-    if (cached && cached.day === today) return cached.view;
+    if (!refresh && cached && cached.day === today) return cached.view;
     if (cooldown > start) {
       throw new Error(dailyReset > start ? `fmp-daily:${new Date(dailyReset).toISOString()}` : 'fmp-limit');
     }
@@ -1172,39 +1348,56 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
       currency: q?.currency ?? p?.currency,
       months: 3,
     });
-    dailyCache.set(symbol, { day: today, view });
+    const entry = { day: today, view };
+    dailyCache.set(symbol, entry);
+    cache?.setJson(`fmp:daily:${symbol}`, entry);
     return view;
   }
 
   return {
+    attachCache(next: MarketsCache) {
+      cache = next;
+      if (loaded) hydrateCache();
+    },
     load: () => enqueue(() => loadRate()),
     callsToday() {
       return day === utcDay(now()) ? dayUsed : 0;
     },
-    quotes(symbols: string[], key: string) {
-      return enqueue(generation => readQuotes(symbols, key, generation));
+    quotaInfo() {
+      const t = now();
+      syncDay(t);
+      const used = day === utcDay(t) ? dayUsed : 0;
+      const dailyLimited = dailyReset > t;
+      const resetAt = new Date(dailyLimited ? dailyReset : nextFmpDailyReset(t)).toISOString();
+      return { provider: FMP, used, limit: paidPlan ? null : FMP_FREE_DAILY_LIMIT, resetAt, dailyLimited };
     },
-    company(symbol: string, key: string) {
-      return enqueue(generation => readCompany(symbol, key, generation));
+    quotes(symbols: string[], key: string, options?: FmpReadOptions) {
+      return enqueue(generation => readQuotes(symbols, key, generation, options));
     },
-    detail(symbol: string, key: string) {
-      return enqueue(generation => readDetail(symbol, key, generation));
+    company(symbol: string, key: string, options?: FmpReadOptions) {
+      return enqueue(generation => readCompany(symbol, key, generation, options));
     },
-    intraday(symbol: string, key: string) {
-      return enqueue(generation => readIntraday(symbol, key, generation));
+    detail(symbol: string, key: string, options?: FmpReadOptions) {
+      return enqueue(generation => readDetail(symbol, key, generation, options));
     },
-    daily(symbol: string, key: string) {
-      return enqueue(generation => readDaily(symbol, key, generation));
+    intraday(symbol: string, key: string, options?: FmpReadOptions) {
+      return enqueue(generation => readIntraday(symbol, key, generation, options));
+    },
+    daily(symbol: string, key: string, options?: FmpReadOptions) {
+      return enqueue(generation => readDaily(symbol, key, generation, options));
     },
     clear() {
       revision++;
       batchQuoteBlocked = false;
+      paidPlan = false;
       quoteCache.clear();
       profileCache.clear();
       endpointCache.clear();
       intradayCache.clear();
       intradayPlanBlocked.clear();
       dailyCache.clear();
+      cache?.clearPrefix('fmp:');
+      cache?.clearProviderViews(FMP);
       // Keep daily call count and cooldown across key changes, matching Twelve Data.
     },
   };

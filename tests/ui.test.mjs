@@ -18,12 +18,12 @@ import * as chatLang from '../app/src/chat-lang.mjs';
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const marketModules = Object.create(null);
-for (const name of ['coding-read', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
+for (const name of ['coding-read', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  vm.runInNewContext(source, { exports, URL, AbortSignal, Intl, require: key => key === './i18n' ? i18nExports : marketModules[key] });
+  vm.runInNewContext(source, { exports, URL, AbortSignal, Intl, TextEncoder, setTimeout, clearTimeout, require: key => key === './i18n' ? i18nExports : marketModules[key] });
   marketModules[`./${name}`] = exports;
 }
 const textExports = {};
@@ -492,6 +492,7 @@ test('switching Markets provider refreshes quotes instead of showing no-price pl
   await h.menu(1001);
   assert.match(container(h, 'menu-count').content, /Daily limit, resets \d\d:\d\d/);
   assert.match(body(), /RLCD · Today's credits used up, resets \d\d:\d\d/);
+  // Initial 2 symbols + 1 credit on newly added RLCD (hits daily 429 -> cooldown blocks extra Refresh calls) = 3 credits.
   assert.equal(phone.marketsCreditsToday(), 3);
 });
 
@@ -957,6 +958,120 @@ test('Markets opens an index and a stock on the intraday chart', async () => {
   assert.deepEqual(markets.calls.slice(3), [['company', 'FBKM US Equity'], ['intraday', 'FBKM US Equity']]);
   await h.menu(1151);
   assert.deepEqual(markets.calls.slice(5), [['detail', 'FBKM US Equity']], 'Price and consensus uses the quote, with the chart on the company pages');
+});
+
+test('Markets glasses shows saved watchlist, company and index views at once without spinner, refreshes in background, keeps saved on failure and honours Refresh', async () => {
+  const markets = demoMarketsSource(), demo = marketModules['./markets-demo'];
+  const baseQuotes = markets.quotes, baseCompany = markets.company, baseDetail = markets.detail;
+  const baseIntraday = async sym => demo.demoIntraday(sym, Date.parse('2026-12-10T18:00:00Z'));
+  const seenOpts = [];
+  let defer = false;
+  let pendingQuotes, pendingDetail, pendingCompany, pendingIntraday;
+
+  markets.quotes = async (provider, opts) => {
+    seenOpts.push(['quotes', opts]);
+    if (!defer) return baseQuotes(provider);
+    return new Promise((resolve, reject) => { pendingQuotes = { resolve, reject }; });
+  };
+  markets.detail = async (symbol, provider, opts) => {
+    seenOpts.push(['detail', symbol, opts]);
+    if (!defer) return baseDetail(symbol, provider);
+    return new Promise((resolve, reject) => { pendingDetail = { resolve, reject }; });
+  };
+  markets.company = async (symbol, provider, opts) => {
+    seenOpts.push(['company', symbol, opts]);
+    if (!defer) return baseCompany(symbol, provider);
+    return new Promise((resolve, reject) => { pendingCompany = { resolve, reject }; });
+  };
+  markets.intraday = async (symbol, provider, opts) => {
+    seenOpts.push(['intraday', symbol, opts]);
+    if (!defer) return baseIntraday(symbol);
+    return new Promise((resolve, reject) => { pendingIntraday = { resolve, reject }; });
+  };
+
+  const h = await moduleHarness({
+    markets,
+    capabilities: { modules: ['coding', 'markets'], markets: { providers: [demo.DEMO_MARKETS_PROVIDER] } },
+    storage: { lang: 'en', module: 'markets', 'list-text': 'native' },
+  });
+  const diagText = () => h.elements.get('diag').textContent;
+  const frameHash = () => createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+
+  // Cold visits populate MarketsCache for watchlist, index detail+intraday, and company+intraday.
+  assert.match(diagText(), /Markets watchlist: saved - \/ fresh \d+ms/);
+  await h.pickRow(1); // DEMO500 Index
+  assert.match(diagText(), /Markets DEMO500 Index intraday: saved - \/ fresh \d+ms/);
+  const savedIndexFrame = frameHash();
+  await h.back();
+  await h.pickRow(4); // FBKM US Equity
+  assert.match(diagText(), /Markets FBKM US company: saved - \/ fresh \d+ms/);
+  const savedCoFrame = frameHash();
+  await h.back();
+
+  // Enable deferred fetches to prove saved-first render happens BEFORE network resolves.
+  defer = true;
+
+  // Re-enter Markets via module switch (background refresh): renders saved rows immediately with NO spinner!
+  await h.phone().setModule('coding');
+  const openMarkets = h.phone().setModule('markets');
+  await h.flush();
+  assert.match(container(h, 'body').content, /DEMO500 Index/, 'saved watchlist rendered immediately');
+  assert.equal(h.timers.size, 0, 'no busy-dot spinner timer on background refresh when saved watchlist exists');
+  pendingQuotes.reject(new Error('terminal-offline'));
+  await openMarkets;
+  await h.flush();
+  assert.match(container(h, 'menu-count').content, /\(old\)/, 'failed background refresh keeps saved watchlist with (old)');
+  assert.match(diagText(), /Markets watchlist: saved \d+ms \/ fresh \d+ms/);
+
+  // Watchlist explicit Refresh (long-press menu 1001): passes { refresh: true }.
+  const listRefresh = h.menu(1001);
+  await h.flush();
+  assert.equal(seenOpts.at(-1)[0], 'quotes');
+  assert.equal(seenOpts.at(-1)[1]?.refresh, true, 'long-press Refresh passes { refresh: true }');
+  pendingQuotes.resolve(await baseQuotes());
+  await listRefresh;
+  await h.flush();
+
+  // Reopen index (DEMO500 Index): renders saved tiles immediately BEFORE deferred detail/intraday resolve!
+  const openIdx = h.pickRow(1);
+  await h.flush();
+  assert.equal(h.pages.at(-1).imageObject.length, 4, 'saved index chart drawn immediately before network resolves');
+  assert.equal(frameHash(), savedIndexFrame, 'rendered exact saved index frame');
+  const freshIdxDetail = await baseDetail('DEMO500 Index');
+  pendingDetail.resolve({ ...freshIdxDetail, quote: { ...freshIdxDetail.quote, last: 5200 } });
+  pendingIntraday.resolve(await baseIntraday('DEMO500 Index'));
+  await openIdx;
+  await h.flush();
+  assert.match(diagText(), /Markets DEMO500 Index intraday: saved \d+ms \/ fresh \d+ms/);
+  // Long-press Refresh on detail passes { refresh: true }.
+  const idxRefresh = h.menu(1001);
+  await h.flush();
+  assert.equal(seenOpts.filter(o => o[0] === 'detail').at(-1)[2]?.refresh, true);
+  assert.equal(seenOpts.filter(o => o[0] === 'intraday').at(-1)[2]?.refresh, true);
+  pendingDetail.resolve(freshIdxDetail);
+  pendingIntraday.resolve(await baseIntraday('DEMO500 Index'));
+  await idxRefresh;
+  await h.back();
+
+  // Reopen company (FBKM US Equity): renders saved company tiles immediately BEFORE deferred company/intraday resolve!
+  const openCo = h.pickRow(4);
+  await h.flush();
+  assert.equal(h.pages.at(-1).imageObject.length, 4, 'saved company drawn immediately before network resolves');
+  assert.equal(frameHash(), savedCoFrame, 'rendered exact saved company frame (not loading notice)');
+  // Background refresh fails -> keeps saved company tiles with old marker!
+  pendingCompany.reject(new Error('timeout'));
+  pendingIntraday.reject(new Error('timeout'));
+  await openCo;
+  await h.flush();
+  assert.match(diagText(), /Markets FBKM US company: saved \d+ms \/ fresh \d+ms/);
+  // Long-press Refresh on company passes { refresh: true }.
+  const coRefresh = h.menu(1001);
+  await h.flush();
+  assert.equal(seenOpts.filter(o => o[0] === 'company').at(-1)[2]?.refresh, true);
+  assert.equal(seenOpts.filter(o => o[0] === 'intraday').at(-1)[2]?.refresh, true);
+  pendingCompany.resolve(await baseCompany('FBKM US Equity'));
+  pendingIntraday.resolve(await baseIntraday('FBKM US Equity'));
+  await coRefresh;
 });
 
 // Startup order (2026-12-04): capabilities overlaps health; threads only when Coding is the start module;

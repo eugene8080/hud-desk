@@ -111,14 +111,14 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
   // shows 'Consensus: Not in your FMP plan' without burning a second FMP request.
   const fmpPlanRefused = new Map<string, number>();
 
-  async function quotes(symbols: string[], twelveKey: string, fmpKey: string): Promise<MarketQuotes> {
+  async function quotes(symbols: string[], twelveKey: string, fmpKey: string, options?: { refresh?: boolean }): Promise<MarketQuotes> {
     if (!symbols.length) {
       return { ok: true, provider: COMBINED, source: TWELVE_DATA_SOURCE, delayNote: TWELVE_DATA_DELAY, asOf: '', items: [] };
     }
     const tdEligible = twelveKey ? symbols.filter(s => twelveDataSymbol(s) === s) : [];
     const tdBySymbol = new Map<string, MarketQuote>();
     if (tdEligible.length) {
-      const tdRows = await twelveReader.quotes(tdEligible, twelveKey);
+      const tdRows = await twelveReader.quotes(tdEligible, twelveKey, options);
       for (const row of tdRows) tdBySymbol.set(row.symbol, row);
     }
 
@@ -127,7 +127,7 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
       : [];
     const fmpBySymbol = new Map<string, MarketQuote>();
     if (needFmp.length) {
-      const fmpRows = await fmpReader.quotes(needFmp, fmpKey);
+      const fmpRows = await fmpReader.quotes(needFmp, fmpKey, options);
       for (const row of fmpRows) fmpBySymbol.set(row.symbol, row);
     }
 
@@ -170,16 +170,16 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
     };
   }
 
-  async function intraday(symbol: string, twelveKey: string, fmpKey: string): Promise<IntradayView> {
+  async function intraday(symbol: string, twelveKey: string, fmpKey: string, options?: { refresh?: boolean }): Promise<IntradayView> {
     if (combinedSymbol(symbol) !== symbol) throw new Error('bad symbol');
     let tdError: string | undefined;
     if (twelveKey && twelveDataSymbol(symbol) === symbol) {
-      try { return await twelveReader.intraday(symbol, twelveKey); }
+      try { return await twelveReader.intraday(symbol, twelveKey, options); }
       catch (e) { tdError = errCode(e); }
     }
     let fmpError: string | undefined;
     if (fmpKey && fmpSymbol(symbol) === symbol) {
-      try { return await fmpReader.intraday(symbol, fmpKey); }
+      try { return await fmpReader.intraday(symbol, fmpKey, options); }
       catch (e) { fmpError = errCode(e); }
     }
     if (!tdError && fmpError) throw new Error(fmpError);
@@ -194,26 +194,27 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
 
   // Daily index history: FMP first (FMP's free plan serves index EOD history; Twelve Data Basic has 0 indices),
   // falling back to Twelve Data 1day when FMP lacks the symbol or key.
-  async function daily(symbol: string, twelveKey: string, fmpKey: string): Promise<DailySeriesView> {
+  async function daily(symbol: string, twelveKey: string, fmpKey: string, options?: { refresh?: boolean }): Promise<DailySeriesView> {
     if (combinedSymbol(symbol) !== symbol) throw new Error('bad symbol');
     let fmpError: string | undefined;
     if (fmpKey && fmpSymbol(symbol) === symbol) {
-      try { return await fmpReader.daily(symbol, fmpKey); }
+      try { return await fmpReader.daily(symbol, fmpKey, options); }
       catch (e) { fmpError = errCode(e); }
     }
     let tdError: string | undefined;
     if (twelveKey && twelveDataSymbol(symbol) === symbol) {
-      try { return await twelveReader.daily(symbol, twelveKey); }
+      try { return await twelveReader.daily(symbol, twelveKey, options); }
       catch (e) { tdError = errCode(e); }
     }
     throw new Error(fmpError ?? tdError ?? (!fmpKey ? 'fmp-key-required' : 'twelve-key-required'));
   }
 
-  async function detail(symbol: string, twelveKey: string, fmpKey: string): Promise<MarketDetail> {
+  async function detail(symbol: string, twelveKey: string, fmpKey: string, options?: { refresh?: boolean }): Promise<MarketDetail> {
     if (combinedSymbol(symbol) !== symbol) throw new Error('bad symbol');
+    if (options?.refresh) fmpPlanRefused.delete(symbol);
     let tdQuote: MarketQuote | undefined;
     if (twelveKey && twelveDataSymbol(symbol) === symbol) {
-      [tdQuote] = await twelveReader.quotes([symbol], twelveKey);
+      [tdQuote] = await twelveReader.quotes([symbol], twelveKey, options);
     }
     const equity = !isNonEquity(symbol);
     const fmpEligible = !!fmpKey && fmpSymbol(symbol) === symbol;
@@ -232,7 +233,7 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
         };
       }
       try {
-        const fmpDetail = await fmpReader.detail(symbol, fmpKey);
+        const fmpDetail = await fmpReader.detail(symbol, fmpKey, { ...options, quote: tdQuote });
         const sameCurrency = !tdQuote.currency || !fmpDetail.quote.currency || tdQuote.currency === fmpDetail.quote.currency;
         const usedMarketCap = taggedQuote.marketCap === undefined && sameCurrency && fmpDetail.quote.marketCap !== undefined;
         const mergedQuote: MarketQuote = usedMarketCap ? { ...taggedQuote, marketCap: fmpDetail.quote.marketCap } : taggedQuote;
@@ -270,7 +271,7 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
     // Twelve Data failed, was rate/daily-limited, or does not support this symbol (e.g. ^GSPC): fall back to FMP.
     if (fmpEligible) {
       try {
-        const fmpDetail = await fmpReader.detail(symbol, fmpKey);
+        const fmpDetail = await fmpReader.detail(symbol, fmpKey, { ...options, quote: tdQuote });
         if (usableQuote(fmpDetail.quote) || (!tdQuote && fmpDetail.quote)) {
           return { ...fmpDetail, provider: COMBINED, quote: { ...fmpDetail.quote, provider: FMP } };
         }
@@ -314,13 +315,23 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
     };
   }
 
-  async function company(symbol: string, twelveKey: string, fmpKey: string): Promise<CompanyRead> {
+  async function company(symbol: string, twelveKey: string, fmpKey: string, options?: { refresh?: boolean }): Promise<CompanyRead> {
     if (combinedSymbol(symbol) !== symbol) throw new Error('bad symbol');
+    if (options?.refresh) fmpPlanRefused.delete(symbol);
+    // In the combined radio, quotes come from Twelve Data, never FMP, unless Twelve Data fails.
+    let tdQuote: MarketQuote | undefined;
+    if (twelveKey && twelveDataSymbol(symbol) === symbol) {
+      try {
+        [tdQuote] = await twelveReader.quotes([symbol], twelveKey, options);
+      } catch { /* fall back to FMP quote if Twelve Data fails */ }
+    }
+    const tdUsable = usableQuote(tdQuote);
     let fmpView: CompanyRead | undefined;
     let fmpError: string | undefined;
     if (fmpKey && fmpSymbol(symbol) === symbol) {
-      try { fmpView = await fmpReader.company(symbol, fmpKey); }
-      catch (e) { fmpError = errCode(e); }
+      try {
+        fmpView = await fmpReader.company(symbol, fmpKey, { ...options, ...(tdUsable ? { quote: tdQuote } : {}) });
+      } catch (e) { fmpError = errCode(e); }
     } else {
       fmpError = fmpKey ? 'bad symbol' : 'fmp-key-required';
     }
@@ -328,12 +339,9 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
     if (!fmpView) {
       // If FMP cannot supply company fundamentals (e.g. out-of-plan international ticker or FMP rate limit)
       // while Twelve Data has a quote, fall back cleanly to the quote detail page instead of a blank error.
-      if (twelveKey && twelveDataSymbol(symbol) === symbol) {
-        const [tdQuote] = await twelveReader.quotes([symbol], twelveKey);
-        if (usableQuote(tdQuote) || typeof tdQuote?.last === 'number') {
-          if (fmpError === 'fmp-plan') fmpPlanRefused.set(symbol, now());
-          throw new Error('not-supported');
-        }
+      if (tdUsable || typeof tdQuote?.last === 'number') {
+        if (fmpError === 'fmp-plan') fmpPlanRefused.set(symbol, now());
+        throw new Error('not-supported');
       }
       throw new Error(fmpError ?? 'fmp-unavailable');
     }
@@ -345,27 +353,25 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
       ...(fmpView.planLimited && { planLimited: [...fmpView.planLimited] }),
     };
 
-    let usedTwelveOverview = false;
-    let tdPriceAsOf: string | undefined;
-    // Twelve Data only where it fills a missing field: price/valuation when FMP returned fundamentals without price.
-    if (view.valuation?.price === undefined && twelveKey && twelveDataSymbol(symbol) === symbol) {
-      try {
-        const [tdQuote] = await twelveReader.quotes([symbol], twelveKey);
-        if (usableQuote(tdQuote) && (!view.currency || !tdQuote.currency || view.currency === tdQuote.currency)) {
-          const val = view.valuation ?? {};
-          val.price = tdQuote.last;
-          if (val.marketCapM === undefined && val.sharesM !== undefined) val.marketCapM = val.sharesM * tdQuote.last;
-          if (val.tevM === undefined && val.marketCapM !== undefined && val.netDebtM !== undefined) val.tevM = val.marketCapM + val.netDebtM;
-          view.valuation = val;
-          if (view.forward) {
-            view.forward = view.forward.map(row =>
-              row.pe === undefined && row.eps !== undefined && row.eps > 0 ? { ...row, pe: tdQuote.last / row.eps } : row);
-          }
-          if (!view.currency && tdQuote.currency) view.currency = tdQuote.currency;
-          tdPriceAsOf = tdQuote.asOf;
-          usedTwelveOverview = true;
+    const tdPrice = tdUsable ? tdQuote!.last : undefined;
+    let usedTwelveOverview = tdPrice !== undefined && view.valuation?.price !== undefined && (!view.currency || !tdQuote!.currency || view.currency === tdQuote!.currency);
+    let tdPriceAsOf: string | undefined = usedTwelveOverview ? tdQuote!.asOf : undefined;
+    // Twelve Data also fills price/valuation if FMP returned fundamentals without price.
+    if (view.valuation?.price === undefined && tdPrice !== undefined) {
+      if (!view.currency || !tdQuote!.currency || view.currency === tdQuote!.currency) {
+        const val = view.valuation ?? {};
+        val.price = tdPrice;
+        if (val.marketCapM === undefined && val.sharesM !== undefined) val.marketCapM = val.sharesM * tdPrice;
+        if (val.tevM === undefined && val.marketCapM !== undefined && val.netDebtM !== undefined) val.tevM = val.marketCapM + val.netDebtM;
+        view.valuation = val;
+        if (view.forward) {
+          view.forward = view.forward.map(row =>
+            row.pe === undefined && row.eps !== undefined && row.eps > 0 ? { ...row, pe: tdPrice / row.eps } : row);
         }
-      } catch { /* Keep FMP fundamentals without price. */ }
+        if (!view.currency && tdQuote!.currency) view.currency = tdQuote!.currency;
+        tdPriceAsOf = tdQuote!.asOf;
+        usedTwelveOverview = true;
+      }
     }
 
     let usedTwelveQuarters = false;
@@ -373,7 +379,7 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
     // Quarterly EPS beats: FMP first; if missing (e.g. FMP Free plan), try Twelve Data /earnings where available.
     if (!view.quarters?.length && twelveKey && twelveDataSymbol(symbol) === symbol) {
       try {
-        const tdEarn = await twelveReader.earnings(symbol, twelveKey);
+        const tdEarn = await twelveReader.earnings(symbol, twelveKey, options);
         if (!view.currency || !tdEarn.currency || view.currency === tdEarn.currency) {
           const mapped = mapTwelveDataQuarters(tdEarn.rows, view.fiscalYearEndMonth ?? 12, now());
           if (mapped.quarters?.length) {

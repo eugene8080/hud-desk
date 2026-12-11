@@ -99,6 +99,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker markets-cache (Antigravity Gemini 4 Neon; NOT merged): saved-first Markets rendering on glasses & phone (no spinner when saved, background replace, old marker on fail, `saved Nms / fresh Nms` Diagnostics, forced Refresh), phone IndexedDB cache (5 MB LRU) + paced background company top-up (<=3/min), bridge `.local/markets-cache/` disk cache surviving restarts with incremental Bloomberg intraday, FMP blank-row fix (every unpriced row shows `?` + reason), ONE unified phone watchlist (Twelve Data order first; Bloomberg separate), minimal 80%/100% quota source line (9 languages, silent on Settings & paid plans), and call savings (0 FMP calls on same-day company reopen; combined radio never calls FMP quote unless Twelve Data fails). 1,753/1,755 tests pass (2 skipped, 0 fail). See docs/markets.md and docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.269 (bridge 1.0.269): Finance contest candidate: Markets settings redesign (three radios,
   Yahoo and the Demo radio removed), index charts on free keys (3-month daily + 'Today via SPY'), Usage with Fable and
   Cursor groups. Open: his check, then the Finance submission (store/listing.md draft).

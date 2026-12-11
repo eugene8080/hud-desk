@@ -24,16 +24,19 @@
 // Every answer that carries data names its source, the time the bridge read it (asOf) and the provider's delay note
 // (Even's Finance track rules: source, timestamps, delay).
 //
-// Cache (so the glasses can refresh often without hammering the Terminal): a quote is served from memory for
-// quoteTtlMs (10 s), a detail for detailTtlMs (60 s), a company for 15 min. An intraday chart is kept for 60 s while
-// its session is live and for 15 min when it is not. Concurrent asks for the same data share one request. When the
-// provider fails, quotes read in the last staleMs (30 min) are answered with `stale` naming the failure, so the
-// glasses keep the last prices with a mark instead of a blank list. A company or an intraday chart read in that
-// same window comes back the same way.
+// Cache (so the glasses can refresh often without hammering the Terminal):
+// - quotes: memory-only, quoteTtlMs (10 s), stale fallback 30 min;
+// - company/fundamentals & detail/estimates: memory in front of disk cache (.local/markets-cache/), valid for the
+//   UTC day (and repriced with the 10 s quote), bypassed on ?refresh=1;
+// - intraday: memory in front of disk cache, live session 60 s (incremental append from last saved bar), closed
+//   session final for its own exchange day (15 min check on a newer day before open), bypassed on ?refresh=1.
+// Concurrent asks for the same data share one request. When the provider fails, kept entries come back with `stale`
+// naming the failure, so the glasses keep the last view with a mark instead of a blank screen.
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createBloombergProvider, estimateCurrency, MarketsError, priceCompany } from './markets-bloomberg.mjs';
+import { createBloombergProvider, estimateCurrency, exchangeDate, MarketsError, priceCompany } from './markets-bloomberg.mjs';
+import { createBridgeMarketsCache, DEFAULT_MARKETS_CACHE_DIR } from './markets-cache.mjs';
 
 export { MarketsError };
 
@@ -47,7 +50,7 @@ const DEFAULT_WATCHLISTS = { bloomberg: ['SPX Index', 'NDX Index', 'HSI Index'] 
 //   quoteTtlMs?, detailTtlMs? }). enabled false turns the module off; true offers it even when no provider is usable
 //   yet (the glasses then show why).
 // - providers: tests pass fake providers.
-export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null, now = Date.now, log = line => console.log(line) } = {}) {
+export function createMarkets({ config = {}, dir = DEFAULT_DIR, cacheDir = null, providers = null, now = Date.now, log = line => console.log(line) } = {}) {
   const settingsConfig = config && typeof config === 'object' ? config : {};
   if (settingsConfig.enabled === false) return null;
   const bloombergConfig = settingsConfig.bloomberg && typeof settingsConfig.bloomberg === 'object' ? settingsConfig.bloomberg : {};
@@ -55,12 +58,17 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
   if (!list.length) return null;
   const byId = new Map(list.map(provider => [provider.id, provider]));
   const quoteTtlMs = positive(settingsConfig.quoteTtlMs, 10_000);
-  const detailTtlMs = positive(settingsConfig.detailTtlMs, 60_000);
-  const companyTtlMs = 15 * 60_000;
+  const customDetailTtlMs = positive(settingsConfig.detailTtlMs, 0);
+  const customCompanyTtlMs = positive(settingsConfig.companyTtlMs, 0);
   const intradayLiveTtlMs = 60_000;
   const intradayClosedTtlMs = 15 * 60_000;
   const staleMs = 30 * 60_000;
+  const diskStaleMs = positive(settingsConfig.diskStaleMs, 7 * 86_400_000);
   const file = join(dir, 'settings.json');
+  const resolvedCacheDir = cacheDir ?? (dir === DEFAULT_DIR ? DEFAULT_MARKETS_CACHE_DIR : join(dir, 'cache'));
+  const disk = createBridgeMarketsCache({ dir: resolvedCacheDir, log });
+  const utcDay = ms => new Date(ms).toISOString().slice(0, 10);
+  const isRefresh = query => query?.get?.('refresh') === '1' || query?.get?.('refresh') === 'true';
 
   // ---- Settings: the chosen provider and one watchlist per provider (symbols are provider-specific) ----
   let settings = null, writing = Promise.resolve();
@@ -122,12 +130,33 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     return settingsAnswer();
   }
 
-  // ---- Quotes and details, cached per provider and symbol ----
+  // ---- Quotes and details, cached per provider and symbol (memory in front of disk) ----
   const quotes = new Map(); // `${provider}|${symbol}` -> { at, item }
   const details = new Map(); // `${provider}|${symbol}` -> { at, value }
   const companies = new Map(); // `${provider}|${symbol}` -> { at, value }
-  const intradays = new Map(); // `${provider}|${symbol}` -> { at, value }
+  const intradays = new Map(); // `${provider}|${symbol}` -> { at, checkedAt, value, bars?, zone? }
   const inflight = new Map(); // a request key -> its promise
+  async function loadCached(map, diskPrefix, key) {
+    if (map.has(key)) return map.get(key);
+    const saved = await disk.get(`${diskPrefix}:${key}`);
+    if (saved && typeof saved === 'object' && Number.isFinite(saved.at) && saved.value && typeof saved.value === 'object') {
+      map.set(key, saved);
+      if (map.size > 100) map.delete(map.keys().next().value);
+      return saved;
+    }
+    return undefined;
+  }
+  function saveCached(map, diskPrefix, key, entry) {
+    map.delete(key);
+    map.set(key, entry);
+    if (map.size > 100) map.delete(map.keys().next().value);
+    void disk.set(`${diskPrefix}:${key}`, entry);
+  }
+  function isDayFresh(at, customTtl) {
+    const current = now();
+    if (customTtl > 0) return current - at < customTtl;
+    return utcDay(at) === utcDay(current);
+  }
   function shared(key, run) {
     if (inflight.has(key)) return inflight.get(key);
     const promise = Promise.resolve().then(run).finally(() => inflight.delete(key));
@@ -155,13 +184,18 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     const current = await load();
     const provider = chosen(query, current);
     const symbols = symbolsOf(query, provider, current);
+    const refresh = isRefresh(query);
     if (!symbols.length) return { ...envelope(provider, new Date(now()).toISOString()), items: [] };
-    const fresh = symbol => { const kept = quotes.get(`${provider.id}|${symbol}`); return kept && now() - kept.at < quoteTtlMs ? kept : null; };
+    const fresh = symbol => {
+      if (refresh) return null;
+      const kept = quotes.get(`${provider.id}|${symbol}`);
+      return kept && now() - kept.at < quoteTtlMs ? kept : null;
+    };
     const missing = symbols.filter(symbol => !fresh(symbol));
     let failure = null;
     if (missing.length) {
       try {
-        const items = await shared(`q|${provider.id}|${missing.join(',')}`, () => provider.quote(missing));
+        const items = await shared(`q|${provider.id}|${refresh ? 'r|' : ''}${missing.join(',')}`, () => provider.quote(missing));
         const at = now();
         for (const item of Array.isArray(items) ? items : []) {
           if (item && typeof item.symbol === 'string') quotes.set(`${provider.id}|${item.symbol}`, { at, item });
@@ -183,33 +217,66 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     }
     return { ...envelope(provider, oldestAsOf(items, now)), items: items.map((item, i) => item ?? { symbol: symbols[i], error: 'no data' }) };
   }
+  function repriceDetail(detail, quote) {
+    if (!quote || quote.error || typeof quote.last !== 'number') return detail;
+    let estimates = detail.estimates;
+    if (estimates?.years?.length && quote.last > 0 && (!estimates.currency || !quote.currency || estimateCurrency(quote.currency) === estimates.currency)) {
+      estimates = {
+        ...estimates,
+        years: estimates.years.map(year => (typeof year.eps === 'number' && year.eps > 0 ? { ...year, pe: quote.last / year.eps } : year)),
+      };
+    }
+    return { ...detail, quote, asOf: quote.asOf ?? detail.asOf, ...(estimates && { estimates }) };
+  }
   async function readDetail(query) {
     const current = await load();
     const provider = chosen(query, current);
     const symbol = provider.normalize(query.get('symbol') ?? '');
     if (!symbol) throw new MarketsError('bad symbol', 400);
     const key = `${provider.id}|${symbol}`;
-    const kept = details.get(key);
-    if (kept && now() - kept.at < detailTtlMs) return kept.value;
-    try {
-      const result = await shared(`d|${key}`, async () => {
-        if (!provider.detailUsesQuote) return provider.detail(symbol);
-        const result = await readQuotes(new URLSearchParams({ provider: provider.id, symbols: symbol }), true);
-        return provider.detail(symbol, result.items[0]);
-      });
-      const quote = result?.quote && typeof result.quote === 'object' ? result.quote : { symbol, error: 'no data' };
-      const value = { ...envelope(provider, quote.asOf ?? new Date(now()).toISOString()), symbol, quote,
-        ...(result?.estimates && { estimates: result.estimates }) };
-      details.set(key, { at: now(), value });
-      if (details.size > 100) details.delete(details.keys().next().value);
-      if (!quote.error && !provider.detailUsesQuote) quotes.set(key, { at: now(), item: quote });
-      return value;
-    } catch (error) {
-      const failure = error instanceof MarketsError ? error : new MarketsError('failed', 502);
-      log(`[markets] ${provider.id} detail failed: ${failure.code}`);
-      if (kept && now() - kept.at < staleMs) return { ...kept.value, stale: { error: failure.code } };
-      throw failure;
-    }
+    const refresh = isRefresh(query);
+    return shared(`d|${key}|${refresh ? 'r' : 'c'}`, async () => {
+      const kept = await loadCached(details, 'detail', key);
+      if (!refresh && kept && isDayFresh(kept.at, customDetailTtlMs)) {
+        const memQuote = quotes.get(key);
+        if (now() - kept.at < quoteTtlMs) return kept.value;
+        if (memQuote && now() - memQuote.at < quoteTtlMs && !memQuote.item?.error) {
+          return repriceDetail(kept.value, memQuote.item);
+        }
+        try {
+          const freshQuote = (await readQuotes(new URLSearchParams({ provider: provider.id, symbols: symbol }), true)).items[0];
+          if (freshQuote?.error === 'unknown symbol') throw new MarketsError('unknown symbol', 404);
+          return repriceDetail(kept.value, freshQuote);
+        } catch (error) {
+          const failure = error instanceof MarketsError ? error : new MarketsError('failed', 502);
+          log(`[markets] ${provider.id} detail quote refresh failed: ${failure.code}`);
+          return { ...kept.value, stale: { error: failure.code } };
+        }
+      }
+      try {
+        let result;
+        if (!provider.detailUsesQuote) result = await provider.detail(symbol);
+        else {
+          const qParams = new URLSearchParams({ provider: provider.id, symbols: symbol, ...(refresh && { refresh: '1' }) });
+          const quoted = await readQuotes(qParams, true);
+          result = await provider.detail(symbol, quoted.items[0]);
+        }
+        const quote = result?.quote && typeof result.quote === 'object' ? result.quote : { symbol, error: 'no data' };
+        const value = { ...envelope(provider, quote.asOf ?? new Date(now()).toISOString()), symbol, quote,
+          ...(result?.estimates && { estimates: result.estimates }) };
+        const at = now();
+        if (!quote.error) {
+          saveCached(details, 'detail', key, { at, value });
+          if (!provider.detailUsesQuote) quotes.set(key, { at, item: quote });
+        }
+        return value;
+      } catch (error) {
+        const failure = error instanceof MarketsError ? error : new MarketsError('failed', 502);
+        log(`[markets] ${provider.id} detail failed: ${failure.code}`);
+        if (kept && now() - kept.at < diskStaleMs) return { ...kept.value, stale: { error: failure.code } };
+        throw failure;
+      }
+    });
   }
 
   async function readCompany(query) {
@@ -218,30 +285,30 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     if (!symbol) throw new MarketsError('bad symbol', 400);
     if (typeof provider.company !== 'function') throw new MarketsError('not-supported', 404);
     const key = `${provider.id}|${symbol}`;
-    return shared(`c|${key}`, async () => {
+    const refresh = isRefresh(query);
+    return shared(`c|${key}|${refresh ? 'r' : 'c'}`, async () => {
       const reprice = provider.priceCompany ?? priceCompany;
-      const kept = companies.get(key);
+      const kept = await loadCached(companies, 'company', key);
       let quote;
       try {
-        const result = await readQuotes(new URLSearchParams({ provider: provider.id, symbols: symbol }), true);
+        const qParams = new URLSearchParams({ provider: provider.id, symbols: symbol, ...(refresh && { refresh: '1' }) });
+        const result = await readQuotes(qParams, true);
         quote = result.items[0];
         if (quote?.error === 'unknown symbol') throw new MarketsError('unknown symbol', 404);
         const currency = estimateCurrency(quote?.currency);
-        if (kept && now() - kept.at < companyTtlMs && (!currency || currency === kept.value.currency)) {
+        if (!refresh && kept && isDayFresh(kept.at, customCompanyTtlMs) && (!currency || currency === kept.value.currency)) {
           return { company: reprice(kept.value, quote) };
         }
         const value = await provider.company(symbol, quote);
-        companies.delete(key);
-        companies.set(key, { at: now(), value });
-        if (companies.size > 100) companies.delete(companies.keys().next().value);
+        saveCached(companies, 'company', key, { at: now(), value });
         return { company: reprice(value, quote) };
       } catch (error) {
         const failure = error instanceof MarketsError ? error : new MarketsError('failed', 502);
         log(`[markets] ${provider.id} company failed: ${failure.code}`);
-        if (kept && now() - kept.at < staleMs) {
+        if (kept && now() - kept.at < diskStaleMs) {
           const lastQuote = quotes.get(key);
           const priceQuote = quote ?? (lastQuote && now() - lastQuote.at < staleMs ? lastQuote.item : undefined);
-          return { company: reprice(kept.value, priceQuote), stale: { error: failure.code } };
+          return { company: priceQuote ? reprice(kept.value, priceQuote) : kept.value, stale: { error: failure.code } };
         }
         throw failure;
       }
@@ -254,23 +321,42 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     if (!symbol) throw new MarketsError('bad symbol', 400);
     if (typeof provider.intraday !== 'function') throw new MarketsError('not-supported', 404);
     const key = `${provider.id}|${symbol}`;
-    return shared(`i|${key}`, async () => {
-      const kept = intradays.get(key);
-      const ttl = kept?.value?.live === true ? intradayLiveTtlMs : intradayClosedTtlMs;
-      if (kept && now() - kept.at < ttl) return { intraday: kept.value };
+    const refresh = isRefresh(query);
+    return shared(`i|${key}|${refresh ? 'r' : 'c'}`, async () => {
+      const kept = await loadCached(intradays, 'intraday', key);
+      const checkedAt = kept?.checkedAt ?? kept?.at ?? 0;
+      if (!refresh && kept) {
+        if (kept.value.live === true) {
+          if (now() - checkedAt < intradayLiveTtlMs) return { intraday: kept.value };
+        } else {
+          // A closed session from today in its exchange zone is final for today.
+          if (kept.zone && kept.value.session === exchangeDate(now(), kept.zone)) return { intraday: kept.value };
+          if (now() - checkedAt < intradayClosedTtlMs) return { intraday: kept.value };
+        }
+      }
       try {
-        const quote = provider.intradayUsesQuote === false ? undefined
-          : (await readQuotes(new URLSearchParams({ provider: provider.id, symbols: symbol }), true)).items[0];
+        const sameZoneDay = !refresh && kept?.zone && kept.value.session === exchangeDate(now(), kept.zone);
+        const quote = provider.intradayUsesQuote === false
+          ? undefined
+          : (sameZoneDay && kept?.value?.currency
+            ? { symbol, currency: kept.value.currency }
+            : (await readQuotes(new URLSearchParams({ provider: provider.id, symbols: symbol, ...(refresh && { refresh: '1' }) }), true)).items[0]);
         if (quote?.error === 'unknown symbol') throw new MarketsError('unknown symbol', 404);
-        const value = intradayAnswer(await provider.intraday(symbol, quote));
-        intradays.delete(key);
-        intradays.set(key, { at: now(), value });
-        if (intradays.size > 100) intradays.delete(intradays.keys().next().value);
+        const raw = await provider.intraday(symbol, quote, { refresh, saved: refresh ? undefined : kept });
+        const value = intradayAnswer(raw);
+        const bars = Array.isArray(raw?._bars) ? raw._bars
+          : value.points.map(p => ({ time: p.t, close: p.close }));
+        const zone = raw?._zone && typeof raw._zone === 'object' ? raw._zone : kept?.zone;
+        const checked = now();
+        const at = Date.parse(value.asOf) || checked;
+        saveCached(intradays, 'intraday', key, { at, checkedAt: checked, value, bars, ...(zone && { zone }) });
         return { intraday: value };
       } catch (error) {
         const failure = error instanceof MarketsError ? error : new MarketsError('failed', 502);
         log(`[markets] ${provider.id} intraday failed: ${failure.code}`);
-        if (kept && now() - kept.at < staleMs) return { intraday: kept.value, stale: { error: failure.code } };
+        if (kept && now() - (kept.checkedAt ?? kept.at) < diskStaleMs) {
+          return { intraday: kept.value, stale: { error: failure.code } };
+        }
         throw failure;
       }
     });
@@ -307,6 +393,8 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     },
     warm() { void offered().catch(() => {}); },
     close() { for (const provider of list) provider.close?.(); },
+    flushCache: () => disk.flush(),
+    cacheDir: disk.dir,
     // The live field check (scripts/markets-fields.mjs): the provider's field metadata, when it has any.
     provider: id => byId.get(id) ?? null,
   };
@@ -323,7 +411,7 @@ function intradayAnswer(value) {
   return view;
 }
 function positive(value, fallback) {
-  return Number.isInteger(value) && value > 0 && value <= 24 * 3600_000 ? value : fallback;
+  return Number.isInteger(value) && value > 0 && value <= 30 * 86_400_000 ? value : fallback;
 }
 function unique(values) {
   return [...new Set(values)];

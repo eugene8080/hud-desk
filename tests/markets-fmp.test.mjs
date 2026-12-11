@@ -478,7 +478,7 @@ test('FMP limit, plan and attribution strings exist and fit glasses rows in all 
   });
 });
 
-test('source switching keeps separate Bloomberg, Twelve Data and FMP watchlists and keys; Settings card wires FMP controls', async () => {
+test('source switching shares ONE phone watchlist across phone radios while keeping Bloomberg separate; Settings card wires FMP controls', async () => {
   await inLangAsync('en', async () => {
     const stored = new Map();
     const storage = { get: async name => stored.get(name) ?? '', set: async (name, value) => { stored.set(name, value); } };
@@ -498,7 +498,7 @@ test('source switching keeps separate Bloomberg, Twelve Data and FMP watchlists 
     await dm.saveKey(twelveKey, 'twelve-data');
     await dm.source.saveSettings({ provider: 'twelve-data', watchlist: ['FNDX'] });
 
-    // Save FMP key, switch to FMP, and set FMP watchlist (including international & index).
+    // Save FMP key, switch to FMP, and set the unified phone watchlist (including international & index).
     await dm.saveKey(fmpKey, 'fmp');
     const fmpSettings = await dm.source.saveSettings({ provider: 'fmp', watchlist: [' nwtq ', '0001.hk', '^gspc'] });
     assert.deepEqual(plain(fmpSettings.watchlist), ['NWTQ', '0001.HK', '^GSPC']);
@@ -506,9 +506,11 @@ test('source switching keeps separate Bloomberg, Twelve Data and FMP watchlists 
     assert.equal(dm.keySaved('fmp'), true);
     assert.equal(dm.keySaved('twelve-data'), true);
 
-    // Switching back to Twelve Data and Bloomberg preserves every source's watchlist.
+    // All three phone radios share ONE watchlist; Bloomberg keeps its own separate watchlist.
     await dm.source.saveSettings({ provider: 'twelve-data' });
-    assert.deepEqual(plain((await dm.source.settings()).watchlist), ['FNDX']);
+    assert.deepEqual(plain((await dm.source.settings()).watchlist), ['NWTQ', '0001.HK', '^GSPC']);
+    await dm.source.saveSettings({ provider: 'twelve-fmp' });
+    assert.deepEqual(plain((await dm.source.settings()).watchlist), ['NWTQ', '0001.HK', '^GSPC']);
     await dm.source.saveSettings({ provider: 'bloomberg' });
     assert.deepEqual(plain((await dm.source.settings()).watchlist), ['NWTQ US Equity']);
     await dm.source.saveSettings({ provider: 'fmp' });

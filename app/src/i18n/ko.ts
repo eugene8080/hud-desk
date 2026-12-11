@@ -1208,6 +1208,8 @@ export const ko: Record<Key, string> = {
   marketsFmpLimit: "FMP 한도 초과, {0}초 후 재시도",
   marketsFmpLimitMin: "FMP 한도 초과, {0}분 후 재시도",
   marketsFmpDaily: "FMP: 오늘 호출 한도 소진, {0} 초기화",
+  marketsFmpQuota: "FMP: 오늘 {0}/{1}회 호출, {2} 초기화",
+  marketsTwelveQuota: "Twelve Data: 오늘 {0}/{1} 크레딧, {2} 초기화",
   marketsFmpDailyRow: "오늘 호출 한도 소진, {0} 초기화",
   marketsFmpCallsToday: "오늘 FMP 호출: {0} (이 휴대전화)",
   marketsFmpIntradayLimit: "FMP 한도에 도달했습니다. 잠시 후 새로 고침하세요.",

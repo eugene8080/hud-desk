@@ -1,4 +1,5 @@
 import type { DailySeriesView, IntradayView, MarketDetail, MarketQuote } from './markets-contract';
+import type { MarketsCache } from './markets-cache';
 import { thinIntradayPoints } from './markets-intraday';
 
 function numeric(value: unknown): number | undefined {
@@ -14,6 +15,8 @@ export const TWELVE_DATA_SIGNUP_URL = 'https://twelvedata.com/pricing';
 export const TWELVE_DATA = 'twelve-data';
 export const TWELVE_DATA_SOURCE = 'Twelve Data';
 export const TWELVE_DATA_MAX = 8;
+export const TWELVE_DATA_FREE_DAILY_LIMIT = 800;
+export const nextTwelveDataDailyReset = (time: number) => (Math.floor(time / 86_400_000) + 1) * 86_400_000;
 export const twelveDataSymbol = (text: string) => {
   const symbol = text.trim().toUpperCase();
   return /^[A-Z0-9][A-Z0-9./:-]{0,23}$/.test(symbol) ? symbol : null;
@@ -102,23 +105,26 @@ export async function requestTwelveDataDetail(
 }
 
 const MINUTE = 60_000;
+const FIFTEEN_MIN = 15 * MINUTE;
 const DAY = 86_400_000;
 
-export function normalizeTwelveDataIntraday(input: unknown, symbol: string, now: number): IntradayView {
-  const payload = input as { meta?: { currency?: unknown; exchange_timezone?: unknown }; values?: unknown } | null;
-  if (!Array.isArray(payload?.values)) throw new Error('no data');
-  // The request asks for UTC bar timestamps. Group in the exchange timezone when it is supplied.
-  let dayFormat: Intl.DateTimeFormat;
-  const zone = typeof payload.meta?.exchange_timezone === 'string' ? payload.meta.exchange_timezone : 'UTC';
+type TwelveParsedBar = { t: string; close: number; time: number; open?: number; high?: number; low?: number };
+
+function dayFormatterFor(zone: string): Intl.DateTimeFormat {
   const options = { year: 'numeric', month: '2-digit', day: '2-digit' } as const;
-  try { dayFormat = new Intl.DateTimeFormat('en-CA', { ...options, timeZone: zone }); }
-  catch { dayFormat = new Intl.DateTimeFormat('en-CA', { ...options, timeZone: 'UTC' }); }
-  const dayOf = (ms: number) => {
-    const parts = dayFormat.formatToParts(ms);
-    return ['year', 'month', 'day'].map(kind => parts.find(part => part.type === kind)?.value).join('-');
-  };
-  const valid = new Map<string, { t: string; close: number; time: number; open?: number; high?: number; low?: number }>();
-  for (const bar of payload.values) {
+  try { return new Intl.DateTimeFormat('en-CA', { ...options, timeZone: zone }); }
+  catch { return new Intl.DateTimeFormat('en-CA', { ...options, timeZone: 'UTC' }); }
+}
+
+function zoneDayOf(ms: number, fmt: Intl.DateTimeFormat): string {
+  const parts = fmt.formatToParts(ms);
+  return ['year', 'month', 'day'].map(kind => parts.find(part => part.type === kind)?.value).join('-');
+}
+
+function parseTwelveDataBars(values: unknown, now: number): TwelveParsedBar[] {
+  if (!Array.isArray(values)) return [];
+  const valid = new Map<string, TwelveParsedBar>();
+  for (const bar of values) {
     const date = bar?.datetime, close = numeric(bar?.close);
     if (typeof date !== 'string' || !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(date) || close === undefined) continue;
     const time = Date.parse(date.replace(' ', 'T') + 'Z');
@@ -126,19 +132,39 @@ export function normalizeTwelveDataIntraday(input: unknown, symbol: string, now:
     const t = new Date(time).toISOString();
     valid.set(t, { t, close, time, open: numeric(bar.open), high: numeric(bar.high), low: numeric(bar.low) });
   }
-  const bars = [...valid.values()].sort((a, b) => a.time - b.time), last = bars.at(-1);
+  return [...valid.values()].sort((a, b) => a.time - b.time);
+}
+
+function buildTwelveIntradayFromBars(
+  bars: TwelveParsedBar[], symbol: string, now: number, zone: string,
+  meta: { currency?: string; fallbackPreviousClose?: number; asOfOverride?: string } = {},
+): { view: IntradayView; bars: TwelveParsedBar[] } {
+  const last = bars.at(-1);
   if (!last) throw new Error('no data');
+  const dayFormat = dayFormatterFor(zone);
+  const dayOf = (ms: number) => zoneDayOf(ms, dayFormat);
   const session = dayOf(last.time);
   const first = bars.findIndex(bar => dayOf(bar.time) === session);
   const current = bars.slice(first);
-  const currency = typeof payload.meta?.currency === 'string' && /^[A-Za-z]{3}$/.test(payload.meta.currency) ? payload.meta.currency : undefined;
-  return {
-    symbol, source: 'Twelve Data', asOf: new Date(now).toISOString(), delayNote: TWELVE_DATA_DELAY, currency,
+  const previousClose = bars[first - 1]?.close ?? meta.fallbackPreviousClose;
+  const view: IntradayView = {
+    symbol, source: 'Twelve Data', asOf: meta.asOfOverride || new Date(now).toISOString(), delayNote: TWELVE_DATA_DELAY,
+    currency: meta.currency,
     session, live: session === dayOf(now) && now - last.time < 30 * MINUTE, intervalMin: 5,
     points: thinIntradayPoints(current.map(({ t, close }) => ({ t, close }))),
-    previousClose: bars[first - 1]?.close, open: current[0].open,
+    previousClose, open: current[0].open,
     high: Math.max(...current.map(bar => bar.high ?? bar.close)), low: Math.min(...current.map(bar => bar.low ?? bar.close)), last: last.close,
   };
+  return { view, bars: current };
+}
+
+export function normalizeTwelveDataIntraday(input: unknown, symbol: string, now: number): IntradayView {
+  const payload = input as { meta?: { currency?: unknown; exchange_timezone?: unknown }; values?: unknown } | null;
+  if (!Array.isArray(payload?.values)) throw new Error('no data');
+  const zone = typeof payload.meta?.exchange_timezone === 'string' ? payload.meta.exchange_timezone : 'UTC';
+  const currency = typeof payload.meta?.currency === 'string' && /^[A-Za-z]{3}$/.test(payload.meta.currency) ? payload.meta.currency : undefined;
+  const bars = parseTwelveDataBars(payload.values, now);
+  return buildTwelveIntradayFromBars(bars, symbol, now, zone, { currency }).view;
 }
 
 export function normalizeTwelveDataDaily(input: unknown, symbol: string, now: number): DailySeriesView {
@@ -221,21 +247,26 @@ function retryAt(response: Response, time: number, daily: boolean) {
   return Number.isFinite(retry) ? Math.max(retry, fallback) : fallback;
 }
 
-type RateState = { credits: number[]; cooldown: number; dailyReset?: number; day?: string; dayUsed?: number };
+type RateState = { credits: number[]; cooldown: number; dailyReset?: number; day?: string; dayUsed?: number; paid?: boolean };
 type RateStorage = { load(): Promise<string>; save(value: string): Promise<void> };
+type CachedTwelveIntraday = { view: IntradayView; bars: TwelveParsedBar[]; zone: string; previousClose?: number; checkedAt: number };
+type TwelveReadOptions = { refresh?: boolean };
 
 const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
+const toTwelveStartDate = (iso: string) => iso.slice(0, 19).replace('T', ' ');
 
 // Phone and glasses share one reader. Reserve credits before fetch and serialize batches so a
 // 429 can stop all callers. Quota timestamps, daily reset and this phone's UTC-day credit count
 // survive a WebView reload. Twelve Data's /api_usage endpoint costs 1 credit per request, so we
 // never call it.
-export function createTwelveDataReader(request: typeof fetch = fetch, now = Date.now, storage?: RateStorage) {
+export function createTwelveDataReader(request: typeof fetch = fetch, now = Date.now, storage?: RateStorage, initialStore?: MarketsCache) {
+  let store = initialStore;
   const cache = new Map<string, MarketQuote>();
-  const series = new Map<string, IntradayView>();
+  const series = new Map<string, CachedTwelveIntraday>();
   const dailyCache = new Map<string, { day: string; view: DailySeriesView }>();
   const earningsCache = new Map<string, TwelveDataEarnings>();
   let earningsPlanBlocked = false;
+  let paidPlan = false;
   let credits: number[] = [];
   let cooldown = 0;
   let dailyReset = 0;
@@ -244,6 +275,26 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
   let revision = 0;
   let pending = Promise.resolve<unknown>(undefined);
   let loaded = false;
+
+  function hydrateCache() {
+    if (!store) return;
+    for (const { key, value } of store.entriesWithPrefix<MarketQuote>('twelve:quote:')) {
+      const sym = key.slice('twelve:quote:'.length);
+      if (sym && value && typeof value.last === 'number' && !cache.has(sym)) cache.set(sym, value);
+    }
+    for (const { key, value } of store.entriesWithPrefix<CachedTwelveIntraday>('twelve:intraday:')) {
+      const sym = key.slice('twelve:intraday:'.length);
+      if (sym && value?.view && Array.isArray(value.bars) && !series.has(sym)) series.set(sym, value);
+    }
+    for (const { key, value } of store.entriesWithPrefix<{ day: string; view: DailySeriesView }>('twelve:daily:')) {
+      const sym = key.slice('twelve:daily:'.length);
+      if (sym && value?.day && value?.view && !dailyCache.has(sym)) dailyCache.set(sym, value);
+    }
+    for (const { key, value } of store.entriesWithPrefix<TwelveDataEarnings>('twelve:earnings:')) {
+      const sym = key.slice('twelve:earnings:'.length);
+      if (sym && value?.asOf && Array.isArray(value.rows) && !earningsCache.has(sym)) earningsCache.set(sym, value);
+    }
+  }
 
   function syncDay(time: number) {
     const today = utcDay(time);
@@ -256,6 +307,8 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
 
   async function loadRate() {
     if (loaded) return;
+    await store?.ready().catch(() => undefined);
+    hydrateCache();
     try {
       const state = JSON.parse(await storage?.load() || '{}') as Partial<RateState>;
       if (Array.isArray(state.credits)) credits = state.credits.filter(Number.isFinite).sort((a, b) => a - b).slice(-TWELVE_DATA_MAX);
@@ -266,11 +319,12 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
         day = state.day;
         dayUsed = Math.floor(state.dayUsed);
       }
+      if (state.paid === true) paidPlan = true;
     } catch { /* An empty or unreadable record has no reservations. */ }
     syncDay(now());
     loaded = true;
   }
-  const saveRate = () => storage?.save(JSON.stringify({ credits, cooldown, dailyReset, day, dayUsed }));
+  const saveRate = () => storage?.save(JSON.stringify({ credits, cooldown, dailyReset, day, dayUsed, ...(paidPlan && { paid: true }) }));
   async function reserve(size: number, start: number) {
     const prevCredits = credits.length, prevDay = day, prevUsed = dayUsed, prevDailyReset = dailyReset;
     syncDay(start);
@@ -292,19 +346,26 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
     return next;
   }
 
-  async function read(symbols: string[], key: string, generation: number): Promise<MarketQuote[]> {
+  async function read(symbols: string[], key: string, generation: number, options?: TwelveReadOptions): Promise<MarketQuote[]> {
     const errorRow = (symbol: string, error: string) => ({ symbol, error });
     await loadRate();
     const start = now();
+    const refresh = !!options?.refresh;
     syncDay(start);
     if (generation !== revision || !key) return symbols.map(symbol => errorRow(symbol, 'twelve-key-required'));
     credits = credits.filter(credit => start - credit < MINUTE);
-    const eligible = [...new Set(symbols)].filter(symbol => {
+    const unique = [...new Set(symbols)];
+    const failed = new Map<string, MarketQuote>();
+    const valid = unique.filter(symbol => {
+      if (twelveDataSymbol(symbol) === symbol) return true;
+      failed.set(symbol, errorRow(symbol, 'unknown symbol'));
+      return false;
+    });
+    const eligible = refresh ? valid : valid.filter(symbol => {
       const cached = cache.get(symbol);
       return !cached?.asOf || start - Date.parse(cached.asOf) >= MINUTE;
     });
     const batch = start < cooldown ? [] : eligible.slice(0, TWELVE_DATA_MAX - credits.length);
-    const failed = new Map<string, MarketQuote>();
     const throttled = new Set<string>();
     if (batch.length) {
       try { await reserve(batch.length, start); }
@@ -335,12 +396,20 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
             if ('name' in row && row.name?.includes(key)) row.name = symbol;
             // Never cache error rows: a transient 'no price' or unavailable row should retry on the next Refresh.
             if (row.error) failed.set(symbol, row);
-            else cache.set(symbol, { ...row, asOf });
+            else {
+              const stored = { ...row, asOf };
+              cache.set(symbol, stored);
+              store?.setJson(`twelve:quote:${symbol}`, stored);
+            }
           } catch {
             failed.set(symbol, errorRow(symbol, 'no price'));
           }
         }
         if (throttled.size) await saveRate();
+        else if (!paidPlan && dayUsed > TWELVE_DATA_FREE_DAILY_LIMIT && batch.some(s => cache.has(s))) {
+          paidPlan = true;
+          await saveRate();
+        }
       } catch {
         for (const symbol of batch) failed.set(symbol, errorRow(symbol, 'twelve-unavailable'));
       }
@@ -362,30 +431,53 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
   }
 
   return {
+    attachCache(next: MarketsCache) {
+      store = next;
+      if (loaded) hydrateCache();
+    },
     load: () => enqueue(() => loadRate()),
     creditsToday() {
       return day === utcDay(now()) ? dayUsed : 0;
     },
-    quotes(symbols: string[], key: string) {
-      return enqueue(generation => read(symbols, key, generation));
+    quotaInfo() {
+      const t = now();
+      syncDay(t);
+      const used = day === utcDay(t) ? dayUsed : 0;
+      const dailyLimited = dailyReset > t;
+      const resetAt = new Date(dailyLimited ? dailyReset : nextTwelveDataDailyReset(t)).toISOString();
+      return { provider: TWELVE_DATA, used, limit: paidPlan ? null : TWELVE_DATA_FREE_DAILY_LIMIT, resetAt, dailyLimited };
     },
-    intraday(symbol: string, key: string) {
+    quotes(symbols: string[], key: string, options?: TwelveReadOptions) {
+      return enqueue(generation => read(symbols, key, generation, options));
+    },
+    intraday(symbol: string, key: string, options?: TwelveReadOptions) {
       return enqueue(async generation => {
         if (twelveDataSymbol(symbol) !== symbol) throw new Error('bad symbol');
         await loadRate();
         if (!key || generation !== revision) throw new Error('twelve-key-required');
-        const start = now(), cached = series.get(symbol);
+        const start = now(), saved = series.get(symbol), refresh = !!options?.refresh;
         syncDay(start);
         credits = credits.filter(credit => start - credit < MINUTE);
-        if (cached && start - Date.parse(cached.asOf) < MINUTE) return cached;
+        if (!refresh && saved) {
+          const todayInZone = zoneDayOf(start, dayFormatterFor(saved.zone));
+          if (saved.view.live) {
+            if (start - saved.checkedAt < MINUTE) return saved.view;
+          } else {
+            // A closed session for today in the exchange zone is final for today.
+            if (saved.view.session === todayInZone) return saved.view;
+            if (start - saved.checkedAt < FIFTEEN_MIN) return saved.view;
+          }
+        }
         const wait = Math.max(cooldown, credits.length >= TWELVE_DATA_MAX ? credits[0] + MINUTE : 0);
         if (wait > start) {
           throw new Error(dailyReset > start ? `twelve-daily:${new Date(dailyReset).toISOString()}` : 'twelve-limit');
         }
         await reserve(1, start);
         if (generation !== revision) throw new Error('twelve-key-required');
-        const { response, result } = await requestData('/time_series',
-          { symbol, interval: '5min', outputsize: '300', timezone: 'UTC' }, key, request);
+        const incremental = !refresh && !!saved && saved.bars.length > 0;
+        const query: Record<string, string> = { symbol, interval: '5min', outputsize: '300', timezone: 'UTC' };
+        if (incremental) query.start_date = toTwelveStartDate(saved.bars.at(-1)!.t);
+        const { response, result } = await requestData('/time_series', query, key, request);
         if (generation !== revision) throw new Error('twelve-key-required');
         const error = providerError(result), code = response.ok ? error?.code : response.status;
         if (code === 429 || error?.code === 429) {
@@ -397,23 +489,67 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
         }
         if (code === 402 || error?.plan) throw new Error('twelve-plan');
         if (code === 401 || code === 403) throw new Error('twelve-key-access');
+        // Incremental start_date past the latest available bar returns 400/empty on closed sessions: keep saved bars.
+        const payload = result as { meta?: { currency?: unknown; exchange_timezone?: unknown }; values?: unknown } | null;
+        if (incremental && (code === 400 || !Array.isArray(payload?.values) || !payload.values.length)) {
+          const received = now();
+          const built = buildTwelveIntradayFromBars(saved.bars, symbol, received, saved.zone, {
+            currency: saved.view.currency,
+            fallbackPreviousClose: saved.previousClose ?? saved.view.previousClose,
+            asOfOverride: saved.view.asOf,
+          });
+          const updated: CachedTwelveIntraday = { ...saved, view: built.view, checkedAt: received };
+          series.set(symbol, updated);
+          store?.setJson(`twelve:intraday:${symbol}`, updated);
+          return built.view;
+        }
         if (code === 400 || code === 404) throw new Error('unknown symbol');
         if (!response.ok || error) throw new Error('twelve-unavailable');
-        const view = normalizeTwelveDataIntraday(result, symbol, now());
-        series.set(symbol, view);
-        return view;
+        const received = now();
+        const zone = typeof payload?.meta?.exchange_timezone === 'string' ? payload.meta.exchange_timezone : (saved?.zone ?? 'UTC');
+        const currency = typeof payload?.meta?.currency === 'string' && /^[A-Za-z]{3}$/.test(payload.meta.currency)
+          ? payload.meta.currency : saved?.view.currency;
+        const parsed = parseTwelveDataBars(payload?.values, received);
+        let mergedBars: TwelveParsedBar[];
+        let noNewBars = false;
+        if (incremental) {
+          const lastSaved = saved.bars.at(-1)!;
+          const newer = parsed.filter(bar => bar.time >= lastSaved.time);
+          noNewBars = newer.length === 0 || (newer.length === 1 && newer[0].time === lastSaved.time && newer[0].close === lastSaved.close);
+          const byTime = new Map<string, TwelveParsedBar>();
+          for (const bar of saved.bars) byTime.set(bar.t, bar);
+          for (const bar of newer) byTime.set(bar.t, bar);
+          mergedBars = [...byTime.values()].sort((a, b) => a.time - b.time);
+        } else {
+          mergedBars = parsed;
+        }
+        const built = buildTwelveIntradayFromBars(mergedBars, symbol, received, zone, {
+          currency,
+          fallbackPreviousClose: saved?.previousClose ?? saved?.view.previousClose,
+          asOfOverride: noNewBars ? saved?.view.asOf : undefined,
+        });
+        const stored: CachedTwelveIntraday = {
+          view: built.view,
+          bars: built.bars,
+          zone,
+          ...(built.view.previousClose !== undefined && { previousClose: built.view.previousClose }),
+          checkedAt: received,
+        };
+        series.set(symbol, stored);
+        store?.setJson(`twelve:intraday:${symbol}`, stored);
+        return built.view;
       });
     },
-    daily(symbol: string, key: string) {
+    daily(symbol: string, key: string, options?: TwelveReadOptions) {
       return enqueue(async generation => {
         if (twelveDataSymbol(symbol) !== symbol) throw new Error('bad symbol');
         await loadRate();
         if (!key || generation !== revision) throw new Error('twelve-key-required');
-        const start = now(), today = utcDay(start);
+        const start = now(), today = utcDay(start), refresh = !!options?.refresh;
         syncDay(start);
         credits = credits.filter(credit => start - credit < MINUTE);
         const cached = dailyCache.get(symbol);
-        if (cached && cached.day === today) return cached.view;
+        if (!refresh && cached && cached.day === today) return cached.view;
         const wait = Math.max(cooldown, credits.length >= TWELVE_DATA_MAX ? credits[0] + MINUTE : 0);
         if (wait > start) {
           throw new Error(dailyReset > start ? `twelve-daily:${new Date(dailyReset).toISOString()}` : 'twelve-limit');
@@ -436,20 +572,23 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
         if (code === 400 || code === 404) throw new Error('unknown symbol');
         if (!response.ok || error) throw new Error('twelve-unavailable');
         const view = normalizeTwelveDataDaily(result, symbol, now());
-        dailyCache.set(symbol, { day: today, view });
+        const entry = { day: today, view };
+        dailyCache.set(symbol, entry);
+        store?.setJson(`twelve:daily:${symbol}`, entry);
         return view;
       });
     },
-    earnings(symbol: string, key: string) {
+    earnings(symbol: string, key: string, options?: TwelveReadOptions) {
       return enqueue(async generation => {
         if (twelveDataSymbol(symbol) !== symbol) throw new Error('bad symbol');
         await loadRate();
         if (!key || generation !== revision) throw new Error('twelve-key-required');
-        if (earningsPlanBlocked) throw new Error('twelve-plan');
+        const refresh = !!options?.refresh;
+        if (!refresh && earningsPlanBlocked) throw new Error('twelve-plan');
         const start = now(), cached = earningsCache.get(symbol);
         syncDay(start);
         credits = credits.filter(credit => start - credit < MINUTE);
-        if (cached && start - Date.parse(cached.asOf) < DAY) return cached;
+        if (!refresh && cached && utcDay(Date.parse(cached.asOf)) === utcDay(start)) return cached;
         const wait = Math.max(cooldown, credits.length >= TWELVE_DATA_MAX ? credits[0] + MINUTE : 0);
         if (wait > start) {
           throw new Error(dailyReset > start ? `twelve-daily:${new Date(dailyReset).toISOString()}` : 'twelve-limit');
@@ -473,17 +612,25 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
         if (code === 401) throw new Error('twelve-key-access');
         if (!response.ok || error) throw new Error('twelve-unavailable');
         const view = normalizeTwelveDataEarnings(result, symbol, now());
+        if (!paidPlan) {
+          paidPlan = true;
+          await saveRate()?.catch(() => {});
+        }
         earningsCache.set(symbol, view);
+        store?.setJson(`twelve:earnings:${symbol}`, view);
         return view;
       });
     },
     clear() {
       revision++;
       earningsPlanBlocked = false;
+      paidPlan = false;
       cache.clear();
       series.clear();
       dailyCache.clear();
       earningsCache.clear();
+      store?.clearPrefix('twelve:');
+      store?.clearProviderViews(TWELVE_DATA);
       // Keep reservations, daily count and cooldown even when a key is removed and re-entered.
     },
   };

@@ -8,8 +8,8 @@
 // when the source has them (Bloomberg, FMP, Twelve Data + FMP, Demo data), else the quote detail the glasses show
 // (Eugene, 2026-12-10: "we don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
-import { dailyLimitText, detailLines, marketChoiceLabelKey, marketSourceChoices, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
-  type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
+import { dailyLimitText, detailLines, marketChoiceLabelKey, marketQuotaLine, marketSourceChoices, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
+  type MarketQuotaInfo, type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA, TWELVE_DATA_SIGNUP_URL, TWELVE_DATA_SOURCE } from './markets-twelve-data';
 import { FMP, FMP_HOME_URL, FMP_SIGNUP_URL, FMP_SOURCE, FMP_TERMS_URL } from './markets-fmp';
@@ -24,11 +24,17 @@ export type MarketsDeps = {
   offered(): boolean;
   source(): MarketsSource;
   // The glasses supply the watchlist when their Markets module opens.
-  readWatchlist?(): Promise<MarketWatchlist>;
+  readWatchlist?(force?: boolean): Promise<MarketWatchlist>;
+  savedWatchlist?(provider: string): MarketQuotes | undefined;
+  savedSecurity?(provider: string, symbol: string, company: boolean): MarketSecurity | undefined;
+  saveWatchlist?(provider: string, answer: MarketQuotes): void;
+  saveSecurity?(provider: string, symbol: string, company: boolean, result: MarketSecurity): void;
+  diag?(line: string): void;
   changed(settings?: MarketsSettings): void;
   keySaved?(provider?: string): boolean;
   saveKey?(key: string, provider?: string): Promise<void>;
   creditsToday?(provider?: string): number;
+  quota?(provider?: string): MarketQuotaInfo[];
   marker?(provider: string, quote: MarketQuote, reading: boolean, failed: boolean): string;
   threshold?(): MarketThreshold;
   setThreshold?(value: MarketThreshold): Promise<void>;
@@ -169,18 +175,44 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   // Settings opened on its own reads the saved choice. The module page reads whatever is on screen (Demo mode included).
   const choiceApi = () => (settingsOn && !moduleOn && deps.choiceSource ? deps.choiceSource() : deps.source());
 
-  async function load(readQuotes: boolean) {
+  function alignSavedWatchlist(saved: MarketQuotes | undefined, watchlist: string[]): MarketQuotes | null {
+    if (!saved || !watchlist.length) return null;
+    const bySymbol = new Map(saved.items.map(item => [item.symbol, item]));
+    const items = watchlist.map(symbol => bySymbol.get(symbol) ?? { symbol });
+    return items.some(item => typeof item.last === 'number') ? { ...saved, items } : null;
+  }
+
+  async function load(readQuotes: boolean, force = false) {
     const current = ++watchlistLoad;
+    const t0 = Date.now();
     try {
       const next = await choiceApi().settings();
       if (current !== watchlistLoad) return;
       settings = next;
+      if (!readQuotes) { draw(); return; }
+      let hasSaved = !!shownQuotes()?.items.some(item => typeof item.last === 'number');
+      if (!hasSaved) {
+        const saved = alignSavedWatchlist(deps.savedWatchlist?.(next.provider), next.watchlist);
+        if (saved) {
+          quotes = saved;
+          failed = false;
+          hasSaved = true;
+        }
+      }
+      // Show saved prices at once with no spinner; only show working dots when nothing is saved yet.
+      reading = !hasSaved;
       draw();
-      if (!readQuotes) return;
-      reading = true;
-      draw();
-      const result = deps.readWatchlist ? await deps.readWatchlist() : { answer: await deps.source().quotes(next.provider) };
-      if (current === watchlistLoad) showQuotes(result);
+      const savedMs = hasSaved ? Date.now() - t0 : null;
+      const result = deps.readWatchlist
+        ? await deps.readWatchlist(force)
+        : { answer: await deps.source().quotes(next.provider, force ? { refresh: true } : undefined) };
+      if (current === watchlistLoad) {
+        if (!deps.readWatchlist) {
+          if (result.answer && !result.failed) deps.saveWatchlist?.(result.answer.provider, result.answer);
+          deps.diag?.(`Markets watchlist (phone): saved ${savedMs === null ? '-' : `${savedMs}ms`} / fresh ${Date.now() - t0}ms`);
+        }
+        showQuotes(result);
+      }
     } catch (error) {
       if (current !== watchlistLoad) return;
       const code = marketReadError(error);
@@ -248,17 +280,26 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     return b;
   }
 
-  function loadCompany(symbol: string, shared?: Promise<MarketSecurity>, opening = false) {
+  function loadCompany(symbol: string, shared?: Promise<MarketSecurity>, opening = false, force = false) {
     if (!settings && !shared) return;
     const prior = companies.get(symbol);
-    if (!shared && prior?.request) return prior.request;
+    if (!shared && !force && prior?.request) return prior.request;
+    const t0 = Date.now();
     const provider = settings?.provider;
     const company = !!settings && companyCandidate(symbol) && mayOfferCompany(settings.provider, settings.providers);
-    const request = shared ?? readMarketSecurity(deps.source(), symbol, provider, company, prior?.result);
-    companies.set(symbol, { result: prior?.result, request });
+    const saved = prior?.result ?? (provider ? deps.savedSecurity?.(provider, symbol, company) : undefined);
+    const hasSaved = !!saved && !('error' in saved);
+    const request = shared ?? readMarketSecurity(deps.source(), symbol, provider, company, saved, true, force ? { refresh: true } : undefined);
+    companies.set(symbol, { result: saved, request });
+    const savedMs = hasSaved ? Date.now() - t0 : null;
     void request.then(result => {
       if (companies.get(symbol)?.request !== request) return;
       companies.set(symbol, { result });
+      if (!shared && provider) {
+        if (!('error' in result)) deps.saveSecurity?.(provider, symbol, 'view' in result, result);
+        const kind = 'view' in result ? 'company' : result.daily ? 'daily' : result.intraday ? 'intraday' : 'quote';
+        deps.diag?.(`Markets ${displaySymbol(symbol)} ${kind} (phone): saved ${savedMs === null ? '-' : `${savedMs}ms`} / fresh ${Date.now() - t0}ms`);
+      }
       if (opening && moduleOn && openSymbol === symbol && provider === settings?.provider && provider) {
         deps.seenOnPhone?.(provider, symbol, result);
       }
@@ -335,19 +376,24 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     name.addEventListener('click', () => toggleCompany(symbol));
     row.append(name);
     const value = el(doc, 'div', 'mkt-px');
-    if (quote && typeof quote.last === 'number' && (!quote.error || quote.cached)) {
-      value.append(el(doc, 'span', '', formatPrice(quote.last)));
+    const hasPrice = !!quote && typeof quote.last === 'number' && (!quote.error || !!quote.cached);
+    if (hasPrice) {
+      value.append(el(doc, 'span', '', formatPrice(quote.last!)));
       if (typeof quote.changePct === 'number') {
         const direction = quote.changePct > 0 ? ' up' : quote.changePct < 0 ? ' down' : '';
         value.append(el(doc, 'span', `mkt-chg${direction}`, formatPct(quote.changePct)));
       }
       if (settings?.provider === TWELVE_DATA || settings?.provider === FMP || settings?.provider === COMBINED) value.append(el(doc, 'span', 'muted', quoteTimeText(quote)));
     }
-    const keyGap = quote?.error === 'twelve-key-required' || quote?.error === 'fmp-key-required';
-    const rowStatus = quote && !keyGap
-      ? (quote.dailyLimitReset && dailyBanner ? (quote.cached ? tr('marketsCached') : '') : marketQuoteStatus(quote, quote.provider ?? settings?.provider))
+    // Every row without a price must say why (daily limit, plan limit, missing key, unavailable, or no price).
+    // Only rows that already display a cached price collapse the repeated daily-limit sentence to 'Cached quote'.
+    const rowStatus = quote
+      ? (hasPrice && quote.dailyLimitReset && dailyBanner
+        ? (quote.cached ? tr('marketsCached') : '')
+        : marketQuoteStatus(quote, quote.provider ?? settings?.provider))
       : '';
-    if (rowStatus) value.append(el(doc, 'span', 'muted', rowStatus));
+    const fallbackStatus = !hasPrice && !rowStatus && !reading ? (loadError || marketsErrorText('no price')) : '';
+    if (rowStatus || fallbackStatus) value.append(el(doc, 'span', 'muted', rowStatus || fallbackStatus));
     row.append(value);
     const actions = el(doc, 'div', 'mkt-actions');
     actions.append(
@@ -485,12 +531,16 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       list.replaceChildren(...(settings
         ? watchlist.length ? watchlist.flatMap((symbol, at) => drawRow(symbol, at, watchlist.length, dailyReset)) : [el(doc, 'p', 'muted', tr('marketsEmptyPhone'))]
         : [el(doc, 'p', 'muted', loadError || tr('loadingShort'))]));
-      // The source, the data time and the delay of what the list shows (the contest's rules: every view names them).
-      source.textContent = available ? sourceLine(available) : '';
-      if (available?.provider === TWELVE_DATA || available?.provider === FMP || available?.provider === COMBINED) {
+      // The source, the data time and the delay of what the list shows (the contest's rules: every view names them),
+      // plus daily quota only when it matters (>= 80% of free allowance or daily limit reached).
+      const baseSource = available ? sourceLine(available) : '';
+      const quotaText = marketQuotaLine(deps.quota?.(settings?.provider) ?? []);
+      const sourceText = [baseSource, quotaText].filter(Boolean).join(' · ');
+      source.textContent = sourceText;
+      if (available && (available.provider === TWELVE_DATA || available.provider === FMP || available.provider === COMBINED)) {
         linkifySource(source.textContent, available.source);
       }
-      source.hidden = !available;
+      source.hidden = !sourceText;
       if (loadError && settings) status.textContent = loadError;
       activeSource.textContent = activeSourceText();
       changeButton.textContent = tr('marketsChangeInSettings');
@@ -578,8 +628,8 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   });
   refresh.addEventListener('click', () => {
     status.textContent = '';
-    void load(true);
-    if (openSymbol) void loadCompany(openSymbol);
+    void load(true, true);
+    if (openSymbol) void loadCompany(openSymbol, undefined, false, true);
   });
 
   return {
@@ -599,9 +649,12 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
         return;
       }
       // Opening the module page reads the watchlist, unless the glasses already own that read.
+      // When returning to Markets with missing or blank placeholder rows (e.g. after switching radios), read immediately.
       // Settings only needs the saved source and keys. A redraw of the page already open does not read again.
+      const hasBlankRows = !shownQuotes() || shownQuotes()!.items.some(item =>
+        typeof item.last !== 'number' && !item.error && !item.dailyLimitReset && item.retrySeconds === undefined);
       if (!settings) void load(moduleVisible && !deps.readWatchlist);
-      else if (moduleVisible && !wasModule && !deps.readWatchlist) void load(true);
+      else if (moduleVisible && !wasModule && (!deps.readWatchlist || (!reading && hasBlankRows))) void load(true);
       else draw();
     },
     // The glasses read new quotes: the card shows the same ones.

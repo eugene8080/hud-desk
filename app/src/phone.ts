@@ -18,7 +18,7 @@ import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { createPhoneLibrary } from './phone-library';
 import { createPhoneNews } from './phone-news';
 import { createPhoneMarkets } from './phone-markets';
-import type { MarketQuote, MarketSecurity, MarketWatchlist, MarketsSettings, MarketsSource } from './markets';
+import type { MarketQuotaInfo, MarketQuote, MarketQuotes, MarketSecurity, MarketWatchlist, MarketsSettings, MarketsSource } from './markets';
 import type { MarketThreshold } from './markets-read';
 import { createPhoneOffline } from './phone-offline';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type SharePictureNote, type ShareResult } from './share';
@@ -148,11 +148,17 @@ export type PhoneDeps = {
   // Markets (app/src/phone-markets.ts): the phone card shares the watchlist and ticker reads with the glasses.
   marketsOffered?(): boolean;
   marketsSource?(): MarketsSource;
-  marketsReadWatchlist?(): Promise<MarketWatchlist>;
+  marketsReadWatchlist?(force?: boolean): Promise<MarketWatchlist>;
+  marketsSavedWatchlist?(provider: string): MarketQuotes | undefined;
+  marketsSavedSecurity?(provider: string, symbol: string, company: boolean): MarketSecurity | undefined;
+  marketsSaveWatchlist?(provider: string, answer: MarketQuotes): void;
+  marketsSaveSecurity?(provider: string, symbol: string, company: boolean, result: MarketSecurity): void;
+  marketsDiag?(line: string): void;
   marketsChanged?(settings?: MarketsSettings): void;
   marketsKeySaved?(provider?: string): boolean;
   marketsSaveKey?(key: string, provider?: string): Promise<void>;
   marketsCreditsToday?(provider?: string): number;
+  marketsQuota?(provider?: string): MarketQuotaInfo[];
   marketsMark?(provider: string, quote: MarketQuote, reading: boolean, failed: boolean): string;
   marketsThreshold?(): MarketThreshold;
   marketsSetThreshold?(value: MarketThreshold): Promise<void>;
@@ -447,10 +453,16 @@ export function createPhone(deps: PhoneDeps) {
     offered: () => !!deps.marketsOffered?.() && !!deps.marketsSource,
     source: () => deps.marketsSource!(),
     readWatchlist: deps.marketsReadWatchlist,
+    savedWatchlist: deps.marketsSavedWatchlist,
+    savedSecurity: deps.marketsSavedSecurity,
+    saveWatchlist: deps.marketsSaveWatchlist,
+    saveSecurity: deps.marketsSaveSecurity,
+    diag: deps.marketsDiag,
     changed: settings => deps.marketsChanged?.(settings),
     keySaved: deps.marketsKeySaved,
     saveKey: deps.marketsSaveKey,
     creditsToday: deps.marketsCreditsToday,
+    quota: deps.marketsQuota,
     marker: deps.marketsMark,
     threshold: deps.marketsThreshold,
     setThreshold: deps.marketsSetThreshold,

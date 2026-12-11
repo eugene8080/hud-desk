@@ -1201,6 +1201,8 @@ export const ja: Record<Key, string> = {
   marketsFmpLimit: "FMP上限。{0}秒後に再試行",
   marketsFmpLimitMin: "FMP上限。{0}分後に再試行",
   marketsFmpDaily: "FMP：本日の利用枠終了、{0}にリセット",
+  marketsFmpQuota: "FMP：本日 {0}/{1} 回、{2}にリセット",
+  marketsTwelveQuota: "Twelve Data：本日 {0}/{1} クレジット、{2}にリセット",
   marketsFmpDailyRow: "本日の利用枠終了、{0}リセット",
   marketsFmpCallsToday: "本日の FMP 呼出数：{0}（この端末）",
   marketsFmpIntradayLimit: "FMPの上限です。しばらくして更新してください。",

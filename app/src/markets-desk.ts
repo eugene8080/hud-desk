@@ -1,11 +1,13 @@
-import type { MarketsSource } from './markets';
+import type { MarketQuotaInfo, MarketReadOptions, MarketsSource } from './markets';
 import type { MarketQuote, MarketsProviderInfo, MarketsSettings } from './markets-contract';
-import { createTwelveDataReader, TWELVE_DATA, TWELVE_DATA_DELAY, TWELVE_DATA_MAX, twelveDataSymbol } from './markets-twelve-data';
-import { createFmpReader, FMP, FMP_DEFAULT_WATCHLIST, FMP_DELAY, FMP_MAX, FMP_NAME, FMP_SOURCE, fmpSymbol } from './markets-fmp';
+import type { MarketsCache } from './markets-cache';
+import { createTwelveDataReader, TWELVE_DATA, TWELVE_DATA_DELAY, twelveDataSymbol } from './markets-twelve-data';
+import { createFmpReader, FMP, FMP_DEFAULT_WATCHLIST, FMP_DELAY, FMP_NAME, FMP_SOURCE } from './markets-fmp';
 import { COMBINED, COMBINED_MAX, combinedSymbol, createCombinedReader } from './markets-combined';
 
 type Storage = { get(key: string): Promise<string>; set(key: string, value: string): Promise<void> };
 const SOURCE = 'markets-source';
+const PHONE_LIST = 'markets-phone-list';
 const TWELVE_LIST = 'markets-twelve-list', TWELVE_KEY = 'markets-twelve-key', TWELVE_RATE = 'markets-twelve-rate';
 const FMP_LIST = 'markets-fmp-list', FMP_KEY = 'markets-fmp-key', FMP_RATE = 'markets-fmp-rate';
 const COMBINED_LIST = 'markets-combined-list';
@@ -38,20 +40,18 @@ export const phoneMarketsModules = <T extends string>(modules: T[], phoneSelecte
   phoneSelected && !modules.some(module => module === 'markets') ? [...modules, 'markets'] : modules;
 
 export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridgeOffersMarkets: () => boolean,
-  request: typeof fetch = fetch, now = Date.now) {
-  const twelveReader = createTwelveDataReader(request, now, { load: () => storage.get(TWELVE_RATE), save: value => storage.set(TWELVE_RATE, value) });
-  const fmpReader = createFmpReader(request, now, { load: () => storage.get(FMP_RATE), save: value => storage.set(FMP_RATE, value) });
+  request: typeof fetch = fetch, now = Date.now, initialCache?: MarketsCache) {
+  let cache = initialCache;
+  const twelveReader = createTwelveDataReader(request, now, { load: () => storage.get(TWELVE_RATE), save: value => storage.set(TWELVE_RATE, value) }, cache);
+  const fmpReader = createFmpReader(request, now, { load: () => storage.get(FMP_RATE), save: value => storage.set(FMP_RATE, value) }, cache);
   const combinedReader = createCombinedReader(twelveReader, fmpReader, now);
   let provider: string = COMBINED;
   let twelveKey = '';
   let fmpKey = '';
-  let twelveList = ['AAPL', 'MSFT'];
-  let fmpList = [...FMP_DEFAULT_WATCHLIST];
-  let combinedList = ['AAPL', 'MSFT'];
-  let combinedListSaved = false;
+  // One shared watchlist for all three phone radios (Twelve Data + FMP, FMP, Twelve Data). Bloomberg keeps its own.
+  let phoneList = [...FMP_DEFAULT_WATCHLIST];
 
   const bothKeysSaved = () => !!twelveKey && !!fmpKey;
-  const activeCombinedList = () => (combinedListSaved ? combinedList : twelveList);
 
   function parseSymbols(entries: unknown[], check: (text: string) => string | null, max: number): string[] {
     const result = entries.map(value => typeof value === 'string' ? check(value) : null);
@@ -59,12 +59,27 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     return [...new Set(result as string[])].slice(0, max);
   }
 
-  async function init() {
-    const [saved, savedTwelveKey, savedTwelveList, savedFmpKey, savedFmpList, savedCombinedList] = await Promise.all([
+  function parseLenient(raw: string): string[] {
+    if (!raw) return [];
+    try {
+      const entries: unknown = JSON.parse(raw);
+      if (!Array.isArray(entries)) return [];
+      return entries.map(v => typeof v === 'string' ? combinedSymbol(v) : null).filter((v): v is string => !!v);
+    } catch { return []; }
+  }
+
+  async function init(nextCache?: MarketsCache) {
+    if (nextCache) {
+      cache = nextCache;
+      twelveReader.attachCache(nextCache);
+      fmpReader.attachCache(nextCache);
+    }
+    const [saved, savedTwelveKey, savedFmpKey, savedPhoneList, savedTwelveList, savedFmpList, savedCombinedList] = await Promise.all([
       storage.get(SOURCE).catch(() => ''),
       storage.get(TWELVE_KEY).catch(() => ''),
-      storage.get(TWELVE_LIST).catch(() => ''),
       storage.get(FMP_KEY).catch(() => ''),
+      storage.get(PHONE_LIST).catch(() => ''),
+      storage.get(TWELVE_LIST).catch(() => ''),
       storage.get(FMP_LIST).catch(() => ''),
       storage.get(COMBINED_LIST).catch(() => ''),
       twelveReader.load(),
@@ -76,24 +91,23 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     }
     twelveKey = savedTwelveKey;
     fmpKey = savedFmpKey;
-    try {
-      const entries: unknown = JSON.parse(savedTwelveList);
-      if (Array.isArray(entries)) twelveList = parseSymbols(entries, twelveDataSymbol, TWELVE_DATA_MAX);
-    } catch { /* Use the initial watchlist if storage is unreadable. */ }
-    try {
-      const entries: unknown = JSON.parse(savedFmpList);
-      if (Array.isArray(entries)) fmpList = parseSymbols(entries, fmpSymbol, FMP_MAX);
-    } catch { /* Use the initial watchlist if storage is unreadable. */ }
-    try {
-      if (savedCombinedList) {
-        const entries: unknown = JSON.parse(savedCombinedList);
-        if (Array.isArray(entries)) {
-          combinedList = parseSymbols(entries, combinedSymbol, COMBINED_MAX);
-          combinedListSaved = true;
-        }
+    if (savedPhoneList) {
+      try {
+        const entries: unknown = JSON.parse(savedPhoneList);
+        if (Array.isArray(entries)) phoneList = parseSymbols(entries, combinedSymbol, COMBINED_MAX);
+      } catch { /* Use defaults if storage is unreadable. */ }
+    } else {
+      // Migrate legacy separate phone watchlists into one union, in Twelve Data list order first.
+      const legacy = [
+        ...parseLenient(savedTwelveList),
+        ...parseLenient(savedCombinedList),
+        ...parseLenient(savedFmpList),
+      ];
+      if (legacy.length) {
+        phoneList = [...new Set(legacy)].slice(0, COMBINED_MAX);
+        try { await storage.set(PHONE_LIST, JSON.stringify(phoneList)); } catch { /* Migrate again next launch. */ }
       }
-    } catch { /* Start combined list from Twelve Data when storage is unreadable. */ }
-    if (!combinedListSaved) combinedList = [...twelveList];
+    }
   }
 
   async function write(name: string, value: string, target = provider) {
@@ -112,15 +126,13 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     if (!isPhoneMarketsProvider(provider) && provider !== BLOOMBERG) provider = COMBINED;
     if (provider === BLOOMBERG && remote && !offered.some(item => item.id === BLOOMBERG)) provider = COMBINED;
     const active = offered.some(item => item.id === provider);
-    const watchlist = provider === TWELVE_DATA ? [...twelveList]
-      : provider === FMP ? [...fmpList]
-      : provider === COMBINED ? [...activeCombinedList()]
+    const watchlist = isPhoneMarketsProvider(provider) ? [...phoneList]
       : remote?.watchlists?.[provider] ?? (remote?.provider === provider ? remote.watchlist : []);
     return {
       ok: true, provider, watchlist,
-      watchlists: { ...remote?.watchlists, [TWELVE_DATA]: [...twelveList], [FMP]: [...fmpList], [COMBINED]: [...activeCombinedList()] },
+      watchlists: { ...remote?.watchlists, [TWELVE_DATA]: [...phoneList], [FMP]: [...phoneList], [COMBINED]: [...phoneList] },
       providers: [...offered, twelveInfo, fmpInfo],
-      max: provider === TWELVE_DATA ? TWELVE_DATA_MAX : provider === FMP ? FMP_MAX : provider === COMBINED ? COMBINED_MAX : active ? remote?.max ?? 0 : 0,
+      max: isPhoneMarketsProvider(provider) ? COMBINED_MAX : active ? remote?.max ?? 0 : 0,
     };
   }
 
@@ -142,27 +154,11 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
         throw new Error('unknown provider');
       }
       if (change.watchlist) {
-        if (next === TWELVE_DATA) {
-          const nextList = parseSymbols(change.watchlist, twelveDataSymbol, TWELVE_DATA_MAX);
-          await write(TWELVE_LIST, JSON.stringify(nextList), TWELVE_DATA);
-          twelveList = nextList;
-        } else if (next === FMP) {
-          const nextList = parseSymbols(change.watchlist, fmpSymbol, FMP_MAX);
-          await write(FMP_LIST, JSON.stringify(nextList), FMP);
-          fmpList = nextList;
-        } else if (next === COMBINED) {
+        if (isPhoneMarketsProvider(next)) {
           const nextList = parseSymbols(change.watchlist, combinedSymbol, COMBINED_MAX);
-          await write(COMBINED_LIST, JSON.stringify(nextList), COMBINED);
-          combinedList = nextList;
-          combinedListSaved = true;
+          await write(PHONE_LIST, JSON.stringify(nextList), next);
+          phoneList = nextList;
         } else await needBridge().saveSettings({ provider: next, watchlist: change.watchlist });
-      } else if (next === COMBINED && next !== provider) {
-        // Switching on the second phone source keeps the watchlist that was showing.
-        const kept = provider === FMP ? fmpList : provider === TWELVE_DATA ? twelveList : activeCombinedList();
-        const nextList = parseSymbols(kept, combinedSymbol, COMBINED_MAX);
-        await write(COMBINED_LIST, JSON.stringify(nextList), COMBINED);
-        combinedList = nextList;
-        combinedListSaved = true;
       }
       if (next !== provider) {
         await write(SOURCE, next, next);
@@ -170,54 +166,54 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       }
       return settings();
     },
-    async quotes(selected = provider) {
+    async quotes(selected = provider, options?: MarketReadOptions) {
       if (selected === TWELVE_DATA) {
-        const items = await twelveReader.quotes(twelveList, twelveKey);
+        const items = await twelveReader.quotes(phoneList, twelveKey, options);
         return { ...envelope(twelveInfo, items), items };
       }
       if (selected === FMP) {
-        const items = await fmpReader.quotes(fmpList, fmpKey);
+        const items = await fmpReader.quotes(phoneList, fmpKey, options);
         return { ...envelope(fmpInfo, items), items };
       }
       if (selected === COMBINED) {
-        return combinedReader.quotes(activeCombinedList(), twelveKey, fmpKey);
+        return combinedReader.quotes(phoneList, twelveKey, fmpKey, options);
       }
-      return needBridge().quotes(selected);
+      return needBridge().quotes(selected, options);
     },
     // Company support comes from FMP / Twelve Data + FMP (phone) or Bloomberg on the bridge.
-    async company(symbol, selected = provider) {
-      if (selected === FMP) return fmpReader.company(symbol, fmpKey);
-      if (selected === COMBINED) return combinedReader.company(symbol, twelveKey, fmpKey);
+    async company(symbol, selected = provider, options?: MarketReadOptions) {
+      if (selected === FMP) return fmpReader.company(symbol, fmpKey, options);
+      if (selected === COMBINED) return combinedReader.company(symbol, twelveKey, fmpKey, options);
       if (selected === TWELVE_DATA) throw new Error('company-needs-bloomberg');
       const remote = needBridge();
       if (!remote.company) throw new Error('company-needs-bloomberg');
-      return remote.company(symbol, selected);
+      return remote.company(symbol, selected, options);
     },
-    async detail(symbol, selected = provider) {
+    async detail(symbol, selected = provider, options?: MarketReadOptions) {
       if (selected === TWELVE_DATA) {
         if (twelveDataSymbol(symbol) !== symbol) throw new Error('bad symbol');
-        const [quote] = await twelveReader.quotes([symbol], twelveKey);
+        const [quote] = await twelveReader.quotes([symbol], twelveKey, options);
         return { ...envelope(twelveInfo, [quote]), symbol, quote };
       }
-      if (selected === FMP) return fmpReader.detail(symbol, fmpKey);
-      if (selected === COMBINED) return combinedReader.detail(symbol, twelveKey, fmpKey);
-      return needBridge().detail(symbol, selected);
+      if (selected === FMP) return fmpReader.detail(symbol, fmpKey, options);
+      if (selected === COMBINED) return combinedReader.detail(symbol, twelveKey, fmpKey, options);
+      return needBridge().detail(symbol, selected, options);
     },
-    async intraday(symbol, selected = provider) {
-      if (selected === TWELVE_DATA) return twelveReader.intraday(symbol, twelveKey);
-      if (selected === FMP) return fmpReader.intraday(symbol, fmpKey);
-      if (selected === COMBINED) return combinedReader.intraday(symbol, twelveKey, fmpKey);
+    async intraday(symbol, selected = provider, options?: MarketReadOptions) {
+      if (selected === TWELVE_DATA) return twelveReader.intraday(symbol, twelveKey, options);
+      if (selected === FMP) return fmpReader.intraday(symbol, fmpKey, options);
+      if (selected === COMBINED) return combinedReader.intraday(symbol, twelveKey, fmpKey, options);
       const remote = needBridge();
       if (!remote.intraday) throw new Error('not-supported');
-      return remote.intraday(symbol, selected);
+      return remote.intraday(symbol, selected, options);
     },
-    async daily(symbol, selected = provider) {
-      if (selected === TWELVE_DATA) return twelveReader.daily(symbol, twelveKey);
-      if (selected === FMP) return fmpReader.daily(symbol, fmpKey);
-      if (selected === COMBINED) return combinedReader.daily(symbol, twelveKey, fmpKey);
+    async daily(symbol, selected = provider, options?: MarketReadOptions) {
+      if (selected === TWELVE_DATA) return twelveReader.daily(symbol, twelveKey, options);
+      if (selected === FMP) return fmpReader.daily(symbol, fmpKey, options);
+      if (selected === COMBINED) return combinedReader.daily(symbol, twelveKey, fmpKey, options);
       const remote = needBridge();
       if (!remote.daily) throw new Error('not-supported');
-      return remote.daily(symbol, selected);
+      return remote.daily(symbol, selected, options);
     },
   };
 
@@ -231,6 +227,17 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     phoneSelected: () => isPhoneMarketsProvider(provider) && !!(twelveKey || fmpKey),
     keySaved: (id = provider) => (id === COMBINED ? bothKeysSaved() : id === FMP ? !!fmpKey : !!twelveKey),
     creditsToday: (id = provider) => (id === FMP ? fmpReader.callsToday() : twelveReader.creditsToday()),
+    quota(id = provider): MarketQuotaInfo[] {
+      if (id === FMP) return fmpKey ? [fmpReader.quotaInfo()] : [];
+      if (id === TWELVE_DATA) return twelveKey ? [twelveReader.quotaInfo()] : [];
+      if (id === COMBINED) {
+        const list: MarketQuotaInfo[] = [];
+        if (twelveKey) list.push(twelveReader.quotaInfo());
+        if (fmpKey) list.push(fmpReader.quotaInfo());
+        return list;
+      }
+      return [];
+    },
     async saveKey(value: string, id = provider) {
       const clean = value.trim();
       if (id === FMP) {
@@ -238,11 +245,13 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
         fmpKey = clean;
         fmpReader.clear();
         combinedReader.clear();
+        cache?.clearProviderViews(COMBINED);
       } else {
         await write(TWELVE_KEY, clean, TWELVE_DATA);
         twelveKey = clean;
         twelveReader.clear();
         combinedReader.clear();
+        cache?.clearProviderViews(COMBINED);
       }
     },
   };

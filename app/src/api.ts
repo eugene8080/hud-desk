@@ -403,16 +403,19 @@ export const api = {
   markets: {
     settings: () => call<MarketsSettings>('GET', '/api/markets/settings', undefined, 15_000),
     saveSettings: (change: MarketsChange) => call<MarketsSettings>('POST', '/api/markets/settings', change, 15_000),
-    quotes: (provider?: string) => call<MarketQuotes>('GET', `/api/markets/quotes${provider ? `?${new URLSearchParams({ provider })}` : ''}`, undefined, 20_000),
-    detail: (symbol: string, provider?: string) =>
-      call<MarketDetail>('GET', `/api/markets/detail?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}) })}`, undefined, 25_000),
+    quotes: (provider?: string, options?: { refresh?: boolean }) => {
+      const q = new URLSearchParams({ ...(provider ? { provider } : {}), ...(options?.refresh ? { refresh: '1' } : {}) }).toString();
+      return call<MarketQuotes>('GET', `/api/markets/quotes${q ? `?${q}` : ''}`, undefined, 20_000);
+    },
+    detail: (symbol: string, provider?: string, options?: { refresh?: boolean }) =>
+      call<MarketDetail>('GET', `/api/markets/detail?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}), ...(options?.refresh ? { refresh: '1' } : {}) })}`, undefined, 25_000),
     // Company support can be unknown until the first open. The caller handles an absent route and the
     // answer is checked field by field (app/src/markets-company.ts parseCompanyView).
     // 40 s: the bridge reads several Bloomberg requests for one view.
-    company: async (symbol: string, provider?: string) => parseCompanyAnswer(
-      await call<unknown>('GET', `/api/markets/company?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}) })}`, undefined, 40_000)),
-    intraday: async (symbol: string, provider?: string) => parseIntradayAnswer(
-      await call<unknown>('GET', `/api/markets/intraday?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}) })}`, undefined, 40_000)),
+    company: async (symbol: string, provider?: string, options?: { refresh?: boolean }) => parseCompanyAnswer(
+      await call<unknown>('GET', `/api/markets/company?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}), ...(options?.refresh ? { refresh: '1' } : {}) })}`, undefined, 40_000)),
+    intraday: async (symbol: string, provider?: string, options?: { refresh?: boolean }) => parseIntradayAnswer(
+      await call<unknown>('GET', `/api/markets/intraday?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}), ...(options?.refresh ? { refresh: '1' } : {}) })}`, undefined, 40_000)),
   } satisfies MarketsSource,
   // HUD Desk Personal (2026-12-04; capabilities.widget, app/src/widget-key.ts): the Dashboard Widget's read-only key.
   widgetKey: () => call<WidgetKeyAnswer>('GET', '/api/widget/key'),

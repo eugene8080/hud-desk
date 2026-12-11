@@ -229,8 +229,7 @@ Bloomberg or a PC bridge.
 2. In **Settings → Markets**, choose **Financial Modeling Prep (phone, your own key)** under **Data source**. Use **Get a
    free key at FMP** (`FMP_SIGNUP_URL`, one exported constant in `app/src/markets-fmp.ts`) to register, paste your key
    into the password field and tap **Save key**. **Remove key** clears the key and all FMP caches.
-3. Write symbols in FMP's form: `AAPL`, `0700.HK`, `^GSPC`. FMP keeps its own watchlist on the phone (up to 30 symbols,
-   default `AAPL`, `MSFT`). Indices (`^GSPC`, `^IXIC`, `^DJI`) open quote + intraday only and never call company endpoints.
+3. Write symbols in phone form: `AAPL`, `0700.HK`, `^GSPC`. All three phone radios (**Twelve Data + FMP**, **FMP**, **Twelve Data**) share **one unified phone watchlist** (`markets-phone-list`, up to 30 symbols; default `AAPL`, `MSFT`), migrated once as the deduplicated union of any prior phone lists with the Twelve Data list order first. Bloomberg keeps its own watchlist on the bridge. Indices (`^GSPC`, `^IXIC`, `^DJI`) open quote + intraday/daily only and never call company endpoints.
 
 **Key handling and CORS (probed 2026-12-10 UTC)**:
 - Although FMP's `/stable/` documentation lists both `?apikey=` and an `apikey` header, probing `OPTIONS` with an
@@ -676,6 +675,18 @@ points: [{ t, close }], previousClose?, open?, high?, low?, last? }`. `session` 
 does not include the event type, the zone source or which close was used; `node scripts/markets-fields.mjs --intraday`
 prints those, plus counts and shapes, and no price. The glasses and the phone draw this series with the axes
 described in 'Intraday price' (2026-12-11).
+
+## Persistence, saved-first rendering, quota visibility and call savings (2026-12-11)
+
+- **Show saved first, then refresh**: every Markets view on both the glasses and the phone (watchlist, quote/detail, intraday chart, index 3-month daily chart, and company pages) renders the newest saved data at once with its data time (`data HH:MM`) and **no spinner**, fetches fresh data in the background, replaces the view when fresh data arrives, and keeps the saved view with the existing `(old)` / `old: ...` marker if refresh fails.
+- **Phone persistence (`app/src/markets-cache.ts`)**: IndexedDB store (`hud-desk-markets-cache`, 5 MB cap with LRU eviction, synchronous in-memory mirror hydrated on startup, memory fallback if IndexedDB fails) persists FMP and Twelve Data quotes (with time), profiles, company fundamentals & estimates (valid for the UTC day), index daily history (valid for the UTC day), intraday bars (appending only bars after the last saved bar; closed sessions treated as final for their exchange day), and rendered watchlist/security snapshots across reloads. Call/credit counters stay accurate (cache hits cost 0).
+- **Bridge persistence (`bridge/markets-cache.mjs`, `bridge/markets.mjs`, `bridge/markets-bloomberg.mjs`)**: disk cache under `.local/markets-cache/` (gitignored, SHA-256 flat filenames, `0o700`/`0o600`, 20 MB cap, never logs values) sits behind memory caches and survives bridge restarts. Bloomberg company fundamentals and detail/estimates are cached for the UTC day (and refreshed on demand via `?refresh=1`) while repricing with short-lived quotes (`10 s`, memory-only). Bloomberg intraday fetches incrementally from the last saved bar onward (`intraday(..., { sinceMs })`), skipping redundant same-day BDP calls and keeping closed sessions final for their exchange day; 7-day disk stale fallback applies on failures.
+- **Background top-up (`createMarketPrefetcher`)**: after the watchlist opens, unsaved watchlist equities not yet cached today are prefetched one at a time (initial 3 s delay, 20 s spacing -> at most 3 tickers/min) only while Markets is open, skipping indices and stopping immediately when Markets closes or on rate-limit/key/offline errors.
+- **Refresh forces fresh**: clicking **Refresh** on the phone, choosing **Refresh** in the glasses long-press menu, or pressing `Ctrl+R` passes `{ refresh: true }` (`?refresh=1` on the bridge) to force a fresh read of what is on screen.
+- **Diagnostics timing**: each Markets view records a retained Diagnostics line with `saved Nms / fresh Nms` (`saved -` on a cold read).
+- **No blank rows**: every watchlist row without a usable price shows `?` and an explicit reason (`Today's calls used up, resets HH:MM`, `Not in your FMP plan`, `Add your FMP key in Settings`, `FMP data unavailable`, or `no price`); returning from Settings to Markets or switching source radios triggers a quote read whenever any placeholder row lacks a price and status.
+- **Minimal quota line**: daily usage stays hidden in **Settings > Markets** and hidden under the watchlist below 80% of the free allowance (and hidden on paid plans whose allowance is unknown, until a daily-limit response arrives). From 80% to 99% of free allowances (FMP 250 calls/day resetting 20:00 UTC; Twelve Data 800 credits/day resetting 00:00 UTC), the watchlist's `#markets-source` line appends e.g. `FMP: 212 of 250 calls today, resets 04:00`; at 100% or after a daily `429`, it shows the daily-limit sentence.
+- **Call savings**: reopening a saved FMP company page on the same UTC day costs **0 FMP calls** (reuses saved quote + profile + fundamentals; explicit Refresh bypasses it). In the combined radio (**Twelve Data + FMP**), watchlist, company, and detail reads pass Twelve Data's quote directly into FMP so FMP `/stable/quote` is **never** called unless Twelve Data fails.
 
 ## Config (`bridge/config.local.json`, all optional)
 

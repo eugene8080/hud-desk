@@ -1240,6 +1240,8 @@ export const en = {
   marketsFmpLimit: "FMP limit reached, retry in {0} s",
   marketsFmpLimitMin: "FMP limit reached, retry in {0} min",
   marketsFmpDaily: "FMP: today's calls used up, resets {0}",
+  marketsFmpQuota: "FMP: {0} of {1} calls today, resets {2}",
+  marketsTwelveQuota: "Twelve Data: {0} of {1} credits today, resets {2}",
   marketsFmpDailyRow: "Today's calls used up, resets {0}",
   marketsFmpCallsToday: "FMP calls today: {0} (this phone)",
   marketsFmpIntradayLimit: "FMP rate limit. Refresh shortly.",
