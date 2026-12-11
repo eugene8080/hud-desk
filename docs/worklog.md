@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker speech-first-inference (Codex GPT-6; NOT merged, no beta, no bridge restart): HUD Watch logs
+showed first FunASR inference times of 5,495 ms for 11.2 s, 2,434 ms for 7.0 s, and 2,426 ms for 7.9 s, all with
+`workerStart=0ms`. Later requests took 159–678 ms for 3–30 s. The Python worker now sends one second of silent
+16 kHz float32 audio through VAD and ASR before `ready`. If warm-up raises, it logs one line and still reports ready.
+Standalone GPU subprocesses used the same 9.32 s synthetic speech clip, one worker at a time. Before the change,
+ready / first / second took 26,976 / 2,450 / 110 ms. After the change they took 12,538 / 478 / 399 ms. Both runs
+produced transcripts. Startup varied between these single runs, so the ready times do not isolate the warm-up cost.
+The chat-voice suite passed 11/11, including the Python startup test with fake models. `npm test` passed 1,762 of
+1,764 tests, with 2 skipped and 0 failures. No live bridge requests, watch or USB use, downloads, or push.
+
 2026-12-11 UTC beta 1.0.272 (app only, bridge 1.0.271): 1.0.271 plus the corrected network permission text in
 app/app.json (it named only the PC bridge; it now names Markets and the phone's direct Twelve Data / FMP reads with
 the user's own keys), uploaded with the public 'new since 1.0.233' note. Eugene chose it over 1.0.270 as the

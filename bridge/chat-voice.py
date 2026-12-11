@@ -78,6 +78,16 @@ def main() -> None:
                         vad_kwargs={"max_single_segment_time": 15000}, **options)
         asr = AutoModel(model=model_dir(asr_dir, MODEL_NAMES[0]), **options)
         converter = OpenCC("s2hk") if script == "s2hk" else None
+        try:
+            import numpy as np
+
+            silence = np.zeros(16000, dtype=np.float32)
+            vad.generate(input=silence, disable_pbar=True)
+            # Silence yields no VAD spans, so warm the recognizer directly.
+            asr.generate(input=silence, cache={}, language=language if language in LANGUAGES else "auto",
+                         use_itn=True, disable_pbar=True)
+        except Exception as error:
+            print(f"FunASR warm-up failed ({type(error).__name__})", file=sys.stderr, flush=True)
         emit({"ready": True})
         for line in sys.stdin.buffer:
             try:
