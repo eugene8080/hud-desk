@@ -890,7 +890,7 @@ export const it: Record<Key, string> = {
   keyWarnLabel: 'Tasto tastiera rosso se i tasti si fermano',
   hudHomeTitle: 'Home HUD',
   hudStartLabel: 'Apri HUD Desk sull’HUD',
-  hudStartNote: 'Disattivato: HUD Desk si apre sull’elenco del modulo. Un doppio clic sull’elenco di un modulo, Esc o Ctrl+0 torna all’HUD.',
+  hudStartNote: 'Attivo: un doppio clic in un modulo torna all’HUD; un doppio clic sull’HUD chiude HUD Desk. Disattivato: HUD Desk si apre sull’elenco del modulo, dove un doppio clic lo chiude. Esc o Ctrl+0 mostra l’HUD.',
   keyAwakeOff: 'Disattivato: lo schermo si spegne come sempre.',
   keyAwakeIdle: 'Schermo acceso: dal prossimo tasto',
   keyAwakeWakeLock: 'Schermo acceso: wake lock',

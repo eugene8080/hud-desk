@@ -891,7 +891,7 @@ export const zhHans: Record<Key, string> = {
   keyWarnLabel: '按键停止时键盘按钮变红',
   hudHomeTitle: 'HUD 主页',
   hudStartLabel: '打开 HUD Desk 时显示 HUD',
-  hudStartNote: '关闭：HUD Desk 打开模块列表。在模块列表中双击、按 Esc 或 Ctrl+0 返回 HUD。',
+  hudStartNote: '开启：在模块中双击返回 HUD；在 HUD 上双击关闭 HUD Desk。关闭：HUD Desk 打开模块列表，在列表中双击即关闭。按 Esc 或 Ctrl+0 显示 HUD。',
   keyAwakeOff: '关闭：屏幕照常熄灭。',
   keyAwakeIdle: '屏幕常亮：从下一次按键开始',
   keyAwakeWakeLock: '屏幕常亮：唤醒锁',

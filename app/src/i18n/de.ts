@@ -889,7 +889,7 @@ export const de: Record<Key, string> = {
   keyWarnLabel: 'Tastaturknopf rot, wenn Tasten ausfallen',
   hudHomeTitle: 'HUD-Startseite',
   hudStartLabel: 'HUD Desk mit dem HUD öffnen',
-  hudStartNote: 'Aus: HUD Desk öffnet die Modulliste. Ein Doppelklick in der Liste eines Moduls, Esc oder Ctrl+0 führt zum HUD zurück.',
+  hudStartNote: 'An: Ein Doppelklick in einem Modul führt zum HUD zurück, ein Doppelklick auf dem HUD schließt HUD Desk. Aus: HUD Desk öffnet die Modulliste, dort schließt ein Doppelklick die App. Esc oder Ctrl+0 zeigt das HUD.',
   keyAwakeOff: 'Aus: Der Bildschirm geht wie gewohnt aus.',
   keyAwakeIdle: 'Bildschirm an: ab der nächsten Taste',
   keyAwakeWakeLock: 'Bildschirm an: Wake Lock',

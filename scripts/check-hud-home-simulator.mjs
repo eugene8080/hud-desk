@@ -52,8 +52,10 @@ assert.notEqual(list, email, 'a click opens the module under the ball');
 await input('double_click', 2500);
 const back = await shot('05-back-on-hud');
 assert.notEqual(back, list, 'a double-click on the list comes back to the HUD');
-await input('double_click', 1500);
-const stays = await shot('06-hud-double-click-stays');
-assert.equal(stays, back, "the HUD's own double-click does nothing");
+// The HUD's own double-click is the app's exit (bridge.shutDownPageContainer(1)): the simulator shows its exit
+// screen. Leaves the simulator at the exit: restart it (or reload the page) before the next run.
+await input('double_click', 2500);
+const exit = await shot('06-hud-double-click-exit');
+assert.notEqual(exit, back, "the HUD's double-click shows the exit");
 const lines = (await consoleLines()).filter(line => /HUD|rejected/i.test(line));
 console.log(lines.slice(-12).join('\n'));

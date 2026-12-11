@@ -883,7 +883,7 @@ export const ja: Record<Key, string> = {
   keyWarnLabel: 'キーが止まったらキーボードボタンを赤くする',
   hudHomeTitle: 'HUDホーム',
   hudStartLabel: 'HUD Desk を HUD で開く',
-  hudStartNote: 'オフ: HUD Desk はモジュールの一覧で開きます。モジュールの一覧でダブルクリック、Esc または Ctrl+0 で HUD に戻ります。',
+  hudStartNote: 'オン: モジュール内でダブルクリックすると HUD に戻り、HUD でダブルクリックすると HUD Desk を閉じます。オフ: HUD Desk はモジュールの一覧で開き、そこでのダブルクリックで閉じます。Esc または Ctrl+0 で HUD を表示します。',
   keyAwakeOff: 'オフ: 画面はいつもどおり消えます。',
   keyAwakeIdle: '画面オン: 次のキーから',
   keyAwakeWakeLock: '画面オン: ウェイクロック',

@@ -913,7 +913,7 @@ export const en = {
   keyWarnLabel: 'Red keyboard button when keys stop',
   hudHomeTitle: 'HUD home',
   hudStartLabel: 'Open HUD Desk on the HUD',
-  hudStartNote: 'Off: HUD Desk opens on the module list. A double-click on a module\'s list, Esc or Ctrl+0 returns to the HUD.',
+  hudStartNote: 'On: a double-click in a module returns to the HUD; a double-click on the HUD closes HUD Desk. Off: HUD Desk opens on the module list, where a double-click closes it. Esc or Ctrl+0 shows the HUD.',
   keyAwakeOff: 'Off: the screen turns off as usual.',
   keyAwakeIdle: 'Screen on: from the next key',
   keyAwakeWakeLock: 'Screen on: wake lock',

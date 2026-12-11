@@ -319,10 +319,12 @@ A design that names another outline font draws that slot in the renderer's fallb
 - **On the HUD:** the module rail at the top shows every offered module (`CODE MAIL CHAT READ AI MKTS`, ASCII
   codes in every language: the outline fonts carry ASCII only), the module open last in angled brackets, the
   ball under the one a click opens. A swipe moves the ball one module (it stops at the ends); a click opens that
-  module at its kept page and row. A double-click does nothing: the HUD is the top page and never closes the app
-  (the firmware's hold menu still has Close). The hold menu offers Extra dimming.
+  module at its kept page and row. A double-click on the HUD closes the app (the way out from the glasses, as a
+  module list's double-click was before the HUD). The hold menu offers Extra dimming.
 - **Back to the HUD:** a double-click on a module's list (any page without a way back), `Esc`, `Backspace` or `u`
-  on a list, `Ctrl+0` anywhere. Before this, a double-click on a module list closed the app.
+  on a list, `Ctrl+0` anywhere. The keyboard never closes the app (`Esc` on the HUD does nothing); the phone
+  preview's double-tap never closes it either. With 'Open HUD Desk on the HUD' off, a module list's double-click
+  closes the app as before.
 - **Keys on the HUD:** arrows move the ball, `Enter` opens, `Tab` moves the ball to the next module (wrapping),
   `Ctrl+1..5` open that module directly, `Ctrl+6` the phone's Settings. The Keys page row reads
   'HUD, Modules, Settings  Ctrl+0-5 · 6'.

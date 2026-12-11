@@ -892,7 +892,7 @@ export const zhHant: Record<Key, string> = {
   keyWarnLabel: '按鍵停止時鍵盤按鈕變紅',
   hudHomeTitle: 'HUD 主頁',
   hudStartLabel: '開啟 HUD Desk 時顯示 HUD',
-  hudStartNote: '關閉：HUD Desk 開啟模組清單。在模組清單中按兩下、按 Esc 或 Ctrl+0 返回 HUD。',
+  hudStartNote: '開啟：在模組中按兩下返回 HUD；在 HUD 上按兩下關閉 HUD Desk。關閉：HUD Desk 開啟模組清單，在清單中按兩下即關閉。按 Esc 或 Ctrl+0 顯示 HUD。',
   keyAwakeOff: '關閉：螢幕照常關閉。',
   keyAwakeIdle: '螢幕開啟：從下一次按鍵開始',
   keyAwakeWakeLock: '螢幕開啟：喚醒鎖',

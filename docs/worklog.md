@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-home-v1, review fix (Claude Opus 5.5; NOT merged): the glasses keep a way to close the
+app. A double-click ON THE HUD calls bridge.shutDownPageContainer(1), as a module list's top-level double-click did
+before the HUD; a double-click inside a module (its top level) still returns to the HUD. With Settings > HUD home off
+(start on the module list) the list's double-click closes the app as before. The keyboard never closes the app (Esc,
+Backspace, u: nothing on the HUD, the HUD from a module list in both settings; Ctrl+0 the HUD); the phone preview's
+double-tap never closes it either. The Settings note (nine languages), docs/session-list.md, docs/hud-home/README.md,
+tests/ui.test.mjs and the simulator step 06 ('06-hud-double-click-exit': the glasses screen goes blank) updated.
+Checks: app tsc, app build, full suite 1,793 tests (1,791 pass, 0 fail, 2 skipped), simulator run in Demo mode.
+
 2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; NOT merged, no beta, no push, no bridge restart): the HUD home
 page v1 on the glasses (docs/hud-home/README.md 'Glasses build v1', docs/session-list.md 'HUD home'). The v1 design
 (docs/hud-home/designs/v1-investor.json) drawn by the editor's HUD-PURE renderer, copied unchanged by
@@ -25,8 +34,8 @@ editor's 16-level snap, Extra dimming; only changed tiles sent; redrawn every mi
 HUD Desk's own table converted at start (equal to the editor's, tested). Start screen: the HUD (Demo too); phone
 Settings > HUD home switch (nine languages) starts on the module list. Rail: swipe moves the ball (stops at the
 ends), click opens that module; double-click on a module list (and Esc, Backspace, u on a list, Ctrl+0) returns to
-the HUD; the HUD's double-click does nothing, so nothing closes the app any more (the firmware hold menu has Close;
-the phone preview's double-tap on a list now goes to the HUD too); Tab moves the ball; Keys page row
+the HUD; (superseded by the review fix above: a double-click on the HUD closes the app; the phone preview's double-tap
+on a list goes to the HUD too); Tab moves the ball; Keys page row
 'HUD, Modules, Settings  Ctrl+0-5 · 6'. Data: phone clock; NYSE/HKEX countdowns from app/src/hud-home/exchanges.ts
 (own IANA zones, weekends, lunch breaks, 2026-2027 holidays and half days for NYSE/Nasdaq and HKEX only); index and
 ticker slots through the selected Markets source (markets-desk quotesFor; at most every 5 min per symbol, FMP 15,

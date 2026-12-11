@@ -7213,8 +7213,9 @@ const glassEvent = (eventType: OsEventTypeList) => onEvent({ sysEvent: { eventTy
 // - tap: CLICK. On a list, a tap on a row first moves the cursor to that row, so the row under the finger is the row
 //   clicked (row 0 of a module list opens the module strip, as its click does). A heading row does nothing. A tap on
 //   a text page, or off the rows, is a plain CLICK.
-// - double-tap: DOUBLE_CLICK (back). Since the HUD home (2026-12-11) a screen with no way back (a module list) goes to
-//   the HUD, as the ring's double-click; on the HUD it does nothing. Nothing closes the app.
+// - double-tap: DOUBLE_CLICK (back). The phone never closes the app: on the HUD (where the ring's double-click closes
+//   it) and on a module list that would close it (Settings > HUD home off) a double-tap does nothing; on a module list
+//   with the HUD on it shows the HUD, as the ring's double-click.
 // - hold: the long-press menu. An app cannot open the firmware's long-press popup (SDK 0.0.16), so the phone opens
 //   the same actions as a list on the glasses (Ctrl+,). Where a hold talks (a Coding, Messaging or AI Chat
 //   conversation) or the screen has no menu (the Email label search talks too), the hold is the ring's: LONG_PRESS
@@ -7237,6 +7238,8 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
   switch (g.kind) {
     case 'tap': return previewTap(s, g.at);
     case 'double':
+      if (s.kind === 'text' && s.hud) return;
+      if (!s.onBack && !(s.kind === 'list' && s.strip !== undefined) && !hudStart) return;
       glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return;
     case 'hold': {
@@ -8211,9 +8214,11 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
       else glassEvent(key === 'j' ? OsEventTypeList.SCROLL_BOTTOM_EVENT : OsEventTypeList.SCROLL_TOP_EVENT);
       return true;
     case 'Enter': case 'o': glassEvent(OsEventTypeList.CLICK_EVENT); return true;
-    // Back. A module list goes back to the HUD home (2026-12-11); on the HUD it does nothing. The keyboard never
-    // closes the app.
+    // Back. The keyboard never closes the app: on the HUD it does nothing; a page with no way back (a module list) shows
+    // the HUD home (2026-12-11), whatever the start setting; any other page goes back as a double-click does.
     case 'Escape': case 'Backspace': case 'u':
+      if (s.kind === 'text' && s.hud) return true;
+      if (!s.onBack && !(s.kind === 'list' && s.strip !== undefined)) { void showHud(); return true; }
       glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return true;
     // Space is armed on keydown / decided on keyup (short = page, held = ring hold); not here.
@@ -9190,11 +9195,14 @@ function onEvent(e: EvenHubEvent) {
   // exactly one page and cannot activate a row from the page being replaced.
   if (s.kind === 'list' && s.paging) return;
   // The HUD home (2026-12-11): a swipe moves the rail's ball (stopping at the ends), a click opens the module under it.
-  // A double-click does nothing: the HUD is the top page and never closes the app. A hold leaves the firmware's menu.
+  // A double-click ON THE HUD closes the app, as a module list's double-click did before the HUD (coordinator review
+  // of b71a5de: the glasses must keep a way out). The keyboard never sends it here (gmailKey: Esc on the HUD does
+  // nothing). A hold leaves the firmware's menu.
   if (s.kind === 'text' && s.hud) {
     if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
       if (hudHome.moveBall(type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1)) void repaintHud(s);
     } else if (type === OsEventTypeList.CLICK_EVENT) void openFromHud();
+    else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) { hudHome.stop(); cancelModuleSwitch(); bridge.shutDownPageContainer(1); }
     return;
   }
   // The module strip (2026-12-10): swipes move along it, not the list's cursor; a click picks, a double-click closes.
@@ -9265,10 +9273,12 @@ function onEvent(e: EvenHubEvent) {
       return;
     }
     // A page with no way back (a module's list, a top-level notice): the HUD home (Eugene, 2026-12-11: "when you
-    // double click in your modules you end up exiting back to the main HUD"). Nothing closes the app any more; the
-    // firmware's own menu (hold) still has Close.
+    // double click in your modules you end up exiting back to the main HUD"); the HUD's own double-click then closes
+    // the app. With Settings > HUD home off (start on the module list) the list's double-click closes the app, as
+    // before the HUD.
     if (s.onBack) s.onBack();
-    else void showHud();
+    else if (hudStart) void showHud();
+    else { cancelModuleSwitch(); bridge.shutDownPageContainer(1); }
     return;
   }
   if (type !== OsEventTypeList.CLICK_EVENT) return;

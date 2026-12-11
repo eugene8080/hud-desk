@@ -2290,10 +2290,9 @@ test('Tab debounces module loads; the module strip wraps over offered modules an
   await stripTo(h, 1);
   assert.match(container(h, 'body').content, /Page 1 survey/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[0], /^>/);
-  // A double-click on a module's list goes to the HUD home (2026-12-11); it no longer closes the app.
+  // Settings > HUD home off (this harness's default): a module list's double-click still closes the app.
   await h.back();
-  assert.equal(h.exited(), 0);
-  assert.equal(h.pages.at(-1).imageObject?.length, 4, 'the HUD picture page');
+  assert.equal(h.exited(), 1);
 });
 
 // The HUD home (2026-12-11; app/src/hud-home/, docs/hud-home/README.md 'Glasses build v1'), in Demo mode.
@@ -2306,8 +2305,8 @@ test('HUD home: the start screen; swipes move the ball, a click opens that modul
   const first = h.images.length;
   assert.ok(first >= 4, 'the four tiles are sent');
   assert.deepEqual([...new Set(h.images.slice(-4).map(image => image.containerName))].sort(), ['fine-0', 'fine-1', 'fine-2', 'fine-3']);
-  // The HUD's own double-click and Esc do nothing: no exit, no new page.
-  await h.back(); await h.key('Escape');
+  // Esc on the HUD does nothing: the keyboard never closes the app.
+  await h.key('Escape');
   assert.equal(h.exited(), 0);
   assert.equal(h.pages.at(-1), hud);
   // A swipe forward moves the ball from Coding to Email (the rail's middle, three modules): only the top tiles change.
@@ -2341,6 +2340,12 @@ test('HUD home: the start screen; swipes move the ball, a click opens that modul
   assert.equal(h.storage.get('module'), 'coding');
   assert.ok(!isHudPage(h.pages.at(-1)));
   assert.equal(h.exited(), 0);
+  // Inside a module a double-click returns to the HUD; on the HUD a double-click closes the app (the glasses' way out).
+  await h.back(); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(h.exited(), 0);
+  await h.back(); await h.flush();
+  assert.equal(h.exited(), 1, 'the HUD double-click is the exit');
 });
 
 test('HUD home: Settings starts on the module list instead; the switch saves the choice', async () => {
@@ -2348,11 +2353,20 @@ test('HUD home: Settings starts on the module list instead; the switch saves the
   assert.ok(!isHudPage(h.pages.at(-1)), 'off: the module list first');
   const box = h.elements.get('hud-start');
   assert.equal(box.checked, false);
+  // Off: the module list's double-click closes the app, as before the HUD; Esc shows the HUD and never closes.
+  await h.back(); await h.flush();
+  assert.equal(h.exited(), 1);
+  await h.key('Escape'); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)), 'Esc on the list');
+  assert.equal(h.exited(), 1);
   box.listeners.change({ target: { checked: true } }); await h.flush();
   assert.equal(h.storage.get('hud-start'), 'on');
-  // On a module list a double-click still reaches the HUD.
+  // On: a module list's double-click reaches the HUD.
+  await h.tap(); await h.debounce();
+  assert.ok(!isHudPage(h.pages.at(-1)));
   await h.back(); await h.flush();
   assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(h.exited(), 1);
 });
 
 test('missing capability modules fall back to Coding even with Email saved', async () => {
@@ -10562,7 +10576,7 @@ function openedSessions(h) {
   return opened;
 }
 
-test('phone preview: a tap on a list row moves the cursor there, then opens it; double-tap goes back; a module list goes to the HUD', async () => {
+test('phone preview: a tap on a list row moves the cursor there, then opens it; double-tap goes back; a module list never closes', async () => {
   const h = await harness(10);
   const phone = previewGestures(h);
   const opened = openedSessions(h);
@@ -10590,10 +10604,12 @@ test('phone preview: a tap on a list row moves the cursor there, then opens it; 
   assert.deepEqual(opened, ['terminal-4', 'terminal-4']);
   await phone.doubleTap();
   assert.ok(container(h, 'menu-cursor'), 'back on the list');
-  // On the module list a double-tap goes to the HUD home (2026-12-11), as the ring's double-click; nothing closes the app.
+  // On the module list with the HUD off (where the ring's double-click closes the app) a double-tap does nothing:
+  // the phone never closes the app.
+  const listPages = h.pages.length;
   await phone.doubleTap();
   assert.equal(h.exited(), 0);
-  assert.equal(h.pages.at(-1).imageObject?.length, 4, 'the HUD picture page');
+  assert.equal(h.pages.length, listPages);
 });
 
 test('phone preview: swipe up and down move the list cursor (the ring\'s SCROLL_TOP / SCROLL_BOTTOM), with an arrow', async () => {

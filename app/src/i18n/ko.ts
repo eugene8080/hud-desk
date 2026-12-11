@@ -890,7 +890,7 @@ export const ko: Record<Key, string> = {
   keyWarnLabel: '키가 멈추면 키보드 버튼을 빨간색으로',
   hudHomeTitle: 'HUD 홈',
   hudStartLabel: 'HUD Desk를 HUD로 열기',
-  hudStartNote: '끄면 HUD Desk가 모듈 목록으로 열립니다. 모듈 목록에서 두 번 클릭하거나 Esc 또는 Ctrl+0을 누르면 HUD로 돌아갑니다.',
+  hudStartNote: '켜면 모듈에서 두 번 클릭하면 HUD로 돌아가고, HUD에서 두 번 클릭하면 HUD Desk가 닫힙니다. 끄면 HUD Desk가 모듈 목록으로 열리며 그곳에서 두 번 클릭하면 닫힙니다. Esc 또는 Ctrl+0을 누르면 HUD가 표시됩니다.',
   keyAwakeOff: '꺼짐: 화면이 평소처럼 꺼집니다.',
   keyAwakeIdle: '화면 켜짐: 다음 키부터',
   keyAwakeWakeLock: '화면 켜짐: 웨이크 록',

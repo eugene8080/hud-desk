@@ -890,7 +890,7 @@ export const es: Record<Key, string> = {
   keyWarnLabel: 'Botón del teclado en rojo si las teclas paran',
   hudHomeTitle: 'Inicio HUD',
   hudStartLabel: 'Abrir HUD Desk en el HUD',
-  hudStartNote: 'Desactivado: HUD Desk abre la lista del módulo. Un doble clic en la lista de un módulo, Esc o Ctrl+0 vuelve al HUD.',
+  hudStartNote: 'Activado: un doble clic en un módulo vuelve al HUD; un doble clic en el HUD cierra HUD Desk. Desactivado: HUD Desk abre la lista del módulo, donde un doble clic la cierra. Esc o Ctrl+0 muestra el HUD.',
   keyAwakeOff: 'Desactivado: la pantalla se apaga como siempre.',
   keyAwakeIdle: 'Pantalla encendida: desde la próxima tecla',
   keyAwakeWakeLock: 'Pantalla encendida: wake lock',
