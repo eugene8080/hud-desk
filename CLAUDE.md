@@ -113,6 +113,12 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   Demo-safe securities, 78.1% clear / 100% clear centre), previews in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`,
   docs (`docs/hud-home/styles/veil-meridian.md`), and 7 tests (full suite 1,826/1,828 pass, 2 skipped, 0 fail). Open:
   Eugene's review and registry wiring (`hud-home-v1`).
+- 2026-12-11 UTC worker hud-style-prism-chassis (Antigravity Gemini 4 Neon; NOT merged): standalone Track 2 HUD style
+  **Prism Chassis** (`app/src/hud-home/styles/prism-chassis.ts` + bundled Chakra Petch / Chivo Mono OFL subsets under
+  `prism-chassis/`), implementing `HudStyle` (`styles/types.ts`) with 7 beveled chamfered glass blades, slanted 10-cell
+  usage bars, recessed dock + faceted crystal prism cursor, `260x140` 100% clear centre, CJK bitmap fallback, Demo
+  invented securities only; previews (`preview.png`, `compare.png`) in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\`;
+  `tsc`, app build, and 1,824/1,826 tests pass (2 skipped, 0 fail). See `docs/hud-home/styles/prism-chassis.md` and `docs/worklog.md`.
 - 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock has the intraday page and all
   nine company pages, including analyst recommendations and 30 invented brokers. Demo and mock prices use seeded
   paths, and Demo indices show three months of daily closes. See docs/worklog.md.

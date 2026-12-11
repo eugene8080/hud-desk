@@ -74,6 +74,26 @@ mode securities via `demoDesign()` (`DEMO500`, `DEMOTECH`, `FBKM US`). Previews 
 app Vite build, and full test suite (1,828 tests: 1,826 passed, 0 failed, 2 skipped). NOT done: registry/Settings
 wiring (owned by `hud-home-v1`), beta, push, or merge.
 
+2026-12-11 UTC worker hud-style-prism-chassis (Antigravity Gemini 4 Neon; task task_e9063385b813; branch fast-forwarded
+to main d23e203; NOT merged): built the standalone Track 2 HUD style **Prism Chassis** (`prism-chassis`, `track: 2`,
+implementing `HudStyle` from `app/src/hud-home/styles/types.ts`) in `app/src/hud-home/styles/prism-chassis.ts` with
+bundled OFL font subsets (`chakra.ttf` + `chakra-OFL.txt`, `chivo.ttf` + `chivo-OFL.txt`, and Vite `?inline` loader
+`fonts-load.ts`) under `app/src/hud-home/styles/prism-chassis/`. Draws seven horizontally mirrored 45-degree chamfered
+glass visor blades (double-walled bevel rims, directional smoked-glass wash, diagonal micro-mesh etching, specular
+shoulder glints) framing a 100% level-0 clear `260x140` centre window (57.3% overall L0 clear, all 16 G2 levels used),
+horizontal text baselines, slanted 10-cell segmented LLM usage meters, markets glance with hairline dividers, 3-line
+messages drawer, 2-line coding alerts drawer, and a symmetrical beveled module dock with recessed slider channel and
+glowing 6-facet crystal prism diamond cursor. Every slot uses a standard complication field (overrides verified via
+`parseOverrides`/`applyOverrides`); Demo mode maps securities via `demoDesign()` (invented securities only: `DEMO500`,
+`DEMOTECH`, `FBKM US`); CJK draws inline from the app's bundled `CJK_12` bitmap table (no boxes) and emoji are dropped;
+missing/offline slots dim cleanly. Rendered hardware-exact 16-level Demo preview to `.local/hud-styles/prism-chassis/preview.png`
+and copied `preview.png` plus side-by-side `compare.png` (render | concept `g2-576x288-16lvl.png`) to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\` (visually checked: crisp, unclipped,
+CJK verified). Added `tests/hud-style-prism-chassis.test.mjs` (5/5 pass) and `docs/hud-home/styles/prism-chassis.md`.
+Checks: `tsc`, `npm --prefix app run build`, full suite `node --test --test-concurrency=8 tests/*.test.mjs` (1,826 tests:
+1,824 pass, 0 fail, 2 skipped). NOT done: style registry (`styles/index.ts`), Settings picker, beta, push, merge (owned
+by integrator).
+
 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock now serves all nine company
 pages after the intraday chart for its three invented tickers, including 30 broker rows per company and weekly and
 monthly ANR history. A single mapper reads the mnemonic records. The mock route returns 404 for uncovered symbols.
