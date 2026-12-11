@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { executable } from './platform.mjs';
 import * as o from './orca.mjs';
 import * as secrets from './secrets.mjs';
-import { transcribe, voiceAvailable, warmWhisper, WHISPER_SERVER } from './whisper.mjs';
+import { transcribe, voiceAvailable, startWhisper, WHISPER_SERVER } from './whisper.mjs';
 import { MailError } from './gmail.mjs';
 import { allowPrivateHost, before, createMail, readMailConfig } from './mail.mjs';
 import { BeeperError, createBeeper, MAX_SHARE_BODY_BYTES, readBeeperConfig } from './beeper.mjs';
@@ -1037,7 +1037,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     marketsConfig: marketsConfig && { ...marketsConfig, yahoo: local.markets?.yahoo },
   }).listen(PORT, HOST, () => {
     console.log(`evenhub-orca bridge: http://${HOST}:${PORT}/ (pair with npm run pair)`);
-    if (voiceAvailable()) warmWhisper().then(() => console.log('Local speech engine ready')).catch(e => console.error(e.message));
+    startWhisper();
   });
 }
 

@@ -305,6 +305,7 @@ export const ja: Record<Key, string> = {
   chooseHint: 'クリックで選択 / ダブルクリックで中止',
   sending: '送信中…',
   inputSent: '入力を送信: {0}',
+  voiceOffOnPc: 'PCの音声入力はオフです',
   voiceListening: '聞き取り中… 離すと確認',
   voiceSearchListening: '聞き取り中… 離すと検索',
   voiceReview: 'タップで送信 / ダブルタップで中止',

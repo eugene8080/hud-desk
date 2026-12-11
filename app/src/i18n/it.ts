@@ -309,6 +309,7 @@ export const it: Record<Key, string> = {
   chooseHint: 'Tocca per scegliere / Tocca due volte per annullare',
   sending: 'Invio…',
   inputSent: 'Input inviato: {0}',
+  voiceOffOnPc: 'Dettatura disattivata sul PC',
   voiceListening: 'Ascolto… rilascia per rivedere',
   voiceSearchListening: 'Ascolto… rilascia per cercare',
   voiceReview: 'Tocca per inviare / Tocca due volte per annullare',

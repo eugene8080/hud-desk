@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   aiRouteFile, clipboardCommand, cursorChatsDir, hermesHome, hermesLauncher,
   opencodeDatabase, orcaExecutable, orcaProfileDir, orcaUserDataDir, piSessionRoots,
-  resolveWhisperModel, transcriptRoots, whisperModelIsMultilingual, whisperModelCandidates,
+  resolveWhisperModel, transcriptRoots, whisperBinaries, whisperModelIsMultilingual, whisperModelCandidates,
 } from '../bridge/platform.mjs';
 import { looksLikeShellPrompt } from '../bridge/orca.mjs';
 
@@ -57,6 +57,45 @@ test('whisper model helpers distinguish English-only and multilingual files', ()
   assert.equal(resolveWhisperModel(local, { ...mac, exists }), '/repo/.local/voice/ggml-base.bin');
   const candidates = whisperModelCandidates(local, mac);
   assert.ok(candidates[0].includes('ggml-base.en.bin'));
+});
+
+test('Whisper keeps the bundled pair ahead of a Windows PATH shim', () => {
+  const local = 'C:/repo/.local/voice';
+  const bin = 'C:\\repo\\.local\\voice\\bin\\whisper-cli.exe';
+  const server = 'C:\\repo\\.local\\voice\\bin\\whisper-server.exe';
+  const files = new Set(['C:\\bin\\whisper-cli.cmd', bin, server]);
+  assert.deepEqual(whisperBinaries(local, { ...win, exists: file => files.has(file) }), { bin, server });
+});
+
+test('Whisper uses native PATH binaries without a bundle and still finds Homebrew off PATH', () => {
+  const bin = 'D:\\whisper\\whisper-cli.exe';
+  const server = 'D:\\whisper\\whisper-server.exe';
+  const files = new Set(['C:\\bin\\whisper-cli.cmd', 'C:\\bin\\whisper-server.cmd', bin, server]);
+  const context = { ...win, env: { PATH: 'C:\\bin;D:\\whisper' }, exists: file => files.has(file) };
+  assert.deepEqual(whisperBinaries('C:/repo/.local/voice', context), { bin, server });
+  files.delete(bin);
+  assert.equal(whisperBinaries('C:/repo/.local/voice', context).server, server, 'the server can be installed alone');
+  assert.notEqual(whisperBinaries('C:/repo/.local/voice', context).bin, 'C:\\bin\\whisper-cli.cmd');
+  assert.deepEqual(whisperBinaries('/repo/.local/voice', { ...mac, exists: file => file.startsWith('/opt/homebrew/bin/whisper-') }), {
+    bin: '/opt/homebrew/bin/whisper-cli', server: '/opt/homebrew/bin/whisper-server',
+  });
+});
+
+test('Whisper honors existing server and CLI overrides and falls back from a missing override', () => {
+  const local = '/repo/.local/voice';
+  const bin = '/custom/whisper-cli';
+  const server = '/custom/whisper-server';
+  const bundled = local + '/bin/whisper-server';
+  const files = new Set([bin, server, bundled, '/explicit/server', '/usr/bin/whisper-server']);
+  const ctx = { platform: 'linux', env: { PATH: '/usr/bin', WHISPER_BIN: bin, WHISPER_SERVER: '/explicit/server' },
+    exists: file => files.has(file) };
+  assert.deepEqual(whisperBinaries(local, ctx), { bin, server: '/explicit/server' });
+  files.delete('/explicit/server');
+  assert.deepEqual(whisperBinaries(local, ctx), { bin, server });
+  files.delete(server);
+  assert.equal(whisperBinaries(local, ctx).server, bundled);
+  files.delete(bundled);
+  assert.equal(whisperBinaries(local, ctx).server, '/usr/bin/whisper-server');
 });
 
 test('shell prompt detection covers PowerShell, cmd, zsh and bash', () => {

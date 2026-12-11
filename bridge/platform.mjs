@@ -1,7 +1,7 @@
 // Per-OS locations for everything the bridge reads or runs on this computer.
 // Every resolver takes an optional context { platform, env, home, exists } so tests
 // can check Windows and macOS answers on either OS. Without a context the live
-// process values are used. Environment-variable overrides always win.
+// process values are used. Environment-variable overrides take priority.
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, posix, win32 } from 'node:path';
@@ -22,9 +22,9 @@ export function platformContext(overrides = {}) {
 
 const ctxOf = context => (context?.path ? context : platformContext(context));
 
-export function executable(name, context) {
+export function executable(name, context, { native = false } = {}) {
   const { platform, env, exists, path } = ctxOf(context);
-  const extensions = platform === 'win32' ? ['', '.exe', '.cmd', '.bat'] : [''];
+  const extensions = platform === 'win32' ? native ? ['.exe'] : ['', '.exe', '.cmd', '.bat'] : [''];
   for (const dir of (env.PATH || '').split(path.delimiter)) {
     for (const ext of extensions) {
       const candidate = path.join(dir.replace(/^"|"$/g, ''), name + ext);
@@ -143,11 +143,27 @@ export function transcriptRoots(provider, context) {
 // macOS: Homebrew's whisper-cpp formula installs whisper-cli and whisper-server.
 export function whisperBinaries(localVoice, context) {
   const ctx = ctxOf(context);
-  const { platform, env, path } = ctx;
+  const { platform, env, path, exists } = ctx;
   const exe = platform === 'win32' ? '.exe' : '';
-  const bin = env.WHISPER_BIN || (platform === 'darwin' ? macTool('whisper-cli', ctx) : executable('whisper-cli', ctx)) ||
-    path.join(localVoice, 'bin', `whisper-cli${exe}`);
-  const server = env.WHISPER_SERVER || path.join(path.dirname(bin), `whisper-server${exe}`);
+  const bundled = name => path.join(localVoice, 'bin', name + exe);
+  const beside = (file, name) => file && path.join(path.dirname(file), name + exe);
+  const tool = name => platform === 'darwin' ? macTool(name, ctx) : executable(name, ctx, { native: true });
+  const firstExisting = (...files) => files.find(file => file && exists(file));
+  // Windows spawns Whisper directly, without a shell to run .cmd or .bat.
+  const spawnPath = file => platform === 'win32' && /\.(cmd|bat)$/i.test(file ?? '') ? null : file;
+  // A PATH shim for another tool may have no server beside it. Look for
+  // the server independently, retaining a checked path for diagnostics.
+  const overrideServer = spawnPath(env.WHISPER_SERVER);
+  const overrideNeighbor = beside(env.WHISPER_BIN, 'whisper-server');
+  const bundledServer = bundled('whisper-server');
+  const server = firstExisting(overrideServer, overrideNeighbor, bundledServer) ||
+    tool('whisper-server') ||
+    firstExisting(beside(executable('whisper-cli', ctx), 'whisper-server')) ||
+    overrideServer || overrideNeighbor || bundledServer;
+  const overrideBin = spawnPath(env.WHISPER_BIN);
+  const bundledBin = bundled('whisper-cli');
+  const pairedBin = exists(server) ? beside(server, 'whisper-cli') : null;
+  const bin = firstExisting(overrideBin, pairedBin, bundledBin) || tool('whisper-cli') || overrideBin || bundledBin;
   return { bin, server };
 }
 

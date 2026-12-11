@@ -162,9 +162,19 @@ Run `pwsh -NoProfile -File scripts/setup-voice.ps1` on Windows x64.
 It installs whisper.cpp b5454 (the build linked by v1.9.5) and the English
 base.en model in ignored `.local/voice`. Downloads are SHA-256 checked against
 GitHub release metadata and the model repository LFS hash. No global PATH or
-network settings are changed. Override WHISPER_BIN and WHISPER_MODEL for an
+network settings are changed. Override WHISPER_SERVER, WHISPER_BIN and WHISPER_MODEL for an
 existing installation. The English model is about 148 MB. This fork supports
 English only, including speech transcription.
+
+**2026-12-11 UTC.** The bridge looks first at `WHISPER_SERVER`. It then checks
+the server beside `WHISPER_BIN`, the bundled server
+under `.local/voice/bin`, `whisper-server` on PATH (with the Homebrew lookup on
+macOS), then the server beside a PATH `whisper-cli`. Another tool's CLI shim on
+PATH can point to an install with no server. For the CLI, the bridge prefers an
+existing `WHISPER_BIN` override, then the CLI beside the selected server, the
+bundled CLI, and PATH (or Homebrew). Windows selects native `.exe` files from
+PATH for direct execution.
+Bridge startup and `npm run doctor` name the missing server or model paths.
 
 On the glasses, open a terminal and tap to reply. An explicit Codex choice menu
 shows its real options; otherwise the app starts microphone capture when local

@@ -308,6 +308,7 @@ export const de: Record<Key, string> = {
   chooseHint: 'Tippen wählt / Doppeltippen bricht ab',
   sending: 'Wird gesendet…',
   inputSent: 'Eingabe gesendet: {0}',
+  voiceOffOnPc: 'Spracheingabe am PC ist aus',
   voiceListening: 'Höre zu… loslassen zum Prüfen',
   voiceSearchListening: 'Höre zu… loslassen zum Suchen',
   voiceReview: 'Tippen sendet / Doppeltippen bricht ab',

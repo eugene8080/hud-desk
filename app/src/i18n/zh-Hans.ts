@@ -310,6 +310,7 @@ export const zhHans: Record<Key, string> = {
   chooseHint: '单击选择 / 双击取消',
   sending: '正在发送…',
   inputSent: '已发送输入: {0}',
+  voiceOffOnPc: '电脑上的语音输入已关闭',
   voiceListening: '正在听… 松开后检查',
   voiceSearchListening: '正在听… 松开后搜索',
   voiceReview: '单击发送 / 双击取消',
