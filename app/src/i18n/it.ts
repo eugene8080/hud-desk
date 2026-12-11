@@ -1028,6 +1028,8 @@ export const it: Record<Key, string> = {
   offlineStatusOnPhone: "Letto dal telefono",
   offlineOnPhone: "Sul telefono",
   offlineEmpty: "Niente sul telefono",
+  offlineEmptyHow: "I documenti aperti restano qui 30 giorni",
+  offlineReaderHint: "Lettura usa la copia sul telefono",
   offlineNeedsPc: "Serve il PC. Collegati e riprova.",
   offlineKeep: "Tieni sul telefono",
   offlineUnkeep: "Rimuovi dal telefono",

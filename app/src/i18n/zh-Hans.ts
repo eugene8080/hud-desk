@@ -1029,6 +1029,8 @@ export const zhHans: Record<Key, string> = {
   offlineStatusOnPhone: "从手机读取",
   offlineOnPhone: "在手机上",
   offlineEmpty: "手机上还没有内容",
+  offlineEmptyHow: "打开过的文档会在此保留 30 天",
+  offlineReaderHint: "阅读可使用手机上的副本",
   offlineNeedsPc: "此功能需要连接电脑。连接后再试。",
   offlineKeep: "保留在手机",
   offlineUnkeep: "从手机移除",

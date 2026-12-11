@@ -18,6 +18,102 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged, no beta, no push, no bridge restart): Eugene: the tickers stay on the Markets module, the data source and API key section moves to Settings, and that Settings section must fold. The phone Markets page keeps the watchlist (Up / Down / Remove, Add a ticker, Refresh, the source line, the ticker view and Charts jump) and a daily-limit banner when a read is paused. The source picker, key fields, plan notes, daily counters, terms links and the move threshold are only in Settings > Markets, a card after Reader and before Language, folded by default, its open state kept in phone-settings-open. Under the watchlist, one line names the active source and Change in Settings opens that card (revealSetting). The glasses source picker and the stored settings and keys are unchanged. Each source's control and key stay in the one Markets fold. Demo data offers one provider, so the Settings picker stays hidden and the open card shows the threshold. Checks: `npx --prefix app tsc -p app --noEmit` exit 0, `npm --prefix app run build` exit 0, `node --test --test-concurrency=8 tests/*.test.mjs` 1,699 tests (1,697 pass, 0 fail, 2 skipped). Previews (Demo data, both themes) in `.local/markets-settings-split/`. NOT done: his phone check, beta, merge.
 
+2026-12-11 UTC watch dictation cut, cause (hud-watch 55effe7, via the HUD Watch coordinator): a 16-bit length wrap
+on the way from the phone. Every 30 s clip lost exactly 65,536 B (109,146 -> 43,610; 109,005 -> 43,469; 109,077 ->
+43,541), so before the parts upload (bridge 1.0.267) any single body up to 65,535 B, about 18 s, arrived whole. The
+watch sends 32,768 B parts (build 97,740 B, sideloaded by the HUD Watch coordinator).
+
+2026-12-11 UTC beta 1.0.267 (bridge 1.0.267, app unchanged): coordinator merged worker watch-dictation-parts (Codex;
+dcdddbf and review fix 3960b07; merge c077e7d), dispatched and reviewed by the HUD Watch coordinator session. Measured
+with the 1.0.264 log fields: the watch recorded 109,146 B (30.6 s) but the bridge received 43,610 B ('bytes=43610
+seconds=11.0') and answered with the first 11 s; a 41,513 B clip arrived whole: bodies over about 43.6 KB are cut
+between Garmin's phone relay and the bridge with no error. New POST /api/watch/transcribe/part?upload=&part= (parts of
+at most 65,536 B, in memory, at most 4 uploads, 120 s after the last part, 1 MB total); transcribe with
+upload/parts/total joins them, a missing part answers 409 upload-incomplete with `bytes`; every transcribe answer
+carries `bytes`; logs numbers only. Older watch builds unchanged. Bridge restart: in this commit; version sent to the
+HUD Watch coordinator, whose parts build waits for it.
+
+Same day, with Eugene's OK: Orca issue stablyai/orca#64010 filed (Orca recreates a terminal in a worktree being
+deleted, so the delete fails on Windows) and a comment on stablyai/orca#21763 (retries refused unless they repeat the
+first call's --delete-branch choice). Both stuck worktree entries (ai-phone-openrouter, watch-speech-resident) cleared
+with the workaround in the entry below.
+
+2026-12-11 UTC Orca 'Delete failed' worktrees (coordinator; Orca 1.4.288, Windows): Eugene asked why deletes keep failing.
+Evidence from %APPDATA%\orca\logs (daemon.log, main.trace.ndjson) for watch-speech-resident: 10:02:38 the worker's two
+terminals closed (operator_close); 10:33:21 Orca created a NEW shell session in that worktree with no startup command
+(nobody asked for it), and the worktree.remove at 10:33:24 failed ('open in another program'); 11:03:03 that shell was
+closed and 1.3 s later (11:03:05) Orca created another one, and the remove at 11:03:12 failed again. The same 'Terminal 1'
+appears in every listed worktree after an Orca restart. On Windows a process's working folder cannot be removed, so the
+recreated shell blocks the delete. Two more causes: Codex worktrees stay locked for some minutes after their terminals
+close (agent processes outliving the shell, as in Orca issue #10004, closed 2026-07-24), and after a failed delete Orca
+refuses retries ('already accepted removal ... with a different branch choice') unless the retry repeats the first
+call's branch option (Orca issue #21763, closed 2026-12-07, a comment says still reproducible on 1.4.290). No open Orca
+issue describes the recreated shell (gh search on stablyai/orca, 2026-12-11). What worked: `orca terminal close
+--worktree path:<wt> --all`, then at once delete the (empty) folder, then repeat `orca worktree rm` with the SAME
+`--delete-branch` choice as the first attempt. Both stuck entries cleared that way.
+
+2026-12-11 UTC worker ai-phone-openrouter (Codex; f0745a5 on eugene8080/ai-phone-openrouter; NOT merged, HELD): AI Chat
+engine 'OpenRouter (phone)' with the user's own OpenRouter key on the phone, no PC needed: typed chat, voice where the
+model takes audio (else a message), Ask AI on offline Reader copies, chats in IndexedDB beside the bridge's. Browser
+CORS checked by the worker: models 200 (473 entries), chat and transcription 401 with an invented key, POST preflight
+204. 25 files, +1,203/-89; full suite 1,705 pass, 0 fail, 2 skipped. Privacy paragraph drafted in
+docs/privacy-draft-phone-ai.md (on the branch). Eugene's decisions (2026-12-11, AskUserQuestion): ship AFTER the
+Finance contest build ("After the contest build"), so the build Even reviews has no new AI code; publish the privacy
+paragraph in store/privacy-and-terms.md and site/privacy.html in the SAME release as phone AI's first beta ("With phone
+AI's first beta"; a site/ push publishes the website, approved for that release). NOT done: merge, his real-key and G2
+check.
+
+2026-12-11 UTC worker watch-dictation-parts review (Codex GPT-6): restored filtered reasons for unexpected
+dictation 500 responses. The part route still emits only the numeric log line. A synthetic decoder error
+verified the 500 reason log. All 86 watch tests passed. No merge, push, beta or bridge restart.
+
+2026-12-11 UTC worker watch-dictation-parts (Codex GPT-6; merged c077e7d, beta 1.0.267): the
+watch recorded 109,146 bytes of Ogg Opus in 30.6 s without recorder truncation. The bridge received
+43,610 bytes and returned 200 with 11.0 s of audio transcribed. A 12 s clip of 41,513 bytes arrived whole.
+Added watch API v1 part storage, ordered assembly, retryable 409 replies and audio byte counts on transcribe
+answers. Uploads stay in memory for up to 120 s after their latest part, with four open uploads at a time.
+The fifth evicts the least recently updated upload. Documented the wire contract and numeric part logs.
+Watch tests passed 85/85. The full suite reported 1,709 passed, zero failed and two skipped (Windows SIGTERM
+and the optional widest-string report). No push, live bridge request, device work or watch app change.
+
+2026-12-11 UTC 1.0.233 is PUBLIC on Even Hub (Eugene's screenshots; `evenhub ls`: 1.0.233 Published, channel public;
+1.0.199 now Approved, off the channel). Contest: Create with Even Hub, Daily Utility, Routines, entry 22, version
+1.0.233, 'Awaiting campaign eligibility review'; the publish-before-21-Dec rule is met. Eugene asked whether to withdraw
+the entry: no (withdrawing drops it; the dialog offers no version change); newer builds go in as normal updates.
+Coordinator published GitHub release v1.0.233 (Latest; tag at ddfc30d, the 'Beta 1.0.233' commit) with
+hud-desk-1.0.233.ehpk = .local/orca-glass-1.0.233.ehpk (765,606 bytes, SHA-256 5762c0ef...68bc6); Even Hub lists the
+published package at 765,630 bytes (it appears to stamp the package on publication; noted in the release). Public lines
+in README, store/features.md and CLAUDE.md now say 1.0.233.
+
+2026-12-11 UTC beta 1.0.266 (app only, bridge 1.0.264): coordinator merged worker reader-airplane (Claude; d69db8f;
+merge 1e65d6b). Eugene on 1.0.265: "I tested airplane mode and the reader module disappeared. We are advertising that
+the reader should work on airplanes!" Verified cause (worker, git blame plus tests that fail on 1.0.265): connect()
+offered the Reader offline only when the saved module was 'reader' (13f1e27f, beta 1.0.216); 1ab5a784 (beta 1.0.244)
+drew an offline module list and phone bar with Markets but no Reader. Now any failed connect except Demo offers the
+Reader on the glasses (module list, strip, Tab, Ctrl+4) and the phone bar; PC modules show 'Cannot reach your PC' with
+'Reader works from the phone's copy'. Coordinator review: previews 01-cold-start-coding (glasses and phone) read as
+designed. NOT done: his airplane test (TODOS.md); a start with no pairing at all still offers no Reader.
+
+2026-12-11 UTC worker reader-airplane (Claude Opus 5.5; merged 1e65d6b, beta 1.0.266, bridge
+untouched): Eugene on 1.0.265: "I tested airplane mode and the reader module disappeared." Verified cause (git blame, then tests
+that fail on 1.0.265's code): `connect()`'s offline branch in app/src/main.ts offered the Reader only when the saved module was
+'reader' (reader-offline, 13f1e27f, beta 1.0.216). Markets-twelvedata (1ab5a784, beta 1.0.244) kept that condition and replaced the
+offline text page with a module list and phone bar that offer Markets, so from any other saved module the Reader was missing from the
+list, the strip, Tab/Ctrl+4 and the phone bar (phone.ts renderBar showed only Markets while not connected); the Coding page stayed a
+text page, so the glasses had no strip. Not the cause: offeredModules(), the module strip (1.0.243), the phone bar icons (1.0.245), the
+offline store opening (it opens at first use). Fix: any failed connect (not Demo) offers the Reader and sets bridgeAway; a PC module
+draws 'Cannot reach your PC' as a module list (row 0 strip/Tab, row 1 reconnects, row 2 'Reader works from the phone's copy'); an
+empty phone copy shows a second line 'Documents you open are kept here 30 days'; a mid-session unreachable Reader read opens the phone
+copy even when empty; the phone bar keeps the Reader offline, its page shows the glasses' offline list without bridge reads or polls.
+Two new strings in nine languages (offlineReaderHint, offlineEmptyHow). Tests: 5 new (4 tests/ui.test.mjs, 1
+tests/reader-card.test.mjs), all 5 fail on the old main.ts/phone.ts. App tsc and build pass; full suite 1,703 tests, 1,701 pass, 0
+fail, 2 skipped. Previews (official simulator, pairing code to https://127.0.0.1:9 so every call is refused, invented documents
+seeded through the app's offline-store module): .local/reader-airplane/ 01 cold start on Coding, 02-03 the strip to the Reader, 04 the
+offline list, 05 a document 'Read from the phone', 06 no copies; glasses and phone for each. NOT done: Eugene's airplane test on his
+phone and G2 (TODOS.md row); the Markets page and Settings > Markets (worker markets-settings-split's area) untouched; a Not-paired
+start still offers no Reader (no pairing, so nothing was ever opened). The worktree's app/node_modules is a junction to the main
+checkout's (same lockfile at 0ebecd3), not committed.
+
 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): coordinator merged worker markets-combined (Antigravity;
 378713d; merge 5323490). Eugene: "fmp and twelve data seem to be complementary. can we have users enable both" and
 "we need to have an option to select FMP and Twelve data simultaneously" (his 1.0.262 screenshots: FMP free filled

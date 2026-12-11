@@ -1057,6 +1057,8 @@ export const en = {
   offlineStatusOnPhone: "Read from the phone",
   offlineOnPhone: "On phone",
   offlineEmpty: "Nothing on the phone yet",
+  offlineEmptyHow: "Documents you open are kept here 30 days",
+  offlineReaderHint: "Reader works from the phone's copy",
   offlineNeedsPc: "This needs your PC. Connect, then try again.",
   offlineKeep: "Keep on phone",
   offlineUnkeep: "Remove from phone",

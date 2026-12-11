@@ -578,19 +578,28 @@ test('watch audio rejects unsupported languages, junk, and fixed or chunked over
   const { post, audio } = await serve(t, { watch: { ffmpeg: () => null } });
   const junk = Buffer.from('not audio');
   const language = await post('transcribe?lang=ja&fmt=wav', junk);
-  assert.deepEqual(language.data, error('lang-unsupported'));
+  assert.deepEqual(language.data, { ...error('lang-unsupported'), bytes: junk.length });
   assert.equal(language.status, 400);
   for (const fmt of ['ogg', 'wav', 'mp3']) {
     const response = await post('transcribe?lang=en&fmt=' + fmt, junk);
     assert.equal(response.status, 415);
-    assert.deepEqual(response.data, error('bad-audio'));
+    assert.deepEqual(response.data, { ...error('bad-audio'), bytes: junk.length });
   }
   for (const chunked of [false, true]) {
     const response = await post('transcribe?fmt=wav', Buffer.alloc(1024 * 1024 + 1), { chunked });
     assert.equal(response.status, 413);
-    assert.deepEqual(response.data, error('too-large'));
+    assert.deepEqual(response.data, { ...error('too-large'), ...(!chunked && { bytes: 1024 * 1024 + 1 }) });
   }
   assert.deepEqual(audio, []);
+});
+
+test('watch bridge routes audio parts through watch authentication and the private-host gate', async t => {
+  const { post } = await serve(t);
+  const route = 'transcribe/part?upload=fixture-upload&part=0';
+  const body = Buffer.from('fixture-audio');
+  assert.equal((await post(route, body, { bearer: null })).status, 401);
+  assert.equal((await post(route, body, { host: 'public.example.test' })).status, 403);
+  assert.deepEqual((await post(route, body)).data, { ok: true, bytes: body.length });
 });
 
 test('watch decodes Ogg Opus and PCM WAV and dispatches English, Cantonese and auto to their engines',
@@ -603,13 +612,15 @@ test('watch decodes Ogg Opus and PCM WAV and dispatches English, Cantonese and a
     ]) {
       const response = await post(`transcribe?lang=${lang}&fmt=${fmt}`, input);
       assert.equal(response.status, 200, JSON.stringify(response.data));
-      assert.deepEqual(response.data, { text, lang: detected, ms: 0, ...(lang !== 'en' && { engine: 'FunASR' }) });
+      assert.deepEqual(response.data, { text, lang: detected, ms: 0, bytes: input.length,
+        ...(lang !== 'en' && { engine: 'FunASR' }) });
       assert.equal(audio.at(-1).lang, lang);
       assert.equal(audio.at(-1).pcm.length, 16_000);
     }
-    const tooLong = await post('transcribe?fmt=ogg', tone('ogg', 60.5));
+    const longClip = tone('ogg', 60.5);
+    const tooLong = await post('transcribe?fmt=ogg', longClip);
     assert.equal(tooLong.status, 413);
-    assert.deepEqual(tooLong.data, error('too-large'));
+    assert.deepEqual(tooLong.data, { ...error('too-large'), bytes: longClip.length });
     const wrongCodec = await post('transcribe?fmt=ogg', tone('ogg', 0.5, 'libvorbis'));
     assert.equal(wrongCodec.status, 415);
     assert.equal((await post('transcribe?fmt=wav', ogg)).status, 415);
@@ -635,12 +646,12 @@ test('watch logs FunASR when a cold worker fails to start', { skip: !ffmpeg && '
   const clip = pcmWav(Buffer.alloc(16000));
   const response = await post('transcribe?lang=auto&fmt=wav', clip);
   assert.equal(response.status, 503);
-  assert.deepEqual(response.data, error('voice-unavailable'));
+  assert.deepEqual(response.data, { ...error('voice-unavailable'), bytes: clip.length });
   assert(logs.some(line => line.startsWith('[watch] /api/watch/transcribe 503 count=0 ') &&
     line.endsWith(`workerStart=29ms inference=0ms bytes=${clip.length} seconds=0.5 engine=FunASR`)));
 });
 
-test('watch dictation log records body bytes and decoded seconds and leaves the response unchanged', async () => {
+test('watch dictation reports body bytes in the response and logs body bytes and decoded seconds', async () => {
   const transcript = 'Invented speech';
   const steady = line => line.replace(/ \d+ms decode=/, ' 0ms decode=');
   const call = async ({ body, fmt = 'wav', headers, raw, decode, transcribe }) => {
@@ -687,7 +698,7 @@ test('watch dictation log records body bytes and decoded seconds and leaves the 
   });
   assert.equal(ok.status, 200);
   assert.equal(ok.read, true);
-  assert.deepEqual(ok.data, { text: transcript, lang: 'en', ms: 0, engine: 'FunASR' });
+  assert.deepEqual(ok.data, { text: transcript, lang: 'en', ms: 0, engine: 'FunASR', bytes: clip.length });
   assert.equal(steady(ok.line),
     '[watch] /api/watch/transcribe 200 count=1 0ms decode=0ms workerStart=0ms inference=7ms bytes=19 seconds=1.5 engine=FunASR');
 
@@ -698,14 +709,14 @@ test('watch dictation log records body bytes and decoded seconds and leaves the 
   });
   assert.equal(failed.status, 415);
   assert.equal(failed.read, true);
-  assert.deepEqual(failed.data, error('bad-audio'));
+  assert.deepEqual(failed.data, { ...error('bad-audio'), bytes: junk.length });
   assert.equal(steady(failed.line),
     '[watch] /api/watch/transcribe 415 count=0 0ms decode=0ms workerStart=0ms inference=0ms bytes=16');
   assert(!failed.line.includes('seconds='));
 
   const badFmt = await call({ body: Buffer.from('xyz'), fmt: 'mp3' });
   assert.equal(badFmt.status, 415);
-  assert.deepEqual(badFmt.data, error('bad-audio'));
+  assert.deepEqual(badFmt.data, { ...error('bad-audio'), bytes: 3 });
   assert.equal(steady(badFmt.line),
     '[watch] /api/watch/transcribe 415 count=0 0ms decode=0ms workerStart=0ms inference=0ms bytes=3');
   assert(!badFmt.line.includes('seconds='));
@@ -717,7 +728,7 @@ test('watch dictation log records body bytes and decoded seconds and leaves the 
   });
   assert.equal(tooBig.status, 413);
   assert.equal(refusedRead, false);
-  assert.deepEqual(tooBig.data, error('too-large'));
+  assert.deepEqual(tooBig.data, { ...error('too-large'), bytes: 1024 * 1024 + 1 });
   assert.equal(steady(tooBig.line),
     '[watch] /api/watch/transcribe 413 count=0 0ms decode=0ms workerStart=0ms inference=0ms bytes=1048577');
   assert(!tooBig.line.includes('seconds='));
@@ -727,7 +738,7 @@ test('watch dictation log records body bytes and decoded seconds and leaves the 
     raw: async () => { throw new Error('body read'); },
   });
   assert.equal(badType.status, 415);
-  assert.deepEqual(badType.data, error('bad-audio'));
+  assert.deepEqual(badType.data, { ...error('bad-audio'), bytes: 24 });
   assert.equal(steady(badType.line),
     '[watch] /api/watch/transcribe 415 count=0 0ms decode=0ms workerStart=0ms inference=0ms bytes=24');
 
@@ -882,9 +893,10 @@ for (const [voice, engine, startupLines] of [
         },
       },
     });
-    const watch = await post('transcribe?fmt=wav', pcmWav(Buffer.alloc(16000)));
+    const clip = pcmWav(Buffer.alloc(16000));
+    const watch = await post('transcribe?fmt=wav', clip);
     assert.equal(watch.status, 200);
-    assert.deepEqual(watch.data, { text: transcript, lang: 'en', ms: 0, engine });
+    assert.deepEqual(watch.data, { text: transcript, lang: 'en', ms: 0, engine, bytes: clip.length });
     assert(logs.some(line => line.startsWith('[watch] /api/watch/transcribe 200 ') && line.endsWith(` engine=${engine}`)));
     const phone = await request('/api/transcribe', { method: 'POST', bearer: PAIR, data: Buffer.alloc(16000) });
     assert.equal(phone.status, 200);

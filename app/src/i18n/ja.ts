@@ -1021,6 +1021,8 @@ export const ja: Record<Key, string> = {
   offlineStatusOnPhone: "スマホから読込",
   offlineOnPhone: "スマホ内",
   offlineEmpty: "スマホにまだ何もありません",
+  offlineEmptyHow: "開いた文書はここに30日間保存されます",
+  offlineReaderHint: "リーダーはスマホのコピーで使えます",
   offlineNeedsPc: "PC が必要です。接続してからもう一度どうぞ。",
   offlineKeep: "スマホに保持",
   offlineUnkeep: "スマホから削除",

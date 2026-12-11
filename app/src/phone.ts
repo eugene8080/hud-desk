@@ -575,6 +575,10 @@ export function createPhone(deps: PhoneDeps) {
   function renderShareDiag() { byId('share-diag').textContent = shareDiagLine(support(), lastShare); }
   function noteShare(what: 'document' | 'picture', result: ShareResult) { lastShare = { what, result }; renderShareDiag(); }
   const usableNow = () => lastConnection.state === 'connected' || lastConnection.state === 'demo';
+  // The bridge cannot be reached but the glasses offer the Reader on the phone's copy (2026-12-11, worker reader-airplane:
+  // airplane mode hid the Reader on the phone too, the bar kept only Markets). The bar keeps the Reader button and the
+  // Reader page shows the glasses' offline list (the mirror); nothing is read from the bridge.
+  const readerAway = () => lastConnection.state === 'offline' && !!deps.copyAvailable?.() && deps.modules().offered.includes('reader');
   // A saved path as a lens chip with Copy (the export folder, a saved file).
   function pathRow(path: string, status: HTMLElement) {
     const row = el('div', 'folder-path-row');
@@ -1121,12 +1125,15 @@ export function createPhone(deps: PhoneDeps) {
     renderBar(usable, offered, selected);
     const email = usable && selected === 'email';
     const chat = usable && selected === 'chat';
-    const reading = usable && selected === 'reader';
+    const away = !usable && readerAway();
+    const reading = (usable || away) && selected === 'reader';
     const ai = usable && selected === 'ai';
     byId('mail-filters-card').hidden = !email;
     byId('mailbox-card').hidden = !email || !(mailGroups?.length);
     byId('chat-filters-card').hidden = !chat;
-    byId('docs-add-card').hidden = byId('docs-card').hidden = !reading;
+    byId('docs-card').hidden = !reading;
+    // Adding a document needs the PC.
+    byId('docs-add-card').hidden = !reading || away;
     byId('ai-recent-card').hidden = !ai;
     library.render(reading, !byId('page-settings').hidden);
     news.render(!byId('page-settings').hidden);
@@ -1143,7 +1150,9 @@ export function createPhone(deps: PhoneDeps) {
     // The network list is kept while Messaging is offered (Settings shows it too); a new connection reads it again.
     if (!offered.includes('chat')) resetNetworks();
     if (!reading) resetDocs();
-    if (reading) {
+    if (reading && away) {
+      renderDocs();
+    } else if (reading) {
       byId('docs-upload-box').hidden = byId('docs-upload').hidden = !deps.readerFilesOffered();
       renderDocs();
       if (docs === null && !docsLoading && !docsError) void loadDocs();
@@ -1168,7 +1177,7 @@ export function createPhone(deps: PhoneDeps) {
     const bar = byId('module-switch');
     const settings = byId('tab-settings');
     const onSettings = page === 'settings';
-    const shown = usable ? offered : offered.filter(module => module === 'markets');
+    const shown = usable ? offered : offered.filter(module => module === 'markets' || (module === 'reader' && readerAway()));
     const signature = JSON.stringify([shown, onSettings ? '' : selected, shown.map(module => moduleLabel(module))]);
     if (bar.dataset.bar !== signature) {
       bar.dataset.bar = signature;
@@ -1966,7 +1975,8 @@ export function createPhone(deps: PhoneDeps) {
   // 20 s, every 3 s while one converts (2026-11-30: new pages from the bookmark, the folder or the
   // glasses show without a tap); Refresh reads at once.
   async function loadDocs() {
-    if (deps.modules().selected !== 'reader') return;
+    // Offline (airplane mode, 2026-12-11): the card shows the glasses' list of phone copies; no bridge read, no poll timer.
+    if (deps.modules().selected !== 'reader' || readerAway() && !usableNow()) return;
     refreshFolder();
     const request = ++docsRequest;
     clearTimeout(docsTimer);
@@ -2096,7 +2106,8 @@ export function createPhone(deps: PhoneDeps) {
       return;
     }
     if (!docs) {
-      list.replaceChildren(el('p', 'muted', docsError ? `${tr('readerUnavailable')}: ${docsError}` : tr('refreshing')));
+      list.replaceChildren(el('p', 'muted', readerAway() ? tr('offlineReaderHint')
+        : docsError ? `${tr('readerUnavailable')}: ${docsError}` : tr('refreshing')));
       return;
     }
     const visible = docs.filter(item => !deletions.hides('reader', item.id));

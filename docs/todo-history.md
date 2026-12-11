@@ -2,6 +2,13 @@
 
 ## Closed 2026-12-11 (moved from TODOS.md by the coordinator)
 
+- [x] **Reader in airplane mode (worker reader-airplane, 2026-12-11; beta 1.0.266): Eugene's airplane test.** Eugene on
+  1.0.265: "I tested airplane mode and the reader module disappeared." With the fix: turn airplane mode on, start HUD Desk
+  from Coding (or any module), and check that (1) the glasses' Coding page reads 'Cannot reach your PC' / 'Reader works
+  from the phone's copy', (2) a click on row 0 opens the strip with Reader in it, Tab and Ctrl+4 reach it too, (3) the
+  Reader lists the documents opened in the last 30 days with `[PDF|On phone]` and one opens, (4) the phone bar shows the
+  Reader button and its page lists the same copies. docs/reader.md 'Reading without the PC'.
+  Closed 2026-12-11: Eugene, "confirmed 1.0.266 reader works in airplane mode".
 - [x] **Coding in Orca's chat view (worker coding-chat-wrap, 2026-12-11; beta 1.0.257).** Narrow hidden panes read
   from the transcript or Orca's agent read; narrow screens rejoin at their own width. Closed 2026-12-11: Eugene,
   "viewing orca chat view works". Known gaps stay as written in docs/session-reader.md 'Orca chat view: narrow panes

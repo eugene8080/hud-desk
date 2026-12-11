@@ -8,6 +8,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **AI Chat from the phone (worker ai-phone-openrouter, f0745a5, HELD until the Finance contest build is cut).**
+  Then merge (expect conflicts in app/src/main.ts and app/src/phone.ts with markets-settings-split), add
+  docs/privacy-draft-phone-ai.md's paragraph to store/privacy-and-terms.md and site/privacy.html in the same release
+  (Eugene approved publishing it with this first beta, 2026-12-11), release, then Eugene checks with a real
+  OpenRouter key on the phone and the G2 (typed chat, voice with an audio model, Ask AI on an offline copy).
 - [ ] **Phone preview as the ring (worker preview-gestures, 2026-12-10): Eugene's phone check.** On the phone's 'On your
   glasses' preview: tap a list row (it opens), double-tap (back), hold (the long-press menu as a list; talks on a Coding,
   Messaging or AI Chat conversation), swipe up/down (cursor) and left/right (pages), in native text and one pixel font. Report

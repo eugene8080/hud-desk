@@ -1030,6 +1030,8 @@ export const zhHant: Record<Key, string> = {
   offlineStatusOnPhone: "從手機讀取",
   offlineOnPhone: "在手機上",
   offlineEmpty: "手機上還沒有內容",
+  offlineEmptyHow: "開啟過的文件會在此保留 30 天",
+  offlineReaderHint: "閱讀可使用手機上的副本",
   offlineNeedsPc: "此功能需要連線到電腦。連線後再試。",
   offlineKeep: "保留在手機",
   offlineUnkeep: "從手機移除",

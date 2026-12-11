@@ -1,15 +1,24 @@
 # Even Hub listing — Orca Glass
 Updated: 2026-12-08
 
-## Draft: next public submission (prepared 2026-12-11)
+## Draft: next public submission (prepared 2026-12-11; Finance track)
 
-Eugene, 2026-12-11: finish the open work first, then see whether 1.0.233 is still in review before replacing it.
-The build's changelog (Even Hub shows it as the version's notes), 448 characters with a '1.0.NNN: ' prefix:
+1.0.233 is public (2026-12-11) and entered in Daily Utility, Routines. Eugene: "we need to be in the finance track".
+Route (rules read 2026-12-10, TODOS.md): submit the Markets build with 'Add to submission' and choose Finance; if the
+form keeps Routines, withdraw then and re-enter in Finance with that build (withdrawal removes the entry). Deadline:
+reviewed AND published before 21 Dec 00:00 GMT+8 (20 Dec 16:00 UTC). Target: submit 12-13 Dec, after the Markets
+settings redesign (worker markets-settings-split) and his Markets check.
 
-> 1.0.NNN: new since 1.0.199: Markets (new): a watchlist, intraday charts and company pages on G2, from Bloomberg on your PC or free Twelve Data and FMP keys, alone or together. Messaging: tap to transcribe voice notes and translate into nine languages; the bottom bar says what a tap does. Reader: Clipped, Feed and PC Library tabs, your news subscriptions, copies kept on the phone. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
+The build's changelog (Even Hub shows it as the version's notes), 472 characters with a '1.0.NNN: ' prefix:
 
-The store description in store/features.md ('Paste: store description') and store/description.txt already names
-Markets (six apps). Twelve Data + FMP together shipped in beta 1.0.265 (named in the note).
+> 1.0.NNN: new since 1.0.233: Markets (new): a watchlist, intraday charts and company pages with consensus estimates, earnings beats and segments; every page names its source, data time and delay. Free Twelve Data and FMP keys on the phone (no PC needed) or Bloomberg through your PC; Demo mode shows sample data. Messaging: tap to transcribe voice notes and translate into nine languages. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
+
+Finance entry description (691 characters; the Routines entry's was about 690):
+
+> HUD Desk Markets puts a market check on the G2 that you can do many times a day without picking up the phone. Open Markets for your watchlist with live prices and moves since you last looked; click a ticker for its intraday chart, then the company pages a professional investor keeps: valuation, forward P/E with analyst counts, quarterly earnings beats and misses, five years of results and estimates, and revenue by segment. Every page names its data source, the data time and the delay. Data comes from your own free Twelve Data and FMP keys on the phone (no PC needed) or from Bloomberg through your own PC; Demo mode shows invented sample companies for reviewers. Read-only: no trading.
+
+The store description in store/features.md ('Paste: store description') and store/description.txt names Markets
+(six apps).
 
 ## Current status
 

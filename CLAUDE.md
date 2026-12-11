@@ -95,7 +95,15 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
-- 2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged): phone Markets keeps the watchlist; the data source, keys and move threshold live in a collapsible Settings > Markets card. Open: coordinator merge.
+- 2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged): phone Markets keeps the watchlist; the data source, keys and move threshold live in a collapsible Settings > Markets card. Open: coordinator merge. Design update in progress: three radios, Yahoo and the Demo radio removed.
+- 2026-12-11 UTC beta 1.0.267 (bridge 1.0.267, app unchanged): worker watch-dictation-parts (Codex, via the HUD Watch
+  coordinator) merged: long watch dictations upload in parts (bodies over about 43.6 KB were cut on the way). Orca
+  issue #64010 filed (deletes fail because Orca recreates a terminal in the worktree), comment on #21763.
+- 2026-12-11 UTC beta 1.0.266 (app only, bridge 1.0.264): worker reader-airplane (Claude) merged: the Reader is offered
+  in airplane mode from any module and opens the phone's copies (broken since 1.0.244). Open: his airplane test.
+- 2026-12-11 UTC worker reader-airplane (Claude; merged, beta 1.0.266): the Reader is offered in airplane mode from any module
+  (glasses list, strip, Tab/Ctrl+4, phone bar); cause: offline start offered it only when the saved module was 'reader'
+  (13f1e27f), exposed by 1.0.244's offline module list (1ab5a784). Open: his airplane test (TODOS.md). See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): worker markets-combined (Antigravity) merged: Twelve Data and
   FMP selectable together; the FMP watchlist key bug fixed. Open: his phone/G2 check with both keys.
 - 2026-12-11 UTC beta 1.0.264 (bridge 1.0.264, app unchanged): worker watch-dictation-size (Cursor, via the HUD Watch
@@ -615,8 +623,8 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   version 1.0.176), bridge restarted for it 2026-12-04. Confirmed on his G2 2026-12-04 (1.0.178): startup 834 ms
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
-- Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.265. When Even Hub
+- Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
+  1.0.267. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

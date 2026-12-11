@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.265**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-11. Current beta: **1.0.267**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -788,5 +788,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.265: Markets can use Twelve Data and FMP at the same time: tick both in Settings > Markets. Prices and the intraday chart come from Twelve Data, company pages and estimates from FMP, each filling in when the other is missing a field, with one watchlist and each page naming its source. Fixed: the FMP watchlist asked for a key that was already saved.
+1.0.267: bridge only. Long dictations from the HUD Watch companion arrive whole: the watch can send its recording in parts, because recordings over about 11 seconds were cut short on the way from the phone. Short dictations work as before.
 <!-- whatsnew:end -->

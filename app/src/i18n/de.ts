@@ -1027,6 +1027,8 @@ export const de: Record<Key, string> = {
   offlineStatusOnPhone: "Vom Handy gelesen",
   offlineOnPhone: "Am Handy",
   offlineEmpty: "Noch nichts auf dem Handy",
+  offlineEmptyHow: "Geöffnete Dokumente bleiben hier 30 Tage",
+  offlineReaderHint: "Lesen läuft mit der Kopie auf dem Handy",
   offlineNeedsPc: "Dafür wird Ihr PC gebraucht. Verbinden Sie sich und versuchen Sie es erneut.",
   offlineKeep: "Auf Handy behalten",
   offlineUnkeep: "Vom Handy entfernen",
