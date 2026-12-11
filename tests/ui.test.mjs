@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { DeviceConnectType, DeviceModel, DeviceStatus, formatEvenHubPageContainerValidationError, validateEvenHubPageContainer } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { loadI18n } from './load-i18n.mjs';
 import { hudHomeModules } from './hud-home-modules.mjs';
 import { largeCompany } from './fixtures/markets-large-company.mjs';
+import { createMarkets } from '../bridge/markets.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
 // Find and Search (2026-12-02): the match rule shared with the bridge, and the list's find logic.
@@ -965,6 +969,54 @@ test('Markets opens an index and a stock on the intraday chart', async () => {
   assert.deepEqual(markets.calls.slice(3), [['company', 'FBKM US Equity'], ['intraday', 'FBKM US Equity']]);
   await h.menu(1151);
   assert.deepEqual(markets.calls.slice(5), [['detail', 'FBKM US Equity']], 'Price and consensus uses the quote, with the chart on the company pages');
+});
+
+test('Markets glasses picker opens the Capital IQ mock watchlist, chart and quote pages', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'markets-capital-iq-ui-'));
+  const bridge = createMarkets({ dir, config: { bloomberg: { enabled: false }, capitalIqMock: { enabled: true } } });
+  t.after(async () => {
+    await bridge.flushCache();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const requests = new Map();
+  const read = (path, provider, symbol) => {
+    const request = bridge.routes[`GET /api/markets/${path}`](new URLSearchParams({
+      ...(provider && { provider }), ...(symbol && { symbol }),
+    }));
+    requests.set(path, request);
+    return request;
+  };
+  const markets = {
+    settings: () => read('settings'),
+    quotes: provider => read('quotes', provider),
+    detail: (symbol, provider) => read('detail', provider, symbol),
+    intraday: async (symbol, provider) =>
+      marketModules['./markets-intraday'].parseIntradayAnswer(await read('intraday', provider, symbol)),
+    company: (symbol, provider) => read('company', provider, symbol),
+  };
+  await markets.settings();
+  const h = await moduleHarness({ paired: true, markets, capabilities: { modules: ['coding', 'markets'], markets: await bridge.capabilities() },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'markets', 'list-text': 'native' } });
+  await h.menu(1150);
+  const picker = container(h, 'body').content;
+  assert.match(picker, /\[ \] Capital IQ Mock/);
+  await h.pickRow(picker.split('\n').findIndex(line => line.includes('Capital IQ Mock')));
+  await h.flush();
+  assert.equal(h.storage.get('markets-source'), 'capital-iq-mock');
+  assert.match(container(h, 'menu-count').content, /CIQ Mock/);
+  assert.match(container(h, 'body').content, /MOCKNW.*Northwind Robotics/);
+  assert.match(container(h, 'menu-right').content, /49\.24 \+2\.37%/);
+  await h.pickRow(1);
+  assert.ok(requests.has('detail') && requests.has('intraday'));
+  await Promise.all([requests.get('detail'), requests.get('intraday')]);
+  await h.flush();
+  assert.match(h.elements.get('diag').textContent, /MOCKNW intraday/);
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  const chart = createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  await h.scroll('down');
+  assert.match(h.elements.get('diag').textContent, /Markets page 2: rendered/);
+  assert.notEqual(createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex'), chart);
+  assert.ok(!requests.has('company'));
 });
 
 test('Markets glasses shows saved watchlist, company and index views at once without spinner, refreshes in background, keeps saved on failure and honours Refresh', async () => {

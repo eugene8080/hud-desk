@@ -1093,7 +1093,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   // Stop requests (the supervisor's IPC message or lost channel, Ctrl+C, kill) leave through process.exit so
   // whisper-server and the chat speech worker are stopped with the server, not orphaned (bridge/lifecycle.mjs).
   leaveOnStop();
-  const marketsConfig = local.markets ?? config.markets ?? {};
+  const marketsConfig = { ...(local.markets ?? config.markets), capitalIqMock: local.markets?.capitalIqMock };
   createBridge({
     relayConfig: config.relay, startReader: true, warmCaches: true, aiOptions: {}, watchConfig: local.watch ?? config.watch,
     marketsConfig,

@@ -61,8 +61,8 @@ needs and **Mark a ticker new after a move of** (0.5%, 1%, 2% or 5%; the default
 The card folds like the other Settings cards: closed by default, and an opened card is kept in `phone-settings-open`.
 
 - **Data source: radios, one choice at a time**, in this order: **Twelve Data + FMP (Recommended)** (`twelve-fmp`, the
-  default for a new phone), **FMP**, **Twelve Data**, and **Bloomberg (through your PC)** only when the paired bridge
-  lists Bloomberg. `marketSourceChoices` and `marketChoiceLabelKey` in `app/src/markets.ts` build the list for both the
+  default for a new phone), **FMP**, **Twelve Data**, **Bloomberg (through your PC)** and **Capital IQ Mock**. The last two
+  appear when the paired bridge lists them. `marketSourceChoices` and `marketChoiceLabel` in `app/src/markets.ts` build the list for both the
   phone and the glasses' **Data source** picker (long-press menu, `[x]` / `[ ]` rows), so the two always match.
 - **Keys**: only the key fields the selected radio needs (both for Twelve Data + FMP). Each has **Get a free key** under
   the field (`TWELVE_DATA_SIGNUP_URL` in `app/src/markets-twelve-data.ts`, `FMP_SIGNUP_URL` in `app/src/markets-fmp.ts`:
@@ -84,8 +84,8 @@ The card folds like the other Settings cards: closed by default, and an opened c
   (`phoneSelected`). With no key at all the module is not offered offline and the app does not start on it; Settings >
   Markets is always there to add one.
 
-Watchlist edits keep available prices and apply to the next read. Bloomberg saves its watchlist on the PC
-(`POST /api/markets/settings`), and Twelve Data and FMP each save their own watchlist on the phone. The glasses read the
+Watchlist edits keep available prices and apply to the next read. Each bridge source saves its own watchlist on the PC
+(`POST /api/markets/settings`). The three phone sources share a watchlist on the phone. The glasses read the
 same watchlist as the card. A tap on a ticker opens it on the glasses and its company view (or quote) under the row
 (section 'Company view').
 
@@ -330,7 +330,7 @@ When both Twelve Data and FMP are switched on (`provider: 'twelve-fmp'` internal
 
 ## Providers
 
-Bloomberg is the only bridge provider. Yahoo Finance was removed on 2026-12-11 (Eugene; worker markets-settings-finish):
+Bloomberg and the optional Capital IQ mock run on the bridge. Yahoo Finance was removed on 2026-12-11 (Eugene; worker markets-settings-finish):
 `bridge/markets-yahoo.mjs`, its tests and `scripts/markets-yahoo-fields.mjs` are deleted, `bridge/markets.mjs` no longer
 registers it or reads `markets.yahoo` from the local config, and `bridge/server.mjs` lost its `provider=yahoo` 404 case.
 A request naming `yahoo` gets `400 unknown provider` like any unknown id (`tests/markets.test.mjs`).
@@ -360,6 +360,8 @@ Errors are `MarketsError(code, status)`. Watchlists are kept per provider, becau
   `bridge/config.local.json`, else the first `python` / `python3` on PATH whose `import blpapi` works (a miss is
   remembered for 5 minutes). Request deadline 12 s; past it the worker is stopped and the next request starts a new
   one. Delay note: real-time or delayed by exchange, as the Terminal's entitlements allow.
+- **capital-iq-mock** (`bridge/markets-capital-iq-mock.mjs`): local developer source for watchlist, quote detail and
+  a synthetic intraday chart. See the setup below.
 - **demo** (`app/src/markets-demo.ts`, Demo mode only): invented companies and prices, source `Demo data`.
 - **HUD Markets' phone providers** (Twelve Data, its Demo data): in the app package, not on the bridge; same quote and
   detail fields (below).
@@ -367,6 +369,32 @@ Errors are `MarketsError(code, status)`. Watchlists are kept per provider, becau
 Symbols for Bloomberg: `bloombergSecurity` writes the ticker in capitals and the yellow key in Bloomberg's form
 (`ibm us` -> `IBM US Equity`, `spx index` -> `SPX Index`); without a key, `Equity` is added. `/isin/...` forms pass.
 At most 48 characters of `A-Z a-z 0-9 space . / = : + & ' -`.
+
+### Capital IQ Mock (local development)
+
+The mock is off by default. Add the following to the gitignored `bridge/config.local.json` of your development
+bridge. Merge the entry into any existing `markets` settings.
+
+```json
+{
+  "markets": {
+    "capitalIqMock": { "enabled": true }
+  }
+}
+```
+
+Start the development bridge and pair HUD Desk with it. In phone **Settings > Markets** or in the glasses'
+Markets long-press **Data source** menu, choose **Capital IQ Mock**. The first watchlist is `MOCKNW`, `MOCKFB`
+and `MOCKCT`. Open one to view its chart and quote. Add `MISSING` to exercise the unavailable row and detail.
+The source shows as **CIQ Mock**, with a fixed invented session dated 2026-01-15. The mock runs in process and
+uses no credentials or outbound requests. It has its own watchlist. To remove the choice, switch back to your
+usual source, set `enabled` to `false` or remove the entry, and restart the development bridge.
+
+The adapter takes a single async-capable `request(body)` function returning decoded JSON. The fixtures exercise
+`inputRequests` with `function`, `identifier` and `mnemonic`. They use `GDSSDKResponse` entries with `ErrMsg`, `Headers`
+and `Rows` containing `Row` arrays. The quote uses `GDSP` and `IQ_CLOSEPRICE` with fixture-only `MOCK_*` columns
+for the previous close, name, currency and timestamp. `MOCK_INTRADAY`, `MOCK_CLOSE` and the five-minute cadence are
+synthetic. The public guide describes daily through annual GDST frequencies. [S&P Capital IQ API developer guide](https://www.support.marketplace.spglobal.com/content/dam/spglobal/mi/en/documents/marketplace/api/guides/spglobalapidevelopersguide.pdf) · [S&P Capital IQ API release notes for IQ_CLOSEPRICE](https://www.spglobal.com/content/dam/spglobal/mi/en/documents/marketplace/newsletters/2022/data_management_solutions_communique_january_3_2022.pdf#page=11)
 
 ## Routes
 

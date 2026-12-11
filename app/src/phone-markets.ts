@@ -8,7 +8,7 @@
 // when the source has them (Bloomberg, FMP, Twelve Data + FMP, Demo data), else the quote detail the glasses show
 // (Eugene, 2026-12-10: "we don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
-import { dailyLimitText, detailLines, marketChoiceLabelKey, marketQuotaLine, marketSourceChoices, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
+import { dailyLimitText, detailLines, marketChoiceLabel, marketQuotaLine, marketSourceChoices, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
   type MarketQuotaInfo, type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA, TWELVE_DATA_SIGNUP_URL, TWELVE_DATA_SOURCE } from './markets-twelve-data';
@@ -579,7 +579,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
         if (!radio.checked || busy || id === settings?.provider) return;
         void change({ provider: id }, undefined, 'settings');
       });
-      row.append(radio, el(doc, 'span', '', tr(marketChoiceLabelKey(id))));
+      row.append(radio, el(doc, 'span', '', marketChoiceLabel(id, settings?.providers ?? [])));
       radioNodes.push(row);
     }
     singleRows.replaceChildren(...radioNodes);

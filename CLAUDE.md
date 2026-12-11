@@ -102,6 +102,10 @@ Updated 2026-12-11 UTC from the newest worklog entries:
 - 2026-12-11 UTC beta 1.0.278 (app only): Shift+Tab = previous module (8BitDo Micro L/R). Open: his check.
 - 2026-12-11 UTC worker shift-tab (merged 5ba04ac; Codex GPT-6; NOT merged): Shift+Tab goes to the previous offered module and
   moves the HUD rail ball left. Tab goes forward in both places. The Keys page names both in nine languages.
+- 2026-12-11 UTC worker capital-iq-mock (Codex GPT-6, child branch) added an opt-in local **Capital IQ Mock** source for
+  the HUD Desk Markets watchlist, quote and synthetic five-minute chart on phone and glasses. Defaults off.
+  Full suite 1,810 passed, two skipped. Setup and fixture scope in docs/markets.md. Live S&P integration awaits
+  account access and API verification.
 - 2026-12-11 UTC beta 1.0.277 (app only): HUD design v1.1 on the glasses (4th list line fits); weather privacy text
   live on the website (22c90b5, Eugene's OK). Open: his phone check of weather, battery and swaps.
 - 2026-12-11 UTC HUD design v1.2 (Claude, Eugene's choice; NOT merged): glow off everywhere, MSG / AGENDA lists at

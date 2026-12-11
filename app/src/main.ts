@@ -71,7 +71,7 @@ import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, pa
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
-import { detailLines, displaySymbol, marketChoiceLabelKey, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
+import { detailLines, displaySymbol, marketChoiceLabel, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createMarketPrefetcher, formatMarketTiming, MarketsCache, selectMarketsCacheBackend } from './markets-cache';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
 import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from './markets-desk';
@@ -3619,7 +3619,8 @@ async function hudCheckTicker(symbol: string): Promise<boolean> {
   return typeof row?.last === 'number' && Number.isFinite(row.last) && !row.error;
 }
 function marketProviderName(id: string): string {
-  return ({ bloomberg: 'Bloomberg', 'twelve-data': 'Twelve Data', fmp: 'FMP', 'twelve-fmp': 'Twelve Data + FMP' } as Record<string, string>)[id] ?? id;
+  return marketsProviders.find(provider => provider.id === id)?.source
+    ?? ({ bloomberg: 'Bloomberg', 'twelve-data': 'Twelve Data', fmp: 'FMP', 'twelve-fmp': 'Twelve Data + FMP' } as Record<string, string>)[id] ?? id;
 }
 function hudScreen(): TextScreen {
   return { kind: 'text', title: 'HUD', text: '', hud: true, fine: 'scientifica',
@@ -4014,7 +4015,7 @@ async function pickMarketsProvider(up?: Up) {
   catch (error) { listToast(marketsErrorText((error as Error)?.message || 'failed')); return; }
   const choices = marketSourceChoices(settings.providers);
   let choosing = false;
-  const labelOf = (id: string) => `${settings.provider === id ? '[x]' : '[ ]'} ${tr(marketChoiceLabelKey(id))}`;
+  const labelOf = (id: string) => `${settings.provider === id ? '[x]' : '[ ]'} ${marketChoiceLabel(id, settings.providers)}`;
   await show({
     kind: 'list', textPicker: true, title: ' ',
     items: [tr('marketsProviderTitle'), ...choices.map(labelOf)],

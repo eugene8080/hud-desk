@@ -29,6 +29,16 @@ module order and wrap, backward movement in Recent, the HUD rail and the Keys pa
 passed. Full suite: 1,810 tests, 1,808 passed, 2 skipped, 0 failed. No beta, push or merge for this worker.
 Physical 8BitDo and G2 verification is open.
 
+2026-12-11 UTC worker capital-iq-mock (Codex GPT-6, child branch) added **Capital IQ Mock** to the
+phone and glasses source pickers when `markets.capitalIqMock.enabled` is true in the ignored bridge local config.
+The adapter parses REST-shaped in-process fixtures for three invented tickers, quote detail and 79 synthetic
+five-minute points for a fixed closed session. Tests covered default-off capabilities and routes, reordered quote
+responses, mixed valid and unknown symbols, detail and chart provenance, and the phone and glasses rendering paths.
+All 130 Markets tests passed, along with the focused glasses test, TypeScript and the app build. The full suite
+finished with 1,810 passed, zero failed and two skipped. Physical phone and G2 checks are open. S&P account access,
+verified production fields and cadence, and an authenticated transport are outside this task. No release or live
+bridge restart. Setup is in docs/markets.md.
+
 2026-12-11 UTC beta 1.0.277 (app only, bridge 1.0.275): the glasses bundle HUD design v1.1
 (docs/hud-home/designs/v1.1-investor.json: msgs and agenda lists moved from y 266 to 257, so 4 full lines end at y 285;
 made by worker hud-home-editor after Eugene's G2 check showed the 4th MSG line cut in half), Reset to v1.1, renderer
