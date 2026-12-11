@@ -17,6 +17,12 @@ const DEFAULT_LINES = 12;
 const MAX_LINES = 40;
 const THREAD_CACHE_AGE = 60_000;
 const THREAD_CACHE_SIZE = 4;
+const AUDIO_PART_BYTES = 65_536;
+const AUDIO_PARTS = 64;
+const AUDIO_UPLOAD_AGE = 120_000;
+const AUDIO_UPLOADS = 4;
+const TRANSCRIBE_PATH = '/api/watch/transcribe';
+const AUDIO_PART_PATH = `${TRANSCRIBE_PATH}/part`;
 // Messages whose image the decoder refused (an animated sticker on an older ffmpeg, a format it lacks): their chat
 // rows stop offering a photo. Keys are [chat id, message id]; the oldest go first.
 const FAILED_PHOTOS = 256;
@@ -43,6 +49,25 @@ function declaredLength(header) {
   const value = Number(header);
   return Number.isSafeInteger(value) ? value : undefined;
 }
+
+function uploadId(params) {
+  const [id, extra] = params.getAll('upload');
+  if (!id || extra !== undefined || id.length < 8 || id.length > 32 || /[^A-Za-z0-9_-]/.test(id)) {
+    throw new WatchError('bad-request', 400);
+  }
+  return id;
+}
+
+function uploadNumber(params, name, min, max) {
+  const [value, extra] = params.getAll(name);
+  const number = Number(value);
+  if (!value || extra !== undefined || /\D/.test(value) || number < min || number > max) {
+    throw new WatchError('bad-request', 400);
+  }
+  return number;
+}
+
+const hasUploadFields = params => ['upload', 'parts', 'total'].some(key => params.has(key));
 
 function plain(value) {
   // Strip terminal control strings before processing visible text. Preserve line boundaries for Markdown.
@@ -295,6 +320,18 @@ export function createWatch({
   coding, chat, codingAvailable, summaryThreads, decode, availableLanguages, transcribe, photos, threadRevision, peekThreadRow,
   now = Date.now, summaryWaitMs = SUMMARY_WAIT,
 }) {
+  const uploads = new Map();
+  const dropUpload = id => {
+    clearTimeout(uploads.get(id)?.expiry);
+    uploads.delete(id);
+  };
+  const openUpload = id => {
+    const cutoff = now() - AUDIO_UPLOAD_AGE;
+    for (const [key, upload] of uploads) {
+      if (upload.lastPart <= cutoff) dropUpload(key);
+    }
+    return uploads.get(id);
+  };
   const listThreads = () => coding['GET /api/threads']();
   const readThread = h => coding['GET /api/thread'](new URLSearchParams({ handle: h }));
   const codingRow = async h => {
@@ -515,25 +552,90 @@ export function createWatch({
       chatCall('POST /api/chat/send', null, { chatId: id(input.id), text: messageText(input.text) }),
     'POST /api/watch/chat/read': (_params, input) =>
       chatCall('POST /api/chat/read', null, { chatId: id(input.id) }),
-    'POST /api/watch/transcribe': async (params, bytes, timing = {}) => {
-      const lang = params.get('lang') ?? 'en', fmt = params.get('fmt');
-      if (!LANGS.includes(lang)) throw new WatchError('lang-unsupported', 400);
-      if (fmt !== 'ogg' && fmt !== 'wav') throw new WatchError('bad-audio', 415);
-      const started = now();
-      let pcm;
-      try { pcm = await decode(bytes, fmt); }
-      finally { timing.decode = Math.max(0, now() - started); }
-      // 16 kHz mono signed 16-bit: one second is 32,000 bytes. Set only after decode returns.
-      if (Number.isInteger(pcm?.length) && pcm.length >= 0) timing.pcmBytes = pcm.length;
-      let result;
-      try { result = await transcribe(pcm, lang, timing); }
-      catch { throw new WatchError('voice-unavailable', 503); }
-      const payload = { text: display(result.text, 8192), lang: result.language || lang, ms: Math.max(0, now() - started) };
-      if (result.engine) timing.engine = display(result.engine, 24);
-      if (payload.text && result.engine) payload.engine = timing.engine;
-      return fit(payload, [[payload, 'text']]);
+    [`POST ${AUDIO_PART_PATH}`]: async (params, audio, timing) => {
+      timing.part = uploadNumber(params, 'part', 0, AUDIO_PARTS - 1);
+      const id = uploadId(params);
+      timing.total = openUpload(id)?.total ?? 0;
+      const bytes = await audio.read(AUDIO_PART_BYTES);
+      const previous = openUpload(id);
+      timing.total = previous?.total ?? 0;
+      if (!bytes.length) throw new WatchError('bad-request', 400);
+      const parts = new Map(previous?.parts);
+      const total = timing.total - (parts.get(timing.part)?.length ?? 0) + bytes.length;
+      dropUpload(id);
+      if (total > WATCH_AUDIO_BYTES) {
+        timing.total = 0;
+        throw new WatchError('too-large', 413);
+      }
+      if (uploads.size === AUDIO_UPLOADS) dropUpload(uploads.keys().next().value);
+      parts.set(timing.part, bytes);
+      const upload = { parts, total, lastPart: now() };
+      const expire = () => {
+        const remaining = upload.lastPart + AUDIO_UPLOAD_AGE - now();
+        if (remaining <= 0) dropUpload(id);
+        else upload.expiry = setTimeout(expire, remaining).unref();
+      };
+      upload.expiry = setTimeout(expire, AUDIO_UPLOAD_AGE).unref();
+      uploads.set(id, upload);
+      timing.total = total;
+      return { ok: true, bytes: total };
+    },
+    [`POST ${TRANSCRIBE_PATH}`]: async (params, audio, timing) => {
+      if (!hasUploadFields(params)) {
+        return dictate(params, await audio.read(WATCH_AUDIO_BYTES), timing);
+      }
+      const id = uploadId(params);
+      const count = uploadNumber(params, 'parts', 2, AUDIO_PARTS);
+      const total = uploadNumber(params, 'total', 1, WATCH_AUDIO_BYTES);
+      let last;
+      let readError;
+      try { last = await audio.read(WATCH_AUDIO_BYTES, { checkType: false }); }
+      catch (error) { readError = error; }
+
+      const upload = openUpload(id);
+      const parts = [];
+      for (let index = 0; index < count - 1; index++) {
+        const part = upload?.parts.get(index);
+        if (part) parts.push(part);
+      }
+      const storedBytes = parts.reduce((sum, part) => sum + part.length, 0);
+      timing.audioBytes = timing.audioBytes === undefined ? undefined : storedBytes + timing.audioBytes;
+      if (!upload || parts.length !== count - 1 || (!readError && timing.audioBytes !== total)) {
+        timing.audioBytes = upload ? timing.audioBytes ?? storedBytes : 0;
+        throw new WatchError('upload-incomplete', 409);
+      }
+      try {
+        if (readError) throw readError;
+        timing.parts = count;
+        audio.checkType();
+        parts.push(last);
+        return await dictate(params, Buffer.concat(parts, total), timing);
+      } finally {
+        // A part received during inference may have replaced this entry. Leave that newer upload intact.
+        if (uploads.get(id) === upload) dropUpload(id);
+      }
     },
   };
+
+  async function dictate(params, bytes, timing) {
+    const lang = params.get('lang') ?? 'en', fmt = params.get('fmt');
+    if (!LANGS.includes(lang)) throw new WatchError('lang-unsupported', 400);
+    if (fmt !== 'ogg' && fmt !== 'wav') throw new WatchError('bad-audio', 415);
+    const started = now();
+    let pcm;
+    try { pcm = await decode(bytes, fmt); }
+    finally { timing.decode = Math.max(0, now() - started); }
+    // 16 kHz mono signed 16-bit: one second is 32,000 bytes. Set only after decode returns.
+    if (Number.isInteger(pcm?.length) && pcm.length >= 0) timing.pcmBytes = pcm.length;
+    let result;
+    try { result = await transcribe(pcm, lang, timing); }
+    catch { throw new WatchError('voice-unavailable', 503); }
+    const payload = { text: display(result.text, 8192), lang: result.language || lang,
+      ms: Math.max(0, now() - started), bytes: bytes.length };
+    if (result.engine) timing.engine = display(result.engine, 24);
+    if (payload.text && result.engine) payload.engine = timing.engine;
+    return fit(payload, [[payload, 'text']]);
+  }
 }
 
 // image(token): the JPEG behind a photo link (counting one fetch), or null (bridge/watch-photo.mjs take()).
@@ -542,21 +644,26 @@ export async function handleWatch(req, res, url, route, {
   authorized, privateHostAllowed, raw, send, log = console.log, image, imagePeek, onAuthorized,
 }) {
   const started = Date.now();
-  const dictation = Boolean(route && req.method === 'POST' && url.pathname === '/api/watch/transcribe');
+  const dictation = Boolean(route && req.method === 'POST' && url.pathname === TRANSCRIBE_PATH);
+  const audioPart = Boolean(route && req.method === 'POST' && url.pathname === AUDIO_PART_PATH);
+  const announced = dictation || audioPart ? declaredLength(req.headers['content-length']) : undefined;
   const timing = dictation ? { decode: 0, workerStart: 0, inference: 0 } :
+    audioPart ? { part: -1, total: 0, audioBytes: announced } :
     route && req.method === 'GET' && url.pathname === codingThreadPath
     ? { list: 0, thread: 0, history: 0, build: 0, revision: 0, cache: 0 } : undefined;
+  if (dictation && !hasUploadFields(url.searchParams)) timing.audioBytes = announced;
   let errorCode = '', errorReason = '';
   const answer = (status, error, reason) => {
     if (status >= 500) {
       errorCode = error;
       errorReason = reason || error;
     }
-    return send(res, status, { ok: false, error });
+    const bytes = dictation ? timing.audioBytes : undefined;
+    return send(res, status, { ok: false, error, ...(bytes !== undefined && { bytes }) });
   };
   // The photo link carries its credential in the path: it is logged as '/api/watch/img/*' with the bytes served.
   const photoLink = url.pathname.startsWith(PHOTO_PATH);
-  let count = 0, served = 0, audioBytes;
+  let count = 0, served = 0;
   try {
     res.setHeader('cache-control', 'no-store');
     if (!privateHostAllowed(req.headers)) return answer(403, 'private-route');
@@ -593,25 +700,31 @@ export async function handleWatch(req, res, url, route, {
     onAuthorized?.();
     if (!route) return answer(404, 'not-found');
     let input;
-    if (req.method === 'POST') {
-      const audio = url.pathname === '/api/watch/transcribe';
-      const limit = audio ? WATCH_AUDIO_BYTES : JSON_BYTES;
-      const announced = audio ? declaredLength(req.headers['content-length']) : undefined;
-      if (Number(req.headers['content-length']) > limit) {
-        if (announced !== undefined) audioBytes = announced;
-        return answer(413, 'too-large');
-      }
-      if (audio && !/^application\/octet-stream(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) {
-        if (announced !== undefined) audioBytes = announced;
-        return answer(415, 'bad-audio');
-      }
-      try { input = await raw(req, limit); } catch { return answer(413, 'too-large'); }
-      if (audio) audioBytes = input.length;
-      if (!audio) {
-        try { input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input)); }
-        catch { return answer(400, 'bad-request'); }
-        if (input === null || typeof input !== 'object' || Array.isArray(input)) return answer(400, 'bad-request');
-      }
+    if (dictation || audioPart) {
+      const checkType = () => {
+        if (!/^application\/octet-stream(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) {
+          throw new WatchError('bad-audio', 415);
+        }
+      };
+      input = {
+        checkType,
+        async read(limit, { checkType: checkBeforeRead = true } = {}) {
+          timing.audioBytes = announced;
+          if (Number(req.headers['content-length']) > limit) throw new WatchError('too-large', 413);
+          if (checkBeforeRead) checkType();
+          let bytes;
+          try { bytes = await raw(req, limit); }
+          catch { throw new WatchError('too-large', 413); }
+          timing.audioBytes = bytes.length;
+          return bytes;
+        },
+      };
+    } else if (req.method === 'POST') {
+      if (Number(req.headers['content-length']) > JSON_BYTES) return answer(413, 'too-large');
+      try { input = await raw(req, JSON_BYTES); } catch { return answer(413, 'too-large'); }
+      try { input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input)); }
+      catch { return answer(400, 'bad-request'); }
+      if (input === null || typeof input !== 'object' || Array.isArray(input)) return answer(400, 'bad-request');
     }
     const result = await route(url.searchParams, input, timing);
     if (sizeOf(result) > (url.pathname === '/api/watch/summary' ? SUMMARY_BYTES : JSON_BYTES)) {
@@ -627,17 +740,21 @@ export async function handleWatch(req, res, url, route, {
     if (typeof error?.code === 'string' && Object.hasOwn(ERROR_STATUS, error.code)) {
       return answer(ERROR_STATUS[error.code], error.code, reason);
     }
-    return answer(500, 'internal', reason || 'internal');
+    return answer(500, 'internal', dictation ? 'internal' : reason || 'internal');
   } finally {
     const ms = Date.now() - started;
     const path = photoLink ? `${PHOTO_PATH}*` : route ? url.pathname : '/api/watch/*';
     if (photoLink) log(`[watch] ${path} ${res.statusCode} bytes=${served} ${ms}ms`);
+    else if (audioPart) {
+      log(`[watch] ${path} ${res.statusCode} part=${timing.part} bytes=${timing.audioBytes ?? 0} total=${timing.total} ${ms}ms`);
+    }
     else {
       let stages = '';
       if (dictation) {
         const engine = display(timing.engine, 24);
         stages = ` decode=${timing.decode}ms workerStart=${timing.workerStart}ms inference=${timing.inference}ms`;
-        if (audioBytes !== undefined) stages += ` bytes=${audioBytes}`;
+        if (timing.audioBytes !== undefined) stages += ` bytes=${timing.audioBytes}`;
+        if (timing.parts !== undefined) stages += ` parts=${timing.parts}`;
         if (Number.isInteger(timing.pcmBytes) && timing.pcmBytes >= 0) {
           stages += ` seconds=${(timing.pcmBytes / 32_000).toFixed(1)}`;
         }
@@ -645,7 +762,7 @@ export async function handleWatch(req, res, url, route, {
       } else if (timing) stages = ` list=${timing.list}ms thread=${timing.thread}ms history=${timing.history}ms build=${timing.build}ms revision=${timing.revision}ms cache=${timing.cache}`;
       log(`[watch] ${path} ${res.statusCode} count=${count} ${ms}ms${stages}`);
     }
-    if (res.statusCode >= 500) {
+    if (res.statusCode >= 500 && !audioPart) {
       log(`[watch] ${path} ${res.statusCode} error=${errorCode || 'internal'} reason=${safeReason(errorReason || 'internal')}`);
     }
   }
