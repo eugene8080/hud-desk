@@ -20,7 +20,7 @@ Animated menus and pixel fonts optimized for the G2. A Bluetooth keyboard with V
 
 Try the demo without a PC.
 
-Needs G2, the Even Realities app (Android tested, iPhone untested), Tailscale on your phone and PC bridge
+Needs G2, the Even Realities app (Android tested, iPhone untested), Tailscale on your phone and PC bridge. Some features require 3rd party API, other features work without APIs
 
 https://eugene8080.github.io/hud-desk/
 https://github.com/eugene8080/hud-desk
