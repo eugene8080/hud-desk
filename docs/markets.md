@@ -66,6 +66,12 @@ The phone panel puts it after the company overview or above the quote detail and
 The dashed line marks the previous close when available. The plot uses actual bar timestamps rather than giving
 each bar the same time slot. Every chart includes its source, data time and delay.
 
+Since 2026-12-11 the glasses picture and the phone chart both draw axes. The Y axis is three to five labels on
+round steps that cover the session's prices and the previous close when that line is drawn. The X axis labels the
+session open, two or three clocks between, and the last bar, in the same local time the rest of the page already
+uses. The currency is the one named on the facts line; on the glasses it is also written once on the title row when
+that row has room. The dashed previous-close line and the mark on the last point stay.
+
 The app reads intraday data on ticker open or Refresh, sharing the request between the glasses and phone.
 Bloomberg uses `GET /api/markets/intraday?provider=&symbol=` when the bridge advertises `intraday: true`.
 Twelve Data uses one credit for the five-minute series and shares the quote reader's eight-credit rolling window
@@ -431,8 +437,14 @@ is retried once and the other tiles still send. If a tile is still missing, tap 
 Diagnostics logs render time and tile send time separately. The company frame itself contains four images and
 a blank event capture, so it has no native scrollable text.
 
-**Chart rules on the glasses** (green, 16 steps, no colour): one zero line and no y-axis, because every bar carries its
-value (in the largest monospace font in which every label fits its slot; when none fits, no labels, never cut ones);
+**Chart rules on the glasses** (green, 16 steps, no colour). Since 2026-12-11 each chart has a Y axis and an X axis
+(`app/src/markets-chart-axes.ts`, drawn in `app/src/markets-company-glasses.ts`). The Y axis is a vertical line in a
+left gutter, with three to five labels on round steps that cover the series: EPS per share, and EBIT, revenue and
+segments in the millions the chart title already names. A light gridline crosses the plot at each label, under the
+bars. The X axis is a horizontal line with the period under each bar, the same short name the page uses (FY24, 26Q1).
+Those names shorten (24, Q1), then drop from the middle, when they would overlap. The plot shrinks to leave the gutter;
+the labels are not clipped. One zero line stays. Every bar still carries its value (in the largest monospace font in
+which every label fits its slot; when none fits, no labels, never cut ones);
 negative bars hang below zero with their label underneath; estimates are hollow outlines and their labels dim; LTM is
 a half-lit (checker) bar with an outline. Stacked segments: positive pieces stack up from zero and negative ones down,
 in the data's order, with 1 px of black between pieces; fills in order solid, rising hatch, dim solid, dots, falling
@@ -453,12 +465,14 @@ Providers without company support show the quote detail. Company read errors are
 The phone and glasses share the ticker read on open. A watchlist refresh keeps the panel's
 charts and open tables while its data, language and width are the same.
 
-**Chart rules on the phone** (the dataviz method; colours are tokens on `.cv` in `app/index.html`): actuals in the
-accent, estimates hollow (the accent outline on an 18 % accent wash), LTM after a wider gap; bars at most 24 px wide
-with a 4 px rounded data end and a square base; one zero line, no y-axis or gridlines, a value on every bar. A label is
-never clipped: when the labels are wider than their slot they drop the currency's mark (the title names the currency),
-then go on every other bar counted back from the latest; the period labels thin the same way (every figure is in the
-tables above). Segments: five hues checked with the dataviz validator on both surfaces (light `#2a78d6 #1baf7a #6250d6
+**Chart rules on the phone** (the dataviz method; colours are tokens on `.cv` in `app/index.html`). Since 2026-12-11
+the same axes as the glasses, in both themes: Y labels (`.cv-y`) and period labels (`.cv-tick`) in the muted token,
+axis lines (`.cv-axis`) in the text token, and gridlines plus the zero line (`.cv-grid`, `.cv-zero`) in the control-line
+token. Actuals in the accent, estimates hollow (the accent outline on an 18 % accent wash), LTM after a wider gap; bars
+at most 24 px wide with a 4 px rounded data end and a square base; a value on every bar. A label is never clipped: when
+the labels are wider than their slot they drop the currency's mark (the title names the currency), then go on every
+other bar counted back from the latest. Period labels use the page's short name and shorten the same way as on the
+glasses when they would overlap (every figure is in the tables above). Segments: five hues checked with the dataviz validator on both surfaces (light `#2a78d6 #1baf7a #6250d6
 #e87ba4 #eda100` on `#ffffff`, dark `#3987e5 #199e70 #9085e9 #d55181 #c98500` on `#161616`: adjacent pairs pass CVD and
 normal vision; light aqua, magenta and yellow are under 3:1 on white, so every column carries its total, the legend its
 values and the Numbers table every figure), no orange (Eugene's rule) and no red (a loss reads as red), grey for the
@@ -483,6 +497,9 @@ Previews (Demo data only; `.local/company-preview/` in the worker's worktree, no
 Fabrikam and Relecloud in Terminus 6x12 (English), Relecloud in Japanese and Fabrikam in German in UW ttyp0 8x15
 (`glasses-<ticker>-<lang>-<font>-<page>.png`), and the phone card at 360 and 412 px, light and dark, with Fabrikam,
 Relecloud and the Twelve Data quote and terms line open (`phone-<state>-<width>-<theme>.png`).
+
+Axes (2026-12-11, Demo data only, `.local/markets-chart-axes/`, not tracked): the glasses chart pages of Fabrikam,
+Relecloud and the Demo 500 index, and the same charts on the phone in the light and dark themes.
 
 ## Intraday chart
 
@@ -536,7 +553,8 @@ The others were live, and the baseline was `PX_YEST_CLOSE`. The check prints cou
 `IntradayView` is `{ symbol, source, asOf, delayNote?, currency?, session: 'YYYY-MM-DD', live, intervalMin,
 points: [{ t, close }], previousClose?, open?, high?, low?, last? }`. `session` is the exchange date. The wire
 does not include the event type, the zone source or which close was used; `node scripts/markets-fields.mjs --intraday`
-prints those, plus counts and shapes, and no price.
+prints those, plus counts and shapes, and no price. The glasses and the phone draw this series with the axes
+described in 'Intraday price' (2026-12-11).
 
 ## Config (`bridge/config.local.json`, all optional)
 

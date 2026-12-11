@@ -29,10 +29,11 @@ const canvasWidth = value => [...value].reduce((sum, ch) => sum + (isWide(ch.cod
 const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: canvasWidth(value) }) }) }) };
 const list = load('session-list.ts', { __APP_VERSION__: '1.0.252', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
 
-const intraday = load('markets-intraday.ts');
+const axes = load('markets-chart-axes.ts', { require: name => (name === './i18n' ? i18n : undefined) });
+const intraday = load('markets-intraday.ts', { require: () => axes });
 const twelve = load('markets-twelve-data.ts', { require: () => intraday });
 const fmp = load('markets-fmp.ts', { require: () => intraday });
-const imports = { './i18n': i18n, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
+const imports = { './i18n': i18n, './markets-chart-axes': axes, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
 imports['./coding-read'] = load('coding-read.ts');
 imports['./markets-read'] = load('markets-read.ts', { require: name => imports[name] });
 const markets = load('markets.ts', { require: name => imports[name] });

@@ -86,6 +86,27 @@ session ID, so a Codex pane without a verified transcript still reads its screen
 '▸ Worked for …' divider row shows inside reply text at every width (existing, not changed). docs/session-reader.md
 'Orca chat view: narrow panes and hard wraps'.
 
+2026-12-11 UTC worker markets-chart-axes (Cursor Grok 4.7; NOT merged, no beta): Eugene, "All of the stock charts,
+security charts need X and Y axes with labels." Every chart the app draws for a security now has a Y axis and an X
+axis on the glasses (576×288) and the phone. Charts: the intraday line (app/src/markets-intraday.ts, drawn in
+app/src/markets-company-glasses.ts and app/src/phone-company.ts) and the company EPS, GAAP EBIT, revenue-segment and
+EBIT-segment charts (the same two drawers). Shared tick maths in app/src/markets-chart-axes.ts. Y labels are three to
+five round steps covering the data, in the unit the page already names (the currency once on the glasses intraday
+title when the row has room). X labels are clock times for the intraday chart, in the same device zone as the page's
+other times (open, two or three times between, last bar), and the period under each bar, shortened when the names
+would overlap. The previous-close dash, the last-point mark, hollow estimates, the LTM checker and the value on each
+bar stay. No new provider call. Quote pages and the HUD Markets entry draw no chart. `npx --prefix app tsc -p app
+--noEmit` passed. `npm --prefix app run build` passed. `node --test --test-concurrency=8 tests/*.test.mjs`: 1,628
+tests, 1,626 pass, 0 fail, 2 skipped. Previews, Demo data only, in .local/markets-chart-axes/ (not tracked):
+glasses-fbkm-terminus-eps.png, glasses-fbkm-terminus-ebit.png, glasses-fbkm-terminus-revenue.png,
+glasses-fbkm-terminus-seg-ebit.png, glasses-fbkm-terminus-intraday.png, glasses-fbkm-ttyp0-eps.png,
+glasses-fbkm-ttyp0-intraday.png, glasses-rlcd-terminus-eps.png, glasses-rlcd-terminus-ebit.png,
+glasses-rlcd-terminus-revenue.png, glasses-rlcd-terminus-seg-ebit.png, glasses-rlcd-terminus-intraday.png,
+glasses-demo500-terminus-intraday.png, and the same charts on the phone in both themes
+(phone-fbkm-intraday/eps/ebit/revenue/seg-ebit and phone-rlcd- the same five, each dark and light, plus
+phone-demo500-intraday-dark.png and phone-demo500-intraday-light.png). NOT done: no beta, no push, no merge, no
+bridge restart, no live provider check. Bridge speech and Coding text wrapping were left alone.
+
 2026-12-11 UTC beta 1.0.255 (bridge 1.0.255, app unchanged): coordinator merged worker watch-say-errors (Antigravity;
 0182571; merge 95ec785). Eugene: "I also had a cannot connect to bridge 500 problem using HUD from my Garmin watch".
 Bridge log of the run 2026-12-10 21:56 UTC - 2026-12-11 01:10 UTC: /api/watch/transcribe 200 then

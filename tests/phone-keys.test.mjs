@@ -64,7 +64,8 @@ function phoneModule(document) {
   modules['./phone-news'] = load('phone-news.ts', { document, require: name => ({ './api': api, './i18n': i18n, './reader-news': modules['./reader-news'] })[name] });
   // Markets (2026-12-10): app/src/phone-markets.ts and its helpers (app/src/markets.ts).
   modules['./markets-read'] = load('markets-read.ts', { require: () => load('coding-read.ts', {}) });
-  modules['./markets-intraday'] = load('markets-intraday.ts');
+  modules['./markets-chart-axes'] = load('markets-chart-axes.ts', { require: name => (name === './i18n' ? i18n : undefined) });
+  modules['./markets-intraday'] = load('markets-intraday.ts', { require: name => modules[name] });
   modules['./markets-twelve-data'] = load('markets-twelve-data.ts', { require: name => modules[name] });
   modules['./markets'] = load('markets.ts', { Intl, require: name => name === './i18n' ? i18n : modules[name] });
   modules['./phone-markets'] = load('phone-markets.ts', { document, require: name => name === './i18n' ? i18n : modules[name] });

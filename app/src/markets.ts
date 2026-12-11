@@ -97,6 +97,10 @@ const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 function hm(ms: number): string {
   return new Intl.DateTimeFormat(intlLocale('en-GB'), { timeZone: zone(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
 }
+// Chart axis clocks use this same zone and the same 24-hour form as dataTime.
+export function clockText(ms: number): string {
+  return Number.isFinite(ms) ? hm(ms) : '';
+}
 function dayMonth(ms: number, withYear = false, utc = false): string {
   return plain(new Intl.DateTimeFormat(intlLocale('en-GB'), { timeZone: utc ? 'UTC' : zone(), day: 'numeric', month: 'short', ...(withYear && { year: 'numeric' }) }).format(ms));
 }

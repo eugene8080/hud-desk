@@ -11,7 +11,8 @@ async function load(file, require) {
   vm.runInThisContext('(function (exports, require) {' + outputText + '\n})')(exports, require);
   return exports;
 }
-const intraday = await load('markets-intraday.ts');
+const axes = await load('markets-chart-axes.ts', () => ({ intlLocale: () => 'en-GB' }));
+const intraday = await load('markets-intraday.ts', () => axes);
 const { normalizeTwelveDataQuote, requestTwelveDataDetail, createTwelveDataReader } = await load('markets-twelve-data.ts', () => intraday);
 
 const quote = { name: 'Imaginary Foundry', close: '42.50', currency: 'USD', percent_change: '-1.25', timestamp: 1768500000, last_quote_at: 1768509900 };

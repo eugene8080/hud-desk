@@ -1,4 +1,5 @@
 import type { IntradayView } from './markets-contract';
+import { seriesExtent, type NiceAxis } from './markets-chart-axes';
 
 export const MAX_INTRADAY_POINTS = 120;
 export function thinIntradayPoints<T>(points: T[]): T[] {
@@ -40,18 +41,20 @@ export function parseIntradayAnswer(answer: unknown): IntradayView {
   return view;
 }
 
+/** Y ticks for one intraday series, including the previous close, padded so the line is inside the outer ticks. */
+export function intradayAxis(view: IntradayView): NiceAxis {
+  const values = view.points.map(point => point.close);
+  if (view.previousClose !== undefined) values.push(view.previousClose);
+  return seriesExtent(values, 0.06);
+}
+
 /** Same time and price coordinates on both screens, including uneven time gaps. */
 export function intradayPlot(view: IntradayView, left: number, top: number, width: number, height: number) {
   const first = Date.parse(view.points[0].t), last = Date.parse(view.points.at(-1)!.t);
-  const values = view.points.map(point => point.close);
-  if (view.previousClose !== undefined) values.push(view.previousClose);
-  const low = Math.min(...values), high = Math.max(...values);
-  const pad = high === low ? Math.max(Math.abs(high) * 0.001, 0.00001) : (high - low) * 0.07;
-  const max = high + pad, min = low - pad;
-  const y = (price: number) => top + ((max - price) / (max - min)) * height;
-  const points = view.points.map(point => ({
-    x: left + (last === first ? width / 2 : (Date.parse(point.t) - first) / (last - first) * width),
-    y: y(point.close),
-  }));
-  return { points, baseline: view.previousClose === undefined ? undefined : y(view.previousClose), first, last };
+  const axis = intradayAxis(view);
+  const span = axis.max - axis.min || 1;
+  const yAt = (price: number) => top + ((axis.max - price) / span) * height;
+  const xAt = (ms: number) => left + (last === first ? width / 2 : (ms - first) / (last - first) * width);
+  const points = view.points.map(point => ({ x: xAt(Date.parse(point.t)), y: yAt(point.close) }));
+  return { points, baseline: view.previousClose === undefined ? undefined : yAt(view.previousClose), first, last, axis, yAt, xAt };
 }
