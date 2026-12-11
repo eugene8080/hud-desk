@@ -320,7 +320,7 @@ const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
 // Markets (2026-12-10): one ticker per row under row 0, nine in native text.
 const marketsFirstRow = 1;
 const marketsPageSize = (font: ReaderText = listText) => listRows(font) - marketsFirstRow
-  - Number(!demoConnection && deskMarkets.phoneSelected());
+  - Number((!demoConnection && deskMarkets.phoneSelected()) || marketsWatchlist.answer?.provider === 'yahoo');
 // Native: eight content rows a page (row 0 and nine rows under it). The tab row (when News and/or PC
 // exist) uses the ninth row that was free, so row 0 + tab + eight content rows stay within nine and
 // the native list does not scroll. A pixel font shows every row under row 0, minus the tab row.
@@ -3272,13 +3272,14 @@ const marketMarks = createMarketMarks(marketsStorage);
 const deskMarkets = createDeskMarkets(marketsStorage, {
   ...api.markets,
   async intraday(symbol, provider) {
-    if (!marketsProviders.some(entry => entry.id === (provider ?? 'bloomberg') && entry.intraday === true) || !api.markets.intraday) {
+    if (!marketsProviders.some(entry => entry.id === provider && entry.intraday === true) || !api.markets.intraday) {
       throw new Error('not-supported');
     }
     return api.markets.intraday(symbol, provider);
   },
 }, () => marketsBridgeOffered);
 const marketsSource = (): MarketsSource => demoConnection ? api.markets : deskMarkets.source;
+const currentMarketProvider = () => demoConnection ? 'demo' : deskMarkets.selectedProvider();
 
 function seedMarketsWatchlist(settings: MarketsSettings, previous = marketsWatchlist) {
   const provider = settings.providers.find(item => item.id === settings.provider);
@@ -3440,6 +3441,10 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
     headings.push(columns.length + marketsFirstRow);
     columns.push({ marker: '', title: twelveDataListNote(rows, answer.delayNote, answer.provider), right: '' });
   }
+  if (answer.provider === 'yahoo') {
+    headings.push(columns.length + marketsFirstRow);
+    columns.push({ marker: '', title: sourceLine({ ...answer, asOf: '', stale: undefined }), right: '' });
+  }
   if (error) {
     headings.push(columns.length + marketsFirstRow);
     columns.push({ marker: '?', title: marketsErrorText(error), right: '' });
@@ -3447,7 +3452,7 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
   return showModuleList('markets', page, selected, {
     items: columns.map(compactRow), columns, stride: { size, limit: Infinity, first: marketsFirstRow },
     headings,
-    count: marketsHead(answer, page, pages), firstItem: 0, itemCount: rows.length,
+    count: marketsHead(answer.provider === 'yahoo' ? { ...answer, source: 'Yahoo' } : answer, page, pages), firstItem: 0, itemCount: rows.length,
     onPreviousPage: page > 0 ? () => marketsHome(page - 1, -1) : undefined,
     onNextPage: page + 1 < pages ? () => marketsHome(page + 1, marketsFirstRow) : undefined,
     menuActions: [refresh, providerRow],
@@ -3457,7 +3462,7 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
 
 // The quote and consensus pages retain their data time and their current page on refresh.
 function quoteTicker(symbol: string, result: MarketSecurity): TickerScreen {
-  const chart = marketIntradayPage(result, 'detail' in result ? result.detail.provider : marketsProviderId);
+  const chart = marketIntradayPage(result, 'detail' in result ? result.detail.provider : currentMarketProvider());
   if (!('detail' in result)) {
     const text = marketsErrorText('error' in result ? result.error : 'failed');
     return { heading: displaySymbol(symbol), pages: [], footer: '', quoteText: text, intraday: chart };
@@ -3651,7 +3656,7 @@ function moveTickerPage(s: TextScreen, step: number) {
 
 async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, phoneRead?: Promise<MarketSecurity>) {
   const owner = current, revision = moduleRevision, dataRevision = marketsRevision;
-  const provider = !demoConnection && deskMarkets.phoneSelected() ? deskMarkets.provider() : marketsProviderId || (demoConnection ? 'demo' : 'bloomberg');
+  const provider = currentMarketProvider();
   const profile = marketsProviders.find(entry => entry.id === provider);
   const source = marketsSource();
   // An absent capability record is inconclusive. Probe the route once on ticker open.
@@ -3675,7 +3680,7 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   if (company) {
     const quotes = marketsWatchlist.answer?.provider === provider ? marketsWatchlist.answer : undefined;
     const name = quotes?.items.find(item => item.symbol === symbol)?.name;
-    const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider === FMP ? FMP_SOURCE : 'Bloomberg');
+    const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider === FMP ? FMP_SOURCE : provider);
     const identity: CompanyRead = { symbol, name, source: label, delayNote: quotes?.delayNote ?? profile?.delayNote, units: 'millions', asOf: '' };
     return openMarketCompany(identity, provider, request, load, leave, opened);
   }
@@ -3690,9 +3695,9 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   load: (company: boolean, request?: Promise<MarketSecurity>, includeIntraday?: boolean) => Promise<MarketSecurity>, back: () => unknown,
   opened: (result: MarketSecurity) => void) {
   const symbol = identity.symbol, revision = marketsRevision;
-  const notice = (message: string): TickerScreen => {
-    const company = companyScreenOf(identity, provider);
-    company.pages = [{ kind: 'overview', title: companyTitle(identity), facts: [message], valuation: null, forward: null }];
+  const notice = (message: string, result?: MarketSecurity): TickerScreen => {
+    const company = companyScreenOf(identity, provider, result);
+    company.pages[0] = { kind: 'overview', title: companyTitle(identity), facts: [message], valuation: null, forward: null };
     return company;
   };
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: 0,
@@ -3707,7 +3712,7 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
         if (current === screen) await openMarketDetail(symbol, next, () => load(false), back, opening ? opened : undefined);
         return;
       }
-      const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error));
+      const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error), next);
       company.pendingPage = screen.tickerView?.pendingPage;
       screen.tickerView = company;
       await repaintTicker(screen);
@@ -9303,8 +9308,8 @@ async function main() {
     exportText: (name, text) => api.reader.exportText(name, text),
     exportImage: (name, png) => api.reader.exportImage(name, png),
     glassesPicture,
-    glassesPrivate: () => sharePictureNote(activeModule, marketsProviderId) != null,
-    glassesShareNote: () => sharePictureNote(activeModule, marketsProviderId),
+    glassesPrivate: () => sharePictureNote(activeModule, currentMarketProvider()) != null,
+    glassesShareNote: () => sharePictureNote(activeModule, currentMarketProvider()),
     // Send to a chat (2026-12-02): the phone's picker lists every network's recent chats (its search finds the
     // one) in Messaging's saved order (Unread first too, where the bridge sorts); a send is one bridge call,
     // once per send id.

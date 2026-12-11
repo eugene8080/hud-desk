@@ -404,9 +404,9 @@ export function companyPages(view: CompanyView): CompanyPage[] {
 export const companySource = (view: CompanyRead, provider: string, now = Date.now()) =>
   sourceLine({ ok: true, provider, source: view.source, delayNote: view.delayNote ?? '', asOf: view.asOf, ...(view.stale && { stale: view.stale }) }, now);
 
-// Which watchlist entries can have a company view: not a Bloomberg non-equity yellow key and not an FMP index (^GSPC).
-export const companyCandidate = (symbol: string) =>
-  !symbol.startsWith('^') && !/ (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
+// Which watchlist entries can have a company view: not an index (^GSPC), currency/future (=X/=F), or Bloomberg non-equity
+// yellow key; a provider without yellow keys sends plain tickers, which can.
+export const companyCandidate = (symbol: string) => !/^\^|=| (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
 // The older capability records could omit the flag. Only a definite no skips the route probe.
 export const mayOfferCompany = (provider: string, providers: ReadonlyArray<{ id: string; company?: boolean }>) =>
   provider !== TWELVE_DATA && providers.find(item => item.id === provider)?.company !== false;

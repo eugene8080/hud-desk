@@ -21,7 +21,7 @@ import { createPhoneMarkets } from './phone-markets';
 import type { MarketQuote, MarketSecurity, MarketWatchlist, MarketsSettings, MarketsSource } from './markets';
 import type { MarketThreshold } from './markets-read';
 import { createPhoneOffline } from './phone-offline';
-import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
+import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type SharePictureNote, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
 import { aiMarker, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiEngineModelLabel } from './ai-chat';
@@ -206,7 +206,7 @@ export type PhoneDeps = {
   // absent means the private-modules line when glassesPrivate is true (app/src/share.ts).
   glassesPicture(): Promise<{ png: Uint8Array; name: string } | null>;
   glassesPrivate(): boolean;
-  glassesShareNote?(): 'shotPrivate' | 'shotMarketsLicence' | null;
+  glassesShareNote?(): SharePictureNote | null;
   // Send to a chat (2026-12-02; capabilities.chatShare, Messaging offered): the recent chats for the picker
   // (newest first, every network), what a document's message carries (its link, else the file the bridge
   // attaches), and the two sends: a document (the bridge reads its file itself) and the glasses picture.

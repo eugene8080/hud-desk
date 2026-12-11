@@ -48,7 +48,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       twelveReader.load(),
       fmpReader.load(),
     ]);
-    provider = saved === TWELVE_DATA || saved === FMP ? saved : BLOOMBERG;
+    provider = saved || BLOOMBERG;
     twelveKey = savedTwelveKey;
     fmpKey = savedFmpKey;
     try {
@@ -72,13 +72,18 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   }
 
   async function settings(): Promise<MarketsSettings> {
-    const remote = provider === BLOOMBERG && bridgeOffersMarkets() ? await bridge.settings().catch(() => undefined) : undefined;
-    const watchlist = provider === TWELVE_DATA ? [...twelveList] : provider === FMP ? [...fmpList] : remote?.watchlist ?? [];
+    const remote = bridgeOffersMarkets() ? await bridge.settings().catch(() => undefined) : undefined;
+    const offered = remote?.providers?.length ? remote.providers : [pc];
+    if (remote && !isPhoneMarketsProvider(provider) && !offered.some(item => item.id === provider)) provider = BLOOMBERG;
+    const active = offered.some(item => item.id === provider);
+    const watchlist = provider === TWELVE_DATA ? [...twelveList]
+      : provider === FMP ? [...fmpList]
+      : remote?.watchlists?.[provider] ?? (remote?.provider === provider ? remote.watchlist : []);
     return {
       ok: true, provider, watchlist,
       watchlists: { ...remote?.watchlists, [TWELVE_DATA]: [...twelveList], [FMP]: [...fmpList] },
-      providers: [remote?.providers.find(item => item.id === BLOOMBERG) ?? pc, twelveInfo, fmpInfo],
-      max: provider === TWELVE_DATA ? TWELVE_DATA_MAX : provider === FMP ? FMP_MAX : remote?.max ?? 0,
+      providers: [...offered, twelveInfo, fmpInfo],
+      max: provider === TWELVE_DATA ? TWELVE_DATA_MAX : provider === FMP ? FMP_MAX : active ? remote?.max ?? 0 : 0,
     };
   }
 
@@ -96,7 +101,9 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     settings,
     async saveSettings(change) {
       const next = change.provider ?? provider;
-      if (next !== BLOOMBERG && next !== TWELVE_DATA && next !== FMP) throw new Error('bad provider');
+      if (next !== provider && !isPhoneMarketsProvider(next) && !(await settings()).providers.some(item => item.id === next)) {
+        throw new Error('unknown provider');
+      }
       if (change.watchlist) {
         if (next === TWELVE_DATA) {
           const nextList = parseSymbols(change.watchlist, twelveDataSymbol, TWELVE_DATA_MAX);
@@ -106,7 +113,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
           const nextList = parseSymbols(change.watchlist, fmpSymbol, FMP_MAX);
           await write(FMP_LIST, JSON.stringify(nextList), FMP);
           fmpList = nextList;
-        } else await needBridge().saveSettings({ watchlist: change.watchlist });
+        } else await needBridge().saveSettings({ provider: next, watchlist: change.watchlist });
       }
       if (next !== provider) {
         await write(SOURCE, next, next);
@@ -125,7 +132,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       }
       return needBridge().quotes(selected);
     },
-    // The company view: Bloomberg (bridge) or FMP (phone); Twelve Data is quotes only.
+    // Company support comes from FMP (phone) or the selected bridge provider (Bloomberg, Yahoo).
     async company(symbol, selected = provider) {
       if (selected === FMP) return fmpReader.company(symbol, fmpKey);
       if (selected === TWELVE_DATA) throw new Error('company-needs-bloomberg');
@@ -154,7 +161,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   return {
     init,
     source,
-    provider: () => provider,
+    selectedProvider: () => provider,
     phoneSelected: () => isPhoneMarketsProvider(provider),
     keySaved: (id = provider) => (id === FMP ? !!fmpKey : !!twelveKey),
     creditsToday: (id = provider) => (id === FMP ? fmpReader.callsToday() : twelveReader.creditsToday()),

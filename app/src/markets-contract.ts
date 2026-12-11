@@ -35,7 +35,8 @@ export type MarketQuote = {
 
 // One fiscal year of consensus. label: 'FY1' (current fiscal year) or 'FY2' (the next); period: the year's last month
 // ('2026-12') when the provider names it. Amounts in currency units; eps per share; pe and evEbitda as ratios.
-export type MarketYear = { label: string; period?: string; eps?: number; revenue?: number; ebitda?: number; pe?: number; evEbitda?: number };
+export type MarketYear = { label: string; period?: string; eps?: number; epsAnalysts?: number; revenue?: number; revenueAnalysts?: number;
+  ebitda?: number; pe?: number; evEbitda?: number };
 // Analyst recommendation counts and the average rating (1 sell .. 5 buy).
 export type MarketRatings = { buy?: number; hold?: number; sell?: number; average?: number };
 

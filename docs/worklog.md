@@ -16,15 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-10 UTC worker markets-fmp (Antigravity; NOT merged): HUD Desk Markets Financial Modeling Prep (`fmp`, source
+2026-12-11 UTC worker markets-fmp (Antigravity; NOT merged): HUD Desk Markets Financial Modeling Prep (`fmp`, source
 label `FMP`) phone-side data source with the user's own API key (app, docs, tests, store and site privacy text only; no
-bridge change, no `app/app.json` edit or version bump). CORS preflight probe (2026-12-10 UTC, `Origin: https://example.org`
-against `https://financialmodelingprep.com/stable/{quote,batch-quote,profile,income-statement}`): `OPTIONS` with
-`Access-Control-Request-Headers: apikey` (and `Authorization`, `X-API-Key`) returned HTTP 401 (`ok: false`, even though
-`Access-Control-Allow-Headers` lists `apikey`), so WebViews reject header preflights; simple `GET` with `apikey` query
-parameter triggers no preflight and returns `Access-Control-Allow-Origin: *`. Key is sent in the `apikey` query param
-with `redirect: 'error'`, `credentials: 'omit'`, `cache: 'no-store'`, and never enters logs, Diagnostics, error strings,
-DOM text, or stored URLs. Changes:
+bridge change, no `app/app.json` edit or version bump), merged with `main` (6f58078, `markets-yahoo`). CORS preflight
+probe (2026-12-10 UTC, `Origin: https://example.org` against `https://financialmodelingprep.com/stable/{quote,batch-quote,profile,income-statement}`):
+`OPTIONS` with `Access-Control-Request-Headers: apikey` (and `Authorization`, `X-API-Key`) returned HTTP 401 (`ok: false`,
+even though `Access-Control-Allow-Headers` lists `apikey`), so WebViews reject header preflights; simple `GET` with
+`apikey` query parameter triggers no preflight and returns `Access-Control-Allow-Origin: *`. Key is sent in the `apikey`
+query param with `redirect: 'error'`, `credentials: 'omit'`, `cache: 'no-store'`, and never enters logs, Diagnostics,
+error strings, DOM text, or stored URLs. Changes:
 (1) `app/src/markets-fmp.ts`: `/stable/batch-quote` (falling back to `/stable/quote` on HTTP 402 for Free plans),
 `/stable/profile` (cached 24 h to fill missing quote currency), `/stable/income-statement` (5 annual years + 4 quarters
 summed for LTM), `/stable/balance-sheet-statement` (quarter with annual fallback for net debt / EV),
@@ -42,18 +42,41 @@ banner style as Twelve Data; bare or generic 429s (without daily or `'Limit Reac
 using `Retry-After` else 1 minute (`retry in N s` <= 90 s then `N min`). UTC-day call counter (`FMP calls today: N
 (this phone)`) persisted across reloads.
 (3) Attribution (`Source: FMP`, data/quote time, `delay depends on your FMP plan`), glasses picture licence line
-(`share.ts`), per-source watchlists and keys (`markets-desk.ts`, `phone-markets.ts`, `main.ts`), 20 new strings across
-all nine languages (`app/src/i18n/*.ts`).
+(`share.ts`), per-source watchlists and keys alongside Bloomberg, opt-in Yahoo (bridge) and Twelve Data
+(`markets-desk.ts`, `phone-markets.ts`, `main.ts`), 20 new strings across all nine languages (`app/src/i18n/*.ts`).
 (4) Docs and privacy: `docs/markets.md`, `docs/markets-phone.md`, `README.md`, `store/features.md`,
-`store/privacy-and-terms.md`, and regenerated `site/privacy.html` (publishing `site/` waits on Eugene's OK).
+`store/privacy-and-terms.md`, and regenerated `site/privacy.html` (Yahoo kept out of README/store/site).
 Checks: `npx --prefix app tsc -p app --noEmit` passed; `npm --prefix app run build` passed; `node --test
---test-concurrency=8 tests/*.test.mjs` ran 1,600 tests (1,598 pass, 0 fail, 2 skipped), including 10 new synthetic FMP
-tests in `tests/markets-fmp.test.mjs`, 1 end-to-end FMP glasses test in `tests/ui.test.mjs`, and FMP licence assertions
-in `tests/sharing.test.mjs`. Simulator previews with synthetic FMP fixtures captured in `.local/markets-fmp/`
-(`01-phone-settings-fmp.png` .. `06-glasses-company-quarters-fmp.png`); both named Orca tabs (`Orca Glass Dev Server`,
-`G2 Simulator`) closed after.
+--test-concurrency=8 tests/*.test.mjs` ran 1,612 tests (1,610 pass, 0 fail, 2 skipped), including 10 synthetic FMP
+tests in `tests/markets-fmp.test.mjs`, 1 end-to-end FMP glasses test in `tests/ui.test.mjs`, and both FMP and Yahoo
+assertions in `tests/sharing.test.mjs` and `tests/markets-app.test.mjs`. Simulator previews with synthetic FMP fixtures
+and Settings source picker (with and without Yahoo advertised) captured in `.local/markets-fmp/`
+(`01-phone-settings-fmp.png` .. `08-picker-with-yahoo.png`); named Orca tabs closed after.
 NOT done: no live FMP API calls with a key (no key here), no physical G2/phone check, no `app/app.json` bump or
-whitelist change, no beta upload, no bridge change/restart, no merge/push, and no website publish (needs Eugene's OK).
+whitelist change, no beta upload, no bridge change/restart, no push.
+
+2026-12-11 UTC worker markets-yahoo (Codex; NOT merged), personal-only follow-up: Yahoo is off by default.
+The bridge registers and advertises it only with `markets.yahoo.enabled: true` in the bridge's own
+`config.local.json`. Disabled Yahoo requests answer `404 not-supported`. The phone hides the option and notice
+when its bridge omits Yahoo. Disabling Yahoo leaves its saved watchlist on the PC for a later opt-in. README and
+self-hosting references were removed. The Markets technical doc records the local opt-in and Yahoo's terms.
+The 51 focused tests, full suite (1,601 tests, 1,599 pass, 0 fail, 2 skipped), TypeScript and app build pass.
+The real bridge config and process, versions, beta and public listing were left to the coordinator.
+
+2026-12-11 UTC worker markets-yahoo (Codex; NOT merged): added Yahoo Finance as an opt-in source through the PC
+bridge. The app keeps a Yahoo watchlist and shows the unofficial endpoint notice in Settings, localized attribution
+and exchange delay, and a Yahoo terms line when sharing a glasses picture. Yahoo is advertised without Python or
+a Yahoo request. A cold company page takes a quote, summary and fundamentals call, plus an independent call for its
+chart. First authenticated use adds a cookie and crumb request. The bridge retries authentication once, keeps all
+credentials in memory and uses the existing route caches. Live provider check by shape: Yahoo rate-limited the
+crumb, so authenticated quotes and fundamentals were verified with synthetic responses. Live charts for AAPL,
+0700.HK, ^GSPC, ^HSI and EURUSD=X returned all chart fields, including the previous close and a session date in
+YYYY-MM-DD format. A separate live AAPL fundamentals request returned operating-income records and metadata-only
+revenue and diluted EPS series. See docs/markets.md for endpoint and shape details. Bridge and app evidence:
+`node --test --test-concurrency=8 tests/*.test.mjs` 1,600 tests (1,598 pass, 0 fail, 2 skipped), app tsc and build
+pass. The 77 focused Markets, phone-style and sharing checks pass, including the 360 px selector model and
+glasses row widths across nine languages. No version edits, beta upload, bridge restart, push or public listing edits. An authenticated Yahoo live check
+and a physical phone/glasses check remain open.
 
 2026-12-10 UTC beta 1.0.252 (app only; bridge 1.0.250): coordinator merged worker markets-marks (Codex; e905648,
 merge dff1df2). Eugene asked why the watchlist showed '+' and '-' when the other modules use '/', '-' and the moving

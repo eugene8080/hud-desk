@@ -378,6 +378,7 @@ test('a glasses picture of Markets names the licence for Bloomberg and Twelve Da
   assert.equal(share.sharePictureNote('markets', 'Twelve-Data'), 'shotMarketsLicence');
   assert.equal(share.sharePictureNote('markets', 'fmp'), 'shotMarketsLicence');
   assert.equal(share.sharePictureNote('markets', 'FMP'), 'shotMarketsLicence');
+  assert.equal(share.sharePictureNote('markets', 'yahoo'), 'shotYahooTerms');
   assert.equal(share.sharePictureNote('markets', 'demo'), null);
   assert.equal(share.sharePictureNote('markets', ''), null);
   assert.equal(share.sharePictureNote('markets'), null);
@@ -391,6 +392,7 @@ test('a glasses picture of Markets names the licence for Bloomberg and Twelve Da
   for (const lang of i18n.LANGS) {
     const dict = i18n.dictionaryFor(lang);
     assert.ok(dict.shotMarketsLicence && dict.shotMarketsLicence !== dict.shotPrivate, lang);
+    assert.match(dict.shotYahooTerms, /Yahoo[ -]Finance/, lang);
   }
 });
 
