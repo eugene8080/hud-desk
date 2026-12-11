@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker ai-phone-openrouter (Codex; f0745a5 on eugene8080/ai-phone-openrouter; NOT merged, HELD): AI Chat
+engine 'OpenRouter (phone)' with the user's own OpenRouter key on the phone, no PC needed: typed chat, voice where the
+model takes audio (else a message), Ask AI on offline Reader copies, chats in IndexedDB beside the bridge's. Browser
+CORS checked by the worker: models 200 (473 entries), chat and transcription 401 with an invented key, POST preflight
+204. 25 files, +1,203/-89; full suite 1,705 pass, 0 fail, 2 skipped. Privacy paragraph drafted in
+docs/privacy-draft-phone-ai.md (on the branch). Eugene's decisions (2026-12-11, AskUserQuestion): ship AFTER the
+Finance contest build ("After the contest build"), so the build Even reviews has no new AI code; publish the privacy
+paragraph in store/privacy-and-terms.md and site/privacy.html in the SAME release as phone AI's first beta ("With phone
+AI's first beta"; a site/ push publishes the website, approved for that release). NOT done: merge, his real-key and G2
+check.
+
 2026-12-11 UTC 1.0.233 is PUBLIC on Even Hub (Eugene's screenshots; `evenhub ls`: 1.0.233 Published, channel public;
 1.0.199 now Approved, off the channel). Contest: Create with Even Hub, Daily Utility, Routines, entry 22, version
 1.0.233, 'Awaiting campaign eligibility review'; the publish-before-21-Dec rule is met. Eugene asked whether to withdraw
