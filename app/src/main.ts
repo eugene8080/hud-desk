@@ -9896,7 +9896,7 @@ async function main() {
     hud: () => hudHome.hud,
     overrides: () => hudHome.overrides(),
     save: saveHudOverrides,
-    styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel })),
+    styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective })),
     style: () => hudHome.style().id,
     setStyle: async id => {
       if (!hudHome.setStyle(id)) return;

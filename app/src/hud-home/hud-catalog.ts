@@ -121,10 +121,35 @@ export function tickerExchange(name: string, symbol = ''): ExchangeId {
 }
 
 // ---- Overrides ----
+// Per-style text perspective setting (for styles with angled blades or curved arcs: Prism Chassis, Veil Meridian).
+// Stored alongside the style's slot overrides under the reserved '_perspective' key; default is 'full' (concept look).
+export type TextPerspective = 'off' | 'subtle' | 'full';
+export const TEXT_PERSPECTIVES: readonly TextPerspective[] = ['off', 'subtle', 'full'];
+export const DEFAULT_TEXT_PERSPECTIVE: TextPerspective = 'full';
+export const TEXT_PERSPECTIVE_OVERRIDE_KEY = '_perspective';
+export function parseTextPerspective(value: unknown): TextPerspective | null {
+  return value === 'off' || value === 'subtle' || value === 'full' ? value : null;
+}
+
 export type SlotOverride = { field: string; params: Record<string, string> };
-export type HudOverrides = Record<string, SlotOverride>;
+export type HudOverrides = { [id: string]: SlotOverride | TextPerspective | undefined; _perspective?: TextPerspective };
 export const HUD_OVERRIDES_KEY = 'hud-overrides';
 const PARAM = /^[\w.:^ &/+-]{1,40}$/;
+
+export function slotOverrideOf(overrides: HudOverrides | undefined, id: string): SlotOverride | undefined {
+  if (!overrides || id === TEXT_PERSPECTIVE_OVERRIDE_KEY) return undefined;
+  const entry = overrides[id];
+  return entry && typeof entry === 'object' ? entry : undefined;
+}
+export function textPerspectiveOf(overrides: HudOverrides | undefined): TextPerspective {
+  return parseTextPerspective(overrides?.[TEXT_PERSPECTIVE_OVERRIDE_KEY]) ?? DEFAULT_TEXT_PERSPECTIVE;
+}
+export function withTextPerspective(overrides: HudOverrides, next: TextPerspective): HudOverrides {
+  const out: HudOverrides = { ...overrides };
+  if (next === DEFAULT_TEXT_PERSPECTIVE) delete out[TEXT_PERSPECTIVE_OVERRIDE_KEY];
+  else out[TEXT_PERSPECTIVE_OVERRIDE_KEY] = next;
+  return out;
+}
 
 // The params a field takes, defaulted and checked. null: not valid for that field.
 export function cleanParams(field: string, params: Record<string, unknown> | undefined): Record<string, string> | null {
@@ -157,6 +182,11 @@ export function parseOverrides(raw: string | null | undefined, design: HudDesign
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const out: HudOverrides = {};
   for (const [id, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (id === TEXT_PERSPECTIVE_OVERRIDE_KEY) {
+      const p = parseTextPerspective(entry);
+      if (p) out[TEXT_PERSPECTIVE_OVERRIDE_KEY] = p;
+      continue;
+    }
     const checked = checkOverride(design, hud, id, entry);
     if (checked) out[id] = checked;
   }
@@ -175,7 +205,10 @@ export const serializeOverrides = (overrides: HudOverrides) => JSON.stringify(ov
 
 // The design as this phone shows it: each overridden slot takes its field and params; nothing else changes.
 export function applyOverrides(design: HudDesign, overrides: HudOverrides): HudDesign {
-  return { ...design, slots: design.slots.map(s => (overrides[s.id] ? { ...s, field: overrides[s.id].field, params: { ...overrides[s.id].params } } : s)) };
+  return { ...design, slots: design.slots.map(s => {
+    const o = slotOverrideOf(overrides, s.id);
+    return o ? { ...s, field: o.field, params: { ...o.params } } : s;
+  }) };
 }
 
 // ---- Slot names on the phone ----

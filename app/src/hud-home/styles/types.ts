@@ -27,7 +27,9 @@
 // - keep the centre clear: nothing inside `frame.design.global.keepClear` (centred), and nothing past the screen edge;
 // - return a report (slot boxes, text boxes, warnings) so tests can check edges, overlap and the clear centre.
 import type { HudContext, HudData, HudDesign, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
+import type { TextPerspective } from '../hud-catalog';
 
+export type { TextPerspective };
 export type HudStyleId = string;
 
 // A slot's field resolved through the standard catalogue (the renderer's resolveField).
@@ -53,6 +55,7 @@ export type HudStyleFrame = {
   now: number;                             // ms; the phone's clock is in data.time / data.date
   demo: boolean;
   bridge: boolean;                         // the PC answers (bridge-only slots are already dimmed when it does not)
+  perspective?: TextPerspective;           // per-style text perspective ('off' | 'subtle' | 'full', default 'full')
   hud: HudRenderer;                        // the editor's renderer: field catalogue, pixel fonts, drawHud
   ink(level: number): string;              // the CSS colour of a G2 level 0-15
   measure(text: string, font: HudFontSpec): number;   // width in px of an outline-font text
@@ -67,6 +70,8 @@ export type HudStyle = {
   design: HudDesign;       // the default layout: global (ink, keepClear, safe) and slots (design-v2 slot shape)
   // The design's default label for 'Reset to ...' (Vector Ledger: 'v1.2'; a track-2 style: its name).
   resetLabel: string;
+  // True when the style offers 'Text perspective: Off / Subtle / Full' in Settings > HUD home.
+  perspective?: boolean;
   draw(ctx: HudContext, frame: HudStyleFrame): HudReport;
   // Optional pass on the finished RGBA pixels before the 16-level snap (glow, bloom pillows, fog).
   post?(rgba: Uint8ClampedArray, width: number, height: number, frame: HudStyleFrame): void;

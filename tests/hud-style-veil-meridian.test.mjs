@@ -318,3 +318,91 @@ test('standard complication swaps, rail positions and determinism all hold', () 
   const r2 = runStyle(style, f2);
   assert.equal(Buffer.compare(Buffer.from(r1.rgba), Buffer.from(r2.rgba)), 0);
 });
+
+test('veil washes and bottom rail glow peak around level 4-5, decay monotonically and use at least 4 distinct levels before 0', () => {
+  // 1. Continuous analytical wash profiles (left crescent, right crescent, bottom rail glow)
+  assert.ok(veil.CRESCENT_WASH_PEAK >= 3.5 && veil.CRESCENT_WASH_PEAK <= 5.5, `crescent peak ${veil.CRESCENT_WASH_PEAK}`);
+  assert.ok(veil.RAIL_GLOW_PEAK >= 3.5 && veil.RAIL_GLOW_PEAK <= 5.5, `rail glow peak ${veil.RAIL_GLOW_PEAK}`);
+
+  const checkProfile = (name, samples) => {
+    assert.ok(samples[0] >= 3.5 && samples[0] <= 5.5, `${name} starts around L4-5, got ${samples[0].toFixed(2)}`);
+    assert.equal(samples[samples.length - 1], 0, `${name} fades completely to 0`);
+    const levels = new Set();
+    for (let i = 0; i < samples.length; i++) {
+      if (i > 0) assert.ok(samples[i] <= samples[i - 1] + 1e-9, `${name} monotonic at step ${i}: ${samples[i]} > ${samples[i - 1]}`);
+      const q = Math.round(samples[i]);
+      if (q > 0) levels.add(q);
+    }
+    assert.ok(levels.size >= 4, `${name} uses at least 4 distinct non-zero levels before 0, got [${[...levels].sort().join(', ')}]`);
+  };
+
+  // Left crescent inward from arc at equator (y = 144)
+  const leftSamples = [];
+  for (let x = 40; x <= 195; x++) leftSamples.push(veil.crescentWashLevel(x, 144, 'left'));
+  checkProfile('left crescent wash', leftSamples);
+
+  // Right crescent inward from arc at equator (y = 144)
+  const rightSamples = [];
+  for (let x = 535; x >= 380; x--) rightSamples.push(veil.crescentWashLevel(x, 144, 'right'));
+  checkProfile('right crescent wash', rightSamples);
+
+  // Bottom meridian pearl glow radially outward along x
+  const bx = 190, by = veil.bottomArcY(bx);
+  const railSamples = [];
+  for (let dx = 0; dx <= 96; dx++) railSamples.push(veil.railGlowLevel(bx + dx, by - 8, bx, by));
+  checkProfile('bottom rail glow', railSamples);
+
+  // 2. Actual 16-level quantized post() pixels on a clean canvas (no text/arc pixels interfering)
+  const hud = makeHud();
+  const style = veil.veilMeridian(hud);
+  const demoDes = home.demoDesign(style.design);
+  const d = demoDataFor(hud, demoDes);
+  const frame = buildFrame(hud, demoDes, d);
+  const blank = new Uint8ClampedArray(W * H * 4);
+  for (let i = 3; i < blank.length; i += 4) blank[i] = 255;
+  style.post(blank, W, H, frame);
+  const panel = render.panelPixels(blank, frame.design, 15);
+  const lvlAt = (x, y) => Math.round(panel[y * W + x] / 17);
+
+  // Left crescent quantized scan strictly inside the arc (4x4 cell means smooth Bayer dithering to verify monotonic falloff)
+  const qLeftLevels = new Set();
+  let prevMean = Infinity;
+  let maxLeft = 0;
+  for (let x = 42; x <= 188; x += 4) {
+    let sum = 0;
+    for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) {
+      const l = lvlAt(x + dx, 142 + dy);
+      if (l > maxLeft) maxLeft = l;
+      if (l > 0) qLeftLevels.add(l);
+      sum += l;
+    }
+    const mean = sum / 16;
+    assert.ok(mean <= prevMean + 1e-6, `quantized left wash monotonic at x=${x}: ${mean} > ${prevMean}`);
+    prevMean = mean;
+  }
+  assert.ok(maxLeft >= 4 && maxLeft <= 5, `quantized left wash peak around L4-5, got L${maxLeft}`);
+  assert.ok(qLeftLevels.size >= 4, `quantized left wash uses >= 4 non-zero levels: [${[...qLeftLevels].sort().join(', ')}]`);
+
+  // Rail glow quantized scan outward from pearl centre
+  const qRailLevels = new Set();
+  const railSlot = frame.design.slots.find(s => s.kind === 'modules');
+  const sp = (railSlot.w ?? 236) / MODULES.length;
+  const px0 = Math.round(railSlot.x - (railSlot.w ?? 236) / 2 + sp * 0.5);
+  const py0 = Math.round(veil.bottomArcY(px0) - 8);
+  let prevRail = Infinity;
+  let maxRail = 0;
+  for (let dx = 0; dx <= 92; dx += 4) {
+    let sum = 0;
+    for (let oy = 0; oy < 4; oy++) for (let ox = 0; ox < 4; ox++) {
+      const l = lvlAt(px0 + dx + ox, py0 - 2 + oy);
+      if (l > maxRail) maxRail = l;
+      if (l > 0) qRailLevels.add(l);
+      sum += l;
+    }
+    const mean = sum / 16;
+    assert.ok(mean <= prevRail + 1e-6, `quantized rail glow monotonic at dx=${dx}: ${mean} > ${prevRail}`);
+    prevRail = mean;
+  }
+  assert.ok(maxRail >= 4 && maxRail <= 5, `quantized rail glow peak around L4-5, got L${maxRail}`);
+  assert.ok(qRailLevels.size >= 4, `quantized rail glow uses >= 4 non-zero levels: [${[...qRailLevels].sort().join(', ')}]`);
+});

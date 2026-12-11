@@ -103,6 +103,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon, NOT merged): 4x supersampled perspective
+  text for **Prism Chassis** (angled blades) and **Veil Meridian** (veil arcs) with 8 px legibility guard + per-style
+  `Text perspective: Off / Subtle / Full` setting (default Full, stored in style overrides, nine languages), plus softer
+  monotonic `L4-5 -> L1 -> L0` Veil Meridian crescent washes and wide pearl glow (with 4x4 Bayer dithering). Previews
+  (`compare-perspective.png`, `compare-wash.png`) in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`;
+  `tsc`, build, and full suite passed (1,856/1,858, 2 skipped, 0 fail). Open: merge, beta, Eugene's G2 check.
 - 2026-12-11 UTC beta 1.0.280 (bridge 1.0.280): seven HUD styles in Settings > HUD home > HUD style; CIQ mock company view;
   jagged Demo charts. Next: the original (Gemini) Rain Archive replaces the Opus one; perspective text option.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): all seven HUD styles registered and switchable in Settings > HUD

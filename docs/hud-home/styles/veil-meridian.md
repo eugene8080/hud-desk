@@ -13,7 +13,8 @@ Standalone procedural renderer (`app/src/hud-home/styles/veil-meridian.ts`) impl
 - **Apex & top canopy**: centred hero clock (`time.clock`) and uppercase date (`date`) at the top apex; left canopy wing shows weather (`weather.temp · weather.cond · weather.humidity`) right-aligned above the left arc; right canopy wing shows next meeting countdown and title (`meeting.in · meeting.title`, prefixed with `NEXT ` when `meeting.in` is active) left-aligned above the right arc.
 - **Left crescent**: five borderless horizontal usage bars (`claude.5h`, `claude.week`, `codex.week`, `cursor.plan`, `agy.gemini.week`) hugging the left arc's curve above up to three dot-marked rolling messages (`feed.messages`).
 - **Right crescent**: four borderless Markets glance rows (`market.open` for `NYSE`, two `index.move` rows, and paired `ticker.price` + `ticker.change`) separated by whisper-thin `L2` horizontal hairlines, stacked above two coding notification lines (`feed.coding`, filled diamond `◆` for waiting and checkmark `✓` for finished).
-- **Bottom meridian rail**: module codes (`modules`) follow the gentle upward curve of the bottom meridian arc while keeping every label strictly horizontal. A smooth multi-ring **luminous pearl orb** rides directly on the arc beneath `frame.rail.ball`, lifting a feathered Gaussian halo behind the selected module name.
+- **Bottom meridian rail**: module codes (`modules`, `8.0 px` cap height) follow the gentle upward curve of the bottom meridian arc. A smooth multi-ring **luminous pearl orb** rides directly on the arc beneath `frame.rail.ball`, lifting a feathered Gaussian halo behind the selected module name.
+- **Perspective text (`Text perspective: Off / Subtle / Full`, default `Full`)**: shared 4× supersampled offscreen warping (`app/src/hud-home/styles/text-warp.ts`) renders each warped run at 4×, applies exact inverse arc-following or radial crescent-lens warps, and downsamples with 3×3 stratified bilinear anti-aliasing into the 16 grey levels. Setting `Off` draws strictly horizontal text, bars, and rail labels; `Subtle` applies gentle ~52% curvature/tilt; `Full` matches the concept's full arc curvature on runs whose post-warp cap height is `>= 8 px` (such as the bottom meridian rail) while automatically falling back to `Subtle` on smaller `< 8 px` values so fine metrics stay legible. Stored per style in overrides (`_perspective`), localized in all nine languages.
 - **Swappable standard complications**: every visible element is bound to a standard catalogue slot (`readout`, `bar`, `list`, `modules`) in `VEIL_MERIDIAN_DESIGN` (design-v2 shape, passes `validateDesign()`). Overriding any slot in Settings > HUD home swaps its field/params while preserving the aperture geometry; Demo mode maps indices and tickers via `demoDesign()` to invented securities (`DEMO500`, `DEMOTECH`, `FBKM US`). Missing or offline bridge data dims via `drawnDesign()`.
 
 ## Fonts & CJK fallback
@@ -28,21 +29,21 @@ Measured on the `576 × 288` Demo preview (`preview.png`, quantized strictly to 
 
 | Band | Levels | Measured share (build) | Concept target (`03-veil-meridian`) | Role |
 | --- | --- | --- | --- | --- |
-| Clear glass | `L0` | `78.1%` (`100%` clear in `180 × 110` centre) | `80.3%` (`100%` clear centre) | Open central sightline and outer corners |
-| Atmospheric wash | `L1–4` | `19.1%` | `17.5%` | Feathered elliptical crescent mist pockets (with subtle deterministic grain), pearl upward plume, subtle clock halo, dim bar tracks, and market dividers |
-| Structure & secondary | `L5–10` | `2.3%` | `1.9%` | Tapered canopy/crescent/meridian arcs, unselected module labels, date, and secondary feed text |
-| Focal data & peak | `L11–15` | `0.5%` | `0.3%` | Hero clock (`L15`), waiting coding diamond (`L15`), lit usage bar fills & heads (`L13–15`), active module label (`L15`), and pearl core (`L14–15`) |
+| Clear glass | `L0` | `74.6%` (`100%` clear in `180 × 110` centre) | `80.3%` (`100%` clear centre) | Open central sightline and outer corners |
+| Atmospheric wash | `L1–4` | `22.4%` | `17.5%` | Long gradual crescent veil washes (`L4 → L3 → L2 → L1 → L0` across `~144 px` with 4×4 ordered Bayer dithering), wide soft pearl plume (`L4–5 → L1 → L0` across `92 × 56 px`), subtle clock halo, dim bar tracks, and market dividers |
+| Structure & secondary | `L5–10` | `2.4%` | `1.9%` | Tapered canopy/crescent/meridian arcs, unselected module labels, date, and secondary feed text |
+| Focal data & peak | `L11–15` | `0.6%` | `0.3%` | Hero clock (`L15`), waiting coding diamond (`L15`), lit usage bar fills & heads (`L13–15`), active module label (`L15`), and pearl core (`L14–15`) |
 
 All 16 grey levels (`0..15`) are used. `post()` explicitly masks the `keepClear` centre box so mist and bloom never light a single central pixel.
 
 ## Concept elements kept vs adapted
 
-- **Kept**: all four opposing tapered veil arcs, feathered `L1–2` elliptical crescent mist pockets, borderless cluster layout, subtle horizontal market hairlines, luminous pearl bead riding the upward-curved bottom meridian rail with upward bloom, Chakra Petch SemiBold + IBM Plex Mono pairing, and ~80% clear-glass feel with a 100% clear central aperture.
-- **Adapted (strictly horizontal text baselines)**: following the G2 hardware note in [track-2.md](../track-2.md), left/right crescent text and bars use strictly horizontal baselines instead of tilted lines, eliminating diagonal pixel stair-stepping at `576 × 288` while keeping the left row anchors curving gently along the left crescent arc.
+- **Kept**: all four opposing tapered veil arcs, curved canopy/meridian/crescent perspective text (via 4× supersampled offscreen warping with `Off / Subtle / Full` control), feathered `L1–2` elliptical crescent mist pockets, borderless cluster layout, subtle parallel market hairlines, luminous pearl bead riding the upward-curved bottom meridian rail with upward bloom, Chakra Petch SemiBold + IBM Plex Mono pairing, and ~78–80% clear-glass feel with a 100% clear central aperture.
+- **Adapted (legibility guard)**: runs below `8 px` cap height after warping cap at `Subtle` perspective even when `Full` is selected, preventing thin diagonal stems from losing readability at `576 × 288`; switching `Text perspective` to `Off` restores strictly horizontal baselines everywhere.
 - **Adapted (column clarity & CJK spacing)**: right-side markets and coding alerts share a clean vertical left anchor inside the right mist veil so multi-character Demo symbols (`DEMO500`, `DEMOTECH`, `FBKM US`) stay aligned; message list line step is `13.5 px` so 12×12 CJK fallback glyphs never touch vertically.
-- **Dropped**: static baked textures and tilted text rasterization (replaced by pure deterministic canvas curves + `post()` mist/bloom so every slot updates live and swaps cleanly).
+- **Dropped**: static baked textures (replaced by pure deterministic canvas curves, 4× supersampled text warps, and `post()` mist/bloom so every slot updates live and swaps cleanly).
 
 ## Previews
 
-- Local build output (gitignored): `.local/hud-styles/veil-meridian/preview.png`, `.local/hud-styles/veil-meridian/compare.png`
-- Review exports: `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\preview.png` and `compare.png` (side-by-side against `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\03-veil-meridian\g2-576x288-16lvl.png`)
+- Local build output (gitignored): `.local/hud-styles/veil-meridian/preview.png`, `compare.png`, `compare-perspective.png` (`Off | Subtle | Full`), `compare-wash.png` (`Before | After`)
+- Review exports: `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\preview.png`, `compare.png` (side-by-side against `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\03-veil-meridian\g2-576x288-16lvl.png`), `compare-perspective.png` (`Off | Subtle | Full`), and `compare-wash.png` (`Before | After`)
