@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-style-phosphor-strata (OpenAI Codex GPT-6, NOT merged): added the standalone
+Phosphor Strata track 2 renderer and six tests. The Demo frame uses all 16 G2 levels, leaves 79.5% of the
+panel at L0 and keeps the 180 × 110 centre entirely clear. The Demo preview and side-by-side concept
+comparison are in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\02-phosphor-strata\`.
+TypeScript and the app build passed. The full suite passed 1,825 tests with two skips and zero failures.
+Detailed coding alerts draw when supplied. The current live feed reports a waiting count, which the style
+shows as one Waiting row and a count badge. Registry, Settings and live feed integration remain with
+the integration worker. No beta, push or merge back for this worker. Physical G2 verification is open.
+
 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock now serves all nine company
 pages after the intraday chart for its three invented tickers, including 30 broker rows per company and weekly and
 monthly ANR history. A single mapper reads the mnemonic records. The mock route returns 404 for uncovered symbols.
