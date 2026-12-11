@@ -28,10 +28,22 @@ const ROWS = {
     LAST_UPDATE_DT: '2026-12-10', TIME: '10:00:00', CUR_MKT_CAP: 2_000_000_000, EQY_FUND_CRNCY: 'EUR' },
 };
 const YEARS = {
-  '1FY': { BEST_EPS: 2.1, BEST_SALES: 5400, BEST_EBITDA: 1200, BEST_PE_RATIO: 20.2, BEST_EV_TO_BEST_EBITDA: 11.4, BEST_FISCAL_PERIOD_DT: '12/26 Y' },
-  '2FY': { BEST_EPS: 2.45, BEST_SALES: 5900, BEST_EBITDA: 1350, BEST_PE_RATIO: 17.3, BEST_EV_TO_BEST_EBITDA: 10.1, BEST_FISCAL_PERIOD_DT: '12/27 Y' },
+  '1FY': { BEST_EPS: 2.1, BEST_SALES: 5400, BEST_EBITDA: 1200, BEST_PE_RATIO: 20.2, BEST_EV_TO_BEST_EBITDA: 11.4, BEST_FISCAL_PERIOD_DT: '12/26 Y', BEST_EPS_NUMEST: 18 },
+  '2FY': { BEST_EPS: 2.45, BEST_SALES: 5900, BEST_EBITDA: 1350, BEST_PE_RATIO: 17.3, BEST_EV_TO_BEST_EBITDA: 10.1, BEST_FISCAL_PERIOD_DT: '12/27 Y', BEST_EPS_NUMEST: 16 },
+  '3FY': { BEST_EPS: 2.8, BEST_SALES: 6400, BEST_FISCAL_PERIOD_DT: '12/28 Y', BEST_EPS_NUMEST: 12 },
+  '4FY': { BEST_EPS: 3.1, BEST_SALES: 6900, BEST_FISCAL_PERIOD_DT: '12/29 Y', BEST_EPS_NUMEST: 9 },
+  '5FY': { BEST_EPS: 3.4, BEST_SALES: 7400, BEST_FISCAL_PERIOD_DT: '12/30 Y', BEST_EPS_NUMEST: 5 },
+  '6FY': { BEST_FISCAL_PERIOD_DT: '12/31 Y', BEST_EPS_NUMEST: 3 },
 };
-const DETAIL = { BEST_TARGET_PRICE: 50, TOT_BUY_REC: 9, TOT_HOLD_REC: 5, TOT_SELL_REC: 1, EQY_REC_CONS: 4.2, EXPECTED_REPORT_DT: '2027-02-03' };
+const DETAIL = { BEST_TARGET_PRICE: 50, BEST_TARGET_MEDIAN: 51, BEST_TARGET_HI: 60, BEST_TARGET_LO: 40,
+  TOT_BUY_REC: 9, TOT_HOLD_REC: 5, TOT_SELL_REC: 1, TOT_ANALYST_REC: 15, EQY_REC_CONS: 4.2, BEST_ANALYST_RATING: 4.2,
+  EXPECTED_REPORT_DT: '2027-02-03' };
+const ANALYST_BULK_ROWS = [
+  { 'Firm Name': 'Northstar Securities', Analyst: 'A. Patel', Recommendation: 'Overweight', Rating: 5, 'Action Code': 'Maintain', 'Target Price': 58, Date: '2026-12-08' },
+  { 'Firm Name': 'Harborview Research', Analyst: 'M. Lin', Recommendation: 'Neutral', Rating: 3, 'Action Code': 'Reiterate', 'Target Price': 48, Date: '2026-12-02' },
+  { 'Firm Name': 'Cedar & Pine Capital', Analyst: 'J. Okafor', Recommendation: 'Underperform', Rating: 2, 'Action Code': 'Downgrade', 'Target Price': 40, Date: '2026-12-09' },
+  { 'Firm Name': 'Bluewater Partners', Analyst: 'S. Alvarez', Recommendation: 'Buy', Rating: 5, 'Action Code': 'Upgrade', 'Target Price': 60, Date: '2026-11-20' },
+];
 const COMPANY_HEADER = { EQY_FISCAL_YR_END: '12/2025', LATEST_PERIOD_END_DT_FULL_RECORD: '2026-09-30', BS_SH_OUT: 500, NET_DEBT: -350 };
 const COMPANY_FORECASTS = {
   '1BF': { BEST_EPS: 2.25, BEST_EPS_NUMEST: 6 },
@@ -78,13 +90,44 @@ createInterface({ input: process.stdin }).on('line', line => {
     const overrides = request.overrides;
     const data = {};
     const currency = ROWS[symbol]?.CRNCY;
-    if (request.op === 'bdh' && overrides?.FILING_STATUS === 'MR' && overrides?.EQY_FUND_CRNCY === currency && request.currency === currency) {
+    if (request.op === 'bdh' && (request.period === 'WEEKLY' || request.period === 'MONTHLY')) {
+      const count = request.period === 'WEEKLY' ? 105 : 60;
+      const stepDays = request.period === 'WEEKLY' ? 7 : 30;
+      const baseMs = Date.UTC(2026, 11, 10);
+      data[symbol] = Array.from({ length: count }, (_, i) => {
+        const back = count - 1 - i;
+        return {
+          date: new Date(baseMs - back * stepDays * 86_400_000).toISOString().slice(0, 10),
+          TOT_BUY_REC: 9 + (i % 3 === 0 ? 1 : 0),
+          TOT_HOLD_REC: 5,
+          TOT_SELL_REC: 1,
+          TOT_ANALYST_REC: 15,
+          BEST_TARGET_PRICE: 46 + (i / count) * 4,
+          PX_LAST: 15 + (i / count) * 3.02,
+          EQY_REC_CONS: back >= 4 ? 4.1 : 4.2,
+        };
+      });
+    } else if (request.op === 'bdh' && overrides?.FILING_STATUS === 'MR' && overrides?.EQY_FUND_CRNCY === currency && request.currency === currency) {
       data[symbol] = request.period === 'YEARLY'
         ? Array.from({ length: 5 }, (_, i) => historyRow(`${2021 + i}-12-31`, 600 + 100 * i, 40 + 10 * i, i))
         : [historyRow('2025-03-31', 210, 10, 1, 0.875), historyRow('2025-12-31', 250, 25, 1.25, 1.5),
           historyRow('2026-03-31', 300, 30, 1.5, 1.375),
           ...(mode === 'company-gap' ? [] : [historyRow('2026-06-30', 350, 45, 1.75)]),
           historyRow('2026-09-30', 400, 50, 1.875, 2), historyRow('2026-12-31', 999, 999, 99, 99)];
+    }
+    if (request.op === 'bds' && request.fields.includes('BEST_ANALYST_RECS_BULK')) {
+      const bulkRows = mode === 'many-brokers'
+        ? Array.from({ length: 55 }, (_, i) => ({
+          'Firm Name': `Invented Broker ${String(i + 1).padStart(2, '0')}`,
+          Analyst: `Analyst ${i + 1}`,
+          Recommendation: i % 5 === 0 ? 'Neutral' : i % 7 === 0 ? 'Sell' : 'Buy',
+          Rating: i % 5 === 0 ? 3 : i % 7 === 0 ? 1 : 5,
+          'Action Code': 'Maintain',
+          'Target Price': 45 + (i % 15),
+          Date: new Date(Date.UTC(2026, 11, 10) - i * 86_400_000).toISOString().slice(0, 10),
+        }))
+        : ANALYST_BULK_ROWS;
+      data[symbol] = { BEST_ANALYST_RECS_BULK: bulkRows };
     }
     if (request.op === 'bds' && overrides?.FUND_PER === 'Y' && overrides?.EQY_FUND_YEAR === '2025' && overrides?.PRODUCT_GEO_OVERRIDE === 'P' && overrides?.EQY_FUND_CRNCY === currency) {
       data[symbol] = { PG_REVENUE: REVENUE_ROWS, PG_OPERATING_INCOME: EBIT_ROWS };
@@ -119,7 +162,10 @@ createInterface({ input: process.stdin }).on('line', line => {
       const row = ROWS[security];
       if (!row) { data[security] = { _error: 'unknown security' }; continue; }
       const period = request.overrides?.BEST_FPERIOD_OVERRIDE;
-      const year = applyCurrency({ ...YEARS[period], ...COMPANY_FORECASTS[period] }, row, request.overrides);
+      const forecast = mode === 'blank-cy-counts' && COMPANY_FORECASTS[period]
+        ? { ...COMPANY_FORECASTS[period], BEST_EPS_NUMEST: null }
+        : COMPANY_FORECASTS[period];
+      const year = applyCurrency({ ...YEARS[period], ...forecast }, row, request.overrides);
       const company = request.overrides?.FUND_PER === 'Q' && row.CRNCY === request.overrides.EQY_FUND_CRNCY ? COMPANY_HEADER : {};
       const all = { ...row, ...year, ...DETAIL, ...company };
       if (request.fields.includes('BEST_EBIT')) all.BEST_EBIT = 125;

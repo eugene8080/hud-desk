@@ -86,8 +86,16 @@ export const COMPANY_HEADER_FIELDS = ['NAME', 'EXPECTED_REPORT_DT', 'EQY_FISCAL_
 export const COMPANY_HISTORY_FIELDS = ['SALES_REV_TURN', 'EBIT', 'EARN_FOR_COMMON', 'IS_SH_FOR_DILUTED_EPS', 'IS_DILUTED_EPS'];
 export const COMPANY_ACTUAL_EPS = 'IS_COMP_EPS_ADJUSTED';
 export const COMPANY_FORWARD_FIELDS = ['BEST_EPS', 'BEST_EPS_NUMEST'];
-export const COMPANY_ESTIMATE_FIELDS = ['BEST_EPS', 'BEST_SALES', 'BEST_EBIT', 'BEST_FISCAL_PERIOD_DT'];
+export const COMPANY_ESTIMATE_FIELDS = ['BEST_EPS', 'BEST_SALES', 'BEST_EBIT', 'BEST_EPS_NUMEST', 'BEST_FISCAL_PERIOD_DT'];
 export const COMPANY_SEGMENT_FIELDS = ['PG_REVENUE', 'PG_OPERATING_INCOME'];
+export const COMPANY_ANALYST_FIELDS = ['TOT_BUY_REC', 'TOT_HOLD_REC', 'TOT_SELL_REC', 'TOT_ANALYST_REC', 'EQY_REC_CONS',
+  'BEST_ANALYST_RATING', 'BEST_TARGET_PRICE', 'BEST_TARGET_MEDIAN', 'BEST_TARGET_HI', 'BEST_TARGET_LO'];
+export const COMPANY_ANALYST_BULK_FIELD = 'BEST_ANALYST_RECS_BULK';
+export const COMPANY_ANR_HISTORY_FIELDS = ['TOT_BUY_REC', 'TOT_HOLD_REC', 'TOT_SELL_REC', 'TOT_ANALYST_REC',
+  'BEST_TARGET_PRICE', 'PX_LAST', 'EQY_REC_CONS'];
+export const MAX_BROKERS = 40;
+export const MAX_ANR_WEEKLY = 130;
+export const MAX_ANR_MONTHLY = 72;
 // BEST_SALES and BEST_EBITDA are in millions; the shapes carry plain currency units.
 const MILLIONS = 1e6;
 
@@ -151,6 +159,211 @@ function sumQuarters(rows, read) {
   return values.length === 4 && values.every(value => value !== undefined) ? values.reduce((sum, value) => sum + value, 0) : undefined;
 }
 
+// Calendar year that a fiscal year ending in 'YYYY-MM' mostly covers:
+// FY ending Jun-Dec of year Y covers CY Y; FY ending Jan-May of year Y covers CY (Y-1).
+export function fiscalCoveredCalendarYear(period) {
+  const match = typeof period === 'string' ? /^(\d{4})-(\d{2})$/.exec(period) : null;
+  if (!match) return undefined;
+  const year = Number(match[1]), month = Number(match[2]);
+  if (month < 1 || month > 12) return undefined;
+  return month >= 6 ? year : year - 1;
+}
+
+// Overlap in UTC milliseconds between a 12-month fiscal year ending in 'YYYY-MM' and the next 12 months from nowMs.
+export function fiscalNtmOverlapMs(period, nowMs) {
+  const match = typeof period === 'string' ? /^(\d{4})-(\d{2})$/.exec(period) : null;
+  if (!match) return 0;
+  const year = Number(match[1]), month = Number(match[2]);
+  if (month < 1 || month > 12) return 0;
+  const fyStart = Date.UTC(year - 1, month, 1);
+  const fyEnd = Date.UTC(year, month, 1);
+  const d = new Date(nowMs);
+  const ntmStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const ntmEnd = Date.UTC(d.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate());
+  return Math.max(0, Math.min(fyEnd, ntmEnd) - Math.max(fyStart, ntmStart));
+}
+
+// Fill missing NTM and CY analyst counts on forward rows from 1FY..6FY BEST_EPS_NUMEST rows ({ period, analysts }).
+export function mapFiscalAnalystCounts(forward, fiscalRows, nowMs) {
+  if (!Array.isArray(forward) || !Array.isArray(fiscalRows) || !fiscalRows.length) return forward;
+  const byCy = new Map();
+  let bestNtmOverlap = 0;
+  let ntmAnalysts;
+  for (const entry of fiscalRows) {
+    if (!entry || typeof entry.period !== 'string' || entry.analysts === undefined) continue;
+    const cy = fiscalCoveredCalendarYear(entry.period);
+    if (cy !== undefined && !byCy.has(cy)) byCy.set(cy, entry.analysts);
+    const overlap = fiscalNtmOverlapMs(entry.period, nowMs);
+    if (overlap > bestNtmOverlap) {
+      bestNtmOverlap = overlap;
+      ntmAnalysts = entry.analysts;
+    }
+  }
+  return forward.map(row => {
+    if (row.analysts !== undefined) return row;
+    if (row.label === 'NTM') return ntmAnalysts !== undefined ? { ...row, analysts: ntmAnalysts } : row;
+    const match = /^CY(\d{4})$/.exec(row.label ?? '');
+    if (match) {
+      const mapped = byCy.get(Number(match[1]));
+      if (mapped !== undefined) return { ...row, analysts: mapped };
+    }
+    return row;
+  });
+}
+
+// Classify a broker's Recommendation word (and optional 1..5 Rating score) into 'buy' | 'hold' | 'sell'.
+export function mapBloombergRatingBucket(recommendation, rating) {
+  if (typeof recommendation === 'string') {
+    const s = recommendation.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (s) {
+      if (/\b(?:strong\s*sell|underperform\w*|underweight|reduce|sell|negative|avoid|bearish|unattractive|trim|cautious|below\s+average)\b/.test(s)) return 'sell';
+      if (/\b(?:strong\s*buy|outperform\w*|overweight|accumulate|add|buy|positive|top\s*pick|conviction|attractive|bullish|above\s+average)\b/.test(s)) return 'buy';
+      if (/\b(?:hold|neutral|equal[-\s]?weight|market\s*perform|sector\s*perform|peer\s*perform|in[-\s]?line|sector\s*weight|market\s*weight|perform|mixed|average|fair\s*value)\b/.test(s)) return 'hold';
+    }
+  }
+  const score = typeof rating === 'number' ? rating : typeof rating === 'string' && rating.trim() ? Number(rating) : NaN;
+  if (Number.isFinite(score) && score >= 1 && score <= 5) {
+    if (score >= 3.5) return 'buy';
+    if (score <= 2.5) return 'sell';
+    return 'hold';
+  }
+  return undefined;
+}
+
+export function parseAnalystSummary(row, price) {
+  if (!row || typeof row !== 'object') return undefined;
+  const buy = count(row.TOT_BUY_REC);
+  const hold = count(row.TOT_HOLD_REC);
+  const sell = count(row.TOT_SELL_REC);
+  const sum = (buy ?? 0) + (hold ?? 0) + (sell ?? 0);
+  const hasCounts = buy !== undefined || hold !== undefined || sell !== undefined;
+  const total = count(row.TOT_ANALYST_REC) ?? (hasCounts && sum > 0 ? sum : undefined);
+  const rawCons = num(row.EQY_REC_CONS) ?? num(row.BEST_ANALYST_RATING);
+  const consensus = rawCons !== undefined && rawCons >= 1 && rawCons <= 5 ? rawCons : undefined;
+  const pos = value => { const n = num(value); return n !== undefined && n > 0 ? n : undefined; };
+  const targetMean = pos(row.BEST_TARGET_PRICE);
+  const targetMedian = pos(row.BEST_TARGET_MEDIAN);
+  const targetHigh = pos(row.BEST_TARGET_HI);
+  const targetLow = pos(row.BEST_TARGET_LO);
+  const ref = targetMean ?? targetMedian;
+  const upsidePct = num(price) !== undefined && price > 0 && ref !== undefined ? ((ref - price) / price) * 100 : undefined;
+  const summary = {
+    ...(buy !== undefined && { buy }),
+    ...(hold !== undefined && { hold }),
+    ...(sell !== undefined && { sell }),
+    ...(total !== undefined && { total }),
+    ...(consensus !== undefined && { consensus }),
+    ...(targetMean !== undefined && { targetMean }),
+    ...(targetMedian !== undefined && { targetMedian }),
+    ...(targetHigh !== undefined && { targetHigh }),
+    ...(targetLow !== undefined && { targetLow }),
+    ...(upsidePct !== undefined && { upsidePct }),
+  };
+  return Object.keys(summary).length ? summary : undefined;
+}
+
+export function anrHistoryRequest(period, endDate, currency) {
+  const endMs = Date.parse(`${endDate}T12:00:00Z`);
+  const lookbackDays = period === 'MONTHLY' ? 5 * 365 + 45 : 2 * 365 + 21;
+  const startDate = new Date(endMs - lookbackDays * 86_400_000).toISOString().slice(0, 10);
+  return {
+    period, adjustment: 'ACTUAL', start: startDate.replaceAll('-', ''), end: endDate.replaceAll('-', ''),
+    ...(currency && { currency }),
+  };
+}
+
+export function parseAnrHistory(rows, max = MAX_ANR_WEEKLY) {
+  if (!Array.isArray(rows) || !rows.length) return undefined;
+  const byDate = new Map();
+  const pos = value => { const n = num(value); return n !== undefined && n > 0 ? n : undefined; };
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const date = day(row.date);
+    if (!date) continue;
+    const buy = count(row.TOT_BUY_REC);
+    const hold = count(row.TOT_HOLD_REC);
+    const sell = count(row.TOT_SELL_REC);
+    const sum = (buy ?? 0) + (hold ?? 0) + (sell ?? 0);
+    const hasCounts = buy !== undefined || hold !== undefined || sell !== undefined;
+    const total = count(row.TOT_ANALYST_REC) ?? (hasCounts && sum > 0 ? sum : undefined);
+    const rawCons = num(row.EQY_REC_CONS);
+    const consensus = rawCons !== undefined && rawCons >= 1 && rawCons <= 5 ? rawCons : undefined;
+    const target = pos(row.BEST_TARGET_PRICE);
+    const price = pos(row.PX_LAST);
+    const pt = {
+      date,
+      ...(buy !== undefined && { buy }),
+      ...(hold !== undefined && { hold }),
+      ...(sell !== undefined && { sell }),
+      ...(total !== undefined && { total }),
+      ...(consensus !== undefined && { consensus }),
+      ...(target !== undefined && { target }),
+      ...(price !== undefined && { price }),
+    };
+    if (Object.keys(pt).length > 1) byDate.set(date, pt);
+  }
+  const ordered = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-max);
+  return ordered.length ? ordered : undefined;
+}
+
+function historyPointDaysBack(points, daysBack, toleranceDays, pred) {
+  if (!Array.isArray(points) || !points.length) return undefined;
+  const latestMs = Date.parse(`${points.at(-1).date}T12:00:00Z`);
+  if (!Number.isFinite(latestMs)) return undefined;
+  const targetMs = latestMs - daysBack * 86_400_000;
+  let best, bestDist = Infinity;
+  for (const pt of points) {
+    if (!pred(pt)) continue;
+    const dist = Math.abs(Date.parse(`${pt.date}T12:00:00Z`) - targetMs);
+    if (dist <= toleranceDays * 86_400_000 && dist < bestDist) {
+      bestDist = dist;
+      best = pt;
+    }
+  }
+  return best;
+}
+
+export function parseAnalystBrokers(rows, max = MAX_BROKERS) {
+  if (!Array.isArray(rows) || !rows.length) return undefined;
+  const parsed = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const firm = text(row['Firm Name'])?.slice(0, 80);
+    if (!firm) continue;
+    const analyst = text(row.Analyst)?.slice(0, 80);
+    const rating = text(row.Recommendation)?.slice(0, 40);
+    const rawScore = typeof row.Rating === 'number' ? row.Rating : typeof row.Rating === 'string' && row.Rating.trim() ? Number(row.Rating) : NaN;
+    const score = Number.isFinite(rawScore) && rawScore >= 1 && rawScore <= 5 ? rawScore : undefined;
+    const bucket = mapBloombergRatingBucket(rating, score);
+    const rawTarget = num(row['Target Price']);
+    const target = rawTarget !== undefined && rawTarget > 0 ? rawTarget : undefined;
+    const date = day(row.Date);
+    const action = text(row['Action Code'])?.slice(0, 32);
+    parsed.push({
+      firm,
+      ...(analyst && { analyst }),
+      ...(bucket && { bucket }),
+      ...(rating && { rating }),
+      ...(score !== undefined && { score }),
+      ...(target !== undefined && { target }),
+      ...(date && { date }),
+      ...(action && { action }),
+    });
+  }
+  if (!parsed.length) return undefined;
+  const ordered = parsed
+    .map((item, idx) => ({ item, idx }))
+    .sort((a, b) => {
+      if (a.item.date && b.item.date && a.item.date !== b.item.date) return b.item.date.localeCompare(a.item.date);
+      if (a.item.date && !b.item.date) return -1;
+      if (!a.item.date && b.item.date) return 1;
+      return a.idx - b.idx;
+    })
+    .map(entry => entry.item);
+  const targetCount = ordered.filter(row => row.target !== undefined).length;
+  return { brokers: ordered.slice(0, max), brokerCount: ordered.length, targetCount };
+}
+
 // Refresh the price-derived fields without forcing another fundamentals request. A known quote
 // currency must match the company's currency before it can be used for valuation or multiples.
 export function priceCompany(company, quote) {
@@ -158,8 +371,22 @@ export function priceCompany(company, quote) {
   const { sharesM, netDebtM } = company.valuation ?? {};
   const marketCapM = price !== undefined && sharesM !== undefined ? price * sharesM : undefined;
   const tevM = marketCapM !== undefined && netDebtM !== undefined ? marketCapM + netDebtM : undefined;
+  let analysts = company.analysts;
+  if (analysts?.summary) {
+    const ref = num(analysts.summary.targetMean) ?? num(analysts.summary.targetMedian);
+    const upsidePct = price !== undefined && price > 0 && ref !== undefined ? ((ref - price) / price) * 100 : undefined;
+    const p52 = num(analysts.summary.price52w);
+    const ltmReturnPct = price !== undefined && price > 0 && p52 !== undefined && p52 > 0 ? ((price - p52) / p52) * 100 : undefined;
+    const summary = { ...analysts.summary };
+    if (upsidePct !== undefined) summary.upsidePct = upsidePct;
+    else delete summary.upsidePct;
+    if (ltmReturnPct !== undefined) summary.ltmReturnPct = ltmReturnPct;
+    else if (p52 !== undefined) delete summary.ltmReturnPct;
+    analysts = { ...analysts, summary };
+  }
   return { ...company, valuation: { price, sharesM, marketCapM, netDebtM, tevM },
-    ...(company.forward && { forward: company.forward.map(row => ({ ...row, pe: price !== undefined && row.eps > 0 ? price / row.eps : undefined })) }) };
+    ...(company.forward && { forward: company.forward.map(row => ({ ...row, pe: price !== undefined && row.eps > 0 ? price / row.eps : undefined })) }),
+    ...(analysts && { analysts }) };
 }
 
 // The last trade: 'YYYY-MM-DDTHH:MM:SSZ' when Bloomberg gave the date and the time in UTC, the date alone otherwise.
@@ -540,13 +767,23 @@ export function createBloombergProvider({
     const quarterlyHistory = firstYear ? new Map(recent.map(row => [Math.round((monthIndex(row.date) - endMonth) / 3), row])) : null;
     const quarters = firstYear ? [] : undefined;
     const forecasts = new Map();
+    const fiscalCounts = [];
     let segments;
     if (firstYear) {
       for (let i = 1; i <= 5; i++) {
         const row = await consensus(`${i}FY`, COMPANY_ESTIMATE_FIELDS);
         const period = fiscalPeriod(row?.BEST_FISCAL_PERIOD_DT);
-        if (period) forecasts.set(Number(period.slice(0, 4)), row);
+        if (period) {
+          forecasts.set(Number(period.slice(0, 4)), row);
+          const analysts = count(row?.BEST_EPS_NUMEST);
+          if (analysts !== undefined) fiscalCounts.push({ period, analysts });
+        }
       }
+      // One extra request for 6FY so CY2031 (6th calendar year) also gets its fiscal-year analyst count.
+      const fy6 = await consensus('6FY', ['BEST_EPS_NUMEST', 'BEST_FISCAL_PERIOD_DT']);
+      const fy6Period = fiscalPeriod(fy6?.BEST_FISCAL_PERIOD_DT);
+      const fy6Count = count(fy6?.BEST_EPS_NUMEST);
+      if (fy6Period && fy6Count !== undefined) fiscalCounts.push({ period: fy6Period, analysts: fy6Count });
       for (let i = 0; i < 8; i++) {
         const label = `${lastFiscalYear + Math.floor(i / 4)}Q${i % 4 + 1}`;
         const row = await consensus(label, ['BEST_EPS', 'BEST_FISCAL_PERIOD_DT']);
@@ -555,7 +792,58 @@ export function createBloombergProvider({
       const bulk = await run({ op: 'bds', securities: [symbol], fields: COMPANY_SEGMENT_FIELDS,
         overrides: { ...currencyOverride, FUND_PER: 'Y', PRODUCT_GEO_OVERRIDE: 'P', EQY_FUND_YEAR: String(lastFiscalYear) } });
       segments = bulk?.data?.[symbol];
+    } else {
+      for (let i = 1; i <= 6; i++) {
+        const row = await consensus(`${i}FY`, ['BEST_EPS_NUMEST', 'BEST_FISCAL_PERIOD_DT']);
+        const period = fiscalPeriod(row?.BEST_FISCAL_PERIOD_DT);
+        const analysts = count(row?.BEST_EPS_NUMEST);
+        if (period && analysts !== undefined) fiscalCounts.push({ period, analysts });
+      }
     }
+    const forwardWithCounts = mapFiscalAnalystCounts(forward, fiscalCounts, now());
+    const analystRow = await ref(COMPANY_ANALYST_FIELDS);
+    const currentPrice = quoteCurrency && currency === quoteCurrency ? num(quote?.last) : undefined;
+    const analystSummary = parseAnalystSummary(analystRow, currentPrice);
+    let brokerData;
+    try {
+      const bulkAnalysts = await run({ op: 'bds', securities: [symbol], fields: [COMPANY_ANALYST_BULK_FIELD] });
+      brokerData = parseAnalystBrokers(bulkAnalysts?.data?.[symbol]?.[COMPANY_ANALYST_BULK_FIELD]);
+    } catch (error) {
+      if (error?.code !== 'not-entitled' && error?.code !== 'bad-request') throw error;
+    }
+    const todayStr = nowIso().slice(0, 10);
+    let anrWeekly, anrMonthly;
+    try {
+      const weeklyRaw = await historical([symbol], COMPANY_ANR_HISTORY_FIELDS, anrHistoryRequest('WEEKLY', todayStr, currency));
+      anrWeekly = parseAnrHistory(weeklyRaw?.[symbol], MAX_ANR_WEEKLY);
+      const monthlyRaw = await historical([symbol], COMPANY_ANR_HISTORY_FIELDS, anrHistoryRequest('MONTHLY', todayStr, currency));
+      anrMonthly = parseAnrHistory(monthlyRaw?.[symbol], MAX_ANR_MONTHLY);
+    } catch (error) {
+      if (error?.code !== 'not-entitled' && error?.code !== 'bad-request') throw error;
+    }
+    if (analystSummary) {
+      if (brokerData) {
+        analystSummary.targetCount = brokerData.targetCount;
+        analystSummary.targetAnalysts = brokerData.brokerCount;
+      }
+      const pt4w = historyPointDaysBack(anrWeekly ?? anrMonthly, 28, 16, p => p.consensus !== undefined);
+      if (pt4w?.consensus !== undefined) analystSummary.consensus4w = pt4w.consensus;
+      const pt52w = historyPointDaysBack(anrWeekly ?? anrMonthly, 364, 21, p => p.price !== undefined && p.price > 0);
+      if (pt52w?.price !== undefined) {
+        analystSummary.price52w = pt52w.price;
+        if (currentPrice !== undefined && currentPrice > 0) {
+          analystSummary.ltmReturnPct = ((currentPrice - pt52w.price) / pt52w.price) * 100;
+        }
+      }
+    }
+    const analysts = analystSummary || brokerData || anrWeekly || anrMonthly
+      ? {
+        ...(analystSummary && { summary: analystSummary }),
+        ...(brokerData && { brokers: brokerData.brokers, brokerCount: brokerData.brokerCount }),
+        ...(anrWeekly && { history: anrWeekly }),
+        ...(anrMonthly && { historyMonthly: anrMonthly }),
+      }
+      : undefined;
     const annualActuals = years.slice(-5).map(row => {
       const fiscalYear = lastFiscalYear + Math.round((monthIndex(row.date) - endMonth) / 12);
       return { label: `FY${fiscalYear}`, fiscalYear, kind: 'actual', revenueM: num(row.SALES_REV_TURN),
@@ -579,8 +867,9 @@ export function createBloombergProvider({
     const ebit = segmentSeries(segments?.PG_OPERATING_INCOME, lastFiscalYear);
     return priceCompany({ symbol, name: text(header?.NAME) ?? quote.name, source: 'Bloomberg', asOf: nowIso(), delayNote: BLOOMBERG_DELAY_NOTE,
       currency, units: 'millions', fiscalYearEndMonth, lastFiscalYear, lastReportedPeriod, nextEarnings: day(header?.EXPECTED_REPORT_DT),
-      valuation: { sharesM: num(header?.BS_SH_OUT), netDebtM: num(header?.NET_DEBT) }, forward, quarters, annual, ltm,
-      segments: revenue || ebit ? { revenue, ebit } : undefined }, quote);
+      valuation: { sharesM: num(header?.BS_SH_OUT), netDebtM: num(header?.NET_DEBT) }, forward: forwardWithCounts, quarters, annual, ltm,
+      segments: revenue || ebit ? { revenue, ebit } : undefined,
+      ...(analysts && { analysts }) }, quote);
   }
   const nowIso = () => new Date(now()).toISOString();
   return {

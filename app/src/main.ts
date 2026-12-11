@@ -75,8 +75,9 @@ import { detailLines, displaySymbol, marketChoiceLabelKey, marketSourceChoices, 
 import { createMarketPrefetcher, formatMarketTiming, MarketsCache, selectMarketsCacheBackend } from './markets-cache';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
 import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from './markets-desk';
-import { chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
-import { quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
+import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
+import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
+import type { AnalystPeriod } from './markets-contract';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
 import { FMP, FMP_SOURCE } from './markets-fmp';
@@ -3803,6 +3804,10 @@ function showMarketTicker(screen: TextScreen, actions: NonNullable<TextScreen['m
   layoutQuoteTicker(screen);
   screen.menuActions = [
     ...actions,
+    ...(screen.tickerView?.pages.some(p => p.kind === 'anr' && ((p.history?.length ?? 0) >= 2 || (p.historyMonthly?.length ?? 0) >= 2))
+      ? [{ id: MARKETS_ANR_PERIOD_ID, label: tr('marketsCoAnrPeriodMenu', anrPeriodLabel(marketsAnrPeriod)),
+        run: (up?: Up) => pickAnrPeriod(screen, up ?? after) }]
+      : []),
     listFontAction(after),
     { ...extraDimmingAction(LIST_DIMMING_ACTION, after), run: (up?: Up) => showExtraDimming(up ?? after, after) },
     { id: MARKET_BACKGROUND_ACTION, label: tr('background', turnBackgroundLabel(turnBackground)),
@@ -3851,6 +3856,25 @@ async function pickMarketsProvider(up?: Up) {
 type TickerScreen = { heading: string; pages: CompanyPage[]; footer: string; pendingPage?: number;
   quoteText?: string; leadPages?: CompanyPage[]; };
 const MARKETS_COMPANY_DETAIL_ID = 1151;
+const MARKETS_ANR_PERIOD_ID = 1152;
+let marketsAnrPeriod: AnalystPeriod = '2Y';
+
+function pickAnrPeriod(screen: TextScreen, after: () => unknown) {
+  const labelOf = (p: AnalystPeriod) => `${marketsAnrPeriod === p ? '[x]' : '[ ]'} ${anrPeriodLabel(p)}`;
+  void show({
+    kind: 'list', textPicker: true, title: ' ',
+    items: [tr('marketsCoAnrPeriodTitle'), ...ANR_PERIODS.map(labelOf)],
+    headings: [0], selected: Math.max(0, ANR_PERIODS.indexOf(marketsAnrPeriod)) + 1,
+    paintedSelection: Math.max(0, ANR_PERIODS.indexOf(marketsAnrPeriod)) + 1,
+    onBack: after,
+    onPick: i => {
+      const chosen = ANR_PERIODS[i - 1];
+      if (chosen) marketsAnrPeriod = chosen;
+      screen.tiles = undefined;
+      void after();
+    },
+  });
+}
 
 function companyScreenOf(view: CompanyRead, provider: string, result?: MarketSecurity): TickerScreen {
   const lead = result ? tickerLeadPages(result, provider) : undefined;
@@ -3865,7 +3889,7 @@ function tickerTiles(s: TextScreen, index: number): number[][] {
   const at = Math.max(0, Math.min(index, company.pages.length - 1));
   const page = company.pages[at];
   const footer = page.kind === 'intraday' || page.kind === 'daily' ? page.footer : tickerCompanyFooter(company.pages, at, page.footer ?? company.footer);
-  return renderCompanyPage(page, s.fine!, inkLevel, at, company.pages.length, footer, company.heading, turnBackground, turnHalo);
+  return renderCompanyPage(page, s.fine!, inkLevel, at, company.pages.length, footer, company.heading, turnBackground, turnHalo, marketsAnrPeriod);
 }
 
 async function paintTickerTiles(s: TextScreen, page: number): Promise<boolean> {
@@ -3877,7 +3901,7 @@ async function paintTickerTiles(s: TextScreen, page: number): Promise<boolean> {
     ? upgradeText(new TextContainerUpgrade({ ...MARKET_DRAW_STATUS, content })).catch(() => false)
     : Promise.resolve(false);
   const kind = company.pages[page]?.kind;
-  const chart = kind === 'chart' || kind === 'intraday' || kind === 'daily';
+  const chart = kind === 'chart' || kind === 'intraday' || kind === 'daily' || kind === 'anr';
   let progress: Promise<boolean> | undefined;
   const timer = setTimeout(() => { progress = status(tr(chart ? 'marketsDrawingChart' : 'loadingShort')); }, 200);
   let sent = 0, rejected = false;

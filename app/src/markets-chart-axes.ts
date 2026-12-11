@@ -243,3 +243,41 @@ export function placePeriodLabels(labels: string[], centers: number[], widthOf: 
   const tight = thinLabels(build(labels.map(tighterPeriod)), item => xRect(item), gap);
   return tight.length >= full.length ? tight : full;
 }
+
+export type AnrDateTick = { index: number; text: string; major: boolean };
+
+/** Month ticks and year labels along an ANR history series (oldest first). */
+export function anrDateTicks(dates: readonly string[], period: '6M' | '1Y' | '2Y' | '5Y'): AnrDateTick[] {
+  if (!dates.length) return [];
+  const monthLabel = (year: number, month: number) => {
+    try {
+      return plain(new Intl.DateTimeFormat(intlLocale('en-GB'), { month: 'short', timeZone: 'UTC' })
+        .format(Date.UTC(year, month - 1, 15))).replace(/\.$/, '');
+    } catch { return String(month); }
+  };
+  const stepMonths = period === '6M' ? 1 : period === '1Y' ? 2 : period === '2Y' ? 3 : 12;
+  const ticks: AnrDateTick[] = [];
+  let prevYear = -1, prevMonth = -1;
+  for (let i = 0; i < dates.length; i++) {
+    const d = dates[i];
+    const year = Number(d.slice(0, 4)), month = Number(d.slice(5, 7));
+    if (!Number.isInteger(year) || !Number.isInteger(month)) continue;
+    const isNewYear = prevYear >= 0 && year !== prevYear;
+    const isNewMonth = year !== prevYear || month !== prevMonth;
+    prevYear = year;
+    prevMonth = month;
+    if (!isNewMonth) continue;
+    if (isNewYear) {
+      ticks.push({ index: i, text: String(year), major: true });
+      continue;
+    }
+    if (period === '5Y') {
+      if (i === 0) ticks.push({ index: 0, text: String(year), major: true });
+      continue;
+    }
+    if (i === 0 || ((month - 1) % stepMonths === 0)) {
+      ticks.push({ index: i, text: month === 1 ? String(year) : monthLabel(year, month), major: month === 1 });
+    }
+  }
+  return ticks;
+}

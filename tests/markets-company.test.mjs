@@ -246,9 +246,10 @@ test('segments: more than six fold into Other; columns stack gains up and losses
     // A trailing period with no values: the legend reads the one before.
     const gap = co.segmentChart({ ...base, segments: { revenue: { periods: ['FY2025', 'FY2026'], series: [{ name: 'A', values: [5, null] }] } } }, 'revenue');
     assert.equal(gap.latest, 0);
-    // Without EBIT by segment (Bloomberg had none for some tickers) that page is left out.
-    assert.equal(co.companyPages(view('FBKM US Equity')).length, 7);
-    assert.equal(co.companyPages({ ...base, segments: { revenue: base.segments.revenue } }).length, 6);
+    // Without EBIT by segment (Bloomberg had none for some tickers) that page is left out; Demo equities include ANR (second-to-last) and Analysts broker list (last).
+    assert.equal(co.companyPages(view('FBKM US Equity')).length, 9);
+    assert.equal(co.companyPages({ ...base, segments: { revenue: base.segments.revenue } }).length, 8);
+    assert.equal(co.companyPages({ ...base, analysts: undefined }).length, 7, 'without analysts, no ANR or broker page');
     assert.equal(co.companyPages({ symbol: 'X', source: 'Demo data', asOf: base.asOf, units: 'millions' }).length, 1, 'the overview always');
   });
 });
@@ -325,17 +326,22 @@ test('glasses: every page fits a monospace font no larger than the reader font, 
     for (const symbol of EQUITIES) {
       const v = view(symbol);
       const pages = co.companyPages(v), footer = co.companySource(v, 'demo');
-      assert.equal(pages.length, 7, `${lang} ${symbol}`);
-      for (const reader of READER_FONTS) pages.forEach((page, i) => {
-        const font = glasses.companyPageFont(page, reader, footer);
-        assert.ok(glasses.companyPageFits(page, font, footer), `${lang} ${symbol} page ${i + 1} in ${reader}: nothing fits (${font})`);
-        assert.ok(height(font) <= Math.max(height(reader), 11), `${lang} ${symbol} page ${i + 1}: ${font} larger than ${reader}`);
-        if (reader === 'ttyp15' && font !== 'ttyp15') report.push(`${lang} ${symbol} p${i + 1} ${font}`);
-      });
+      assert.equal(pages.length, 9, `${lang} ${symbol}`);
+      assert.equal(pages.at(-2).kind, 'anr', `${lang} ${symbol} second-to-last page is ANR`);
+      assert.equal(pages.at(-1).kind, 'analysts', `${lang} ${symbol} last page is Analysts broker list`);
+      for (const reader of READER_FONTS) {
+        pages.forEach((page, i) => {
+          const pFooter = glasses.tickerCompanyFooter(pages, i, footer);
+          const font = glasses.companyPageFont(page, reader, pFooter);
+          assert.ok(glasses.companyPageFits(page, font, pFooter), `${lang} ${symbol} page ${i + 1} in ${reader}: nothing fits (${font})`);
+          assert.ok(height(font) <= Math.max(height(reader), 11), `${lang} ${symbol} page ${i + 1}: ${font} larger than ${reader}`);
+          if (reader === 'ttyp15' && font !== 'ttyp15') report.push(`${lang} ${symbol} p${i + 1} ${font}`);
+        });
+      }
       // Draw every page in the default reader font: four tiles of the SDK's largest image, bytes 0-255, something lit.
       // A character missing from the pixel fonts would reach the canvas fallback, which this VM has no document for.
       pages.forEach((page, i) => {
-        const tiles = glasses.renderCompanyPage(page, 'terminus', 15, i, pages.length, footer);
+        const tiles = glasses.renderCompanyPage(page, 'terminus', 15, i, pages.length, glasses.tickerCompanyFooter(pages, i, footer));
         assert.equal(tiles.length, 4);
         for (const tile of tiles) assert.equal(tile.length, 288 * 144);
         assert.ok(tiles.some(tile => tile.some(v => v > 0)), `${lang} ${symbol} page ${i + 1} lit`);
@@ -378,8 +384,9 @@ test('nine languages: every company-view string exists, keeps its placeholders, 
       const holes = value => [...value.matchAll(/\{\d\}/g)].map(h => h[0]).sort().join();
       assert.equal(holes(dictionary[key]), holes(i18n.dictionaryFor('en')[key]), `${lang} ${key} placeholders`);
     }
-    // The long-press menu row: at most 32 UTF-8 bytes (page-limits.ts).
+    // The long-press menu rows: at most 32 UTF-8 bytes (page-limits.ts).
     assert.ok(new TextEncoder().encode(dictionary.marketsCoDetail).length <= 32, `${lang} menu row`);
+    assert.ok(new TextEncoder().encode(dictionary.marketsCoAnrPeriodMenu.replace('{0}', dictionary.marketsCoAnr2y)).length <= 32, `${lang} ANR period menu row`);
     assert.ok(dictionary.marketsTwelveTerms.includes(dictionary.marketsTwelveTermsLink), `${lang}: the linked words are in the sentence`);
   }
 });
@@ -394,9 +401,14 @@ test('phone panel: the same sections, SVG charts with values on the bars, hollow
     const panel = phoneCompany.renderCompanyPanel(document, view('FBKM US Equity'), 'demo', 312);
     const headings = Array.from(panel.querySelectorAll('h5'), h => h.textContent);
     assert.deepEqual(headings, ['Valuation (USD m)', 'Forward multiples', 'Quarterly EPS (adjusted)', 'Fiscal years (USD m)', 'EPS (USD)',
-      'GAAP EBIT (USD m)', 'Revenue by segment (USD m)', 'EBIT by segment (USD m)']);
+      'GAAP EBIT (USD m)', 'Revenue by segment (USD m)', 'EBIT by segment (USD m)', 'Analysts']);
+    assert.ok(panel.querySelector('.cv-anr-stats'), 'phone panel renders ANR stats table');
+    assert.ok(panel.querySelector('.cv-anr-svg'), 'phone panel renders ANR chart SVG');
+    assert.equal(panel.querySelectorAll('.cv-anr-periods button').length, 4, 'phone ANR has 6M / 1Y / 2Y / 5Y chips');
+    assert.equal(panel.querySelectorAll('.cv-brokers-table tbody tr').length, 16, 'phone broker table shows all kept rows');
+    assert.match(panel.querySelector('.cv-brokers-meta').textContent, /16 of 25, newest first/);
     assert.match(panel.querySelector('.cv-facts').textContent, /^Next earnings \d+ Feb \d{4} · FY ends Jan · Last FY FY\d{4} · USD millions$/);
-    const svgs = [...panel.querySelectorAll('svg')];
+    const svgs = [...panel.querySelectorAll('figure.cv-chart svg')];
     assert.equal(svgs.length, 4);
     for (const svg of svgs) {
       assert.equal(svg.getAttribute('role'), 'img');
@@ -483,7 +495,8 @@ test('phone tap on a ticker: the glasses open it and the phone shows its section
     const panel = document.getElementById('mkt-co-fbkm-us-equity');
     assert.ok(panel && panel.previousElementSibling === row('FBKM US'), 'the sections sit under the row');
     assert.equal(panel.getAttribute('aria-label'), 'Company view: FBKM US');
-    assert.equal(panel.querySelectorAll('svg').length, 4);
+    assert.equal(panel.querySelectorAll('figure.cv-chart svg').length, 4);
+    assert.ok(panel.querySelector('.cv-anr-svg'));
     // A watchlist refresh from the glasses keeps the drawn panel and the open table.
     panel.querySelector('details').open = true;
     phone.showQuotes({ answer: demo.demoMarkets('GET', '/api/markets/quotes', new URLSearchParams(), {}) });
@@ -587,4 +600,115 @@ test('terms line: one note at the foot of Settings > Markets in all nine languag
     }
   });
   if (process.env.REPORT === '1') console.log(rows.join('\n'));
+});
+
+test('analysts parser limits, ANR page (6M/1Y/2Y/5Y, bars-only, summary-only) and per-broker page', () => {
+  // Parser enforces MAX_BROKERS = 40, MAX_ANR_WEEKLY = 130, MAX_ANR_MONTHLY = 72, sorts newest/oldest, drops malformed.
+  const base = plain(demo.demoCompany('FBKM US Equity'));
+  const many = Array.from({ length: 55 }, (_, i) => ({
+    firm: `Invented Firm ${i}`,
+    analyst: `Analyst ${i}`,
+    rating: i % 3 === 0 ? 'Overweight' : i % 3 === 1 ? 'Neutral' : 'Underperform',
+    target: 140 + i,
+    date: new Date(Date.UTC(2026, 0, 1) + i * 86_400_000).toISOString().slice(0, 10),
+    action: 'Maintain',
+  }));
+  many.push({ firm: '', rating: 'Buy', target: 100 }); // empty firm dropped
+  many.push({ firm: 'x'.repeat(85), rating: 'Buy', target: 100 }); // overlong firm dropped
+  const manyWeekly = Array.from({ length: 160 }, (_, i) => ({
+    date: new Date(Date.UTC(2023, 0, 1) + i * 7 * 86_400_000).toISOString().slice(0, 10),
+    buy: 15, hold: 5, sell: 1, total: 21, consensus: 4.3, target: 150, price: 130,
+  }));
+  const parsed = co.parseCompanyView({
+    ...base,
+    analysts: {
+      summary: { buy: 30.2, hold: -2, sell: 5, total: 35, consensus: 4.4, consensus4w: 4.2, targetMean: 155, targetMedian: 152, targetHigh: 185, targetLow: -10, targetCount: 61, targetAnalysts: 91, upsidePct: 18, ltmReturnPct: 24.5, price52w: 105 },
+      brokers: many,
+      brokerCount: 91,
+      history: manyWeekly,
+    },
+  });
+  assert.equal(parsed.analysts.summary.buy, 30);
+  assert.equal(parsed.analysts.summary.hold, undefined, 'negative count dropped');
+  assert.equal(parsed.analysts.summary.targetLow, undefined, 'negative target dropped');
+  assert.equal(parsed.analysts.summary.targetCount, 61);
+  assert.equal(parsed.analysts.summary.targetAnalysts, 91);
+  assert.equal(parsed.analysts.summary.consensus4w, 4.2);
+  assert.equal(parsed.analysts.brokers.length, 40, 'capped at 40 newest rows');
+  assert.equal(parsed.analysts.brokerCount, 91);
+  assert.equal(parsed.analysts.brokers[0].firm, 'Invented Firm 54', 'newest date first');
+  assert.equal(parsed.analysts.brokers[0].bucket, 'buy', 'mapped from Overweight');
+  assert.equal(parsed.analysts.brokers[0].rating, 'Overweight', 'provider word preserved');
+  assert.equal(parsed.analysts.history.length, 130, 'weekly history capped at 130');
+
+  // Out-of-range consensus is dropped; empty analysts object is omitted.
+  assert.equal(co.parseCompanyView({ ...base, analysts: { summary: { consensus: 9 } } }).analysts, undefined);
+
+  // ANR page sits second-to-last, per-broker page sits last; Quarterly EPS carries no squeezed summary.
+  inLang('en', () => {
+    const rlcd = view('RLCD US Equity');
+    const pages = co.companyPages(rlcd);
+    const source = co.companySource(rlcd, 'demo');
+    assert.equal(pages.length, 9);
+    assert.equal(pages.at(-2).kind, 'anr');
+    assert.equal(pages.at(-1).kind, 'analysts');
+    const qPage = pages.find(p => p.kind === 'table' && p.section === 'quarters');
+    assert.equal(qPage.summary, undefined, 'no squeezed summary on Quarterly EPS');
+
+    // Every ANR period (6M, 1Y, 2Y, 5Y) fits every list font (native + FINE_FONTS) and renders 4 lit tiles.
+    const anrPage = pages.at(-2);
+    for (const period of ['6M', '1Y', '2Y', '5Y']) {
+      for (const font of ['native', ...fine.FINE_FONTS]) {
+        const baseFont = font === 'native' ? 'terminus' : font;
+        const fitted = glasses.companyPageFont(anrPage, baseFont, source, period);
+        assert.ok(glasses.companyPageFits(anrPage, fitted, source, period), `ANR ${period} in ${font}`);
+      }
+      const tiles = glasses.renderCompanyPage(anrPage, 'terminus', 15, pages.length - 2, pages.length, source, co.companyTitle(rlcd), 'dimreplies', true, period);
+      assert.equal(tiles.length, 4);
+      assert.ok(tiles.some(tile => tile.some(v => v > 0)));
+    }
+
+    // Period slicing: 6M < 1Y < 2Y (weekly), 5Y uses monthly series.
+    assert.ok(co.anrHistoryForPeriod(rlcd.analysts.history, rlcd.analysts.historyMonthly, '6M').length < 35);
+    assert.ok(co.anrHistoryForPeriod(rlcd.analysts.history, rlcd.analysts.historyMonthly, '1Y').length <= 56);
+    assert.equal(co.anrHistoryForPeriod(rlcd.analysts.history, rlcd.analysts.historyMonthly, '2Y').length, 105);
+    assert.equal(co.anrHistoryForPeriod(rlcd.analysts.history, rlcd.analysts.historyMonthly, '5Y').length, 60);
+
+    // Phone ANR period chips switch between 6M, 1Y, 2Y and 5Y without reloading.
+    const { document } = parseHTML('<html><body></body></html>');
+    const panel = phoneCompany.renderCompanyPanel(document, rlcd, 'demo', 320);
+    const chips = [...panel.querySelectorAll('.cv-anr-periods button')];
+    assert.equal(chips.find(b => b.getAttribute('aria-pressed') === 'true').dataset.period, '2Y');
+    chips.find(b => b.dataset.period === '5Y').dispatchEvent(new document.defaultView.Event('click'));
+    assert.equal(chips.find(b => b.getAttribute('aria-pressed') === 'true').dataset.period, '5Y');
+    assert.match(panel.querySelector('.cv-anr-svg').getAttribute('aria-label'), /5Y/);
+
+    // Summary-only (e.g. FMP free with 402 on grades & grades-historical): ANR page shows left column only, no broker page.
+    const summaryOnly = { ...rlcd, analysts: { summary: rlcd.analysts.summary } };
+    const summaryPages = co.companyPages(summaryOnly);
+    assert.equal(summaryPages.at(-1).kind, 'anr', 'summary-only ends on ANR page');
+    assert.ok(!summaryPages.some(p => p.kind === 'analysts'), 'no broker page without brokers');
+    const sumTiles = glasses.renderCompanyPage(summaryPages.at(-1), 'terminus', 15, summaryPages.length - 1, summaryPages.length, source, co.companyTitle(summaryOnly));
+    assert.ok(sumTiles.some(tile => tile.some(v => v > 0)));
+    const fmpPanel = phoneCompany.renderCompanyPanel(document, summaryOnly, 'fmp', 320);
+    assert.ok(fmpPanel.querySelector('.cv-anr-stats'), 'phone renders ANR left column without history');
+    assert.equal(fmpPanel.querySelector('.cv-anr-svg'), null, 'no ANR chart without history');
+    assert.equal(fmpPanel.querySelector('.cv-brokers'), null, 'no broker table without brokers');
+
+    // Bars-only history (e.g. FMP grades-historical without targets/prices): renders cleanly with 0%/50%/100% axis.
+    const barsOnly = {
+      ...rlcd,
+      analysts: {
+        summary: rlcd.analysts.summary,
+        historyMonthly: rlcd.analysts.historyMonthly.map(({ date, buy, hold, sell, total, consensus }) => ({ date, buy, hold, sell, total, consensus })),
+      },
+    };
+    const barPages = co.companyPages(barsOnly);
+    const barTiles = glasses.renderCompanyPage(barPages.at(-1), 'terminus', 15, barPages.length - 1, barPages.length, source, co.companyTitle(barsOnly));
+    assert.ok(barTiles.some(tile => tile.some(v => v > 0)));
+
+    // Swipe-for-charts hint stops at the last chart page (does not include ANR or Analysts broker pages).
+    const qFooter = glasses.tickerCompanyFooter(pages, 1, source);
+    assert.ok(qFooter.includes('4–7') && !qFooter.includes('4–9'), `chart hint stops at last chart: ${qFooter}`);
+  });
 });

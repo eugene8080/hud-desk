@@ -251,7 +251,7 @@ test('FMP persists quotes, profiles, fundamentals, daily and incremental intrada
   // Forced Refresh bypasses UTC-day cache for company and daily!
   const callsBeforeRefresh = calls.length;
   await r2.company('NWTQ', 'invented-fmp', { refresh: true });
-  assert.equal(calls.length, callsBeforeRefresh + 8, 'Refresh forces fresh quote, profile and 6 fundamentals');
+  assert.equal(calls.length, callsBeforeRefresh + 12, 'Refresh forces fresh quote, profile, 6 fundamentals and 4 analyst endpoints');
   const callsBeforeDailyRefresh = calls.length;
   await r2.daily('^INX1', 'invented-fmp', { refresh: true });
   assert.equal(calls.length, callsBeforeDailyRefresh + 1, 'Refresh forces fresh daily history');

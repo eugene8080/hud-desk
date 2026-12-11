@@ -254,8 +254,10 @@ Bloomberg or a PC bridge.
 | Forward multiples & estimates | `/stable/analyst-estimates?symbol=...&period=annual&limit=10` | Future fiscal years (`epsAvg`, `numAnalystsEps`, `revenueAvg`, `ebitAvg`, `ebitdaAvg`) -> `forward` (FY1..FY5 + P/E), `annual` estimates, and `detail` FY1/FY2 consensus | 24 h |
 | Quarterly EPS & next earnings | `/stable/earnings?symbol=...&limit=12` | Up to 8 quarters (`epsActual`, `epsEstimated`, `surprise = actual - estimate`, `basis: 'adjusted'`), earliest future unreported `date` -> `nextEarnings` | 24 h |
 | Product segments (revenue) | `/stable/revenue-product-segmentation?symbol=...&period=annual&structure=flat` | Annual product-line revenue in millions (up to 5 periods, oldest first). FMP does not provide segment EBIT; omitted with no placeholder. | 24 h |
-| Target price (detail only) | `/stable/price-target-consensus?symbol=...` | `targetConsensus` (fallback `targetMedian`) | 24 h |
-| Analyst ratings (detail only) | `/stable/grades-consensus?symbol=...` | `strongBuy`+`buy`, `hold`, `sell`+`strongSell`, weighted 1–5 `average` | 24 h |
+| Target price | `/stable/price-target-consensus?symbol=...` | `targetConsensus` (fallback `targetMedian`), `targetHigh`, `targetLow` -> `CompanyView.analysts.summary` and `detail` (shared cache key `pt:`) | 24 h |
+| Analyst ratings | `/stable/grades-consensus?symbol=...` | `strongBuy`+`buy`, `hold`, `sell`+`strongSell`, weighted 1–5 `consensus` -> `CompanyView.analysts.summary` and `detail` (shared cache key `grades:`) | 24 h |
+| Ratings history (paid FMP) | `/stable/grades-historical?symbol=...&limit=36` | Monthly/historical Buy/Hold/Sell counts for the ANR stacked bars (no target-price history line); HTTP 402 skipped quietly | 24 h |
+| Per-firm actions (paid FMP) | `/stable/grades?symbol=...&limit=40` | Per-firm rating rows (`Firm`, `Rating`, `Date`, `Action`, newest first) for the Analysts page; HTTP 402 skipped quietly (summary only) | 24 h |
 | Intraday (5-min bars) | `/stable/historical-chart/5min?symbol=...&from=...&to=...` | Latest exchange-timezone session (mapped from exchange/suffix to IANA zone), `previousClose`, OHLC, thinned to at most 120 points | 60 s live / 15 min closed (402 cached 24 h) |
 | Daily EOD history (indices) | `/stable/historical-price-eod/light?symbol=...&from=...&to=...` | 3 months (~63 trading days) of daily closes (`date`, `price`/`close`), thinned to at most 120 points, used for index page 1 when intraday is unavailable | UTC day |
 
@@ -486,19 +488,22 @@ Bloomberg performs the currency conversion. Company amount fields use millions o
 | --- | --- |
 | Header | BDP `NAME`, `EXPECTED_REPORT_DT`, `EQY_FISCAL_YR_END`, `EQY_FUND_CRNCY`, `LATEST_PERIOD_END_DT_FULL_RECORD`, `FUND_PER=Q`. Dates use `YYYY-MM-DD`. The most recent fiscal-year BDH row determines `lastFiscalYear`. |
 | Valuation | Quote `PX_LAST` in currency per share. BDP `BS_SH_OUT` in millions of shares and `NET_DEBT` in millions of currency with `FUND_PER=Q`. Both pass through at Bloomberg's scale. Negative net debt means net cash. Market cap is shares in millions times price. TEV is market cap plus net debt. |
-| Forward multiples | BDP `BEST_EPS` and `BEST_EPS_NUMEST`, `BEST_FPERIOD_OVERRIDE=1BF` (NTM) or `1CY` through `6CY` (current calendar year through five years ahead). EPS is currency per share. Contributor counts are whole numbers where supplied. P/E is price divided by positive EPS. |
+| Forward multiples | BDP `BEST_EPS`, `BEST_FPERIOD_OVERRIDE=1BF` (NTM) or `1CY` through `6CY` (current calendar year through five years ahead). EPS is currency per share. P/E is price divided by positive EPS. Because Bloomberg leaves `BEST_EPS_NUMEST` blank on `1BF`/`1CY..6CY`, contributor counts are filled from `BEST_EPS_NUMEST` on discrete fiscal years `1FY..6FY` (reusing the `1FY..5FY` estimate requests plus one extra `6FY` request): each CY row takes the fiscal year covering most of that calendar year (FY ending Jun–Dec of year Y maps to CY Y; FY ending Jan–May of year Y maps to CY Y-1), and NTM takes the fiscal year with the largest day overlap with the next 12 months. |
 | Quarterly EPS | BDP `BEST_EPS` with explicit fiscal `BEST_FPERIOD_OVERRIDE` such as `2026Q1`; `BEST_FISCAL_PERIOD_DT` verifies the resolved quarter. Actuals use fiscal quarterly BDH `IS_COMP_EPS_ADJUSTED` (`basis: 'adjusted'`). Surprise is adjusted actual less estimate. If adjusted EPS is missing, reported `IS_DILUTED_EPS` can be shown as `basis: 'gaap'` and surprise is omitted. The grid starts at Q1 of the last reported fiscal year and spans eight quarters. |
 | FY history | BDH `HistoricalDataRequest` with `periodicityAdjustment=FISCAL`, `periodicitySelection=YEARLY` and `FILING_STATUS=MR`. Up to five fiscal years. `SALES_REV_TURN`, `EBIT` and `EARN_FOR_COMMON` are in millions of currency. `IS_SH_FOR_DILUTED_EPS` is in millions of diluted weighted-average shares. Currency-per-share EPS is `EARN_FOR_COMMON / IS_SH_FOR_DILUTED_EPS`. |
-| FY estimates | BDP `BEST_EPS`, `BEST_SALES` and `BEST_EBIT`, `BEST_FPERIOD_OVERRIDE=1FY` through `5FY`. `BEST_FISCAL_PERIOD_DT` assigns each result to the fiscal year Bloomberg returned. EPS is currency per share. Sales and EBIT pass through in millions. |
+| FY estimates | BDP `BEST_EPS`, `BEST_EPS_NUMEST`, `BEST_SALES` and `BEST_EBIT`, `BEST_FPERIOD_OVERRIDE=1FY` through `5FY` (plus `6FY` for `BEST_EPS_NUMEST` and `BEST_FISCAL_PERIOD_DT`). `BEST_FISCAL_PERIOD_DT` assigns each result to the fiscal year Bloomberg returned. EPS is currency per share. Sales and EBIT pass through in millions. |
 | LTM | BDH as for FY history with `periodicitySelection=QUARTERLY`. Sum the last four consecutive quarters ending at the latest reported period. Each metric needs all four values. Revenue and EBIT are in millions and EPS is the sum of quarterly GAAP diluted EPS calculated from income and shares. The tested `FUND_PER=LTM` and `FUND_PER=T` BDP reads returned the latest FY figures even when the last four quarters differed. |
 | Product segments | BDS `PG_REVENUE` and `PG_OPERATING_INCOME`, `PRODUCT_GEO_OVERRIDE=P`, `FUND_PER=Y` and `EQY_FUND_YEAR` set to the latest fiscal year. The worker returns named columns `Metric Name`, `Product Geographic Hierarchy Level` and `Period 1 Value` through `Period 5 Value` (newest first). The bridge keeps level 1 to avoid stacking a segment with its subsegments. The values pass through in millions and are returned oldest first, with Bloomberg's names and `null` for gaps. |
+| Analysts (ANR) | BDP `TOT_BUY_REC`, `TOT_HOLD_REC`, `TOT_SELL_REC`, `EQY_REC_CONS`, `BEST_TARGET_PRICE`, `BEST_TARGET_MEDIAN`, `BEST_TARGET_HI`, `BEST_TARGET_LOW`. BDS `BEST_ANALYST_RECS_BULK` (firm, analyst, rating word + buy/hold/sell bucket, 1–5 score, target, date, action; sorted newest first and capped at 40 rows; `targetCount`/`targetAnalysts` counts rows carrying a target over total bulk rows before the 40-row cap). BDH `HistoricalDataRequest` with `periodicityAdjustment=ACTUAL` in two windows — 2Y `WEEKLY` (~105 points) and 5Y `MONTHLY` (~60 points) — for `TOT_BUY_REC`, `TOT_HOLD_REC`, `TOT_SELL_REC`, `EQY_REC_CONS`, `BEST_TARGET_PRICE`, `PX_LAST`, supplying the ANR chart history, 4-week consensus arrow (`consensus4w`), and 52-week LTM return (`price52w`, repriced when quotes refresh). Cached with the company view for the UTC day; `?refresh=1` fetches fresh. |
 
 Segment coverage varies by issuer. The `PG_` fields used here do not supply segment EBITDA or capex. Manually keyed
 SpaceX segment rows in the workbook and geographic segment charts have no source in this view. The company contract
 has no rows for EBITDA, capex, cost of sales, R&D, SG&A or operating cash flow.
 
-Live check on 2026-12-10 UTC found `BEST_EPS_NUMEST` populated under FY and quarterly overrides and empty for the
-NTM and calendar-year rows on IBM, NVDA and 700 HK. The bridge leaves those count cells empty when Bloomberg does.
+Live check on 2026-12-11 UTC (shape only, no figures or names) on NVDA US Equity, IBM US Equity and 700 HK Equity
+returned 7 forward analyst counts on all 7 forward rows (from `1FY..6FY`), all ANR summary fields (`buy`, `hold`, `sell`,
+`total`, `consensus`, `consensus4w`, `targetMean`, `targetCount`, `targetAnalysts`, `upsidePct`, `ltmReturnPct`),
+weekly=108 and monthly=62 ANR history points with all 8 fields populated, and bulk broker rows (40/91, 34/34, 40/82).
 `PG_OPERATING_INCOME` returned product segments for NVDA and was empty for IBM and 700 HK.
 
 Run `node scripts/markets-fields.mjs --company "IBM US Equity" "NVDA US Equity" "700 HK Equity"` for a read-only live
@@ -532,6 +537,17 @@ is left out (Bloomberg had no segment EBIT for IBM and 700 HK).
    under a rule.
 4. EPS (FY history and estimates), 5. GAAP EBIT (reported years, then LTM after a half-slot gap), 6. Revenue by
    segment, 7. EBIT by segment.
+8. Analyst recommendations (ANR, second-to-last when the provider supplies analyst data): left column shows Consensus
+   (1–5 with up/down mark vs 4 weeks earlier), Buy / Hold / Sell % and counts, 12M Target with `targets/analysts`
+   (e.g. `61/91`), Last Price, Currency, Return potential, and LTM return; right area draws 100% stacked `%Buy / %Hold /
+   %Sell` bars in three brightness levels (Buy brightest, Sell dimmest), haloed 12M Target (2 px solid) and Price (1 px
+   dashed) lines against a right-hand price axis, a `Spread (Tgt-Px)` area panel underneath, and a shared X axis with
+   month ticks and year labels. Defaults to `2Y`; long-press menu offers `Period: 6M / 1Y / 2Y / 5Y` (5Y uses monthly
+   points). Without target/price history (e.g. FMP `grades-historical`), draws the stacked bars on a 0–100% axis; without
+   history, draws the stats column only.
+9. Analysts (last page, only when per-firm broker rows exist): Firm, Rating, Target and Date, newest first, as many rows
+   as fit the screen with `'N of M, newest first'` in the footer. Omitted when the provider supplies no broker rows (e.g.
+   FMP Free) or no analyst data (Twelve Data).
 
 Each page has a fixed ticker, name and counter ('Pg3/7') at the top. The band uses the Reader's background
 setting. The footer wraps the source, time and delay (`companySource`; a kept answer adds 'old: <reason>').
@@ -620,6 +636,11 @@ Relecloud and the Twelve Data quote and terms line open (`phone-<state>-<width>-
 
 Axes (2026-12-11, Demo data only, `.local/markets-chart-axes/`, not tracked): the glasses chart pages of Fabrikam,
 Relecloud and the Demo 500 index, and the same charts on the phone in the light and dark themes.
+
+Analysts / ANR (2026-12-11, Demo data only, `.local/markets-analysts/`, not tracked): glasses overview with forward
+analyst counts, ANR (`2Y`, `5Y`, `6M`, Japanese, and FMP bars-only), Analysts broker list last page, and phone dark/light
+ANR panel (with `6M/1Y/2Y/5Y` chips, green/tan/red bars, target/price lines, spread area panel, and scrolling broker
+table — no orange in the phone palette).
 
 ## Intraday chart
 

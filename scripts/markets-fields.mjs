@@ -15,9 +15,10 @@
 // Python: config.local.json markets.bloomberg.python, else the first python with blpapi on PATH.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { COMPANY_ACTUAL_EPS, COMPANY_ESTIMATE_FIELDS, COMPANY_FORWARD_FIELDS, COMPANY_HEADER_FIELDS,
-  COMPANY_HISTORY_FIELDS, COMPANY_SEGMENT_FIELDS,   createBloombergProvider, derivedDilutedEps, DETAIL_FIELDS,
-  estimateCurrency, exchangeDate, exchangeZone, fiscalHistoryRequest, QUOTE_FIELDS, YEAR_FIELDS } from '../bridge/markets-bloomberg.mjs';
+import { COMPANY_ACTUAL_EPS, COMPANY_ANALYST_BULK_FIELD, COMPANY_ANALYST_FIELDS, COMPANY_ESTIMATE_FIELDS,
+  COMPANY_FORWARD_FIELDS, COMPANY_HEADER_FIELDS, COMPANY_HISTORY_FIELDS, COMPANY_SEGMENT_FIELDS,
+  createBloombergProvider, derivedDilutedEps, DETAIL_FIELDS, estimateCurrency, exchangeDate, exchangeZone,
+  fiscalHistoryRequest, QUOTE_FIELDS, YEAR_FIELDS } from '../bridge/markets-bloomberg.mjs';
 
 const localFile = fileURLToPath(new URL('../bridge/config.local.json', import.meta.url));
 const local = existsSync(localFile) ? JSON.parse(readFileSync(localFile, 'utf8')) : {};
@@ -35,7 +36,7 @@ const fieldsOf = (fields, data) => fields.map(field => `${field}=${shape(data?.[
 
 async function checkCompany(symbol, quote) {
   const company = await provider.company(symbol, quote);
-  const { currency, valuation, forward = [], quarters = [], annual = [], segments, ltm, lastReportedPeriod } = company;
+  const { currency, valuation, forward = [], quarters = [], annual = [], segments, ltm, analysts, lastReportedPeriod } = company;
   const overrides = currency ? { EQY_FUND_CRNCY: currency } : {};
   const header = await provider.reference([symbol], COMPANY_HEADER_FIELDS, { ...overrides, FUND_PER: 'Q' });
   const hist = lastReportedPeriod ? await provider.historical([symbol], COMPANY_HISTORY_FIELDS,
@@ -55,6 +56,13 @@ async function checkCompany(symbol, quote) {
   const [revenue, ebit] = [segments?.revenue, segments?.ebit];
   console.log(`  segments ${COMPANY_SEGMENT_FIELDS[0]}=${revenue?.series.length ?? 0} (${revenue?.periods.length ?? 0} years) ${COMPANY_SEGMENT_FIELDS[1]}=${ebit?.series.length ?? 0} (${ebit?.periods.length ?? 0} years)`);
   console.log(`  LTM ${fieldsOf(['revenueM', 'ebitM', 'eps'], ltm)}`);
+  const summary = analysts?.summary;
+  const brokers = analysts?.brokers ?? [];
+  const weekly = analysts?.history ?? [];
+  const monthly = analysts?.historyMonthly ?? [];
+  console.log(`  analysts summary ${fieldsOf(['buy', 'hold', 'sell', 'total', 'consensus', 'consensus4w', 'targetMean', 'targetCount', 'targetAnalysts', 'upsidePct', 'ltmReturnPct'], summary)}`);
+  console.log(`  analysts history weekly=${weekly.length} (${fieldsOf(['date', 'buy', 'hold', 'sell', 'total', 'consensus', 'target', 'price'], weekly.at(-1))}) monthly=${monthly.length}`);
+  console.log(`  analysts brokers (${brokers.length} kept of ${analysts?.brokerCount ?? brokers.length}, ${COMPANY_ANALYST_BULK_FIELD}) ${fieldsOf(['firm', 'analyst', 'bucket', 'rating', 'score', 'target', 'date', 'action'], brokers[0])}`);
   console.log(`  TEV equals market cap plus net debt: ${yesNo(Number.isFinite(valuation?.tevM) && valuation.tevM === valuation.marketCapM + valuation.netDebtM)}`);
   console.log(`  Latest FY EARN_FOR_COMMON / IS_SH_FOR_DILUTED_EPS within 5% of IS_DILUTED_EPS: ${yesNo(Number.isFinite(calculated) && Number.isFinite(reported) && Math.abs(calculated - reported) <= Math.abs(reported) * 0.05)}`);
 }

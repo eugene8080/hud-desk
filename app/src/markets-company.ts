@@ -10,8 +10,8 @@
 //   '(3,505)', EPS with the currency's mark '$4.90', multiples '13.5x', a miss in brackets.
 // - the page models both screens draw: tables of cells and chart series, in the interface language.
 import { intlLocale, t } from './i18n';
-import { dailySource, dateText, displaySymbol, fixed, formatPrice, intradayMissingLine, intradaySource, marketReadError, sourceLine, standInHeader, type IntradayRead, type MarketReadOptions, type MarketSecurity, type MarketsSource } from './markets';
-import type { CompanyPlanSection, CompanyRead, CompanyView, DailySeriesView, IntradayView, SegmentSeries, StandInIntraday } from './markets-contract';
+import { dailySource, dateText, displaySymbol, fixed, formatPrice, intradayMissingLine, intradaySource, marketReadError, shortDateText, sourceLine, standInHeader, type IntradayRead, type MarketReadOptions, type MarketSecurity, type MarketsSource } from './markets';
+import type { AnalystBroker, AnalystHistoryPoint, AnalystPeriod, AnalystRatingBucket, AnalystSummary, CompanyAnalysts, CompanyPlanSection, CompanyRead, CompanyView, DailySeriesView, IntradayView, SegmentSeries, StandInIntraday } from './markets-contract';
 import { indexStandIn, isMarketIndex } from './markets-intraday';
 import { TWELVE_DATA } from './markets-twelve-data';
 
@@ -121,6 +121,29 @@ async function readMarketFacts(source: MarketsSource, symbol: string, provider: 
 // Limits: generous for real data (Bloomberg gives 7 forward rows, 8 quarters, 10 years), small enough that a bad answer
 // cannot make a page draw thousands of rows.
 const MAX_FORWARD = 12, MAX_QUARTERS = 16, MAX_YEARS = 20, MAX_PERIODS = 20, MAX_SEGMENTS = 24, MAX_LABEL = 40;
+export const MAX_BROKERS = 40;
+export const MAX_ANR_WEEKLY = 130;
+export const MAX_ANR_MONTHLY = 72;
+export const ANR_PERIODS: readonly AnalystPeriod[] = ['6M', '1Y', '2Y', '5Y'];
+const MAX_FIRM = 80, MAX_ANALYST_NAME = 80, MAX_RATING_WORD = 40, MAX_ACTION = 32, MAX_BROKER_COUNT = 9999;
+
+// Classify a provider's recommendation text (and optional 1..5 score) into Buy / Hold / Sell.
+export function mapRatingBucket(rating?: string, score?: number): AnalystRatingBucket | undefined {
+  if (typeof rating === 'string') {
+    const s = rating.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (s) {
+      if (/\b(?:strong\s*sell|underperform\w*|underweight|reduce|sell|negative|avoid|bearish|unattractive|trim|cautious|below\s+average)\b/.test(s)) return 'sell';
+      if (/\b(?:strong\s*buy|outperform\w*|overweight|accumulate|add|buy|positive|top\s*pick|conviction|attractive|bullish|above\s+average)\b/.test(s)) return 'buy';
+      if (/\b(?:hold|neutral|equal[-\s]?weight|market\s*perform|sector\s*perform|peer\s*perform|in[-\s]?line|sector\s*weight|market\s*weight|perform|mixed|average|fair\s*value)\b/.test(s)) return 'hold';
+    }
+  }
+  if (typeof score === 'number' && Number.isFinite(score) && score >= 1 && score <= 5) {
+    if (score >= 3.5) return 'buy';
+    if (score <= 2.5) return 'sell';
+    return 'hold';
+  }
+  return undefined;
+}
 const isNum = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 // A label as text the screens can draw: control characters out, spaces collapsed, at most MAX_LABEL characters.
 const cleanText = (value: unknown, max = MAX_LABEL): string | undefined => {
@@ -153,6 +176,103 @@ function segmentSeries(raw: unknown): SegmentSeries | undefined {
     return values.some(v => v !== null) ? [{ name, values }] : [];
   });
   return series.length ? { periods: periods as string[], series } : undefined;
+}
+
+function parseAnalystHistory(raw: unknown, max: number): AnalystHistoryPoint[] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const byDate = new Map<string, AnalystHistoryPoint>();
+  for (const entry of raw) {
+    const row = obj(entry);
+    const date = ymd(row?.date);
+    if (!row || !date) continue;
+    const pt: AnalystHistoryPoint = { date };
+    for (const key of ['buy', 'hold', 'sell', 'total'] as const) {
+      const value = row[key];
+      if (isNum(value) && value >= 0 && value <= MAX_BROKER_COUNT) pt[key] = Math.round(value);
+    }
+    if (isNum(row.consensus) && row.consensus >= 1 && row.consensus <= 5) pt.consensus = row.consensus;
+    if (isNum(row.target) && row.target > 0) pt.target = row.target;
+    if (isNum(row.price) && row.price > 0) pt.price = row.price;
+    if (Object.keys(pt).length > 1) byDate.set(date, pt);
+  }
+  const ordered = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-max);
+  return ordered.length ? ordered : undefined;
+}
+
+function parseAnalysts(raw: unknown): CompanyAnalysts | undefined {
+  const source = obj(raw);
+  if (!source) return undefined;
+  let summary: AnalystSummary | undefined;
+  const rawSummary = obj(source.summary);
+  if (rawSummary) {
+    const out: AnalystSummary = {};
+    for (const key of ['buy', 'hold', 'sell', 'total', 'targetCount', 'targetAnalysts'] as const) {
+      const value = rawSummary[key];
+      if (isNum(value) && value >= 0 && value <= MAX_BROKER_COUNT) out[key] = Math.round(value);
+    }
+    if (isNum(rawSummary.consensus) && rawSummary.consensus >= 1 && rawSummary.consensus <= 5) out.consensus = rawSummary.consensus;
+    if (isNum(rawSummary.consensus4w) && rawSummary.consensus4w >= 1 && rawSummary.consensus4w <= 5) out.consensus4w = rawSummary.consensus4w;
+    for (const key of ['targetMean', 'targetMedian', 'targetHigh', 'targetLow', 'price52w'] as const) {
+      const value = rawSummary[key];
+      if (isNum(value) && value > 0) out[key] = value;
+    }
+    if (isNum(rawSummary.upsidePct)) out.upsidePct = rawSummary.upsidePct;
+    if (isNum(rawSummary.ltmReturnPct)) out.ltmReturnPct = rawSummary.ltmReturnPct;
+    if (Object.keys(out).length) summary = out;
+  }
+  let brokers: AnalystBroker[] | undefined;
+  if (Array.isArray(source.brokers)) {
+    const parsed: AnalystBroker[] = [];
+    for (const entry of source.brokers) {
+      const row = obj(entry);
+      const firm = cleanText(row?.firm, MAX_FIRM);
+      if (!row || !firm) continue;
+      const analyst = cleanText(row.analyst, MAX_ANALYST_NAME);
+      const rating = cleanText(row.rating, MAX_RATING_WORD);
+      const score = isNum(row.score) && row.score >= 1 && row.score <= 5 ? row.score : undefined;
+      const rawBucket = row.bucket === 'buy' || row.bucket === 'hold' || row.bucket === 'sell' ? row.bucket : undefined;
+      const bucket = rawBucket ?? mapRatingBucket(rating, score);
+      const target = isNum(row.target) && row.target > 0 ? row.target : undefined;
+      const date = ymd(row.date);
+      const action = cleanText(row.action, MAX_ACTION);
+      parsed.push({
+        firm,
+        ...(analyst && { analyst }),
+        ...(bucket && { bucket }),
+        ...(rating && { rating }),
+        ...(score !== undefined && { score }),
+        ...(target !== undefined && { target }),
+        ...(date && { date }),
+        ...(action && { action }),
+      });
+    }
+    // Newest first by date (missing dates last), preserving order for ties, capped at MAX_BROKERS.
+    const ordered = parsed
+      .map((item, idx) => ({ item, idx }))
+      .sort((a, b) => {
+        if (a.item.date && b.item.date && a.item.date !== b.item.date) return b.item.date.localeCompare(a.item.date);
+        if (a.item.date && !b.item.date) return -1;
+        if (!a.item.date && b.item.date) return 1;
+        return a.idx - b.idx;
+      })
+      .map(entry => entry.item)
+      .slice(0, MAX_BROKERS);
+    if (ordered.length) brokers = ordered;
+  }
+  const rawCount = source.brokerCount;
+  const brokerCount = brokers && isNum(rawCount) && Number.isInteger(rawCount) && rawCount >= brokers.length && rawCount <= MAX_BROKER_COUNT
+    ? rawCount
+    : undefined;
+  const history = parseAnalystHistory(source.history, MAX_ANR_WEEKLY);
+  const historyMonthly = parseAnalystHistory(source.historyMonthly, MAX_ANR_MONTHLY);
+  if (!summary && !brokers && !history && !historyMonthly) return undefined;
+  return {
+    ...(summary && { summary }),
+    ...(brokers && { brokers }),
+    ...(brokerCount !== undefined && { brokerCount }),
+    ...(history && { history }),
+    ...(historyMonthly && { historyMonthly }),
+  };
 }
 
 // The bridge's company answer as the screens may trust it. Throws 'bad data' when it has no symbol, source, time or a
@@ -208,6 +328,8 @@ export function parseCompanyView(raw: unknown): CompanyView {
     const revenue = segmentSeries(segments.revenue), ebit = segmentSeries(segments.ebit);
     if (revenue || ebit) view.segments = { ...(revenue && { revenue }), ...(ebit && { ebit }) };
   }
+  const analysts = parseAnalysts(source.analysts);
+  if (analysts) view.analysts = analysts;
   const PLAN_SECTIONS: readonly CompanyPlanSection[] = ['valuation', 'forward', 'quarters', 'annual', 'ltm', 'segments'];
   if (Array.isArray(source.planLimited)) {
     const limited = [...new Set(source.planLimited.filter((s): s is CompanyPlanSection =>
@@ -448,12 +570,183 @@ export function chartDomain(chart: CompanyChart): [number, number] {
   return low === high ? [0, 1] : [low, high];
 }
 
+// ---- Analysts summary, ANR history slicing & broker helpers ----
+export type AnalystSummaryModel = {
+  buy: number;
+  hold: number;
+  sell: number;
+  total: number;
+  hasCounts: boolean;
+  buyPct?: number;
+  holdPct?: number;
+  sellPct?: number;
+  consensus?: number;
+  consensus4w?: number;
+  consensusDir?: 'up' | 'down' | 'flat';
+  targetMean?: number;
+  targetMedian?: number;
+  targetHigh?: number;
+  targetLow?: number;
+  targetCount?: number;
+  targetAnalysts?: number;
+  price?: number;
+  upsidePct?: number;
+  ltmReturnPct?: number;
+  currency?: string;
+};
+
+// Pick the point closest to `daysBack` before the latest point in a sorted (oldest-first) history.
+function pointDaysBack(points: readonly AnalystHistoryPoint[] | undefined, daysBack: number, toleranceDays: number, pred: (p: AnalystHistoryPoint) => boolean): AnalystHistoryPoint | undefined {
+  if (!points?.length) return undefined;
+  const latestMs = Date.parse(`${points.at(-1)!.date}T12:00:00Z`);
+  if (!Number.isFinite(latestMs)) return undefined;
+  const targetMs = latestMs - daysBack * 86_400_000;
+  let best: AnalystHistoryPoint | undefined;
+  let bestDist = Infinity;
+  for (const pt of points) {
+    if (!pred(pt)) continue;
+    const ms = Date.parse(`${pt.date}T12:00:00Z`);
+    const dist = Math.abs(ms - targetMs);
+    if (dist <= toleranceDays * 86_400_000 && dist < bestDist) {
+      bestDist = dist;
+      best = pt;
+    }
+  }
+  return best;
+}
+
+// Slice ANR history for the chosen period: 5Y uses monthly series (falling back to weekly),
+// while 6M / 1Y / 2Y use weekly series (falling back to monthly, e.g. FMP grades-historical).
+export function anrHistoryForPeriod(
+  history: readonly AnalystHistoryPoint[] | undefined,
+  historyMonthly: readonly AnalystHistoryPoint[] | undefined,
+  period: AnalystPeriod = '2Y',
+): AnalystHistoryPoint[] {
+  const source = period === '5Y'
+    ? (historyMonthly?.length ? historyMonthly : history ?? [])
+    : (history?.length ? history : historyMonthly ?? []);
+  if (!source.length) return [];
+  const days = period === '6M' ? 186 : period === '1Y' ? 370 : period === '2Y' ? 740 : 1840;
+  const latestMs = Date.parse(`${source.at(-1)!.date}T12:00:00Z`);
+  if (!Number.isFinite(latestMs)) return [...source];
+  const cutoff = latestMs - days * 86_400_000;
+  const sliced = source.filter(pt => Date.parse(`${pt.date}T12:00:00Z`) >= cutoff);
+  return sliced.length >= 2 ? sliced : [...source.slice(-Math.min(source.length, period === '6M' ? 26 : 52))];
+}
+
+export function analystSummaryModel(view: CompanyView): AnalystSummaryModel | null {
+  const s = view.analysts?.summary;
+  if (!s) return null;
+  const hasCounts = isNum(s.buy) || isNum(s.hold) || isNum(s.sell);
+  const buy = isNum(s.buy) ? Math.max(0, Math.round(s.buy)) : 0;
+  const hold = isNum(s.hold) ? Math.max(0, Math.round(s.hold)) : 0;
+  const sell = isNum(s.sell) ? Math.max(0, Math.round(s.sell)) : 0;
+  const sum = buy + hold + sell;
+  const total = isNum(s.total) && s.total > 0 ? Math.round(s.total) : sum;
+  const pctBase = sum > 0 ? sum : total;
+  const targetMean = isNum(s.targetMean) && s.targetMean > 0 ? s.targetMean : undefined;
+  const targetMedian = isNum(s.targetMedian) && s.targetMedian > 0 ? s.targetMedian : undefined;
+  const targetHigh = isNum(s.targetHigh) && s.targetHigh > 0 ? s.targetHigh : undefined;
+  const targetLow = isNum(s.targetLow) && s.targetLow > 0 ? s.targetLow : undefined;
+  const consensus = isNum(s.consensus) && s.consensus >= 1 && s.consensus <= 5 ? s.consensus : undefined;
+  const hist = view.analysts?.history ?? view.analysts?.historyMonthly;
+  const consensus4w = isNum(s.consensus4w) && s.consensus4w >= 1 && s.consensus4w <= 5
+    ? s.consensus4w
+    : pointDaysBack(hist, 28, 16, p => isNum(p.consensus))?.consensus;
+  const consensusDir: 'up' | 'down' | 'flat' | undefined = consensus !== undefined && consensus4w !== undefined
+    ? (consensus - consensus4w >= 0.005 ? 'up' : consensus - consensus4w <= -0.005 ? 'down' : 'flat')
+    : undefined;
+  const price = isNum(view.valuation?.price) && view.valuation!.price! > 0 ? view.valuation!.price! : undefined;
+  const targetRef = targetMean ?? targetMedian;
+  const upsidePct = isNum(s.upsidePct)
+    ? s.upsidePct
+    : (price !== undefined && targetRef !== undefined ? ((targetRef - price) / price) * 100 : undefined);
+  const price52w = isNum(s.price52w) && s.price52w > 0
+    ? s.price52w
+    : pointDaysBack(view.analysts?.history ?? view.analysts?.historyMonthly, 364, 21, p => isNum(p.price) && p.price! > 0)?.price;
+  const ltmReturnPct = isNum(s.ltmReturnPct)
+    ? s.ltmReturnPct
+    : (price !== undefined && price52w !== undefined ? ((price - price52w) / price52w) * 100 : undefined);
+  const targetCount = isNum(s.targetCount) && s.targetCount >= 0 ? Math.round(s.targetCount) : undefined;
+  const targetAnalysts = isNum(s.targetAnalysts) && s.targetAnalysts > 0 ? Math.round(s.targetAnalysts) : undefined;
+  if (!hasCounts && consensus === undefined && targetMean === undefined && targetMedian === undefined && targetHigh === undefined && targetLow === undefined) {
+    return null;
+  }
+  return {
+    buy, hold, sell, total, hasCounts: hasCounts && sum > 0,
+    ...(hasCounts && pctBase > 0 && {
+      buyPct: (buy / pctBase) * 100,
+      holdPct: (hold / pctBase) * 100,
+      sellPct: (sell / pctBase) * 100,
+    }),
+    ...(consensus !== undefined && { consensus }),
+    ...(consensus4w !== undefined && { consensus4w }),
+    ...(consensusDir && { consensusDir }),
+    ...(targetMean !== undefined && { targetMean }),
+    ...(targetMedian !== undefined && { targetMedian }),
+    ...(targetHigh !== undefined && { targetHigh }),
+    ...(targetLow !== undefined && { targetLow }),
+    ...(targetCount !== undefined && targetAnalysts !== undefined && { targetCount, targetAnalysts }),
+    ...(price !== undefined && { price }),
+    ...(upsidePct !== undefined && { upsidePct }),
+    ...(ltmReturnPct !== undefined && { ltmReturnPct }),
+    ...(view.currency && { currency: view.currency }),
+  };
+}
+
+export function ratingBucketLabel(bucket: AnalystRatingBucket): string {
+  return bucket === 'buy' ? t('marketsCoBuy') : bucket === 'sell' ? t('marketsCoSell') : t('marketsCoHold');
+}
+
+export function brokerRatingText(broker: AnalystBroker, includeWord = false): string {
+  const bucketLabel = broker.bucket ? ratingBucketLabel(broker.bucket) : undefined;
+  if (!includeWord) return bucketLabel ?? broker.rating ?? '-';
+  if (bucketLabel && broker.rating) {
+    const normWord = broker.rating.trim().toLowerCase();
+    if (normWord !== bucketLabel.toLowerCase() && normWord !== broker.bucket) {
+      return `${bucketLabel} (${broker.rating})`;
+    }
+    return bucketLabel;
+  }
+  return bucketLabel ?? broker.rating ?? '-';
+}
+
+// Compact target price with currency mark (2 decimals below 1000, whole number from 1000 when compact).
+export function targetPriceText(value: number | undefined, currency?: string, compact = false): string {
+  if (!isNum(value)) return '-';
+  const digits = compact && Math.abs(value) >= 100 ? 0 : Math.abs(value) < 1 && value !== 0 ? 4 : 2;
+  return `${currencyMark(currency)}${fixed(value, digits)}`;
+}
+
+// Signed upside percentage ('+14.2%', '-6.5%').
+export function upsideText(value: number | undefined): string {
+  if (!isNum(value)) return '';
+  return `${fixed(value, 1, true)}%`;
+}
+
+// Compact broker date for the glasses: '8 Dec' when in the same year (or within 11 months of asOf), else '25-11-04'.
+export function brokerDateShort(date: string | undefined, refIso?: string): string {
+  if (!date) return '-';
+  const ms = Date.parse(`${date}T12:00:00Z`);
+  if (!Number.isFinite(ms)) return '-';
+  const refMs = refIso ? Date.parse(refIso) : NaN;
+  if (Number.isFinite(refMs)) {
+    const refYear = new Date(refMs).getUTCFullYear();
+    const rowYear = Number(date.slice(0, 4));
+    if (rowYear === refYear || Math.abs(refMs - ms) < 330 * 86_400_000) return shortDateText(ms);
+    return date.slice(2);
+  }
+  return shortDateText(ms);
+}
+
 // ---- Pages ----
 // The glasses' pages in order; a page whose data the provider did not give is left out.
 export type CompanyPage =
   | { kind: 'overview'; title: string; facts: string[]; valuation: CompanyTable | null; forward: CompanyTable | null; footer?: string }
   | { kind: 'table'; table: CompanyTable; section?: 'quarters' | 'years'; footer?: string }
   | { kind: 'chart'; chart: CompanyChart; footer?: string }
+  | { kind: 'anr'; title: string; summary: AnalystSummaryModel; history?: AnalystHistoryPoint[]; historyMonthly?: AnalystHistoryPoint[]; footer?: string }
+  | { kind: 'analysts'; title: string; brokers: AnalystBroker[]; totalBrokers: number; currency?: string; asOf: string; footer?: string }
   | { kind: 'intraday'; series: IntradayView; footer: string; heading?: string }
   | { kind: 'daily'; series: DailySeriesView; footer: string }
   | { kind: 'quote'; lines: string[]; footer?: string };
@@ -494,6 +787,27 @@ export function companyPages(view: CompanyView): CompanyPage[] {
   const years = yearTable(view);
   if (years) pages.push({ kind: 'table', table: years, section: 'years' });
   for (const chart of [epsChart(view), ebitChart(view), segmentChart(view, 'revenue'), segmentChart(view, 'ebit')]) if (chart) pages.push({ kind: 'chart', chart });
+  const summary = analystSummaryModel(view);
+  if (summary) {
+    pages.push({
+      kind: 'anr',
+      title: t('marketsCoAnalysts'),
+      summary,
+      ...(view.analysts?.history?.length && { history: view.analysts.history }),
+      ...(view.analysts?.historyMonthly?.length && { historyMonthly: view.analysts.historyMonthly }),
+    });
+  }
+  const brokers = view.analysts?.brokers;
+  if (brokers?.length) {
+    pages.push({
+      kind: 'analysts',
+      title: t('marketsCoAnalysts'),
+      brokers,
+      totalBrokers: Math.max(brokers.length, view.analysts?.brokerCount ?? 0),
+      ...(view.currency && { currency: view.currency }),
+      asOf: view.asOf,
+    });
+  }
   return pages;
 }
 

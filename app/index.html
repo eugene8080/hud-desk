@@ -352,8 +352,12 @@
          magenta and yellow are under 3:1 on white, so every column carries its total, the legend its values and the
          Numbers table every figure), no orange (Eugene's rule) and no red (a loss reads as red), grey for the sixth. */
       .cv { --cv-s0: #3987e5; --cv-s1: #199e70; --cv-s2: #9085e9; --cv-s3: #d55181; --cv-s4: #c98500; --cv-s5: #7a7a7a;
+        --cv-anr-buy: #227a4d; --cv-anr-hold: #8f8060; --cv-anr-sell: #a63a3a; --cv-anr-tgt: #f2f2f2; --cv-anr-px: #4da3ff;
+        --cv-anr-sp-pos: rgba(56, 210, 111, 0.35); --cv-anr-sp-neg: rgba(255, 95, 86, 0.35);
         --cv-est-wash: color-mix(in srgb, var(--accent) 18%, transparent); padding: 4px 0 12px; }
-      html[data-theme="light"] .cv { --cv-s0: #2a78d6; --cv-s1: #1baf7a; --cv-s2: #6250d6; --cv-s3: #e87ba4; --cv-s4: #eda100; --cv-s5: #8a8a88; }
+      html[data-theme="light"] .cv { --cv-s0: #2a78d6; --cv-s1: #1baf7a; --cv-s2: #6250d6; --cv-s3: #e87ba4; --cv-s4: #eda100; --cv-s5: #8a8a88;
+        --cv-anr-buy: #82cca2; --cv-anr-hold: #d6c9a8; --cv-anr-sell: #e39494; --cv-anr-tgt: #121212; --cv-anr-px: #1b63c9;
+        --cv-anr-sp-pos: rgba(13, 107, 59, 0.25); --cv-anr-sp-neg: rgba(179, 38, 30, 0.25); }
       .mkt-open { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 4px 0 0; min-height: var(--tap); text-align: left;
         color: var(--text); background: none; font-weight: 400; border-radius: var(--r-ctl); }
       .mkt-open .mkt-label { flex: 1; min-width: 0; }
@@ -371,8 +375,8 @@
       .cv-table tr.cv-rule > * { border-top: 1px solid var(--ctl-line); }
       .cv-table tr.cv-total > * { font-weight: 600; }
       .cv-table tr.cv-est > * { color: var(--muted); font-style: italic; }
-      .cv-table .cv-beat { color: var(--accent); }
-      .cv-table .cv-miss { color: var(--bad-text); }
+      .cv-table .cv-beat, .cv-bhs-target .cv-beat { color: var(--accent); }
+      .cv-table .cv-miss, .cv-bhs-target .cv-miss { color: var(--bad-text); }
       .cv-chart { margin: 0; }
       .cv-chart figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
       .cv-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--s1); color: var(--muted); }
@@ -398,6 +402,8 @@
       .cv-val-est { fill: var(--muted); font-style: italic; }
       .cv-tick, .cv-y { fill: var(--muted); font-size: var(--s1); transform-box: fill-box; transform: scale(0.82); }
       .cv-y { transform-origin: right center; }
+      .cv-y-right { transform-origin: left center; }
+      .cv-tick-major { fill: var(--text); font-weight: 600; }
       .cv-tick { transform-origin: center bottom; }
       .cv-tick[text-anchor="start"] { transform-origin: left bottom; }
       .cv-tick[text-anchor="end"] { transform-origin: right bottom; }
@@ -412,6 +418,23 @@
       .cv-numbers { margin-top: 4px; }
       .cv-numbers summary { font-size: var(--s1); color: var(--muted); font-weight: 400; }
       .cv-scroll { overflow-x: auto; }
+      .cv-anr-periods { margin: 8px 0; }
+      .cv-anr-stats .cv-key { display: inline-block; vertical-align: middle; }
+      .cv-anr-chart { margin-top: 8px; }
+      .cv-anr-buy, .cv-key.cv-k-anr-buy { fill: var(--cv-anr-buy); background: var(--cv-anr-buy); }
+      .cv-anr-hold, .cv-key.cv-k-anr-hold { fill: var(--cv-anr-hold); background: var(--cv-anr-hold); }
+      .cv-anr-sell, .cv-key.cv-k-anr-sell { fill: var(--cv-anr-sell); background: var(--cv-anr-sell); }
+      .cv-key.cv-k-anr-tgt { height: 2px; border-radius: 0; background: var(--cv-anr-tgt); }
+      .cv-key.cv-k-anr-px { height: 2px; border-radius: 0; background: var(--cv-anr-px); }
+      .cv-anr-tgt-line { fill: none; stroke: var(--cv-anr-tgt); stroke-width: 2; stroke-linejoin: round; }
+      .cv-anr-px-line { fill: none; stroke: var(--cv-anr-px); stroke-width: 1.75; stroke-linejoin: round; }
+      .cv-anr-tgt-dot { fill: var(--cv-anr-tgt); }
+      .cv-anr-px-dot { fill: var(--cv-anr-px); }
+      .cv-anr-sp-pos { fill: var(--cv-anr-sp-pos); }
+      .cv-anr-sp-neg { fill: var(--cv-anr-sp-neg); }
+      .cv-anr-sp-line { fill: none; stroke: var(--text); stroke-width: 1; }
+      .cv-brokers-meta { margin-top: 2px; margin-bottom: 4px; }
+      .cv-brokers-scroll { max-height: 320px; overflow: auto; }
       .cv-source { margin-top: 12px; }
       .cv-jump { min-height: 44px; }
       .cv-quote p { font-family: var(--font-value); font-size: var(--s1); font-variant-numeric: tabular-nums; }

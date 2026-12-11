@@ -15,11 +15,11 @@
 // - text wears the text tokens, never a series colour; each bar has a <title> (its period and value) and each chart an
 //   accessible name that lists the values.
 import { t } from './i18n';
-import { chartDomain, companyFacts, companyPlanNote, companySource, epsChart, ebitChart, forwardTable, quarterTable, segmentChart, stackColumns, valuationTable,
-  yearTable, type BarChartModel, type CompanyTable, type StackChartModel } from './markets-company';
-import type { CompanyRead, DailySeriesView, IntradayView } from './markets-contract';
-import { axisNumber, dailyDateTicks, intradayTimeTicks, niceValueTicks, placePeriodLabels, thinLabels, type XLabel } from './markets-chart-axes';
-import { clockText, dailyFacts, dailyHeader, dailySource, dateText, formatPrice, intradayFacts, intradayMissingLine, intradayPrice, intradaySource, shortDateText, type IntradayRead } from './markets';
+import { ANR_PERIODS, analystSummaryModel, anrHistoryForPeriod, brokerRatingText, chartDomain, companyFacts, companyPlanNote, companySource, epsChart, ebitChart, forwardTable, quarterTable, segmentChart, stackColumns, targetPriceText, upsideText, valuationTable,
+  yearTable, type AnalystSummaryModel, type BarChartModel, type CompanyTable, type StackChartModel } from './markets-company';
+import type { AnalystBroker, AnalystHistoryPoint, AnalystPeriod, CompanyRead, DailySeriesView, IntradayView } from './markets-contract';
+import { anrDateTicks, axisNumber, dailyDateTicks, intradayTimeTicks, niceValueTicks, placePeriodLabels, seriesExtent, thinLabels, type XLabel } from './markets-chart-axes';
+import { clockText, dailyFacts, dailyHeader, dailySource, dateText, fixed, formatPrice, intradayFacts, intradayMissingLine, intradayPrice, intradaySource, shortDateText, type IntradayRead } from './markets';
 import { dailyPlot, intradayPlot } from './markets-intraday';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -93,6 +93,305 @@ function table(doc: Document, model: CompanyTable, id: string, className = ''): 
   }
   node.append(body);
   section.append(heading, node);
+  return section;
+}
+
+// ---- ANR screen (Bloomberg ANR style: left stats column + right 2Y stacked bars, target/price lines & spread panel) ----
+function anrPeriodWord(period: AnalystPeriod): string {
+  return period === '6M' ? t('marketsCoAnr6m') : period === '1Y' ? t('marketsCoAnr1y') : period === '5Y' ? t('marketsCoAnr5y') : t('marketsCoAnr2y');
+}
+
+function buildAnrChartSvg(
+  doc: Document, points: AnalystHistoryPoint[], period: AnalystPeriod, width: number,
+): SVGElement {
+  const w = Math.max(240, Math.round(width));
+  const targets = points.map(p => p.target).filter((v): v is number => v !== undefined);
+  const prices = points.map(p => p.price).filter((v): v is number => v !== undefined);
+  const hasLines = targets.length > 0 || prices.length > 0;
+  const spreads = points.map(p => (p.target !== undefined && p.price !== undefined ? p.target - p.price : undefined));
+  const validSpreads = spreads.filter((v): v is number => v !== undefined);
+  const hasSpread = validSpreads.length >= 2;
+
+  const mainH = 148;
+  const spreadLabelH = hasSpread ? 16 : 0;
+  const spreadH = hasSpread ? 58 : 0;
+  const totalH = 10 + mainH + (hasSpread ? 6 + spreadLabelH + spreadH : 0) + TICK_ROOM;
+
+  const priceAxis = hasLines ? seriesExtent([...targets, ...prices], 0.05, false) : niceValueTicks(0, 100, true);
+  const priceYTexts = hasLines ? priceAxis.values.map(v => axisNumber(v, priceAxis.step)) : ['0%', '50%', '100%'];
+  const spreadAxis = hasSpread ? niceValueTicks(Math.min(0, ...validSpreads), Math.max(0, ...validSpreads), true) : null;
+  const spreadYTexts = spreadAxis ? [axisNumber(spreadAxis.max, spreadAxis.step), '0', axisNumber(spreadAxis.min, spreadAxis.step)] : [];
+  const rightGutter = yGutterPx([...priceYTexts, ...spreadYTexts]);
+  const plotLeft = 4;
+  const plotRight = Math.max(plotLeft + 80, w - rightGutter);
+  const plotW = plotRight - plotLeft;
+  const mainTop = 10;
+  const mainBottom = mainTop + mainH;
+
+  const lastTgt = targets.at(-1);
+  const lastPx = prices.at(-1);
+  const ariaParts = [
+    `${t('marketsCoAnalysts')} ${anrPeriodWord(period)}`,
+    lastTgt !== undefined ? `${t('marketsCoTarget')} ${formatPrice(lastTgt)}` : '',
+    lastPx !== undefined ? `${t('marketsCoPrice')} ${formatPrice(lastPx)}` : '',
+  ].filter(Boolean);
+  const root = svg(doc, 'svg', { viewBox: `0 0 ${w} ${totalH}`, role: 'img', class: 'cv-svg cv-anr-svg', 'aria-label': ariaParts.join(' · ') });
+
+  const slot = plotW / points.length;
+  const barW = Math.max(1.2, slot - (slot >= 4 ? 0.8 : 0));
+  const cx = (i: number) => plotLeft + (i + 0.5) * slot;
+
+  // 1. Stacked %Buy / %Hold / %Sell vertical bars (green / tan / red).
+  for (let i = 0; i < points.length; i++) {
+    const pt = points[i];
+    const b = pt.buy ?? 0, h = pt.hold ?? 0, sl = pt.sell ?? 0;
+    const sum = b + h + sl;
+    if (sum <= 0) continue;
+    const bx = plotLeft + i * slot;
+    const buyH = (mainH * b) / sum;
+    const holdH = (mainH * h) / sum;
+    const sellH = Math.max(0, mainH - buyH - holdH);
+    let cy = mainBottom;
+    if (buyH > 0) { cy -= buyH; root.append(svg(doc, 'rect', { x: bx.toFixed(2), y: cy.toFixed(2), width: barW.toFixed(2), height: buyH.toFixed(2), class: 'cv-anr-buy' })); }
+    if (holdH > 0) { cy -= holdH; root.append(svg(doc, 'rect', { x: bx.toFixed(2), y: cy.toFixed(2), width: barW.toFixed(2), height: holdH.toFixed(2), class: 'cv-anr-hold' })); }
+    if (sellH > 0) { cy -= sellH; root.append(svg(doc, 'rect', { x: bx.toFixed(2), y: Math.max(mainTop, cy).toFixed(2), width: barW.toFixed(2), height: sellH.toFixed(2), class: 'cv-anr-sell' })); }
+  }
+
+  // 2. Right-hand price Y axis + Target and Price lines.
+  root.append(svg(doc, 'line', { x1: plotRight, x2: plotRight, y1: mainTop, y2: mainBottom, class: 'cv-axis' }));
+  root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: mainBottom, y2: mainBottom, class: 'cv-axis' }));
+  if (hasLines) {
+    const yOf = yScale([priceAxis.min, priceAxis.max], mainTop + 4, mainBottom - 4);
+    const yTicks = priceAxis.values.map(v => ({ y: yOf(v), text: axisNumber(v, priceAxis.step) }));
+    for (const tick of yTicks) {
+      root.append(svg(doc, 'line', { x1: plotRight, x2: plotRight + 4, y1: tick.y, y2: tick.y, class: 'cv-axis' }));
+      root.append(svg(doc, 'text', { x: plotRight + 6, y: tick.y, 'text-anchor': 'start', 'dominant-baseline': 'middle', class: 'cv-y cv-y-right' }, tick.text));
+    }
+    const pxPts: string[] = [];
+    const tgtPts: string[] = [];
+    let lastPxCoord: [number, number] | null = null;
+    let lastTgtCoord: [number, number] | null = null;
+    points.forEach((p, i) => {
+      const x = cx(i);
+      if (p.price !== undefined) { const y = yOf(p.price); pxPts.push(`${x.toFixed(1)},${y.toFixed(1)}`); lastPxCoord = [x, y]; }
+      if (p.target !== undefined) { const y = yOf(p.target); tgtPts.push(`${x.toFixed(1)},${y.toFixed(1)}`); lastTgtCoord = [x, y]; }
+    });
+    if (pxPts.length >= 2) root.append(svg(doc, 'polyline', { points: pxPts.join(' '), class: 'cv-anr-px-line' }));
+    if (tgtPts.length >= 2) root.append(svg(doc, 'polyline', { points: tgtPts.join(' '), class: 'cv-anr-tgt-line' }));
+    if (lastPxCoord) root.append(svg(doc, 'circle', { cx: lastPxCoord[0], cy: lastPxCoord[1], r: 2.5, class: 'cv-anr-px-dot' }));
+    if (lastTgtCoord) root.append(svg(doc, 'circle', { cx: lastTgtCoord[0], cy: lastTgtCoord[1], r: 2.8, class: 'cv-anr-tgt-dot' }));
+  } else {
+    for (const [frac, text] of [[0, '100%'], [0.5, '50%'], [1, '0%']] as const) {
+      const ty = mainTop + frac * mainH;
+      root.append(svg(doc, 'line', { x1: plotRight, x2: plotRight + 4, y1: ty, y2: ty, class: 'cv-axis' }));
+      root.append(svg(doc, 'text', { x: plotRight + 6, y: ty, 'text-anchor': 'start', 'dominant-baseline': 'middle', class: 'cv-y cv-y-right' }, text));
+    }
+  }
+
+  // 3. Price spread (Tgt - Px) area panel.
+  const axisBottom = hasSpread ? mainBottom + 6 + spreadLabelH + spreadH : mainBottom;
+  if (hasSpread && spreadAxis) {
+    const spLabelY = mainBottom + 16;
+    const lastSp = validSpreads.at(-1)!;
+    root.append(svg(doc, 'text', { x: plotLeft, y: spLabelY, class: 'cv-tick', 'text-anchor': 'start' },
+      `${t('marketsCoSpread')} ${lastSp >= 0 ? '+' : ''}${formatPrice(lastSp)}`));
+    const spTop = mainBottom + 6 + spreadLabelH;
+    const spBottom = axisBottom;
+    const spY = yScale([spreadAxis.min, spreadAxis.max], spTop + 2, spBottom - 2);
+    const zeroY = spY(0);
+    // Draw per-point area segments above/below zero cleanly.
+    for (let i = 0; i < points.length; i++) {
+      const sv = spreads[i];
+      if (sv === undefined) continue;
+      const bx = plotLeft + i * slot;
+      const vy = spY(sv);
+      const yTop = Math.min(vy, zeroY);
+      const h = Math.max(1, Math.abs(vy - zeroY));
+      root.append(svg(doc, 'rect', {
+        x: bx.toFixed(2), y: yTop.toFixed(2), width: Math.max(1.2, slot).toFixed(2), height: h.toFixed(2),
+        class: sv >= 0 ? 'cv-anr-sp-pos' : 'cv-anr-sp-neg',
+      }));
+    }
+    const spLinePts = points.flatMap((p, i) => (spreads[i] !== undefined ? [`${cx(i).toFixed(1)},${spY(spreads[i]!).toFixed(1)}`] : []));
+    if (spLinePts.length >= 2) root.append(svg(doc, 'polyline', { points: spLinePts.join(' '), class: 'cv-anr-sp-line' }));
+    root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: zeroY, y2: zeroY, class: 'cv-zero' }));
+    root.append(svg(doc, 'line', { x1: plotRight, x2: plotRight, y1: spTop, y2: spBottom, class: 'cv-axis' }));
+    root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: spBottom, y2: spBottom, class: 'cv-axis' }));
+    for (const v of [...new Set([spreadAxis.min, 0, spreadAxis.max])].sort((a, b) => a - b)) {
+      const ty = spY(v);
+      root.append(svg(doc, 'line', { x1: plotRight, x2: plotRight + 4, y1: ty, y2: ty, class: 'cv-axis' }));
+      root.append(svg(doc, 'text', { x: plotRight + 6, y: ty, 'text-anchor': 'start', 'dominant-baseline': 'middle', class: 'cv-y cv-y-right' }, axisNumber(v, spreadAxis.step)));
+    }
+  }
+
+  // 4. Shared X axis with month ticks and year labels.
+  const rawTicks = anrDateTicks(points.map(p => p.date), period);
+  const labelY = totalH - 4;
+  const xItems = rawTicks.map(tk => {
+    const x = cx(tk.index);
+    const widthPx = axisWidth(tk.text);
+    const anchor = x - widthPx / 2 < plotLeft ? 'start' as const : x + widthPx / 2 > plotRight ? 'end' as const : 'middle' as const;
+    return { text: tk.text, x: anchor === 'start' ? plotLeft : anchor === 'end' ? plotRight : x, width: widthPx, height: AXIS_H, anchor, major: tk.major };
+  });
+  const placedX = thinLabels(xItems, item => {
+    const left = item.anchor === 'start' ? item.x : item.anchor === 'end' ? item.x - item.width : item.x - item.width / 2;
+    return { left, right: left + item.width, top: labelY - AXIS_H, bottom: labelY, text: item.text };
+  }, 4, item => item.major);
+  for (const lbl of placedX) {
+    root.append(svg(doc, 'text', { x: lbl.x, y: labelY, 'text-anchor': lbl.anchor, class: lbl.major ? 'cv-tick cv-tick-major' : 'cv-tick' }, lbl.text));
+  }
+  return root;
+}
+
+function anrSection(
+  doc: Document, summary: AnalystSummaryModel, history: AnalystHistoryPoint[] | undefined,
+  historyMonthly: AnalystHistoryPoint[] | undefined, width: number, id: string,
+): HTMLElement {
+  const section = el(doc, 'section', 'cv-block cv-anr');
+  const heading = el(doc, 'h5', '', t('marketsCoAnalysts'));
+  heading.id = `${id}-h`;
+  section.append(heading);
+
+  // Left stats table (Bloomberg ANR left column).
+  const stats = el(doc, 'table', 'cv-table cv-anr-stats');
+  stats.setAttribute('aria-labelledby', heading.id);
+  const tbody = el(doc, 'tbody');
+  const addStat = (label: string, value: string, opts: { cls?: string; swatch?: string; arrow?: 'up' | 'down'; rule?: boolean } = {}) => {
+    const tr = el(doc, 'tr', opts.rule ? 'cv-rule' : '');
+    const th = el(doc, 'th');
+    th.setAttribute('scope', 'row');
+    if (opts.swatch) {
+      const dot = el(doc, 'span', `cv-key ${opts.swatch}`);
+      dot.setAttribute('aria-hidden', 'true');
+      th.append(dot, doc.createTextNode(' '));
+    }
+    th.append(doc.createTextNode(label));
+    const td = el(doc, 'td', ['num', opts.cls ?? ''].filter(Boolean).join(' '));
+    td.append(doc.createTextNode(value));
+    if (opts.arrow) {
+      td.append(doc.createTextNode(' '));
+      td.append(el(doc, 'span', opts.arrow === 'up' ? 'cv-beat' : 'cv-miss', opts.arrow === 'up' ? '▲' : '▼'));
+    }
+    tr.append(th, td);
+    tbody.append(tr);
+  };
+  if (summary.consensus !== undefined) {
+    addStat(t('marketsCoConsensus'), `${fixed(summary.consensus, 2)}/5`, {
+      arrow: summary.consensusDir === 'up' || summary.consensusDir === 'down' ? summary.consensusDir : undefined,
+    });
+  }
+  if (summary.hasCounts) {
+    const pct = (p: number | undefined) => (p !== undefined ? `${fixed(p, 1)}%` : '');
+    addStat(t('marketsCoBuy'), `${pct(summary.buyPct)} (${summary.buy})`, { swatch: 'cv-k-anr-buy' });
+    addStat(t('marketsCoHold'), `${pct(summary.holdPct)} (${summary.hold})`, { swatch: 'cv-k-anr-hold' });
+    addStat(t('marketsCoSell'), `${pct(summary.sellPct)} (${summary.sell})`, { swatch: 'cv-k-anr-sell' });
+  }
+  let needRule = tbody.childNodes.length > 0;
+  const ruleOnce = () => { const r = needRule; needRule = false; return r; };
+  const tgt = summary.targetMean ?? summary.targetMedian;
+  if (tgt !== undefined) {
+    const ratio = summary.targetCount !== undefined && summary.targetAnalysts !== undefined
+      ? ` (${summary.targetCount}/${summary.targetAnalysts})` : '';
+    addStat(t('marketsCoTgt12m'), `${targetPriceText(tgt, summary.currency)}${ratio}`, { rule: ruleOnce() });
+  }
+  if (summary.price !== undefined) addStat(t('marketsCoLastPx'), targetPriceText(summary.price, summary.currency), { rule: ruleOnce() });
+  if (summary.currency) addStat(t('marketsCoCurrency'), summary.currency, { rule: ruleOnce() });
+  if (summary.upsidePct !== undefined) {
+    const cls = summary.upsidePct >= 0.05 ? 'cv-beat' : summary.upsidePct <= -0.05 ? 'cv-miss' : '';
+    addStat(t('marketsCoRetPot'), upsideText(summary.upsidePct), { cls, rule: ruleOnce() });
+  }
+  if (summary.ltmReturnPct !== undefined) {
+    const cls = summary.ltmReturnPct >= 0.05 ? 'cv-beat' : summary.ltmReturnPct <= -0.05 ? 'cv-miss' : '';
+    addStat(t('marketsCoLtmRet'), upsideText(summary.ltmReturnPct), { cls, rule: ruleOnce() });
+  }
+  stats.append(tbody);
+
+  const hasHistory = (history?.length ?? 0) >= 2 || (historyMonthly?.length ?? 0) >= 2;
+  if (!hasHistory) {
+    section.append(stats);
+    return section;
+  }
+
+  let activePeriod: AnalystPeriod = '2Y';
+  const chips = el(doc, 'div', 'seg cv-anr-periods');
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', t('marketsCoAnrPeriodTitle'));
+  const chartBox = el(doc, 'div', 'cv-anr-chart');
+  const buttons: HTMLButtonElement[] = [];
+
+  const drawPeriod = (period: AnalystPeriod) => {
+    activePeriod = period;
+    buttons.forEach((btn, idx) => {
+      const on = ANR_PERIODS[idx] === period;
+      btn.className = on ? 'seg-item on' : 'seg-item';
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const pts = anrHistoryForPeriod(history, historyMonthly, period);
+    chartBox.replaceChildren();
+    if (pts.length < 2) return;
+    const lastTgt = [...pts].reverse().find(p => p.target !== undefined)?.target;
+    const lastPx = [...pts].reverse().find(p => p.price !== undefined)?.price;
+    const keyItems: Array<{ swatch: string; name: string }> = [
+      { swatch: 'cv-k-anr-buy', name: t('marketsCoBuy') },
+      { swatch: 'cv-k-anr-hold', name: t('marketsCoHold') },
+      { swatch: 'cv-k-anr-sell', name: t('marketsCoSell') },
+      ...(lastTgt !== undefined ? [{ swatch: 'cv-k-anr-tgt', name: `${t('marketsCoTarget')} ${targetPriceText(lastTgt, summary.currency)}` }] : []),
+      ...(lastPx !== undefined ? [{ swatch: 'cv-k-anr-px', name: `${t('marketsCoPrice')} ${targetPriceText(lastPx, summary.currency)}` }] : []),
+    ];
+    chartBox.append(legend(doc, keyItems), buildAnrChartSvg(doc, pts, period, width));
+  };
+
+  for (const period of ANR_PERIODS) {
+    const btn = el(doc, 'button', period === activePeriod ? 'seg-item on' : 'seg-item', anrPeriodWord(period));
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', period === activePeriod ? 'true' : 'false');
+    btn.dataset.period = period;
+    btn.addEventListener('click', () => drawPeriod(period));
+    buttons.push(btn);
+    chips.append(btn);
+  }
+  drawPeriod(activePeriod);
+  section.append(chips, stats, chartBox);
+  return section;
+}
+
+function brokerTableSection(doc: Document, brokers: AnalystBroker[], totalBrokers: number, currency: string | undefined, id: string): HTMLElement {
+  const section = el(doc, 'section', 'cv-block cv-brokers');
+  const heading = el(doc, 'p', 'note cv-brokers-meta', t('marketsCoAnalystsRange', brokers.length, totalBrokers));
+  heading.id = `${id}-h`;
+  section.append(heading);
+
+  const hasAnalyst = brokers.some(b => !!b.analyst);
+  const hasAction = brokers.some(b => !!b.action);
+  const columns: CompanyTable['columns'] = [
+    { label: t('marketsCoFirm'), align: 'left' },
+    { label: t('marketsCoRating'), align: 'left' },
+    { label: t('marketsCoTarget'), align: 'right' },
+    { label: t('marketsCoDate'), align: 'right' },
+    ...(hasAnalyst ? [{ label: t('marketsCoAnalyst'), align: 'left' as const }] : []),
+    ...(hasAction ? [{ label: t('marketsCoAction'), align: 'left' as const }] : []),
+  ];
+  const rows: CompanyTable['rows'] = brokers.map(b => ({
+    cells: [
+      { text: b.firm },
+      { text: brokerRatingText(b, true), ...(b.bucket === 'buy' ? { tone: 'beat' as const } : b.bucket === 'sell' ? { tone: 'miss' as const } : {}) },
+      { text: b.target !== undefined ? targetPriceText(b.target, currency) : '-' },
+      { text: b.date ? dateText(b.date) : '-' },
+      ...(hasAnalyst ? [{ text: b.analyst ?? '-' }] : []),
+      ...(hasAction ? [{ text: b.action ?? '-' }] : []),
+    ],
+  }));
+
+  const scroll = el(doc, 'div', 'cv-scroll cv-brokers-scroll');
+  scroll.tabIndex = 0;
+  scroll.setAttribute('role', 'region');
+  scroll.setAttribute('aria-labelledby', heading.id);
+  const built = table(doc, { title: t('marketsCoAnalysts'), columns, rows }, `${id}-t`, 'cv-brokers-table');
+  built.querySelector('h5')?.remove();
+  const tbl = built.querySelector('table');
+  tbl?.setAttribute('aria-labelledby', heading.id);
+  if (tbl) scroll.append(tbl);
+  section.append(scroll);
   return section;
 }
 
@@ -399,6 +698,12 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
   if (quarters) panel.append(table(doc, quarters, `${id}-q`));
   if (years) panel.append(table(doc, years, `${id}-y`));
   panel.append(...charts);
+  const summary = analystSummaryModel(view);
+  if (summary) panel.append(anrSection(doc, summary, view.analysts?.history, view.analysts?.historyMonthly, w, `${id}-anr`));
+  if (view.analysts?.brokers?.length) {
+    const totalBrokers = Math.max(view.analysts.brokers.length, view.analysts.brokerCount ?? 0);
+    panel.append(brokerTableSection(doc, view.analysts.brokers, totalBrokers, view.currency, `${id}-br`));
+  }
   panel.append(el(doc, 'p', 'note cv-source', companySource(view, provider, now)));
   return panel;
 }

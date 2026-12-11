@@ -8,7 +8,7 @@
 // Relecloud Launch Systems, a loss-maker whose segments turn profitable one by one while one keeps losing more. The
 // others are worked out from their quote and consensus figures (generatedView). Years are counted from the current
 // year, so the pages read as a December view whenever the demo runs; every number is invented.
-import type { CompanyView, MarketDetail, MarketQuote, MarketQuotes, MarketsSettings } from './markets';
+import type { AnalystBroker, AnalystHistoryPoint, AnalystRatingBucket, CompanyAnalysts, CompanyView, MarketDetail, MarketQuote, MarketQuotes, MarketsSettings } from './markets';
 import type { IntradayView } from './markets-contract';
 
 export const DEMO_MARKETS_PROVIDER = { id: 'demo', name: 'Demo data', source: 'Demo data', delayNote: 'Invented sample prices for the demo, not market data.',
@@ -26,6 +26,118 @@ type DemoCompany = {
   // The company view: written out (view) or worked out from the figures above (fye, segments).
   fye?: number; view?: (year: number) => DemoView; segments?: Segment[]; basis?: 'adjusted' | 'gaap';
 };
+
+// Invented brokerage firms and analysts (public repo: never real firms or people).
+const DEMO_BROKERS: ReadonlyArray<[firm: string, analyst: string]> = [
+  ['Northstar Securities', 'A. Patel'],
+  ['Harborview Research', 'M. Lin'],
+  ['Cedar & Pine Capital', 'J. Okafor'],
+  ['Bluewater Partners', 'S. Alvarez'],
+  ['Meridian Equity Group', 'K. Lindqvist'],
+  ['Silverline Advisory', 'R. Chen'],
+  ['Canyon Ridge Markets', 'D. Kowalski'],
+  ['Alderbrook Securities', 'E. Rossi'],
+  ['Crestview Capital', 'T. Nakamura'],
+  ['Oakridge Research', 'H. Brooks'],
+  ['Sunburst Financial', 'L. Morales'],
+  ['Pinnacle Coast Partners', 'P. Novak'],
+  ['Redwood Street Group', 'N. Osei'],
+  ['Bayside Institutional', 'C. Beaumont'],
+  ['Linden Tree Markets', 'V. Singh'],
+  ['Clearwater Equity', 'G. Ortega'],
+];
+
+const DEMO_RATING_WORDS: Record<AnalystRatingBucket, readonly string[]> = {
+  buy: ['Buy', 'Overweight', 'Outperform', 'Strong Buy'],
+  hold: ['Hold', 'Neutral', 'Equal-Weight', 'Market Perform'],
+  sell: ['Sell', 'Underperform', 'Underweight', 'Reduce'],
+};
+const DEMO_ACTIONS = ['Maintain', 'Reiterate', 'Upgrade', 'Initiate', 'Maintain', 'Reiterate'];
+
+function buildDemoHistory(
+  baseMs: number, count: number, stepDays: number, priceNow: number, targetNow: number,
+  buyNow: number, holdNow: number, sellNow: number, consNow: number, growthRate: number,
+): AnalystHistoryPoint[] {
+  const totalNow = Math.max(1, buyNow + holdNow + sellNow);
+  const points: AnalystHistoryPoint[] = [];
+  for (let i = 0; i < count; i++) {
+    const back = count - 1 - i; // 0 at latest
+    const frac = count > 1 ? i / (count - 1) : 1; // 0 oldest -> 1 newest
+    const date = new Date(baseMs - back * stepDays * 86_400_000).toISOString().slice(0, 10);
+    // Smooth trend + realistic wave tapering to 0 at the latest point so curves arrive cleanly at current price/target.
+    const yearsBack = (back * stepDays) / 365;
+    const taper = 1 - frac;
+    const wave = (Math.sin(frac * Math.PI * 3.1) * 0.09 + Math.cos(frac * Math.PI * 1.7) * 0.06) * taper;
+    const priceScale = back === 0 ? 1 : Math.max(0.35, Math.pow(1 + growthRate, -yearsBack) * (1 + wave));
+    const tgtWave = Math.sin(frac * Math.PI * 2.3 + 0.5) * 0.06 * taper;
+    const tgtScale = back === 0 ? 1 : Math.max(0.4, Math.pow(1 + growthRate * 0.85, -yearsBack) * (1 + tgtWave));
+    const price = r2(priceNow * priceScale);
+    const target = r2(targetNow * tgtScale);
+    const shift = back === 0 ? 0 : Math.round(Math.sin(frac * Math.PI * 2.2) * Math.max(1, totalNow * 0.09) - (1 - frac) * Math.max(1, totalNow * 0.08));
+    const buy = Math.max(0, Math.min(totalNow, buyNow + shift));
+    const sellShift = back === 0 ? 0 : Math.round((1 - frac) * Math.max(0, Math.min(3, Math.ceil(totalNow * 0.06))));
+    const sell = Math.max(0, Math.min(totalNow - buy, sellNow + sellShift));
+    const hold = Math.max(0, totalNow - buy - sell);
+    const total = buy + hold + sell;
+    const consensus = back === 0 ? consNow : r2(Math.max(1, Math.min(5, consNow + (buy - buyNow) / totalNow * 1.4 - (sell - sellNow) / totalNow * 1.2)));
+    points.push({ date, buy, hold, sell, total, consensus, target, price });
+  }
+  return points;
+}
+
+function demoAnalysts(
+  y: number, price: number, targetMean: number, ratings: [number, number, number, number], rows?: number, growthRate = 0.22,
+): CompanyAnalysts {
+  const [buy, hold, sell, consensus] = ratings;
+  const total = buy + hold + sell;
+  const targetMedian = r2(targetMean * 1.01);
+  const targetHigh = r2(targetMean * 1.18);
+  const targetLow = r2(targetMean * 0.82);
+  const upsidePct = r2(((targetMean - price) / price) * 100);
+  const count = Math.min(rows ?? Math.min(total, 14), DEMO_BROKERS.length);
+  const buckets: AnalystRatingBucket[] = [];
+  const sellRows = sell > 0 ? Math.max(1, Math.round(count * (sell / Math.max(1, total)))) : 0;
+  const holdRows = hold > 0 ? Math.max(1, Math.round(count * (hold / Math.max(1, total)))) : 0;
+  const buyRows = Math.max(0, count - holdRows - sellRows);
+  for (let i = 0; i < count; i++) {
+    if (i % 5 === 2 && buckets.filter(b => b === 'hold').length < holdRows) buckets.push('hold');
+    else if (i % 6 === 4 && buckets.filter(b => b === 'sell').length < sellRows) buckets.push('sell');
+    else if (buckets.filter(b => b === 'buy').length < buyRows) buckets.push('buy');
+    else if (buckets.filter(b => b === 'hold').length < holdRows) buckets.push('hold');
+    else buckets.push(sellRows > 0 ? 'sell' : 'buy');
+  }
+  const baseDate = Date.UTC(y, 11, 9); // Dec 9 of current demo year
+  const brokers: AnalystBroker[] = buckets.map((bucket, i) => {
+    const [firm, analyst] = DEMO_BROKERS[i % DEMO_BROKERS.length];
+    const words = DEMO_RATING_WORDS[bucket];
+    const rating = words[i % words.length];
+    const score = bucket === 'buy' ? (i % 3 === 0 ? 5 : 4) : bucket === 'sell' ? (i % 2 === 0 ? 2 : 1) : 3;
+    const factor = bucket === 'buy' ? 1.02 + ((i % 4) * 0.04) : bucket === 'sell' ? 0.84 + ((i % 3) * 0.03) : 0.96 + ((i % 3) * 0.03);
+    const target = r2(targetMean * factor);
+    const date = new Date(baseDate - i * 4 * 86_400_000).toISOString().slice(0, 10);
+    const action = DEMO_ACTIONS[i % DEMO_ACTIONS.length];
+    return { firm, analyst, bucket, rating, score, target, date, action };
+  });
+  const history = buildDemoHistory(baseDate, 105, 7, price, targetMean, buy, hold, sell, consensus, growthRate);
+  const historyMonthly = buildDemoHistory(baseDate, 60, 30, price, targetMean, buy, hold, sell, consensus, growthRate);
+  const consensus4w = history.at(-5)?.consensus ?? r2(Math.max(1, consensus - 0.08));
+  const price52w = history.at(-53)?.price ?? r2(price / (1 + growthRate));
+  const ltmReturnPct = r2(((price - price52w) / price52w) * 100);
+  const brokerCount = Math.max(total, brokers.length);
+  const targetCount = Math.max(1, Math.round(brokerCount * 0.84));
+  return {
+    summary: {
+      buy, hold, sell, total, consensus, consensus4w,
+      targetMean, targetMedian, targetHigh, targetLow,
+      targetCount, targetAnalysts: brokerCount,
+      upsidePct, ltmReturnPct, price52w,
+    },
+    brokers,
+    brokerCount,
+    history,
+    historyMonthly,
+  };
+}
 
 // ---- The two written out by hand ----
 // Fabrikam Instruments: fiscal year to January; the last reported year is the current calendar year's number.
@@ -53,6 +165,7 @@ function fabrikam(y: number): DemoView {
         { name: 'Software', values: [40, 25, 90, 130, 175] }, { name: 'Services', values: [30, 25, 30, 35, 40] },
         { name: 'Corporate', values: [-150, -180, -180, -235, -270] }] },
     },
+    analysts: demoAnalysts(y, 131.4, 150, [18, 7, 0, 4.5], 16),
   };
 }
 // Relecloud Launch Systems: calendar fiscal year, losses narrowing; Satellite broadband turns profitable, Deep space
@@ -80,6 +193,7 @@ function relecloud(y: number): DemoView {
         { name: 'Launch', values: [-420, -290, -180, -60, 40] }, { name: 'Satellite broadband', values: [-1310, -1150, -720, -90, 520] },
         { name: 'Government', values: [90, 120, 150, 170, 190] }, { name: 'Deep space', values: [-840, -870, -1010, -1140, -1390] }] },
     },
+    analysts: demoAnalysts(y, 24.6, 28, [8, 6, 2, 3.8], 14, -0.06),
   };
 }
 
@@ -179,6 +293,7 @@ function generatedView(c: DemoCompany, y: number): DemoView | null {
       revenue: { periods, series: c.segments.map(([name], i) => ({ name, values: segRevenue[i] })) },
       ebit: { periods, series: c.segments.map(([name], i) => ({ name, values: segEbit[i] })) },
     },
+    ...(c.target && c.ratings && { analysts: demoAnalysts(y, c.last, c.target, c.ratings, 10) }),
   };
 }
 

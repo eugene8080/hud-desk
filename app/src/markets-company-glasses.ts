@@ -18,9 +18,10 @@
 // data time and the delay (Even's Finance track rules).
 import { t } from './i18n';
 import { drawTickerHeading, fineCells, fineMeasure, fitting, fontHeight, inkByte, INK_MAX, Surface, unitOf, type FineFont, type TurnBackground } from './fine-text';
-import { chartDomain, stackColumns, type BarChartModel, type CompanyPage, type CompanyTable, type StackChartModel } from './markets-company';
-import { axisNumber, dailyDateTicks, intradayTimeTicks, niceValueTicks, placePeriodLabels, thinLabels, yRect, type XLabel } from './markets-chart-axes';
-import { clockText, dailyFacts, dailyHeader, dateText, intradayFacts, intradayPrice, shortDateText } from './markets';
+import { anrHistoryForPeriod, brokerDateShort, brokerRatingText, chartDomain, stackColumns, targetPriceText, upsideText, type AnalystSummaryModel, type BarChartModel, type CompanyPage, type CompanyTable, type StackChartModel } from './markets-company';
+import { anrDateTicks, axisNumber, dailyDateTicks, intradayTimeTicks, niceValueTicks, placePeriodLabels, seriesExtent, thinLabels, xRect, yRect, type XLabel } from './markets-chart-axes';
+import { clockText, dailyFacts, dailyHeader, dateText, fixed, formatPrice, intradayFacts, intradayPrice, shortDateText } from './markets';
+import type { AnalystHistoryPoint, AnalystPeriod } from './markets-contract';
 import { dailyPlot, intradayPlot } from './markets-intraday';
 import { readerPages } from './text';
 
@@ -29,12 +30,18 @@ const W = 576, H = 288, FRAME = 1, TOP = 4;
 const X0 = FRAME + 3, X1 = W - FRAME - 3;
 const GAP_CELLS = 2;
 
-type Inks = { ink: number; dim: number; soft: number; rule: number };
-// Brightness steps for the user's level (Extra dimming): text, estimates, the dim segment fill, rules and the zero line.
+type Inks = { ink: number; dim: number; soft: number; rule: number; buyBar: number; holdBar: number; sellBar: number };
+// Brightness steps for the user's level (Extra dimming): text, estimates, segment fills, rules, and ANR 3-step bars (Buy brightest, Sell dimmest).
 function inks(level: number): Inks {
   const n = Math.max(1, Math.min(INK_MAX, Math.round(level)));
-  const step = (share: number) => inkByte(Math.max(1, Math.round(n * share)));
-  return { ink: inkByte(n), dim: step(0.55), soft: step(0.45), rule: step(0.3) };
+  const step = (share: number, min = 1) => inkByte(Math.max(min, Math.round(n * share)));
+  const buyLevel = Math.max(3, Math.round(n * 0.44));
+  const holdLevel = Math.max(2, Math.min(buyLevel - 1, Math.round(n * 0.24)));
+  const sellLevel = Math.max(1, Math.min(holdLevel - 1, Math.round(n * 0.12)));
+  return {
+    ink: inkByte(n), dim: step(0.55), soft: step(0.45), rule: step(0.3),
+    buyBar: inkByte(buyLevel), holdBar: inkByte(holdLevel), sellBar: inkByte(sellLevel),
+  };
 }
 const columnsOf = (font: FineFont) => Math.floor((X1 - X0) / unitOf(font));
 const px = (text: string, font: FineFont) => fineCells(text, font) * unitOf(font);
@@ -71,11 +78,13 @@ export function wrapFooter(text: string, font: FineFont): string[] {
 
 export function tickerCompanyFooter(pages: CompanyPage[], at: number, source: string): string {
   const first = pages.findIndex(page => page.kind === 'chart');
+  let last = -1;
+  for (let i = pages.length - 1; i >= 0; i--) if (pages[i].kind === 'chart') { last = i; break; }
   const intraday = pages.findIndex(page => page.kind === 'intraday');
   const hints = [];
   if (at === 0 && intraday > 0) hints.push(`${t('marketsIntraday')} · ${t('pageCounter', intraday + 1, pages.length)}`);
   if (first >= 0 && at < first) {
-    const range = first + 1 === pages.length ? String(pages.length) : `${first + 1}–${pages.length}`;
+    const range = first === last ? String(first + 1) : `${first + 1}–${last + 1}`;
     hints.push(t('marketsSwipeCharts', range));
   }
   return [...hints, source].filter(Boolean).join('\n');
@@ -95,12 +104,156 @@ const tableHeight = (table: CompanyTable, font: FineFont) => {
   return lh + 2 + (hasHeader(table) ? lh + 2 : 0) + table.rows.length * lh + table.rows.filter(r => r.rule).length * 2;
 };
 
+export function anrPeriodLabel(period: AnalystPeriod): string {
+  return period === '6M' ? t('marketsCoAnr6m') : period === '1Y' ? t('marketsCoAnr1y') : period === '5Y' ? t('marketsCoAnr5y') : t('marketsCoAnr2y');
+}
+
+// ---- ANR screen layout (Bloomberg ANR style: left stats column + right 2Y chart & spread panel) ----
+const MIN_BROKER_FIRM_CELLS = 12;
+const ANR_CHART_MIN_W = 230;
+const ANR_CHART_MIN_H = 120;
+
+type AnrStatRow = {
+  label: string;
+  value: string;
+  swatch?: 'buy' | 'hold' | 'sell';
+  arrow?: 'up' | 'down';
+  rule?: boolean;
+  dim?: boolean;
+};
+
+function anrStatRows(summary: AnalystSummaryModel): AnrStatRow[] {
+  const rows: AnrStatRow[] = [];
+  if (summary.consensus !== undefined) {
+    rows.push({
+      label: t('marketsCoConsensus'),
+      value: `${fixed(summary.consensus, 2)}`,
+      ...(summary.consensusDir === 'up' || summary.consensusDir === 'down' ? { arrow: summary.consensusDir } : {}),
+    });
+  }
+  if (summary.hasCounts) {
+    const pct = (p: number | undefined) => (p !== undefined ? `${fixed(p, 0)}%` : '');
+    rows.push({ label: t('marketsCoBuy'), value: `${pct(summary.buyPct)} (${summary.buy})`, swatch: 'buy' });
+    rows.push({ label: t('marketsCoHold'), value: `${pct(summary.holdPct)} (${summary.hold})`, swatch: 'hold', dim: true });
+    rows.push({ label: t('marketsCoSell'), value: `${pct(summary.sellPct)} (${summary.sell})`, swatch: 'sell', dim: true });
+  }
+  const hasPrices = summary.targetMean !== undefined || summary.targetMedian !== undefined || summary.price !== undefined
+    || summary.currency !== undefined || summary.upsidePct !== undefined || summary.ltmReturnPct !== undefined;
+  let needRule = rows.length > 0 && hasPrices;
+  const push = (row: AnrStatRow) => {
+    if (needRule) { row.rule = true; needRule = false; }
+    rows.push(row);
+  };
+  const tgt = summary.targetMean ?? summary.targetMedian;
+  if (tgt !== undefined) {
+    const ratio = summary.targetCount !== undefined && summary.targetAnalysts !== undefined
+      ? ` ${summary.targetCount}/${summary.targetAnalysts}` : '';
+    push({ label: t('marketsCoTgt12m'), value: `${targetPriceText(tgt, summary.currency, true)}${ratio}` });
+  }
+  if (summary.price !== undefined) {
+    push({ label: t('marketsCoLastPx'), value: targetPriceText(summary.price, summary.currency, false) });
+  }
+  if (summary.currency) {
+    push({ label: t('marketsCoCurrency'), value: summary.currency, dim: true });
+  }
+  if (summary.upsidePct !== undefined) {
+    push({ label: t('marketsCoRetPot'), value: upsideText(summary.upsidePct) });
+  }
+  if (summary.ltmReturnPct !== undefined) {
+    push({ label: t('marketsCoLtmRet'), value: upsideText(summary.ltmReturnPct) });
+  }
+  return rows;
+}
+
+type AnrPlan = {
+  rows: AnrStatRow[];
+  leftCells: number;
+  leftWidthPx: number;
+  points: AnalystHistoryPoint[];
+  period: AnalystPeriod;
+};
+
+function planAnrPage(page: Extract<CompanyPage, { kind: 'anr' }>, font: FineFont, footerLines: string[], period: AnalystPeriod): AnrPlan | null {
+  const lh = fontHeight(font), cw = unitOf(font), columns = columnsOf(font);
+  const bottom = footerTop(font, footerLines.length) - 4;
+  const top = TOP + lh + 3;
+  const availH = bottom - top;
+  const rows = anrStatRows(page.summary);
+  const rules = rows.filter(r => r.rule).length;
+  const rowsH = rows.length * lh + rules * 3;
+  if (rowsH > availH) return null;
+
+  const points = anrHistoryForPeriod(page.history, page.historyMonthly, period);
+  const hasChart = points.length >= 2;
+  const swatchCells = Math.ceil(9 / cw);
+  const arrowCells = Math.ceil(7 / cw);
+  const labelCells = Math.max(1, ...rows.map(r => (r.swatch ? swatchCells : 0) + fineCells(r.label, font)));
+  const valueCells = Math.max(1, ...rows.map(r => fineCells(r.value, font) + (r.arrow ? arrowCells : 0)));
+  const leftCells = labelCells + 1 + valueCells;
+  if (leftCells > columns) return null;
+  const leftWidthPx = leftCells * cw;
+
+  if (hasChart) {
+    const chartW = (X1 - X0) - leftWidthPx - 8;
+    if (chartW < ANR_CHART_MIN_W || availH < ANR_CHART_MIN_H) return null;
+  }
+  return { rows, leftCells, leftWidthPx, points, period };
+}
+
+type BrokerRowText = { firm: string; rating: string; bucket?: 'buy' | 'hold' | 'sell'; target: string; date: string };
+type AnalystsPlan = {
+  rows: BrokerRowText[];
+  shown: number;
+  firmCells: number;
+  ratingCells: number;
+  targetCells: number;
+  dateCells: number;
+  footer: string[];
+};
+
+function planAnalystsPage(page: Extract<CompanyPage, { kind: 'analysts' }>, font: FineFont, footer: string): AnalystsPlan | null {
+  const lh = fontHeight(font), columns = columnsOf(font);
+  let y = TOP + lh + 3;
+  y += lh + 2; // 'Analysts' title row
+  y += lh + 2; // column headers + 1 px rule
+
+  const makeFooter = (n: number) => wrapFooter([t('marketsCoAnalystsRange', n, page.totalBrokers), footer].filter(Boolean).join('\n'), font);
+  let footerLines = makeFooter(page.brokers.length);
+  let bottom = footerTop(font, footerLines.length) - 4;
+  let shown = Math.min(page.brokers.length, Math.floor((bottom - y) / lh));
+  if (shown < 1) return null;
+  footerLines = makeFooter(shown);
+  bottom = footerTop(font, footerLines.length) - 4;
+  while (shown > 0 && y + shown * lh > bottom) {
+    shown--;
+    if (shown > 0) {
+      footerLines = makeFooter(shown);
+      bottom = footerTop(font, footerLines.length) - 4;
+    }
+  }
+  if (shown < 1) return null;
+
+  const rows: BrokerRowText[] = page.brokers.slice(0, shown).map(b => ({
+    firm: b.firm,
+    rating: brokerRatingText(b, false),
+    bucket: b.bucket,
+    target: b.target !== undefined ? targetPriceText(b.target, page.currency, true) : '-',
+    date: brokerDateShort(b.date, page.asOf),
+  }));
+  const ratingCells = Math.max(fineCells(t('marketsCoRating'), font), ...rows.map(r => fineCells(r.rating, font)));
+  const targetCells = Math.max(fineCells(t('marketsCoTarget'), font), ...rows.map(r => fineCells(r.target, font)));
+  const dateCells = Math.max(fineCells(t('marketsCoDate'), font), ...rows.map(r => fineCells(r.date, font)));
+  const firmCells = columns - ratingCells - targetCells - dateCells - 3 * GAP_CELLS;
+  if (firmCells < MIN_BROKER_FIRM_CELLS) return null;
+  return { rows, shown, firmCells, ratingCells, targetCells, dateCells, footer: footerLines };
+}
+
 // ---- Layout of each page, measured before drawing: which font fits ----
-type Plan = { font: FineFont; footer: string[]; side?: boolean; facts?: string[]; head?: string[] };
+type Plan = { font: FineFont; footer: string[]; side?: boolean; facts?: string[]; head?: string[]; anr?: AnrPlan; analysts?: AnalystsPlan };
 const footerTop = (font: FineFont, lines: number) => H - FRAME - 2 - lines * fontHeight(font);
 // The height a chart needs at least: title, a plot of 120 px, the period row.
 const CHART_PLOT_MIN = 120;
-function planFits(page: CompanyPage, font: FineFont, footer: string): Plan | null {
+function planFits(page: CompanyPage, font: FineFont, footer: string, anrPeriod: AnalystPeriod = '2Y'): Plan | null {
   const lh = fontHeight(font), columns = columnsOf(font);
   const lines = wrapFooter(footer, font);
   const bottom = footerTop(font, lines.length) - 4;
@@ -118,6 +271,14 @@ function planFits(page: CompanyPage, font: FineFont, footer: string): Plan | nul
     if (tableCells(page.table, font) > columns) return null;
     y += tableHeight(page.table, font);
     return y <= bottom ? { font, footer: lines } : null;
+  }
+  if (page.kind === 'anr') {
+    const anr = planAnrPage(page, font, lines, anrPeriod);
+    return anr ? { font, footer: lines, anr } : null;
+  }
+  if (page.kind === 'analysts') {
+    const analysts = planAnalystsPage(page, font, footer);
+    return analysts ? { font, footer: analysts.footer, analysts } : null;
   }
   if (page.kind === 'quote') {
     return page.lines.every(line => fineCells(line, font) <= columns) && y + page.lines.length * lh <= bottom
@@ -140,11 +301,12 @@ function planFits(page: CompanyPage, font: FineFont, footer: string): Plan | nul
   return y + lh + 3 + legendRow + CHART_PLOT_MIN + lh <= bottom ? { font, footer: lines } : null;
 }
 // The largest monospace font, from the reader's font down, in which the page fits; the smallest when none does.
-export function companyPageFont(page: CompanyPage, readerFont: FineFont, footer: string): FineFont {
-  return fitting(readerFont, font => !!planFits(page, font, footer));
+export function companyPageFont(page: CompanyPage, readerFont: FineFont, footer: string, anrPeriod: AnalystPeriod = '2Y'): FineFont {
+  return fitting(readerFont, font => !!planFits(page, font, footer, anrPeriod));
 }
 // Whether a page fits in a font (tests check every page in every language).
-export const companyPageFits = (page: CompanyPage, font: FineFont, footer: string) => !!planFits(page, font, footer);
+export const companyPageFits = (page: CompanyPage, font: FineFont, footer: string, anrPeriod: AnalystPeriod = '2Y') =>
+  !!planFits(page, font, footer, anrPeriod);
 
 export function quotePicturePages(text: string, base: FineFont, footer: string): CompanyPage[] {
   const font = companyPageFont({ kind: 'quote', lines: [] }, base, footer);
@@ -201,10 +363,305 @@ function drawOverview(s: Surface, page: Extract<CompanyPage, { kind: 'overview' 
   footerRows(s, plan.footer, font, ink);
 }
 
-function drawTablePage(s: Surface, table: CompanyTable, plan: Plan, ink: Inks) {
+function drawTablePage(s: Surface, page: Extract<CompanyPage, { kind: 'table' }>, plan: Plan, ink: Inks) {
   const font = plan.font, lh = fontHeight(font);
-  drawTable(s, table, X0, TOP + lh + 3, font, ink);
+  drawTable(s, page.table, X0, TOP + lh + 3, font, ink);
   footerRows(s, plan.footer, font, ink);
+}
+
+function drawTriangle(s: Surface, x: number, y: number, dir: 'up' | 'down', level: number) {
+  // Crisp 5x3 pixel triangle (up or down) for the ANR 4-week consensus direction mark.
+  if (dir === 'up') {
+    s.rect(x + 2, y, 1, 1, level);
+    s.rect(x + 1, y + 1, 3, 1, level);
+    s.rect(x, y + 2, 5, 1, level);
+  } else {
+    s.rect(x, y, 5, 1, level);
+    s.rect(x + 1, y + 1, 3, 1, level);
+    s.rect(x + 2, y + 2, 1, 1, level);
+  }
+}
+
+// Draw a haloed polyline over stacked bars so bright lines read clearly over any bar brightness.
+function drawHaloLine(s: Surface, pts: Array<{ x: number; y: number }>, thickness: number, dashed: boolean, ink: Inks) {
+  if (pts.length < 2) return;
+  let dist = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
+    for (let j = 0; j <= steps; j++) {
+      if (dashed && (dist % 5) >= 3) { dist++; continue; }
+      const x = Math.round(a.x + (b.x - a.x) * j / steps);
+      const y = Math.round(a.y + (b.y - a.y) * j / steps);
+      s.rect(x, y - 1, 1, thickness + 2, 0);
+      dist++;
+    }
+  }
+  dist = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
+    for (let j = 0; j <= steps; j++) {
+      if (dashed && (dist % 5) >= 3) { dist++; continue; }
+      const x = Math.round(a.x + (b.x - a.x) * j / steps);
+      const y = Math.round(a.y + (b.y - a.y) * j / steps);
+      s.rect(x, y, 1, thickness, ink.ink);
+      dist++;
+    }
+  }
+}
+
+function drawAnrPage(s: Surface, page: Extract<CompanyPage, { kind: 'anr' }>, plan: Plan, ink: Inks, period: AnalystPeriod) {
+  const font = plan.font, lh = fontHeight(font), cw = unitOf(font);
+  const ap = plan.anr ?? planAnrPage(page, font, plan.footer, period);
+  if (!ap) { footerRows(s, plan.footer, font, ink); return; }
+  const areaTop = TOP + lh + 3;
+  const areaBottom = footerTop(font, plan.footer.length) - 4;
+  const swatchCells = Math.ceil(9 / cw);
+  const arrowCells = Math.ceil(7 / cw);
+
+  // ---- Left column: Bloomberg ANR stats ----
+  let ly = areaTop;
+  const leftW = ap.leftWidthPx;
+  for (const row of ap.rows) {
+    if (row.rule) {
+      s.rect(X0, ly + 1, leftW, 1, ink.rule);
+      ly += 3;
+    }
+    let lx = X0;
+    if (row.swatch) {
+      const sy = ly + Math.floor((lh - 6) / 2);
+      const col = row.swatch === 'buy' ? ink.buyBar : row.swatch === 'hold' ? ink.holdBar : ink.sellBar;
+      s.rect(lx, sy, 6, 6, col);
+      outline(s, lx, sy, 6, 6, row.swatch === 'buy' ? ink.ink : ink.dim);
+      lx += swatchCells * cw;
+    }
+    s.text(row.label, lx, ly, fineCells(row.label, font), row.dim ? ink.dim : ink.ink);
+    const valCells = fineCells(row.value, font);
+    const arrowW = row.arrow ? arrowCells * cw : 0;
+    const vx = X0 + leftW - valCells * cw - arrowW;
+    s.text(row.value, vx, ly, valCells, row.dim ? ink.dim : ink.ink);
+    if (row.arrow) {
+      drawTriangle(s, X0 + leftW - 5, ly + Math.floor((lh - 3) / 2), row.arrow, ink.ink);
+    }
+    ly += lh;
+  }
+
+  // ---- Right area: stacked %B/%H/%S bars + 12M Target & Price lines + Spread panel ----
+  const pts = ap.points;
+  if (pts.length >= 2) {
+    const chartLeft = X0 + leftW + 8;
+    s.rect(chartLeft - 4, areaTop, 1, Math.max(1, areaBottom - areaTop), ink.rule);
+    const axFont = AXIS_FONT;
+    const ah = fontHeight(axFont);
+    s.font = axFont;
+
+    const targets = pts.map(p => p.target).filter((v): v is number => v !== undefined);
+    const prices = pts.map(p => p.price).filter((v): v is number => v !== undefined);
+    const hasLines = targets.length > 0 || prices.length > 0;
+    const spreads = pts.map(p => (p.target !== undefined && p.price !== undefined ? p.target - p.price : undefined));
+    const validSpreads = spreads.filter((v): v is number => v !== undefined);
+    const hasSpread = validSpreads.length >= 2;
+
+    const priceAxis = hasLines ? seriesExtent([...targets, ...prices], 0.05, false) : niceValueTicks(0, 100, true);
+    const priceYLabels = hasLines ? priceAxis.values.map(v => axisNumber(v, priceAxis.step)) : ['0%', '50%', '100%'];
+    const spreadAxis = hasSpread ? niceValueTicks(Math.min(0, ...validSpreads), Math.max(0, ...validSpreads), true) : null;
+    const spreadYLabels = spreadAxis ? [axisNumber(spreadAxis.max, spreadAxis.step), '0', axisNumber(spreadAxis.min, spreadAxis.step)] : [];
+    const rightGutterW = Math.max(20, ...[...priceYLabels, ...spreadYLabels].map(lbl => px(lbl, axFont))) + 6;
+    const plotLeft = chartLeft + 1;
+    const plotRight = Math.max(plotLeft + 24, X1 - rightGutterW);
+    const plotW = plotRight - plotLeft;
+
+    // Top mini-legend row: [2Y]  ━ Tgt $150  ┈ Px $131
+    let kx = plotLeft;
+    const ky = areaTop;
+    const pTag = `[${anrPeriodLabel(ap.period)}]`;
+    s.text(pTag, kx, ky, fineCells(pTag, axFont), ink.ink);
+    kx += px(pTag, axFont) + 6;
+    const lastTgt = targets.at(-1);
+    const lastPx = prices.at(-1);
+    if (lastTgt !== undefined) {
+      s.rect(kx, ky + Math.floor(ah / 2) - 1, 8, 2, ink.ink);
+      kx += 10;
+      const lbl = `${t('marketsCoTarget')} ${formatPrice(lastTgt)}`;
+      if (kx + px(lbl, axFont) <= X1) {
+        s.text(lbl, kx, ky, fineCells(lbl, axFont), ink.ink);
+        kx += px(lbl, axFont) + 7;
+      }
+    }
+    if (lastPx !== undefined) {
+      s.pattern(kx, ky + Math.floor(ah / 2), 8, 1, ink.ink, x => x % 2 === 0);
+      kx += 10;
+      const lbl = `${t('marketsCoPrice')} ${formatPrice(lastPx)}`;
+      if (kx + px(lbl, axFont) <= X1) {
+        s.text(lbl, kx, ky, fineCells(lbl, axFont), ink.dim);
+      }
+    }
+
+    const xLabelY = areaBottom - ah;
+    const plotAreaTop = areaTop + ah + 2;
+    const plotAreaBottom = xLabelY - 2;
+    const totalPlotH = Math.max(40, plotAreaBottom - plotAreaTop);
+    const spreadHeaderH = hasSpread ? ah + 1 : 0;
+    const spreadH = hasSpread ? Math.max(26, Math.floor((totalPlotH - spreadHeaderH - 3) * 0.28)) : 0;
+    const mainTop = plotAreaTop;
+    const mainBottom = hasSpread ? plotAreaBottom - spreadH - spreadHeaderH - 3 : plotAreaBottom;
+    const mainH = Math.max(24, mainBottom - mainTop);
+
+    // X coordinate of bar/point i (0..pts.length-1).
+    const slot = plotW / pts.length;
+    const barW = Math.max(1, Math.floor(slot) - (slot >= 4 ? 1 : 0));
+    const cx = (i: number) => plotLeft + (i + 0.5) * slot;
+
+    // 1. Stacked %Buy / %Hold / %Sell bars (three brightness levels: Buy brightest at bottom, Hold middle, Sell dimmest at top).
+    for (let i = 0; i < pts.length; i++) {
+      const pt = pts[i];
+      const b = pt.buy ?? 0, h = pt.hold ?? 0, sl = pt.sell ?? 0;
+      const sum = b + h + sl;
+      if (sum <= 0) continue;
+      const bx = Math.round(plotLeft + i * slot);
+      const w = Math.max(1, Math.min(barW, plotRight - bx));
+      const buyH = Math.round((mainH * b) / sum);
+      const holdH = Math.round((mainH * h) / sum);
+      const sellH = Math.max(0, mainH - buyH - holdH);
+      let cy = mainBottom;
+      if (buyH > 0) { cy -= buyH; s.rect(bx, cy, w, buyH, ink.buyBar); }
+      if (holdH > 0) { cy -= holdH; s.rect(bx, cy, w, holdH, ink.holdBar); }
+      if (sellH > 0) { cy -= sellH; s.rect(bx, Math.max(mainTop, cy), w, Math.min(sellH, mainBottom - mainTop), ink.sellBar); }
+    }
+
+    // 2. Main plot right-hand axis & grid ticks.
+    s.rect(plotRight, mainTop, 1, mainH + 1, ink.ink);
+    s.rect(plotLeft, mainBottom, plotW, 1, ink.ink);
+    if (hasLines) {
+      const yOf = scale([priceAxis.min, priceAxis.max], mainTop + 2, mainBottom - 2);
+      const yTicks = priceAxis.values.map(v => ({ y: yOf(v), text: axisNumber(v, priceAxis.step) }));
+      const keptY = thinLabels(yTicks, tick => yRect(tick.text, tick.y, ah, plotRight + 4, px(tick.text, axFont), mainTop, mainBottom), 1,
+        (_tick, idx) => idx === 0 || idx === yTicks.length - 1);
+      for (const tick of keptY) {
+        const box = yRect(tick.text, tick.y, ah, plotRight + 4, px(tick.text, axFont), mainTop, mainBottom);
+        s.rect(plotRight, Math.round(tick.y), 3, 1, ink.ink);
+        s.text(tick.text, box.left, box.top, fineCells(tick.text, axFont), ink.ink);
+      }
+      // Draw Price line (thinner/dotted) first, then 12M Target line (solid 2px bright) on top with black halo.
+      const pxPts: Array<{ x: number; y: number }> = [];
+      const tgtPts: Array<{ x: number; y: number }> = [];
+      pts.forEach((p, i) => {
+        if (p.price !== undefined) pxPts.push({ x: cx(i), y: yOf(p.price) });
+        if (p.target !== undefined) tgtPts.push({ x: cx(i), y: yOf(p.target) });
+      });
+      drawHaloLine(s, pxPts, 1, true, ink);
+      drawHaloLine(s, tgtPts, 2, false, ink);
+      if (pxPts.length) {
+        const last = pxPts.at(-1)!;
+        s.rect(Math.round(last.x) - 1, Math.round(last.y) - 1, 3, 3, ink.ink);
+      }
+      if (tgtPts.length) {
+        const last = tgtPts.at(-1)!;
+        s.rect(Math.round(last.x) - 1, Math.round(last.y) - 1, 3, 3, ink.ink);
+      }
+    } else {
+      // Bars-only (e.g. FMP grades-historical without targets): label 0% / 50% / 100% on right axis.
+      for (const [frac, text] of [[0, '100%'], [0.5, '50%'], [1, '0%']] as const) {
+        const ty = Math.round(mainTop + frac * mainH);
+        const box = yRect(text, ty, ah, plotRight + 4, px(text, axFont), mainTop, mainBottom);
+        s.rect(plotRight, ty, 3, 1, ink.ink);
+        s.text(text, box.left, box.top, fineCells(text, axFont), ink.dim);
+      }
+    }
+
+    // 3. Price spread (Tgt - Px) area panel underneath the main plot.
+    if (hasSpread && spreadAxis) {
+      const spLabelY = mainBottom + 2;
+      const lastSpread = validSpreads.at(-1)!;
+      const spTitle = `${t('marketsCoSpread')} ${lastSpread >= 0 ? '+' : ''}${formatPrice(lastSpread)}`;
+      s.text(spTitle, plotLeft, spLabelY, Math.floor(plotW / unitOf(axFont)), ink.dim);
+      const spTop = spLabelY + ah + 1;
+      const spBottom = plotAreaBottom;
+      const spY = scale([spreadAxis.min, spreadAxis.max], spTop + 1, spBottom - 1);
+      const zeroY = spY(0);
+      for (let i = 0; i < pts.length; i++) {
+        const sv = spreads[i];
+        if (sv === undefined) continue;
+        const bx = Math.round(plotLeft + i * slot);
+        const w = Math.max(1, Math.min(Math.max(1, Math.ceil(slot)), plotRight - bx));
+        const vy = spY(sv);
+        if (sv >= 0) {
+          const h = Math.max(1, zeroY - vy);
+          s.rect(bx, vy, w, h, ink.buyBar);
+          s.rect(bx, vy, w, 1, ink.ink);
+        } else {
+          const h = Math.max(1, vy - zeroY);
+          s.pattern(bx, zeroY, w, h, ink.dim, (px0, py0) => (px0 + py0) % 2 === 0);
+          s.rect(bx, vy, w, 1, ink.ink);
+        }
+      }
+      s.rect(plotLeft, zeroY, plotW, 1, ink.dim);
+      s.rect(plotRight, spTop, 1, spBottom - spTop + 1, ink.ink);
+      s.rect(plotLeft, spBottom, plotW, 1, ink.ink);
+      const spTicks = [...new Set([spreadAxis.min, 0, spreadAxis.max])].sort((a, b) => a - b)
+        .map(v => ({ y: spY(v), text: axisNumber(v, spreadAxis.step) }));
+      const keptSp = thinLabels(spTicks, tick => yRect(tick.text, tick.y, ah, plotRight + 4, px(tick.text, axFont), spTop, spBottom), 1,
+        tick => tick.text === '0');
+      for (const tick of keptSp) {
+        const box = yRect(tick.text, tick.y, ah, plotRight + 4, px(tick.text, axFont), spTop, spBottom);
+        s.rect(plotRight, Math.round(tick.y), 3, 1, ink.ink);
+        s.text(tick.text, box.left, box.top, fineCells(tick.text, axFont), ink.dim);
+      }
+    }
+
+    // 4. Shared X axis with month ticks and year labels.
+    const rawTicks = anrDateTicks(pts.map(p => p.date), ap.period);
+    const xItems = rawTicks.map(tk => {
+      const x = cx(tk.index);
+      const w = px(tk.text, axFont);
+      const anchor = x - w / 2 < plotLeft ? 'start' as const : x + w / 2 > plotRight ? 'end' as const : 'middle' as const;
+      return { text: tk.text, x: anchor === 'start' ? plotLeft : anchor === 'end' ? plotRight : x, width: w, height: ah, anchor, major: tk.major };
+    });
+    const placedX = thinLabels(xItems, item => xRect(item, xLabelY), 3, item => item.major);
+    for (const lbl of placedX) {
+      const left = lbl.anchor === 'start' ? lbl.x : lbl.anchor === 'end' ? lbl.x - lbl.width : lbl.x - lbl.width / 2;
+      s.rect(Math.round(lbl.x), plotAreaBottom, 1, 2, ink.ink);
+      s.text(lbl.text, Math.round(left), xLabelY, fineCells(lbl.text, axFont), lbl.major ? ink.ink : ink.dim);
+    }
+    s.font = font;
+  }
+
+  footerRows(s, plan.footer, font, ink);
+}
+
+function drawAnalystsPage(s: Surface, page: Extract<CompanyPage, { kind: 'analysts' }>, plan: Plan, ink: Inks) {
+  const font = plan.font, lh = fontHeight(font), cw = unitOf(font), columns = columnsOf(font);
+  const ap = plan.analysts ?? planAnalystsPage(page, font, '');
+  if (!ap) { footerRows(s, plan.footer, font, ink); return; }
+  let y = TOP + lh + 3;
+  s.text(page.title, X0, y, columns, ink.ink);
+  y += lh + 2;
+  const cFirm = 0;
+  const cRating = ap.firmCells + GAP_CELLS;
+  const cTarget = cRating + ap.ratingCells + GAP_CELLS;
+  const cDate = cTarget + ap.targetCells + GAP_CELLS;
+  const drawCell = (text: string, colStart: number, colWidth: number, right: boolean, level: number) => {
+    const cells = fineCells(text, font);
+    const left = right ? colStart + colWidth - cells : colStart;
+    s.text(text, X0 + left * cw, y, cells, level);
+  };
+  drawCell(t('marketsCoFirm'), cFirm, ap.firmCells, false, ink.dim);
+  drawCell(t('marketsCoRating'), cRating, ap.ratingCells, false, ink.dim);
+  drawCell(t('marketsCoTarget'), cTarget, ap.targetCells, true, ink.dim);
+  drawCell(t('marketsCoDate'), cDate, ap.dateCells, true, ink.dim);
+  y += lh;
+  s.rect(X0, y, columns * cw, 1, ink.rule);
+  y += 2;
+  for (const row of ap.rows) {
+    const firm = fineCells(row.firm, font) <= ap.firmCells ? row.firm : `${cutCells(row.firm, ap.firmCells - 1, font)}.`;
+    drawCell(firm, cFirm, ap.firmCells, false, ink.ink);
+    drawCell(row.rating, cRating, ap.ratingCells, false, row.bucket === 'hold' ? ink.dim : ink.ink);
+    drawCell(row.target, cTarget, ap.targetCells, true, row.target === '-' ? ink.dim : ink.ink);
+    drawCell(row.date, cDate, ap.dateCells, true, ink.dim);
+    y += lh;
+  }
+  footerRows(s, ap.footer, font, ink);
 }
 
 // ---- Charts ----
@@ -542,15 +999,17 @@ function plotAxisLabels(series: Extract<CompanyPage, { kind: 'intraday' }>['seri
 }
 // One page as the four tiles, in the font that fits it (companyPageFont), at the user's brightness.
 export function renderCompanyPage(page: CompanyPage, readerFont: FineFont, level: number, at: number, count: number, footer: string,
-  heading = page.kind === 'overview' ? page.title : '', background: TurnBackground = 'none', halo = false): number[][] {
-  const font = companyPageFont(page, readerFont, footer);
-  const plan = planFits(page, font, footer) ?? { font, footer: wrapFooter(footer, font), side: false, facts: page.kind === 'overview' ? wrapFooter(page.facts.join(' · '), font) : [] };
+  heading = page.kind === 'overview' ? page.title : '', background: TurnBackground = 'none', halo = false, anrPeriod: AnalystPeriod = '2Y'): number[][] {
+  const font = companyPageFont(page, readerFont, footer, anrPeriod);
+  const plan = planFits(page, font, footer, anrPeriod) ?? { font, footer: wrapFooter(footer, font), side: false, facts: page.kind === 'overview' ? wrapFooter(page.facts.join(' · '), font) : [] };
   const ink = inks(level);
   const s = new Surface(font, ink.ink);
   s.frame();
   drawTickerHeading(s, heading, t('pageCounter', at + 1, count), X0, TOP, X1 - X0, background, halo);
   if (page.kind === 'overview') drawOverview(s, page, plan, ink);
-  else if (page.kind === 'table') drawTablePage(s, page.table, plan, ink);
+  else if (page.kind === 'table') drawTablePage(s, page, plan, ink);
+  else if (page.kind === 'anr') drawAnrPage(s, page, plan, ink, anrPeriod);
+  else if (page.kind === 'analysts') drawAnalystsPage(s, page, plan, ink);
   else if (page.kind === 'intraday') drawIntraday(s, page, plan, ink);
   else if (page.kind === 'daily') drawDaily(s, page, plan, ink);
   else if (page.kind === 'quote') {
