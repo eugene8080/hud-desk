@@ -341,9 +341,9 @@ export function createWatch({
     }
     return { row, menu: thread.menu, entries, end };
   }
-  const chatCall = (key, params, body) => {
+  const chatCall = (key, params, body, options) => {
     if (!chat) throw new WatchError('chat-unavailable', 503);
-    return chat.routes[key](params, body);
+    return chat.routes[key](params, body, options);
   };
   const summary = summaryRoute(summaryThreads, () => chat ? chat.watchUnread() : 0, now, summaryWaitMs);
   const failedPhotos = new Map();
@@ -459,8 +459,9 @@ export function createWatch({
       return fit(result, [[result, 'name'], ...msgs.flatMap(row => [[row, 'text'], [row, 'from']])], msgs, true);
     },
     'POST /api/watch/chat/transcribe': async (_params, input) => {
-      const { text } = await chatCall('POST /api/chat/transcribe', null, { chatId: id(input.id), messageId: id(input.msg) });
-      return { text: display(text, 1000) };
+      const { text, engine } = await chatCall('POST /api/chat/transcribe', null,
+        { chatId: id(input.id), messageId: id(input.msg) }, { watch: true });
+      return { text: display(text, 1000), ...(engine && { engine: display(engine, 24) }) };
     },
     // The photo of one message for the watch: prepared before the answer (so the fetch is quick and w x h are the
     // JPEG's real size), then a one-time link the phone fetches without Authorization (bridge/watch-photo.mjs).
@@ -519,6 +520,7 @@ export function createWatch({
       try { result = await transcribe(pcm, lang, timing); }
       catch { throw new WatchError('voice-unavailable', 503); }
       const payload = { text: display(result.text, 8192), lang: result.language || lang, ms: Math.max(0, now() - started) };
+      if (payload.text && result.engine) payload.engine = display(result.engine, 24);
       return fit(payload, [[payload, 'text']]);
     },
   };

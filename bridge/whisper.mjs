@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { resolveWhisperModel, whisperBinaries, whisperModelIsMultilingual } from './platform.mjs';
 const localVoice = fileURLToPath(new URL('../.local/voice/', import.meta.url));
@@ -62,8 +63,30 @@ function modelFor(mode) {
 
 const keyFor = (mode, model) => `${mode === 'local-gpu' ? 'gpu' : 'cpu'}:${model}`;
 
+const CPU_ENGINE = 'Whisper on PC';
+const GPU_ENGINE = 'Whisper GPU on PC';
+
+// whisper.cpp can continue on CPU even when the GPU was requested.
+export function whisperStartupEngine(stderr) {
+  const lines = createInterface({ input: stderr });
+  let engine;
+  lines.on('line', line => {
+    if (line.includes('whisper_backend_init_gpu: using ')) engine = GPU_ENGINE;
+    if (/whisper_backend_init_gpu: (no GPU found|failed to initialize )/.test(line)) engine = CPU_ENGINE;
+  });
+  return () => {
+    lines.close();
+    stderr.resume(); // Drain inference diagnostics without logging or retaining them.
+    return engine;
+  };
+}
+
+export async function warmWhisper(mode) {
+  return (await whisperWorker(mode)).base;
+}
+
 // Keep the upstream model resident, on loopback only. Never reuse an unknown service.
-export function warmWhisper(mode = 'local-cpu') {
+function whisperWorker(mode = 'local-cpu') {
   const gpu = mode === 'local-gpu';
   const model = modelFor(mode);
   const key = keyFor(mode, model);
@@ -81,7 +104,8 @@ export function warmWhisper(mode = 'local-cpu') {
     const child = spawn(WHISPER_SERVER, whisperArgs(port, { model, gpu }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     worker = child;
     let failure;
-    child.stderr.on('data', () => {}); // Do not log microphone transcripts.
+    const startupEngine = gpu ? whisperStartupEngine(child.stderr) : () => CPU_ENGINE;
+    if (!gpu) child.stderr.resume();
     child.on('error', e => { failure = e; });
     child.on('exit', () => { failure ||= new Error('Local speech engine stopped'); if (worker === child) { worker = undefined; ready = undefined; workerKey = undefined; } });
     const base = `http://127.0.0.1:${port}`;
@@ -91,7 +115,7 @@ export function warmWhisper(mode = 'local-cpu') {
       const response = await fetch(`${base}/health`, { signal: AbortSignal.timeout(500) }).catch(() => null);
       if (response?.ok) {
         if (worker === child) loadedKey = key;
-        return base;
+        return { base, engine: startupEngine() };
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
@@ -145,7 +169,11 @@ export function createSpeechSingleFlight() {
 
 const runSingleFlight = createSpeechSingleFlight();
 
-export async function transcribe(pcm, lang = 'en', { mode = 'local-cpu', waitMs, timing } = {}) {
+export async function transcribe(pcm, lang, options) {
+  return (await transcribeWithEngine(pcm, lang, options)).text;
+}
+
+export async function transcribeWithEngine(pcm, lang = 'en', { mode = 'local-cpu', waitMs, timing } = {}) {
   if (lang !== 'en' && lang !== 'ja') throw new Error('Unsupported transcription language');
   if (!voiceAvailable() && mode === 'local-cpu') throw new Error('Local speech recognition is not configured');
   if (!Buffer.isBuffer(pcm) || pcm.length % 2 || pcm.length > 16000 * 2 * 90) throw new Error('Invalid microphone PCM');
@@ -155,15 +183,15 @@ export async function transcribe(pcm, lang = 'en', { mode = 'local-cpu', waitMs,
     throw new Error('Japanese transcription requires a multilingual Whisper model (run setup with --multilingual or set WHISPER_MODEL)');
   }
   // Empty/tiny captures and digital silence must not produce a hallucinated reply.
-  if (pcm.length < 8000) return '';
+  if (pcm.length < 8000) return { text: '' };
   let energy = 0;
   for (let i = 0; i < pcm.length; i += 2) energy += pcm.readInt16LE(i) ** 2;
-  if (Math.sqrt(energy / (pcm.length / 2)) < 30) return '';
+  if (Math.sqrt(energy / (pcm.length / 2)) < 30) return { text: '' };
   return runSingleFlight(async () => {
     const cold = !ready || loadedKey !== keyFor(mode, model);
     const started = performance.now();
-    let base;
-    try { base = await warmWhisper(mode); }
+    let worker;
+    try { worker = await whisperWorker(mode); }
     finally {
       if (timing && cold) timing.workerStart = Math.round(performance.now() - started);
     }
@@ -174,11 +202,11 @@ export async function transcribe(pcm, lang = 'en', { mode = 'local-cpu', waitMs,
       form.set('language', lang);
       form.set('response_format', 'json');
       form.set('temperature', '0');
-      const response = await fetch(`${base}/inference`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+      const response = await fetch(`${worker.base}/inference`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
       if (!response.ok) throw new Error(`Local transcription failed (${response.status})`);
       const result = await response.json();
       if (typeof result.text !== 'string') throw new Error('Invalid local transcription response');
-      return result.text.trim();
+      return { text: result.text.trim(), engine: worker.engine };
     } catch (e) {
       // A timed-out native inference may still be running; discard that worker.
       if (e.name === 'TimeoutError' || e.name === 'AbortError') stopWhisper();

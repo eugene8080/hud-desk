@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { before } from './mail.mjs';
 import { MAX_IMAGE_BYTES, readView } from './image.mjs';
 import { chatHtmlToText } from './chat-text.mjs';
-import { createChatSpeech, MAX_ASSET_BYTES } from './chat-voice.mjs';
+import { createChatSpeech, FUNASR_ENGINE, MAX_ASSET_BYTES } from './chat-voice.mjs';
 import { CHAT_TRANSLATE_TARGETS, DEFAULT_TRANSLATION_MODEL, isTranslateTarget, localModelName, translateEntries, translationAvailable } from './chat-translate.mjs';
 import { exportFileName, isPng, MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
 import { MAX_SHARE_TEXT_BYTES, shareLimits, utf8Length } from '../app/src/chat-article.mjs';
@@ -297,7 +297,7 @@ function chatMessage(item, transcript) {
     : transcript?.url === url ? transcript : undefined;
   const id = validId(item.id) ? item.id : undefined;
   return {
-    url, imageUrl, pdfUrls: pdfs.map(a => assetURL(a.srcURL) || assetURL(a.id)),
+    url, imageUrl, pdfUrls: pdfs.map(a => assetURL(a.srcURL) || assetURL(a.id)), transcriptEngine: spoken?.engine,
     message: {
       id, from: text(item.senderName), own: item.isSender === true, date: date(item.timestamp), text: caption,
       ...(tag && { media: tag }),
@@ -682,21 +682,22 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         ...(options?.watch && { title: chats.ready ? chats.read().items.get(id)?.title ?? '' : '' }),
       };
     },
-    'POST /api/chat/transcribe': async (_params, input) => {
+    'POST /api/chat/transcribe': async (_params, input, { watch } = {}) => {
       if (!input || Object.keys(input).length !== 2 || !validId(input.chatId) || !validId(input.messageId)) throw badRequest();
       const { chatId, messageId } = input;
       const row = (await messages(chatId)).find(row => row.message.id === messageId);
       if (!row?.message.voice) throw new BeeperError('voice-unavailable', 404);
+      const answer = ({ text, language, engine }) => ({ text, language, ...(watch && engine && { engine }) });
       const { transcript, language } = row.message.voice;
-      if (transcript) return { text: transcript, language: language || '' };
+      if (transcript) return answer({ text: transcript, language: language || '', engine: row.transcriptEngine });
       if (!row.url) throw new BeeperError('voice-unavailable', 404);
       const key = messageKey(chatId, messageId);
-      if (transcribing.has(key)) return transcribing.get(key);
+      if (transcribing.has(key)) return answer(await transcribing.get(key));
       if (transcribing.size >= 24) throw new BeeperError('voice-busy', 503);
       const pending = (async () => {
         try {
           const result = await speech.transcribe(() => request('GET', assetPath, { query: { url: row.url } }));
-          const value = { text: text(result?.text), language: text(result?.language) };
+          const value = { text: text(result?.text), language: text(result?.language), engine: FUNASR_ENGINE };
           if (!value.text || !value.language) throw new Error('Empty transcript');
           retain(transcripts, key, { ...value, url: row.url });
           return value;
@@ -704,7 +705,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         finally { transcribing.delete(key); }
       })();
       transcribing.set(key, pending);
-      return pending;
+      return answer(await pending);
     },
     // A photo or sticker for the glasses (2026-11-27): the asset from Beeper, dithered by imaging.
     'POST /api/chat/image': async (_params, input) => {

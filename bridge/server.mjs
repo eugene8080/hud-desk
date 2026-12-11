@@ -10,7 +10,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { executable } from './platform.mjs';
 import * as o from './orca.mjs';
 import * as secrets from './secrets.mjs';
-import { transcribe, voiceAvailable, startWhisper, WHISPER_SERVER } from './whisper.mjs';
+import { transcribe, transcribeWithEngine, voiceAvailable, startWhisper, WHISPER_SERVER } from './whisper.mjs';
+import { FUNASR_ENGINE } from './chat-voice.mjs';
 import { MailError } from './gmail.mjs';
 import { allowPrivateHost, before, createMail, readMailConfig } from './mail.mjs';
 import { BeeperError, createBeeper, MAX_SHARE_BODY_BYTES, readBeeperConfig } from './beeper.mjs';
@@ -485,6 +486,7 @@ export function createBridge({
   localCloudGate.read = localCloudDispatch.readImageCloud;
   localCloudGate.model = localCloudDispatch.imageModel;
   Object.assign(routes, localCloud.routes);
+  const whisperTranscribe = localCloudOptions.whisperTranscribe ?? transcribeWithEngine;
   async function voiceTranscribe(q, pcm, timing) {
     if (!pcm.length) return { text: '' };
     const lang = langOf(q);
@@ -495,22 +497,25 @@ export function createBridge({
         try {
           const text = await localCloudDispatch.transcribeCloud(choice, pcm, lang, { quiet: Boolean(timing) });
           if (!timing) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
-          return { text };
+          return { text, engine: choice === 'gemini' ? 'Gemini (cloud)' : 'OpenRouter (cloud)' };
         } finally {
           if (timing) timing.inference = Date.now() - started;
         }
       }
-      const text = await transcribe(pcm, lang, {
+      const result = await whisperTranscribe(pcm, lang, {
         mode: choice === 'local-gpu' ? 'local-gpu' : 'local-cpu', waitMs: timing ? 5000 : 0, timing,
       });
       if (!timing) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
-      return { text };
+      return result;
     } catch (error) {
       if (!timing) console.log(`local-cloud task=voice choice=${choice} failed duration=${Date.now() - started}ms`);
       throw error;
     }
   }
-  routes['POST /api/transcribe'] = (q, pcm) => voiceTranscribe(q, pcm);
+  routes['POST /api/transcribe'] = async (q, pcm) => {
+    const { text } = await voiceTranscribe(q, pcm);
+    return { text };
+  };
   const keyFile = watchKey(watchOptions.keyFile);
   const ffmpeg = watchOptions.ffmpeg ?? (() => watchFfmpeg(local.ffmpegPath) || watchFfmpeg(beeperSettings?.speech.ffmpeg));
   const englishAvailable = watchOptions.englishAvailable ?? (async () => {
@@ -550,7 +555,7 @@ export function createBridge({
       if (!funAsrAvailable()) throw new Error('Chat speech setup required');
       const result = await watchSpeech.transcribePcm(pcm, lang, timing);
       if (typeof result?.text !== 'string' || !result.language) throw new Error('Chat speech inference failed');
-      return result;
+      return { ...result, engine: FUNASR_ENGINE };
     },
   });
   const watch = (req, res, url, key) => handleWatch(req, res, url, watchRoutes[key], {
