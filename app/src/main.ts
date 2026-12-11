@@ -32,7 +32,7 @@ import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
-import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
+import { formatReset, RESET_MODES, resetModeLabel, usageProviders, usageSections, type ResetMode } from './usage-reset';
 import { filterAgents, agentFilterName, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
 import { createPhone, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
@@ -8372,14 +8372,16 @@ async function record(target: VoiceTarget, hold = false) {
   }, 1500);
 }
 
-// The Usage page as bars: one group per provider, one bar per window (5h, week, month).
+// The Usage page as bars, with separate headings for Antigravity model pools.
 function usagePage(u: Usage, mode: ResetMode): UsagePage {
-  const all = Object.entries(u).filter(([, v]) => v && typeof v === 'object' && 'provider' in v);
+  const all = usageProviders(u);
   const ok = all.filter(([, v]) => v.status === 'ok');
-  const ng = all.filter(([, v]) => v.status !== 'ok').map(([name]) => name);
-  const groups = ok.map(([name, v]) => ({ name: providerName(v.provider || name), bars: ([
-    ['5h', v.session], [tr('weekly'), v.weekly], [tr('monthly'), v.monthly],
-  ] as const).filter(([, limit]) => !!limit).map(([label, limit]) => ({ label, percent: limit!.usedPercent, reset: formatReset(limit!, mode) })) }));
+  const ng = all.filter(([, v]) => v.status !== 'ok').map(([name, v]) => providerName(v.provider || name));
+  const groups = ok.flatMap(([name, v]) => usageSections(v).map(({ label, windows }, index) => ({
+    name: index ? `  ${label}` : [providerName(v.provider || name), label].filter(Boolean).join(' · '),
+    bars: ([['5h', windows.session], [tr('weekly'), windows.weekly], [tr('monthly'), windows.monthly]] as const)
+      .flatMap(([label, limit]) => limit ? [{ label, percent: limit.usedPercent, reset: formatReset(limit, mode) }] : []),
+  })));
   return { title: tr('usageTitle'), reset: tr('resetLine', resetModeLabel(mode)), groups,
     note: ng.length ? tr('unavailable', ng.join(', ')) : '', none: tr('noInfo') };
 }

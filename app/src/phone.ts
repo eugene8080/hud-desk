@@ -2,9 +2,9 @@
 // Agent / Filter by Workspace selections the glasses use, and provider usage.
 // Session titles and workspace names come from the PC, so every value is set with
 // textContent, never innerHTML.
-import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
+import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type Workspace } from './api';
 import { filterAgents, agentFilterName, matchesAgent, originThreads, originLabel, SESSION_ORIGINS, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
-import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
+import { formatReset, RESET_MODES, usageProviders, usageSections, type ResetMode } from './usage-reset';
 import { CHAT_SORTS, CODING_SORTS, sortLabel, type ChatSort, type CodingSort } from './sort';
 import { extraDimmingLabel, intlLocale, LANG_NAMES, t as tr, type Key, type Lang } from './i18n';
 import { accountName, mailLabelName, mailLabelUnread, matchesMailLabel, type AccountLabels } from './mail';
@@ -2482,23 +2482,25 @@ export function createPhone(deps: PhoneDeps) {
     byId("reset-mode").querySelectorAll<HTMLButtonElement>("button").forEach(button => button.classList.toggle('on', button.dataset.mode === mode));
     const body = byId('usage-body');
     if (!usage) { body.replaceChildren(el('p', 'muted', usageError || tr('usageUnavailable'))); return; }
-    const providers = Object.entries(usage).filter(([, v]) => v && typeof v === 'object' && 'provider' in v);
-    const blocks = providers.map(([name, v]) => {
+    const blocks = usageProviders(usage).map(([name, v]) => {
       const block = el('div', 'provider');
       block.append(el('div', 'provider-name', deps.agentName(v.provider || name)));
       if (v.status !== 'ok') { block.append(el('p', 'muted', tr('usageStatusUnavailable'))); return block; }
-      const windows = WINDOWS.filter(([key]) => v[key]);
-      if (!windows.length) block.append(el('p', 'muted', tr('usageNone')));
-      for (const [key, label] of windows) {
-        const limit = v[key] as UsageLimit;
-        const percent = Math.max(0, Math.min(100, Math.round(limit.usedPercent * 10) / 10));
-        const line = el('div', 'limit');
-        line.append(el('span', 'pct', `${percent}%`), el('span', 'meter-l', tr(label)), el('span', 'meter-r', formatReset(limit, mode)));
-        const bar = el('div', 'bar');
-        const fill = el('div', 'fill');
-        fill.style.width = `${percent}%`;
-        bar.append(fill);
-        block.append(line, bar);
+      for (const { label: section, windows } of usageSections(v)) {
+        if (section) block.append(el('div', 'provider-group', section));
+        if (!WINDOWS.some(([key]) => windows[key])) block.append(el('p', 'muted', tr('usageNone')));
+        for (const [key, label] of WINDOWS) {
+          const limit = windows[key];
+          if (!limit) continue;
+          const percent = Math.max(0, Math.min(100, Math.round(limit.usedPercent * 10) / 10));
+          const line = el('div', 'limit');
+          line.append(el('span', 'pct', `${percent}%`), el('span', 'meter-l', tr(label)), el('span', 'meter-r', formatReset(limit, mode)));
+          const bar = el('div', 'bar');
+          const fill = el('div', 'fill');
+          fill.style.width = `${percent}%`;
+          bar.append(fill);
+          block.append(line, bar);
+        }
       }
       return block;
     });

@@ -69,3 +69,57 @@ test('provider reset instants survive sanitizing and computer labels use the bri
   assert.equal(recovered.codex.weekly.resetsAt, resetsAt);
   assert.equal(recovered.codex.account, undefined);
 });
+
+test('Antigravity publishes both model pools and Gemini aliases with no account data', async () => {
+  const resetsAt = Date.UTC(2026, 11, 11, 12);
+  const account = { accountId: 'invented-account-id', email: 'fixture@example.com' };
+  const bucket = (group, windowMinutes, usedPercent, reset) => ({
+    group, windowMinutes, usedPercent, resetsAt: reset,
+    name: account.email, windowName: account.accountId, resetDescription: account.email, ...account,
+  });
+  const output = await collectUsage({
+    codex: { status: 'ok' },
+    antigravity: { status: 'ok', ...account, usageMetadata: account,
+      session: { usedPercent: 11, resetsAt, resetDescription: account.email },
+      buckets: [
+        bucket('Claude and GPT models', 10080, 0, null),
+        bucket('Gemini Models', 10080, 58, resetsAt),
+        bucket('Claude and GPT models', 300, 23, resetsAt),
+        bucket(account.email, 300, 99, resetsAt),
+      ],
+    },
+    antigravityTarget: account, antigravityAccounts: [account],
+  });
+  assert.deepEqual(Object.keys(output), ['claude', 'codex', 'cursor', 'antigravity']);
+  const { session, weekly, groups, monthly } = output.antigravity;
+  assert.equal(monthly, null);
+  assert.deepEqual(groups.gemini, { session, weekly });
+  assert.equal(session.usedPercent, 11);
+  assert.equal(weekly.usedPercent, 58);
+  assert.equal(session.resetsAt, resetsAt);
+  assert.equal(groups.claudeGpt.session.usedPercent, 23);
+  assert.deepEqual(groups.claudeGpt.weekly, { usedPercent: 0, resetsAt: null, resetDescription: '', computerResetDescription: '' });
+  assert.doesNotMatch(JSON.stringify(output), /invented-account-id|fixture@example\.com|usageMetadata|accountId/);
+});
+
+test('Antigravity keeps the provider windows when Orca supplies only Gemini', async () => {
+  const output = await collectUsage({ codex: { status: 'ok' }, antigravity: {
+    status: 'ok', buckets: [{ group: 'Gemini Models', windowMinutes: 300, usedPercent: 33 }],
+    weekly: { usedPercent: 41 },
+  } });
+  assert.equal(output.antigravity.session.usedPercent, 33);
+  assert.equal(output.antigravity.weekly.usedPercent, 41);
+  assert.equal(output.antigravity.groups, undefined);
+});
+
+test('Antigravity is unavailable for an error record or older Orca with no record', async () => {
+  const limits = { codex: { status: 'ok' } };
+  const missing = (await collectUsage(limits)).antigravity;
+  const failed = (await collectUsage({ ...limits, antigravity: {
+    status: 'error', error: 'fixture@example.com / invented-account-id',
+    session: { usedPercent: 11 }, buckets: [{ group: 'Gemini Models', windowMinutes: 300, usedPercent: 12 }],
+  } })).antigravity;
+  assert.deepEqual(missing, { provider: 'antigravity', status: 'unavailable', session: null, weekly: null, monthly: null });
+  assert.deepEqual(failed, missing);
+  assert.doesNotMatch(JSON.stringify(failed), /fixture@example\.com|invented-account-id/);
+});

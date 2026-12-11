@@ -448,6 +448,8 @@ export const ja: Record<Key, string> = {
   glassesInCase: 'ケース内',
   connUnpaired: '未接続 · タップして接続設定',
   usageUnavailable: '使用量を取得できません',
+  usageGemini: 'Gemini',
+  usageClaudeGpt: 'Claude と GPT',
   usageNone: '使用量の情報なし',
   usageStatusUnavailable: '取得できません',
   usageLimitLine: ' · {0} · リセット {1}',

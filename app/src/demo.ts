@@ -518,9 +518,14 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
         const resetsAt = Date.now() + minutes * 60000;
         return { usedPercent, resetsAt, resetDescription: '', computerResetDescription: new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(resetsAt).replace(',', '') };
       };
+      const gemini = { session: limit(18, 97), weekly: limit(42, 5712) };
       return {
         claude: { provider: 'claude', status: 'ok', session: limit(12, 120), weekly: limit(30, 3192) },
         codex: { provider: 'codex', status: 'ok', session: null, weekly: limit(55, 3192) },
+        antigravity: {
+          provider: 'antigravity', status: 'ok', ...gemini,
+          groups: { gemini, claudeGpt: { session: limit(9, 205), weekly: limit(27, 6810) } },
+        },
       };
     }
     case 'GET /api/providers':

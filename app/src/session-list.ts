@@ -1,7 +1,7 @@
 import { clipBytes, fitLabel, glassTextWidth } from './text';
 import { intlLocale, t } from './i18n';
 declare const __APP_VERSION__: string;
-export const agentLabel = (id: string) => ({ hermes: 'Hermes', codex: 'Codex', claude: 'Claude', pi: 'Pi', cursor: 'Cursor', opencode: 'OpenCode', gemini: 'Gemini' }[id] || id);
+export const agentLabel = (id: string) => ({ hermes: 'Hermes', codex: 'Codex', claude: 'Claude', pi: 'Pi', cursor: 'Cursor', opencode: 'OpenCode', gemini: 'Gemini', antigravity: 'Antigravity' }[id] || id);
 export const sessionListTitle = (count: number) => `HUD Desk ${__APP_VERSION__} · ${t('sessionCount', count)}`;
 
 // Preserve the handle/provider suffix inside the native 48-byte compact text-row budget.

@@ -108,6 +108,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   watch-dictate-first (Claude, hud-watch e615ff4, pushed to hud-watch main): Dictate first in both Reply menus.
 - 2026-12-11 UTC worker chat-voice-translate (Antigravity; merged, beta 1.0.259): Messaging clicks transcribe voice notes before opening photos, adds 'Transcribe voice notes' menu item, localized status-row hints/progress/failures (glasses native/fine + phone preview), 9-language Translate picker/select with bridge `target` + `chatTranslateTargets` gating, and FunASR `auto` default for Chinese voice notes. See docs/chat.md and docs/worklog.md.
 - 2026-12-11 UTC worker markets-chart-axes (Cursor; merged, beta 1.0.259): smaller axis labels (Scientifica on the glasses, 0.82 scale on the phone) and the intraday chart as page 1 of every ticker, index or stock. Open: coordinator merge. See docs/worklog.md.
+- 2026-12-11 UTC worker usage-antigravity (Codex, NOT merged) added Antigravity's Gemini and Claude + GPT usage windows to the bridge, glasses and phone. See docs/session-reader.md and docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): worker markets-chart-axes (Cursor) merged: labelled X and Y
   axes on every Markets chart, glasses and phone. Intraday axis times are in the phone's zone (the page's clock).
   Open: his G2/phone check.

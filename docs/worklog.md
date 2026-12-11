@@ -96,6 +96,19 @@ block, no edit to unrelated Markets tests.
 
 2026-12-11 UTC worker markets-chart-axes (Cursor; merged 19cbff4, beta 1.0.259): Eugene, after beta 1.0.258 on the G2, "chart axes work although the font is too big for the axes" and the chart should be the first page for an index and a stock. Axis labels are Scientifica (5×11) on the glasses at every page font, and the 12 px face at 0.82 scale on the phone in both themes; the plot takes the space that frees. Every ticker opens on the intraday chart, then the quote or the company overview and the rest of today's pages; with no series, page 1 is one line (`Intraday unavailable: …`; `no data` when the read names no error). Demo previews, invented prices only, in `.local/markets-chart-axes/`: glasses-demo500-terminus-page1-v2.png, glasses-demo500-ttyp0-page1-v2.png, glasses-fbkm-terminus-page1-v2.png, glasses-fbkm-ttyp0-page1-v2.png, glasses-fbkm-terminus-eps-v2.png, glasses-fbkm-ttyp0-eps-v2.png, phone-demo500-page1-dark-v2.png, phone-demo500-page1-light-v2.png, phone-fbkm-page1-dark-v2.png, phone-fbkm-page1-light-v2.png, phone-fbkm-eps-dark-v2.png, phone-fbkm-eps-light-v2.png. They show page 1 as the chart (Pg1/8 for FBKM, Pg1/2 for the index preview) and the EPS chart at page 5. The fixture quote is 10 Dec and this run is 11 Dec, so the watchlist footer includes the date: French `Plus ancien` and Korean `첫 시세` keep that line under 540 px, and the phone source-line test accepts the date. App tsc, app build, and the suite: 1,652 tests, 1,650 pass, 0 fail, 2 skipped. NOT done: beta, push, merge, bridge restart, a live provider check. Stayed out of Messaging.
 
+2026-12-11 UTC worker usage-antigravity (Codex, NOT merged): Coding Usage shows Antigravity after Claude,
+Codex and Cursor. Both Gemini and Claude + GPT have five-hour and weekly bars on the glasses and phone,
+with the existing reset modes. A read-only Orca check found both model pools and missing reset timestamps
+for Claude + GPT. The bridge preserves the Gemini windows at the top level and adds normalized groups
+without account metadata. Tests cover the four windows, missing or failed Orca records, JSON privacy, phone
+rendering and glasses fit at every font. TypeScript and the app build passed.
+Full suite: 1,656 tests, 1,652 passed, 2 skipped and 2 failed. Both failures reproduce on the untouched
+base commit (Bloomberg watchlist timestamp format and French FMP footer width) and are outside this task.
+Demo previews: `.local/usage-antigravity/glasses-terminus.png`, `.local/usage-antigravity/glasses-ttyp15.png`
+(the simulator's glasses preview canvas because the framebuffer API returned solid green), and
+`.local/usage-antigravity/phone.png` (simulator WebView). NOT done: physical G2 or phone checks
+(simulator only). The worker brief holds beta, push, merge and bridge restart. See docs/session-reader.md.
+
 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): coordinator merged worker markets-chart-axes (Cursor; 4e683a8;
 merge c228a37). Eugene: "All of the stock charts, security charts need X and Y axes with labels." Every Markets chart
 (intraday line, EPS, GAAP EBIT, revenue and EBIT segments) on the glasses and the phone has a Y axis with nice-step

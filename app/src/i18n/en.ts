@@ -471,6 +471,8 @@ export const en = {
   glassesInCase: 'in case',
   connUnpaired: 'Not connected · tap to pair',
   usageUnavailable: 'Usage unavailable',
+  usageGemini: 'Gemini',
+  usageClaudeGpt: 'Claude + GPT',
   usageNone: 'No usage information',
   usageStatusUnavailable: 'Unavailable',
   usageLimitLine: ' · {0} · resets {1}',

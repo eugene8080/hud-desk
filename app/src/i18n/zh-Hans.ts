@@ -456,6 +456,8 @@ export const zhHans: Record<Key, string> = {
   glassesInCase: '在充电盒中',
   connUnpaired: '未连接 · 点按以配对',
   usageUnavailable: '用量不可用',
+  usageGemini: 'Gemini',
+  usageClaudeGpt: 'Claude 和 GPT',
   usageNone: '没有用量信息',
   usageStatusUnavailable: '不可用',
   usageLimitLine: ' · {0} · {1} 重置',
