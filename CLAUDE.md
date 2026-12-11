@@ -95,7 +95,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
-- 2026-12-11 UTC worker watch-speech-warm (Codex, NOT merged) added background FunASR warm-up with ten-minute failure backoff, a ten-minute watch idle window, dictation stage timings, and a five-second watch wait for busy Whisper. See docs/watch-api.md and docs/worklog.md.
+- 2026-12-11 UTC beta 1.0.256 (bridge 1.0.256, app unchanged): worker watch-speech-warm (Codex) merged: HUD Watch
+  dictation timed out on a cold FunASR start (36.7 s after a restart); the worker now warms on watch activity and at
+  start, stays 10 min after watch use, backs off failed warm-ups. Open: his watch dictation check; workers
+  markets-chart-axes (Cursor) and coding-chat-wrap (Claude) running.
+- 2026-12-11 UTC worker watch-speech-warm (Codex; merged, beta 1.0.256) added background FunASR warm-up with ten-minute failure backoff, a ten-minute watch idle window, dictation stage timings, and a five-second watch wait for busy Whisper. See docs/watch-api.md and docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.255 (bridge 1.0.255, app unchanged): worker watch-say-errors (Antigravity) merged: HUD Watch
   send failures answer explicit codes (409 terminal-closed / read-only, 502 send-uncertain, 503 orca-unavailable) and
   every watch 5xx logs a filtered reason. The two coding/say 500s of 2026-12-10/11 stay unexplained (no reason was
@@ -566,7 +570,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.255. When Even Hub
+  1.0.256. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
