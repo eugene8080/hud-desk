@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.267 (bridge 1.0.267, app unchanged): coordinator merged worker watch-dictation-parts (Codex;
+dcdddbf and review fix 3960b07; merge c077e7d), dispatched and reviewed by the HUD Watch coordinator session. Measured
+with the 1.0.264 log fields: the watch recorded 109,146 B (30.6 s) but the bridge received 43,610 B ('bytes=43610
+seconds=11.0') and answered with the first 11 s; a 41,513 B clip arrived whole: bodies over about 43.6 KB are cut
+between Garmin's phone relay and the bridge with no error. New POST /api/watch/transcribe/part?upload=&part= (parts of
+at most 65,536 B, in memory, at most 4 uploads, 120 s after the last part, 1 MB total); transcribe with
+upload/parts/total joins them, a missing part answers 409 upload-incomplete with `bytes`; every transcribe answer
+carries `bytes`; logs numbers only. Older watch builds unchanged. Bridge restart: in this commit; version sent to the
+HUD Watch coordinator, whose parts build waits for it.
+
+Same day, with Eugene's OK: Orca issue stablyai/orca#64010 filed (Orca recreates a terminal in a worktree being
+deleted, so the delete fails on Windows) and a comment on stablyai/orca#21763 (retries refused unless they repeat the
+first call's --delete-branch choice). Both stuck worktree entries (ai-phone-openrouter, watch-speech-resident) cleared
+with the workaround in the entry below.
+
 2026-12-11 UTC Orca 'Delete failed' worktrees (coordinator; Orca 1.4.288, Windows): Eugene asked why deletes keep failing.
 Evidence from %APPDATA%\orca\logs (daemon.log, main.trace.ndjson) for watch-speech-resident: 10:02:38 the worker's two
 terminals closed (operator_close); 10:33:21 Orca created a NEW shell session in that worktree with no startup command
@@ -45,7 +60,7 @@ check.
 dictation 500 responses. The part route still emits only the numeric log line. A synthetic decoder error
 verified the 500 reason log. All 86 watch tests passed. No merge, push, beta or bridge restart.
 
-2026-12-11 UTC worker watch-dictation-parts (Codex GPT-6; NOT merged, no beta, no bridge restart): the
+2026-12-11 UTC worker watch-dictation-parts (Codex GPT-6; merged c077e7d, beta 1.0.267): the
 watch recorded 109,146 bytes of Ogg Opus in 30.6 s without recorder truncation. The bridge received
 43,610 bytes and returned 200 with 11.0 s of audio transcribed. A 12 s clip of 41,513 bytes arrived whole.
 Added watch API v1 part storage, ordered assembly, retryable 409 replies and audio byte counts on transcribe
