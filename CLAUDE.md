@@ -112,6 +112,12 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   slot rows (`44 px` tap targets) onto `main`'s 7-style `#hud-style` picker, and moved `tests/hud-rain-archive.test.mjs`
   onto `tests/app-loader.mjs`. Verified `tsc`, app build, Track 1 check, full suite `1,855/1,857` pass (`2` skipped, `0`
   fail), and post-merge Demo preview matching `01-rain-archive-compact.png`. Open: coordinator merge, beta, and G2 check.
+- 2026-12-11 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon, NOT merged): 4x supersampled perspective
+  text for **Prism Chassis** (angled blades) and **Veil Meridian** (veil arcs) with 8 px legibility guard + per-style
+  `Text perspective: Off / Subtle / Full` setting (default Full, stored in style overrides, nine languages), plus softer
+  monotonic `L4-5 -> L1 -> L0` Veil Meridian crescent washes and wide pearl glow (with 4x4 Bayer dithering). Previews
+  (`compare-perspective.png`, `compare-wash.png`) in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`;
+  `tsc`, build, and full suite passed (1,856/1,858, 2 skipped, 0 fail). Open: merge, beta, Eugene's G2 check.
 - 2026-12-11 UTC beta 1.0.280 (bridge 1.0.280): seven HUD styles in Settings > HUD home > HUD style; CIQ mock company view;
   jagged Demo charts. Next: the original (Gemini) Rain Archive replaces the Opus one; perspective text option.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): all seven HUD styles registered and switchable in Settings > HUD

@@ -7,7 +7,7 @@ Module: `app/src/hud-home/styles/prism-chassis.ts`
 Fonts & loader: `app/src/hud-home/styles/prism-chassis/`
 Reference concept: `docs/hud-home/track-2.md` (section `### 04 — Prism Chassis`)
 Concept art (outside repo): `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\04-prism-chassis\`
-Build previews (outside repo): `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\` (`preview.png`, `compare.png`)
+Build previews (outside repo): `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\` (`preview.png`, `compare.png`, `compare-perspective.png`)
 
 ## Overview
 
@@ -46,8 +46,8 @@ Measured on the 16-level hardware-quantized Demo preview (`preview.png`, all 16 
 
 ## Concept elements kept vs adapted
 
-- **Kept**: All 7 asymmetric 45° chamfered glass blades with notched mid-panel shoulder tabs, double-walled beveled rims, directional glass sheen, diagonal micro-mesh texture, specular corner glints, slanted 10-cell usage bars, horizontal markets dividers, glowing top-right alert pip, waiting diamond / done checkmark coding icons, recessed dock channel, and glowing faceted crystal prism cursor.
+- **Kept**: All 7 asymmetric 45° chamfered glass blades with notched mid-panel shoulder tabs, double-walled beveled rims, directional glass sheen, diagonal micro-mesh texture, specular corner glints, perspective-skewed text locked onto each angled blade plane (via 4× supersampled offscreen affine/projective warping in `app/src/hud-home/styles/text-warp.ts`, controlled by the per-style `Text perspective: Off / Subtle / Full` setting stored with style overrides, default `Full`), slanted 10-cell usage bars and markets dividers aligned to the blade perspective, glowing top-right alert pip, waiting diamond / done checkmark coding icons, recessed dock channel, and glowing faceted crystal prism cursor.
 - **Adapted for `576 × 288` G2 legibility**:
-  - **Strictly horizontal text baselines** inside the angled blades (the concept art's ~3° tilted baselines cause pixel stair-stepping at `576 × 288`, as noted in `docs/hud-home/track-2.md`).
+  - **8 px post-warp cap-height guard**: headline runs `>= 8 px` after warping (`14:32` clock, `FRI 11 DEC` date) render at full projective blade skew + gentle vertical foreshortening in `Full` mode, while smaller `< 8 px` values (weather, usage labels, markets, messages, coding) automatically cap at `Subtle` perspective so fine glyphs stay crisp; setting `Text perspective` to `Off` draws strictly horizontal text everywhere.
   - **Slightly wider inner drawers** (110 px text width vs ~85 px in the concept) so real live messages (3 lines), CJK text, and full Demo tickers (`DEMO500`, `DEMOTECH`, `FBKM 131.40 +2.07%`) fit legibly without excessive clipping while preserving `260 × 140` 100% clear centre glass.
   - **Compact `..` truncation** in Chivo Mono feeds (Chivo's `U+2026` ellipsis renders as a low bar at ~5 px cap height) with preserved spacing between truncated sender/workspace heads and bodies.

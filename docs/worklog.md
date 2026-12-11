@@ -41,6 +41,29 @@ failed), and live headless Chromium Demo preview (`.local/hud-rain-archive/05-ra
 (exact visual match with `main`'s Demo securities). NOT done: merge to `main`, beta upload, push, Veil Meridian
 (already on `main`), or physical G2 check.
 
+2026-12-11 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon, NOT merged; merged main `4813fd2`):
+(1) **Perspective text for Prism Chassis and Veil Meridian**: added shared 4x supersampled offscreen text warping
+(`app/src/hud-home/styles/text-warp.ts`: `bladeWarp` affine/projective blade planes for Prism Chassis, `arcWarp`
+curve-following canopy/meridian arcs + radial crescent-lens tilt for Veil Meridian, 3x3 stratified bilinear
+anti-aliased downsampling into 16 green levels, and the 8 px post-warp cap-height guard that falls back to Subtle for
+small runs). Added per-style `Text perspective: Off / Subtle / Full` (default `Full`) stored with each style's
+overrides (`_perspective` in `hud-catalog.ts`, `HudStyle.perspective` + `HudStyleFrame.perspective` in `styles/types.ts`,
+`hud-render.ts`, `hud-home.ts`, `phone-hud.ts`, `main.ts`), localized in all nine `app/src/i18n/*.ts` files (style
+names stay proper names). Side-by-side `Off | Subtle | Full` previews (`compare-perspective.png`) and refreshed
+`preview.png` / `compare.png` rendered in headless Chromium and exported to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\` and `04-prism-chassis\`.
+(2) **Softer, gradual Veil Meridian washes and rail glow** (Eugene's G2 feedback on beta 1.0.280): replaced the abrupt
+crescent wash and tight pearl halo in `app/src/hud-home/styles/veil-meridian.ts` (`crescentWashLevel`, `railGlowLevel`,
+`post`) with long monotonic gradients peaking around level 4-5 (`CRESCENT_WASH_PEAK = 4.2`, `RAIL_GLOW_PEAK = 4.6`)
+and cascading smoothly across every intermediate level (`4 -> 3 -> 2 -> 1 -> 0`) over ~144 px (crescents) and
+92x56 px (bottom meridian pearl plume) with 4x4 ordered Bayer dithering while keeping data text at high contrast
+(`L10-15`) and the `180x110` centre 100% clear (`74.6%` clear glass, all 16 levels used, 0 warnings). Exported
+before/after `compare-wash.png` to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`.
+Tests: added `tests/hud-text-perspective.test.mjs` (4 tests) and a monotonic >=4-level quantized wash profile test in
+`tests/hud-style-veil-meridian.test.mjs`; updated `docs/hud-home/styles/veil-meridian.md` and `prism-chassis.md`.
+Checks: `tsc --noEmit`, Vite app build, and full test suite (1,858 tests: 1,856 passed, 0 failed, 2 skipped). NOT done:
+beta, push, or merge.
+
 2026-12-11 UTC beta 1.0.280 (bridge 1.0.280: the Capital IQ mock company view changed bridge files): seven HUD styles selectable in Settings > HUD home > HUD style
 (5d3e5e8): Vector Ledger plus six track-2 styles built in parallel (Rain Archive: hud-home-v1, Claude Opus; Smoked
 Optics, Veil Meridian, Prism Chassis: Antigravity Gemini 4 Neon; Phosphor Strata, Smoked Strata: Codex), shared

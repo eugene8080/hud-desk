@@ -7,7 +7,7 @@
 // place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
 import { t as tr, type Key } from '../i18n';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
-import { checkOverride, fieldsForKind, indexSymbol, INDICES, slotPairs, slotPosition, tickerName, type HudOverrides, type SlotOverride } from './hud-catalog';
+import { checkOverride, fieldsForKind, indexSymbol, INDICES, slotOverrideOf, slotPairs, slotPosition, textPerspectiveOf, tickerName, withTextPerspective, type HudOverrides, type SlotOverride, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
 
@@ -17,7 +17,7 @@ export type PhoneHudDeps = {
   overrides(): HudOverrides;
   save(next: HudOverrides): Promise<void>;
   // The registered HUD styles (proper names, never translated) and the one on the glasses.
-  styles(): { id: string; name: string; resetLabel: string }[];
+  styles(): { id: string; name: string; resetLabel: string; perspective?: boolean }[];
   style(): string;
   setStyle(id: string): Promise<void>;
   provider(): string;             // the selected Markets source ('demo' in Demo mode)
@@ -78,7 +78,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
   let typing = '';
 
   const effective = (slot: HudSlot): HudSlot => {
-    const o = deps.overrides()[slot.id];
+    const o = slotOverrideOf(deps.overrides(), slot.id);
     return o ? { ...slot, field: o.field, params: { ...o.params } } : slot;
   };
   async function set(slot: HudSlot, next: SlotOverride) {
@@ -221,10 +221,23 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     const style = byId('hud-style');
     if (style) {
       const styles = deps.styles();
-      style.replaceChildren(select(tr('hudStyleLabel'), styles.map(s => ({ value: s.id, text: s.name })), deps.style(), id => {
-        typing = ''; status = '';
-        void deps.setStyle(id).then(render);
-      }));
+      const active = styles.find(s => s.id === deps.style());
+      const rows: HTMLElement[] = [
+        select(tr('hudStyleLabel'), styles.map(s => ({ value: s.id, text: s.name })), deps.style(), id => {
+          typing = ''; status = '';
+          void deps.setStyle(id).then(render);
+        }),
+      ];
+      if (active?.perspective) {
+        rows.push(select(tr('hudPerspectiveLabel'), [
+          { value: 'off', text: tr('hudPerspectiveOff') },
+          { value: 'subtle', text: tr('hudPerspectiveSubtle') },
+          { value: 'full', text: tr('hudPerspectiveFull') },
+        ], textPerspectiveOf(deps.overrides()), next => {
+          void deps.save(withTextPerspective(deps.overrides(), next as TextPerspective));
+        }));
+      }
+      style.replaceChildren(...rows);
     }
     const host = byId('hud-slots');
     if (!host) return;

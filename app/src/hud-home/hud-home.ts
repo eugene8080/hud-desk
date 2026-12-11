@@ -11,7 +11,7 @@ import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { hudTextFilter } from './hud-fonts';
-import { applyOverrides, type HudOverrides } from './hud-catalog';
+import { applyOverrides, textPerspectiveOf, type HudOverrides } from './hud-catalog';
 import { HUD_DESIGN } from './hud-design';
 
 // The start-screen preference: 'off' starts on the module list; anything else (unset included) on the HUD.
@@ -235,8 +235,10 @@ export function createHudHome(deps: HudHomeDeps) {
       if (!canvas) canvas = fallback ??= softCanvas();
       // Demo mode draws its invented data as if a bridge answered (the Demo bridge has every module).
       const drawn = withTempUnit(shown(), deps.tempUnit?.() ?? 'c');
-      return renderStyleFrame(current, hud, canvas, drawn, hudData(drawn, inputs()),
-        { bridge: deps.demo() || deps.bridge(), demo: deps.demo(), userLevel: deps.inkLevel(), now: deps.now });
+      return renderStyleFrame(current, hud, canvas, drawn, hudData(drawn, inputs()), {
+        bridge: deps.demo() || deps.bridge(), demo: deps.demo(), userLevel: deps.inkLevel(), now: deps.now,
+        perspective: textPerspectiveOf(overridesOf.get(current.id)),
+      });
     },
     // The minute clock and the reads run only while the HUD is on screen (Demo mode: the clock only).
     start() { feed.start(); },
