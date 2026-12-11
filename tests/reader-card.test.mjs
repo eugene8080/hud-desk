@@ -2045,3 +2045,39 @@ test('Reader busy: the phone mirror carries busy to the card (mirrorRows)', () =
   const rows = mirrorRows([{ marker: '', title: 'A', right: '[PDF]', busy: true }, { marker: '/', title: 'B', right: '' }], { skip: 0, firstItem: 0, itemCount: 2, pick() {} });
   assert.deepEqual([rows[0].busy, rows[1].busy], [true, undefined]);
 });
+
+// ---- Airplane mode (2026-12-11, worker reader-airplane; Eugene: "I tested airplane mode and the reader module
+// disappeared") ----
+// Offline the bar kept only Markets (beta 1.0.244), so the phone had no Reader page while the glasses read the phone's
+// copy. Now the bar keeps the Reader button whenever the glasses offer it on the phone's copy, the Reader page shows
+// the glasses' offline list (the mirror), the add card is hidden and nothing is read from the bridge.
+test('airplane mode: the phone bar keeps the Reader, its page shows the glasses\' offline list, nothing is read from the bridge', async () => {
+  const doc = { id: 'doc-offline', title: 'Harbour field notes', kind: 'pdf', source: 'upload', engine: 'text', addedAt: Date.now(), status: 'ready',
+    opened: false, position: 0, length: 40 };
+  let selected = 'coding';
+  const c = card({ fakeApi: listApi, extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'reader', 'markets'], selected }), copyAvailable: () => true, marketsOffered: () => true } });
+  const listsBefore = c.calls.list;
+  c.phone.connection({ state: 'offline', error: 'offline' });
+  c.phone.render();
+  await settle();
+  const bar = () => [...c.document.querySelectorAll('#module-switch > button.mod')].map(button => button.title);
+  assert.deepEqual(bar(), ['Reader', 'Markets', 'Settings'], 'Coding needs the PC; the Reader and Markets work without it');
+  selected = 'reader';
+  c.phone.render();
+  c.phone.setReaderMirror(mirror({ rows: [{ marker: '/', title: doc.title, right: '[PDF|On phone]', item: doc }] }));
+  await settle();
+  assert.equal(c.document.getElementById('docs-card').hidden, false, 'the Reader page shows');
+  assert.equal(c.document.getElementById('docs-add-card').hidden, true, 'adding needs the PC');
+  assert.ok(c.row('Harbour field notes'), 'the glasses\' offline row is on the phone');
+  assert.match(c.row('Harbour field notes').textContent, /On phone/);
+  c.click(c.row('Harbour field notes').querySelector('.doc-title'));
+  await settle();
+  assert.deepEqual(c.calls.open, ['doc-offline'], 'a tap opens the copy on the glasses');
+  assert.equal(c.calls.list, listsBefore, 'no bridge read while offline');
+  // No phone copy possible (Demo): the Reader is not offered offline.
+  const demo = card({ fakeApi: listApi, extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'reader'], selected: 'coding' }), copyAvailable: () => false } });
+  demo.phone.connection({ state: 'offline', error: 'offline' });
+  demo.phone.render();
+  await settle();
+  assert.deepEqual([...demo.document.querySelectorAll('#module-switch > button.mod')].map(button => button.title), ['Settings']);
+});

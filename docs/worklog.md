@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker reader-airplane (Claude Opus 5.5; branch eugene8080/reader-airplane; NOT merged, no beta, no push, bridge
+untouched): Eugene on 1.0.265: "I tested airplane mode and the reader module disappeared." Verified cause (git blame, then tests
+that fail on 1.0.265's code): `connect()`'s offline branch in app/src/main.ts offered the Reader only when the saved module was
+'reader' (reader-offline, 13f1e27f, beta 1.0.216). Markets-twelvedata (1ab5a784, beta 1.0.244) kept that condition and replaced the
+offline text page with a module list and phone bar that offer Markets, so from any other saved module the Reader was missing from the
+list, the strip, Tab/Ctrl+4 and the phone bar (phone.ts renderBar showed only Markets while not connected); the Coding page stayed a
+text page, so the glasses had no strip. Not the cause: offeredModules(), the module strip (1.0.243), the phone bar icons (1.0.245), the
+offline store opening (it opens at first use). Fix: any failed connect (not Demo) offers the Reader and sets bridgeAway; a PC module
+draws 'Cannot reach your PC' as a module list (row 0 strip/Tab, row 1 reconnects, row 2 'Reader works from the phone's copy'); an
+empty phone copy shows a second line 'Documents you open are kept here 30 days'; a mid-session unreachable Reader read opens the phone
+copy even when empty; the phone bar keeps the Reader offline, its page shows the glasses' offline list without bridge reads or polls.
+Two new strings in nine languages (offlineReaderHint, offlineEmptyHow). Tests: 5 new (4 tests/ui.test.mjs, 1
+tests/reader-card.test.mjs), all 5 fail on the old main.ts/phone.ts. App tsc and build pass; full suite 1,703 tests, 1,701 pass, 0
+fail, 2 skipped. Previews (official simulator, pairing code to https://127.0.0.1:9 so every call is refused, invented documents
+seeded through the app's offline-store module): .local/reader-airplane/ 01 cold start on Coding, 02-03 the strip to the Reader, 04 the
+offline list, 05 a document 'Read from the phone', 06 no copies; glasses and phone for each. NOT done: Eugene's airplane test on his
+phone and G2 (TODOS.md row); the Markets page and Settings > Markets (worker markets-settings-split's area) untouched; a Not-paired
+start still offers no Reader (no pairing, so nothing was ever opened). The worktree's app/node_modules is a junction to the main
+checkout's (same lockfile at 0ebecd3), not committed.
+
 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): coordinator merged worker markets-combined (Antigravity;
 378713d; merge 5323490). Eugene: "fmp and twelve data seem to be complementary. can we have users enable both" and
 "we need to have an option to select FMP and Twelve data simultaneously" (his 1.0.262 screenshots: FMP free filled

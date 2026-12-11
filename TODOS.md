@@ -8,6 +8,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Reader in airplane mode (worker reader-airplane, 2026-12-11; NOT merged): Eugene's airplane test.** Eugene on
+  1.0.265: "I tested airplane mode and the reader module disappeared." With the fix: turn airplane mode on, start HUD Desk
+  from Coding (or any module), and check that (1) the glasses' Coding page reads 'Cannot reach your PC' / 'Reader works
+  from the phone's copy', (2) a click on row 0 opens the strip with Reader in it, Tab and Ctrl+4 reach it too, (3) the
+  Reader lists the documents opened in the last 30 days with `[PDF|On phone]` and one opens, (4) the phone bar shows the
+  Reader button and its page lists the same copies. docs/reader.md 'Reading without the PC'.
 - [ ] **Phone preview as the ring (worker preview-gestures, 2026-12-10): Eugene's phone check.** On the phone's 'On your
   glasses' preview: tap a list row (it opens), double-tap (back), hold (the long-press menu as a list; talks on a Coding,
   Messaging or AI Chat conversation), swipe up/down (cursor) and left/right (pages), in native text and one pixel font. Report
