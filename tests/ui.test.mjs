@@ -753,6 +753,7 @@ test('Markets large-cap company charts turn in Native and recover from slow or r
   assert.deepEqual(Array.from(opening.textObject, c => c.content), [' ', ' '], 'the company page has no scrollable text');
   await h.scroll('down');
   await h.scroll('down');
+  await h.scroll('down');
   const tileMap = () => createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
   const fiscal = tileMap();
   let release;
@@ -786,7 +787,7 @@ test('Markets large-cap company charts turn in Native and recover from slow or r
   assert.equal(tileMap(), charts.at(-1));
   assert.deepEqual(markets.calls, [['quotes'], ['company', 'FBKM US Equity']]);
 
-  // Choose each display option on page 7 without reopening or fetching the ticker.
+  // Choose each display option on the last chart without reopening or fetching the ticker.
   await h.menu(1004);
   await h.scroll('down');
   await h.tap();
@@ -874,7 +875,7 @@ test('Markets opens quote detail when the company endpoint explicitly has no sup
   assert.ok(!h.pages.at(-1).menuObject.menuItems.some(item => item.itemID === 1151));
 });
 
-test('Markets opens an index with its chart on page one and a stock with its chart after overview', async () => {
+test('Markets opens an index and a stock on the intraday chart', async () => {
   const markets = demoMarketsSource(), demo = marketModules['./markets-demo'];
   markets.intraday = async symbol => {
     markets.calls.push(['intraday', symbol]);
@@ -895,8 +896,11 @@ test('Markets opens an index with its chart on page one and a stock with its cha
   await h.back();
   await h.pickRow(4);
   assert.match(page(), /Markets page 1: rendered/);
+  assert.equal(h.pages.at(-1).imageObject.length, 4, 'a stock opens on the chart picture');
+  const stockFirst = frames();
   await h.scroll('down');
   assert.match(page(), /Markets page 2: rendered/);
+  assert.notEqual(frames(), stockFirst, 'the page after the chart is a different picture');
   assert.deepEqual(markets.calls.slice(3), [['company', 'FBKM US Equity'], ['intraday', 'FBKM US Equity']]);
   await h.menu(1151);
   assert.deepEqual(markets.calls.slice(5), [['detail', 'FBKM US Equity']], 'Price and consensus uses the quote, with the chart on the company pages');

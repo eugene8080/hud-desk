@@ -114,13 +114,16 @@ test('phone and glasses charts draw the axes around Demo data without covering t
 });
 
 function textBoxes(svg) {
-  const width = text => [...text].reduce((w, ch) => w + 7.2, 0);
   return [...svg.querySelectorAll('text')].map(node => {
+    const axis = node.classList.contains('cv-y') || node.classList.contains('cv-tick');
+    const unit = axis ? 7.2 * 0.82 : 7.2;
+    const height = axis ? 10 : 12;
     const x = Number(node.getAttribute('x')), y = Number(node.getAttribute('y'));
-    const w = width(node.textContent), anchor = node.getAttribute('text-anchor') || 'start';
+    const w = [...node.textContent].reduce((sum, ch) => sum + unit, 0);
+    const anchor = node.getAttribute('text-anchor') || 'start';
     const left = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
     const middle = node.getAttribute('dominant-baseline') === 'middle';
-    const top = middle ? y - 6 : y - 12;
-    return { left, right: left + w, top, bottom: top + 12, text: node.textContent };
+    const top = middle ? y - height / 2 : y - height;
+    return { left, right: left + w, top, bottom: top + height, text: node.textContent };
   });
 }

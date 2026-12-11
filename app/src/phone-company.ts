@@ -5,6 +5,7 @@
 // Chart rules (the dataviz method; colours are the page's theme tokens, app/index.html '.cv'):
 // - every bar grows from zero; negative values below it; a value on every bar (Eugene reads his charts that way);
 // - a Y axis of three to five nice values with light gridlines, and an X axis under the periods or the session times;
+//   axis labels are the 12 px face scaled to about 10 px (app/index.html), smaller than the values on the bars;
 // - EPS and EBIT are one series: actuals filled in the accent, estimates hollow (the accent outline on a light wash),
 //   the last twelve months after a wider gap; a legend only when both kinds are shown;
 // - segments are categorical: five validated hues in a fixed order (blue, aqua, violet, magenta, yellow; no orange,
@@ -18,16 +19,19 @@ import { chartDomain, companyFacts, companyPlanNote, companySource, epsChart, eb
   yearTable, type BarChartModel, type CompanyTable, type StackChartModel } from './markets-company';
 import type { CompanyRead, IntradayView } from './markets-contract';
 import { axisNumber, intradayTimeTicks, niceValueTicks, placePeriodLabels, thinLabels, type XLabel } from './markets-chart-axes';
-import { clockText, dateText, intradayFacts, intradayPrice, intradaySource, marketsErrorText, type IntradayRead } from './markets';
+import { clockText, dateText, intradayFacts, intradayMissingLine, intradayPrice, intradaySource, type IntradayRead } from './markets';
 import { intradayPlot } from './markets-intraday';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const CHART_HEIGHT = 196;
 // Room above and below the bars for their value labels, and under the plot for the period labels.
-const LABEL_ROOM = 16, TICK_ROOM = 20;
+const LABEL_ROOM = 16, TICK_ROOM = 16;
 // Widths of the 12 px value font (monospace: 0.6 em a character; a wide CJK character a full em), to decide which labels
-// fit their bar's slot before drawing: a label is never clipped or run into its neighbour.
+// fit their bar's slot before drawing: a label is never clipped or run into its neighbour. Axis labels are that face
+// at 0.82, so the gutter and the period row give the spare pixels to the plot.
+const AXIS_SCALE = 0.82, AXIS_H = 10;
 const textWidth = (text: string) => [...text].reduce((w, ch) => w + (/[\u1100-\uffff]/.test(ch) && !/[\u2000-\u206f£€¥]/.test(ch) ? 12 : 7.2), 0);
+const axisWidth = (text: string) => textWidth(text) * AXIS_SCALE;
 // Every `step`-th label, counted back from the last bar (the latest is always labelled): 1 when all fit their slot, else
 // the smallest step whose labels fit `step` slots. The table above the charts holds every figure.
 function labelStep(texts: string[], slot: number): number {
@@ -35,7 +39,7 @@ function labelStep(texts: string[], slot: number): number {
   return Math.max(1, Math.ceil((widest + 4) / slot));
 }
 const shown = (i: number, count: number, step: number) => (count - 1 - i) % step === 0;
-const yGutterPx = (texts: string[]) => Math.ceil(Math.max(...texts.map(textWidth), 8) + 8);
+const yGutterPx = (texts: string[]) => Math.ceil(Math.max(...texts.map(axisWidth), 8) + 8);
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = doc.createElement(tag);
@@ -126,10 +130,10 @@ function yScale(domain: [number, number], top: number, bottom: number) {
 // Y labels in the gutter (class cv-y, so period labels stay cv-tick) and the two axis lines.
 function appendAxes(doc: Document, root: SVGElement, plotLeft: number, plotRight: number, scaleTop: number, axisBottom: number, labelY: number,
   yTicks: Array<{ y: number; text: string }>, xLabels: XLabel[]) {
-  const height = 12;
+  const height = AXIS_H;
   const clampBottom = Math.min(axisBottom + height / 2, labelY - 1);
   const labelled = thinLabels(yTicks, tick => {
-    const width = textWidth(tick.text);
+    const width = axisWidth(tick.text);
     let top = tick.y - height / 2;
     if (top < scaleTop) top = scaleTop;
     if (top + height > clampBottom) top = Math.max(scaleTop, clampBottom - height);
@@ -185,7 +189,7 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
     }
   });
   root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: zero, y2: zero, class: 'cv-zero' }));
-  const periods = placePeriodLabels(chart.points.map(p => p.short), chart.points.map((_, i) => centre(i)), textWidth, 12, 2);
+  const periods = placePeriodLabels(chart.points.map(p => p.short), chart.points.map((_, i) => centre(i)), axisWidth, AXIS_H, 2);
   appendAxes(doc, root, plotLeft, plotRight, LABEL_ROOM, plotBottom, CHART_HEIGHT - 5, yTicks, periods);
   figure.append(root);
   return figure;
@@ -245,7 +249,7 @@ function stackChart(doc: Document, chart: StackChartModel, width: number, id: st
     }
   });
   root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: zero, y2: zero, class: 'cv-zero' }));
-  const periods = placePeriodLabels(chart.short, chart.short.map((_, i) => centre(i)), textWidth, 12, 2);
+  const periods = placePeriodLabels(chart.short, chart.short.map((_, i) => centre(i)), axisWidth, AXIS_H, 2);
   appendAxes(doc, root, plotLeft, plotRight, LABEL_ROOM, plotBottom, CHART_HEIGHT - 5, yTicks, periods);
   figure.append(root);
   // The table twin: every segment's value per period, for reading exact figures and for screen readers.
@@ -286,7 +290,7 @@ export function renderIntradayPanel(doc: Document, series: IntradayView, provide
   const w = Math.max(240, width), h = 168;
   const probe = intradayPlot(series, 0, 0, 10, 10);
   const plotLeft = yGutterPx(probe.axis.values.map(v => axisNumber(v, probe.axis.step)));
-  const plotRight = w - 4, scaleTop = 10, axisBottom = h - 22;
+  const plotRight = w - 4, scaleTop = 10, axisBottom = h - 16;
   const plot = intradayPlot(series, plotLeft + 1, scaleTop, Math.max(8, plotRight - plotLeft - 2), Math.max(8, axisBottom - scaleTop));
   const closes = series.points.map(bar => bar.close);
   const accessible = [title, ...intradayFacts(series), baseline, series.currency ?? '',
@@ -305,7 +309,7 @@ export function renderIntradayPanel(doc: Document, series: IntradayView, provide
     const text = clockText(t);
     const anchor = i === 0 ? 'start' as const : i === times.length - 1 ? 'end' as const : 'middle' as const;
     const x = i === 0 ? plotLeft : i === times.length - 1 ? plotRight : plot.xAt(t);
-    return { text, x, width: textWidth(text), height: 12, anchor };
+    return { text, x, width: axisWidth(text), height: AXIS_H, anchor };
   });
   const placed = thinLabels(timeLabels, label => {
     const left = label.anchor === 'start' ? label.x : label.anchor === 'end' ? label.x - label.width : label.x - label.width / 2;
@@ -340,6 +344,9 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
     });
     panel.append(jump);
   }
+  // The session chart is the first section, for an index and for a stock. A read with no series says so in one line.
+  if (prices?.intraday && intraday) panel.append(intraday);
+  else if (prices) panel.append(el(doc, 'p', 'note', intradayMissingLine(prices.intradayError)));
   const facts = companyFacts(view);
   if (facts.length) panel.append(el(doc, 'p', 'cv-facts muted', facts.join(' · ')));
   const planNote = companyPlanNote(view);
@@ -351,8 +358,6 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
     if (forward) pair.append(table(doc, forward, `${id}-fwd`));
     panel.append(pair);
   }
-  if (intraday) panel.append(intraday);
-  else if (prices?.intradayError) panel.append(el(doc, 'p', 'note', t('marketsNoIntraday', marketsErrorText(prices.intradayError))));
   const quarters = quarterTable(view), years = yearTable(view);
   if (quarters) panel.append(table(doc, quarters, `${id}-q`));
   if (years) panel.append(table(doc, years, `${id}-y`));

@@ -1141,7 +1141,7 @@ export const ko: Record<Key, string> = {
   marketsCached: "저장된 시세",
   marketsQuoteTime: "시세 시각 {0}",
   marketsQuoteTimeUnknown: "시세 시각 알 수 없음",
-  marketsOldestQuote: "최초 시세 {0}",
+  marketsOldestQuote: "첫 시세 {0}",
   marketsIntraday: "장중 가격",
   marketsNoIntraday: "장중 데이터 없음: {0}",
   marketsIntradayCredit: "Twelve Data 한도에 도달했습니다. 한도 재설정 후 새로 고침하세요.",

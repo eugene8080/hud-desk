@@ -71,10 +71,10 @@ import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, pa
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
-import { detailLines, displaySymbol, intradaySource, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
+import { detailLines, displaySymbol, intradayMissingLine, intradaySource, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
 import { createDeskMarkets, phoneMarketsModules } from './markets-desk';
-import { companyCandidate, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, type CompanyPage } from './markets-company';
+import { chartLead, companyCandidate, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, withChartFirst, type CompanyPage } from './markets-company';
 import { quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
@@ -3589,8 +3589,8 @@ function quoteTicker(symbol: string, result: MarketSecurity): TickerScreen {
   const detail = result.detail, footer = sourceLine(detail);
   const [heading, ...lines] = detailLines(detail);
   if (lines.at(-1) === footer) lines.pop();
-  if (!chart && result.intradayError) lines.push(tr('marketsNoIntraday', marketsErrorText(result.intradayError)));
-  return { heading, pages: [], footer, quoteText: lines.join('\n'), intraday: chart };
+  return { heading, pages: [], footer, quoteText: lines.join('\n'), intraday: chart,
+    intradayNote: chart ? undefined : intradayMissingLine(result.intradayError) };
 }
 
 async function openMarketDetail(symbol: string, first: MarketSecurity, read: () => Promise<MarketSecurity>, back: () => unknown,
@@ -3622,7 +3622,8 @@ function layoutQuoteTicker(screen: TextScreen) {
   const ticker = screen.tickerView!;
   if (ticker.quoteText === undefined) return;
   const pages = quotePicturePages(ticker.quoteText, screen.fine!, ticker.footer);
-  ticker.pages = ticker.intraday ? [ticker.intraday, ...pages] : pages;
+  const lead = ticker.intraday ?? chartLead(undefined, ticker.intradayNote || intradayMissingLine());
+  ticker.pages = withChartFirst(pages, lead);
   screen.offset = Math.min(screen.offset ?? 0, ticker.pages.length - 1);
 }
 
@@ -3675,7 +3676,7 @@ async function pickMarketsProvider(up?: Up) {
 // data is left out) are pictures in four tiles, whatever the list font: swipe turns them, a click reads them again, a
 // double-click goes back to the watchlist, the long-press menu has Refresh and the detail page ('Price and consensus').
 type TickerScreen = { heading: string; pages: CompanyPage[]; footer: string; pendingPage?: number;
-  quoteText?: string; intraday?: Extract<CompanyPage, { kind: 'intraday' }> };
+  quoteText?: string; intraday?: Extract<CompanyPage, { kind: 'intraday' }>; intradayNote?: string; };
 const MARKETS_COMPANY_DETAIL_ID = 1151;
 
 function marketIntradayPage(result: MarketSecurity, provider: string): Extract<CompanyPage, { kind: 'intraday' }> | undefined {
@@ -3684,13 +3685,10 @@ function marketIntradayPage(result: MarketSecurity, provider: string): Extract<C
 }
 
 function companyScreenOf(view: CompanyRead, provider: string, result?: MarketSecurity): TickerScreen {
-  const pages = companyPages(view);
-  const series = result && marketIntradayPage(result, provider);
-  if (series) pages.splice(1, 0, series);
-  else if (result?.intradayError && pages[0].kind === 'overview') {
-    pages[0].facts.push(tr('marketsNoIntraday', marketsErrorText(result.intradayError)));
-  }
-  return { heading: companyTitle(view), pages, footer: companySource(view, provider) };
+  const lead = result
+    ? marketIntradayPage(result, provider) ?? chartLead(undefined, intradayMissingLine(result.intradayError))
+    : undefined;
+  return { heading: companyTitle(view), pages: withChartFirst(companyPages(view), lead), footer: companySource(view, provider) };
 }
 // The font the pages start from: the list's pixel font, else the reader's (pages are always pictures).
 const companyFont = (): FineFont => listText !== 'native' ? listText : smallFont;
@@ -3816,7 +3814,10 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   const symbol = identity.symbol, revision = marketsRevision;
   const notice = (message: string, result?: MarketSecurity): TickerScreen => {
     const company = companyScreenOf(identity, provider, result);
-    company.pages[0] = { kind: 'overview', title: companyTitle(identity), facts: [message], valuation: null, forward: null };
+    const overview: CompanyPage = { kind: 'overview', title: companyTitle(identity), facts: [message], valuation: null, forward: null };
+    const at = company.pages.findIndex(page => page.kind === 'overview');
+    if (at >= 0) company.pages[at] = overview;
+    else company.pages.push(overview);
     return company;
   };
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: 0,

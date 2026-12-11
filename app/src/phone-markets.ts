@@ -6,7 +6,7 @@
 // when the source has them (Bloomberg, Demo data), else the quote detail the glasses show (Eugene, 2026-12-10: "we
 // don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
-import { dailyLimitText, detailLines, displaySymbol, fixed, formatPct, formatPrice, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
+import { dailyLimitText, detailLines, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
   type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA } from './markets-twelve-data';
@@ -238,7 +238,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     node.setAttribute('role', 'region');
     node.setAttribute('aria-label', displaySymbol(symbol));
     if (state?.intraday) node.append(renderIntradayPanel(doc, state.intraday, settings?.provider ?? '', width, state.intradayError));
-    else if (state?.intradayError) node.append(el(doc, 'p', 'note', tr('marketsNoIntraday', marketsErrorText(state.intradayError))));
+    else if (state) node.append(el(doc, 'p', 'note', intradayMissingLine(state.intradayError)));
     // The quote detail: the glasses' detail page lines without its first (the row above names the security).
     if (state && 'detail' in state) {
       node.append(...detailLines(state.detail).slice(1).map(line => el(doc, 'p', '', line)));

@@ -60,10 +60,12 @@ its company view (or quote) under the row (section 'Company view').
 
 ## Intraday price
 
-For indices, currencies, commodities and other quote pages, the first page shows the session line and its
-price, change and available open, high and low. A company ticker puts the line on page 2, after the overview.
-The phone panel puts it after the company overview or above the quote detail and labels it with the same session date.
-The dashed line marks the previous close when available. The plot uses actual bar timestamps rather than giving
+Opening any ticker, an index or a stock, starts on the intraday chart (2026-12-11). Page 1 is that line, with
+the price, change and open, high and low it already shows. The quote or the company overview follows, then the
+forward multiples, the quarterly beats, the fiscal years and the EPS, EBIT and segment charts. When the provider
+has no intraday series, page 1 is one line (`Intraday unavailable: …`) and the rest follows; the page is never
+empty. The phone puts the same chart, or that one line, first under the ticker, ahead of the company sections.
+The Charts jump still moves to the first chart. The dashed line marks the previous close when available. The plot uses actual bar timestamps rather than giving
 each bar the same time slot. Every chart includes its source, data time and delay.
 
 Since 2026-12-11 the glasses picture and the phone chart both draw axes. The Y axis is three to five labels on
@@ -442,7 +444,9 @@ a blank event capture, so it has no native scrollable text.
 left gutter, with three to five labels on round steps that cover the series: EPS per share, and EBIT, revenue and
 segments in the millions the chart title already names. A light gridline crosses the plot at each label, under the
 bars. The X axis is a horizontal line with the period under each bar, the same short name the page uses (FY24, 26Q1).
-Those names shorten (24, Q1), then drop from the middle, when they would overlap. The plot shrinks to leave the gutter;
+Those names shorten (24, Q1), then drop from the middle, when they would overlap. Axis labels are Scientifica
+(5×11), the smallest picture font, at every page-font setting, so a large page font does not enlarge them; the
+plot takes the space that smaller labels free. The plot shrinks to leave the gutter;
 the labels are not clipped. One zero line stays. Every bar still carries its value (in the largest monospace font in
 which every label fits its slot; when none fits, no labels, never cut ones);
 negative bars hang below zero with their label underneath; estimates are hollow outlines and their labels dim; LTM is
@@ -458,16 +462,19 @@ button in the link colour (underlined while open; no chevron: at 360 px the row 
 the price and the three 44 px buttons). A tap opens that security on the glasses (`openMarketFromPhone`: Markets first
 when the glasses show another module, the watchlist cursor on its row so a double-click comes back to it, then the same
 page a click opens) and, under the row, its sections; a second tap closes them. One ticker is open at a time. A click on
-the glasses opens the same ticker's sections on the phone. The sections are the glasses' pages in HTML: facts, the
-valuation sum and forward multiples (side by side from 480 px of card width), quarterly EPS, fiscal years, then four
-SVG charts and the source line. The Charts button at the start of the panel jumps to the first chart.
+the glasses opens the same ticker's sections on the phone. The sections are the glasses' pages in HTML: the intraday chart first (or one line when it has no series), then
+facts, the valuation sum and forward multiples (side by side from 480 px of card width), quarterly EPS, fiscal
+years, then the EPS, EBIT and segment charts and the source line. The Charts button at the start of the panel
+jumps to the first chart.
 Providers without company support show the quote detail. Company read errors are shown in the ticker panel.
 The phone and glasses share the ticker read on open. A watchlist refresh keeps the panel's
 charts and open tables while its data, language and width are the same.
 
 **Chart rules on the phone** (the dataviz method; colours are tokens on `.cv` in `app/index.html`). Since 2026-12-11
-the same axes as the glasses, in both themes: Y labels (`.cv-y`) and period labels (`.cv-tick`) in the muted token,
-axis lines (`.cv-axis`) in the text token, and gridlines plus the zero line (`.cv-grid`, `.cv-zero`) in the control-line
+the same axes as the glasses, in both themes. Axis labels are the 12 px face drawn at 0.82 scale (about 10 px),
+smaller than the values on the bars, and the plot uses the space that frees. Y labels (`.cv-y`) and period labels
+(`.cv-tick`) are in the muted token, axis lines (`.cv-axis`) in the text token, and gridlines plus the zero line
+(`.cv-grid`, `.cv-zero`) in the control-line
 token. Actuals in the accent, estimates hollow (the accent outline on an 18 % accent wash), LTM after a wider gap; bars
 at most 24 px wide with a 4 px rounded data end and a square base; a value on every bar. A label is never clipped: when
 the labels are wider than their slot they drop the currency's mark (the title names the currency), then go on every

@@ -1141,7 +1141,7 @@ export const fr: Record<Key, string> = {
   marketsCached: "Cours en cache",
   marketsQuoteTime: "Heure du cours {0}",
   marketsQuoteTimeUnknown: "Heure du cours inconnue",
-  marketsOldestQuote: "Cours le plus ancien {0}",
+  marketsOldestQuote: "Plus ancien {0}",
   marketsIntraday: "Intrajournalier",
   marketsNoIntraday: "Intrajournalier indisponible : {0}",
   marketsIntradayCredit: "Limite Twelve Data. Actualisez après le rétablissement des crédits.",
