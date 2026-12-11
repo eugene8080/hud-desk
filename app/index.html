@@ -333,16 +333,12 @@
       .mkt-add { display: flex; gap: 8px; align-items: center; }
       .mkt-add input { flex: 1; min-width: 0; }
       .mkt-add button { margin: 0; flex: none; }
-      #markets-provider-field { display: block; position: relative; }
-      #markets-provider-preview {
-        display: block; min-height: var(--tap); padding: 8px 40px 8px 12px; margin-top: 4px;
-        color: var(--text); font-size: var(--s2); overflow-wrap: anywhere;
-        border: 1px solid var(--ctl-line); border-radius: var(--r-ctl);
-        background: var(--surface-2) var(--chev-down) no-repeat right 10px center / 20px 20px;
-      }
-      #markets-provider-preview[hidden] { display: none; }
-      #markets-provider-preview:not([hidden]) + select { position: absolute; inset: 0; height: 100%; margin: 0; opacity: 0; }
-      #markets-provider-field:focus-within #markets-provider-preview { outline: 2px solid var(--accent); outline-offset: 2px; }
+      #markets-providers { margin-top: 4px; border-top: 1px solid var(--line); }
+      .mkt-provider-group { border-top: 1px solid var(--line); }
+      .mkt-provider-group:first-child { border-top: 0; }
+      .mkt-provider-group > .check { border-top: 0; }
+      .mkt-provider-form { margin: 4px 0 12px 0; padding-left: 12px; border-left: 2px solid var(--line); }
+      .mkt-provider-form[hidden] { display: none; }
       /* Markets company view (2026-12-10; app/src/phone-company.ts, docs/markets.md 'Company view'). The ticker is a
          button in the link colour (underlined while open): it opens the security on the glasses and its sections under
          the row. Chart
@@ -884,9 +880,10 @@
           </div>
         </form>
         <p class="note" id="markets-ticker-note" data-i18n="marketsTickerNote">Write tickers as on the Bloomberg Terminal: IBM US Equity, 700 HK Equity, SPX Index. Without a yellow key, Equity is added.</p>
-        <label id="markets-provider-box" hidden><span data-i18n="marketsProviderLabel">Data source</span>
-          <span id="markets-provider-field"><span id="markets-provider-preview" aria-hidden="true" hidden></span><select id="markets-provider"></select></span>
-        </label>
+        <div id="markets-provider-box" role="group" aria-labelledby="markets-provider-label" hidden>
+          <span class="field-l" id="markets-provider-label" data-i18n="marketsProviderLabel">Data source</span>
+          <div id="markets-providers"></div>
+        </div>
         <p id="markets-status" class="muted" role="status"></p>
       </section>
       <!-- Add to calendar (2026-12-02; app/src/phone-calendar.ts): the event the AI chat open on the glasses proposed,

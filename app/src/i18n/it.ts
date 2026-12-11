@@ -1213,4 +1213,10 @@ export const it: Record<Key, string> = {
   marketsFmpTermsLink: "i termini di FMP",
   marketsCoAnnual: "Esercizi",
   marketsCoSegments: "Segmenti",
+  marketsCombinedChoice: "Twelve Data + FMP",
+  marketsCombinedNote: "Attiva entrambi per prezzi e grafici da Twelve Data, dati aziendali da FMP.",
+  marketsCombinedDelay: "Twelve Data: {0} · FMP: {1}",
+  marketsCombinedListDelay: "TD borsa/piano · FMP piano",
+  marketsTwelvePlan: "Non incluso nel piano Twelve Data",
+  marketsNoKeyTag: "senza chiave",
 };

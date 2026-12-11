@@ -1214,4 +1214,10 @@ export const zhHans: Record<Key, string> = {
   marketsFmpTermsLink: "FMP 的条款",
   marketsCoAnnual: "财年",
   marketsCoSegments: "分部",
+  marketsCombinedChoice: "Twelve Data + FMP",
+  marketsCombinedNote: "同时开启后，行情和图表来自 Twelve Data，公司数据来自 FMP。",
+  marketsCombinedDelay: "Twelve Data：{0} · FMP：{1}",
+  marketsCombinedListDelay: "TD市场/套餐 · FMP套餐",
+  marketsTwelvePlan: "不在你的 Twelve Data 套餐内",
+  marketsNoKeyTag: "无密钥",
 };

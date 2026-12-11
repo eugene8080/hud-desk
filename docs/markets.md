@@ -1,6 +1,6 @@
 # Markets
 
-Updated: 2026-12-10 UTC
+Updated: 2026-12-11 UTC
 
 Markets is a HUD Desk module: a watchlist of tickers on the glasses, a detail page per ticker with consensus estimates,
 and a phone card to edit the list. HUD Desk is the entry in Even's Daily Utility contest Finance track. The same data
@@ -217,6 +217,41 @@ so two currencies are never mixed.
 - Previews (synthetic FMP fixtures, official simulator, 2026-12-10): `.local/markets-fmp/` in the worker's worktree
   (not tracked): `01-phone-settings-fmp.png`, `02-glasses-watchlist-fmp.png`, `03-glasses-company-overview-fmp.png`,
   `04-phone-company-card-fmp.png`, `05-glasses-company-intraday-fmp.png`, `06-glasses-company-quarters-fmp.png`.
+
+## Twelve Data + FMP together (`app/src/markets-combined.ts`)
+
+Twelve Data and FMP are independent on/off toggles in **Settings → Markets** (checkboxes on the phone, toggleable `[x]` /
+`[ ]` rows on the glasses' **Data source** picker) — there is no separate third entry. Bloomberg, Yahoo Finance and Demo
+remain single choices: selecting one of them turns both phone sources off, and switching a phone source on turns them off.
+A phone source without a saved key cannot be switched on; its row stays disabled and names the missing key. Old saved
+single-provider settings (`bloomberg`, `twelve-data`, `fmp`, `yahoo`) load unchanged as that single choice.
+
+When both Twelve Data and FMP are switched on (`provider: 'twelve-fmp'` internally):
+- **Watchlist**: both sources use the same ticker form (`AAPL`, `0700.HK`, `^GSPC`), so turning the second phone source on
+  keeps the watchlist that was showing and saves it under `markets-combined-list` (up to 30 tickers). Removing one key while
+  both are on automatically steps back to the remaining keyed phone source.
+- **Row 0 and menu**: the glasses' watchlist head reads `Twelve Data + FMP <time>` (shortened to `TD + FMP` when stale or
+  multi-page so it fits row 0 in all nine languages) and the long-press menu reads `Data: Twelve Data + FMP`.
+- **Per-provider limits and counters**: both providers keep their own rate windows, daily reset times (00:00 UTC for Twelve
+  Data, 20:00 UTC / 3 PM EST for FMP), per-section `'Not in your FMP plan'` notes, and independent daily counters
+  (`Twelve Data credits today` and `FMP calls today`) shown together in Settings and on the Markets card.
+
+**Routing and fallback table**:
+
+| Data piece | Primary | Fallback | Attribution when served |
+| --- | --- | --- | --- |
+| Watchlist quotes | Twelve Data (live-ish free tier) | FMP when Twelve Data fails, is rate/daily-limited, or does not support the symbol (e.g. `^GSPC`) | `Source: Twelve Data` if all rows came from Twelve Data, `Source: FMP` if all fell back to FMP, `Source: Twelve Data, FMP` with both delay notes when mixed |
+| Intraday 5-minute chart (Page 1) | Twelve Data (`/time_series`) | FMP (`/stable/historical-chart/5min`) on failure, credit limit, or unsupported symbol | `Source: Twelve Data` or `Source: FMP`, with that provider's own delay note |
+| Company view (valuation, forward multiples + analyst counts, fiscal years + estimates, LTM, EPS/EBIT/segment charts, next earnings) | FMP | Twelve Data fills `valuation.price` (and derived totals/multiples) only when FMP lacks a price in the same currency; if FMP refuses a symbol (`fmp-plan`) while Twelve Data has a quote, opens Twelve Data's quote + intraday with `Consensus: Not in your FMP plan` | `Source: FMP` on pure FMP company pages; `Source: Twelve Data, FMP` when mixed |
+| Quarterly EPS beats | FMP (`/stable/earnings`, Starter+) | Twelve Data (`/earnings`, Grow+ where available; cached 24 h and probed at most once per key if plan-blocked); else keeps `Quarterly EPS: Not in your FMP plan` | Glasses Quarterly EPS page names `Source: FMP` or `Source: Twelve Data` individually; phone company panel names `Source: Twelve Data, FMP` when mixed |
+| Quote & consensus (`detail`) | Twelve Data quote + FMP consensus (P/E updated to live price) | FMP quote when Twelve Data fails or does not support the symbol | `Source: Twelve Data, FMP` when both contribute, else whichever provider supplied the page |
+
+- **Attribution and sharing**: every page on both the glasses and the phone names only the provider(s) whose data it
+  displays, each with its own delay note; the phone's watchlist source line links `Twelve Data` and `FMP` independently when
+  present. Sharing a glasses picture while both are on shows the Markets licence warning (`shotMarketsLicence`).
+- Previews (invented Demo shapes, 2026-12-11): `.local/markets-combined/` (not tracked): `01-glasses-intraday.png`,
+  `02-glasses-company-overview.png`, `03-phone-settings-both.png`, `04-phone-settings-one-key.png`,
+  `05-phone-company-combined.png`.
 
 ## Providers
 

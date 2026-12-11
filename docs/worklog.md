@@ -16,6 +16,40 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker markets-combined (Antigravity Gemini 4 Neon; NOT merged): implemented simultaneous Twelve Data + FMP
+selection for HUD Desk Markets on branch `eugene8080/markets-combined` per Eugene's request and design change (independent
+toggles, no third combined entry), and fixed the beta 1.0.262 FMP watchlist-key bug. Watchlist-key bug verified cause: in
+`app/src/phone-markets.ts`, `setKey()` ran `update()` whose `write()` returned `undefined`, then called
+`deps.changed(settings ?? undefined)` passing the old `settings` object (still `provider: 'fmp'`) instead of `undefined`;
+in `app/src/main.ts`, `marketsChanged(settings)` saw `previous.answer.provider === settings.provider` (`switched = false`),
+so `seedMarketsWatchlist()` copied stale `{ symbol, error: 'fmp-key-required' }` rows back into `marketsWatchlist`, pushed
+them back to the phone, and skipped `readMarketsWatchlist()`, while tapping a ticker opened `company()` directly using the
+newly saved `fmpKey`. Fix: `phone-markets.ts` now passes `next ?? undefined` to `deps.changed` (so saving/removing a key
+clears stale error rows and triggers an immediate watchlist refresh), and `main.ts` `seedMarketsWatchlist` drops stale
+`*-key-required` rows once the provider's key is saved. Combined selection and routing (`app/src/markets-combined.ts`,
+`app/src/markets-desk.ts`, `app/src/markets-twelve-data.ts`, `app/src/markets.ts`, `app/src/markets-company.ts`,
+`app/src/phone-markets.ts`, `app/src/main.ts`, `app/src/share.ts`, `app/index.html`, all nine `app/src/i18n/*.ts` files):
+phone Settings → Markets and the glasses' Data source picker offer Bloomberg / Yahoo / Demo as single choices and Twelve
+Data and FMP as independent toggles (checkboxes on the phone, `[x]`/`[ ]` toggle rows on the glasses); unkeyed phone
+sources stay disabled with their missing-key note and `saveSettings` refuses switching them on; old saved single-provider
+settings load unchanged; enabling the second phone source keeps the showing watchlist under `markets-combined-list` (max
+30) and removing one key while both are on steps back to the remaining keyed source. With both on (`provider: 'twelve-fmp'`
+internally), watchlist quotes and intraday charts route Twelve Data first with FMP fallback, company fundamentals route FMP
+first with Twelve Data price fallback only when missing in the same currency (and out-of-plan FMP symbols fall back cleanly
+to Twelve Data quote + intraday with `Consensus: Not in your FMP plan`), and quarterly EPS beats route FMP first then
+Twelve Data `/earnings` (cached 24 h, probed at most once per key when plan-blocked) else keeping `Quarterly EPS: Not in
+your FMP plan`. Every page on glasses and phone names only the provider(s) shown (`Source: Twelve Data`, `Source: FMP`, or
+`Source: Twelve Data, FMP` with both delay notes when mixed); glasses row 0 shows `Twelve Data + FMP` (`TD + FMP` when
+stale/paged), both daily counters and rate/reset rules stay independent, and `shotMarketsLicence` applies to `twelve-fmp`.
+Generated five invented-data Demo-shape previews under `.local/markets-combined/`: `01-glasses-intraday.png`,
+`02-glasses-company-overview.png`, `03-phone-settings-both.png`, `04-phone-settings-one-key.png`,
+`05-phone-company-combined.png`. Checked: `npx --prefix app tsc -p app --noEmit`, `npm --prefix app run build`, and full
+suite `node --test --test-concurrency=8 tests/*.test.mjs` (1,697 tests: 1,695 passed, 0 failed, 2 skipped), including new
+`tests/markets-combined.test.mjs` (8 tests) and a glasses picker + key-save regression test in `tests/ui.test.mjs`. Docs
+updated in `docs/markets.md`, `store/features.md` (feature list only), `docs/worklog.md`, and `CLAUDE.md`. NOT done: merge
+to `main`, push, beta upload, bridge restart, live Twelve Data / FMP API calls, and real G2 / phone hardware check (waits
+on coordinator review/merge and Eugene's check).
+
 2026-12-11 UTC beta 1.0.263 (bridge 1.0.263): coordinator merged the chat-voice-translate follow-up (Antigravity; de41511;
 merge 36002ee): Eugene's tap design for Messaging pages with his decisions (2026-12-11: translation both automatic and
 on demand; short words on the bar with a list fallback; his voice notes are Cantonese, asrLanguage 'yue' kept). One

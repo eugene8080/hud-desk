@@ -27,6 +27,7 @@ export function loadCompanyModules(globals = {}) {
   imports['./markets-intraday'] = load('markets-intraday.ts');
   imports['./markets-twelve-data'] = load('markets-twelve-data.ts', { URL, AbortSignal });
   imports['./markets-fmp'] = load('markets-fmp.ts', { URL, AbortSignal });
+  imports['./markets-combined'] = load('markets-combined.ts', { URL, AbortSignal });
   imports['./coding-read'] = load('coding-read.ts');
   imports['./markets-read'] = load('markets-read.ts');
   imports['./markets'] = load('markets.ts');
@@ -35,5 +36,5 @@ export function loadCompanyModules(globals = {}) {
   imports['./phone-company'] = load('phone-company.ts');
   const demo = load('markets-demo.ts');
   return { i18n, imports, load, fine: imports['./fine-text'], markets: imports['./markets'], axes: imports['./markets-chart-axes'], intraday: imports['./markets-intraday'], company: imports['./markets-company'],
-    glasses: imports['./markets-company-glasses'], phoneCompany: imports['./phone-company'], demo, twelve: imports['./markets-twelve-data'], fmp: imports['./markets-fmp'] };
+    glasses: imports['./markets-company-glasses'], phoneCompany: imports['./phone-company'], demo, twelve: imports['./markets-twelve-data'], fmp: imports['./markets-fmp'], combined: imports['./markets-combined'] };
 }

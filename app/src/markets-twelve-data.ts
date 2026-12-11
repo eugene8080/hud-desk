@@ -10,6 +10,7 @@ function numeric(value: unknown): number | undefined {
 export const TWELVE_DATA_DELAY = 'Feed delay unspecified. Coverage and timing vary by instrument and plan.';
 export const TWELVE_DATA_ORIGIN = 'https://api.twelvedata.com';
 export const TWELVE_DATA = 'twelve-data';
+export const TWELVE_DATA_SOURCE = 'Twelve Data';
 export const TWELVE_DATA_MAX = 8;
 export const twelveDataSymbol = (text: string) => {
   const symbol = text.trim().toUpperCase();
@@ -72,7 +73,13 @@ function providerError(value: unknown) {
   if (error?.status !== 'error') return;
   const message = typeof error.message === 'string' ? error.message : '';
   const limit = Number(error.code) === 429 || /(?:credit|quota).*(?:limit|exceed|run out)|(?:limit|exceed|run out).*credit/i.test(message);
-  return { code: limit ? 429 : Number(error.code), daily: limit && /\b(?:daily|per day|today|current day|for the day|next day)\b/i.test(message) };
+  const plan = !limit && (Number(error.code) === 402 || Number(error.code) === 403 ||
+    /\b(?:plan|upgrade|exclusively|subscription|grow|pro|ultra|enterprise)\b/i.test(message));
+  return {
+    code: limit ? 429 : Number(error.code),
+    daily: limit && /\b(?:daily|per day|today|current day|for the day|next day)\b/i.test(message),
+    plan,
+  };
 }
 
 export async function requestTwelveDataDetail(
@@ -132,6 +139,48 @@ export function normalizeTwelveDataIntraday(input: unknown, symbol: string, now:
   };
 }
 
+export type TwelveDataEarningsRow = {
+  date: string;
+  epsActual?: number;
+  epsEstimated?: number;
+  surprise?: number;
+};
+
+export type TwelveDataEarnings = {
+  symbol: string;
+  currency?: string;
+  asOf: string;
+  rows: TwelveDataEarningsRow[];
+};
+
+export function normalizeTwelveDataEarnings(input: unknown, symbol: string, now: number): TwelveDataEarnings {
+  const payload = input as { meta?: { currency?: unknown }; earnings?: unknown } | null;
+  if (!Array.isArray(payload?.earnings)) throw new Error('no data');
+  const currency = typeof payload.meta?.currency === 'string' && /^[A-Za-z]{3}$/.test(payload.meta.currency)
+    ? payload.meta.currency : undefined;
+  const rows: TwelveDataEarningsRow[] = [];
+  for (const item of payload.earnings) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const date = typeof r.date === 'string' ? r.date.slice(0, 10) : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(`${date}T12:00:00Z`))) continue;
+    const epsActual = numeric(r.eps_actual);
+    const epsEstimated = numeric(r.eps_estimate);
+    const diff = numeric(r.difference);
+    if (epsActual === undefined && epsEstimated === undefined) continue;
+    const surprise = diff ?? (epsActual !== undefined && epsEstimated !== undefined ? epsActual - epsEstimated : undefined);
+    rows.push({
+      date,
+      ...(epsActual !== undefined && { epsActual }),
+      ...(epsEstimated !== undefined && { epsEstimated }),
+      ...(surprise !== undefined && { surprise }),
+    });
+  }
+  if (!rows.length) throw new Error('no data');
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  return { symbol, ...(currency && { currency }), asOf: new Date(now).toISOString(), rows };
+}
+
 function retryAt(response: Response, time: number, daily: boolean) {
   const header = response.headers.get('Retry-After');
   const retry = header && /^\d+$/.test(header) ? time + Number(header) * 1000 : Date.parse(header ?? '');
@@ -151,6 +200,8 @@ const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
 export function createTwelveDataReader(request: typeof fetch = fetch, now = Date.now, storage?: RateStorage) {
   const cache = new Map<string, MarketQuote>();
   const series = new Map<string, IntradayView>();
+  const earningsCache = new Map<string, TwelveDataEarnings>();
+  let earningsPlanBlocked = false;
   let credits: number[] = [];
   let cooldown = 0;
   let dailyReset = 0;
@@ -317,10 +368,49 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
         return view;
       });
     },
+    earnings(symbol: string, key: string) {
+      return enqueue(async generation => {
+        if (twelveDataSymbol(symbol) !== symbol) throw new Error('bad symbol');
+        await loadRate();
+        if (!key || generation !== revision) throw new Error('twelve-key-required');
+        if (earningsPlanBlocked) throw new Error('twelve-plan');
+        const start = now(), cached = earningsCache.get(symbol);
+        syncDay(start);
+        credits = credits.filter(credit => start - credit < MINUTE);
+        if (cached && start - Date.parse(cached.asOf) < DAY) return cached;
+        const wait = Math.max(cooldown, credits.length >= TWELVE_DATA_MAX ? credits[0] + MINUTE : 0);
+        if (wait > start) {
+          throw new Error(dailyReset > start ? `twelve-daily:${new Date(dailyReset).toISOString()}` : 'twelve-limit');
+        }
+        await reserve(1, start);
+        if (generation !== revision) throw new Error('twelve-key-required');
+        const { response, result } = await requestData('/earnings', { symbol }, key, request);
+        if (generation !== revision) throw new Error('twelve-key-required');
+        const error = providerError(result), code = response.ok ? error?.code : response.status;
+        if (code === 429 || error?.code === 429) {
+          const until = retryAt(response, now(), !!error?.daily);
+          cooldown = Math.max(cooldown, until);
+          if (error?.daily) dailyReset = Math.max(dailyReset, until);
+          await saveRate();
+          throw new Error(error?.daily ? `twelve-daily:${new Date(dailyReset).toISOString()}` : 'twelve-limit');
+        }
+        if (code === 402 || code === 403 || error?.plan) {
+          earningsPlanBlocked = true;
+          throw new Error('twelve-plan');
+        }
+        if (code === 401) throw new Error('twelve-key-access');
+        if (!response.ok || error) throw new Error('twelve-unavailable');
+        const view = normalizeTwelveDataEarnings(result, symbol, now());
+        earningsCache.set(symbol, view);
+        return view;
+      });
+    },
     clear() {
       revision++;
+      earningsPlanBlocked = false;
       cache.clear();
       series.clear();
+      earningsCache.clear();
       // Keep reservations, daily count and cooldown even when a key is removed and re-entered.
     },
   };

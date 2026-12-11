@@ -587,6 +587,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   LTM and revenue by product segment) without Bloomberg or a PC. Indices (`^GSPC`, `^IXIC`, `^DJI`) show quote and
   intraday only. Free allows 250 calls a day across ~87 symbols (end-of-day); symbols or sections outside your FMP plan
   show 'Not in your FMP plan' while the rest of the page stays visible. Settings tracks this phone's FMP calls today.
+- Twelve Data and FMP together: in Settings → Markets (and the glasses' Data source picker), Twelve Data and FMP toggle
+  independently once their keys are saved so you can enable both at once (quotes and intraday charts from Twelve Data
+  with FMP fallback; company pages and consensus from FMP with Twelve Data quarterly EPS/quote fallback where available),
+  keeping one shared watchlist, separate daily counters and per-page source attribution.
 - Long-press menu: Refresh, the data source, the menu font and Extra dimming.
 - Phone: Markets' card lists the watchlist with each price and change as the glasses show them; Up / Down / Remove per
   ticker and an Add field ('IBM US Equity', '700 HK Equity', 'SPX Index'; without a yellow key, Equity is added).

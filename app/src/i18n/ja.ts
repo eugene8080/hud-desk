@@ -1206,4 +1206,10 @@ export const ja: Record<Key, string> = {
   marketsFmpTermsLink: "FMPの規約",
   marketsCoAnnual: "会計年度",
   marketsCoSegments: "セグメント",
+  marketsCombinedChoice: "Twelve Data + FMP",
+  marketsCombinedNote: "両方オンにすると価格とチャートはTwelve Data、企業データはFMPから取得します。",
+  marketsCombinedDelay: "Twelve Data：{0} · FMP：{1}",
+  marketsCombinedListDelay: "TD市場別·FMPプラン",
+  marketsTwelvePlan: "Twelve Dataプラン対象外",
+  marketsNoKeyTag: "キーなし",
 };

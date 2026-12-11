@@ -73,12 +73,13 @@ import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 import { detailLines, displaySymbol, intradayMissingLine, intradaySource, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
-import { createDeskMarkets, phoneMarketsModules } from './markets-desk';
-import { chartLead, companyCandidate, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, withChartFirst, type CompanyPage } from './markets-company';
+import { activePhoneProviders, createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules, phoneProviderFrom } from './markets-desk';
+import { chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, withChartFirst, type CompanyPage } from './markets-company';
 import { quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
 import { FMP, FMP_SOURCE } from './markets-fmp';
+import { COMBINED, COMBINED_NAME, COMBINED_SOURCE, combinedProviderInfo } from './markets-combined';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
@@ -3462,11 +3463,16 @@ const marketsSource = (): MarketsSource => demoConnection ? api.markets : deskMa
 const currentMarketProvider = () => demoConnection ? 'demo' : deskMarkets.selectedProvider();
 
 function seedMarketsWatchlist(settings: MarketsSettings, previous = marketsWatchlist) {
-  const provider = settings.providers.find(item => item.id === settings.provider);
+  const provider = settings.provider === COMBINED
+    ? combinedProviderInfo()
+    : settings.providers.find(item => item.id === settings.provider);
   marketsProviderId = settings.provider;
   if (!provider) return;
   const kept = previous.answer?.provider === provider.id ? previous.answer : undefined;
-  const bySymbol = new Map(kept?.items.map(item => [item.symbol, item]));
+  const keyNowSaved = !demoConnection && deskMarkets.keySaved(provider.id);
+  const bySymbol = new Map(kept?.items
+    .filter(item => !(keyNowSaved && (item.error === 'fmp-key-required' || item.error === 'twelve-key-required')))
+    .map(item => [item.symbol, item]));
   marketsWatchlist = { answer: {
     ok: true, provider: provider.id, source: provider.source, delayNote: provider.delayNote,
     asOf: kept?.asOf ?? '', stale: kept?.stale, dailyLimitReset: kept?.dailyLimitReset,
@@ -3517,7 +3523,7 @@ function readMarketsWatchlist(): Promise<MarketWatchlist> {
   const revision = marketsRevision;
   const previous = marketsWatchlist.answer;
   marketsQuoteRequest = marketsSource().quotes().then(answer => ({
-    answer, error: answer.stale?.error, failed: answer.provider !== TWELVE_DATA && answer.provider !== FMP && !!answer.stale,
+    answer, error: answer.stale?.error, failed: !isPhoneMarketsProvider(answer.provider) && !!answer.stale,
   }), error => {
     const code = marketReadError(error);
     diag('Markets: ' + code);
@@ -3600,7 +3606,8 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
   selectThread(null);
   const { answer, error } = marketsWatchlist;
   const refresh = { id: 1001, label: tr('refresh'), run: () => refreshMarkets() };
-  const providerRow = { id: MARKETS_PROVIDER_MENU_ID, label: tr('marketsProvider', answer?.source || '-'), run: (up?: Up) => pickMarketsProvider(up) };
+  const providerLabel = answer?.provider === COMBINED ? COMBINED_NAME : answer?.source || '-';
+  const providerRow = { id: MARKETS_PROVIDER_MENU_ID, label: tr('marketsProvider', providerLabel), run: (up?: Up) => pickMarketsProvider(up) };
   if (!answer) {
     const reading = !!marketsQuoteRequest;
     const failed: SessionColumns = { marker: error && !reading ? '?' : '', busy: reading, title: error && !reading ? marketsErrorText(error) : tr('loadingShort'),
@@ -3617,9 +3624,9 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
   const empty: SessionColumns = { marker: '', title: tr('marketsEmpty'), right: '' };
   const columns = rows.length ? rows.map(marketsColumns) : [empty];
   const headings = rows.length ? [] : [1];
-  if ((answer.provider === TWELVE_DATA || answer.provider === FMP) && rows.length) {
+  if (isPhoneMarketsProvider(answer.provider) && rows.length) {
     headings.push(columns.length + marketsFirstRow);
-    columns.push({ marker: '', title: twelveDataListNote(rows, answer.delayNote, answer.provider), right: '' });
+    columns.push({ marker: '', title: twelveDataListNote(rows, answer.delayNote, answer.provider, answer.source), right: '' });
   }
   if (answer.provider === 'yahoo') {
     headings.push(columns.length + marketsFirstRow);
@@ -3704,29 +3711,67 @@ function showMarketTicker(screen: TextScreen, actions: NonNullable<TextScreen['m
   return show(screen);
 }
 
-// The data source (long-press menu): the providers this bridge (and the phone) offer, the one in use marked.
+// The data source (long-press menu): Bloomberg / Yahoo are single choices; Twelve Data and FMP toggle independently
+// so either or both may be on at once. A phone source without a saved key cannot be switched on.
 async function pickMarketsProvider(up?: Up) {
   const back = () => { void Promise.resolve(up ? up() : marketsHome()).catch(e => diag((e as Error).message)); };
   let settings: Awaited<ReturnType<MarketsSource['settings']>>;
   try { settings = await marketsSource().settings(); }
   catch (error) { listToast(marketsErrorText((error as Error)?.message || 'failed')); return; }
-  const at = Math.max(0, settings.providers.findIndex(provider => provider.id === settings.provider));
+  let changed = false;
   let choosing = false;
-  await show({
-    kind: 'list', textPicker: true, title: ' ', items: [tr('marketsProviderTitle'), ...settings.providers.map(provider =>
-      `${provider.id === settings.provider ? '[x]' : '[ ]'} ${provider.name}`)], headings: [0], selected: at + 1, paintedSelection: at + 1,
-    onBack: back,
-    onPick: i => {
-      const provider = settings.providers[i - 1];
-      if (!provider || choosing) return;
-      if (provider.id === settings.provider) { back(); return; }
-      choosing = true;
-      void marketsSource().saveSettings({ provider: provider.id })
-        .then(next => marketsChanged(next, true))
-        .catch(error => { listToast(marketsErrorText((error as Error)?.message || 'failed')); back(); })
-        .finally(() => { choosing = false; });
-    },
-  });
+  const isSelected = (id: string) => {
+    if (id === TWELVE_DATA) return settings.provider === TWELVE_DATA || settings.provider === COMBINED;
+    if (id === FMP) return settings.provider === FMP || settings.provider === COMBINED;
+    return settings.provider === id;
+  };
+  const missingKey = (id: string) => !demoConnection && (id === TWELVE_DATA || id === FMP) && !deskMarkets.keySaved(id);
+  const labelOf = (p: MarketsProviderInfo) => {
+    const base = p.id === FMP ? FMP_SOURCE : p.name;
+    return `${isSelected(p.id) ? '[x]' : '[ ]'} ${missingKey(p.id) ? `${base} (${tr('marketsNoKeyTag')})` : base}`;
+  };
+  const leave = () => {
+    if (changed) { void marketsChanged(settings, true); return; }
+    back();
+  };
+  const render = async (selected: number) => {
+    await show({
+      kind: 'list', textPicker: true, title: ' ',
+      items: [tr('marketsProviderTitle'), ...settings.providers.map(labelOf)],
+      headings: [0], selected, paintedSelection: selected,
+      onBack: leave,
+      onPick: i => {
+        const provider = settings.providers[i - 1];
+        if (!provider || choosing) return;
+        const phoneSource = provider.id === TWELVE_DATA || provider.id === FMP;
+        if (phoneSource) {
+          if (missingKey(provider.id) && !isSelected(provider.id)) {
+            listToast(tr(provider.id === FMP ? 'marketsFmpKeyRequired' : 'marketsKeyRequired'));
+            return;
+          }
+          const cur = activePhoneProviders(settings.provider);
+          const nextTwelve = provider.id === TWELVE_DATA ? !cur.twelve : cur.twelve;
+          const nextFmp = provider.id === FMP ? !cur.fmp : cur.fmp;
+          const nextId = phoneProviderFrom(nextTwelve, nextFmp);
+          if (!nextId) return;
+          choosing = true;
+          void marketsSource().saveSettings({ provider: nextId })
+            .then(next => { settings = next; changed = true; return render(i); })
+            .catch(error => { listToast(marketsErrorText((error as Error)?.message || 'failed')); })
+            .finally(() => { choosing = false; });
+          return;
+        }
+        if (provider.id === settings.provider) { leave(); return; }
+        choosing = true;
+        void marketsSource().saveSettings({ provider: provider.id })
+          .then(next => marketsChanged(next, true))
+          .catch(error => { listToast(marketsErrorText((error as Error)?.message || 'failed')); back(); })
+          .finally(() => { choosing = false; });
+      },
+    });
+  };
+  const at = Math.max(0, settings.providers.findIndex(provider => isSelected(provider.id)));
+  await render(at + 1);
 }
 
 // ---- Markets company view (2026-12-10; app/src/markets-company.ts, app/src/markets-company-glasses.ts, docs/markets.md
@@ -3749,7 +3794,9 @@ function companyScreenOf(view: CompanyRead, provider: string, result?: MarketSec
   const lead = result
     ? marketIntradayPage(result, provider) ?? chartLead(undefined, intradayMissingLine(result.intradayError))
     : undefined;
-  return { heading: companyTitle(view), pages: withChartFirst(companyPages(view), lead), footer: companySource(view, provider) };
+  const pages = companyPages(view).map(page =>
+    view.sectionSources ? { ...page, footer: companyPageSource(view, page, provider) } : page);
+  return { heading: companyTitle(view), pages: withChartFirst(pages, lead), footer: companySource(view, provider) };
 }
 // The font the pages start from: the list's pixel font, else the reader's (pages are always pictures).
 const companyFont = (): FineFont => listText !== 'native' ? listText : smallFont;
@@ -3757,7 +3804,7 @@ function tickerTiles(s: TextScreen, index: number): number[][] {
   const company = s.tickerView!;
   const at = Math.max(0, Math.min(index, company.pages.length - 1));
   const page = company.pages[at];
-  const footer = page.kind === 'intraday' ? page.footer : tickerCompanyFooter(company.pages, at, company.footer);
+  const footer = page.kind === 'intraday' ? page.footer : tickerCompanyFooter(company.pages, at, page.footer ?? company.footer);
   return renderCompanyPage(page, s.fine!, inkLevel, at, company.pages.length, footer, company.heading, turnBackground, turnHalo);
 }
 
@@ -3858,7 +3905,7 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   if (company) {
     const quotes = marketsWatchlist.answer?.provider === provider ? marketsWatchlist.answer : undefined;
     const name = quotes?.items.find(item => item.symbol === symbol)?.name;
-    const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider === FMP ? FMP_SOURCE : provider);
+    const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider === FMP ? FMP_SOURCE : provider === COMBINED ? COMBINED_SOURCE : provider);
     const identity: CompanyRead = { symbol, name, source: label, delayNote: quotes?.delayNote ?? profile?.delayNote, units: 'millions', asOf: '' };
     return openMarketCompany(identity, provider, request, load, leave, opened);
   }
