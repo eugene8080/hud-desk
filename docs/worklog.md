@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC watch dictation cut, cause (hud-watch 55effe7, via the HUD Watch coordinator): a 16-bit length wrap
+on the way from the phone. Every 30 s clip lost exactly 65,536 B (109,146 -> 43,610; 109,005 -> 43,469; 109,077 ->
+43,541), so before the parts upload (bridge 1.0.267) any single body up to 65,535 B, about 18 s, arrived whole. The
+watch sends 32,768 B parts (build 97,740 B, sideloaded by the HUD Watch coordinator).
+
 2026-12-11 UTC beta 1.0.267 (bridge 1.0.267, app unchanged): coordinator merged worker watch-dictation-parts (Codex;
 dcdddbf and review fix 3960b07; merge c077e7d), dispatched and reviewed by the HUD Watch coordinator session. Measured
 with the 1.0.264 log fields: the watch recorded 109,146 B (30.6 s) but the bridge received 43,610 B ('bytes=43610
