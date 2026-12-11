@@ -31,8 +31,7 @@ export const PDF_MARK = '*PDF*';
 export const withPdfMark = (suffix: string, hasPdf?: boolean) => hasPdf ? `${suffix} ${PDF_MARK}` : suffix;
 export const sessionHeading = () => `HUD Desk ${__APP_VERSION__}`;
 // The glasses modules in the phone bar's order: Coding, Email, Messaging, Reader, AI Chat, Markets (2026-12-10), each
-// after Coding only when the bridge offers it. A click on row 0 opens the module strip (moduleStrip below); Tab steps
-// to the next one (nextModule).
+// after Coding only when the bridge offers it. A click on row 0 opens the module strip (moduleStrip below).
 export type GlassModule = 'coding' | 'email' | 'chat' | 'reader' | 'ai' | 'markets';
 export type ModulePosition = { page: number; cursor: number };
 export function offeredModules(modules?: string[]): GlassModule[] {
@@ -40,8 +39,8 @@ export function offeredModules(modules?: string[]): GlassModule[] {
   return ['coding', ...optional];
 }
 export const nextModule = (modules: GlassModule[], current: GlassModule) => modules[(modules.indexOf(current) + 1) % modules.length];
-// One step along the strip, wrapping at both ends (as Tab wraps from the last module to Coding). A module that is no
-// longer offered (the bridge dropped it while the strip was open) steps from the start.
+// One step along the strip, wrapping at both ends (also used for Shift+Tab). A module that is no longer
+// offered (the bridge dropped it while the strip was open) steps from the start.
 export function stepModule(modules: readonly GlassModule[], from: GlassModule, step: number): GlassModule {
   const n = modules.length;
   if (!n) return from;

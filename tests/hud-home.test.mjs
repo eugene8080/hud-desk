@@ -268,7 +268,9 @@ test('the rail ball: swipes stop at the ends, Tab wraps, it starts on the module
   assert.equal(hud.ballModule(), 'coding');
   for (let i = 0; i < 9; i++) hud.moveBall(1);
   assert.equal(hud.ballModule(), 'markets');
-  hud.cycleBall(); assert.equal(hud.ballModule(), 'coding', 'Tab wraps');
+  hud.cycleBall(1); assert.equal(hud.ballModule(), 'coding', 'Tab wraps');
+  hud.cycleBall(-1); assert.equal(hud.ballModule(), 'markets', 'Shift+Tab wraps');
+  hud.cycleBall(1);
   const d = hud.data();
   assert.deepEqual(plain(d.modules), ['CODE', 'MAIL', 'CHAT', 'READ', 'AI', 'MKTS']);
   assert.equal(d.ball, 0);

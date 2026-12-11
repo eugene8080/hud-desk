@@ -187,8 +187,11 @@ export function createHudHome(deps: HudHomeDeps) {
       clampBall();
       return ball !== before;
     },
-    // Tab on the HUD: the next module, wrapping (as Tab cycles modules on a list).
-    cycleBall() { const n = deps.modules().length; if (n) ball = (this.ball() + 1) % n; },
+    // Tab / Shift+Tab on the HUD wrap at the ends, as on a module list.
+    cycleBall(step: -1 | 1) {
+      const n = deps.modules().length;
+      if (n) ball = (this.ball() + step + n) % n;
+    },
     ballModule: () => deps.modules()[(clampBall(), ball)],
     frame(): HudFrame {
       let canvas = deps.canvas();

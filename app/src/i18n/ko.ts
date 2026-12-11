@@ -432,7 +432,7 @@ export const ko: Record<Key, string> = {
   findNotLoaded: '찾기: {0} · 이 페이지에 없음',
   findOlderMessages: '찾기: {0} · 이전 메시지에 있음',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# 이동\n행 아래, 위\tj k · ↓ ↑\n페이지, 말하기\tSpace · hold Space\n페이지 아래, 위\t→ ← · PgDn PgUp\n처음, 끝\tCtrl+Home · Ctrl+End\n열기, 뒤로\to Enter · u Esc\n모듈 줄, 다음\t0행 Enter · Tab\nHUD, 모듈, 설정\tCtrl+0-5 · 6\n리더 / AI 채팅 항목 삭제\tDel\n# 이메일\n메일 쓰기\tc\n답장, 전체 답장\tr · a\n전달\tf\n보관, 삭제\te · # · Del\n읽지 않음, 읽음\tShift+U · Shift+I\n별표, 실행 취소\ts · z\n# 임시 메일\n다음 칸\tTab\n메일 확인\tCtrl+Enter\n답장 확인\tEnter\n보내기, 닫기\tEnter · Esc\n# 코딩, 메시지, AI 채팅\n답장, 명령\tr · /\n사진·링크 열기\tEnter\n# 사진\n다음 보기\tEnter\n구역, 사진\t스와이프 · j k\n반전\tn\n# IDE\n메뉴\tCtrl+,\n빠른 열기\tCtrl+P\n명령\tCtrl+Shift+P\n최근 항목\tCtrl+E · Ctrl+Tab\n찾기, 다음\tCtrl+F · F3\n이전 결과\tShift+F3 · Shift+Enter\n내용 검색\tCtrl+F, Enter\n새로 고침, 새 항목\tCtrl+R · Ctrl+N\n뒤로, 앞으로\tAlt+← · Alt+→\n이 페이지\t?',
+  keysAll: '# 이동\n행 아래, 위\tj k · ↓ ↑\n페이지, 말하기\tSpace · hold Space\n페이지 아래, 위\t→ ← · PgDn PgUp\n처음, 끝\tCtrl+Home · Ctrl+End\n열기, 뒤로\to Enter · u Esc\n모듈 줄\t0행 Enter\n다음 / 이전 모듈\tTab / Shift+Tab\nHUD, 모듈, 설정\tCtrl+0-5 · 6\n리더 / AI 채팅 항목 삭제\tDel\n# 이메일\n메일 쓰기\tc\n답장, 전체 답장\tr · a\n전달\tf\n보관, 삭제\te · # · Del\n읽지 않음, 읽음\tShift+U · Shift+I\n별표, 실행 취소\ts · z\n# 임시 메일\n다음 칸\tTab\n메일 확인\tCtrl+Enter\n답장 확인\tEnter\n보내기, 닫기\tEnter · Esc\n# 코딩, 메시지, AI 채팅\n답장, 명령\tr · /\n사진·링크 열기\tEnter\n# 사진\n다음 보기\tEnter\n구역, 사진\t스와이프 · j k\n반전\tn\n# IDE\n메뉴\tCtrl+,\n빠른 열기\tCtrl+P\n명령\tCtrl+Shift+P\n최근 항목\tCtrl+E · Ctrl+Tab\n찾기, 다음\tCtrl+F · F3\n이전 결과\tShift+F3 · Shift+Enter\n내용 검색\tCtrl+F, Enter\n새로 고침, 새 항목\tCtrl+R · Ctrl+N\n뒤로, 앞으로\tAlt+← · Alt+→\n이 페이지\t?',
   imageViewFit: '원본 이미지',
   imageViewZoom: '확대',
   imageViewRead: 'AI 판독',

@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker shift-tab (Codex GPT-6; NOT merged): the 8BitDo Micro's Tab and Shift+Tab bindings switch to
+the next and previous offered module in phone bar order, wrapping. On the HUD home the same keys move the rail
+ball right and left with keyboard wrapping. Enter opens the selected module. Recent, text fields and pickers
+keep their key handling. The Keys page lists both bindings in nine languages on one row. Its font selection
+accounts for actual headings at column breaks, so the extra row fits at the existing font sizes. Tests cover
+module order and wrap, backward movement in Recent, the HUD rail and the Keys page layout. App tsc and build
+passed. Full suite: 1,810 tests, 1,808 passed, 2 skipped, 0 failed. No beta, push or merge for this worker.
+Physical 8BitDo and G2 verification is open.
+
 2026-12-11 UTC beta 1.0.277 (app only, bridge 1.0.275): the glasses bundle HUD design v1.1
 (docs/hud-home/designs/v1.1-investor.json: msgs and agenda lists moved from y 266 to 257, so 4 full lines end at y 285;
 made by worker hud-home-editor after Eugene's G2 check showed the 4th MSG line cut in half), Reset to v1.1, renderer
