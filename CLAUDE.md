@@ -102,7 +102,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   surprises, 5 reported years + estimates, LTM, revenue segments; indices `^GSPC`/`^IXIC`/`^DJI` quote + intraday only),
   HTTP 402/403 `'Not in your FMP plan'` per row/section, daily 429 reset (3 PM EST / 20:00 UTC) and UTC-day call counter
   (`FMP calls today: N (this phone)`), nine languages, `FMP_SIGNUP_URL` constant, privacy policy updated (`site/privacy.html`
-  publish waits on Eugene's OK). `tsc`, app build and 1,599 tests (1,597 pass, 0 fail, 2 skipped) passed; simulator
+  publish waits on Eugene's OK). `tsc`, app build and 1,600 tests (1,598 pass, 0 fail, 2 skipped) passed; simulator
   previews in `.local/markets-fmp/`. See docs/markets.md and docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.252 (app only, bridge 1.0.250): worker markets-marks (Codex) merged: HUD Desk Markets uses the house marks on the glasses
   and phone, with per-provider seen prices and a 1% default threshold in Settings > Markets. App tsc, build and

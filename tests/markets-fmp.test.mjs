@@ -377,7 +377,7 @@ test('FMP daily limit (3 PM EST / 20:00 UTC reset), per-minute 429, and call cou
   const [minLimited] = await reader.quotes(['NWTQ'], secret);
   assert.equal(minLimited.cached, true);
   assert.equal(minLimited.last, 120.5);
-  assert.equal(minLimited.retrySeconds, 60); // max(Retry-After 45s, fallback 60s)
+  assert.equal(minLimited.retrySeconds, 45, 'uses Retry-After for per-minute 429');
   assert.ok(!JSON.stringify(minLimited).includes(secret));
   assert.equal(reader.callsToday(), 3);
 
@@ -402,6 +402,39 @@ test('FMP daily limit (3 PM EST / 20:00 UTC reset), per-minute 429, and call cou
   mode = 'ok';
   await reader.quotes(['NWTQ'], secret);
   assert.equal(reader.callsToday(), 1, 'profile still cached (< 24 h), only quote fetched');
+});
+
+test('FMP bare 429 (no message or generic text) is treated as per-minute limit, not daily lockout', async () => {
+  // Direct classification checks.
+  assert.deepEqual(plain(fmp.classifyFmpError(429, null)), { kind: 'limit' });
+  assert.deepEqual(plain(fmp.classifyFmpError(429, '')), { kind: 'limit' });
+  assert.deepEqual(plain(fmp.classifyFmpError(429, {})), { kind: 'limit' });
+  assert.deepEqual(plain(fmp.classifyFmpError(429, { 'Error Message': 'Too many requests' })), { kind: 'limit' });
+  assert.deepEqual(plain(fmp.classifyFmpError(429, { 'Error Message': 'Limit Reach . Please upgrade your plan.' })), { kind: 'daily' });
+  assert.deepEqual(plain(fmp.classifyFmpError(429, { 'Error Message': 'Daily 250 call quota exceeded' })), { kind: 'daily' });
+
+  let clock = Date.UTC(2026, 11, 10, 15, 0);
+  let reply = () => new Response('', { status: 429 });
+  const reader = fmp.createFmpReader(async () => reply(), () => clock);
+
+  // Bare 429 with no Retry-After -> 1-minute cooldown, no dailyLimitReset.
+  const [bare] = await reader.quotes(['NWTQ'], 'invented-key');
+  assert.equal(bare.dailyLimitReset, undefined);
+  assert.equal(bare.retrySeconds, 60);
+
+  // After 1 minute, bare 429 with Retry-After: 25 -> 25 s cooldown, no dailyLimitReset.
+  clock += 61_000;
+  reply = () => new Response('', { status: 429, headers: { 'Retry-After': '25' } });
+  const [withHeader] = await reader.quotes(['NWTQ'], 'invented-key');
+  assert.equal(withHeader.dailyLimitReset, undefined);
+  assert.equal(withHeader.retrySeconds, 25);
+
+  // After 25 s, a generic 429 message naming neither day nor 'Limit Reach' -> 1-minute cooldown, no daily lockout.
+  clock += 26_000;
+  reply = () => Response.json({ 'Error Message': 'Too many requests' }, { status: 429 });
+  const [generic] = await reader.quotes(['NWTQ'], 'invented-key');
+  assert.equal(generic.dailyLimitReset, undefined);
+  assert.equal(generic.retrySeconds, 60);
 });
 
 test('FMP limit, plan and attribution strings exist and fit glasses rows in all nine languages', () => {

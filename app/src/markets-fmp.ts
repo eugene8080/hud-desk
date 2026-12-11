@@ -71,8 +71,11 @@ export function nextFmpDailyReset(time: number): number {
 function retryAt(response: Response, time: number, daily: boolean): number {
   const header = response.headers.get('Retry-After');
   const retry = header && /^\d+$/.test(header) ? time + Number(header) * 1000 : Date.parse(header ?? '');
-  const fallback = daily ? nextFmpDailyReset(time) : time + MINUTE;
-  return Number.isFinite(retry) ? Math.max(retry, fallback) : fallback;
+  if (daily) {
+    const fallback = nextFmpDailyReset(time);
+    return Number.isFinite(retry) && retry > time ? Math.max(retry, fallback) : fallback;
+  }
+  return Number.isFinite(retry) && retry > time ? retry : time + MINUTE;
 }
 
 type FmpErrorKind = 'key' | 'plan' | 'limit' | 'daily' | 'unavailable';
@@ -96,7 +99,7 @@ export function classifyFmpError(status: number, payload: unknown): FmpError | u
   if (isLimit) {
     const perMinute = /\bper\s+minute\b|\bminute\s+limit\b|\bcalls\s+per\s+minute\b/i.test(message)
       && !/\b(?:daily|per\s+day|250|day)\b/i.test(message);
-    const daily = !perMinute && (/\b(?:daily|per\s+day|250|limit\s+reach|today)\b/i.test(message) || !message);
+    const daily = !perMinute && /\b(?:daily|per\s+day|250|limit\s+reach|today)\b/i.test(message);
     return { kind: daily ? 'daily' : 'limit' };
   }
   const isPlan = status === 402 || status === 403 ||

@@ -36,16 +36,18 @@ revenue segments; segment EBIT omitted with no placeholder because FMP does not 
 without conversion (price-derived ratios omitted if quote and reporting currencies differ). Indices (`^GSPC`, `^IXIC`,
 `^DJI`) open quote + intraday only. Single exported `FMP_SIGNUP_URL` constant for the 'Get a free key' link.
 (2) Plan limits & call tracking: HTTP 402/403 plan refusals show `Not in your FMP plan` on that watchlist row or
-company overview/detail section while the rest of the page renders. Daily 429 uses FMP's documented 3 PM EST (`20:00 UTC`)
-reset (or later `Retry-After`) in the same glasses row 0 / row / phone banner style as Twelve Data; per-minute 429s show
-`retry in N s` (<= 90 s) then `N min`. UTC-day call counter (`FMP calls today: N (this phone)`) persisted across reloads.
+company overview/detail section while the rest of the page renders. Daily 429 (FMP's `'Limit Reach'` or daily wording)
+uses FMP's documented 3 PM EST (`20:00 UTC`) reset (or later `Retry-After`) in the same glasses row 0 / row / phone
+banner style as Twelve Data; bare or generic 429s (without daily or `'Limit Reach'` wording) stay per-minute limits
+using `Retry-After` else 1 minute (`retry in N s` <= 90 s then `N min`). UTC-day call counter (`FMP calls today: N
+(this phone)`) persisted across reloads.
 (3) Attribution (`Source: FMP`, data/quote time, `delay depends on your FMP plan`), glasses picture licence line
 (`share.ts`), per-source watchlists and keys (`markets-desk.ts`, `phone-markets.ts`, `main.ts`), 20 new strings across
 all nine languages (`app/src/i18n/*.ts`).
 (4) Docs and privacy: `docs/markets.md`, `docs/markets-phone.md`, `README.md`, `store/features.md`,
 `store/privacy-and-terms.md`, and regenerated `site/privacy.html` (publishing `site/` waits on Eugene's OK).
 Checks: `npx --prefix app tsc -p app --noEmit` passed; `npm --prefix app run build` passed; `node --test
---test-concurrency=8 tests/*.test.mjs` ran 1,599 tests (1,597 pass, 0 fail, 2 skipped), including 9 new synthetic FMP
+--test-concurrency=8 tests/*.test.mjs` ran 1,600 tests (1,598 pass, 0 fail, 2 skipped), including 10 new synthetic FMP
 tests in `tests/markets-fmp.test.mjs`, 1 end-to-end FMP glasses test in `tests/ui.test.mjs`, and FMP licence assertions
 in `tests/sharing.test.mjs`. Simulator previews with synthetic FMP fixtures captured in `.local/markets-fmp/`
 (`01-phone-settings-fmp.png` .. `06-glasses-company-quarters-fmp.png`); both named Orca tabs (`Orca Glass Dev Server`,
