@@ -1,5 +1,5 @@
 // デモモード: 中継サーバなしで全画面を試せる架空データ(審査・ストア画像用)。実在の名前や会話は入れない
-import type { Lang } from './i18n';
+import { LANGS, type Lang } from './i18n';
 import type { ChatConversation, MailThread, ReaderSettings } from './api';
 import { articleChatText, articleTextFile, shareLimits, utf8Length } from './chat-article.mjs';
 import { leadSnippet, matchesWords, matchSnippet, queryWords } from './text-match.mjs';
@@ -205,7 +205,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
       return { voice: true, modules: ['coding', 'email', 'chat', 'reader', 'markets'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true,
-        readerExport: true, chatShare: true, chatSort: ['recent', 'unread'], codingSort: ['recent', 'activity'],
+        readerExport: true, chatShare: true, chatSort: ['recent', 'unread'], chatFeatures: { transcribe: true, translate: true }, chatTranslateTargets: [...LANGS], codingSort: ['recent', 'activity'],
         // Content search (2026-12-02): the sample data answers it (the search cases below).
         search: ['coding', 'email', 'chat', 'reader'],
         // The '/' picker (2026-12-03): the sample sessions answer GET /api/commands (below).
@@ -354,10 +354,31 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       const chat = demoChat().find(row => row.id === searchParams.get('id'));
       if (!chat) throw new Error('Unknown sample chat');
       return { messages: [
-        { own: true, from: '', date: chat.date - 60_000, text: 'Is the sample schedule ready?' },
-        { own: false, from: 'Fixture sender', date: chat.date, text: 'The sample schedule is ready for review.' },
+        { id: `${chat.id}-1`, own: true, from: '', date: chat.date - 180_000, text: 'Is the sample schedule ready?' },
+        { id: `${chat.id}-2`, own: false, from: 'Fixture sender', date: chat.date - 120_000, text: 'The sample schedule is ready for review.' },
+        { id: `${chat.id}-3`, own: false, from: 'Fixture sender', date: chat.date - 60_000, text: '', media: 'Voice', voice: { id: `${chat.id}-3`, duration: 11 } },
+        { id: `${chat.id}-4`, own: false, from: 'Fixture sender', date: chat.date, text: '', media: 'Voice', voice: { id: `${chat.id}-4`, duration: 8 } },
         ...(demoReplies.get(chat.id) ?? []),
       ] };
+    }
+    case 'POST /api/chat/transcribe':
+      return { text: String(b.messageId).endsWith('-3') ? '明天早上九點在北門集合。' : '記得帶水壺和外套。', language: 'zh' };
+    case 'POST /api/chat/translate': {
+      const target = typeof b.target === 'string' ? b.target : 'en';
+      const ids = Array.isArray(b.messageIds) ? b.messageIds.map(String) : [];
+      const translated: Record<string, [string, string]> = {
+        en: ['Meet at the north gate at 9 tomorrow.', 'Remember a water bottle and jacket.'],
+        de: ['Morgen um 9 Uhr am Nordtor treffen.', 'Wasserflasche und Jacke nicht vergessen.'],
+        fr: ['Rendez-vous demain à 9 h à la porte nord.', 'N’oubliez pas une gourde et une veste.'],
+        es: ['Nos vemos mañana a las 9 en la puerta norte.', 'Recuerda llevar agua y chaqueta.'],
+        it: ['Ci vediamo domani alle 9 alla porta nord.', 'Ricorda borraccia e giacca.'],
+        ja: ['明日の朝9時に北門で集合です。', '水筒と上着を忘れずに。'],
+        ko: ['내일 아침 9시에 북문에서 만나요.', '물병과 겉옷을 챙기세요.'],
+        'zh-Hans': ['明天早上九点在北门集合。', '记得带水壶和外套。'],
+        'zh-Hant': ['明天早上九點在北門集合。', '記得帶水壺和外套。'],
+      };
+      const pair = translated[target] ?? translated.en;
+      return { items: ids.map(id => ({ id, ...(id.endsWith('-3') ? { voice: pair[0] } : id.endsWith('-4') ? { voice: pair[1] } : {}) })) };
     }
     // Send to a chat (2026-12-02): what a sample document's message carries, and the sends, which the demo
     // keeps in its sample chat (the document's message, or '[Picture]'); nothing leaves the phone.

@@ -39,7 +39,9 @@ test('Beeper token configuration defaults under the gitignored local directory',
   assert.equal(readBeeperConfig(undefined), null);
   const defaults = readBeeperConfig({});
   assert.equal(defaults.translationModel, 'qwen3.8:27b');
-  assert.deepEqual({ language: defaults.speech.language, script: defaults.speech.script }, { language: 'yue', script: 's2hk' });
+  assert.deepEqual({ language: defaults.speech.language, script: defaults.speech.script }, { language: 'auto', script: 's2hk' });
+  assert.equal(readBeeperConfig({ asrLanguage: 'yue' }).speech.language, 'yue');
+  assert.equal(readBeeperConfig({ asrLanguage: 'invalid' }).speech.language, 'auto');
   const configured = readBeeperConfig({ asrLanguage: 'zh', asrScript: 'none', asrPython: '.local/fixture/python', ffmpegPath: '.local/fixture/ffmpeg' });
   assert.equal(configured.speech.language, 'zh');
   assert.equal(configured.speech.script, 'none');
@@ -254,6 +256,74 @@ test('Chat batches translation, keeps English and blocks remote Ollama models be
   items[0].text = '新的文字';
   assert.equal((await post()).status, 502);
   assert.deepEqual(calls, ['/api/show', '/api/chat', '/api/show']);
+});
+
+test('Chat translation supports target languages, caches per target, skips same-language voice notes and advertises targets', async t => {
+  const items = [
+    { id: 'en-text', type: 'TEXT', text: 'Synthetic English line.' },
+    { id: 'zh-voice', type: 'VOICE', attachments: [{ type: 'audio', transcription: { transcription: '明天早上九點集合。', language: 'zh' } }] },
+    { id: 'ja-voice', type: 'VOICE', attachments: [{ type: 'audio', transcription: { transcription: '電車が着きました。', language: 'ja' } }] },
+  ];
+  const requests = [];
+  const request = await serve(t, {
+    config: { translationModel: 'fixture:local' },
+    transport: () => Response.json({ items }),
+    ollamaTransport: (url, options) => {
+      const { pathname } = new URL(url);
+      if (pathname === '/api/show') return Response.json({ model_info: { 'general.architecture': 'fixture' } });
+      const body = JSON.parse(options.body);
+      const system = body.messages[0].content;
+      const entries = JSON.parse(body.messages[1].content);
+      requests.push({ system, entries });
+      if (system.includes('natural Japanese')) {
+        return Response.json({ message: { content: JSON.stringify(entries.map(text => text.includes('English') ? '合成の英語の行。' : '明日の朝9時に集合です。')) } });
+      }
+      if (system.includes('natural German')) {
+        return Response.json({ message: { content: JSON.stringify(entries.map(text => `DE: ${text}`)) } });
+      }
+      return Response.json({ message: { content: JSON.stringify(entries.map(text => text.includes('電車') ? 'The train arrived.' : 'Meet at 9 tomorrow.')) } });
+    },
+  });
+  const caps = await request('/api/capabilities');
+  assert.deepEqual(caps.data.chatTranslateTargets, ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es']);
+
+  // Invalid target is rejected with 400.
+  assert.equal((await request('/api/chat/translate', { method: 'POST', body: { chatId, messageIds: ['en-text'], target: 'xx' } })).status, 400);
+
+  // Target Japanese: English ASCII line and Mandarin voice note are translated; Japanese voice note is skipped.
+  const ja = await request('/api/chat/translate', { method: 'POST', body: { chatId, messageIds: ['en-text', 'zh-voice', 'ja-voice'], target: 'ja' } });
+  assert.equal(ja.status, 200);
+  assert.deepEqual(ja.data, { items: [
+    { id: 'en-text', textLines: ['合成の英語の行。'] },
+    { id: 'zh-voice', voice: '明日の朝9時に集合です。' },
+    { id: 'ja-voice' },
+  ] });
+  assert.equal(requests.length, 1);
+  assert.match(requests[0].system, /natural Japanese/);
+  assert.deepEqual(requests[0].entries, ['Synthetic English line.', '明天早上九點集合。']);
+
+  // Omitted target (older app): defaults to English, uses its own cache key separate from Japanese.
+  const en = await request('/api/chat/translate', { method: 'POST', body: { chatId, messageIds: ['en-text', 'zh-voice', 'ja-voice'] } });
+  assert.equal(en.status, 200);
+  assert.deepEqual(en.data, { items: [
+    { id: 'en-text', textLines: [null] },
+    { id: 'zh-voice', voice: 'Meet at 9 tomorrow.' },
+    { id: 'ja-voice', voice: 'The train arrived.' },
+  ] });
+  assert.equal(requests.length, 2);
+  assert.match(requests[1].system, /natural English/);
+  assert.deepEqual(requests[1].entries, ['明天早上九點集合。', '電車が着きました。']);
+
+  // Repeating Japanese and English both hit their separate caches with no additional Ollama calls.
+  assert.deepEqual((await request('/api/chat/translate', { method: 'POST', body: { chatId, messageIds: ['en-text', 'zh-voice', 'ja-voice'], target: 'ja' } })).data, ja.data);
+  assert.deepEqual((await request('/api/chat/translate', { method: 'POST', body: { chatId, messageIds: ['en-text', 'zh-voice', 'ja-voice'], target: 'en' } })).data, en.data);
+  assert.equal(requests.length, 2);
+
+  // Another target (German) uses its own cache key and prompt.
+  const de = await request('/api/chat/translate', { method: 'POST', body: { chatId, messageIds: ['en-text'], target: 'de' } });
+  assert.deepEqual(de.data, { items: [{ id: 'en-text', textLines: ['DE: Synthetic English line.'] }] });
+  assert.equal(requests.length, 3);
+  assert.match(requests[2].system, /natural German/);
 });
 
 test('Capabilities add Chat only with a Beeper config and put it after Email', async t => {

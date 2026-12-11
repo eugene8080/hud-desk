@@ -6,7 +6,7 @@ import { before } from './mail.mjs';
 import { MAX_IMAGE_BYTES, readView } from './image.mjs';
 import { chatHtmlToText } from './chat-text.mjs';
 import { createChatSpeech, MAX_ASSET_BYTES } from './chat-voice.mjs';
-import { DEFAULT_TRANSLATION_MODEL, localModelName, translateEnglish, translationAvailable } from './chat-translate.mjs';
+import { CHAT_TRANSLATE_TARGETS, DEFAULT_TRANSLATION_MODEL, isTranslateTarget, localModelName, translateEntries, translationAvailable } from './chat-translate.mjs';
 import { exportFileName, isPng, MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
 import { MAX_SHARE_TEXT_BYTES, shareLimits, utf8Length } from '../app/src/chat-article.mjs';
 import { MAX_QUERY_CHARS, MAX_RESULTS, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
@@ -49,11 +49,13 @@ export function readBeeperConfig(config) {
   const file = resolve(ROOT, tokenFile);
   const fromLocal = relative(resolve(ROOT, '.local'), file);
   if (!fromLocal || fromLocal === '..' || fromLocal.startsWith('..' + sep) || isAbsolute(fromLocal)) return null;
-  const { asrLanguage = 'yue', asrScript = 's2hk' } = config;
+  // Default to 'auto' so SenseVoiceSmall detects Mandarin, Cantonese, English, Japanese and Korean
+  // on received Messaging voice notes unless the user explicitly locks 'yue' or 'zh'.
+  const { asrLanguage = 'auto', asrScript = 's2hk' } = config;
   const path = key => text(config[key]) ? resolve(ROOT, config[key]) : undefined;
   const speech = {
     python: path('asrPython'), ffmpeg: path('ffmpegPath'), modelDir: path('asrModelDir'), vadDir: path('asrVadDir'),
-    language: ['yue', 'auto', 'zh'].includes(asrLanguage) ? asrLanguage : 'yue',
+    language: ['auto', 'yue', 'zh'].includes(asrLanguage) ? asrLanguage : 'auto',
     script: asrScript === 'none' ? 'none' : 's2hk',
   };
   return { tokenFile: file, refreshSeconds, translationModel, speech };
@@ -251,9 +253,30 @@ export const MAX_PDF_BYTES = 50 * 1024 * 1024;
 export const previewHasPdf = preview => Array.isArray(preview?.attachments) && preview.attachments.some(isPdfFile);
 // A list marker or indent before a line's content (kept out of the translation request).
 const LINE_PREFIX = /^\s*(?:[•\-*]|\d{1,3}[.)]|>)?\s*/u;
-// A line worth translating: it has letters outside plain ASCII (Chinese, Japanese, accented, ...).
+// A line worth translating: into English, non-ASCII letters (Chinese, Japanese, accented, ...);
+// into another language, any line with letters that is not a bare URL (the model returns null for
+// lines already in the target language).
 const FOREIGN = /[^\x00-\x7f]/u;
-const english = lang => /^(en(?:[-_].+)?|english)$/i.test(lang ?? '');
+const HAS_LETTER = /\p{L}/u;
+const BARE_URL = /^https?:\/\/\S+$/iu;
+const shouldTranslateLine = (content, target) => target === 'en'
+  ? FOREIGN.test(content)
+  : HAS_LETTER.test(content) && !BARE_URL.test(content);
+const SAME_LANGUAGE = {
+  en: /^(?:en(?:[-_].+)?|english)$/i,
+  'zh-Hans': /^(?:zh[-_]hans(?:[-_].+)?|zh[-_](?:cn|sg))$/i,
+  'zh-Hant': /^(?:zh[-_]hant(?:[-_].+)?|zh[-_](?:tw|hk|mo))$/i,
+  fr: /^(?:fr(?:[-_].+)?|french)$/i,
+  de: /^(?:de(?:[-_].+)?|german)$/i,
+  it: /^(?:it(?:[-_].+)?|italian)$/i,
+  ja: /^(?:ja(?:[-_].+)?|japanese)$/i,
+  ko: /^(?:ko(?:[-_].+)?|korean)$/i,
+  es: /^(?:es(?:[-_].+)?|spanish)$/i,
+};
+export const sameLanguage = (lang, target = 'en') => {
+  const value = typeof lang === 'string' ? lang.trim() : '';
+  return Boolean(value && SAME_LANGUAGE[target]?.test(value));
+};
 
 function chatMessage(item, transcript) {
   const attachments = Array.isArray(item.attachments) ? item.attachments : [];
@@ -695,12 +718,16 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       return imaging.render(`chat:${messageKey(chatId, messageId)}`, () => request('GET', assetPath, { query: { url: row.imageUrl } }), view);
     },
     // Message text is translated line by line (Eugene, 2026-11-27: a translated list "lost all its
-    // formatting"): only lines with non-ASCII letters go to the model, without their bullet or number,
-    // and the answer is textLines, one English line or null per original line, so the app can put
-    // each translation on the row under its line. Voice transcripts are translated whole, as before.
+    // formatting"): lines are sent without their bullet or number, and the answer is textLines, one
+    // translated line or null per original line, so the app can put each translation on the row under
+    // its line. Voice transcripts are translated whole, as before. Optional `target` (2026-12-11, one
+    // of CHAT_TRANSLATE_TARGETS) defaults to 'en' so older apps behave the same; cache keys include it.
     'POST /api/chat/translate': async (_params, input) => {
-      if (!input || Object.keys(input).length !== 2 || !validId(input.chatId) || !Array.isArray(input.messageIds) ||
-          input.messageIds.length > 200 || !input.messageIds.every(validId)) throw badRequest();
+      const keys = input && typeof input === 'object' && !Array.isArray(input) ? Object.keys(input) : [];
+      const extra = keys.filter(key => key !== 'chatId' && key !== 'messageIds' && key !== 'target');
+      const target = input?.target === undefined ? 'en' : input.target;
+      if (!input || extra.length || !validId(input.chatId) || !Array.isArray(input.messageIds) ||
+          input.messageIds.length > 200 || !input.messageIds.every(validId) || !isTranslateTarget(target)) throw badRequest();
       const { chatId, messageIds } = input;
       const ids = new Set(messageIds);
       const rows = (await messages(chatId)).map(row => row.message).filter(message => ids.has(message.id));
@@ -708,7 +735,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       const entries = [];
       const lineSets = new Map(); // item index -> { key, source, lines: (string|null)[] }
       rows.forEach((message, i) => {
-        const key = messageKey(chatId, message.id);
+        const key = JSON.stringify([chatId, message.id, target]);
         if (message.text) {
           const cached = translations.get(key)?.textLines;
           if (cached?.source === message.text) items[i].textLines = cached.value;
@@ -717,11 +744,11 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
             lineSets.set(i, { key, source: message.text, lines: lines.map(() => null) });
             lines.forEach((line, n) => {
               const content = line.replace(LINE_PREFIX, '').trim();
-              if (FOREIGN.test(content)) entries.push({ i, key, field: 'line', line: n, source: content });
+              if (shouldTranslateLine(content, target)) entries.push({ i, key, field: 'line', line: n, source: content });
             });
           }
         }
-        const voice = !english(message.voice?.language) && message.voice?.transcript;
+        const voice = !sameLanguage(message.voice?.language, target) && message.voice?.transcript;
         if (voice) {
           const cached = translations.get(key)?.voice;
           if (cached?.source === voice) items[i].voice = cached.value;
@@ -729,12 +756,12 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         }
       });
       if (entries.length) {
-        const key = JSON.stringify(entries.map(({ key, field, source }) => [key, field, source]));
+        const key = JSON.stringify([target, entries.map(({ key, field, source }) => [key, field, source])]);
         let pending = translating.get(key);
         if (!pending) {
           if (translating.size >= 4) throw new BeeperError('translation-busy', 503);
           if (!localModelName(config.translationModel)) throw new BeeperError('translation-model', 502);
-          const run = () => translateEnglish(config.translationModel, entries.map(entry => entry.source), ollamaTransport);
+          const run = () => translateEntries(config.translationModel, entries.map(entry => entry.source), target, ollamaTransport);
           pending = (imaging?.modelQueue ? imaging.modelQueue.add(run).promise : run())
             .catch(() => { throw new BeeperError('translation-failed', 502); })
             .finally(() => translating.delete(key));
@@ -811,7 +838,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     catch (error) { throw error instanceof BeeperError ? error : new BeeperError('pdf-unavailable', 502); }
     return { name: row.message.pdfs[file].name, bytes };
   }
-  return { routes, features, pdf, pdfKey, share, sorts: CHAT_SORTS, search: true, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
+  return { routes, features, pdf, pdfKey, share, sorts: CHAT_SORTS, translateTargets: CHAT_TRANSLATE_TARGETS, search: true, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
     watchSpeech: speech,
     // HUD Watch photos (2026-12-08, POST /api/watch/chat/photo in bridge/watch.mjs): the image asset of one message,
     // as Beeper serves it (GET /v1/assets/serve, read only), or null when the message has no image. The same image

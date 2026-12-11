@@ -234,8 +234,40 @@ export function drawMirror(ctx: Ctx, state: MirrorState, fontFamily: string): vo
     }
     ctx.restore();
   }
+  // Reader status row (native text): 'voice' on the left, 'hint' right-aligned on the same row.
+  // Like menu-count, hint carries space-padding measured for the glasses' font, so draw both from their
+  // trimmed words without wrapping or overlapping on the phone preview.
+  const hint = state.items.find((item): item is MirrorText => item.kind === 'text' && item.name === 'hint');
+  const voice = hint && state.items.find((item): item is MirrorText =>
+    item.kind === 'text' && item.name === 'voice' && item.y === hint.y && item.h === hint.h);
+  if (hint && voice) {
+    const hintText = hint.content.trim();
+    const hintInset = hint.border + hint.padding;
+    const hintEdge = hint.x + hint.w - hintInset - 6;
+    const hintRoom = Math.max(0, hintEdge - hint.x - hintInset);
+    const hintWidth = hintText ? Math.min(measure(hintText), hintRoom) : 0;
+    const hintX = hintEdge - hintWidth;
+    const voiceInset = voice.border + voice.padding;
+    const voiceX = voice.x + voiceInset;
+    const voiceText = voice.content.trimEnd();
+    const voiceRoom = Math.max(0, (hintText ? hintX - 10 : voice.x + voice.w - voiceInset) - voiceX);
+    const y = hint.y + hintInset + 5;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, hint.y, SCREEN_W, hint.h);
+    ctx.clip();
+    if (voiceText && voiceRoom > 0) {
+      ctx.fillStyle = green(voice.level, TEXT_LEVELS);
+      ctx.fillText(ellipsize(voiceText, voiceRoom, measure), voiceX, y);
+    }
+    if (hintText && hintRoom > 0) {
+      ctx.fillStyle = green(hint.level, TEXT_LEVELS);
+      ctx.fillText(hintText, hintX, y, hintRoom);
+    }
+    ctx.restore();
+  }
   for (const item of state.items) {
-    if (item.kind === 'image' || (count && (item === count || item === top))) continue;
+    if (item.kind === 'image' || (count && (item === count || item === top)) || (hint && voice && (item === hint || item === voice))) continue;
     if (item.border > 0) {
       ctx.strokeStyle = green(item.borderColor, BORDER_LEVELS);
       ctx.lineWidth = item.border;

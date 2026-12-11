@@ -26,7 +26,7 @@ import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import type { AiEngineChoice, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
-import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
+import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Lang, type LangPref } from './i18n';
 import { guardErrorScreen } from './guard-error';
 import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
@@ -57,7 +57,7 @@ import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './c
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
 import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
-import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY, withSelfTitles } from './chat';
+import { Chat, ChatReader, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatColumns, chatErrorReason, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatTranslateChoice } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { applyDraftEdit, draftEdit } from './draft-keys';
@@ -522,11 +522,15 @@ function showAiReplyFailure(chat: AiDetail) {
 const NATIVE_READER_WRAP_WIDTH = 540;
 type TextScreen = Extract<Screen, { kind: 'text' }>;
 const readerChars = (text: string) => text.replace(/\s/g, '').length; // wrapping only adds/drops spaces
-let chatTranslate = false;
+let chatTranslate: ChatTranslateChoice = 'off';
+let chatTranslateTargets: Lang[] = ['en'];
+let chatTranslateMulti = false;
 // Hidden or inert when the bridge PC lacks the engine (no FunASR/ffmpeg, Ollama or model missing).
 let chatFeatures: ChatFeatures = { transcribe: true, translate: true };
 let orcaAvailable = true;
-const translating = () => chatTranslate && chatFeatures.translate;
+const activeChatTranslateTarget = (): Lang | null =>
+  chatFeatures.translate && chatTranslate !== 'off' && chatTranslateTargets.includes(chatTranslate) ? chatTranslate : null;
+const chatTranslateDisplay = (): ChatTranslateChoice => activeChatTranslateTarget() ?? 'off';
 // Save on the PC (2026-12-01; capabilities.readerExport): the phone offers it with sharing.
 let readerExport = false;
 // Library folders (2026-12-05; capabilities.readerLibrary; app/src/reader-browse.ts): the Reader list's PC tab
@@ -591,7 +595,7 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean } | null) {
 
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
@@ -660,6 +664,13 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
   imageReadOffered = capabilities?.imageRead !== false;
   imageLabelsOffered = capabilities?.imageLabels === true;
   if (capabilities) orcaAvailable = capabilities.orca !== false;
+  if (capabilities) {
+    const parsedTargets = parseChatTranslateTargets(capabilities.chatTranslateTargets);
+    const targetsChanged = parsedTargets.multi !== chatTranslateMulti || parsedTargets.targets.join(',') !== chatTranslateTargets.join(',');
+    chatTranslateTargets = parsedTargets.targets;
+    chatTranslateMulti = parsedTargets.multi;
+    if (targetsChanged) phone?.render();
+  }
   const next = capabilities?.chatFeatures;
   if (!next) return;
   const changed = next.transcribe !== chatFeatures.transcribe || next.translate !== chatFeatures.translate;
@@ -806,7 +817,54 @@ function statusLeft(label: string, model?: string) {
   const prefix = model ? `${model} ` : '';
   return label[0] !== '/' && label.length > 2 ? `${prefix}    ${label.slice(2)}` : prefix + label;
 }
-const readerStatusLeft = (s: TextScreen, label = s.activityLabel!) => s.reader?.coding ? statusLeft(label, s.model) : label;
+function clipToWidth(text: string, maxWidth: number, measure: (value: string) => number): string {
+  if (measure(text) <= maxWidth) return text;
+  if (measure('…') > maxWidth) return '';
+  const chars = Array.from(text.trimEnd());
+  while (chars.length && measure(chars.join('') + '…') > maxWidth) chars.pop();
+  return chars.join('').trimEnd() + '…';
+}
+
+function pageVoiceIds(s: TextScreen, pageIndex = s.offset ?? 0): string[] {
+  const page = readerLayout(s)[pageIndex];
+  return page ? (s.voiceLines ?? []).filter(({ line }) => line >= page.firstLine && line <= page.lastLine).map(({ id }) => id) : [];
+}
+
+function pageLinks(s: TextScreen, pageIndex = s.offset ?? 0): ReaderLink[] {
+  if (!modules.includes('reader')) return [];
+  const page = readerLayout(s)[pageIndex];
+  const all = s.reader?.links?.() ?? [];
+  return page ? all.filter(item => item.line >= page.firstLine && item.line <= page.lastLine) : [];
+}
+
+// Left status text for a Chat reader page: working state, failure/outcome notice, else a click hint
+// matching the page's click action order (voice notes -> photo -> link). Empty when nothing else to say
+// so the right side keeps '[Tap&Hold for Input]'.
+function chatStatusForPage(s: TextScreen, pageIndex = s.offset ?? 0): string {
+  if (!(s.reader instanceof ChatReader)) return '';
+  const active = s.reader.activeStatus();
+  if (active) return active;
+  const voiceIds = chatFeatures.transcribe ? pageVoiceIds(s, pageIndex) : [];
+  if (voiceIds.length === 1) return tr('chatHintTranscribeOne');
+  if (voiceIds.length > 1) return tr('chatHintTranscribeMany', voiceIds.length);
+  if (pageImage(s, pageIndex) !== undefined) return tr('chatHintOpenPhoto');
+  if (pageLinks(s, pageIndex).length) return tr('chatHintOpenLink');
+  return '';
+}
+
+function readerStatusLeft(s: TextScreen, label?: string) {
+  if (s.reader?.coding) return statusLeft(label ?? s.activityLabel!, s.model);
+  if (s.reader instanceof ChatReader) {
+    if (voiceOffNotice?.screen === s) return tr('voiceOffOnPc');
+    if (label !== undefined && label.trim()) return label;
+    bodyText(s);
+    const raw = chatStatusForPage(s, s.offset ?? 0);
+    if (!raw) return ' ';
+    const page = s.refreshing ? tr('refreshing') : tr('pageCounter', (s.offset ?? 0) + 1, s.pages!.length);
+    return clipToWidth(raw, Math.max(0, VOICE.width - glassWidth(page) - 16), glassWidth) || ' ';
+  }
+  return label ?? s.activityLabel!;
+}
 // A note in the status row (Find, Sent, Starred): two blank cells first, because a Coding reader
 // draws the first character as its activity icon and drops two characters (G2 1.0.82: "nd" for "Find").
 const statusNote = (text: string) => `  ${text}`;
@@ -821,6 +879,10 @@ function readerHint(s: TextScreen, seconds: number | null | undefined) {
   if (document) return nativeRight(document, HINT.width);
   const page = s.refreshing ? tr('refreshing') : tr('pageCounter', s.offset! + 1, s.pages!.length);
   if (voiceOffNotice?.screen === s) return nativeRight(page, HINT.width);
+  if (s.reader instanceof ChatReader) {
+    if (chatStatusForPage(s, s.offset ?? 0)) return nativeRight(page, HINT.width);
+    return nativeRight(s.reader.hold ? statusRight(null, false, page, text => glassWidth(text) <= HINT.width - 6) : page, HINT.width);
+  }
   if (!s.reader?.coding) return nativeRight(s.reader?.hold
     ? statusRight(null, false, page, text => glassWidth(text) <= HINT.width - 6) : page, HINT.width);
   const left = s.activityState === 'working'
@@ -842,6 +904,10 @@ function flipReader(s: TextScreen, delta: number, refreshAtEnd = true): boolean 
     if (refreshAtEnd && delta < 0) s.reading = true;
     return false;
   }
+  if (s.reader instanceof ChatReader) {
+    s.reader.clearNotice();
+    s.fineLabel = undefined;
+  }
   s.reading = true; // Freeze this snapshot and its page count while browsing.
   s.pageTarget = target;
   if (s.pageWriting) return true;
@@ -857,7 +923,7 @@ function flipReader(s: TextScreen, delta: number, refreshAtEnd = true): boolean 
       if (current !== s) return;
       s.offset = target;
       savePlace(s);
-      await inputHint();
+      await inputHint(true);
       if (current !== s) return;
     }
   });
@@ -877,6 +943,10 @@ async function refreshReader(s: TextScreen) {
     if (current !== s) return;
     if (s.reader?.coding) await startReaderUpdates(s)?.();
     else if (s.reader?.refreshOnEnd) {
+      if (s.reader instanceof ChatReader) {
+    s.reader.clearNotice();
+    s.fineLabel = undefined;
+  }
       const loaded = await s.reader.load();
       if (current === s) {
         if (loaded.text !== s.text || s.reader instanceof ChatReader) await updateText(s.title, loaded.text, loaded.openingOffset);
@@ -938,12 +1008,19 @@ function showVoiceOff(screen: TextScreen) {
   void refresh();
 }
 
-async function inputHint() {
+async function inputHint(syncVoice = false) {
   const owner = current;
   if (owner?.kind !== 'text' || !owner.reader) return;
   if (owner.fine) { requestFineStatus(owner); return; }
   const write = panelWrites.then(async () => {
     if (current !== owner) return;
+    if (syncVoice && owner.reader instanceof ChatReader) {
+      const left = readerStatusLeft(owner);
+      owner.activityLabel = left;
+      await upgradeText(new TextContainerUpgrade({ containerID: VOICE.containerID, containerName: VOICE.containerName,
+        content: left, textColor: textBrightness() }));
+      if (current !== owner) return;
+    }
     await upgradeText(new TextContainerUpgrade({ containerID: HINT.containerID, containerName: HINT.containerName,
       content: readerHint(owner, owner.reportedSeconds), textColor: textBrightness() }));
   });
@@ -1185,6 +1262,16 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
 function fineStatus(s: TextScreen, page: number): FineStatus {
   if (voiceOffNotice?.screen === s) return { left: tr('voiceOffOnPc'), right: tr('pageCounter', page + 1, readerLayout(s).length) };
   const label = s.fineLabel ?? s.activityLabel ?? readerStatus('unknown');
+  if (s.reader instanceof ChatReader) {
+    const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(s).length);
+    const raw = (s.fineLabel?.trim() || '') || chatStatusForPage(s, page);
+    if (raw) {
+      const maxCells = Math.max(0, fineLayout(s.fine!).columns - fineCells(where, s.fine) - fineCells(' ', s.fine));
+      return { left: clipToWidth(raw, maxCells, value => fineCells(value, s.fine)), right: where };
+    }
+    return { left: '', right: s.reader.hold
+      ? statusRight(null, false, where, text => fineCells(text, s.fine) <= fineLayout(s.fine!).columns) : where };
+  }
   if (!s.reader?.coding) {
     const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(s).length);
     const room = fineLayout(s.fine!).columns - fineCells(label, s.fine) - fineCells(' ', s.fine);
@@ -1220,18 +1307,25 @@ function requestFineStatus(s: TextScreen) {
   readerWrites = run.catch(e => diag((e as Error).message));
 }
 
+const TRANSCRIBE_MENU_ID = 1125;
+
 // Reader long-press menu. The Font list includes the Backgrounds menu and the font comparison;
-// a chat reader adds Translate.
+// a chat reader adds Transcribe voice notes (when any lack a transcript) and Translate.
 function readerMenu(screen: TextScreen) {
   const name = readerText === 'native' ? nativeLabel() : fineMenuLabel(readerText);
+  const translateActive = activeChatTranslateTarget();
   const actions = [
     // Straight into the comparison pages, where the choice is made (Eugene, 2026-11-27).
     // `up` is set when Ctrl+, or Ctrl+Shift+P opened the page: going back returns to that menu.
     { id: 1101, label: tr('usingFont', name), run: (up?: Up) => openComparison(screen, 'fonts', up) },
     { id: 1109, label: tr('background', turnBackgroundLabel(turnBackground)), run: (up?: Up) => openComparison(screen, 'backgrounds', up) },
     extraDimmingAction(1107, () => show(screen)),
+    ...(screen.reader instanceof ChatReader && chatFeatures.transcribe && screen.reader.untranscribedIds().length
+      ? [{ id: TRANSCRIBE_MENU_ID, label: tr('chatTranscribeMenu'), run: () => transcribeChatMenu(screen, screen.reader as ChatReader) }]
+      : []),
     ...(screen.reader instanceof ChatReader && chatFeatures.translate
-      ? [{ id: 1108, label: tr(chatTranslate ? 'chatTranslateEnglish' : 'chatTranslateOff'), run: () => setChatTranslation(!chatTranslate) }]
+      ? [{ id: 1108, label: translateActive ? tr('chatTranslateTo', LANG_NAMES[translateActive]) : tr('chatTranslateOff'),
+          run: (up?: Up) => openChatTranslatePicker(screen, up) }]
       : []),
     // A Chat or Email page with PDF attachments (2026-11-30): open one in the Reader.
     ...(readerDocs.files && modules.includes('reader') && screen.reader?.pdfs?.().length
@@ -1458,16 +1552,16 @@ function imageViewTiles(view: ImageView): number[][] {
   return captionTiles(tiles, `${label}${section}${position}`, smallFont, inkLevel);
 }
 
-function pageImage(s: TextScreen): number | undefined {
+function pageImage(s: TextScreen, pageIndex = s.offset ?? 0): number | undefined {
   if (!s.reader?.image) return undefined;
-  const page = readerLayout(s)[s.offset ?? 0];
+  const page = readerLayout(s)[pageIndex];
   return page ? imageNumbers(page.text)[0] : undefined;
 }
 
 // Picture viewer (Eugene, 2026-11-27, after looking at charts on G2): a click cycles Picture
 // (whole, auto negative), AI Labels (charts), Zoom (sections; swipe moves through them) and Read
 // (the AI's text). Swipe: the next section, text page or picture; n: negative; double-click: back.
-function openPageImage(s: Screen | null): boolean {
+function openPageImage(s: Screen | null, onFail?: (reason: unknown) => void): boolean {
   if (s?.kind !== 'text' || !s.reader?.image || s.voice) return false;
   const n = pageImage(s);
   if (n === undefined) return false;
@@ -1490,7 +1584,11 @@ function openPageImage(s: Screen | null): boolean {
       // No "Loading" page first: loadImage paints one only when the answer takes over 0.3 s.
       void loadImage(screen);
     } };
-  void show(screen).then(() => loadImage(screen)).catch(e => diag((e as Error).message));
+  void show(screen).then(() => loadImage(screen)).catch(e => {
+    Object.assign(reader, { reading: false });
+    diag((e as Error).message);
+    onFail?.(e);
+  });
   return true;
 }
 
@@ -1704,7 +1802,7 @@ async function updateText(title: string, text: string, openingOffset?: number, p
       Object.assign(screen, { title, text: next.text, openingOffset: next.openingOffset, offset: next.offset,
         pages: next.pages, pageText: next.pageText, responsePage: next.responsePage,
         voiceLines: 'voiceLines' in next ? next.voiceLines : undefined });
-      if (screen.reader) await inputHint();
+      if (screen.reader) await inputHint(true);
     }
   };
   if (screen.reader) {
@@ -6165,32 +6263,52 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
   const revision = moduleRevision;
   const back = returnTo ?? (() => chatHome());
   let outcome: 'chatSent' | 'chatNotSent' | undefined;
-  const hold = !item.readOnly ? () => {
-    void record({ reply: async text => (await api.chat.send(item.id, text)).ok,
-      onResult: sent => { outcome = sent ? 'chatSent' : 'chatNotSent'; } }, true);
-  } : undefined;
   let readFailed = false;
+  const source = new ChatReader(item, activeChatTranslateTarget, () => chatTranslateMulti,
+    () => outcome ? tr(outcome) : readFailed ? tr('chatNotMarkedRead') : '',
+    !item.readOnly ? () => {
+      outcome = undefined;
+      source.clearNotice();
+      void record({ reply: async text => (await api.chat.send(item.id, text)).ok,
+        onResult: sent => { outcome = sent ? 'chatSent' : 'chatNotSent'; } }, true);
+    } : undefined);
   setReplyTarget(item.readOnly ? null : { key: `chat:${item.id}`, label: tr('replyTo', item.title, moduleLabel('chat')),
     send: async text => { if (!(await api.chat.send(item.id, text)).ok) throw new Error(tr('chatNotSent')); } });
   // Re-read the features in the background: Ollama may have started since the app connected.
   void api.capabilities().then(applyCapabilities, () => {});
-  const source = new ChatReader(item, translating, () => outcome ? tr(outcome) : readFailed ? tr('chatNotMarkedRead') : ' ', hold);
   try {
     const screen = await openReader(source, back, () => {
       if (current?.kind !== 'text' || current.reader !== source || current.pageWriting) return;
       const screen = current;
-      // A click, in this order: the page's photo opens; else the page's voice notes without a transcript are transcribed
-      // (when the PC can: chatFeatures.transcribe); else (2026-12-06) the page's https link opens in the Reader, several
-      // in the picker (openLinkFrom). A page with none of these: nothing. Pages with a photo or a voice note to
-      // transcribe keep the click they had.
-      if (openPageImage(screen)) return;
-      const page = readerLayout(screen)[screen.offset ?? 0];
-      const ids = page ? (screen.voiceLines ?? []).filter(({ line }) => line >= page.firstLine && line <= page.lastLine).map(({ id }) => id) : [];
+      outcome = undefined;
+      source.clearNotice();
+      // A click, in this order (updated 2026-12-11 after Eugene's report of a page with voice notes and a photo):
+      // 1. Transcribe the page's voice notes without a transcript (when the PC can: chatFeatures.transcribe).
+      // 2. Open the page's photo (once no untranscribed voice notes remain on the page).
+      // 3. Open the page's https link in the Reader (several: a 'Which link?' picker).
+      const ids = pageVoiceIds(screen);
       if (ids.length && chatFeatures.transcribe) {
-        void source.transcribe(ids, () => repaintChat(screen).catch(() => {})).catch(() => {});
+        void transcribeChat(screen, source, ids);
         return;
       }
-      if (modules.includes('reader')) void openLinkFrom(screen, undefined, true)?.catch(e => diag((e as Error).message));
+      if (openPageImage(screen, reason => {
+        if (current === screen) {
+          source.setNotice(tr('chatPhotoFailed', chatErrorReason(reason)));
+          void syncChatStatus(screen);
+        }
+      })) return;
+      if (modules.includes('reader')) {
+        const opening = openLinkFrom(screen, undefined, true);
+        if (opening) {
+          void opening.catch(e => {
+            diag((e as Error).message);
+            if (current === screen) {
+              source.setNotice(tr('chatLinkFailed', chatErrorReason(e)));
+              void syncChatStatus(screen);
+            }
+          });
+        }
+      }
     });
     // Opening an unread chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), once,
     // after it is on screen; a failure shows in the status row and the chat stays unread.
@@ -6200,7 +6318,10 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
         item.unread = false;
         item.unreadCount = 0;
         moduleCache.delete('chat');
-      }).catch(() => { readFailed = true; });
+      }).catch(() => {
+        readFailed = true;
+        void syncChatStatus(screen);
+      });
     }
     if (screen && current === screen) void translateChat(screen, source);
   } catch {
@@ -7764,30 +7885,93 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
   return true;
 }
 
+async function syncChatStatus(screen: TextScreen) {
+  if (current !== screen) return;
+  screen.fineLabel = undefined;
+  try {
+    await inputHint(true);
+  } catch (e) { diag((e as Error).message); }
+}
+
 async function repaintChat(screen: TextScreen, position: 'page' | 'line' = 'page') {
   if (current === screen) await updateText(screen.title, screen.text, screen.openingOffset, position);
 }
 
-async function translateChat(screen: TextScreen, source: ChatReader) {
-  if (await source.translate()) await repaintChat(screen, 'line').catch(() => {});
+async function transcribeChat(screen: TextScreen, source: ChatReader, ids: string[]) {
+  try {
+    await source.transcribe(
+      ids,
+      async () => {
+        try { await repaintChat(screen); }
+        catch (e) { diag((e as Error).message); }
+      },
+      () => syncChatStatus(screen),
+    );
+    if (current === screen) {
+      screen.menuActions = readerMenu(screen);
+      await syncChatStatus(screen);
+    }
+  } catch (e) {
+    diag((e as Error).message);
+    source.setNotice(tr('chatTranscribeFailed', chatErrorReason(e)));
+    await syncChatStatus(screen);
+  }
 }
 
-async function setChatTranslation(enabled: boolean) {
-  chatTranslate = enabled;
+async function transcribeChatMenu(screen: TextScreen, source: ChatReader) {
+  const ids = source.untranscribedIds(true, CHAT_TRANSCRIBE_CAP);
+  if (!ids.length) return;
+  source.clearNotice();
+  if (current !== screen) await show(screen);
+  if (current !== screen) return;
+  await transcribeChat(screen, source, ids);
+}
+
+async function translateChat(screen: TextScreen, source: ChatReader) {
+  try {
+    if (await source.translate(undefined, () => syncChatStatus(screen))) {
+      await repaintChat(screen, 'line');
+    }
+  } catch (e) {
+    diag((e as Error).message);
+    source.setNotice(tr('chatTranslateFailed', chatErrorReason(e)));
+    await syncChatStatus(screen);
+  }
+}
+
+function openChatTranslatePicker(screen: TextScreen, up?: Up) {
+  const choices: ChatTranslateChoice[] = ['off', ...chatTranslateTargets];
+  const active = chatTranslateDisplay();
+  const labels = choices.map(choice => {
+    const name = choice === 'off' ? tr('extraDimmingOff') : LANG_NAMES[choice];
+    return choice === active ? tr('aiEngineCurrent', name) : name;
+  });
+  const selected = Math.max(0, choices.indexOf(active));
+  return showTextPicker(screen, labels, selected, i => {
+    const choice = choices[i];
+    if (!choice) return;
+    void setChatTranslation(choice, screen).catch(e => diag((e as Error).message));
+  }, up);
+}
+
+async function setChatTranslation(target: ChatTranslateChoice, returnScreen?: TextScreen) {
+  const nextChoice = parseChatTranslate(target);
+  chatTranslate = nextChoice;
   const store = prefs;
-  chatTranslateWrites = chatTranslateWrites.then(async () => { await store.set(CHAT_TRANSLATE_KEY, enabled ? 'en' : 'off'); })
+  chatTranslateWrites = chatTranslateWrites.then(async () => { await store.set(CHAT_TRANSLATE_KEY, nextChoice); })
     .catch(() => {});
   phone?.render();
-  const screen = current;
-  if (screen?.kind === 'text' && screen.reader instanceof ChatReader) {
+  const screen = returnScreen ?? (current?.kind === 'text' && current.reader instanceof ChatReader ? current : null);
+  if (screen && screen.reader instanceof ChatReader) {
     const source = screen.reader;
+    source.clearNotice();
     await readerWrites;
-    if (current === screen && enabled === chatTranslate) {
+    if ((returnScreen ? current !== null : current === screen) && nextChoice === chatTranslate) {
       const next = { ...screen, ...source.content() };
       keepReaderLine(screen, next);
       Object.assign(screen, next);
       await show(screen);
-      if (enabled && current === screen) void translateChat(screen, source);
+      if (activeChatTranslateTarget() && current === screen) void translateChat(screen, source);
     }
   }
   await chatTranslateWrites;
@@ -8966,7 +9150,7 @@ async function openSavedOrHome(connection: Connection, known?: Thread[], knownCa
   chat = new Chat(await store.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(store, value), await store.get(CHAT_SORT_KEY));
   chat.setSortOffered(chatSortBridge);
   if (modules.includes('email') && !demoConnection) scheduleMailPreload(MAIL_PRELOAD_FIRST_MS);
-  chatTranslate = await prefs.get(CHAT_TRANSLATE_KEY) === 'en';
+  chatTranslate = parseChatTranslate(await prefs.get(CHAT_TRANSLATE_KEY));
   phone?.connection(connection);
   if (activeModule === 'ai') {
     const handle = await prefs.get('open-thread');
@@ -9181,9 +9365,10 @@ async function main() {
     chatNetworks: () => chat?.networks() ?? Promise.resolve([]),
     chatNetworkSelected: name => chat?.isSelected(name) ?? false,
     toggleChatNetwork: (name, networks) => toggleChatNetwork(name, networks, true),
-    chatTranslate: () => chatTranslate,
+    chatTranslate: chatTranslateDisplay,
+    chatTranslateTargets: () => chatTranslateTargets,
     chatTranslateAvailable: () => chatFeatures.translate,
-    setChatTranslation,
+    setChatTranslation: target => setChatTranslation(target),
     chatSort: () => chat?.sort() ?? 'recent',
     chatSortOffered: () => chat?.sortOffered() ?? chatSortBridge,
     setChatSort: sort => setChatSort(sort, true),

@@ -82,7 +82,7 @@ def main() -> None:
         for line in sys.stdin.buffer:
             try:
                 request = json.loads(line)
-                requested_language = request.get("language", language)
+                requested_language = request.get("language") or language
                 if requested_language not in {"yue", "auto", "zh"}:
                     raise ValueError("Unsupported language")
                 emit(transcribe(request["wav"], vad, asr, converter, requested_language, max_seconds))

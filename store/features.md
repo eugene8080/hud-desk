@@ -199,13 +199,18 @@ Rule for every agent: each beta release updates this file in the release commit:
   page is the oldest (1.0.98); a newest message longer than a page starts its own page; your messages start `/ `, others `> ` with the sender, with
   no blank row between messages and line breaks kept.
 - Voice notes and other media show as tags (`[Voice 0:12]`, `[Photo]`, ...). A click transcribes
-  the voice notes on the page on screen, on the PC (FunASR SenseVoice, tuned for Cantonese, HK
-  Traditional characters).
-- A click on a page does one thing, in this order: opens its photo; else transcribes its voice notes;
-  else opens its https link in the Reader (several: a 'Which link?' picker). 'Open link in Reader' in
-  the long-press menu does the same for the page's link, or the conversation's when the page has none.
-- Translate: English (reader menu and phone, off by default) adds an English translation in
-  brackets after messages and transcripts in other languages, made by a local Ollama model.
+  the voice notes on the page on screen, on the PC (FunASR SenseVoice, auto-detecting Mandarin,
+  Cantonese, English, Japanese and Korean, with HK Traditional conversion for Chinese). 'Transcribe
+  voice notes' in the long-press menu transcribes untranscribed voice notes across all pages
+  (newest first, up to 24).
+- A click on a page does one thing, in this order: transcribes its untranscribed voice notes; else
+  opens its photo; else opens its https link in the Reader (several: a 'Which link?' picker). 'Open
+  link in Reader' in the long-press menu does the same for the page's link, or the conversation's
+  when the page has none. The status row shows what a click will do, progress while transcribing or
+  translating, or any failure reason.
+- Translate: Off / `<language>` (reader menu picker and phone selector, off by default) translates
+  messages and voice transcripts into any of the app's nine languages in brackets using a local
+  Ollama model (older bridges offer English only).
 - Each of these is offered only when the bridge PC has its engine: without FunASR and ffmpeg a
   click does not transcribe; without Ollama and the model, Translate is hidden.
 - Voice reply as in Coding: hold, release to review, click to send, double-click to cancel. A send
@@ -696,7 +701,7 @@ Coding: watch Claude Code, Codex and the agents in Orca work, live. When one nee
 
 Email: Gmail or any IMAP account. Search by voice; pair a keyboard to reply and send.
 
-Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, so you can read them silently, and translates other languages into English.
+Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, so you can read them silently, and translates messages into any of the app's nine languages.
 
 Reader: three tabs: Clipped (articles you send from your phone's share sheet or Chrome, and PDFs), Feed (your news subscriptions as headline lists, with free stories first and your monthly allowance shown) and PC Library (browse your PC's folders). PDFs and EPUB books get contents, page jumps, bookmarks and find; AI converts the PDFs. Copies kept on your phone read offline.
 

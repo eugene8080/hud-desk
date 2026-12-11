@@ -1251,18 +1251,38 @@ test('Home > Filters: Sort Recent / Agent activity while the bridge sends Orca\'
   } finally { i18n.setLang('en'); }
 });
 
-test('Settings > Messaging networks shows the same networks and Translate switch as Home', async () => {
+test('Settings > Messaging networks shows the same networks and Translate select as Home', async () => {
   const toggled = [];
+  const translated = [];
+  let translateChoice = 'off';
+  let translateTargets = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
   const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'chat'], selected: 'coding' }), chatNetworks: async () => ['Signal', 'WhatsApp'],
     chatNetworkSelected: name => name === 'Signal', toggleChatNetwork: async name => { toggled.push(name); },
-    chatTranslateAvailable: () => true, chatTranslate: () => false, setChatTranslation: async () => {} }, fakeApi: listApi });
+    chatTranslateAvailable: () => true, chatTranslate: () => translateChoice, chatTranslateTargets: () => translateTargets,
+    setChatTranslation: async target => { translated.push(target); translateChoice = target; } }, fakeApi: listApi });
   c.click(c.document.getElementById('tab-settings'));
   await settle();
   assert.equal(c.document.getElementById('chat-settings-card').hidden, false);
   const rows = [...c.document.querySelectorAll('#chat-settings-list label.check')];
   assert.deepEqual(rows.map(row => [row.textContent, row.querySelector('input').checked]), [['Signal', true], ['WhatsApp', false]]);
-  assert.ok(c.document.querySelector('#chat-settings-translation input[role="switch"]'), 'Translate to English as a switch');
-  assert.match(c.document.getElementById('chat-settings-translation').textContent, /Translate to English.*local model/);
+  const select = c.document.querySelector('#chat-settings-translation select');
+  assert.ok(select, 'Translate as a select');
+  assert.deepEqual([...select.options].map(o => [o.value, o.textContent]), [
+    ['off', 'Off'], ['en', 'English'], ['zh-Hans', '简体中文'], ['zh-Hant', '繁體中文'],
+    ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['ja', '日本語'], ['ko', '한국어'], ['es', 'Español'],
+  ]);
+  assert.equal(select.value, 'off');
+  assert.match(c.document.getElementById('chat-settings-translation').textContent, /Translate.*local model/);
+  select.value = 'ja';
+  select.dispatchEvent(new c.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(translated, ['ja']);
+  assert.equal(c.document.querySelector('#chat-settings-translation select').value, 'ja');
+  // Older bridge offering English only: select shows Off and English only.
+  translateTargets = ['en'];
+  translateChoice = 'off';
+  c.phone.render();
+  assert.deepEqual([...c.document.querySelector('#chat-settings-translation select').options].map(o => o.value), ['off', 'en']);
   rows[1].querySelector('input').dispatchEvent(new c.document.defaultView.Event('change'));
   await settle();
   assert.deepEqual(toggled, ['WhatsApp']);

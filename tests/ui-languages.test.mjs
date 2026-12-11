@@ -135,7 +135,8 @@ const HINT_ROW = 544 - 6; // the voice page's instruction row and the reader sta
 const noteRoom = () => 280 + 280 - 6 - w(`${t('hintTap')} ${t('pageCounter', 12, 34)}`) - w(' ') - 16;
 
 function menuLabels() {
-  return [t('refreshSessions'), t('menuNewSession'), t('menuUsage'), t('refresh'), t('chatTranslateOff'), t('chatTranslateEnglish'),
+  return [t('refreshSessions'), t('menuNewSession'), t('menuUsage'), t('refresh'), t('chatTranscribeMenu'), t('chatTranslateOff'),
+    ...LANGS.map(target => t('chatTranslateTo', i18n.LANG_NAMES[target])),
     t('usingFont', `${t('nativeText')} ${fine.NATIVE_SIZE}`), ...fine.FINE_FONTS.map(f => t('usingFont', fine.fineMenuLabel(f))),
     ...fine.TURN_BACKGROUNDS.map(option => t('background', fine.turnBackgroundLabel(option))),
     ...Array.from({ length: 15 }, (_, i) => t('extraDimmingMenu', i === 0 ? t('extraDimmingOff') : i)),
@@ -160,6 +161,21 @@ test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in ever
     for (const label of menuLabels()) {
       expect(within('menu row', lang, label, w(label), MENU_PX), `${lang}: '${label}' is ${w(label)} px`);
       expect(bytes(label) <= MENU_BYTES, `${lang}: '${label}' is ${bytes(label)} bytes`);
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+test('Chat status hints and working labels fit the status row beside Pg12/34 in every language', () => {
+  const problems = [];
+  for (const lang of LANGS) inLang(lang, () => {
+    const room = 544 - w(t('pageCounter', 12, 34)) - 16;
+    for (const label of [
+      t('chatHintTranscribeOne'), t('chatHintTranscribeMany', 3),
+      t('chatHintOpenPhoto'), t('chatHintOpenLink'),
+      t('chatStatusTranscribing'), t('chatStatusTranscribingOf', 2, 3), t('chatStatusTranslating'),
+    ]) {
+      if (w(label) > room) problems.push(`${lang}: '${label}' is ${w(label)} px > ${room}`);
     }
   });
   assert.deepEqual(problems, []);

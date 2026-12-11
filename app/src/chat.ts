@@ -1,5 +1,5 @@
 import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatPage, type ChatTranslation, type SearchPage } from './api';
-import { intlLocale, t } from './i18n';
+import { intlLocale, LANGS, t, type Lang } from './i18n';
 import { pruneFilter } from './filters';
 import { mailDate, mailFilterColumn, pdfTag, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
 import { glassWidth, MENU_RIGHT, unreadBraces, withPdfMark, type SessionColumns } from './session-list';
@@ -7,6 +7,49 @@ import { CHAT_SORTS, nextSort, parseChatSort, type ChatSort } from './sort';
 
 export const CHAT_NETWORKS_KEY = 'chat-networks';
 export const CHAT_TRANSLATE_KEY = 'chat-translate';
+export const CHAT_TRANSCRIBE_CAP = 24;
+export type ChatTranslateChoice = 'off' | Lang;
+
+// Saved translation target: 'off' or one of the nine app languages. An old saved boolean `true`
+// (or 'true') or 'en' reads as English so existing installs keep translating to English.
+export function parseChatTranslate(saved: unknown): ChatTranslateChoice {
+  if (saved === true || saved === 'true' || saved === 'en') return 'en';
+  if (typeof saved === 'string' && (LANGS as readonly string[]).includes(saved)) return saved as Lang;
+  return 'off';
+}
+
+// Target languages the bridge accepts in POST /api/chat/translate (capabilities.chatTranslateTargets).
+// Older bridges omit the field and translate to English only (without a `target` field in the request).
+export function parseChatTranslateTargets(offered: unknown): { targets: Lang[]; multi: boolean } {
+  if (!Array.isArray(offered)) return { targets: ['en'], multi: false };
+  const allowed = new Set(offered.filter((value): value is Lang => typeof value === 'string' && (LANGS as readonly string[]).includes(value)));
+  const targets = LANGS.filter(lang => allowed.has(lang));
+  return targets.length ? { targets, multi: true } : { targets: ['en'], multi: false };
+}
+
+export function chatErrorReason(error: unknown): string {
+  const raw = typeof error === 'string' ? error
+    : error && typeof (error as { message?: unknown }).message === 'string' ? String((error as { message: string }).message) : '';
+  const code = raw.trim();
+  switch (code) {
+    case 'voice-unavailable': return t('chatErrVoiceUnavailable');
+    case 'voice-busy':
+    case 'translation-busy': return t('chatErrBusy');
+    case 'transcription-failed':
+    case 'translation-failed': return t('chatErrEngine');
+    case 'translation-model': return t('chatErrModel');
+    case 'images-unavailable':
+    case 'image-unavailable': return t('chatErrUnavailable');
+    case 'beeper-network':
+    case 'beeper-auth':
+    case 'beeper-request':
+    case 'beeper-response': return t('chatErrBeeper');
+    default: {
+      const cleaned = code.replace(/\s+/g, ' ').trim();
+      return cleaned || t('chatErrUnknown');
+    }
+  }
+}
 // Beeper's message text can carry HTML line breaks ('<br>', '<br/>', '<br />'); show them as line
 // breaks (Eugene on G2, 2026-11-27: "right now i see <br>").
 export const htmlBreaks = (value: string) => value.replace(/<br\s*\/?>/gi, '\n');
@@ -274,15 +317,42 @@ export class ChatReader implements ReaderSource<ChatContent> {
   readonly refreshOnEnd = true;
   private conversation: ChatConversation = { messages: [] };
   private statuses = new Map<string, VoiceStatus>();
-  private translations = new Map<string, ChatTranslation>();
+  private translations = new Map<Lang, Map<string, ChatTranslation>>();
+  private transcribingProgress: { index: number; total: number } | null = null;
+  private translatingCount = 0;
+  private notice = '';
 
-  constructor(readonly chat: ChatItem, private translateEnabled: () => boolean,
-    readonly statusText: () => string, readonly hold?: () => void) {
+  constructor(readonly chat: ChatItem, private translateTarget: () => Lang | null,
+    private sendTarget: () => boolean, private baseStatus: () => string, readonly hold?: () => void) {
     this.title = chatTitle(chat);
   }
 
+  readonly statusText = () => this.activeStatus() || ' ';
+
+  setNotice(text: string) { this.notice = text; }
+  clearNotice() { this.notice = ''; }
+
+  workingStatus(): string {
+    if (this.transcribingProgress) {
+      const { index, total } = this.transcribingProgress;
+      return total > 1 ? t('chatStatusTranscribingOf', index, total) : t('chatStatusTranscribing');
+    }
+    if (this.translatingCount > 0) return t('chatStatusTranslating');
+    return '';
+  }
+
+  activeStatus(): string {
+    return this.workingStatus() || this.notice || this.baseStatus().trim();
+  }
+
+  untranscribedIds(newestFirst = false, cap = CHAT_TRANSCRIBE_CAP): string[] {
+    const ids = this.content().voiceLines.map(v => v.id);
+    return (newestFirst ? [...ids].reverse() : ids).slice(0, cap);
+  }
+
   content() {
-    return chatReaderText(this.conversation, this.statuses, this.translateEnabled() ? this.translations : undefined);
+    const target = this.translateTarget();
+    return chatReaderText(this.conversation, this.statuses, target ? this.translations.get(target) : undefined);
   }
 
   // The chat's PDF attachments (2026-11-30): each adds itself to the Reader through the bridge.
@@ -303,57 +373,93 @@ export class ChatReader implements ReaderSource<ChatContent> {
   async load() {
     const incoming = await api.chat.messages(this.chat.id);
     const previous = new Map(this.conversation.messages.map(message => [message.id, message]));
-    const translations = new Map<string, ChatTranslation>();
+    const nextTranslations = new Map<Lang, Map<string, ChatTranslation>>();
     this.conversation = {
       messages: incoming.messages.map(message => {
         const id = message.id;
         const before = previous.get(id);
         const voice = message.voice && !message.voice.transcript && before?.voice?.transcript ? before.voice : message.voice;
         if (id) {
-          const cached = this.translations.get(id);
-          if (cached) translations.set(id, { id,
-            text: before?.text === message.text ? cached.text : undefined,
-            textLines: before?.text === message.text ? cached.textLines : undefined,
-            voice: before?.voice?.transcript === voice?.transcript ? cached.voice : undefined,
-          });
+          for (const [target, cachedMap] of this.translations) {
+            const cached = cachedMap.get(id);
+            if (!cached) continue;
+            let kept = nextTranslations.get(target);
+            if (!kept) { kept = new Map(); nextTranslations.set(target, kept); }
+            kept.set(id, { id,
+              text: before?.text === message.text ? cached.text : undefined,
+              textLines: before?.text === message.text ? cached.textLines : undefined,
+              voice: before?.voice?.transcript === voice?.transcript ? cached.voice : undefined,
+            });
+          }
         }
         return { ...message, voice: voice && { ...voice } };
       }),
     };
-    this.translations = translations;
+    this.translations = nextTranslations;
     return this.content();
   }
 
-  async translate(ids?: string[]) {
+  async translate(ids?: string[], onStatus?: () => Promise<void> | void) {
     const conversation = this.conversation;
+    const target = this.translateTarget();
     ids ??= conversation.messages.flatMap(message => message.id ? [message.id] : []);
-    if (!this.translateEnabled() || !ids.length) return false;
+    if (!target || !ids.length) return false;
+    this.translatingCount++;
+    await onStatus?.();
     try {
-      const { items } = await api.chat.translate(this.chat.id, ids);
+      const { items } = await api.chat.translate(this.chat.id, ids, this.sendTarget() ? target : undefined);
       if (this.conversation !== conversation) return false;
-      for (const item of items) this.translations.set(item.id, { ...this.translations.get(item.id), ...item });
-      return this.translateEnabled();
-    } catch { return false; } // Continue showing the original if the local engine is unavailable.
+      let cache = this.translations.get(target);
+      if (!cache) { cache = new Map(); this.translations.set(target, cache); }
+      for (const item of items) cache.set(item.id, { ...cache.get(item.id), ...item });
+      return this.translateTarget() === target;
+    } catch (error) {
+      if (this.conversation === conversation && this.translateTarget() === target) {
+        this.notice = t('chatTranslateFailed', chatErrorReason(error));
+      }
+      return false;
+    } finally {
+      this.translatingCount--;
+      await onStatus?.();
+    }
   }
 
-  async transcribe(ids: string[], repaint: () => Promise<void>) {
+  async transcribe(ids: string[], repaint: () => Promise<void>, onStatus?: () => Promise<void> | void) {
     const pending = ids.filter(id => this.statuses.get(id) !== 'chatTranscribing');
     if (!pending.length) return;
+    this.notice = '';
     pending.forEach(id => this.statuses.set(id, 'chatTranscribing'));
-    await repaint();
-    const completed = [];
-    for (const id of pending) {
-      try {
-        const { text, language } = await api.chat.transcribe(this.chat.id, id);
-        if (!text) throw new Error('Missing transcript');
-        const voice = this.conversation.messages.find(message => message.voice?.id === id)?.voice;
-        if (voice) Object.assign(voice, { transcript: text, language });
-        this.statuses.delete(id);
-        completed.push(id);
-      } catch { this.statuses.set(id, 'chatNotTranscribed'); }
-      await repaint();
+    const completed: string[] = [];
+    let transcribeError = '';
+    try {
+      for (let i = 0; i < pending.length; i++) {
+        const id = pending[i];
+        this.transcribingProgress = { index: i + 1, total: pending.length };
+        await repaint();
+        try {
+          const { text, language } = await api.chat.transcribe(this.chat.id, id);
+          if (!text) throw new Error('Missing transcript');
+          const voice = this.conversation.messages.find(message => message.voice?.id === id)?.voice;
+          if (voice) Object.assign(voice, { transcript: text, language });
+          this.statuses.delete(id);
+          completed.push(id);
+        } catch (error) {
+          this.statuses.set(id, 'chatNotTranscribed');
+          transcribeError = t('chatTranscribeFailed', chatErrorReason(error));
+          this.notice = transcribeError;
+        }
+        await repaint();
+      }
+    } finally {
+      this.transcribingProgress = null;
     }
-    if (completed.length && await this.translate(completed)) await repaint();
+    if (completed.length && await this.translate(completed, onStatus)) {
+      if (transcribeError && !this.notice) this.notice = transcribeError;
+      await repaint();
+    } else {
+      if (transcribeError && !this.notice) this.notice = transcribeError;
+      await onStatus?.();
+    }
   }
 }
 

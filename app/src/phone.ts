@@ -6,10 +6,10 @@ import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine
 import { filterAgents, agentFilterName, matchesAgent, originThreads, originLabel, SESSION_ORIGINS, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
 import { CHAT_SORTS, CODING_SORTS, sortLabel, type ChatSort, type CodingSort } from './sort';
-import { extraDimmingLabel, intlLocale, t as tr, type Key } from './i18n';
+import { extraDimmingLabel, intlLocale, LANG_NAMES, t as tr, type Key, type Lang } from './i18n';
 import { accountName, mailLabelName, mailLabelUnread, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
-import { chatTime } from './chat';
+import { chatTime, parseChatTranslate, type ChatTranslateChoice } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingNote, cloudProxyLine, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages, type SendCodes } from './reader-send';
 import type { MirrorRow, ReaderMirror } from './reader-mirror';
@@ -91,9 +91,10 @@ export type PhoneDeps = {
   chatNetworks(): Promise<string[]>;
   chatNetworkSelected(name: string): boolean;
   toggleChatNetwork(name: string, networks: string[]): Promise<void>;
-  chatTranslate(): boolean;
+  chatTranslate(): ChatTranslateChoice | boolean;
+  chatTranslateTargets?(): readonly Lang[];
   chatTranslateAvailable(): boolean;
-  setChatTranslation(enabled: boolean): Promise<void>;
+  setChatTranslation(target: ChatTranslateChoice): Promise<void>;
   // Messaging's order (2026-12-02; app/src/sort.ts): Recent or Unread first, one saved setting with the
   // glasses' Filter by Network sort row; offered only by a bridge that sorts (capabilities.chatSort).
   chatSort(): ChatSort;
@@ -1907,12 +1908,41 @@ export function createPhone(deps: PhoneDeps) {
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
     });
+    const translateTargets = deps.chatTranslateTargets?.() ?? (['en'] as const);
+    const translateCurrent = parseChatTranslate(deps.chatTranslate());
     for (const [listId, translateId] of [['chat-network-list', 'chat-translation'], ['chat-settings-list', 'chat-settings-translation']] as const) {
       // Hidden when the bridge PC has no local translation model.
-      byId(translateId).replaceChildren(...(deps.chatTranslateAvailable()
-        ? [switchRow(tr('translateEnglishSwitch'), deps.chatTranslate(), () => deps.setChatTranslation(!deps.chatTranslate()).then(renderNetworks)),
-          el('p', 'note', tr('translateNote'))]
-        : [el('p', 'muted', tr('chatTranslateUnavailable'))]));
+      const host = byId(translateId);
+      const focused = host.contains(document.activeElement);
+      if (!focused) {
+        if (deps.chatTranslateAvailable()) {
+          const choices: { id: ChatTranslateChoice; label: string }[] = [
+            { id: 'off', label: tr('extraDimmingOff') },
+            ...translateTargets.map(lang => ({ id: lang, label: LANG_NAMES[lang] })),
+          ];
+          const selected = choices.some(c => c.id === translateCurrent) ? translateCurrent : 'off';
+          const select = el('select');
+          select.setAttribute('aria-label', tr('chatTranslateLabel'));
+          for (const choice of choices) {
+            const opt = el('option', '', choice.label);
+            opt.value = choice.id;
+            select.append(opt);
+          }
+          select.value = selected;
+          const valueSpan = el('span', 'row-v', choices.find(c => c.id === selected)?.label ?? tr('extraDimmingOff'));
+          valueSpan.setAttribute('aria-hidden', 'true');
+          select.addEventListener('change', () => {
+            const next = parseChatTranslate(select.value);
+            select.disabled = true;
+            void deps.setChatTranslation(next).then(renderNetworks, () => { select.disabled = false; renderNetworks(); });
+          });
+          const pick = el('label', 'row pick-row');
+          pick.append(el('span', 'row-l', tr('chatTranslateLabel')), valueSpan, chevron(), select);
+          host.replaceChildren(pick, el('p', 'note', tr('translateNote')));
+        } else {
+          host.replaceChildren(el('p', 'muted', tr('chatTranslateUnavailable')));
+        }
+      }
       const networks = networkCatalog ?? [];
       const rows = networks.map(name => checkbox(name, deps.chatNetworkSelected(name), () => deps.toggleChatNetwork(name, networks).then(renderNetworks)));
       byId(listId).replaceChildren(...(rows.length ? rows :
