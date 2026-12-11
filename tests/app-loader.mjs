@@ -1,0 +1,55 @@
+// A shared loader for app modules in tests (2026-12-11): app/src/<file>.ts transpiled to CommonJS and run in a VM, its
+// relative imports resolved the same way (./x -> x.ts or x/index.ts), so a test asks for a module by path and gets it
+// with everything it imports. New HUD styles registered in styles/index.ts then never break another style's test.
+// Not a test file itself.
+//   const load = appLoader();
+//   const { hudStyles } = load('hud-home/styles/index.ts');
+// - ESM modules (.mjs) are imported once here and shared;
+// - i18n.ts is the real dictionary (tests/load-i18n.mjs), the same object for every module;
+// - Vite asset imports ('./font.ttf?inline') resolve to an empty data URL (no FontFace in the VM);
+// - stubs: { '<path from app/src without extension>': exports } replace a module (a test's fake).
+import { existsSync, readFileSync } from 'node:fs';
+import { posix } from 'node:path';
+import vm from 'node:vm';
+import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
+import * as pure from '../app/src/hud-home/hud-pure.mjs';
+import * as textMatch from '../app/src/text-match.mjs';
+import * as chatArticle from '../app/src/chat-article.mjs';
+import * as chatLang from '../app/src/chat-lang.mjs';
+
+const src = new URL('../app/src/', import.meta.url);
+const exists = p => existsSync(new URL(p, src));
+
+export function appLoader({ stubs = {}, globals = {} } = {}) {
+  const { exports: i18n } = loadI18n();
+  const modules = new Map([
+    ['hud-home/hud-pure.mjs', pure], ['text-match.mjs', textMatch], ['chat-article.mjs', chatArticle], ['chat-lang.mjs', chatLang],
+    ['i18n.ts', i18n],
+  ]);
+  for (const [key, value] of Object.entries(stubs)) modules.set(key.endsWith('.ts') || key.endsWith('.mjs') ? key : `${key}.ts`, value);
+  function resolve(from, name) {
+    const path = posix.normalize(posix.join(posix.dirname(from), name));
+    if (/\.(mjs|ts)$/.test(path)) return path;
+    if (modules.has(`${path}.ts`) || exists(`${path}.ts`)) return `${path}.ts`;
+    if (exists(`${path}/index.ts`)) return `${path}/index.ts`;
+    return `${path}.ts`;
+  }
+  function load(file) {
+    if (modules.has(file)) return modules.get(file);
+    const exports = {};
+    modules.set(file, exports); // before running: an import cycle gets the partial exports, as in CommonJS
+    const { outputText } = ts.transpileModule(readFileSync(new URL(file, src), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    vm.runInNewContext(outputText, {
+      exports, Intl, Date, TextEncoder, URL, URLSearchParams, setTimeout, clearTimeout, console, ...globals,
+      require: name => {
+        if (name.includes('?inline') || /\.(ttf|woff2?|png|css)$/.test(name)) return { default: '' };
+        return load(resolve(file, name));
+      },
+    }, { filename: file });
+    return exports;
+  }
+  return path => load(/\.(ts|mjs)$/.test(path) ? path : `${path}.ts`);
+}

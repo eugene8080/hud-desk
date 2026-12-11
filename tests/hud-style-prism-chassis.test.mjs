@@ -9,6 +9,7 @@ import vm from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { appLoader } from './app-loader.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 
 const transpile = path => ts.transpileModule(readFileSync(new URL(`../app/src/${path}`, import.meta.url), 'utf8'), {
@@ -24,26 +25,25 @@ function load(path, imports = {}, globals = {}) {
   return exports;
 }
 
-const { exports: i18n } = loadI18n();
-const text = load('text.ts', { './i18n': i18n });
-const glyphs = load('fonts/glyphs.ts');
-const prop = load('fonts/proportional.ts');
-const fine = load('fine-text.ts', { './i18n': i18n, './text': text, './fonts/glyphs': glyphs, './fonts/proportional': prop });
-const metrics = load('hud-home/vector-metrics.ts');
-const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fonts/proportional': prop, './vector-metrics': metrics });
-const exchanges = load('hud-home/exchanges.ts');
-const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
-const dataMod = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': dataMod });
-const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const designMod = load('hud-home/hud-design.ts');
-const vectorLedgerMod = load('hud-home/styles/vector-ledger.ts', { '../hud-design': designMod });
-const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedgerMod });
-const homeMod = load('hud-home/hud-home.ts', {
-  './hud-feed': feed, './hud-data': dataMod, './hud-render': render, './hud-design': designMod,
-  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod,
-});
-const prismMod = load('hud-home/styles/prism-chassis.ts');
+// Modules through the shared loader (tests/app-loader.mjs): every import resolved, every registered style included.
+const appLoad = appLoader();
+const i18n = appLoad('i18n.ts');
+const text = appLoad('text.ts');
+const glyphs = appLoad('fonts/glyphs.ts');
+const prop = appLoad('fonts/proportional.ts');
+const fine = appLoad('fine-text.ts');
+const metrics = appLoad('hud-home/vector-metrics.ts');
+const fonts = appLoad('hud-home/hud-fonts.ts');
+const exchanges = appLoad('hud-home/exchanges.ts');
+const catalog = appLoad('hud-home/hud-catalog.ts');
+const dataMod = appLoad('hud-home/hud-data.ts');
+const render = appLoad('hud-home/hud-render.ts');
+const feed = appLoad('hud-home/hud-feed.ts');
+const designMod = appLoad('hud-home/hud-design.ts');
+const vectorLedgerMod = appLoad('hud-home/styles/vector-ledger.ts');
+const stylesMod = appLoad('hud-home/styles/index.ts');
+const homeMod = appLoad('hud-home/hud-home.ts');
+const prismMod = appLoad('hud-home/styles/prism-chassis.ts');
 
 const NOW = Date.parse('2026-12-11T12:32:00Z'); // 14:32 at UTC+2, NYSE opens in 1H58
 const MODULES = ['coding', 'email', 'chat', 'reader', 'ai', 'markets'];
@@ -98,11 +98,13 @@ test('Prism Chassis exports valid HudStyle contract, design-v2 layout, and bundl
   assert.equal(overridden.slots.find(s => s.id === 'mkt').params.exchange, 'TSE');
   assert.equal(overridden.slots.find(s => s.id === 'u1').field, 'battery.glasses');
 
-  // Bundled font subsets and OFL license files live under app/src/hud-home/styles/prism-chassis/.
-  for (const file of ['chakra.ttf', 'chakra-OFL.txt', 'chivo.ttf', 'chivo-OFL.txt', 'fonts-load.ts']) {
-    const p = new URL(`../app/src/hud-home/styles/prism-chassis/${file}`, import.meta.url);
+  // The font subsets and OFL texts are the HUD's shared copies (app/src/hud-home/fonts/, since 2026-12-11); the style
+  // keeps its loader.
+  for (const file of ['chakra.ttf', 'chakra-OFL.txt', 'chivo.ttf', 'chivo-OFL.txt']) {
+    const p = new URL(`../app/src/hud-home/fonts/${file}`, import.meta.url);
     assert.ok(existsSync(p), `missing bundled asset ${file}`);
   }
+  assert.ok(existsSync(new URL('../app/src/hud-home/styles/prism-chassis/fonts-load.ts', import.meta.url)));
 });
 
 test('Demo mode draws only invented securities (no real tickers) and keeps the centre clear', () => {

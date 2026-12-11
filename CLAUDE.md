@@ -99,6 +99,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): all seven HUD styles registered and switchable in Settings > HUD
+  home (Vector Ledger, Rain Archive, Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis, Smoked Strata); shared
+  Chakra/Chivo fonts; tests/app-loader.mjs. Open: merge, beta, his G2 check.
 - 2026-12-11 UTC worker hud-style-phosphor-strata (OpenAI Codex GPT-6, NOT merged): standalone track 2
   renderer and Demo previews. The 180 × 110 centre is fully clear. Open: style registration and a physical G2 check.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): HUD style 'Rain Archive' (track 2, styles/rain-archive.ts) and

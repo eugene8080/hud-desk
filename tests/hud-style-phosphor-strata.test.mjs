@@ -17,6 +17,8 @@ function load(file) {
   vm.runInNewContext(outputText, {
     exports, Intl, Date, TextEncoder,
     require: name => {
+      // Vite asset imports (fonts as data URLs): nothing to load in the VM.
+      if (name.includes('?inline')) return { default: '' };
       const dependency = posix.join(posix.dirname(file), name);
       if (name.endsWith('.mjs')) return load(dependency);
       return load(existsSync(new URL(`../app/src/${dependency}.ts`, import.meta.url))

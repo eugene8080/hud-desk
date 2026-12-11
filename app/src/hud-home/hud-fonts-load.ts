@@ -6,9 +6,12 @@
 // the metrics tables).
 import robotomono from './fonts/robotomono.ttf?inline';
 import blexmono from './fonts/blexmono.ttf?inline';
+import chakra from './fonts/chakra.ttf?inline';
+import chivo from './fonts/chivo.ttf?inline';
 import { HUD_VECTOR_METRICS } from './vector-metrics';
 
-const FILES: Record<string, string> = { robotomono, blexmono };
+// One copy each, shared by every HUD style (the track-2 styles' Chakra Petch and Chivo Mono included).
+const FILES: Record<string, string> = { robotomono, blexmono, chakra, chivo };
 let loading: Promise<string[]> | undefined;
 
 export function loadHudFonts(): Promise<string[]> {
@@ -21,7 +24,9 @@ export function loadHudFonts(): Promise<string[]> {
     if (!url) return null;
     try {
       const wght = m.axes?.wght;
-      const face = new FontFace(m.family, `url(${url})`, wght ? { weight: `${wght[0]} ${wght[2]}` } : {});
+      // A variable font with its weight range; a static SemiBold (Chakra Petch) as weight 600, so a 600 request draws it
+      // without synthetic bolding.
+      const face = new FontFace(m.family, `url(${url})`, wght ? { weight: `${wght[0]} ${wght[2]}` } : /SemiBold/.test(m.name) ? { weight: '600' } : {});
       await face.load();
       fonts.add(face);
       return m.id;

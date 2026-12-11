@@ -29,7 +29,9 @@ const OUT = resolve('app/src/hud-home');
 // The outline fonts the glasses bundle: the ones the v1 design names (Roboto Mono for the module rail, Blex Mono for
 // the clock). A design that names another outline font draws that slot in the design's global font instead (the
 // renderer's own fallback for an unknown font); add the id here to bundle it.
-export const BUNDLED = ['robotomono', 'blexmono'];
+// Chakra Petch SemiBold and Chivo Mono since 2026-12-11: the track-2 styles (Smoked Optics, Veil Meridian, Prism Chassis)
+// share this one copy instead of bundling their own.
+export const BUNDLED = ['robotomono', 'blexmono', 'chakra', 'chivo'];
 
 function pureBlock(html) {
   const a = html.indexOf('/* BEGIN HUD-PURE');

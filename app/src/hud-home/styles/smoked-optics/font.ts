@@ -1,26 +1,9 @@
-// Registers Smoked Optics's display outline font (Chakra Petch SemiBold subset, SIL OFL 1.1 in ./chakra-OFL.txt)
-// with the WebView, inlined by Vite as a data URL so the glasses build makes no network font request.
-import chakraUrl from './chakra.ttf?inline';
+// Smoked Optics's display outline font (Chakra Petch SemiBold, SIL OFL 1.1) is the HUD's shared copy since 2026-12-11
+// (app/src/hud-home/fonts/chakra.ttf, registered by hud-fonts-load.ts as HUDF-chakra), not a copy of its own.
+import { loadHudFonts } from '../../hud-fonts-load';
 
 export const CHAKRA_FAMILY = 'HUDF-chakra';
 
-let loading: Promise<boolean> | undefined;
-
 export function loadSmokedOpticsFont(): Promise<boolean> {
-  if (loading) return loading;
-  const fonts = typeof document !== 'undefined'
-    ? (document as unknown as { fonts?: { add(face: FontFace): void } }).fonts
-    : undefined;
-  if (typeof FontFace === 'undefined' || !fonts || !chakraUrl) return (loading = Promise.resolve(false));
-  loading = (async () => {
-    try {
-      const face = new FontFace(CHAKRA_FAMILY, `url(${chakraUrl})`, { weight: '600' });
-      await face.load();
-      fonts.add(face);
-      return true;
-    } catch {
-      return false;
-    }
-  })();
-  return loading;
+  return loadHudFonts().then(ids => ids.includes('chakra'));
 }

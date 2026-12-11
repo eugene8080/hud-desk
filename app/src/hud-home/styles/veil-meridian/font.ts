@@ -1,6 +1,6 @@
-// Chakra Petch SemiBold advance metrics (SIL Open Font License 1.1: ./chakra-OFL.txt), copied from
+// Chakra Petch SemiBold advance metrics (SIL Open Font License 1.1: app/src/hud-home/fonts/chakra-OFL.txt), copied from
 // docs/hud-home/fonts/metrics.json so Veil Meridian measures display typography identically in Node and WebView.
-// The subset TrueType file (./chakra.ttf) is registered by ./font-load.ts.
+// The subset TrueType file is the HUD's shared app/src/hud-home/fonts/chakra.ttf (hud-fonts-load.ts).
 export const CHAKRA_FAMILY = 'HUDF-chakra';
 
 export const CHAKRA_METRICS = {

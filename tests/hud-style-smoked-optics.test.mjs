@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { appLoader } from './app-loader.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -28,28 +29,25 @@ function load(path, imports = {}, globals = {}) {
   return exports;
 }
 
-const { exports: i18n } = loadI18n();
-const text = load('text.ts', { './i18n': i18n });
-const glyphs = load('fonts/glyphs.ts');
-const prop = load('fonts/proportional.ts');
-const fine = load('fine-text.ts', { './i18n': i18n, './text': text, './fonts/glyphs': glyphs, './fonts/proportional': prop });
-const metrics = load('hud-home/vector-metrics.ts');
-const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fonts/proportional': prop, './vector-metrics': metrics });
-const exchanges = load('hud-home/exchanges.ts');
-const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
-const dataMod = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const renderMod = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': dataMod });
-const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const designMod = load('hud-home/hud-design.ts');
-const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': designMod });
-const stylesIdx = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger });
-const homeMod = load('hud-home/hud-home.ts', {
-  './hud-feed': feed, './hud-data': dataMod, './hud-render': renderMod, './hud-design': designMod,
-  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesIdx,
-});
-const smokedOpticsMod = load('hud-home/styles/smoked-optics.ts', {
-  './smoked-optics/font': { CHAKRA_FAMILY: 'HUDF-chakra', loadSmokedOpticsFont: async () => false },
-});
+// Modules through the shared loader (tests/app-loader.mjs): every import resolved, every registered style included.
+const appLoad = appLoader({ stubs: { 'hud-home/styles/smoked-optics/font': { CHAKRA_FAMILY: 'HUDF-chakra', loadSmokedOpticsFont: async () => false } } });
+const i18n = appLoad('i18n.ts');
+const text = appLoad('text.ts');
+const glyphs = appLoad('fonts/glyphs.ts');
+const prop = appLoad('fonts/proportional.ts');
+const fine = appLoad('fine-text.ts');
+const metrics = appLoad('hud-home/vector-metrics.ts');
+const fonts = appLoad('hud-home/hud-fonts.ts');
+const exchanges = appLoad('hud-home/exchanges.ts');
+const catalog = appLoad('hud-home/hud-catalog.ts');
+const dataMod = appLoad('hud-home/hud-data.ts');
+const renderMod = appLoad('hud-home/hud-render.ts');
+const feed = appLoad('hud-home/hud-feed.ts');
+const designMod = appLoad('hud-home/hud-design.ts');
+const vectorLedger = appLoad('hud-home/styles/vector-ledger.ts');
+const stylesIdx = appLoad('hud-home/styles/index.ts');
+const homeMod = appLoad('hud-home/hud-home.ts');
+const smokedOpticsMod = appLoad('hud-home/styles/smoked-optics.ts');
 
 const W = 576;
 const H = 288;
@@ -101,8 +99,8 @@ test('smokedOptics satisfies HudStyle contract and bundles Chakra Petch subset w
   }
 
   // Bundled font subset and OFL license match docs/hud-home/fonts/
-  const ttfPath = new URL('../app/src/hud-home/styles/smoked-optics/chakra.ttf', import.meta.url);
-  const oflPath = new URL('../app/src/hud-home/styles/smoked-optics/chakra-OFL.txt', import.meta.url);
+  const ttfPath = new URL('../app/src/hud-home/fonts/chakra.ttf', import.meta.url) // the shared copy since 2026-12-11;
+  const oflPath = new URL('../app/src/hud-home/fonts/chakra-OFL.txt', import.meta.url);
   assert.ok(existsSync(ttfPath), 'chakra.ttf bundled');
   assert.ok(existsSync(oflPath), 'chakra-OFL.txt bundled');
   assert.ok(readFileSync(ttfPath).equals(readFileSync(new URL('../docs/hud-home/fonts/chakra.ttf', import.meta.url))));
