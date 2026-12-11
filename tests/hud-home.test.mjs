@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { appLoader } from './app-loader.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 import { createHud as createBridgeHud } from '../bridge/hud.mjs';
 
@@ -35,10 +36,12 @@ const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-cat
 const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
-const rainArchive = load('hud-home/hud-rain-archive.ts');
-const styles = load('hud-home/hud-styles.ts', { './hud-design': design, './hud-catalog': catalog, './hud-rain-archive': rainArchive });
+const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
+const rainArchiveMod = load('hud-home/styles/rain-archive.ts', {});
+// The style registry with every registered style, through the shared loader (tests/app-loader.mjs).
+const stylesMod = appLoader()('hud-home/styles/index.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-  './hud-fonts': fonts, './hud-catalog': catalog, './hud-styles': styles });
+  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod });
 const weatherMod = load('hud-home/hud-weather.ts', {}, { URLSearchParams });
 
 const UTC = (s) => Date.parse(s);
@@ -55,7 +58,7 @@ function controller(over = {}) {
     now: () => NOW, offsetMinutes: () => HK, modules: () => ['coding', 'email', 'chat', 'reader', 'ai', 'markets'], active: () => 'chat',
     bridge: () => true, demo: () => true, inkLevel: () => 15, canvas: () => null,
     readers: { provider: () => 'twelve-data', quotas: () => [], quotesFor: async () => [], readMessages: async () => ({ items: [], unread: 0 }),
-      readAgenda: async () => [], readUsage: async () => ({}), readMailUnread: async () => null, readCodingWaiting: async () => null,
+      readAgenda: async () => [], readUsage: async () => ({}), readMailUnread: async () => null, readCoding: async () => null,
       readWeather: async () => null, readBatteries: async () => ({}) },
     changed: () => calls.push('changed'), setTimer: () => 0, clearTimer: () => {},
     ...over,
@@ -68,7 +71,7 @@ const ALL_NEEDS = { messages: true, agenda: true, usage: true, mail: true, codin
 const feedDeps = over => ({
   now: () => NOW, bridge: () => true, provider: () => 'twelve-data', quotas: () => [], markets: () => [], needs: () => ALL_NEEDS,
   readQuotes: async () => ({}), readMessages: async () => ({ items: [], unread: 0 }), readAgenda: async () => [], readUsage: async () => ({}),
-  readMailUnread: async () => null, readCodingWaiting: async () => null, readWeather: async () => null, readBatteries: async () => ({}),
+  readMailUnread: async () => null, readCoding: async () => null, readWeather: async () => null, readBatteries: async () => ({}),
   changed: () => {}, ...over,
 });
 const hits = (a, b, gap = 0) => a[0] < b[2] + gap && a[2] + gap > b[0] && a[1] < b[3] + gap && a[3] + gap > b[1];
@@ -89,19 +92,21 @@ test('the app carries the editor renderer, fonts and the v1 design the build scr
 
 test('v1 draws every slot with invented data: nothing off the canvas, the centre clear, slots apart', () => {
   const { hud } = controller();
+  // Demo mode draws the Demo securities (hud-home.ts demoDesign): the same slots with invented indices and tickers.
+  const base = home.demoDesign(hud.base);
   const d = hud.data();
   const canvas = render.softCanvas();
-  const report = hud.hud.drawHud(canvas.ctx, d, hud.base);
+  const report = hud.hud.drawHud(canvas.ctx, d, base);
   assert.deepEqual(report.warnings, []);
-  assert.equal(report.slots.length, hud.base.slots.filter(s => s.show).length);
+  assert.equal(report.slots.length, base.slots.filter(s => s.show).length);
   assert.deepEqual(report.slots.map(s => s.id).sort(), ['agenda', 'hkex', 'hsi', 'modules', 'msgs', 'ndx', 'nvda', 'nvdac', 'nyse', 'spx', 'spxarc', 'tcnt', 'tcntc', 'time']);
-  const kc = hud.base.global.keepClear, keep = [288 - kc.w / 2, 144 - kc.h / 2, 288 + kc.w / 2, 144 + kc.h / 2];
+  const kc = base.global.keepClear, keep = [288 - kc.w / 2, 144 - kc.h / 2, 288 + kc.w / 2, 144 + kc.h / 2];
   for (const s of report.slots) assert.equal(hits(s.box, keep), false, `${s.id} enters the keep-clear box`);
   // Each slot's lit pixels (its outline-font texts as their boxes): no two slots share a pixel.
   const masks = new Map();
-  for (const slot of hud.base.slots) {
+  for (const slot of base.slots) {
     const one = render.softCanvas();
-    const r = hud.hud.drawHud(one.ctx, d, { ...hud.base, slots: [slot] });
+    const r = hud.hud.drawHud(one.ctx, d, { ...base, slots: [slot] });
     const lit = new Set();
     for (let i = 0; i < 576 * 288; i++) if (one.data[i * 4 + 1] > 0) lit.add(i);
     for (const t of r.texts) for (let y = Math.floor(t.y0); y < Math.ceil(t.y1); y++) for (let x = Math.floor(t.x0); x < Math.ceil(t.x1); x++) lit.add(y * 576 + x);
@@ -116,7 +121,7 @@ test('v1 draws every slot with invented data: nothing off the canvas, the centre
   }
   // The values the slots show (the readouts' texts).
   const texts = report.texts.map(t => t.text);
-  for (const value of ['14:32', 'NYSE', '7H58', '1H28', '+0.4', '+0.9', '-0.6', '131.20', '412.60', '+1.84%', '-0.90%', 'Alex:', 'MSG', 'AGENDA', '42%', 'CHAT']) {
+  for (const value of ['14:32', 'NYSE', '7H58', '1H28', 'DEMO500', '+0.4', 'DEMOTECH', '+0.8', 'DEMOASIA', '-0.5', 'FBKM US', '131.40', '+2.07%', 'CTSO HK', '18.02', '-2.17%', 'Alex:', 'MSG', 'AGENDA', '42%', 'CHAT']) {
     assert.ok(texts.some(t => t.includes(value)), `"${value}" is drawn (${texts.join(' | ')})`);
   }
 });
@@ -308,4 +313,28 @@ test('GET /api/hud/agenda: today in the phone zone, titles and times only, never
   const failing = createBridgeHud({ calendar: { upcoming: async () => { throw new Error('calendar not connected'); } }, log: () => {} });
   assert.deepEqual(await failing.routes['GET /api/hud/agenda'](new URLSearchParams({ zone: 'UTC' })), { ok: true, zone: 'UTC', events: [], error: 'not-connected' });
   assert.equal(createBridgeHud({ calendar: null }), null, 'no calendar: no route');
+});
+
+test('HUD styles: the registry builds every style to the contract; Vector Ledger draws through it', () => {
+  const { hud } = controller();
+  const list = stylesMod.hudStyles(hud.hud);
+  assert.deepEqual(list.map(s => s.id), stylesMod.HUD_STYLE_FACTORIES.map(f => f.id));
+  for (const s of list) {
+    assert.ok(s.name && (s.track === 1 || s.track === 2) && typeof s.draw === 'function' && s.resetLabel, s.id);
+    for (const slot of s.design.slots) assert.ok(['dial', 'readout', 'bar', 'list', 'arc', 'modules'].includes(slot.kind), `${s.id}/${slot.id}: ${slot.kind}`);
+    assert.equal(s.design.slots.filter(slot => slot.kind === 'modules').length, 1, `${s.id} has one module rail`);
+  }
+  const vl = list.find(s => s.id === 'vector-ledger');
+  assert.equal(vl.name, 'Vector Ledger');
+  assert.equal(vl.resetLabel, 'v1.2');
+  assert.equal(stylesMod.parseHudStyle('nope', list), 'vector-ledger');
+  assert.equal(stylesMod.overridesKey('vector-ledger'), 'hud-overrides');
+  assert.equal(stylesMod.overridesKey('rain-archive'), 'hud-overrides-rain-archive');
+  // The frame a style gets: resolve, rail, measure, ink.
+  const f = render.styleFrame(hud.hud, hud.base, hud.data(), { bridge: true, demo: true, now: NOW });
+  assert.equal(f.resolve(hud.base.slots.find(s => s.id === 'time')).text, '14:32');
+  assert.deepEqual(plain(f.rail), { modules: ['CODE', 'MAIL', 'CHAT', 'READ', 'AI', 'MKTS'], module: 2, ball: 0 });
+  assert.ok(f.measure('14:32', { id: 'blexmono', cap: 13 }) > 30);
+  assert.match(f.css({ id: 'robotomono', cap: 8 }), /px "HUDF-robotomono"$/);
+  assert.equal(f.ink(0), 'rgb(0,0,0)');
 });

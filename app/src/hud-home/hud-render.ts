@@ -6,8 +6,7 @@ import { FINE_TILES, inkByte, INK_MAX, SCREEN } from '../fine-text';
 import { createHud, type HudContext, type HudData, type HudDesign, type HudRenderer, type HudReport } from './hud-pure.mjs';
 import { designFontIds, hudPixelFontsFor, hudVectorFonts } from './hud-fonts';
 import { drawnDesign, useRealMarketHours } from './hud-data';
-
-export type HudDrawFn = (ctx: HudContext, data: HudData, design: HudDesign, hud: HudRenderer) => HudReport;
+import type { HudFontSpec, HudRail, HudStyle, HudStyleFrame } from './styles/types';
 
 export type HudCanvas = { ctx: HudContext & { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } };
 
@@ -55,15 +54,48 @@ export function panelTiles(pixels: Uint8ClampedArray): number[][] {
 export type HudFrame = { tiles: number[][]; report: HudReport; ms: number };
 
 // Draw one frame. canvas: a 576x288 2D context the caller owns (kept between frames). bridge: whether the PC answers
-// (bridge-only slots dim without it). draw: optional Track 2 custom renderer (undefined = standard hud-pure drawHud).
+// (bridge-only slots dim without it).
 export function renderHudFrame(hud: HudRenderer, canvas: HudCanvas, design: HudDesign, data: HudData, bridge: boolean,
-  userLevel = INK_MAX, now: () => number = Date.now, draw?: HudDrawFn): HudFrame {
+  userLevel = INK_MAX, now: () => number = Date.now): HudFrame {
+  // Vector Ledger, the editor's renderer (kept for callers that draw track 1 directly).
+  const style: HudStyle = { id: 'vector-ledger', name: 'Vector Ledger', track: 1, design, resetLabel: '',
+    draw: (ctx, f) => f.hud.drawHud(ctx, f.data, f.design), post: (px, w, h, f) => f.hud.applyGlow(px, w, h, f.design) };
+  return renderStyleFrame(style, hud, canvas, design, data, { bridge, userLevel, now });
+}
+
+// The frame a style draws from (styles/types.ts HudStyleFrame).
+export function styleFrame(hud: HudRenderer, design: HudDesign, data: HudData, opts: { bridge: boolean; demo?: boolean; now?: number }): HudStyleFrame {
+  const rail: HudRail = {
+    modules: Array.isArray(data.modules) ? (data.modules as string[]) : [],
+    module: typeof data.module === 'number' ? data.module : 0,
+    ball: typeof data.ball === 'number' ? data.ball : 0,
+  };
+  const emOf = (f: HudFontSpec) => { const v = hud.VFONTS[f.id]; return v ? f.cap * v.upm / v.cap : f.cap * 1.4; };
+  return {
+    design, data, rail, hud, bridge: opts.bridge, demo: !!opts.demo, now: opts.now ?? 0,
+    resolve: slot => hud.resolveField(slot.field, slot.params, data) as unknown as ReturnType<HudStyleFrame['resolve']>,
+    ink: level => hud.inkAt(design, level),
+    measure: (text, f) => hud.textW(text, { id: f.id, v: true, cap: f.cap, wt: f.wt ?? 400 }),
+    fit: (text, f, maxW) => hud.fitText(text, { id: f.id, v: true, cap: f.cap, wt: f.wt ?? 400 }, maxW),
+    css: f => `${Math.round(f.wt ?? 400)} ${emOf(f).toFixed(2)}px "${hud.VFONTS[f.id]?.family ?? `HUDF-${f.id}`}"`,
+  };
+}
+
+// One frame of any style: dim missing slots, draw, the style's pixel pass, the 16-level snap, the four tiles.
+export function renderStyleFrame(style: HudStyle, hud: HudRenderer, canvas: HudCanvas, design: HudDesign, data: HudData,
+  opts: { bridge: boolean; demo?: boolean; userLevel?: number; now?: () => number }): HudFrame {
+  const now = opts.now ?? Date.now;
   const start = now();
-  const drawn = drawnDesign(design, data, hud, bridge);
-  const report = draw ? draw(canvas.ctx, data, drawn, hud) : hud.drawHud(canvas.ctx, data, drawn);
+  const drawn = drawnDesign(design, data, hud, opts.bridge);
+  const frame = styleFrame(hud, drawn, data, { bridge: opts.bridge, demo: opts.demo, now: start });
+  canvas.ctx.save();
+  canvas.ctx.fillStyle = '#000';
+  canvas.ctx.fillRect(0, 0, SCREEN.width, SCREEN.height);
+  canvas.ctx.restore();
+  const report = style.draw(canvas.ctx, frame);
   const image = canvas.ctx.getImageData(0, 0, SCREEN.width, SCREEN.height);
-  hud.applyGlow(image.data, SCREEN.width, SCREEN.height, drawn);
-  const tiles = panelTiles(panelPixels(image.data, drawn, userLevel));
+  style.post?.(image.data, SCREEN.width, SCREEN.height, frame);
+  const tiles = panelTiles(panelPixels(image.data, drawn, opts.userLevel ?? INK_MAX));
   return { tiles, report, ms: now() - start };
 }
 

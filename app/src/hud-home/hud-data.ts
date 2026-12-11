@@ -11,8 +11,9 @@ export const HUD_MODULE_CODES: Record<string, string> = { coding: 'CODE', email:
 
 export type HudQuote = { price?: number; changePct?: number };
 export type HudMessage = { from: string; text: string };
+// A Coding session that waits for you (waiting) or finished recently (done): its workspace and title.
+export type HudCoding = { state: 'waiting' | 'done'; ws: string; text: string };
 export type HudEvent = { title: string; startAt: number; endAt?: number };
-export type HudCodingItem = { state: 'waiting' | 'done'; ws: string; text: string };
 // Weather at the phone's place (hud-weather.ts, Open-Meteo): temperatures in the unit chosen on the phone, wind in
 // km/h (the renderer labels it KMH), rain = chance of rain now (%), sunrise / sunset in the phone's wall time.
 export type HudWeather = { temp?: number; feels?: number; humidity?: number; cond?: 'sun' | 'cloud' | 'rain' | 'storm' | 'fog' | 'snow';
@@ -34,7 +35,7 @@ export type HudInputs = {
   usage?: Record<string, number>;
   mailUnread?: number;
   codingWaiting?: number;
-  codingItems?: HudCodingItem[];
+  coding?: HudCoding[];
   weather?: HudWeather | null;
   batteries?: { glasses?: number | null; phone?: number | null };
   // Text the HUD's fonts cannot draw (emoji, rare symbols) is dropped, never drawn as a box (hud-fonts hudTextFilter).
@@ -87,7 +88,7 @@ export function designNeeds(design: HudDesign) {
     agenda: has(/^(feed\.agenda|meeting\.)/),
     usage: has(/^(claude|codex|cursor|agy)\./),
     mail: fields.has('mail.unread'),
-    coding: fields.has('coding.waiting') || fields.has('feed.coding'),
+    coding: fields.has('coding.waiting') || fields.has('coding.done') || fields.has('feed.coding'),
     weather: has(/^(weather\.|sun\.next$|day\.rose$)/),
     battery: has(/^battery\./),
   };
@@ -121,11 +122,8 @@ export function hudData(design: HudDesign, inputs: HudInputs): HudData {
     indices: indexData,
     ...(inputs.messages && { feed: inputs.messages.map(m => ({ from: clean(m.from), text: clean(m.text) })) }),
     counts: { ...(isNum(inputs.unread) && { messages: inputs.unread }), ...(isNum(inputs.mailUnread) && { mail: inputs.mailUnread }) },
-    ...(inputs.codingItems
-      ? { coding: inputs.codingItems.map(c => ({ state: c.state, ws: clean(c.ws), text: clean(c.text) })) }
-      : isNum(inputs.codingWaiting)
-        ? { coding: Array.from({ length: Math.max(0, Math.round(inputs.codingWaiting)) }, () => ({ state: 'waiting', ws: '', text: '' })) }
-        : {}),
+    ...(inputs.coding ? { coding: inputs.coding.map(c => ({ state: c.state, ws: clean(c.ws), text: clean(c.text) })) }
+      : isNum(inputs.codingWaiting) && { coding: Array.from({ length: Math.max(0, Math.round(inputs.codingWaiting)) }, () => ({ state: 'waiting', ws: '', text: '' })) }),
     ...(inputs.agenda && { meetings: inputs.agenda.filter(e => e.startAt >= inputs.now - 60_000 || (isNum(e.endAt) && e.endAt! > inputs.now)).map(e => ({
       title: clean(e.title),
       inMin: Math.round((e.startAt - inputs.now) / 60_000),

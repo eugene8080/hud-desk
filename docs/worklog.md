@@ -16,81 +16,163 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-11 UTC HUD Track 2 Rain Archive — keep compact only, drop large preset (Antigravity Gemini 4 Neon, Eugene's
-direction after inspecting Telegram previews; branch `eugene8080/hud-track2-visdev`, NOT merged, no beta, no push):
-removed `'rain-archive-large'` (`Rain Archive (L)`, `RAIN_ARCHIVE_LARGE_DESIGN`, `drawRainArchiveLarge`, and
-`hudStyleRainArchiveLarge` from all 9 `app/src/i18n/*.ts` files), leaving the single compact **Rain Archive** style
-(`19.5 px` clock, strict `7.0 px` Scientifica text floor, `3 × 15` `2 × 1` dot bars, crisp `7 px` Scientifica feeds,
-`93.8%` clear glass, `100%` clear `180 × 110` centre) alongside `Investor (v1.2)` in `Settings > HUD home` and the
-glasses HUD hold menu. Checks: `tsc`, `npm --prefix app run build`, `scripts/build-hud-home-app.mjs --check`, and HUD
-+ `phone-style` + `i18n` tests (all pass). Open: Eugene's merge/beta and physical G2 test; Direction 03 (**Veil
-Meridian**) queued next.
+2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_ec3f22ac4e5e`; branch
+`eugene8080/hud-track2-visdev` merged `main` `4813fd2`, NOT merged back, no beta, no push): replaced the Opus
+`app/src/hud-home/styles/rain-archive.ts` with the approved compact Gemini Rain Archive renderer implementing
+`HudStyle` (`id: 'rain-archive'`, `RAIN_ARCHIVE_DESIGN` / `RAIN_DESIGN`, 19 editable standard complications,
+`19.5 px` IBM Plex Mono clock, strict `7.0 px` Scientifica cap-height floor, `3 × 15` `2 × 1` dot-matrix usage bars,
+crisp `7 px` Scientifica pixel bottom feeds with CJK support and long-workspace action preservation, wide `170 px`
+whisper rail with raindrop orb + 3 fading trail dots, `93.6%` L0 clear glass in Demo mode, `100%` clear `180 × 110`
+centre) and removed the branch's superseded `hud-styles.ts` and `hud-rain-archive.ts`. Ported the flat compact
+hairline `Settings > HUD home` slot rows (`app/src/hud-home/phone-hud.ts`, `app/index.html`; zero boxed cards, no
+redundant `"Shows"` rows while preserving `aria-label`, horizontal single-select rows, side-by-side dual-selects, and
+`44 px` tap targets) onto `main`'s 7-style `#hud-style` picker and per-style Reset. Rewrote
+`tests/hud-rain-archive.test.mjs` on the shared `tests/app-loader.mjs` loader. Checks: `npx --prefix app tsc -p app
+--noEmit` (0 errors), `npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (Track 1
+bundle unchanged), full suite `node --test --test-concurrency=8 tests/*.test.mjs` (`1,855` passed, `2` skipped, `0`
+failed), and live headless Chromium Demo preview (`.local/hud-rain-archive/05-rain-archive-post-merge-demo.png`,
+`06-phone-hud-settings-post-merge.png`, untracked) verified side-by-side against `01-rain-archive-compact.png`
+(exact visual match with `main`'s Demo securities). NOT done: merge to `main`, beta upload, push, Veil Meridian
+(already on `main`), or physical G2 check.
 
-2026-12-11 UTC HUD Track 2 Rain Archive compact/large split + 44 px flat Settings tap targets (Antigravity Gemini 4
-Neon, direct user follow-up; branch `eugene8080/hud-track2-visdev`, NOT merged, no beta, no push): added a compact
-default **Rain Archive** matching the concept art's airy proportions while keeping **Rain Archive (L)** selectable right
-beside it for live G2 readability A/B testing (`Investor (v1.2)` → `Rain Archive` → `Rain Archive (L)`).
-- **Compact vs Large (`app/src/hud-home/hud-rain-archive.ts`, `hud-styles.ts`, all 9 `app/src/i18n/*.ts`)**:
-  - `Rain Archive` (compact default): `19.5 px` IBM Plex Mono clock, strict `7.0 px` cap-height floor everywhere (never
-    smaller than Scientifica), delicate `3 × 15` (`2 × 1` px) dot-matrix bars, crisp `7 px` Scientifica pixel text for
-    bottom `msgs` / `coding` lists so full lines fit cleanly (`Ops: Build 412 passed`, `hud-home: Approve plan`,
-    `markets: Tests pass`), wide `170 px` whisper rail, wider outer rain-dot veil, `93.8%` L0 clear glass (`100%` clear
-    `180 × 110` centre).
-  - `Rain Archive (L)` (large): `25 px` clock, `7.5–9 px` IBM Plex Mono / Roboto Mono, `3 × 14` (`2 × 2` px) dot bars,
-    `91.4%` L0 clear glass.
-  - Both sizes share `'hud-overrides-rain-archive'` so flipping between compact and large on the G2 keeps the user's
-    customized complications identical. Added `hudStyleRainArchiveLarge` to all 9 i18n files (all glasses menu labels
-    verified `<= 32` UTF-8 bytes, max `30 B` in `ja`).
-- **Flat compact `Settings > HUD home` tap-target fix (`app/index.html`)**: removed `min-height: <44px` overrides from
-  the flat hairline rows while keeping zero boxes, zero `"Shows"` labels, horizontal `label | select` rows, and tight
-  `2 px` padding (~11 flat rows per phone screen, all `>= 44 px` Android tap targets).
-- **Checks**: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (passed),
-  `node scripts/build-hud-home-app.mjs --check` (Track 1 bundle unchanged), full test suite
-  (`node --test --test-concurrency=8 tests/*.test.mjs`: 1,816 pass, 2 skipped, 1 fail in `tests/phone-style.test.mjs`
-  for `< 44 px` `min-height`), followed by CSS fix and re-run of `tests/phone-style.test.mjs` +
-  `tests/hud-rain-archive.test.mjs` + `tests/hud-complications.test.mjs` (34/34 pass, 0 fail). Captured and visually
-  inspected live headless Chromium G2 renders in `.local/hud-rain-archive/` (untracked; 2× compact, large, and CJK
-  stress previews sent to Eugene's Telegram). NOT done: merge, beta upload, push, or physical G2 test; Direction 03
-  (**Veil Meridian**) remains queued next.
+2026-12-11 UTC beta 1.0.280 (bridge 1.0.280: the Capital IQ mock company view changed bridge files): seven HUD styles selectable in Settings > HUD home > HUD style
+(5d3e5e8): Vector Ledger plus six track-2 styles built in parallel (Rain Archive: hud-home-v1, Claude Opus; Smoked
+Optics, Veil Meridian, Prism Chassis: Antigravity Gemini 4 Neon; Phosphor Strata, Smoked Strata: Codex), shared
+contract app/src/hud-home/styles/types.ts and registry; Capital IQ mock company view (10 pages, ANR, 30 brokers) and
+seeded jagged synthetic charts for the CIQ mock and Demo (d23e203). Eugene's A/B: the hud-track2-visdev Rain Archive
+(Antigravity Gemini 4 Neon, built with him) beats the hud-home-v1 duplicate (Claude Opus); the original replaces it
+next. Coordinator miss: dispatched Rain Archive to hud-home-v1 without checking that Eugene was already building it
+in hud-track2-visdev. NOT done: his G2 flip-through; perspective text for Prism Chassis / Veil Meridian (asked).
 
-2026-12-11 UTC HUD Track 2 Direction 05 Rain Archive + HUD Style switcher (Antigravity Gemini 4 Neon, direct user
-request; branch `eugene8080/hud-track2-visdev`, NOT merged, no beta, no push): built Direction 05 (**Rain Archive**)
-directly onto `main` (`bea50ae`, Beta 1.0.279) alongside a Settings & glasses-menu Style switcher preserving Track 1
-(**Investor v1.2**) untouched.
-- **Style registry (`app/src/hud-home/hud-styles.ts`)**: `HUD_STYLE_KEY = 'hud-style'` toggling `'investor'` (default,
-  keeps `'hud-overrides'`) and `'rain-archive'` (uses `'hud-overrides-rain-archive'`), structured so queued Direction 03
-  (**Veil Meridian**) plugs in cleanly as option #3. Exposed as a `Style` dropdown in `Settings > HUD home`
-  (`app/index.html`, `app/src/hud-home/phone-hud.ts`) and a `Style: <name>` toggle in the glasses HUD hold menu
-  (`app/src/main.ts`; all 9 languages checked <= 32 UTF-8 bytes).
-- **Rain Archive renderer (`app/src/hud-home/hud-rain-archive.ts`)**: 19 standard editable complication slots
-  (`RAIN_ARCHIVE_DESIGN`), outer vertical datum threads with anchor nodes, fading L1–3 micro-dot rain coordinate veils,
-  soft localized bloom strictly behind the `14:32` hero clock, upper-right meeting fog ribbon, and bottom raindrop orb
-  (zero blur halo on small text per Eugene's v1.2 G2 finding), 3×14 dot-matrix LLM usage bars, CJK-safe rolling
-  messages, live `feed.coding` notifications from Orca `api.threads()` (`needsYouAt` / `finishedAt`; `feed.coding` added
-  to `hud-catalog.ts` and all 9 `app/src/i18n/*.ts`), and dotted bottom whisper rail with sculpted raindrop orb + 3
-  fading phosphor droplets.
-- **Compact phone Settings > HUD home (`app/src/hud-home/phone-hud.ts`, `app/index.html`)**: removed the redundant
-  visible `Shows` / `Exchange` / `Index` / `Security` label rows inside slot cards (preserving `aria-label` on every
-  `<select>`), replaced boxed cards with flat hairline list rows (`border: 0`, `border-bottom` dividers, tighter
-  note/control spacing), placed single-select slots on one horizontal `label | select` row and dual-select slots side
-  by side in two columns, and clamped `<select>` width (`width: 100%; min-width: 0`) so 14 slots fit on one phone
-  screen (up from 4).
-- **Checks**: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (passed), live headless
-  Chromium G2 tile capture in `.local/hud-rain-archive/` (untracked: `91.6%` L0 clear, `100.0%` clear `180×110` centre,
-  `16/16` G2 levels, CJK + long-text stress clean, phone Settings card verified; 2× previews sent to Eugene's Telegram),
-  and full suite `node --test --test-concurrency=8 tests/*.test.mjs` (1,817/1,819 pass, 2 skipped, 0 fail after fixing
-  the new test's post-override `feed.tick()`, re-run 47/47 pass on all 4 HUD test files). Open: Eugene's review/merge
-  and G2 check of Rain Archive, then Direction 03 (**Veil Meridian**) queued next.
+2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; task task_3876fb2d84aa; branch on local main b4c5842; NOT merged, no
+beta or push): all seven HUD styles registered in app/src/hud-home/styles/index.ts (Vector Ledger, Rain Archive, Smoked
+Optics, Phosphor Strata, Veil Meridian, Prism Chassis, Smoked Strata), each with its own overrides and Reset. Tests: one
+shared loader tests/app-loader.mjs (every import resolved), used by the three failing style tests and the HUD tests; a new
+test draws every registered style in Demo mode with full lists (no warnings, every slot drawn, centre clear, Demo
+securities only) and checks overrides and reset per style. Smoked Strata's stray 'W 1' is now the coding panel header
+'CODING' / '1 WAITING'. Fonts: Chakra Petch and Chivo Mono join the shared bundle (app/src/hud-home/fonts/ with OFL texts);
+the styles' three copies are gone; the Prism Chassis and Veil Meridian loaders had never been called (they drew in the
+fallback) and now load. App bundle: 2,554 kB before the styles were registered, 2,652 kB registered with their own copies
+(only Smoked Optics' Chakra reached it), 2,683 kB shared (Chakra and Chivo once each, now really loaded). Previews:
+.local/hud-home-v1/styles/ (all-styles.png); store candidates store/screenshots/portal-1280-candidates/ (Smoked Optics,
+Prism Chassis). NOT done: merge, beta, his G2 check.
 
-2026-12-11 UTC HUD Track 2 vis-dev follow-up (Antigravity Gemini 4 Neon, direct user request; NOT merged, no beta,
-no push): added Direction 06 (`06-smoked-strata-hybrid`: Smoked Optics frosted chamfered wings + orb rail, Phosphor
-Strata solid L14 inverted knockout badges `24M` / `◆ WAIT` / active `CODE`, and Prism Chassis slanted 10-cell LLM
-bars) — 2 mood frames (dusk avenue + sunlit office daylight test) plus exact `576 × 288` 16-level green render
-(`74.6%` L0 clear, `100%` clear centre, `22.2%` L1–4 wash, 16/16 levels verified). Updated `vis-dev-board.html` (36/36
-relative links verified, mobile-responsive CSS) and built standalone self-contained `HUD-Desk-Track-2-Vis-Dev-Board.html`
-(all 30 frames embedded inline, 4.80 MB) in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\`, sent
-to Eugene's Telegram. Documented Direction 06 and the shared-engine multi-skin architecture note in
-`docs/hud-home/track-2.md`.
+2026-12-11 UTC worker hud-style-phosphor-strata (OpenAI Codex GPT-6, NOT merged): added the standalone
+Phosphor Strata track 2 renderer and six tests. The Demo frame uses all 16 G2 levels, leaves 79.5% of the
+panel at L0 and keeps the 180 × 110 centre entirely clear. The Demo preview and side-by-side concept
+comparison are in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\02-phosphor-strata\`.
+TypeScript and the app build passed. The full suite passed 1,825 tests with two skips and zero failures.
+Detailed coding alerts draw when supplied. The current live feed reports a waiting count, which the style
+shows as one Waiting row and a count badge. Registry, Settings and live feed integration remain with
+the integration worker. No beta, push or merge back for this worker. Physical G2 verification is open.
+
+2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; task task_c033dded6604; NOT merged, no beta or push): HUD style contract
+(d264c91, merged to main as d228a49: styles/types.ts HudStyle / HudStyleFrame, styles/index.ts registry, Vector Ledger
+adapted) and the second style, Rain Archive (track 2, concept 05), as app/src/hud-home/styles/rain-archive.ts: procedural,
+smooth Blex Mono text and Roboto Mono rail labels, pixel-exact rain veils, threads, dot-matrix meters, marks and raindrop,
+bloom and fog pillows in post; 23 slots in catalogue kinds, every one editable. Settings > HUD home: 'HUD style' picker
+(proper names), overrides per style (hud-overrides / hud-overrides-<id>), 'Reset to v1.2' / 'Reset to Rain Archive'
+(hudReset now 'Reset to {0}', nine languages; hudStyleLabel). New catalogue fields feed.coding and coding.done, read from the
+bridge's session list (needsYouAt waiting, finishedAt within two hours). Tests: style switch and per-style overrides, Rain
+Archive with full lists and CJK/emoji (no warnings, centre clear, >= 85 % clear by the software canvas), Demo securities only.
+Simulator (Demo): 94.5 % clear glass (concept 91.5 %); .local/hud-home-v1/rain-archive-vs-concept.png;
+store/screenshots/portal-1280/01b-hud-rain-archive.png (native/54-hud-rain-archive.png), suggested to replace 05-markets-beats.
+NOT done: the five other track-2 styles' registration (waits on their workers); his G2 check.
+
+2026-12-11 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; branch merged main d23e203; NOT merged):
+standalone track-2 HUD style **Smoked Optics** (`app/src/hud-home/styles/smoked-optics.ts`, id `smoked-optics`,
+proper name `Smoked Optics`, track 2) implementing `app/src/hud-home/styles/types.ts` (`HudStyle`) without editing
+Settings, `styles/index.ts`, `main.ts` or phone code. Bundles the Chakra Petch SemiBold subset and OFL licence under
+`app/src/hud-home/styles/smoked-optics/` (`chakra.ttf`, `chakra-OFL.txt`, `font.ts`) alongside bundled IBM Plex Mono
+and the app's `CJK_12` bitmap fallback (emoji dropped, no missing-glyph boxes). Draws five rounded-outer /
+45°-chamfered-inner frosted-glass wings with vertical `L2` wash, deterministic 1-level optical film grain, luminous
+capsule usage bars, 3-line messages, 2-line coding alerts, and a bottom module pill with glowing optical orb. All 19
+elements map to standard `design-v2` complication slots (swappable in Settings, missing data dims, Demo mode uses
+`demoDesign` invented securities only). Real headless Chromium 16-level Demo preview (`.local/hud-styles/smoked-optics/preview.png`,
+side-by-side `compare.png`, copied to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\01-smoked-optics\`)
+visually checked against `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\01-smoked-optics\g2-576x288-16lvl.png`:
+`71.9%` L0 clear (`100%` clear in `180 × 110` centre), `24.7%` L1–4 wash, `2.7%` L5–10, `0.7%` L11–15, all 16 levels used,
+zero warnings, zero clipping. Docs in `docs/hud-home/styles/smoked-optics.md`; 6 new tests in
+`tests/hud-style-smoked-optics.test.mjs` pass; `tsc` and `npm --prefix app run build` pass; full suite passed 1,824/1,827
+(2 skipped, 1 unrelated transient Windows temp-rmdir `ENOTEMPTY` in `tests/markets.test.mjs` under concurrent worker
+load; `node --test tests/markets.test.mjs tests/hud-*.test.mjs` then passed 80/80, 0 fail). NOT done: registry wiring,
+beta, push or merge (coordinator / integrator).
+
+2026-12-11 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon, NOT merged): standalone Track 2 HUD style
+**Veil Meridian** (`app/src/hud-home/styles/veil-meridian.ts`, implementing `HudStyle` from `styles/types.ts` after
+merging `main` `d23e203`) with Chakra Petch SemiBold subset + OFL license under
+`app/src/hud-home/styles/veil-meridian/` (`chakra.ttf`, `chakra-OFL.txt`, `font.ts`, `font-load.ts`). Draws the four
+tapering aperture veil arcs, feathered `L1-2` elliptical crescent mist pockets, centred apex clock/date flanked by
+weather and next meeting, five horizontal LLM usage bars over rolling messages (left crescent), markets glance over
+coding alerts (right crescent), and upward-curved bottom meridian rail with a glowing pearl orb and upward plume under
+the selected module. Keeps all text baselines strictly horizontal (per `docs/hud-home/track-2.md` hardware note), uses
+the app's bundled 12x12 CJK fallback with emoji dropped, dims missing/offline slots via `drawnDesign()`, and maps Demo
+mode securities via `demoDesign()` (`DEMO500`, `DEMOTECH`, `FBKM US`). Previews rendered in headless Chromium at
+576x288 / 16 levels (`78.1%` clear glass, `100%` clear in `180x110` centre, all 16 levels used, 0 warnings) to
+`.local/hud-styles/veil-meridian/` and exported with side-by-side `compare.png` to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`. Added
+`tests/hud-style-veil-meridian.test.mjs` (7 tests) and `docs/hud-home/styles/veil-meridian.md`. Checks: `tsc --noEmit`,
+app Vite build, and full test suite (1,828 tests: 1,826 passed, 0 failed, 2 skipped). NOT done: registry/Settings
+wiring (owned by `hud-home-v1`), beta, push, or merge.
+
+2026-12-11 UTC worker hud-style-prism-chassis (Antigravity Gemini 4 Neon; task task_e9063385b813; branch fast-forwarded
+to main d23e203; NOT merged): built the standalone Track 2 HUD style **Prism Chassis** (`prism-chassis`, `track: 2`,
+implementing `HudStyle` from `app/src/hud-home/styles/types.ts`) in `app/src/hud-home/styles/prism-chassis.ts` with
+bundled OFL font subsets (`chakra.ttf` + `chakra-OFL.txt`, `chivo.ttf` + `chivo-OFL.txt`, and Vite `?inline` loader
+`fonts-load.ts`) under `app/src/hud-home/styles/prism-chassis/`. Draws seven horizontally mirrored 45-degree chamfered
+glass visor blades (double-walled bevel rims, directional smoked-glass wash, diagonal micro-mesh etching, specular
+shoulder glints) framing a 100% level-0 clear `260x140` centre window (57.3% overall L0 clear, all 16 G2 levels used),
+horizontal text baselines, slanted 10-cell segmented LLM usage meters, markets glance with hairline dividers, 3-line
+messages drawer, 2-line coding alerts drawer, and a symmetrical beveled module dock with recessed slider channel and
+glowing 6-facet crystal prism diamond cursor. Every slot uses a standard complication field (overrides verified via
+`parseOverrides`/`applyOverrides`); Demo mode maps securities via `demoDesign()` (invented securities only: `DEMO500`,
+`DEMOTECH`, `FBKM US`); CJK draws inline from the app's bundled `CJK_12` bitmap table (no boxes) and emoji are dropped;
+missing/offline slots dim cleanly. Rendered hardware-exact 16-level Demo preview to `.local/hud-styles/prism-chassis/preview.png`
+and copied `preview.png` plus side-by-side `compare.png` (render | concept `g2-576x288-16lvl.png`) to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\` (visually checked: crisp, unclipped,
+CJK verified). Added `tests/hud-style-prism-chassis.test.mjs` (5/5 pass) and `docs/hud-home/styles/prism-chassis.md`.
+Checks: `tsc`, `npm --prefix app run build`, full suite `node --test --test-concurrency=8 tests/*.test.mjs` (1,826 tests:
+1,824 pass, 0 fail, 2 skipped). NOT done: style registry (`styles/index.ts`), Settings picker, beta, push, merge (owned
+by integrator).
+
+2026-12-11 UTC worker hud-style-smoked-strata-hybrid (Codex GPT-6, NOT merged): added Smoked Strata, a standalone
+Track 2 HUD renderer with frosted corner panes, slanted usage meters, and inverted meeting, waiting, and selection pills.
+The 576 × 288 Demo export uses all 16 green levels and leaves the 180 × 110 centre entirely clear. Its whole-screen clear
+share is 73.25% versus 74.55% for the concept. Visually checked the preview and side-by-side export under
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\06-smoked-strata-hybrid\`.
+The shared coding feed supplies waiting counts. The preview uses invented details to exercise both coding rows.
+TypeScript, the app build, and all five focused tests passed. The initial full suite stalled in
+`tests/antigravity.test.mjs`, which passed in isolation. The full retry at concurrency 8 passed 1,824 tests
+with two skips and zero failures.
+Open: registry integration, detailed live coding-feed data, and a G2 check. Scope held to the renderer, tests, and docs.
+
+2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock now serves all nine company
+pages after the intraday chart for its three invented tickers, including 30 broker rows per company and weekly and
+monthly ANR history. A single mapper reads the mnemonic records. The mock route returns 404 for uncovered symbols.
+Both the mock and Demo use seeded walks for five-minute prices and ANR history. Demo indices also show three months
+of daily closes. The worker refreshed local glasses previews for the changed charts and all ten mock pages.
+TypeScript and the app build passed. The full suite passed 1,818 tests with two skips and zero failures.
+Live Capital IQ transport verification awaits account access. Beta, push, merge and bridge restart are outside the worker task.
+
+2026-12-11 UTC worker flaky-watch-residency (Codex GPT-6, NOT merged): the residency test in
+`tests/watch-api.test.mjs` was waiting for two OS stat-poll notifications at a 1,000 ms interval.
+The test now captures the watcher callback, awaits it after writing and removing the real key file, and checks
+the residency state after each operation. The bridge code is unchanged. The reported failure did not reproduce
+in 16 focused baseline runs with CPU load. After the change, `node --test --test-concurrency=8 tests/watch-api.test.mjs`
+passed 30/30 times with 16 busy CPU threads and up to three concurrent copies of the file. Each run passed 41 tests,
+with zero failures or skips. One additional full suite at concurrency 8 passed 1,814 tests, with two skips and
+zero failures. Beta, push and merge were outside the worker task.
+
+2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; task task_bb31e0ae9e65; branch fast-forwarded to main bea50ae; NOT
+merged): Finance resubmission items. (1) Style name "Vector Ledger" for track 1 (v1-v1.2): Settings > HUD home shows
+'HUD style: Vector Ledger' (nine languages around the proper name); kept as HUD_DESIGN_STYLE in the generated
+app/src/hud-home/hud-design.ts (the design format has no style field); docs/hud-home/README.md and designs/README.md.
+(2) Portal set store/screenshots/portal-1280/: 01-hud-home.png (new; native/53-hud-home.png, the simulator's 576x288
+transparent framebuffer, Demo mode, design v1.2, looked at: Demo data, nothing clipped) then 02-08 byte-identical to
+portal-1273's 01-05, 07, 08 (email drops out); store/listing.md 'Portal set for 1.0.280', store/gallery.html 'New in
+1.0.280' (preview 53-hud-home.png). Demo mode then (coordinator, Finance rules: demo or synthetic data only) maps every index dial and ticker
+slot to markets-demo's invented securities (DEMO500, DEMOTECH, DEMOASIA, FBKM US, CTSO HK, ...; demoDesign in
+app/src/hud-home/hud-home.ts; markets-demo.ts gained DEMOTECH and DEMOASIA); 01-hud-home.png recaptured with them. Checks: full suite. NOT done: upload (Eugene).
 
 2026-12-11 UTC beta 1.0.279 (bridge 1.0.279): HUD design v1.2 on the glasses (worker hud-home-v1, merged 2b6ad79; Eugene asked
 in the worker's terminal: glow off everywhere, MSG and AGENDA lists at brightness 15, module rail text 1.25, 'Looks
@@ -257,7 +339,6 @@ change bars, messages and agenda lists, the bottom arc as the Claude 5-hour mete
 keep-clear 286 x 164), with docs/hud-home/designs/README.md as the index of chosen designs. The editor's rounds 2-3
 (worker hud-home-editor, 2782498) merged in 1dae3fd. NOT done: the glasses build of v1 (waits on his go); track 2
 concept art (worker hud-track2-visdev) running.
->>>>>>> main
 
 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon + Nano Banana image generation; NOT merged, no beta,
 no push): Track 2 visual development concept art for HUD Desk's G2 home-page HUD (futuristic rendered depth, low-level

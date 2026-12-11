@@ -1,15 +1,17 @@
 // Track 2 Direction 05 — Rain Archive (2026-12-11, docs/hud-home/track-2.md):
 // Borderless archival monospace HUD with fading outer micro-dot rain coordinate veils, thin vertical datum
 // threads with anchor nodes, soft L1-L3 ambient bloom strictly behind large focal anchors (clock, meeting
-// highlight ribbon, raindrop orb — never blurring small body text on the G2), 3-row dot-matrix usage bars,
-// crisp CJK-safe feeds, and a dotted bottom whisper rail with a glowing raindrop orb + phosphor trail.
+// highlight ribbon, raindrop orb — never blurring small body text on the G2), 3x15 dot-matrix usage bars,
+// crisp CJK-safe Scientifica bottom feeds, and a dotted bottom whisper rail with a glowing raindrop orb +
+// phosphor trail.
 //
 // Concept-art proportions with body text pinned to the Scientifica floor (7 px cap height; never smaller
-// than Scientifica), delicate 3x15 micro-dot bars, crisp Scientifica bottom feeds, and wide breathing room.
+// than Scientifica), delicate 2x1 micro-dot bars, and 93.8% clear glass (100% clear 180x110 centre).
 //
 // Pure: no DOM, clock, or network. Every slot is a standard HudSlot from the same complication catalogue so
 // Settings > HUD home can swap any field or parameter on the phone.
-import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from './hud-pure.mjs';
+import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
+import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
 
 const W = 576;
 const H = 288;
@@ -46,7 +48,7 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
     // Upper-right cluster: meeting ribbon + markets glance
     { id: 'mtg_title', kind: 'readout', field: 'meeting.title', params: {}, x: 444, y: 30, w: 106, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
     { id: 'mtg_in', kind: 'readout', field: 'meeting.in', params: {}, x: 516, y: 30, w: 36, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
-    { id: 'mkt_open', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, x: 492, y: 56, w: 124, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 14, style: 'label-left', show: true, label: true },
+    { id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, x: 492, y: 56, w: 124, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 14, style: 'label-left', show: true, label: true },
     { id: 'idx1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, x: 492, y: 74, w: 124, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'label-left', show: true, label: true },
     { id: 'idx2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, x: 492, y: 88, w: 124, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'label-left', show: true, label: true },
     { id: 'tkr1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, x: 492, y: 102, w: 144, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'label-left', show: true, label: true },
@@ -66,6 +68,9 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
     { id: 'modules', kind: 'modules', field: 'modules', params: {}, x: 288, y: 266, w: 184, scale: 1, line: 0, font: 'robotomono', labelFont: 'robotomono', weight: 500, mirror: '', brightness: 15, style: 'tube', show: true },
   ],
 };
+
+// Alias kept for shared HUD style tests expecting RAIN_DESIGN.
+export const RAIN_DESIGN: HudDesign = RAIN_ARCHIVE_DESIGN;
 
 // Compact typography & layout metrics faithful to the concept art while keeping all text >= Scientifica (7 px cap).
 type LayoutSpec = {
@@ -131,14 +136,14 @@ function parsePixel(f: HudPixelFont): ParsedPixelFont {
     for (let i = 0; i < h; i++) rows.push(parseInt(hex.slice(i * step, (i + 1) * step) || '0', 16));
     map.set(parseInt(e.slice(0, c), 16), { adv: +p[0], w, h, xo: +p[3], yo: +p[4], bits: step * 4, rows });
   }
-  const H = map.get(0x48);
-  let r0 = 0, r1 = H ? H.h - 1 : f.ascent - 1;
-  if (H) {
-    while (r0 < H.h && !H.rows[r0]) r0++;
-    while (r1 > r0 && !H.rows[r1]) r1--;
+  const HGlyph = map.get(0x48);
+  let r0 = 0, r1 = HGlyph ? HGlyph.h - 1 : f.ascent - 1;
+  if (HGlyph) {
+    while (r0 < HGlyph.h && !HGlyph.rows[r0]) r0++;
+    while (r1 > r0 && !HGlyph.rows[r1]) r1--;
   }
-  const top = H ? f.ascent - H.h - H.yo + r0 : 0;
-  const out = { f, map, capH: H ? r1 - r0 + 1 : f.ascent, capTop: top };
+  const top = HGlyph ? f.ascent - HGlyph.h - HGlyph.yo + r0 : 0;
+  const out = { f, map, capH: HGlyph ? r1 - r0 + 1 : f.ascent, capTop: top };
   pixelCache.set(f, out);
   return out;
 }
@@ -171,8 +176,7 @@ function clipPixel(str: string, maxW: number, pxFont: ParsedPixelFont): { text: 
 
 function drawPixelText(
   ctx: HudContext,
-  hud: HudRenderer,
-  design: HudDesign,
+  ink: (level: number) => string,
   report: HudReport,
   pxFont: ParsedPixelFont,
   slotId: string,
@@ -189,7 +193,7 @@ function drawPixelText(
   const x0 = Math.round(align === 'center' ? x - fit.width / 2 : align === 'right' ? x - fit.width : x);
   const topPx = Math.round(yCenter - pxFont.capH / 2) - pxFont.capTop;
   const basePx = topPx + pxFont.f.ascent;
-  ctx.fillStyle = hud.inkAt(design, level);
+  ctx.fillStyle = ink(level);
   let pen = x0;
   for (const ch of Array.from(fit.text)) {
     const g = pxFont.map.get(ch.codePointAt(0)!);
@@ -253,7 +257,7 @@ function clipMixed(str: string, maxW: number, cap: number, fontId: 'blexmono' | 
 function drawMixedText(
   ctx: HudContext,
   hud: HudRenderer,
-  design: HudDesign,
+  ink: (level: number) => string,
   report: HudReport,
   pxFont: ParsedPixelFont | null,
   slotId: string,
@@ -274,7 +278,7 @@ function drawMixedText(
   const em = vf ? cap * vf.upm / vf.cap : cap * 1.4;
   const x0 = align === 'center' ? x - fit.width / 2 : align === 'right' ? x - fit.width : x;
   const base = Math.round(yCenter + cap / 2);
-  ctx.fillStyle = hud.inkAt(design, level);
+  ctx.fillStyle = ink(level);
 
   if (!hasNonAscii(fit.text) || !pxFont) {
     ctx.font = `${weight} ${em.toFixed(2)}px "${vf ? vf.family : 'monospace'}"`;
@@ -366,7 +370,7 @@ function createGlowBuffer() {
       }
     }
   };
-  const flush = (ctx: HudContext, hud: HudRenderer, design: HudDesign) => {
+  const flush = (ctx: HudContext, ink: (level: number) => string, design: HudDesign) => {
     const kc = design.global.keepClear;
     const kx0 = Math.round(W / 2 - kc.w / 2), kx1 = Math.round(W / 2 + kc.w / 2);
     const ky0 = Math.round(H / 2 - kc.h / 2), ky1 = Math.round(H / 2 + kc.h / 2);
@@ -380,7 +384,7 @@ function createGlowBuffer() {
         if (lv === 0) { x++; continue; }
         let e = x + 1;
         while (e < W && clamp(Math.round(buf[row + e]), 0, 15) === lv) e++;
-        ctx.fillStyle = hud.inkAt(design, lv);
+        ctx.fillStyle = ink(lv);
         ctx.fillRect(x, y, e - x, 1);
         x = e;
       }
@@ -391,7 +395,7 @@ function createGlowBuffer() {
 
 function paintAtmosphere(
   ctx: HudContext,
-  hud: HudRenderer,
+  ink: (level: number) => string,
   design: HudDesign,
   spec: LayoutSpec,
   orbX: number,
@@ -439,7 +443,7 @@ function paintAtmosphere(
     g.addAnchorNode(lx, spec.clockY, 12, 3.0);
   }
 
-  // 4. Soft horizontal L1-L2.5 fog highlight ribbon behind the upper-right focal meeting row
+  // 4. Soft horizontal L1-L2.2 fog highlight ribbon behind the upper-right focal meeting row
   if (opts.hasMeeting) {
     const cy = (spec.mtgRibbonY0 + spec.mtgRibbonY1) / 2;
     const halfH = (spec.mtgRibbonY1 - spec.mtgRibbonY0) / 2 + 0.5;
@@ -507,14 +511,13 @@ function paintAtmosphere(
     }
   }
 
-  g.flush(ctx, hud, design);
+  g.flush(ctx, ink, design);
 }
 
-// Draw a crisp 3-row dot-matrix progress bar sized per layout preset.
+// Draw a crisp 3-row dot-matrix progress bar sized per layout spec.
 function drawDotMatrixBar(
   ctx: HudContext,
-  hud: HudRenderer,
-  design: HudDesign,
+  ink: (level: number) => string,
   spec: LayoutSpec,
   x0: number,
   yCenter: number,
@@ -529,7 +532,7 @@ function drawDotMatrixBar(
   const dimLevel = ratio === null ? 1 : 2;
   for (let c = 0; c < cols; c++) {
     const lv = c < litCols ? litLevel : dimLevel;
-    ctx.fillStyle = hud.inkAt(design, lv);
+    ctx.fillStyle = ink(lv);
     const x = x0 + c * px;
     for (let r = 0; r < rows; r++) {
       ctx.fillRect(x, top + r * py, dw, dh);
@@ -538,8 +541,8 @@ function drawDotMatrixBar(
 }
 
 // Crisp pixel waiting diamond (5x5) and finished checkmark (6x5) for coding notifications.
-function drawCodingMark(ctx: HudContext, hud: HudRenderer, design: HudDesign, kind: 'waiting' | 'done', cx: number, cy: number, level: number) {
-  ctx.fillStyle = hud.inkAt(design, level);
+function drawCodingMark(ctx: HudContext, ink: (level: number) => string, kind: 'waiting' | 'done', cx: number, cy: number, level: number) {
+  ctx.fillStyle = ink(level);
   const x = Math.round(cx), y = Math.round(cy);
   if (kind === 'waiting') {
     ctx.fillRect(x, y - 2, 1, 5);
@@ -555,7 +558,7 @@ function drawCodingMark(ctx: HudContext, hud: HudRenderer, design: HudDesign, ki
   }
 }
 
-function fieldRatio(slot: HudSlot, f: ReturnType<HudRenderer['resolveField']>, hud: HudRenderer): number | null {
+function fieldRatio(slot: HudSlot, f: ResolvedSlot, hud: HudRenderer): number | null {
   if (f.value === null || !Number.isFinite(f.value)) return null;
   const def = hud.FIELD[slot.field] as { range?: [number, number] } | undefined;
   const min = typeof slot.min === 'number' ? slot.min : def?.range?.[0] ?? 0;
@@ -602,13 +605,9 @@ function railPositions(modules: string[], spec: LayoutSpec): number[] {
   return modules.map((_, i) => Math.round(start + (span * i) / (n - 1)));
 }
 
-// Main Track 2 Rain Archive renderer (matches HudRenderer#drawHud report contract).
-export function drawRainArchive(
-  ctx: HudContext,
-  data: HudData,
-  design: HudDesign,
-  hud: HudRenderer,
-): HudReport {
+// Main Track 2 Rain Archive renderer implementing HudStyle#draw.
+export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudReport {
+  const { design, data, hud, ink } = frame;
   const spec = LAYOUT;
   const report: HudReport = { slots: [], texts: [], warnings: [] };
   const byId = new Map(design.slots.filter(s => s.show).map(s => [s.id, s]));
@@ -617,9 +616,9 @@ export function drawRainArchive(
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, W, H);
 
-  const modules = ((data.modules as string[] | undefined) ?? []).filter(Boolean);
-  const ball = modules.length ? clamp(Math.round(Number(data.ball ?? 0)), 0, modules.length - 1) : 0;
-  const active = modules.length ? clamp(Math.round(Number(data.module ?? ball)), 0, modules.length - 1) : 0;
+  const modules = frame.rail.modules.filter(Boolean);
+  const ball = modules.length ? clamp(Math.round(frame.rail.ball), 0, modules.length - 1) : 0;
+  const active = modules.length ? clamp(Math.round(frame.rail.module), 0, modules.length - 1) : 0;
   const xs = railPositions(modules, spec);
   const orbX = xs[ball] ?? W / 2;
   const orbTrailDir: 1 | -1 = ball >= modules.length - 1 && modules.length > 1 ? -1 : 1;
@@ -629,10 +628,10 @@ export function drawRainArchive(
   const hasWaiting = codingRows.some(r => r.mark === 'waiting');
 
   // 1. Atmospheric layer (datum threads, outer micro-dot rain veil, localized focal bloom, whisper rail + raindrop orb)
-  paintAtmosphere(ctx, hud, design, spec, orbX, orbTrailDir, {
+  paintAtmosphere(ctx, ink, design, spec, orbX, orbTrailDir, {
     hasClock: byId.has('time'),
     hasMeeting: byId.has('mtg_title') || byId.has('mtg_in'),
-    hasMkt: byId.has('mkt_open') || byId.has('idx1') || byId.has('idx2') || byId.has('tkr1'),
+    hasMkt: byId.has('mkt') || byId.has('idx1') || byId.has('idx2') || byId.has('tkr1'),
     hasMsgs: byId.has('msgs'),
     hasCoding: !!codingSlot,
     hasWaiting,
@@ -642,7 +641,7 @@ export function drawRainArchive(
   const rec = (s: HudSlot, x0: number, y0: number, x1: number, y1: number) => {
     report.slots.push({ id: s.id, kind: s.kind, box: [x0, y0, x1, y1] });
   };
-  const showVal = (s: HudSlot) => hud.resolveField(s.field, s.params, data);
+  const showVal = (s: HudSlot) => frame.resolve(s);
   const drawBody = (
     usePixel: boolean,
     slotId: string,
@@ -654,8 +653,8 @@ export function drawRainArchive(
     align: 'left' | 'center' | 'right',
     level: number,
   ) => (usePixel && pxFont
-    ? drawPixelText(ctx, hud, design, report, pxFont, slotId, raw, x, y, maxW, align, level)
-    : drawMixedText(ctx, hud, design, report, pxFont, slotId, raw, x, y, cap, maxW, align, level, 'blexmono', 400));
+    ? drawPixelText(ctx, ink, report, pxFont, slotId, raw, x, y, maxW, align, level)
+    : drawMixedText(ctx, hud, ink, report, pxFont, slotId, raw, x, y, cap, maxW, align, level, 'blexmono', 400));
 
   // 2. Upper-left: hero time, date, combined crisp weather/sub-readout line
   const timeSlot = byId.get('time');
@@ -663,14 +662,14 @@ export function drawRainArchive(
     const f = showVal(timeSlot);
     const label = timeSlot.field === 'time.clock' ? f.text : (f.full || f.text);
     const cap = timeSlot.field === 'time.clock' ? spec.clockCap : spec.clockAltCap;
-    const w = drawMixedText(ctx, hud, design, report, pxFont, timeSlot.id, label, spec.textLeft, spec.clockY, cap, 140, 'left', timeSlot.brightness, 'blexmono', 400);
+    const w = drawMixedText(ctx, hud, ink, report, pxFont, timeSlot.id, label, spec.textLeft, spec.clockY, cap, 140, 'left', timeSlot.brightness, 'blexmono', 400);
     rec(timeSlot, spec.textLeft, Math.round(spec.clockY - cap / 2), spec.textLeft + Math.max(36, w), Math.round(spec.clockY + cap / 2));
   }
   const dateSlot = byId.get('date');
   if (dateSlot) {
     const f = showVal(dateSlot);
     const txt = (dateSlot.field === 'date' ? f.text : f.full || f.text).toUpperCase();
-    const w = drawMixedText(ctx, hud, design, report, pxFont, dateSlot.id, txt, spec.textLeft, spec.dateY, spec.dateCap, 140, 'left', dateSlot.brightness, 'blexmono', 400);
+    const w = drawMixedText(ctx, hud, ink, report, pxFont, dateSlot.id, txt, spec.textLeft, spec.dateY, spec.dateCap, 140, 'left', dateSlot.brightness, 'blexmono', 400);
     rec(dateSlot, spec.textLeft, spec.dateY - 5, spec.textLeft + Math.max(24, w), spec.dateY + 5);
   }
   const wxSlots = [byId.get('wx_temp'), byId.get('wx_cond'), byId.get('wx_hum')].filter((s): s is HudSlot => !!s);
@@ -679,13 +678,13 @@ export function drawRainArchive(
     for (let i = 0; i < wxSlots.length; i++) {
       const s = wxSlots[i];
       if (i > 0 && pen + 12 < spec.wxMaxRight) {
-        drawMixedText(ctx, hud, design, report, pxFont, s.id, '\u00b7', pen + 3, spec.wxY, spec.wxCap, 10, 'left', Math.max(4, s.brightness - 4), 'blexmono', 400);
+        drawMixedText(ctx, hud, ink, report, pxFont, s.id, '\u00b7', pen + 3, spec.wxY, spec.wxCap, 10, 'left', Math.max(1, s.brightness - 4), 'blexmono', 400);
         pen += 11;
       }
       const f = showVal(s);
       const val = f.type === 'pct' ? (f.full || f.text) : f.text;
       const txt = (s.field.startsWith('weather.') ? (val || '--') : (f.full || f.text || '--')).toUpperCase();
-      const w = drawMixedText(ctx, hud, design, report, pxFont, s.id, txt, pen, spec.wxY, spec.wxCap, Math.max(12, spec.wxMaxRight - pen), 'left', s.brightness, 'blexmono', 400);
+      const w = drawMixedText(ctx, hud, ink, report, pxFont, s.id, txt, pen, spec.wxY, spec.wxCap, Math.max(12, spec.wxMaxRight - pen), 'left', s.brightness, 'blexmono', 400);
       rec(s, pen, spec.wxY - 4, pen + Math.max(12, w), spec.wxY + 5);
       pen += w;
     }
@@ -700,7 +699,7 @@ export function drawRainArchive(
     if (mtgIn) {
       const fi = showVal(mtgIn);
       const inTxt = (fi.value === null && fi.text === '--') ? '--' : (mtgIn.field === 'meeting.in' ? fi.text : fi.full || fi.text).toUpperCase();
-      inW = drawMixedText(ctx, hud, design, report, pxFont, mtgIn.id, inTxt, rightX, spec.mtgY, spec.mtgCap, 48, 'right', mtgIn.brightness, 'blexmono', 400);
+      inW = drawMixedText(ctx, hud, ink, report, pxFont, mtgIn.id, inTxt, rightX, spec.mtgY, spec.mtgCap, 48, 'right', mtgIn.brightness, 'blexmono', 400);
       rec(mtgIn, rightX - Math.max(14, inW), spec.mtgY - 5, rightX, spec.mtgY + 5);
     }
     if (mtgTitle) {
@@ -708,19 +707,19 @@ export function drawRainArchive(
       const titleTxt = (ft.text && ft.text !== '--' ? ft.text : '--').toUpperCase();
       const sepGap = mtgIn ? inW + 12 : 0;
       if (mtgIn) {
-        drawMixedText(ctx, hud, design, report, pxFont, mtgTitle.id, '\u00b7', rightX - inW - 6, spec.mtgY, spec.mtgCap, 8, 'center', Math.max(5, mtgTitle.brightness - 4), 'blexmono', 400);
+        drawMixedText(ctx, hud, ink, report, pxFont, mtgTitle.id, '\u00b7', rightX - inW - 6, spec.mtgY, spec.mtgCap, 8, 'center', Math.max(2, mtgTitle.brightness - 4), 'blexmono', 400);
       }
       const avail = Math.max(40, spec.mtgMaxW - sepGap);
-      const tw = drawMixedText(ctx, hud, design, report, pxFont, mtgTitle.id, titleTxt, rightX - sepGap, spec.mtgY, spec.mtgCap, avail, 'right', mtgTitle.brightness, 'blexmono', 400);
+      const tw = drawMixedText(ctx, hud, ink, report, pxFont, mtgTitle.id, titleTxt, rightX - sepGap, spec.mtgY, spec.mtgCap, avail, 'right', mtgTitle.brightness, 'blexmono', 400);
       rec(mtgTitle, rightX - sepGap - Math.max(18, tw), spec.mtgY - 5, rightX - sepGap, spec.mtgY + 5);
     }
   }
 
-  const mktOpen = byId.get('mkt_open');
+  const mktOpen = byId.get('mkt');
   if (mktOpen) {
     const f = showVal(mktOpen);
     const txt = `${f.short} ${f.text}`.trim().toUpperCase();
-    const w = drawMixedText(ctx, hud, design, report, pxFont, mktOpen.id, txt, rightX, spec.mktOpenY, spec.mktOpenCap, 140, 'right', mktOpen.brightness, 'blexmono', 400);
+    const w = drawMixedText(ctx, hud, ink, report, pxFont, mktOpen.id, txt, rightX, spec.mktOpenY, spec.mktOpenCap, 140, 'right', mktOpen.brightness, 'blexmono', 400);
     rec(mktOpen, rightX - Math.max(26, w), spec.mktOpenY - 5, rightX, spec.mktOpenY + 5);
   }
 
@@ -739,10 +738,10 @@ export function drawRainArchive(
     } else if (s.field === 'index.move' && f.value !== null) {
       valTxt = fmtSignedPct(f.value);
     }
-    const valW = drawMixedText(ctx, hud, design, report, pxFont, s.id, valTxt, rightX, y, spec.mktRowCap, 98, 'right', s.brightness, 'blexmono', 400);
+    const valW = drawMixedText(ctx, hud, ink, report, pxFont, s.id, valTxt, rightX, y, spec.mktRowCap, 98, 'right', s.brightness, 'blexmono', 400);
     const lbl = (f.short || '').toUpperCase();
     const lblMax = Math.max(18, 140 - valW - 5);
-    const lblW = drawMixedText(ctx, hud, design, report, pxFont, s.id, lbl, rightX - valW - 5, y, spec.mktRowCap, lblMax, 'right', Math.max(5, s.brightness - 3), 'blexmono', 400);
+    const lblW = drawMixedText(ctx, hud, ink, report, pxFont, s.id, lbl, rightX - valW - 5, y, spec.mktRowCap, lblMax, 'right', Math.max(2, s.brightness - 3), 'blexmono', 400);
     rec(s, rightX - valW - 5 - lblW, y - 4, rightX, y + 4);
   }
 
@@ -758,9 +757,9 @@ export function drawRainArchive(
     const lbl = (USAGE_SHORT[s.field] ?? f.short ?? '').toUpperCase();
     const lv = warn ? 15 : s.brightness;
     const valTxt = f.type === 'pct' ? (f.full || f.text) : f.text;
-    drawMixedText(ctx, hud, design, report, pxFont, s.id, lbl, spec.textLeft, y, spec.barCap, spec.barX - spec.textLeft - 3, 'left', Math.max(4, lv - 2), 'blexmono', 400);
-    drawDotMatrixBar(ctx, hud, design, spec, spec.barX, y, ratio, lv);
-    drawMixedText(ctx, hud, design, report, pxFont, s.id, valTxt, spec.barValX, y, spec.barCap, 36, 'right', lv, 'blexmono', 400);
+    drawMixedText(ctx, hud, ink, report, pxFont, s.id, lbl, spec.textLeft, y, spec.barCap, spec.barX - spec.textLeft - 3, 'left', Math.max(2, lv - 2), 'blexmono', 400);
+    drawDotMatrixBar(ctx, ink, spec, spec.barX, y, ratio, lv);
+    drawMixedText(ctx, hud, ink, report, pxFont, s.id, valTxt, spec.barValX, y, spec.barCap, 36, 'right', lv, 'blexmono', 400);
     rec(s, spec.textLeft, y - 4, spec.barValX, y + 4);
   }
 
@@ -770,14 +769,14 @@ export function drawRainArchive(
     const lines = Math.max(1, Math.min(4, Number(msgsSlot.lines ?? 3)));
     const rows = resolveListRows(msgsSlot.field, data).slice(0, lines);
     if (!rows.length) {
-      drawBody(spec.msgsPixel, msgsSlot.id, '--', spec.textLeft, spec.msgsY, spec.msgsCap, spec.msgsMaxRight - spec.textLeft, 'left', Math.max(4, msgsSlot.brightness - 8));
+      drawBody(spec.msgsPixel, msgsSlot.id, '--', spec.textLeft, spec.msgsY, spec.msgsCap, spec.msgsMaxRight - spec.textLeft, 'left', Math.max(2, msgsSlot.brightness - 8));
     } else {
       for (let i = 0; i < rows.length; i++) {
         const y = spec.msgsY + i * spec.msgsPitch;
         const row = rows[i];
         let x = spec.textLeft;
         if (row.mark) {
-          drawCodingMark(ctx, hud, design, row.mark, x + 2, y, row.mark === 'waiting' ? 15 : 11);
+          drawCodingMark(ctx, ink, row.mark, x + 2, y, row.mark === 'waiting' ? 15 : Math.max(3, msgsSlot.brightness - 4));
           x += 9;
         }
         if (row.head) {
@@ -785,7 +784,7 @@ export function drawRainArchive(
           x += hw + 4;
         }
         if (row.body && x < spec.msgsMaxRight - 8) {
-          drawBody(spec.msgsPixel, msgsSlot.id, row.body, x, y, spec.msgsCap, spec.msgsMaxRight - x, 'left', Math.max(6, msgsSlot.brightness - 3));
+          drawBody(spec.msgsPixel, msgsSlot.id, row.body, x, y, spec.msgsCap, spec.msgsMaxRight - x, 'left', Math.max(2, msgsSlot.brightness - 3));
         }
       }
     }
@@ -797,18 +796,24 @@ export function drawRainArchive(
     const lines = Math.max(1, Math.min(3, Number(codingSlot.lines ?? 2)));
     const rows = codingRows.slice(0, lines);
     if (!rows.length) {
-      drawBody(spec.codingPixel, codingSlot.id, '--', rightX, spec.codingY, spec.codingCap, rightX - spec.codingMinLeft, 'right', Math.max(4, codingSlot.brightness - 8));
+      drawBody(spec.codingPixel, codingSlot.id, '--', rightX, spec.codingY, spec.codingCap, rightX - spec.codingMinLeft, 'right', Math.max(2, codingSlot.brightness - 8));
     } else {
       for (let i = 0; i < rows.length; i++) {
         const y = spec.codingY + i * spec.codingPitch;
         const row = rows[i];
-        const lineTxt = row.head ? `${row.head} ${row.body}`.trim() : row.body;
+        let lineTxt = row.head ? `${row.head} ${row.body}`.trim() : row.body;
         const markGap = row.mark ? 12 : 0;
         const avail = rightX - spec.codingMinLeft - markGap;
-        const lv = row.mark === 'waiting' ? codingSlot.brightness : Math.max(6, codingSlot.brightness - 3);
+        // Keep the action text readable when a workspace name alone would fill the whole line.
+        if (row.head && row.body && pxFont && measurePixel(lineTxt, pxFont) > avail + 0.5) {
+          const headMax = Math.max(24, Math.floor(avail * 0.44));
+          const fitHead = clipPixel(row.head.replace(/:$/, ''), headMax - 5, pxFont).text;
+          lineTxt = `${fitHead}: ${row.body}`;
+        }
+        const lv = row.mark === 'waiting' ? codingSlot.brightness : Math.max(2, codingSlot.brightness - 3);
         const tw = drawBody(spec.codingPixel, codingSlot.id, lineTxt, rightX, y, spec.codingCap, avail, 'right', lv);
         if (row.mark) {
-          drawCodingMark(ctx, hud, design, row.mark, rightX - tw - (row.mark === 'done' ? 8 : 7), y, row.mark === 'waiting' ? 15 : 11);
+          drawCodingMark(ctx, ink, row.mark, rightX - tw - (row.mark === 'done' ? 8 : 7), y, row.mark === 'waiting' ? 15 : Math.max(3, codingSlot.brightness - 4));
         }
       }
     }
@@ -817,12 +822,12 @@ export function drawRainArchive(
 
   // 7. Bottom-centre: module whisper rail labels above the dotted line and glowing raindrop orb
   const modSlot = byId.get('modules');
-  if (modSlot && modules.length) {
+  if (modSlot) {
     for (let i = 0; i < modules.length; i++) {
       const isBall = i === ball;
       const isActive = i === active;
       const lv = isBall ? 15 : isActive ? 10 : 7;
-      drawMixedText(ctx, hud, design, report, pxFont, modSlot.id, modules[i], xs[i], spec.railY, spec.railCap, spec.railStep, 'center', lv, 'robotomono', isBall ? 600 : 400);
+      drawMixedText(ctx, hud, ink, report, pxFont, modSlot.id, modules[i], xs[i], spec.railY, spec.railCap, spec.railStep, 'center', lv, 'robotomono', isBall ? 600 : 400);
     }
     rec(modSlot, Math.max(166, (xs[0] ?? 208) - 16), spec.railY - 6, Math.min(410, (xs[xs.length - 1] ?? 368) + 16), 282);
   }
@@ -840,4 +845,15 @@ export function drawRainArchive(
   }
 
   return report;
+}
+
+export function rainArchive(_hud?: HudRenderer): HudStyle {
+  return {
+    id: 'rain-archive',
+    name: 'Rain Archive',
+    track: 2,
+    design: RAIN_ARCHIVE_DESIGN,
+    resetLabel: 'Rain Archive',
+    draw: drawRainArchive,
+  };
 }

@@ -1,6 +1,15 @@
 # HUD home page: chosen designs
 Updated: 2026-12-11
 
+Track 2: Rain Archive (Eugene, 2026-12-11: "starting with rain archive, might add more"): concept 05 of
+`docs/hud-home/track-2.md`, built as a procedural style in `app/src/hud-home/styles/rain-archive.ts` (its default
+layout is `RAIN_DESIGN` there, not a file here: the editor cannot draw it). Settings > HUD home chooses the style.
+
+Track 1: Vector Ledger (Eugene, 2026-12-11): the terminal / pixel / aviation style of v1, v1.1 and v1.2 is called
+"Vector Ledger", a proper name that is never translated. The design format (version 2) has no style field, so the name
+is kept in app code: `STYLE` in `scripts/build-hud-home-app.mjs`, generated as `HUD_DESIGN_STYLE` in
+`app/src/hud-home/hud-design.ts`, and shown on the phone as 'HUD style: Vector Ledger' in Settings > HUD home.
+
 Designs Eugene picked, as exported from the HUD home editor (`docs/hud-home/hud-home-editor.html`, design format
 version 2). Each file is kept as he exported it; a later design gets a new file, so the history stays in git. Open
 one in the editor with Import.

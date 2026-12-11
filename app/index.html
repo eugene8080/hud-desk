@@ -291,9 +291,9 @@
       .fill { height: 100%; background: var(--accent); border-radius: 3px; }
       /* Settings > HUD home: flat compact hairline rows (no boxed cards), mirror partners side by side, 44 px tap targets. */
       #set-hud-fold > .note { margin: 4px 0; line-height: 1.35; }
-      #hud-style-row { margin: 2px 0; }
-      #hud-style-row label { margin-top: 0; padding: 0; }
-      #hud-style-row select { margin: 0; padding: 4px 28px 4px 10px; font-size: var(--s1);
+      #hud-style { margin: 2px 0; }
+      #hud-style label { margin-top: 0; padding: 0; }
+      #hud-style select { margin: 0; padding: 4px 28px 4px 10px; font-size: var(--s1);
         background-position: right 6px center; background-size: 16px 16px; }
       #hud-slots { display: grid; gap: 0; margin: 4px 0 6px; border-top: 1px solid var(--line); }
       #hud-slots > .hud-single, #hud-slots > .hud-pair, #hud-slots > .hud-weather {
@@ -1077,10 +1077,11 @@
         <p class="note" data-i18n="hudStartNote">On: a double-click in a module returns to the HUD; a double-click on the HUD closes HUD Desk. Off: HUD Desk opens on the module list, where a double-click closes it. Esc or Ctrl+0 shows the HUD.</p>
         <!-- Complications (2026-12-11, app/src/hud-home/phone-hud.ts): style switcher + one row per slot, mirror partners side by side, the
              weather place and unit; filled at start. -->
-        <div id="hud-style-row"></div>
+        <!-- The bundled design's style name (a proper name, not translated; app/src/hud-home/hud-design.ts). -->
+        <div class="hud-style" id="hud-style"></div>
         <p class="note" data-i18n="hudSlotsNote">What each place on the HUD shows. Changes reach the glasses at once and stay on this phone; the layout stays the design's.</p>
         <div id="hud-slots"></div>
-        <button type="button" class="btn" id="hud-reset" data-i18n="hudReset">Reset to v1.2</button>
+        <button type="button" class="btn" id="hud-reset">Reset to v1.2</button>
         </div>
       </section>
       <section class="card" id="keyboard-card" aria-labelledby="keyboard-title">

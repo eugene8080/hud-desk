@@ -45,6 +45,7 @@ export type HudRenderer = {
   resolveField(id: string, params: Record<string, string>, data: HudData): { id: string; type: string; short: string; value: number | null; text: string; full: string };
   inkAt(design: HudDesign, level: number): string;
   textW(text: string, font: unknown): number;
+  fitText(text: string, font: unknown, maxW: number): { s: string; clipped: boolean };
   FIELD: Record<string, HudField>;
   FIELDS: HudField[];
   KINDS: Record<string, unknown>;

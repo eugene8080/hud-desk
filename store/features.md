@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.279**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.280**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -555,6 +555,9 @@ Rule for every agent: each beta release updates this file in the release commit:
 - The module rail along the top: swipe moves the ball, click opens that module. A double-click at a module's top
   level returns to the HUD; a double-click on the HUD closes the app. Keyboard: Ctrl+0 or Esc shows the HUD.
 - Settings > HUD home: off opens HUD Desk on the module list, as before.
+- Settings > HUD home > HUD style: seven looks for the HUD home, each with its own complications: Vector
+  Ledger (terminal / aviation), Rain Archive, Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis
+  and Smoked Strata (rendered, futuristic).
 - Settings > HUD home lists every complication by position and lets you change it, the same choices for every
   design: clock, date, next meeting; weather (Open-Meteo; your phone's location rounded to about 1 km, asked only
   when you pick weather, or a place you type; C/F); glasses and phone battery; price and move of any watchlist
@@ -833,5 +836,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.279: The HUD home uses design v1.2: sharper text with the glow off, brighter message and agenda lists, and a slightly larger module rail; Settings > HUD home resets to v1.2.
+1.0.280: Settings > HUD home > HUD style: choose from seven HUD styles: Vector Ledger, Rain Archive, Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis and Smoked Strata, each with its own complications. Demo charts now move like real prices.
 <!-- whatsnew:end -->

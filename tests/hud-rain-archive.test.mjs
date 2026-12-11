@@ -1,45 +1,24 @@
-// Track 2 Direction 05 — Rain Archive and HUD home style switcher (2026-12-11; app/src/hud-home/hud-rain-archive.ts,
-// hud-styles.ts): 576x288 16-level G2 rendering, 100% clear centre, dot-matrix meters, coding notifications feed,
-// CJK/emoji safety, Extra dimming, dirty-tile diffing, per-style overrides, phone style picker, and 9-language menu limits.
+// Track 2 Direction 05 — Rain Archive (2026-12-11; app/src/hud-home/styles/rain-archive.ts):
+// 576x288 16-level G2 rendering through the shared HudStyle registry and shared test loader (tests/app-loader.mjs),
+// 100% clear 180x110 centre, >=90% clear glass, 3x15 dot-matrix meters, full Scientifica bottom feeds,
+// CJK/emoji safety, long-workspace action preservation, Extra dimming, dirty-tile diffing, complication swaps,
+// and flat compact Settings > HUD home rendering on main's HUD style picker.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import ts from '../app/node_modules/typescript/lib/typescript.js';
-import { loadI18n } from './load-i18n.mjs';
-import * as pure from '../app/src/hud-home/hud-pure.mjs';
+import { appLoader } from './app-loader.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
-const transpile = path => ts.transpileModule(readFileSync(new URL(`../app/src/${path}`, import.meta.url), 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-function load(path, imports = {}, globals = {}) {
-  const exports = {};
-  vm.runInNewContext(transpile(path), { exports, Intl, Date, URLSearchParams, TextEncoder, setTimeout, clearTimeout, ...globals,
-    require: name => { if (!(name in imports)) throw new Error(`${path} requires ${name}`); return imports[name]; } });
-  return exports;
-}
+const load = appLoader();
 
-const { exports: i18n } = loadI18n();
-const text = load('text.ts', { './i18n': i18n });
-const glyphs = load('fonts/glyphs.ts');
-const prop = load('fonts/proportional.ts');
-const fine = load('fine-text.ts', { './i18n': i18n, './text': text, './fonts/glyphs': glyphs, './fonts/proportional': prop });
-const metrics = load('hud-home/vector-metrics.ts');
-const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fonts/proportional': prop, './vector-metrics': metrics });
-const exchanges = load('hud-home/exchanges.ts');
-const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
-const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
-const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const design = load('hud-home/hud-design.ts');
-const rainArchive = load('hud-home/hud-rain-archive.ts');
-const styles = load('hud-home/hud-styles.ts', { './hud-design': design, './hud-catalog': catalog, './hud-rain-archive': rainArchive });
-const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-  './hud-fonts': fonts, './hud-catalog': catalog, './hud-styles': styles });
+const catalog = load('hud-home/hud-catalog.ts');
+const data = load('hud-home/hud-data.ts');
+const render = load('hud-home/hud-render.ts');
+const stylesMod = load('hud-home/styles/index.ts');
+const rainArchiveMod = load('hud-home/styles/rain-archive.ts');
+const home = load('hud-home/hud-home.ts');
 const weather = load('hud-home/hud-weather.ts');
-const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges, './hud-styles': styles });
+const phoneHudMod = load('hud-home/phone-hud.ts');
 
 const plain = v => JSON.parse(JSON.stringify(v));
 const NOW = Date.parse('2026-12-11T06:32:00Z');
@@ -52,7 +31,7 @@ function makeHud(over = {}) {
     readers: {
       provider: () => 'twelve-data', quotas: () => [], quotesFor: async () => [],
       readMessages: async () => ({ items: [], unread: 0 }), readAgenda: async () => [], readUsage: async () => ({}),
-      readMailUnread: async () => null, readCodingWaiting: async () => null, readCodingFeed: async () => [],
+      readMailUnread: async () => null, readCoding: async () => [],
       readWeather: async () => null, readBatteries: async () => ({}),
     },
     changed: () => {}, setTimer: () => 0, clearTimer: () => {},
@@ -61,21 +40,26 @@ function makeHud(over = {}) {
   return home.createHudHome(deps);
 }
 
-test('HUD style registry parses saved ids, cycles styles, and isolates per-style override keys', () => {
-  assert.equal(styles.parseHudStyle(undefined), 'investor');
-  assert.equal(styles.parseHudStyle('unknown'), 'investor');
-  assert.equal(styles.parseHudStyle('rain-archive-large'), 'investor');
-  assert.equal(styles.parseHudStyle('rain-archive'), 'rain-archive');
-  assert.equal(styles.nextHudStyle('investor'), 'rain-archive');
-  assert.equal(styles.nextHudStyle('rain-archive'), 'investor');
-  assert.equal(styles.hudOverridesKey('investor'), 'hud-overrides');
-  assert.equal(styles.hudOverridesKey('rain-archive'), 'hud-overrides-rain-archive');
+test('Rain Archive is registered under id rain-archive with the HudStyle contract and isolated overrides key', () => {
+  const hud = makeHud();
+  const list = stylesMod.hudStyles(hud.hud);
+  const ra = list.find(s => s.id === 'rain-archive');
+  assert.ok(ra, 'rain-archive registered in styles/index.ts');
+  assert.equal(ra.name, 'Rain Archive');
+  assert.equal(ra.track, 2);
+  assert.equal(ra.resetLabel, 'Rain Archive');
+  assert.equal(ra.design, rainArchiveMod.RAIN_ARCHIVE_DESIGN);
+  assert.equal(ra.design, rainArchiveMod.RAIN_DESIGN);
+  assert.equal(stylesMod.parseHudStyle('rain-archive', list), 'rain-archive');
+  assert.equal(stylesMod.parseHudStyle('unknown', list), 'vector-ledger');
+  assert.equal(stylesMod.overridesKey('vector-ledger'), 'hud-overrides');
+  assert.equal(stylesMod.overridesKey('rain-archive'), 'hud-overrides-rain-archive');
 });
 
-test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110 centre, exact 16 levels, full lines, Extra dimming', () => {
+test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110 centre, exact 16 levels, Demo securities, Extra dimming', () => {
   const hud = makeHud();
-  hud.setStyle('rain-archive');
-  assert.equal(hud.style(), 'rain-archive');
+  assert.equal(hud.setStyle('rain-archive'), true);
+  assert.equal(hud.style().id, 'rain-archive');
   assert.equal(hud.base.name, 'Rain Archive');
 
   const frame = hud.frame();
@@ -94,15 +78,19 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
   const levels = new Set(full);
   for (const v of levels) assert.equal(v % 17, 0, `${v} is a valid G2 level`);
   assert.ok(levels.size >= 8 && levels.size <= 16, `expected rich multi-level ramp, got ${levels.size}`);
+  let clearPx = 0;
+  for (let i = 0; i < full.length; i++) if (full[i] === 0) clearPx++;
+  assert.ok(clearPx / full.length >= 0.90, `expected >= 90% open glass, got ${(100 * clearPx / full.length).toFixed(1)}%`);
   for (let y = 89; y < 199; y++) for (let x = 198; x < 378; x++) {
     assert.equal(full[y * 576 + x], 0, `keep-clear centre pixel (${x},${y}) must be level 0`);
   }
 
-  // Key Rain Archive text elements are emitted, including full Scientifica feed lines without premature truncation.
+  // Key compact Rain Archive text elements are emitted, with Demo securities only and full Scientifica lines.
   const texts = frame.report.texts.map(t => t.text);
-  for (const want of ['14:32', 'FRI 11 DEC', '21°', 'CLOUD', '78%', 'DESIGN REVIEW', '28M', 'NYSE 7H58', 'SPX', 'NDX', 'NVDA', 'CL 5H', '42%', 'Alex:', 'Build 412 passed', 'hud-home:', 'markets: Tests pass', 'CODE', 'MKTS']) {
+  for (const want of ['14:32', 'FRI 11 DEC', '21°', 'CLOUD', '78%', 'DESIGN REVIEW', '28M', 'NYSE 7H58', 'DEMO500', 'DEMOTECH', 'FBKM US', 'CL 5H', '42%', 'Alex:', 'Build 412 passed', 'hud-home:', 'markets: Tests pass', 'CODE', 'MKTS']) {
     assert.ok(texts.some(t => t.includes(want)), `missing "${want}" in: ${texts.join(' | ')}`);
   }
+  assert.ok(!texts.some(t => /\b(NVDA|SPX|NDX)\b/.test(t)), `Demo mode must not show real tickers: ${texts.join(' | ')}`);
 
   // Extra dimming scales bright pixels cleanly without turning any lit pixel off.
   const dim = makeHud({ inkLevel: () => 5 });
@@ -118,8 +106,11 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
   assert.deepEqual(plain(render.changedTiles(frame.tiles, moved.tiles)), [2, 3]);
 });
 
-test('Rain Archive handles CJK messages, emoji stripping, long text clipping, offline dimming, and complication swaps', async () => {
-  const codingFeed = [{ state: 'waiting', ws: 'hud-home', text: 'Approve plan' }, { state: 'done', ws: 'markets', text: 'Tests pass' }];
+test('Rain Archive handles CJK messages, emoji stripping, long workspace names, offline dimming, and complication swaps', async () => {
+  const codingFeed = [
+    { state: 'waiting', ws: 'a-very-long-workspace-name', text: 'Approve the plan' },
+    { state: 'done', ws: 'markets', text: 'Tests pass' },
+  ];
   const hud = makeHud({
     demo: () => false,
     readers: {
@@ -128,7 +119,7 @@ test('Rain Archive handles CJK messages, emoji stripping, long text clipping, of
       readMessages: async () => ({ items: [{ from: '陳大文', text: '明天下午三點開會 👍' }, { from: 'Maya', text: 'x'.repeat(120) }], unread: 2 }),
       readAgenda: async () => [{ title: 'Very Long Quarterly Architecture Review Meeting', startAt: NOW + 24 * 60_000 }],
       readUsage: async () => ({ claude5h: 85, claudeWeek: 61, codexWeek: 35, cursorPlan: 28, agyGemini5h: 18 }),
-      readMailUnread: async () => 7, readCodingWaiting: async () => 1, readCodingFeed: async () => codingFeed,
+      readMailUnread: async () => 7, readCoding: async () => codingFeed,
       readWeather: async () => ({ temp: 21, humidity: 68, cond: 'cloud' }), readBatteries: async () => ({ glasses: 82, phone: 64 }),
     },
   });
@@ -142,9 +133,9 @@ test('Rain Archive handles CJK messages, emoji stripping, long text clipping, of
   assert.ok(!frame.report.texts.some(t => /👍/.test(t.text)), 'emoji stripped');
   assert.ok(frame.report.texts.some(t => t.slot === 'msgs' && t.clipped), 'long message clipped with ellipsis');
   assert.ok(frame.report.texts.some(t => t.slot === 'mtg_title' && t.clipped), 'long meeting title clipped');
-  assert.ok(frame.report.texts.some(t => t.slot === 'coding' && t.text.includes('hud-home: Approve')), 'live coding feed rendered');
+  assert.ok(frame.report.texts.some(t => t.slot === 'coding' && t.text.includes('Approve')), 'long workspace trims head so action stays readable');
 
-  // Swap complications on Rain Archive via standard overrides (usage bar -> glasses battery, coding list -> agenda).
+  // Swap complications on Rain Archive via standard overrides (usage bar -> glasses battery, coding list -> agenda, index -> HSI).
   const swapped = catalog.parseOverrides(JSON.stringify({
     u5: { field: 'battery.glasses', params: {} },
     coding: { field: 'feed.agenda', params: {} },
@@ -160,49 +151,45 @@ test('Rain Archive handles CJK messages, emoji stripping, long text clipping, of
   assert.ok(f2.report.texts.some(t => t.slot === 'idx1' && t.text.includes('HSI')), 'swapped index renders HSI');
 });
 
-test('Phone HUD card switches style, lists distinct slot titles for Rain Archive, and all 9 i18n glasses menu labels fit 32 UTF-8 bytes', async () => {
-  const { document } = parseHTML('<html><body><div id="hud-style-row"></div><div id="hud-slots"></div><button id="hud-reset">Reset</button></body></html>');
+test('Phone HUD card switches style via #hud-style and renders flat compact hairline slot rows for Rain Archive', async () => {
+  const { document } = parseHTML('<html><body><div class="hud-style" id="hud-style"></div><div id="hud-slots"></div><button id="hud-reset">Reset</button></body></html>');
   const hud = makeHud();
-  let curStyle = 'investor';
-  let overrides = {};
   const w = weather.createHudWeather({ fetch: async () => ({ ok: false }), now: () => NOW, geolocation: () => undefined, load: async () => '', save: async () => {}, locale: () => 'en-GB' });
   await w.load();
   const card = phoneHudMod.createPhoneHud(document, {
     design: () => hud.base, hud: () => hud.hud,
-    style: () => curStyle,
-    setStyle: async next => { curStyle = next; overrides = {}; hud.setStyle(next, overrides); card.render(); },
-    overrides: () => overrides,
-    save: async next => { overrides = plain(next); card.render(); },
+    styles: () => hud.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel })),
+    style: () => hud.style().id,
+    setStyle: async next => { hud.setStyle(next); },
+    overrides: () => hud.overrides(),
+    save: async next => { hud.setOverrides(plain(next)); card.render(); },
     provider: () => 'demo', providerName: () => 'Demo data',
     watchlist: async () => [], checkTicker: async () => false,
     unavailable: () => new Set(), weather: w, weatherChanged: () => {},
   });
   card.render();
-  const styleSel = document.querySelector('#hud-style-row select');
-  assert.ok(styleSel, 'style dropdown rendered');
-  assert.deepEqual([...styleSel.options].map(o => o.value), ['investor', 'rain-archive']);
+
+  const styleSel = document.querySelector('#hud-style select');
+  assert.ok(styleSel, 'HUD style dropdown rendered');
+  assert.ok([...styleSel.options].some(o => o.value === 'rain-archive' && o.textContent === 'Rain Archive'));
   for (const o of styleSel.options) o.selected = o.value === 'rain-archive';
   Object.defineProperty(styleSel, 'value', { configurable: true, get: () => 'rain-archive' });
   styleSel.dispatchEvent(new document.defaultView.Event('change'));
   await new Promise(r => setImmediate(r));
-  assert.equal(curStyle, 'rain-archive');
+
+  assert.equal(hud.style().id, 'rain-archive');
+  assert.equal(document.getElementById('hud-reset').textContent, 'Reset to Rain Archive');
   assert.equal(document.querySelectorAll('#hud-slots .hud-slot').length, 19);
-  assert.equal(document.getElementById('hud-reset').textContent, 'Reset to default');
+
+  // Flat compact rows omit redundant visible "Shows" labels while preserving aria-label on every <select>.
+  assert.equal(document.querySelectorAll('#hud-slots .hud-slot label.hud-pick').length, 0);
+  const slotSelects = [...document.querySelectorAll('#hud-slots .hud-slot select')];
+  assert.ok(slotSelects.length >= 18);
+  for (const s of slotSelects) assert.ok(s.getAttribute('aria-label'), 'select keeps accessible aria-label');
+  assert.ok(document.querySelector('#hud-slots .hud-single .hud-slot-1'), 'single-select slots use compact 1-row layout');
+  assert.ok(document.querySelector('#hud-slots .hud-single .hud-ctls-2'), 'dual-select slots sit side by side');
 
   // Every Rain Archive slot row title in Settings > HUD home is unique.
   const titles = [...document.querySelectorAll('#hud-slots .hud-slot-t')].map(n => n.textContent);
   assert.equal(new Set(titles).size, titles.length, titles.join(' | '));
-
-  // All 9 languages carry the new keys and stay within the G2's 32-byte UTF-8 menu label limit.
-  const enc = new TextEncoder();
-  for (const lang of i18n.LANGS) {
-    const dict = i18n.dictionaryFor(lang);
-    for (const k of ['hudF_feed_coding', 'hudStyleLabel', 'hudStyleInvestor', 'hudStyleRainArchive', 'hudStyleMenu', 'hudResetStyle']) {
-      assert.ok(dict[k], `${lang} missing ${k}`);
-    }
-    for (const styleKey of ['hudStyleInvestor', 'hudStyleRainArchive']) {
-      const label = dict.hudStyleMenu.replace('{0}', dict[styleKey]);
-      assert.ok(enc.encode(label).length <= 32, `${lang} "${label}" exceeds 32 UTF-8 bytes (${enc.encode(label).length})`);
-    }
-  }
 });

@@ -7,36 +7,54 @@
 // double-click at a module's top level comes back here.
 import type { HudDesign, HudRenderer } from './hud-pure.mjs';
 import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, type QuotaLike } from './hud-feed';
-import { designMarkets, designNeeds, hudData, withTempUnit, type HudCodingItem, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
-import { hudRenderer, renderHudFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
+import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
+import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
+import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { hudTextFilter } from './hud-fonts';
-import { applyOverrides, INDICES, type HudOverrides } from './hud-catalog';
+import { applyOverrides, type HudOverrides } from './hud-catalog';
 import { HUD_DESIGN } from './hud-design';
-import { hudStyleDef, type HudStyleId } from './hud-styles';
 
 // The start-screen preference: 'off' starts on the module list; anything else (unset included) on the HUD.
 export const HUD_START_KEY = 'hud-start';
 export const hudStartOn = (saved: string | null | undefined) => saved !== 'off';
 
-// An invented quote for any name (Demo mode): the same name always gives the same numbers.
-function demoQuote(name: string, index: boolean): HudQuote {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const pct = ((h % 400) - 200) / 100;
-  return index ? { changePct: pct } : { price: 20 + (h % 48000) / 100, changePct: pct };
+// Demo mode shows only invented securities, the ones Markets' Demo source has (app/src/markets-demo.ts; the Finance
+// rules ask for demo or synthetic data: a real ticker with an invented price would read as real market data). Each
+// index dial and ticker slot of the shown design is mapped, in drawing order, to a Demo security; exchange countdowns
+// keep their real exchanges (their hours are facts, not market data). Outside Demo mode nothing is mapped.
+// [HUD name, last, change] as markets-demo.ts has them (tests/hud-complications.test.mjs checks they agree).
+export const HUD_DEMO_INDICES: [string, number, number][] = [['DEMO500', 5123.4, 18.9], ['DEMOTECH', 18240.6, 146.2], ['DEMOASIA', 7310.8, -38.4]];
+export const HUD_DEMO_TICKERS: [string, number, number][] = [
+  ['FBKM US', 131.4, 2.66], ['CTSO HK', 18.02, -0.4], ['NWTR US', 42.5, 0.85], ['RLCD US', 24.6, 1.12], ['TLSP US', 9.87, -0.21], ['WWIM LN', 6.214, 0],
+];
+const demoQuote = ([, last, change]: [string, number, number], index: boolean): HudQuote =>
+  ({ ...(!index && { price: last }), changePct: Math.round(change / (last - change) * 10000) / 100 });
+
+// The design as Demo mode draws it: every index and ticker swapped for a Demo one (a ticker's price and change slots
+// share their Demo ticker, as they share the real one).
+export function demoDesign(design: HudDesign): HudDesign {
+  const indexOf = new Map<string, string>(), tickerOf = new Map<string, string>();
+  const pick = (map: Map<string, string>, key: string, list: [string, number, number][]) => {
+    if (!map.has(key)) map.set(key, list[map.size % list.length][0]);
+    return map.get(key)!;
+  };
+  return { ...design, slots: design.slots.map(s => {
+    if (s.field === 'index.move') return { ...s, params: { index: pick(indexOf, s.params.index ?? '', HUD_DEMO_INDICES) } };
+    if (s.field === 'ticker.price' || s.field === 'ticker.change') return { ...s, params: { ticker: pick(tickerOf, s.params.symbol || s.params.ticker || '', HUD_DEMO_TICKERS) } };
+    return s;
+  }) };
 }
 
 // Demo mode (no bridge, no provider): invented values for every standard complication (public repo: no real prices
 // or people).
 export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<HudInputs, 'quotes' | 'messages' | 'unread' | 'agenda' | 'claude5h' |
-  'usage' | 'mailUnread' | 'codingWaiting' | 'codingItems' | 'weather' | 'batteries'> {
+  'usage' | 'mailUnread' | 'coding' | 'weather' | 'batteries'> {
   const at = (min: number) => now + min * 60_000;
   const quotes: Record<string, HudQuote> = {
-    SPX: { changePct: 0.42 }, NDX: { changePct: 0.87 }, HSI: { changePct: -0.63 },
-    NVDA: { price: 131.2, changePct: 1.84 }, '0700.HK': { price: 412.6, changePct: -0.9 },
   };
-  for (const i of INDICES) quotes[i.id] ??= demoQuote(i.id, true);
-  for (const m of markets) quotes[m.name] ??= demoQuote(m.name, m.index);
+  for (const i of HUD_DEMO_INDICES) quotes[i[0]] = demoQuote(i, true);
+  for (const t of HUD_DEMO_TICKERS) quotes[t[0]] = demoQuote(t, false);
+  void markets;
   return {
     quotes,
     messages: [
@@ -53,11 +71,7 @@ export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<Hu
     usage: { claude5h: 42, claudeWeek: 61, claudeFable: 18, codex5h: 12, codexWeek: 35, cursorPlan: 54, cursorAuto: 20, cursorApi: 8,
       agyGemini5h: 15, agyGeminiWeek: 30, agyOtherWeek: 22 },
     mailUnread: 12,
-    codingWaiting: 1,
-    codingItems: [
-      { state: 'waiting', ws: 'hud-home', text: 'Approve plan' },
-      { state: 'done', ws: 'markets', text: 'Tests pass' },
-    ],
+    coding: [{ state: 'waiting', ws: 'hud-home', text: 'Approve' }, { state: 'done', ws: 'markets', text: 'Tests pass' }],
     weather: { temp: 21, feels: 23, humidity: 78, cond: 'cloud', wind: 14, rain: 30, sunrise: '06:52', sunset: '17:41' },
     batteries: { glasses: 76, phone: 58 },
   };
@@ -72,8 +86,7 @@ export type HudReaders = {
   readAgenda(): Promise<HudEvent[]>;
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
-  readCodingWaiting(): Promise<number | null>;
-  readCodingFeed?(): Promise<HudCodingItem[]>;
+  readCoding(): Promise<HudCoding[] | null>;
   readWeather(): Promise<HudWeather | null>;
   readBatteries(): Promise<HudBatteries>;
 };
@@ -108,12 +121,13 @@ export function hudQuote(q: { last?: number; change?: number; changePct?: number
 export function createHudHome(deps: HudHomeDeps) {
   // The design is validated by the renderer itself (an invalid file fails here, at start, not on the glasses).
   const bootstrap = hudRenderer(HUD_DESIGN as HudDesign);
-  let style: HudStyleId = 'investor';
-  let base: HudDesign = bootstrap.validateDesign(HUD_DESIGN);
-  let hud: HudRenderer = hudRenderer(base);
-  let textFilter = hudTextFilter(Object.values(hud.FONTS));
-  let overrides: HudOverrides = {};
-  let design = base;
+  const hud: HudRenderer = hudRenderer(bootstrap.validateDesign(HUD_DESIGN));
+  const textFilter = hudTextFilter(Object.values(hud.FONTS));
+  // Every registered style (styles/index.ts), each with this phone's own overrides; one is on the glasses.
+  const styles: HudStyle[] = hudStyles(hud);
+  const overridesOf = new Map<HudStyleId, HudOverrides>(styles.map(s => [s.id, {}]));
+  let current: HudStyle = styles.find(s => s.id === DEFAULT_HUD_STYLE) ?? styles[0];
+  let design = current.design;
   let ball = 0;
   let fallback: HudCanvas | null = null;
 
@@ -142,8 +156,7 @@ export function createHudHome(deps: HudHomeDeps) {
     readAgenda: () => deps.readers.readAgenda(),
     readUsage: () => deps.readers.readUsage(),
     readMailUnread: () => deps.readers.readMailUnread(),
-    readCodingWaiting: () => deps.readers.readCodingWaiting(),
-    readCodingFeed: deps.readers.readCodingFeed ? () => deps.readers.readCodingFeed!() : undefined,
+    readCoding: () => deps.readers.readCoding(),
     readWeather: () => deps.readers.readWeather(),
     readBatteries: () => deps.readers.readBatteries(),
     changed: deps.changed,
@@ -152,6 +165,8 @@ export function createHudHome(deps: HudHomeDeps) {
     clearTimer: deps.clearTimer,
   });
 
+  // The design as drawn now: Demo mode's invented securities in place of the real ones.
+  const shown = () => (deps.demo() ? demoDesign(design) : design);
   const clampBall = () => { const n = deps.modules().length; ball = n ? Math.max(0, Math.min(n - 1, ball)) : 0; };
 
   function inputs(): HudInputs {
@@ -160,44 +175,45 @@ export function createHudHome(deps: HudHomeDeps) {
     const active = modules.indexOf(deps.active());
     const baseInputs: HudInputs = { now, offsetMinutes: deps.offsetMinutes(), modules, ball, textFilter, ...(active >= 0 && { active }) };
     if (deps.demo()) {
-      const demo = hudDemoInputs(now, designMarkets(design));
+      const demo = hudDemoInputs(now, designMarkets(shown()));
       const f = (c?: number) => (c === undefined ? c : Math.round(c * 9 / 5 + 32));
       if (deps.tempUnit?.() === 'f' && demo.weather) demo.weather = { ...demo.weather, temp: f(demo.weather.temp), feels: f(demo.weather.feels) };
       return { ...baseInputs, ...demo };
     }
     const s = feed.state;
     return { ...baseInputs, quotes: s.quotes, messages: s.messages, unread: s.unread, agenda: s.agenda, usage: s.usage,
-      mailUnread: s.mailUnread ?? undefined, codingWaiting: s.codingWaiting ?? undefined, codingItems: s.codingItems,
-      weather: s.weather, batteries: s.batteries };
+      mailUnread: s.mailUnread ?? undefined, coding: s.coding ?? undefined, weather: s.weather, batteries: s.batteries };
   }
 
   return {
-    get base() { return base; },
+    // The active style's default layout (its slots before this phone's overrides).
+    get base() { return current.design; },
     design: () => design,
-    get hud() { return hud; },
-    style: () => style,
-    setStyle(nextStyle: HudStyleId, nextOverrides: HudOverrides = {}) {
-      style = nextStyle;
-      const def = hudStyleDef(style);
-      const nextHud = hudRenderer(def.design);
-      base = nextHud.validateDesign(def.design);
-      hud = hudRenderer(base);
-      textFilter = hudTextFilter(Object.values(hud.FONTS));
-      overrides = nextOverrides;
-      design = applyOverrides(base, overrides);
+    styles: () => styles,
+    style: () => current,
+    // Switch the style on the glasses: its own overrides apply; the caller saves the choice and redraws.
+    setStyle(id: HudStyleId) {
+      const next = styles.find(s => s.id === id);
+      if (!next || next === current) return false;
+      current = next;
+      design = applyOverrides(current.design, overridesOf.get(current.id) ?? {});
       if (feed.running()) void feed.tick();
+      return true;
     },
+    overridesFor: (id: HudStyleId) => overridesOf.get(id) ?? {},
+    // A style's overrides (loaded at start, or the phone's change); the active style redraws with them.
+    setOverridesFor(id: HudStyleId, next: HudOverrides) {
+      overridesOf.set(id, next);
+      if (id === current.id) { design = applyOverrides(current.design, next); if (feed.running()) void feed.tick(); }
+    },
+    hud,
     feed,
     inputs,
-    data: () => hudData(design, inputs()),
-    overrides: () => overrides,
-    // The phone's changes (already checked: hud-catalog parseOverrides / checkOverride). The next tick reads what the
-    // new fields need; the caller redraws.
-    setOverrides(next: HudOverrides) {
-      overrides = next;
-      design = applyOverrides(base, next);
-      if (feed.running()) void feed.tick();
-    },
+    data: () => hudData(shown(), inputs()),
+    overrides: () => overridesOf.get(current.id) ?? {},
+    // The active style's changes (already checked: hud-catalog parseOverrides / checkOverride). The next tick reads
+    // what the new fields need; the caller redraws.
+    setOverrides(next: HudOverrides) { this.setOverridesFor(current.id, next); },
     ball: () => { clampBall(); return ball; },
     // The ball on the module on screen last (the HUD opens with the ball where the user left).
     resetBall() { const i = deps.modules().indexOf(deps.active()); ball = i >= 0 ? i : 0; },
@@ -218,8 +234,9 @@ export function createHudHome(deps: HudHomeDeps) {
       let canvas = deps.canvas();
       if (!canvas) canvas = fallback ??= softCanvas();
       // Demo mode draws its invented data as if a bridge answered (the Demo bridge has every module).
-      const drawn = withTempUnit(design, deps.tempUnit?.() ?? 'c');
-      return renderHudFrame(hud, canvas, drawn, hudData(drawn, inputs()), deps.demo() || deps.bridge(), deps.inkLevel(), deps.now, hudStyleDef(style).draw);
+      const drawn = withTempUnit(shown(), deps.tempUnit?.() ?? 'c');
+      return renderStyleFrame(current, hud, canvas, drawn, hudData(drawn, inputs()),
+        { bridge: deps.demo() || deps.bridge(), demo: deps.demo(), userLevel: deps.inkLevel(), now: deps.now });
     },
     // The minute clock and the reads run only while the HUD is on screen (Demo mode: the clock only).
     start() { feed.start(); },
@@ -227,4 +244,4 @@ export function createHudHome(deps: HudHomeDeps) {
   };
 }
 export type HudHome = ReturnType<typeof createHudHome>;
-export type { HudCanvas, HudCodingItem, HudEvent, HudMessage, HudWeather, HudBatteries };
+export type { HudCanvas, HudEvent, HudMessage, HudWeather, HudBatteries };

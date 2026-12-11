@@ -12,6 +12,7 @@ import { loadI18n } from './load-i18n.mjs';
 import { hudHomeModules } from './hud-home-modules.mjs';
 import { largeCompany } from './fixtures/markets-large-company.mjs';
 import { createMarkets } from '../bridge/markets.mjs';
+import * as synthetic from '../app/src/markets-synthetic.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
 // Find and Search (2026-12-02): the match rule shared with the bridge, and the list's find logic.
@@ -23,6 +24,7 @@ import * as chatLang from '../app/src/chat-lang.mjs';
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const marketModules = Object.create(null);
+marketModules['./markets-synthetic.mjs'] = synthetic;
 for (const name of ['coding-read', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
@@ -971,7 +973,7 @@ test('Markets opens an index and a stock on the intraday chart', async () => {
   assert.deepEqual(markets.calls.slice(5), [['detail', 'FBKM US Equity']], 'Price and consensus uses the quote, with the chart on the company pages');
 });
 
-test('Markets glasses picker opens the Capital IQ mock watchlist, chart and quote pages', async t => {
+test('Markets glasses picker opens the Capital IQ mock watchlist and all company pages', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'markets-capital-iq-ui-'));
   const bridge = createMarkets({ dir, config: { bloomberg: { enabled: false }, capitalIqMock: { enabled: true } } });
   t.after(async () => {
@@ -992,7 +994,8 @@ test('Markets glasses picker opens the Capital IQ mock watchlist, chart and quot
     detail: (symbol, provider) => read('detail', provider, symbol),
     intraday: async (symbol, provider) =>
       marketModules['./markets-intraday'].parseIntradayAnswer(await read('intraday', provider, symbol)),
-    company: (symbol, provider) => read('company', provider, symbol),
+    company: async (symbol, provider) =>
+      marketModules['./markets-company'].parseCompanyAnswer(await read('company', provider, symbol)),
   };
   await markets.settings();
   const h = await moduleHarness({ paired: true, markets, capabilities: { modules: ['coding', 'markets'], markets: await bridge.capabilities() },
@@ -1003,20 +1006,22 @@ test('Markets glasses picker opens the Capital IQ mock watchlist, chart and quot
   await h.pickRow(picker.split('\n').findIndex(line => line.includes('Capital IQ Mock')));
   await h.flush();
   assert.equal(h.storage.get('markets-source'), 'capital-iq-mock');
-  assert.match(container(h, 'menu-count').content, /CIQ Mock/);
+  assert.match(container(h, 'menu-count').content, /Capital IQ Mock/);
   assert.match(container(h, 'body').content, /MOCKNW.*Northwind Robotics/);
   assert.match(container(h, 'menu-right').content, /49\.24 \+2\.37%/);
   await h.pickRow(1);
-  assert.ok(requests.has('detail') && requests.has('intraday'));
-  await Promise.all([requests.get('detail'), requests.get('intraday')]);
+  assert.ok(requests.has('company') && requests.has('intraday'));
+  await Promise.all([requests.get('company'), requests.get('intraday')]);
   await h.flush();
-  assert.match(h.elements.get('diag').textContent, /MOCKNW intraday/);
+  assert.match(h.elements.get('diag').textContent, /MOCKNW company/);
   assert.equal(h.pages.at(-1).imageObject.length, 4);
   const chart = createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
-  await h.scroll('down');
-  assert.match(h.elements.get('diag').textContent, /Markets page 2: rendered/);
-  assert.notEqual(createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex'), chart);
-  assert.ok(!requests.has('company'));
+  for (let page = 2; page <= 10; page++) {
+    await h.scroll('down');
+    assert.match(h.elements.get('diag').textContent, new RegExp(`Markets page ${page}: rendered`));
+    assert.notEqual(createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex'), chart);
+  }
+  assert.ok(!requests.has('detail'));
 });
 
 test('Markets glasses shows saved watchlist, company and index views at once without spinner, refreshes in background, keeps saved on failure and honours Refresh', async () => {

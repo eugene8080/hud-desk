@@ -4,7 +4,7 @@ import type { Lang } from './i18n';
 import { createRelayTransport, type RelayPairing } from './relay-transport';
 import type { ChatSort } from './sort';
 import type { WidgetKeyAnswer } from './widget-key';
-import type { MarketDetail, MarketQuotes, MarketsChange, MarketsProviderInfo, MarketsSettings, MarketsSource } from './markets';
+import type { DailySeriesView, MarketDetail, MarketQuotes, MarketsChange, MarketsProviderInfo, MarketsSettings, MarketsSource } from './markets';
 import { parseCompanyAnswer } from './markets-company';
 import { parseIntradayAnswer } from './markets-intraday';
 let token = '';
@@ -416,6 +416,10 @@ export const api = {
       await call<unknown>('GET', `/api/markets/company?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}), ...(options?.refresh ? { refresh: '1' } : {}) })}`, undefined, 40_000)),
     intraday: async (symbol: string, provider?: string, options?: { refresh?: boolean }) => parseIntradayAnswer(
       await call<unknown>('GET', `/api/markets/intraday?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}), ...(options?.refresh ? { refresh: '1' } : {}) })}`, undefined, 40_000)),
+    async daily(symbol: string, provider?: string) {
+      if (!demo || provider !== 'demo') throw new Error('not-supported');
+      return call<DailySeriesView>('GET', `/api/markets/daily?${new URLSearchParams({ symbol })}`);
+    },
   } satisfies MarketsSource,
   // The HUD home (2026-12-11; capabilities.hudAgenda, bridge/hud.mjs): today's next timed events in the phone's zone,
   // title and times only. A calendar that cannot be read answers no events with a short reason.

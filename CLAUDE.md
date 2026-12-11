@@ -35,6 +35,10 @@ your own once an hour during long sessions") and send new workers to the agents 
 `orca account list --json` -> `result.rateLimits` (Claude 5-hour and weekly, Codex weekly, Cursor monthly; never
 print the account email) and `agy usage` (Antigravity, percent remaining). 2026-12-10 21:40 UTC: Claude 12% 5-hour /
 39% weekly, Codex 3% weekly, Cursor 31% monthly, Antigravity 0%.
+Graphics go to Gemini (Eugene, 2026-12-11, after an A/B of two Rain Archive HUD builds: "Keep the gemini one, discard the
+opus one. And use Gemini for graphics from now on, it's much much better"): visual and art work (HUD styles, concept
+art, screenshots, rendering) goes to Antigravity on Gemini 4 Neon (`worker-start --agent antigravity --model
+gemini-4-neon-xhigh` or `-high`), not Claude or Codex.
 Task size picks the agent before usage does (Eugene, 2026-12-11, after the Cursor worker on Grok 4.7 256K reached 78%
 context on the Markets settings redesign: "maybe opus would be a better worker ... or maybe a Gemini model with 1M"):
 large, many-file tasks (UI redesigns across the nine i18n files, removals across app and bridge) go to Claude (Opus)
@@ -99,19 +103,47 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
-- 2026-12-11 UTC HUD Track 2 Direction 05 Rain Archive (compact) + Style switcher + flat compact Settings (Antigravity
-  Gemini 4 Neon; branch `eugene8080/hud-track2-visdev`, NOT merged): live compact `Rain Archive` HUD (`19.5 px` clock,
-  `7.0 px` Scientifica minimum text floor, `3 × 15` micro-dot bars, crisp `7 px` Scientifica feeds, `93.8%` clear glass;
-  large preset dropped at Eugene's request) selectable alongside `Investor (v1.2)` in flat compact `Settings > HUD home`
-  (44 px tap targets) and the 9-language glasses menu (`<= 32 B` UTF-8). Verified `tsc`, app build, Track 1 bundle
-  check, and HUD / `phone-style` / `i18n` tests (all pass). Open: Eugene's review, merge/beta, and G2 check; Direction
-  03 (`Veil Meridian`) queued next.
-- 2026-12-11 UTC worker hud-track2-visdev + follow-up (Antigravity Gemini 4 Neon; NOT merged, docs only): Track 2 HUD
-  home visual development (`docs/hud-home/track-2.md`): 6 original directions (`Smoked Optics`, `Phosphor Strata`,
-  `Veil Meridian`, `Prism Chassis`, `Rain Archive`, plus `06 Smoked + Strata + Prism` hybrid), 12 mood frames + 6 raw &
-  quantized `576 × 288` 16-level green G2 frames, offline `vis-dev-board.html`, and standalone bundled HTML sent to
-  Eugene's Telegram (`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\`). Open: building Rain Archive
-  (direction 05) first, then Veil Meridian (direction 03).
+- 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_ec3f22ac4e5e`; branch merged `main`
+  `4813fd2`, NOT merged back): replaced `app/src/hud-home/styles/rain-archive.ts` with the approved compact Gemini Rain
+  Archive renderer (`HudStyle`, id `'rain-archive'`, `7.0 px` Scientifica floor, `93.6%` clear glass, `100%` clear
+  centre), dropped superseded `hud-styles.ts` / `hud-rain-archive.ts`, ported flat compact hairline `Settings > HUD home`
+  slot rows (`44 px` tap targets) onto `main`'s 7-style `#hud-style` picker, and moved `tests/hud-rain-archive.test.mjs`
+  onto `tests/app-loader.mjs`. Verified `tsc`, app build, Track 1 check, full suite `1,855/1,857` pass (`2` skipped, `0`
+  fail), and post-merge Demo preview matching `01-rain-archive-compact.png`. Open: coordinator merge, beta, and G2 check.
+- 2026-12-11 UTC beta 1.0.280 (bridge 1.0.280): seven HUD styles in Settings > HUD home > HUD style; CIQ mock company view;
+  jagged Demo charts. Next: the original (Gemini) Rain Archive replaces the Opus one; perspective text option.
+- 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): all seven HUD styles registered and switchable in Settings > HUD
+  home (Vector Ledger, Rain Archive, Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis, Smoked Strata); shared
+  Chakra/Chivo fonts; tests/app-loader.mjs. Open: merge, beta, his G2 check.
+- 2026-12-11 UTC worker hud-style-phosphor-strata (OpenAI Codex GPT-6, NOT merged): standalone track 2
+  renderer and Demo previews. The 180 × 110 centre is fully clear. Open: style registration and a physical G2 check.
+- 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): HUD style 'Rain Archive' (track 2, styles/rain-archive.ts) and
+  the Settings > HUD home 'HUD style' picker with overrides and Reset per style; portal 01b-hud-rain-archive.png.
+- 2026-12-11 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; NOT merged): standalone track-2 HUD style
+  **Smoked Optics** (`app/src/hud-home/styles/smoked-optics.ts`, Chakra Petch subset + OFL under `styles/smoked-optics/`,
+  `docs/hud-home/styles/smoked-optics.md`, `tests/hud-style-smoked-optics.test.mjs`), 16-level Demo preview & side-by-side
+  compare in `.local/hud-styles/smoked-optics/` and `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\01-smoked-optics\`.
+  Open: integrator registration in `styles/index.ts`, Eugene's review, merge.
+- 2026-12-11 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon, NOT merged): standalone Track 2 HUD style
+  **Veil Meridian** (`app/src/hud-home/styles/veil-meridian.ts`, `HudStyle` contract + Chakra Petch subset, CJK fallback,
+  Demo-safe securities, 78.1% clear / 100% clear centre), previews in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`,
+  docs (`docs/hud-home/styles/veil-meridian.md`), and 7 tests (full suite 1,826/1,828 pass, 2 skipped, 0 fail). Open:
+  Eugene's review and registry wiring (`hud-home-v1`).
+- 2026-12-11 UTC worker hud-style-prism-chassis (Antigravity Gemini 4 Neon; NOT merged): standalone Track 2 HUD style
+  **Prism Chassis** (`app/src/hud-home/styles/prism-chassis.ts` + bundled Chakra Petch / Chivo Mono OFL subsets under
+  `prism-chassis/`), implementing `HudStyle` (`styles/types.ts`) with 7 beveled chamfered glass blades, slanted 10-cell
+  usage bars, recessed dock + faceted crystal prism cursor, `260x140` 100% clear centre, CJK bitmap fallback, Demo
+  invented securities only; previews (`preview.png`, `compare.png`) in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\`;
+  `tsc`, app build, and 1,824/1,826 tests pass (2 skipped, 0 fail). See `docs/hud-home/styles/prism-chassis.md` and `docs/worklog.md`.
+- 2026-12-11 UTC worker hud-style-smoked-strata-hybrid (Codex GPT-6, NOT merged): standalone Smoked Strata
+  renderer and Demo comparison for Track 2. Open: registry integration and a G2 check. See docs/worklog.md.
+- 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock has the intraday page and all
+  nine company pages, including analyst recommendations and 30 invented brokers. Demo and mock prices use seeded
+  paths, and Demo indices show three months of daily closes. See docs/worklog.md.
+- 2026-12-11 UTC worker flaky-watch-residency (Codex GPT-6, NOT merged): the watch speech residency test
+  delivers key-file notifications directly. All 30 loaded runs of tests/watch-api.test.mjs passed. See docs/worklog.md.
+- 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): HUD style name "Vector Ledger" on the phone card; portal set
+  store/screenshots/portal-1280/ (01 HUD home, then 1.0.273's set without email), listing.md and gallery.html. Open: his upload.
 - 2026-12-11 UTC beta 1.0.279 (bridge 1.0.279): HUD design v1.2 (glow off, brighter lists, larger rail) and the opt-in
   Capital IQ mock provider (off by default). Open: his G2 check; real Capital IQ sign-in later.
 - 2026-12-11 UTC beta 1.0.278 (app only): Shift+Tab = previous module (8BitDo Micro L/R). Open: his check.
@@ -146,7 +178,6 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   `Prism Chassis`, `Rain Archive`), 10 mood frames + 5 raw & quantized `576 × 288` 16-level green G2 frames and offline
   `vis-dev-board.html` in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\`. Open: Eugene picks a
   direction.
->>>>>>> main
 - 2026-12-11 UTC Eugene SUBMITTED 1.0.273 to the Finance track (16:22 UTC, In review; one entry). Beta 1.0.274
   (bridge 1.0.274): saved Markets data tied to the version that wrote it. Open: approval, then he publishes before
   20 Dec 16:00 UTC. Running: hud-home-editor round 3 (Claude, Eugene's comments).
@@ -722,7 +753,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.279. When Even Hub
+  1.0.280. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

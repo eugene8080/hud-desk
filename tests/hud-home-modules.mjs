@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
+import { appLoader } from './app-loader.mjs';
 
 const transpile = path => ts.transpileModule(readFileSync(new URL(`../app/src/${path}`, import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -26,18 +27,19 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
   const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
   const design = load('hud-home/hud-design.ts', {});
-  const rainArchive = load('hud-home/hud-rain-archive.ts', {});
-  const styles = load('hud-home/hud-styles.ts', { './hud-design': design, './hud-catalog': catalog, './hud-rain-archive': rainArchive });
+  const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
+  const rainArchiveMod = load('hud-home/styles/rain-archive.ts', {});
+  // The style registry with every registered style, through the shared loader (tests/app-loader.mjs).
+  const stylesMod = appLoader()('hud-home/styles/index.ts');
   const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-    './hud-fonts': fonts, './hud-catalog': catalog, './hud-styles': styles });
+    './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod });
   const weather = load('hud-home/hud-weather.ts', {});
   return {
     './hud-home/hud-home': home,
     './hud-home/hud-render': render,
     './hud-home/hud-catalog': catalog,
+    './hud-home/styles': stylesMod,
     './hud-home/hud-data': data,
-    './hud-home/hud-styles': styles,
-    './hud-home/hud-rain-archive': rainArchive,
     './hud-home/hud-weather': weather,
     // The phone card needs a DOM; the controller harness's stub page has none (tests/hud-home.test.mjs covers it).
     './hud-home/phone-hud': { createPhoneHud: () => ({ render() {}, async refreshWatchlist() {} }) },

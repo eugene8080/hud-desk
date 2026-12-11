@@ -1,0 +1,37 @@
+// Chakra Petch SemiBold advance metrics (SIL Open Font License 1.1: app/src/hud-home/fonts/chakra-OFL.txt), copied from
+// docs/hud-home/fonts/metrics.json so Veil Meridian measures display typography identically in Node and WebView.
+// The subset TrueType file is the HUD's shared app/src/hud-home/fonts/chakra.ttf (hud-fonts-load.ts).
+export const CHAKRA_FAMILY = 'HUDF-chakra';
+
+export const CHAKRA_METRICS = {
+  id: 'chakra',
+  name: 'Chakra Petch SemiBold',
+  family: CHAKRA_FAMILY,
+  upm: 1000,
+  cap: 700,
+  asc: 992,
+  desc: -308,
+  adv: {
+    0x20: 263, 0x21: 264, 0x22: 420, 0x23: 707, 0x24: 629, 0x25: 859, 0x26: 654, 0x27: 236,
+    0x28: 335, 0x29: 335, 0x2a: 346, 0x2b: 556, 0x2c: 227, 0x2d: 422, 0x2e: 227, 0x2f: 503,
+    0x30: 644, 0x31: 374, 0x32: 566, 0x33: 595, 0x34: 571, 0x35: 598, 0x36: 614, 0x37: 514,
+    0x38: 630, 0x39: 619, 0x3a: 223, 0x3b: 223, 0x3c: 606, 0x3d: 556, 0x3e: 606, 0x3f: 552,
+    0x40: 827, 0x41: 637, 0x42: 662, 0x43: 647, 0x44: 680, 0x45: 598, 0x46: 568, 0x47: 668,
+    0x48: 690, 0x49: 266, 0x4a: 572, 0x4b: 640, 0x4c: 553, 0x4d: 793, 0x4e: 689, 0x4f: 692,
+    0x50: 638, 0x51: 692, 0x52: 667, 0x53: 629, 0x54: 576, 0x55: 692, 0x56: 642, 0x57: 874,
+    0x58: 636, 0x59: 620, 0x5a: 584, 0x5b: 332, 0x5c: 518, 0x5d: 332, 0x5e: 650, 0x5f: 462,
+    0x60: 240, 0x61: 567, 0x62: 593, 0x63: 550, 0x64: 595, 0x65: 576, 0x66: 392, 0x67: 595,
+    0x68: 586, 0x69: 263, 0x6a: 278, 0x6b: 553, 0x6c: 253, 0x6d: 853, 0x6e: 584, 0x6f: 585,
+    0x70: 595, 0x71: 588, 0x72: 401, 0x73: 528, 0x74: 406, 0x75: 583, 0x76: 501, 0x77: 722,
+    0x78: 515, 0x79: 585, 0x7a: 490, 0x7b: 366, 0x7c: 254, 0x7d: 366, 0x7e: 578,
+    0xb0: 352, 0xb7: 227, 0x2026: 682,
+  } as Record<number, number>,
+};
+
+export function chakraEm(cap: number): number {
+  return cap * CHAKRA_METRICS.upm / CHAKRA_METRICS.cap;
+}
+
+export function chakraCss(cap: number): string {
+  return `600 ${chakraEm(cap).toFixed(2)}px "${CHAKRA_FAMILY}", "HUDF-robotomono"`;
+}

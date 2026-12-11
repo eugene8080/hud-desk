@@ -12,6 +12,7 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadCompanyModules } from './markets-company-load.mjs';
 import { largeCompany } from './fixtures/markets-large-company.mjs';
 import { hdMonoChars, monoWidth } from './hd-mono-font.mjs';
+import { createCapitalIqMockProvider } from '../bridge/markets-capital-iq-mock.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const m = loadCompanyModules();
@@ -108,6 +109,62 @@ test('synthetic index intraday fits every font and locale, with a previous-close
   assert.ok(figure.querySelector('polyline.cv-intraday-line'));
   assert.ok(figure.querySelector('line.cv-intraday-baseline'));
   assert.match(figure.querySelector('.cv-source').textContent, /Demo data/);
+});
+
+test('invented intraday, daily and analyst closes are repeatable, jagged and anchored to quotes', async () => {
+  const jagged = values => {
+    const moves = values.slice(1).map((value, i) => value - values[i]);
+    const reversals = moves.slice(1).filter((move, i) => move * moves[i] < 0).length;
+    assert.ok(reversals / (moves.length - 1) > 0.28, 'direction changes are frequent');
+    const curvatures = moves.slice(1).map((move, i) => (move - moves[i]).toPrecision(2));
+    assert.ok(new Set(curvatures).size > curvatures.length * 0.5, 'second differences vary');
+    assert.ok(values.every(value => Number.isFinite(value) && value > 0));
+  };
+  const now = Date.parse('2026-12-10T21:00:00Z');
+  const demoSymbol = 'FBKM US Equity';
+  const equity = demo.demoMarkets('GET', '/api/markets/detail', new URLSearchParams({ symbol: demoSymbol }), {}).quote;
+  const today = demo.demoIntraday(demoSymbol, now);
+  assert.equal(today.points.length, 78);
+  assert.equal(today.last, equity.last);
+  assert.equal(((today.last - today.previousClose) / today.previousClose * 100).toFixed(2), equity.changePct.toFixed(2));
+  assert.deepEqual(demo.demoIntraday(demoSymbol, now + 60_000).points, today.points);
+  assert.notDeepEqual(demo.demoIntraday(demoSymbol, now + 86_400_000).points.map(point => point.close), today.points.map(point => point.close));
+  jagged(today.points.map(point => point.close));
+
+  const symbol = 'DEMO500 Index';
+  const index = demo.demoMarkets('GET', '/api/markets/detail', new URLSearchParams({ symbol }), {}).quote;
+  const daily = demo.demoDaily(symbol, now);
+  assert.equal(daily.months, 3);
+  assert.equal(daily.last, index.last);
+  assert.equal(daily.points.at(-2).close, index.last - index.change);
+  assert.deepEqual(demo.demoDaily(symbol, now + 60_000), daily);
+  jagged(daily.points.map(point => point.close));
+  const result = await co.readMarketSecurity({
+    detail: async () => ({ quote: index }),
+    intraday: async () => demo.demoIntraday(symbol, now),
+    daily: async () => daily,
+  }, symbol, 'demo', false);
+  assert.deepEqual(Array.from(co.tickerLeadPages(result, 'demo'), page => page.kind), ['daily', 'intraday']);
+
+  const mock = createCapitalIqMockProvider();
+  const [quote] = await mock.quote(['MOCKNW']);
+  const mockToday = await mock.intraday('MOCKNW', quote);
+  assert.deepEqual(await mock.intraday('MOCKNW', quote), mockToday);
+  assert.equal(mockToday.points.at(-1).close, quote.last);
+  assert.equal(((mockToday.last - mockToday.previousClose) / mockToday.previousClose * 100).toFixed(2), quote.changePct.toFixed(2));
+  jagged(mockToday.points.map(point => point.close));
+  const mockCompany = await mock.company('MOCKNW', quote);
+  const demoCompany = demo.demoCompany(demoSymbol, 2026);
+  assert.deepEqual(await mock.company('MOCKNW', quote), mockCompany);
+  assert.deepEqual(demo.demoCompany(demoSymbol, 2026).analysts, demoCompany.analysts);
+  for (const company of [demoCompany, mockCompany]) {
+    for (const points of [company.analysts.history, company.analysts.historyMonthly]) {
+      assert.equal(points.at(-1).price, company.valuation.price);
+      assert.equal(points.at(-1).target, company.analysts.summary.targetMean);
+      jagged(points.map(point => point.price));
+      jagged(points.map(point => point.target));
+    }
+  }
 });
 
 test('intraday answer validation thins evenly and retains the latest bar and minor-unit currency', () => {
