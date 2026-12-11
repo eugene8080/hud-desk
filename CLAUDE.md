@@ -95,6 +95,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC Capital IQ Markets feasibility: official REST API docs and trial account route confirmed.
+  Live integration awaits trial API credentials and confirmation of quote/bar coverage and display rights. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): worker markets-combined (Antigravity) merged: Twelve Data and
   FMP selectable together; the FMP watchlist key bug fixed. Open: his phone/G2 check with both keys.
 - 2026-12-11 UTC beta 1.0.264 (bridge 1.0.264, app unchanged): worker watch-dictation-size (Cursor, via the HUD Watch

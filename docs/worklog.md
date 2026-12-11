@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC Capital IQ Markets feasibility: S&P's [API Catalog](https://developer.marketplace.spglobal.com/catalog-service/)
+and [developer guide](https://www.support.marketplace.spglobal.com/content/dam/spglobal/mi/en/documents/marketplace/api/guides/spglobalapidevelopersguide.pdf)
+document REST/JSON, provisioned API credentials, bearer tokens and trial accounts. S&P's
+[Marketplace FAQ](https://www.marketplace.spglobal.com/en/support/faq) directs trial requests to the dataset's
+Request More Information form. Its [Market Data dataset](https://www.marketplace.spglobal.com/en/datasets/market-data-%2817%29)
+describes end-of-day pricing. Open: trial API credentials and confirmation of watchlist quote delays, five-minute bars
+and phone/glasses display rights. Proposed integration uses the existing PC bridge Markets routes, with credentials
+on the PC. Provider code and live verification await confirmed API access and coverage.
+
 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): coordinator merged worker markets-combined (Antigravity;
 378713d; merge 5323490). Eugene: "fmp and twelve data seem to be complementary. can we have users enable both" and
 "we need to have an option to select FMP and Twelve data simultaneously" (his 1.0.262 screenshots: FMP free filled
