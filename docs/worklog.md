@@ -21,10 +21,8 @@ watch-speech-warm, coding-chat-wrap, markets-chart-axes, usage-antigravity, watc
 watch-dictate-first (hud-watch), all merged; and eight older empty leftovers (watch-crop, watch-thread-speed,
 markets-twelvedata, hermes-filter, markets-phone, markets-manual-refresh, markets-marks, markets-yahoo). What worked,
 in order: `orca terminal close --worktree path:<wt> --all`; list reparse points (Get-ChildItem -Recurse -Depth 4
--Attributes ReparsePoint) and delete each LINK alone (coding-chat-wrap's app
-ode_modules was a junction to the main
-checkout's app
-ode_modules; a recursive delete would have emptied it); `orca worktree rm --worktree path:<wt> --force
+-Attributes ReparsePoint) and delete each LINK alone (coding-chat-wrap's app\node_modules was a junction to the main
+checkout's app\node_modules; a recursive delete would have emptied it); `orca worktree rm --worktree path:<wt> --force
 --delete-branch`. Why earlier removals left empty folders: Orca reopens a plain 'Terminal 1' shell in every listed
 worktree when it restarts (it restarted 2026-12-11 ~05:40 UTC), and that shell's working folder locks the folder; Codex
 worktrees also stayed locked for some minutes after their terminals closed. After the folder is gone, Orca answers
