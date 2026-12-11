@@ -35,6 +35,38 @@ new 'Accounts and paid features' in store/listing.md. Flaky under full parallel 
 'bridge enables default watch speech residency ...' (passes 3/3 alone). NOT done: his phone check of 1.0.272 and
 the submission itself (his, in the Even Hub portal).
 
+2026-12-11 UTC worker markets-analysts (Antigravity Gemini 4 Neon; NOT merged, no beta, no push, no bridge restart):
+forward analyst counts on Bloomberg NTM/CY rows plus a Bloomberg ANR analyst-recommendations page and per-broker page
+in the company view (glasses and phone).
+- Forward analyst counts (`bridge/markets-bloomberg.mjs`): fills `analysts` on NTM and CY1–CY6 rows from
+  `BEST_EPS_NUMEST` on discrete fiscal years `1FY..6FY` (reuses `1FY..5FY` estimate requests + 1 extra `6FY` request;
+  CY takes the FY covering most of that calendar year — FY ending Jun–Dec of year Y maps to CY Y, Jan–May maps to
+  CY Y-1; NTM takes the FY with largest day overlap with the next 12 months). Rule documented in `docs/markets.md`.
+- Analyst ratings, history & per-broker list (`app/src/markets-contract.ts`, `app/src/markets-company.ts`,
+  `bridge/markets-bloomberg.py`, `bridge/markets-bloomberg.mjs`, `app/src/markets-fmp.ts`, `app/src/markets-combined.ts`,
+  `app/src/markets-demo.ts`): added `CompanyView.analysts` (`summary` with Buy/Hold/Sell, 1–5 consensus + `consensus4w`,
+  targets + `targetCount`/`targetAnalysts`, `upsidePct`, `ltmReturnPct`/`price52w` repriced on quote refresh; `brokers`
+  capped at 40 newest with `brokerCount`; `history` 2Y weekly up to 130 pts and `historyMonthly` 5Y monthly up to 72 pts).
+  Bloomberg reads BDP `COMPANY_ANALYST_FIELDS`, BDS `BEST_ANALYST_RECS_BULK`, and BDH `WEEKLY` (2Y) + `MONTHLY` (5Y)
+  with `periodicityAdjustment=ACTUAL` (cached with company for the UTC day; `?refresh=1` fetches fresh). FMP reads
+  `/stable/grades-consensus` + `/stable/price-target-consensus` (shared cache keys with detail) plus quiet-402
+  `/stable/grades-historical` (bars only) and `/stable/grades` (per-firm rows); same-day FMP reopen stays 0 calls.
+  Twelve Data omits both pages. Demo supplies invented history and invented firms/analysts.
+- Glasses & phone UI (`app/src/markets-company-glasses.ts`, `app/src/markets-chart-axes.ts`, `app/src/main.ts`,
+  `app/src/phone-company.ts`, `app/index.html`, all 9 `app/src/i18n/*.ts`): per Eugene's mid-task design update, dropped
+  the squeezed quarterly summary and added the ANR page second-to-last (left stats column with 4-week consensus arrow
+  and `targets/analysts`, right 100% stacked `%Buy/%Hold/%Sell` bars in 3 monochrome brightness levels on glasses and
+  green/tan/red with no orange on phone, haloed Target & Price lines on right axis, `Spread (Tgt-Px)` area panel
+  underneath, shared X axis; `2Y` default; glasses long-press `6M/1Y/2Y/5Y` picker and phone `.seg` chips) and the
+  Analysts broker page last (`Firm`, `Rating`, `Target`, `Date`, `'N of M, newest first'`). Quarterly `Act` field
+  untouched.
+- Checks: live read-only Bloomberg shape check (`scripts/markets-fields.mjs --company "NVDA US Equity" "IBM US Equity" "700 HK Equity"`,
+  shapes/counts only) passed on all 3 names: 7/7 forward analyst counts, all ANR summary fields, weekly=108 &
+  monthly=62 BDH points with all 8 fields, and bulk brokers (40/91, 34/34, 40/82). Demo previews saved and visually
+  inspected in `.local/markets-analysts/` (not tracked: 8 glasses PNGs + 2 phone dark/light 360 px PNGs). `tsc`,
+  `npm --prefix app run build`, and full `node --test --test-concurrency=8 tests/*.test.mjs` (1,767 tests: 1,765 pass,
+  0 fail, 2 skipped) passed. NOT done: merge, beta upload, push, bridge restart, or Eugene's phone/G2 check.
+
 2026-12-11 UTC beta 1.0.271 (bridge 1.0.271): worker markets-cache (Antigravity) merged (f9f02b8): Markets opens from
 saved data (phone IndexedDB 5 MB; bridge .local/markets-cache/, gitignored, survives restarts) and refreshes in the
 background; FMP rows always give their reason; one phone watchlist for the three phone radios; a quota line from

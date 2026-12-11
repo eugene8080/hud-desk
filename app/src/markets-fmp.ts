@@ -6,8 +6,8 @@
 // Access-Control-Allow-Origin: *. The key is therefore sent in the apikey query parameter and never enters logs,
 // Diagnostics, error strings, or stored URLs.
 import type {
-  CompanyPlanSection, CompanyRead, CompanyView, DailySeriesView, IntradayView, MarketDetail, MarketEstimates,
-  MarketQuote, MarketRatings, MarketYear, SegmentSeries,
+  AnalystBroker, AnalystHistoryPoint, AnalystRatingBucket, AnalystSummary, CompanyAnalysts, CompanyPlanSection, CompanyRead, CompanyView,
+  DailySeriesView, IntradayView, MarketDetail, MarketEstimates, MarketQuote, MarketRatings, MarketYear, SegmentSeries,
 } from './markets-contract';
 import type { MarketsCache } from './markets-cache';
 import { isMarketIndex, thinIntradayPoints } from './markets-intraday';
@@ -519,6 +519,131 @@ function quarterLabelFromReportDate(reportDate: string, fyEndMonth = 12): string
   return `${fy}Q${quarter}`;
 }
 
+function fmpRatingBucket(rating?: string): AnalystRatingBucket | undefined {
+  if (typeof rating !== 'string') return undefined;
+  const s = rating.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!s) return undefined;
+  if (/\b(?:strong\s*sell|underperform\w*|underweight|reduce|sell|negative|avoid|bearish|unattractive|trim|cautious|below\s+average)\b/.test(s)) return 'sell';
+  if (/\b(?:strong\s*buy|outperform\w*|overweight|accumulate|add|buy|positive|top\s*pick|conviction|attractive|bullish|above\s+average)\b/.test(s)) return 'buy';
+  if (/\b(?:hold|neutral|equal[-\s]?weight|market\s*perform|sector\s*perform|peer\s*perform|in[-\s]?line|sector\s*weight|market\s*weight|perform|mixed|average|fair\s*value)\b/.test(s)) return 'hold';
+  return undefined;
+}
+
+function parseFmpGradesHistory(input: unknown): AnalystHistoryPoint[] | undefined {
+  if (!Array.isArray(input) || !input.length) return undefined;
+  const byDate = new Map<string, AnalystHistoryPoint>();
+  for (const item of input) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const r = item as Record<string, unknown>;
+    const date = ymd(r.date);
+    if (!date) continue;
+    const sb = numeric(r.analystRatingsStrongBuy ?? r.strongBuy) ?? 0;
+    const b = numeric(r.analystRatingsBuy ?? r.buy) ?? 0;
+    const h = numeric(r.analystRatingsHold ?? r.hold) ?? 0;
+    const s = numeric(r.analystRatingsSell ?? r.sell) ?? 0;
+    const ss = numeric(r.analystRatingsStrongSell ?? r.strongSell) ?? 0;
+    const total = sb + b + h + s + ss;
+    if (total <= 0) continue;
+    byDate.set(date, {
+      date,
+      buy: Math.round(sb + b),
+      hold: Math.round(h),
+      sell: Math.round(s + ss),
+      total: Math.round(total),
+      consensus: (5 * sb + 4 * b + 3 * h + 2 * s + 1 * ss) / total,
+    });
+  }
+  const ordered = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-72);
+  return ordered.length ? ordered : undefined;
+}
+
+function parseFmpAnalysts(
+  priceTarget: unknown, grades: unknown, brokerGrades: unknown, gradesHistory: unknown, price: number | undefined, sameCurrency: boolean,
+): CompanyAnalysts | undefined {
+  const targetRow = (Array.isArray(priceTarget) ? priceTarget[0] : priceTarget) as Record<string, unknown> | undefined;
+  const gradeRow = (Array.isArray(grades) ? grades[0] : grades) as Record<string, unknown> | undefined;
+  const summary: AnalystSummary = {};
+  if (gradeRow && typeof gradeRow === 'object' && !Array.isArray(gradeRow)) {
+    const sb = numeric(gradeRow.strongBuy) ?? 0;
+    const b = numeric(gradeRow.buy) ?? 0;
+    const h = numeric(gradeRow.hold) ?? 0;
+    const s = numeric(gradeRow.sell) ?? 0;
+    const ss = numeric(gradeRow.strongSell) ?? 0;
+    const total = sb + b + h + s + ss;
+    if (total > 0) {
+      summary.buy = Math.round(sb + b);
+      summary.hold = Math.round(h);
+      summary.sell = Math.round(s + ss);
+      summary.total = Math.round(total);
+      summary.consensus = (5 * sb + 4 * b + 3 * h + 2 * s + 1 * ss) / total;
+    }
+  }
+  if (targetRow && typeof targetRow === 'object' && !Array.isArray(targetRow)) {
+    const pos = (v: unknown) => { const n = numeric(v); return n !== undefined && n > 0 ? n : undefined; };
+    const mean = pos(targetRow.targetConsensus);
+    const median = pos(targetRow.targetMedian);
+    const high = pos(targetRow.targetHigh);
+    const low = pos(targetRow.targetLow);
+    if (mean !== undefined) summary.targetMean = mean;
+    if (median !== undefined) summary.targetMedian = median;
+    if (high !== undefined) summary.targetHigh = high;
+    if (low !== undefined) summary.targetLow = low;
+    const ref = mean ?? median;
+    if (sameCurrency && price !== undefined && price > 0 && ref !== undefined) {
+      summary.upsidePct = ((ref - price) / price) * 100;
+    }
+  }
+  let brokers: AnalystBroker[] | undefined;
+  let brokerCount: number | undefined;
+  if (Array.isArray(brokerGrades) && brokerGrades.length) {
+    const parsed: AnalystBroker[] = [];
+    for (const item of brokerGrades) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const r = item as Record<string, unknown>;
+      const firm = cleanName(r.gradingCompany ?? r.company ?? r.firm, '').slice(0, 80);
+      if (!firm) continue;
+      const analyst = cleanName(r.analystName ?? r.analyst, '').slice(0, 80) || undefined;
+      const rating = cleanName(r.newGrade ?? r.grade ?? r.rating, '').slice(0, 40) || undefined;
+      const bucket = fmpRatingBucket(rating);
+      const rawTarget = numeric(r.priceTarget ?? r.target);
+      const target = rawTarget !== undefined && rawTarget > 0 ? rawTarget : undefined;
+      const date = ymd(r.date ?? r.publishedDate);
+      const rawAction = cleanName(r.action, '').slice(0, 32);
+      const action = rawAction ? rawAction.charAt(0).toUpperCase() + rawAction.slice(1) : undefined;
+      parsed.push({
+        firm,
+        ...(analyst && { analyst }),
+        ...(bucket && { bucket }),
+        ...(rating && { rating }),
+        ...(target !== undefined && { target }),
+        ...(date && { date }),
+        ...(action && { action }),
+      });
+    }
+    if (parsed.length) {
+      const ordered = parsed
+        .map((item, idx) => ({ item, idx }))
+        .sort((a, b) => {
+          if (a.item.date && b.item.date && a.item.date !== b.item.date) return b.item.date.localeCompare(a.item.date);
+          if (a.item.date && !b.item.date) return -1;
+          if (!a.item.date && b.item.date) return 1;
+          return a.idx - b.idx;
+        })
+        .map(entry => entry.item);
+      brokerCount = ordered.length;
+      brokers = ordered.slice(0, 40);
+    }
+  }
+  const historyMonthly = parseFmpGradesHistory(gradesHistory);
+  const hasSummary = Object.keys(summary).length > 0;
+  if (!hasSummary && !brokers && !historyMonthly) return undefined;
+  return {
+    ...(hasSummary && { summary }),
+    ...(brokers && { brokers, brokerCount }),
+    ...(historyMonthly && { historyMonthly }),
+  };
+}
+
 export type FmpCompanyInputs = {
   symbol: string;
   now: number;
@@ -530,6 +655,10 @@ export type FmpCompanyInputs = {
   estimates?: unknown;
   earnings?: unknown;
   segments?: unknown;
+  priceTarget?: unknown;
+  grades?: unknown;
+  brokerGrades?: unknown;
+  gradesHistory?: unknown;
   planLimited?: CompanyPlanSection[];
 };
 
@@ -655,6 +784,7 @@ export function buildFmpCompanyView(inputs: FmpCompanyInputs): CompanyView {
   }
 
   const planLimited = inputs.planLimited?.length ? [...new Set(inputs.planLimited)] : undefined;
+  const analysts = parseFmpAnalysts(inputs.priceTarget, inputs.grades, inputs.brokerGrades, inputs.gradesHistory, price, sameCurrency);
   return {
     symbol,
     ...(quote?.name || profile?.companyName ? { name: quote?.name ?? profile?.companyName } : {}),
@@ -673,6 +803,7 @@ export function buildFmpCompanyView(inputs: FmpCompanyInputs): CompanyView {
     ...(annual.length && { annual }),
     ...(ltm && { ltm }),
     ...(revenueSegments && { segments: { revenue: revenueSegments } }),
+    ...(analysts && { analysts }),
     ...(planLimited && { planLimited }),
   };
 }
@@ -1091,7 +1222,8 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
     const today = utcDay(time);
     const prof = profileCache.get(symbol);
     if (!prof || utcDay(prof.asOf) !== today) return false;
-    const keys = [`inc-a:${symbol}`, `inc-q:${symbol}`, `est-a:${symbol}`, `earn:${symbol}`, `seg-p:${symbol}`];
+    const keys = [`inc-a:${symbol}`, `inc-q:${symbol}`, `est-a:${symbol}`, `earn:${symbol}`, `seg-p:${symbol}`,
+      `pt:${symbol}`, `grades:${symbol}`, `grades-list:${symbol}`, `grades-hist:${symbol}`];
     if (!keys.every(k => { const h = endpointCache.get(k); return !!h && utcDay(h.asOf) === today; })) return false;
     const bsQ = endpointCache.get(`bs-q:${symbol}`);
     const bsA = endpointCache.get(`bs-a:${symbol}`);
@@ -1160,6 +1292,12 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
     const estimates = await fetchPart(`est-a:${symbol}`, '/stable/analyst-estimates', { symbol, period: 'annual', limit: '10' }, 'forward');
     const earnings = await fetchPart(`earn:${symbol}`, '/stable/earnings', { symbol, limit: '12' }, 'quarters');
     const segments = await fetchPart(`seg-p:${symbol}`, '/stable/revenue-product-segmentation', { symbol, period: 'annual', structure: 'flat' }, 'segments');
+    // Analyst consensus and targets share the detail cache keys (0 extra calls when already cached).
+    // Per-firm /stable/grades and /stable/grades-historical are fetched only if the user's plan allows them (402 = quiet).
+    const priceTarget = await fetchPart(`pt:${symbol}`, '/stable/price-target-consensus', { symbol });
+    const grades = await fetchPart(`grades:${symbol}`, '/stable/grades-consensus', { symbol });
+    const brokerGrades = await fetchPart(`grades-list:${symbol}`, '/stable/grades', { symbol, limit: '40' });
+    const gradesHistory = await fetchPart(`grades-hist:${symbol}`, '/stable/grades-historical', { symbol, limit: '60' });
 
     // If FMP returned no fundamentals (and when quote was supplied by Twelve Data, FMP itself answered nothing),
     // surface the FMP error so combined mode can fall back cleanly to Twelve Data quote detail.
@@ -1178,7 +1316,7 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
 
     const view = buildFmpCompanyView({
       symbol, now: now(), quote: quote.last !== undefined ? quote : undefined, profile,
-      annualIncome, quarterIncome, balanceSheet, estimates, earnings, segments, planLimited,
+      annualIncome, quarterIncome, balanceSheet, estimates, earnings, segments, priceTarget, grades, brokerGrades, gradesHistory, planLimited,
     });
     const staleError = quote.cached && quote.error ? quote.error : stoppedByRate;
     return staleError ? { ...view, stale: { error: staleError } } : view;

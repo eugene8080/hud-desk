@@ -245,13 +245,23 @@ test('FMP maps a full large-cap company view, detail consensus, and fits glasses
   assert.equal(parsed.segments.revenue.series.length, 3);
   assert.equal(parsed.segments.ebit, undefined, 'FMP has no segment EBIT; omitted with no placeholder');
   assert.equal(parsed.planLimited, undefined);
-  // Cold company open: quote + profile + 6 fundamentals = 8 calls.
-  assert.equal(calls.length, 8);
+  // Cold company open: quote + profile + 6 fundamentals + 4 analyst endpoints (target, grades-consensus, grades, grades-historical) = 12 calls.
+  assert.equal(calls.length, 12);
+  assert.equal(parsed.analysts.summary.buy, 24);
+  assert.equal(parsed.analysts.summary.hold, 6);
+  assert.equal(parsed.analysts.summary.sell, 2);
+  assert.equal(parsed.analysts.summary.total, 32);
+  assert.equal(parsed.analysts.summary.targetMean, 138.0);
+  assert.equal(parsed.analysts.summary.targetMedian, 140.0);
+  assert.equal(parsed.analysts.summary.targetHigh, 155);
+  assert.equal(parsed.analysts.summary.targetLow, 105);
+  assert.ok(Math.abs(parsed.analysts.summary.upsidePct - ((138.0 - 120.5) / 120.5) * 100) < 0.01);
+  assert.equal(parsed.analysts.brokers, undefined, 'no /stable/grades rows means no brokers and no last page');
 
-  // Price & consensus detail reuses cached quote/profile/statements/estimates/earnings and adds only 2 calls.
+  // Price & consensus detail reuses cached quote/profile/statements/estimates/earnings/target/grades -> 0 extra calls!
   const beforeDetail = calls.length;
   const detail = await reader.detail('NWTQ', 'invented-key');
-  assert.equal(calls.length - beforeDetail, 2);
+  assert.equal(calls.length - beforeDetail, 0);
   assert.equal(detail.estimates.years.length, 2);
   assert.equal(detail.estimates.years[0].label, 'FY1');
   assert.equal(detail.estimates.years[0].period, '2027-09');
@@ -265,7 +275,7 @@ test('FMP maps a full large-cap company view, detail consensus, and fits glasses
   for (const lang of LANGS) {
     mods.i18n.setLang(lang);
     const pages = mods.company.companyPages(parsed);
-    assert.equal(pages.length, 6, 'overview, quarters, years, eps, ebit, revenue segments (no segment EBIT)');
+    assert.equal(pages.length, 7, 'overview, quarters, years, eps, ebit, revenue segments, ANR (no segment EBIT, no brokers)');
     const footer = mods.company.companySource(parsed, 'fmp', NOW);
     assert.ok(footer.includes('FMP'), `${lang}: footer names FMP`);
     assert.ok(footer.includes(mods.i18n.t('marketsFmpDelay')), `${lang}: footer names delay`);
@@ -567,4 +577,62 @@ test('FMP keeps the reporting currency as given without converting when quote an
   assert.equal(view.valuation.tevM, undefined, 'HKD market cap not added to CNY net debt');
   assert.equal(view.forward[0].eps, 16.5);
   assert.equal(view.forward[0].pe, undefined, 'HKD price not divided by CNY EPS');
+});
+
+test('FMP company handles 402 on /stable/grades and /stable/grades-historical quietly and parses paid responses', async () => {
+  // 1. Free/Starter plan where /stable/grades and /stable/grades-historical return 402: ANR left column only, no chart, no broker page.
+  const calls402 = [];
+  const fetch402 = async (url, options) => {
+    if (url.pathname === '/stable/grades' || url.pathname === '/stable/grades-historical') {
+      calls402.push(url.pathname);
+      return Response.json({ 'Error Message': 'Restricted Endpoint: not available under your current subscription.' }, { status: 402 });
+    }
+    return makeStarterFetch(calls402)(url, options);
+  };
+  const rFree = fmp.createFmpReader(fetch402, () => NOW);
+  const freeView = companyMod.parseCompanyView(await rFree.company('NWTQ', 'invented-key'));
+  assert.equal(freeView.planLimited, undefined, '402 on /stable/grades and /stable/grades-historical stays quiet');
+  assert.equal(freeView.analysts.summary.buy, 24);
+  assert.equal(freeView.analysts.summary.targetMean, 138.0);
+  assert.equal(freeView.analysts.brokers, undefined);
+  assert.equal(freeView.analysts.historyMonthly, undefined);
+  const freePages = companyMod.companyPages(freeView);
+  assert.ok(!freePages.some(p => p.kind === 'analysts'), 'without broker rows, no Analysts broker page');
+  const anrPage = freePages.find(p => p.kind === 'anr');
+  assert.ok(anrPage && !anrPage.history && !anrPage.historyMonthly, 'ANR page shows left column without chart');
+
+  // Reopen on same UTC day costs 0 calls (cached 402 is respected).
+  const beforeReopen = calls402.length;
+  await rFree.company('NWTQ', 'invented-key');
+  assert.equal(calls402.length, beforeReopen, '0 FMP calls on same-day reopen even with 402 /stable/grades');
+
+  // 2. Paid plan where /stable/grades and /stable/grades-historical answer: bars and brokers parsed.
+  const fetchPaid = async (url, options) => {
+    if (url.pathname === '/stable/grades') {
+      return Response.json([
+        { symbol: 'NWTQ', date: '2026-12-01', gradingCompany: 'Harborview Research', previousGrade: 'Hold', newGrade: 'Neutral', action: 'maintain' },
+        { symbol: 'NWTQ', date: '2026-12-08', gradingCompany: 'Northstar Securities', previousGrade: 'Hold', newGrade: 'Overweight', action: 'upgrade', priceTarget: 152 },
+      ]);
+    }
+    if (url.pathname === '/stable/grades-historical') {
+      return Response.json([
+        { symbol: 'NWTQ', date: '2026-11-01', analystRatingsStrongBuy: 9, analystRatingsBuy: 12, analystRatingsHold: 7, analystRatingsSell: 2, analystRatingsStrongSell: 0 },
+        { symbol: 'NWTQ', date: '2026-12-01', analystRatingsStrongBuy: 10, analystRatingsBuy: 14, analystRatingsHold: 6, analystRatingsSell: 2, analystRatingsStrongSell: 0 },
+      ]);
+    }
+    return makeStarterFetch()(url, options);
+  };
+  const rPaid = fmp.createFmpReader(fetchPaid, () => NOW);
+  const paidView = companyMod.parseCompanyView(await rPaid.company('NWTQ', 'invented-key'));
+  assert.equal(paidView.analysts.brokers.length, 2);
+  assert.equal(paidView.analysts.brokers[0].firm, 'Northstar Securities', 'newest first');
+  assert.equal(paidView.analysts.brokers[0].bucket, 'buy');
+  assert.equal(paidView.analysts.brokers[0].rating, 'Overweight');
+  assert.equal(paidView.analysts.brokers[0].action, 'Upgrade');
+  assert.equal(paidView.analysts.brokers[0].target, 152);
+  assert.equal(paidView.analysts.historyMonthly.length, 2, 'historical Buy/Hold/Sell bars parsed');
+  assert.equal(paidView.analysts.historyMonthly[0].target, undefined, 'FMP has no target-line history');
+  const paidPages = companyMod.companyPages(paidView);
+  assert.equal(paidPages.at(-2).kind, 'anr', 'ANR is second-to-last page');
+  assert.equal(paidPages.at(-1).kind, 'analysts', 'per-broker list is the last page');
 });

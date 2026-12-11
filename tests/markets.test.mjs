@@ -12,7 +12,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createBridge } from '../bridge/server.mjs';
 import { createMarkets, MarketsError } from '../bridge/markets.mjs';
-import { bloombergSecurity, createBloombergProvider, estimateCurrency, fiscalPeriod, toEstimates, toQuote, tradeTime } from '../bridge/markets-bloomberg.mjs';
+import { anrHistoryRequest, bloombergSecurity, createBloombergProvider, estimateCurrency, fiscalCoveredCalendarYear, fiscalNtmOverlapMs,
+  fiscalPeriod, mapBloombergRatingBucket, mapFiscalAnalystCounts, parseAnalystBrokers, parseAnalystSummary, parseAnrHistory,
+  priceCompany, toEstimates, toQuote, tradeTime } from '../bridge/markets-bloomberg.mjs';
 
 const FAKE_WORKER = fileURLToPath(new URL('./fixtures/markets-fake-worker.mjs', import.meta.url));
 const TOKEN = 'markets-fixture';
@@ -531,4 +533,130 @@ test('the Bloomberg provider names a logged-out Terminal, a missing blpapi and a
   await assert.rejects(hung.quote(['NWTR US Equity']), { code: 'timeout' });
   // The worker was stopped with the deadline; the next request starts a new one (and times out again here).
   await assert.rejects(hung.quote(['NWTR US Equity']), { code: 'timeout' });
+});
+
+test('forward analyst counts map 1FY..6FY BEST_EPS_NUMEST to CY and NTM for Jan, Jun, Sep and Dec year ends', () => {
+  const nowDec = Date.UTC(2026, 11, 11); // 2026-12-11
+  const forward = [
+    { label: 'NTM', period: '1BF', eps: 5 },
+    { label: 'CY2026', period: '1CY', eps: 4.5 },
+    { label: 'CY2027', period: '2CY', eps: 5.2 },
+    { label: 'CY2028', period: '3CY', eps: 6.0 },
+    { label: 'CY2029', period: '4CY', eps: 6.8 },
+    { label: 'CY2030', period: '5CY', eps: 7.5 },
+    { label: 'CY2031', period: '6CY', eps: 8.1 },
+  ];
+
+  // Jan year end (FY ending 2027-01 mostly covers CY2026; NTM Dec 2026..Dec 2027 overlaps mostly FY28 ending 2028-01).
+  assert.equal(fiscalCoveredCalendarYear('2027-01'), 2026);
+  assert.equal(fiscalCoveredCalendarYear('2027-05'), 2026);
+  const janRows = [
+    { period: '2027-01', analysts: 62 }, { period: '2028-01', analysts: 58 },
+    { period: '2029-01', analysts: 44 }, { period: '2030-01', analysts: 22 },
+    { period: '2031-01', analysts: 11 }, { period: '2032-01', analysts: 4 },
+  ];
+  assert.deepEqual(mapFiscalAnalystCounts(forward, janRows, nowDec).map(r => r.analysts), [58, 62, 58, 44, 22, 11, 4]);
+
+  // Jun year end (FY ending Jun-Dec of year Y covers CY Y; NTM Dec 2026..Dec 2027 overlaps 6.6m with 2027-06 vs 5.4m with 2028-06).
+  assert.equal(fiscalCoveredCalendarYear('2026-06'), 2026);
+  assert.equal(fiscalCoveredCalendarYear('2027-06'), 2027);
+  const junRows = [
+    { period: '2027-06', analysts: 41 }, { period: '2028-06', analysts: 37 },
+    { period: '2029-06', analysts: 28 }, { period: '2030-06', analysts: 15 },
+    { period: '2031-06', analysts: 7 }, { period: '2032-06', analysts: 2 },
+  ];
+  assert.ok(fiscalNtmOverlapMs('2027-06', nowDec) > fiscalNtmOverlapMs('2028-06', nowDec));
+  assert.deepEqual(mapFiscalAnalystCounts(forward, junRows, nowDec).map(r => r.analysts), [41, undefined, 41, 37, 28, 15, 7]);
+
+  // Sep year end (FY ending 2027-09 covers CY2027; NTM Dec 2026..Dec 2027 overlaps ~9.6m with 2027-09).
+  assert.equal(fiscalCoveredCalendarYear('2027-09'), 2027);
+  const sepRows = [
+    { period: '2027-09', analysts: 50 }, { period: '2028-09', analysts: 46 },
+    { period: '2029-09', analysts: 31 }, { period: '2030-09', analysts: 18 },
+    { period: '2031-09', analysts: 8 }, { period: '2032-09', analysts: 3 },
+  ];
+  assert.deepEqual(mapFiscalAnalystCounts(forward, sepRows, nowDec).map(r => r.analysts), [50, undefined, 50, 46, 31, 18, 8]);
+
+  // Dec year end (FY ending 2026-12 covers CY2026; NTM on Dec 11 2026 overlaps mostly 2027-12, while on May 1 2026 it overlaps mostly 2026-12).
+  assert.equal(fiscalCoveredCalendarYear('2026-12'), 2026);
+  const decRows = [
+    { period: '2026-12', analysts: 35 }, { period: '2027-12', analysts: 33 },
+    { period: '2028-12', analysts: 25 }, { period: '2029-12', analysts: 14 },
+    { period: '2030-12', analysts: 6 }, { period: '2031-12', analysts: 2 },
+  ];
+  assert.deepEqual(mapFiscalAnalystCounts(forward, decRows, nowDec).map(r => r.analysts), [33, 35, 33, 25, 14, 6, 2]);
+  assert.equal(mapFiscalAnalystCounts(forward, decRows, Date.UTC(2026, 4, 1))[0].analysts, 35);
+});
+
+test('Bloomberg analyst summary, BEST_ANALYST_RECS_BULK parsing, 40-row cap, and priceCompany upside repricing', async t => {
+  assert.equal(mapBloombergRatingBucket('Overweight', 5), 'buy');
+  assert.equal(mapBloombergRatingBucket('Market Outperform', 4), 'buy');
+  assert.equal(mapBloombergRatingBucket('Equal-Weight', 3), 'hold');
+  assert.equal(mapBloombergRatingBucket('Underperform', 2), 'sell');
+  assert.equal(mapBloombergRatingBucket('Unusual Word', 5), 'buy');
+  assert.equal(mapBloombergRatingBucket('Unusual Word', 2), 'sell');
+  assert.equal(mapBloombergRatingBucket('Unusual Word', 3), 'hold');
+
+  const summary = parseAnalystSummary({
+    TOT_BUY_REC: 30, TOT_HOLD_REC: 8, TOT_SELL_REC: 2, TOT_ANALYST_REC: 40,
+    EQY_REC_CONS: 4.5, BEST_TARGET_PRICE: 150, BEST_TARGET_MEDIAN: 152, BEST_TARGET_HI: 180, BEST_TARGET_LO: 110,
+  }, 125);
+  assert.deepEqual(summary, {
+    buy: 30, hold: 8, sell: 2, total: 40, consensus: 4.5,
+    targetMean: 150, targetMedian: 152, targetHigh: 180, targetLow: 110, upsidePct: 20,
+  });
+
+  // Bulk parsing: newest first, drops blank firm, keeps provider word and mapped bucket.
+  const bulk = parseAnalystBrokers([
+    { 'Firm Name': 'Older Firm', Analyst: 'A. One', Recommendation: 'Hold', Rating: 3, 'Target Price': 120, Date: '2026-10-01', 'Action Code': 'Maintain' },
+    { 'Firm Name': '', Recommendation: 'Buy', Date: '2026-12-09' },
+    { 'Firm Name': 'Newest Firm', Analyst: 'B. Two', Recommendation: 'Overweight', Rating: 5, 'Target Price': 160, Date: '2026-12-08', 'Action Code': 'Upgrade' },
+  ]);
+  assert.equal(bulk.brokerCount, 2);
+  assert.equal(bulk.brokers[0].firm, 'Newest Firm');
+  assert.equal(bulk.brokers[0].bucket, 'buy');
+  assert.equal(bulk.brokers[0].rating, 'Overweight');
+  assert.equal(bulk.brokers[1].firm, 'Older Firm');
+
+  // End-to-end with blank CY counts filled from 1FY..6FY and > 40 brokers capped at 40.
+  const blankCy = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('blank-cy-counts'), probe: async () => true,
+    now: () => Date.UTC(2026, 11, 10, 8, 0, 0) });
+  t.after(() => blankCy.close());
+  const company = await blankCy.company('CTSO HK Equity');
+  assert.deepEqual(company.forward.map(r => r.analysts), [16, 18, 16, 12, 9, 5, 3], 'NTM and CY2026..CY2031 counts filled from 1FY..6FY');
+  assert.equal(company.analysts.summary.buy, 9);
+  assert.equal(company.analysts.summary.targetMean, 50);
+  assert.equal(company.analysts.summary.targetMedian, 51);
+  assert.equal(company.analysts.summary.targetHigh, 60);
+  assert.equal(company.analysts.summary.targetLow, 40);
+  assert.ok(Math.abs(company.analysts.summary.upsidePct - ((50 - 18.02) / 18.02) * 100) < 0.01);
+  assert.equal(company.analysts.brokers.length, 4);
+  assert.equal(company.analysts.brokers[0].firm, 'Cedar & Pine Capital', 'newest date first');
+  assert.equal(company.analysts.brokers[0].bucket, 'sell');
+  assert.equal(company.analysts.brokers[0].rating, 'Underperform');
+  assert.equal(company.analysts.summary.targetCount, 4);
+  assert.equal(company.analysts.summary.targetAnalysts, 4);
+  assert.equal(company.analysts.summary.consensus4w, 4.1);
+  assert.ok(Number.isFinite(company.analysts.summary.ltmReturnPct), 'LTM return computed from 52w history');
+  assert.equal(company.analysts.history.length, 105, '2Y weekly BDH history');
+  assert.equal(company.analysts.historyMonthly.length, 60, '5Y monthly BDH history');
+
+  // anrHistoryRequest uses ACTUAL adjustment for WEEKLY and MONTHLY.
+  assert.equal(anrHistoryRequest('WEEKLY', '2026-12-11', 'USD').adjustment, 'ACTUAL');
+  assert.equal(anrHistoryRequest('MONTHLY', '2026-12-11', 'USD').period, 'MONTHLY');
+  assert.equal(parseAnrHistory([{ date: '2026-12-01', TOT_BUY_REC: 10, TOT_HOLD_REC: 3, TOT_SELL_REC: 1, BEST_TARGET_PRICE: 50, PX_LAST: 40, EQY_REC_CONS: 4.3 }])[0].target, 50);
+
+  // priceCompany recomputes upsidePct and ltmReturnPct when a fresher quote arrives.
+  const repriced = priceCompany(company, { symbol: 'CTSO HK Equity', last: 25, currency: 'HKD' });
+  assert.equal(repriced.analysts.summary.upsidePct, 100);
+  assert.ok(repriced.analysts.summary.ltmReturnPct > company.analysts.summary.ltmReturnPct, 'LTM return updates on fresh price');
+
+  // Over 40 broker rows are capped at 40 while brokerCount records the provider total.
+  const many = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('many-brokers'), probe: async () => true,
+    now: () => Date.UTC(2026, 11, 10, 8, 0, 0) });
+  t.after(() => many.close());
+  const capped = await many.company('CTSO HK Equity');
+  assert.equal(capped.analysts.brokers.length, 40);
+  assert.equal(capped.analysts.brokerCount, 55);
+  assert.equal(capped.analysts.brokers[0].date, '2026-12-10');
 });

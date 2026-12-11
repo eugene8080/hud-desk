@@ -350,6 +350,7 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
       ...fmpView,
       ...(fmpView.valuation && { valuation: { ...fmpView.valuation } }),
       ...(fmpView.forward && { forward: fmpView.forward.map(row => ({ ...row })) }),
+      ...(fmpView.analysts && { analysts: { ...fmpView.analysts, ...(fmpView.analysts.summary && { summary: { ...fmpView.analysts.summary } }) } }),
       ...(fmpView.planLimited && { planLimited: [...fmpView.planLimited] }),
     };
 
@@ -367,6 +368,12 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
         if (view.forward) {
           view.forward = view.forward.map(row =>
             row.pe === undefined && row.eps !== undefined && row.eps > 0 ? { ...row, pe: tdPrice / row.eps } : row);
+        }
+        if (view.analysts?.summary) {
+          const ref = view.analysts.summary.targetMean ?? view.analysts.summary.targetMedian;
+          if (ref !== undefined && tdPrice > 0) view.analysts.summary.upsidePct = ((ref - tdPrice) / tdPrice) * 100;
+          const p52 = view.analysts.summary.price52w;
+          if (p52 !== undefined && p52 > 0 && tdPrice > 0) view.analysts.summary.ltmReturnPct = ((tdPrice - p52) / p52) * 100;
         }
         if (!view.currency && tdQuote!.currency) view.currency = tdQuote!.currency;
         tdPriceAsOf = tdQuote!.asOf;

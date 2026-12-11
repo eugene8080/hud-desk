@@ -155,6 +155,80 @@ export type CompanySectionSource = { source: string; asOf: string; delayNote?: s
 // One product-segment series per segment, annual, oldest period first; values[i] belongs to periods[i] (null: none).
 export type SegmentSeries = { periods: string[]; series: Array<{ name: string; values: Array<number | null> }> };
 
+// Normalised analyst recommendation bucket.
+export type AnalystRatingBucket = 'buy' | 'hold' | 'sell';
+
+// Timeframes for the ANR analyst history chart (5Y uses monthly points; 6M/1Y/2Y use weekly points).
+export type AnalystPeriod = '6M' | '1Y' | '2Y' | '5Y';
+
+// One historical point of analyst ratings, consensus target price and stock price (oldest first).
+export type AnalystHistoryPoint = {
+  // 'YYYY-MM-DD'
+  date: string;
+  buy?: number;
+  hold?: number;
+  sell?: number;
+  total?: number;
+  consensus?: number;
+  target?: number;
+  price?: number;
+};
+
+// Aggregate analyst consensus: Buy / Hold / Sell counts, 1..5 consensus rating, 12-month targets, return potential and LTM return.
+export type AnalystSummary = {
+  buy?: number;
+  hold?: number;
+  sell?: number;
+  total?: number;
+  // Consensus rating on a 1 (sell) .. 5 (buy) scale (Bloomberg EQY_REC_CONS, FMP weighted average).
+  consensus?: number;
+  // Consensus rating 4 weeks earlier (for the ANR up/down mark).
+  consensus4w?: number;
+  // 12-month price targets in the company's currency.
+  targetMean?: number;
+  targetMedian?: number;
+  targetHigh?: number;
+  targetLow?: number;
+  // Number of analysts providing a target price and total covering analysts (e.g. 61/91 from BEST_ANALYST_RECS_BULK).
+  targetCount?: number;
+  targetAnalysts?: number;
+  // Return potential vs valuation.price: (targetMean - price) / price * 100.
+  upsidePct?: number;
+  // 52-week price return: (price - price52w) / price52w * 100.
+  ltmReturnPct?: number;
+  // Price 52 weeks earlier (used to recompute ltmReturnPct when repricing cached company data).
+  price52w?: number;
+};
+
+// One broker's latest recommendation row (Bloomberg BEST_ANALYST_RECS_BULK, FMP paid /stable/grades, Demo).
+export type AnalystBroker = {
+  firm: string;
+  analyst?: string;
+  // Normalised Buy / Hold / Sell bucket when recognised from rating text or score.
+  bucket?: AnalystRatingBucket;
+  // Provider's own recommendation word (e.g. 'Overweight', 'Outperform', 'Neutral').
+  rating?: string;
+  // Optional numeric rating (1..5).
+  score?: number;
+  // 12-month price target in the company's currency.
+  target?: number;
+  // 'YYYY-MM-DD'
+  date?: string;
+  // Action code / label (e.g. 'Maintain', 'Upgrade', 'Downgrade').
+  action?: string;
+};
+
+// Analyst ratings section of CompanyView. brokers are newest first, at most 40 kept; brokerCount is the provider's
+// total before capping (so the glasses footer can report 'N of M, newest first'). history is 2Y weekly (~105 pts)
+// and historyMonthly is 5Y monthly (~60 pts), both oldest first, for the ANR screen.
+export type CompanyAnalysts = {
+  summary?: AnalystSummary;
+  brokers?: AnalystBroker[];
+  brokerCount?: number;
+  history?: AnalystHistoryPoint[];
+  historyMonthly?: AnalystHistoryPoint[];
+};
+
 export type CompanyView = {
   symbol: string;
   name?: string;
@@ -187,6 +261,8 @@ export type CompanyView = {
   ltm?: { revenueM?: number; ebitM?: number; eps?: number };
   // Annual, product segments.
   segments?: { revenue?: SegmentSeries; ebit?: SegmentSeries };
+  // Optional analyst ratings summary and per-broker rows.
+  analysts?: CompanyAnalysts;
   // Sections explicitly refused by the user's provider plan (never placeholders for data a source does not offer).
   planLimited?: CompanyPlanSection[];
   // Per-section attribution when a combined source mixes providers across pages (e.g. FMP fundamentals + Twelve Data quarters).

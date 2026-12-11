@@ -19,7 +19,7 @@ import { marketMarker } from './markets-read';
 
 // ---- Shapes: app/src/markets-contract.ts (shared with HUD Markets, app/src/markets-entry.ts) ----
 import type { CompanyRead, DailySeriesView, IndexStandIn, IntradayView, MarketDetail, MarketQuote, MarketQuotes, MarketsChange, MarketsEnvelope, MarketsSettings, MarketYear, StandInIntraday } from './markets-contract';
-export type { CompanyRead, CompanyView, DailySeriesView, IndexStandIn, MarketDetail, MarketEstimates, MarketQuote, MarketQuotes, MarketRatings, MarketsChange, MarketsEnvelope, MarketsProviderInfo,
+export type { AnalystBroker, AnalystHistoryPoint, AnalystPeriod, AnalystRatingBucket, AnalystSummary, CompanyAnalysts, CompanyRead, CompanyView, DailySeriesView, IndexStandIn, MarketDetail, MarketEstimates, MarketQuote, MarketQuotes, MarketRatings, MarketsChange, MarketsEnvelope, MarketsProviderInfo,
   MarketsSettings, MarketYear, SegmentSeries, StandInIntraday } from './markets-contract';
 
 // Where the Markets pages read from. Errors are Error objects whose message is the code ('terminal-offline', ...).

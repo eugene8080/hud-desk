@@ -1267,6 +1267,33 @@ export const en = {
   marketsDailyHeader: "{0} · daily, {1} months",
   marketsStandInTracks: "Today via {0} (tracks the {1})",
   marketsStandInEtf: "Today via {0} ({1} ETF)",
+  // Analyst ratings summary and per-broker page (2026-12-11; docs/markets.md).
+  marketsCoBuy: "Buy",
+  marketsCoHold: "Hold",
+  marketsCoSell: "Sell",
+  marketsCoTarget: "Target",
+  marketsCoMedian: "Med",
+  marketsCoUpside: "Upside",
+  marketsCoFirm: "Firm",
+  marketsCoRating: "Rating",
+  marketsCoDate: "Date",
+  marketsCoAnalyst: "Analyst",
+  marketsCoAction: "Action",
+  marketsCoAnalystsRange: "{0} of {1}, newest first",
+  // ANR analyst consensus & history screen (2026-12-11; docs/markets.md).
+  marketsCoConsensus: "Consensus",
+  marketsCoTgt12m: "12M Tgt",
+  marketsCoLastPx: "Last Px",
+  marketsCoCurrency: "Currency",
+  marketsCoRetPot: "Return pot.",
+  marketsCoLtmRet: "LTM return",
+  marketsCoSpread: "Spread (Tgt-Px)",
+  marketsCoAnrPeriodMenu: "Period: {0}",
+  marketsCoAnrPeriodTitle: "Chart period",
+  marketsCoAnr6m: "6M",
+  marketsCoAnr1y: "1Y",
+  marketsCoAnr2y: "2Y",
+  marketsCoAnr5y: "5Y",
 };
 
 export type Key = keyof typeof en;

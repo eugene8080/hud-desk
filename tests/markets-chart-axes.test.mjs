@@ -78,7 +78,7 @@ test('phone and glasses charts draw the axes around Demo data without covering t
   const view = co.parseCompanyView(plain(demo.demoCompany('FBKM US Equity')));
   const doc = parseHTML('<html><body></body></html>').document;
   const panel = phoneCompany.renderCompanyPanel(doc, view, 'demo', 360);
-  for (const svg of panel.querySelectorAll('svg')) {
+  for (const svg of panel.querySelectorAll('figure.cv-chart svg')) {
     const y = [...svg.querySelectorAll('text.cv-y')];
     assert.ok(y.length >= 3 && y.length <= 5, svg.getAttribute('aria-label'));
     const frame = [...svg.querySelectorAll('line.cv-axis')];
@@ -91,6 +91,11 @@ test('phone and glasses charts draw the axes around Demo data without covering t
     const boxes = textBoxes(svg);
     assert.equal(overlap(boxes, 0), false, boxes.map(box => box.text).join('|'));
   }
+  const anrSvg = panel.querySelector('svg.cv-anr-svg');
+  assert.ok(anrSvg, 'ANR chart SVG rendered for Demo company');
+  assert.ok(anrSvg.querySelectorAll('text.cv-y').length >= 4);
+  assert.ok(anrSvg.querySelectorAll('text.cv-tick').length >= 2);
+  assert.equal(overlap(textBoxes(anrSvg), 0), false, textBoxes(anrSvg).map(box => box.text).join('|'));
   const series = demo.demoIntraday('FBKM US Equity', Date.parse('2026-12-10T21:00:00Z'));
   const figure = phoneCompany.renderIntradayPanel(doc, series, 'demo', 360);
   assert.ok(figure.querySelector('polyline.cv-intraday-line'));
