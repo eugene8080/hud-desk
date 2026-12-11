@@ -30,6 +30,7 @@ export const isBrowserProfileId = value => typeof value === 'string' && /^[0-9a-
 
 const FAILURE_CODES = new Set(['no-host-access', 'navigation-blocked', 'navigation-failed', 'load-timeout',
   'navigation-failed:open-tab', 'navigation-failed:start-navigation', 'navigation-failed:read-tab',
+  'navigation-failed:no-window', 'navigation-failed:tabs-busy',
   'navigation-failed:error-page', 'navigation-failed:url-unavailable',
   'load-timeout:status-loading', 'load-timeout:status-complete',
   'rule-failed', 'script-failed', 'page-too-large', 'post-failed', 'login-or-challenge']);

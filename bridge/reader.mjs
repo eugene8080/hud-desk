@@ -1477,6 +1477,7 @@ export function createReader(input, options = {}) {
         const legacy = input.status === undefined && ['no access', 'refused', 'timeout', 'capture failed', 'login or challenge'].includes(input.reason);
         const failure = legacy ? input.reason : browserFailure(input.reason, input.status);
         if (!failure) throw bad('bad browser failure');
+        job.failure = failure;
         if (job.teaser || ['no access', 'login or challenge', 'no-host-access', 'login-or-challenge'].includes(input.reason)) browser.retry(job);
         else browser.finish(job);
         log(`browser job id=${job.recordId} (${failure}) ${browserNote(job)}`);
@@ -1980,9 +1981,10 @@ export function createReader(input, options = {}) {
         // fetched by the bridge itself, which such a site refuses (WSJ 401, 2026-12-07).
         if (!browser.eligible(url)) return { reason: browserWhy(url) };
         try { await checkPublic(url); } catch { return { reason: 'address not public' }; }
-        const { page, claimed } = await browser.enqueue({ id: `n${randomBytes(8).toString('hex')}`, url },
+        const { page, claimed, failure } = await browser.enqueue({ id: `n${randomBytes(8).toString('hex')}`, url },
           { links: true, tag: 'news-page', rule, site });
-        return page?.html ? { html: page.html, url: page.url } : { reason: claimed ? 'Chrome returned no page' : 'no Chrome profile took the job' };
+        return page?.html ? { html: page.html, url: page.url } :
+          { reason: failure ?? (claimed ? 'Chrome returned no page' : 'no Chrome profile took the job') };
       },
     },
   });

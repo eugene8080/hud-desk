@@ -23,7 +23,7 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
     log(`browser timing id=${job.recordId} queued_to_claimed_ms=${queuedToClaimed} claimed_to_page_ms=${claimedToPage} wake=${wake}${job.tag ? ` retry=${job.tag}` : ''}`);
     // claimed: whether any profile took the job. None did: Chrome closed after its last check-in, or no profile has
     // the site's grant. The Reader then counts the fetch as made while Chrome was away (2026-12-05).
-    job.resolve({ page, claimed: job.attempted.size > 0 });
+    job.resolve({ page, claimed: job.attempted.size > 0, ...(job.failure && { failure: job.failure }) });
     return true;
   }
 
