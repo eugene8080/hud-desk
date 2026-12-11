@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.275**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.276**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -555,6 +555,13 @@ Rule for every agent: each beta release updates this file in the release commit:
 - The module rail along the top: swipe moves the ball, click opens that module. A double-click at a module's top
   level returns to the HUD; a double-click on the HUD closes the app. Keyboard: Ctrl+0 or Esc shows the HUD.
 - Settings > HUD home: off opens HUD Desk on the module list, as before.
+- Settings > HUD home lists every complication by position and lets you change it, the same choices for every
+  design: clock, date, next meeting; weather (Open-Meteo; your phone's location rounded to about 1 km, asked only
+  when you pick weather, or a place you type; C/F); glasses and phone battery; price and move of any watchlist
+  security; 16 index moves (marked where your data source cannot give them); open and close countdowns for 15
+  exchanges in their own time zones, with lunch breaks; every usage meter; unread Messaging and Email; Coding
+  sessions waiting. Changes show on the glasses at once and stay on the phone; Reset to v1 undoes them; the HUD's
+  long-press menu has Edit on phone.
 - Complications (worker hud-complications, not yet released): Settings > HUD home lists every place on the HUD
   (mirror partners side by side) and lets you choose what it shows from the standard complications that suit it:
   time and date, next meeting, weather (temperature, feels like, humidity, conditions, wind, chance of rain,
@@ -826,5 +833,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.275: HUD Desk opens on a HUD home page: the clock, NYSE and HKEX countdowns, index dials, two tickers, new messages, today's agenda and Claude usage, drawn as one picture with the centre clear. Swipe to move along the module rail and click to open a module; a double-click in a module returns to the HUD, and on the HUD it closes the app. Settings > HUD home switches back to the module list.
+1.0.276: Settings > HUD home lets you change every complication: weather (your phone's location rounded to about 1 km, or a place you type), glasses and phone battery, any watchlist security, 16 indices, open and close countdowns for 15 exchanges, every usage meter, unread counts and Coding sessions waiting. Reset to v1 undoes it. Chinese, Japanese and Korean text on the HUD reads properly.
 <!-- whatsnew:end -->

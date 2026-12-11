@@ -99,6 +99,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC beta 1.0.276 (app only): HUD complications editable in Settings > HUD home (weather, batteries,
+  securities, exchanges, usage); adds Even Hub's location permission; weather privacy text HELD for his OK.
 - 2026-12-11 UTC worker hud-complications (Claude; NOT merged): HUD complications editable in Settings > HUD home
   (per-phone overrides, Reset to v1, 'Edit on phone'); standard complications incl. weather (Open-Meteo, rounded GPS
   or typed place) and batteries; 15 exchanges, 16 indices; CJK on the HUD. app.json adds the 'location' permission;
@@ -688,7 +690,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.275. When Even Hub
+  1.0.276. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

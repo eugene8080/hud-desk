@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.276 (app only, bridge 1.0.275): worker hud-home-v1's complications merged (31c040e): Settings >
+HUD home edits every slot's field and parameter from one standard catalogue for every design (Eugene: 'standard
+complications ... no matter the style'): weather via Open-Meteo (GPS rounded to 2 decimals, or a typed place), glasses
+and phone battery, watchlist securities, 16 indices, 15 exchanges (holidays only NYSE/Nasdaq and HKEX), every Usage
+meter, unread counts, Coding waiting; per-phone overrides over the unchanged v1 design, Reset to v1, Edit on phone in
+the HUD hold menu; CJK glyphs in HUD text, emoji dropped. The build declares Even Hub's 'location' permission. HELD:
+the weather privacy paragraph (store/privacy-and-terms.md + site/privacy.html; tests require both together; patches in
+.local/) until Eugene's OK. NOT done: his phone check (geolocation grant and Battery API in the Even app WebView are
+unchecked; the simulator has both); v1.1 (lists moved up) not yet made by the editor worker.
+
 2026-12-11 UTC worker hud-complications (Claude Opus 5.5; branch eugene8080/hud-home-v1 after main a8c8ed0; NOT merged, no
 beta, push or bridge restart): HUD home complications editable from the phone, after Eugene's G2 check of 1.0.275
 ("ok everything works"; "when I go to settings there's no way to change these complications") and his scope change
