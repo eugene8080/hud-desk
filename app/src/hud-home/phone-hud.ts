@@ -3,7 +3,7 @@
 // or change the stock exchange", and "we should always be able to select standard things no matter the style we
 // choose". One row per slot of the bundled design, mirror partners side by side; each row picks the slot's field
 // (the standard complications that suit its kind) and the field's choice (exchange, index, ticker). A change is
-// saved on this phone over the design and drawn on the glasses at once; 'Reset to v1' clears them. The weather
+// saved on this phone over the design and drawn on the glasses at once; 'Reset to v1.1' (the bundled design) clears them. The weather
 // place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
 import { t as tr, type Key } from '../i18n';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';

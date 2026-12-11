@@ -7,7 +7,7 @@ high-tech head-up display: thin precise lines, frames with cut corners, segmente
 dense readouts, drawn as one smooth image in real outline fonts and snapped to the G2's 16 levels of green, with the
 middle of your view kept clear. Every element on it shows data: nothing is decoration only. It shows no direction or map data.
 
-This folder holds the **editor**. The glasses version of design v1 is described in 'Glasses build v1' below.
+This folder holds the **editor**. The glasses version (design v1.1) is described in 'Glasses build v1' below.
 
 | File | What it is |
 | --- | --- |
@@ -293,8 +293,10 @@ of `HUD_FONTS`, the same five outline font files, and gives it live data.
 
 ## Glasses build v1
 
-Built 2026-12-11 (worker hud-home-v1, NOT merged yet). The design is `docs/hud-home/designs/v1-investor.json`
-(Eugene's 'Investor' export: "lets go with this for the v1 of the HUD home page"). Code: `app/src/hud-home/`.
+Built 2026-12-11 (worker hud-home-v1; beta 1.0.275). The design was `docs/hud-home/designs/v1-investor.json`
+(Eugene's 'Investor' export: "lets go with this for the v1 of the HUD home page"); since 2026-12-11 the app bundles
+`docs/hud-home/designs/v1.1-investor.json` (the two lists 9 px up, so a full 4-line list stays on the screen; slot ids
+unchanged, so phone overrides carry over). Code: `app/src/hud-home/`.
 
 ### What the glasses show and how it is drawn
 
@@ -306,7 +308,7 @@ Built 2026-12-11 (worker hud-home-v1, NOT merged yet). The design is `docs/hud-h
   or read while another page is on the glasses.
 - The renderer is the editor's `HUD-PURE` block, unchanged: `scripts/build-hud-home-app.mjs` copies it into
   `app/src/hud-home/hud-pure.mjs` (inside `createHud(HUD_FONTS, HUD_VECTOR_FONTS)`), the design into
-  `app/src/hud-home/v1-design.ts`, and the outline fonts the design names into `app/src/hud-home/fonts/`
+  `app/src/hud-home/hud-design.ts` (the file named by `DESIGN` in the script), and the outline fonts the design names into `app/src/hud-home/fonts/`
   (with their OFL texts) plus their metrics into `vector-metrics.ts`. `--check` tells if any copy is out of date
   (`tests/hud-home.test.mjs` runs it). After the editor's renderer or the chosen design changes, run
   `node scripts/build-hud-home-app.mjs` and commit the result.
@@ -372,7 +374,7 @@ and "we should always be able to select standard things no matter the style we c
 - **Stored:** per phone, preference `hud-overrides`: `{ "<slot id>": { "field": ..., "params": {...} } }` over the
   bundled design (`app/src/hud-home/hud-catalog.ts`). Only field and params change: position, size, look and the
   mirror link stay the design's, so a pair keeps its layout and each side its own field. Unknown slots, fields the
-  kind cannot draw and bad params are dropped on load. 'Reset to v1' clears them. The design file is unchanged; slot
+  kind cannot draw and bad params are dropped on load. 'Reset to v1.1' (the bundled design) clears them. The design file is unchanged; slot
   ids are kept by later design versions, so the overrides carry over.
 - **Glasses:** the HUD's hold menu has 'Edit on phone' (opens the card on the phone). No editing on the glasses.
 - **Standard complications** (the same for every design):

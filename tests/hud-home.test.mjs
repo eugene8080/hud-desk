@@ -34,8 +34,8 @@ const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
 const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const design = load('hud-home/v1-design.ts');
-const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './v1-design': design,
+const design = load('hud-home/hud-design.ts');
+const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
   './hud-fonts': fonts, './hud-catalog': catalog });
 const weatherMod = load('hud-home/hud-weather.ts', {}, { URLSearchParams });
 

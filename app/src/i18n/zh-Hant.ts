@@ -949,7 +949,7 @@ export const zhHant: Record<Key, string> = {
   hudKindRail: '列',
   hudSlotRow: '{0}{1}：{2}',
   hudSlotsNote: 'HUD 上每個位置顯示的內容。變更會立即顯示在眼鏡上並儲存在這部手機上；版面維持設計不變。',
-  hudReset: '恢復為 v1',
+  hudReset: '恢復為 v1.1',
   hudShows: '顯示',
   hudExchange: '交易所',
   hudIndex: '指數',
