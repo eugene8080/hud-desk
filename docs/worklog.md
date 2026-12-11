@@ -56,6 +56,21 @@ to test the capture job. If tab creation still fails, quit and reopen Chrome, th
 feed after five minutes triggers its normal refresh. After merge, reload the extension in Work Chrome and restart
 the bridge to check the new diagnostics live. No Chrome interaction, bridge restart, beta or push from this branch.
 
+2026-12-11 UTC worker extra-dimming-reader (OpenAI Codex GPT-6.2 Sol, NOT merged). Native News headlines
+used the default colour because the aligned and compact rebuilds applied saved ink only to module lists.
+Native article uploads and page turns omitted `textColor`. The simulator retained the article's initial colour
+in those writes. Native rebuilds and updates now carry the selected colour for both lists and articles.
+Pixel tiles already used the correct level. A list paint now detects an ink change during its tile writes.
+The glasses picker and phone display settings explain the native range and suggest a pixel font in nine languages.
+In the G2 simulator with fixture News (216 paints before and 216 after), Off / 7 / 14 emit native text colours 4 / 3 / 1
+on the module list, headlines, initial article and page turn. Headlines previously stayed at alpha 255.
+After the fix, the three settings measured framebuffer alpha 255 / 230 / 179 across those native views.
+A sweep of all 15 settings confirmed four native alpha levels (255 / 230 / 197 / 179).
+All 17 pixel fonts emitted maximum tile bytes 255 / 136 / 17 (image levels 15 / 8 / 1) in all four views.
+Regression checks cover aligned and compact native lists, native article uploads and turns, and the pixel matrix.
+The app build passed. The full suite passed 1,862 tests with two skipped and zero failures.
+No beta, push or merge. Physical G2 brightness at the system minimum is open.
+
 2026-12-11 UTC beta 1.0.281 (app only, bridge 1.0.280): Eugene's Rain Archive (hud-track2-visdev, Antigravity Gemini 4
 Neon, merged 2117044) replaces the Opus duplicate in styles/rain-archive.ts (his A/B: 'Keep the gemini one, discard
 the opus one'); compact hairline Settings > HUD home rows with 44 px tap targets on the 7-style picker. Measured fill

@@ -322,6 +322,7 @@ export const ko: Record<Key, string> = {
   readerHaloLabel: '글자 외곽선',
   extraDimmingOff: '끔',
   extraDimmingNote: '글래스 밝기는 Even 앱에서 설정합니다. 추가 밝기 감소로 HUD Desk의 글자를 더 어둡게 할 수 있습니다.',
+  extraDimmingNativeHint: '기본 글꼴은 4단계. 픽셀 글꼴은 더 어둡게.',
   readerSettingsNote: '글래스의 길게 누르기 메뉴와 같은 설정입니다. 배경과 외곽선은 픽셀 글꼴에만 적용됩니다.',
   compareBack: '스와이프로 고르고, 탭으로 적용하고, 두 번 탭하면 돌아갑니다.',
   pageRejected: '글래스가 페이지를 거부했습니다. 스와이프하면 다시 시도합니다.',

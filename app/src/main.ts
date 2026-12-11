@@ -199,6 +199,11 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
 }
 async function upgradeText(payload: TextContainerUpgrade): Promise<boolean> {
   const kind = pageKind(current);
+  // Keep the same ink on the initial page and on its later body, header and cursor writes.
+  if (payload.textColor === undefined && current
+    && (current.kind === 'list' ? alignedList(current) : current.reader || current.voice || current.comparison === 'fonts' || current.tickerView)) {
+    payload.textColor = textBrightness();
+  }
   const json = payload.toJson() as { content?: string; containerName?: string };
   const fitted = fitOutgoing(`text upgrade (${kind}, ${json.containerName})`, { textObject: [json] }, true).textObject?.[0] as typeof json;
   const send = fitted === json ? payload : new TextContainerUpgrade({ ...payload, content: fitted.content });
@@ -1156,19 +1161,19 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     menuItems: s.menuActions!.map(action => new MenuItemProperty({ itemID: action.id,
       itemName: s.kind === 'text' && s.menuFallback === 'short' ? shortName(action.label) : action.label })),
   }) } : {};
-  const moduleInk = s.kind === 'list' && s.module ? { textColor: textBrightness() } : {};
+  const listInk = alignedList(s) ? textBrightness() : undefined;
   let page =
     s.kind === 'list'
       ? {
           containerTotalNum: alignedList(s) ? 6 : 2,
           ...menu,
           textObject: alignedList(s) ? [
-            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, ...moduleInk, content: s.pickHead ?? rowZeroText(s), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
-            new TextContainerProperty({ ...MENU_COUNT, ...moduleInk, content: nativeRight(rightLabel(s), MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
+            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, textColor: listInk, content: s.pickHead ?? rowZeroText(s), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
+            new TextContainerProperty({ ...MENU_COUNT, textColor: listInk, content: nativeRight(rightLabel(s), MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
             new TextContainerProperty({ containerID: 5, containerName: 'menu-input', xPosition: 0, yPosition: 0, width: 576, height: 288, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
-            new TextContainerProperty({ ...MENU_CURSOR, ...moduleInk, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
-            new TextContainerProperty({ ...MENU_LEFT, ...moduleInk, content: s.paintedStatus = menuNativeText(shownColumns(s)), isEventCapture: 0, paddingLength: 0, zOrderIndex: 4 }),
-            new TextContainerProperty({ containerID: 6, containerName: 'menu-right', ...MENU_RIGHT, ...moduleInk, yPosition: 28, height: 260, content: s.columns!.map(r => nativeRight(r.right, MENU_RIGHT.width)).join('\n'), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
+            new TextContainerProperty({ ...MENU_CURSOR, textColor: listInk, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
+            new TextContainerProperty({ ...MENU_LEFT, textColor: listInk, content: s.paintedStatus = menuNativeText(shownColumns(s)), isEventCapture: 0, paddingLength: 0, zOrderIndex: 4 }),
+            new TextContainerProperty({ containerID: 6, containerName: 'menu-right', ...MENU_RIGHT, textColor: listInk, yPosition: 28, height: 260, content: s.columns!.map(r => nativeRight(r.right, MENU_RIGHT.width)).join('\n'), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
           ] : [head],
           ...(alignedList(s) ? {} : { listObject: [
             new ListContainerProperty({
@@ -1999,7 +2004,7 @@ function paintFineList(s: SessionMenuScreen): Promise<number> {
     if (current !== s || !s.fine) return 0;
     const t0 = Date.now();
     // What a swipe, a dot step, a toast, a module switch or a strip move on row 0 changes.
-    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}`;
+    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${inkLevel}`;
     let drawn = state();
     let tiles = fineListScreenTiles(s);
     // The cursor's tile first: the left tile of the half its row is in (no row crosses y 144).
@@ -2056,7 +2061,7 @@ function compatibilityMenu(screen: SessionMenuScreen, menu: object) {
   return { containerTotalNum: imageObject ? 4 : 3, ...menu, ...(imageObject ? { imageObject } : {}), textObject: [
     new TextContainerProperty({ ...HEAD, height: 28, content: ' ', isEventCapture: 0, ...(imageObject ? { zOrderIndex: 1 } : {}) }),
     new TextContainerProperty({ ...BODY, yPosition: picker ? PICKER_TOP : 0, height: picker ? 280 : 288,
-      ...(screen.module ? { textColor: textBrightness() } : {}), content: compatibilityText(screen), isEventCapture: 0,
+      textColor: alignedList(screen) ? textBrightness() : undefined, content: compatibilityText(screen), isEventCapture: 0,
       ...(imageObject ? { zOrderIndex: 2 } : {}) }),
     new TextContainerProperty({ containerID: 3, containerName: 'menu-input', xPosition: 0, yPosition: 0,
       width: 576, height: 288, content: ' ', isEventCapture: 1, ...(imageObject ? { zOrderIndex: 0 } : {}) }),
@@ -2076,7 +2081,7 @@ function compatibilityText(screen: SessionMenuScreen, selected = screen.selected
       const spaces = Math.max(1, Math.round((BODY.width / 2 - glassWidth(left)) / spaceWidth));
       return left + ' '.repeat(spaces) + entry(right);
     });
-    return [title, ...rows].join('\n');
+    return [title, ...rows, tr('extraDimmingNativeHint')].join('\n');
   }
   // Section headings sit flush left without a cursor column.
   return screen.items.map((item, i) => {

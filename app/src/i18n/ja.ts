@@ -318,6 +318,7 @@ export const ja: Record<Key, string> = {
   readerHaloLabel: '文字の縁取り',
   extraDimmingOff: 'オフ',
   extraDimmingNote: 'グラスの明るさはEvenアプリで設定します。追加減光でHUD Deskの文字をさらに暗くできます。',
+  extraDimmingNativeHint: '標準は4段階。ピクセルフォントならさらに減光。',
   readerSettingsNote: 'グラスの長押しメニューと同じ設定です。背景と縁取りはピクセルフォントだけに効きます。',
   compareBack: 'スワイプで選択、クリックで決定、ダブルクリックで戻ります。',
   pageRejected: 'グラスがページを受け付けませんでした。スワイプで再試行します。',

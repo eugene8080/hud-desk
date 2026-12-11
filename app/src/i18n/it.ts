@@ -322,6 +322,7 @@ export const it: Record<Key, string> = {
   readerHaloLabel: 'Alone intorno alle lettere',
   extraDimmingOff: 'No',
   extraDimmingNote: 'La luminosità degli occhiali si regola nell’app Even. L’attenuazione extra scurisce ulteriormente il testo di HUD Desk.',
+  extraDimmingNativeHint: 'Nativo: 4 livelli. I caratteri pixel si attenuano di più.',
   readerSettingsNote: 'Le stesse scelte dei menu a pressione lunga sugli occhiali. Sfondo e Alone valgono per i caratteri pixel.',
   compareBack: 'Scorri per scegliere, tocca per usare, tocca due volte per tornare.',
   pageRejected: 'Gli occhiali hanno rifiutato la pagina. Scorri per riprovare.',

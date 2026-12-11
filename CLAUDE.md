@@ -118,8 +118,12 @@ Updated 2026-12-11 UTC from the newest worklog entries:
 - 2026-12-11 UTC worker news-regression (Codex GPT-6, NOT merged): Work Chrome claimed News jobs across a bridge restart
   and failed at inactive tab creation. Extension 1.0.12 recovers a missing current window when a regular window exists,
   retries a busy tab strip, and reports fixed codes that the bridge retains for front-page refreshes. Live check pending.
+- 2026-12-11 UTC worker extra-dimming-reader (OpenAI Codex GPT-6.2 Sol, NOT merged). Native News headlines and
+  compact Reader lists now use the saved ink, and native text updates carry it explicitly. The glasses and phone
+  explain the four native text levels and the deeper range in pixel fonts. G2 simulator verified the Reader
+  module list, headlines and article pages in Native and all 17 pixel fonts. Open: physical G2 at minimum brightness.
 - 2026-12-11 UTC beta 1.0.281 (app only): the Gemini Rain Archive (Eugene's pick) replaces the Opus one; compact HUD
-  Settings rows. Running: darker fills (Smoked Optics/Strata, Phosphor Strata), perspective text, Extra dimming bug.
+  Settings rows. Running: darker fills (Smoked Optics/Strata, Phosphor Strata), perspective text.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_ec3f22ac4e5e`; branch merged `main`
   `4813fd2`, NOT merged back): replaced `app/src/hud-home/styles/rain-archive.ts` with the approved compact Gemini Rain
   Archive renderer (`HudStyle`, id `'rain-archive'`, `7.0 px` Scientifica floor, `93.6%` clear glass, `100%` clear

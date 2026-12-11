@@ -323,6 +323,7 @@ export const zhHans: Record<Key, string> = {
   readerHaloLabel: '文字光晕',
   extraDimmingOff: '关闭',
   extraDimmingNote: '眼镜亮度在 Even 应用中设置。额外调暗可进一步降低 HUD Desk 文字的亮度。',
+  extraDimmingNativeHint: '原生字体有 4 档。像素字体可进一步调暗。',
   readerSettingsNote: '与眼镜上长按菜单中的选项相同。背景和光晕只用于像素字体。',
   compareBack: '滑动选择，单击使用，双击返回。',
   pageRejected: '眼镜拒绝了该页面。滑动重试。',

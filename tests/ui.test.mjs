@@ -4965,7 +4965,7 @@ test('Email restores its saved filter, skips account headings, and retries faile
 const statusHint = h => h.upgrades.findLast(u => u.containerName === 'hint').content.trim();
 const menuItems = h => h.pages.at(-1).listObject?.[0].itemContainer.itemName || h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split('\n').map(row => row.trim().replace(/^> ?/, '').replace(/^[*/?+◇]\s+/, ''));
 
-const dimmingRows = h => container(h, 'body').content.split('\n').slice(1).map(row => row.trim().split(/ {5,}/));
+const dimmingRows = h => container(h, 'body').content.split('\n').slice(1, -1).map(row => row.trim().split(/ {5,}/));
 const dimmingCursor = h => dimmingRows(h).flat().find(cell => cell.startsWith('> '))?.slice(2);
 const dimmingCheck = h => h.pages.at(-1).imageObject?.find(image => image.containerName === 'dimming-check');
 
@@ -9650,7 +9650,8 @@ test('the glasses list menu keeps "Font: Native ~10x27" in nine languages; the p
       const body = container(h, 'body');
       const lines = body.content.split('\n');
       assert.equal(lines[0], d.extraDimming);
-      assert.equal(lines.length, 9);
+      assert.equal(lines.length, 10);
+      assert.equal(lines.at(-1), d.extraDimmingNativeHint);
       assert.ok(lines.length * 27 <= body.height);
       assert.ok(lines.every(line => listExports.glassWidth(line) <= body.width - 6), lang);
       assert.equal(dimmingCursor(h), d.extraDimmingOff);
@@ -12902,6 +12903,7 @@ test('News headline list: long-press has Font and Extra dimming; a font or a dim
   // Extra dimming: back out, then choose a level; both return to the list on that row.
   await h.menu(1006);
   assert.ok(!h.pages.at(-1).menuObject, 'the dimming page has no menu');
+  assert.match(container(h, 'body').content, /Native has 4 levels\. Pixel fonts dim further\.$/);
   await h.back();
   assert.equal(cursorRow(h), 4);
   await h.menu(1006);
@@ -12922,6 +12924,73 @@ test('News headline list: long-press has Font and Extra dimming; a font or a dim
   assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0]);
   await h.tap(); // the cursor was on the fourth headline
   assert.deepEqual(calls.open.at(-1), [NEWS_FEED, '1000000000000004']);
+});
+
+test('News native text keeps its ink in aligned and compact lists, article uploads and page turns', async () => {
+  for (const rejectAlignedMenu of [false, true]) {
+    const docs = readerFixture();
+    withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+    docs.texts['doc-news-1'] = Array.from({ length: 45 }, (_, i) => `The harbour reported steady winds in observation ${i + 1}.`).join('\n');
+    const h = await harness(15, false, 'tap', '', 0, rejectAlignedMenu, '', '', '', {
+      capabilities: { modules: ['coding', 'reader'], readerNews: 2 },
+      reader: docs.reader,
+      storage: { module: 'reader' },
+    });
+    const colour = (name, expected) => assert.equal(container(h, name).textColor, expected, name);
+    const shift = async (name, expected) => {
+      const before = h.upgrades.length;
+      await h.scroll('down');
+      assert.equal(h.upgrades.slice(before).findLast(write => write.containerName === name)?.textColor, expected, name);
+    };
+    const steps = [[15, 4], [8, 3], [1, 1]];
+    const list = async () => {
+      for (const [ink, expected] of steps) {
+        await h.phone().setReaderInk(ink);
+        for (const name of rejectAlignedMenu ? ['body'] : ['head', 'body', 'menu-count', 'menu-cursor', 'menu-right']) colour(name, expected);
+      }
+      await shift(rejectAlignedMenu ? 'body' : 'menu-cursor', 1);
+    };
+    await list();
+    await h.pickRow(1); // Switch the module list to Feed.
+    await h.pickRow(2); // Open Wire's standalone headline list.
+    await list();
+    await h.pickRow(1);
+    for (const [ink, expected] of steps) {
+      const before = h.upgrades.length;
+      await h.phone().setReaderInk(ink);
+      colour('hint', expected);
+      assert.equal(h.upgrades.slice(before).findLast(write => write.containerName === 'body')?.textColor, expected, 'initial long-article upload');
+    }
+    await shift('body', 1);
+  }
+});
+
+test('News article, headline and Reader module tiles carry Off, 7 and 14 in every pixel font', async () => {
+  const docs = readerFixture();
+  withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+  const h = await readerHarness(docs, { options: { capabilities: { modules: ['coding', 'reader'], readerNews: 2 } } });
+  const checkInk = async (view, font) => {
+    for (const [ink, expected] of [[15, 255], [8, 136], [1, 17]]) {
+      const before = h.images.length;
+      await h.phone().setReaderInk(ink);
+      const tiles = h.images.slice(before).filter(image => /^fine-\d$/.test(image.containerName));
+      const max = tiles.reduce((peak, { imageData }) => imageData.reduce((a, b) => Math.max(a, b), peak), 0);
+      assert.equal(max, expected, `${view}, ${font}, Extra dimming ${15 - ink}`);
+    }
+  };
+  for (const font of fineExports.FINE_FONTS) {
+    await h.phone().setMenuFont(font);
+    await h.phone().setReaderFont(font);
+    await checkInk('module list', font);
+    await h.pickRow(1);
+    await h.pickRow(2);
+    await checkInk('headlines', font);
+    await h.pickRow(1);
+    await checkInk('article', font);
+    await h.back();
+    await h.back();
+    await h.pickRow(1); // Feed -> Clipped for the next font.
+  }
 });
 
 test('Library folder list: long-press has Font and Extra dimming; the choice returns to the same folder and row', async () => {
