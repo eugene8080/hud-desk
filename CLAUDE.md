@@ -99,7 +99,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
-- 2026-12-11 UTC worker coding-ask-dialog (Claude; NOT merged): Claude Code's question dialog from the G2: choices by
+- 2026-12-11 UTC beta 1.0.268 (bridge 1.0.268): worker coding-ask-dialog (Claude) merged: Claude Code's question dialog
+  answered from the G2 (arrow keys + Enter, reviewed free text). Open: his G2 check. Running: markets-settings-finish
+  (Claude, contest build), markets-index-charts (Antigravity).
+- 2026-12-11 UTC worker coding-ask-dialog (Claude; merged, beta 1.0.268): Claude Code's question dialog from the G2: choices by
   arrow keys + a screen check + Enter (never a digit, which the 'Type something' row typed as text), 'Type something'
   through the usual review, typed text refused while a dialog is on screen. Open: merge, beta, his G2 check (TODOS.md).
 - 2026-12-11 UTC beta 1.0.267 (bridge 1.0.267, app unchanged): worker watch-dictation-parts (Codex, via the HUD Watch
@@ -631,7 +634,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.267. When Even Hub
+  1.0.268. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

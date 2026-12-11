@@ -8,7 +8,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
-- [ ] **Claude Code question dialog from the G2 (worker coding-ask-dialog, 2026-12-11; NOT merged): Eugene's G2 check.**
+- [ ] **Claude Code question dialog from the G2 (worker coding-ask-dialog, 2026-12-11; beta 1.0.268): Eugene's G2 check.**
   After the merge and beta: in Coding, on a Claude session showing an AskUserQuestion dialog, (1) click an option: it
   is selected (not typed); (2) a multiSelect question: clicks tick rows, 'Submit' submits; (3) 'Type something…' ->
   dictate or type in the phone's reply box -> review -> the text appears in the dialog's row and is submitted; (4) with

@@ -16,7 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-11 UTC worker coding-ask-dialog (Claude Opus 5.5; NOT merged, no beta, no push, no bridge restart): Claude
+2026-12-11 UTC beta 1.0.268 (bridge 1.0.268): coordinator merged worker coding-ask-dialog (Claude; 6582f3e; merge 2dc04f5).
+Eugene answered the coordinator's AskUserQuestion from the G2 and could not select options or type ("514ETF standings
+..." arrived). Cause (worker, from the installed Claude Code's select code): a digit selects only on a plain row; on
+the 'Type something' row it is typed as text, so his click on 4 moved the cursor there and 5, 1, 4 were typed; his
+dictation followed because the narrow chat-view pane hid the menu from the old parser and /api/say did not refuse.
+Now: menu kind 'ask' (wide and narrow; tabs, multiSelect, review page, Type something, the PC's cursor), answered with
+arrow keys, a fresh screen check, then Enter; Type something types only reviewed text and checks the screen; typed
+text is refused while any dialog is on screen; permission prompts keep digits. Coordinator check: Orca `terminal send
+--text` delivers ESC[B, ESC[A and CR as raw bytes (1b5b42, 1b5b41, 0d; plain text 6162; no bracketed paste), measured
+with a throwaway byte-logging terminal, not a Claude session. NOT done: his G2 check (TODOS.md); the real dialog and
+the preview layout are unchecked live. Bridge restart: in this commit.
+
+2026-12-11 UTC worker coding-ask-dialog (Claude Opus 5.5; merged 2dc04f5, beta 1.0.268): Claude
 Code's question dialog (AskUserQuestion) from the G2. Cause of Eugene's report ('514' + his dictation in the dialog's
 text row, no option selected): HUD Desk sent each choice as a bare digit; Claude Code's select takes a digit as a
 hotkey only on a plain row, and on the 'Type something' row types it as text (read from the installed build's select
