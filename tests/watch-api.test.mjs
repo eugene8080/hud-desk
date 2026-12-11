@@ -3,8 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { setImmediate } from 'node:timers/promises';
+import fs from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -237,26 +239,35 @@ test('bridge listen enables residency when a watch key is configured', { timeout
 
 test('bridge enables default watch speech residency on key setup and disables it on revocation',
   { timeout: 5000 }, async t => {
+    // Deliver the key-file notifications explicitly instead of waiting for a stat poll.
+    const watchKeyFile = t.mock.method(fs, 'watchFile', () => {});
+    syncBuiltinESMExports();
+    t.after(() => {
+      watchKeyFile.mock.restore();
+      syncBuiltinESMExports();
+    });
     const initial = Promise.withResolvers();
-    const configured = Promise.withResolvers();
-    const revoked = Promise.withResolvers();
     const changes = [];
-    const { keys } = await serve(t, { noKey: true, speech: {
-      warmForWatch() { assert.fail('A key change should use the resident policy'); },
+    const warmForWatch = t.mock.fn();
+    const { keys, keyFile } = await serve(t, { noKey: true, speech: {
+      warmForWatch,
       setWatchResident(enabled) {
         changes.push(enabled);
-        if (changes.length === 1) initial.resolve();
-        else if (enabled) configured.resolve();
-        else revoked.resolve();
+        initial.resolve();
       },
     } });
     await initial.promise;
     assert.deepEqual(changes, [false]);
+    assert.equal(watchKeyFile.mock.callCount(), 1);
+    const [watchedPath, , refresh] = watchKeyFile.mock.calls[0].arguments;
+    assert.equal(watchedPath, keyFile);
     await keys.replace();
-    await configured.promise;
+    await refresh();
+    assert.deepEqual(changes, [false, true]);
     await keys.revoke();
-    await revoked.promise;
+    await refresh();
     assert.deepEqual(changes, [false, true, false]);
+    assert.equal(warmForWatch.mock.callCount(), 0);
   });
 
 test('bridge with watch.speechResident false still warms speech on listen with a key',
