@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.270 (app only, bridge 1.0.269): the 1.0.269 app re-uploaded with the public 'new since 1.0.233'
+note as its changelog (Even Hub shows a build's own notes), for Eugene's Finance-track submission ('Add to
+submission', Finance; entry text in store/listing.md). Eugene on 1.0.269: "everything looks good". No code
+change. NOT done: the submission itself (Eugene's, in the Even Hub portal).
+
 2026-12-11 UTC beta 1.0.269 (bridge 1.0.269; Finance contest candidate): coordinator merged markets-settings-split
 (Cursor; d27ed43 and its WIP a4d459b, stopped at 87% context) + markets-settings-finish (Claude; 2ad954e, 5bd0796;
 merge 6688085), markets-index-charts (Antigravity; 5d67656; merge 4c86b58) and usage-fable-cursor (Codex; 8ae45e6;

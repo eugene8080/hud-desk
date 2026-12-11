@@ -1,7 +1,7 @@
 # Even Hub listing — Orca Glass
 Updated: 2026-12-08
 
-## Draft: next public submission (prepared 2026-12-11; Finance track)
+## Draft: next public submission (prepared 2026-12-11; Finance track; build 1.0.270 uploaded with this note)
 
 1.0.233 is public (2026-12-11) and entered in Daily Utility, Routines. Eugene: "we need to be in the finance track".
 Route (rules read 2026-12-10, TODOS.md): submit the Markets build with 'Add to submission' and choose Finance; if the
