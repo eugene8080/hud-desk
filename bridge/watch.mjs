@@ -740,7 +740,7 @@ export async function handleWatch(req, res, url, route, {
     if (typeof error?.code === 'string' && Object.hasOwn(ERROR_STATUS, error.code)) {
       return answer(ERROR_STATUS[error.code], error.code, reason);
     }
-    return answer(500, 'internal', dictation ? 'internal' : reason || 'internal');
+    return answer(500, 'internal', reason || 'internal');
   } finally {
     const ms = Date.now() - started;
     const path = photoLink ? `${PHOTO_PATH}*` : route ? url.pathname : '/api/watch/*';

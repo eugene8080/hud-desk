@@ -168,3 +168,9 @@ test('watch drops completed uploads on format, media type, duration or engine re
     refused(await finish(bytes, ID, 2), 409, 'upload-incomplete', 0);
   }
 });
+
+test('watch logs the reason for an unexpected dictation failure', async () => {
+  const { post, logs } = fixture({ decodeError: new Error('fixture failure') });
+  refused(await post(`${PATH}?fmt=ogg`, FIRST), 500, 'internal', FIRST.length);
+  assert.equal(logs[1], '[watch] /api/watch/transcribe 500 error=internal reason=fixture failure');
+});

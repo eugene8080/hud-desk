@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker watch-dictation-parts review (Codex GPT-6): restored filtered reasons for unexpected
+dictation 500 responses. The part route still emits only the numeric log line. A synthetic decoder error
+verified the 500 reason log. All 86 watch tests passed. No merge, push, beta or bridge restart.
+
 2026-12-11 UTC worker watch-dictation-parts (Codex GPT-6; NOT merged, no beta, no bridge restart): the
 watch recorded 109,146 bytes of Ogg Opus in 30.6 s without recorder truncation. The bridge received
 43,610 bytes and returned 200 with 11.0 s of audio transcribed. A 12 s clip of 41,513 bytes arrived whole.
