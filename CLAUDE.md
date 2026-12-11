@@ -99,6 +99,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-complications (Claude; NOT merged): HUD complications editable in Settings > HUD home
+  (per-phone overrides, Reset to v1, 'Edit on phone'); standard complications incl. weather (Open-Meteo, rounded GPS
+  or typed place) and batteries; 15 exchanges, 16 indices; CJK on the HUD. app.json adds the 'location' permission;
+  privacy paragraph in store/ and site/ NOT published. Open: merge, beta, his phone check, v1.1 when on main.
 - 2026-12-11 UTC beta 1.0.275 (bridge 1.0.275): HUD home page v1 is the start screen (worker hud-home-v1 merged);
   double-click in a module -> HUD, on the HUD -> closes the app; GET /api/hud/agenda. Open: his G2 check.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; merged 71acbef, beta 1.0.275): HUD home v1 on the glasses (app/src/hud-home/, the

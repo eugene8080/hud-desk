@@ -77,6 +77,10 @@ import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold 
 import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from './markets-desk';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
+import { checkOverride, HUD_OVERRIDES_KEY, parseOverrides, serializeOverrides, type HudOverrides } from './hud-home/hud-catalog';
+import { usageMeters } from './hud-home/hud-data';
+import { createHudWeather } from './hud-home/hud-weather';
+import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
 import { changedTiles } from './hud-home/hud-render';
 import { loadHudFonts } from './hud-home/hud-fonts-load';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
@@ -3536,10 +3540,38 @@ async function hudAgenda(): Promise<HudEvent[]> {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   return (await api.hud.agenda(zone, 4)).events;
 }
-async function hudClaude5h(): Promise<number | null> {
-  const used = (await api.usage()).claude?.session?.usedPercent;
-  return typeof used === 'number' && Number.isFinite(used) ? used : null;
+async function hudUsage(): Promise<Record<string, number>> {
+  return usageMeters(await api.usage() as unknown as Parameters<typeof usageMeters>[0]);
 }
+// Unread Email: the Email module's own filter (its first page's unread count).
+async function hudMailUnread(): Promise<number | null> {
+  if (!mail || !modules.includes('email')) return null;
+  const page = await mail.list(0, 3);
+  return typeof page.unread === 'number' ? page.unread : null;
+}
+// Coding sessions waiting for you: Orca rows with needsYouAt (bridge/activity.mjs agentAttention).
+async function hudCodingWaiting(): Promise<number | null> {
+  return (await api.threads()).filter(row => typeof row.needsYouAt === 'number').length;
+}
+// Batteries: the glasses' from the SDK's device status (the glasses status line's), the phone's from the WebView's
+// Battery Status API where it has one (else the option is greyed on the phone).
+type BatteryLike = { level: number };
+const phoneBatteryApi = () => typeof navigator !== 'undefined' && typeof (navigator as Navigator & { getBattery?: () => Promise<BatteryLike> }).getBattery === 'function'
+  ? (navigator as Navigator & { getBattery: () => Promise<BatteryLike> }) : null;
+async function hudBatteries() {
+  const api = phoneBatteryApi();
+  const phoneLevel = api ? await api.getBattery().then(b => Math.round(b.level * 100), () => null) : null;
+  return { glasses: glassesStatus?.batteryLevel ?? null, phone: phoneLevel };
+}
+// Weather from Open-Meteo, fetched on the phone (app/src/hud-home/hud-weather.ts).
+const hudWeather = createHudWeather({
+  fetch: (input, init) => fetch(input, init),
+  now: () => Date.now(),
+  geolocation: () => (typeof navigator !== 'undefined' ? navigator.geolocation : undefined),
+  load: key => prefs.get(key).then(v => v ?? ''),
+  save: (key, value) => prefs.set(key, value).then(() => undefined),
+  locale: () => (typeof navigator !== 'undefined' ? navigator.language : undefined),
+});
 const hudHome = createHudHome({
   now: () => Date.now(),
   offsetMinutes: () => -new Date().getTimezoneOffset(),
@@ -3555,16 +3587,46 @@ const hudHome = createHudHome({
     quotesFor: (symbols, provider) => deskMarkets.quotesFor(symbols, provider),
     readMessages: hudMessages,
     readAgenda: hudAgenda,
-    readClaude5h: hudClaude5h,
+    readUsage: hudUsage,
+    readMailUnread: hudMailUnread,
+    readCodingWaiting: hudCodingWaiting,
+    readWeather: () => hudWeather.read(),
+    readBatteries: hudBatteries,
   },
+  tempUnit: () => hudWeather.unit(),
   changed: () => { if (current?.kind === 'text' && current.hud) void repaintHud(current); },
   // The page's own timers (a test harness replaces them): the minute clock.
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
 });
+// Settings > HUD home (2026-12-11, worker hud-complications): this phone's changes to what each slot shows, saved as
+// one JSON preference ('hud-overrides') over the bundled design; the HUD redraws at once.
+let hudOverrides: HudOverrides = {};
+let phoneHud: PhoneHud | null = null;
+async function saveHudOverrides(next: HudOverrides) {
+  hudOverrides = next;
+  hudHome.setOverrides(next);
+  await prefs.set(HUD_OVERRIDES_KEY, serializeOverrides(next)).catch(e => diag((e as Error).message));
+  phoneHud?.render();
+  if (current?.kind === 'text' && current.hud) void repaintHud(current);
+}
+const HUD_EDIT_ACTION = 1601;
+// A symbol typed on the phone: asked of the selected source once (Demo mode: the Demo data). true: it has a price.
+async function hudCheckTicker(symbol: string): Promise<boolean> {
+  if (demoConnection) return !!(await api.markets.detail(symbol, 'demo').catch(() => null))?.quote?.last;
+  const provider = deskMarkets.selectedProvider();
+  const rows = await deskMarkets.quotesFor([symbol], provider).catch(() => []);
+  const row = rows.find(r => r.symbol === symbol) ?? rows[0];
+  return typeof row?.last === 'number' && Number.isFinite(row.last) && !row.error;
+}
+function marketProviderName(id: string): string {
+  return ({ bloomberg: 'Bloomberg', 'twelve-data': 'Twelve Data', fmp: 'FMP', 'twelve-fmp': 'Twelve Data + FMP' } as Record<string, string>)[id] ?? id;
+}
 function hudScreen(): TextScreen {
   return { kind: 'text', title: 'HUD', text: '', hud: true, fine: 'scientifica',
-    menuActions: [extraDimmingAction(LIST_DIMMING_ACTION, () => showHud())] };
+    menuActions: [extraDimmingAction(LIST_DIMMING_ACTION, () => showHud()),
+      // The phone's Settings > HUD home card (no editing on the glasses).
+      { id: HUD_EDIT_ACTION, label: tr('hudEditOnPhone'), run: () => { phone?.revealSetting?.('hud-slots'); } }] };
 }
 async function showHud() {
   cancelModuleSwitch();
@@ -3675,6 +3737,8 @@ function resetMarketsReads() {
 }
 
 async function marketsChanged(settings?: MarketsSettings, fromPicker = false) {
+  // Settings > HUD home offers the new watchlist and marks the indices this source cannot give.
+  void phoneHud?.refreshWatchlist();
   const previous = marketsWatchlist;
   resetMarketsReads();
   const switched = !settings || previous.answer?.provider !== settings.provider;
@@ -9780,6 +9844,10 @@ async function loadPreferences() {
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
+  hudOverrides = parseOverrides(await prefs.get(HUD_OVERRIDES_KEY), hudHome.base, hudHome.hud);
+  hudHome.setOverrides(hudOverrides);
+  await hudWeather.load();
+  phoneHud?.render();
   readerTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
   readerPhoneOnly = parsePhoneOnly(await prefs.get(PHONE_ONLY_KEY));
   useLang(pref);
@@ -9811,7 +9879,22 @@ async function main() {
   prefs = isDemoCode(await pairingStore.get('code')) ? demoPrefs : realPrefs;
   positions = prefs === demoPrefs ? demoPositions : realPositions;
   drafts = prefs === demoPrefs ? demoDrafts : realDrafts;
+  // Settings > HUD home's slot rows (app/src/hud-home/phone-hud.ts); a stub page without DOM building has none.
+  if (typeof document.createElement === 'function') phoneHud = createPhoneHud(document, {
+    design: () => hudHome.base,
+    hud: () => hudHome.hud,
+    overrides: () => hudOverrides,
+    save: saveHudOverrides,
+    provider: () => (demoConnection ? 'demo' : deskMarkets.selectedProvider()),
+    providerName: () => (demoConnection ? 'Demo data' : marketProviderName(deskMarkets.selectedProvider())),
+    watchlist: async () => (await (demoConnection ? api.markets.settings() : deskMarkets.source.settings())).watchlist ?? [],
+    checkTicker: hudCheckTicker,
+    unavailable: () => new Set(phoneBatteryApi() ? [] : ['battery.phone']),
+    weather: hudWeather,
+    weatherChanged: () => { hudHome.feed.forget('weather'); if (current?.kind === 'text' && current.hud) void hudHome.feed.tick().then(() => repaintHud(current as TextScreen)); },
+  });
   await loadPreferences();
+  void phoneHud?.refreshWatchlist();
   theme = createTheme({
     win: typeof window === 'undefined' ? undefined : window,
     doc: document,

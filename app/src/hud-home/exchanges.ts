@@ -9,9 +9,10 @@
 // marketState(now, id) -> { open: true, toClose } while a session runs (minutes to the end of THAT session: HKEX's
 // morning session counts to the 12:00 lunch close), else { open: false, toOpen } (minutes to the next session).
 
-export type ExchangeId = 'NYSE' | 'NASDAQ' | 'TSX' | 'LSE' | 'XETRA' | 'EURONEXT' | 'HKEX' | 'SSE' | 'TSE' | 'ASX';
+export type ExchangeId = 'NYSE' | 'NASDAQ' | 'TSX' | 'LSE' | 'XETRA' | 'EURONEXT' | 'HKEX' | 'SSE' | 'SZSE' | 'TSE' | 'ASX' | 'SGX' | 'NSE' | 'KRX' | 'TWSE';
 type Session = [open: number, close: number]; // minutes after local midnight
-type Exchange = { zone: string; sessions: Session[]; holidays?: ReadonlySet<string>; half?: ReadonlyMap<string, Session[]> };
+// name: the exchange as the phone lists it; short: the label on the glasses (the countdown slots show it).
+type Exchange = { name: string; short: string; zone: string; sessions: Session[]; holidays?: ReadonlySet<string>; half?: ReadonlyMap<string, Session[]> };
 
 // NYSE and Nasdaq share the US calendar. 2026: New Year, MLK, Presidents, Good Friday, Memorial, Juneteenth,
 // Independence Day observed (3 Jul; 4 Jul is a Saturday), Labor, Thanksgiving, Christmas. 2027: the same holidays
@@ -44,18 +45,30 @@ const HK_HALF = new Map<string, Session[]>([
   ['2027-02-05', HK_MORNING], ['2027-12-24', HK_MORNING], ['2027-12-31', HK_MORNING],
 ]);
 
+// Regular continuous sessions in local time (2026-12-11, worker hud-complications). Lunch breaks: HKEX 12:00-13:00,
+// SSE and SZSE 11:30-13:00, TSE 11:30-12:30 (the 15:30 close since November 2024), SGX 12:00-13:00. Closing
+// auctions are inside the last session's end (SZSE 14:57-15:00, NSE has none listed here). Holidays: NYSE / Nasdaq and
+// HKEX only (the tables above); every other exchange knows weekends only, so on its holidays the countdown runs to an
+// open that does not happen (docs/hud-home/README.md says so per exchange).
 export const EXCHANGES: Record<ExchangeId, Exchange> = {
-  NYSE: { zone: 'America/New_York', sessions: [[570, 960]], holidays: US_HOLIDAYS, half: US_HALF },
-  NASDAQ: { zone: 'America/New_York', sessions: [[570, 960]], holidays: US_HOLIDAYS, half: US_HALF },
-  TSX: { zone: 'America/Toronto', sessions: [[570, 960]] },
-  LSE: { zone: 'Europe/London', sessions: [[480, 990]] },
-  XETRA: { zone: 'Europe/Berlin', sessions: [[540, 1050]] },
-  EURONEXT: { zone: 'Europe/Paris', sessions: [[540, 1050]] },
-  HKEX: { zone: 'Asia/Hong_Kong', sessions: [[570, 720], [780, 960]], holidays: HK_HOLIDAYS, half: HK_HALF },
-  SSE: { zone: 'Asia/Shanghai', sessions: [[570, 690], [780, 900]] },
-  TSE: { zone: 'Asia/Tokyo', sessions: [[540, 690], [750, 930]] },
-  ASX: { zone: 'Australia/Sydney', sessions: [[600, 960]] },
+  NYSE: { name: 'New York Stock Exchange', short: 'NYSE', zone: 'America/New_York', sessions: [[570, 960]], holidays: US_HOLIDAYS, half: US_HALF },
+  NASDAQ: { name: 'Nasdaq', short: 'NASDAQ', zone: 'America/New_York', sessions: [[570, 960]], holidays: US_HOLIDAYS, half: US_HALF },
+  TSX: { name: 'Toronto Stock Exchange', short: 'TSX', zone: 'America/Toronto', sessions: [[570, 960]] },
+  LSE: { name: 'London Stock Exchange', short: 'LSE', zone: 'Europe/London', sessions: [[480, 990]] },
+  XETRA: { name: 'Xetra (Frankfurt)', short: 'XETRA', zone: 'Europe/Berlin', sessions: [[540, 1050]] },
+  EURONEXT: { name: 'Euronext Paris', short: 'PARIS', zone: 'Europe/Paris', sessions: [[540, 1050]] },
+  HKEX: { name: 'Hong Kong Exchanges', short: 'HKEX', zone: 'Asia/Hong_Kong', sessions: [[570, 720], [780, 960]], holidays: HK_HOLIDAYS, half: HK_HALF },
+  SSE: { name: 'Shanghai Stock Exchange', short: 'SSE', zone: 'Asia/Shanghai', sessions: [[570, 690], [780, 900]] },
+  SZSE: { name: 'Shenzhen Stock Exchange', short: 'SZSE', zone: 'Asia/Shanghai', sessions: [[570, 690], [780, 900]] },
+  TSE: { name: 'Tokyo Stock Exchange', short: 'TSE', zone: 'Asia/Tokyo', sessions: [[540, 690], [750, 930]] },
+  ASX: { name: 'Australian Securities Exchange', short: 'ASX', zone: 'Australia/Sydney', sessions: [[600, 960]] },
+  SGX: { name: 'Singapore Exchange', short: 'SGX', zone: 'Asia/Singapore', sessions: [[540, 720], [780, 1020]] },
+  NSE: { name: 'National Stock Exchange of India', short: 'NSE', zone: 'Asia/Kolkata', sessions: [[555, 930]] },
+  KRX: { name: 'Korea Exchange', short: 'KRX', zone: 'Asia/Seoul', sessions: [[540, 930]] },
+  TWSE: { name: 'Taiwan Stock Exchange', short: 'TWSE', zone: 'Asia/Taipei', sessions: [[540, 810]] },
 };
+export const EXCHANGE_IDS = Object.keys(EXCHANGES) as ExchangeId[];
+export const holidaysCovered = (id: ExchangeId) => !!EXCHANGES[id].holidays;
 export const isExchange = (id: unknown): id is ExchangeId => typeof id === 'string' && Object.prototype.hasOwnProperty.call(EXCHANGES, id);
 
 // ---- Zone arithmetic (Intl only: the WebView and Node both carry the IANA database) ----

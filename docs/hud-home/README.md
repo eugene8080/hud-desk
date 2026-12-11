@@ -346,6 +346,73 @@ A design that names another outline font draws that slot in the renderer's fallb
   renderer's `--`. The clock, the countdowns and phone-source markets work without a PC.
 - **Demo mode:** invented quotes, messages, agenda and usage (`hudDemoInputs`); no reads.
 
+### Complications: what each slot shows (Settings > HUD home)
+
+Added 2026-12-11 (worker hud-complications, NOT merged), after Eugene's G2 check of 1.0.275: "when I go to settings
+there's no way to change these complications. I want to be able to swap the stocks or change the stock exchange",
+and "we should always be able to select standard things no matter the style we choose".
+
+- **Phone card:** Settings > HUD home lists every slot of the bundled design by position and what it shows ('Top
+  left dial: Index move · S&P 500'), mirror partners side by side. Each row picks the slot's field from the
+  standard complications that suit its kind (the renderer's `KINDS[kind].accepts`), and the field's choice:
+  exchange, index, or security (the selected Markets source's watchlist, or a symbol typed in that source's form and
+  asked of the source once; one without a price is refused with the reason). A change is drawn on the glasses at once.
+- **Stored:** per phone, preference `hud-overrides`: `{ "<slot id>": { "field": ..., "params": {...} } }` over the
+  bundled design (`app/src/hud-home/hud-catalog.ts`). Only field and params change: position, size, look and the
+  mirror link stay the design's, so a pair keeps its layout and each side its own field. Unknown slots, fields the
+  kind cannot draw and bad params are dropped on load. 'Reset to v1' clears them. The design file is unchanged; slot
+  ids are kept by later design versions, so the overrides carry over.
+- **Glasses:** the HUD's hold menu has 'Edit on phone' (opens the card on the phone). No editing on the glasses.
+- **Standard complications** (the same for every design):
+
+  | Group | Fields | Source |
+  | --- | --- | --- |
+  | Time | clock, date, next meeting, time to it, day rose | phone clock; Google Calendar via `GET /api/hud/agenda` |
+  | Weather | temperature, feels like, humidity, conditions (icon), wind (km/h), chance of rain, sunrise / sunset countdown | Open-Meteo from the phone (`hud-weather.ts`), every 30 min |
+  | Batteries | glasses, phone | SDK device status (the glasses status line's); `navigator.getBattery` (greyed where the WebView lacks it) |
+  | Securities | price, change, index move, open / close countdown | the Markets source (`markets-desk` `quotesFor`), the exchange calendar |
+  | LLM usage | Claude 5-hour, weekly, Fable; Codex 5-hour, weekly; Cursor plan, Auto (bridge group 'Cursor Models'), API ('Other Models'); Antigravity Gemini 5-hour, weekly, Claude + GPT weekly | `/api/usage` (the Coding Usage page's), every 2 min |
+  | Counts | unread Messaging, unread Email, Coding sessions waiting for you | chat list, the Email module's filter, Orca rows with `needsYouAt`; every 60 s |
+
+  Only what the shown slots need is read (`designNeeds`). The meters show their percentage; their reset times are on
+  the Coding Usage page, not on the HUD (the renderer's dial has no reset text).
+- **Weather location:** the phone's GPS (`navigator.geolocation`), asked only when the user picks a weather field
+  or presses 'Use my location', rounded to 2 decimals (about 1 km) before it is stored or sent; else a place typed on
+  the phone (Open-Meteo geocoding). A refused or missing location is said once on the card ('type a place
+  instead'); nothing retries by itself. Without a place the weather slots dim. Units: C or F (default F for a US
+  locale), wind always km/h. `app/app.json` asks Even Hub for the `location` permission for this. In the G2
+  simulator's WebView (2026-12-11): `navigator.geolocation` and `navigator.getBattery` exist and a request to
+  Open-Meteo answers 200 with the network whitelist `[]`. NOT checked: the Even app's WebView on a phone (whether it
+  grants geolocation and has the Battery API).
+- **Exchanges** (`app/src/hud-home/exchanges.ts`), regular sessions in their own zone; labels are the short names:
+
+  | Short | Exchange | Session (local) | Holidays |
+  | --- | --- | --- | --- |
+  | NYSE, NASDAQ | New York | 09:30-16:00 | 2026-2027 with early closes |
+  | TSX | Toronto | 09:30-16:00 | weekends only |
+  | LSE | London | 08:00-16:30 | weekends only |
+  | XETRA | Frankfurt | 09:00-17:30 | weekends only |
+  | PARIS | Euronext Paris | 09:00-17:30 | weekends only |
+  | HKEX | Hong Kong | 09:30-12:00, 13:00-16:00 | 2026-2027 with half days |
+  | SSE, SZSE | Shanghai, Shenzhen | 09:30-11:30, 13:00-15:00 | weekends only |
+  | TSE | Tokyo | 09:00-11:30, 12:30-15:30 | weekends only |
+  | ASX | Sydney | 10:00-16:00 | weekends only |
+  | SGX | Singapore | 09:00-12:00, 13:00-17:00 | weekends only |
+  | NSE | India | 09:15-15:30 | weekends only |
+  | KRX | Korea | 09:00-15:30 | weekends only |
+  | TWSE | Taiwan | 09:00-13:30 | weekends only |
+
+  'Weekends only': on that exchange's holidays the countdown runs to an open that does not happen.
+- **Indices** (`INDICES` in `hud-catalog.ts`): S&P 500, Nasdaq 100, Dow, Russell 2000, VIX, FTSE 100, DAX, CAC 40,
+  Nikkei 225, Hang Seng, Hang Seng Tech, CSI 300, Shanghai Composite, KOSPI, S&P/ASX 200, S&P/TSX, each with its
+  Bloomberg yellow key and FMP symbol; Twelve Data only for the US ones. The phone marks an index the selected source
+  cannot give ('(not from FMP)'); on the glasses it dims.
+- **Text the fonts lack:** the HUD's pixel fonts carry every glyph the app font has plus the app's shared 12x12 CJK
+  table (the module lists' fallback), so Chinese, Japanese and Korean messages draw; emoji and anything no font has
+  are dropped from the text (`hudTextFilter`), never drawn as a box.
+- **Checks:** `tests/hud-complications.test.mjs`; `scripts/check-hud-complications-simulator.mjs` (pictures
+  `.local/hud-home-v1/11-14-*.png`: v1, a changed ticker and exchange, weather and battery slots, reset).
+
 ### Checks
 
 - `tests/hud-home.test.mjs`: the copies are current; v1 draws every slot with invented data, no text off the
@@ -361,8 +428,8 @@ A design that names another outline font draws that slot in the renderer's fallb
 
 ### Not in v1
 
-- The other catalogue fields (weather, batteries, coding feed, other usage meters, world clocks, the day rose) have
-  renderer support but no live source: a design using them draws `--`.
+- The coding feed list (`feed.coding`), world clocks (`time.zone`) and seconds have renderer support but no live
+  source yet and are not offered on the phone (the complications above cover the rest).
 - Phone 'On your glasses' preview: it mirrors the tiles the glasses get (no separate card).
 - A real G2 check (the simulator only so far).
 

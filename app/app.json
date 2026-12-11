@@ -13,6 +13,10 @@
       "whitelist": []
     },
     {
+      "name": "location",
+      "desc": "Weather on the HUD home: only when you pick a weather complication, your phone's location, rounded to about 1 km, is sent to Open-Meteo for the forecast. You can type a place in Settings instead."
+    },
+    {
       "name": "g2-microphone",
       "desc": "Records a voice reply while you hold. The bridge transcribes it using your selected local or cloud engine. Release to review and click to send."
     }
