@@ -11,7 +11,7 @@ const PHONE_LIST = 'markets-phone-list';
 const TWELVE_LIST = 'markets-twelve-list', TWELVE_KEY = 'markets-twelve-key', TWELVE_RATE = 'markets-twelve-rate';
 const FMP_LIST = 'markets-fmp-list', FMP_KEY = 'markets-fmp-key', FMP_RATE = 'markets-fmp-rate';
 const COMBINED_LIST = 'markets-combined-list';
-const BLOOMBERG = 'bloomberg';
+const BRIDGE_PROVIDERS = ['bloomberg', 'capital-iq-mock'];
 
 const twelveInfo: MarketsProviderInfo = {
   id: TWELVE_DATA, name: 'Twelve Data', source: 'Twelve Data', delayNote: TWELVE_DATA_DELAY, where: 'phone', intraday: true,
@@ -48,7 +48,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   let provider: string = COMBINED;
   let twelveKey = '';
   let fmpKey = '';
-  // One shared watchlist for all three phone radios (Twelve Data + FMP, FMP, Twelve Data). Bloomberg keeps its own.
+  // All three phone radios share a watchlist. Each bridge provider keeps its own.
   let phoneList = [...FMP_DEFAULT_WATCHLIST];
 
   const bothKeysSaved = () => !!twelveKey && !!fmpKey;
@@ -123,9 +123,8 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   async function settings(): Promise<MarketsSettings> {
     const remote = bridgeOffersMarkets() ? await bridge.settings().catch(() => undefined) : undefined;
     const offered = (remote?.providers ?? []).filter(item => item.id !== 'yahoo' && item.id !== 'demo');
-    if (!isPhoneMarketsProvider(provider) && provider !== BLOOMBERG) provider = COMBINED;
-    if (provider === BLOOMBERG && remote && !offered.some(item => item.id === BLOOMBERG)) provider = COMBINED;
     const active = offered.some(item => item.id === provider);
+    if (!isPhoneMarketsProvider(provider) && (!BRIDGE_PROVIDERS.includes(provider) || (remote && !active))) provider = COMBINED;
     const watchlist = isPhoneMarketsProvider(provider) ? [...phoneList]
       : remote?.watchlists?.[provider] ?? (remote?.provider === provider ? remote.watchlist : []);
     return {

@@ -99,6 +99,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker capital-iq-mock (Codex GPT-6, child branch) added an opt-in local **Capital IQ Mock** source for
+  the HUD Desk Markets watchlist, quote and synthetic five-minute chart on phone and glasses. Defaults off.
+  Full suite 1,810 passed, two skipped. Setup and fixture scope in docs/markets.md. Live S&P integration awaits
+  account access and API verification.
 - 2026-12-11 UTC beta 1.0.277 (app only): HUD design v1.1 on the glasses (4th list line fits); weather privacy text
   live on the website (22c90b5, Eugene's OK). Open: his phone check of weather, battery and swaps.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): the app bundles design v1.1 (lists 9 px up; 4-line lists with
