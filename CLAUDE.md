@@ -119,6 +119,8 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   usage bars, recessed dock + faceted crystal prism cursor, `260x140` 100% clear centre, CJK bitmap fallback, Demo
   invented securities only; previews (`preview.png`, `compare.png`) in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\`;
   `tsc`, app build, and 1,824/1,826 tests pass (2 skipped, 0 fail). See `docs/hud-home/styles/prism-chassis.md` and `docs/worklog.md`.
+- 2026-12-11 UTC worker hud-style-smoked-strata-hybrid (Codex GPT-6, NOT merged): standalone Smoked Strata
+  renderer and Demo comparison for Track 2. Open: registry integration and a G2 check. See docs/worklog.md.
 - 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock has the intraday page and all
   nine company pages, including analyst recommendations and 30 invented brokers. Demo and mock prices use seeded
   paths, and Demo indices show three months of daily closes. See docs/worklog.md.
