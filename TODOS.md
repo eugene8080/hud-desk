@@ -8,6 +8,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Held until after the Finance contest entry (Eugene's Orca Kanban, 2026-12-11):** Capital IQ in Markets,
+  8BitDo Micro support, FMP affiliate in the app and website. For the affiliate task: the 'Get a free key' links
+  come from one constant per provider (FMP_SIGNUP_URL and the Twelve Data one added by worker
+  markets-settings-split); change those rather than adding links. A site/ push publishes the website: Eugene's OK.
 - [ ] **AI Chat from the phone (worker ai-phone-openrouter, f0745a5, HELD until the Finance contest build is cut).**
   Then merge (expect conflicts in app/src/main.ts and app/src/phone.ts with markets-settings-split), add
   docs/privacy-draft-phone-ai.md's paragraph to store/privacy-and-terms.md and site/privacy.html in the same release
