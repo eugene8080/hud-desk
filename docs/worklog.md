@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): coordinator merged worker markets-combined (Antigravity;
+378713d; merge 5323490). Eugene: "fmp and twelve data seem to be complementary. can we have users enable both" and
+"we need to have an option to select FMP and Twelve data simultaneously" (his 1.0.262 screenshots: FMP free filled
+the company pages but not intraday or quarterly EPS; Twelve Data filled quote and intraday). Twelve Data and FMP are
+independent toggles (phone checkboxes, glasses [x]/[ ] rows; Bloomberg, Yahoo, Demo stay single choices; a source
+without a saved key cannot be switched on): quotes and intraday from Twelve Data with FMP fallback, company data from
+FMP with Twelve Data fallbacks, one shared watchlist, per-page attribution, separate daily counters. Bug found and
+fixed: the FMP watchlist row said 'Add your FMP key on the phone' while the company pages loaded (phone-markets.ts
+setKey passed the old settings object to changed(), so marketsChanged() copied stale key-required rows and skipped
+the watchlist read). Coordinator review: previews 03-phone-settings-both and 02-glasses-company-overview read as
+designed. NOT done: live calls with his keys (his phone check). Draft public note in store/listing.md updated.
+
 2026-12-11 UTC beta 1.0.264 (bridge 1.0.264, app unchanged): coordinator merged worker watch-dictation-size (Cursor;
 7cdb330; merge 895d681), dispatched and reviewed by the HUD Watch coordinator session. Eugene's long watch dictations
 came back empty ('Nothing to send'; bridge 1.0.262 logged count=0 with inference 10-12 ms, i.e. near-empty audio).
@@ -24,7 +36,7 @@ seconds= (decoded PCM / 32,000), before engine=; response bodies unchanged. With
 bytes it sent, the next long dictation shows whether audio is lost between phone and bridge or arrives silent. Bridge
 restart: in this commit; version sent to the HUD Watch coordinator.
 
-2026-12-11 UTC worker markets-combined (Antigravity Gemini 4 Neon; NOT merged): implemented simultaneous Twelve Data + FMP
+2026-12-11 UTC worker markets-combined (Antigravity Gemini 4 Neon; merged 5323490, beta 1.0.265): implemented simultaneous Twelve Data + FMP
 selection for HUD Desk Markets on branch `eugene8080/markets-combined` per Eugene's request and design change (independent
 toggles, no third combined entry), and fixed the beta 1.0.262 FMP watchlist-key bug. Watchlist-key bug verified cause: in
 `app/src/phone-markets.ts`, `setKey()` ran `update()` whose `write()` returned `undefined`, then called

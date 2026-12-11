@@ -6,10 +6,10 @@ Updated: 2026-12-08
 Eugene, 2026-12-11: finish the open work first, then see whether 1.0.233 is still in review before replacing it.
 The build's changelog (Even Hub shows it as the version's notes), 448 characters with a '1.0.NNN: ' prefix:
 
-> 1.0.NNN: new since 1.0.199: Markets (new): a watchlist, intraday charts and company pages on G2, from Bloomberg on your PC or free Twelve Data and FMP keys. Messaging: tap to transcribe voice notes and translate into nine languages; the bottom bar says what a tap does. Reader: Clipped, Feed and PC Library tabs, your news subscriptions, copies kept on the phone. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
+> 1.0.NNN: new since 1.0.199: Markets (new): a watchlist, intraday charts and company pages on G2, from Bloomberg on your PC or free Twelve Data and FMP keys, alone or together. Messaging: tap to transcribe voice notes and translate into nine languages; the bottom bar says what a tap does. Reader: Clipped, Feed and PC Library tabs, your news subscriptions, copies kept on the phone. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
 
 The store description in store/features.md ('Paste: store description') and store/description.txt already names
-Markets (six apps). Update this note if the Twelve Data + FMP source (worker markets-combined) ships first.
+Markets (six apps). Twelve Data + FMP together shipped in beta 1.0.265 (named in the note).
 
 ## Current status
 

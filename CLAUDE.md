@@ -95,10 +95,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): worker markets-combined (Antigravity) merged: Twelve Data and
+  FMP selectable together; the FMP watchlist key bug fixed. Open: his phone/G2 check with both keys.
 - 2026-12-11 UTC beta 1.0.264 (bridge 1.0.264, app unchanged): worker watch-dictation-size (Cursor, via the HUD Watch
   coordinator) merged: the watch dictation log line has bytes= and seconds= (empty long dictations under study).
-  Running: worker markets-combined (Antigravity): Twelve Data and FMP selectable together; the FMP watchlist key bug.
-- 2026-12-11 UTC worker markets-combined (Antigravity Gemini 4 Neon; NOT merged): simultaneous Twelve Data + FMP phone source toggles (checkboxes on phone, independent `[x]`/`[ ]` rows on glasses, no third entry; Twelve Data quotes/intraday + FMP company data with cross-fallbacks, per-page attribution, independent counters, `shotMarketsLicence`) and FMP watchlist-key save bug fix (`deps.changed(next ?? undefined)` + stale `*-key-required` filter); 1,695/1,697 tests pass (2 skipped, 0 failed); previews in `.local/markets-combined/`.
+- 2026-12-11 UTC worker markets-combined (Antigravity Gemini 4 Neon; merged, beta 1.0.265): simultaneous Twelve Data + FMP phone source toggles (checkboxes on phone, independent `[x]`/`[ ]` rows on glasses, no third entry; Twelve Data quotes/intraday + FMP company data with cross-fallbacks, per-page attribution, independent counters, `shotMarketsLicence`) and FMP watchlist-key save bug fix (`deps.changed(next ?? undefined)` + stale `*-key-required` filter); 1,695/1,697 tests pass (2 skipped, 0 failed); previews in `.local/markets-combined/`.
 - 2026-12-11 UTC beta 1.0.263 (bridge 1.0.263): Eugene's Messaging tap design merged (worker chat-voice-translate,
   Antigravity): tap hints, a choice bar for several actions, on-demand translation, retry. Open: his G2 check.
 - 2026-12-11 UTC beta 1.0.262 (bridge 1.0.262, app unchanged): worker watch-speech-resident (Codex) merged: FunASR stays
@@ -614,7 +615,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.264. When Even Hub
+  1.0.265. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
