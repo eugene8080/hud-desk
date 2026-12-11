@@ -389,6 +389,14 @@ export type CompanyPage =
   | { kind: 'chart'; chart: CompanyChart }
   | { kind: 'intraday'; series: IntradayView; footer: string }
   | { kind: 'quote'; lines: string[] };
+// Page 1 of every ticker is the intraday chart, or one line when that chart has no series. The rest keep
+// today's order (overview or quote, then tables, then the fundamental charts).
+export function chartLead(series: IntradayView | undefined, missingLine: string, footer = ''): CompanyPage {
+  return series ? { kind: 'intraday', series, footer } : { kind: 'quote', lines: [missingLine] };
+}
+export function withChartFirst(pages: CompanyPage[], lead?: CompanyPage): CompanyPage[] {
+  return lead ? [lead, ...pages] : pages;
+}
 export function companyPages(view: CompanyView): CompanyPage[] {
   const facts = companyFacts(view);
   const planNote = companyPlanNote(view);

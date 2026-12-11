@@ -95,6 +95,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker markets-chart-axes (Cursor; NOT merged): smaller axis labels (Scientifica on the glasses, 0.82 scale on the phone) and the intraday chart as page 1 of every ticker, index or stock. Open: coordinator merge. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): worker markets-chart-axes (Cursor) merged: labelled X and Y
   axes on every Markets chart, glasses and phone. Intraday axis times are in the phone's zone (the page's clock).
   Open: his G2/phone check.

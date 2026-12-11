@@ -163,6 +163,10 @@ export function marketsErrorText(code: string): string {
   const key = ERROR_KEYS[code];
   return key ? t(key) : t('marketsFailed', code || '?');
 }
+// One line for a ticker whose read has no intraday series. A known failure keeps its words; otherwise "no data".
+export function intradayMissingLine(error?: string): string {
+  return t('marketsNoIntraday', error ? marketsErrorText(error) : t('noInfo'));
+}
 
 // The delay note in the interface language for a known provider; the provider's own (English) note otherwise.
 export function delayText(provider: string, delayNote: string): string {

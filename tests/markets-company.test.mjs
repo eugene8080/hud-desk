@@ -51,6 +51,22 @@ test('large-cap Bloomberg shape fits every font and draws all seven pages with t
   });
 });
 
+test('every ticker opens on the intraday chart, or one line when that series is missing', () => {
+  const view = co.parseCompanyView(plain(demo.demoCompany('FBKM US Equity')));
+  const series = demo.demoIntraday('FBKM US Equity', Date.parse('2026-12-10T21:00:00Z'));
+  const body = co.companyPages(view);
+  const opened = co.withChartFirst(body, co.chartLead(series, 'Intraday unavailable: no data', 'Demo data'));
+  assert.equal(opened[0].kind, 'intraday');
+  assert.equal(opened[1].kind, 'overview');
+  assert.deepEqual(opened.slice(1).map(page => page.kind), body.map(page => page.kind));
+  const missing = co.withChartFirst(body, co.chartLead(undefined, 'Intraday unavailable: no data'));
+  assert.equal(missing[0].kind, 'quote');
+  assert.deepEqual([...missing[0].lines], ['Intraday unavailable: no data']);
+  assert.equal(missing[1].kind, 'overview');
+  assert.ok(fine.fontHeight('scientifica') < fine.fontHeight('terminus'));
+  assert.ok(fine.fontHeight('scientifica') <= Math.min(...fine.FINE_FONTS.map(font => fine.fontHeight(font))));
+});
+
 test('the phone company panel jumps to the first available chart', () => {
   const { document } = parseHTML('<html><body></body></html>');
   const panel = phoneCompany.renderCompanyPanel(document, largeCompany(), 'bloomberg');
@@ -61,6 +77,15 @@ test('the phone company panel jumps to the first available chart', () => {
   assert.equal(panel.firstElementChild.textContent, 'Charts');
   panel.firstElementChild.dispatchEvent(new document.defaultView.Event('click'));
   assert.equal(focused && scrolled, true);
+  const series = demo.demoIntraday('FBKM US Equity', Date.parse('2026-12-10T21:00:00Z'));
+  const charted = phoneCompany.renderCompanyPanel(document, largeCompany(), 'demo', 320, Date.now(), { intraday: series });
+  assert.ok(charted.children[1].classList.contains('cv-intraday'), 'the session chart is the first section');
+  let jumped = false;
+  const lead = charted.querySelector('.cv-intraday');
+  lead.focus = () => { jumped = true; };
+  lead.scrollIntoView = () => {};
+  charted.firstElementChild.dispatchEvent(new document.defaultView.Event('click'));
+  assert.equal(jumped, true, 'Charts jumps to the session chart when it is present');
 });
 
 test('synthetic index intraday fits every font and locale, with a previous-close line on the phone', () => {
@@ -482,7 +507,8 @@ test('phone tap on a ticker: the glasses open it and the phone shows its section
     assert.equal(opened.at(-1), 'DEMO500 Index');
     const quote = document.getElementById('mkt-co-demo500-index');
     assert.ok(quote.classList.contains('cv-quote') && !quote.querySelector('svg'));
-    assert.match(quote.textContent, /^5,123\.40 USD/);
+    assert.match(quote.textContent, /^Intraday unavailable: no data/);
+    assert.match(quote.textContent, /5,123\.40 USD/);
     // The glasses opened a security themselves: the phone opens the same one.
     phone.showSecurity('WWIM LN Equity');
     await settle();

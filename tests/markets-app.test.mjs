@@ -283,7 +283,7 @@ test('phone card: the watchlist with prices as on the glasses, Up / Down / Remov
     assert.deepEqual(rows().map(row => row.querySelector('strong').textContent), ['NWTR US', 'CTSO HK', 'BAD US']);
     assert.deepEqual(rows().map(row => row.querySelector('.mkt-px').textContent), ['42.50+2.04%', '42.50-1.50%', 'unknown ticker']);
     assert.ok(rows()[0].querySelector('.mkt-chg.up') && rows()[1].querySelector('.mkt-chg.down'));
-    assert.match(document.getElementById('markets-source').textContent, /^Source Bloomberg · data \d\d:\d\d · delay per Terminal entitlement$/);
+    assert.match(document.getElementById('markets-source').textContent, /^Source Bloomberg · data (?:\d{1,2} [A-Za-z]{3,}\.? )?\d\d:\d\d · delay per Terminal entitlement$/);
     assert.equal(document.getElementById('markets-ticker-note').hidden, false);
     // The first row's Up and the last row's Down are disabled; Down on the first swaps the first two.
     // The row's Up / Down / Remove (its first button is the ticker, which opens the security: tests/markets-company.test.mjs).

@@ -6,6 +6,7 @@
 // The panel is green and 16 steps of brightness, so nothing here relies on colour:
 // - estimates are dimmer than actuals in the tables (his workbooks print them in red) and hollow in the bar charts;
 // - every chart has a Y axis (three to five nice values, light gridlines) and an X axis (periods, or clock times);
+//   those labels are Scientifica, the smallest picture font, at every page-font setting;
 // - the last twelve months (LTM) is a half-lit bar set apart by a gap;
 // - stacked segments differ by fill with a 1 px black gap
 //   between neighbours (solid, rising hatch, dim, dots, falling hatch, outline: the two hatches are three apart, as
@@ -248,11 +249,10 @@ function scale(domain: [number, number], top: number, bottom: number) {
   return (v: number) => Math.round(top + (hi - v) / span * (bottom - top));
 }
 
-// The widest Y labels, in the largest font that keeps the gutter under about a third of the screen.
-function yGutter(base: FineFont, texts: string[]): { font: FineFont; width: number } {
-  const room = Math.floor((X1 - X0) * 0.34);
-  const font = fitting(base, f => Math.max(...texts.map(text => px(text, f))) + 8 <= room);
-  return { font, width: Math.max(8, ...texts.map(text => px(text, font))) + 8 };
+// Axis labels stay in the smallest picture font (Eugene, 2026-12-11: the page font was too big on the axes).
+const AXIS_FONT: FineFont = 'scientifica';
+function yGutter(texts: string[]): { font: FineFont; width: number } {
+  return { font: AXIS_FONT, width: Math.max(8, ...texts.map(text => px(text, AXIS_FONT))) + 8 };
 }
 
 // The axis lines and their labels. Y labels sit in the gutter; X labels sit under the axis.
@@ -298,7 +298,7 @@ function drawBarChart(s: Surface, chart: BarChartModel, plan: Plan, ink: Inks) {
   const domain = chartDomain(chart);
   const axis = niceValueTicks(domain[0], domain[1], true);
   const yLabels = axis.values.map(v => axisNumber(v, axis.step));
-  const gutter = yGutter(font, yLabels);
+  const gutter = yGutter(yLabels);
   const plotLeft = X0 + gutter.width, plotRight = X1;
   // Slots: one per bar; LTM after half a slot of gap, so it reads as apart from the fiscal years.
   const ltm = chart.points.some(p => p.kind === 'ltm');
@@ -306,7 +306,7 @@ function drawBarChart(s: Surface, chart: BarChartModel, plan: Plan, ink: Inks) {
   const centre = (i: number) => plotLeft + slot * (i + 0.5 + (ltm && chart.points[i].kind === 'ltm' ? 0.5 : 0));
   const barW = Math.max(3, Math.min(44, Math.floor(slot * 0.6)));
   const valueFont = labelFont(font, chart.points.map(p => p.text), slot - 4);
-  const tickFont = labelFont(font, chart.points.map(p => p.short), slot - 2) ?? 'scientifica';
+  const tickFont = AXIS_FONT;
   const vh = valueFont ? fontHeight(valueFont) + 1 : 0, th = fontHeight(tickFont), yh = fontHeight(gutter.font);
   const tickY = areaBottom - th;
   const axisBottom = tickY - 2;
@@ -375,14 +375,14 @@ function drawStackChart(s: Surface, chart: StackChartModel, plan: Plan, ink: Ink
   // The plot: left of the legend, with the Y gutter inside that.
   const domain = chartDomain(chart);
   const axis = niceValueTicks(domain[0], domain[1], true);
-  const gutter = yGutter(font, axis.values.map(v => axisNumber(v, axis.step)));
+  const gutter = yGutter(axis.values.map(v => axisNumber(v, axis.step)));
   const plotLeft = X0 + gutter.width;
   const plotX1 = legendX - 3 * cw;
   const slot = Math.max(4, (plotX1 - plotLeft) / chart.periods.length);
   const barW = Math.max(3, Math.min(48, Math.floor(slot * 0.6)));
   const centre = (i: number) => plotLeft + slot * (i + 0.5);
   const valueFont = labelFont(font, chart.totalText.filter(Boolean), slot - 2);
-  const tickFont = labelFont(font, chart.short, slot - 2) ?? 'scientifica';
+  const tickFont = AXIS_FONT;
   const vh = valueFont ? fontHeight(valueFont) + 1 : 0, th = fontHeight(tickFont), yh = fontHeight(gutter.font);
   const tickY = bottom - th;
   const axisBottom = tickY - 2;
@@ -432,9 +432,10 @@ function drawIntraday(s: Surface, page: Extract<CompanyPage, { kind: 'intraday' 
   if (unit && fineCells(lines[0], font) + GAP_CELLS + fineCells(unit, font) <= columns) {
     s.text(unit, X0 + (columns - fineCells(unit, font)) * unitOf(font), TOP + lh + 3, fineCells(unit, font), ink.dim);
   }
-  const ticks = footerTop(font, plan.footer.length) - lh - 5;
+  const axisH = fontHeight(AXIS_FONT);
+  const ticks = footerTop(font, plan.footer.length) - axisH - 5;
   const yLabels = plotAxisLabels(series);
-  const gutter = yGutter(font, yLabels);
+  const gutter = yGutter(yLabels);
   const plotLeft = X0 + gutter.width, plotRight = X1 - 2;
   const yh = fontHeight(gutter.font);
   const scaleTop = y + Math.ceil(yh / 2);
@@ -463,13 +464,13 @@ function drawIntraday(s: Surface, page: Extract<CompanyPage, { kind: 'intraday' 
     const text = clockText(t);
     const anchor = i === 0 ? 'start' as const : i === times.length - 1 ? 'end' as const : 'middle' as const;
     const x = i === 0 ? plotLeft : i === times.length - 1 ? plotRight : plot.xAt(t);
-    return { text, x, width: px(text, font), height: lh, anchor };
+    return { text, x, width: px(text, AXIS_FONT), height: axisH, anchor };
   });
   const placed = thinLabels(timeLabels, label => {
     const left = label.anchor === 'start' ? label.x : label.anchor === 'end' ? label.x - label.width : label.x - label.width / 2;
     return { left, right: left + label.width, top: ticks, bottom: ticks + lh, text: label.text };
   }, 2);
-  drawAxes(s, plotLeft, plotRight, scaleTop, axisBottom, ticks, yTicks, gutter.font, placed, font, ink);
+  drawAxes(s, plotLeft, plotRight, scaleTop, axisBottom, ticks, yTicks, gutter.font, placed, AXIS_FONT, ink);
   s.font = font;
   footerRows(s, plan.footer, font, ink);
 }
