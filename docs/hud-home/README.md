@@ -365,7 +365,10 @@ A design that names another outline font draws that slot in the renderer's fallb
 - **No data:** a symbol the source cannot give, and every bridge-only slot (messages, agenda, Claude usage) when
   the bridge is not connected (offline, not paired), draw at a dim level (40 % of the slot's brightness) with the
   renderer's `--`. The clock, the countdowns and phone-source markets work without a PC.
-- **Demo mode:** invented quotes, messages, agenda and usage (`hudDemoInputs`); no reads.
+- **Demo mode:** invented quotes, messages, agenda and usage (`hudDemoInputs`); no reads. Every index dial and ticker
+  slot shows one of Markets' Demo securities instead (`demoDesign`: DEMO500, DEMOTECH, DEMOASIA; FBKM US, CTSO HK, NWTR US,
+  RLCD US, TLSP US, WWIM LN, with markets-demo's prices), also when the phone's overrides name real ones; exchange
+  countdowns keep their real exchanges. Outside Demo mode nothing is mapped.
 
 ### Complications: what each slot shows (Settings > HUD home)
 

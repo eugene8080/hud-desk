@@ -32,8 +32,9 @@ Agent: Claude Opus 5.5, Orca worker for the coordinator (task task_bb31e0ae9e65)
 2026-12-11: the HUD home goes into the contest build). Repo only: nothing uploaded to Even Hub. Demo data only. The new
 shot is the HUD home in Demo mode with design v1.2 (style "Vector Ledger"), captured from the official simulator with
 `scripts/store-capture.mjs` (the same native 576x288 transparent framebuffer as the 1.0.273 set; the HUD is one
-picture, so the list font does not apply). The clock and the countdowns show the simulator's time; the prices,
-messages and meetings are the invented Demo values. The email shot drops out.
+picture, so the list font does not apply). The clock and the countdowns show the simulator's time; the indices
+(DEMO500, DEMOTECH, DEMOASIA), tickers (FBKM US, CTSO HK), messages and meetings are invented Demo values: Demo mode
+maps every market slot to markets-demo's invented securities, so no real ticker appears. The email shot drops out.
 
 - Portal set, upload in this order (transparent originals; each byte-identical to its source):
 

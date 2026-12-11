@@ -318,6 +318,9 @@ const COMPANIES: Record<string, DemoCompany> = {
     years: [[0.48, 4.1e9, 0.62e9, 12.9, 8.3], [0.53, 4.3e9, 0.66e9, 11.7, 7.9]], target: 7.1, ratings: [7, 9, 2, 3.6], next: '03-05',
     fye: 6, segments: [['Wholesale', 0.55, 0.10, -0.01], ['Retail', 0.30, 0.12, 0], ['Online', 0.15, 0.05, 0.05]] },
   'DEMO500 Index': { name: 'Demo 500 Index', last: 5123.4, change: 18.9, currency: 'USD' },
+  // Two more invented indices for the HUD home's index dials in Demo mode (2026-12-11; app/src/hud-home/hud-home.ts).
+  'DEMOTECH Index': { name: 'Demo Tech 100 Index', last: 18240.6, change: 146.2, currency: 'USD' },
+  'DEMOASIA Index': { name: 'Demo Asia 50 Index', last: 7310.8, change: -38.4, currency: 'USD' },
 };
 const DEFAULT_LIST = ['DEMO500 Index', 'NWTR US Equity', 'CTSO HK Equity', 'FBKM US Equity', 'RLCD US Equity', 'TLSP US Equity', 'WWIM LN Equity'];
 let watchlist = [...DEFAULT_LIST];

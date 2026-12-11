@@ -10,19 +10,38 @@ import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, typ
 import { designMarkets, designNeeds, hudData, withTempUnit, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
 import { hudRenderer, renderHudFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { hudTextFilter } from './hud-fonts';
-import { applyOverrides, INDICES, type HudOverrides } from './hud-catalog';
+import { applyOverrides, type HudOverrides } from './hud-catalog';
 import { HUD_DESIGN } from './hud-design';
 
 // The start-screen preference: 'off' starts on the module list; anything else (unset included) on the HUD.
 export const HUD_START_KEY = 'hud-start';
 export const hudStartOn = (saved: string | null | undefined) => saved !== 'off';
 
-// An invented quote for any name (Demo mode): the same name always gives the same numbers.
-function demoQuote(name: string, index: boolean): HudQuote {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const pct = ((h % 400) - 200) / 100;
-  return index ? { changePct: pct } : { price: 20 + (h % 48000) / 100, changePct: pct };
+// Demo mode shows only invented securities, the ones Markets' Demo source has (app/src/markets-demo.ts; the Finance
+// rules ask for demo or synthetic data: a real ticker with an invented price would read as real market data). Each
+// index dial and ticker slot of the shown design is mapped, in drawing order, to a Demo security; exchange countdowns
+// keep their real exchanges (their hours are facts, not market data). Outside Demo mode nothing is mapped.
+// [HUD name, last, change] as markets-demo.ts has them (tests/hud-complications.test.mjs checks they agree).
+export const HUD_DEMO_INDICES: [string, number, number][] = [['DEMO500', 5123.4, 18.9], ['DEMOTECH', 18240.6, 146.2], ['DEMOASIA', 7310.8, -38.4]];
+export const HUD_DEMO_TICKERS: [string, number, number][] = [
+  ['FBKM US', 131.4, 2.66], ['CTSO HK', 18.02, -0.4], ['NWTR US', 42.5, 0.85], ['RLCD US', 24.6, 1.12], ['TLSP US', 9.87, -0.21], ['WWIM LN', 6.214, 0],
+];
+const demoQuote = ([, last, change]: [string, number, number], index: boolean): HudQuote =>
+  ({ ...(!index && { price: last }), changePct: Math.round(change / (last - change) * 10000) / 100 });
+
+// The design as Demo mode draws it: every index and ticker swapped for a Demo one (a ticker's price and change slots
+// share their Demo ticker, as they share the real one).
+export function demoDesign(design: HudDesign): HudDesign {
+  const indexOf = new Map<string, string>(), tickerOf = new Map<string, string>();
+  const pick = (map: Map<string, string>, key: string, list: [string, number, number][]) => {
+    if (!map.has(key)) map.set(key, list[map.size % list.length][0]);
+    return map.get(key)!;
+  };
+  return { ...design, slots: design.slots.map(s => {
+    if (s.field === 'index.move') return { ...s, params: { index: pick(indexOf, s.params.index ?? '', HUD_DEMO_INDICES) } };
+    if (s.field === 'ticker.price' || s.field === 'ticker.change') return { ...s, params: { ticker: pick(tickerOf, s.params.symbol || s.params.ticker || '', HUD_DEMO_TICKERS) } };
+    return s;
+  }) };
 }
 
 // Demo mode (no bridge, no provider): invented values for every standard complication (public repo: no real prices
@@ -31,11 +50,10 @@ export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<Hu
   'usage' | 'mailUnread' | 'codingWaiting' | 'weather' | 'batteries'> {
   const at = (min: number) => now + min * 60_000;
   const quotes: Record<string, HudQuote> = {
-    SPX: { changePct: 0.42 }, NDX: { changePct: 0.87 }, HSI: { changePct: -0.63 },
-    NVDA: { price: 131.2, changePct: 1.84 }, '0700.HK': { price: 412.6, changePct: -0.9 },
   };
-  for (const i of INDICES) quotes[i.id] ??= demoQuote(i.id, true);
-  for (const m of markets) quotes[m.name] ??= demoQuote(m.name, m.index);
+  for (const i of HUD_DEMO_INDICES) quotes[i[0]] = demoQuote(i, true);
+  for (const t of HUD_DEMO_TICKERS) quotes[t[0]] = demoQuote(t, false);
+  void markets;
   return {
     quotes,
     messages: [
@@ -144,6 +162,8 @@ export function createHudHome(deps: HudHomeDeps) {
     clearTimer: deps.clearTimer,
   });
 
+  // The design as drawn now: Demo mode's invented securities in place of the real ones.
+  const shown = () => (deps.demo() ? demoDesign(design) : design);
   const clampBall = () => { const n = deps.modules().length; ball = n ? Math.max(0, Math.min(n - 1, ball)) : 0; };
 
   function inputs(): HudInputs {
@@ -152,7 +172,7 @@ export function createHudHome(deps: HudHomeDeps) {
     const active = modules.indexOf(deps.active());
     const baseInputs: HudInputs = { now, offsetMinutes: deps.offsetMinutes(), modules, ball, textFilter, ...(active >= 0 && { active }) };
     if (deps.demo()) {
-      const demo = hudDemoInputs(now, designMarkets(design));
+      const demo = hudDemoInputs(now, designMarkets(shown()));
       const f = (c?: number) => (c === undefined ? c : Math.round(c * 9 / 5 + 32));
       if (deps.tempUnit?.() === 'f' && demo.weather) demo.weather = { ...demo.weather, temp: f(demo.weather.temp), feels: f(demo.weather.feels) };
       return { ...baseInputs, ...demo };
@@ -168,7 +188,7 @@ export function createHudHome(deps: HudHomeDeps) {
     hud,
     feed,
     inputs,
-    data: () => hudData(design, inputs()),
+    data: () => hudData(shown(), inputs()),
     overrides: () => overrides,
     // The phone's changes (already checked: hud-catalog parseOverrides / checkOverride). The next tick reads what the
     // new fields need; the caller redraws.
@@ -197,7 +217,7 @@ export function createHudHome(deps: HudHomeDeps) {
       let canvas = deps.canvas();
       if (!canvas) canvas = fallback ??= softCanvas();
       // Demo mode draws its invented data as if a bridge answered (the Demo bridge has every module).
-      const drawn = withTempUnit(design, deps.tempUnit?.() ?? 'c');
+      const drawn = withTempUnit(shown(), deps.tempUnit?.() ?? 'c');
       return renderHudFrame(hud, canvas, drawn, hudData(drawn, inputs()), deps.demo() || deps.bridge(), deps.inkLevel(), deps.now);
     },
     // The minute clock and the reads run only while the HUD is on screen (Demo mode: the clock only).
