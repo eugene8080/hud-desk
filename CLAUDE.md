@@ -95,13 +95,19 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC beta 1.0.259 (bridge 1.0.259): workers chat-voice-translate (Antigravity) and markets-chart-axes
+  follow-up (Cursor) merged: Messaging voice notes transcribe on a click with status-row hints and failure reasons,
+  translation into nine languages; every ticker opens on its intraday chart, smaller axis labels; 'OK go'. Open: his
+  answer on his tap design (bottom-bar choice of actions) and on Cantonese vs Mandarin (asrLanguage 'yue' pinned);
+  worker usage-antigravity (Codex) running. HUD Watch build 90,076 B (Dictate first, hud-watch e615ff4) sideloaded
+  2026-12-11 07:56Z by the HUD Watch coordinator session (it does every watch sideload); its worker
+  watch-transcript-engine (orca-glass, `engine` field on watch transcripts) comes here for merge and release.
 - 2026-12-11 UTC Eugene's checks PASSED: G2 dictation (1.0.254), watch dictation (1.0.256), Orca chat view (1.0.257),
   chart axes (1.0.258; follow-ups to markets-chart-axes: smaller axis labels, chart as page 1 of every ticker).
   Quick reply 'OK, go ahead' -> 'OK go' (bridge/config.json, live after restart, version bump at the next release).
-  Workers running: chat-voice-translate (Antigravity), markets-chart-axes follow-up (Cursor), watch-dictate-first
-  (Claude, hud-watch repo).
-- 2026-12-11 UTC worker chat-voice-translate (Antigravity; NOT merged, no beta): Messaging clicks transcribe voice notes before opening photos, adds 'Transcribe voice notes' menu item, localized status-row hints/progress/failures (glasses native/fine + phone preview), 9-language Translate picker/select with bridge `target` + `chatTranslateTargets` gating, and FunASR `auto` default for Chinese voice notes. See docs/chat.md and docs/worklog.md.
-- 2026-12-11 UTC worker markets-chart-axes (Cursor; NOT merged): smaller axis labels (Scientifica on the glasses, 0.82 scale on the phone) and the intraday chart as page 1 of every ticker, index or stock. Open: coordinator merge. See docs/worklog.md.
+  watch-dictate-first (Claude, hud-watch e615ff4, pushed to hud-watch main): Dictate first in both Reply menus.
+- 2026-12-11 UTC worker chat-voice-translate (Antigravity; merged, beta 1.0.259): Messaging clicks transcribe voice notes before opening photos, adds 'Transcribe voice notes' menu item, localized status-row hints/progress/failures (glasses native/fine + phone preview), 9-language Translate picker/select with bridge `target` + `chatTranslateTargets` gating, and FunASR `auto` default for Chinese voice notes. See docs/chat.md and docs/worklog.md.
+- 2026-12-11 UTC worker markets-chart-axes (Cursor; merged, beta 1.0.259): smaller axis labels (Scientifica on the glasses, 0.82 scale on the phone) and the intraday chart as page 1 of every ticker, index or stock. Open: coordinator merge. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): worker markets-chart-axes (Cursor) merged: labelled X and Y
   axes on every Markets chart, glasses and phone. Intraday axis times are in the phone's zone (the page's clock).
   Open: his G2/phone check.
@@ -588,7 +594,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.258. When Even Hub
+  1.0.259. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

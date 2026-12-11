@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.259 (bridge 1.0.259): coordinator merged worker chat-voice-translate (Antigravity; 099766e;
+merge d2fa313) and the markets-chart-axes follow-up (Cursor; 6ec3f2d; merge 19cbff4); with 'OK go' (7b58124).
+Messaging: verified cause of Eugene's silent voice notes: openChat ran openPageImage before the page's voice notes,
+and his page had a [Photo 1] line, so no /api/chat/transcribe ever reached the bridge (1.0.256/1.0.257 logs). Now a
+click transcribes first, the long-press menu has 'Transcribe voice notes', the status row says what a click does,
+shows progress and failure reasons; Translate offers the nine app languages (bridge `target`, cache keyed by target,
+capabilities `chatTranslateTargets`; older bridges English only). FunASR's default language is now `auto`, BUT his
+config.local.json pins beeper.asrLanguage 'yue' (Cantonese): asked him whether the notes were Mandarin. Markets: axis
+labels in Scientifica on the glasses and 0.82 scale on the phone; the intraday chart is page 1 of every ticker.
+Coordinator review: bridge translate route keeps 'en' default and the old two-key body; previews (glasses stock page
+1/8, EPS at ttyp0) read correctly. Eugene's own tap design (2026-12-11: hints '[Tap for image]', '[Tap to
+transcribe]', '[Tap to translate]', a selection on the bottom bar when a page has two actions) came in after this
+worker finished; answered with the coordinator's analysis, follow-up after his reply. tests/chat-voice.test.mjs (new)
+now runs its Python snippet with PYTHONIOENCODING=utf-8: it prints Chinese and failed under the cp1252 console code
+page on the bridge PC. Full suite 1,660: 1,658 pass, 0 fail, 2 skipped. Bridge restart: in this commit.
+
 2026-12-11 UTC test clock fixes (coordinator): after local midnight (2026-12-11) two tests failed on their fixed
 2026-12-10 fixture dates. tests/markets-app.test.mjs phone card: the card formats against the real clock, so its quote
 asOf is now `new Date()` (always today). tests/markets-fmp.test.mjs: the fixture date now always reads as an older day,
@@ -36,7 +52,7 @@ release (update-beta.mjs enforces it). "dictate to be the first option above OK"
 watch-dictate-first (Claude) in the hud-watch repo (its own session was not running): Dictate first in both Reply
 menus; sideload when the watch is on USB.
 
-2026-12-11 UTC worker chat-voice-translate (Antigravity; NOT merged, no beta): Eugene reported a WhatsApp chat page on
+2026-12-11 UTC worker chat-voice-translate (Antigravity; merged d2fa313, beta 1.0.259): Eugene reported a WhatsApp chat page on
 G2 with several Chinese `[Voice]` lines and one `[Photo 1]` line where the status row showed `[Tap&Hold for Input]
 Pg2/2` and clicking did not transcribe or translate, failing silently; he asked for status-row guidance/errors and
 translation into all supported app languages. Verified cause: (1) `app/src/main.ts` `openChat` checked
@@ -78,7 +94,7 @@ fixture, gitignored under `.local/chat-voice-translate/`): `01-voice-notes-hint.
 FunASR or Ollama call, no beta upload, no push, no merge, no bridge restart, no edit to `store/features.md` what's-new
 block, no edit to unrelated Markets tests.
 
-2026-12-11 UTC worker markets-chart-axes (Cursor; NOT merged): Eugene, after beta 1.0.258 on the G2, "chart axes work although the font is too big for the axes" and the chart should be the first page for an index and a stock. Axis labels are Scientifica (5×11) on the glasses at every page font, and the 12 px face at 0.82 scale on the phone in both themes; the plot takes the space that frees. Every ticker opens on the intraday chart, then the quote or the company overview and the rest of today's pages; with no series, page 1 is one line (`Intraday unavailable: …`; `no data` when the read names no error). Demo previews, invented prices only, in `.local/markets-chart-axes/`: glasses-demo500-terminus-page1-v2.png, glasses-demo500-ttyp0-page1-v2.png, glasses-fbkm-terminus-page1-v2.png, glasses-fbkm-ttyp0-page1-v2.png, glasses-fbkm-terminus-eps-v2.png, glasses-fbkm-ttyp0-eps-v2.png, phone-demo500-page1-dark-v2.png, phone-demo500-page1-light-v2.png, phone-fbkm-page1-dark-v2.png, phone-fbkm-page1-light-v2.png, phone-fbkm-eps-dark-v2.png, phone-fbkm-eps-light-v2.png. They show page 1 as the chart (Pg1/8 for FBKM, Pg1/2 for the index preview) and the EPS chart at page 5. The fixture quote is 10 Dec and this run is 11 Dec, so the watchlist footer includes the date: French `Plus ancien` and Korean `첫 시세` keep that line under 540 px, and the phone source-line test accepts the date. App tsc, app build, and the suite: 1,652 tests, 1,650 pass, 0 fail, 2 skipped. NOT done: beta, push, merge, bridge restart, a live provider check. Stayed out of Messaging.
+2026-12-11 UTC worker markets-chart-axes (Cursor; merged 19cbff4, beta 1.0.259): Eugene, after beta 1.0.258 on the G2, "chart axes work although the font is too big for the axes" and the chart should be the first page for an index and a stock. Axis labels are Scientifica (5×11) on the glasses at every page font, and the 12 px face at 0.82 scale on the phone in both themes; the plot takes the space that frees. Every ticker opens on the intraday chart, then the quote or the company overview and the rest of today's pages; with no series, page 1 is one line (`Intraday unavailable: …`; `no data` when the read names no error). Demo previews, invented prices only, in `.local/markets-chart-axes/`: glasses-demo500-terminus-page1-v2.png, glasses-demo500-ttyp0-page1-v2.png, glasses-fbkm-terminus-page1-v2.png, glasses-fbkm-ttyp0-page1-v2.png, glasses-fbkm-terminus-eps-v2.png, glasses-fbkm-ttyp0-eps-v2.png, phone-demo500-page1-dark-v2.png, phone-demo500-page1-light-v2.png, phone-fbkm-page1-dark-v2.png, phone-fbkm-page1-light-v2.png, phone-fbkm-eps-dark-v2.png, phone-fbkm-eps-light-v2.png. They show page 1 as the chart (Pg1/8 for FBKM, Pg1/2 for the index preview) and the EPS chart at page 5. The fixture quote is 10 Dec and this run is 11 Dec, so the watchlist footer includes the date: French `Plus ancien` and Korean `첫 시세` keep that line under 540 px, and the phone source-line test accepts the date. App tsc, app build, and the suite: 1,652 tests, 1,650 pass, 0 fail, 2 skipped. NOT done: beta, push, merge, bridge restart, a live provider check. Stayed out of Messaging.
 
 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): coordinator merged worker markets-chart-axes (Cursor; 4e683a8;
 merge c228a37). Eugene: "All of the stock charts, security charts need X and Y axes with labels." Every Markets chart

@@ -182,7 +182,9 @@ test('bridge/chat-voice.py auto mode detects Mandarin, Cantonese, mixed Chinese 
     '    out[name] = {"res": res, "langs": asr.langs}',
     'print(json.dumps(out, ensure_ascii=False))',
   ].join('\n');
-  const raw = execFileSync('python', ['-c', py, workerScript], { encoding: 'utf8' });
+  // The snippet prints Chinese (ensure_ascii=False): force UTF-8 stdout, or a Windows console code page (cp1252)
+  // makes print() raise before the assertions run (coordinator, 2026-12-11).
+  const raw = execFileSync('python', ['-c', py, workerScript], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
   const result = JSON.parse(raw);
   assert.deepEqual(result.zh, { res: { text: 'HK:明天见', language: 'zh' }, langs: ['auto'] });
   assert.deepEqual(result.yue, { res: { text: 'HK:阵间见', language: 'yue' }, langs: ['auto'] });
