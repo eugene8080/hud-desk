@@ -9,20 +9,35 @@ export function usageProviders(usage: Usage) {
   return Object.entries(usage).filter(([, value]) => value && typeof value === 'object' && 'provider' in value);
 }
 
-export function usageSections(provider: ProviderUsage) {
+export function usageSections(provider: ProviderUsage, surface: 'glasses' | 'phone') {
+  const phone = surface === 'phone';
+  const rows = (windows: Pick<ProviderUsage, 'session' | 'weekly' | 'monthly' | 'fable'>) => ([
+    [phone ? t('window5h') : '5h', windows.session],
+    [t(phone ? 'windowWeekly' : 'weekly'), windows.weekly],
+    ['Fable', windows.fable],
+    [t(phone ? 'windowMonthly' : 'monthly'), windows.monthly],
+  ] as const).flatMap(([label, limit]) => limit ? [{ label, limit }] : []);
   const groups = provider.groups;
   const sections = provider.provider === 'antigravity' && groups ? ([
     [t('usageGemini'), groups.gemini], [t('usageClaudeGpt'), groups.claudeGpt],
-  ] as const).flatMap(([label, windows]) => windows && (windows.session || windows.weekly) ? [{ label, windows }] : []) : [];
-  return sections.length ? sections : [{ label: '', windows: provider }];
+  ] as const).flatMap(([label, windows]) => windows && (windows.session || windows.weekly) ? [{ label, rows: rows(windows) }] : []) : [];
+  if (sections.length) return sections;
+
+  const standard = rows(provider);
+  if (provider.provider !== 'cursor' || !groups) return [{ label: '', rows: standard }];
+  const models = ([
+    [t('usageCursorModels'), groups.cursorModels?.monthly],
+    [t('usageOtherModels'), groups.otherModels?.monthly],
+  ] as const).flatMap(([label, limit]) => limit ? [{ label, limit }] : []);
+  return [{ label: '', rows: [...models, ...standard] }];
 }
 
 export function formatReset(limit: UsageLimit, mode: ResetMode, now = Date.now(), phoneTimeZone?: string): string {
-  if (mode === 'computer') return limit.computerResetDescription || limit.resetDescription || t('resetUnavailable');
+  if (mode === 'computer') return limit.computerResetDescription || limit.resetDescription || '';
   const resetsAt = limit.resetsAt;
   // A label such as "Thursday" contains no reliable date/zone. Never guess an
   // instant from it when talking to an older bridge or incomplete provider data.
-  if (typeof resetsAt !== 'number' || !Number.isFinite(resetsAt) || resetsAt < 0 || resetsAt > 8.64e15) return t('resetUnavailable');
+  if (typeof resetsAt !== 'number' || !Number.isFinite(resetsAt) || resetsAt < 0 || resetsAt > 8.64e15) return '';
   // The interface language's weekday and clock (2026-11-30). English ('Thu 9:00 AM') and Japanese keep
   // the 12-hour clock they had; the other languages use their own (German 'Do. 09:00').
   if (mode === 'phone') return new Intl.DateTimeFormat(getLang() === 'ja' ? 'ja-JP' : intlLocale('en-US'), {

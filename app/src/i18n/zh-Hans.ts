@@ -352,7 +352,6 @@ export const zhHans: Record<Key, string> = {
   resetComputer: '电脑时间',
   resetPhone: '手机时间',
   resetAbsolute: '剩余时间',
-  resetUnavailable: '重置时间未知',
   // Phone page.
   tabSettings: '设置',
   appearanceTitle: '外观',
@@ -469,6 +468,8 @@ export const zhHans: Record<Key, string> = {
   usageUnavailable: '用量不可用',
   usageGemini: 'Gemini',
   usageClaudeGpt: 'Claude 和 GPT',
+  usageCursorModels: 'Cursor 模型',
+  usageOtherModels: '其他模型',
   usageNone: '没有用量信息',
   usageStatusUnavailable: '不可用',
   usageLimitLine: ' · {0} · {1} 重置',

@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker usage-fable-cursor (Codex GPT-6, NOT merged) added Claude's weekly Fable row and
+Cursor's two model rows alongside the monthly total on the glasses and phone. The bridge accepts
+only the named Cursor buckets of 44,640 minutes and the Fable window of 10,080 minutes. Older Orca and
+app versions keep their existing usage windows. Reset text is blank when the selected mode has no
+reset information, including Antigravity's Claude + GPT rows. The new Cursor labels are in nine
+languages. TypeScript and the app build passed. Full suite: 1,752 tests, 1,750 passed, 2 skipped,
+0 failed, including privacy, older responses, reset modes, phone rendering and every glasses font.
+Invented-data browser previews (phone and glasses canvas) are in `.local/usage-fable-cursor/`.
+Physical phone and G2 checks are open. The worker brief holds beta, push, merge and bridge restart.
+See docs/session-reader.md.
+
 2026-12-11 UTC beta 1.0.268 (bridge 1.0.268): coordinator merged worker coding-ask-dialog (Claude; 6582f3e; merge 2dc04f5).
 Eugene answered the coordinator's AskUserQuestion from the G2 and could not select options or type ("514ETF standings
 ..." arrived). Cause (worker, from the installed Claude Code's select code): a digit selects only on a plain row; on

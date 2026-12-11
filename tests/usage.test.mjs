@@ -35,8 +35,64 @@ test('usage retains Claude and Cursor windows and excludes account metadata', as
   assert.equal(usage.claude.weekly.usedPercent, 2);
   assert.equal(usage.cursor.monthly.usedPercent, 2.02);
   assert.equal(usage.cursor.session, null);
+  assert.equal(usage.claude.fable, undefined);
+  assert.equal(usage.cursor.groups, undefined);
   assert.equal(usage.claude.usageMetadata, undefined);
   assert.equal(usage.cursor.planType, undefined);
+});
+
+test('Claude Fable and Cursor model pools are additive, allowlisted windows without account data', async () => {
+  const resetsAt = Date.UTC(2026, 11, 14, 12);
+  const account = { accountId: 'invented-account-id', email: 'fixture@example.com' };
+  const window = (usedPercent, windowMinutes, reset = resetsAt) => ({
+    usedPercent, windowMinutes, resetsAt: reset, resetDescription: account.email, ...account,
+  });
+  const usage = await collectUsage({
+    codex: { status: 'ok' },
+    claude: { status: 'ok', ...account, weekly: { usedPercent: 35 }, fableWeekly: window(16, 10080) },
+    cursor: {
+      status: 'ok', ...account, monthly: { usedPercent: 40, resetsAt },
+      buckets: [
+        { name: 'Cursor Models', ...window(99, 300) },
+        { name: account.accountId, ...window(85, 44640) },
+        { name: 'Other Models', ...window(0, 44640, null) },
+        { name: 'Cursor Models', ...window(41, 44640) },
+      ],
+    },
+  });
+  const expected = usedPercent => ({
+    usedPercent, resetsAt, resetDescription: '', computerResetDescription: usage.cursor.monthly.computerResetDescription,
+  });
+  assert.equal(usage.claude.weekly.usedPercent, 35);
+  assert.deepEqual(usage.claude.fable, expected(16));
+  assert.equal(usage.cursor.monthly.usedPercent, 40);
+  assert.deepEqual(usage.cursor.groups, {
+    cursorModels: { monthly: expected(41) },
+    otherModels: { monthly: { usedPercent: 0, resetsAt: null, resetDescription: '', computerResetDescription: '' } },
+  });
+  assert.doesNotMatch(JSON.stringify(usage), /invented-account-id|fixture@example\.com|accountId|email/);
+});
+
+test('unsupported and unavailable model windows are omitted independently', async () => {
+  const limits = {
+    codex: { status: 'ok' },
+    claude: { status: 'ok', fableWeekly: { usedPercent: 15, windowMinutes: 300 } },
+    cursor: { status: 'ok', monthly: { usedPercent: 36 }, buckets: [
+      { name: 'Cursor Models', usedPercent: -1, windowMinutes: 44640 },
+      { name: 'Other Models', usedPercent: 3, windowMinutes: 44640 },
+    ] },
+  };
+  const usage = await collectUsage(limits);
+  assert.equal(usage.claude.fable, undefined);
+  assert.equal(usage.cursor.groups.cursorModels, undefined);
+  assert.equal(usage.cursor.groups.otherModels.monthly.usedPercent, 3);
+  const unavailable = await collectUsage({
+    ...limits,
+    claude: { status: 'error', fableWeekly: { usedPercent: 15, windowMinutes: 10080 } },
+    cursor: { ...limits.cursor, status: 'error' },
+  });
+  assert.equal(unavailable.claude.fable, undefined);
+  assert.equal(unavailable.cursor.groups, undefined);
 });
 
 test('Codex fallback success or failure never removes other provider usage', async () => {

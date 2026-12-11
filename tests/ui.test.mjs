@@ -7058,16 +7058,22 @@ test('contextual actions refresh roster, open workspace picker and display usage
 });
 
 
-test('Usage renders Claude windows and Cursor monthly allowance without mislabelling', async () => {
+test('Glasses Usage renders Claude Fable and Cursor model groups with the legacy windows', async () => {
   const h = await harness();
   h.api.usage = async () => ({
-    claude: { provider: 'claude', status: 'ok', session: { usedPercent: 3, resetDescription: '9:50 AM' }, weekly: { usedPercent: 2, resetDescription: '1:00 PM' } },
-    cursor: { provider: 'cursor', status: 'ok', monthly: { usedPercent: 2.020596, resetDescription: 'Nov 5' } },
+    claude: { provider: 'claude', status: 'ok', session: { usedPercent: 3, resetDescription: '9:50 AM' },
+      weekly: { usedPercent: 2, resetDescription: '1:00 PM' }, fable: { usedPercent: 16, computerResetDescription: 'Mon 9:45 AM' } },
+    cursor: { provider: 'cursor', status: 'ok', monthly: { usedPercent: 2.020596, resetDescription: 'Nov 5' }, groups: {
+      cursorModels: { monthly: { usedPercent: 41.04, computerResetDescription: 'Fri 11:35 AM' } },
+      otherModels: { monthly: { usedPercent: 0 } },
+    } },
   });
   await h.menu(1003);
   assert.ok(sameTiles(h, usageTiles([
-    { name: 'Claude', bars: [{ label: '5h', percent: 3, reset: '9:50 AM' }, { label: 'week', percent: 2, reset: '1:00 PM' }] },
-    { name: 'Cursor', bars: [{ label: 'Monthly', percent: 2.020596, reset: 'Nov 5' }] },
+    { name: 'Claude', bars: [{ label: '5h', percent: 3, reset: '9:50 AM' }, { label: 'week', percent: 2, reset: '1:00 PM' },
+      { label: 'Fable', percent: 16, reset: 'Mon 9:45 AM' }] },
+    { name: 'Cursor', bars: [{ label: 'Cursor models', percent: 41.04, reset: 'Fri 11:35 AM' },
+      { label: 'Other models', percent: 0, reset: '' }, { label: 'Monthly', percent: 2.020596, reset: 'Nov 5' }] },
   ])));
   // Percent shows one decimal place at most.
   assert.equal(fineExports.usagePercent(2.020596), '2%');
@@ -7088,7 +7094,7 @@ test('Glasses Usage shows both Antigravity pools and the existing unavailable no
   await h.menu(1003);
   assert.ok(sameTiles(h, usageTiles([
     { name: 'Antigravity · Gemini', bars: [{ label: '5h', percent: 18, reset: 'Fri 10:10 AM' }, { label: 'week', percent: 42, reset: 'Mon 9:45 AM' }] },
-    { name: '  Claude + GPT', bars: [{ label: '5h', percent: 9, reset: 'Fri 11:35 AM' }, { label: 'week', percent: 27, reset: 'Reset time unavailable' }] },
+    { name: '  Claude + GPT', bars: [{ label: '5h', percent: 9, reset: 'Fri 11:35 AM' }, { label: 'week', percent: 27, reset: '' }] },
   ], 'Computer time', 'Unavailable: Cursor')));
 });
 
@@ -9203,18 +9209,22 @@ test('Usage bars: fill is proportional to the used share and the page fits every
   // The '0%'/'50%'/'100%' digits differ a little; the fill dominates.
   assert.ok(Math.abs(full / half - 2) < 0.15, `fill ratio ${full / half}`);
   for (const font of fineExports.FINE_FONTS) {
-    const last = { label: 'semana', percent: 24, reset: 'Hora de reinicio desconocida' };
-    const fullPage = { ...page(37), note: 'Unavailable: Cursor', groups: [
+    const last = { label: 'semana', percent: 24, reset: 'sam. 12:59 PM' };
+    const fullPage = { ...page(37), groups: [
       { name: 'Codex', bars: [{ label: '5h', percent: 18, reset: 'Fri 9:00 AM' }, { label: 'week', percent: 35, reset: 'Fri 9:00 AM' }] },
-      { name: 'Claude', bars: [{ label: '5h', percent: 12, reset: 'Fri 9:00 AM' }, { label: 'week', percent: 28, reset: 'Fri 9:00 AM' }] },
-      { name: 'Cursor', bars: [{ label: 'Monthly', percent: 24, reset: 'Dec 5' }] },
+      { name: 'Claude', bars: [{ label: '5h', percent: 12, reset: 'Fri 9:00 AM' }, { label: 'week', percent: 28, reset: 'Fri 9:00 AM' },
+        { label: 'Fable', percent: 75, reset: 'Mon 9:45 AM' }] },
+      { name: 'Cursor', bars: [{ label: 'Modelos de Cursor', percent: 46, reset: 'Dec 5' },
+        { label: 'Otros modelos', percent: 0, reset: 'Dec 5' }, { label: 'Monthly', percent: 24, reset: 'Dec 5' }] },
       { name: 'Antigravity · Gemini', bars: [{ label: '5h', percent: 19, reset: 'Fri 8:00 AM' }, { label: 'week', percent: 31, reset: 'Sun 9:00 AM' }] },
       { name: '  Claude + GPT', bars: [{ label: '5h', percent: 28, reset: 'Fri 9:00 AM' }, last] },
     ] };
     const draw = () => JSON.stringify(fineExports.renderUsagePage(fullPage, font, 15));
     const original = draw();
-    last.reset = 'Hora de reinicio desconocido';
+    last.reset = 'sam. 12:59 PX';
     assert.notEqual(draw(), original, `last bar and full reset must fit in ${font}`);
+    fullPage.groups.splice(2, 1);
+    fullPage.note = 'Unavailable: Cursor';
     const withNote = draw();
     fullPage.note = 'Unavailable: Claude';
     assert.notEqual(draw(), withNote, `note must fit in ${font}`);

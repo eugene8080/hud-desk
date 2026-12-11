@@ -99,6 +99,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker usage-fable-cursor (Codex GPT-6, NOT merged) added Claude Fable, Cursor model pools and blank missing resets on glasses and phone. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.268 (bridge 1.0.268): worker coding-ask-dialog (Claude) merged: Claude Code's question dialog
   answered from the G2 (arrow keys + Enter, reviewed free text). Open: his G2 check. Running: markets-settings-finish
   (Claude, contest build), markets-index-charts (Antigravity).

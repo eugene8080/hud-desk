@@ -351,7 +351,6 @@ export const ko: Record<Key, string> = {
   resetComputer: 'PC 시간',
   resetPhone: '휴대폰 시간',
   resetAbsolute: '남은 시간',
-  resetUnavailable: '초기화 시간 알 수 없음',
   // Phone page.
   tabSettings: '설정',
   appearanceTitle: '화면 모드',
@@ -468,6 +467,8 @@ export const ko: Record<Key, string> = {
   usageUnavailable: '사용량을 가져올 수 없음',
   usageGemini: 'Gemini',
   usageClaudeGpt: 'Claude 및 GPT',
+  usageCursorModels: 'Cursor 모델',
+  usageOtherModels: '기타 모델',
   usageNone: '사용량 정보 없음',
   usageStatusUnavailable: '사용할 수 없음',
   usageLimitLine: ' · {0} · {1} 초기화',
