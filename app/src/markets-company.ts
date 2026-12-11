@@ -11,7 +11,7 @@
 // - the page models both screens draw: tables of cells and chart series, in the interface language.
 import { intlLocale, t } from './i18n';
 import { dateText, displaySymbol, fixed, formatPrice, marketReadError, sourceLine, type MarketSecurity, type MarketsSource } from './markets';
-import type { CompanyRead, CompanyView, IntradayView, SegmentSeries } from './markets-contract';
+import type { CompanyPlanSection, CompanyRead, CompanyView, IntradayView, SegmentSeries } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
 
 // The phone and glasses share one read when they open the same ticker. Keep the original data time on failure.
@@ -141,6 +141,12 @@ export function parseCompanyView(raw: unknown): CompanyView {
     const revenue = segmentSeries(segments.revenue), ebit = segmentSeries(segments.ebit);
     if (revenue || ebit) view.segments = { ...(revenue && { revenue }), ...(ebit && { ebit }) };
   }
+  const PLAN_SECTIONS: readonly CompanyPlanSection[] = ['valuation', 'forward', 'quarters', 'annual', 'ltm', 'segments'];
+  if (Array.isArray(source.planLimited)) {
+    const limited = [...new Set(source.planLimited.filter((s): s is CompanyPlanSection =>
+      typeof s === 'string' && PLAN_SECTIONS.includes(s as CompanyPlanSection)))];
+    if (limited.length) view.planLimited = limited;
+  }
   return view;
 }
 // GET /api/markets/company's answer: { company: CompanyView, stale? }. A kept view (the provider failed just now) keeps
@@ -198,6 +204,21 @@ export type CompanyTable = { title: string; columns: Array<{ label: string; alig
 
 // The header lines: symbol and name, then the facts (next earnings, fiscal year end, last fiscal year, units).
 export const companyTitle = (view: CompanyView) => view.name ? `${displaySymbol(view.symbol)} · ${view.name}` : displaySymbol(view.symbol);
+// Sections explicitly refused by the user's FMP subscription plan (never placeholders for data a source lacks).
+export function companyPlanNote(view: CompanyView): string {
+  if (!view.planLimited?.length) return '';
+  const names: Record<CompanyPlanSection, () => string> = {
+    valuation: () => t('marketsCoNetDebt'),
+    forward: () => t('marketsCoForward'),
+    quarters: () => t('marketsCoQuarters'),
+    annual: () => t('marketsCoAnnual'),
+    ltm: () => 'LTM',
+    segments: () => t('marketsCoSegments'),
+  };
+  const labels = view.planLimited.map(section => names[section]());
+  return `${labels.join(', ')}: ${t('marketsFmpPlan')}`;
+}
+
 export function companyFacts(view: CompanyView): string[] {
   return [
     view.nextEarnings ? t('marketsNextEarnings', dateText(view.nextEarnings)) : '',
@@ -369,7 +390,10 @@ export type CompanyPage =
   | { kind: 'intraday'; series: IntradayView; footer: string }
   | { kind: 'quote'; lines: string[] };
 export function companyPages(view: CompanyView): CompanyPage[] {
-  const pages: CompanyPage[] = [{ kind: 'overview', title: companyTitle(view), facts: companyFacts(view), valuation: valuationTable(view), forward: forwardTable(view) }];
+  const facts = companyFacts(view);
+  const planNote = companyPlanNote(view);
+  if (planNote) facts.push(planNote);
+  const pages: CompanyPage[] = [{ kind: 'overview', title: companyTitle(view), facts, valuation: valuationTable(view), forward: forwardTable(view) }];
   for (const table of [quarterTable(view), yearTable(view)]) if (table) pages.push({ kind: 'table', table });
   for (const chart of [epsChart(view), ebitChart(view), segmentChart(view, 'revenue'), segmentChart(view, 'ebit')]) if (chart) pages.push({ kind: 'chart', chart });
   return pages;
@@ -380,8 +404,8 @@ export function companyPages(view: CompanyView): CompanyPage[] {
 export const companySource = (view: CompanyRead, provider: string, now = Date.now()) =>
   sourceLine({ ok: true, provider, source: view.source, delayNote: view.delayNote ?? '', asOf: view.asOf, ...(view.stale && { stale: view.stale }) }, now);
 
-// Which watchlist entries can have a company view: not an index, a currency, a commodity or a bond (Bloomberg's yellow
-// keys); a provider without yellow keys sends plain tickers, which can.
+// Which watchlist entries can have a company view: not an index (^GSPC), currency/future (=X/=F), or Bloomberg non-equity
+// yellow key; a provider without yellow keys sends plain tickers, which can.
 export const companyCandidate = (symbol: string) => !/^\^|=| (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
 // The older capability records could omit the flag. Only a definite no skips the route probe.
 export const mayOfferCompany = (provider: string, providers: ReadonlyArray<{ id: string; company?: boolean }>) =>

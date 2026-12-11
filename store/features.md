@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.252**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.253**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -553,7 +553,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   close when available. It opens with the quote facts on indices and sits after the overview on company
   tickers. The phone shows the same chart. Bloomberg requires a bridge that offers intraday data. Twelve Data
   uses one credit for the line, and Demo data uses invented bars.
-- Company view: click a Bloomberg ticker (or a Demo data one) for the screens a professional investor keeps for a
+- Company view: click a Bloomberg, FMP or Demo data company ticker for the screens a professional investor keeps for a
   company, as pages you swipe through: an overview (next earnings, fiscal year-end month, last fiscal year,
   currency; shares x price = market cap, net cash or net debt, = TEV; forward EPS and P/E for the next twelve months
   and six calendar years, with the analyst count when Bloomberg gives one); quarterly EPS for eight quarters
@@ -576,12 +576,18 @@ Rule for every agent: each beta release updates this file in the release commit:
   to your key). See quotes on the glasses without a PC, with previous close, open/high/low, volume and the 52-week
   range when supplied. Quotes only: no consensus or company pages. The source, quote time and exchange- and
   plan-dependent delay appear once, at the foot of the page. Basic allows eight requests per minute and 800 per day.
+- Financial Modeling Prep (FMP) on the phone: add your own key under Settings → Markets (your own FMP account; its terms
+  apply to your key). Fills the watchlist, intraday 5-minute chart, Price & consensus detail and company view
+  (valuation, forward multiples with analyst counts, quarterly EPS surprises, five reported fiscal years and estimates,
+  LTM and revenue by product segment) without Bloomberg or a PC. Indices (`^GSPC`, `^IXIC`, `^DJI`) show quote and
+  intraday only. Free allows 250 calls a day across ~87 symbols (end-of-day); symbols or sections outside your FMP plan
+  show 'Not in your FMP plan' while the rest of the page stays visible. Settings tracks this phone's FMP calls today.
 - Long-press menu: Refresh, the data source, the menu font and Extra dimming.
 - Phone: Markets' card lists the watchlist with each price and change as the glasses show them; Up / Down / Remove per
   ticker and an Add field ('IBM US Equity', '700 HK Equity', 'SPX Index'; without a yellow key, Equity is added).
-  Bloomberg keeps up to 30 tickers on the PC. Twelve Data keeps up to eight on the phone. The glasses show the
+  Bloomberg keeps up to 30 tickers on the PC. Twelve Data keeps up to eight and FMP keeps up to 30 on the phone. The glasses show the
   selected source's watchlist. Tap a ticker and the glasses open it (switching to Markets first); under the row the
-  phone shows the same company view, with charts and a numbers table per segment chart, or the quote for Twelve Data.
+  phone shows the same company view (Bloomberg, FMP or Demo), with charts and a numbers table per segment chart, or the quote for Twelve Data and indices.
 - No trading: Markets reads prices and estimates only.
 - Demo mode: invented companies and prices labelled 'Demo data', each with a full company view (a profitable grower
   and a loss-maker with losing segments among them), so the company view can be seen without Bloomberg.
@@ -771,5 +777,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.252: The Markets watchlist uses the same marks as the other modules: moving dots while a price is being read, '?' when there is no price, '/' when a security moved 1% or more since you last opened it, and '-' when you have seen it. The day's change stays in the % on the right. Phone Settings > Markets sets the move that counts as new (0.5%, 1%, 2% or 5%).
+1.0.253: Markets can use Financial Modeling Prep (FMP) with your own key: quotes, company pages with consensus estimates and analyst counts, earnings beats and misses, five years of results, revenue by segment, and the intraday chart. FMP's free key covers about 87 US symbols at end-of-day prices; its paid plans add real-time prices and more markets. Limits of your plan and the daily reset are shown in words.
 <!-- whatsnew:end -->

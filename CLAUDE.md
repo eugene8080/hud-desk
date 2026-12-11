@@ -95,9 +95,23 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
-- 2026-12-11 UTC worker markets-yahoo (Codex; NOT merged), follow-up: Yahoo is personal-only and off by default. Only
+- 2026-12-11 UTC beta 1.0.253 (bridge 1.0.253): workers markets-fmp (Antigravity) and markets-yahoo (Codex) merged:
+  FMP phone source with the user's key (company pages, consensus, surprises, segments, intraday); Yahoo Finance as a
+  PERSONAL-ONLY bridge source, off unless the bridge's own local setting enables it (steps in CLAUDE.local.md; no
+  public instructions). Privacy page naming the Markets sources published. Open: Eugene's FMP free key and checks;
+  Yahoo live check of quotes/company (the crumb answered 429 on 2026-12-11).
+- 2026-12-11 UTC worker markets-fmp (Antigravity; merged, beta 1.0.253): Financial Modeling
+  Prep (`fmp`, label `FMP`) phone source with user's own key (`apikey` query param on simple GET because OPTIONS
+  preflight with `apikey` header returned HTTP 401; `app/app.json` whitelist stays `[]`), filling watchlist, intraday
+  5-min chart, Price & consensus and CompanyView (valuation, forward multiples with analyst counts, 8-quarter EPS
+  surprises, 5 reported years + estimates, LTM, revenue segments; indices `^GSPC`/`^IXIC`/`^DJI` quote + intraday only),
+  HTTP 402/403 `'Not in your FMP plan'` per row/section, daily 429 reset (3 PM EST / 20:00 UTC) and UTC-day call counter
+  (`FMP calls today: N (this phone)`), nine languages, `FMP_SIGNUP_URL` constant, privacy policy updated (Yahoo kept
+  personal-only, out of README/store/site). `tsc`, app build and 1,612 tests (1,610 pass, 0 fail, 2 skipped) passed;
+  simulator previews (including picker with/without Yahoo) in `.local/markets-fmp/`. See docs/markets.md and docs/worklog.md.
+- 2026-12-11 UTC worker markets-yahoo (Codex; merged in 6f58078), follow-up: Yahoo is personal-only and off by default. Only
   the bridge's local config can enable its capabilities and routes. The phone shows it when that bridge advertises it.
-- 2026-12-11 UTC worker markets-yahoo (Codex; NOT merged): opt-in Yahoo Finance through the PC bridge, with
+- 2026-12-11 UTC worker markets-yahoo (Codex; merged in 6f58078): opt-in Yahoo Finance through the PC bridge, with
   its own watchlist, company and detail data, and intraday charts. Live charts passed by shape for five symbols.
   Yahoo rate-limited the live crumb. App tsc, build and 1,600 tests (1,598 pass, 0 fail, 2 skipped). See docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.252 (app only, bridge 1.0.250): worker markets-marks (Codex) merged: HUD Desk Markets uses the house marks on the glasses
@@ -542,7 +556,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.252. When Even Hub
+  1.0.253. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

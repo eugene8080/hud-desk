@@ -14,7 +14,7 @@
 // - text wears the text tokens, never a series colour; each bar has a <title> (its period and value) and each chart an
 //   accessible name that lists the values.
 import { t } from './i18n';
-import { chartDomain, companyFacts, companySource, epsChart, ebitChart, forwardTable, quarterTable, segmentChart, stackColumns, valuationTable,
+import { chartDomain, companyFacts, companyPlanNote, companySource, epsChart, ebitChart, forwardTable, quarterTable, segmentChart, stackColumns, valuationTable,
   yearTable, type BarChartModel, type CompanyTable, type StackChartModel } from './markets-company';
 import type { CompanyRead, IntradayView } from './markets-contract';
 import { dataTime, dateText, intradayFacts, intradayPrice, intradaySource, marketsErrorText, type IntradayRead } from './markets';
@@ -283,6 +283,8 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
   }
   const facts = companyFacts(view);
   if (facts.length) panel.append(el(doc, 'p', 'cv-facts muted', facts.join(' · ')));
+  const planNote = companyPlanNote(view);
+  if (planNote) panel.append(el(doc, 'p', 'note', planNote));
   const valuation = valuationTable(view), forward = forwardTable(view);
   if (valuation || forward) {
     const pair = el(doc, 'div', 'cv-pair');

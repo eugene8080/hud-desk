@@ -1197,6 +1197,27 @@ export const en = {
   marketsNewThreshold: "Mark a ticker new after a move of",
   marketsMarkLegend: "/ New move · - Seen · • Reading · ? Unknown",
   marketsTwelveTermsLink: "Twelve Data's terms",
+  // Financial Modeling Prep (FMP) phone source (2026-12-10; app/src/markets-fmp.ts, docs/markets.md).
+  marketsFmpChoice: "Financial Modeling Prep (phone, your own key)",
+  marketsFmpApiKey: "FMP API key",
+  marketsFmpGetKey: "Get a free key at FMP",
+  marketsFmpLimits: "Free: 250 calls/day (~87 symbols, EOD). Starter adds US stocks & intraday.",
+  marketsFmpSymbols: "Use FMP symbols such as AAPL, 0700.HK or ^GSPC. Coverage depends on your plan.",
+  marketsFmpKeyRequired: "Add your FMP key on the phone",
+  marketsFmpKeyAccess: "Check the FMP key",
+  marketsFmpPlan: "Not in your FMP plan",
+  marketsFmpUnavailable: "FMP data unavailable",
+  marketsFmpDelay: "delay depends on your FMP plan",
+  marketsFmpLimit: "FMP limit reached, retry in {0} s",
+  marketsFmpLimitMin: "FMP limit reached, retry in {0} min",
+  marketsFmpDaily: "FMP: today's calls used up, resets {0}",
+  marketsFmpDailyRow: "Today's calls used up, resets {0}",
+  marketsFmpCallsToday: "FMP calls today: {0} (this phone)",
+  marketsFmpIntradayLimit: "FMP rate limit. Refresh shortly.",
+  marketsFmpTerms: "Uses your own FMP account; FMP's terms apply to your key.",
+  marketsFmpTermsLink: "FMP's terms",
+  marketsCoAnnual: "Fiscal years",
+  marketsCoSegments: "Segments",
 };
 
 export type Key = keyof typeof en;

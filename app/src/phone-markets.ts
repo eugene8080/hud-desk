@@ -10,6 +10,7 @@ import { dailyLimitText, detailLines, displaySymbol, fixed, formatPct, formatPri
   type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA } from './markets-twelve-data';
+import { FMP, FMP_HOME_URL, FMP_SIGNUP_URL, FMP_TERMS_URL } from './markets-fmp';
 import { renderCompanyPanel, renderIntradayPanel } from './phone-company';
 import { DEFAULT_MARKET_THRESHOLD, MARKET_THRESHOLDS, marketMarker, type MarketThreshold } from './markets-read';
 
@@ -22,9 +23,9 @@ export type MarketsDeps = {
   // The glasses supply the watchlist when their Markets module opens.
   readWatchlist?(): Promise<MarketWatchlist>;
   changed(settings?: MarketsSettings): void;
-  keySaved?(): boolean;
-  saveKey?(key: string): Promise<void>;
-  creditsToday?(): number;
+  keySaved?(provider?: string): boolean;
+  saveKey?(key: string, provider?: string): Promise<void>;
+  creditsToday?(provider?: string): number;
   marker?(provider: string, quote: MarketQuote, reading: boolean, failed: boolean): string;
   threshold?(): MarketThreshold;
   setThreshold?(value: MarketThreshold): Promise<void>;
@@ -116,7 +117,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     if (loadError && status.textContent === loadError) status.textContent = '';
     quotes = answer ?? null;
     reading = !!pending;
-    failed = unavailable ?? (answer?.provider !== TWELVE_DATA && !!answer?.stale);
+    failed = unavailable ?? (answer?.provider !== TWELVE_DATA && answer?.provider !== FMP && !!answer?.stale);
     loadError = error ? marketsErrorText(error) : '';
     draw();
   }
@@ -169,7 +170,8 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   function setKey(value: string) {
     if (!deps.saveKey) return;
     const save = deps.saveKey;
-    void update(async () => { await save(value); keyInput.value = ''; });
+    const target = settings?.provider;
+    void update(async () => { await save(value, target); keyInput.value = ''; });
   }
 
   const quoteOf = (symbol: string): MarketQuote | undefined => shownQuotes()?.items.find(item => item.symbol === symbol);
@@ -275,10 +277,10 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
         const direction = quote.changePct > 0 ? ' up' : quote.changePct < 0 ? ' down' : '';
         value.append(el(doc, 'span', `mkt-chg${direction}`, formatPct(quote.changePct)));
       }
-      if (settings?.provider === TWELVE_DATA) value.append(el(doc, 'span', 'muted', quoteTimeText(quote)));
+      if (settings?.provider === TWELVE_DATA || settings?.provider === FMP) value.append(el(doc, 'span', 'muted', quoteTimeText(quote)));
     }
     const rowStatus = quote
-      ? (quote.dailyLimitReset && dailyBanner ? (quote.cached ? tr('marketsCached') : '') : marketQuoteStatus(quote))
+      ? (quote.dailyLimitReset && dailyBanner ? (quote.cached ? tr('marketsCached') : '') : marketQuoteStatus(quote, settings?.provider))
       : '';
     if (rowStatus) value.append(el(doc, 'span', 'muted', rowStatus));
     row.append(value);
@@ -304,7 +306,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     const available = shownQuotes();
     const dailyReset = available?.dailyLimitReset ?? available?.items.find(item => item.dailyLimitReset)?.dailyLimitReset;
     dailyLimit.hidden = !dailyReset;
-    dailyLimit.textContent = dailyReset ? dailyLimitText(dailyReset) : '';
+    dailyLimit.textContent = dailyReset ? dailyLimitText(dailyReset, available?.provider) : '';
     const watchlist = settings?.watchlist ?? [];
     if (openSymbol && settings && !watchlist.includes(openSymbol)) openSymbol = null;
     list.replaceChildren(...(settings
@@ -312,12 +314,14 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       : [el(doc, 'p', 'muted', loadError || tr('loadingShort'))]));
     // The source, the data time and the delay of what the list shows (the contest's rules: every view names them).
     source.textContent = available ? sourceLine(available) : '';
-    if (available?.provider === TWELVE_DATA) {
+    if (available?.provider === TWELVE_DATA || available?.provider === FMP) {
       const text = source.textContent;
       const at = text.indexOf(available.source);
       if (at >= 0) {
-        const link = getKey.cloneNode(false) as HTMLAnchorElement;
-        link.textContent = available.source;
+        const link = el(doc, 'a', '', available.source);
+        link.href = available.provider === FMP ? FMP_HOME_URL : 'https://twelvedata.com/';
+        link.target = '_blank';
+        link.rel = 'noreferrer';
         source.replaceChildren(text.slice(0, at), link, text.slice(at + available.source.length));
       }
     }
@@ -338,6 +342,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     if (providers.length > 1) {
       const options = providers.map(provider => {
         const name = provider.id === TWELVE_DATA ? tr('marketsPhoneChoice') :
+          provider.id === FMP ? tr('marketsFmpChoice') :
           provider.id === 'yahoo' ? tr('marketsYahooChoice') :
           provider.id === 'bloomberg' ? tr('marketsBloombergChoice') : provider.name;
         const option = el(doc, 'option', '', name);
@@ -371,31 +376,39 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     form.hidden = settings?.max === 0;
     add.disabled = busy || !settings || full;
     input.disabled = busy || !settings || full;
-    const phone = settings?.provider === TWELVE_DATA;
+    const isTwelve = settings?.provider === TWELVE_DATA;
+    const isFmp = settings?.provider === FMP;
+    const phone = isTwelve || isFmp;
     input.placeholder = full ? tr('marketsFull', settings!.max)
-      : yahoo ? tr('marketsYahooSymbols') : phone ? 'AAPL' : tr('marketsAddPlaceholder');
+      : yahoo ? tr('marketsYahooSymbols') : isFmp ? 'AAPL, 0700.HK, ^GSPC' : isTwelve ? 'AAPL' : tr('marketsAddPlaceholder');
     title.textContent = inSettings ? tr('moduleMarkets') : tr('marketsWatchlist');
     keyForm.hidden = !phone || !deps.saveKey;
     keyInput.disabled = saveKey.disabled = busy;
-    keyLabel.textContent = tr('marketsApiKey');
-    keyInput.placeholder = deps.keySaved?.() ? tr('marketsKeySaved') : '';
+    keyLabel.textContent = tr(isFmp ? 'marketsFmpApiKey' : 'marketsApiKey');
+    const hasKey = !!deps.keySaved?.(settings?.provider);
+    keyInput.placeholder = hasKey ? tr('marketsKeySaved') : '';
     saveKey.textContent = tr('marketsSaveKey');
     removeKey.textContent = tr('marketsRemoveKey');
-    removeKey.disabled = busy || !deps.keySaved?.();
-    getKey.textContent = tr('marketsGetKey');
-    limits.textContent = tr('marketsBasicLimits');
-    const usedToday = phone && deps.creditsToday ? deps.creditsToday() : undefined;
+    removeKey.disabled = busy || !hasKey;
+    getKey.href = isFmp ? FMP_SIGNUP_URL : 'https://twelvedata.com/';
+    getKey.textContent = tr(isFmp ? 'marketsFmpGetKey' : 'marketsGetKey');
+    limits.textContent = tr(isFmp ? 'marketsFmpLimits' : 'marketsBasicLimits');
+    const usedToday = phone && deps.creditsToday ? deps.creditsToday(settings?.provider) : undefined;
     creditsToday.hidden = usedToday === undefined;
-    if (usedToday !== undefined) creditsToday.textContent = tr('marketsTwelveCreditsToday', fixed(usedToday, 0));
-    // 'Uses your own Twelve Data account; Twelve Data's terms apply to your key.', the terms phrase linked.
-    const sentence = tr('marketsTwelveTerms'), phrase = tr('marketsTwelveTermsLink'), cut = sentence.indexOf(phrase);
+    if (usedToday !== undefined) {
+      creditsToday.textContent = tr(isFmp ? 'marketsFmpCallsToday' : 'marketsTwelveCreditsToday', fixed(usedToday, 0));
+    }
+    // 'Uses your own <provider> account; <provider>'s terms apply to your key.', the terms phrase linked.
+    const sentence = tr(isFmp ? 'marketsFmpTerms' : 'marketsTwelveTerms');
+    const phrase = tr(isFmp ? 'marketsFmpTermsLink' : 'marketsTwelveTermsLink');
+    const cut = sentence.indexOf(phrase);
     const termsLink = el(doc, 'a', '', phrase);
-    termsLink.href = TWELVE_DATA_TERMS;
+    termsLink.href = isFmp ? FMP_TERMS_URL : TWELVE_DATA_TERMS;
     termsLink.target = '_blank';
     termsLink.rel = 'noreferrer';
     terms.replaceChildren(...(cut >= 0 ? [sentence.slice(0, cut), termsLink, sentence.slice(cut + phrase.length)] : [sentence, ' ', termsLink]));
     symbolNote.hidden = !phone;
-    symbolNote.textContent = tr('marketsTwelveSymbols');
+    symbolNote.textContent = tr(isFmp ? 'marketsFmpSymbols' : 'marketsTwelveSymbols');
     refresh.disabled = busy;
     tickerNote.hidden = (settings?.provider !== 'bloomberg' && !yahoo) || form.hidden;
     tickerNote.textContent = tr(yahoo ? 'marketsYahooSymbols' : 'marketsTickerNote');

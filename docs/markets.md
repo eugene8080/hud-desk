@@ -25,8 +25,8 @@ Every page that shows data names its source, the data time and the delay (Even's
   the ticker. `-` means it is within the threshold. The first usable quote starts at `-` and becomes the baseline.
   Opening a ticker on the glasses or tapping it on the phone records the usable price shown by Price and consensus
   or the company overview. For a valid row, the watchlist takes that price when it differs from the list price.
-  The phone stores up to 300 prices as `[provider, symbol, price]` entries, oldest first. Bloomberg, Twelve Data
-  and Demo keep separate baselines. Removing a symbol forgets its baseline for that provider.
+  The phone stores up to 300 prices as `[provider, symbol, price]` entries, oldest first. Bloomberg, Twelve Data,
+  FMP and Demo keep separate baselines. Removing a symbol forgets its baseline for that provider.
 - **Failure**: the watchlist shows why (`Bloomberg Terminal not running`, `... not logged in`, `No Python with
   blpapi on the PC`, `Data source did not answer`) and keeps the last prices and time with an `(old)` marker when
   available. With no prices yet, select the Retry row or use Refresh. Markets waits for an open or refresh after a failure.
@@ -54,8 +54,8 @@ line, and the data source when there is more than one. The module page shares it
 the card in Settings can also read the list. The phone's Refresh button reads the watchlist and the ticker panel,
 if one is open. The marks before the tickers match the glasses. Under **Settings > Markets**, choose 0.5%, 1%, 2% or 5%
 in **Mark a ticker new after a move of**. The default is 1%. Watchlist edits keep available prices and apply to the
-next read. Bloomberg saves its watchlist on the PC (`POST /api/markets/settings`), and Twelve Data saves its
-watchlist on the phone. The glasses read the same watchlist as the card. A tap on a ticker opens it on the glasses and
+next read. Bloomberg saves its watchlist on the PC (`POST /api/markets/settings`), and Twelve Data and FMP each save
+their own watchlist on the phone. The glasses read the same watchlist as the card. A tap on a ticker opens it on the glasses and
 its company view (or quote) under the row (section 'Company view').
 
 ## Intraday price
@@ -130,9 +130,85 @@ keep it. HUD Markets (`app/app.markets.json`) lists the origin.
 The provider's Authorization preflight passed in the earlier networking probe. [Even networking](https://hub.evenrealities.com/docs/build/networking) ·
 [HUD Markets phone networking and packaging](markets-phone.md)
 
-Use the Bloomberg choice with a paired PC for Terminal data, or choose Demo data to enter the existing Demo mode.
+Use the Bloomberg choice with a paired PC for Terminal data, choose **Financial Modeling Prep** for phone-only company
+fundamentals and quotes, or choose Demo data to enter the existing Demo mode.
 Turn Demo mode off under the connection settings to return to your real source. For provider attribution and the
 open BYOK terms question, see the [HUD Markets store notes](../store/hud-markets.md).
+
+## Financial Modeling Prep (FMP) in HUD Desk
+
+FMP (`app/src/markets-fmp.ts`, provider ID `fmp`, source label `FMP`) runs directly from the phone WebView against
+`https://financialmodelingprep.com/stable/...` using the user's own API key, filling the company view (quote, valuation,
+forward multiples, quarterly EPS surprises, fiscal years, LTM, product segments, intraday) and Price & consensus without
+Bloomberg or a PC bridge.
+
+1. Open HUD Desk in the Even Realities app with your G2 connected to the phone (no PC pairing required).
+2. In **Settings → Markets**, choose **Financial Modeling Prep (phone, your own key)** under **Data source**. Use **Get a
+   free key at FMP** (`FMP_SIGNUP_URL`, one exported constant in `app/src/markets-fmp.ts`) to register, paste your key
+   into the password field and tap **Save key**. **Remove key** clears the key and all FMP caches.
+3. Write symbols in FMP's form: `AAPL`, `0700.HK`, `^GSPC`. FMP keeps its own watchlist on the phone (up to 30 symbols,
+   default `AAPL`, `MSFT`). Indices (`^GSPC`, `^IXIC`, `^DJI`) open quote + intraday only and never call company endpoints.
+
+**Key handling and CORS (probed 2026-12-10 UTC)**:
+- Although FMP's `/stable/` documentation lists both `?apikey=` and an `apikey` header, probing `OPTIONS` with an
+  unrelated `Origin` (`https://example.org`) and `Access-Control-Request-Headers: apikey` (and `Authorization`,
+  `X-API-Key`) against `/stable/quote`, `/stable/batch-quote`, `/stable/profile`, and `/stable/income-statement` returned
+  **HTTP 401** (even though `Access-Control-Allow-Headers` includes `apikey`). Browsers and WebViews reject any non-2xx
+  CORS preflight, so header auth fails in the WebView.
+- HUD Desk therefore sends the key as the `apikey` query parameter on simple CORS `GET` requests (no custom headers ->
+  no preflight; `GET` returns `Access-Control-Allow-Origin: *`), with `redirect: 'error'`, `credentials: 'omit'`, and
+  `cache: 'no-store'`. The key is never written to logs, Diagnostics, error strings, DOM text, or stored URLs.
+- Manifest: HUD Desk's `app/app.json` network whitelist stays `[]` (coordinator decision 2026-12-10).
+
+**Endpoints and field mapping** ([FMP Stable API docs](https://site.financialmodelingprep.com/developer/docs/stable)):
+
+| View / field | FMP `/stable/` endpoint | Mapped fields | Cache |
+| --- | --- | --- | --- |
+| Watchlist quotes | `/stable/batch-quote?symbols=...` (falls back to `/stable/quote?symbol=...` on HTTP 402) | `price`, `change`, `changePercentage`, `previousClose`, `open`, `dayHigh`, `dayLow`, `volume`, `yearLow`, `yearHigh`, `marketCap`, `timestamp`, `name`, `exchange` | 60 s (errors not cached) |
+| Currency & profile | `/stable/profile?symbol=...` | `currency`, `companyName`, `exchange`, `marketCap`, `range` (fills quote currency when absent) | 24 h |
+| Annual history & FY metadata | `/stable/income-statement?symbol=...&period=annual&limit=5` | `reportedCurrency`, `date` (`fiscalYearEndMonth`, `lastReportedPeriod`), `fiscalYear`, `revenue`, `operatingIncome`/`ebit`, `epsDiluted`/`eps`, `weightedAverageShsOutDil` | 24 h |
+| LTM (sum of 4 quarters) | `/stable/income-statement?symbol=...&period=quarter&limit=4` | Sum of 4 consecutive quarters (same currency) for `revenue`, `operatingIncome`/`ebit`, `epsDiluted`/`eps`; updates `lastReportedPeriod` | 24 h |
+| Net debt & EV | `/stable/balance-sheet-statement?symbol=...&period=quarter&limit=1` (falls back to `period=annual&limit=1`) | `netDebt` (else `totalDebt - cash`), `reportedCurrency`; `marketCapM = marketCap / 1e6`, `tevM = marketCapM + netDebtM` | 24 h |
+| Forward multiples & estimates | `/stable/analyst-estimates?symbol=...&period=annual&limit=10` | Future fiscal years (`epsAvg`, `numAnalystsEps`, `revenueAvg`, `ebitAvg`, `ebitdaAvg`) -> `forward` (FY1..FY5 + P/E), `annual` estimates, and `detail` FY1/FY2 consensus | 24 h |
+| Quarterly EPS & next earnings | `/stable/earnings?symbol=...&limit=12` | Up to 8 quarters (`epsActual`, `epsEstimated`, `surprise = actual - estimate`, `basis: 'adjusted'`), earliest future unreported `date` -> `nextEarnings` | 24 h |
+| Product segments (revenue) | `/stable/revenue-product-segmentation?symbol=...&period=annual&structure=flat` | Annual product-line revenue in millions (up to 5 periods, oldest first). FMP does not provide segment EBIT; omitted with no placeholder. | 24 h |
+| Target price (detail only) | `/stable/price-target-consensus?symbol=...` | `targetConsensus` (fallback `targetMedian`) | 24 h |
+| Analyst ratings (detail only) | `/stable/grades-consensus?symbol=...` | `strongBuy`+`buy`, `hold`, `sell`+`strongSell`, weighted 1–5 `average` | 24 h |
+| Intraday (5-min bars) | `/stable/historical-chart/5min?symbol=...&from=...&to=...` | Latest exchange-timezone session (mapped from exchange/suffix to IANA zone), `previousClose`, OHLC, thinned to at most 120 points | 60 s live / 15 min closed |
+
+Units are converted to millions for `CompanyView` amounts and kept in FMP's `reportedCurrency` without conversion; if a
+quote's currency differs from `reportedCurrency`, price-derived totals (`price`, `marketCapM`, `tevM`, `P/E`) are omitted
+so two currencies are never mixed.
+
+**Calls per view**:
+- **Watchlist refresh**: **1 call** on Starter+ (`/stable/batch-quote`; plus 1 `/stable/profile` per uncached equity once
+  per 24 h). On Free (where `/stable/batch-quote` returns 402), HUD Desk falls back to `/stable/quote` per symbol (**N
+  calls**) and skips `batch-quote` until the key changes.
+- **Company view (first open of the day)**: **7 calls** after the watchlist (**6** cached 24 h fundamental endpoints + **1**
+  intraday), or **9 calls** cold without a prior watchlist read (adds quote + profile).
+- **Company view (same-day Refresh)**: **1–2 calls** (quote + intraday; profile and all 6 fundamental endpoints stay cached
+  for 24 h).
+- **Price & consensus (`detail`) on a company**: **2 extra calls** (`price-target-consensus` + `grades-consensus`, cached 24 h;
+  reuses cached quote, profile, balance sheet, estimates and earnings).
+- **Index (`^GSPC`, `^IXIC`, `^DJI`)**: **1–2 calls** (quote + intraday only).
+
+**Plan limits, reset rule and call counter** ([FMP Pricing](https://site.financialmodelingprep.com/pricing-plans),
+[FMP FAQs](https://site.financialmodelingprep.com/faqs), [FMP Terms](https://site.financialmodelingprep.com/terms-of-service)):
+- **Free plan**: 250 calls/day, ~87 symbols, end-of-day data. Any symbol or endpoint refused with HTTP 402/403 (or FMP's
+  *"not available under your current subscription"* / *"Restricted Endpoint"* / *"Special Endpoint"* wording) shows
+  `Not in your FMP plan` on that watchlist row or company overview/detail section while the rest of the page still renders.
+- **Starter plan**: 300 calls/minute, US stocks, batch quotes, intraday 5-minute bars, quarterly statements and estimates.
+- **Daily limit / 429**: Per FMP's FAQ, the Free plan's 250 calls/day quota resets every 24 hours at **3 PM EST**
+  (`20:00 UTC`; or a later `Retry-After` header). Glasses row 0 shows `Daily limit, resets HH:MM` (phone time zone),
+  affected rows show `Today's calls used up, resets HH:MM`, and the phone card shows `FMP: today's calls used up, resets
+  HH:MM` once at the top. Per-minute 429s show `FMP limit reached, retry in N s` (<= 90 s) or `N min` (> 90 s).
+- **Calls today**: HUD Desk counts this phone's FMP API calls per UTC day (persisted in local storage across reloads,
+  reset at `00:00 UTC`) and shows `FMP calls today: N (this phone)` in Settings and on the Markets card.
+- **Attribution**: Every FMP view carries `Source: FMP`, the data/quote time, and `delay depends on your FMP plan`
+  (linked to FMP on the phone). Sharing a glasses picture of FMP shows the Markets licence line (`shotMarketsLicence`).
+- Previews (synthetic FMP fixtures, official simulator, 2026-12-10): `.local/markets-fmp/` in the worker's worktree
+  (not tracked): `01-phone-settings-fmp.png`, `02-glasses-watchlist-fmp.png`, `03-glasses-company-overview-fmp.png`,
+  `04-phone-company-card-fmp.png`, `05-glasses-company-intraday-fmp.png`, `06-glasses-company-quarters-fmp.png`.
 
 ## Providers
 
@@ -162,73 +238,12 @@ Errors are `MarketsError(code, status)`. Watchlists are kept per provider, becau
   remembered for 5 minutes). Request deadline 12 s; past it the worker is stopped and the next request starts a new
   one. Delay note: real-time or delayed by exchange, as the Terminal's entitlements allow.
 - **demo** (`app/src/markets-demo.ts`, Demo mode only): invented companies and prices, source `Demo data`.
-- **yahoo** (`bridge/markets-yahoo.mjs`): a personal-only source through a locally configured PC bridge. See [Yahoo Finance (unofficial)](#yahoo-finance-unofficial).
 - **HUD Markets' phone providers** (Twelve Data, its Demo data): in the app package, not on the bridge; same quote and
   detail fields (below).
 
 Symbols for Bloomberg: `bloombergSecurity` writes the ticker in capitals and the yellow key in Bloomberg's form
 (`ibm us` -> `IBM US Equity`, `spx index` -> `SPX Index`); without a key, `Equity` is added. `/isin/...` forms pass.
 At most 48 characters of `A-Z a-z 0-9 space . / = : + & ' -`.
-
-### Yahoo Finance (unofficial)
-
-Yahoo Finance is off by default and intended for personal use at your own risk. To enable it on your own
-bridge, add `"yahoo": { "enabled": true }` inside the `"markets"` object in `bridge/config.local.json`.
-Keep `markets.enabled` unset or set it to `true`. Restart your bridge, then choose **Yahoo Finance
-(unofficial, through your PC)** in **Settings > Markets**.
-The phone only shows the choice when its bridge advertises it. The enabled provider supports company and
-intraday views without Bloomberg or Python and keeps its own watchlist. A bridge configured without Bloomberg
-starts with no default source. Yahoo symbols are case-insensitive and use Yahoo’s suffixes, for example `AAPL`, `0700.HK`,
-`^GSPC`, `^HSI`, `EURUSD=X` and `CL=F`. The default Yahoo watchlist is `^GSPC`, `^NDX` and `^HSI`.
-
-Yahoo has no public Finance API. The endpoints can change or stop working without notice, and pricing delays
-vary by exchange. Yahoo’s US Terms §6.10.9 forbid automated access or collection without Yahoo’s express prior permission.
-The chart endpoints omit the CORS header required by the phone. [Yahoo Terms](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html)
-[Yahoo exchange delays](https://help.yahoo.com/kb/yahoo-finance-plus/partnerships-sln2310.html)
-[Phone networking probe](markets-phone.md).
-
-| View | Endpoint and mapping |
-| --- | --- |
-| Watchlist and quote | `query1.finance.yahoo.com/v7/finance/quote` batches up to 30 symbols and returns price, change, percentage, previous close, open, high, low, volume, 52-week range, market cap, currency and last trade time where present. Indices, currencies and futures use the quote and chart views. |
-| Price and consensus | `query2.finance.yahoo.com/v10/finance/quoteSummary/<symbol>` uses `earningsTrend` periods `+0y` and `+1y` for FY1/FY2 EPS and revenue averages and analyst counts. `financialData` gives target and recommendation mean, with the mean reversed to the app’s 1 sell to 5 buy scale. Current `recommendationTrend` combines strong buys with buys and strong sells with sells. `calendarEvents` gives the earliest expected earnings date. |
-| Company overview and quarters | The same `quoteSummary` request supplies forward EPS, P/E and consensus counts. `defaultKeyStatistics` supplies shares, enterprise value, fiscal year end, most recent quarter and trailing EPS. Latest quote price and market cap come from v7. `financialData` supplies debt and cash for net debt. The bridge derives market cap from price and shares or EV from cap and net debt when the direct figures are missing. `earningsHistory` gives quarterly EPS actuals and estimates and the bridge calculates actual minus estimate. |
-| Annual and LTM | `query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/<symbol>` requests annual and trailing `TotalRevenue`, `OperatingIncome` and `DilutedEPS` together. `incomeStatementHistory` can fill missing dated actuals from `totalRevenue`, `operatingIncome` and `dilutedEPS`. The FY1/FY2 estimates fill projected years. `financialData.totalRevenue` and trailing EPS can fill missing LTM cells. Amounts in the company view use millions. |
-| Intraday | `query1.finance.yahoo.com/v8/finance/chart/<symbol>?range=1d&interval=5m` reads regular-session bars without a cookie. The bridge uses the chart’s exchange time zone, selects the most recent exchange-local session, takes the previous close from chart metadata for a one-day response and keeps up to 120 points. After the session closes, the chart is marked closed. |
-
-The company view leaves out segments and missing figures, including forward EBIT and any annual or trailing fields
-Yahoo omits. Quote and company pages can use different currencies for listing prices and fundamentals. Detail labels
-consensus in the reporting currency and omits P/E when the currencies differ. The company contract has one currency,
-so it leaves out figures known to be in a different currency.
-
-A cold company view takes one quote batch, one summary and one fundamentals request. A chart adds one independent
-request. A fresh watchlist quote removes the quote call, and detail and company share a summary for 60 seconds.
-The first authenticated read takes two extra requests for an anonymous cookie from `fc.yahoo.com` and a crumb from
-`query1.finance.yahoo.com/v1/test/getcrumb`. The bridge keeps both in memory and refreshes them once on HTTP 401
-or an Invalid Crumb answer. It reports refusal if the refresh fails. HTTP 429 tells the user to wait and blocks
-further requests in that group for at least 60 seconds or Yahoo’s longer `Retry-After`. Chart requests have their
-own backoff. Unknown quote symbols are per-row errors.
-
-The bridge runs Yahoo requests sequentially with a 3.5-second timeout per request. It reads on open and manual
-refresh, with no polling. The bridge caches quotes for 10 seconds, detail for 60 seconds, company fundamentals
-for 15 minutes and charts for 60 seconds live or 15 minutes closed. On failure it can return the kept answer,
-marked old with its original time, within 30 minutes.
-
-The live shape check used the provider directly. The session request was rate-limited, so the authenticated
-quote, detail and company mappings were checked with synthetic responses. All five live chart lines printed
-the same field names. The standalone AAPL timeseries probe returned annual and trailing operating-income records.
-The revenue and diluted EPS series contained metadata only.
-
-```text
-quote batch yahoo-rate-limit
-intraday fields: asOf,currency,delayNote,high,intervalMin,last,live,low,open,points,previousClose,session,source,symbol
-AAPL     intraday points  79  session pattern YYYY-MM-DD
-0700.HK  intraday points  67  session pattern YYYY-MM-DD
-^GSPC    intraday points  79  session pattern YYYY-MM-DD
-^HSI     intraday points  70  session pattern YYYY-MM-DD
-EURUSD=X intraday points 120  session pattern YYYY-MM-DD
-timeseries AAPL: annualOperatingIncome 4; trailingOperatingIncome 2
-timeseries AAPL: annualTotalRevenue, trailingTotalRevenue, annualDilutedEPS, trailingDilutedEPS metadata only
-```
 
 ## Routes
 
@@ -246,12 +261,10 @@ Reader): the watchlist is personal and the Desktop API licence is for the Termin
 | `GET /api/markets/intraday?provider=&symbol=` | `{ intraday: IntradayView, stale? }` |
 
 `GET /api/capabilities` has `markets: { providers: [{ id, name, source, delayNote, where, company?, intraday? }] }` and `markets` in
-`modules` when the bridge offers Markets. Yahoo is advertised without a network probe only when
-`markets.yahoo.enabled` is `true` in `bridge/config.local.json`. Explicit requests for `provider=yahoo`
-return HTTP 404 `not-supported` while Yahoo is disabled. The app can still use its phone sources.
+`modules` when the bridge offers Markets. The app can still use its phone sources.
 
 Error codes: `terminal-offline` (503), `not-logged-in` (503), `not-entitled` (403), `no-python` / `no-blpapi` (503),
-`timeout` (504), `failed` / `yahoo-refused` (502), `yahoo-rate-limit` (429),
+`timeout` (504), `failed` (502),
 `bad request` / `bad symbol` / `bad watchlist` / `unknown provider` (400). Row
 errors inside an answer: `unknown symbol`, `no price`, `no data`.
 
@@ -561,8 +574,8 @@ offers every module shows seven buttons. The labelled bar overflowed 360 px (Ger
 name was tried and reverted because it broke the four-text-sizes rule.
 
 Sharing a glasses picture of the Markets pages (phone 'Glasses picture') shows a licence line while the source
-is Bloomberg or Twelve Data: "Market data on this picture is licensed to you; check your data provider's terms
-before you share it." (nine languages, `shotMarketsLicence`). Yahoo Finance shows its sharing terms line.
+is Bloomberg, Twelve Data or FMP: "Market data on this picture is licensed to you; check your data provider's terms
+before you share it." (nine languages, `shotMarketsLicence`).
 Demo data shows no line. Coding, Email, Messaging
 and AI Chat keep their own line. `app/src/share.ts` `sharePictureNote`.
 

@@ -78,6 +78,7 @@ import { companyCandidate, companyPages, companySource, companyTitle, mayOfferCo
 import { quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
+import { FMP, FMP_SOURCE } from './markets-fmp';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
@@ -3336,7 +3337,7 @@ function readMarketsWatchlist(): Promise<MarketWatchlist> {
   const revision = marketsRevision;
   const previous = marketsWatchlist.answer;
   marketsQuoteRequest = marketsSource().quotes().then(answer => ({
-    answer, error: answer.stale?.error, failed: answer.provider !== TWELVE_DATA && !!answer.stale,
+    answer, error: answer.stale?.error, failed: answer.provider !== TWELVE_DATA && answer.provider !== FMP && !!answer.stale,
   }), error => {
     const code = marketReadError(error);
     diag('Markets: ' + code);
@@ -3385,7 +3386,7 @@ async function refreshMarketsFromPhone() {
 const marketsRowsPerPage = () => marketsPageSize() - Number(!!marketsWatchlist.error);
 const marketsColumns = (quote: MarketQuote) => {
   const reading = !!marketsQuoteRequest;
-  return marketColumns(quote, marketMarks.marker(marketsProviderId, quote, reading, !!marketsWatchlist.failed), reading);
+  return marketColumns(quote, marketMarks.marker(marketsProviderId, quote, reading, !!marketsWatchlist.failed), reading, marketsProviderId);
 };
 
 function recordMarketOpen(provider: string, symbol: string, result: MarketSecurity) {
@@ -3436,9 +3437,9 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
   const empty: SessionColumns = { marker: '', title: tr('marketsEmpty'), right: '' };
   const columns = rows.length ? rows.map(marketsColumns) : [empty];
   const headings = rows.length ? [] : [1];
-  if (answer.provider === TWELVE_DATA && rows.length) {
+  if ((answer.provider === TWELVE_DATA || answer.provider === FMP) && rows.length) {
     headings.push(columns.length + marketsFirstRow);
-    columns.push({ marker: '', title: twelveDataListNote(rows, answer.delayNote), right: '' });
+    columns.push({ marker: '', title: twelveDataListNote(rows, answer.delayNote, answer.provider), right: '' });
   }
   if (answer.provider === 'yahoo') {
     headings.push(columns.length + marketsFirstRow);
@@ -3679,7 +3680,7 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   if (company) {
     const quotes = marketsWatchlist.answer?.provider === provider ? marketsWatchlist.answer : undefined;
     const name = quotes?.items.find(item => item.symbol === symbol)?.name;
-    const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider);
+    const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider === FMP ? FMP_SOURCE : provider);
     const identity: CompanyRead = { symbol, name, source: label, delayNote: quotes?.delayNote ?? profile?.delayNote, units: 'millions', asOf: '' };
     return openMarketCompany(identity, provider, request, load, leave, opened);
   }
@@ -9266,9 +9267,9 @@ async function main() {
     marketsSource: () => marketsSource(),
     marketsReadWatchlist: refreshMarketsFromPhone,
     marketsChanged: settings => { void marketsChanged(settings); },
-    marketsKeySaved: () => deskMarkets.keySaved(),
-    marketsSaveKey: key => deskMarkets.saveKey(key),
-    marketsCreditsToday: () => deskMarkets.creditsToday(),
+    marketsKeySaved: provider => deskMarkets.keySaved(provider),
+    marketsSaveKey: (key, provider) => deskMarkets.saveKey(key, provider),
+    marketsCreditsToday: provider => deskMarkets.creditsToday(provider),
     marketsMark: marketMarks.marker,
     marketsThreshold: marketMarks.threshold,
     marketsSetThreshold: setMarketThreshold,

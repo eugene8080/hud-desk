@@ -31,6 +31,11 @@ Twelve Data was selected because its quote and Authorization preflight both pass
 
 ## Second phone source: provider comparison (2026-12-10 UTC)
 
+Status (2026-12-10 UTC): Financial Modeling Prep (`fmp`) is implemented in HUD Desk (`app/src/markets-fmp.ts`, see
+[Markets](markets.md#financial-modeling-prep-fmp-in-hud-desk)) with the user's own API key (sent via `apikey` query
+parameter on simple GET because `OPTIONS` preflight with an `apikey` header returned HTTP 401; `app/app.json` whitelist
+unchanged `[]`).
+
 Eugene asked for a source with more of the Bloomberg data points than Twelve Data's quote. Research by a coordinator
 subagent from the providers' pricing pages and API docs (2026-12-10); CORS probed by the coordinator with an unrelated
 HTTPS Origin and no key: FMP, Finnhub, Alpha Vantage, Massive (Polygon, renamed 2025-10-30) and Twelve Data answer

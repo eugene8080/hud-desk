@@ -16,7 +16,7 @@ import * as textMatch from '../app/src/text-match.mjs';
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const marketModules = Object.create(null);
-for (const name of ['coding-read', 'markets-read', 'markets-intraday', 'markets-twelve-data', 'markets-desk', 'markets']) {
+for (const name of ['coding-read', 'markets-read', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -489,6 +489,63 @@ test('switching Markets provider refreshes quotes instead of showing no-price pl
   assert.match(container(h, 'menu-count').content, /Daily limit, resets \d\d:\d\d/);
   assert.match(body(), /RLCD · Today's credits used up, resets \d\d:\d\d/);
   assert.equal(phone.marketsCreditsToday(), 3);
+});
+
+test('HUD Desk opens FMP Markets without a PC bridge: company view on equities, quote+intraday on indices, plan limit on blocked rows', async () => {
+  const seenPaths = [];
+  const secret = 'invented-fmp-secret-key';
+  const h = await moduleHarness({
+    paired: false,
+    healthError: new Error('Failed to fetch'),
+    storage: { code: '', lang: 'en', 'markets-source': 'fmp', 'markets-fmp-key': secret, 'markets-fmp-list': '["NWTQ","^INX1","0001.XF"]' },
+    marketFetch: async url => {
+      const p = url.pathname;
+      const sym = url.searchParams.get('symbol') ?? url.searchParams.get('symbols');
+      seenPaths.push(`${p}:${sym}`);
+      if (p === '/stable/batch-quote') {
+        return Response.json([
+          { symbol: 'NWTQ', name: 'Northwind Devices', price: 120.5, change: 2.5, changePercentage: 2.12, previousClose: 118, marketCap: 120_500_000_000, exchange: 'NASDAQ', timestamp: 1796916300 },
+          { symbol: '^INX1', name: 'Broad Composite', price: 4210.5, change: -15.25, changePercentage: -0.36, previousClose: 4225.75, exchange: 'INDEX', timestamp: 1796916300 },
+        ]);
+      }
+      if (p === '/stable/quote' && sym === '0001.XF') {
+        return Response.json({ 'Error Message': 'not available under your current subscription' }, { status: 402 });
+      }
+      if (p === '/stable/profile') return Response.json([{ symbol: 'NWTQ', companyName: 'Northwind Devices', currency: 'USD', exchange: 'NASDAQ', marketCap: 120_500_000_000 }]);
+      if (p === '/stable/income-statement') return Response.json([
+        { date: '2026-09-26', fiscalYear: '2026', reportedCurrency: 'USD', revenue: 48_000_000_000, operatingIncome: 14_400_000_000, epsDiluted: 11.2, weightedAverageShsOutDil: 1_000_000_000 },
+      ]);
+      if (p === '/stable/balance-sheet-statement') return Response.json([{ date: '2026-09-26', reportedCurrency: 'USD', netDebt: -8_000_000_000 }]);
+      if (p === '/stable/analyst-estimates') return Response.json([{ date: '2027-09-25', revenueAvg: 53_000_000_000, ebitAvg: 15_900_000_000, epsAvg: 12.4, numAnalystsEps: 32 }]);
+      if (p === '/stable/earnings') return Response.json([{ date: '2027-01-28', epsActual: null, epsEstimated: 3.25 }, { date: '2026-10-29', epsActual: 3.15, epsEstimated: 3.05 }]);
+      if (p === '/stable/revenue-product-segmentation') return Response.json([{ date: '2026-09-26', fiscalYear: 2026, data: { Hardware: 26_000_000_000, Cloud: 22_000_000_000 } }]);
+      if (p === '/stable/historical-chart/5min') return Response.json([
+        { date: '2026-12-10 10:25:00', open: 120, high: 121, low: 119.5, close: 120.5, volume: 10000 },
+        { date: '2026-12-10 09:30:00', open: 119, high: 120.2, low: 118.8, close: 120.0, volume: 20000 },
+      ]);
+      return Response.json([]);
+    },
+  });
+  await h.flush();
+  assert.match(container(h, 'menu-count').content.trim(), /^FMP /);
+  assert.match(container(h, 'body').content, /NWTQ\s+Northwind Devices/);
+  assert.match(container(h, 'body').content, /0001\.XF · Not in your FMP plan/);
+  assert.equal(h.phone().glassesShareNote(), 'shotMarketsLicence');
+  assert.ok(h.phone().marketsCreditsToday('fmp') >= 2);
+  // Pick row 1 (NWTQ): opens 4-tile company view.
+  await h.pickRow(1);
+  await h.flush();
+  assert.equal(h.pages.at(-1).imageObject?.length, 4, 'FMP equity opens 4-tile company view');
+  // Double-click back to watchlist, pick row 2 (^INX1): opens quote+intraday only (no company endpoints).
+  await h.back();
+  await h.flush();
+  const beforeIndex = seenPaths.length;
+  await h.pickRow(2);
+  await h.flush();
+  const indexCalls = seenPaths.slice(beforeIndex);
+  assert.ok(indexCalls.some(p => p.startsWith('/stable/historical-chart/5min:^INX1')), 'index fetches intraday');
+  assert.ok(!indexCalls.some(p => p.includes('income-statement') || p.includes('analyst-estimates')), 'index never calls company endpoints');
+  assert.doesNotMatch(JSON.stringify([h.pages, h.upgrades, h.diagPages]), new RegExp(secret), 'FMP key never leaks into pages or diagnostics');
 });
 
 // The Markets company view (2026-12-10): a click on a ticker whose provider says company: true opens the company pages

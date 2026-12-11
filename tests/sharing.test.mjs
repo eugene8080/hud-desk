@@ -376,6 +376,8 @@ test('a glasses picture of Markets names the licence for Bloomberg and Twelve Da
   assert.equal(share.sharePictureNote('markets', 'bloomberg'), 'shotMarketsLicence');
   assert.equal(share.sharePictureNote('markets', 'twelve-data'), 'shotMarketsLicence');
   assert.equal(share.sharePictureNote('markets', 'Twelve-Data'), 'shotMarketsLicence');
+  assert.equal(share.sharePictureNote('markets', 'fmp'), 'shotMarketsLicence');
+  assert.equal(share.sharePictureNote('markets', 'FMP'), 'shotMarketsLicence');
   assert.equal(share.sharePictureNote('markets', 'yahoo'), 'shotYahooTerms');
   assert.equal(share.sharePictureNote('markets', 'demo'), null);
   assert.equal(share.sharePictureNote('markets', ''), null);

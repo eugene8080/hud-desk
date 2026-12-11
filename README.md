@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-10 the Even Hub **public build is 1.0.199** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.252**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-10 the Even Hub **public build is 1.0.199** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.253**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -66,9 +66,7 @@ Other agents may appear in the session list and filters, but discovery does not 
 
 ### Markets
 
-The watchlist shows the last price and the day's signed percentage change. The gutter shows a moving dot while
-reading, `?` for a missing or failed quote, `/` when the price has moved enough since you opened the ticker, and
-`-` otherwise. Set the threshold in the phone's Markets settings. See [Markets](docs/markets.md).
+Watchlist, intraday charts, quote detail and company views (valuation, forward multiples, quarterly EPS surprises, fiscal years, LTM and product-segment revenue) on the glasses and phone. Sources: Bloomberg through the PC bridge, Financial Modeling Prep (FMP) or Twelve Data directly from the phone with your own API key (no PC required), or Demo data. The gutter shows a moving dot while reading, `?` for a missing, failed or plan-limited quote, `/` when the price has moved enough since you opened the ticker, and `-` otherwise. Set the threshold in the phone's Markets settings. See [Markets](docs/markets.md).
 
 ### Hermes support (beta 1.0.28)
 

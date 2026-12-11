@@ -16,15 +16,67 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-11 UTC worker markets-yahoo (Codex; NOT merged), personal-only follow-up: Yahoo is off by default.
-The bridge registers and advertises it only with `markets.yahoo.enabled: true` in the bridge's own
-`config.local.json`. Disabled Yahoo requests answer `404 not-supported`. The phone hides the option and notice
+2026-12-11 UTC beta 1.0.253 (bridge 1.0.253): coordinator merged worker markets-yahoo (Codex; f5b921c, 46239f0;
+merge 6f58078) and worker markets-fmp (Antigravity; 2176ee1, 7d76a6e, be30d06). FMP: a phone source with the user's own
+key (Eugene chose it after the provider comparison in docs/markets-phone.md); review fixed one thing before merge: a
+429 with no message counted as the daily limit and would have locked Markets until 20:00 UTC (7d76a6e: per-minute).
+The key travels in the apikey query parameter (FMP's header form fails its CORS preflight); never logged or stored in
+a URL. A cold company page takes 7-9 calls, a same-day Refresh 1-2. Yahoo: Eugene chose a personal-only source (Yahoo's
+terms forbid automated access even on demand): off by default, offered only by a bridge whose own local setting turns
+it on; README, store, site and (this release) docs/markets.md carry no instructions; the steps are in the private
+notes. Settings changes are now serialised as one read-modify-write at the route. Privacy: store/privacy-and-terms.md
+and site/privacy.html name the Markets sources (Bloomberg on the PC; Twelve Data and FMP get the key and the tickers
+viewed) and are published with this push (Eugene's OK, 2026-12-11). Main with Yahoo: 1,601 tests, 1,599 pass, 0 fail.
+Bridge restart, Yahoo enabled on Eugene's bridge and the live check: in this release's commit.
+
+2026-12-11 UTC worker markets-fmp (Antigravity; merged, beta 1.0.253): HUD Desk Markets Financial Modeling Prep (`fmp`, source
+label `FMP`) phone-side data source with the user's own API key (app, docs, tests, store and site privacy text only; no
+bridge change, no `app/app.json` edit or version bump), merged with `main` (6f58078, `markets-yahoo`). CORS preflight
+probe (2026-12-10 UTC, `Origin: https://example.org` against `https://financialmodelingprep.com/stable/{quote,batch-quote,profile,income-statement}`):
+`OPTIONS` with `Access-Control-Request-Headers: apikey` (and `Authorization`, `X-API-Key`) returned HTTP 401 (`ok: false`,
+even though `Access-Control-Allow-Headers` lists `apikey`), so WebViews reject header preflights; simple `GET` with
+`apikey` query parameter triggers no preflight and returns `Access-Control-Allow-Origin: *`. Key is sent in the `apikey`
+query param with `redirect: 'error'`, `credentials: 'omit'`, `cache: 'no-store'`, and never enters logs, Diagnostics,
+error strings, DOM text, or stored URLs. Changes:
+(1) `app/src/markets-fmp.ts`: `/stable/batch-quote` (falling back to `/stable/quote` on HTTP 402 for Free plans),
+`/stable/profile` (cached 24 h to fill missing quote currency), `/stable/income-statement` (5 annual years + 4 quarters
+summed for LTM), `/stable/balance-sheet-statement` (quarter with annual fallback for net debt / EV),
+`/stable/analyst-estimates` (annual FY1..FY5 EPS, P/E, analyst counts, revenue, EBIT, EBITDA), `/stable/earnings`
+(8 quarterly EPS actual vs estimate + surprise, next earnings date), `/stable/revenue-product-segmentation` (annual
+revenue segments; segment EBIT omitted with no placeholder because FMP does not offer it),
+`/stable/price-target-consensus` and `/stable/grades-consensus` (detail only), and `/stable/historical-chart/5min`
+(exchange-timezone latest session, previous close, 120-point thinning). Reporting currency labelled as FMP gives it
+without conversion (price-derived ratios omitted if quote and reporting currencies differ). Indices (`^GSPC`, `^IXIC`,
+`^DJI`) open quote + intraday only. Single exported `FMP_SIGNUP_URL` constant for the 'Get a free key' link.
+(2) Plan limits & call tracking: HTTP 402/403 plan refusals show `Not in your FMP plan` on that watchlist row or
+company overview/detail section while the rest of the page renders. Daily 429 (FMP's `'Limit Reach'` or daily wording)
+uses FMP's documented 3 PM EST (`20:00 UTC`) reset (or later `Retry-After`) in the same glasses row 0 / row / phone
+banner style as Twelve Data; bare or generic 429s (without daily or `'Limit Reach'` wording) stay per-minute limits
+using `Retry-After` else 1 minute (`retry in N s` <= 90 s then `N min`). UTC-day call counter (`FMP calls today: N
+(this phone)`) persisted across reloads.
+(3) Attribution (`Source: FMP`, data/quote time, `delay depends on your FMP plan`), glasses picture licence line
+(`share.ts`), per-source watchlists and keys alongside Bloomberg, opt-in Yahoo (bridge) and Twelve Data
+(`markets-desk.ts`, `phone-markets.ts`, `main.ts`), 20 new strings across all nine languages (`app/src/i18n/*.ts`).
+(4) Docs and privacy: `docs/markets.md`, `docs/markets-phone.md`, `README.md`, `store/features.md`,
+`store/privacy-and-terms.md`, and regenerated `site/privacy.html` (Yahoo kept out of README/store/site).
+Checks: `npx --prefix app tsc -p app --noEmit` passed; `npm --prefix app run build` passed; `node --test
+--test-concurrency=8 tests/*.test.mjs` ran 1,612 tests (1,610 pass, 0 fail, 2 skipped), including 10 synthetic FMP
+tests in `tests/markets-fmp.test.mjs`, 1 end-to-end FMP glasses test in `tests/ui.test.mjs`, and both FMP and Yahoo
+assertions in `tests/sharing.test.mjs` and `tests/markets-app.test.mjs`. Simulator previews with synthetic FMP fixtures
+and Settings source picker (with and without Yahoo advertised) captured in `.local/markets-fmp/`
+(`01-phone-settings-fmp.png` .. `08-picker-with-yahoo.png`); named Orca tabs closed after.
+NOT done: no live FMP API calls with a key (no key here), no physical G2/phone check, no `app/app.json` bump or
+whitelist change, no beta upload, no bridge change/restart, no push.
+
+2026-12-11 UTC worker markets-yahoo (Codex; merged 6f58078, beta 1.0.253), personal-only follow-up: Yahoo is off by default.
+The bridge registers and advertises it only when a local setting on that bridge turns it on (steps in the
+coordinator's private notes, not in the repo). Disabled Yahoo requests answer `404 not-supported`. The phone hides the option and notice
 when its bridge omits Yahoo. Disabling Yahoo leaves its saved watchlist on the PC for a later opt-in. README and
-self-hosting references were removed. The Markets technical doc records the local opt-in and Yahoo's terms.
+self-hosting references were removed. The local opt-in was later removed from the public docs (beta 1.0.253 entry).
 The 51 focused tests, full suite (1,601 tests, 1,599 pass, 0 fail, 2 skipped), TypeScript and app build pass.
 The real bridge config and process, versions, beta and public listing were left to the coordinator.
 
-2026-12-11 UTC worker markets-yahoo (Codex; NOT merged): added Yahoo Finance as an opt-in source through the PC
+2026-12-11 UTC worker markets-yahoo (Codex; merged 6f58078, beta 1.0.253): added Yahoo Finance as an opt-in source through the PC
 bridge. The app keeps a Yahoo watchlist and shows the unofficial endpoint notice in Settings, localized attribution
 and exchange delay, and a Yahoo terms line when sharing a glasses picture. Yahoo is advertised without Python or
 a Yahoo request. A cold company page takes a quote, summary and fundamentals call, plus an independent call for its
