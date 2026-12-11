@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): coordinator merged worker markets-chart-axes (Cursor; 4e683a8;
+merge c228a37). Eugene: "All of the stock charts, security charts need X and Y axes with labels." Every Markets chart
+(intraday line, EPS, GAAP EBIT, revenue and EBIT segments) on the glasses and the phone has a Y axis with nice-step
+labels and an X axis with clock times (intraday) or fiscal periods (bars); shared maths in app/src/markets-chart-axes.ts.
+Coordinator review: Demo previews (glasses intraday, EPS, EBIT by segment; phone intraday dark, EPS light) read
+correctly, no overlap; intraday axis times use the page's clock (the phone's zone, as the page's 'data HH:MM'), not
+the exchange's zone the brief named; told Eugene, unchanged until he says. App tsc, build, full suite in this commit.
+NOT done: his G2/phone check with Bloomberg, Twelve Data or FMP data.
+
 2026-12-11 UTC beta 1.0.257 (bridge 1.0.257, app unchanged): coordinator merged worker coding-chat-wrap (Claude;
 182beed; merge 1fbf817). Eugene: "the G2 display for the sessions only work properly when the orca is on terminal
 display; it doesn't wrap properly when it's in chat view". Verified cause (worker, read-only, Orca 1.4.288): Orca's
@@ -86,7 +95,7 @@ session ID, so a Codex pane without a verified transcript still reads its screen
 '▸ Worked for …' divider row shows inside reply text at every width (existing, not changed). docs/session-reader.md
 'Orca chat view: narrow panes and hard wraps'.
 
-2026-12-11 UTC worker markets-chart-axes (Cursor Grok 4.7; NOT merged, no beta): Eugene, "All of the stock charts,
+2026-12-11 UTC worker markets-chart-axes (Cursor Grok 4.7; merged c228a37, beta 1.0.258): Eugene, "All of the stock charts,
 security charts need X and Y axes with labels." Every chart the app draws for a security now has a Y axis and an X
 axis on the glasses (576×288) and the phone. Charts: the intraday line (app/src/markets-intraday.ts, drawn in
 app/src/markets-company-glasses.ts and app/src/phone-company.ts) and the company EPS, GAAP EBIT, revenue-segment and

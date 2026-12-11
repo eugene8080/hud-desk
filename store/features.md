@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.257**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.258**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -777,5 +777,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.257: bridge only. Coding sessions read properly on the glasses and the watch when Orca shows the session in its chat view: the bridge reads the session's own transcript instead of the narrow hidden terminal, and joins lines a narrow terminal broke, so paragraphs, paths and links stay whole.
+1.0.258: every Markets chart has labelled axes on the glasses and the phone: a value scale on the left (price, EPS or millions) and times or fiscal periods along the bottom, for the intraday line and the EPS, EBIT and segment charts.
 <!-- whatsnew:end -->
