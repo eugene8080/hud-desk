@@ -2,7 +2,8 @@
 // the data object the editor's renderer reads (the same shape as the editor's sample data), and the design as drawn
 // (slots without data dimmed). Pure: no clock, network or DOM; the caller passes the time and the readings.
 import type { HudData, HudDesign, HudRenderer } from './hud-pure.mjs';
-import { isExchange, marketState, type ExchangeId, type MarketState } from './exchanges';
+import { EXCHANGES, isExchange, marketState, type ExchangeId, type MarketState } from './exchanges';
+import { indexInfo, tickerExchange } from './hud-catalog';
 
 // The rail's labels: one short ASCII code per module (the outline fonts carry ASCII only, and the rail is an
 // instrument label like the fields' short labels, the same in every language).
@@ -11,6 +12,10 @@ export const HUD_MODULE_CODES: Record<string, string> = { coding: 'CODE', email:
 export type HudQuote = { price?: number; changePct?: number };
 export type HudMessage = { from: string; text: string };
 export type HudEvent = { title: string; startAt: number; endAt?: number };
+// Weather at the phone's place (hud-weather.ts, Open-Meteo): temperatures in the unit chosen on the phone, wind in
+// km/h (the renderer labels it KMH), rain = chance of rain now (%), sunrise / sunset in the phone's wall time.
+export type HudWeather = { temp?: number; feels?: number; humidity?: number; cond?: 'sun' | 'cloud' | 'rain' | 'storm' | 'fog' | 'snow';
+  wind?: number; rain?: number; sunrise?: string; sunset?: string };
 
 export type HudInputs = {
   now: number;
@@ -24,6 +29,14 @@ export type HudInputs = {
   unread?: number;
   agenda?: HudEvent[];
   claude5h?: number | null;
+  // Every usage meter by the renderer's key (claude5h, claudeWeek, claudeFable, codex5h, ...; hud-feed usageMeters).
+  usage?: Record<string, number>;
+  mailUnread?: number;
+  codingWaiting?: number;
+  weather?: HudWeather | null;
+  batteries?: { glasses?: number | null; phone?: number | null };
+  // Text the HUD's fonts cannot draw (emoji, rare symbols) is dropped, never drawn as a box (hud-fonts hudTextFilter).
+  textFilter?: (text: string) => string;
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -40,15 +53,42 @@ export function designExchanges(design: HudDesign): ExchangeId[] {
   for (const s of design.slots) if ((s.field === 'market.open' || s.field === 'market.close') && isExchange(s.params.exchange)) out.add(s.params.exchange);
   return [...out];
 }
-// The ticker and index names the design's market slots name: { tickers: ['NVDA', '0700.HK'], indices: ['SPX', ...] }.
-export function designSymbols(design: HudDesign) {
-  const tickers = new Set<string>(), indices = new Set<string>();
+// The markets the design's slots read: one entry per ticker name or index id (a price box and its change bar share
+// one read). params: the slot's own (a ticker chosen on the phone carries its source symbol); exchange: whose hours
+// decide when it moves.
+export type MarketEntry = { name: string; index: boolean; params: Record<string, string>; exchange: ExchangeId };
+export function designMarkets(design: HudDesign): MarketEntry[] {
+  const out = new Map<string, MarketEntry>();
   for (const s of design.slots) {
     if (!s.show) continue;
-    if ((s.field === 'ticker.price' || s.field === 'ticker.change') && s.params.ticker) tickers.add(s.params.ticker);
-    if (s.field === 'index.move' && s.params.index) indices.add(s.params.index);
+    if ((s.field === 'ticker.price' || s.field === 'ticker.change') && s.params.ticker) {
+      const name = s.params.ticker;
+      if (!out.has(`t:${name}`) || s.params.symbol) out.set(`t:${name}`, { name, index: false, params: s.params, exchange: tickerExchange(name, s.params.symbol) });
+    }
+    if (s.field === 'index.move' && s.params.index) {
+      const name = s.params.index;
+      out.set(`i:${name}`, { name, index: true, params: s.params, exchange: indexInfo(name)?.exchange ?? 'NYSE' });
+    }
   }
-  return { tickers: [...tickers], indices: [...indices] };
+  return [...out.values()];
+}
+export function designSymbols(design: HudDesign) {
+  const all = designMarkets(design);
+  return { tickers: all.filter(m => !m.index).map(m => m.name), indices: all.filter(m => m.index).map(m => m.name) };
+}
+// The bridge reads the design needs (the feed reads nothing a slot does not show).
+export function designNeeds(design: HudDesign) {
+  const fields = new Set(design.slots.filter(s => s.show).map(s => s.field));
+  const has = (re: RegExp) => [...fields].some(f => re.test(f));
+  return {
+    messages: has(/^(feed\.messages|messages\.unread)$/),
+    agenda: has(/^(feed\.agenda|meeting\.)/),
+    usage: has(/^(claude|codex|cursor|agy)\./),
+    mail: fields.has('mail.unread'),
+    coding: fields.has('coding.waiting'),
+    weather: has(/^(weather\.|sun\.next$|day\.rose$)/),
+    battery: has(/^battery\./),
+  };
 }
 
 export function hudData(design: HudDesign, inputs: HudInputs): HudData {
@@ -77,15 +117,22 @@ export function hudData(design: HudDesign, inputs: HudInputs): HudData {
     markets,
     tickers: tickerData,
     indices: indexData,
-    ...(inputs.messages && { feed: inputs.messages.map(m => ({ from: m.from, text: m.text })) }),
-    ...(isNum(inputs.unread) && { counts: { messages: inputs.unread } }),
-    ...(inputs.agenda && { meetings: inputs.agenda.map(e => ({
-      title: e.title,
+    ...(inputs.messages && { feed: inputs.messages.map(m => ({ from: clean(m.from), text: clean(m.text) })) }),
+    counts: { ...(isNum(inputs.unread) && { messages: inputs.unread }), ...(isNum(inputs.mailUnread) && { mail: inputs.mailUnread }) },
+    ...(isNum(inputs.codingWaiting) && { coding: Array.from({ length: Math.max(0, Math.round(inputs.codingWaiting)) }, () => ({ state: 'waiting', ws: '', text: '' })) }),
+    ...(inputs.agenda && { meetings: inputs.agenda.filter(e => e.startAt >= inputs.now - 60_000 || (isNum(e.endAt) && e.endAt! > inputs.now)).map(e => ({
+      title: clean(e.title),
       inMin: Math.round((e.startAt - inputs.now) / 60_000),
       ...(isNum(e.endAt) && { durMin: Math.max(0, Math.round((e.endAt! - e.startAt) / 60_000)) }),
     })) }),
-    ...(isNum(inputs.claude5h) && { usage: { claude5h: inputs.claude5h } }),
+    usage: { ...inputs.usage, ...(isNum(inputs.claude5h) && { claude5h: inputs.claude5h }) },
+    ...(inputs.weather && { weather: { ...inputs.weather } }),
+    battery: {
+      ...(isNum(inputs.batteries?.glasses) && { glasses: inputs.batteries!.glasses }),
+      ...(isNum(inputs.batteries?.phone) && { phone: inputs.batteries!.phone }),
+    },
   };
+  function clean(text: string) { return (inputs.textFilter ?? ((t: string) => t))(String(text ?? '')).replace(/\s+/g, ' ').trim(); }
 }
 function isNum(v: unknown): v is number { return typeof v === 'number' && Number.isFinite(v); }
 
@@ -95,10 +142,14 @@ export function useRealMarketHours(hud: HudRenderer) {
   const state = (d: HudData, p: Record<string, string>) => (d.markets as Record<string, MarketState> | undefined)?.[p.exchange];
   hud.FIELD['market.open'].get = (d, p) => { const m = state(d, p); return !m ? null : m.open ? { value: null, text: 'OPEN' } : m.toOpen; };
   hud.FIELD['market.close'].get = (d, p) => { const m = state(d, p); return !m ? null : m.open ? m.toClose : { value: null, text: 'SHUT' }; };
+  // The countdowns' label: the exchange's short name (PARIS for Euronext Paris).
+  const short = (p: Record<string, string>) => (isExchange(p.exchange) ? EXCHANGES[p.exchange].short : String(p.exchange ?? ''));
+  hud.FIELD['market.open'].short = short;
+  hud.FIELD['market.close'].short = short;
 }
 
 // Fields whose data only the PC bridge has: offline (phone only) their slots dim.
-const BRIDGE_FIELDS = /^(claude|codex|cursor|agy)\.|^(feed\.|meeting\.|messages\.|mail\.|coding\.)|^day\.rose$/;
+const BRIDGE_FIELDS = /^(claude|codex|cursor|agy)\.|^(feed\.|meeting\.|messages\.|mail\.|coding\.)/;
 export const isBridgeField = (field: string) => BRIDGE_FIELDS.test(field);
 export const dimLevel = (b: number) => Math.max(1, Math.round(b * 0.4));
 
@@ -108,8 +159,34 @@ export function drawnDesign(design: HudDesign, data: HudData, hud: HudRenderer, 
   const slots = design.slots.map(s => {
     if (!s.show || s.kind === 'modules') return s;
     let missing = !bridge && isBridgeField(s.field);
-    if (!missing && /^(ticker\.|index\.)/.test(s.field)) missing = hud.resolveField(s.field, s.params, data).value === null;
+    // A market, weather or battery value the source does not have: dim (a text or icon field, never).
+    if (!missing && /^(ticker\.|index\.|weather\.(temp|feels|humidity|wind|rain)$|battery\.|sun\.next$)/.test(s.field)) missing = hud.resolveField(s.field, s.params, data).value === null;
+    if (!missing && s.field === 'weather.cond') missing = !(data.weather as { cond?: string } | undefined)?.cond;
     return missing ? { ...s, brightness: dimLevel(s.brightness) } : s;
   });
   return { ...design, slots };
+}
+
+// The bridge's /api/usage (the Coding Usage page's data) to the renderer's usage keys, as percentages used. Cursor:
+// plan = its monthly window, Auto = the 'Cursor Models' group, API = 'Other Models' (bridge/usage.mjs). Antigravity:
+// Gemini 5-hour and weekly (its Gemini group, else its own windows), Claude + GPT weekly.
+type Window = { usedPercent?: number } | null | undefined;
+type ProviderLike = { session?: Window; weekly?: Window; monthly?: Window; fable?: Window;
+  groups?: { gemini?: { session?: Window; weekly?: Window }; claudeGpt?: { weekly?: Window }; cursorModels?: { monthly?: Window }; otherModels?: { monthly?: Window } } };
+export function usageMeters(usage: Record<string, ProviderLike | undefined> | null | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  const put = (key: string, w: Window) => { if (w && isNum(w.usedPercent)) out[key] = w.usedPercent!; };
+  const c = usage?.claude, x = usage?.codex, cu = usage?.cursor, a = usage?.antigravity;
+  put('claude5h', c?.session); put('claudeWeek', c?.weekly); put('claudeFable', c?.fable);
+  put('codex5h', x?.session); put('codexWeek', x?.weekly);
+  put('cursorPlan', cu?.monthly); put('cursorAuto', cu?.groups?.cursorModels?.monthly); put('cursorApi', cu?.groups?.otherModels?.monthly);
+  put('agyGemini5h', a?.groups?.gemini?.session ?? a?.session); put('agyGeminiWeek', a?.groups?.gemini?.weekly ?? a?.weekly);
+  put('agyOtherWeek', a?.groups?.claudeGpt?.weekly);
+  return out;
+}
+
+// Temperature fields in Fahrenheit: the renderer's range (-10..40) is Celsius, so a F reading gets the same range in F.
+export function withTempUnit(design: HudDesign, unit: 'c' | 'f'): HudDesign {
+  if (unit !== 'f') return design;
+  return { ...design, slots: design.slots.map(s => (/^weather\.(temp|feels)$/.test(s.field) && s.min === undefined && s.max === undefined ? { ...s, min: 14, max: 104 } : s)) };
 }

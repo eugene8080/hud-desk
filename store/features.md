@@ -555,6 +555,15 @@ Rule for every agent: each beta release updates this file in the release commit:
 - The module rail along the top: swipe moves the ball, click opens that module. A double-click at a module's top
   level returns to the HUD; a double-click on the HUD closes the app. Keyboard: Ctrl+0 or Esc shows the HUD.
 - Settings > HUD home: off opens HUD Desk on the module list, as before.
+- Complications (worker hud-complications, not yet released): Settings > HUD home lists every place on the HUD
+  (mirror partners side by side) and lets you choose what it shows from the standard complications that suit it:
+  time and date, next meeting, weather (temperature, feels like, humidity, conditions, wind, chance of rain,
+  sunrise / sunset; Open-Meteo with your location rounded to about 1 km, or a place you type; C or F), glasses and
+  phone battery, every LLM usage meter of the Coding Usage page, unread Messaging and Email, Coding sessions waiting
+  for you, any security of your Markets watchlist (price, change) or a symbol you type (checked with your source),
+  index moves (16 indices from the S&P 500 to KOSPI) and the open / close countdown of 15 exchanges. Changes reach
+  the glasses at once; 'Reset to v1' restores the design. The HUD's hold menu has 'Edit on phone'. Chinese, Japanese
+  and Korean text draws in the app's pixel fonts; emoji are left out.
 
 ### Markets (2026-12-10)
 

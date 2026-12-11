@@ -16,6 +16,29 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-complications (Claude Opus 5.5; branch eugene8080/hud-home-v1 after main a8c8ed0; NOT merged, no
+beta, push or bridge restart): HUD home complications editable from the phone, after Eugene's G2 check of 1.0.275
+("ok everything works"; "when I go to settings there's no way to change these complications") and his scope change
+("we should always be able to select standard things no matter the style we choose"). Settings > HUD home lists every
+slot (by position and what it shows, mirror partners side by side) with its field from the standard complications
+that suit its kind and the field's choice (exchange, index, a security from the Markets watchlist or a typed symbol
+asked of the source once and refused without a price); per-phone overrides 'hud-overrides' over the unchanged v1
+design (only field and params; 'Reset to v1'); changes drawn at once; the HUD hold menu has 'Edit on phone'. Standard
+complications: time, date, next meeting, day rose; weather from Open-Meteo on the phone (GPS rounded to 2 decimals,
+asked only on a weather pick or 'Use my location', else a typed place; C/F; 30 min); glasses battery (SDK status) and
+phone battery (navigator.getBattery, greyed without it); every Usage meter; unread Messaging and Email; Coding
+sessions waiting; securities. Exchanges: 15 (NYSE, Nasdaq, TSX, LSE, Xetra, Euronext Paris, HKEX, SSE, SZSE, TSE, ASX,
+SGX, NSE, KRX, TWSE) in their own zones with lunch breaks; holidays for NYSE/Nasdaq and HKEX only; short labels
+(PARIS). Indices: 16 with Bloomberg / FMP / Twelve Data forms; the phone marks ones the source cannot give. CJK text
+draws from the app's shared CJK table, emoji are dropped (Eugene's G2 check: Chinese and an emoji showed boxes).
+app/app.json adds the Even Hub 'location' permission (evenhub pack: ok, no warnings). Privacy text: a new 'Weather on
+the HUD home' paragraph in store/privacy-and-terms.md and site/privacy.html (Updated 11 December 2026), NOT
+published (a site push needs Eugene's OK). Simulator (Demo): geolocation and getBattery exist in its WebView,
+Open-Meteo answers 200 with whitelist []; pictures .local/hud-home-v1/11-14-*.png (v1, AAPL and TSE, weather and
+battery slots, reset). NOT checked: the Even app's WebView on a phone (geolocation grant, Battery API). NOT done:
+v1.1 (docs/hud-home/designs/v1.1-investor.json is not on main yet; v1 stays bundled; slot ids match, so overrides
+carry over).
+
 2026-12-11 UTC beta 1.0.275 (bridge 1.0.275): worker hud-home-v1 (Claude) merged (71acbef): the HUD home page v1 on the
 glasses, the start screen by default (Settings > HUD home), drawn from docs/hud-home/designs/v1-investor.json by the
 editor's renderer (scripts/build-hud-home-app.mjs copies it into app/src/hud-home/); live data: phone clock,

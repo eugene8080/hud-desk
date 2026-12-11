@@ -1,0 +1,203 @@
+// What a HUD home slot can show, and the phone's changes to the bundled design (2026-12-11, worker
+// hud-complications; Eugene after his G2 check of 1.0.275: "when I go to settings there's no way to change these
+// complications. I want to be able to swap the stocks or change the stock exchange"). Pure: no DOM, clock or network.
+//
+// - FIELD_GROUPS: the fields the app fills (and the ones not available yet, listed greyed on the phone).
+// - fieldsForKind(): the fields a slot kind can draw (the renderer's own KINDS[kind].accepts types).
+// - INDICES: index.move choices with each source's symbol (null: the source cannot give it).
+// - Overrides: per-phone changes over the design, keyed by slot id: { field, params }. Only field and params change;
+//   position, size, look and mirror partner stay the design's, so a mirror pair keeps its layout but each side
+//   shows its own field.
+import { EXCHANGE_IDS, isExchange, type ExchangeId } from './exchanges';
+import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
+
+// ---- Fields ----
+// The fields HUD Desk fills, in the phone's order. The usage meters come from the bridge's /api/usage (the Coding
+// Usage page's data), the counts from the Messaging and Email lists and the Coding session list.
+export const FILLABLE_FIELDS = [
+  'time.clock', 'date',
+  'market.open', 'market.close', 'index.move', 'ticker.price', 'ticker.change',
+  'claude.5h', 'claude.week', 'claude.fable', 'codex.5h', 'codex.week', 'cursor.plan', 'cursor.auto', 'cursor.api',
+  'agy.gemini.5h', 'agy.gemini.week', 'agy.other.week',
+  'messages.unread', 'mail.unread', 'coding.waiting', 'meeting.in', 'meeting.title',
+  'feed.messages', 'feed.agenda', 'day.rose',
+  'weather.temp', 'weather.feels', 'weather.humidity', 'weather.cond', 'weather.wind', 'weather.rain', 'sun.next',
+  'battery.glasses', 'battery.phone',
+] as const;
+// The standard complications are the same for every design (Eugene, 2026-12-11: "we should always be able to select
+// standard things no matter the style we choose"); only the slot's kind filters them. A field this phone cannot
+// fill (no battery API in its WebView) is passed in `unavailable` and listed greyed.
+export const NOT_YET_FIELDS = [] as readonly string[];
+export type FillableField = typeof FILLABLE_FIELDS[number];
+const FILLABLE = new Set<string>(FILLABLE_FIELDS);
+export const isFillable = (field: string) => FILLABLE.has(field);
+
+// The fields a kind can draw: the renderer's field types against KINDS[kind].accepts. modules: only the rail.
+export function fieldsForKind(hud: HudRenderer, kind: string, unavailable: ReadonlySet<string> = new Set()): { field: string; available: boolean }[] {
+  const accepts = (hud.KINDS[kind] as { accepts?: string[] } | undefined)?.accepts ?? [];
+  const fits = (id: string) => !!hud.FIELD[id] && accepts.includes(hud.FIELD[id].type);
+  return [...FILLABLE_FIELDS.filter(fits).map(field => ({ field, available: !unavailable.has(field) })),
+    ...NOT_YET_FIELDS.filter(fits).map(field => ({ field, available: false }))];
+}
+
+// ---- Indices ----
+export type IndexInfo = { id: string; name: string; exchange: ExchangeId; bloomberg: string; fmp: string | null; twelve: string | null };
+// Twelve Data's free plan lists few indices; only the US ones are offered for it (others are marked on the phone and
+// dim on the glasses). FMP forms are Yahoo-style caret symbols; Bloomberg's are yellow-key forms.
+export const INDICES: IndexInfo[] = [
+  { id: 'SPX', name: 'S&P 500', exchange: 'NYSE', bloomberg: 'SPX Index', fmp: '^GSPC', twelve: 'SPX' },
+  { id: 'NDX', name: 'Nasdaq 100', exchange: 'NASDAQ', bloomberg: 'NDX Index', fmp: '^NDX', twelve: 'NDX' },
+  { id: 'DJI', name: 'Dow Jones Industrial Average', exchange: 'NYSE', bloomberg: 'INDU Index', fmp: '^DJI', twelve: 'DJI' },
+  { id: 'RTY', name: 'Russell 2000', exchange: 'NYSE', bloomberg: 'RTY Index', fmp: '^RUT', twelve: 'RUT' },
+  { id: 'VIX', name: 'VIX', exchange: 'NYSE', bloomberg: 'VIX Index', fmp: '^VIX', twelve: 'VIX' },
+  { id: 'UKX', name: 'FTSE 100', exchange: 'LSE', bloomberg: 'UKX Index', fmp: '^FTSE', twelve: null },
+  { id: 'DAX', name: 'DAX', exchange: 'XETRA', bloomberg: 'DAX Index', fmp: '^GDAXI', twelve: null },
+  { id: 'CAC', name: 'CAC 40', exchange: 'EURONEXT', bloomberg: 'CAC Index', fmp: '^FCHI', twelve: null },
+  { id: 'N225', name: 'Nikkei 225', exchange: 'TSE', bloomberg: 'NKY Index', fmp: '^N225', twelve: null },
+  { id: 'HSI', name: 'Hang Seng', exchange: 'HKEX', bloomberg: 'HSI Index', fmp: '^HSI', twelve: null },
+  { id: 'HSTECH', name: 'Hang Seng Tech', exchange: 'HKEX', bloomberg: 'HSTECH Index', fmp: null, twelve: null },
+  { id: 'CSI300', name: 'CSI 300', exchange: 'SSE', bloomberg: 'SHSZ300 Index', fmp: null, twelve: null },
+  { id: 'SHCOMP', name: 'Shanghai Composite', exchange: 'SSE', bloomberg: 'SHCOMP Index', fmp: '000001.SS', twelve: null },
+  { id: 'KOSPI', name: 'KOSPI', exchange: 'KRX', bloomberg: 'KOSPI Index', fmp: '^KS11', twelve: null },
+  { id: 'AS51', name: 'S&P/ASX 200', exchange: 'ASX', bloomberg: 'AS51 Index', fmp: '^AXJO', twelve: null },
+  { id: 'TSX', name: 'S&P/TSX Composite', exchange: 'TSX', bloomberg: 'SPTSX Index', fmp: '^GSPTSE', twelve: null },
+];
+const INDEX = new Map(INDICES.map(i => [i.id, i]));
+export const indexInfo = (id: string) => INDEX.get(id.toUpperCase());
+
+// The provider's form of an index id: null when that source cannot give it. Demo mode has its own values.
+export function indexSymbol(id: string, provider: string): string | null {
+  const info = indexInfo(id);
+  if (!info) return null;
+  if (provider === 'bloomberg') return info.bloomberg;
+  if (provider === 'twelve-data') return info.twelve;
+  if (provider === 'fmp' || provider === 'twelve-fmp') return info.fmp;
+  return null;
+}
+
+// ---- Tickers ----
+// A ticker slot's params: ticker (the short name the glasses show), and, when the user chose it on the phone,
+// symbol + provider (the exact form that source answered). With another source selected later, the name is mapped.
+export function tickerSymbol(params: Record<string, string>, provider: string): string | null {
+  if (params.symbol && params.provider === provider) return params.symbol;
+  const upper = String(params.ticker ?? '').trim().toUpperCase();
+  if (!upper) return null;
+  const hk = /^0*(\d+)\.HK$/.exec(upper);
+  if (provider === 'bloomberg') {
+    const yk = /^(.+) (US|HK|LN|JP|GR|FP|CN|AU|KS|TT|IN|SP)$/.exec(upper);
+    if (yk) return `${upper} Equity`;
+    if (hk) return `${hk[1]} HK Equity`;
+    return `${upper.replace(/\.[A-Z]+$/, '')} US Equity`;
+  }
+  if (provider === 'twelve-data') return hk ? `${hk[1]}:HKEX` : upper.replace(/ (US|HK)$/, '');
+  if (provider === 'fmp' || provider === 'twelve-fmp') {
+    const hkKey = /^(\d+) HK$/.exec(upper);
+    if (hkKey) return `${hkKey[1].padStart(4, '0')}.HK`;
+    return upper.replace(/ US$/, '');
+  }
+  return null;
+}
+// The glasses' short name for a source symbol: 'NVDA US Equity' -> 'NVDA US', '700:HKEX' -> '700 HK'.
+export function tickerName(symbol: string): string {
+  return symbol.trim().replace(/ (Equity|Index|Curncy|Comdty)$/i, '').replace(/:HKEX$/i, ' HK').toUpperCase().slice(0, 12);
+}
+// The exchange whose hours decide when a ticker moves (its suffix or yellow key).
+export function tickerExchange(name: string, symbol = ''): ExchangeId {
+  const s = `${name} ${symbol}`.toUpperCase();
+  if (/\.HK\b| HK\b|:HKEX/.test(s)) return 'HKEX';
+  if (/\.L\b| LN\b/.test(s)) return 'LSE';
+  if (/\.T\b| JP\b| JT\b/.test(s)) return 'TSE';
+  if (/\.PA\b| FP\b/.test(s)) return 'EURONEXT';
+  if (/\.DE\b| GR\b| GY\b/.test(s)) return 'XETRA';
+  if (/\.SS\b| CH\b/.test(s)) return 'SSE';
+  if (/\.SZ\b/.test(s)) return 'SZSE';
+  if (/\.AX\b| AU\b/.test(s)) return 'ASX';
+  if (/\.TO\b| CN\b/.test(s)) return 'TSX';
+  if (/\.SI\b| SP\b/.test(s)) return 'SGX';
+  if (/\.NS\b| IN\b/.test(s)) return 'NSE';
+  if (/\.KS\b| KS\b/.test(s)) return 'KRX';
+  if (/\.TW\b| TT\b/.test(s)) return 'TWSE';
+  return 'NYSE';
+}
+
+// ---- Overrides ----
+export type SlotOverride = { field: string; params: Record<string, string> };
+export type HudOverrides = Record<string, SlotOverride>;
+export const HUD_OVERRIDES_KEY = 'hud-overrides';
+const PARAM = /^[\w.:^ &/+-]{1,40}$/;
+
+// The params a field takes, defaulted and checked. null: not valid for that field.
+export function cleanParams(field: string, params: Record<string, unknown> | undefined): Record<string, string> | null {
+  const p = params ?? {};
+  const str = (key: string) => (typeof p[key] === 'string' ? String(p[key]).trim() : '');
+  if (field === 'market.open' || field === 'market.close') {
+    const exchange = str('exchange').toUpperCase() || 'NYSE';
+    return isExchange(exchange) ? { exchange } : null;
+  }
+  if (field === 'index.move') {
+    const index = str('index').toUpperCase() || 'SPX';
+    return indexInfo(index) ? { index: indexInfo(index)!.id } : null;
+  }
+  if (field === 'ticker.price' || field === 'ticker.change') {
+    const ticker = str('ticker');
+    if (!ticker || !PARAM.test(ticker)) return null;
+    const out: Record<string, string> = { ticker: ticker.toUpperCase() };
+    const symbol = str('symbol'), provider = str('provider');
+    if (symbol && provider && PARAM.test(symbol) && /^[a-z-]{2,20}$/.test(provider)) { out.symbol = symbol; out.provider = provider; }
+    return out;
+  }
+  return {};
+}
+
+// Stored overrides (JSON) to a clean object: entries for unknown slots, fields the slot's kind cannot draw, fields
+// HUD Desk cannot fill and bad params are dropped, so a stored value can never break the HUD.
+export function parseOverrides(raw: string | null | undefined, design: HudDesign, hud: HudRenderer): HudOverrides {
+  let value: unknown;
+  try { value = JSON.parse(raw || '{}'); } catch { return {}; }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: HudOverrides = {};
+  for (const [id, entry] of Object.entries(value as Record<string, unknown>)) {
+    const checked = checkOverride(design, hud, id, entry);
+    if (checked) out[id] = checked;
+  }
+  return out;
+}
+export function checkOverride(design: HudDesign, hud: HudRenderer, id: string, entry: unknown): SlotOverride | null {
+  const slot = design.slots.find(s => s.id === id);
+  if (!slot || slot.kind === 'modules' || !entry || typeof entry !== 'object') return null;
+  const { field, params } = entry as { field?: unknown; params?: unknown };
+  if (typeof field !== 'string' || !isFillable(field)) return null;
+  if (!fieldsForKind(hud, slot.kind).some(f => f.field === field)) return null;
+  const clean = cleanParams(field, params as Record<string, unknown>);
+  return clean ? { field, params: clean } : null;
+}
+export const serializeOverrides = (overrides: HudOverrides) => JSON.stringify(overrides);
+
+// The design as this phone shows it: each overridden slot takes its field and params; nothing else changes.
+export function applyOverrides(design: HudDesign, overrides: HudOverrides): HudDesign {
+  return { ...design, slots: design.slots.map(s => (overrides[s.id] ? { ...s, field: overrides[s.id].field, params: { ...overrides[s.id].params } } : s)) };
+}
+
+// ---- Slot names on the phone ----
+// Four bands down (the v1 dials sit at y 28 and 81, the boxes at 145, the bars at 182) and three across.
+export type SlotPosition = 'topLeft' | 'top' | 'topRight' | 'upperLeft' | 'upper' | 'upperRight' | 'lowerLeft' | 'lower' | 'lowerRight' |
+  'bottomLeft' | 'bottom' | 'bottomRight';
+export function slotPosition(slot: Pick<HudSlot, 'x' | 'y'>, w = 576, h = 288): SlotPosition {
+  const col = slot.x < w / 3 ? 0 : slot.x < 2 * w / 3 ? 1 : 2;
+  const row = Math.max(0, Math.min(3, Math.floor(slot.y / (h / 4))));
+  return (['topLeft', 'top', 'topRight', 'upperLeft', 'upper', 'upperRight', 'lowerLeft', 'lower', 'lowerRight',
+    'bottomLeft', 'bottom', 'bottomRight'] as const)[row * 3 + col];
+}
+// Rows for the phone: mirror partners together (left one first), then the slots without one, in drawing order.
+export function slotPairs(design: HudDesign): HudSlot[][] {
+  const done = new Set<string>(), out: HudSlot[][] = [];
+  const shown = design.slots.filter(s => s.show);
+  for (const s of shown) {
+    if (done.has(s.id)) continue;
+    done.add(s.id);
+    const mate = s.mirror ? shown.find(m => m.id === s.mirror && !done.has(m.id)) : undefined;
+    if (mate) { done.add(mate.id); out.push(s.x <= mate.x ? [s, mate] : [mate, s]); } else out.push([s]);
+  }
+  return out;
+}
+export const EXCHANGE_CHOICES = EXCHANGE_IDS;

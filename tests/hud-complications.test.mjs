@@ -1,0 +1,354 @@
+// HUD home complications (2026-12-11, worker hud-complications; app/src/hud-home/hud-catalog.ts, hud-weather.ts,
+// phone-hud.ts): phone overrides over the bundled design, the field / kind fit, exchanges and indices, the standard
+// complications (weather, batteries, usage, counts), the CJK fallback and the phone card. Invented data and fakes for
+// geolocation, Open-Meteo and the battery; no network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
+import * as pure from '../app/src/hud-home/hud-pure.mjs';
+
+const { parseHTML } = createRequire(import.meta.url)('linkedom');
+const transpile = path => ts.transpileModule(readFileSync(new URL(`../app/src/${path}`, import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+function load(path, imports = {}, globals = {}) {
+  const exports = {};
+  vm.runInNewContext(transpile(path), { exports, Intl, Date, URLSearchParams, setTimeout, clearTimeout, ...globals,
+    require: name => { if (!(name in imports)) throw new Error(`${path} requires ${name}`); return imports[name]; } });
+  return exports;
+}
+const { exports: i18n } = loadI18n();
+const text = load('text.ts', { './i18n': i18n }, { TextEncoder });
+const glyphs = load('fonts/glyphs.ts');
+const prop = load('fonts/proportional.ts');
+const fine = load('fine-text.ts', { './i18n': i18n, './text': text, './fonts/glyphs': glyphs, './fonts/proportional': prop });
+const metrics = load('hud-home/vector-metrics.ts');
+const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fonts/proportional': prop, './vector-metrics': metrics });
+const exchanges = load('hud-home/exchanges.ts');
+const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
+const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
+const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
+const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
+const design = load('hud-home/v1-design.ts');
+const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './v1-design': design,
+  './hud-fonts': fonts, './hud-catalog': catalog });
+const weather = load('hud-home/hud-weather.ts');
+const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges });
+
+const plain = v => JSON.parse(JSON.stringify(v));
+const UTC = s => Date.parse(s);
+const MIN = 60_000;
+const NOW = UTC('2026-12-11T06:32:00Z');
+function controller(over = {}) {
+  const asked = [];
+  const deps = {
+    now: () => NOW, offsetMinutes: () => 480, modules: () => ['coding', 'email', 'chat'], active: () => 'coding',
+    bridge: () => true, demo: () => false, inkLevel: () => 15, canvas: () => null,
+    readers: { provider: () => 'bloomberg', quotas: () => [],
+      quotesFor: async symbols => { asked.push(...symbols); return symbols.map(symbol => ({ symbol, last: 100, changePct: 1.5 })); },
+      readMessages: async () => ({ items: [], unread: 0 }), readAgenda: async () => [], readUsage: async () => ({}),
+      readMailUnread: async () => null, readCodingWaiting: async () => null, readWeather: async () => null, readBatteries: async () => ({}) },
+    changed: () => {}, setTimer: () => 0, clearTimer: () => {},
+    ...over,
+  };
+  return { hud: home.createHudHome(deps), asked };
+}
+
+test('overrides: only field and params change; bad entries are dropped; mirror pairs keep layout but own fields', () => {
+  const { hud } = controller();
+  const base = hud.base, H = hud.hud;
+  const raw = JSON.stringify({
+    nvda: { field: 'ticker.price', params: { ticker: 'AAPL US', symbol: 'AAPL US Equity', provider: 'bloomberg' } },
+    nyse: { field: 'market.open', params: { exchange: 'TSE' } },
+    spx: { field: 'weather.temp', params: {} },
+    msgs: { field: 'ticker.price', params: { ticker: 'X' } },          // a list cannot show a price
+    hkex: { field: 'market.close', params: { exchange: 'MOON' } },      // unknown exchange
+    nope: { field: 'time.clock', params: {} },                          // unknown slot
+    modules: { field: 'time.clock', params: {} },                       // the rail is not editable
+    time: { field: 'claude.5h', params: { injected: '<x>' } },          // extra params are dropped
+  });
+  const o = plain(catalog.parseOverrides(raw, base, H));
+  assert.deepEqual(Object.keys(o).sort(), ['nvda', 'nyse', 'spx', 'time']);
+  assert.deepEqual(o.time, { field: 'claude.5h', params: {} });
+  assert.deepEqual(plain(catalog.parseOverrides('not json', base, H)), {});
+  const applied = catalog.applyOverrides(base, o);
+  const a = applied.slots.find(s => s.id === 'nvda'), b = applied.slots.find(s => s.id === 'tcnt');
+  const before = base.slots.find(s => s.id === 'nvda');
+  for (const k of ['x', 'y', 'w', 'scale', 'brightness', 'style', 'mirror']) assert.deepEqual(a[k], before[k], k);
+  assert.equal(a.params.ticker, 'AAPL US');
+  assert.equal(b.params.ticker, '0700.HK', 'the mirror partner keeps its own field');
+  assert.equal(a.x, 576 - b.x, 'and the mirrored position');
+  // The base design is untouched.
+  assert.equal(base.slots.find(s => s.id === 'nvda').params.ticker, 'NVDA');
+});
+
+test('every standard complication is offered where the slot kind can draw it, the same for every design', () => {
+  const { hud } = controller();
+  const H = hud.hud;
+  const ids = kind => catalog.fieldsForKind(H, kind).map(f => f.field);
+  const dial = ids('dial'), readout = ids('readout'), list = ids('list'), arc = ids('arc'), bar = ids('bar');
+  for (const f of ['claude.5h', 'codex.week', 'agy.other.week', 'weather.temp', 'weather.cond', 'battery.glasses', 'battery.phone', 'market.open',
+    'index.move', 'ticker.change', 'messages.unread', 'mail.unread', 'coding.waiting']) assert.ok(dial.includes(f), `dial: ${f}`);
+  assert.ok(readout.includes('meeting.title') && readout.includes('date') && readout.includes('weather.cond'));
+  assert.deepEqual(plain(list).sort(), ['feed.agenda', 'feed.messages']);
+  assert.ok(arc.includes('day.rose') && !dial.includes('day.rose'));
+  assert.ok(!bar.includes('weather.cond') && !bar.includes('date'), 'a bar draws numbers only');
+  for (const kind of ['dial', 'readout', 'bar', 'list', 'arc']) for (const f of catalog.fieldsForKind(H, kind)) assert.ok(H.FIELD[f.field], f.field);
+  const greyed = catalog.fieldsForKind(H, 'dial', new Set(['battery.phone'])).find(f => f.field === 'battery.phone');
+  assert.equal(greyed.available, false, 'a phone without a battery API greys the phone battery');
+  // Every field the phone lists has a name in every language.
+  for (const lang of i18n.LANGS) for (const f of catalog.FILLABLE_FIELDS) assert.ok(i18n.dictionaryFor(lang)[phoneHudMod.fieldKey(f)], `${lang} ${f}`);
+});
+
+test('exchanges: each in its own zone with its lunch break; holidays only where covered; short labels', () => {
+  const st = (iso, id) => plain(exchanges.marketState(UTC(iso), id));
+  assert.equal(exchanges.EXCHANGE_IDS.length, 15);
+  // Tokyo: 09:00-11:30, 12:30-15:30 JST (UTC+9).
+  assert.deepEqual(st('2026-12-11T02:45:00Z', 'TSE'), { open: false, toOpen: 45 }); // 11:45 JST: lunch
+  assert.deepEqual(st('2026-12-11T06:00:00Z', 'TSE'), { open: true, toClose: 30 });
+  // Singapore: 09:00-12:00, 13:00-17:00 SGT (UTC+8).
+  assert.deepEqual(st('2026-12-11T04:30:00Z', 'SGX'), { open: false, toOpen: 30 });
+  assert.deepEqual(st('2026-12-11T08:30:00Z', 'SGX'), { open: true, toClose: 30 });
+  // Shenzhen like Shanghai: 09:30-11:30, 13:00-15:00 CST.
+  assert.deepEqual(st('2026-12-11T03:45:00Z', 'SZSE'), { open: false, toOpen: 75 });
+  // India 09:15-15:30 IST (UTC+5:30); Korea 09:00-15:30 KST; Taiwan 09:00-13:30.
+  assert.deepEqual(st('2026-12-11T03:30:00Z', 'NSE'), { open: false, toOpen: 15 });
+  assert.deepEqual(st('2026-12-11T04:00:00Z', 'NSE'), { open: true, toClose: 360 });
+  assert.deepEqual(st('2026-12-10T23:50:00Z', 'KRX'), { open: false, toOpen: 10 });
+  assert.deepEqual(st('2026-12-11T05:00:00Z', 'TWSE'), { open: true, toClose: 30 });
+  // Euronext Paris in summer (CEST) and Xetra; London in BST.
+  assert.deepEqual(st('2026-07-06T06:30:00Z', 'EURONEXT'), { open: false, toOpen: 30 });
+  assert.deepEqual(st('2026-07-06T06:30:00Z', 'LSE'), { open: false, toOpen: 30 }); // 07:30 BST
+  // Holidays: NYSE and HKEX only.
+  assert.equal(exchanges.holidaysCovered('NYSE'), true);
+  assert.equal(exchanges.holidaysCovered('HKEX'), true);
+  assert.equal(exchanges.holidaysCovered('LSE'), false);
+  const { hud } = controller();
+  const d = data.hudData(hud.base, { ...hud.inputs(), now: UTC('2026-12-11T06:00:00Z') });
+  assert.equal(hud.hud.resolveField('market.open', { exchange: 'EURONEXT' }, { ...d, markets: { EURONEXT: { open: false, toOpen: 10 } } }).short, 'PARIS');
+  assert.equal(hud.hud.resolveField('market.close', { exchange: 'TSE' }, d).short, 'TSE');
+});
+
+test('indices: per-source symbols; one the source cannot give dims on the glasses', () => {
+  assert.equal(catalog.indexSymbol('RTY', 'bloomberg'), 'RTY Index');
+  assert.equal(catalog.indexSymbol('DAX', 'fmp'), '^GDAXI');
+  assert.equal(catalog.indexSymbol('DAX', 'twelve-data'), null);
+  assert.equal(catalog.indexSymbol('HSTECH', 'fmp'), null);
+  assert.equal(catalog.indexSymbol('KOSPI', 'twelve-fmp'), '^KS11');
+  for (const id of ['SPX', 'NDX', 'DJI', 'RTY', 'VIX', 'UKX', 'DAX', 'CAC', 'N225', 'HSI', 'HSTECH', 'CSI300', 'SHCOMP', 'KOSPI', 'AS51', 'TSX']) {
+    assert.ok(catalog.indexInfo(id), id);
+    assert.ok(catalog.indexSymbol(id, 'bloomberg'), `${id} on Bloomberg`);
+  }
+  assert.equal(feed.symbolExchange('N225'), 'TSE');
+  assert.equal(feed.symbolExchange('DAX'), 'XETRA');
+});
+
+test('tickers: a phone pick reads its own source symbol; another source maps the name', async () => {
+  assert.equal(catalog.tickerSymbol({ ticker: 'AAPL US', symbol: 'AAPL US Equity', provider: 'bloomberg' }, 'bloomberg'), 'AAPL US Equity');
+  assert.equal(catalog.tickerSymbol({ ticker: 'AAPL US', symbol: 'AAPL US Equity', provider: 'bloomberg' }, 'fmp'), 'AAPL');
+  assert.equal(catalog.tickerSymbol({ ticker: '700 HK' }, 'fmp'), '0700.HK');
+  assert.equal(catalog.tickerName('NVDA US Equity'), 'NVDA US');
+  assert.equal(catalog.tickerName('700:HKEX'), '700 HK');
+  assert.equal(catalog.tickerExchange('SAP GY'), 'XETRA');
+  const { hud, asked } = controller();
+  hud.setOverrides(plain(catalog.parseOverrides(JSON.stringify({
+    nvda: { field: 'ticker.price', params: { ticker: 'AAPL US', symbol: 'AAPL US Equity', provider: 'bloomberg' } },
+    nvdac: { field: 'ticker.change', params: { ticker: 'AAPL US', symbol: 'AAPL US Equity', provider: 'bloomberg' } },
+    spx: { field: 'index.move', params: { index: 'DAX' } },
+  }), hud.base, hud.hud)));
+  await hud.feed.tick();
+  assert.ok(asked.includes('AAPL US Equity') && asked.includes('DAX Index'), asked.join(', '));
+  const d = hud.data();
+  assert.equal(hud.hud.resolveField('ticker.price', { ticker: 'AAPL US' }, d).text, '100.00');
+  assert.equal(hud.hud.resolveField('index.move', { index: 'DAX' }, d).short, 'DAX');
+});
+
+test('the standard complications: usage meters, counts, batteries and weather reach the slots', () => {
+  const meters = plain(data.usageMeters({
+    claude: { session: { usedPercent: 42 }, weekly: { usedPercent: 61 }, fable: { usedPercent: 18 } },
+    codex: { session: { usedPercent: 12 }, weekly: { usedPercent: 35 } },
+    cursor: { monthly: { usedPercent: 54 }, groups: { cursorModels: { monthly: { usedPercent: 20 } }, otherModels: { monthly: { usedPercent: 8 } } } },
+    antigravity: { groups: { gemini: { session: { usedPercent: 15 }, weekly: { usedPercent: 30 } }, claudeGpt: { weekly: { usedPercent: 22 } } } },
+  }));
+  assert.deepEqual(meters, { claude5h: 42, claudeWeek: 61, claudeFable: 18, codex5h: 12, codexWeek: 35, cursorPlan: 54, cursorAuto: 20, cursorApi: 8,
+    agyGemini5h: 15, agyGeminiWeek: 30, agyOtherWeek: 22 });
+  const { hud } = controller();
+  const d = data.hudData(hud.base, { ...hud.inputs(), usage: meters, mailUnread: 12, unread: 5, codingWaiting: 2,
+    batteries: { glasses: 76, phone: 58 }, weather: { temp: 21, cond: 'rain', wind: 14, rain: 60, humidity: 70, feels: 19, sunrise: '06:52', sunset: '17:41' } });
+  const v = (field, params = {}) => hud.hud.resolveField(field, params, d);
+  assert.equal(v('codex.week').value, 35);
+  assert.equal(v('mail.unread').value, 12);
+  assert.equal(v('messages.unread').value, 5);
+  assert.equal(v('coding.waiting').value, 2);
+  assert.equal(v('battery.glasses').value, 76);
+  assert.equal(v('battery.phone').value, 58);
+  assert.equal(v('weather.temp').text, '21°');
+  assert.equal(v('weather.cond').text, 'RAIN');
+  assert.equal(v('sun.next').short, 'SET');
+  // A missing value dims its slot.
+  const empty = data.hudData(hud.base, hud.inputs());
+  const swapped = catalog.applyOverrides(hud.base, { spx: { field: 'battery.phone', params: {} }, hsi: { field: 'weather.temp', params: {} } });
+  const drawn = data.drawnDesign(swapped, empty, hud.hud, true);
+  assert.ok(drawn.slots.find(s => s.id === 'spx').brightness < swapped.slots.find(s => s.id === 'spx').brightness);
+  assert.ok(drawn.slots.find(s => s.id === 'hsi').brightness < swapped.slots.find(s => s.id === 'hsi').brightness);
+  // The design's needs follow the overrides: weather and battery reads only when shown.
+  assert.deepEqual(plain(data.designNeeds(swapped)), { messages: true, agenda: true, usage: true, mail: false, coding: false, weather: true, battery: true });
+  assert.equal(data.designNeeds(hud.base).weather, false);
+  // Fahrenheit: the temperature slots get a Fahrenheit range.
+  assert.deepEqual([data.withTempUnit(swapped, 'f').slots.find(s => s.id === 'hsi').min, data.withTempUnit(swapped, 'f').slots.find(s => s.id === 'hsi').max], [14, 104]);
+});
+
+test('weather: Open-Meteo with a rounded location, cached 30 minutes; GPS asked once, a refusal falls back to a typed place', async () => {
+  const calls = [];
+  const stored = new Map();
+  let now = NOW, geoAsks = 0, geoAnswer = 'ok';
+  const answer = { current: { temperature_2m: 18.4, apparent_temperature: 17.1, relative_humidity_2m: 81, weather_code: 61, wind_speed_10m: 12.3, precipitation_probability: 70 },
+    daily: { sunrise: ['2026-12-11T06:52'], sunset: ['2026-12-11T17:41'] } };
+  const w = weather.createHudWeather({
+    fetch: async url => { calls.push(String(url)); return { ok: true, json: async () => (String(url).includes('geocoding') ? { results: [{ name: 'Example Town', country: 'Exampleland', latitude: 51.50721, longitude: -0.12758 }] } : answer) }; },
+    now: () => now,
+    geolocation: () => ({ getCurrentPosition: (ok, fail) => { geoAsks++; if (geoAnswer === 'ok') ok({ coords: { latitude: 22.284567, longitude: 114.158912 } }); else fail({ code: 1 }); } }),
+    load: async key => stored.get(key) ?? '', save: async (key, value) => { stored.set(key, value); }, locale: () => 'en-US',
+  });
+  await w.load();
+  assert.equal(w.unit(), 'f', 'en-US defaults to Fahrenheit');
+  assert.equal(await w.read(), null, 'no place: no request');
+  assert.equal(calls.length, 0);
+  const place = plain(await w.useGps());
+  assert.deepEqual([place.lat, place.lon], [22.28, 114.16]);
+  assert.match(stored.get('hud-weather-place'), /"lat":22.28,"lon":114.16/);
+  const got = plain(await w.read());
+  assert.deepEqual(got, { temp: 18.4, feels: 17.1, humidity: 81, wind: 12.3, rain: 70, cond: 'rain', sunrise: '06:52', sunset: '17:41' });
+  assert.match(calls[0], /latitude=22\.28&longitude=114\.16/);
+  assert.doesNotMatch(calls[0], /22\.2845|114\.1589/, 'only the rounded location leaves the phone');
+  assert.match(calls[0], /temperature_unit=fahrenheit/);
+  await w.read(); now += 29 * MIN; await w.read();
+  assert.equal(calls.length, 1, 'kept 30 minutes');
+  now += 2 * MIN; await w.read();
+  assert.equal(calls.length, 2);
+  // A refused GPS: one ask, the reason kept, no retry; a typed place works.
+  geoAnswer = 'denied';
+  await assert.rejects(w.useGps(), /denied/);
+  assert.equal(w.error(), 'denied');
+  assert.equal(geoAsks, 2);
+  const typed = plain(await w.findPlace('Example Town'));
+  assert.equal(typed.name, 'Example Town, Exampleland');
+  assert.deepEqual([typed.lat, typed.lon], [51.51, -0.13]);
+  // No geolocation in the WebView at all.
+  const noGeo = weather.createHudWeather({ fetch: async () => ({ ok: false }), now: () => now, geolocation: () => undefined,
+    load: async () => '', save: async () => {}, locale: () => 'de-DE' });
+  await noGeo.load();
+  assert.equal(noGeo.unit(), 'c');
+  await assert.rejects(noGeo.useGps(), /unavailable/);
+  assert.equal(weather.conditionOf(95), 'storm');
+  assert.equal(weather.conditionOf(45), 'fog');
+  assert.equal(weather.conditionOf(73), 'snow');
+  assert.equal(weather.conditionOf(2), 'cloud');
+  assert.equal(weather.parseForecast({ nothing: true }), null);
+});
+
+test('text the fonts lack: Chinese draws from the shared CJK table, emoji are dropped, never a box', () => {
+  const { hud } = controller();
+  const f = fonts.hudTextFilter(Object.values(hud.hud.FONTS));
+  assert.equal(f('今天開會 OK 😀👍'), '今天開會 OK ');
+  assert.equal(f('café'), 'café', 'the app font has Latin-1');
+  assert.ok(hud.hud.FONTS.scientifica.glyphs.includes(';4eca:'), 'the CJK table is in the HUD font');
+  // A CJK and an emoji message through the renderer: the text reaches the slot, nothing is drawn as a box.
+  const d = data.hudData(hud.base, { ...hud.inputs(), messages: [{ from: '陳', text: '明天見 🙂' }, { from: 'Ops', text: '✅ done' }], unread: 2,
+    textFilter: f });
+  assert.deepEqual(plain(d.feed), [{ from: '陳', text: '明天見' }, { from: 'Ops', text: 'done' }]);
+  const canvas = render.softCanvas();
+  const frames = [];
+  const ctx = new Proxy(canvas.ctx, { get: (t, k) => (k === 'fillRect' ? (...a) => { frames.push(a); return t.fillRect(...a); } : t[k]) });
+  const report = hud.hud.drawHud(ctx, d, hud.base);
+  assert.ok(report.texts.some(t => t.text.includes('明天見')));
+  assert.deepEqual(report.warnings, []);
+});
+
+test('Demo mode: a changed ticker and exchange draw invented values at once', () => {
+  const { hud } = controller({ demo: () => true });
+  hud.setOverrides({ nvda: { field: 'ticker.price', params: { ticker: 'FBKM US' } }, nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
+  const d = hud.data();
+  assert.notEqual(hud.hud.resolveField('ticker.price', { ticker: 'FBKM US' }, d).value, null);
+  assert.equal(hud.hud.resolveField('market.open', { exchange: 'TSE' }, d).short, 'TSE');
+  const frame = hud.frame();
+  assert.equal(frame.tiles.length, 4);
+});
+
+// Choose an option as a user does (the stub DOM's select has no value setter) and fire change.
+function choose(document, select, value) {
+  for (const o of select.options) o.selected = o.value === value;
+  Object.defineProperty(select, 'value', { configurable: true, get: () => value });
+  select.dispatchEvent(new document.defaultView.Event('change'));
+}
+test('the phone card: one row per slot, partners side by side, a typed symbol is checked once, reset clears', async () => {
+  const { document } = parseHTML('<html><body><div id="hud-slots"></div><button id="hud-reset">Reset</button></body></html>');
+  const { hud } = controller();
+  let overrides = {};
+  const checked = [];
+  const w = weather.createHudWeather({ fetch: async () => ({ ok: false }), now: () => NOW, geolocation: () => undefined, load: async () => '', save: async () => {}, locale: () => 'en-GB' });
+  await w.load();
+  const card = phoneHudMod.createPhoneHud(document, {
+    design: () => hud.base, hud: () => hud.hud, overrides: () => overrides,
+    save: async next => { overrides = plain(next); card.render(); },
+    provider: () => 'bloomberg', providerName: () => 'Bloomberg',
+    watchlist: async () => ['NVDA US Equity', 'AAPL US Equity'],
+    checkTicker: async symbol => { checked.push(symbol); return symbol === 'MSFT US Equity'; },
+    unavailable: () => new Set(['battery.phone']), weather: w, weatherChanged: () => {},
+  });
+  await card.refreshWatchlist();
+  const host = document.getElementById('hud-slots');
+  assert.equal(host.querySelectorAll('.hud-slot').length, hud.base.slots.length);
+  assert.equal(host.querySelectorAll('.hud-pair').length, 5, 'five mirror pairs side by side');
+  const nvda = () => host.querySelector('[data-slot="nvda"]');
+  assert.match(nvda().querySelector('.hud-slot-t').textContent, /^Lower left box: Price · NVDA$/);
+  assert.match(host.querySelector('[data-slot="spx"] .hud-slot-t').textContent, /^Top left dial: Index move · S&P 500$/);
+  assert.match(host.querySelector('[data-slot="ndx"] .hud-slot-t').textContent, /^Upper left dial: Index move · Nasdaq 100$/);
+  // Every row title is distinct.
+  const titles = [...host.querySelectorAll('.hud-slot-t')].map(n => n.textContent);
+  assert.equal(new Set(titles).size, titles.length, titles.join(' | '));
+  // The battery of a phone without the API is listed but cannot be picked.
+  const phoneOpt = [...host.querySelector('[data-slot="spx"] select').options].find(o => o.value === 'battery.phone');
+  assert.equal(phoneOpt.disabled, true);
+  // A watchlist pick.
+  const tickerSelect = () => nvda().querySelectorAll('select')[1];
+  choose(document, tickerSelect(), 'AAPL US Equity');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(overrides.nvda, { field: 'ticker.price', params: { ticker: 'AAPL US', symbol: 'AAPL US Equity', provider: 'bloomberg' } });
+  // A typed symbol the source does not know: refused with the reason, nothing saved.
+  choose(document, tickerSelect(), '*type*');
+  nvda().querySelector('input').value = 'NOPE US Equity';
+  nvda().querySelector('button').dispatchEvent(new document.defaultView.Event('click'));
+  await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+  assert.deepEqual(checked, ['NOPE US Equity']);
+  assert.match(nvda().textContent, /Bloomberg has no price for NOPE US Equity/);
+  assert.equal(overrides.nvda.params.ticker, 'AAPL US');
+  nvda().querySelector('input').value = 'MSFT US Equity';
+  nvda().querySelector('button').dispatchEvent(new document.defaultView.Event('click'));
+  await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+  assert.equal(overrides.nvda.params.symbol, 'MSFT US Equity');
+  // The exchange of a countdown.
+  const ex = host.querySelector('[data-slot="nyse"]').querySelectorAll('select')[1];
+  choose(document, ex, 'SGX');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(overrides.nyse, { field: 'market.open', params: { exchange: 'SGX' } });
+  // Reset to v1.
+  assert.equal(document.getElementById('hud-reset').disabled, false);
+  document.getElementById('hud-reset').dispatchEvent(new document.defaultView.Event('click'));
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(overrides, {});
+  assert.equal(document.getElementById('hud-reset').disabled, true);
+  // The weather part says how to set a place.
+  assert.match(host.textContent, /Set a place for the weather complications/);
+});
+
+test('app.json asks for location (weather) and keeps the network whitelist empty', () => {
+  const app = JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url), 'utf8'));
+  assert.deepEqual(app.permissions.map(p => p.name), ['network', 'location', 'g2-microphone']);
+  assert.match(app.permissions.find(p => p.name === 'location').desc, /rounded to about 1 km.*Open-Meteo/);
+  assert.deepEqual(app.permissions.find(p => p.name === 'network').whitelist, []);
+});
