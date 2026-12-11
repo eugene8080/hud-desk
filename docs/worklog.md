@@ -16,6 +16,38 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-home-editor round 2 (Claude Opus 5.5; NOT merged, no beta, no push): Eugene's six comments
+of 14:44 UTC (typed into the round-1 worker, whose worktree was removed before it acted) done in
+docs/hud-home/hud-home-editor.html. (1) Five starting designs, Coder, Investor, Minimal, Day planner, Everything, in
+a 'Start from a design' group at the top of the panel, with 'Undo the pick'; docs/hud-home/hud-home-design.jsonc is
+Coder. Design file version 2 (keys changed); a version 1 file imports upgraded (pitch marks dropped with a note,
+stroke -> line, old scale into the sizes; fixture tests/fixtures/hud-home-design-v1.jsonc). (2) Fonts: HUD Desk's 17
+pixel fonts (app/src/fine-text.ts CELL_TABLES and PROP_TABLES, app menu order) embedded by the new generator
+scripts/build-hud-home-fonts.mjs (rerunnable; `--check`, also run by the test); a global value font and label font,
+per-slot overrides, whole-number text sizes 1x-4x; the stroke font is gone (no use found); the native firmware font
+is not offered (no glyph data; the HUD is one image). (3) Keyboard: Tab order through every control, one Tab stop per
+button group with arrows that move and pick, one click focuses a drop-down without opening it and Up/Down change it
+at once (done by the page, not left to the platform), Shift for 10 steps on sliders and number boxes, Enter toggles
+checkboxes, canvas arrows move the selected slot (Shift 10 px) and [ ] change slot, `,` `.` move the ball, `?` key
+list, the focus returns to the same control after a form rebuild, visible focus ring. (4) Nothing decorative: pitch
+marks and the `none` field removed; the arc is a meter for any numeric field (Claude 5-hour usage in Coder, the S&P
+move from zero in Investor), the day rose stays as field day.rose; list titles carry their count; ring styles
+segments/arc/needle; a control that would change nothing for the selected slot is not offered. (5) Line weight 1-4
+whole pixels, global and per slot; 'Exact G2 pixels' rasterises every line, arc and fill into whole pixels
+(Bresenham, square brush, fillRect only, no anti-aliasing, 16 levels); off = anti-aliased preview; glow is computed
+on the finished pixels (applyGlow), so it is in the image. (6) Look: frames with two cut corners and the label set
+into the top edge, slanted segmented bars, radial segment rings, angled brackets on the open module, small-caps
+labels; an original design language, no copy of a game, film or G2 app. Checks: tests/hud-home-design.test.mjs 12/12
+(fonts up to date, every design x every preset with no text off the canvas, centre clear, inside the safe edge,
+pixel mode fillRect only, line weights, v1 upgrade); scripts/check-hud-home-editor.mjs 24/24 with real key presses in
+headless Chromium, no network (Tab reaches all 117 controls, 284 controls change the preview from the keyboard and
+keep the focus, 30 design x preset pictures without warnings, exact mode 15 levels); full suite
+`node --test --test-concurrency=8 tests/*.test.mjs` 1,767 tests, 1,765 pass, 0 fail, 2 skipped. Previews
+docs/hud-home/previews/design-*.png and coder-near-limits.png / coder-long-text.png (the round-1 PNGs removed).
+Worktree note: app/node_modules here is a junction to the main checkout's (made for the test run; remove the link
+first when the worktree goes). NOT done: Eugene's review of the round (he steers it in this worker's terminal); merge,
+beta and push (coordinator); the glasses build.
+
 2026-12-11 UTC beta 1.0.272 (app only, bridge 1.0.271): 1.0.271 plus the corrected network permission text in
 app/app.json (it named only the PC bridge; it now names Markets and the phone's direct Twelve Data / FMP reads with
 the user's own keys), uploaded with the public 'new since 1.0.233' note. Eugene chose it over 1.0.270 as the

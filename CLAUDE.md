@@ -107,6 +107,10 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   watchlist; quota line from 80%. Open: his phone/G2 check. The Finance submission moved to 1.0.272 (entry above).
 - 2026-12-11 UTC beta 1.0.270 (app only): 1.0.269 re-uploaded with the public 'new since 1.0.233' note: the build
   Eugene submits to the Finance track.
+- 2026-12-11 UTC worker hud-home-editor round 2 (Claude; NOT merged, docs and scripts only): Eugene's comments on the
+  editor: five starting designs, HUD Desk's pixel fonts (scripts/build-hud-home-fonts.mjs), full keyboard use, nothing
+  decorative (arc = a meter for any field), whole-pixel line weights, a cut-corner high-tech look; design file
+  version 2 (v1 imports upgraded). Open: Eugene's review in the worker's terminal, then merge. See docs/worklog.md.
 - 2026-12-11 UTC worker hud-home-editor (Claude; merged 8419315, docs only): HUD home design editor docs/hud-home/hud-home-editor.html
   (slots x field catalogue, aircraft-HUD stroke drawing, design file hud-home-design.json). Open: Eugene shapes the design; glasses build later.
 - 2026-12-11 UTC worker markets-cache (Antigravity Gemini 4 Neon; merged f9f02b8, beta 1.0.271): saved-first Markets rendering on glasses & phone (no spinner when saved, background replace, old marker on fail, `saved Nms / fresh Nms` Diagnostics, forced Refresh), phone IndexedDB cache (5 MB LRU) + paced background company top-up (<=3/min), bridge `.local/markets-cache/` disk cache surviving restarts with incremental Bloomberg intraday, FMP blank-row fix (every unpriced row shows `?` + reason), ONE unified phone watchlist (Twelve Data order first; Bloomberg separate), minimal 80%/100% quota source line (9 languages, silent on Settings & paid plans), and call savings (0 FMP calls on same-day company reopen; combined radio never calls FMP quote unless Twelve Data fails). 1,753/1,755 tests pass (2 skipped, 0 fail). See docs/markets.md and docs/worklog.md.
