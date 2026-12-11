@@ -99,6 +99,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker flaky-watch-residency (Codex GPT-6, NOT merged): the watch speech residency test
+  delivers key-file notifications directly. All 30 loaded runs of tests/watch-api.test.mjs passed. See docs/worklog.md.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): HUD style name "Vector Ledger" on the phone card; portal set
   store/screenshots/portal-1280/ (01 HUD home, then 1.0.273's set without email), listing.md and gallery.html. Open: his upload.
 - 2026-12-11 UTC beta 1.0.279 (bridge 1.0.279): HUD design v1.2 (glow off, brighter lists, larger rail) and the opt-in

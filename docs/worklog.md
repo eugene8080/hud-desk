@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker flaky-watch-residency (Codex GPT-6, NOT merged): the residency test in
+`tests/watch-api.test.mjs` was waiting for two OS stat-poll notifications at a 1,000 ms interval.
+The test now captures the watcher callback, awaits it after writing and removing the real key file, and checks
+the residency state after each operation. The bridge code is unchanged. The reported failure did not reproduce
+in 16 focused baseline runs with CPU load. After the change, `node --test --test-concurrency=8 tests/watch-api.test.mjs`
+passed 30/30 times with 16 busy CPU threads and up to three concurrent copies of the file. Each run passed 41 tests,
+with zero failures or skips. One additional full suite at concurrency 8 passed 1,814 tests, with two skips and
+zero failures. Beta, push and merge were outside the worker task.
+
 2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; task task_bb31e0ae9e65; branch fast-forwarded to main bea50ae; NOT
 merged): Finance resubmission items. (1) Style name "Vector Ledger" for track 1 (v1-v1.2): Settings > HUD home shows
 'HUD style: Vector Ledger' (nine languages around the proper name); kept as HUD_DESIGN_STYLE in the generated
