@@ -382,7 +382,7 @@ export const companySource = (view: CompanyRead, provider: string, now = Date.no
 
 // Which watchlist entries can have a company view: not an index, a currency, a commodity or a bond (Bloomberg's yellow
 // keys); a provider without yellow keys sends plain tickers, which can.
-export const companyCandidate = (symbol: string) => !/ (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
+export const companyCandidate = (symbol: string) => !/^\^|=| (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
 // The older capability records could omit the flag. Only a definite no skips the route probe.
 export const mayOfferCompany = (provider: string, providers: ReadonlyArray<{ id: string; company?: boolean }>) =>
   provider !== TWELVE_DATA && providers.find(item => item.id === provider)?.company !== false;

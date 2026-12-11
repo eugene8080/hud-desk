@@ -48,6 +48,10 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   const card = $('markets-card'), list = $('markets-list'), source = $('markets-source'), status = $('markets-status');
   const form = $<HTMLFormElement>('markets-form'), input = $<HTMLInputElement>('markets-input'), add = $<HTMLButtonElement>('markets-add');
   const providerBox = $('markets-provider-box'), providerSelect = $<HTMLSelectElement>('markets-provider');
+  const providerPreview = $('markets-provider-preview');
+  const yahooNote = el(doc, 'p', 'note');
+  yahooNote.id = 'markets-yahoo-note';
+  yahooNote.hidden = true;
   const refresh = $<HTMLButtonElement>('markets-refresh');
   const tickerNote = $('markets-ticker-note');
   const title = $('markets-title');
@@ -86,7 +90,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   const keyLinks = el(doc, 'div', 'doc-actions');
   keyLinks.append(removeKey, getKey);
   keyForm.append(keyLabel, keyActions, keyLinks, limits, creditsToday, terms);
-  providerBox.after(keyForm);
+  providerBox.after(yahooNote, keyForm);
   const thresholdBox = el(doc, 'div');
   const thresholdLabel = el(doc, 'label');
   const thresholdSelect = el(doc, 'select');
@@ -321,19 +325,34 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     if (loadError && settings) status.textContent = loadError;
     // The data source: a choice only when the PC (or the phone) offers more than one.
     const demo = settings?.provider === 'demo';
-    const providers = [...(settings?.providers ?? [])];
+    const providers = (settings?.providers ?? []).filter(provider => provider.id !== 'yahoo' || provider.where === 'bridge');
     if (settings && !demo && deps.enterDemo) providers.push({ id: 'demo', name: tr('marketsDemoChoice'), source: '', delayNote: '', where: 'phone' });
+    const yahooOffered = providers.some(provider => provider.id === 'yahoo');
+    const yahoo = yahooOffered && settings?.provider === 'yahoo';
     providerBox.hidden = providers.length < 2;
+    yahooNote.hidden = !inSettings || !yahooOffered;
+    yahooNote.textContent = yahooNote.hidden ? '' : tr('marketsYahooNote');
+    // Allow the selected Yahoo notice to wrap while retaining the native select for interaction.
+    providerPreview.hidden = !yahoo;
+    providerPreview.textContent = providerPreview.hidden ? '' : tr('marketsYahooChoice');
     if (providers.length > 1) {
-      providerSelect.replaceChildren(...providers.map(provider => {
+      const options = providers.map(provider => {
         const name = provider.id === TWELVE_DATA ? tr('marketsPhoneChoice') :
-          provider.id === 'bloomberg' && providers.length > 1 ? tr('marketsBloombergChoice') : provider.name;
+          provider.id === 'yahoo' ? tr('marketsYahooChoice') :
+          provider.id === 'bloomberg' ? tr('marketsBloombergChoice') : provider.name;
         const option = el(doc, 'option', '', name);
         option.value = provider.id;
         option.selected = provider.id === settings?.provider;
         return option;
-      }));
-    }
+      });
+      if (!options.some(option => option.selected)) {
+        const pending = el(doc, 'option', '', tr('marketsProviderTitle'));
+        pending.value = '';
+        pending.disabled = pending.selected = true;
+        options.unshift(pending);
+      }
+      providerSelect.replaceChildren(...options);
+    } else providerSelect.replaceChildren();
     providerSelect.disabled = busy;
     thresholdBox.hidden = !inSettings || !deps.setThreshold;
     if (!thresholdBox.hidden) {
@@ -353,7 +372,8 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     add.disabled = busy || !settings || full;
     input.disabled = busy || !settings || full;
     const phone = settings?.provider === TWELVE_DATA;
-    input.placeholder = full ? tr('marketsFull', settings!.max) : phone ? 'AAPL' : tr('marketsAddPlaceholder');
+    input.placeholder = full ? tr('marketsFull', settings!.max)
+      : yahoo ? tr('marketsYahooSymbols') : phone ? 'AAPL' : tr('marketsAddPlaceholder');
     title.textContent = inSettings ? tr('moduleMarkets') : tr('marketsWatchlist');
     keyForm.hidden = !phone || !deps.saveKey;
     keyInput.disabled = saveKey.disabled = busy;
@@ -377,8 +397,8 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     symbolNote.hidden = !phone;
     symbolNote.textContent = tr('marketsTwelveSymbols');
     refresh.disabled = busy;
-    // How to write a ticker: Bloomberg's form for the Bloomberg source; a phone-side source brings its own note.
-    tickerNote.hidden = settings?.provider !== 'bloomberg' || form.hidden;
+    tickerNote.hidden = (settings?.provider !== 'bloomberg' && !yahoo) || form.hidden;
+    tickerNote.textContent = tr(yahoo ? 'marketsYahooSymbols' : 'marketsTickerNote');
   }
 
   form.addEventListener('submit', event => {

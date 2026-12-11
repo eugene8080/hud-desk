@@ -66,7 +66,8 @@ async function bridgeWith(t, options = {}) {
   if (options.company) options.company(fake, clock);
   if (options.intraday) options.intraday(fake, clock);
   const server = createBridge({ token: TOKEN, mailConfig: null, beeperConfig: {}, privateHosts: ['127.0.0.1'],
-    marketsConfig: options.config ?? {}, marketsOptions: { providers: [fake.provider], dir, now: () => clock.now, log: () => {} } }).listen(0, '127.0.0.1');
+    marketsConfig: options.config ?? {}, marketsOptions: { ...(options.realProviders ? {} : { providers: [fake.provider] }),
+      dir, now: () => clock.now, log: () => {} } }).listen(0, '127.0.0.1');
   t.after(async () => { await new Promise(resolve => server.close(resolve)); await rm(dir, { recursive: true, force: true }); });
   await once(server, 'listening');
   return { port: server.address().port, clock, fake, dir };
@@ -139,6 +140,25 @@ test('company requires a pairing token and a private host and rejects unsupporte
   assert.deepEqual(await call(port, 'GET', path, undefined, TOKEN, 'example.org'), { status: 403, data: { ok: false, error: 'private-route' } });
   assert.deepEqual(await call(port, 'GET', path), { status: 404, data: { ok: false, error: 'not-supported' } });
   assert.equal((await call(port, 'GET', '/api/markets/company?symbol=%40')).status, 400);
+});
+
+test('Yahoo data routes and capabilities require the bridge opt-in flag', async t => {
+  const { port: off } = await bridgeWith(t, { realProviders: true, config: { enabled: true } });
+  const caps = await call(off, 'GET', '/api/capabilities');
+  assert.deepEqual(caps.data.markets.providers.map(provider => provider.id), ['bloomberg']);
+  const refused = { status: 404, data: { ok: false, error: 'not-supported' } };
+  for (const route of ['quotes', 'detail', 'company', 'intraday']) {
+    assert.deepEqual(await call(off, 'GET', `/api/markets/${route}?provider=yahoo&symbol=NWTQ&symbols=NWTQ`), refused);
+  }
+  assert.deepEqual(await call(off, 'POST', '/api/markets/settings', { provider: 'yahoo' }), refused);
+  const { port: none } = await bridgeWith(t, { realProviders: true, config: { bloomberg: { enabled: false }, yahoo: { enabled: 'true' } } });
+  assert.equal((await call(none, 'GET', '/api/capabilities')).data.markets, undefined);
+  assert.deepEqual(await call(none, 'GET', '/api/markets/quotes?provider=yahoo&symbols=NWTQ'), refused);
+  const { port: on } = await bridgeWith(t, { realProviders: true, config: { bloomberg: { enabled: false }, yahoo: { enabled: true } } });
+  assert.deepEqual((await call(on, 'GET', '/api/capabilities')).data.markets.providers.map(provider => provider.id), ['yahoo']);
+  const selected = await call(on, 'POST', '/api/markets/settings', { provider: 'yahoo', watchlist: ['nwtq'] });
+  assert.equal(selected.status, 200);
+  assert.deepEqual(selected.data.watchlist, ['NWTQ']);
 });
 
 test('company shares concurrent requests, reuses and refreshes quotes, expires fundamentals and serves stale data', async t => {

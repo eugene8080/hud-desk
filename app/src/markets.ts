@@ -145,6 +145,7 @@ const ERROR_KEYS: Record<string, Key> = {
   'twelve-key-required': 'marketsKeyRequired', 'twelve-key-access': 'marketsKeyAccess', 'twelve-unavailable': 'marketsTwelveUnavailable',
   'markets-needs-bridge': 'marketsBridgeRequired', 'twelve-storage': 'marketsStorage',
   'twelve-limit': 'marketsIntradayCredit',
+  'yahoo-refused': 'marketsYahooRefused', 'yahoo-rate-limit': 'marketsYahooRateLimit',
 };
 // The words for a failure code; an unknown code is shown after 'Markets failed' so its reason is never hidden.
 export function marketsErrorText(code: string): string {
@@ -156,6 +157,7 @@ export function marketsErrorText(code: string): string {
 // The delay note in the interface language for a known provider; the provider's own (English) note otherwise.
 export function delayText(provider: string, delayNote: string): string {
   if (provider === TWELVE_DATA && (!delayNote || delayNote === TWELVE_DATA_DELAY)) return t('marketsTwelveDelay');
+  if (provider === 'yahoo') return t('marketsYahooDelay');
   return provider === 'bloomberg' ? t('marketsDelayBloomberg') : delayNote;
 }
 
@@ -190,7 +192,7 @@ export function intradayFacts(view: IntradayView): string[] {
 }
 
 export const intradayPrice = (view: IntradayView, value: number) =>
-  / Curncy$|^[A-Z]{3}\/[A-Z]{3}(?::|$)/.test(view.symbol) ? fixed(value, 4) : formatPrice(value);
+  / Curncy$|^[A-Z]{3}\/[A-Z]{3}(?::|$)|^[A-Z]{6}=X$/.test(view.symbol) ? fixed(value, 4) : formatPrice(value);
 
 export function intradaySource(view: IntradayView, provider: string, error?: string): string {
   return sourceLine({ ok: true, provider, source: view.source, asOf: view.asOf, delayNote: view.delayNote ?? '',
@@ -235,20 +237,24 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
       ok(quote.marketCap) ? t('marketsCap', formatBig(quote.marketCap)) : ''].filter(Boolean);
     if (facts.length) lines.push(facts.join(' · '));
   }
-  if (detail.provider === TWELVE_DATA) {
+  if (detail.provider === TWELVE_DATA || detail.provider === 'yahoo') {
     const previous = pairs([[t('marketsPreviousClose'), quote.previousClose, formatPrice]]);
     const session = pairs([[t('marketsOpen'), quote.open, formatPrice], [t('marketsHigh'), quote.high, formatPrice], [t('marketsLow'), quote.low, formatPrice]]);
     const volume = pairs([[t('marketsVolume'), quote.volume, formatBig]]);
     const range = ok(quote.yearLow) && ok(quote.yearHigh) ? t('marketsYearRange', formatPrice(quote.yearLow), formatPrice(quote.yearHigh)) : '';
     // Quotes only: no line about the consensus it lacks (Eugene, 2026-12-10: "we don't need the consensus data screens
     // when ppl don't have bbg").
-    lines.push(...[previous, session, volume, range, detail.stale ? t('marketsOldBecause', marketsErrorText(detail.stale.error)) : ''].filter(Boolean));
-  } else if (estimates) {
+    lines.push(...[previous, session, volume, range,
+      detail.provider === TWELVE_DATA && detail.stale ? t('marketsOldBecause', marketsErrorText(detail.stale.error)) : ''].filter(Boolean));
+  }
+  if (estimates) {
     lines.push(estimates.currency ? t('marketsConsensusIn', estimates.currency) : t('marketsConsensus'));
     let any = false;
     for (const year of estimates.years ?? []) {
-      const first = pairs([['EPS', year.eps, formatEps], ['P/E', year.pe, formatRatio]]);
-      const second = pairs([[t('marketsRevenue'), year.revenue, formatBig], ['EBITDA', year.ebitda, formatBig], ['EV/EBITDA', year.evEbitda, formatRatio]]);
+      const count = (analysts?: number) => ok(analysts) ? ` (n=${fixed(analysts, 0)})` : '';
+      const first = pairs([['EPS', year.eps, value => formatEps(value) + count(year.epsAnalysts)], ['P/E', year.pe, formatRatio]]);
+      const second = pairs([[t('marketsRevenue'), year.revenue, value => formatBig(value) + count(year.revenueAnalysts)],
+        ['EBITDA', year.ebitda, formatBig], ['EV/EBITDA', year.evEbitda, formatRatio]]);
       if (!first && !second) continue;
       any = true;
       lines.push(`${yearLabel(year)}: ${first || second}`);
@@ -256,7 +262,8 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
     }
     if (ok(estimates.targetPrice)) {
       const upside = ok(quote.last) && quote.last > 0 ? ` (${formatPct((estimates.targetPrice / quote.last - 1) * 100)})` : '';
-      lines.push(`${t('marketsTarget', formatPrice(estimates.targetPrice))}${upside}`);
+      const target = formatPrice(estimates.targetPrice) + (quote.currency && estimates.currency !== quote.currency ? ` ${quote.currency}` : '');
+      lines.push(`${t('marketsTarget', target)}${upside}`);
       any = true;
     }
     const r = estimates.ratings;
@@ -279,7 +286,7 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
 // 'Bloomberg · data 08:00 · delay per Terminal licence' (and why the data is old, when it is).
 export function sourceLine(answer: MarketsEnvelope, now = Date.now()): string {
   const time = dataTime(answer.asOf, now);
-  const parts = [t(answer.provider === TWELVE_DATA ? 'marketsSourceLinked' : 'marketsSource', answer.source),
+  const parts = [t(answer.provider === TWELVE_DATA || answer.provider === 'yahoo' ? 'marketsSourceLinked' : 'marketsSource', answer.source),
     time ? t('marketsDataAt', time) : '', delayText(answer.provider, answer.delayNote)];
   if (answer.stale) parts.push(t('marketsOldBecause', marketsErrorText(answer.stale.error)));
   return parts.filter(Boolean).join(' · ');
