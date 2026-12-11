@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BRIDGE_VERSION } from './version.mjs';
 
 export const DEFAULT_MARKETS_CACHE_DIR = fileURLToPath(new URL('../.local/markets-cache/', import.meta.url));
 export const DEFAULT_BRIDGE_CACHE_LIMIT_BYTES = 20 * 1024 * 1024;
@@ -94,7 +95,8 @@ export function createBridgeMarketsCache({
       try {
         const raw = await readFile(target, 'utf8');
         const parsed = JSON.parse(raw);
-        if (!parsed || parsed.v !== CACHE_VERSION || parsed.key !== key || !parsed.entry || typeof parsed.entry !== 'object') {
+        if (!parsed || parsed.v !== CACHE_VERSION || parsed.bridgeVersion !== BRIDGE_VERSION
+            || parsed.key !== key || !parsed.entry || typeof parsed.entry !== 'object') {
           return null;
         }
         return parsed.entry;
@@ -108,7 +110,7 @@ export function createBridgeMarketsCache({
       return serialize(name, async () => {
         try {
           await ensureDir();
-          const body = JSON.stringify({ v: CACHE_VERSION, key, entry });
+          const body = JSON.stringify({ v: CACHE_VERSION, bridgeVersion: BRIDGE_VERSION, key, entry });
           const bytes = Buffer.byteLength(body, 'utf8');
           if (limitBytes > 0 && bytes > limitBytes) return false;
           const tmp = `${target}.${process.pid}.${++writeSeq}.tmp`;

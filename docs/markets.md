@@ -395,6 +395,7 @@ Cache: a quote is served from memory for 10 s (`markets.quoteTtlMs`), a detail f
 concurrent asks share one request. When the provider fails, quotes and details read in the last 30 minutes come back
 with `stale: { error }` and their own (older) `asOf`. An intraday chart uses the same stale window; its fresh
 lifetime is in 'Intraday chart'.
+Saved Markets records on bridge disk and phone IndexedDB require the current bridge or app version respectively, so missing or mismatched versions are cache misses and the next successful fetch replaces the record.
 
 ## Shapes
 

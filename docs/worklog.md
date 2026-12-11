@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker markets-cache-version (Codex GPT-6, NOT merged): bridge disk records carry `BRIDGE_VERSION`
+alongside the cache format version, and phone IndexedDB records carry the app build version. Missing and mismatched
+versions are cache misses before stale fallback or saved-first rendering. A successful fetch replaces the entry at
+the same key. Regression tests use invented data and cover older, unversioned and same-version entries. TypeScript
+and the app build passed. The cache suite passed 13/13 and `npm test` passed 1,768 of 1,770 with 2 skipped and
+0 failures. Startup pruning was left out. Merge, beta, push and bridge restart are outside this worker's scope.
+
 2026-12-11 UTC beta 1.0.273 (bridge 1.0.273): the Finance submission build (Eugene's choice: the ANR analyst page in it).
 Merged: worker markets-analysts (Antigravity, bafd2d0: forward analyst counts, ANR-style analyst page, per-broker
 page; coordinator review: invented firms and analysts only in Demo and tests) and speech-first-inference (Codex via
