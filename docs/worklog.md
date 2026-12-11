@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-home-v1, v1.1 bundled (Claude Opus 5.5; branch fast-forwarded to main 9f72221; NOT merged, no
+beta or push): the app now bundles docs/hud-home/designs/v1.1-investor.json (the two lists 9 px up; slot ids
+unchanged, so phone overrides carry over). scripts/build-hud-home-app.mjs writes app/src/hud-home/hud-design.ts
+(was v1-design.ts; HUD_DESIGN and HUD_DESIGN_FILE); 'Reset to v1.1' in nine languages. New test: a full 4-line message
+and agenda list with Chinese, Korean, Japanese and emoji lines draws inside the screen with no warnings (the same
+test fails with v1's y 266). Checks: app tsc, app build, full suite 1,807 tests (1,805 pass, 0 fail, 2 skipped);
+simulator picture .local/hud-home-v1/15-v1.1.png (lists moved up). The weather privacy text is held by the
+coordinator: store/privacy-and-terms.md and site/privacy.html not touched.
+
 2026-12-11 UTC beta 1.0.276 (app only, bridge 1.0.275): worker hud-home-v1's complications merged (31c040e): Settings >
 HUD home edits every slot's field and parameter from one standard catalogue for every design (Eugene: 'standard
 complications ... no matter the style'): weather via Open-Meteo (GPS rounded to 2 decimals, or a typed place), glasses

@@ -81,7 +81,9 @@ const HUD = (() => {
     if (F.v) {
       const t = vtable(F.id);
       let u = 0;
-      for (const ch of Array.from(String(str))) { const a = t.adv.get(ch.codePointAt(0)); u += a == null ? t.adv0 : a; }
+      // A character the font lacks is drawn by the browser's fallback font: wide scripts (CJK,
+      // emoji, from U+1100) count a full em, anything else the width of a digit.
+      for (const ch of Array.from(String(str))) { const cp = ch.codePointAt(0), a = t.adv.get(cp); u += a != null ? a : cp >= 0x1100 ? t.f.upm : t.adv0; }
       return u / t.f.upm * emOf(F);
     }
     const t = table(F.id);
@@ -865,6 +867,10 @@ const HUD = (() => {
     ctx.restore();
     for (const t of R.texts) {
       if (t.x0 < 0 || t.y0 < 0 || t.x1 > W || t.y1 > H) R.warnings.push(`${t.slot}: text "${t.text}" leaves the canvas`);
+    }
+    // A slot whose drawn box crosses the screen edge (a list's empty last lines included) is an error too.
+    for (const r of R.slots) {
+      if (r.box[0] < -0.5 || r.box[1] < -0.5 || r.box[2] > W + 0.5 || r.box[3] > H + 0.5) R.warnings.push(`${r.id}: crosses the screen edge`);
     }
     return R;
   }

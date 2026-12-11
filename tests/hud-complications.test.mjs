@@ -33,8 +33,8 @@ const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
 const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const design = load('hud-home/v1-design.ts');
-const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './v1-design': design,
+const design = load('hud-home/hud-design.ts');
+const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
   './hud-fonts': fonts, './hud-catalog': catalog });
 const weather = load('hud-home/hud-weather.ts');
 const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges });
@@ -336,7 +336,7 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
   choose(document, ex, 'SGX');
   await new Promise(r => setImmediate(r));
   assert.deepEqual(overrides.nyse, { field: 'market.open', params: { exchange: 'SGX' } });
-  // Reset to v1.
+  // Reset to v1.1 (the bundled design).
   assert.equal(document.getElementById('hud-reset').disabled, false);
   document.getElementById('hud-reset').dispatchEvent(new document.defaultView.Event('click'));
   await new Promise(r => setImmediate(r));
@@ -351,4 +351,27 @@ test('app.json asks for location (weather) and keeps the network whitelist empty
   assert.deepEqual(app.permissions.map(p => p.name), ['network', 'location', 'g2-microphone']);
   assert.match(app.permissions.find(p => p.name === 'location').desc, /rounded to about 1 km.*Open-Meteo/);
   assert.deepEqual(app.permissions.find(p => p.name === 'network').whitelist, []);
+});
+
+test('v1.1 is bundled: full 4-line message and agenda lists, CJK and emoji lines included, stay on the screen', () => {
+  assert.equal(design.HUD_DESIGN_FILE, 'v1.1-investor.json');
+  const { hud } = controller();
+  assert.equal(hud.base.slots.find(s => s.id === 'msgs').y, 257);
+  const f = fonts.hudTextFilter(Object.values(hud.hud.FONTS));
+  const d = data.hudData(hud.base, { ...hud.inputs(), textFilter: f, unread: 9,
+    messages: [{ from: '陳大文', text: '明天下午三點開會，記得帶文件' }, { from: 'Mina', text: '좋아요 👍 see you 🙂' }, { from: 'Ken', text: '了解しました 🎉🎉' },
+      { from: 'Ops', text: 'A long line that runs past the end of the list width for sure' }],
+    agenda: [0, 1, 2, 3].map(i => ({ title: ['Design review', '季度預算會議', '팀 회의', 'Supplier call'][i], startAt: NOW + (i + 1) * 45 * MIN })) });
+  assert.equal(d.feed.length, 4);
+  assert.ok(!JSON.stringify(d.feed).match(/[\u{1F300}-\u{1FAFF}]/u), 'emoji dropped');
+  for (const lang of ['en', 'ja']) {
+    i18n.setLang(lang);
+    const report = hud.hud.drawHud(render.softCanvas().ctx, d, hud.base);
+    assert.deepEqual(report.warnings, []);
+    const lines = report.texts.filter(t => t.slot === 'msgs' || t.slot === 'agenda');
+    assert.ok(lines.filter(t => t.slot === 'msgs').length >= 9, 'title, count and four lines of head and text');
+    for (const t of lines) assert.ok(t.y1 <= 288 && t.y0 >= 0, `${t.slot} "${t.text}" ${t.y0}-${t.y1}`);
+    assert.ok(lines.some(t => t.text.includes('陳大文')) && lines.some(t => t.text.includes('좋아요')));
+  }
+  i18n.setLang('en');
 });

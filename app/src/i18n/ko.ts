@@ -947,7 +947,7 @@ export const ko: Record<Key, string> = {
   hudKindRail: '레일',
   hudSlotRow: '{0} {1}: {2}',
   hudSlotsNote: 'HUD의 각 위치에 표시할 내용입니다. 변경 사항은 바로 안경에 반영되고 이 휴대폰에 저장됩니다. 배치는 디자인 그대로입니다.',
-  hudReset: 'v1로 재설정',
+  hudReset: 'v1.1로 재설정',
   hudShows: '표시',
   hudExchange: '거래소',
   hudIndex: '지수',

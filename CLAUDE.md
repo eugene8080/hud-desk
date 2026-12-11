@@ -99,6 +99,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): the app bundles design v1.1 (lists 9 px up; 4-line lists with
+  CJK and emoji checked on screen); 'Reset to v1.1'. Open: merge, beta, his G2 check.
 - 2026-12-11 UTC beta 1.0.276 (app only): HUD complications editable in Settings > HUD home (weather, batteries,
   securities, exchanges, usage); adds Even Hub's location permission; weather privacy text HELD for his OK.
 - 2026-12-11 UTC worker hud-complications (Claude; NOT merged): HUD complications editable in Settings > HUD home

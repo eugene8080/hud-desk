@@ -11,7 +11,7 @@ import { designMarkets, designNeeds, hudData, withTempUnit, type HudEvent, type 
 import { hudRenderer, renderHudFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { hudTextFilter } from './hud-fonts';
 import { applyOverrides, INDICES, type HudOverrides } from './hud-catalog';
-import { HUD_V1_DESIGN } from './v1-design';
+import { HUD_DESIGN } from './hud-design';
 
 // The start-screen preference: 'off' starts on the module list; anything else (unset included) on the HUD.
 export const HUD_START_KEY = 'hud-start';
@@ -101,8 +101,8 @@ export function hudQuote(q: { last?: number; change?: number; changePct?: number
 
 export function createHudHome(deps: HudHomeDeps) {
   // The design is validated by the renderer itself (an invalid file fails here, at start, not on the glasses).
-  const bootstrap = hudRenderer(HUD_V1_DESIGN as HudDesign);
-  const base: HudDesign = bootstrap.validateDesign(HUD_V1_DESIGN);
+  const bootstrap = hudRenderer(HUD_DESIGN as HudDesign);
+  const base: HudDesign = bootstrap.validateDesign(HUD_DESIGN);
   const hud: HudRenderer = hudRenderer(base);
   const textFilter = hudTextFilter(Object.values(hud.FONTS));
   let overrides: HudOverrides = {};

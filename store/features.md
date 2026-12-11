@@ -548,7 +548,7 @@ Rule for every agent: each beta release updates this file in the release commit:
 ### HUD home (2026-12-11)
 
 - HUD Desk opens on a HUD home page, one drawn picture with the centre of the view kept clear (design v1,
-  docs/hud-home/designs/v1-investor.json): the clock, countdowns to the NYSE open and the HKEX close, dials for the
+  docs/hud-home/designs/v1.1-investor.json since 2026-12-11, v1 with the lists 9 px up): the clock, countdowns to the NYSE open and the HKEX close, dials for the
   S&P 500, Nasdaq 100 and Hang Seng moves, two watchlist tickers with price and change, the newest messages, today's
   next events from your Google Calendar and a Claude 5-hour usage meter. It redraws every minute and when data
   changes; market data follows the Markets source and its limits; missing data draws dim.
@@ -560,7 +560,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   when you pick weather, or a place you type; C/F); glasses and phone battery; price and move of any watchlist
   security; 16 index moves (marked where your data source cannot give them); open and close countdowns for 15
   exchanges in their own time zones, with lunch breaks; every usage meter; unread Messaging and Email; Coding
-  sessions waiting. Changes show on the glasses at once and stay on the phone; Reset to v1 undoes them; the HUD's
+  sessions waiting. Changes show on the glasses at once and stay on the phone; Reset to v1.1 undoes them; the HUD's
   long-press menu has Edit on phone.
 - Complications (worker hud-complications, not yet released): Settings > HUD home lists every place on the HUD
   (mirror partners side by side) and lets you choose what it shows from the standard complications that suit it:
@@ -569,7 +569,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   phone battery, every LLM usage meter of the Coding Usage page, unread Messaging and Email, Coding sessions waiting
   for you, any security of your Markets watchlist (price, change) or a symbol you type (checked with your source),
   index moves (16 indices from the S&P 500 to KOSPI) and the open / close countdown of 15 exchanges. Changes reach
-  the glasses at once; 'Reset to v1' restores the design. The HUD's hold menu has 'Edit on phone'. Chinese, Japanese
+  the glasses at once; 'Reset to v1.1' restores the design. The HUD's hold menu has 'Edit on phone'. Chinese, Japanese
   and Korean text draws in the app's pixel fonts; emoji are left out.
 
 ### Markets (2026-12-10)
