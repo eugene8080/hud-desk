@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.273**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.274**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -806,5 +806,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.273: new since 1.0.233: Markets (new): a watchlist, intraday charts and company pages with consensus estimates, earnings beats, segments and analyst ratings; every page names its source, data time and delay. Free Twelve Data and FMP keys on the phone (no PC needed) or Bloomberg through your PC; Demo mode shows sample data. Messaging: tap to transcribe voice notes and translate into nine languages. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
+1.0.274: Markets keeps only data saved by the same version of HUD Desk, so after an update a page never opens without its newest parts (the analyst pages were missing for tickers first opened before 1.0.273). The phone's saved Markets data also works on older phones.
 <!-- whatsnew:end -->

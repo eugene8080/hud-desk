@@ -36,7 +36,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   site change needs his OK). docs/session-list.md 'Module strip'.
 
 - [ ] **HUD Desk enters Even's 'Daily Utility' contest in the Finance track, with its Markets module (Eugene,
-  2026-12-10: "i want to win it"; then "switch to finance and drop HUD market entry").** The separate HUD Markets app
+  2026-12-10: "i want to win it"; then "switch to finance and drop HUD market entry").** SUBMITTED 2026-12-11 16:22 UTC by Eugene: build 1.0.273, Finance track, entry text in store/listing.md; the portal replaced the Routines entry (one entry: Finance, v1.0.273, In review). Open: Even's review, then he publishes 1.0.273 before 20 Dec 16:00 UTC. The separate HUD Markets app
   is NOT entered (can be created after the contest; `npm run markets:pack` and store/hud-markets.md stay). Why
   (rules at hub.evenrealities.com/challenge, read 2026-12-10): usage evidence (30%) is not limited to the nominated
   version: new installs 7-20 Dec, launches per user active in both weeks 7-13 and 14-20 Dec, average session,

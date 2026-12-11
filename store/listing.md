@@ -1,7 +1,7 @@
 # Even Hub listing — Orca Glass
 Updated: 2026-12-11
 
-## Draft: next public submission (prepared 2026-12-11; Finance track; build 1.0.273 uploaded with this note: Eugene's choice, after 1.0.272, so that the ANR analyst page is in it)
+## Draft: next public submission (prepared 2026-12-11; Finance track; build 1.0.273 uploaded with this note: Eugene's choice, after 1.0.272, so that the ANR analyst page is in it; SUBMITTED by Eugene 2026-12-11 16:22 UTC, In review)
 
 1.0.233 is public (2026-12-11) and entered in Daily Utility, Routines. Eugene: "we need to be in the finance track".
 Route (rules read 2026-12-10, TODOS.md): submit the Markets build with 'Add to submission' and choose Finance; if the

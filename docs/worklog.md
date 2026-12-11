@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC Finance submission and beta 1.0.274 (bridge 1.0.274). Eugene submitted 1.0.273 to Even Hub at 16:22 UTC
+(Finance track; the portal replaced the Routines entry; description with Markets first and two video lines,
+tagline 'Code Email Message Read AI Markets. Hands free.', portal set store/screenshots/portal-1273/, accounts
+Yes/Yes/Yes/No). Then beta 1.0.274: worker markets-cache-version (Codex, merged 0a85e7e: saved Markets data
+carries the bridge or app version that wrote it) and the coordinator's hasOwnProperty fix to its phone half
+(Object.hasOwn is missing on older WebViews). Cause: on 1.0.273 the bridge served NVDA US / SPCX US company views
+cached under 1.0.271 without the analysts section; the coordinator deleted 4 such files from
+.local/markets-cache and restarted the bridge; NVDA then returned analysts and 7/7 forward counts. NOT done:
+Even's review of 1.0.273 and its publication (Eugene's, before 20 Dec 16:00 UTC).
+
 2026-12-11 UTC worker markets-cache-version (Codex GPT-6, NOT merged): bridge disk records carry `BRIDGE_VERSION`
 alongside the cache format version, and phone IndexedDB records carry the app build version. Missing and mismatched
 versions are cache misses before stale fallback or saved-first rendering. A successful fetch replaces the entry at
