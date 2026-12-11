@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.264 (bridge 1.0.264, app unchanged): coordinator merged worker watch-dictation-size (Cursor;
+7cdb330; merge 895d681), dispatched and reviewed by the HUD Watch coordinator session. Eugene's long watch dictations
+came back empty ('Nothing to send'; bridge 1.0.262 logged count=0 with inference 10-12 ms, i.e. near-empty audio).
+The '[watch] /api/watch/transcribe' line now carries bytes= (request body received; Content-Length for 413/415) and
+seconds= (decoded PCM / 32,000), before engine=; response bodies unchanged. With the watch build 93,532 B logging the
+bytes it sent, the next long dictation shows whether audio is lost between phone and bridge or arrives silent. Bridge
+restart: in this commit; version sent to the HUD Watch coordinator.
+
 2026-12-11 UTC beta 1.0.263 (bridge 1.0.263): coordinator merged the chat-voice-translate follow-up (Antigravity; de41511;
 merge 36002ee): Eugene's tap design for Messaging pages with his decisions (2026-12-11: translation both automatic and
 on demand; short words on the bar with a list fallback; his voice notes are Cantonese, asrLanguage 'yue' kept). One
@@ -28,7 +36,7 @@ bridge (bridge/beeper.mjs imports it), no Ollama call while Translate is Off. Co
 04-multi-action-idle, 05-multi-action-choice, 02-translate-after-transcribe (v2) read as designed. NOT done: his G2
 check. Bridge restart: in this commit.
 
-2026-12-11 UTC worker watch-dictation-size (Cursor; NOT merged, no beta, no bridge restart): the HUD Watch dictation log line now adds `bytes=` (request body length as received, when known) and `seconds=` (decoded 16 kHz mono 16-bit PCM length, one decimal) after the timing fields and before `engine=`. A failed decode logs `bytes=` and omits `seconds=`. A body refused before decode (413 too-large, 415 bad-audio) logs `bytes=` when the length is known; a chunked body past the limit has no known length, so both fields are omitted. The transcript and the audio stay out of the log, and the watch response body is unchanged. Watch tests: 40 pass, 0 fail. `npm test` after `npm --prefix app ci` (app/node_modules was missing; the run before that was 880 tests, 842 pass, 37 fail, 1 skipped, each fail ERR_MODULE_NOT_FOUND for typescript): 1,680 tests, 1,677 pass, 1 fail, 2 skipped. The failure was tests/antigravity.test.mjs, idle for about 17 minutes in the full run and stopped; alone it passed (3 tests, 3 pass, 8.6 s). Not done: merge, beta, bridge restart, and the CLAUDE.md current-state line (this worker may not edit that file).
+2026-12-11 UTC worker watch-dictation-size (Cursor; merged 895d681, beta 1.0.264): the HUD Watch dictation log line now adds `bytes=` (request body length as received, when known) and `seconds=` (decoded 16 kHz mono 16-bit PCM length, one decimal) after the timing fields and before `engine=`. A failed decode logs `bytes=` and omits `seconds=`. A body refused before decode (413 too-large, 415 bad-audio) logs `bytes=` when the length is known; a chunked body past the limit has no known length, so both fields are omitted. The transcript and the audio stay out of the log, and the watch response body is unchanged. Watch tests: 40 pass, 0 fail. `npm test` after `npm --prefix app ci` (app/node_modules was missing; the run before that was 880 tests, 842 pass, 37 fail, 1 skipped, each fail ERR_MODULE_NOT_FOUND for typescript): 1,680 tests, 1,677 pass, 1 fail, 2 skipped. The failure was tests/antigravity.test.mjs, idle for about 17 minutes in the full run and stopped; alone it passed (3 tests, 3 pass, 8.6 s). Not done: merge, beta, bridge restart, and the CLAUDE.md current-state line (this worker may not edit that file).
 
 2026-12-11 UTC beta 1.0.262 (bridge 1.0.262, app unchanged): coordinator merged worker watch-speech-resident (Codex;
 ea8cedb; merge acddf5b). Cause (coordinator, from process start times): Eugene's first watch dictation after a quiet

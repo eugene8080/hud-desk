@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.263**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.264**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -784,5 +784,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.263: Messaging pages say what a tap does: [Tap for image], [Tap to transcribe], [Tap to translate] or [Tap for link]. With several, the bottom bar lists them; tap to choose, swipe to move, tap to run, double-tap to cancel. A voice note in another language offers translation right after its transcript. With Translate off, a tap translates the page on demand. Failures say why and offer a retry.
+1.0.264: bridge only. The bridge log records how much audio each HUD Watch dictation sent and how long it was, to find why some long dictations came back empty. Nothing else changes.
 <!-- whatsnew:end -->
