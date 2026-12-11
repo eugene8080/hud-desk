@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC Capital IQ dummy-data follow-up: the user clarified he wants developer testing with dummy data.
+The Marketplace form is a commercial evaluation inquiry for the listed end-of-day dataset. S&P's
+[FAQ](https://www.marketplace.spglobal.com/en/support/faq) excludes third-party datasets from its trial-license
+program. The [Workbench trial](https://www.support.marketplace.spglobal.com/content/dam/spglobal/mi/en/documents/marketplace/workbench/workbench_technical_guide_v1.0.pdf#page=8)
+is a hosted notebook for evaluating datasets. No public hosted Capital IQ REST endpoint for dummy data was
+identified. The public REST guide can inform local synthetic response fixtures. No inquiry was submitted.
+
 2026-12-11 UTC Capital IQ Markets feasibility: S&P's [API Catalog](https://developer.marketplace.spglobal.com/catalog-service/)
 and [developer guide](https://www.support.marketplace.spglobal.com/content/dam/spglobal/mi/en/documents/marketplace/api/guides/spglobalapidevelopersguide.pdf)
 document REST/JSON, provisioned API credentials, bearer tokens and trial accounts. S&P's
