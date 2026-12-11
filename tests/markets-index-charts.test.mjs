@@ -518,12 +518,8 @@ test('phone renders daily 3-month chart + stand-in intraday chart with non-overl
   assert.match(standInEl.querySelector('.cv-source').textContent, /^Source: Twelve Data · /);
 
   // End-to-end phone Markets card panel opens both charts before quote lines and hides Mkt cap 0.
-  const cardDoc = parseHTML(`<html><body><div id="conn-card"></div><div><section id="markets-card">
-    <h2 id="markets-title"></h2><div id="markets-provider-box"><div id="markets-providers"></div></div>
-    <p id="markets-ticker-note"></p><div id="markets-list"></div><p id="markets-source"></p>
-    <p id="markets-status"></p><button id="markets-refresh"></button>
-    <form id="markets-form"><input id="markets-input"><button id="markets-add"></button></form>
-  </section></div></body></html>`).document;
+  // The app's own page: the Markets card and Settings > Markets (worker markets-settings-finish, 2026-12-11) need its ids.
+  const cardDoc = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8')).document;
   await desk.source.saveSettings({ watchlist: ['^GSPC'] });
   const card = phoneMarketsMod.createPhoneMarkets({
     offered: () => true,

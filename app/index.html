@@ -334,6 +334,11 @@
       .mkt-add input { flex: 1; min-width: 0; }
       .mkt-add button { margin: 0; flex: none; }
       #markets-providers { margin-top: 4px; border-top: 1px solid var(--line); }
+      #markets-change { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+      #markets-change-settings, #markets-key-needed-settings, .mkt-key-links a { margin: 0; padding: 0 2px; min-width: 0; color: var(--accent); background: none; font-weight: 600;
+        text-decoration: underline; text-underline-offset: 3px; }
+      .mkt-key-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; }
+      .mkt-key-links button { margin: 0; }
       .mkt-provider-group { border-top: 1px solid var(--line); }
       .mkt-provider-group:first-child { border-top: 0; }
       .mkt-provider-group > .check { border-top: 0; }
@@ -866,8 +871,8 @@
         <p class="note" data-i18n="aiRecentNote">Start a chat on the glasses: Ask AI in a document, an email or a chat, or New chat in AI Chat.</p>
       </section>
       <!-- Markets (2026-12-10; app/src/phone-markets.ts, docs/markets.md): the watchlist the glasses show, with each
-           ticker's price and day's change, Up / Down / Remove and Add; the data source when there is more than one; the
-           source, data time and delay note. Every value from the PC is textContent. -->
+           ticker's price and day's change, Up / Down / Remove and Add; the source, data time and delay note.
+           The data source, keys and threshold live in Settings > Markets. Every value from the PC is textContent. -->
       <section class="card" id="markets-card" aria-labelledby="markets-title" hidden>
         <header class="card-h"><h4 id="markets-title" data-i18n="marketsWatchlist">Watchlist</h4><button type="button" id="markets-refresh" class="icon-btn" aria-label="Refresh" data-i18n-aria="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
         <div id="markets-list"></div>
@@ -880,10 +885,7 @@
           </div>
         </form>
         <p class="note" id="markets-ticker-note" data-i18n="marketsTickerNote">Write tickers as on the Bloomberg Terminal: IBM US Equity, 700 HK Equity, SPX Index. Without a yellow key, Equity is added.</p>
-        <div id="markets-provider-box" role="group" aria-labelledby="markets-provider-label" hidden>
-          <span class="field-l" id="markets-provider-label" data-i18n="marketsProviderLabel">Data source</span>
-          <div id="markets-providers"></div>
-        </div>
+        <p id="markets-change" class="note" hidden><span id="markets-active-source"></span><button type="button" id="markets-change-settings" data-i18n="marketsChangeInSettings">Change in Settings</button></p>
         <p id="markets-status" class="muted" role="status"></p>
       </section>
       <!-- Add to calendar (2026-12-02; app/src/phone-calendar.ts): the event the AI chat open on the glasses proposed,
@@ -1286,6 +1288,19 @@
           </div>
         </details>
       </div>
+      </section>
+      <!-- Markets (2026-12-11): the data source, each phone source's key, and the new-move threshold. The watchlist
+           stays on the Markets module page. Folded like the other Settings cards. Appearance stays the first card
+           after the connection. -->
+      <section class="card" id="markets-settings-card" aria-labelledby="markets-settings-title" hidden>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="set-markets-toggle" aria-expanded="false" aria-controls="set-markets-fold"><span class="card-tt" id="markets-settings-title" data-i18n="moduleMarkets">Markets</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="set-markets-fold" hidden>
+          <div id="markets-provider-box" role="group" aria-labelledby="markets-provider-label" hidden>
+            <span class="field-l" id="markets-provider-label" data-i18n="marketsProviderLabel">Data source</span>
+            <div id="markets-providers"></div>
+          </div>
+          <p id="markets-settings-status" class="muted" role="status"></p>
+        </div>
       </section>
       <section class="card" id="lang-card" aria-labelledby="lang-title">
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-language-toggle" aria-expanded="false" aria-controls="set-language-fold"><span class="card-tt" id="lang-title" data-i18n="langLabel">Language</span><span class="chev" aria-hidden="true"></span></button></h4>

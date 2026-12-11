@@ -9,6 +9,8 @@ function numeric(value: unknown): number | undefined {
 
 export const TWELVE_DATA_DELAY = 'Feed delay unspecified. Coverage and timing vary by instrument and plan.';
 export const TWELVE_DATA_ORIGIN = 'https://api.twelvedata.com';
+// Single constant for the 'Get a free key' link so an affiliate URL can replace it in one place.
+export const TWELVE_DATA_SIGNUP_URL = 'https://twelvedata.com/pricing';
 export const TWELVE_DATA = 'twelve-data';
 export const TWELVE_DATA_SOURCE = 'Twelve Data';
 export const TWELVE_DATA_MAX = 8;

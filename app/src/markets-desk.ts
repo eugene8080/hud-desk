@@ -17,7 +17,6 @@ const twelveInfo: MarketsProviderInfo = {
 const fmpInfo: MarketsProviderInfo = {
   id: FMP, name: FMP_NAME, source: FMP_SOURCE, delayNote: FMP_DELAY, where: 'phone', company: true, intraday: true,
 };
-const pc: MarketsProviderInfo = { id: BLOOMBERG, name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' };
 
 export const isPhoneMarketsProvider = (id: string | undefined): boolean => id === TWELVE_DATA || id === FMP || id === COMBINED;
 
@@ -29,6 +28,12 @@ export const activePhoneProviders = (id: string | undefined) => ({
 export const phoneProviderFrom = (twelve: boolean, fmp: boolean): string | null =>
   twelve && fmp ? COMBINED : twelve ? TWELVE_DATA : fmp ? FMP : null;
 
+// A new user, and a saved Yahoo or Demo choice, load as Twelve Data + FMP.
+export function savedMarketProvider(saved: string | undefined): string {
+  if (!saved || saved === 'yahoo' || saved === 'demo') return COMBINED;
+  return saved;
+}
+
 export const phoneMarketsModules = <T extends string>(modules: T[], phoneSelected: boolean): (T | 'markets')[] =>
   phoneSelected && !modules.some(module => module === 'markets') ? [...modules, 'markets'] : modules;
 
@@ -37,7 +42,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   const twelveReader = createTwelveDataReader(request, now, { load: () => storage.get(TWELVE_RATE), save: value => storage.set(TWELVE_RATE, value) });
   const fmpReader = createFmpReader(request, now, { load: () => storage.get(FMP_RATE), save: value => storage.set(FMP_RATE, value) });
   const combinedReader = createCombinedReader(twelveReader, fmpReader, now);
-  let provider: string = BLOOMBERG;
+  let provider: string = COMBINED;
   let twelveKey = '';
   let fmpKey = '';
   let twelveList = ['AAPL', 'MSFT'];
@@ -65,7 +70,10 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       twelveReader.load(),
       fmpReader.load(),
     ]);
-    provider = saved || BLOOMBERG;
+    provider = savedMarketProvider(saved);
+    if (saved && saved !== provider) {
+      try { await storage.set(SOURCE, provider); } catch { /* The next launch maps the old value again. */ }
+    }
     twelveKey = savedTwelveKey;
     fmpKey = savedFmpKey;
     try {
@@ -100,8 +108,9 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
 
   async function settings(): Promise<MarketsSettings> {
     const remote = bridgeOffersMarkets() ? await bridge.settings().catch(() => undefined) : undefined;
-    const offered = remote?.providers?.length ? remote.providers : [pc];
-    if (remote && !isPhoneMarketsProvider(provider) && !offered.some(item => item.id === provider)) provider = BLOOMBERG;
+    const offered = (remote?.providers ?? []).filter(item => item.id !== 'yahoo' && item.id !== 'demo');
+    if (!isPhoneMarketsProvider(provider) && provider !== BLOOMBERG) provider = COMBINED;
+    if (provider === BLOOMBERG && remote && !offered.some(item => item.id === BLOOMBERG)) provider = COMBINED;
     const active = offered.some(item => item.id === provider);
     const watchlist = provider === TWELVE_DATA ? [...twelveList]
       : provider === FMP ? [...fmpList]
@@ -131,10 +140,6 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       const next = change.provider ?? provider;
       if (next !== provider && !isPhoneMarketsProvider(next) && !(await settings()).providers.some(item => item.id === next)) {
         throw new Error('unknown provider');
-      }
-      if (next !== provider) {
-        if ((next === TWELVE_DATA || next === COMBINED) && !twelveKey) throw new Error('twelve-key-required');
-        if ((next === FMP || next === COMBINED) && !fmpKey) throw new Error('fmp-key-required');
       }
       if (change.watchlist) {
         if (next === TWELVE_DATA) {
@@ -179,7 +184,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       }
       return needBridge().quotes(selected);
     },
-    // Company support comes from FMP / Twelve Data + FMP (phone) or the selected bridge provider (Bloomberg, Yahoo).
+    // Company support comes from FMP / Twelve Data + FMP (phone) or Bloomberg on the bridge.
     async company(symbol, selected = provider) {
       if (selected === FMP) return fmpReader.company(symbol, fmpKey);
       if (selected === COMBINED) return combinedReader.company(symbol, twelveKey, fmpKey);
@@ -220,7 +225,10 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     init,
     source,
     selectedProvider: () => provider,
-    phoneSelected: () => isPhoneMarketsProvider(provider),
+    // A phone source counts once any phone key is saved. Twelve Data + FMP is every new user's choice, so without
+    // this a phone with no keys would offer (and start on) an empty Markets module even with no PC. With one key saved
+    // the module is offered and names the key the chosen radio still needs.
+    phoneSelected: () => isPhoneMarketsProvider(provider) && !!(twelveKey || fmpKey),
     keySaved: (id = provider) => (id === COMBINED ? bothKeysSaved() : id === FMP ? !!fmpKey : !!twelveKey),
     creditsToday: (id = provider) => (id === FMP ? fmpReader.callsToday() : twelveReader.creditsToday()),
     async saveKey(value: string, id = provider) {
@@ -230,19 +238,11 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
         fmpKey = clean;
         fmpReader.clear();
         combinedReader.clear();
-        if (!clean && provider === COMBINED && twelveKey) {
-          await write(SOURCE, TWELVE_DATA, TWELVE_DATA);
-          provider = TWELVE_DATA;
-        }
       } else {
         await write(TWELVE_KEY, clean, TWELVE_DATA);
         twelveKey = clean;
         twelveReader.clear();
         combinedReader.clear();
-        if (!clean && provider === COMBINED && fmpKey) {
-          await write(SOURCE, FMP, FMP);
-          provider = FMP;
-        }
       }
     },
   };

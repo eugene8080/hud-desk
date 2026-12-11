@@ -372,7 +372,7 @@ test('the module page and Settings follow the lab: order of the cards, the legen
   // Local or cloud AI (2026-12-05) sits before AI Chat. Calendars follows AI Chat. Bluetooth keyboard is a
   // phone choice, after the two about the glasses' display and before the AI sections.
   assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'keyboardTitle', 'localCloudTitle',
-    'moduleAi', 'calTitle', 'mailAccountsTitle', 'messagingNetworksTitle', 'moduleReader', 'langLabel', 'helpTitle']);
+    'moduleAi', 'calTitle', 'mailAccountsTitle', 'messagingNetworksTitle', 'moduleReader', 'moduleMarkets', 'langLabel', 'helpTitle']);
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.readerSettingsTitle, en.mailAccountsTitle, en.messagingNetworksTitle, en.helpTitle],
     ['Glasses display', 'Email accounts', 'Messaging networks', 'Help']);

@@ -574,8 +574,8 @@ test('HUD Desk glasses picker toggles Twelve Data and FMP together and key save 
     },
   });
   await h.flush();
-  // Starts on old saved FMP setting without key -> watchlist shows 'Add your FMP key on the phone'.
-  assert.match(container(h, 'body').content, /NWTQ · Add your FMP key on the phone/);
+  // Starts on a saved FMP choice without a key. The row names Settings instead of failing closed.
+  assert.match(container(h, 'body').content, /NWTQ · Add your FMP key in Settings/);
 
   // Save FMP key (as phone-markets.ts does: saveKey then marketsChanged(undefined)) -> watchlist refreshes immediately!
   await h.phone().marketsSaveKey(fmpSecret, 'fmp');
@@ -585,20 +585,15 @@ test('HUD Desk glasses picker toggles Twelve Data and FMP together and key save 
   assert.match(container(h, 'body').content, /NWTQ\s+Northwind Devices/);
   assert.match(container(h, 'menu-right').content, /120\.50/);
 
-  // Open Data source picker (menu 1150) -> toggle Twelve Data ON while FMP is ON -> both marked [x]!
+  // Open Data source. One radio is marked. Choosing Twelve Data + FMP leaves the picker on that source.
   await h.menu(1150);
   await h.flush();
   const pickerBefore = container(h, 'body').content;
-  assert.match(pickerBefore, /\[ \] Twelve Data/);
   assert.match(pickerBefore, /\[x\] FMP/);
-  const tdRow = pickerBefore.split('\n').findIndex(line => line.includes('Twelve Data'));
-  await h.pickRow(tdRow);
-  await h.flush();
-  const pickerAfter = container(h, 'body').content;
-  assert.match(pickerAfter, /\[x\] Twelve Data/);
-  assert.match(pickerAfter, /\[x\] FMP/);
-  // Double-click back -> applies combined mode: row 0 shows 'Twelve Data + FMP', watchlist shows Twelve Data's 122.40!
-  await h.back();
+  assert.match(pickerBefore, /\[ \] Twelve Data \+ FMP \(Recommended\)/);
+  assert.doesNotMatch(pickerBefore, /Yahoo|Demo data/);
+  const combinedRow = pickerBefore.split('\n').findIndex(line => line.includes('Twelve Data + FMP'));
+  await h.pickRow(combinedRow);
   await h.flush();
   assert.match(container(h, 'menu-count').content.trim(), /^Twelve Data \+ FMP /);
   assert.match(container(h, 'menu-right').content, /122\.40/);

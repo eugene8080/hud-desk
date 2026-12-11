@@ -99,6 +99,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker markets-settings-finish (Claude; NOT merged): finished the split's WIP: three source radios (Twelve
+  Data + FMP default, FMP, Twelve Data; Bloomberg when offered) on phone and glasses, Demo radio and Yahoo (app and bridge)
+  removed, keys per radio with 'Get a free key', one terms line. Open: coordinator merge, his check.
+- 2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged): phone Markets keeps the watchlist; the data source, keys and move threshold live in a collapsible Settings > Markets card. Open: coordinator merge. Design update in progress: three radios, Yahoo and the Demo radio removed.
 - 2026-12-11 UTC beta 1.0.268 (bridge 1.0.268): worker coding-ask-dialog (Claude) merged: Claude Code's question dialog
   answered from the G2 (arrow keys + Enter, reviewed free text). Open: his G2 check. Running: markets-settings-finish
   (Claude, contest build), markets-index-charts (Antigravity).
@@ -111,7 +115,6 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   issue #64010 filed (deletes fail because Orca recreates a terminal in the worktree), comment on #21763.
 - 2026-12-11 UTC beta 1.0.266 (app only, bridge 1.0.264): worker reader-airplane (Claude) merged: the Reader is offered
   in airplane mode from any module and opens the phone's copies (broken since 1.0.244). Open: his airplane test.
-  Running: markets-settings-split (Cursor; three radios, Yahoo and the Demo radio removed), ai-phone-openrouter (Codex).
 - 2026-12-11 UTC worker reader-airplane (Claude; merged, beta 1.0.266): the Reader is offered in airplane mode from any module
   (glasses list, strip, Tab/Ctrl+4, phone bar); cause: offline start offered it only when the saved module was 'reader'
   (13f1e27f), exposed by 1.0.244's offline module list (1ab5a784). Open: his airplane test (TODOS.md). See docs/worklog.md.

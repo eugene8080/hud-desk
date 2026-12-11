@@ -71,9 +71,9 @@ import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, pa
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
-import { detailLines, displaySymbol, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
+import { detailLines, displaySymbol, marketChoiceLabelKey, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
-import { activePhoneProviders, createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules, phoneProviderFrom } from './markets-desk';
+import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from './markets-desk';
 import { chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
@@ -321,7 +321,7 @@ const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
 // Markets (2026-12-10): one ticker per row under row 0, nine in native text.
 const marketsFirstRow = 1;
 const marketsPageSize = (font: ReaderText = listText) => listRows(font) - marketsFirstRow
-  - Number((!demoConnection && deskMarkets.phoneSelected()) || marketsWatchlist.answer?.provider === 'yahoo');
+  - Number(!demoConnection && deskMarkets.phoneSelected());
 // Native: eight content rows a page (row 0 and nine rows under it). The tab row (when News and/or PC
 // exist) uses the ninth row that was free, so row 0 + tab + eight content rows stay within nine and
 // the native list does not scroll. A pixel font shows every row under row 0, minus the tab row.
@@ -3641,10 +3641,6 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
     headings.push(columns.length + marketsFirstRow);
     columns.push({ marker: '', title: twelveDataListNote(rows, answer.delayNote, answer.provider, answer.source), right: '' });
   }
-  if (answer.provider === 'yahoo') {
-    headings.push(columns.length + marketsFirstRow);
-    columns.push({ marker: '', title: sourceLine({ ...answer, asOf: '', stale: undefined }), right: '' });
-  }
   if (error) {
     headings.push(columns.length + marketsFirstRow);
     columns.push({ marker: '?', title: marketsErrorText(error), right: '' });
@@ -3652,7 +3648,7 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
   return showModuleList('markets', page, selected, {
     items: columns.map(compactRow), columns, stride: { size, limit: Infinity, first: marketsFirstRow },
     headings,
-    count: marketsHead(answer.provider === 'yahoo' ? { ...answer, source: 'Yahoo' } : answer, page, pages), firstItem: 0, itemCount: rows.length,
+    count: marketsHead(answer, page, pages), firstItem: 0, itemCount: rows.length,
     onPreviousPage: page > 0 ? () => marketsHome(page - 1, -1) : undefined,
     onNextPage: page + 1 < pages ? () => marketsHome(page + 1, marketsFirstRow) : undefined,
     menuActions: [refresh, providerRow],
@@ -3724,67 +3720,33 @@ function showMarketTicker(screen: TextScreen, actions: NonNullable<TextScreen['m
   return show(screen);
 }
 
-// The data source (long-press menu): Bloomberg / Yahoo are single choices; Twelve Data and FMP toggle independently
-// so either or both may be on at once. A phone source without a saved key cannot be switched on.
+// The data source (long-press menu): the same radios as Settings > Markets. One choice, then back to the list.
+// A missing key is allowed; the watchlist says which key to add in Settings.
 async function pickMarketsProvider(up?: Up) {
   const back = () => { void Promise.resolve(up ? up() : marketsHome()).catch(e => diag((e as Error).message)); };
   let settings: Awaited<ReturnType<MarketsSource['settings']>>;
-  try { settings = await marketsSource().settings(); }
+  try { settings = await deskMarkets.source.settings(); }
   catch (error) { listToast(marketsErrorText((error as Error)?.message || 'failed')); return; }
-  let changed = false;
+  const choices = marketSourceChoices(settings.providers);
   let choosing = false;
-  const isSelected = (id: string) => {
-    if (id === TWELVE_DATA) return settings.provider === TWELVE_DATA || settings.provider === COMBINED;
-    if (id === FMP) return settings.provider === FMP || settings.provider === COMBINED;
-    return settings.provider === id;
-  };
-  const missingKey = (id: string) => !demoConnection && (id === TWELVE_DATA || id === FMP) && !deskMarkets.keySaved(id);
-  const labelOf = (p: MarketsProviderInfo) => {
-    const base = p.id === FMP ? FMP_SOURCE : p.name;
-    return `${isSelected(p.id) ? '[x]' : '[ ]'} ${missingKey(p.id) ? `${base} (${tr('marketsNoKeyTag')})` : base}`;
-  };
-  const leave = () => {
-    if (changed) { void marketsChanged(settings, true); return; }
-    back();
-  };
-  const render = async (selected: number) => {
-    await show({
-      kind: 'list', textPicker: true, title: ' ',
-      items: [tr('marketsProviderTitle'), ...settings.providers.map(labelOf)],
-      headings: [0], selected, paintedSelection: selected,
-      onBack: leave,
-      onPick: i => {
-        const provider = settings.providers[i - 1];
-        if (!provider || choosing) return;
-        const phoneSource = provider.id === TWELVE_DATA || provider.id === FMP;
-        if (phoneSource) {
-          if (missingKey(provider.id) && !isSelected(provider.id)) {
-            listToast(tr(provider.id === FMP ? 'marketsFmpKeyRequired' : 'marketsKeyRequired'));
-            return;
-          }
-          const cur = activePhoneProviders(settings.provider);
-          const nextTwelve = provider.id === TWELVE_DATA ? !cur.twelve : cur.twelve;
-          const nextFmp = provider.id === FMP ? !cur.fmp : cur.fmp;
-          const nextId = phoneProviderFrom(nextTwelve, nextFmp);
-          if (!nextId) return;
-          choosing = true;
-          void marketsSource().saveSettings({ provider: nextId })
-            .then(next => { settings = next; changed = true; return render(i); })
-            .catch(error => { listToast(marketsErrorText((error as Error)?.message || 'failed')); })
-            .finally(() => { choosing = false; });
-          return;
-        }
-        if (provider.id === settings.provider) { leave(); return; }
-        choosing = true;
-        void marketsSource().saveSettings({ provider: provider.id })
-          .then(next => marketsChanged(next, true))
-          .catch(error => { listToast(marketsErrorText((error as Error)?.message || 'failed')); back(); })
-          .finally(() => { choosing = false; });
-      },
-    });
-  };
-  const at = Math.max(0, settings.providers.findIndex(provider => isSelected(provider.id)));
-  await render(at + 1);
+  const labelOf = (id: string) => `${settings.provider === id ? '[x]' : '[ ]'} ${tr(marketChoiceLabelKey(id))}`;
+  await show({
+    kind: 'list', textPicker: true, title: ' ',
+    items: [tr('marketsProviderTitle'), ...choices.map(labelOf)],
+    headings: [0], selected: Math.max(0, choices.indexOf(settings.provider)) + 1,
+    paintedSelection: Math.max(0, choices.indexOf(settings.provider)) + 1,
+    onBack: back,
+    onPick: i => {
+      const id = choices[i - 1];
+      if (!id || choosing) return;
+      if (id === settings.provider) { back(); return; }
+      choosing = true;
+      void deskMarkets.source.saveSettings({ provider: id })
+        .then(next => (demoConnection ? back() : marketsChanged(next, true)))
+        .catch(error => { listToast(marketsErrorText((error as Error)?.message || 'failed')); back(); })
+        .finally(() => { choosing = false; });
+    },
+  });
 }
 
 // ---- Markets company view (2026-12-10; app/src/markets-company.ts, app/src/markets-company-glasses.ts, docs/markets.md
@@ -9734,7 +9696,8 @@ async function main() {
     marketsOffered: () => demoConnection ? modules.includes('markets') : true,
     marketsSource: () => marketsSource(),
     marketsReadWatchlist: refreshMarketsFromPhone,
-    marketsChanged: settings => { void marketsChanged(settings); },
+    // In Demo mode Settings > Markets edits the saved choice, not the invented data on screen: re-read the demo source.
+    marketsChanged: settings => { void marketsChanged(demoConnection ? undefined : settings); },
     marketsKeySaved: provider => deskMarkets.keySaved(provider),
     marketsSaveKey: (key, provider) => deskMarkets.saveKey(key, provider),
     marketsCreditsToday: provider => deskMarkets.creditsToday(provider),
@@ -9742,7 +9705,7 @@ async function main() {
     marketsThreshold: marketMarks.threshold,
     marketsSetThreshold: setMarketThreshold,
     marketsSeenOnPhone: recordMarketOpen,
-    marketsEnterDemo: () => setDemoMode(true, true),
+    marketsChoiceSource: () => deskMarkets.source,
     marketsOpenOnGlasses: (symbol, request) => openMarketFromPhone(symbol, request),
     openLibraryFile: openLibraryFromPhone,
     readerFilesOffered: () => readerDocs.files && modules.includes('reader'),
