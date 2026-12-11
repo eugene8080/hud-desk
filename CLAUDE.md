@@ -95,6 +95,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker chat-voice-translate (Antigravity; NOT merged, no beta): Messaging clicks transcribe voice notes before opening photos, adds 'Transcribe voice notes' menu item, localized status-row hints/progress/failures (glasses native/fine + phone preview), 9-language Translate picker/select with bridge `target` + `chatTranslateTargets` gating, and FunASR `auto` default for Chinese voice notes. See docs/chat.md and docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): worker markets-chart-axes (Cursor) merged: labelled X and Y
   axes on every Markets chart, glasses and phone. Intraday axis times are in the phone's zone (the page's clock).
   Open: his G2/phone check.

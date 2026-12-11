@@ -669,6 +669,9 @@ export function createBridge({
       // HUD Desk Personal. Absent while widget.enabled is off (the default), and the app then makes no widget call.
       ...(widget && { widget: true }),
       ...(chatFeatures && { chatFeatures }),
+      // chatTranslateTargets (2026-12-11): the target language tags POST /api/chat/translate takes in `target`.
+      // Bridges before it omit the field, and the app offers English only (and omits `target`).
+      ...(chat?.translateTargets && { chatTranslateTargets: [...chat.translateTargets] }),
       // chatShare (2026-12-02): POST /api/chat/share-image, and POST /api/chat/share with the Reader:
       // a document or the glasses picture sent to a chat (one message, once per sendId).
       ...(chat?.share && { chatShare: true }),

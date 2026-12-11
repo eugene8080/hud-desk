@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readBeeperConfig } from '../bridge/beeper.mjs';
 import { createChatSpeech } from '../bridge/chat-voice.mjs';
 
 function fixture(t, { holdStart = false, failStarts = 0 } = {}) {
@@ -108,4 +111,81 @@ test('failed transcription startup extends warm-up backoff but real transcriptio
   assert.equal(workers.length, 2);
   assert.deepEqual(await speech.transcribePcm(pcm, 'yue'), { text: 'Fixture speech', language: 'yue' });
   assert.equal(workers.length, 3);
+});
+
+test('Messaging voice notes default to FunASR auto detection for Mandarin and Cantonese (not English-only)', async t => {
+  const defaults = readBeeperConfig({});
+  assert.equal(defaults.speech.language, 'auto');
+  const seen = [];
+  const speech = createChatSpeech({ ...defaults.speech, python: process.execPath, ffmpeg: process.execPath }, {
+    convertAudio: async () => {},
+    start(_python, settings) {
+      return {
+        alive: true,
+        ready: Promise.resolve(),
+        stop() { this.alive = false; },
+        async transcribe(_wav, language) {
+          const effective = language ?? settings.language;
+          seen.push(effective);
+          return seen.length === 1
+            ? { text: '明天早上見。', language: 'zh' }
+            : { text: '巴士已經到站。', language: 'yue' };
+        },
+      };
+    },
+  });
+  t.after(() => speech.close());
+  const mandarin = await speech.transcribe(() => Buffer.from('fake-mandarin'));
+  const cantonese = await speech.transcribe(() => Buffer.from('fake-cantonese'));
+  assert.deepEqual(seen, ['auto', 'auto']);
+  assert.deepEqual(mandarin, { text: '明天早上見。', language: 'zh' });
+  assert.deepEqual(cantonese, { text: '巴士已經到站。', language: 'yue' });
+});
+
+test('bridge/chat-voice.py auto mode detects Mandarin, Cantonese, mixed Chinese and English with fakes', () => {
+  const workerScript = fileURLToPath(new URL('../bridge/chat-voice.py', import.meta.url));
+  const py = [
+    'import importlib.util, json, sys, types',
+    'class FakeAudio:',
+    '    def __init__(self, n=16000): self.n = n',
+    '    @property',
+    '    def size(self): return self.n',
+    '    def __getitem__(self, s):',
+    '        start, stop, _ = s.indices(self.n)',
+    '        return FakeAudio(max(0, stop - start))',
+    'class FakeSoundFile:',
+    '    def __init__(self, path): self.channels = 1; self.samplerate = 16000',
+    '    def __enter__(self): return self',
+    '    def __exit__(self, *a): return False',
+    '    def __len__(self): return 16000',
+    '    def read(self, dtype=None): return FakeAudio(16000)',
+    'sf = types.ModuleType("soundfile"); sf.SoundFile = FakeSoundFile; sys.modules["soundfile"] = sf',
+    'spec = importlib.util.spec_from_file_location("chat_voice", sys.argv[1])',
+    'mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)',
+    'class Vad:',
+    '    def __init__(self, spans): self.spans = spans',
+    '    def generate(self, **kw): return [{"value": self.spans}]',
+    'class Asr:',
+    '    def __init__(self, outs): self.outs = list(outs); self.langs = []',
+    '    def generate(self, **kw): self.langs.append(kw["language"]); return [{"text": self.outs.pop(0)}]',
+    'class Conv:',
+    '    def convert(self, text): return f"HK:{text}"',
+    'out = {}',
+    'for name, spans, texts in [',
+    '    ("zh", [[0, 500]], ["<|zh|><|NEUTRAL|>明天见"]),',
+    '    ("yue", [[0, 500]], ["<|yue|><|NEUTRAL|>阵间见"]),',
+    '    ("mul", [[0, 300], [300, 600]], ["<|zh|>你好", "<|yue|>多谢"]),',
+    '    ("en", [[0, 500]], ["<|en|>Hello there"]),',
+    ']:',
+    '    asr = Asr(texts)',
+    '    res = mod.transcribe("fake.wav", Vad(spans), asr, Conv(), "auto", 300)',
+    '    out[name] = {"res": res, "langs": asr.langs}',
+    'print(json.dumps(out, ensure_ascii=False))',
+  ].join('\n');
+  const raw = execFileSync('python', ['-c', py, workerScript], { encoding: 'utf8' });
+  const result = JSON.parse(raw);
+  assert.deepEqual(result.zh, { res: { text: 'HK:明天见', language: 'zh' }, langs: ['auto'] });
+  assert.deepEqual(result.yue, { res: { text: 'HK:阵间见', language: 'yue' }, langs: ['auto'] });
+  assert.deepEqual(result.mul, { res: { text: 'HK:你好 HK:多谢', language: 'mul' }, langs: ['auto', 'auto'] });
+  assert.deepEqual(result.en, { res: { text: 'Hello there', language: 'en' }, langs: ['auto'] });
 });

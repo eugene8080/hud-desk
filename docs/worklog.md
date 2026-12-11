@@ -16,6 +16,48 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker chat-voice-translate (Antigravity; NOT merged, no beta): Eugene reported a WhatsApp chat page on
+G2 with several Chinese `[Voice]` lines and one `[Photo 1]` line where the status row showed `[Tap&Hold for Input]
+Pg2/2` and clicking did not transcribe or translate, failing silently; he asked for status-row guidance/errors and
+translation into all supported app languages. Verified cause: (1) `app/src/main.ts` `openChat` checked
+`openPageImage(screen)` before page voice notes, so a page containing `[Photo 1]` went to the photo instead of
+transcribing, and the phone preview tap and phone Chats card share that same `openChat` click handler; (2) the status
+row showed no click hint, progress, or error (silent catches in `ChatReader.translate`, `ChatReader.transcribe`,
+`openChat`, and `openPageImage`); (3) `readBeeperConfig` defaulted `asrLanguage` to `'yue'` instead of `'auto'`
+(Mandarin + Cantonese detection). Changes:
+- Click order & menu: click on a Messaging page now transcribes untranscribed voice notes on that page first (when
+  `chatFeatures.transcribe`), then opens the page's photo on a later click, then opens its https link. Added long-press
+  menu item `Transcribe voice notes` (id 1125) whenever any page of the open chat has untranscribed voice notes (all
+  pages, newest first, cap 24). Every failure (transcribe, translate, photo open, link open) shows a short localized
+  reason in the status row until the next action; no silent `catch(() => {})` on these paths.
+- Status row (native text, every pixel font, and phone preview mirror in `app/src/glasses-mirror.ts`): shows idle click
+  hints (`Click: transcribe voice note` / `Click: transcribe N voice notes`, `Click: open photo`, `Click: open link`),
+  working progress (`Transcribing…` / `Transcribing 2 of 3…`, `Translating…`), or failures (`Transcription failed: …`,
+  `Translation failed: …`, `Photo failed: …`, `Link failed: …`), keeping `[Tap&Hold for Input]` when nothing else is
+  shown. All nine interface languages updated (`app/src/i18n/*.ts`) and checked against glasses width/byte limits.
+- Multi-language translation: long-press row `Translate: Off` / `Translate: <language>` opens a 10-row picker (Off + all
+  9 app languages in their own names, current marked with `*`); phone Networks/Settings switch became a matching
+  `<select>` sharing `chat-translate` (old saved `true` migrates to `en`). Bridge `POST /api/chat/translate` accepts
+  optional `target` (default `en` for older apps), names the target in the Ollama prompt, keys caches by
+  `[chatId, messageId, target]`, skips voice notes/lines already in the target language, and advertises
+  `chatTranslateTargets` in `GET /api/capabilities` (older bridges without it offer Off + English only and receive no
+  `target` field). New voice transcripts translate into the chosen target after transcription.
+- FunASR voice notes: `readBeeperConfig` now defaults `asrLanguage` to `'auto'` (honoring explicit `'yue'`/`'zh'`), and
+  `bridge/chat-voice.py` falls back cleanly when `request.get("language")` is omitted/null; fake-worker and fake-Python
+  tests confirm `auto` detects Mandarin (`zh`), Cantonese (`yue`), mixed (`mul`) and English (`en`).
+- Docs & store: updated `docs/chat.md`, `store/features.md` (feature list and description block, NOT what's new), and
+  `store/description.txt`.
+Checks: `npx --prefix app tsc -p app --noEmit` passed; `npm --prefix app run build` passed; full suite
+`node --test --test-concurrency=8 tests/*.test.mjs` ran 1,659 tests (1,655 pass, 2 fail, 2 skipped — the 2 failures are
+pre-existing UTC midnight date-rollover assertions in unrelated `tests/markets-app.test.mjs:276` and
+`tests/markets-fmp.test.mjs:441` where 2026-12-10 fixtures formatted as `10 Dec 01:00` after 2026-12-11 local midnight;
+all Messaging, bridge, i18n, UI, phone, mirror and store tests passed 0 fail). Official G2 simulator previews (invented
+fixture, gitignored under `.local/chat-voice-translate/`): `01-voice-notes-hint.png`, `02-transcribing.png`,
+`03-failure.png`, `04-context-menu.png`, `05-translate-picker.png`, `06-translated-japanese.png`. This worktree has an
+`app/node_modules` junction to the main checkout's (unlink before removing the worktree). NOT done: no live Beeper,
+FunASR or Ollama call, no beta upload, no push, no merge, no bridge restart, no edit to `store/features.md` what's-new
+block, no edit to unrelated Markets tests.
+
 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): coordinator merged worker markets-chart-axes (Cursor; 4e683a8;
 merge c228a37). Eugene: "All of the stock charts, security charts need X and Y axes with labels." Every Markets chart
 (intraday line, EPS, GAAP EBIT, revenue and EBIT segments) on the glasses and the phone has a Y axis with nice-step

@@ -1491,36 +1491,225 @@ test('Chat hides Translate and ignores clicks for transcription when the bridge 
   assert.equal(transcribed, 1);
 });
 
-test('Chat Translate is shared with the phone, persists and adds English in brackets', async () => {
+test('Chat Translate is shared with the phone, persists, offers picker and adds translations in brackets', async () => {
   const { chat, messages } = chatFixture();
   messages[0] = { ...messages[0], id: 'text', text: '雨停了。' };
   messages[1] = { ...messages[1], id: 'voice', text: '', media: 'Voice',
     voice: { id: 'voice', duration: 12, transcript: '巴士已經到站。', language: 'yue' } };
   const requests = [];
-  chat.translate = async (chatId, ids) => {
-    requests.push({ chatId, ids: [...ids] });
+  chat.translate = async (chatId, ids, target) => {
+    requests.push({ chatId, ids: [...ids], target });
+    if (target === 'ja') return { items: [{ id: 'text', text: '雨が止んだ。' }, { id: 'voice', voice: 'バスが着いた。' }] };
     return { items: [{ id: 'text', text: 'The rain stopped.' }, { id: 'voice', voice: 'The bus has arrived.' }] };
   };
-  const options = { capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat };
+  const allTargets = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
+  const options = { capabilities: { modules: ['coding', 'chat'], chatTranslateTargets: allTargets }, storage: { module: 'chat' }, chat };
   const h = await moduleHarness(options);
   await h.pickRow(2);
-  assert.equal(h.phone().chatTranslate(), false);
+  assert.equal(h.phone().chatTranslate(), 'off');
   assert.equal(requests.length, 0);
   assert.ok(h.pages.at(-1).menuObject.menuItems.some(({ itemName }) => itemName === 'Translate: Off'));
+  // Clicking Translate opens a picker with Off + all 9 languages, current marked with '*'.
   await h.menu(1108);
-  assert.equal(h.phone().chatTranslate(), true);
+  assert.deepEqual(choiceRows(h), [
+    '> * Off', '  English', '  简体中文', '  繁體中文', '  Français',
+    '  Deutsch', '  Italiano', '  日本語', '  한국어', '  Español',
+  ]);
+  await h.scroll('down'); // English
+  await h.tap();
+  assert.equal(h.phone().chatTranslate(), 'en');
   assert.equal(h.storage.get('chat-translate'), 'en');
   assert.ok(h.pages.at(-1).menuObject.menuItems.some(({ itemName }) => itemName === 'Translate: English'));
-  assert.deepEqual(requests, [{ chatId: 'fixture-0', ids: ['text', 'voice'] }]);
+  assert.deepEqual(requests, [{ chatId: 'fixture-0', ids: ['text', 'voice'], target: 'en' }]);
   assert.match(container(h, 'body').content, /雨停了。 \(The rain stopped\.\)/);
   await h.scroll('up');
   assert.match(container(h, 'body').content, /\[Voice 0:12\] 巴士已經到站。 \(The bus has arrived\.\)/);
+  // Switch to Japanese via the picker (current English is marked).
+  await h.menu(1108);
+  assert.equal(choiceRows(h)[1], '> * English');
+  for (let i = 0; i < 6; i++) await h.scroll('down'); // 日本語 (row 7)
+  await h.tap();
+  assert.equal(h.phone().chatTranslate(), 'ja');
+  assert.equal(h.storage.get('chat-translate'), 'ja');
+  assert.ok(h.pages.at(-1).menuObject.menuItems.some(({ itemName }) => itemName === 'Translate: 日本語'));
+  assert.deepEqual(requests.at(-1), { chatId: 'fixture-0', ids: ['text', 'voice'], target: 'ja' });
+  assert.match(container(h, 'body').content, /\[Voice 0:12\] 巴士已經到站。 \(バスが着いた。\)/);
+  // Persists across restart; old saved 'true' migrates to 'en'; phone sets back to 'off'.
   const restored = await moduleHarness({ ...options, storage: Object.fromEntries(h.storage) });
   await restored.pickRow(2);
-  assert.match(container(restored, 'body').content, /\(The rain stopped\.\)/);
-  await restored.phone().setChatTranslation(false);
-  assert.doesNotMatch(container(restored, 'body').content, /The rain stopped/);
+  assert.equal(restored.phone().chatTranslate(), 'ja');
+  assert.match(container(restored, 'body').content, /\(雨が止んだ。\)/);
+  await restored.phone().setChatTranslation('off');
+  assert.doesNotMatch(container(restored, 'body').content, /雨が止んだ/);
   assert.equal(restored.storage.get('chat-translate'), 'off');
+  // Migration: an old saved 'true' reads as English.
+  const migrated = await moduleHarness({ ...options, storage: { module: 'chat', 'chat-translate': 'true' } });
+  await migrated.pickRow(2);
+  assert.equal(migrated.phone().chatTranslate(), 'en');
+  assert.match(container(migrated, 'body').content, /\(The rain stopped\.\)/);
+});
+
+test('Chat Translate capability gating: older bridge without chatTranslateTargets offers English only and omits target', async () => {
+  const { chat, messages } = chatFixture();
+  messages[0] = { ...messages[0], id: 'text', text: '雨停了。' };
+  const requests = [];
+  chat.translate = async (chatId, ids, target) => {
+    requests.push({ chatId, ids: [...ids], target });
+    return { items: [{ id: 'text', text: 'The rain stopped.' }] };
+  };
+  // Saved 'ja' on an older bridge: picker shows only Off and English, and does not send target:'ja'.
+  const old = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat', 'chat-translate': 'ja' }, chat });
+  await old.pickRow(2);
+  assert.equal(old.phone().chatTranslate(), 'off');
+  assert.deepEqual([...old.phone().chatTranslateTargets()], ['en']);
+  assert.equal(requests.length, 0);
+  await old.menu(1108);
+  assert.deepEqual(choiceRows(old), ['> * Off', '  English']);
+  await old.scroll('down');
+  await old.tap();
+  assert.equal(old.phone().chatTranslate(), 'en');
+  assert.deepEqual(requests, [{ chatId: 'fixture-0', ids: ['text'], target: undefined }]);
+});
+
+test('Chat click order: voice notes first, then photo, then link; menu transcribes all pages newest first (cap 24)', async () => {
+  const { chat } = chatFixture();
+  const transcribed = [];
+  const openedPhotos = [];
+  chat.messages = async () => ({ messages: [
+    { id: 'v1', own: false, from: 'Fixture sender', date: 1, text: '', media: 'Voice', voice: { id: 'v1', duration: 6 } },
+    { id: 'v2', own: false, from: 'Fixture sender', date: 2, text: '', media: 'Voice', voice: { id: 'v2', duration: 9 } },
+    { id: 'p1', own: false, from: 'Fixture sender', date: 3, text: 'See https://example.org/mixed-story', media: 'Photo', image: true },
+  ] });
+  chat.transcribe = async (_chatId, id) => { transcribed.push(id); return { text: `Transcript ${id}`, language: 'zh' }; };
+  chat.image = async (_chatId, messageId) => { openedPhotos.push(messageId); return glassImage(10); };
+  const docs = linkReader(readerFixture());
+  const h = await linkHarness(chat, docs);
+  await h.pickRow(2);
+  // Idle hint reflects voice notes first (before photo and link).
+  assert.equal(container(h, 'voice').content.trim(), 'Click: transcribe 2 voice notes');
+  assert.equal(container(h, 'hint').content.trim(), 'Pg1/1');
+  assert.ok(h.pages.at(-1).menuObject.menuItems.some(({ itemID, itemName }) => itemID === 1125 && itemName === 'Transcribe voice notes'));
+  // 1st click transcribes voice notes (NOT photo, NOT link).
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(transcribed, ['v1', 'v2']);
+  assert.deepEqual(openedPhotos, []);
+  assert.deepEqual(docs.calls.add, []);
+  // Now all voice notes are transcribed; status row shifts to photo.
+  assert.equal(container(h, 'voice').content.trim(), 'Click: open photo');
+  // 2nd click opens the photo (NOT the link).
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(openedPhotos, ['p1']);
+  assert.deepEqual(docs.calls.add, []);
+  await h.back();
+
+  // Long-press menu 'Transcribe voice notes' transcribes across all pages newest first, capped at 24.
+  const many = chatFixture();
+  const order = [];
+  many.chat.messages = async () => ({ messages: [
+    ...Array.from({ length: 26 }, (_, i) => ({
+      id: `vn-${i + 1}`, own: false, from: 'Fixture sender', date: i + 1, text: '', media: 'Voice', voice: { id: `vn-${i + 1}`, duration: 5 },
+    })),
+    ...Array.from({ length: 10 }, (_, i) => ({
+      id: `txt-${i}`, own: true, from: '', date: 100 + i, text: `Plain text line ${i} on the newest page without voice notes.`,
+    })),
+  ] });
+  many.chat.transcribe = async (_chatId, id) => { order.push(id); return { text: `Text ${id}`, language: 'yue' }; };
+  const m = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: many.chat });
+  await m.pickRow(2);
+  // Newest page has no voice notes, photo, or link -> keeps [Tap&Hold for Input], but menu still offers Transcribe voice notes.
+  assert.equal(container(m, 'voice').content.trim(), '');
+  assert.match(container(m, 'hint').content, /\[Tap&Hold for Input\]/);
+  assert.ok(m.pages.at(-1).menuObject.menuItems.some(({ itemID }) => itemID === 1125));
+  await m.menu(1125);
+  await m.flush();
+  assert.equal(order.length, 24);
+  assert.equal(order[0], 'vn-26');
+  assert.equal(order[23], 'vn-3');
+});
+
+test('Chat status row reports working progress, done state, and every failure (transcribe, translate, photo, link) in native and fine text', async () => {
+  const { chat } = chatFixture();
+  const pendingTranscribe = [];
+  const pendingTranslate = [];
+  chat.messages = async () => ({ messages: [
+    { id: 'v1', own: false, from: 'Fixture sender', date: 1, text: '', media: 'Voice', voice: { id: 'v1', duration: 6 } },
+    { id: 'v2', own: false, from: 'Fixture sender', date: 2, text: '', media: 'Voice', voice: { id: 'v2', duration: 8 } },
+    { id: 'p1', own: false, from: 'Fixture sender', date: 3, text: '', media: 'Photo', image: true },
+  ] });
+  chat.transcribe = (chatId, id) => new Promise((resolve, reject) => pendingTranscribe.push({ chatId, id, resolve, reject }));
+  chat.translate = (chatId, ids, target) => new Promise((resolve, reject) => pendingTranslate.push({ chatId, ids: [...ids], target, resolve, reject }));
+  chat.image = async () => glassImage(10);
+  const h = await moduleHarness({
+    capabilities: { modules: ['coding', 'chat'], chatTranslateTargets: ['en', 'ja'] },
+    storage: { module: 'chat', 'chat-translate': 'ja' },
+    chat,
+  });
+  await h.pickRow(2);
+  // Open triggers background translate -> 'Translating…'.
+  assert.equal(container(h, 'voice').content.trim(), 'Translating…');
+  assert.equal(container(h, 'hint').content.trim(), 'Pg1/1');
+  // Translation failure shows localized reason until next action.
+  pendingTranslate.shift().reject(new Error('translation-model'));
+  await h.flush();
+  assert.equal(container(h, 'voice').content.trim(), 'Translation failed: model unavailable');
+  // Click starts transcribing (clears previous failure) -> 'Transcribing 1 of 2…' then 'Transcribing 2 of 2…'.
+  await h.tap();
+  assert.equal(container(h, 'voice').content.trim(), 'Transcribing 1 of 2…');
+  pendingTranscribe.shift().resolve({ text: '第一句。', language: 'zh' });
+  await h.flush();
+  assert.equal(container(h, 'voice').content.trim(), 'Transcribing 2 of 2…');
+  // Second voice note fails -> 'Transcription failed: busy', while first still translates into Japanese!
+  pendingTranscribe.shift().reject(new Error('voice-busy'));
+  await h.flush();
+  assert.equal(container(h, 'voice').content.trim(), 'Translating…');
+  assert.equal(pendingTranslate.length, 1);
+  assert.equal(pendingTranslate[0].target, 'ja');
+  pendingTranslate.shift().resolve({ items: [{ id: 'v1', voice: '最初の文。' }] });
+  await h.flush();
+  // After translation succeeds, the transcription failure on v2 stays visible until the next action.
+  assert.equal(container(h, 'voice').content.trim(), 'Transcription failed: busy');
+  assert.match(container(h, 'body').content, /第一句。 \(最初の文。\)/);
+  // Retry click succeeds on v2 -> translates -> done -> status shifts to 'Click: open photo'.
+  await h.tap();
+  assert.equal(container(h, 'voice').content.trim(), 'Transcribing…');
+  pendingTranscribe.shift().resolve({ text: '第二句。', language: 'zh' });
+  await h.flush();
+  pendingTranslate.shift().resolve({ items: [{ id: 'v2', voice: '二番目の文。' }] });
+  await h.flush();
+  assert.equal(container(h, 'voice').content.trim(), 'Click: open photo');
+  // Photo open failure (glasses reject image page): shows 'Photo failed: …' in status row.
+  const origRebuild = h.bridge.rebuildPageContainer;
+  h.bridge.rebuildPageContainer = async () => false;
+  await h.tap();
+  await h.flush();
+  h.bridge.rebuildPageContainer = origRebuild;
+  assert.match(container(h, 'voice').content.trim(), /^Photo failed: /);
+
+  // Link open failure (glasses reject adding page): shows 'Link failed: …' in status row.
+  const linkChat = chatFixture();
+  linkChat.chat.messages = async () => ({ messages: [{ id: 'l1', own: false, from: 'Fixture sender', date: 1, text: 'Read https://example.org/fail-link' }] });
+  const l = await linkHarness(linkChat.chat, linkReader(readerFixture()));
+  await l.pickRow(2);
+  assert.equal(container(l, 'voice').content.trim(), 'Click: open link');
+  l.bridge.rebuildPageContainer = async () => false;
+  await l.tap();
+  await l.flush();
+  assert.match(container(l, 'voice').content.trim(), /^Link failed: /);
+
+  // Fine-text mode ('terminus') updates pixel status tiles cleanly without error.
+  const fineChat = chatFixture();
+  fineChat.chat.messages = async () => ({ messages: [
+    { id: 'fv1', own: false, from: 'Fixture sender', date: 1, text: '', media: 'Voice', voice: { id: 'fv1', duration: 5 } },
+  ] });
+  fineChat.chat.transcribe = async () => { throw new Error('transcription-failed'); };
+  const f = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat', 'reader-text': 'terminus' }, chat: fineChat.chat });
+  await f.pickRow(2);
+  const tilesBefore = f.images.length;
+  await f.tap();
+  await f.flush();
+  assert.ok(f.images.length > tilesBefore, 'fine-text chat repaints status tiles on transcription and failure');
 });
 
 test('Chat translates each new transcript and keeps the newest message visible after older translations reflow', async () => {
@@ -3598,7 +3787,7 @@ test('Chat links: several on the page get a picker (host first, cut to the row);
   assert.deepEqual(older.calls.add, [{ url: 'https://example.org/older' }]);
 });
 
-test('Chat click: the page\'s photo first, then its voice notes, then its link (several: the picker); a link on another page: nothing', async () => {
+test('Chat click: the page\'s voice notes first, then its photo, then its link (several: the picker); a link on another page: nothing', async () => {
   // A photo and a link on the page: the photo opens.
   const photo = chatFixture();
   const wanted = [];

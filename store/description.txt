@@ -6,7 +6,7 @@ Coding: watch Claude Code, Codex and the agents in Orca work, live. When one nee
 
 Email: Gmail or any IMAP account. Search by voice; pair a keyboard to reply and send.
 
-Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, so you can read them silently, and translates other languages into English.
+Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, so you can read them silently, and translates messages into any of the app's nine languages.
 
 Reader: three tabs: Clipped (articles you send from your phone's share sheet or Chrome, and PDFs), Feed (your news subscriptions as headline lists, with free stories first and your monthly allowance shown) and PC Library (browse your PC's folders). PDFs and EPUB books get contents, page jumps, bookmarks and find; AI converts the PDFs. Copies kept on your phone read offline.
 
