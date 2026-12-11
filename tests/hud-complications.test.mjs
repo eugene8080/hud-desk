@@ -336,7 +336,7 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
   choose(document, ex, 'SGX');
   await new Promise(r => setImmediate(r));
   assert.deepEqual(overrides.nyse, { field: 'market.open', params: { exchange: 'SGX' } });
-  // Reset to v1.1 (the bundled design).
+  // Reset to v1.2 (the bundled design).
   assert.equal(document.getElementById('hud-reset').disabled, false);
   document.getElementById('hud-reset').dispatchEvent(new document.defaultView.Event('click'));
   await new Promise(r => setImmediate(r));
@@ -353,8 +353,10 @@ test('app.json asks for location (weather) and keeps the network whitelist empty
   assert.deepEqual(app.permissions.find(p => p.name === 'network').whitelist, []);
 });
 
-test('v1.1 is bundled: full 4-line message and agenda lists, CJK and emoji lines included, stay on the screen', () => {
-  assert.equal(design.HUD_DESIGN_FILE, 'v1.1-investor.json');
+test('v1.2 is bundled (v1.1 lists, glow off, lists at 15): full 4-line message and agenda lists, CJK and emoji lines included, stay on the screen', () => {
+  assert.equal(design.HUD_DESIGN_FILE, 'v1.2-investor.json');
+  assert.equal(design.HUD_DESIGN.global.glow, false);
+  for (const id of ['msgs', 'agenda']) assert.equal(design.HUD_DESIGN.slots.find(s => s.id === id).brightness, 15, id);
   const { hud } = controller();
   assert.equal(hud.base.slots.find(s => s.id === 'msgs').y, 257);
   const f = fonts.hudTextFilter(Object.values(hud.hud.FONTS));

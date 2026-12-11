@@ -947,7 +947,7 @@ export const fr: Record<Key, string> = {
   hudKindRail: 'barre',
   hudSlotRow: '{1} {0} : {2}',
   hudSlotsNote: 'Ce que montre chaque emplacement du HUD. Les changements arrivent aussitôt sur les lunettes et restent sur ce téléphone ; la mise en page reste celle du design.',
-  hudReset: 'Revenir à la v1.1',
+  hudReset: 'Revenir à la v1.2',
   hudShows: 'Affiche',
   hudExchange: 'Bourse',
   hudIndex: 'Indice',

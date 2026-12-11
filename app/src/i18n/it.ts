@@ -947,7 +947,7 @@ export const it: Record<Key, string> = {
   hudKindRail: 'barra',
   hudSlotRow: '{1} {0}: {2}',
   hudSlotsNote: 'Cosa mostra ogni posizione dell’HUD. Le modifiche arrivano subito agli occhiali e restano su questo telefono; il layout resta quello del design.',
-  hudReset: 'Ripristina v1.1',
+  hudReset: 'Ripristina v1.2',
   hudShows: 'Mostra',
   hudExchange: 'Borsa',
   hudIndex: 'Indice',

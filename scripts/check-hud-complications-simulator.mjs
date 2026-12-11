@@ -1,7 +1,7 @@
 // HUD home complications on the official G2 simulator (2026-12-11, worker hud-complications): Demo mode (invented
 // data). The phone's Settings > HUD home card is driven through the simulator WebView's DevTools port (the same
 // selects a user changes), then the glasses picture is saved: a changed ticker (from the Demo watchlist) and exchange,
-// a weather slot, a battery slot, and 'Reset to v1.1'. It also reports, for this WebView only, whether
+// a weather slot, a battery slot, and 'Reset to v1.2'. It also reports, for this WebView only, whether
 // navigator.geolocation and navigator.getBattery exist and whether a request to Open-Meteo is allowed.
 //
 // Start, in named Orca terminals (CLAUDE.md, Terminal policy):
@@ -82,5 +82,5 @@ const env = await evaluate(`(async () => ({
 console.log('WebView:', JSON.stringify(env));
 await evaluate(`document.getElementById('hud-reset')?.click(), true`);
 const back = await shot('14-reset-to-v1');
-assert.equal(back, v1, 'Reset to v1.1 draws the design again');
+assert.equal(back, v1, 'Reset to v1.2 draws the design again');
 socket.close();

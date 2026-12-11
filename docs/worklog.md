@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC HUD home design v1.2 (Claude Opus 5.5, at Eugene's request in the worker terminal; branch
+eugene8080/hud-home-v1, NOT merged, no beta): Eugene found the MSG box blurry on the G2. A pixel-exact render of the box
+showed why: list text at panel level 7 of 15 and the glow's 2 px halo (about 2,200 faint pixels around 643 text pixels).
+He chose 'glow off, brightness 15' for both bottom lists, and glow off everywhere (glow is one global switch).
+docs/hud-home/designs/v1.2-investor.json = v1.1 with global.glow false and msgs / agenda brightness 15 (list text
+7 -> 9, names 13 -> 15); nothing moved, slot ids unchanged. The app bundles v1.2; 'Reset to v1.2' in nine languages.
+Checks: app tsc, app build, full suite 1,807 tests (1,805 pass, 0 fail, 2 skipped); simulator .local/hud-home-v1/16-v1.2.png
+(before: 15-v1.1.png); both sent to his Telegram. NOT done: his G2 check.
+
 2026-12-11 UTC worker hud-home-v1, v1.1 bundled (Claude Opus 5.5; branch fast-forwarded to main 9f72221; NOT merged, no
 beta or push): the app now bundles docs/hud-home/designs/v1.1-investor.json (the two lists 9 px up; slot ids
 unchanged, so phone overrides carry over). scripts/build-hud-home-app.mjs writes app/src/hud-home/hud-design.ts
