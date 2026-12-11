@@ -99,6 +99,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC HUD Track 2 Direction 05 Rain Archive + Style switcher (Antigravity Gemini 4 Neon; branch
+  `eugene8080/hud-track2-visdev`, NOT merged): built live `Rain Archive` HUD (`app/src/hud-home/hud-rain-archive.ts`,
+  `hud-styles.ts`, 19 standard complications, live `feed.coding`, 9 languages, `Settings > HUD home` & glasses menu
+  Style switcher between `Investor (v1.2)` and `Rain Archive`). Verified `tsc`, app build, live G2 Chromium tile renders
+  (`.local/hud-rain-archive/`, sent to Telegram), and 1,817/1,819 tests pass (2 skipped, 0 fail). Open: Eugene's review,
+  merge/beta, and G2 check; Direction 03 (`Veil Meridian`) queued next.
 - 2026-12-11 UTC worker hud-track2-visdev + follow-up (Antigravity Gemini 4 Neon; NOT merged, docs only): Track 2 HUD
   home visual development (`docs/hud-home/track-2.md`): 6 original directions (`Smoked Optics`, `Phosphor Strata`,
   `Veil Meridian`, `Prism Chassis`, `Rain Archive`, plus `06 Smoked + Strata + Prism` hybrid), 12 mood frames + 6 raw &

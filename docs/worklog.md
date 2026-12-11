@@ -16,6 +16,29 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC HUD Track 2 Direction 05 Rain Archive + HUD Style switcher (Antigravity Gemini 4 Neon, direct user
+request; branch `eugene8080/hud-track2-visdev`, NOT merged, no beta, no push): built Direction 05 (**Rain Archive**)
+directly onto `main` (`bea50ae`, Beta 1.0.279) alongside a Settings & glasses-menu Style switcher preserving Track 1
+(**Investor v1.2**) untouched.
+- **Style registry (`app/src/hud-home/hud-styles.ts`)**: `HUD_STYLE_KEY = 'hud-style'` toggling `'investor'` (default,
+  keeps `'hud-overrides'`) and `'rain-archive'` (uses `'hud-overrides-rain-archive'`), structured so queued Direction 03
+  (**Veil Meridian**) plugs in cleanly as option #3. Exposed as a `Style` dropdown in `Settings > HUD home`
+  (`app/index.html`, `app/src/hud-home/phone-hud.ts`) and a `Style: <name>` toggle in the glasses HUD hold menu
+  (`app/src/main.ts`; all 9 languages checked <= 32 UTF-8 bytes).
+- **Rain Archive renderer (`app/src/hud-home/hud-rain-archive.ts`)**: 19 standard editable complication slots
+  (`RAIN_ARCHIVE_DESIGN`), outer vertical datum threads with anchor nodes, fading L1–3 micro-dot rain coordinate veils,
+  soft localized bloom strictly behind the `14:32` hero clock, upper-right meeting fog ribbon, and bottom raindrop orb
+  (zero blur halo on small text per Eugene's v1.2 G2 finding), 3×14 dot-matrix LLM usage bars, CJK-safe rolling
+  messages, live `feed.coding` notifications from Orca `api.threads()` (`needsYouAt` / `finishedAt`; `feed.coding` added
+  to `hud-catalog.ts` and all 9 `app/src/i18n/*.ts`), and dotted bottom whisper rail with sculpted raindrop orb + 3
+  fading phosphor droplets.
+- **Checks**: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (passed), live headless
+  Chromium G2 tile capture in `.local/hud-rain-archive/` (untracked: `91.6%` L0 clear, `100.0%` clear `180×110` centre,
+  `16/16` G2 levels, CJK + long-text stress clean, phone Settings card verified; 2× previews sent to Eugene's Telegram),
+  and full suite `node --test --test-concurrency=8 tests/*.test.mjs` (1,817/1,819 pass, 2 skipped, 0 fail after fixing
+  the new test's post-override `feed.tick()`, re-run 47/47 pass on all 4 HUD test files). Open: Eugene's review/merge
+  and G2 check of Rain Archive, then Direction 03 (**Veil Meridian**) queued next.
+
 2026-12-11 UTC HUD Track 2 vis-dev follow-up (Antigravity Gemini 4 Neon, direct user request; NOT merged, no beta,
 no push): added Direction 06 (`06-smoked-strata-hybrid`: Smoked Optics frosted chamfered wings + orb rail, Phosphor
 Strata solid L14 inverted knockout badges `24M` / `◆ WAIT` / active `CODE`, and Prism Chassis slanted 10-cell LLM

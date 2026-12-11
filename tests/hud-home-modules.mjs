@@ -26,14 +26,18 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
   const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
   const design = load('hud-home/hud-design.ts', {});
+  const rainArchive = load('hud-home/hud-rain-archive.ts', {});
+  const styles = load('hud-home/hud-styles.ts', { './hud-design': design, './hud-catalog': catalog, './hud-rain-archive': rainArchive });
   const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-    './hud-fonts': fonts, './hud-catalog': catalog });
+    './hud-fonts': fonts, './hud-catalog': catalog, './hud-styles': styles });
   const weather = load('hud-home/hud-weather.ts', {});
   return {
     './hud-home/hud-home': home,
     './hud-home/hud-render': render,
     './hud-home/hud-catalog': catalog,
     './hud-home/hud-data': data,
+    './hud-home/hud-styles': styles,
+    './hud-home/hud-rain-archive': rainArchive,
     './hud-home/hud-weather': weather,
     // The phone card needs a DOM; the controller harness's stub page has none (tests/hud-home.test.mjs covers it).
     './hud-home/phone-hud': { createPhoneHud: () => ({ render() {}, async refreshWatchlist() {} }) },

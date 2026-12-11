@@ -7,11 +7,12 @@
 // double-click at a module's top level comes back here.
 import type { HudDesign, HudRenderer } from './hud-pure.mjs';
 import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, type QuotaLike } from './hud-feed';
-import { designMarkets, designNeeds, hudData, withTempUnit, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
+import { designMarkets, designNeeds, hudData, withTempUnit, type HudCodingItem, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
 import { hudRenderer, renderHudFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { hudTextFilter } from './hud-fonts';
 import { applyOverrides, INDICES, type HudOverrides } from './hud-catalog';
 import { HUD_DESIGN } from './hud-design';
+import { hudStyleDef, type HudStyleId } from './hud-styles';
 
 // The start-screen preference: 'off' starts on the module list; anything else (unset included) on the HUD.
 export const HUD_START_KEY = 'hud-start';
@@ -28,7 +29,7 @@ function demoQuote(name: string, index: boolean): HudQuote {
 // Demo mode (no bridge, no provider): invented values for every standard complication (public repo: no real prices
 // or people).
 export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<HudInputs, 'quotes' | 'messages' | 'unread' | 'agenda' | 'claude5h' |
-  'usage' | 'mailUnread' | 'codingWaiting' | 'weather' | 'batteries'> {
+  'usage' | 'mailUnread' | 'codingWaiting' | 'codingItems' | 'weather' | 'batteries'> {
   const at = (min: number) => now + min * 60_000;
   const quotes: Record<string, HudQuote> = {
     SPX: { changePct: 0.42 }, NDX: { changePct: 0.87 }, HSI: { changePct: -0.63 },
@@ -53,6 +54,10 @@ export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<Hu
       agyGemini5h: 15, agyGeminiWeek: 30, agyOtherWeek: 22 },
     mailUnread: 12,
     codingWaiting: 1,
+    codingItems: [
+      { state: 'waiting', ws: 'hud-home', text: 'Approve plan' },
+      { state: 'done', ws: 'markets', text: 'Tests pass' },
+    ],
     weather: { temp: 21, feels: 23, humidity: 78, cond: 'cloud', wind: 14, rain: 30, sunrise: '06:52', sunset: '17:41' },
     batteries: { glasses: 76, phone: 58 },
   };
@@ -68,6 +73,7 @@ export type HudReaders = {
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
   readCodingWaiting(): Promise<number | null>;
+  readCodingFeed?(): Promise<HudCodingItem[]>;
   readWeather(): Promise<HudWeather | null>;
   readBatteries(): Promise<HudBatteries>;
 };
@@ -102,9 +108,10 @@ export function hudQuote(q: { last?: number; change?: number; changePct?: number
 export function createHudHome(deps: HudHomeDeps) {
   // The design is validated by the renderer itself (an invalid file fails here, at start, not on the glasses).
   const bootstrap = hudRenderer(HUD_DESIGN as HudDesign);
-  const base: HudDesign = bootstrap.validateDesign(HUD_DESIGN);
-  const hud: HudRenderer = hudRenderer(base);
-  const textFilter = hudTextFilter(Object.values(hud.FONTS));
+  let style: HudStyleId = 'investor';
+  let base: HudDesign = bootstrap.validateDesign(HUD_DESIGN);
+  let hud: HudRenderer = hudRenderer(base);
+  let textFilter = hudTextFilter(Object.values(hud.FONTS));
   let overrides: HudOverrides = {};
   let design = base;
   let ball = 0;
@@ -136,6 +143,7 @@ export function createHudHome(deps: HudHomeDeps) {
     readUsage: () => deps.readers.readUsage(),
     readMailUnread: () => deps.readers.readMailUnread(),
     readCodingWaiting: () => deps.readers.readCodingWaiting(),
+    readCodingFeed: deps.readers.readCodingFeed ? () => deps.readers.readCodingFeed!() : undefined,
     readWeather: () => deps.readers.readWeather(),
     readBatteries: () => deps.readers.readBatteries(),
     changed: deps.changed,
@@ -159,13 +167,26 @@ export function createHudHome(deps: HudHomeDeps) {
     }
     const s = feed.state;
     return { ...baseInputs, quotes: s.quotes, messages: s.messages, unread: s.unread, agenda: s.agenda, usage: s.usage,
-      mailUnread: s.mailUnread ?? undefined, codingWaiting: s.codingWaiting ?? undefined, weather: s.weather, batteries: s.batteries };
+      mailUnread: s.mailUnread ?? undefined, codingWaiting: s.codingWaiting ?? undefined, codingItems: s.codingItems,
+      weather: s.weather, batteries: s.batteries };
   }
 
   return {
-    base,
+    get base() { return base; },
     design: () => design,
-    hud,
+    get hud() { return hud; },
+    style: () => style,
+    setStyle(nextStyle: HudStyleId, nextOverrides: HudOverrides = {}) {
+      style = nextStyle;
+      const def = hudStyleDef(style);
+      const nextHud = hudRenderer(def.design);
+      base = nextHud.validateDesign(def.design);
+      hud = hudRenderer(base);
+      textFilter = hudTextFilter(Object.values(hud.FONTS));
+      overrides = nextOverrides;
+      design = applyOverrides(base, overrides);
+      if (feed.running()) void feed.tick();
+    },
     feed,
     inputs,
     data: () => hudData(design, inputs()),
@@ -198,7 +219,7 @@ export function createHudHome(deps: HudHomeDeps) {
       if (!canvas) canvas = fallback ??= softCanvas();
       // Demo mode draws its invented data as if a bridge answered (the Demo bridge has every module).
       const drawn = withTempUnit(design, deps.tempUnit?.() ?? 'c');
-      return renderHudFrame(hud, canvas, drawn, hudData(drawn, inputs()), deps.demo() || deps.bridge(), deps.inkLevel(), deps.now);
+      return renderHudFrame(hud, canvas, drawn, hudData(drawn, inputs()), deps.demo() || deps.bridge(), deps.inkLevel(), deps.now, hudStyleDef(style).draw);
     },
     // The minute clock and the reads run only while the HUD is on screen (Demo mode: the clock only).
     start() { feed.start(); },
@@ -206,4 +227,4 @@ export function createHudHome(deps: HudHomeDeps) {
   };
 }
 export type HudHome = ReturnType<typeof createHudHome>;
-export type { HudCanvas, HudEvent, HudMessage, HudWeather, HudBatteries };
+export type { HudCanvas, HudCodingItem, HudEvent, HudMessage, HudWeather, HudBatteries };

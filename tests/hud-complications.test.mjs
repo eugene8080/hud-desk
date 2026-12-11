@@ -34,10 +34,12 @@ const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-cat
 const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
+const rainArchive = load('hud-home/hud-rain-archive.ts');
+const styles = load('hud-home/hud-styles.ts', { './hud-design': design, './hud-catalog': catalog, './hud-rain-archive': rainArchive });
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-  './hud-fonts': fonts, './hud-catalog': catalog });
+  './hud-fonts': fonts, './hud-catalog': catalog, './hud-styles': styles });
 const weather = load('hud-home/hud-weather.ts');
-const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges });
+const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges, './hud-styles': styles });
 
 const plain = v => JSON.parse(JSON.stringify(v));
 const UTC = s => Date.parse(s);
@@ -94,7 +96,7 @@ test('every standard complication is offered where the slot kind can draw it, th
   for (const f of ['claude.5h', 'codex.week', 'agy.other.week', 'weather.temp', 'weather.cond', 'battery.glasses', 'battery.phone', 'market.open',
     'index.move', 'ticker.change', 'messages.unread', 'mail.unread', 'coding.waiting']) assert.ok(dial.includes(f), `dial: ${f}`);
   assert.ok(readout.includes('meeting.title') && readout.includes('date') && readout.includes('weather.cond'));
-  assert.deepEqual(plain(list).sort(), ['feed.agenda', 'feed.messages']);
+  assert.deepEqual(plain(list).sort(), ['feed.agenda', 'feed.coding', 'feed.messages']);
   assert.ok(arc.includes('day.rose') && !dial.includes('day.rose'));
   assert.ok(!bar.includes('weather.cond') && !bar.includes('date'), 'a bar draws numbers only');
   for (const kind of ['dial', 'readout', 'bar', 'list', 'arc']) for (const f of catalog.fieldsForKind(H, kind)) assert.ok(H.FIELD[f.field], f.field);

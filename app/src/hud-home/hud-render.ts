@@ -7,6 +7,8 @@ import { createHud, type HudContext, type HudData, type HudDesign, type HudRende
 import { designFontIds, hudPixelFontsFor, hudVectorFonts } from './hud-fonts';
 import { drawnDesign, useRealMarketHours } from './hud-data';
 
+export type HudDrawFn = (ctx: HudContext, data: HudData, design: HudDesign, hud: HudRenderer) => HudReport;
+
 export type HudCanvas = { ctx: HudContext & { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } };
 
 // One renderer per design: it parses the fonts the design names once, and its countdown fields read the real
@@ -53,12 +55,12 @@ export function panelTiles(pixels: Uint8ClampedArray): number[][] {
 export type HudFrame = { tiles: number[][]; report: HudReport; ms: number };
 
 // Draw one frame. canvas: a 576x288 2D context the caller owns (kept between frames). bridge: whether the PC answers
-// (bridge-only slots dim without it).
+// (bridge-only slots dim without it). draw: optional Track 2 custom renderer (undefined = standard hud-pure drawHud).
 export function renderHudFrame(hud: HudRenderer, canvas: HudCanvas, design: HudDesign, data: HudData, bridge: boolean,
-  userLevel = INK_MAX, now: () => number = Date.now): HudFrame {
+  userLevel = INK_MAX, now: () => number = Date.now, draw?: HudDrawFn): HudFrame {
   const start = now();
   const drawn = drawnDesign(design, data, hud, bridge);
-  const report = hud.drawHud(canvas.ctx, data, drawn);
+  const report = draw ? draw(canvas.ctx, data, drawn, hud) : hud.drawHud(canvas.ctx, data, drawn);
   const image = canvas.ctx.getImageData(0, 0, SCREEN.width, SCREEN.height);
   hud.applyGlow(image.data, SCREEN.width, SCREEN.height, drawn);
   const tiles = panelTiles(panelPixels(image.data, drawn, userLevel));

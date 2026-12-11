@@ -13,7 +13,7 @@
 // A failed read keeps the last value; a source that has nothing draws a dim dash.
 import { lastClose, marketState, type ExchangeId } from './exchanges';
 import { indexInfo, indexSymbol, tickerExchange, tickerSymbol } from './hud-catalog';
-import type { HudEvent, HudMessage, HudQuote, HudWeather, MarketEntry } from './hud-data';
+import type { HudCodingItem, HudEvent, HudMessage, HudQuote, HudWeather, MarketEntry } from './hud-data';
 
 export const MINUTE = 60_000;
 export const MARKET_EVERY_MS = 5 * MINUTE;
@@ -67,6 +67,7 @@ export type HudFeedDeps = {
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
   readCodingWaiting(): Promise<number | null>;
+  readCodingFeed?(): Promise<HudCodingItem[]>;
   readWeather(): Promise<HudWeather | null>;
   readBatteries(): Promise<HudBatteries>;
   changed(): void;
@@ -83,6 +84,7 @@ export type HudFeedState = {
   usage?: Record<string, number>;
   mailUnread?: number | null;
   codingWaiting?: number | null;
+  codingItems?: HudCodingItem[];
   weather?: HudWeather | null;
   batteries?: HudBatteries;
 };
@@ -138,7 +140,10 @@ export function createHudFeed(deps: HudFeedDeps) {
         if (needs.agenda && every('agenda', AGENDA_EVERY_MS)) reads.push(deps.readAgenda().then(keep('agenda'), () => false));
         if (needs.usage && every('usage', USAGE_EVERY_MS)) reads.push(deps.readUsage().then(keep('usage'), () => false));
         if (needs.mail && every('mail', COUNTS_EVERY_MS)) reads.push(deps.readMailUnread().then(keep('mailUnread'), () => false));
-        if (needs.coding && every('coding', COUNTS_EVERY_MS)) reads.push(deps.readCodingWaiting().then(keep('codingWaiting'), () => false));
+        if (needs.coding && every('coding', COUNTS_EVERY_MS)) {
+          reads.push(deps.readCodingWaiting().then(keep('codingWaiting'), () => false));
+          if (deps.readCodingFeed) reads.push(deps.readCodingFeed().then(keep('codingItems'), () => false));
+        }
       }
       const changes = await Promise.all(reads);
       if (changes.some(Boolean)) deps.changed();

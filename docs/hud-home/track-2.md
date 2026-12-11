@@ -137,3 +137,15 @@ A single-file self-contained HTML bundle (`HUD-Desk-Track-2-Vis-Dev-Board.html`)
 1. **Top candidate — `06 Smoked Optics + Strata Badges + Prism Cells` (Hybrid)**: Keeps `01 Smoked Optics`'s calm frosted glass depth (`74.6%` clear, `100%` clear centre) and clean horizontal typography while gaining `02 Phosphor Strata`'s bright-daylight punch on urgent badges and `04 Prism Chassis`'s sharp segmented telemetry.
 2. **Multiple toggleable skins without heavy maintenance**: Because Directions `01`, `02`, `04`, `05`, and `06` all share the same 5-zone horizontal perimeter grid, **one shared Track 2 layout & text engine** (one `HudData` snapshot, one set of bounding boxes, one 9-language truncation test suite) can toggle 3–4 skins via small theme descriptors (backdrop sprite/chrome + meter style + urgent badge style + module cursor style) at roughly `1.1×` maintenance rather than `4×`. Only `03 Veil Meridian` introduces a distinct curved geometry.
 3. **Suggested toggle set**: Track 1 (Aviation strokes) plus Track 2 running 3–4 lightweight skins on the shared 5-zone engine (e.g., **Hybrid** default, **Prism Visor**, **Rain Archive** quiet/night mode, and optionally **Strata** high-contrast).
+
+---
+
+## Implementation status (2026-12-11)
+
+Eugene picked **05 Rain Archive** first and queued **03 Veil Meridian** second, with a Settings option to swap between live HUD styles including Track 1 (`Investor v1.2`):
+
+- **Built (`eugene8080/hud-track2-visdev`)**:
+  - `app/src/hud-home/hud-styles.ts`: extensible HUD style registry (`HUD_STYLE_KEY = 'hud-style'`, per-style override keys `'hud-overrides'` for Investor v1.2 and `'hud-overrides-rain-archive'` for Rain Archive, ready for `'veil-meridian'` next).
+  - `app/src/hud-home/hud-rain-archive.ts`: live `576 × 288` 16-level G2 renderer (`drawRainArchive`) + 19-slot standard-complication `RAIN_ARCHIVE_DESIGN` (outer vertical datum threads, fading L1–3 micro-dot rain veils, localized soft bloom strictly behind `14:32` / meeting ribbon / raindrop orb with zero blur on small body text, 3×14 dot-matrix usage bars, CJK-safe rolling messages and live Orca `feed.coding` notifications, dotted bottom whisper rail with glowing raindrop orb + 3 fading phosphor trail droplets, 100% clear `180 × 110` centre).
+  - `app/src/hud-home/phone-hud.ts`, `app/index.html`, `app/src/main.ts`, and all 9 `app/src/i18n/*.ts`: **Style** selector in `Settings > HUD home` and **Style** switcher in the glasses HUD hold menu (`Investor (v1.2)` ↔ `Rain Archive`), plus `feed.coding` added to the standard complication catalogue.
+- **Queued next (after Eugene tests Rain Archive on the G2)**: **03 Veil Meridian** as the third style in `hud-styles.ts` (curved aperture arcs and elliptical mist with horizontal text baselines for crisp `576 × 288` rendering).

@@ -10,10 +10,13 @@ import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
 import { checkOverride, fieldsForKind, indexSymbol, INDICES, slotPairs, slotPosition, tickerName, type HudOverrides, type SlotOverride } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
+import { HUD_STYLE_IDS, hudStyleDef, type HudStyleId } from './hud-styles';
 
 export type PhoneHudDeps = {
-  design(): HudDesign;            // the bundled design (positions, kinds)
+  design(): HudDesign;            // the active style's base design (positions, kinds)
   hud(): HudRenderer;             // its renderer (field types, kinds)
+  style?(): HudStyleId;
+  setStyle?(next: HudStyleId): Promise<void>;
   overrides(): HudOverrides;
   save(next: HudOverrides): Promise<void>;
   provider(): string;             // the selected Markets source ('demo' in Demo mode)
@@ -204,6 +207,15 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
   }
 
   function render() {
+    const styleHost = byId('hud-style-row');
+    if (styleHost && deps.style && deps.setStyle) {
+      const cur = deps.style();
+      const sel = select(tr('hudStyleLabel'), HUD_STYLE_IDS.map(id => ({ value: id, text: tr(hudStyleDef(id).labelKey) })), cur, value => {
+        typing = ''; status = '';
+        void deps.setStyle!(value as HudStyleId);
+      });
+      styleHost.replaceChildren(sel);
+    }
     const host = byId('hud-slots');
     if (!host) return;
     const parts: HTMLElement[] = [];
@@ -215,7 +227,10 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     parts.push(weatherPart());
     host.replaceChildren(...parts);
     const reset = byId('hud-reset') as HTMLButtonElement | null;
-    if (reset) reset.disabled = !Object.keys(deps.overrides()).length;
+    if (reset) {
+      if (deps.style) reset.textContent = tr(hudStyleDef(deps.style()).resetKey);
+      reset.disabled = !Object.keys(deps.overrides()).length;
+    }
   }
 
   byId('hud-reset')?.addEventListener('click', () => { typing = ''; status = ''; void deps.save({}); });

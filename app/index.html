@@ -290,6 +290,7 @@
       .bar { height: 6px; background: var(--surface-2); border-radius: 3px; margin-top: 4px; overflow: hidden; }
       .fill { height: 100%; background: var(--accent); border-radius: 3px; }
       /* Settings > HUD home: slot rows, mirror partners side by side (two columns from 340 px). */
+      #hud-style-row { margin: 8px 0; }
       #hud-slots { display: grid; gap: 10px; margin: 8px 0; }
       #hud-slots .hud-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
       #hud-slots .hud-slot, #hud-slots .hud-weather { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
@@ -1056,8 +1057,9 @@
         <div id="set-hud-fold" hidden>
         <label class="check"><input type="checkbox" role="switch" id="hud-start" checked><span data-i18n="hudStartLabel">Open HUD Desk on the HUD</span></label>
         <p class="note" data-i18n="hudStartNote">On: a double-click in a module returns to the HUD; a double-click on the HUD closes HUD Desk. Off: HUD Desk opens on the module list, where a double-click closes it. Esc or Ctrl+0 shows the HUD.</p>
-        <!-- Complications (2026-12-11, app/src/hud-home/phone-hud.ts): one row per slot, mirror partners side by side, the
+        <!-- Complications (2026-12-11, app/src/hud-home/phone-hud.ts): style switcher + one row per slot, mirror partners side by side, the
              weather place and unit; filled at start. -->
+        <div id="hud-style-row"></div>
         <p class="note" data-i18n="hudSlotsNote">What each place on the HUD shows. Changes reach the glasses at once and stay on this phone; the layout stays the design's.</p>
         <div id="hud-slots"></div>
         <button type="button" class="btn" id="hud-reset" data-i18n="hudReset">Reset to v1.2</button>
