@@ -3,10 +3,11 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { setImmediate } from 'node:timers/promises';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { validateChoice } from '../bridge/choices.mjs';
 import { executable } from '../bridge/platform.mjs';
@@ -17,7 +18,7 @@ import { WatchError } from '../bridge/watch-audio.mjs';
 import { watchKey } from '../bridge/watch-key.mjs';
 import { clampCrop, PHOTO_BYTES, PHOTO_PATH, SOURCE_CACHE_MS } from '../bridge/watch-photo.mjs';
 import { PUBLIC_IMAGE_RATE, readPublicImagesConfig } from '../bridge/watch-public-img.mjs';
-import { pcmWav } from '../bridge/whisper.mjs';
+import { pcmWav, whisperStartupEngine } from '../bridge/whisper.mjs';
 
 const AT = 1_765_200_000_000;
 const PAIR = 'fixture-pairing-token';
@@ -36,6 +37,7 @@ async function serve(t, options = {}) {
   const keyFile = join(folder, 'watch-key.sha256');
   const keys = watchKey(keyFile);
   const key = options.noKey ? PAIR : await keys.replace();
+  if (options.voice) await writeFile(join(folder, 'settings.json'), JSON.stringify({ voice: options.voice }));
   const writes = [], logs = [], audio = [];
   let time = AT, menu = MENU;
   const rows = Array.from({ length: 15 }, (_, i) => ({
@@ -57,6 +59,7 @@ async function serve(t, options = {}) {
     type: 'VOICE', text: '', attachments: [{ type: 'audio', transcription: { transcription: 'voice note ' + 'a'.repeat(1100), language: 'en' } }],
   });
   Object.assign(messages[13], { type: 'VOICE', text: '', attachments: [] });
+  if (options.voiceNote) messages[13].attachments = [{ type: 'audio', srcURL: 'mxc://example.org/msg-13' }];
   Object.assign(messages[14], { type: 'IMAGE', text: '' });
   // options.photos: { '<message id>': <image bytes> } gives those messages an image attachment (caption kept). It is
   // read at each download, so a test can change a picture later; an empty Buffer makes the download fail.
@@ -96,6 +99,7 @@ async function serve(t, options = {}) {
   const server = createBridge({
     token: PAIR, privateHosts: [HOST], localAgentsConfig: false,
     beeperConfig: options.beeperConfig ?? {}, mailConfig: null, readerConfig: { enabled: false }, orcaClient: orca,
+    localCloudOptions: { dir: folder, ...options.localCloud },
     beeperOptions: { speech, clientOptions: { readToken: async () => 'fixture-beeper-token', async transport(url, init) {
       if (url.pathname === '/v1/accounts') return Response.json([{ accountID: 'wa', network: 'WhatsApp' }, { accountID: 'signal', network: 'Signal' }]);
       if (url.pathname === '/v1/chats') return Response.json({ items: chats });
@@ -107,6 +111,7 @@ async function serve(t, options = {}) {
       if (url.pathname === '/v1/assets/serve' && init.method === 'GET') {
         const id = url.searchParams.get('url').replace('mxc://example.org/', '');
         assets.push(id);
+        if (options.voiceNote && id === 'msg-13') return new Response(options.voiceNote);
         assert(Object.hasOwn(options.photos ?? {}, id), 'Unexpected fixture asset');
         return new Response(options.photos[id]);
       }
@@ -425,9 +430,9 @@ test('watch chat list, message page, transcription and writes use bounded fixtur
   assert.equal(msgs[10].voice, true);
   assert.equal(msgs[10].text, null);
   assert.deepEqual(msgs[11], { id: 'msg-14', me: true, from: 'Avery ' + '海'.repeat(17) + '…', text: '[photo]', voice: false, at: AT / 1000 + 14 });
-  const { text } = (await post('chat/transcribe', { id, msg: 'msg-12' })).data;
-  assert.equal(text.length, 1000);
-  assert(text.endsWith('…'));
+  const cached = await post('chat/transcribe', { id, msg: 'msg-12' });
+  assert.equal(cached.status, 200);
+  assert.deepEqual(cached.data, { text: 'voice note ' + 'a'.repeat(988) + '…' });
   assert.deepEqual((await post('chat/send', { id, text: 'Fixture message' })).data, { ok: true });
   assert.deepEqual((await post('chat/read', { id })).data, { ok: true });
   assert.deepEqual(writes, [['chat', { text: 'Fixture message' }], ['read', {}]]);
@@ -435,6 +440,30 @@ test('watch chat list, message page, transcription and writes use bounded fixtur
   assert(!logs.join('\n').includes('voice note'));
   assert(!logs.join('\n').includes('海'));
 });
+
+for (const firstClient of ['watch', 'phone']) {
+  test(`watch reports the voice-note FunASR engine when ${firstClient} populates the cache`, async t => {
+    const voiceNote = Buffer.from('fixture voice-note bytes');
+    const { post, request, assets } = await serve(t, { voiceNote, speech: {
+      async transcribe(loadAudio) {
+        assert.deepEqual(await loadAudio(), voiceNote);
+        return { text: 'Fixture voice note', language: 'en' };
+      },
+    } });
+    const id = 'chat-2', msg = 'msg-13';
+    const fromWatch = async () => {
+      const response = await post('chat/transcribe', { id, msg });
+      assert.equal(response.status, 200);
+      assert.deepEqual(response.data, { text: 'Fixture voice note', engine: 'FunASR' });
+    };
+    if (firstClient === 'watch') await fromWatch();
+    const phone = await request('/api/chat/transcribe', { method: 'POST', bearer: PAIR, data: { chatId: id, messageId: msg } });
+    assert.equal(phone.status, 200);
+    assert.deepEqual(phone.data, { text: 'Fixture voice note', language: 'en' });
+    await fromWatch();
+    assert.deepEqual(assets, [msg]);
+  });
+}
 
 test('watch refreshes summary after 30 seconds and bounds a hung refresh', async () => {
   // The live bridge passes no summaryWaitMs, so its race still waits SUMMARY_WAIT (2,700 ms).
@@ -538,7 +567,7 @@ test('watch decodes Ogg Opus and PCM WAV and dispatches English, Cantonese and a
     ]) {
       const response = await post(`transcribe?lang=${lang}&fmt=${fmt}`, input);
       assert.equal(response.status, 200, JSON.stringify(response.data));
-      assert.deepEqual(response.data, { text, lang: detected, ms: 0 });
+      assert.deepEqual(response.data, { text, lang: detected, ms: 0, ...(lang !== 'en' && { engine: 'FunASR' }) });
       assert.equal(audio.at(-1).lang, lang);
       assert.equal(audio.at(-1).pcm.length, 16_000);
     }
@@ -656,6 +685,52 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
   assert(logs.some(line => /^\[watch\] \/api\/watch\/chat\/photo 200 count=1 \d+ms$/.test(line)));
   assert(!log.includes('photo fourteen'));
 });
+
+for (const [voice, engine, startupLines] of [
+  ['local-cpu', 'Whisper', ['no GPU found']],
+  ['local-gpu', 'Whisper GPU', ['using CUDA0 backend']],
+  ['local-gpu', 'Whisper', ['no GPU found']],
+  ['local-gpu', 'Whisper', ['using CUDA0 backend', 'failed to initialize CUDA0 backend']],
+  ['gemini', 'Gemini (cloud)'],
+  ['openrouter', 'OpenRouter (cloud)'],
+]) {
+  const backend = startupLines ? ` (${startupLines.at(-1)})` : '';
+  test(`watch reports ${engine} for ${voice} dictation${backend}`, { skip: !ffmpeg && 'ffmpeg unavailable' }, async t => {
+    const calls = [];
+    const transcript = 'Fixture speech';
+    const { post, request } = await serve(t, {
+      voice, watch: { ffmpeg: () => ffmpeg, englishTranscribe: undefined },
+      localCloud: {
+        async whisperTranscribe(_pcm, lang, { mode }) {
+          calls.push(mode);
+          assert.equal(lang, 'en');
+          const stderr = new PassThrough();
+          const readEngine = whisperStartupEngine(stderr);
+          for (const line of startupLines) stderr.write('whisper_backend_init_gpu: ' + line + '\n');
+          stderr.end();
+          return { text: transcript, engine: readEngine() };
+        },
+        dispatch: {
+          cloudProxy: false, proxyOptions: { routeFile: null },
+          credentials: async () => ({ gemini: 'fixture', openrouter: 'fixture' }),
+          cloudModel: async () => ({ model: 'fixture-audio', supports: true }),
+          gemini: async () => {
+            calls.push('gemini');
+            return { candidates: [{ content: { parts: [{ text: transcript }] } }] };
+          },
+          router: async () => { calls.push('openrouter'); return transcript; },
+        },
+      },
+    });
+    const watch = await post('transcribe?fmt=wav', pcmWav(Buffer.alloc(16000)));
+    assert.equal(watch.status, 200);
+    assert.deepEqual(watch.data, { text: transcript, lang: 'en', ms: 0, engine });
+    const phone = await request('/api/transcribe', { method: 'POST', bearer: PAIR, data: Buffer.alloc(16000) });
+    assert.equal(phone.status, 200);
+    assert.deepEqual(phone.data, { text: transcript });
+    assert.deepEqual(calls, [voice, voice]);
+  });
+}
 
 test('a photo the decoder refuses answers 502 and is no longer flagged; no ffmpeg answers 503 before any download', async t => {
   let ffmpegPath = 'fixture-ffmpeg';

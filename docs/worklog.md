@@ -25,6 +25,16 @@ Glasses and phone Usage show 'Antigravity · Gemini' and 'Claude + GPT'. Coordin
 read correctly. The worker's two failures were the midnight fixture bugs fixed on main in 7b58124. NOT done: his
 glasses/phone check. Bridge restart: in this commit.
 
+2026-12-11 UTC worker watch-transcript-engine (Codex GPT-6; NOT merged, no beta, no bridge restart): added optional
+`engine` to both HUD Watch transcription replies. Cantonese and auto dictation and local Messaging voice notes
+report `FunASR`. English dictation reports `Whisper` (including GPU-to-CPU fallback), `Whisper GPU`,
+`Gemini (cloud)`, or `OpenRouter (cloud)`. The watch adds the `PC bridge:` prefix. New voice-note transcripts keep
+the engine in the bridge's in-memory cache. Beeper transcripts without engine metadata omit it. Fake-engine tests
+cover all five labels, CPU fallback, fresh and cached voice notes, and the existing phone and glasses response shapes.
+Based on beta 1.0.259. All 73 watch tests passed with the shortened labels.
+`npm test` ran 1,668 tests (1,666 passed, 0 failed, 2 skipped).
+No push, live bridge requests, watch or USB checks, or changes to the watch app.
+
 2026-12-11 UTC beta 1.0.259 (bridge 1.0.259): coordinator merged worker chat-voice-translate (Antigravity; 099766e;
 merge d2fa313) and the markets-chart-axes follow-up (Cursor; 6ec3f2d; merge 19cbff4); with 'OK go' (7b58124).
 Messaging: verified cause of Eugene's silent voice notes: openChat ran openPageImage before the page's voice notes,
