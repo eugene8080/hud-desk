@@ -130,8 +130,9 @@ PC origin/self-service limitation remains in the current manifest and descriptio
 
 - Package ID: `com.eugene8080.orcaglass`
 - App name: **HUD Desk** (formerly Orca Glass; portal name since 2026-11-27)
-- Tagline: **Code Email Message Read AI. Heads up, Hands free.** (Eugene, 2026-12-02, for the next beta
-  submission; before: 'Agents, inbox, chats. Heads up, hands free.' from 2026-11-27, and 'Read your Orca
+- Tagline: **Code Email Message Read AI Markets. Hands free.** (Eugene, 2026-12-11, 47 of 50 characters, for the
+  Finance submission; 'Heads up,' dropped to fit Markets). Before: 'Code Email Message Read AI. Heads up, Hands free.'
+  (Eugene, 2026-12-02, for the next beta submission); before that: 'Agents, inbox, chats. Heads up, hands free.' from 2026-11-27, and 'Read your Orca
   sessions. Speak your next step.' before that)
 - Description: [exact portal text](description.txt), under 2,000 characters.
 - Windows source/setup: https://github.com/eugene8080/hud-desk
