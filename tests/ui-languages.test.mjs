@@ -699,7 +699,8 @@ test('pixel-drawn strings in every language draw from the pixel fonts, without t
     ['compareBack', () => fine.COMPARE_BACK_FONT, d.compareBack],
     ...['compareBack', 'backgroundHalo', 'backgroundHaloOn', 'backgroundHaloOff', 'backgroundSample'].map(key => [key, f => fine.backgroundComparisonFont(f), d[key]]),
     ['background labels', f => fine.backgroundComparisonFont(f), fine.TURN_BACKGROUNDS.map(fine.turnBackgroundLabel).join(' ')],
-    ...['usageTitle', 'resetLine', 'resetComputer', 'resetPhone', 'resetAbsolute', 'resetUnavailable', 'weekly', 'monthly', 'noInfo', 'unavailable']
+    ...['usageTitle', 'resetLine', 'resetComputer', 'resetPhone', 'resetAbsolute', 'weekly', 'monthly', 'noInfo', 'unavailable',
+      'usageCursorModels', 'usageOtherModels']
       .map(key => [key, f => fine.gridFont(f), d[key]]),
   ];
   const english = inLang('en', d => pages(d));

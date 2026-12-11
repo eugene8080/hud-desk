@@ -83,7 +83,7 @@ function phoneModule(document, usage) {
     require: name => modules[name] });
 }
 
-function page(usage = {}) {
+function page(usage = {}, mode = 'computer') {
   const { document } = parseHTML(INDEX);
   for (const select of document.querySelectorAll('select')) {
     let value = '';
@@ -94,7 +94,7 @@ function page(usage = {}) {
     modules: () => ({ offered: ['coding', 'email', 'chat'], selected: glasses.selected }),
     setModule: async module => { glasses.switched.push(module); glasses.selected = module; },
     agentName: id => ({ antigravity: 'Antigravity' }[id] ?? id),
-    resetMode: () => 'computer',
+    resetMode: () => mode,
     reader: () => ({ font: 'native', menuFont: 'native', fonts: [{ id: 'native', label: 'Native' }], background: 'none',
       backgrounds: [{ id: 'none', label: 'None' }], halo: true, ink: 15, inks: [15] }),
     filters: () => ({ origin: 'all', provider: '', orca: null, hermes: null }),
@@ -109,7 +109,7 @@ function page(usage = {}) {
   return { document, phone, glasses, click, shown };
 }
 
-test('phone Usage renders both Antigravity pools and all four reset labels', async () => {
+test('phone Usage renders both Antigravity pools and omits missing reset labels', async () => {
   const limit = (usedPercent, computerResetDescription) => ({ usedPercent, computerResetDescription });
   const gemini = { session: limit(18, 'Fri 10:10 AM'), weekly: limit(42, 'Mon 9:45 AM') };
   const p = page({
@@ -126,7 +126,33 @@ test('phone Usage renders both Antigravity pools and all four reset labels', asy
   const texts = selector => [...blocks[1].querySelectorAll(selector)].map(node => node.textContent);
   assert.deepEqual(texts('.provider-group'), ['Gemini', 'Claude + GPT']);
   assert.deepEqual(texts('.pct'), ['18%', '42%', '9%', '27%']);
-  assert.deepEqual(texts('.meter-r'), ['Fri 10:10 AM', 'Mon 9:45 AM', 'Fri 11:35 AM', 'Reset time unavailable']);
+  assert.deepEqual(texts('.meter-r'), ['Fri 10:10 AM', 'Mon 9:45 AM', 'Fri 11:35 AM']);
+  assert.equal(blocks[1].querySelectorAll('.limit')[3].querySelector('.meter-r'), null);
+});
+
+test('phone Usage renders Fable and both Cursor rows with the monthly total in every reset mode', async () => {
+  const resetsAt = Date.UTC(2026, 0, 18, 9, 30);
+  const limit = usedPercent => ({ usedPercent, resetsAt, computerResetDescription: 'Sun 9:30 AM' });
+  const usage = {
+    claude: { provider: 'claude', status: 'ok', session: limit(12), weekly: limit(34), fable: limit(23) },
+    codex: { provider: 'codex', status: 'ok', weekly: { usedPercent: 11 } },
+    cursor: { provider: 'cursor', status: 'ok', monthly: limit(40.04), groups: {
+      cursorModels: { monthly: limit(41.04) }, otherModels: { monthly: { usedPercent: 0 } },
+    } },
+  };
+  for (const mode of ['computer', 'phone', 'absolute']) {
+    const p = page(usage, mode);
+    await new Promise(resolve => setImmediate(resolve));
+    const rows = [...p.document.querySelectorAll('#usage-body .limit')];
+    assert.deepEqual(rows.map(row => row.querySelector('.meter-l').textContent),
+      ['5h', 'Weekly', 'Fable', 'Weekly', 'Cursor models', 'Other models', 'Monthly']);
+    assert.deepEqual(rows.map(row => row.querySelector('.pct').textContent), ['12%', '34%', '23%', '11%', '41%', '0%', '40%']);
+    const resets = rows.map(row => row.querySelector('.meter-r')?.textContent);
+    const expected = mode === 'computer' ? 'Sun 9:30 AM' : mode === 'phone'
+      ? new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(resetsAt).replace(',', '')
+      : '0m';
+    assert.deepEqual(resets, [expected, expected, expected, undefined, expected, undefined, expected]);
+  }
 });
 
 test('the Settings connection card shows the update notice only for an older connected bridge', () => {

@@ -359,7 +359,6 @@ export const en = {
   resetComputer: 'Computer time',
   resetPhone: 'Phone time',
   resetAbsolute: 'Absolute time',
-  resetUnavailable: 'Reset time unavailable',
   // Phone page.
   tabSettings: 'Settings',
   // Appearance card (Settings, 2026-12-01): Light, Dark or System; System follows the phone.
@@ -484,6 +483,8 @@ export const en = {
   usageUnavailable: 'Usage unavailable',
   usageGemini: 'Gemini',
   usageClaudeGpt: 'Claude + GPT',
+  usageCursorModels: 'Cursor models',
+  usageOtherModels: 'Other models',
   usageNone: 'No usage information',
   usageStatusUnavailable: 'Unavailable',
   usageLimitLine: ' · {0} · resets {1}',

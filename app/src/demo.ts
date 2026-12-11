@@ -520,11 +520,17 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       };
       const gemini = { session: limit(18, 97), weekly: limit(42, 5712) };
       return {
-        claude: { provider: 'claude', status: 'ok', session: limit(12, 120), weekly: limit(30, 3192) },
+        claude: { provider: 'claude', status: 'ok', session: limit(12, 120), weekly: limit(30, 3192), fable: limit(24, 4316) },
         codex: { provider: 'codex', status: 'ok', session: null, weekly: limit(55, 3192) },
+        cursor: { provider: 'cursor', status: 'ok', monthly: limit(38, 12575), groups: {
+          cursorModels: { monthly: limit(46, 12575) }, otherModels: { monthly: limit(6, 12575) },
+        } },
         antigravity: {
           provider: 'antigravity', status: 'ok', ...gemini,
-          groups: { gemini, claudeGpt: { session: limit(9, 205), weekly: limit(27, 6810) } },
+          groups: { gemini, claudeGpt: {
+            session: { usedPercent: 9, resetsAt: null, resetDescription: '' },
+            weekly: { usedPercent: 27, resetsAt: null, resetDescription: '' },
+          } },
         },
       };
     }

@@ -350,7 +350,6 @@ export const de: Record<Key, string> = {
   resetComputer: 'PC-Zeit',
   resetPhone: 'Handyzeit',
   resetAbsolute: 'Restzeit',
-  resetUnavailable: 'Reset-Zeit unbekannt',
   // Phone page.
   tabSettings: 'Optionen',
   appearanceTitle: 'Darstellung',
@@ -467,6 +466,8 @@ export const de: Record<Key, string> = {
   usageUnavailable: 'Nutzung nicht verfügbar',
   usageGemini: 'Gemini',
   usageClaudeGpt: 'Claude und GPT',
+  usageCursorModels: 'Cursor-Modelle',
+  usageOtherModels: 'Andere Modelle',
   usageNone: 'Keine Nutzungsdaten',
   usageStatusUnavailable: 'Nicht verfügbar',
   usageLimitLine: ' · {0} · Reset {1}',

@@ -32,7 +32,10 @@ test('missing or invalid timestamps are never guessed from a reset label', () =>
   for (const resetsAt of [undefined, null, NaN, Infinity, -1, 9e15]) {
     const limit = { resetsAt, resetDescription: 'Thursday' };
     assert.equal(reset.formatReset(limit, 'computer'), 'Thursday');
-    assert.equal(reset.formatReset(limit, 'phone'), 'Reset time unavailable');
-    assert.equal(reset.formatReset(limit, 'absolute'), 'Reset time unavailable');
+    assert.equal(reset.formatReset(limit, 'phone'), '');
+    assert.equal(reset.formatReset(limit, 'absolute'), '');
+    for (const mode of reset.RESET_MODES) {
+      assert.equal(reset.formatReset({ usedPercent: 27, resetsAt, resetDescription: '', computerResetDescription: '' }, mode), '');
+    }
   }
 });

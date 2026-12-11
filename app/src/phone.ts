@@ -264,7 +264,6 @@ const engineShort = (engine: ReaderConvertEngine) => engine === 'text' ? tr('doc
 const SHARE_SVG = iconSvg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>');
 const TRASH_SVG = iconSvg('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>');
 const providerTag = (account: MailAccount) => account.provider === 'imap' ? 'IMAP' : account.provider === 'gmail' ? 'Gmail' : '';
-const WINDOWS = [['session', 'window5h'], ['weekly', 'windowWeekly'], ['monthly', 'windowMonthly']] as const;
 // Collapsible module-page cards (Eugene, 2026-12-01: "that section should be collapsible and the usage
 // section should also be collapsible ... the labels section should be collapsible ... collapse networks"):
 // each has a title button '<name>-toggle' (aria-expanded, the 20 px chevron) over '<name>-fold'. Open by
@@ -2498,15 +2497,15 @@ export function createPhone(deps: PhoneDeps) {
       const block = el('div', 'provider');
       block.append(el('div', 'provider-name', deps.agentName(v.provider || name)));
       if (v.status !== 'ok') { block.append(el('p', 'muted', tr('usageStatusUnavailable'))); return block; }
-      for (const { label: section, windows } of usageSections(v)) {
+      for (const { label: section, rows } of usageSections(v, 'phone')) {
         if (section) block.append(el('div', 'provider-group', section));
-        if (!WINDOWS.some(([key]) => windows[key])) block.append(el('p', 'muted', tr('usageNone')));
-        for (const [key, label] of WINDOWS) {
-          const limit = windows[key];
-          if (!limit) continue;
+        if (!rows.length) block.append(el('p', 'muted', tr('usageNone')));
+        for (const { label, limit } of rows) {
           const percent = Math.max(0, Math.min(100, Math.round(limit.usedPercent * 10) / 10));
           const line = el('div', 'limit');
-          line.append(el('span', 'pct', `${percent}%`), el('span', 'meter-l', tr(label)), el('span', 'meter-r', formatReset(limit, mode)));
+          line.append(el('span', 'pct', `${percent}%`), el('span', 'meter-l', label));
+          const reset = formatReset(limit, mode);
+          if (reset) line.append(el('span', 'meter-r', reset));
           const bar = el('div', 'bar');
           const fill = el('div', 'fill');
           fill.style.width = `${percent}%`;

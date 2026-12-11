@@ -8573,10 +8573,9 @@ function usagePage(u: Usage, mode: ResetMode): UsagePage {
   const all = usageProviders(u);
   const ok = all.filter(([, v]) => v.status === 'ok');
   const ng = all.filter(([, v]) => v.status !== 'ok').map(([name, v]) => providerName(v.provider || name));
-  const groups = ok.flatMap(([name, v]) => usageSections(v).map(({ label, windows }, index) => ({
+  const groups = ok.flatMap(([name, v]) => usageSections(v, 'glasses').map(({ label, rows }, index) => ({
     name: index ? `  ${label}` : [providerName(v.provider || name), label].filter(Boolean).join(' · '),
-    bars: ([['5h', windows.session], [tr('weekly'), windows.weekly], [tr('monthly'), windows.monthly]] as const)
-      .flatMap(([label, limit]) => limit ? [{ label, percent: limit.usedPercent, reset: formatReset(limit, mode) }] : []),
+    bars: rows.map(({ label, limit }) => ({ label, percent: limit.usedPercent, reset: formatReset(limit, mode) })),
   })));
   return { title: tr('usageTitle'), reset: tr('resetLine', resetModeLabel(mode)), groups,
     note: ng.length ? tr('unavailable', ng.join(', ')) : '', none: tr('noInfo') };

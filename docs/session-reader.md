@@ -48,17 +48,22 @@ tell Claude what to do next'); they still receive a digit as before (outside thi
 
 ## Usage — 2026-12-11 UTC
 
-Coding Usage shows Antigravity after Claude, Codex and Cursor on the glasses
-and phone. It shows percent used for the five-hour and weekly windows for
-Gemini and Claude + GPT when Orca supplies both pools. The existing reset
-selector shows computer time, phone time or time remaining. A window can show
-usage even when its reset time is unavailable.
+Coding Usage shows Claude's Fable weekly allowance after its five-hour and
+weekly rows. Cursor shows Cursor models and Other models alongside its
+31-day total. Antigravity shows five-hour and weekly usage for Gemini and
+Claude + GPT when Orca supplies both model pools. On the glasses and phone,
+the reset selector shows PC time, phone time or time left. A window with no
+reset information still shows its usage bar and percentage, with a blank reset.
 
-`GET /api/usage` keeps the Gemini windows in the provider's `session` and
-`weekly` fields for older apps. When Orca supplies Claude + GPT windows, the
-response also carries those pools under `groups.gemini` and `groups.claudeGpt`.
-A missing or failed Antigravity read shows as unavailable. The bridge sends
-usage percentages and reset fields without account details or raw errors.
+`GET /api/usage` adds `claude.fable` for Orca's `fableWeekly` window (10,080
+minutes) and `cursor.groups.cursorModels.monthly` and
+`cursor.groups.otherModels.monthly` for the two named Cursor buckets (44,640
+minutes). Cursor's `monthly` total and Claude's regular windows stay at the
+provider's top level for older apps. Older Orca versions omit the new rows.
+Antigravity keeps the Gemini windows in `session` and `weekly` and supplies
+`groups.gemini` and `groups.claudeGpt` when the second pool is available.
+Model windows carry a usage percentage and allowlisted reset fields. The bridge
+omits account details, raw errors and free-form descriptions from model buckets.
 
 ## Book-style paging — 2026-11-04
 

@@ -353,7 +353,6 @@ export const zhHant: Record<Key, string> = {
   resetComputer: '電腦時間',
   resetPhone: '手機時間',
   resetAbsolute: '剩餘時間',
-  resetUnavailable: '重設時間不明',
   // Phone page.
   tabSettings: '設定',
   appearanceTitle: '外觀',
@@ -470,6 +469,8 @@ export const zhHant: Record<Key, string> = {
   usageUnavailable: '無法取得用量',
   usageGemini: 'Gemini',
   usageClaudeGpt: 'Claude 與 GPT',
+  usageCursorModels: 'Cursor 模型',
+  usageOtherModels: '其他模型',
   usageNone: '沒有用量資訊',
   usageStatusUnavailable: '無法使用',
   usageLimitLine: ' · {0} · {1} 重設',

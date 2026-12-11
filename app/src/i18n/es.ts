@@ -351,7 +351,6 @@ export const es: Record<Key, string> = {
   resetComputer: 'Hora del PC',
   resetPhone: 'Hora tel.',
   resetAbsolute: 'Tiempo restante',
-  resetUnavailable: 'Hora de reinicio desconocida',
   // Phone page.
   tabSettings: 'Ajustes',
   appearanceTitle: 'Apariencia',
@@ -468,6 +467,8 @@ export const es: Record<Key, string> = {
   usageUnavailable: 'Uso no disponible',
   usageGemini: 'Gemini',
   usageClaudeGpt: 'Claude y GPT',
+  usageCursorModels: 'Modelos de Cursor',
+  usageOtherModels: 'Otros modelos',
   usageNone: 'Sin información de uso',
   usageStatusUnavailable: 'No disponible',
   usageLimitLine: ' · {0} · se reinicia {1}',

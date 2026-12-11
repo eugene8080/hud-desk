@@ -160,7 +160,8 @@ export type ProviderUsage = UsageWindows & {
   provider?: string;
   status: string;
   error?: string | null;
-  groups?: Partial<Record<'gemini' | 'claudeGpt', UsageWindows>>;
+  fable?: Limit;
+  groups?: Partial<Record<'gemini' | 'claudeGpt' | 'cursorModels' | 'otherModels', UsageWindows>>;
 };
 export type Usage = Record<string, ProviderUsage>;
 // address: the mailbox address (bridges before 1.0.62 send only the short letter).
