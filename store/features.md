@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.272**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.273**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -597,6 +597,13 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Saved data: Markets opens at once on the data it last read (FMP and Twelve Data kept on the phone, Bloomberg on
   the PC), with its data time, and refreshes in the background; Refresh reads now. A company page opened again
   the same day costs no FMP calls.
+- Analyst ratings (Bloomberg): an ANR-style page, second to last: the consensus rating with its 4-week change, Buy /
+  Hold / Sell shares and counts, the 12-month target with targets over analysts, return potential and LTM return,
+  beside a 2-year weekly chart of the Buy / Hold / Sell mix with the target and price lines and their spread (6M / 1Y /
+  2Y / 5Y in the long-press menu; chips on the phone). The last page lists the brokers, newest first: firm, rating,
+  target, date. FMP shows the summary (and the rating history where its plan allows); Demo shows invented brokers.
+- Forward multiples carry analyst counts on NTM and the calendar years (Bloomberg's count for the fiscal year that
+  covers most of each).
 - Long-press menu: Refresh, the data source, the menu font and Extra dimming.
 - Phone: Markets' card lists the watchlist with each price and change as the glasses show them; Up / Down / Remove per
   ticker and an Add field ('IBM US Equity', '700 HK Equity', 'SPX Index'; without a yellow key, Equity is added).
@@ -727,6 +734,9 @@ Try the demo without a PC.
 
 Needs G2, the Even Realities app (Android tested, iPhone untested), Tailscale on your phone and PC bridge. Some features require 3rd party API, other features work without APIs
 
+4-minute tour: https://youtu.be/HtZRN_1xOh0
+In daily life: https://youtu.be/OzjeC5L65EA
+
 https://eugene8080.github.io/hud-desk/
 https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License
@@ -796,5 +806,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.272: new since 1.0.233: Markets (new): a watchlist, intraday charts and company pages with consensus estimates, earnings beats and segments; every page names its source, data time and delay. Free Twelve Data and FMP keys on the phone (no PC needed) or Bloomberg through your PC; Demo mode shows sample data. Messaging: tap to transcribe voice notes and translate into nine languages. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
+1.0.273: new since 1.0.233: Markets (new): a watchlist, intraday charts and company pages with consensus estimates, earnings beats, segments and analyst ratings; every page names its source, data time and delay. Free Twelve Data and FMP keys on the phone (no PC needed) or Bloomberg through your PC; Demo mode shows sample data. Messaging: tap to transcribe voice notes and translate into nine languages. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
 <!-- whatsnew:end -->

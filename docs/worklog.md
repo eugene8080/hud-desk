@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.273 (bridge 1.0.273): the Finance submission build (Eugene's choice: the ANR analyst page in it).
+Merged: worker markets-analysts (Antigravity, bafd2d0: forward analyst counts, ANR-style analyst page, per-broker
+page; coordinator review: invented firms and analysts only in Demo and tests) and speech-first-inference (Codex via
+the HUD Watch coordinator, 5ef6341: FunASR warm-up before ready). Uploaded with the public 'new since 1.0.233' note,
+now naming analyst ratings; the entry's what's-new sentence too; the description gets the 4-minute tour and the
+lifestyle video (youtu.be links). NOT done: Eugene's G2 check of the ANR page, new portal screenshots with Markets
+(worker), the submission itself (his).
+
 2026-12-11 UTC worker speech-first-inference (Codex GPT-6; NOT merged, no beta, no bridge restart): HUD Watch logs
 showed first FunASR inference times of 5,495 ms for 11.2 s, 2,434 ms for 7.0 s, and 2,426 ms for 7.9 s, all with
 `workerStart=0ms`. Later requests took 159–678 ms for 3–30 s. The Python worker now sends one second of silent

@@ -99,10 +99,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC beta 1.0.273 (bridge 1.0.273): Finance submission build: markets-analysts (ANR page, broker page,
+  forward analyst counts) and the FunASR warm-up merged; public note and description updated. Open: his G2 check,
+  Markets portal screenshots, his submission.
 - 2026-12-11 UTC beta 1.0.272 (app only, bridge 1.0.271): 1.0.271 + the corrected network permission text, with the
   public 'new since 1.0.233' note: the Finance submission build (Eugene's choice). Running: markets-analysts
   (Antigravity; ANR-style analyst page, forward analyst counts).
-- 2026-12-11 UTC worker markets-analysts (Antigravity Gemini 4 Neon; NOT merged): Bloomberg forward analyst counts on NTM/CY1–CY6 rows (mapped from `1FY..6FY` `BEST_EPS_NUMEST`), Bloomberg ANR analyst-recommendations page second-to-last (left stats column with 4w consensus arrow & `targets/analysts`, right stacked `%Buy/%Hold/%Sell` bars + Target/Price lines + `Spread (Tgt-Px)` area panel, `6M/1Y/2Y/5Y` picker/chips; BDP + BDS `BEST_ANALYST_RECS_BULK` + BDH 2Y weekly / 5Y monthly; FMP summary + quiet-402 history/brokers; Twelve Data omitted; Demo invented) and Analysts broker page last (`N of M, newest first`), 9 languages, no orange in phone palette. Live Bloomberg shape check (NVDA, IBM, 700 HK: 7/7 counts, weekly=108, monthly=62, brokers 40/91, 34/34, 40/82), `tsc`, app build, and 1,765/1,767 tests pass (2 skipped, 0 fail); Demo previews in `.local/markets-analysts/`. See docs/markets.md and docs/worklog.md.
+- 2026-12-11 UTC worker markets-analysts (Antigravity Gemini 4 Neon; merged bafd2d0, beta 1.0.273): Bloomberg forward analyst counts on NTM/CY1–CY6 rows (mapped from `1FY..6FY` `BEST_EPS_NUMEST`), Bloomberg ANR analyst-recommendations page second-to-last (left stats column with 4w consensus arrow & `targets/analysts`, right stacked `%Buy/%Hold/%Sell` bars + Target/Price lines + `Spread (Tgt-Px)` area panel, `6M/1Y/2Y/5Y` picker/chips; BDP + BDS `BEST_ANALYST_RECS_BULK` + BDH 2Y weekly / 5Y monthly; FMP summary + quiet-402 history/brokers; Twelve Data omitted; Demo invented) and Analysts broker page last (`N of M, newest first`), 9 languages, no orange in phone palette. Live Bloomberg shape check (NVDA, IBM, 700 HK: 7/7 counts, weekly=108, monthly=62, brokers 40/91, 34/34, 40/82), `tsc`, app build, and 1,765/1,767 tests pass (2 skipped, 0 fail); Demo previews in `.local/markets-analysts/`. See docs/markets.md and docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.271 (bridge 1.0.271): worker markets-cache (Antigravity) merged: Markets opens from saved data
   (phone; bridge .local/markets-cache/) and refreshes in the background; FMP rows give their reason; one phone
   watchlist; quota line from 80%. Open: his phone/G2 check. The Finance submission moved to 1.0.272 (entry above).
@@ -654,7 +657,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.272. When Even Hub
+  1.0.273. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

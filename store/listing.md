@@ -1,7 +1,7 @@
 # Even Hub listing — Orca Glass
 Updated: 2026-12-08
 
-## Draft: next public submission (prepared 2026-12-11; Finance track; build 1.0.272 uploaded with this note, Eugene's choice over 1.0.270 for its corrected network permission text)
+## Draft: next public submission (prepared 2026-12-11; Finance track; build 1.0.273 uploaded with this note: Eugene's choice, after 1.0.272, so that the ANR analyst page is in it)
 
 1.0.233 is public (2026-12-11) and entered in Daily Utility, Routines. Eugene: "we need to be in the finance track".
 Route (rules read 2026-12-10, TODOS.md): submit the Markets build with 'Add to submission' and choose Finance; if the
@@ -11,11 +11,11 @@ settings redesign (worker markets-settings-split) and his Markets check.
 
 The build's changelog (Even Hub shows it as the version's notes), 472 characters with a '1.0.NNN: ' prefix:
 
-> 1.0.NNN: new since 1.0.233: Markets (new): a watchlist, intraday charts and company pages with consensus estimates, earnings beats and segments; every page names its source, data time and delay. Free Twelve Data and FMP keys on the phone (no PC needed) or Bloomberg through your PC; Demo mode shows sample data. Messaging: tap to transcribe voice notes and translate into nine languages. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
+> 1.0.NNN: new since 1.0.233: Markets (new): a watchlist, intraday charts and company pages with consensus estimates, earnings beats, segments and analyst ratings; every page names its source, data time and delay. Free Twelve Data and FMP keys on the phone (no PC needed) or Bloomberg through your PC; Demo mode shows sample data. Messaging: tap to transcribe voice notes and translate into nine languages. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
 
 Finance entry description (682 characters; Eugene's own text of 2026-12-11, typos fixed, plus a what's-new sentence; the portal's 'Update challenge entry' form for build 1.0.272 asks 'How does your app fit this track?' with the hint 'Describe the everyday task it helps with and what's new in this release.'):
 
-> HUD Desk Markets puts financial analysis and market beat on your G2 without ever calling your analyst or broker. A saved watchlist tracks live prices, moves and charts. Track Mkt cap, TEV, forward P/E, EBIT, EPS. Analyst recs, quarterly beats/misses, and segmental revenue. Every page names its data source, the data time and the delay. Data comes from your own free Twelve Data and FMP keys on the phone (no PC needed) or from Bloomberg through your own PC; Demo mode shows invented sample companies for reviewers. Read-only: no trading. New in this release: Markets itself (watchlist, intraday and 3-month index charts, company pages), and pages that open at once from saved data.
+> HUD Desk Markets puts financial analysis and market beat on your G2 without ever calling your analyst or broker. A saved watchlist tracks live prices, moves and charts. Track Mkt cap, TEV, forward P/E, EBIT, EPS. Analyst recs, quarterly beats/misses, and segmental revenue. Every page names its data source, the data time and the delay. Data comes from your own free Twelve Data and FMP keys on the phone (no PC needed) or from Bloomberg through your own PC; Demo mode shows invented sample companies for reviewers. Read-only: no trading. New in this release: Markets itself (watchlist, intraday and 3-month index charts, company pages, analyst ratings with a 2-year history), and pages that open at once from saved data.
 
 Portal 'Accounts and paid features' (new section, seen 2026-12-11; coordinator's recommended answers, Eugene sets them):
 own account Yes (Tailscale to reach your PC; the services you connect: Gmail or IMAP, your messaging apps, Twelve Data /
