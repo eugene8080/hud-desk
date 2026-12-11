@@ -149,9 +149,9 @@ export type PhoneDeps = {
   marketsSource?(): MarketsSource;
   marketsReadWatchlist?(): Promise<MarketWatchlist>;
   marketsChanged?(settings?: MarketsSettings): void;
-  marketsKeySaved?(): boolean;
-  marketsSaveKey?(key: string): Promise<void>;
-  marketsCreditsToday?(): number;
+  marketsKeySaved?(provider?: string): boolean;
+  marketsSaveKey?(key: string, provider?: string): Promise<void>;
+  marketsCreditsToday?(provider?: string): number;
   marketsMark?(provider: string, quote: MarketQuote, reading: boolean, failed: boolean): string;
   marketsThreshold?(): MarketThreshold;
   marketsSetThreshold?(value: MarketThreshold): Promise<void>;

@@ -24,7 +24,8 @@ const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureT
 const list = load('session-list.ts', { __APP_VERSION__: '1.0.240', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
 const intraday = load('markets-intraday.ts');
 const twelve = load('markets-twelve-data.ts', { URL, AbortSignal, require: () => intraday });
-const imports = { './i18n': i18n, './markets-twelve-data': twelve, './markets-intraday': intraday };
+const fmp = load('markets-fmp.ts', { URL, AbortSignal, require: () => intraday });
+const imports = { './i18n': i18n, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
 imports['./coding-read'] = load('coding-read.ts');
 const marks = imports['./markets-read'] = load('markets-read.ts', { require: name => imports[name] });
 const markets = load('markets.ts', { require: name => imports[name] });
@@ -461,7 +462,7 @@ test('the Settings Markets card offers a password field, key removal, plan limit
   assert.equal(document.querySelector('#markets-title').textContent, 'Markets');
   const provider = document.querySelector('#markets-provider');
   const options = [...provider.querySelectorAll('option')];
-  assert.deepEqual(options.map(option => option.value), ['bloomberg', 'twelve-data', 'demo']);
+  assert.deepEqual(options.map(option => option.value), ['bloomberg', 'twelve-data', 'fmp', 'demo']);
   options[1].selected = true;
   provider.dispatchEvent(new document.defaultView.Event('change'));
   await settle();

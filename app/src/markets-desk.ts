@@ -1,47 +1,69 @@
 import type { MarketsSource } from './markets';
 import type { MarketQuote, MarketsProviderInfo, MarketsSettings } from './markets-contract';
 import { createTwelveDataReader, TWELVE_DATA, TWELVE_DATA_DELAY, TWELVE_DATA_MAX, twelveDataSymbol } from './markets-twelve-data';
+import { createFmpReader, FMP, FMP_DEFAULT_WATCHLIST, FMP_DELAY, FMP_MAX, FMP_NAME, FMP_SOURCE, fmpSymbol } from './markets-fmp';
 
 type Storage = { get(key: string): Promise<string>; set(key: string, value: string): Promise<void> };
-const SOURCE = 'markets-source', LIST = 'markets-twelve-list', KEY = 'markets-twelve-key', RATE = 'markets-twelve-rate';
+const SOURCE = 'markets-source';
+const TWELVE_LIST = 'markets-twelve-list', TWELVE_KEY = 'markets-twelve-key', TWELVE_RATE = 'markets-twelve-rate';
+const FMP_LIST = 'markets-fmp-list', FMP_KEY = 'markets-fmp-key', FMP_RATE = 'markets-fmp-rate';
 const BLOOMBERG = 'bloomberg';
-const phone: MarketsProviderInfo = { id: TWELVE_DATA, name: 'Twelve Data', source: 'Twelve Data', delayNote: TWELVE_DATA_DELAY, where: 'phone', intraday: true };
+
+const twelveInfo: MarketsProviderInfo = {
+  id: TWELVE_DATA, name: 'Twelve Data', source: 'Twelve Data', delayNote: TWELVE_DATA_DELAY, where: 'phone', intraday: true,
+};
+const fmpInfo: MarketsProviderInfo = {
+  id: FMP, name: FMP_NAME, source: FMP_SOURCE, delayNote: FMP_DELAY, where: 'phone', company: true, intraday: true,
+};
 const pc: MarketsProviderInfo = { id: BLOOMBERG, name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' };
+
+export const isPhoneMarketsProvider = (id: string | undefined): boolean => id === TWELVE_DATA || id === FMP;
 
 export const phoneMarketsModules = <T extends string>(modules: T[], phoneSelected: boolean): (T | 'markets')[] =>
   phoneSelected && !modules.some(module => module === 'markets') ? [...modules, 'markets'] : modules;
 
 export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridgeOffersMarkets: () => boolean,
   request: typeof fetch = fetch, now = Date.now) {
-  const reader = createTwelveDataReader(request, now, { load: () => storage.get(RATE), save: value => storage.set(RATE, value) });
+  const twelveReader = createTwelveDataReader(request, now, { load: () => storage.get(TWELVE_RATE), save: value => storage.set(TWELVE_RATE, value) });
+  const fmpReader = createFmpReader(request, now, { load: () => storage.get(FMP_RATE), save: value => storage.set(FMP_RATE, value) });
   let provider: string = BLOOMBERG;
-  let key = '';
-  let list = ['AAPL', 'MSFT'];
+  let twelveKey = '';
+  let fmpKey = '';
+  let twelveList = ['AAPL', 'MSFT'];
+  let fmpList = [...FMP_DEFAULT_WATCHLIST];
 
-  function symbols(entries: unknown[]): string[] {
-    const result = entries.map(value => typeof value === 'string' ? twelveDataSymbol(value) : null);
+  function parseSymbols(entries: unknown[], check: (text: string) => string | null, max: number): string[] {
+    const result = entries.map(value => typeof value === 'string' ? check(value) : null);
     if (result.some(value => value === null)) throw new Error('bad symbol');
-    return [...new Set(result as string[])].slice(0, TWELVE_DATA_MAX);
+    return [...new Set(result as string[])].slice(0, max);
   }
 
   async function init() {
-    const [saved, savedKey, savedList] = await Promise.all([
+    const [saved, savedTwelveKey, savedTwelveList, savedFmpKey, savedFmpList] = await Promise.all([
       storage.get(SOURCE).catch(() => ''),
-      storage.get(KEY).catch(() => ''),
-      storage.get(LIST).catch(() => ''),
-      reader.load(),
+      storage.get(TWELVE_KEY).catch(() => ''),
+      storage.get(TWELVE_LIST).catch(() => ''),
+      storage.get(FMP_KEY).catch(() => ''),
+      storage.get(FMP_LIST).catch(() => ''),
+      twelveReader.load(),
+      fmpReader.load(),
     ]);
-    provider = saved === TWELVE_DATA ? TWELVE_DATA : BLOOMBERG;
-    key = savedKey;
+    provider = saved === TWELVE_DATA || saved === FMP ? saved : BLOOMBERG;
+    twelveKey = savedTwelveKey;
+    fmpKey = savedFmpKey;
     try {
-      const entries: unknown = JSON.parse(savedList);
-      if (Array.isArray(entries)) list = symbols(entries);
+      const entries: unknown = JSON.parse(savedTwelveList);
+      if (Array.isArray(entries)) twelveList = parseSymbols(entries, twelveDataSymbol, TWELVE_DATA_MAX);
+    } catch { /* Use the initial watchlist if storage is unreadable. */ }
+    try {
+      const entries: unknown = JSON.parse(savedFmpList);
+      if (Array.isArray(entries)) fmpList = parseSymbols(entries, fmpSymbol, FMP_MAX);
     } catch { /* Use the initial watchlist if storage is unreadable. */ }
   }
 
-  async function write(name: string, value: string) {
+  async function write(name: string, value: string, target = provider) {
     try { await storage.set(name, value); }
-    catch { throw new Error('twelve-storage'); }
+    catch { throw new Error(target === FMP ? 'fmp-storage' : 'twelve-storage'); }
   }
 
   function needBridge() {
@@ -51,60 +73,78 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
 
   async function settings(): Promise<MarketsSettings> {
     const remote = provider === BLOOMBERG && bridgeOffersMarkets() ? await bridge.settings().catch(() => undefined) : undefined;
-    const watchlist = provider === TWELVE_DATA ? [...list] : remote?.watchlist ?? [];
+    const watchlist = provider === TWELVE_DATA ? [...twelveList] : provider === FMP ? [...fmpList] : remote?.watchlist ?? [];
     return {
-      ok: true, provider, watchlist, watchlists: { ...remote?.watchlists, [TWELVE_DATA]: [...list] },
-      providers: [remote?.providers.find(item => item.id === BLOOMBERG) ?? pc, phone],
-      max: provider === TWELVE_DATA ? TWELVE_DATA_MAX : remote?.max ?? 0,
+      ok: true, provider, watchlist,
+      watchlists: { ...remote?.watchlists, [TWELVE_DATA]: [...twelveList], [FMP]: [...fmpList] },
+      providers: [remote?.providers.find(item => item.id === BLOOMBERG) ?? pc, twelveInfo, fmpInfo],
+      max: provider === TWELVE_DATA ? TWELVE_DATA_MAX : provider === FMP ? FMP_MAX : remote?.max ?? 0,
     };
   }
 
-  function envelope(items: MarketQuote[]) {
+  function envelope(info: MarketsProviderInfo, items: MarketQuote[]) {
     const times = items.filter(item => item.last !== undefined && item.asOf).map(item => item.asOf!);
     const error = items.find(item => item.cached && item.error)?.error;
     const dailyLimitReset = items.find(item => item.dailyLimitReset)?.dailyLimitReset;
-    return { ok: true as const, provider: TWELVE_DATA, source: phone.source, delayNote: phone.delayNote,
-      asOf: times.sort()[0] ?? '', ...(error && { stale: { error } }), ...(dailyLimitReset && { dailyLimitReset }) };
+    return {
+      ok: true as const, provider: info.id, source: info.source, delayNote: info.delayNote,
+      asOf: times.sort()[0] ?? '', ...(error && { stale: { error } }), ...(dailyLimitReset && { dailyLimitReset }),
+    };
   }
 
   const source: MarketsSource = {
     settings,
     async saveSettings(change) {
       const next = change.provider ?? provider;
-      if (next !== BLOOMBERG && next !== TWELVE_DATA) throw new Error('bad provider');
+      if (next !== BLOOMBERG && next !== TWELVE_DATA && next !== FMP) throw new Error('bad provider');
       if (change.watchlist) {
         if (next === TWELVE_DATA) {
-          const nextList = symbols(change.watchlist);
-          await write(LIST, JSON.stringify(nextList));
-          list = nextList;
+          const nextList = parseSymbols(change.watchlist, twelveDataSymbol, TWELVE_DATA_MAX);
+          await write(TWELVE_LIST, JSON.stringify(nextList), TWELVE_DATA);
+          twelveList = nextList;
+        } else if (next === FMP) {
+          const nextList = parseSymbols(change.watchlist, fmpSymbol, FMP_MAX);
+          await write(FMP_LIST, JSON.stringify(nextList), FMP);
+          fmpList = nextList;
         } else await needBridge().saveSettings({ watchlist: change.watchlist });
       }
       if (next !== provider) {
-        await write(SOURCE, next);
+        await write(SOURCE, next, next);
         provider = next;
       }
       return settings();
     },
     async quotes(selected = provider) {
-      if (selected !== TWELVE_DATA) return needBridge().quotes(selected);
-      const items = await reader.quotes(list, key);
-      return { ...envelope(items), items };
+      if (selected === TWELVE_DATA) {
+        const items = await twelveReader.quotes(twelveList, twelveKey);
+        return { ...envelope(twelveInfo, items), items };
+      }
+      if (selected === FMP) {
+        const items = await fmpReader.quotes(fmpList, fmpKey);
+        return { ...envelope(fmpInfo, items), items };
+      }
+      return needBridge().quotes(selected);
     },
-    // The company view: the bridge's (Bloomberg); Twelve Data is quotes only.
+    // The company view: Bloomberg (bridge) or FMP (phone); Twelve Data is quotes only.
     async company(symbol, selected = provider) {
+      if (selected === FMP) return fmpReader.company(symbol, fmpKey);
       if (selected === TWELVE_DATA) throw new Error('company-needs-bloomberg');
       const remote = needBridge();
       if (!remote.company) throw new Error('company-needs-bloomberg');
       return remote.company(symbol, selected);
     },
     async detail(symbol, selected = provider) {
-      if (selected !== TWELVE_DATA) return needBridge().detail(symbol, selected);
-      if (twelveDataSymbol(symbol) !== symbol) throw new Error('bad symbol');
-      const [quote] = await reader.quotes([symbol], key);
-      return { ...envelope([quote]), symbol, quote };
+      if (selected === TWELVE_DATA) {
+        if (twelveDataSymbol(symbol) !== symbol) throw new Error('bad symbol');
+        const [quote] = await twelveReader.quotes([symbol], twelveKey);
+        return { ...envelope(twelveInfo, [quote]), symbol, quote };
+      }
+      if (selected === FMP) return fmpReader.detail(symbol, fmpKey);
+      return needBridge().detail(symbol, selected);
     },
     async intraday(symbol, selected = provider) {
-      if (selected === TWELVE_DATA) return reader.intraday(symbol, key);
+      if (selected === TWELVE_DATA) return twelveReader.intraday(symbol, twelveKey);
+      if (selected === FMP) return fmpReader.intraday(symbol, fmpKey);
       const remote = needBridge();
       if (!remote.intraday) throw new Error('not-supported');
       return remote.intraday(symbol, selected);
@@ -114,14 +154,21 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   return {
     init,
     source,
-    phoneSelected: () => provider === TWELVE_DATA,
-    keySaved: () => !!key,
-    creditsToday: () => reader.creditsToday(),
-    async saveKey(value: string) {
+    provider: () => provider,
+    phoneSelected: () => isPhoneMarketsProvider(provider),
+    keySaved: (id = provider) => (id === FMP ? !!fmpKey : !!twelveKey),
+    creditsToday: (id = provider) => (id === FMP ? fmpReader.callsToday() : twelveReader.creditsToday()),
+    async saveKey(value: string, id = provider) {
       const clean = value.trim();
-      await write(KEY, clean);
-      key = clean;
-      reader.clear();
+      if (id === FMP) {
+        await write(FMP_KEY, clean, FMP);
+        fmpKey = clean;
+        fmpReader.clear();
+      } else {
+        await write(TWELVE_KEY, clean, TWELVE_DATA);
+        twelveKey = clean;
+        twelveReader.clear();
+      }
     },
   };
 }

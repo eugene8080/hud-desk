@@ -66,9 +66,7 @@ Other agents may appear in the session list and filters, but discovery does not 
 
 ### Markets
 
-The watchlist shows the last price and the day's signed percentage change. The gutter shows a moving dot while
-reading, `?` for a missing or failed quote, `/` when the price has moved enough since you opened the ticker, and
-`-` otherwise. Set the threshold in the phone's Markets settings. See [Markets](docs/markets.md).
+Watchlist, intraday charts, quote detail and company views (valuation, forward multiples, quarterly EPS surprises, fiscal years, LTM and product-segment revenue) on the glasses and phone. Sources: Bloomberg through the PC bridge, Financial Modeling Prep (FMP) or Twelve Data directly from the phone with your own API key (no PC required), or Demo data. The gutter shows a moving dot while reading, `?` for a missing, failed or plan-limited quote, `/` when the price has moved enough since you opened the ticker, and `-` otherwise. Set the threshold in the phone's Markets settings. See [Markets](docs/markets.md).
 
 ### Hermes support (beta 1.0.28)
 

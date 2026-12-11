@@ -16,6 +16,43 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-10 UTC worker markets-fmp (Antigravity; NOT merged): HUD Desk Markets Financial Modeling Prep (`fmp`, source
+label `FMP`) phone-side data source with the user's own API key (app, docs, tests, store and site privacy text only; no
+bridge change, no `app/app.json` edit or version bump). CORS preflight probe (2026-12-10 UTC, `Origin: https://example.org`
+against `https://financialmodelingprep.com/stable/{quote,batch-quote,profile,income-statement}`): `OPTIONS` with
+`Access-Control-Request-Headers: apikey` (and `Authorization`, `X-API-Key`) returned HTTP 401 (`ok: false`, even though
+`Access-Control-Allow-Headers` lists `apikey`), so WebViews reject header preflights; simple `GET` with `apikey` query
+parameter triggers no preflight and returns `Access-Control-Allow-Origin: *`. Key is sent in the `apikey` query param
+with `redirect: 'error'`, `credentials: 'omit'`, `cache: 'no-store'`, and never enters logs, Diagnostics, error strings,
+DOM text, or stored URLs. Changes:
+(1) `app/src/markets-fmp.ts`: `/stable/batch-quote` (falling back to `/stable/quote` on HTTP 402 for Free plans),
+`/stable/profile` (cached 24 h to fill missing quote currency), `/stable/income-statement` (5 annual years + 4 quarters
+summed for LTM), `/stable/balance-sheet-statement` (quarter with annual fallback for net debt / EV),
+`/stable/analyst-estimates` (annual FY1..FY5 EPS, P/E, analyst counts, revenue, EBIT, EBITDA), `/stable/earnings`
+(8 quarterly EPS actual vs estimate + surprise, next earnings date), `/stable/revenue-product-segmentation` (annual
+revenue segments; segment EBIT omitted with no placeholder because FMP does not offer it),
+`/stable/price-target-consensus` and `/stable/grades-consensus` (detail only), and `/stable/historical-chart/5min`
+(exchange-timezone latest session, previous close, 120-point thinning). Reporting currency labelled as FMP gives it
+without conversion (price-derived ratios omitted if quote and reporting currencies differ). Indices (`^GSPC`, `^IXIC`,
+`^DJI`) open quote + intraday only. Single exported `FMP_SIGNUP_URL` constant for the 'Get a free key' link.
+(2) Plan limits & call tracking: HTTP 402/403 plan refusals show `Not in your FMP plan` on that watchlist row or
+company overview/detail section while the rest of the page renders. Daily 429 uses FMP's documented 3 PM EST (`20:00 UTC`)
+reset (or later `Retry-After`) in the same glasses row 0 / row / phone banner style as Twelve Data; per-minute 429s show
+`retry in N s` (<= 90 s) then `N min`. UTC-day call counter (`FMP calls today: N (this phone)`) persisted across reloads.
+(3) Attribution (`Source: FMP`, data/quote time, `delay depends on your FMP plan`), glasses picture licence line
+(`share.ts`), per-source watchlists and keys (`markets-desk.ts`, `phone-markets.ts`, `main.ts`), 20 new strings across
+all nine languages (`app/src/i18n/*.ts`).
+(4) Docs and privacy: `docs/markets.md`, `docs/markets-phone.md`, `README.md`, `store/features.md`,
+`store/privacy-and-terms.md`, and regenerated `site/privacy.html` (publishing `site/` waits on Eugene's OK).
+Checks: `npx --prefix app tsc -p app --noEmit` passed; `npm --prefix app run build` passed; `node --test
+--test-concurrency=8 tests/*.test.mjs` ran 1,599 tests (1,597 pass, 0 fail, 2 skipped), including 9 new synthetic FMP
+tests in `tests/markets-fmp.test.mjs`, 1 end-to-end FMP glasses test in `tests/ui.test.mjs`, and FMP licence assertions
+in `tests/sharing.test.mjs`. Simulator previews with synthetic FMP fixtures captured in `.local/markets-fmp/`
+(`01-phone-settings-fmp.png` .. `06-glasses-company-quarters-fmp.png`); both named Orca tabs (`Orca Glass Dev Server`,
+`G2 Simulator`) closed after.
+NOT done: no live FMP API calls with a key (no key here), no physical G2/phone check, no `app/app.json` bump or
+whitelist change, no beta upload, no bridge change/restart, no merge/push, and no website publish (needs Eugene's OK).
+
 2026-12-10 UTC beta 1.0.252 (app only; bridge 1.0.250): coordinator merged worker markets-marks (Codex; e905648,
 merge dff1df2). Eugene asked why the watchlist showed '+' and '-' when the other modules use '/', '-' and the moving
 dots; he chose the house marks over direction marks ('^' 'v' '='). Review: app/src/markets-read.ts decides the mark

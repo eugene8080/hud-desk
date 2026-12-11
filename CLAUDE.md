@@ -95,6 +95,15 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC worker markets-fmp (Antigravity; NOT merged, app/docs/tests/store/site text only): Financial Modeling
+  Prep (`fmp`, label `FMP`) phone source with user's own key (`apikey` query param on simple GET because OPTIONS
+  preflight with `apikey` header returned HTTP 401; `app/app.json` whitelist stays `[]`), filling watchlist, intraday
+  5-min chart, Price & consensus and CompanyView (valuation, forward multiples with analyst counts, 8-quarter EPS
+  surprises, 5 reported years + estimates, LTM, revenue segments; indices `^GSPC`/`^IXIC`/`^DJI` quote + intraday only),
+  HTTP 402/403 `'Not in your FMP plan'` per row/section, daily 429 reset (3 PM EST / 20:00 UTC) and UTC-day call counter
+  (`FMP calls today: N (this phone)`), nine languages, `FMP_SIGNUP_URL` constant, privacy policy updated (`site/privacy.html`
+  publish waits on Eugene's OK). `tsc`, app build and 1,599 tests (1,597 pass, 0 fail, 2 skipped) passed; simulator
+  previews in `.local/markets-fmp/`. See docs/markets.md and docs/worklog.md.
 - 2026-12-10 UTC beta 1.0.252 (app only, bridge 1.0.250): worker markets-marks (Codex) merged: HUD Desk Markets uses the house marks on the glasses
   and phone, with per-provider seen prices and a 1% default threshold in Settings > Markets. App tsc, build and
   1,589 tests (1,587 pass, 0 fail, 2 skipped). Demo simulator captures in `.local/markets-marks/`. See

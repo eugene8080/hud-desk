@@ -12,6 +12,7 @@
 import { intlLocale, t, type Key } from './i18n';
 import type { SessionColumns } from './session-list';
 import { TWELVE_DATA, TWELVE_DATA_DELAY } from './markets-twelve-data';
+import { FMP, FMP_DELAY } from './markets-fmp';
 import { marketMarker } from './markets-read';
 
 // ---- Shapes: app/src/markets-contract.ts (shared with HUD Markets, app/src/markets-entry.ts) ----
@@ -76,10 +77,10 @@ export function formatBig(value: number): string {
 // 'NWTR US Equity' -> 'NWTR US': an equity's yellow key is the default and takes room; other keys stay ('SPX Index').
 export const displaySymbol = (symbol: string) => symbol.replace(/ Equity$/, '');
 // One watchlist row: the symbol and the name as the title, the price and the day's % change on the right.
-export function marketColumns(quote: MarketQuote, marker = marketMarker(quote), busy = false): SessionColumns {
+export function marketColumns(quote: MarketQuote, marker = marketMarker(quote), busy = false, provider?: string): SessionColumns {
   const state = { marker, ...(busy && { busy }) };
-  if (quote.dailyLimitReset || quote.retrySeconds !== undefined || quote.cached || quote.error?.startsWith('twelve-')) {
-    const title = `${displaySymbol(quote.symbol)} · ${marketQuoteStatus(quote)}`;
+  if (quote.dailyLimitReset || quote.retrySeconds !== undefined || quote.cached || quote.error?.startsWith('twelve-') || quote.error?.startsWith('fmp-')) {
+    const title = `${displaySymbol(quote.symbol)} · ${marketQuoteStatus(quote, provider)}`;
     return { ...state, title, right: ok(quote.last) ? formatPrice(quote.last) : '' };
   }
   const title = quote.name ? `${displaySymbol(quote.symbol)}  ${quote.name}` : displaySymbol(quote.symbol);
@@ -121,8 +122,9 @@ function resetTime(iso: string | undefined): string {
   return Number.isFinite(ms) ? hm(ms) : '';
 }
 // Full daily-limit sentence for the phone's watchlist banner and detail/intraday errors.
-export function dailyLimitText(iso: string | undefined): string {
+export function dailyLimitText(iso: string | undefined, provider?: string): string {
   const reset = resetTime(iso);
+  if (provider === FMP) return reset ? t('marketsFmpDaily', reset) : t('marketsFmpIntradayLimit');
   return reset ? t('marketsTwelveDaily', reset) : t('marketsIntradayCredit');
 }
 
@@ -145,10 +147,14 @@ const ERROR_KEYS: Record<string, Key> = {
   'twelve-key-required': 'marketsKeyRequired', 'twelve-key-access': 'marketsKeyAccess', 'twelve-unavailable': 'marketsTwelveUnavailable',
   'markets-needs-bridge': 'marketsBridgeRequired', 'twelve-storage': 'marketsStorage',
   'twelve-limit': 'marketsIntradayCredit',
+  'fmp-key-required': 'marketsFmpKeyRequired', 'fmp-key-access': 'marketsFmpKeyAccess',
+  'fmp-plan': 'marketsFmpPlan', 'fmp-unavailable': 'marketsFmpUnavailable',
+  'fmp-storage': 'marketsStorage', 'fmp-limit': 'marketsFmpIntradayLimit',
 };
 // The words for a failure code; an unknown code is shown after 'Markets failed' so its reason is never hidden.
 export function marketsErrorText(code: string): string {
-  if (code.startsWith('twelve-daily:')) return dailyLimitText(code.slice('twelve-daily:'.length));
+  if (code.startsWith('twelve-daily:')) return dailyLimitText(code.slice('twelve-daily:'.length), TWELVE_DATA);
+  if (code.startsWith('fmp-daily:')) return dailyLimitText(code.slice('fmp-daily:'.length), FMP);
   const key = ERROR_KEYS[code];
   return key ? t(key) : t('marketsFailed', code || '?');
 }
@@ -156,16 +162,20 @@ export function marketsErrorText(code: string): string {
 // The delay note in the interface language for a known provider; the provider's own (English) note otherwise.
 export function delayText(provider: string, delayNote: string): string {
   if (provider === TWELVE_DATA && (!delayNote || delayNote === TWELVE_DATA_DELAY)) return t('marketsTwelveDelay');
+  if (provider === FMP && (!delayNote || delayNote === FMP_DELAY)) return t('marketsFmpDelay');
   return provider === 'bloomberg' ? t('marketsDelayBloomberg') : delayNote;
 }
 
-export function marketQuoteStatus(quote: MarketQuote): string {
+export function marketQuoteStatus(quote: MarketQuote, provider?: string): string {
+  const fmp = provider === FMP || quote.error?.startsWith('fmp-');
   if (quote.dailyLimitReset) {
     const reset = resetTime(quote.dailyLimitReset);
+    if (fmp) return reset ? t('marketsFmpDailyRow', reset) : t('marketsFmpIntradayLimit');
     return reset ? t('marketsTwelveDailyRow', reset) : t('marketsIntradayCredit');
   }
   if (quote.retrySeconds !== undefined) {
     const seconds = Math.max(1, Math.ceil(quote.retrySeconds));
+    if (fmp) return seconds <= 90 ? t('marketsFmpLimit', seconds) : t('marketsFmpLimitMin', Math.ceil(seconds / 60));
     return seconds <= 90 ? t('marketsTwelveLimit', seconds) : t('marketsTwelveLimitMin', Math.ceil(seconds / 60));
   }
   if (quote.cached) return t('marketsCached');
@@ -197,12 +207,14 @@ export function intradaySource(view: IntradayView, provider: string, error?: str
     ...(error && { stale: { error } }) });
 }
 
-export function twelveDataListNote(rows: MarketQuote[], note: string): string {
+export function twelveDataListNote(rows: MarketQuote[], note: string, provider: string = TWELVE_DATA): string {
   const priced = rows.filter(row => ok(row.last));
   const time = priced.length && priced.every(row => row.time) ? priced.map(row => row.time!).sort()[0] : undefined;
   const trade = tradeText(time, Date.now());
   const label = trade ? t('marketsOldestQuote', trade) : t('marketsQuoteTimeUnknown');
-  const delay = !note || note === TWELVE_DATA_DELAY ? t('marketsTwelveDelayShort') : note;
+  const delay = provider === FMP
+    ? (!note || note === FMP_DELAY ? t('marketsFmpDelay') : note)
+    : (!note || note === TWELVE_DATA_DELAY ? t('marketsTwelveDelayShort') : note);
   return [priced.length ? label : '', delay].filter(Boolean).join(' · ');
 }
 
@@ -222,7 +234,7 @@ const pairs = (items: [string, number | undefined, (n: number) => string][]) =>
 export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
   const { quote, estimates } = detail;
   const lines: string[] = [quote.name ? `${displaySymbol(detail.symbol)} · ${quote.name}` : displaySymbol(detail.symbol)];
-  const status = quote.dailyLimitReset ? dailyLimitText(quote.dailyLimitReset) : marketQuoteStatus(quote);
+  const status = quote.dailyLimitReset ? dailyLimitText(quote.dailyLimitReset, detail.provider) : marketQuoteStatus(quote, detail.provider);
   if (status) lines.push(status);
   if (!ok(quote.last)) {
     if (!status) lines.push(marketsErrorText('no price'));
@@ -231,19 +243,20 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
     const change = [ok(quote.change) ? formatChange(quote.change) : '', ok(quote.changePct) ? formatPct(quote.changePct) : ''].filter(Boolean).join('  ');
     lines.push(`${formatPrice(quote.last)}${quote.currency ? ` ${quote.currency}` : ''}${change ? `  ${change}` : ''}`);
     const trade = tradeText(quote.time, now);
-    const facts = [detail.provider === TWELVE_DATA ? quoteTimeText(quote, now) : trade ? t('marketsLastTrade', trade) : '',
+    const facts = [detail.provider === TWELVE_DATA || detail.provider === FMP ? quoteTimeText(quote, now) : trade ? t('marketsLastTrade', trade) : '',
       ok(quote.marketCap) ? t('marketsCap', formatBig(quote.marketCap)) : ''].filter(Boolean);
     if (facts.length) lines.push(facts.join(' · '));
   }
-  if (detail.provider === TWELVE_DATA) {
+  if (detail.provider === TWELVE_DATA || detail.provider === FMP) {
     const previous = pairs([[t('marketsPreviousClose'), quote.previousClose, formatPrice]]);
     const session = pairs([[t('marketsOpen'), quote.open, formatPrice], [t('marketsHigh'), quote.high, formatPrice], [t('marketsLow'), quote.low, formatPrice]]);
     const volume = pairs([[t('marketsVolume'), quote.volume, formatBig]]);
     const range = ok(quote.yearLow) && ok(quote.yearHigh) ? t('marketsYearRange', formatPrice(quote.yearLow), formatPrice(quote.yearHigh)) : '';
-    // Quotes only: no line about the consensus it lacks (Eugene, 2026-12-10: "we don't need the consensus data screens
-    // when ppl don't have bbg").
-    lines.push(...[previous, session, volume, range, detail.stale ? t('marketsOldBecause', marketsErrorText(detail.stale.error)) : ''].filter(Boolean));
-  } else if (estimates) {
+    // Quotes only for Twelve Data: no line about the consensus it lacks (Eugene, 2026-12-10: "we don't need the
+    // consensus data screens when ppl don't have bbg"). FMP renders consensus below when supplied or plan-restricted.
+    lines.push(...[previous, session, volume, range, detail.stale && detail.provider === TWELVE_DATA ? t('marketsOldBecause', marketsErrorText(detail.stale.error)) : ''].filter(Boolean));
+  }
+  if (detail.provider !== TWELVE_DATA && estimates) {
     lines.push(estimates.currency ? t('marketsConsensusIn', estimates.currency) : t('marketsConsensus'));
     let any = false;
     for (const year of estimates.years ?? []) {
@@ -269,17 +282,19 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
       any = true;
     }
     if (!any) lines.push(t('marketsNoEstimates'));
+  } else if (detail.provider === FMP && detail.planLimited) {
+    lines.push(`${t('marketsConsensus')}: ${t('marketsFmpPlan')}`);
   }
   // One source line per glasses page (Eugene's 1.0.244 screenshot, 2026-12-10: the Twelve Data page showed it twice, the
   // body copy cut at the right edge): Twelve Data's footer (detailHint) already names the source, the quote time and the
-  // delay, so its page has no body line. Bloomberg's footer has no room for the delay, so its body line stays.
+  // delay, so its page has no body line. Bloomberg and FMP keep the sourceLine (quoteTicker puts it in the footer once).
   if (detail.provider !== TWELVE_DATA) lines.push(sourceLine(detail, now));
   return lines;
 }
 // 'Bloomberg · data 08:00 · delay per Terminal licence' (and why the data is old, when it is).
 export function sourceLine(answer: MarketsEnvelope, now = Date.now()): string {
   const time = dataTime(answer.asOf, now);
-  const parts = [t(answer.provider === TWELVE_DATA ? 'marketsSourceLinked' : 'marketsSource', answer.source),
+  const parts = [t(answer.provider === TWELVE_DATA || answer.provider === FMP ? 'marketsSourceLinked' : 'marketsSource', answer.source),
     time ? t('marketsDataAt', time) : '', delayText(answer.provider, answer.delayNote)];
   if (answer.stale) parts.push(t('marketsOldBecause', marketsErrorText(answer.stale.error)));
   return parts.filter(Boolean).join(' · ');
@@ -290,6 +305,11 @@ export function detailHint(answer: MarketDetail, now = Date.now()) {
     const trade = tradeText(answer.quote.time, now) || t('marketsQuoteTimeUnknown');
     const head = answer.stale ? t('marketsHeadStale', answer.source, trade) : [answer.source, trade].join(' · ');
     return [head, t('marketsTwelveDelayShort')].join(' · ');
+  }
+  if (answer.provider === FMP) {
+    const trade = tradeText(answer.quote.time, now) || dataTime(answer.asOf, now) || t('marketsQuoteTimeUnknown');
+    const head = answer.stale ? t('marketsHeadStale', answer.source, trade) : [t('marketsSourceLinked', answer.source), trade].join(' · ');
+    return [head, t('marketsFmpDelay')].join(' · ');
   }
   return answer.stale ? t('marketsHeadStale', answer.source, dataTime(answer.asOf, now)) : `${answer.source} ${dataTime(answer.asOf, now)}`.trim();
 }
