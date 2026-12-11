@@ -95,6 +95,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker usage-antigravity (Codex, NOT merged) added Antigravity's Gemini and Claude + GPT usage windows to the bridge, glasses and phone. See docs/session-reader.md and docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): worker markets-chart-axes (Cursor) merged: labelled X and Y
   axes on every Markets chart, glasses and phone. Intraday axis times are in the phone's zone (the page's clock).
   Open: his G2/phone check.

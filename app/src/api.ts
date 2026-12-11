@@ -149,7 +149,14 @@ export type Workspace = { id: string; name: string; lastActivityAt?: number; her
 export type Activity = 'working' | 'waiting' | 'attention' | 'unknown';
 export type UsageLimit = { usedPercent: number; resetDescription: string; resetsAt?: number | null; computerResetDescription?: string };
 type Limit = UsageLimit | null;
-export type Usage = Record<string, { provider?: string; status: string; error?: string | null; session?: Limit; weekly?: Limit; monthly?: Limit }>;
+type UsageWindows = { session?: Limit; weekly?: Limit; monthly?: Limit };
+export type ProviderUsage = UsageWindows & {
+  provider?: string;
+  status: string;
+  error?: string | null;
+  groups?: Partial<Record<'gemini' | 'claudeGpt', UsageWindows>>;
+};
+export type Usage = Record<string, ProviderUsage>;
 // address: the mailbox address (bridges before 1.0.62 send only the short letter).
 // provider (2026-12-01): 'gmail' or 'imap'; bridges before then do not send it.
 export type MailAccount = { id: string; short: string; address?: string; ok: boolean; error?: string; provider?: 'gmail' | 'imap' };

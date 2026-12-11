@@ -6512,6 +6512,23 @@ test('Usage renders Claude windows and Cursor monthly allowance without mislabel
   assert.equal(fineExports.usagePercent(140), '100%');
 });
 
+test('Glasses Usage shows both Antigravity pools and the existing unavailable note', async () => {
+  const h = await harness();
+  const limit = (usedPercent, resetDescription) => ({ usedPercent, resetDescription });
+  const gemini = { session: limit(18, 'Fri 10:10 AM'), weekly: limit(42, 'Mon 9:45 AM') };
+  h.api.usage = async () => ({
+    cursor: { provider: 'cursor', status: 'unavailable' },
+    antigravity: { provider: 'antigravity', status: 'ok', ...gemini, groups: {
+      gemini, claudeGpt: { session: limit(9, 'Fri 11:35 AM'), weekly: limit(27, '') },
+    } },
+  });
+  await h.menu(1003);
+  assert.ok(sameTiles(h, usageTiles([
+    { name: 'Antigravity · Gemini', bars: [{ label: '5h', percent: 18, reset: 'Fri 10:10 AM' }, { label: 'week', percent: 42, reset: 'Mon 9:45 AM' }] },
+    { name: '  Claude + GPT', bars: [{ label: '5h', percent: 9, reset: 'Fri 11:35 AM' }, { label: 'week', percent: 27, reset: 'Reset time unavailable' }] },
+  ], 'Computer time', 'Unavailable: Cursor')));
+});
+
 
 test('Claude verified saved chat opens and polls even when the live tool screen is empty', async () => {
   const h = await harness();
@@ -8579,12 +8596,21 @@ test('Usage bars: fill is proportional to the used share and the page fits every
   // The '0%'/'50%'/'100%' digits differ a little; the fill dominates.
   assert.ok(Math.abs(full / half - 2) < 0.15, `fill ratio ${full / half}`);
   for (const font of fineExports.FINE_FONTS) {
-    const tiles = fineExports.renderUsagePage({ ...page(37), groups: [
+    const last = { label: 'semana', percent: 24, reset: 'Hora de reinicio desconocida' };
+    const fullPage = { ...page(37), note: 'Unavailable: Cursor', groups: [
       { name: 'Codex', bars: [{ label: '5h', percent: 18, reset: 'Fri 9:00 AM' }, { label: 'week', percent: 35, reset: 'Fri 9:00 AM' }] },
       { name: 'Claude', bars: [{ label: '5h', percent: 12, reset: 'Fri 9:00 AM' }, { label: 'week', percent: 28, reset: 'Fri 9:00 AM' }] },
       { name: 'Cursor', bars: [{ label: 'Monthly', percent: 24, reset: 'Dec 5' }] },
-    ] }, font, 15);
-    assert.equal(tiles.length, 4, font);
+      { name: 'Antigravity · Gemini', bars: [{ label: '5h', percent: 19, reset: 'Fri 8:00 AM' }, { label: 'week', percent: 31, reset: 'Sun 9:00 AM' }] },
+      { name: '  Claude + GPT', bars: [{ label: '5h', percent: 28, reset: 'Fri 9:00 AM' }, last] },
+    ] };
+    const draw = () => JSON.stringify(fineExports.renderUsagePage(fullPage, font, 15));
+    const original = draw();
+    last.reset = 'Hora de reinicio desconocido';
+    assert.notEqual(draw(), original, `last bar and full reset must fit in ${font}`);
+    const withNote = draw();
+    fullPage.note = 'Unavailable: Claude';
+    assert.notEqual(draw(), withNote, `note must fit in ${font}`);
   }
 });
 

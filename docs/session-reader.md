@@ -1,5 +1,19 @@
 # Session reader
 
+## Usage — 2026-12-11 UTC
+
+Coding Usage shows Antigravity after Claude, Codex and Cursor on the glasses
+and phone. It shows percent used for the five-hour and weekly windows for
+Gemini and Claude + GPT when Orca supplies both pools. The existing reset
+selector shows computer time, phone time or time remaining. A window can show
+usage even when its reset time is unavailable.
+
+`GET /api/usage` keeps the Gemini windows in the provider's `session` and
+`weekly` fields for older apps. When Orca supplies Claude + GPT windows, the
+response also carries those pools under `groups.gemini` and `groups.claudeGpt`.
+A missing or failed Antigravity read shows as unavailable. The bridge sends
+usage percentages and reset fields without account details or raw errors.
+
 ## Book-style paging — 2026-11-04
 
 Release update: user approved beta1.0.29. Upload/promotion verified50,436bytes;

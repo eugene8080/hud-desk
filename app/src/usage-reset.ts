@@ -1,9 +1,21 @@
-import type { UsageLimit } from './api';
+import type { ProviderUsage, Usage, UsageLimit } from './api';
 import { getLang, intlLocale, t } from './i18n';
 
 export const RESET_MODES = ['computer', 'phone', 'absolute'] as const;
 export type ResetMode = typeof RESET_MODES[number];
 export const resetModeLabel = (mode: ResetMode) => t(({ computer: 'resetComputer', phone: 'resetPhone', absolute: 'resetAbsolute' } as const)[mode]);
+
+export function usageProviders(usage: Usage) {
+  return Object.entries(usage).filter(([, value]) => value && typeof value === 'object' && 'provider' in value);
+}
+
+export function usageSections(provider: ProviderUsage) {
+  const groups = provider.groups;
+  const sections = provider.provider === 'antigravity' && groups ? ([
+    [t('usageGemini'), groups.gemini], [t('usageClaudeGpt'), groups.claudeGpt],
+  ] as const).flatMap(([label, windows]) => windows && (windows.session || windows.weekly) ? [{ label, windows }] : []) : [];
+  return sections.length ? sections : [{ label: '', windows: provider }];
+}
 
 export function formatReset(limit: UsageLimit, mode: ResetMode, now = Date.now(), phoneTimeZone?: string): string {
   if (mode === 'computer') return limit.computerResetDescription || limit.resetDescription || t('resetUnavailable');

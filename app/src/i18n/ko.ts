@@ -436,6 +436,8 @@ export const ko: Record<Key, string> = {
   glassesInCase: '케이스에 있음',
   connUnpaired: '연결 안 됨 · 탭하여 페어링',
   usageUnavailable: '사용량을 가져올 수 없음',
+  usageGemini: 'Gemini',
+  usageClaudeGpt: 'Claude 및 GPT',
   usageNone: '사용량 정보 없음',
   usageStatusUnavailable: '사용할 수 없음',
   usageLimitLine: ' · {0} · {1} 초기화',

@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker usage-antigravity (Codex, NOT merged): Coding Usage shows Antigravity after Claude,
+Codex and Cursor. Both Gemini and Claude + GPT have five-hour and weekly bars on the glasses and phone,
+with the existing reset modes. A read-only Orca check found both model pools and missing reset timestamps
+for Claude + GPT. The bridge preserves the Gemini windows at the top level and adds normalized groups
+without account metadata. Tests cover the four windows, missing or failed Orca records, JSON privacy, phone
+rendering and glasses fit at every font. TypeScript and the app build passed.
+Full suite: 1,656 tests, 1,652 passed, 2 skipped and 2 failed. Both failures reproduce on the untouched
+base commit (Bloomberg watchlist timestamp format and French FMP footer width) and are outside this task.
+Demo previews: `.local/usage-antigravity/glasses-terminus.png`, `.local/usage-antigravity/glasses-ttyp15.png`
+(the simulator's glasses preview canvas because the framebuffer API returned solid green), and
+`.local/usage-antigravity/phone.png` (simulator WebView). NOT done: physical G2 or phone checks
+(simulator only). The worker brief holds beta, push, merge and bridge restart. See docs/session-reader.md.
+
 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): coordinator merged worker markets-chart-axes (Cursor; 4e683a8;
 merge c228a37). Eugene: "All of the stock charts, security charts need X and Y axes with labels." Every Markets chart
 (intraday line, EPS, GAAP EBIT, revenue and EBIT segments) on the glasses and the phone has a Y axis with nice-step

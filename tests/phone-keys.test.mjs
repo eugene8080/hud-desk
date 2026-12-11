@@ -31,12 +31,12 @@ test('the phone and bridge use the same version and compare each component numer
 });
 
 // The phone page's modules, each with its own imports (as tests/reader-card.test.mjs loads them).
-function phoneModule(document) {
+function phoneModule(document, usage) {
   const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: value.length * 10 }) }) }) };
   const text = load('text.ts', { TextEncoder });
   const list = load('session-list.ts', { __APP_VERSION__: '1.0.162', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
   // The Coding page reads the sessions, workspaces and usage at once: empty answers.
-  const api = { api: { threads: async () => [], workspaces: async () => [], usage: async () => ({}) } };
+  const api = { api: { threads: async () => [], workspaces: async () => [], usage: async () => usage } };
   const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': api })[name] });
   const sort = load('sort.ts', { require: () => i18n });
   const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort })[name] });
@@ -80,7 +80,7 @@ function phoneModule(document) {
     require: name => modules[name] });
 }
 
-function page() {
+function page(usage = {}) {
   const { document } = parseHTML(INDEX);
   for (const select of document.querySelectorAll('select')) {
     let value = '';
@@ -90,6 +90,8 @@ function page() {
   const deps = new Proxy({
     modules: () => ({ offered: ['coding', 'email', 'chat'], selected: glasses.selected }),
     setModule: async module => { glasses.switched.push(module); glasses.selected = module; },
+    agentName: id => ({ antigravity: 'Antigravity' }[id] ?? id),
+    resetMode: () => 'computer',
     reader: () => ({ font: 'native', menuFont: 'native', fonts: [{ id: 'native', label: 'Native' }], background: 'none',
       backgrounds: [{ id: 'none', label: 'None' }], halo: true, ink: 15, inks: [15] }),
     filters: () => ({ origin: 'all', provider: '', orca: null, hermes: null }),
@@ -97,12 +99,32 @@ function page() {
     readerList: async () => ({ ok: true, items: [], hasMore: false, total: 0, unread: 0 }),
     readerChoices: () => [], readerLinkActions: () => [],
   }, { get: (target, key) => (key in target ? target[key] : () => undefined) });
-  const phone = phoneModule(document).createPhone(deps);
+  const phone = phoneModule(document, usage).createPhone(deps);
   phone.connection({ state: 'demo' });
   const click = node => node.dispatchEvent(new document.defaultView.Event('click'));
   const shown = id => !document.getElementById(id).hidden;
   return { document, phone, glasses, click, shown };
 }
+
+test('phone Usage renders both Antigravity pools and all four reset labels', async () => {
+  const limit = (usedPercent, computerResetDescription) => ({ usedPercent, computerResetDescription });
+  const gemini = { session: limit(18, 'Fri 10:10 AM'), weekly: limit(42, 'Mon 9:45 AM') };
+  const p = page({
+    cursor: { provider: 'cursor', status: 'unavailable' },
+    antigravity: { provider: 'antigravity', status: 'ok', ...gemini, groups: {
+      gemini, claudeGpt: { session: limit(9, 'Fri 11:35 AM'), weekly: limit(27, '') },
+    } },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const blocks = [...p.document.querySelectorAll('#usage-body .provider')];
+  assert.equal(blocks.length, 2);
+  assert.match(blocks[0].textContent, /Unavailable/);
+  assert.equal(blocks[1].querySelector('.provider-name').textContent, 'Antigravity');
+  const texts = selector => [...blocks[1].querySelectorAll(selector)].map(node => node.textContent);
+  assert.deepEqual(texts('.provider-group'), ['Gemini', 'Claude + GPT']);
+  assert.deepEqual(texts('.pct'), ['18%', '42%', '9%', '27%']);
+  assert.deepEqual(texts('.meter-r'), ['Fri 10:10 AM', 'Mon 9:45 AM', 'Fri 11:35 AM', 'Reset time unavailable']);
+});
 
 test('the Settings connection card shows the update notice only for an older connected bridge', () => {
   const p = page();

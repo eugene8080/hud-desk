@@ -438,6 +438,8 @@ export const zhHant: Record<Key, string> = {
   glassesInCase: '在充電盒中',
   connUnpaired: '未連線 · 點一下進行配對',
   usageUnavailable: '無法取得用量',
+  usageGemini: 'Gemini',
+  usageClaudeGpt: 'Claude 與 GPT',
   usageNone: '沒有用量資訊',
   usageStatusUnavailable: '無法使用',
   usageLimitLine: ' · {0} · {1} 重設',

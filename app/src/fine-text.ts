@@ -1137,14 +1137,21 @@ export type UsageGroup = { name: string; bars: UsageBar[] };
 export type UsagePage = { title: string; reset: string; groups: UsageGroup[]; note: string; none: string };
 export const usagePercent = (value: number) => `${Math.round(Math.min(100, Math.max(0, value)) * 10) / 10}%`;
 export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = INK_MAX): number[][] {
+  const bottom = SCREEN.height - FRAME - 2;
+  const bars = page.groups.reduce((count, group) => count + group.bars.length, 0);
+  const rows = 1 + page.groups.length + bars + page.groups.filter(group => !group.bars.length).length + Number(!!page.note);
+  const fits = (font: FineFont, barGap: number, groupGap: number) =>
+    TOP + 4 + rows * TABLES[font].height + bars * barGap + page.groups.length * groupGap <= bottom;
   // Columns of label, bar, percent and reset time: in a monospace font (gridFont).
-  const font = gridFont(readerFont);
+  const preferred = gridFont(readerFont);
+  const compact = !fits(preferred, 5, 4);
+  const barGap = compact ? 2 : 5, groupGap = compact ? 2 : 4;
+  const font = compact ? fitting(readerFont, font => fits(font, barGap, groupGap)) : preferred;
   const s = new Surface(font, inkByte(level));
   s.frame();
   const cw = unitOf(font), ch = TABLES[font].height;
   const { columns, textX } = fineLayout(font);
   const dim = Math.max(inkByte(1), Math.round(s.ink * 0.3 / 17) * 17);
-  const bottom = SCREEN.height - FRAME - 2;
   let y = TOP;
   const resetCells = Math.max(0, Math.min(fineCells(page.reset, font), columns - fineCells(page.title, font) - 1));
   s.text(page.title, textX, y, columns - resetCells - 1);
@@ -1155,10 +1162,12 @@ export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = I
   // Columns: one-cell indent, label, bar, percent ('100%' right-aligned in 6 cells), reset time.
   const labelCells = Math.max(2, ...page.groups.flatMap(g => g.bars.map(b => fineCells(b.label, font)))) + 1;
   const pctCells = 5;
-  const barCells = Math.max(10, Math.floor((columns - 1 - labelCells - pctCells) * 0.55));
+  const available = columns - 1 - labelCells - pctCells;
+  const resetNeeded = Math.max(0, ...page.groups.flatMap(g => g.bars.map(b => fineCells(b.reset, font))));
+  const barCells = Math.max(10, Math.min(Math.floor(available * 0.55), available - 1 - resetNeeded));
   const resetX = textX + (1 + labelCells + barCells + pctCells + 1) * cw;
   const resetRoom = Math.max(0, columns - (1 + labelCells + barCells + pctCells + 1));
-  // Bar rows get 5px more than a text row so the bars read as bars, not underlines.
+  // Keep the bar rows distinct even when the two Antigravity pools need compact spacing.
   const row = (draw: () => void, step = ch) => { if (y + ch > bottom) return false; draw(); y += step; return true; };
   for (const group of page.groups) {
     if (!row(() => s.text(group.name, textX, y, columns))) break;
@@ -1177,10 +1186,10 @@ export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = I
         const pc = Math.min(fineCells(pct, font), pctCells);
         s.text(pct, textX + (1 + labelCells + barCells + pctCells - pc) * cw, y, pc);
         s.text(bar.reset, resetX, y, resetRoom);
-      }, ch + 5);
+      }, ch + barGap);
       if (!drawn) break;
     }
-    y += 4;
+    y += groupGap;
   }
   if (page.note) row(() => s.text(page.note, textX, y, columns));
   return s.tiles();

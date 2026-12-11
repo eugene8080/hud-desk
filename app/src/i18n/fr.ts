@@ -436,6 +436,8 @@ export const fr: Record<Key, string> = {
   glassesInCase: 'dans l’étui',
   connUnpaired: 'Non connecté · touchez pour appairer',
   usageUnavailable: 'Utilisation indisponible',
+  usageGemini: 'Gemini',
+  usageClaudeGpt: 'Claude et GPT',
   usageNone: 'Aucune information d\'utilisation',
   usageStatusUnavailable: 'Indisponible',
   usageLimitLine: ' · {0} · reset {1}',

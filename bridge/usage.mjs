@@ -78,12 +78,37 @@ export async function collectUsage(rateLimits = {}, codexFallback = proxyUsage) 
     ? { usedPercent: value.usedPercent, resetDescription: typeof value.resetDescription === 'string' ? value.resetDescription : '',
       ...resetFields(value.resetsAt, typeof value.resetDescription === 'string' ? value.resetDescription : '') }
     : null;
-  for (const provider of ['codex', 'claude', 'cursor']) {
+  for (const provider of ['claude', 'codex', 'cursor']) {
     const value = rateLimits?.[provider];
     output[provider] = {
       provider, status: value?.status === 'ok' ? 'ok' : 'unavailable',
       session: window(value?.session), weekly: window(value?.weekly), monthly: window(value?.monthly),
     };
+  }
+  const antigravity = rateLimits?.antigravity;
+  const antigravityOutput = output.antigravity = {
+    provider: 'antigravity', status: antigravity?.status === 'ok' ? 'ok' : 'unavailable',
+    session: null, weekly: null, monthly: null,
+  };
+  // Antigravity uses reset epochs. Allowlist bucket names and durations and keep
+  // free-form account metadata, errors and reset descriptions off the wire.
+  const antigravityWindow = value => window({ usedPercent: value?.usedPercent, resetsAt: value?.resetsAt });
+  if (antigravityOutput.status === 'ok') {
+    const buckets = Array.isArray(antigravity.buckets) ? antigravity.buckets : [];
+    const bucket = (group, minutes) => antigravityWindow(buckets.find(value =>
+      value?.group === group && value.windowMinutes === minutes));
+    const gemini = {
+      session: bucket('Gemini Models', 300) ?? antigravityWindow(antigravity.session),
+      weekly: bucket('Gemini Models', 10080) ?? antigravityWindow(antigravity.weekly),
+    };
+    const claudeGpt = {
+      session: bucket('Claude and GPT models', 300),
+      weekly: bucket('Claude and GPT models', 10080),
+    };
+    Object.assign(antigravityOutput, gemini);
+    if (claudeGpt.session || claudeGpt.weekly) {
+      antigravityOutput.groups = { gemini, claudeGpt };
+    }
   }
   if (output.codex.status !== 'ok') {
     try {
