@@ -1,27 +1,24 @@
 // HUD home style registry (2026-12-11): switches between Track 1 (Investor v1.2) and Track 2 styles
-// (starting with Rain Archive; Veil Meridian queues next in this same table). Every style shares one
-// HudData snapshot, one standard complication catalogue, and per-style phone overrides so switching
-// styles never loses the user's edits on another style.
+// (Rain Archive compact + large for live G2 readability comparison; Veil Meridian queues next in this
+// same table). Every style shares one HudData snapshot, one standard complication catalogue, and
+// per-family phone overrides so swapping styles never loses the user's edits on another style.
 import type { HudContext, HudData, HudDesign, HudRenderer, HudReport } from './hud-pure.mjs';
 import { HUD_DESIGN } from './hud-design';
 import { HUD_OVERRIDES_KEY } from './hud-catalog';
-import { drawRainArchive, RAIN_ARCHIVE_DESIGN } from './hud-rain-archive';
+import { drawRainArchiveCompact, drawRainArchiveLarge, RAIN_ARCHIVE_DESIGN, RAIN_ARCHIVE_LARGE_DESIGN } from './hud-rain-archive';
 
 export const HUD_STYLE_KEY = 'hud-style';
 
-export type HudStyleId = 'investor' | 'rain-archive';
-export const HUD_STYLE_IDS: readonly HudStyleId[] = ['investor', 'rain-archive'] as const;
+export type HudStyleId = 'investor' | 'rain-archive' | 'rain-archive-large';
+export const HUD_STYLE_IDS: readonly HudStyleId[] = ['investor', 'rain-archive', 'rain-archive-large'] as const;
 
 export type HudDrawFn = (ctx: HudContext, data: HudData, design: HudDesign, hud: HudRenderer) => HudReport;
 
 export type HudStyleDef = {
   id: HudStyleId;
-  // i18n key for the style's display name (phone picker + glasses hold menu).
-  labelKey: 'hudStyleInvestor' | 'hudStyleRainArchive';
-  // i18n key for the phone's Reset button when this style is active.
+  labelKey: 'hudStyleInvestor' | 'hudStyleRainArchive' | 'hudStyleRainArchiveLarge';
   resetKey: 'hudReset' | 'hudResetStyle';
   design: HudDesign;
-  // Undefined = Track 1 standard hud-pure.mjs drawHud(); defined = custom Track 2 renderer.
   draw?: HudDrawFn;
 };
 
@@ -37,12 +34,20 @@ export const HUD_STYLES: Record<HudStyleId, HudStyleDef> = {
     labelKey: 'hudStyleRainArchive',
     resetKey: 'hudResetStyle',
     design: RAIN_ARCHIVE_DESIGN,
-    draw: drawRainArchive,
+    draw: drawRainArchiveCompact,
+  },
+  'rain-archive-large': {
+    id: 'rain-archive-large',
+    labelKey: 'hudStyleRainArchiveLarge',
+    resetKey: 'hudResetStyle',
+    design: RAIN_ARCHIVE_LARGE_DESIGN,
+    draw: drawRainArchiveLarge,
   },
 };
 
 export function parseHudStyle(raw: string | null | undefined): HudStyleId {
-  return raw === 'rain-archive' ? 'rain-archive' : 'investor';
+  if (raw === 'rain-archive' || raw === 'rain-archive-large') return raw;
+  return 'investor';
 }
 
 export function nextHudStyle(current: HudStyleId): HudStyleId {
@@ -50,9 +55,12 @@ export function nextHudStyle(current: HudStyleId): HudStyleId {
   return HUD_STYLE_IDS[(i + 1) % HUD_STYLE_IDS.length];
 }
 
-// Per-style override storage key: Investor keeps 'hud-overrides' for backwards compatibility.
+// Per-family override storage key: Investor keeps 'hud-overrides'; Rain Archive compact and large share
+// one override store so switching sizes keeps the user's chosen complications identical for A/B testing.
 export function hudOverridesKey(style: HudStyleId): string {
-  return style === 'investor' ? HUD_OVERRIDES_KEY : `${HUD_OVERRIDES_KEY}-${style}`;
+  if (style === 'investor') return HUD_OVERRIDES_KEY;
+  if (style === 'rain-archive' || style === 'rain-archive-large') return `${HUD_OVERRIDES_KEY}-rain-archive`;
+  return `${HUD_OVERRIDES_KEY}-${style}`;
 }
 
 export const hudStyleDef = (style: HudStyleId): HudStyleDef => HUD_STYLES[style] ?? HUD_STYLES.investor;

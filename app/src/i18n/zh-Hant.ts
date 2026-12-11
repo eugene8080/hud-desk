@@ -955,6 +955,7 @@ export const zhHant: Record<Key, string> = {
   hudStyleLabel: '風格',
   hudStyleInvestor: 'Investor (v1.2)',
   hudStyleRainArchive: 'Rain Archive',
+  hudStyleRainArchiveLarge: 'Rain Archive (L)',
   hudStyleMenu: '風格：{0}',
   hudShows: '顯示',
   hudExchange: '交易所',

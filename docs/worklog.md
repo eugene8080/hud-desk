@@ -16,6 +16,33 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC HUD Track 2 Rain Archive compact/large split + 44 px flat Settings tap targets (Antigravity Gemini 4
+Neon, direct user follow-up; branch `eugene8080/hud-track2-visdev`, NOT merged, no beta, no push): added a compact
+default **Rain Archive** matching the concept art's airy proportions while keeping **Rain Archive (L)** selectable right
+beside it for live G2 readability A/B testing (`Investor (v1.2)` → `Rain Archive` → `Rain Archive (L)`).
+- **Compact vs Large (`app/src/hud-home/hud-rain-archive.ts`, `hud-styles.ts`, all 9 `app/src/i18n/*.ts`)**:
+  - `Rain Archive` (compact default): `19.5 px` IBM Plex Mono clock, strict `7.0 px` cap-height floor everywhere (never
+    smaller than Scientifica), delicate `3 × 15` (`2 × 1` px) dot-matrix bars, crisp `7 px` Scientifica pixel text for
+    bottom `msgs` / `coding` lists so full lines fit cleanly (`Ops: Build 412 passed`, `hud-home: Approve plan`,
+    `markets: Tests pass`), wide `170 px` whisper rail, wider outer rain-dot veil, `93.8%` L0 clear glass (`100%` clear
+    `180 × 110` centre).
+  - `Rain Archive (L)` (large): `25 px` clock, `7.5–9 px` IBM Plex Mono / Roboto Mono, `3 × 14` (`2 × 2` px) dot bars,
+    `91.4%` L0 clear glass.
+  - Both sizes share `'hud-overrides-rain-archive'` so flipping between compact and large on the G2 keeps the user's
+    customized complications identical. Added `hudStyleRainArchiveLarge` to all 9 i18n files (all glasses menu labels
+    verified `<= 32` UTF-8 bytes, max `30 B` in `ja`).
+- **Flat compact `Settings > HUD home` tap-target fix (`app/index.html`)**: removed `min-height: <44px` overrides from
+  the flat hairline rows while keeping zero boxes, zero `"Shows"` labels, horizontal `label | select` rows, and tight
+  `2 px` padding (~11 flat rows per phone screen, all `>= 44 px` Android tap targets).
+- **Checks**: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (passed),
+  `node scripts/build-hud-home-app.mjs --check` (Track 1 bundle unchanged), full test suite
+  (`node --test --test-concurrency=8 tests/*.test.mjs`: 1,816 pass, 2 skipped, 1 fail in `tests/phone-style.test.mjs`
+  for `< 44 px` `min-height`), followed by CSS fix and re-run of `tests/phone-style.test.mjs` +
+  `tests/hud-rain-archive.test.mjs` + `tests/hud-complications.test.mjs` (34/34 pass, 0 fail). Captured and visually
+  inspected live headless Chromium G2 renders in `.local/hud-rain-archive/` (untracked; 2× compact, large, and CJK
+  stress previews sent to Eugene's Telegram). NOT done: merge, beta upload, push, or physical G2 test; Direction 03
+  (**Veil Meridian**) remains queued next.
+
 2026-12-11 UTC HUD Track 2 Direction 05 Rain Archive + HUD Style switcher (Antigravity Gemini 4 Neon, direct user
 request; branch `eugene8080/hud-track2-visdev`, NOT merged, no beta, no push): built Direction 05 (**Rain Archive**)
 directly onto `main` (`bea50ae`, Beta 1.0.279) alongside a Settings & glasses-menu Style switcher preserving Track 1

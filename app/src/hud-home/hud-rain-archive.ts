@@ -4,6 +4,11 @@
 // highlight ribbon, raindrop orb — never blurring small body text on the G2), 3-row dot-matrix usage bars,
 // crisp CJK-safe feeds, and a dotted bottom whisper rail with a glowing raindrop orb + phosphor trail.
 //
+// Supports two size presets via one renderer so Eugene can test real-world G2 legibility directly:
+// - 'compact': concept-art proportions with body text pinned to the Scientifica floor (7 px cap height;
+//   never smaller than Scientifica) and delicate micro-dot bars + wider breathing room.
+// - 'large':   scaled-up typography (25 px clock, 7.5-9 px body/rail) and bolder 2x2 dot-matrix bars.
+//
 // Pure: no DOM, clock, or network. Every slot is a standard HudSlot from the same complication catalogue so
 // Settings > HUD home can swap any field or parameter on the phone.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from './hud-pure.mjs';
@@ -11,8 +16,10 @@ import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudRepo
 const W = 576;
 const H = 288;
 
+export type RainArchiveSize = 'compact' | 'large';
+
 // Default Rain Archive design (version 2): 19 standard editable slots arranged along the left, right, and
-// bottom perimeter with a wide 100%-clear centre window (keepClear 180x110; actual clear corridor ~196x150).
+// bottom perimeter with a wide 100%-clear centre window (keepClear 180x110).
 export const RAIN_ARCHIVE_DESIGN: HudDesign = {
   version: 2,
   name: 'Rain Archive',
@@ -22,10 +29,10 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
     render: 'smooth',
     line: 1,
     font: 'blexmono',
-    fontSize: 9,
+    fontSize: 7,
     weight: 400,
     labelFont: 'blexmono',
-    labelSize: 8,
+    labelSize: 7,
     labelWeight: 400,
     glow: false,       // Localized optical bloom is painted in the backdrop; small body text stays razor-crisp.
     glowSize: 0,
@@ -34,7 +41,7 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
   },
   slots: [
     // Upper-left cluster: clock, date, weather strip
-    { id: 'time', kind: 'readout', field: 'time.clock', params: {}, x: 96, y: 30, w: 118, scale: 2.8, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'plain', show: true, label: false },
+    { id: 'time', kind: 'readout', field: 'time.clock', params: {}, x: 96, y: 30, w: 118, scale: 2.4, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'plain', show: true, label: false },
     { id: 'date', kind: 'readout', field: 'date', params: {}, x: 96, y: 55, w: 120, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'plain', show: true, label: false },
     { id: 'wx_temp', kind: 'readout', field: 'weather.temp', params: {}, x: 60, y: 69, w: 42, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 11, style: 'plain', show: true, label: false },
     { id: 'wx_cond', kind: 'readout', field: 'weather.cond', params: {}, x: 108, y: 69, w: 50, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 11, style: 'plain', show: true, label: false },
@@ -62,6 +69,59 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
     // Bottom-centre whisper rail
     { id: 'modules', kind: 'modules', field: 'modules', params: {}, x: 288, y: 266, w: 184, scale: 1, line: 0, font: 'robotomono', labelFont: 'robotomono', weight: 500, mirror: '', brightness: 15, style: 'tube', show: true },
   ],
+};
+
+// Large-scale design variant: identical 19 editable slots so overrides carry cleanly between both sizes.
+export const RAIN_ARCHIVE_LARGE_DESIGN: HudDesign = {
+  ...RAIN_ARCHIVE_DESIGN,
+  name: 'Rain Archive (L)',
+  global: { ...RAIN_ARCHIVE_DESIGN.global, fontSize: 9, labelSize: 8 },
+};
+
+// Size-specific typography & layout metrics. Compact never drops below Scientifica's 7 px cap height.
+type LayoutSpec = {
+  lx: number; rx: number; textLeft: number; rightX: number;
+  clockCap: number; clockAltCap: number; clockY: number; clockBloom: [number, number, number, number, number];
+  dateCap: number; dateY: number; wxCap: number; wxY: number; wxMaxRight: number;
+  mtgCap: number; mtgY: number; mtgRibbonX0: number; mtgRibbonY0: number; mtgRibbonY1: number; mtgMaxW: number;
+  mktOpenCap: number; mktOpenY: number; mktRowCap: number; mktRowsY: [number, number, number];
+  barYs: [number, number, number, number, number]; barCap: number; barX: number; barValX: number;
+  barCols: number; barPitchX: number; barPitchY: number; barDotW: number; barDotH: number;
+  msgsY: number; msgsPitch: number; msgsMaxRight: number; msgsCap: number; msgsPixel: boolean;
+  codingY: number; codingPitch: number; codingMinLeft: number; codingCap: number; codingPixel: boolean;
+  railY: number; railCap: number; railSpan: number; railStep: number;
+  veilPeak: number; veilCols: number[];
+};
+
+const LAYOUTS: Record<RainArchiveSize, LayoutSpec> = {
+  // Compact: faithful to the concept art's airy proportions while keeping all text >= Scientifica (7 px cap).
+  compact: {
+    lx: 34, rx: W - 35, textLeft: 46, rightX: 531,
+    clockCap: 19.5, clockAltCap: 15, clockY: 32, clockBloom: [87, 32, 54, 21, 2.5],
+    dateCap: 7.0, dateY: 50, wxCap: 7.0, wxY: 61, wxMaxRight: 184,
+    mtgCap: 7.0, mtgY: 29, mtgRibbonX0: 392, mtgRibbonY0: 21, mtgRibbonY1: 37, mtgMaxW: 132,
+    mktOpenCap: 7.5, mktOpenY: 51, mktRowCap: 7.0, mktRowsY: [64, 75, 86],
+    barYs: [164, 175, 186, 197, 208], barCap: 7.0, barX: 79, barValX: 150,
+    barCols: 15, barPitchX: 3, barPitchY: 2, barDotW: 2, barDotH: 1,
+    msgsY: 236, msgsPitch: 13, msgsMaxRight: 184, msgsCap: 7.0, msgsPixel: true,
+    codingY: 242, codingPitch: 14, codingMinLeft: 392, codingCap: 7.0, codingPixel: true,
+    railY: 261, railCap: 7.0, railSpan: 170, railStep: 34,
+    veilPeak: 3.4, veilCols: [6, 13, 20, 27, 41, 48, 55, 62, 69, 76],
+  },
+  // Large: bigger, bolder type and 2x2 dot bars for side-by-side G2 legibility testing.
+  large: {
+    lx: 30, rx: W - 31, textLeft: 44, rightX: 533,
+    clockCap: 25, clockAltCap: 18, clockY: 30, clockBloom: [97, 31, 66, 23, 2.3],
+    dateCap: 8.5, dateY: 54, wxCap: 8.0, wxY: 69, wxMaxRight: 194,
+    mtgCap: 8.5, mtgY: 29, mtgRibbonX0: 382, mtgRibbonY0: 19, mtgRibbonY1: 40, mtgMaxW: 146,
+    mktOpenCap: 9.0, mktOpenY: 56, mktRowCap: 8.0, mktRowsY: [73, 87, 101],
+    barYs: [154, 167, 180, 193, 206], barCap: 7.5, barX: 82, barValX: 166,
+    barCols: 14, barPitchX: 4, barPitchY: 3, barDotW: 2, barDotH: 2,
+    msgsY: 234, msgsPitch: 14, msgsMaxRight: 180, msgsCap: 8.0, msgsPixel: false,
+    codingY: 237, codingPitch: 16, codingMinLeft: 396, codingCap: 8.0, codingPixel: false,
+    railY: 259, railCap: 8.5, railSpan: 164, railStep: 33,
+    veilPeak: 3.1, veilCols: [5, 13, 21, 39, 47, 55, 63],
+  },
 };
 
 // Short labels tuned for Rain Archive's compact usage column while falling back cleanly to the field's own short label.
@@ -109,6 +169,79 @@ function parsePixel(f: HudPixelFont): ParsedPixelFont {
   const out = { f, map, capH: H ? r1 - r0 + 1 : f.ascent, capTop: top };
   pixelCache.set(f, out);
   return out;
+}
+
+// Measure & draw crisp pixel text using Scientifica (7 px cap height, 5 px ASCII advance, full CJK coverage).
+function measurePixel(str: string, pxFont: ParsedPixelFont): number {
+  let w = 0;
+  for (const ch of Array.from(str)) {
+    const g = pxFont.map.get(ch.codePointAt(0)!);
+    w += g ? g.adv : 5;
+  }
+  return w;
+}
+
+function clipPixel(str: string, maxW: number, pxFont: ParsedPixelFont): { text: string; width: number; clipped: boolean } {
+  const full = measurePixel(str, pxFont);
+  if (full <= maxW + 0.5) return { text: str, width: full, clipped: false };
+  const ell = pxFont.map.has(0x2026) ? '\u2026' : '...';
+  const ellW = measurePixel(ell, pxFont);
+  let out = '', w = 0;
+  for (const ch of Array.from(str)) {
+    const cw = measurePixel(ch, pxFont);
+    if (w + cw + ellW > maxW + 0.5) break;
+    out += ch;
+    w += cw;
+  }
+  const text = out.trimEnd() + ell;
+  return { text, width: measurePixel(text, pxFont), clipped: true };
+}
+
+function drawPixelText(
+  ctx: HudContext,
+  hud: HudRenderer,
+  design: HudDesign,
+  report: HudReport,
+  pxFont: ParsedPixelFont,
+  slotId: string,
+  raw: string,
+  x: number,
+  yCenter: number,
+  maxW: number,
+  align: 'left' | 'center' | 'right',
+  level: number,
+): number {
+  const s = raw.trim();
+  if (!s || maxW <= 0) return 0;
+  const fit = clipPixel(s, maxW, pxFont);
+  const x0 = Math.round(align === 'center' ? x - fit.width / 2 : align === 'right' ? x - fit.width : x);
+  const topPx = Math.round(yCenter - pxFont.capH / 2) - pxFont.capTop;
+  const basePx = topPx + pxFont.f.ascent;
+  ctx.fillStyle = hud.inkAt(design, level);
+  let pen = x0;
+  for (const ch of Array.from(fit.text)) {
+    const g = pxFont.map.get(ch.codePointAt(0)!);
+    if (g) {
+      const gy = basePx - g.h - g.yo;
+      for (let r = 0; r < g.h; r++) {
+        const row = g.rows[r];
+        if (!row) continue;
+        for (let c = 0; c < g.w; c++) {
+          if (!((row >>> (g.bits - 1 - c)) & 1)) continue;
+          let e = c;
+          while (e + 1 < g.w && ((row >>> (g.bits - 2 - e)) & 1)) e++;
+          ctx.fillRect(pen + g.xo + c, gy + r, e - c + 1, 1);
+          c = e;
+        }
+      }
+      pen += g.adv;
+    } else {
+      pen += 5;
+    }
+  }
+  const desc = /[gjpqy,;]/.test(fit.text) ? pxFont.f.height - pxFont.f.ascent : 0;
+  report.texts.push({ slot: slotId, text: fit.text, x0, y0: topPx + pxFont.capTop, x1: x0 + fit.width, y1: basePx + desc, clipped: fit.clipped });
+  return fit.width;
 }
 
 // Measure text width using outline font metrics for ASCII and the bundled Scientifica/CJK table for non-ASCII.
@@ -178,7 +311,6 @@ function drawMixedText(
     ctx.fontKerning = 'none';
     ctx.fillText(fit.text, Math.round(x0), base);
   } else {
-    // Segment ASCII runs for crisp vector fillText and stamp CJK/non-ASCII glyphs cleanly from the pixel table.
     const monoAdv = vf ? (vf.adv['30'] ?? vf.upm * 0.6) / vf.upm * em : cap * 0.65;
     let pen = Math.round(x0);
     let asciiBuf = '';
@@ -248,7 +380,6 @@ function createGlowBuffer() {
         const dx = (x - cx) / rx;
         const d2 = dx * dx + dy * dy;
         if (d2 >= 1) continue;
-        // Smooth quadratic-Gaussian falloff for silky low-level G2 halos
         const v = peak * Math.pow(1 - d2, 1.85);
         const i = y * W + x;
         if (v > buf[i]) buf[i] = v;
@@ -264,13 +395,11 @@ function createGlowBuffer() {
     }
   };
   const flush = (ctx: HudContext, hud: HudRenderer, design: HudDesign) => {
-    // Keep-clear centre guard: guarantee 100% level-0 transparent pixels in the central 180x110 box.
     const kc = design.global.keepClear;
     const kx0 = Math.round(W / 2 - kc.w / 2), kx1 = Math.round(W / 2 + kc.w / 2);
     const ky0 = Math.round(H / 2 - kc.h / 2), ky1 = Math.round(H / 2 + kc.h / 2);
     for (let y = ky0; y < ky1; y++) for (let x = kx0; x < kx1; x++) buf[y * W + x] = 0;
 
-    // Emit horizontal run-length spans per integer G2 level (fast in both Canvas 2D and Node softCanvas).
     for (let y = 0; y < H; y++) {
       const row = y * W;
       let x = 0;
@@ -288,19 +417,17 @@ function createGlowBuffer() {
   return { buf, putMax, addSoftEllipse, addAnchorNode, flush };
 }
 
-// Paint Rain Archive's signature borderless atmosphere: datum threads, outer micro-dot rain veil,
-// localized soft bloom pillows behind focal anchors, dotted whisper rail, and glowing raindrop orb.
 function paintAtmosphere(
   ctx: HudContext,
   hud: HudRenderer,
   design: HudDesign,
+  spec: LayoutSpec,
   orbX: number,
   orbTrailDir: 1 | -1,
   opts: { hasClock: boolean; hasMeeting: boolean; hasMkt: boolean; hasMsgs: boolean; hasCoding: boolean; hasWaiting: boolean; hasRail: boolean },
 ) {
   const g = createGlowBuffer();
-  const lx = 30;
-  const rx = W - 31; // 545
+  const { lx, rx } = spec;
 
   // 1. Vertical outer datum threads (fading softly at top & bottom tips)
   for (let y = 10; y <= 274; y++) {
@@ -311,74 +438,73 @@ function paintAtmosphere(
     g.putMax(rx, y, v);
   }
 
-  // 2. Fading outer micro-dot rain coordinate veils (levels 1-3 strictly along the far edges; masked off text blocks)
-  const leftCols = [5, 13, 21, 39, 47, 55, 63];
+  // 2. Fading outer micro-dot rain coordinate veils (levels 1-3 along the far edges; masked off text blocks)
+  const leftCols = spec.veilCols;
+  const maxColX = leftCols[leftCols.length - 1];
   for (let ci = 0; ci < leftCols.length; ci++) {
     const x = leftCols[ci];
-    const rxDist = Math.abs(x - 24) / 42; // peaks around x=21..30, fades cleanly toward x=63
+    const rxDist = Math.abs(x - (lx - 4)) / Math.max(36, maxColX - (lx - 14));
     const colWeight = Math.max(0, 1 - rxDist * rxDist);
-    for (let y = 36; y <= 246; y += 8) {
+    for (let y = 34; y <= 248; y += 7) {
       const yDist = Math.abs(y - 134) / 118;
       const env = colWeight * Math.max(0, 1 - yDist * yDist);
-      if (env < 0.22) continue;
-      // Subtle deterministic raindrop ripple so vertical columns feel organic without flickering
-      const pulse = 0.72 + 0.28 * (((ci * 7 + Math.floor(y / 8) * 3) % 5) / 4);
-      const lv = Math.min(3.0, env * 3.1 * pulse);
-      if (lv < 0.75) continue;
-      // Left side: keep dots completely off the upper-left clock/weather and lower-left usage/messages text blocks
-      const clearLeftText = x >= 39 && (y < 82 || y > 144);
+      if (env < 0.2) continue;
+      const pulse = 0.72 + 0.28 * (((ci * 7 + Math.floor(y / 7) * 3) % 5) / 4);
+      const lv = Math.min(spec.veilPeak, env * (spec.veilPeak + 0.3) * pulse);
+      if (lv < 0.72) continue;
+      const clearLeftText = x >= spec.textLeft - 5 && (y < spec.wxY + 12 || y > spec.barYs[0] - 12);
       if (!clearLeftText) g.putMax(x, y, lv);
-      // Right mirror: keep dots off the upper-right meeting/markets and bottom-right coding blocks
       const mx = W - 1 - x;
-      const clearRightText = mx <= 537 && (y < 114 || y > 224);
+      const clearRightText = mx <= spec.rightX + 5 && (y < spec.mktRowsY[2] + 12 || y > spec.codingY - 12);
       if (!clearRightText) g.putMax(mx, y, lv);
     }
   }
 
   // 3. Soft localized Gaussian bloom behind hero clock (NEVER on small body text!)
   if (opts.hasClock) {
-    g.addSoftEllipse(98, 30, 62, 21, 2.4);
-    g.addAnchorNode(lx, 30, 12, 3.0);
+    const [bx, by, brx, bry, bpk] = spec.clockBloom;
+    g.addSoftEllipse(bx, by, brx, bry, bpk);
+    g.addAnchorNode(lx, spec.clockY, 12, 3.0);
   }
 
   // 4. Soft horizontal L1-L2.5 fog highlight ribbon behind the upper-right focal meeting row
   if (opts.hasMeeting) {
-    for (let y = 19; y <= 40; y++) {
-      const vy = 1 - Math.pow(Math.abs(y - 29.5) / 11, 2);
+    const cy = (spec.mtgRibbonY0 + spec.mtgRibbonY1) / 2;
+    const halfH = (spec.mtgRibbonY1 - spec.mtgRibbonY0) / 2 + 0.5;
+    for (let y = spec.mtgRibbonY0; y <= spec.mtgRibbonY1; y++) {
+      const vy = 1 - Math.pow(Math.abs(y - cy) / halfH, 2);
       if (vy <= 0) continue;
-      for (let x = 386; x <= 541; x++) {
-        const vx = x < 416 ? (x - 386) / 30 : 1;
-        g.putMax(x, y, 2.3 * vx * Math.pow(vy, 0.7));
+      for (let x = spec.mtgRibbonX0; x <= rx - 2; x++) {
+        const vxLeft = x < spec.mtgRibbonX0 + 30 ? (x - spec.mtgRibbonX0) / 30 : 1;
+        const vxRight = x > rx - 8 ? clamp((rx - x) / 8, 0.35, 1) : 1;
+        g.putMax(x, y, 2.2 * vxLeft * vxRight * Math.pow(vy, 0.75));
       }
     }
-    g.addAnchorNode(rx, 29, 12, 3.2);
+    g.addAnchorNode(rx, spec.mtgY, 12, 3.2);
   }
 
   // 5. Quiet datum anchor nodes for markets, messages, and coding alerts
-  if (opts.hasMkt) g.addAnchorNode(rx, 56, 11, 2.6);
+  if (opts.hasMkt) g.addAnchorNode(rx, spec.mktOpenY, 11, 2.6);
   if (opts.hasMsgs) {
-    g.addAnchorNode(lx, 236, 10, 2.2);
-    g.addAnchorNode(lx, 250, 8, 1.8);
+    g.addAnchorNode(lx, spec.msgsY, 10, 2.2);
+    g.addAnchorNode(lx, spec.msgsY + spec.msgsPitch, 8, 1.8);
   }
   if (opts.hasCoding) {
-    g.addAnchorNode(rx, 237, opts.hasWaiting ? 13 : 10, opts.hasWaiting ? 3.4 : 2.2);
-    g.addAnchorNode(rx, 253, 9, 2.0);
+    g.addAnchorNode(rx, spec.codingY, opts.hasWaiting ? 13 : 10, opts.hasWaiting ? 3.4 : 2.2);
+    g.addAnchorNode(rx, spec.codingY + spec.codingPitch, 9, 2.0);
   }
 
-  // 6. Bottom whisper dotted horizon rail + glowing raindrop orb + 3 fading phosphor trail dots
+  // 6. Bottom whisper dotted horizon rail + glowing raindrop orb + 3 fading phosphor trail droplets
   if (opts.hasRail) {
     const ry = 275;
     for (let x = 166; x <= 410; x += 5) {
-      // Leave clean breathing space immediately around the raindrop and its 3 phosphor trail droplets
       const rel = (x - orbX) * orbTrailDir;
       if (Math.abs(x - orbX) <= 7 || (rel > 0 && rel <= 30)) continue;
       const edge = Math.min(clamp((x - 166) / 34, 0, 1), clamp((410 - x) / 34, 0, 1));
       const lv = Math.max(1, Math.round(edge * 4.5));
       g.putMax(x, ry, lv);
     }
-    // Ambient circular glow strictly beneath the raindrop orb
     g.addSoftEllipse(orbX, ry, 13, 10, 4.2);
-    // Pixel-sculpted glowing raindrop silhouette (pointed tip up at y=270, rounded luminous drop down to y=279)
     const dropRows: [number, number, number][] = [
       [-5, 0, 11],
       [-4, 0, 14],
@@ -396,7 +522,6 @@ function paintAtmosphere(
         g.putMax(orbX + dx, ry + dy, edgeFade);
       }
     }
-    // Three distinct fading 2x2 phosphor trail droplets along the dotted rail
     const trail: [number, number][] = [[10, 11], [18, 7], [26, 4]];
     for (const [offset, lv] of trail) {
       const tx = orbX + orbTrailDir * offset;
@@ -413,26 +538,29 @@ function paintAtmosphere(
   g.flush(ctx, hud, design);
 }
 
-// Draw a crisp 3-row x 14-column dot-matrix progress bar (2x2 dots on 4px x 3px pitch = 54x8 px).
+// Draw a crisp 3-row dot-matrix progress bar sized per layout preset.
 function drawDotMatrixBar(
   ctx: HudContext,
   hud: HudRenderer,
   design: HudDesign,
+  spec: LayoutSpec,
   x0: number,
   yCenter: number,
   ratio: number | null,
   litLevel: number,
 ) {
-  const cols = 14, rows = 3;
-  const top = Math.round(yCenter - 4);
+  const { barCols: cols, barPitchX: px, barPitchY: py, barDotW: dw, barDotH: dh } = spec;
+  const rows = 3;
+  const totalH = (rows - 1) * py + dh;
+  const top = Math.round(yCenter - totalH / 2);
   const litCols = ratio === null ? 0 : clamp(Math.round(clamp(ratio, 0, 1) * cols), 0, cols);
   const dimLevel = ratio === null ? 1 : 2;
   for (let c = 0; c < cols; c++) {
     const lv = c < litCols ? litLevel : dimLevel;
     ctx.fillStyle = hud.inkAt(design, lv);
-    const x = x0 + c * 4;
+    const x = x0 + c * px;
     for (let r = 0; r < rows; r++) {
-      ctx.fillRect(x, top + r * 3, 2, 2);
+      ctx.fillRect(x, top + r * py, dw, dh);
     }
   }
 }
@@ -455,7 +583,6 @@ function drawCodingMark(ctx: HudContext, hud: HudRenderer, design: HudDesign, ki
   }
 }
 
-// Format a numeric bar's normalized fill ratio 0..1 from any field type cleanly.
 function fieldRatio(slot: HudSlot, f: ReturnType<HudRenderer['resolveField']>, hud: HudRenderer): number | null {
   if (f.value === null || !Number.isFinite(f.value)) return null;
   const def = hud.FIELD[slot.field] as { range?: [number, number] } | undefined;
@@ -465,7 +592,6 @@ function fieldRatio(slot: HudSlot, f: ReturnType<HudRenderer['resolveField']>, h
   return clamp((f.value - min) / (max - min), 0, 1);
 }
 
-// Format a list slot's rows for feed.messages, feed.coding, or feed.agenda.
 type ListRow = { mark?: 'waiting' | 'done'; head: string; body: string };
 function resolveListRows(field: string, data: HudData): ListRow[] {
   if (field === 'feed.messages') {
@@ -495,31 +621,35 @@ function fmtSignedPct(v: number): string {
   return `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
 }
 
-// Compute x-positions for the bottom module whisper rail (leaves >= 14px air gap to left/right feeds).
-function railPositions(modules: string[]): number[] {
+function railPositions(modules: string[], spec: LayoutSpec): number[] {
   const n = modules.length;
   if (!n) return [];
   if (n === 1) return [W / 2];
-  const span = Math.min(160, (n - 1) * 32);
+  const span = Math.min(spec.railSpan, (n - 1) * spec.railStep);
   const start = W / 2 - span / 2;
   return modules.map((_, i) => Math.round(start + (span * i) / (n - 1)));
 }
 
 // Main Track 2 Rain Archive renderer (matches HudRenderer#drawHud report contract).
-export function drawRainArchive(ctx: HudContext, data: HudData, design: HudDesign, hud: HudRenderer): HudReport {
+export function drawRainArchive(
+  ctx: HudContext,
+  data: HudData,
+  design: HudDesign,
+  hud: HudRenderer,
+  size: RainArchiveSize = 'compact',
+): HudReport {
+  const spec = LAYOUTS[size];
   const report: HudReport = { slots: [], texts: [], warnings: [] };
   const byId = new Map(design.slots.filter(s => s.show).map(s => [s.id, s]));
   const pxFont = hud.FONTS.scientifica ? parsePixel(hud.FONTS.scientifica) : null;
 
-  // Clear entire 576x288 canvas to pure transparent black (#000000).
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, W, H);
 
-  // Resolve rail state before painting atmosphere so the raindrop orb + trail sit under the selected module.
   const modules = ((data.modules as string[] | undefined) ?? []).filter(Boolean);
   const ball = modules.length ? clamp(Math.round(Number(data.ball ?? 0)), 0, modules.length - 1) : 0;
   const active = modules.length ? clamp(Math.round(Number(data.module ?? ball)), 0, modules.length - 1) : 0;
-  const xs = railPositions(modules);
+  const xs = railPositions(modules, spec);
   const orbX = xs[ball] ?? W / 2;
   const orbTrailDir: 1 | -1 = ball >= modules.length - 1 && modules.length > 1 ? -1 : 1;
 
@@ -528,7 +658,7 @@ export function drawRainArchive(ctx: HudContext, data: HudData, design: HudDesig
   const hasWaiting = codingRows.some(r => r.mark === 'waiting');
 
   // 1. Atmospheric layer (datum threads, outer micro-dot rain veil, localized focal bloom, whisper rail + raindrop orb)
-  paintAtmosphere(ctx, hud, design, orbX, orbTrailDir, {
+  paintAtmosphere(ctx, hud, design, spec, orbX, orbTrailDir, {
     hasClock: byId.has('time'),
     hasMeeting: byId.has('mtg_title') || byId.has('mtg_in'),
     hasMkt: byId.has('mkt_open') || byId.has('idx1') || byId.has('idx2') || byId.has('tkr1'),
@@ -542,44 +672,56 @@ export function drawRainArchive(ctx: HudContext, data: HudData, design: HudDesig
     report.slots.push({ id: s.id, kind: s.kind, box: [x0, y0, x1, y1] });
   };
   const showVal = (s: HudSlot) => hud.resolveField(s.field, s.params, data);
+  const drawBody = (
+    usePixel: boolean,
+    slotId: string,
+    raw: string,
+    x: number,
+    y: number,
+    cap: number,
+    maxW: number,
+    align: 'left' | 'center' | 'right',
+    level: number,
+  ) => (usePixel && pxFont
+    ? drawPixelText(ctx, hud, design, report, pxFont, slotId, raw, x, y, maxW, align, level)
+    : drawMixedText(ctx, hud, design, report, pxFont, slotId, raw, x, y, cap, maxW, align, level, 'blexmono', 400));
 
   // 2. Upper-left: hero time, date, combined crisp weather/sub-readout line
   const timeSlot = byId.get('time');
   if (timeSlot) {
     const f = showVal(timeSlot);
     const label = timeSlot.field === 'time.clock' ? f.text : (f.full || f.text);
-    const cap = timeSlot.field === 'time.clock' ? 25 : 18;
-    const w = drawMixedText(ctx, hud, design, report, pxFont, timeSlot.id, label, 44, 30, cap, 140, 'left', timeSlot.brightness, 'blexmono', 400);
-    rec(timeSlot, 44, 16, 44 + Math.max(40, w), 44);
+    const cap = timeSlot.field === 'time.clock' ? spec.clockCap : spec.clockAltCap;
+    const w = drawMixedText(ctx, hud, design, report, pxFont, timeSlot.id, label, spec.textLeft, spec.clockY, cap, 140, 'left', timeSlot.brightness, 'blexmono', 400);
+    rec(timeSlot, spec.textLeft, Math.round(spec.clockY - cap / 2), spec.textLeft + Math.max(36, w), Math.round(spec.clockY + cap / 2));
   }
   const dateSlot = byId.get('date');
   if (dateSlot) {
     const f = showVal(dateSlot);
     const txt = (dateSlot.field === 'date' ? f.text : f.full || f.text).toUpperCase();
-    const w = drawMixedText(ctx, hud, design, report, pxFont, dateSlot.id, txt, 44, 54, 8.5, 144, 'left', dateSlot.brightness, 'blexmono', 400);
-    rec(dateSlot, 44, 49, 44 + Math.max(24, w), 60);
+    const w = drawMixedText(ctx, hud, design, report, pxFont, dateSlot.id, txt, spec.textLeft, spec.dateY, spec.dateCap, 140, 'left', dateSlot.brightness, 'blexmono', 400);
+    rec(dateSlot, spec.textLeft, spec.dateY - 5, spec.textLeft + Math.max(24, w), spec.dateY + 5);
   }
   const wxSlots = [byId.get('wx_temp'), byId.get('wx_cond'), byId.get('wx_hum')].filter((s): s is HudSlot => !!s);
   if (wxSlots.length) {
-    let pen = 44;
-    const maxRight = 194;
+    let pen = spec.textLeft;
     for (let i = 0; i < wxSlots.length; i++) {
       const s = wxSlots[i];
-      if (i > 0 && pen + 14 < maxRight) {
-        drawMixedText(ctx, hud, design, report, pxFont, s.id, '\u00b7', pen + 4, 69, 8, 10, 'left', Math.max(4, s.brightness - 4), 'blexmono', 400);
-        pen += 13;
+      if (i > 0 && pen + 12 < spec.wxMaxRight) {
+        drawMixedText(ctx, hud, design, report, pxFont, s.id, '\u00b7', pen + 3, spec.wxY, spec.wxCap, 10, 'left', Math.max(4, s.brightness - 4), 'blexmono', 400);
+        pen += 11;
       }
       const f = showVal(s);
       const val = f.type === 'pct' ? (f.full || f.text) : f.text;
       const txt = (s.field.startsWith('weather.') ? (val || '--') : (f.full || f.text || '--')).toUpperCase();
-      const w = drawMixedText(ctx, hud, design, report, pxFont, s.id, txt, pen, 69, 8, Math.max(12, maxRight - pen), 'left', s.brightness, 'blexmono', 400);
-      rec(s, pen, 64, pen + Math.max(12, w), 74);
+      const w = drawMixedText(ctx, hud, design, report, pxFont, s.id, txt, pen, spec.wxY, spec.wxCap, Math.max(12, spec.wxMaxRight - pen), 'left', s.brightness, 'blexmono', 400);
+      rec(s, pen, spec.wxY - 4, pen + Math.max(12, w), spec.wxY + 5);
       pen += w;
     }
   }
 
-  // 3. Upper-right: focal meeting fog-ribbon + markets cluster (right-aligned to x = 533)
-  const rightX = 533;
+  // 3. Upper-right: focal meeting fog-ribbon + markets cluster
+  const { rightX } = spec;
   const mtgTitle = byId.get('mtg_title');
   const mtgIn = byId.get('mtg_in');
   if (mtgTitle || mtgIn) {
@@ -587,19 +729,19 @@ export function drawRainArchive(ctx: HudContext, data: HudData, design: HudDesig
     if (mtgIn) {
       const fi = showVal(mtgIn);
       const inTxt = (fi.value === null && fi.text === '--') ? '--' : (mtgIn.field === 'meeting.in' ? fi.text : fi.full || fi.text).toUpperCase();
-      inW = drawMixedText(ctx, hud, design, report, pxFont, mtgIn.id, inTxt, rightX, 29, 8.5, 50, 'right', mtgIn.brightness, 'blexmono', 400);
-      rec(mtgIn, rightX - Math.max(16, inW), 24, rightX, 35);
+      inW = drawMixedText(ctx, hud, design, report, pxFont, mtgIn.id, inTxt, rightX, spec.mtgY, spec.mtgCap, 48, 'right', mtgIn.brightness, 'blexmono', 400);
+      rec(mtgIn, rightX - Math.max(14, inW), spec.mtgY - 5, rightX, spec.mtgY + 5);
     }
     if (mtgTitle) {
       const ft = showVal(mtgTitle);
       const titleTxt = (ft.text && ft.text !== '--' ? ft.text : '--').toUpperCase();
-      const sepGap = mtgIn ? inW + 14 : 0;
+      const sepGap = mtgIn ? inW + 12 : 0;
       if (mtgIn) {
-        drawMixedText(ctx, hud, design, report, pxFont, mtgTitle.id, '\u00b7', rightX - inW - 7, 29, 8.5, 8, 'center', Math.max(5, mtgTitle.brightness - 4), 'blexmono', 400);
+        drawMixedText(ctx, hud, design, report, pxFont, mtgTitle.id, '\u00b7', rightX - inW - 6, spec.mtgY, spec.mtgCap, 8, 'center', Math.max(5, mtgTitle.brightness - 4), 'blexmono', 400);
       }
-      const avail = Math.max(40, 146 - sepGap);
-      const tw = drawMixedText(ctx, hud, design, report, pxFont, mtgTitle.id, titleTxt, rightX - sepGap, 29, 8.5, avail, 'right', mtgTitle.brightness, 'blexmono', 400);
-      rec(mtgTitle, rightX - sepGap - Math.max(20, tw), 24, rightX - sepGap, 35);
+      const avail = Math.max(40, spec.mtgMaxW - sepGap);
+      const tw = drawMixedText(ctx, hud, design, report, pxFont, mtgTitle.id, titleTxt, rightX - sepGap, spec.mtgY, spec.mtgCap, avail, 'right', mtgTitle.brightness, 'blexmono', 400);
+      rec(mtgTitle, rightX - sepGap - Math.max(18, tw), spec.mtgY - 5, rightX - sepGap, spec.mtgY + 5);
     }
   }
 
@@ -607,16 +749,16 @@ export function drawRainArchive(ctx: HudContext, data: HudData, design: HudDesig
   if (mktOpen) {
     const f = showVal(mktOpen);
     const txt = `${f.short} ${f.text}`.trim().toUpperCase();
-    const w = drawMixedText(ctx, hud, design, report, pxFont, mktOpen.id, txt, rightX, 56, 9, 144, 'right', mktOpen.brightness, 'blexmono', 400);
-    rec(mktOpen, rightX - Math.max(30, w), 50, rightX, 62);
+    const w = drawMixedText(ctx, hud, design, report, pxFont, mktOpen.id, txt, rightX, spec.mktOpenY, spec.mktOpenCap, 140, 'right', mktOpen.brightness, 'blexmono', 400);
+    rec(mktOpen, rightX - Math.max(26, w), spec.mktOpenY - 5, rightX, spec.mktOpenY + 5);
   }
 
-  const mktRows: [string, number][] = [['idx1', 73], ['idx2', 87], ['tkr1', 101]];
-  for (const [id, y] of mktRows) {
-    const s = byId.get(id);
+  const mktIds = ['idx1', 'idx2', 'tkr1'] as const;
+  for (let i = 0; i < mktIds.length; i++) {
+    const s = byId.get(mktIds[i]);
     if (!s) continue;
+    const y = spec.mktRowsY[i];
     const f = showVal(s);
-    // For ticker.price, also append the signed % change from data.tickers when available (matching the concept art).
     let valTxt = f.text;
     if (s.field === 'ticker.price' && f.value !== null) {
       const tickers = data.tickers as Record<string, { price?: number; chg?: number }> | undefined;
@@ -626,85 +768,80 @@ export function drawRainArchive(ctx: HudContext, data: HudData, design: HudDesig
     } else if (s.field === 'index.move' && f.value !== null) {
       valTxt = fmtSignedPct(f.value);
     }
-    const valW = drawMixedText(ctx, hud, design, report, pxFont, s.id, valTxt, rightX, y, 8, 102, 'right', s.brightness, 'blexmono', 400);
+    const valW = drawMixedText(ctx, hud, design, report, pxFont, s.id, valTxt, rightX, y, spec.mktRowCap, 98, 'right', s.brightness, 'blexmono', 400);
     const lbl = (f.short || '').toUpperCase();
-    const lblMax = Math.max(18, 144 - valW - 6);
-    const lblW = drawMixedText(ctx, hud, design, report, pxFont, s.id, lbl, rightX - valW - 6, y, 8, lblMax, 'right', Math.max(5, s.brightness - 3), 'blexmono', 400);
-    rec(s, rightX - valW - 6 - lblW, y - 5, rightX, y + 5);
+    const lblMax = Math.max(18, 140 - valW - 5);
+    const lblW = drawMixedText(ctx, hud, design, report, pxFont, s.id, lbl, rightX - valW - 5, y, spec.mktRowCap, lblMax, 'right', Math.max(5, s.brightness - 3), 'blexmono', 400);
+    rec(s, rightX - valW - 5 - lblW, y - 4, rightX, y + 4);
   }
 
   // 4. Lower-left: 5 dot-matrix usage bars (any numeric complication works seamlessly)
-  const barSlots: [string, number][] = [['u1', 154], ['u2', 167], ['u3', 180], ['u4', 193], ['u5', 206]];
-  for (const [id, y] of barSlots) {
-    const s = byId.get(id);
+  const barIds = ['u1', 'u2', 'u3', 'u4', 'u5'] as const;
+  for (let i = 0; i < barIds.length; i++) {
+    const s = byId.get(barIds[i]);
     if (!s) continue;
+    const y = spec.barYs[i];
     const f = showVal(s);
     const ratio = fieldRatio(s, f, hud);
     const warn = f.value !== null && /^(claude|codex|cursor|agy)\./.test(s.field) && f.value >= 80;
     const lbl = (USAGE_SHORT[s.field] ?? f.short ?? '').toUpperCase();
     const lv = warn ? 15 : s.brightness;
     const valTxt = f.type === 'pct' ? (f.full || f.text) : f.text;
-    drawMixedText(ctx, hud, design, report, pxFont, s.id, lbl, 44, y, 7.5, 34, 'left', Math.max(4, lv - 2), 'blexmono', 400);
-    drawDotMatrixBar(ctx, hud, design, 82, y, ratio, lv);
-    drawMixedText(ctx, hud, design, report, pxFont, s.id, valTxt, 174, y, 7.5, 34, 'right', lv, 'blexmono', 400);
-    rec(s, 44, y - 5, 174, y + 5);
+    drawMixedText(ctx, hud, design, report, pxFont, s.id, lbl, spec.textLeft, y, spec.barCap, spec.barX - spec.textLeft - 3, 'left', Math.max(4, lv - 2), 'blexmono', 400);
+    drawDotMatrixBar(ctx, hud, design, spec, spec.barX, y, ratio, lv);
+    drawMixedText(ctx, hud, design, report, pxFont, s.id, valTxt, spec.barValX, y, spec.barCap, 36, 'right', lv, 'blexmono', 400);
+    rec(s, spec.textLeft, y - 4, spec.barValX, y + 4);
   }
 
-  // 5. Bottom-left: borderless 3-line rolling Messages (crisp, bright, CJK-safe, zero text blur)
+  // 5. Bottom-left: borderless 3-line rolling Messages (compact uses crisp 7px Scientifica; large uses 8px IBM Plex Mono)
   const msgsSlot = byId.get('msgs');
   if (msgsSlot) {
     const lines = Math.max(1, Math.min(4, Number(msgsSlot.lines ?? 3)));
     const rows = resolveListRows(msgsSlot.field, data).slice(0, lines);
-    const yStart = 234;
-    const pitch = 14;
     if (!rows.length) {
-      drawMixedText(ctx, hud, design, report, pxFont, msgsSlot.id, '--', 44, yStart, 8, 136, 'left', Math.max(4, msgsSlot.brightness - 8), 'blexmono', 400);
+      drawBody(spec.msgsPixel, msgsSlot.id, '--', spec.textLeft, spec.msgsY, spec.msgsCap, spec.msgsMaxRight - spec.textLeft, 'left', Math.max(4, msgsSlot.brightness - 8));
     } else {
       for (let i = 0; i < rows.length; i++) {
-        const y = yStart + i * pitch;
+        const y = spec.msgsY + i * spec.msgsPitch;
         const row = rows[i];
-        let x = 44;
-        const maxRight = 180;
+        let x = spec.textLeft;
         if (row.mark) {
           drawCodingMark(ctx, hud, design, row.mark, x + 2, y, row.mark === 'waiting' ? 15 : 11);
           x += 9;
         }
         if (row.head) {
-          const hw = drawMixedText(ctx, hud, design, report, pxFont, msgsSlot.id, row.head, x, y, 8, Math.max(20, (maxRight - x) * 0.48), 'left', msgsSlot.brightness, 'blexmono', 400);
+          const hw = drawBody(spec.msgsPixel, msgsSlot.id, row.head, x, y, spec.msgsCap, Math.max(20, (spec.msgsMaxRight - x) * 0.48), 'left', msgsSlot.brightness);
           x += hw + 4;
         }
-        if (row.body && x < maxRight - 8) {
-          drawMixedText(ctx, hud, design, report, pxFont, msgsSlot.id, row.body, x, y, 8, maxRight - x, 'left', Math.max(6, msgsSlot.brightness - 3), 'blexmono', 400);
+        if (row.body && x < spec.msgsMaxRight - 8) {
+          drawBody(spec.msgsPixel, msgsSlot.id, row.body, x, y, spec.msgsCap, spec.msgsMaxRight - x, 'left', Math.max(6, msgsSlot.brightness - 3));
         }
       }
     }
-    rec(msgsSlot, 44, yStart - 5, 180, yStart + (lines - 1) * pitch + 6);
+    rec(msgsSlot, spec.textLeft, spec.msgsY - 5, spec.msgsMaxRight, spec.msgsY + (lines - 1) * spec.msgsPitch + 5);
   }
 
   // 6. Bottom-right: borderless 2-line Coding notifications (crisp pixel diamond/check + CJK-safe text)
   if (codingSlot) {
     const lines = Math.max(1, Math.min(3, Number(codingSlot.lines ?? 2)));
     const rows = codingRows.slice(0, lines);
-    const yStart = 237;
-    const pitch = 16;
-    const minLeft = 396;
     if (!rows.length) {
-      drawMixedText(ctx, hud, design, report, pxFont, codingSlot.id, '--', rightX, yStart, 8, 136, 'right', Math.max(4, codingSlot.brightness - 8), 'blexmono', 400);
+      drawBody(spec.codingPixel, codingSlot.id, '--', rightX, spec.codingY, spec.codingCap, rightX - spec.codingMinLeft, 'right', Math.max(4, codingSlot.brightness - 8));
     } else {
       for (let i = 0; i < rows.length; i++) {
-        const y = yStart + i * pitch;
+        const y = spec.codingY + i * spec.codingPitch;
         const row = rows[i];
         const lineTxt = row.head ? `${row.head} ${row.body}`.trim() : row.body;
-        const markGap = row.mark ? 10 : 0;
-        const avail = rightX - minLeft - markGap;
+        const markGap = row.mark ? 12 : 0;
+        const avail = rightX - spec.codingMinLeft - markGap;
         const lv = row.mark === 'waiting' ? codingSlot.brightness : Math.max(6, codingSlot.brightness - 3);
-        const tw = drawMixedText(ctx, hud, design, report, pxFont, codingSlot.id, lineTxt, rightX, y, 8, avail, 'right', lv, 'blexmono', 400);
+        const tw = drawBody(spec.codingPixel, codingSlot.id, lineTxt, rightX, y, spec.codingCap, avail, 'right', lv);
         if (row.mark) {
-          drawCodingMark(ctx, hud, design, row.mark, rightX - tw - 6, y, row.mark === 'waiting' ? 15 : 11);
+          drawCodingMark(ctx, hud, design, row.mark, rightX - tw - (row.mark === 'done' ? 8 : 7), y, row.mark === 'waiting' ? 15 : 11);
         }
       }
     }
-    rec(codingSlot, minLeft, yStart - 5, rightX, yStart + (lines - 1) * pitch + 6);
+    rec(codingSlot, spec.codingMinLeft, spec.codingY - 5, rightX, spec.codingY + (lines - 1) * spec.codingPitch + 5);
   }
 
   // 7. Bottom-centre: module whisper rail labels above the dotted line and glowing raindrop orb
@@ -714,9 +851,9 @@ export function drawRainArchive(ctx: HudContext, data: HudData, design: HudDesig
       const isBall = i === ball;
       const isActive = i === active;
       const lv = isBall ? 15 : isActive ? 10 : 7;
-      drawMixedText(ctx, hud, design, report, pxFont, modSlot.id, modules[i], xs[i], 259, 8.5, 30, 'center', lv, 'robotomono', isBall ? 600 : 400);
+      drawMixedText(ctx, hud, design, report, pxFont, modSlot.id, modules[i], xs[i], spec.railY, spec.railCap, spec.railStep, 'center', lv, 'robotomono', isBall ? 600 : 400);
     }
-    rec(modSlot, Math.max(166, (xs[0] ?? 208) - 16), 253, Math.min(410, (xs[xs.length - 1] ?? 368) + 16), 282);
+    rec(modSlot, Math.max(166, (xs[0] ?? 208) - 16), spec.railY - 6, Math.min(410, (xs[xs.length - 1] ?? 368) + 16), 282);
   }
 
   // Geometry validation matching Track 1 warnings (canvas bounds + keep-clear guard)
@@ -733,3 +870,8 @@ export function drawRainArchive(ctx: HudContext, data: HudData, design: HudDesig
 
   return report;
 }
+
+export const drawRainArchiveCompact = (ctx: HudContext, data: HudData, design: HudDesign, hud: HudRenderer) =>
+  drawRainArchive(ctx, data, design, hud, 'compact');
+export const drawRainArchiveLarge = (ctx: HudContext, data: HudData, design: HudDesign, hud: HudRenderer) =>
+  drawRainArchive(ctx, data, design, hud, 'large');
