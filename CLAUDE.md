@@ -99,6 +99,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock has the intraday page and all
+  nine company pages, including analyst recommendations and 30 invented brokers. Demo and mock prices use seeded
+  paths, and Demo indices show three months of daily closes. See docs/worklog.md.
 - 2026-12-11 UTC worker flaky-watch-residency (Codex GPT-6, NOT merged): the watch speech residency test
   delivers key-file notifications directly. All 30 loaded runs of tests/watch-api.test.mjs passed. See docs/worklog.md.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): HUD style name "Vector Ledger" on the phone card; portal set

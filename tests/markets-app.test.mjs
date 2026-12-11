@@ -10,6 +10,7 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import { hdMonoChars, monoWidth } from './hd-mono-font.mjs';
 import { createCapitalIqMockProvider } from '../bridge/markets-capital-iq-mock.mjs';
+import * as synthetic from '../app/src/markets-synthetic.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
@@ -38,7 +39,7 @@ const desk = load('markets-desk.ts', { require: name => imports[name] });
 // The company view (2026-12-10): the phone card imports its models and the panel.
 imports['./markets-company'] = load('markets-company.ts', { require: name => imports[name] });
 imports['./phone-company'] = load('phone-company.ts', { require: name => imports[name] });
-const demo = load('markets-demo.ts', { require: () => ({}) });
+const demo = load('markets-demo.ts', { require: () => synthetic });
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const inLang = (lang, fn) => { const before = i18n.getLang(); i18n.setLang(lang); try { return fn(); } finally { i18n.setLang(before); } };
 // The same for an async body: the language stays set until it has finished.
@@ -528,7 +529,7 @@ test('a saved Yahoo or Demo source loads as Twelve Data + FMP, and Settings has 
   });
 });
 
-test('the phone offers Capital IQ Mock only when listed by the bridge and opens its chart without phone keys', async () => {
+test('the phone offers Capital IQ Mock only when listed by the bridge and opens its company view without phone keys', async () => {
   const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
   const card = load('phone-markets.ts', { document, require: name => imports[name] });
   const provider = createCapitalIqMockProvider();
@@ -539,9 +540,10 @@ test('the phone offers Capital IQ Mock only when listed by the bridge and opens 
   const envelope = { ok: true, provider: id, source, delayNote, asOf: quote.asOf };
   const remote = {
     settings: async () => ({ ...envelope, watchlist: [symbol, 'MISSING'], max: 30,
-      providers: [{ id, name, source, delayNote, where, company, intraday: true }] }),
+      providers: [{ id, name, source, delayNote, where, company: typeof company === 'function', intraday: true }] }),
     quotes: async () => ({ ...envelope, items }),
     detail: async () => ({ ...envelope, symbol, quote }),
+    company: async () => imports['./markets-company'].parseCompanyAnswer({ company: await provider.company(symbol, quote) }),
     intraday: async () => intraday.parseIntradayAnswer({ intraday: await provider.intraday(symbol, quote) }),
   };
   const stored = new Map();
@@ -565,15 +567,18 @@ test('the phone offers Capital IQ Mock only when listed by the bridge and opens 
   assert.equal(document.querySelector('#markets-providers input[type="password"]'), null);
   panel.render(true);
   await settle();
-  assert.match(document.querySelector('#markets-source').textContent, /CIQ Mock.*Invented snapshot/);
+  assert.match(document.querySelector('#markets-source').textContent, /Capital IQ Mock.*Invented snapshot/);
   assert.match(document.querySelector('#markets-list').textContent, /MOCKNW.*49\.24.*MISSING.*unknown ticker/i);
   const first = document.querySelector('#markets-list .mkt-open');
   first.dispatchEvent(new document.defaultView.Event('click'));
   await settle();
   const ticker = document.getElementById(first.getAttribute('aria-controls'));
   assert.ok(ticker.querySelector('svg'));
-  assert.match(ticker.textContent, /CIQ Mock.*synthetic/);
-  assert.match(ticker.textContent, /Previous close 48\.10/);
+  assert.match(ticker.textContent, /Capital IQ Mock.*synthetic/);
+  assert.ok(ticker.querySelector('.cv-intraday'));
+  assert.ok(ticker.querySelector('.cv-anr-svg'));
+  assert.equal(ticker.querySelectorAll('.cv-brokers-table tbody tr').length, 30);
+  assert.ok([...ticker.querySelectorAll('.cv-source')].every(line => /Capital IQ Mock.*data/.test(line.textContent)));
 });
 
 test('the Settings Markets card offers the source radios, the keys they need, and a terms line', async () => {

@@ -10,9 +10,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { loadCompanyModules } from './markets-company-load.mjs';
 import { createBridge } from '../bridge/server.mjs';
 import { createMarkets, MarketsError } from '../bridge/markets.mjs';
 import { CAPITAL_IQ_MOCK, createCapitalIqMockProvider } from '../bridge/markets-capital-iq-mock.mjs';
+import { mapCapitalIqCompany } from '../bridge/markets-capital-iq-company.mjs';
 import { anrHistoryRequest, bloombergSecurity, createBloombergProvider, estimateCurrency, fiscalCoveredCalendarYear, fiscalNtmOverlapMs,
   fiscalPeriod, mapBloombergRatingBucket, mapFiscalAnalystCounts, parseAnalystBrokers, parseAnalystSummary, parseAnrHistory,
   priceCompany, toEstimates, toQuote, tradeTime } from '../bridge/markets-bloomberg.mjs';
@@ -100,7 +102,7 @@ test('Capital IQ mock uses the normal bridge watchlist, quote detail, and chart 
   const [provider] = caps.markets.providers;
   assert.equal(provider.id, CAPITAL_IQ_MOCK);
   assert.equal(provider.name, 'Capital IQ Mock');
-  assert.equal(provider.company, false);
+  assert.equal(provider.company, true);
   assert.equal(provider.intraday, true);
   const get = path => call(port, 'GET', `/api/markets/${path}`);
   const settings = (await get('settings')).data;
@@ -108,7 +110,7 @@ test('Capital IQ mock uses the normal bridge watchlist, quote detail, and chart 
   const mixed = await get('quotes?symbols=mockfb,missing,mocknw,mockct');
   assert.equal(mixed.status, 200);
   const { items, source, delayNote, asOf } = mixed.data;
-  assert.equal(source, 'CIQ Mock');
+  assert.equal(source, 'Capital IQ Mock');
   assert.match(delayNote, /Invented.*synthetic/);
   assert.deepEqual(items.map(row => [row.symbol, row.last, row.change, row.error]), [
     ['MOCKFB', 81.11, -1.49, undefined], ['MISSING', undefined, undefined, 'unknown symbol'],
@@ -132,6 +134,7 @@ test('Capital IQ mock uses the normal bridge watchlist, quote detail, and chart 
   assert.equal(intraday.last, detail.data.quote.last);
   assert.equal(intraday.previousClose, detail.data.quote.previousClose);
   assert.equal(intraday.open, intraday.points[0].close);
+  assert.notEqual(intraday.open, intraday.previousClose);
   assert.equal(intraday.high, Math.max(...intraday.points.map(point => point.close)));
   assert.equal(intraday.low, Math.min(...intraday.points.map(point => point.close)));
   assert.deepEqual(intraday.points.at(-1), { t: asOf, close: intraday.last });
@@ -141,7 +144,93 @@ test('Capital IQ mock uses the normal bridge watchlist, quote detail, and chart 
   for (const path of ['detail', 'intraday']) {
     assert.deepEqual(await get(`${path}?symbol=MISSING`), { status: 404, data: { ok: false, error: 'unknown symbol' } });
   }
-  assert.equal((await get('company?symbol=MOCKNW')).status, 404);
+});
+
+test('Capital IQ mock company route covers only its three invented issuers and reconciles financials and consensus', async t => {
+  const { port } = await bridgeWith(t, { config: { bloomberg: { enabled: false }, capitalIqMock: { enabled: true } },
+    realProviders: true });
+  const symbolPath = (route, symbol) => `/api/markets/${route}?provider=${CAPITAL_IQ_MOCK}&symbol=${symbol}`;
+  for (const [symbol, name] of [['MOCKNW', 'Northwind Robotics'], ['MOCKFB', 'Fabrikam Materials'], ['MOCKCT', 'Contoso Power']]) {
+    const result = await call(port, 'GET', symbolPath('company', symbol.toLowerCase()));
+    assert.equal(result.status, 200);
+    const { company } = result.data;
+    const quote = (await call(port, 'GET', symbolPath('detail', symbol))).data.quote;
+    assert.deepEqual([company.symbol, company.name, company.source, company.asOf, company.currency, company.units],
+      [symbol, name, 'Capital IQ Mock', quote.asOf, 'USD', 'millions']);
+    const { price, sharesM, marketCapM, netDebtM, tevM } = company.valuation;
+    assert.equal(price, quote.last);
+    assert.equal(marketCapM, sharesM * price);
+    assert.equal(tevM, marketCapM + netDebtM);
+    assert.deepEqual([company.fiscalYearEndMonth, company.lastFiscalYear, company.lastReportedPeriod, company.nextEarnings],
+      [12, 2025, '2025-12-31', '2026-04-22']);
+    assert.deepEqual(company.forward.map(row => row.label), ['NTM', 'CY2026', 'CY2027', 'CY2028', 'CY2029', 'CY2030', 'CY2031']);
+    for (const row of company.forward) {
+      assert.equal(row.pe, price / row.eps);
+      assert.ok(row.analysts > 0);
+    }
+    assert.equal(company.quarters.length, 8);
+    for (const row of company.quarters.slice(0, 4)) assert.equal(row.surprise, row.actual - row.estimate);
+    assert.ok(company.quarters.slice(4).every(row => row.estimate > 0 && row.actual === undefined));
+    assert.deepEqual(company.annual.map(row => row.kind), [...Array(5).fill('actual'), ...Array(5).fill('estimate')]);
+    const { revenueM, ebitM, eps } = company.annual[4];
+    assert.deepEqual(company.ltm, { revenueM, ebitM, eps });
+    assert.ok(Math.abs(company.quarters.slice(0, 4).reduce((sum, row) => sum + row.actual, 0) - eps) < 0.0001);
+    const earningsM = (ebitM - Math.max(0, netDebtM) * 0.045) * 0.76;
+    assert.ok(Math.abs(eps * sharesM - earningsM) < 0.02);
+    for (const [section, metric] of [['revenue', 'revenueM'], ['ebit', 'ebitM']]) {
+      const { periods, series } = company.segments[section];
+      assert.deepEqual(periods, company.annual.slice(0, 5).map(row => row.label));
+      assert.deepEqual(periods.map((_, i) => series.reduce((sum, row) => sum + row.values[i], 0)), company.annual.slice(0, 5).map(row => row[metric]));
+    }
+    const { summary, brokers, brokerCount, history, historyMonthly } = company.analysts;
+    assert.equal(brokerCount, brokers.length);
+    assert.equal(brokerCount, 30);
+    assert.equal(new Set(brokers.map(row => row.firm)).size, brokerCount);
+    assert.ok(brokers.every((row, i) => row.analyst && row.rating && row.target > 0 && row.date && (i === 0 || row.date < brokers[i - 1].date)));
+    for (const bucket of ['buy', 'hold', 'sell']) assert.equal(summary[bucket], brokers.filter(row => row.bucket === bucket).length);
+    assert.equal(summary.total, brokerCount);
+    assert.equal(summary.targetCount, brokerCount);
+    assert.equal(summary.targetAnalysts, brokerCount);
+    const targets = brokers.map(row => row.target).sort((a, b) => a - b);
+    assert.equal(summary.targetHigh, targets.at(-1));
+    assert.equal(summary.targetLow, targets[0]);
+    assert.ok(Math.abs(summary.targetMean - targets.reduce((a, b) => a + b, 0) / targets.length) < 0.005);
+    assert.ok(Math.abs(summary.targetMedian - (targets[14] + targets[15]) / 2) < 0.0051);
+    assert.equal(summary.upsidePct, (summary.targetMean - price) / price * 100);
+    assert.deepEqual([history.length, historyMonthly.length], [105, 60]);
+    assert.deepEqual(history.at(-1), historyMonthly.at(-1));
+    assert.deepEqual([history.at(-1).price, history.at(-1).target, history.at(-1).consensus], [price, summary.targetMean, summary.consensus]);
+  }
+  for (const symbol of ['MISSING', 'AAPL', 'MSFT', 'NVDA']) {
+    assert.deepEqual(await call(port, 'GET', symbolPath('company', symbol)),
+      { status: 404, data: { ok: false, error: 'unknown symbol' } });
+  }
+  assert.equal((await call(port, 'GET', symbolPath('company', 'MOCKNW'), undefined, '')).status, 401);
+});
+
+test('Capital IQ company mapper reads named columns and ignores records for other identifiers and failed fields', () => {
+  const reply = (Function, Mnemonic, Headers, rows, other = {}) =>
+    ({ Function, Identifier: 'EXAMPLE:', Mnemonic, Headers, ErrMsg: '', Rows: rows.map(Row => ({ Row })), ...other });
+  const records = [
+    reply('GDSP', 'IQ_EPS_EST', ['Value', 'Period'], [['2', 'CY2026'], ['0.4', '2025Q4']]),
+    reply('GDSHE', 'IQ_DILUT_EPS_EXCL', ['Period', 'Value'], [['2025Q4', '0.45']]),
+    reply('GDSP', 'MOCK_SHARES_OUT', ['Value'], [['100']]),
+    reply('GDSP', 'MOCK_SHARES_OUT', ['Value'], [['1']], { Identifier: 'OTHER:' }),
+    reply('GDSP', 'MOCK_NET_DEBT', ['Value'], [['0']]),
+    reply('GDSP', 'IQ_EPS_NUM_EST', ['Period', 'Value'], [['CY2026', '7']]),
+    reply('GDSHE', 'IQ_TOTAL_REV', ['Period', 'Value'], [['FY2025', '600']]),
+    reply('GDSHE', 'IQ_EBIT', ['Period', 'Value'], [['FY2025', '80']], { ErrMsg: 'Unavailable' }),
+    reply('GDSP', 'MOCK_COMPANY', ['Currency', 'FiscalMonth', 'Name', 'NextEarnings', 'AsOf', 'LastReported'],
+      [['USD', '12', 'Example Works', '2026-04-22', '2026-01-15T21:00:00Z', '2025-12-31']]),
+  ];
+  const opts = { symbol: 'EXAMPLE', source: 'Capital IQ Mock', quote: { last: 25, currency: 'USD' } };
+  const company = mapCapitalIqCompany(records, opts);
+  assert.equal(company.name, 'Example Works');
+  assert.deepEqual(company.valuation, { price: 25, sharesM: 100, netDebtM: 0, marketCapM: 2500, tevM: 2500 });
+  assert.deepEqual(company.forward, [{ label: 'CY2026', period: '1CY', eps: 2, analysts: 7, pe: 12.5 }]);
+  assert.deepEqual(company.quarters, [{ label: '2025Q4', actual: 0.45, estimate: 0.4, surprise: 0.45 - 0.4, basis: 'adjusted' }]);
+  assert.deepEqual(company.annual, [{ label: 'FY2025', fiscalYear: 2025, kind: 'actual', revenueM: 600, ebitM: undefined, eps: undefined }]);
+  assert.throws(() => mapCapitalIqCompany(records.slice(0, -1), opts), { code: 'no data', status: 502 });
 });
 
 test('Capital IQ mock transport joins REST responses across reordered symbols and headers', async () => {
@@ -483,6 +572,29 @@ function fakeSpawn(mode, record = []) {
     return nodeSpawn(process.execPath, [FAKE_WORKER], { ...options, env: { ...process.env, MARKETS_FAKE_MODE: mode } });
   };
 }
+
+test('Capital IQ mock company and Bloomberg answer produce the same glasses pages and mock attribution', async t => {
+  const bloomberg = createBloombergProvider({ findPython: async () => ['python-fixture'], spawn: fakeSpawn('ok'), probe: async () => true,
+    now: () => Date.UTC(2026, 11, 10, 8, 0, 0) });
+  t.after(() => bloomberg.close());
+  const mock = createCapitalIqMockProvider();
+  const { company: ui, glasses } = loadCompanyModules();
+  const mockView = ui.parseCompanyAnswer({ company: await mock.company('MOCKNW') });
+  const bbView = ui.parseCompanyAnswer({ company: await bloomberg.company('CTSO HK Equity') });
+  assert.equal(mockView.valuation.price, 49.24);
+  const kinds = pages => Array.from(pages, page => page.kind);
+  const mockPages = ui.companyPages(mockView);
+  assert.deepEqual(kinds(mockPages), kinds(ui.companyPages(bbView)));
+  assert.deepEqual(kinds(mockPages), ['overview', 'table', 'table', 'chart', 'chart', 'chart', 'chart', 'anr', 'analysts']);
+  const intraday = await mock.intraday('MOCKNW');
+  const all = ui.withChartFirst(mockPages, ui.tickerLeadPages({ intraday }, mock.id));
+  for (const page of all) {
+    const foot = ui.companyPageSource(mockView, page, mock.id, Date.parse(mockView.asOf));
+    assert.match(foot, /Capital IQ Mock.*data.*\d\d:\d\d/);
+    const font = glasses.companyPageFont(page, 'terminus', foot);
+    assert.ok(glasses.companyPageFits(page, font, foot), page.kind);
+  }
+});
 
 test('the Bloomberg provider names a closed Terminal at once, without starting Python', async t => {
   const record = [];

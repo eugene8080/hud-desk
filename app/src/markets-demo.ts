@@ -8,8 +8,9 @@
 // Relecloud Launch Systems, a loss-maker whose segments turn profitable one by one while one keeps losing more. The
 // others are worked out from their quote and consensus figures (generatedView). Years are counted from the current
 // year, so the pages read as a December view whenever the demo runs; every number is invented.
-import type { AnalystBroker, AnalystHistoryPoint, AnalystRatingBucket, CompanyAnalysts, CompanyView, MarketDetail, MarketQuote, MarketQuotes, MarketsSettings } from './markets';
-import type { IntradayView } from './markets-contract';
+import type { AnalystBroker, AnalystRatingBucket, CompanyAnalysts, CompanyView, MarketDetail, MarketQuote, MarketQuotes, MarketsSettings } from './markets';
+import type { DailySeriesView, IntradayView } from './markets-contract';
+import { DAY_MS, syntheticAnalystHistory, syntheticDailyCloses, syntheticIntraday } from './markets-synthetic.mjs';
 
 export const DEMO_MARKETS_PROVIDER = { id: 'demo', name: 'Demo data', source: 'Demo data', delayNote: 'Invented sample prices for the demo, not market data.',
   where: 'bridge' as const, company: true, intraday: true };
@@ -20,11 +21,11 @@ const MAX = 30;
 type DemoView = Omit<CompanyView, 'symbol' | 'name' | 'source' | 'asOf' | 'delayNote' | 'currency' | 'units'>;
 type Segment = [name: string, share: number, margin: number, drift: number];
 type DemoCompany = {
-  name: string; last: number; change: number; currency: string; cap?: number;
+  name: string; last: number; change: number; currency: string; cap?: number; volatility?: number;
   years?: [number, number, number, number, number][]; // eps, revenue, ebitda, pe, ev/ebitda for FY1 and FY2
   target?: number; ratings?: [number, number, number, number]; next?: string; // next earnings 'MM-DD', next year
   // The company view: written out (view) or worked out from the figures above (fye, segments).
-  fye?: number; view?: (year: number) => DemoView; segments?: Segment[]; basis?: 'adjusted' | 'gaap';
+  fye?: number; view?: (year: number, symbol: string) => DemoView; segments?: Segment[]; basis?: 'adjusted' | 'gaap';
 };
 
 // Invented brokerage firms and analysts (public repo: never real firms or people).
@@ -54,39 +55,8 @@ const DEMO_RATING_WORDS: Record<AnalystRatingBucket, readonly string[]> = {
 };
 const DEMO_ACTIONS = ['Maintain', 'Reiterate', 'Upgrade', 'Initiate', 'Maintain', 'Reiterate'];
 
-function buildDemoHistory(
-  baseMs: number, count: number, stepDays: number, priceNow: number, targetNow: number,
-  buyNow: number, holdNow: number, sellNow: number, consNow: number, growthRate: number,
-): AnalystHistoryPoint[] {
-  const totalNow = Math.max(1, buyNow + holdNow + sellNow);
-  const points: AnalystHistoryPoint[] = [];
-  for (let i = 0; i < count; i++) {
-    const back = count - 1 - i; // 0 at latest
-    const frac = count > 1 ? i / (count - 1) : 1; // 0 oldest -> 1 newest
-    const date = new Date(baseMs - back * stepDays * 86_400_000).toISOString().slice(0, 10);
-    // Smooth trend + realistic wave tapering to 0 at the latest point so curves arrive cleanly at current price/target.
-    const yearsBack = (back * stepDays) / 365;
-    const taper = 1 - frac;
-    const wave = (Math.sin(frac * Math.PI * 3.1) * 0.09 + Math.cos(frac * Math.PI * 1.7) * 0.06) * taper;
-    const priceScale = back === 0 ? 1 : Math.max(0.35, Math.pow(1 + growthRate, -yearsBack) * (1 + wave));
-    const tgtWave = Math.sin(frac * Math.PI * 2.3 + 0.5) * 0.06 * taper;
-    const tgtScale = back === 0 ? 1 : Math.max(0.4, Math.pow(1 + growthRate * 0.85, -yearsBack) * (1 + tgtWave));
-    const price = r2(priceNow * priceScale);
-    const target = r2(targetNow * tgtScale);
-    const shift = back === 0 ? 0 : Math.round(Math.sin(frac * Math.PI * 2.2) * Math.max(1, totalNow * 0.09) - (1 - frac) * Math.max(1, totalNow * 0.08));
-    const buy = Math.max(0, Math.min(totalNow, buyNow + shift));
-    const sellShift = back === 0 ? 0 : Math.round((1 - frac) * Math.max(0, Math.min(3, Math.ceil(totalNow * 0.06))));
-    const sell = Math.max(0, Math.min(totalNow - buy, sellNow + sellShift));
-    const hold = Math.max(0, totalNow - buy - sell);
-    const total = buy + hold + sell;
-    const consensus = back === 0 ? consNow : r2(Math.max(1, Math.min(5, consNow + (buy - buyNow) / totalNow * 1.4 - (sell - sellNow) / totalNow * 1.2)));
-    points.push({ date, buy, hold, sell, total, consensus, target, price });
-  }
-  return points;
-}
-
 function demoAnalysts(
-  y: number, price: number, targetMean: number, ratings: [number, number, number, number], rows?: number, growthRate = 0.22,
+  symbol: string, y: number, price: number, targetMean: number, ratings: [number, number, number, number], rows?: number, growthRate = 0.22,
 ): CompanyAnalysts {
   const [buy, hold, sell, consensus] = ratings;
   const total = buy + hold + sell;
@@ -118,8 +88,8 @@ function demoAnalysts(
     const action = DEMO_ACTIONS[i % DEMO_ACTIONS.length];
     return { firm, analyst, bucket, rating, score, target, date, action };
   });
-  const history = buildDemoHistory(baseDate, 105, 7, price, targetMean, buy, hold, sell, consensus, growthRate);
-  const historyMonthly = buildDemoHistory(baseDate, 60, 30, price, targetMean, buy, hold, sell, consensus, growthRate);
+  const { history, historyMonthly } = syntheticAnalystHistory(symbol, baseDate,
+    { price, target: targetMean, buy, hold, sell, consensus, growth: growthRate });
   const consensus4w = history.at(-5)?.consensus ?? r2(Math.max(1, consensus - 0.08));
   const price52w = history.at(-53)?.price ?? r2(price / (1 + growthRate));
   const ltmReturnPct = r2(((price - price52w) / price52w) * 100);
@@ -141,7 +111,7 @@ function demoAnalysts(
 
 // ---- The two written out by hand ----
 // Fabrikam Instruments: fiscal year to January; the last reported year is the current calendar year's number.
-function fabrikam(y: number): DemoView {
+function fabrikam(y: number, symbol: string): DemoView {
   const last = y;
   const fy = (k: number) => last + k;
   const actual = [[3120, 720, 1.86], [2870, 410, 1.06], [4150, 1130, 2.92], [5610, 1620, 4.19], [6790, 1905, 4.93]];
@@ -165,12 +135,12 @@ function fabrikam(y: number): DemoView {
         { name: 'Software', values: [40, 25, 90, 130, 175] }, { name: 'Services', values: [30, 25, 30, 35, 40] },
         { name: 'Corporate', values: [-150, -180, -180, -235, -270] }] },
     },
-    analysts: demoAnalysts(y, 131.4, 150, [18, 7, 0, 4.5], 16),
+    analysts: demoAnalysts(symbol, y, 131.4, 150, [18, 7, 0, 4.5], 16),
   };
 }
 // Relecloud Launch Systems: calendar fiscal year, losses narrowing; Satellite broadband turns profitable, Deep space
 // loses more each year.
-function relecloud(y: number): DemoView {
+function relecloud(y: number, symbol: string): DemoView {
   const last = y - 1;
   const fy = (k: number) => last + k;
   const actual = [[1240, -2480, -1.42], [2050, -2190, -1.18], [3610, -1760, -0.95], [5880, -1120, -0.61], [8420, -640, -0.38]];
@@ -193,7 +163,7 @@ function relecloud(y: number): DemoView {
         { name: 'Launch', values: [-420, -290, -180, -60, 40] }, { name: 'Satellite broadband', values: [-1310, -1150, -720, -90, 520] },
         { name: 'Government', values: [90, 120, 150, 170, 190] }, { name: 'Deep space', values: [-840, -870, -1010, -1140, -1390] }] },
     },
-    analysts: demoAnalysts(y, 24.6, 28, [8, 6, 2, 3.8], 14, -0.06),
+    analysts: demoAnalysts(symbol, y, 24.6, 28, [8, 6, 2, 3.8], 14, -0.06),
   };
 }
 
@@ -219,7 +189,7 @@ function quarterRows(last: number, rows: Array<[number, number | undefined]>, ba
 // The demo reads as of December: a quarter that ended by October is reported, as is a fiscal year that did.
 const monthIndex = (year: number, month: number) => year * 12 + month;
 const reported = (y: number, year: number, month: number) => monthIndex(year, month) <= monthIndex(y, 10);
-function generatedView(c: DemoCompany, y: number): DemoView | null {
+function generatedView(c: DemoCompany, y: number, symbol: string): DemoView | null {
   if (!c.years || !c.cap || !c.fye || !c.segments) return null;
   const fye = c.fye, shares = c.cap / c.last / 1e6;
   const last = reported(y, y, fye) ? y : y - 1;
@@ -293,7 +263,7 @@ function generatedView(c: DemoCompany, y: number): DemoView | null {
       revenue: { periods, series: c.segments.map(([name], i) => ({ name, values: segRevenue[i] })) },
       ebit: { periods, series: c.segments.map(([name], i) => ({ name, values: segEbit[i] })) },
     },
-    ...(c.target && c.ratings && { analysts: demoAnalysts(y, c.last, c.target, c.ratings, 10) }),
+    ...(c.target && c.ratings && { analysts: demoAnalysts(symbol, y, c.last, c.target, c.ratings, 10) }),
   };
 }
 
@@ -307,20 +277,20 @@ const COMPANIES: Record<string, DemoCompany> = {
     fye: 12, segments: [['Property', 0.38, 0.32, -0.02], ['Retail', 0.27, 0.08, 0], ['Telecom', 0.22, 0.18, 0.02], ['Infrastructure', 0.13, 0.21, 0.03]] },
   'FBKM US Equity': { name: 'Fabrikam Instruments', last: 131.4, change: 2.66, currency: 'USD', cap: 41.7e9,
     years: [[5.86, 7.95e9, 2.75e9, 22.4, 14.3], [6.62, 8.88e9, 3.08e9, 19.8, 12.7]], target: 150, ratings: [18, 7, 0, 4.5], next: '02-24',
-    fye: 1, view: fabrikam },
+    fye: 1, view: fabrikam, volatility: 0.29 },
   'RLCD US Equity': { name: 'Relecloud Launch Systems', last: 24.6, change: 1.12, currency: 'USD', cap: 45.51e9,
     years: [[-0.22, 11.3e9, 1.07e9, NaN, 45.5], [-0.05, 14.9e9, 1.9e9, NaN, 25.6]], target: 28, ratings: [8, 6, 2, 3.8], next: '02-18',
-    fye: 12, view: relecloud },
+    fye: 12, view: relecloud, volatility: 0.58 },
   'TLSP US Equity': { name: 'Tailspin Air Freight', last: 9.87, change: -0.21, currency: 'USD', cap: 2.1e9,
     years: [[0.42, 3.3e9, 0.41e9, 23.5, 8.9], [0.61, 3.6e9, 0.48e9, 16.2, 7.6]], target: 11, ratings: [4, 8, 3, 3.1], next: '02-19',
     fye: 3, basis: 'gaap', segments: [['Air cargo', 0.61, 0.06, -0.01], ['Ground', 0.24, 0.04, 0], ['Logistics software', 0.11, 0.22, 0.06], ['Drone delivery', 0.04, -0.9, 0.12]] },
   'WWIM LN Equity': { name: 'Wide World Importers plc', last: 6.214, change: 0, currency: 'GBP', cap: 5.6e9,
     years: [[0.48, 4.1e9, 0.62e9, 12.9, 8.3], [0.53, 4.3e9, 0.66e9, 11.7, 7.9]], target: 7.1, ratings: [7, 9, 2, 3.6], next: '03-05',
     fye: 6, segments: [['Wholesale', 0.55, 0.10, -0.01], ['Retail', 0.30, 0.12, 0], ['Online', 0.15, 0.05, 0.05]] },
-  'DEMO500 Index': { name: 'Demo 500 Index', last: 5123.4, change: 18.9, currency: 'USD' },
+  'DEMO500 Index': { name: 'Demo 500 Index', last: 5123.4, change: 18.9, currency: 'USD', volatility: 0.2 },
   // Two more invented indices for the HUD home's index dials in Demo mode (2026-12-11; app/src/hud-home/hud-home.ts).
-  'DEMOTECH Index': { name: 'Demo Tech 100 Index', last: 18240.6, change: 146.2, currency: 'USD' },
-  'DEMOASIA Index': { name: 'Demo Asia 50 Index', last: 7310.8, change: -38.4, currency: 'USD' },
+  'DEMOTECH Index': { name: 'Demo Tech 100 Index', last: 18240.6, change: 146.2, currency: 'USD', volatility: 0.31 },
+  'DEMOASIA Index': { name: 'Demo Asia 50 Index', last: 7310.8, change: -38.4, currency: 'USD', volatility: 0.24 },
 };
 const DEFAULT_LIST = ['DEMO500 Index', 'NWTR US Equity', 'CTSO HK Equity', 'FBKM US Equity', 'RLCD US Equity', 'TLSP US Equity', 'WWIM LN Equity'];
 let watchlist = [...DEFAULT_LIST];
@@ -358,22 +328,42 @@ export function demoIntraday(symbol: string, now = Date.now()): IntradayView | u
   while (start.getUTCDay() === 0 || start.getUTCDay() === 6) start.setUTCDate(start.getUTCDate() - 1);
   const intervalMin = 5, interval = intervalMin * 60_000, length = Math.min(78, Math.floor((now - +start) / interval) + 1);
   const previousClose = security.last - security.change;
-  const points = Array.from({ length }, (_, i) => {
-    const fraction = length < 2 ? 1 : i / (length - 1);
-    const wave = Math.sin(fraction * Math.PI) * (Math.sin(i * 0.37) + Math.cos(i * 0.11));
-    const close = previousClose + fraction * security.change + wave * Math.abs(security.last) * 0.003;
-    return { t: new Date(+start + i * interval).toISOString(), close: +close.toPrecision(8) };
-  });
-  const closes = points.map(point => point.close);
+  const session = start.toISOString().slice(0, 10);
+  const closes = syntheticIntraday(`${symbol}|${session}`, previousClose, security.last, length, security.volatility ?? 0.36);
+  const points = closes.map((close, i) => ({ t: new Date(+start + i * interval).toISOString(), close }));
   return { symbol, source: PROVIDER.source, delayNote: PROVIDER.delayNote, asOf: new Date(now).toISOString(),
-    currency: security.currency, session: start.toISOString().slice(0, 10), live: now < +start + 78 * interval,
+    currency: security.currency, session, live: now < +start + 78 * interval,
     intervalMin, points, previousClose, open: closes[0], high: Math.max(...closes), low: Math.min(...closes), last: closes.at(-1) };
+}
+
+export function demoDaily(symbol: string, now = Date.now()): DailySeriesView | undefined {
+  const security = COMPANIES[symbol];
+  if (!security || !symbol.endsWith(' Index')) return;
+  const end = new Date(now);
+  end.setUTCHours(21, 0, 0, 0);
+  if (+end > now) end.setUTCDate(end.getUTCDate() - 1);
+  while (end.getUTCDay() === 0 || end.getUTCDay() === 6) end.setUTCDate(end.getUTCDate() - 1);
+  const start = new Date(end);
+  start.setUTCDate(1);
+  start.setUTCMonth(start.getUTCMonth() - 3);
+  start.setUTCDate(Math.min(end.getUTCDate(), new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate()));
+  const dates = [];
+  for (let time = +start; time <= +end; time += DAY_MS) {
+    const day = new Date(time);
+    if (day.getUTCDay() % 6 !== 0) dates.push(day.toISOString().slice(0, 10));
+  }
+  const seed = `${symbol}|${dates.at(-1)}|daily`;
+  const closes = syntheticDailyCloses(seed, security.last - security.change, dates.length - 1, security.volatility ?? 0.2);
+  closes.push(security.last);
+  return { symbol, name: security.name, source: PROVIDER.source, delayNote: PROVIDER.delayNote, asOf: end.toISOString(),
+    currency: security.currency, months: 3, points: dates.map((t, i) => ({ t, close: closes[i] })),
+    high: Math.max(...closes), low: Math.min(...closes), last: security.last };
 }
 
 // The company view of an invented equity; null for the index (no company behind it) and unknown symbols.
 export function demoCompany(symbol: string, year = new Date().getUTCFullYear()): CompanyView | null {
   const company = COMPANIES[symbol];
-  const view = company?.view ? company.view(year) : company ? generatedView(company, year) : null;
+  const view = company?.view ? company.view(year, symbol) : company ? generatedView(company, year, symbol) : null;
   if (!company || !view) return null;
   return { symbol, name: company.name, source: PROVIDER.source, asOf: asOf(), delayNote: PROVIDER.delayNote, currency: company.currency, units: 'millions', ...view };
 }
@@ -424,6 +414,13 @@ export function demoMarkets(method: string, pathname: string, query: URLSearchPa
       const intraday = demoIntraday(symbol);
       if (!intraday) throw new Error('unknown symbol');
       return { intraday };
+    }
+    case 'GET /api/markets/daily': {
+      const symbol = demoSymbol(query.get('symbol'));
+      if (!symbol) throw new Error('bad symbol');
+      const daily = demoDaily(symbol);
+      if (!daily) throw new Error('not-supported');
+      return daily;
     }
     // The company view (the bridge's GET /api/markets/company answers the same shape).
     case 'GET /api/markets/company': {
