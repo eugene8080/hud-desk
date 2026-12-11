@@ -12,6 +12,8 @@ const script = fileURLToPath(new URL('./chat-voice.py', import.meta.url));
 const voiceDir = fileURLToPath(new URL('../.local/voice/', import.meta.url));
 export const MAX_ASSET_BYTES = 32 * 1024 * 1024;
 const MAX_SECONDS = 300;
+const CHAT_IDLE_MS = 2 * 60_000;
+const WATCH_IDLE_MS = 10 * 60_000;
 
 async function convert(ffmpeg, source, wav) {
   // A seekable input handles M4A files with their index at the end. Keep
@@ -69,18 +71,21 @@ function startWorker(python, settings) {
   });
   return {
     get alive() { return !stopped; },
-    async transcribe(wav, language) {
-      await ready;
-      return receive({ wav, language }, 120000);
-    },
+    ready,
+    transcribe: (wav, language) => receive({ wav, language }, 120000),
     stop,
   };
 }
 
-export function createChatSpeech(settings) {
+export function createChatSpeech(settings, { start = startWorker, convertAudio = convert, now = () => performance.now() } = {}) {
   let queue = Promise.resolve(), idle, worker;
-  let closed = false;
-  const stop = () => { clearTimeout(idle); worker?.stop(); worker = undefined; };
+  let closed = false, active = false, ready = false, watchUntil = 0;
+  const stop = () => {
+    clearTimeout(idle);
+    worker?.stop();
+    worker = undefined;
+    ready = false;
+  };
   process.once('exit', stop);
   const ffmpegPath = () => executable('ffmpeg') || (settings.ffmpeg && existsSync(settings.ffmpeg) ? settings.ffmpeg : undefined);
   const pythonPath = () => {
@@ -89,10 +94,33 @@ export function createChatSpeech(settings) {
     if (settings.python) return existsSync(settings.python) ? settings.python : undefined;
     return existsSync(localPython) ? localPython : executable('python');
   };
-  function inWorker(prepareWav, language) {
+  function scheduleIdle() {
+    clearTimeout(idle);
+    if (ready && !active) {
+      // Messaging keeps its two-minute timeout without cutting short a recent watch extension.
+      idle = setTimeout(stop, Math.max(CHAT_IDLE_MS, watchUntil - now()));
+      idle.unref();
+    }
+  }
+  function ensureWorker(python, forWatch) {
+    if (worker?.alive) return worker;
+    stop();
+    const starting = worker = start(python, settings);
+    void starting.ready.then(() => {
+      if (worker !== starting) return;
+      ready = true;
+      if (forWatch) watchUntil = now() + WATCH_IDLE_MS;
+      scheduleIdle();
+    }, () => {
+      if (worker === starting) stop();
+    });
+    return starting;
+  }
+  function inWorker(prepareWav, language, timing, forWatch = false) {
     const work = queue.then(async () => {
       const python = pythonPath();
       if (closed || !python) throw new Error('Chat speech setup required');
+      active = true;
       clearTimeout(idle);
       let folder;
       try {
@@ -100,15 +128,27 @@ export function createChatSpeech(settings) {
         const wav = join(folder, 'audio.wav');
         await prepareWav(folder, wav);
         if (closed) throw new Error('Chat speech stopped');
-        if (!worker?.alive) worker = startWorker(python, settings);
+        const cold = !ready || !worker?.alive;
+        const starting = now();
+        try {
+          await ensureWorker(python, forWatch).ready;
+        } finally {
+          if (timing && cold) timing.workerStart = Math.round(now() - starting);
+        }
+        if (closed) throw new Error('Chat speech stopped');
+        const inference = now();
         try {
           return await worker.transcribe(wav, language);
         } catch (error) {
           stop();
           throw error;
+        } finally {
+          if (timing) timing.inference = Math.round(now() - inference);
         }
       } finally {
-        if (!closed && worker) { idle = setTimeout(stop, 120000); idle.unref(); }
+        active = false;
+        if (forWatch) watchUntil = now() + WATCH_IDLE_MS;
+        scheduleIdle();
         if (folder) await rm(folder, { recursive: true, force: true, maxRetries: 3 });
       }
     });
@@ -118,17 +158,27 @@ export function createChatSpeech(settings) {
   return {
     // Offered to the app only when both tools exist; models are checked by the worker on first use.
     available: () => !closed && Boolean(ffmpegPath() && pythonPath()),
+    async warmForWatch() {
+      if (closed) return;
+      watchUntil = now() + WATCH_IDLE_MS;
+      if (worker?.alive) {
+        scheduleIdle();
+        return;
+      }
+      const python = pythonPath();
+      if (python && ffmpegPath()) await ensureWorker(python, true).ready;
+    },
     transcribe(loadAudio) {
       return inWorker(async (folder, wav) => {
         const ffmpeg = ffmpegPath();
         if (!ffmpeg) throw new Error('Chat speech setup required');
         const source = join(folder, 'audio');
         await writeFile(source, await loadAudio());
-        await convert(ffmpeg, source, wav);
+        await convertAudio(ffmpeg, source, wav);
       });
     },
     // Watch uploads have already passed the stricter stdin decoder and duration bound.
-    transcribePcm: (pcm, language) => inWorker((_folder, wav) => writeFile(wav, pcmWav(pcm)), language),
+    transcribePcm: (pcm, language, timing) => inWorker((_folder, wav) => writeFile(wav, pcmWav(pcm)), language, timing, true),
     close() { closed = true; stop(); process.removeListener('exit', stop); },
   };
 }

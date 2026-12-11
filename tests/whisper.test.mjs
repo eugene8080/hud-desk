@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { whisperArgs, VAD_MODEL, transcribe, MODEL, startWhisper, voiceAvailable, voiceMissing } from '../bridge/whisper.mjs';
+import { whisperArgs, VAD_MODEL, transcribe, MODEL, startWhisper, voiceAvailable, voiceMissing, createSpeechSingleFlight } from '../bridge/whisper.mjs';
 import { resolveWhisperModel, whisperBinaries, whisperModelIsMultilingual } from '../bridge/platform.mjs';
 
 test('voice-activity detection is enabled whenever the Silero model is present', () => {
@@ -39,4 +39,31 @@ test('startup reports the checked Whisper paths when the server or model is miss
   assert.equal(voiceMissing(paths), `missing model "${model}"`);
   files.add(model);
   assert.equal(voiceAvailable(paths), true);
+});
+
+test('Whisper single flight lets a waiting watch call run after a partial while glasses fail fast', async () => {
+  const run = createSpeechSingleFlight();
+  const partial = Promise.withResolvers();
+  const first = run(() => partial.promise);
+  await assert.rejects(run(() => assert.fail('Glasses must not enter while busy')), /engine is busy/);
+  let watchStarted = false;
+  const watch = run(() => { watchStarted = true; return 'watch'; }, 5000);
+  assert.equal(watchStarted, false);
+  partial.resolve('partial');
+  assert.equal(await first, 'partial');
+  assert.equal(await watch, 'watch');
+});
+
+test('Whisper single flight gives up at the bound without starting a second inference', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const run = createSpeechSingleFlight();
+  const partial = Promise.withResolvers();
+  const first = run(() => partial.promise);
+  const watch = run(() => assert.fail('Timed-out watch call must never enter'), 5000);
+  const refused = assert.rejects(watch, /engine is busy/);
+  t.mock.timers.tick(5000);
+  await refused;
+  partial.resolve('partial');
+  assert.equal(await first, 'partial');
+  assert.equal(await run(() => 'ready again'), 'ready again');
 });

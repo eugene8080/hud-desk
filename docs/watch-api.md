@@ -231,7 +231,11 @@ Send the recording as `application/octet-stream`, up to 1,048,576 bytes and 60 s
 - `yue` uses the local Chat FunASR worker with the Cantonese language hint and the configured Chat script conversion.
 - `auto` uses the same FunASR worker with language detection. FunASR returns a language tag, `mul` for multiple languages, or `und` when it cannot identify one. For `yue`, a detected tag can also take precedence over the hint.
 
-The response is `{ "text": "<transcript>", "lang": "<detected or requested language>", "ms": 123 }`. `ms` measures decode and inference time. Errors are 413 `too-large` for the byte or duration limit, 415 `bad-audio` for an invalid media type, format or recording, 400 `lang-unsupported` for other languages, and 503 `voice-unavailable` when the requested engine or FFmpeg is unavailable or inference fails.
+When a watch key is configured, the bridge starts loading FunASR in the background when it begins listening. Authorized watch requests also warm it in the background, except for the public photo link. Watch activity keeps it available for 10 minutes of idle time. Messaging voice notes alone use a two-minute idle timeout.
+
+If dictation reaches FunASR while it is cold or still loading, the bridge waits and then transcribes the recording. Loading can outlast the phone's Garmin Connect request timeout, so the watch may show a connection failure even if the bridge finishes successfully. The watch log records elapsed milliseconds for decode, waiting for worker startup (zero when warm), and inference. It omits the transcript. English dictation using local Whisper can wait up to five seconds for the shared engine to become free before returning 503.
+
+The response is `{ "text": "<transcript>", "lang": "<detected or requested language>", "ms": 123 }`. `ms` measures elapsed time from decode through transcription, including any wait for the engine. Errors are 413 `too-large` for the byte or duration limit, 415 `bad-audio` for an invalid media type, format or recording, 400 `lang-unsupported` for other languages, and 503 `voice-unavailable` when the requested engine or FFmpeg is unavailable or inference fails.
 
 ## Error codes
 

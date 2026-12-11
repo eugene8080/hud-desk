@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker watch-speech-warm (Codex, NOT merged). The bridge starts FunASR in the background after
+listen when a watch key is configured and on authorized watch activity outside the public photo link. Watch
+activity keeps the process for ten minutes idle. Messaging alone keeps it for two minutes. A watch dictation that
+needs to wait for a cold worker still runs, and the request log reports decode, worker startup wait and inference
+in milliseconds without the transcript. Local English dictation on the watch waits for a busy Whisper engine for
+up to five seconds. Fake-engine tests cover warm-up, idle expiry, dictation timing, the watch busy wait and the
+glasses' immediate busy response. The full Node suite ran 1,630 tests (1,628 passed, 0 failed, 2 skipped). The
+worker did NOT run live bridge or watch checks, publish a beta, push, merge, restart the bridge, or edit the local
+config or watch app.
+
 2026-12-11 UTC beta 1.0.255 (bridge 1.0.255, app unchanged): coordinator merged worker watch-say-errors (Antigravity;
 0182571; merge 95ec785). Eugene: "I also had a cannot connect to bridge 500 problem using HUD from my Garmin watch".
 Bridge log of the run 2026-12-10 21:56 UTC - 2026-12-11 01:10 UTC: /api/watch/transcribe 200 then
