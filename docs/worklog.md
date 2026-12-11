@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.279 (bridge 1.0.279): HUD design v1.2 on the glasses (worker hud-home-v1, merged 2b6ad79; Eugene asked
+in the worker's terminal: glow off everywhere, MSG and AGENDA lists at brightness 15, module rail text 1.25, 'Looks
+good build it'), Reset to v1.2; and the opt-in Capital IQ mock Markets provider (Eugene's Capital IQ session,
+c1a4891, merged 4266173 at Eugene's request: 'merge it, and when I get a hold of ... accounts ... I will log into and
+test'): off unless bridge/config.local.json markets.capitalIqMock.enabled is true; 'CIQ Mock' label, invented quotes
+and a 5-minute chart, no S&P calls. NOT done: his G2 check of v1.2; real Capital IQ sign-in (he arranges an account;
+the coordinator noted Capital IQ licences are usually per person).
+
 2026-12-11 UTC beta 1.0.278 (app only, bridge 1.0.275): worker shift-tab (Codex) merged (5ba04ac): Shift+Tab = previous
 module on the module lists and the HUD rail; Tab unchanged; Recent keeps its Shift+Tab; Keys page in nine languages.
 Request relayed by Eugene's 8BitDo Micro session (L = Shift+Tab, R = Tab). NOT done: his 8BitDo and G2 check.

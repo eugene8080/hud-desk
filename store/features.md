@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.278**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.279**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -833,5 +833,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.278: Shift+Tab goes to the previous module, as Tab goes to the next (on the module lists and on the HUD home's rail), so a small game pad with L and R mapped to Shift+Tab and Tab steps both ways.
+1.0.279: The HUD home uses design v1.2: sharper text with the glow off, brighter message and agenda lists, and a slightly larger module rail; Settings > HUD home resets to v1.2.
 <!-- whatsnew:end -->
