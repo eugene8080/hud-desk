@@ -95,6 +95,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker markets-yahoo (Codex; NOT merged), follow-up: Yahoo is personal-only and off by default. Only
+  the bridge's local config can enable its capabilities and routes. The phone shows it when that bridge advertises it.
 - 2026-12-11 UTC worker markets-yahoo (Codex; NOT merged): opt-in Yahoo Finance through the PC bridge, with
   its own watchlist, company and detail data, and intraday charts. Live charts passed by shape for five symbols.
   Yahoo rate-limited the live crumb. App tsc, build and 1,600 tests (1,598 pass, 0 fail, 2 skipped). See docs/worklog.md.

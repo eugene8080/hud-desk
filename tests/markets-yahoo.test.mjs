@@ -179,7 +179,7 @@ test('Yahoo 429 honours Retry-After without retrying and 404 charts say unknown 
 test('bridge advertises Yahoo with no Python and waits for an explicit selection', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'markets-yahoo-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const bridge = createMarkets({ config: { bloomberg: { enabled: false } }, dir, log: () => {} });
+  const bridge = createMarkets({ config: { bloomberg: { enabled: false }, yahoo: { enabled: true } }, dir, log: () => {} });
   assert.deepEqual((await bridge.capabilities()).providers, [{ id: 'yahoo', name: 'Yahoo Finance', source: 'Yahoo Finance',
     delayNote: 'Delays vary by exchange', where: 'bridge', company: true, intraday: true }]);
   const initial = await bridge.routes['GET /api/markets/settings']();
@@ -190,6 +190,11 @@ test('bridge advertises Yahoo with no Python and waits for an explicit selection
   const selected = await bridge.routes['POST /api/markets/settings'](null, { provider: 'yahoo', watchlist: [' nwtq '] });
   assert.equal(selected.provider, 'yahoo');
   assert.deepEqual(selected.watchlist, ['NWTQ']);
+  const disabled = createMarkets({ dir, log: () => {} });
+  assert.equal((await disabled.routes['GET /api/markets/settings']()).watchlists.yahoo, undefined);
+  await disabled.routes['POST /api/markets/settings'](null, { watchlist: ['NWTQ US Equity'] });
+  const reenabled = createMarkets({ config: { yahoo: { enabled: true } }, dir, log: () => {} });
+  assert.deepEqual((await reenabled.routes['GET /api/markets/settings']()).watchlists.yahoo, ['NWTQ']);
 });
 
 test('Yahoo bridge shares a watchlist quote with company and detail, and keeps stale company on failure', async () => {
@@ -197,7 +202,7 @@ test('Yahoo bridge shares a watchlist quote with company and detail, and keeps s
   const { provider, calls } = harness({
     '/v7/finance/quote': () => fail ? new Response(null, { status: 429 }) : answer('quoteResponse', [equity]),
   }, () => clock);
-  const bridge = createMarkets({ providers: [provider], now: () => clock, log: () => {} });
+  const bridge = createMarkets({ config: { yahoo: { enabled: true } }, providers: [provider], now: () => clock, log: () => {} });
   const query = new URLSearchParams({ provider: 'yahoo', symbols: 'NWTQ', symbol: 'NWTQ' });
   await bridge.routes['GET /api/markets/quotes'](query);
   const fresh = await bridge.routes['GET /api/markets/company'](query);

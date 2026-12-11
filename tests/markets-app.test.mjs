@@ -496,6 +496,16 @@ test('the Settings Markets card presents Yahoo as opt-in with its own symbols an
     assert.ok(list.glassWidth(watchlistNote) <= 500, `${lang}: ${watchlistNote}`);
     assert.ok(i18n.t('marketsYahooChoice').split(/\s+/).every(part => monoWidth(part, 14.5, chars) <= labelWidth), lang);
   });
+  remote.provider = 'bloomberg';
+  remote.providers = [{ id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' }];
+  remote.watchlists = { bloomberg: [] };
+  panel.reload();
+  await settle();
+  assert.equal(select.querySelector('option[value="yahoo"]'), null);
+  assert.equal(note.hidden, true);
+  assert.equal(note.textContent, '');
+  assert.equal(preview.hidden, true);
+  assert.equal((await data.source.settings()).provider, 'bloomberg');
 });
 
 test('the Settings Markets card offers a password field, key removal, plan limits and linked attribution', async () => {

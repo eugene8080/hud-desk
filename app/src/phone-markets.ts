@@ -325,13 +325,15 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     if (loadError && settings) status.textContent = loadError;
     // The data source: a choice only when the PC (or the phone) offers more than one.
     const demo = settings?.provider === 'demo';
-    const providers = [...(settings?.providers ?? [])];
+    const providers = (settings?.providers ?? []).filter(provider => provider.id !== 'yahoo' || provider.where === 'bridge');
     if (settings && !demo && deps.enterDemo) providers.push({ id: 'demo', name: tr('marketsDemoChoice'), source: '', delayNote: '', where: 'phone' });
+    const yahooOffered = providers.some(provider => provider.id === 'yahoo');
+    const yahoo = yahooOffered && settings?.provider === 'yahoo';
     providerBox.hidden = providers.length < 2;
-    yahooNote.hidden = !inSettings || !providers.some(provider => provider.id === 'yahoo');
-    yahooNote.textContent = tr('marketsYahooNote');
+    yahooNote.hidden = !inSettings || !yahooOffered;
+    yahooNote.textContent = yahooNote.hidden ? '' : tr('marketsYahooNote');
     // Allow the selected Yahoo notice to wrap while retaining the native select for interaction.
-    providerPreview.hidden = settings?.provider !== 'yahoo';
+    providerPreview.hidden = !yahoo;
     providerPreview.textContent = providerPreview.hidden ? '' : tr('marketsYahooChoice');
     if (providers.length > 1) {
       const options = providers.map(provider => {
@@ -350,7 +352,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
         options.unshift(pending);
       }
       providerSelect.replaceChildren(...options);
-    }
+    } else providerSelect.replaceChildren();
     providerSelect.disabled = busy;
     thresholdBox.hidden = !inSettings || !deps.setThreshold;
     if (!thresholdBox.hidden) {
@@ -370,7 +372,6 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     add.disabled = busy || !settings || full;
     input.disabled = busy || !settings || full;
     const phone = settings?.provider === TWELVE_DATA;
-    const yahoo = settings?.provider === 'yahoo';
     input.placeholder = full ? tr('marketsFull', settings!.max)
       : yahoo ? tr('marketsYahooSymbols') : phone ? 'AAPL' : tr('marketsAddPlaceholder');
     title.textContent = inSettings ? tr('moduleMarkets') : tr('marketsWatchlist');

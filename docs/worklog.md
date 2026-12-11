@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker markets-yahoo (Codex; NOT merged), personal-only follow-up: Yahoo is off by default.
+The bridge registers and advertises it only with `markets.yahoo.enabled: true` in the bridge's own
+`config.local.json`. Disabled Yahoo requests answer `404 not-supported`. The phone hides the option and notice
+when its bridge omits Yahoo. Disabling Yahoo leaves its saved watchlist on the PC for a later opt-in. README and
+self-hosting references were removed. The Markets technical doc records the local opt-in and Yahoo's terms.
+The 51 focused tests, full suite (1,601 tests, 1,599 pass, 0 fail, 2 skipped), TypeScript and app build pass.
+The real bridge config and process, versions, beta and public listing were left to the coordinator.
+
 2026-12-11 UTC worker markets-yahoo (Codex; NOT merged): added Yahoo Finance as an opt-in source through the PC
 bridge. The app keeps a Yahoo watchlist and shows the unofficial endpoint notice in Settings, localized attribution
 and exchange delay, and a Yahoo terms line when sharing a glasses picture. Yahoo is advertised without Python or

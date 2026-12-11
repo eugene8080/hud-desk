@@ -162,7 +162,7 @@ Errors are `MarketsError(code, status)`. Watchlists are kept per provider, becau
   remembered for 5 minutes). Request deadline 12 s; past it the worker is stopped and the next request starts a new
   one. Delay note: real-time or delayed by exchange, as the Terminal's entitlements allow.
 - **demo** (`app/src/markets-demo.ts`, Demo mode only): invented companies and prices, source `Demo data`.
-- **yahoo** (`bridge/markets-yahoo.mjs`): Yahoo Finance through the paired PC. See [Yahoo Finance (unofficial)](#yahoo-finance-unofficial).
+- **yahoo** (`bridge/markets-yahoo.mjs`): a personal-only source through a locally configured PC bridge. See [Yahoo Finance (unofficial)](#yahoo-finance-unofficial).
 - **HUD Markets' phone providers** (Twelve Data, its Demo data): in the app package, not on the bridge; same quote and
   detail fields (below).
 
@@ -172,14 +172,17 @@ At most 48 characters of `A-Z a-z 0-9 space . / = : + & ' -`.
 
 ### Yahoo Finance (unofficial)
 
-Choose **Yahoo Finance (unofficial, through your PC)** in the phone’s **Settings > Markets**. The bridge offers
-Yahoo with company and intraday support even when Bloomberg is disabled or Python is absent. The app keeps its
-selected source, and each source has its own watchlist. A bridge configured without Bloomberg starts with no
-default source. Yahoo symbols are case-insensitive and use Yahoo’s suffixes, for example `AAPL`, `0700.HK`,
+Yahoo Finance is off by default and intended for personal use at your own risk. To enable it on your own
+bridge, add `"yahoo": { "enabled": true }` inside the `"markets"` object in `bridge/config.local.json`.
+Keep `markets.enabled` unset or set it to `true`. Restart your bridge, then choose **Yahoo Finance
+(unofficial, through your PC)** in **Settings > Markets**.
+The phone only shows the choice when its bridge advertises it. The enabled provider supports company and
+intraday views without Bloomberg or Python and keeps its own watchlist. A bridge configured without Bloomberg
+starts with no default source. Yahoo symbols are case-insensitive and use Yahoo’s suffixes, for example `AAPL`, `0700.HK`,
 `^GSPC`, `^HSI`, `EURUSD=X` and `CL=F`. The default Yahoo watchlist is `^GSPC`, `^NDX` and `^HSI`.
 
 Yahoo has no public Finance API. The endpoints can change or stop working without notice, and pricing delays
-vary by exchange. Yahoo’s US Terms §6.10.9 require express prior permission for automated access or collection.
+vary by exchange. Yahoo’s US Terms §6.10.9 forbid automated access or collection without Yahoo’s express prior permission.
 The chart endpoints omit the CORS header required by the phone. [Yahoo Terms](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html)
 [Yahoo exchange delays](https://help.yahoo.com/kb/yahoo-finance-plus/partnerships-sln2310.html)
 [Phone networking probe](markets-phone.md).
@@ -243,8 +246,9 @@ Reader): the watchlist is personal and the Desktop API licence is for the Termin
 | `GET /api/markets/intraday?provider=&symbol=` | `{ intraday: IntradayView, stale? }` |
 
 `GET /api/capabilities` has `markets: { providers: [{ id, name, source, delayNote, where, company?, intraday? }] }` and `markets` in
-`modules` when Markets is enabled. Yahoo is advertised without a network probe.
-Bridges before Markets omit both. The app can still use its phone sources.
+`modules` when the bridge offers Markets. Yahoo is advertised without a network probe only when
+`markets.yahoo.enabled` is `true` in `bridge/config.local.json`. Explicit requests for `provider=yahoo`
+return HTTP 404 `not-supported` while Yahoo is disabled. The app can still use its phone sources.
 
 Error codes: `terminal-offline` (503), `not-logged-in` (503), `not-entitled` (403), `no-python` / `no-blpapi` (503),
 `timeout` (504), `failed` / `yahoo-refused` (502), `yahoo-rate-limit` (429),

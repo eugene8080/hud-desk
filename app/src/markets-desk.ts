@@ -52,6 +52,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   async function settings(): Promise<MarketsSettings> {
     const remote = bridgeOffersMarkets() ? await bridge.settings().catch(() => undefined) : undefined;
     const offered = remote?.providers?.length ? remote.providers : [pc];
+    if (remote && provider !== TWELVE_DATA && !offered.some(item => item.id === provider)) provider = BLOOMBERG;
     const active = offered.some(item => item.id === provider);
     const watchlist = provider === TWELVE_DATA ? [...list]
       : remote?.watchlists?.[provider] ?? (remote?.provider === provider ? remote.watchlist : []);

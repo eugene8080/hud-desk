@@ -34,7 +34,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBloombergProvider, estimateCurrency, MarketsError, priceCompany } from './markets-bloomberg.mjs';
-import { createYahooProvider } from './markets-yahoo.mjs';
+import { createYahooProvider, yahooSymbol } from './markets-yahoo.mjs';
 
 export { MarketsError };
 
@@ -47,14 +47,15 @@ const DEFAULT_WATCHLISTS = { bloomberg: ['SPX Index', 'NDX Index', 'HSI Index'],
 // - config: config.local.json `markets` ({ enabled?, bloomberg?: { enabled?, python?, host?, port?, ... },
 //   quoteTtlMs?, detailTtlMs? }). enabled false turns the module off; true offers it even when no provider is usable
 //   yet (the glasses then show why).
-// - providers: tests pass fake providers; otherwise Yahoo and optional Bloomberg. Yahoo always requires selection.
+// - providers: tests pass fake providers. Yahoo also needs markets.yahoo.enabled: true and explicit selection.
 export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null, now = Date.now, log = line => console.log(line) } = {}) {
   const settingsConfig = config && typeof config === 'object' ? config : {};
   if (settingsConfig.enabled === false) return null;
   const bloombergConfig = settingsConfig.bloomberg && typeof settingsConfig.bloomberg === 'object' ? settingsConfig.bloomberg : {};
-  const list = providers ?? [
+  const yahooEnabled = settingsConfig.yahoo?.enabled === true;
+  const list = providers?.filter(provider => provider.id !== 'yahoo' || yahooEnabled) ?? [
     ...(bloombergConfig.enabled === false ? [] : [createBloombergProvider({ ...bloombergConfig, log, now })]),
-    createYahooProvider({ now }),
+    ...(yahooEnabled ? [createYahooProvider({ now })] : []),
   ];
   if (!list.length) return null;
   const byId = new Map(list.map(provider => [provider.id, provider]));
@@ -84,6 +85,10 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
       const raw = Array.isArray(saved?.watchlists?.[each.id]) ? saved.watchlists[each.id] : DEFAULT_WATCHLISTS[each.id] ?? [];
       watchlists[each.id] = unique(raw.map(entry => each.normalize(entry)).filter(Boolean)).slice(0, MAX_WATCHLIST);
     }
+    // Preserve an existing private list if Yahoo is disabled while the user edits a different list.
+    if (!byId.has('yahoo') && Array.isArray(saved?.watchlists?.yahoo)) {
+      watchlists.yahoo = unique(saved.watchlists.yahoo.map(yahooSymbol).filter(Boolean)).slice(0, MAX_WATCHLIST);
+    }
     return { provider, watchlists };
   }
   async function save(next) {
@@ -100,7 +105,8 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
   async function settingsAnswer() {
     const current = await load();
     return { ok: true, provider: current.provider, watchlist: current.watchlists[current.provider] ?? [],
-      watchlists: current.watchlists, providers: list.map(describe), max: MAX_WATCHLIST };
+      watchlists: Object.fromEntries(list.map(item => [item.id, current.watchlists[item.id]])),
+      providers: list.map(describe), max: MAX_WATCHLIST };
   }
   async function changeSettings(body) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new MarketsError('bad request', 400);
@@ -109,7 +115,7 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     const current = await load();
     let provider = current.provider;
     if ('provider' in body) {
-      if (typeof body.provider !== 'string' || !byId.has(body.provider)) throw new MarketsError('unknown provider', 400);
+      providerFor(body.provider);
       provider = body.provider;
     }
     const watchlists = { ...current.watchlists };
@@ -137,11 +143,14 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     inflight.set(key, promise);
     return promise;
   }
-  function chosen(query, current) {
-    const id = query.get('provider') || current.provider;
+  function providerFor(id) {
     const provider = byId.get(id);
+    if (!provider && id === 'yahoo') throw new MarketsError('not-supported', 404);
     if (!provider) throw new MarketsError('unknown provider', 400);
     return provider;
+  }
+  function chosen(query, current) {
+    return providerFor(query.get('provider') || current.provider);
   }
   function symbolsOf(query, provider, current) {
     const raw = query.get('symbols');

@@ -69,7 +69,6 @@ Other agents may appear in the session list and filters, but discovery does not 
 The watchlist shows the last price and the day's signed percentage change. The gutter shows a moving dot while
 reading, `?` for a missing or failed quote, `/` when the price has moved enough since you opened the ticker, and
 `-` otherwise. Set the threshold in the phone's Markets settings. See [Markets](docs/markets.md).
-Yahoo Finance is an [optional, unofficial Markets source](docs/markets.md#yahoo-finance-unofficial) through the paired PC.
 
 ### Hermes support (beta 1.0.28)
 
