@@ -105,6 +105,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
 - 2026-12-11 UTC worker coding-ask-dialog (Claude; merged, beta 1.0.268): Claude Code's question dialog from the G2: choices by
   arrow keys + a screen check + Enter (never a digit, which the 'Type something' row typed as text), 'Type something'
   through the usual review, typed text refused while a dialog is on screen. Open: merge, beta, his G2 check (TODOS.md).
+- 2026-12-11 UTC worker markets-index-charts (Antigravity Gemini 4 Neon; NOT merged): free-plan index charts (3-month daily close page 1 via FMP EOD light / Twelve Data 1day fallback + 'Today' ETF stand-in page 2 for ^GSPC/SPX->SPY, ^NDX/NDX->QQQ, ^IXIC->QQQ as Nasdaq 100 ETF, ^DJI/INDU->DIA; skipped for HSI; real intraday & stocks unchanged; index quote hides Mkt cap 0 / shares / P/E; UTC-day cache + counters; 9 languages; 1,721/1,723 tests pass, 2 skipped, 0 fail; previews in `.local/markets-index-charts/`).
 - 2026-12-11 UTC beta 1.0.267 (bridge 1.0.267, app unchanged): worker watch-dictation-parts (Codex, via the HUD Watch
   coordinator) merged: long watch dictations upload in parts (bodies over about 43.6 KB were cut on the way). Orca
   issue #64010 filed (deletes fail because Orca recreates a terminal in the worktree), comment on #21763.

@@ -17,10 +17,10 @@
 import { t } from './i18n';
 import { chartDomain, companyFacts, companyPlanNote, companySource, epsChart, ebitChart, forwardTable, quarterTable, segmentChart, stackColumns, valuationTable,
   yearTable, type BarChartModel, type CompanyTable, type StackChartModel } from './markets-company';
-import type { CompanyRead, IntradayView } from './markets-contract';
-import { axisNumber, intradayTimeTicks, niceValueTicks, placePeriodLabels, thinLabels, type XLabel } from './markets-chart-axes';
-import { clockText, dateText, intradayFacts, intradayMissingLine, intradayPrice, intradaySource, type IntradayRead } from './markets';
-import { intradayPlot } from './markets-intraday';
+import type { CompanyRead, DailySeriesView, IntradayView } from './markets-contract';
+import { axisNumber, dailyDateTicks, intradayTimeTicks, niceValueTicks, placePeriodLabels, thinLabels, type XLabel } from './markets-chart-axes';
+import { clockText, dailyFacts, dailyHeader, dailySource, dateText, formatPrice, intradayFacts, intradayMissingLine, intradayPrice, intradaySource, shortDateText, type IntradayRead } from './markets';
+import { dailyPlot, intradayPlot } from './markets-intraday';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const CHART_HEIGHT = 196;
@@ -280,9 +280,9 @@ function valueText(chart: StackChartModel, series: number, period: number): stri
 }
 
 // The whole panel. width: the room the charts have (the card's inner width), so their 12 px text stays 12 px.
-export function renderIntradayPanel(doc: Document, series: IntradayView, provider: string, width: number, error?: string): HTMLElement {
+export function renderIntradayPanel(doc: Document, series: IntradayView, provider: string, width: number, error?: string, heading?: string): HTMLElement {
   const figure = el(doc, 'figure', 'cv-chart cv-intraday');
-  const title = `${t('marketsIntraday')} · ${dateText(series.session)}`;
+  const title = heading ?? `${t('marketsIntraday')} · ${dateText(series.session)}`;
   figure.append(el(doc, 'figcaption', '', title));
   for (const fact of intradayFacts(series)) figure.append(el(doc, 'p', 'cv-facts', fact));
   const baseline = series.previousClose === undefined ? '' : `${t('marketsPreviousClose')} ${intradayPrice(series, series.previousClose)}`;
@@ -317,6 +317,43 @@ export function renderIntradayPanel(doc: Document, series: IntradayView, provide
   }, 2);
   appendAxes(doc, chart, plotLeft, plotRight, scaleTop, axisBottom, h - 4, yTicks, placed);
   figure.append(chart, el(doc, 'p', 'note cv-source', intradaySource(series, provider, error)));
+  return figure;
+}
+
+export function renderDailyPanel(doc: Document, series: DailySeriesView, provider: string, width: number, error?: string): HTMLElement {
+  const figure = el(doc, 'figure', 'cv-chart cv-intraday cv-daily');
+  const title = dailyHeader(series);
+  figure.append(el(doc, 'figcaption', '', title));
+  for (const fact of dailyFacts(series)) figure.append(el(doc, 'p', 'cv-facts', fact));
+  const w = Math.max(240, width), h = 168;
+  const probe = dailyPlot(series, 0, 0, 10, 10);
+  const plotLeft = yGutterPx(probe.axis.values.map(v => axisNumber(v, probe.axis.step)));
+  const plotRight = w - 4, scaleTop = 10, axisBottom = h - 16;
+  const plot = dailyPlot(series, plotLeft + 1, scaleTop, Math.max(8, plotRight - plotLeft - 2), Math.max(8, axisBottom - scaleTop));
+  const closes = series.points.map(bar => bar.close);
+  const accessible = [title, ...dailyFacts(series), series.currency ?? '',
+    formatPrice(Math.min(...closes)) + ' – ' + formatPrice(Math.max(...closes))].filter(Boolean);
+  const chart = svg(doc, 'svg', { viewBox: `0 0 ${w} ${h}`, class: 'cv-svg', role: 'img', 'aria-label': accessible.join(' · ') });
+  const yTicks = plot.axis.values.map(v => ({ y: plot.yAt(v), text: axisNumber(v, plot.axis.step), value: v }));
+  for (const tick of yTicks) {
+    chart.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: tick.y, y2: tick.y, class: 'cv-grid' }));
+  }
+  chart.append(svg(doc, 'polyline', { points: plot.points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '), class: 'cv-intraday-line' }));
+  const last = plot.points.at(-1)!;
+  chart.append(svg(doc, 'circle', { cx: last.x, cy: last.y, r: 2.5, class: 'cv-bar' }));
+  const dates = dailyDateTicks(plot.first, plot.last);
+  const dateLabels: XLabel[] = dates.map((d, i) => {
+    const text = shortDateText(d);
+    const anchor = i === 0 ? 'start' as const : i === dates.length - 1 ? 'end' as const : 'middle' as const;
+    const x = i === 0 ? plotLeft : i === dates.length - 1 ? plotRight : plot.xAt(d);
+    return { text, x, width: axisWidth(text), height: AXIS_H, anchor };
+  });
+  const placed = thinLabels(dateLabels, label => {
+    const left = label.anchor === 'start' ? label.x : label.anchor === 'end' ? label.x - label.width : label.x - label.width / 2;
+    return { left, right: left + label.width, top: h - 4, bottom: h + 8, text: label.text };
+  }, 2);
+  appendAxes(doc, chart, plotLeft, plotRight, scaleTop, axisBottom, h - 4, yTicks, placed);
+  figure.append(chart, el(doc, 'p', 'note cv-source', dailySource(series, provider, error)));
   return figure;
 }
 

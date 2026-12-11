@@ -1228,4 +1228,7 @@ export const zhHans: Record<Key, string> = {
   marketsCombinedListDelay: "TD市场/套餐 · FMP套餐",
   marketsTwelvePlan: "不在你的 Twelve Data 套餐内",
   marketsNoKeyTag: "无密钥",
+  marketsDailyHeader: "{0} · 日线 {1}个月",
+  marketsStandInTracks: "今日经 {0}（跟踪 {1}）",
+  marketsStandInEtf: "今日经 {0}（{1} ETF）",
 };

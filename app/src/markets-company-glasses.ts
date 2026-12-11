@@ -19,9 +19,9 @@
 import { t } from './i18n';
 import { drawTickerHeading, fineCells, fineMeasure, fitting, fontHeight, inkByte, INK_MAX, Surface, unitOf, type FineFont, type TurnBackground } from './fine-text';
 import { chartDomain, stackColumns, type BarChartModel, type CompanyPage, type CompanyTable, type StackChartModel } from './markets-company';
-import { axisNumber, intradayTimeTicks, niceValueTicks, placePeriodLabels, thinLabels, yRect, type XLabel } from './markets-chart-axes';
-import { clockText, dateText, intradayFacts, intradayPrice } from './markets';
-import { intradayPlot } from './markets-intraday';
+import { axisNumber, dailyDateTicks, intradayTimeTicks, niceValueTicks, placePeriodLabels, thinLabels, yRect, type XLabel } from './markets-chart-axes';
+import { clockText, dailyFacts, dailyHeader, dateText, intradayFacts, intradayPrice, shortDateText } from './markets';
+import { dailyPlot, intradayPlot } from './markets-intraday';
 import { readerPages } from './text';
 
 const W = 576, H = 288, FRAME = 1, TOP = 4;
@@ -96,7 +96,7 @@ const tableHeight = (table: CompanyTable, font: FineFont) => {
 };
 
 // ---- Layout of each page, measured before drawing: which font fits ----
-type Plan = { font: FineFont; footer: string[]; side?: boolean; facts?: string[] };
+type Plan = { font: FineFont; footer: string[]; side?: boolean; facts?: string[]; head?: string[] };
 const footerTop = (font: FineFont, lines: number) => H - FRAME - 2 - lines * fontHeight(font);
 // The height a chart needs at least: title, a plot of 120 px, the period row.
 const CHART_PLOT_MIN = 120;
@@ -124,9 +124,16 @@ function planFits(page: CompanyPage, font: FineFont, footer: string): Plan | nul
       ? { font, footer: lines } : null;
   }
   if (page.kind === 'intraday') {
+    const title = page.heading ?? `${t('marketsIntraday')} · ${dateText(page.series.session)}`;
+    const head = wrapFooter(title, font);
     const facts = intradayFacts(page.series).flatMap(line => wrapFooter(line, font));
-    const labels = page.series.previousClose === undefined ? 2 : 3;
-    return y + (facts.length + labels) * lh + CHART_PLOT_MIN <= bottom ? { font, footer: lines, facts } : null;
+    const labels = head.length + (page.series.previousClose === undefined ? 1 : 2);
+    return y + (facts.length + labels) * lh + CHART_PLOT_MIN <= bottom ? { font, footer: lines, facts, head } : null;
+  }
+  if (page.kind === 'daily') {
+    const head = wrapFooter(dailyHeader(page.series), font);
+    const facts = dailyFacts(page.series).flatMap(line => wrapFooter(line, font));
+    return y + (facts.length + head.length + 1) * lh + CHART_PLOT_MIN <= bottom ? { font, footer: lines, facts, head } : null;
   }
   // A chart: the title row (and the bar legend when it needs its own row), the plot, the period row.
   const legendRow = page.chart.kind === 'bars' && !legendBeside(page.chart, font) ? lh + 2 : 0;
@@ -272,7 +279,7 @@ function drawAxes(s: Surface, plotLeft: number, plotRight: number, scaleTop: num
   for (const tick of labelled) {
     const w = px(tick.text, yFont);
     const box = yRect(tick.text, tick.y, yh, plotLeft - 5 - w, w, scaleTop, clampBottom);
-    s.rect(plotLeft - 3, tick.y, 3, 1, ink.ink);
+    s.rect(plotLeft - 3, Math.round(tick.y), 3, 1, ink.ink);
     s.text(tick.text, box.left, box.top, fineCells(tick.text, yFont), ink.ink);
   }
   s.font = xFont;
@@ -423,13 +430,16 @@ function drawStackChart(s: Surface, chart: StackChartModel, plan: Plan, ink: Ink
 
 function drawIntraday(s: Surface, page: Extract<CompanyPage, { kind: 'intraday' }>, plan: Plan, ink: Inks) {
   const { series } = page, font = plan.font, lh = fontHeight(font), columns = columnsOf(font);
-  const lines = [`${t('marketsIntraday')} · ${dateText(series.session)}`, ...(plan.facts ?? [])];
-  if (series.previousClose !== undefined) lines.push(`${t('marketsPreviousClose')} ${intradayPrice(series, series.previousClose)}`);
+  const title = page.heading ?? `${t('marketsIntraday')} · ${dateText(series.session)}`;
+  const head = plan.head ?? wrapFooter(title, font);
+  const facts = plan.facts ?? intradayFacts(series).flatMap(line => wrapFooter(line, font));
+  const extra = series.previousClose === undefined ? [] : [`${t('marketsPreviousClose')} ${intradayPrice(series, series.previousClose)}`];
   let y = TOP + lh + 3;
-  lines.forEach((line, i) => { s.text(line, X0, y, columns, i === 0 ? ink.dim : ink.ink); y += lh; });
-  // The currency once, on the title row, when the row already names the session and still has room.
+  for (const line of head) { s.text(line, X0, y, columns, ink.dim); y += lh; }
+  for (const line of [...facts, ...extra]) { s.text(line, X0, y, columns, ink.ink); y += lh; }
+  // The currency once, on the title row, when the title fits on one row and still has room.
   const unit = series.currency ?? '';
-  if (unit && fineCells(lines[0], font) + GAP_CELLS + fineCells(unit, font) <= columns) {
+  if (unit && head.length === 1 && fineCells(head[0], font) + GAP_CELLS + fineCells(unit, font) <= columns) {
     s.text(unit, X0 + (columns - fineCells(unit, font)) * unitOf(font), TOP + lh + 3, fineCells(unit, font), ink.dim);
   }
   const axisH = fontHeight(AXIS_FONT);
@@ -441,7 +451,7 @@ function drawIntraday(s: Surface, page: Extract<CompanyPage, { kind: 'intraday' 
   const scaleTop = y + Math.ceil(yh / 2);
   const axisBottom = ticks - 2 - Math.ceil(yh / 2);
   const plot = intradayPlot(series, plotLeft + 1, scaleTop, Math.max(8, plotRight - plotLeft - 2), Math.max(8, axisBottom - scaleTop));
-  const yTicks = plot.axis.values.map(v => ({ y: plot.yAt(v), text: axisNumber(v, plot.axis.step) }));
+  const yTicks = plot.axis.values.map(v => ({ y: Math.round(plot.yAt(v)), text: axisNumber(v, plot.axis.step) }));
   for (const tick of yTicks) if (plot.baseline === undefined || Math.abs(tick.y - plot.baseline) > 1) {
     s.rect(plotLeft, Math.round(tick.y), Math.max(1, plotRight - plotLeft), 1, ink.rule);
   }
@@ -475,6 +485,57 @@ function drawIntraday(s: Surface, page: Extract<CompanyPage, { kind: 'intraday' 
   footerRows(s, plan.footer, font, ink);
 }
 
+function drawDaily(s: Surface, page: Extract<CompanyPage, { kind: 'daily' }>, plan: Plan, ink: Inks) {
+  const { series } = page, font = plan.font, lh = fontHeight(font), columns = columnsOf(font);
+  const head = plan.head ?? wrapFooter(dailyHeader(series), font);
+  const facts = plan.facts ?? dailyFacts(series).flatMap(line => wrapFooter(line, font));
+  let y = TOP + lh + 3;
+  for (const line of head) { s.text(line, X0, y, columns, ink.dim); y += lh; }
+  for (const line of facts) { s.text(line, X0, y, columns, ink.ink); y += lh; }
+  const unit = series.currency ?? '';
+  if (unit && head.length === 1 && fineCells(head[0], font) + GAP_CELLS + fineCells(unit, font) <= columns) {
+    s.text(unit, X0 + (columns - fineCells(unit, font)) * unitOf(font), TOP + lh + 3, fineCells(unit, font), ink.dim);
+  }
+  const axisH = fontHeight(AXIS_FONT);
+  const ticks = footerTop(font, plan.footer.length) - axisH - 5;
+  const probe = dailyPlot(series, 0, 0, 10, 10);
+  const yLabels = probe.axis.values.map(v => axisNumber(v, probe.axis.step));
+  const gutter = yGutter(yLabels);
+  const plotLeft = X0 + gutter.width, plotRight = X1 - 2;
+  const yh = fontHeight(gutter.font);
+  const scaleTop = y + Math.ceil(yh / 2);
+  const axisBottom = ticks - 2 - Math.ceil(yh / 2);
+  const plot = dailyPlot(series, plotLeft + 1, scaleTop, Math.max(8, plotRight - plotLeft - 2), Math.max(8, axisBottom - scaleTop));
+  const yTicks = plot.axis.values.map(v => ({ y: Math.round(plot.yAt(v)), text: axisNumber(v, plot.axis.step) }));
+  for (const tick of yTicks) {
+    s.rect(plotLeft, Math.round(tick.y), Math.max(1, plotRight - plotLeft), 1, ink.rule);
+  }
+  for (let i = 1; i < plot.points.length; i++) {
+    const a = plot.points[i - 1], b = plot.points[i];
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
+    for (let j = 0; j <= steps; j++) {
+      const x = Math.round(a.x + (b.x - a.x) * j / steps), py = Math.round(a.y + (b.y - a.y) * j / steps);
+      s.rect(x, py, 1, 2, ink.ink);
+    }
+  }
+  const last = plot.points.at(-1)!;
+  s.rect(Math.round(last.x) - 1, Math.round(last.y) - 1, 3, 3, ink.ink);
+  const dates = dailyDateTicks(plot.first, plot.last);
+  const dateLabels: XLabel[] = dates.map((d, i) => {
+    const text = shortDateText(d);
+    const anchor = i === 0 ? 'start' as const : i === dates.length - 1 ? 'end' as const : 'middle' as const;
+    const x = i === 0 ? plotLeft : i === dates.length - 1 ? plotRight : plot.xAt(d);
+    return { text, x, width: px(text, AXIS_FONT), height: axisH, anchor };
+  });
+  const placed = thinLabels(dateLabels, label => {
+    const left = label.anchor === 'start' ? label.x : label.anchor === 'end' ? label.x - label.width : label.x - label.width / 2;
+    return { left, right: left + label.width, top: ticks, bottom: ticks + lh, text: label.text };
+  }, 2);
+  drawAxes(s, plotLeft, plotRight, scaleTop, axisBottom, ticks, yTicks, gutter.font, placed, AXIS_FONT, ink);
+  s.font = font;
+  footerRows(s, plan.footer, font, ink);
+}
+
 function plotAxisLabels(series: Extract<CompanyPage, { kind: 'intraday' }>['series']): string[] {
   const plot = intradayPlot(series, 0, 0, 10, 10);
   return plot.axis.values.map(v => axisNumber(v, plot.axis.step));
@@ -491,6 +552,7 @@ export function renderCompanyPage(page: CompanyPage, readerFont: FineFont, level
   if (page.kind === 'overview') drawOverview(s, page, plan, ink);
   else if (page.kind === 'table') drawTablePage(s, page.table, plan, ink);
   else if (page.kind === 'intraday') drawIntraday(s, page, plan, ink);
+  else if (page.kind === 'daily') drawDaily(s, page, plan, ink);
   else if (page.kind === 'quote') {
     const line = fontHeight(font);
     page.lines.forEach((text, i) => s.text(text, X0, TOP + line + 3 + i * line, columnsOf(font)));

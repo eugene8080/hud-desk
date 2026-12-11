@@ -1227,4 +1227,7 @@ export const ko: Record<Key, string> = {
   marketsCombinedListDelay: "TD시장별·FMP요금제",
   marketsTwelvePlan: "Twelve Data 요금제 미지원",
   marketsNoKeyTag: "키 없음",
+  marketsDailyHeader: "{0} · 일별 {1}개월",
+  marketsStandInTracks: "오늘 {0} ({1} 추종)",
+  marketsStandInEtf: "오늘 {0} ({1} ETF)",
 };

@@ -82,6 +82,50 @@ The most recent session in the result wins. A retained chart shows its earlier d
 With no intraday support, the picture quote still opens. Demo mode draws invented bars.
 See [Twelve Data's timezone documentation](https://support.twelvedata.com/en/articles/5745849-timezones).
 
+### Index charts on free plans (2026-12-11)
+
+When an index has real intraday data (Bloomberg through the bridge, FMP Starter+, Demo mode, or any provider answering
+`intraday`), behaviour is unchanged: the real intraday chart is page 1 and no stand-in page is shown.
+
+When an index has no intraday series on free plans (FMP Free refuses `/stable/historical-chart/5min` with HTTP 402;
+Twelve Data Basic lists 0 cash indices), HUD Desk falls back to:
+
+1. **Daily 3-month chart (page 1)**: the index's own daily closes for the last 3 months (~63 trading days), in the same
+   chart style as intraday (labelled Y axis and date X axis, no previous-close line, header naming the period such as
+   `S&P 500 · daily, 3 months`), on both the glasses and the phone.
+2. **'Today' ETF stand-in page (page 2, US major indices only)**: right after the daily chart, using 5-minute intraday
+   bars from Twelve Data's free Basic plan (or FMP when the user's plan includes intraday). Indices without a clear
+   US-listed ETF (such as `^HSI` / `HSI`) skip the stand-in page quietly.
+
+| Index symbols | ETF stand-in | Page header (English) | Notes |
+| --- | --- | --- | --- |
+| `^GSPC`, `SPX` (`SPX Index`) | `SPY` | `Today via SPY (tracks the S&P 500)` | Localized in all nine languages |
+| `^NDX`, `NDX` (`NDX Index`) | `QQQ` | `Today via QQQ (tracks the Nasdaq 100)` | Localized in all nine languages |
+| `^IXIC`, `IXIC` (`CCMP Index`) | `QQQ` | `Today via QQQ (Nasdaq 100 ETF)` | Labelled as Nasdaq 100 ETF, never Nasdaq Composite |
+| `^DJI`, `DJI`, `INDU` (`INDU Index`) | `DIA` | `Today via DIA (tracks the Dow Jones)` | Localized in all nine languages |
+| `^HSI`, `HSI`, other indices | *(none)* | *(page omitted)* | No stand-in request made; nothing shown |
+
+**Free-plan index history coverage (checked 2026-12-11 UTC against documented free endpoints and public catalogs)**:
+- **FMP Free (Basic, 250 calls/day)**: documents `/stable/historical-price-eod/light` (and `/full`) on the Free tier for
+  end-of-day index history (`^GSPC`, `^IXIC`, `^DJI`; international or specialized indices such as `^HSI` or `^NDX`
+  depend on FMP's free symbol pool and may return empty/402). `/stable/historical-chart/5min` requires Starter+.
+- **Twelve Data Free (Basic, 8 req/min, 800/day)**: public catalog `GET /indices?show_plan=true` (1,429 entries) lists
+  **0 indices on Basic** (`HSI` is Pro; major US cash indices are not on Basic). Twelve Data `GET /time_series?interval=1day&outputsize=65`
+  is supported as a daily fallback for paid plans that include indices. Public catalog `GET /etf?show_plan=true` confirms
+  US ETFs `SPY`, `QQQ` and `DIA` are all on **Basic (free)**, so Twelve Data serves their free 5-minute intraday stand-ins.
+- **Twelve Data + FMP together**: routes index daily history to FMP first (Twelve Data `1day` fallback) and ETF stand-in
+  intraday to Twelve Data first (FMP fallback), attributing each page to the provider that supplied it.
+
+**Index quote page**: hides fields that do not apply to an index (market cap `0` or missing, shares, P/E, consensus);
+never prints `Mkt cap 0` (also suppressed on any quote whose `marketCap <= 0`).
+
+**Credits and caching**: daily history calls count in the existing per-provider daily counters (`FMP calls today`,
+`Twelve Data credits today`). Daily history is cached for the UTC day so reopening an index costs 0 calls; FMP also
+caches `historical-chart/5min` HTTP 402 plan refusals per symbol for 24 h (cleared when the key changes).
+
+Previews (invented index fixtures, 2026-12-11): `.local/markets-index-charts/` (not tracked): `01-glasses-daily.png`,
+`02-glasses-standin.png`, `03-glasses-ixic-standin.png`, `04-glasses-quote.png`, `05-phone-index-daily-standin.png`.
+
 ## Twelve Data in HUD Desk
 
 1. Open HUD Desk in the Even Realities app with your G2 connected to the phone. Leave PC pairing blank.
@@ -182,7 +226,8 @@ Bloomberg or a PC bridge.
 | Product segments (revenue) | `/stable/revenue-product-segmentation?symbol=...&period=annual&structure=flat` | Annual product-line revenue in millions (up to 5 periods, oldest first). FMP does not provide segment EBIT; omitted with no placeholder. | 24 h |
 | Target price (detail only) | `/stable/price-target-consensus?symbol=...` | `targetConsensus` (fallback `targetMedian`) | 24 h |
 | Analyst ratings (detail only) | `/stable/grades-consensus?symbol=...` | `strongBuy`+`buy`, `hold`, `sell`+`strongSell`, weighted 1–5 `average` | 24 h |
-| Intraday (5-min bars) | `/stable/historical-chart/5min?symbol=...&from=...&to=...` | Latest exchange-timezone session (mapped from exchange/suffix to IANA zone), `previousClose`, OHLC, thinned to at most 120 points | 60 s live / 15 min closed |
+| Intraday (5-min bars) | `/stable/historical-chart/5min?symbol=...&from=...&to=...` | Latest exchange-timezone session (mapped from exchange/suffix to IANA zone), `previousClose`, OHLC, thinned to at most 120 points | 60 s live / 15 min closed (402 cached 24 h) |
+| Daily EOD history (indices) | `/stable/historical-price-eod/light?symbol=...&from=...&to=...` | 3 months (~63 trading days) of daily closes (`date`, `price`/`close`), thinned to at most 120 points, used for index page 1 when intraday is unavailable | UTC day |
 
 Units are converted to millions for `CompanyView` amounts and kept in FMP's `reportedCurrency` without conversion; if a
 quote's currency differs from `reportedCurrency`, price-derived totals (`price`, `marketCapM`, `tevM`, `P/E`) are omitted

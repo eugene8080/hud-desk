@@ -10,9 +10,10 @@
 //   'Twelve Data, FMP' when mixed), each with its own delay note. Both providers keep their own rate limits and daily
 //   counters unchanged.
 import type {
-  CompanyRead, CompanySectionSource, CompanyView, IntradayView, MarketDetail, MarketQuote, MarketQuotes,
+  CompanyRead, CompanySectionSource, CompanyView, DailySeriesView, IntradayView, MarketDetail, MarketQuote, MarketQuotes,
   MarketsProviderInfo,
 } from './markets-contract';
+import { isMarketIndex } from './markets-intraday';
 import {
   TWELVE_DATA, TWELVE_DATA_DELAY, TWELVE_DATA_SOURCE, twelveDataSymbol,
   type createTwelveDataReader, type TwelveDataEarningsRow,
@@ -46,7 +47,7 @@ export const combinedProviderInfo = (): MarketsProviderInfo => ({
   intraday: true,
 });
 
-const isNonEquity = (symbol: string) => /^\^|=| (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
+const isNonEquity = (symbol: string) => isMarketIndex(symbol) || /=| (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
 const errCode = (error: unknown) => ((error as Error)?.message || String(error)).replace(/\s+/g, ' ').trim() || 'failed';
 
 function usableQuote(q: MarketQuote | undefined): q is MarketQuote & { last: number } {
@@ -189,6 +190,23 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
       throw new Error(fmpError);
     }
     throw new Error(tdError ?? fmpError ?? (!twelveKey ? 'twelve-key-required' : 'fmp-key-required'));
+  }
+
+  // Daily index history: FMP first (FMP's free plan serves index EOD history; Twelve Data Basic has 0 indices),
+  // falling back to Twelve Data 1day when FMP lacks the symbol or key.
+  async function daily(symbol: string, twelveKey: string, fmpKey: string): Promise<DailySeriesView> {
+    if (combinedSymbol(symbol) !== symbol) throw new Error('bad symbol');
+    let fmpError: string | undefined;
+    if (fmpKey && fmpSymbol(symbol) === symbol) {
+      try { return await fmpReader.daily(symbol, fmpKey); }
+      catch (e) { fmpError = errCode(e); }
+    }
+    let tdError: string | undefined;
+    if (twelveKey && twelveDataSymbol(symbol) === symbol) {
+      try { return await twelveReader.daily(symbol, twelveKey); }
+      catch (e) { tdError = errCode(e); }
+    }
+    throw new Error(fmpError ?? tdError ?? (!fmpKey ? 'fmp-key-required' : 'twelve-key-required'));
   }
 
   async function detail(symbol: string, twelveKey: string, fmpKey: string): Promise<MarketDetail> {
@@ -394,6 +412,7 @@ export function createCombinedReader(twelveReader: TwelveReader, fmpReader: FmpR
   return {
     quotes,
     intraday,
+    daily,
     detail,
     company,
     clear() {

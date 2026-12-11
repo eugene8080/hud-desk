@@ -42,6 +42,33 @@ languages. Tests: tests/coding-ask-dialog.test.mjs (24, synthetic screens) and t
 live check (synthetic fixtures only, Eugene's rule), the preview layout on a real screen, the watch's free-text flow,
 permission prompts' own text rows (still digits). Open: Eugene's G2 check (TODOS.md). See docs/session-reader.md.
 
+2026-12-11 UTC worker markets-index-charts (Antigravity Gemini 4 Neon; NOT merged, no beta/push/restart): index charts
+on free FMP and Twelve Data keys (daily 3-month index chart + ETF 'Today' stand-in + clean index quote page). Verified
+free provider coverage (documented endpoints and public catalogs, no real keys or market data): FMP Basic (free, 250
+calls/day) documents `/stable/historical-price-eod/light` (and `/full`) for index EOD history (`^GSPC`, `^IXIC`, `^DJI`;
+non-US/niche indices depend on FMP's free symbol pool), while `/stable/historical-chart/5min` requires Starter+; Twelve
+Data public `GET /indices?show_plan=true` (1,429 entries) lists 0 indices on Basic (`HSI` is Pro; major US cash indices
+are not on Basic), while public `GET /etf?show_plan=true` confirms `SPY`, `QQQ` and `DIA` are all on Basic (free).
+Implemented: (1) 3-month daily close chart as page 1 when an index lacks free intraday bars (`DailySeriesView`,
+`dailyAxis`/`dailyPlot`, `dailyDateTicks`, `normalizeFmpDaily` via `/stable/historical-price-eod/light`,
+`normalizeTwelveDataDaily` via `/time_series?interval=1day&outputsize=65`, combined FMP-first then Twelve Data routing,
+same axis style as intraday without a previous-close line, header e.g. `S&P 500 · daily, 3 months` on glasses and phone);
+(2) 'Today' ETF stand-in page right after it for major US indices (`^GSPC`/`SPX` -> `SPY`, `^NDX`/`NDX` -> `QQQ`,
+`^IXIC` -> `QQQ` explicitly labelled `Nasdaq 100 ETF` rather than Composite, `^DJI`/`INDU` -> `DIA`; skipped quietly
+for indices without a clear US ETF such as `^HSI`/`HSI`), localized across all nine languages (`marketsDailyHeader`,
+`marketsStandInTracks`, `marketsStandInEtf`); (3) unchanged behaviour when real index intraday exists (Bloomberg, FMP
+paid, Demo) or for stocks; (4) index quote page hides non-applicable fields (never prints `Mkt cap 0`, hides index
+market cap, shares and consensus/P/E); (5) daily history cached for the UTC day and counted in per-provider daily
+counters (FMP also caches 402 intraday refusals per symbol for 24 h); (6) fixed fractional Y-tick rounding in
+`app/src/markets-company-glasses.ts` (`drawAxes`/`drawIntraday`/`drawDaily`) caught during visual preview review.
+Stayed out of the Settings > Markets card, source picker and Yahoo code (`markets-settings-split` had not yet merged to
+`main`). Checks: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (pass),
+`node --test --test-concurrency=8 tests/*.test.mjs` (1,723 tests: 1,721 pass, 0 fail, 2 skipped, including 11 new tests
+in `tests/markets-index-charts.test.mjs`). Invented-data previews under `.local/markets-index-charts/`:
+`01-glasses-daily.png`, `02-glasses-standin.png`, `03-glasses-ixic-standin.png`, `04-glasses-quote.png`,
+`05-phone-index-daily-standin.png`. NOT done: live real-key test on Eugene's phone/G2, merge of `markets-settings-split`
+(not yet on `origin/main`), coordinator merge, beta upload, push or bridge restart.
+
 2026-12-11 UTC watch dictation cut, cause (hud-watch 55effe7, via the HUD Watch coordinator): a 16-bit length wrap
 on the way from the phone. Every 30 s clip lost exactly 65,536 B (109,146 -> 43,610; 109,005 -> 43,469; 109,077 ->
 43,541), so before the parts upload (bridge 1.0.267) any single body up to 65,535 B, about 18 s, arrived whole. The
