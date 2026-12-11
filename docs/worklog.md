@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC 1.0.233 is PUBLIC on Even Hub (Eugene's screenshots; `evenhub ls`: 1.0.233 Published, channel public;
+1.0.199 now Approved, off the channel). Contest: Create with Even Hub, Daily Utility, Routines, entry 22, version
+1.0.233, 'Awaiting campaign eligibility review'; the publish-before-21-Dec rule is met. Eugene asked whether to withdraw
+the entry: no (withdrawing drops it; the dialog offers no version change); newer builds go in as normal updates.
+Coordinator published GitHub release v1.0.233 (Latest; tag at ddfc30d, the 'Beta 1.0.233' commit) with
+hud-desk-1.0.233.ehpk = .local/orca-glass-1.0.233.ehpk (765,606 bytes, SHA-256 5762c0ef...68bc6); Even Hub lists the
+published package at 765,630 bytes (it appears to stamp the package on publication; noted in the release). Public lines
+in README, store/features.md and CLAUDE.md now say 1.0.233.
+
 2026-12-11 UTC beta 1.0.266 (app only, bridge 1.0.264): coordinator merged worker reader-airplane (Claude; d69db8f;
 merge 1e65d6b). Eugene on 1.0.265: "I tested airplane mode and the reader module disappeared. We are advertising that
 the reader should work on airplanes!" Verified cause (worker, git blame plus tests that fail on 1.0.265): connect()
