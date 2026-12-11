@@ -8,6 +8,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Weather privacy: website done, portal PDF open (2026-12-11).** Eugene OK'd the paragraph; it is live on
+  site/privacy.html and in store/privacy-and-terms.md (22c90b5). Open: replace the portal's Privacy PDF with the build
+  that goes public, and tell him that build adds the Location permission.
 - [ ] **Claude Code question dialog from the G2 (worker coding-ask-dialog, 2026-12-11; beta 1.0.268): Eugene's G2 check.**
   After the merge and beta: in Coding, on a Claude session showing an AskUserQuestion dialog, (1) click an option: it
   is selected (not typed); (2) a multiSelect question: clicks tick rows, 'Submit' submits; (3) 'Type something…' ->

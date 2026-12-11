@@ -103,8 +103,43 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   home visual development (`docs/hud-home/track-2.md`): 6 original directions (`Smoked Optics`, `Phosphor Strata`,
   `Veil Meridian`, `Prism Chassis`, `Rain Archive`, plus `06 Smoked + Strata + Prism` hybrid), 12 mood frames + 6 raw &
   quantized `576 × 288` 16-level green G2 frames, offline `vis-dev-board.html`, and standalone bundled HTML sent to
-  Eugene's Telegram (`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\`). Open: Eugene's choice of
-  skin(s) for the shared Track 2 engine.
+  Eugene's Telegram (`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\`). Open: building Rain Archive
+  (direction 05) first, then Veil Meridian (direction 03).
+- 2026-12-11 UTC beta 1.0.279 (bridge 1.0.279): HUD design v1.2 (glow off, brighter lists, larger rail) and the opt-in
+  Capital IQ mock provider (off by default). Open: his G2 check; real Capital IQ sign-in later.
+- 2026-12-11 UTC beta 1.0.278 (app only): Shift+Tab = previous module (8BitDo Micro L/R). Open: his check.
+- 2026-12-11 UTC worker shift-tab (merged 5ba04ac; Codex GPT-6; NOT merged): Shift+Tab goes to the previous offered module and
+  moves the HUD rail ball left. Tab goes forward in both places. The Keys page names both in nine languages.
+- 2026-12-11 UTC worker capital-iq-mock (Codex GPT-6, child branch) added an opt-in local **Capital IQ Mock** source for
+  the HUD Desk Markets watchlist, quote and synthetic five-minute chart on phone and glasses. Defaults off.
+  Full suite 1,810 passed, two skipped. Setup and fixture scope in docs/markets.md. Live S&P integration awaits
+  account access and API verification.
+- 2026-12-11 UTC beta 1.0.277 (app only): HUD design v1.1 on the glasses (4th list line fits); weather privacy text
+  live on the website (22c90b5, Eugene's OK). Open: his phone check of weather, battery and swaps.
+- 2026-12-11 UTC HUD design v1.2 (Claude, Eugene's choice; NOT merged): glow off everywhere, MSG / AGENDA lists at
+  brightness 15 (the MSG box was blurry on the G2), module rail text 1.25; app bundles v1.2, 'Reset to v1.2'. Open: merge, beta, his G2 check.
+- 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): the app bundles design v1.1 (lists 9 px up; 4-line lists with
+  CJK and emoji checked on screen); 'Reset to v1.1'. Open: merge, beta, his G2 check.
+- 2026-12-11 UTC beta 1.0.276 (app only): HUD complications editable in Settings > HUD home (weather, batteries,
+  securities, exchanges, usage); adds Even Hub's location permission; weather privacy text HELD for his OK.
+- 2026-12-11 UTC worker hud-complications (Claude; NOT merged): HUD complications editable in Settings > HUD home
+  (per-phone overrides, Reset to v1, 'Edit on phone'); standard complications incl. weather (Open-Meteo, rounded GPS
+  or typed place) and batteries; 15 exchanges, 16 indices; CJK on the HUD. app.json adds the 'location' permission;
+  privacy paragraph in store/ and site/ NOT published. Open: merge, beta, his phone check, v1.1 when on main.
+- 2026-12-11 UTC beta 1.0.275 (bridge 1.0.275): HUD home page v1 is the start screen (worker hud-home-v1 merged);
+  double-click in a module -> HUD, on the HUD -> closes the app; GET /api/hud/agenda. Open: his G2 check.
+- 2026-12-11 UTC worker hud-home-v1 (Claude; merged 71acbef, beta 1.0.275): HUD home v1 on the glasses (app/src/hud-home/, the
+  editor's renderer copied by scripts/build-hud-home-app.mjs), the start screen (Settings > HUD home), rail ball,
+  double-click/Esc/Ctrl+0 back to the HUD, a double-click on the HUD closes the app (review fix), live clock, exchange countdowns, Markets quotes,
+  messages, agenda (new GET /api/hud/agenda) and Claude 5-hour. Open: merge, beta, bridge restart, his G2 check.
+- 2026-12-11 UTC HUD home page v1 chosen: docs/hud-home/designs/v1-investor.json (Eugene's 'Investor' export);
+  editor rounds 2-3 merged (1dae3fd). Open: the glasses build of v1; track 2 concept art (hud-track2-visdev).
+- 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; NOT merged, docs only): Track 2 HUD home visual
+  development (`docs/hud-home/track-2.md`): 5 original directions (`Smoked Optics`, `Phosphor Strata`, `Veil Meridian`,
+  `Prism Chassis`, `Rain Archive`), 10 mood frames + 5 raw & quantized `576 × 288` 16-level green G2 frames and offline
+  `vis-dev-board.html` in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\`. Open: Eugene picks a
+  direction.
+>>>>>>> main
 - 2026-12-11 UTC Eugene SUBMITTED 1.0.273 to the Finance track (16:22 UTC, In review; one entry). Beta 1.0.274
   (bridge 1.0.274): saved Markets data tied to the version that wrote it. Open: approval, then he publishes before
   20 Dec 16:00 UTC. Running: hud-home-editor round 3 (Claude, Eugene's comments).
@@ -125,6 +160,15 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   watchlist; quota line from 80%. Open: his phone/G2 check. The Finance submission moved to 1.0.272 (entry above).
 - 2026-12-11 UTC beta 1.0.270 (app only): 1.0.269 re-uploaded with the public 'new since 1.0.233' note: the build
   Eugene submits to the Finance track.
+- 2026-12-11 UTC worker hud-home-editor (Claude; NOT merged): from Eugene's G2 check of 1.0.275 (v1's 4th message line cut at
+  the bottom): checks and preview fill every list to its maximum, text or a slot past the screen edge is an error;
+  docs/hud-home/designs/v1.1-investor.json = v1 with the two lists 9 px up (clean). Open: beta of v1.1 (coordinator).
+- 2026-12-11 UTC worker hud-home-editor round 3 (Claude; NOT merged): mirror pairs, snapping, keep-clear as a force,
+  smooth 16-level rendering, the Garmin faces' OFL outline fonts (docs/hud-home/fonts/). Open: Eugene's review.
+- 2026-12-11 UTC worker hud-home-editor round 2 (Claude; NOT merged, docs and scripts only): Eugene's comments on the
+  editor: five starting designs, HUD Desk's pixel fonts (scripts/build-hud-home-fonts.mjs), full keyboard use, nothing
+  decorative (arc = a meter for any field), whole-pixel line weights, a cut-corner high-tech look; design file
+  version 2 (v1 imports upgraded). Open: Eugene's review in the worker's terminal, then merge. See docs/worklog.md.
 - 2026-12-11 UTC worker hud-home-editor (Claude; merged 8419315, docs only): HUD home design editor docs/hud-home/hud-home-editor.html
   (slots x field catalogue, aircraft-HUD stroke drawing, design file hud-home-design.json). Open: Eugene shapes the design; glasses build later.
 - 2026-12-11 UTC worker markets-cache (Antigravity Gemini 4 Neon; merged f9f02b8, beta 1.0.271): saved-first Markets rendering on glasses & phone (no spinner when saved, background replace, old marker on fail, `saved Nms / fresh Nms` Diagnostics, forced Refresh), phone IndexedDB cache (5 MB LRU) + paced background company top-up (<=3/min), bridge `.local/markets-cache/` disk cache surviving restarts with incremental Bloomberg intraday, FMP blank-row fix (every unpriced row shows `?` + reason), ONE unified phone watchlist (Twelve Data order first; Bloomberg separate), minimal 80%/100% quota source line (9 languages, silent on Settings & paid plans), and call savings (0 FMP calls on same-day company reopen; combined radio never calls FMP quote unless Twelve Data fails). 1,753/1,755 tests pass (2 skipped, 0 fail). See docs/markets.md and docs/worklog.md.
@@ -671,7 +715,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.274. When Even Hub
+  1.0.279. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

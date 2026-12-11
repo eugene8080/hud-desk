@@ -71,10 +71,18 @@ import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, pa
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
-import { detailLines, displaySymbol, marketChoiceLabelKey, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
+import { detailLines, displaySymbol, marketChoiceLabel, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createMarketPrefetcher, formatMarketTiming, MarketsCache, selectMarketsCacheBackend } from './markets-cache';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
 import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from './markets-desk';
+// The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
+import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
+import { checkOverride, HUD_OVERRIDES_KEY, parseOverrides, serializeOverrides, type HudOverrides } from './hud-home/hud-catalog';
+import { usageMeters } from './hud-home/hud-data';
+import { createHudWeather } from './hud-home/hud-weather';
+import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
+import { changedTiles } from './hud-home/hud-render';
+import { loadHudFonts } from './hud-home/hud-fonts-load';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
@@ -135,7 +143,9 @@ type Screen = (
       strip?: GlassModule }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
-      findMarks?: string[]; pagesMarks?: string; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
+      findMarks?: string[]; pagesMarks?: string;
+      // The HUD home (2026-12-11): this text screen is the HUD picture (app/src/hud-home/hud-home.ts).
+      hud?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
 let bridge: EvenAppBridge;
 let current: Screen | null = null;
@@ -1093,6 +1103,8 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   // The module strip lives only while its page stays on screen: a list shown again after another page (back from an
   // opened item, a phone pick) starts with row 0 as usual. A repaint of the page on screen keeps it.
   if (s.kind === 'list' && s.strip !== undefined && current !== s) s.strip = undefined;
+  // The HUD home reads and redraws only while it is on the glasses.
+  if (!(s.kind === 'text' && s.hud)) hudHome.stop();
   // Find in a list (2026-12-02) ends when anything but its module's list is shown (an opened item, another
   // module, a menu); its query stays for F3.
   if (listFinding && !(s.kind === 'list' && s.module === listFinding.module && !s.pickHead)) {
@@ -1126,9 +1138,9 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   // A module list on the glasses is the page the phone's Sessions, Mail or Chats card shows.
   if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
   // These views own their page index. bodyText clamps an ordinary text screen's offset to its text sections.
-  const ownPages = s.kind === 'text' && (s.tickerView || (s.sharePage && s.fine));
+  const ownPages = s.kind === 'text' && (s.tickerView || s.hud || (s.sharePage && s.fine));
   const content = s.kind === 'text' && !ownPages ? (s.voice ? voiceBodyText(s) : bodyText(s)) : '';
-  const fine = s.kind === 'text' && !!s.fine && (!!s.reader || !!s.comparison || !!s.imageView || !!s.keysPage || !!s.usagePage || !!s.sharePage || !!s.tickerView);
+  const fine = s.kind === 'text' && !!s.fine && (!!s.reader || !!s.comparison || !!s.imageView || !!s.keysPage || !!s.usagePage || !!s.sharePage || !!s.tickerView || !!s.hud);
   const uploadText = !fine && (reloadText || (s.kind === 'text' && !!s.reader && s.text.length > 900) || new TextEncoder().encode(content).length > 999);
   // A swipe animates the native event container, even when its text fits.
   // Reuse the reader's blank head for input so the text body stays anchored.
@@ -1296,6 +1308,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
 // when the screen changed meanwhile; throws if the glasses reject a tile.
 async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boolean> {
   if (s.tickerView) return paintTickerTiles(s, page);
+  if (s.hud) return paintHud(s);
   const t0 = Date.now();
   const tiles = s.keysPage ? renderKeysPage(tr('keysAll').split('\n'), s.fine!, inkLevel)
     : s.usagePage ? renderUsagePage(s.usagePage, s.fine!, inkLevel)
@@ -2282,6 +2295,8 @@ async function finishModuleSwitch(owner: Screen | null, revision: number) {
 // list is drawn (the old module's range would be wrong, and one write less keeps the switch quick).
 async function choosePhoneModule(next: GlassModule) {
   const owner = current;
+  // On the HUD: open the module, also the one last open (a list switch would see no change and stay on the HUD).
+  if (owner?.kind === 'text' && owner.hud) return openFromHud(next);
   const strip = owner?.kind === 'list' && owner.strip !== undefined;
   if (owner?.kind === 'list') owner.strip = undefined;
   if (!modules.includes(next) || (next === activeModule && !modulePending)) {
@@ -2296,12 +2311,11 @@ async function choosePhoneModule(next: GlassModule) {
   await finishModuleSwitch(owner, revision).catch(e => diag((e as Error).message));
 }
 
-// Tab (and nothing else since the strip, 2026-12-10): the next module, painted at once, its list 400 ms later so
-// quick Tabs pass modules without reading each. An open strip closes.
-function cycleModule(screen: SessionMenuScreen) {
+// Tab / Shift+Tab step through the offered modules in strip order. Paint the button now and load the list 400 ms later.
+function cycleModule(screen: SessionMenuScreen, step: -1 | 1) {
   const strip = screen.strip !== undefined;
   screen.strip = undefined;
-  const next = nextModule(modules, activeModule);
+  const next = step === 1 ? nextModule(modules, activeModule) : stepModule(modules, activeModule, step);
   if (next === activeModule) { if (strip) paintModuleHeading(screen, moduleRevision, true); return; }
   const revision = selectModule(next);
   paintModuleHeading(screen, revision, strip);
@@ -3480,6 +3494,179 @@ const deskMarkets = createDeskMarkets(marketsStorage, {
 const marketsSource = (): MarketsSource => demoConnection ? api.markets : deskMarkets.source;
 const currentMarketProvider = () => demoConnection ? 'demo' : deskMarkets.selectedProvider();
 
+// ---- The HUD home (2026-12-11; app/src/hud-home/, docs/hud-home/README.md 'Glasses build v1') ----
+// The v1 design as one 576x288 picture (four tiles), the start screen unless Settings > HUD home says the module list.
+// The module rail at its top is the way in: a swipe moves the ball, a click opens that module; a double-click at a
+// module's list (or Esc, Ctrl+0) comes back. The HUD's own double-click does nothing: it never closes the app.
+let hudStart = true;
+// The PC bridge answered at the last connect: without it the bridge-only slots (messages, agenda, Claude usage) dim.
+let hudBridgeUp = false;
+// capabilities.hudAgenda (bridge/hud.mjs): GET /api/hud/agenda. An older bridge: the agenda list dims.
+let hudAgendaOffered = false;
+let hudCanvasContext: HudCanvas | null | undefined;
+// The newest message of each unread chat the HUD shows, kept while that chat's newest message is unchanged.
+const hudMessageCache = new Map<string, { date: number; message: HudMessage }>();
+function hudCanvas(): HudCanvas | null {
+  if (hudCanvasContext !== undefined) return hudCanvasContext;
+  try {
+    const canvas = document.createElement('canvas') as HTMLCanvasElement;
+    canvas.width = 576; canvas.height = 288;
+    const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d', { willReadFrequently: true }) : null;
+    hudCanvasContext = ctx ? { ctx: ctx as unknown as HudCanvas['ctx'] } : null;
+  } catch { hudCanvasContext = null; }
+  return hudCanvasContext;
+}
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+async function hudMessages(): Promise<{ items: HudMessage[]; unread: number }> {
+  if (!chat || !modules.includes('chat')) return { items: [], unread: 0 };
+  const page = await chat.list(0, 10);
+  const unread = page.items.filter(item => item.unread).sort((a, b) => b.date - a.date).slice(0, 4);
+  const items: HudMessage[] = [];
+  for (const item of unread) {
+    const kept = hudMessageCache.get(item.id);
+    if (kept && kept.date === item.date) { items.push(kept.message); continue; }
+    const conversation = await api.chat.messages(item.id).catch(() => null);
+    const last = conversation?.messages.filter(message => !message.own).at(-1);
+    const text = last ? last.text || last.voice?.transcript || (last.media ? `[${last.media.toLowerCase()}]` : '') : '';
+    const message = { from: oneLine(last?.from || item.title || ''), text: oneLine(text) };
+    hudMessageCache.set(item.id, { date: item.date, message });
+    items.push(message);
+  }
+  return { items, unread: page.unread };
+}
+async function hudAgenda(): Promise<HudEvent[]> {
+  if (!hudAgendaOffered) return [];
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  return (await api.hud.agenda(zone, 4)).events;
+}
+async function hudUsage(): Promise<Record<string, number>> {
+  return usageMeters(await api.usage() as unknown as Parameters<typeof usageMeters>[0]);
+}
+// Unread Email: the Email module's own filter (its first page's unread count).
+async function hudMailUnread(): Promise<number | null> {
+  if (!mail || !modules.includes('email')) return null;
+  const page = await mail.list(0, 3);
+  return typeof page.unread === 'number' ? page.unread : null;
+}
+// Coding sessions waiting for you: Orca rows with needsYouAt (bridge/activity.mjs agentAttention).
+async function hudCodingWaiting(): Promise<number | null> {
+  return (await api.threads()).filter(row => typeof row.needsYouAt === 'number').length;
+}
+// Batteries: the glasses' from the SDK's device status (the glasses status line's), the phone's from the WebView's
+// Battery Status API where it has one (else the option is greyed on the phone).
+type BatteryLike = { level: number };
+const phoneBatteryApi = () => typeof navigator !== 'undefined' && typeof (navigator as Navigator & { getBattery?: () => Promise<BatteryLike> }).getBattery === 'function'
+  ? (navigator as Navigator & { getBattery: () => Promise<BatteryLike> }) : null;
+async function hudBatteries() {
+  const api = phoneBatteryApi();
+  const phoneLevel = api ? await api.getBattery().then(b => Math.round(b.level * 100), () => null) : null;
+  return { glasses: glassesStatus?.batteryLevel ?? null, phone: phoneLevel };
+}
+// Weather from Open-Meteo, fetched on the phone (app/src/hud-home/hud-weather.ts).
+const hudWeather = createHudWeather({
+  fetch: (input, init) => fetch(input, init),
+  now: () => Date.now(),
+  geolocation: () => (typeof navigator !== 'undefined' ? navigator.geolocation : undefined),
+  load: key => prefs.get(key).then(v => v ?? ''),
+  save: (key, value) => prefs.set(key, value).then(() => undefined),
+  locale: () => (typeof navigator !== 'undefined' ? navigator.language : undefined),
+});
+const hudHome = createHudHome({
+  now: () => Date.now(),
+  offsetMinutes: () => -new Date().getTimezoneOffset(),
+  modules: () => modules,
+  active: () => activeModule,
+  bridge: () => hudBridgeUp,
+  demo: () => demoConnection,
+  inkLevel: () => inkLevel,
+  canvas: hudCanvas,
+  readers: {
+    provider: () => deskMarkets.selectedProvider(),
+    quotas: () => deskMarkets.quota(),
+    quotesFor: (symbols, provider) => deskMarkets.quotesFor(symbols, provider),
+    readMessages: hudMessages,
+    readAgenda: hudAgenda,
+    readUsage: hudUsage,
+    readMailUnread: hudMailUnread,
+    readCodingWaiting: hudCodingWaiting,
+    readWeather: () => hudWeather.read(),
+    readBatteries: hudBatteries,
+  },
+  tempUnit: () => hudWeather.unit(),
+  changed: () => { if (current?.kind === 'text' && current.hud) void repaintHud(current); },
+  // The page's own timers (a test harness replaces them): the minute clock.
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
+});
+// Settings > HUD home (2026-12-11, worker hud-complications): this phone's changes to what each slot shows, saved as
+// one JSON preference ('hud-overrides') over the bundled design; the HUD redraws at once.
+let hudOverrides: HudOverrides = {};
+let phoneHud: PhoneHud | null = null;
+async function saveHudOverrides(next: HudOverrides) {
+  hudOverrides = next;
+  hudHome.setOverrides(next);
+  await prefs.set(HUD_OVERRIDES_KEY, serializeOverrides(next)).catch(e => diag((e as Error).message));
+  phoneHud?.render();
+  if (current?.kind === 'text' && current.hud) void repaintHud(current);
+}
+const HUD_EDIT_ACTION = 1601;
+// A symbol typed on the phone: asked of the selected source once (Demo mode: the Demo data). true: it has a price.
+async function hudCheckTicker(symbol: string): Promise<boolean> {
+  if (demoConnection) return !!(await api.markets.detail(symbol, 'demo').catch(() => null))?.quote?.last;
+  const provider = deskMarkets.selectedProvider();
+  const rows = await deskMarkets.quotesFor([symbol], provider).catch(() => []);
+  const row = rows.find(r => r.symbol === symbol) ?? rows[0];
+  return typeof row?.last === 'number' && Number.isFinite(row.last) && !row.error;
+}
+function marketProviderName(id: string): string {
+  return marketsProviders.find(provider => provider.id === id)?.source
+    ?? ({ bloomberg: 'Bloomberg', 'twelve-data': 'Twelve Data', fmp: 'FMP', 'twelve-fmp': 'Twelve Data + FMP' } as Record<string, string>)[id] ?? id;
+}
+function hudScreen(): TextScreen {
+  return { kind: 'text', title: 'HUD', text: '', hud: true, fine: 'scientifica',
+    menuActions: [extraDimmingAction(LIST_DIMMING_ACTION, () => showHud()),
+      // The phone's Settings > HUD home card (no editing on the glasses).
+      { id: HUD_EDIT_ACTION, label: tr('hudEditOnPhone'), run: () => { phone?.revealSetting?.('hud-slots'); } }] };
+}
+async function showHud() {
+  cancelModuleSwitch();
+  if (current?.kind === 'list') current.strip = undefined;
+  hudHome.resetBall();
+  // The outline fonts (the clock's, the rail's) before the first draw; a font that fails draws in the fallback.
+  await loadHudFonts().catch(() => []);
+  const screen = hudScreen();
+  await show(screen);
+  if (current === screen) hudHome.start();
+}
+// Draw the HUD and send the tiles whose pixels changed (none: nothing is sent).
+async function paintHud(s: TextScreen): Promise<boolean> {
+  const frame = hudHome.frame();
+  let sent = 0;
+  for (const i of changedTiles(s.tiles, frame.tiles)) {
+    if (current !== s) return false;
+    const tile = FINE_TILE_IDS[i];
+    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.containerID, containerName: tile.containerName, imageData: frame.tiles[i] }));
+    if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected HUD tile ${i + 1} (${result}).`);
+    (s.tiles ??= [])[i] = frame.tiles[i];
+    sent++;
+  }
+  if (sent) diag(`HUD: drawn in ${frame.ms} ms, ${sent}/4 tile(s) sent`);
+  return current === s;
+}
+function repaintHud(s: TextScreen) {
+  readerWrites = readerWrites.then(async () => { if (current === s) await paintHud(s); }).catch(e => diag((e as Error).message));
+  return readerWrites;
+}
+// A click on the HUD (or Enter, a phone-bar pick, Ctrl+1..5): open the module under the ball (or the one named), at
+// its kept page and row.
+async function openFromHud(chosen?: GlassModule) {
+  const next = chosen ?? hudHome.ballModule() as GlassModule | undefined;
+  if (!next || !modules.includes(next)) return;
+  hudHome.stop();
+  const revision = next !== activeModule || modulePending ? selectModule(next) : moduleRevision;
+  await finishModuleSwitch(current, revision).catch(e => diag((e as Error).message));
+}
+
 const marketPrefetcher = createMarketPrefetcher({
   isActive: () => !demoConnection && (activeModule === 'markets'
     || current === marketDetailScreen || current === marketCompanyScreen
@@ -3550,6 +3737,8 @@ function resetMarketsReads() {
 }
 
 async function marketsChanged(settings?: MarketsSettings, fromPicker = false) {
+  // Settings > HUD home offers the new watchlist and marks the indices this source cannot give.
+  void phoneHud?.refreshWatchlist();
   const previous = marketsWatchlist;
   resetMarketsReads();
   const switched = !settings || previous.answer?.provider !== settings.provider;
@@ -3826,7 +4015,7 @@ async function pickMarketsProvider(up?: Up) {
   catch (error) { listToast(marketsErrorText((error as Error)?.message || 'failed')); return; }
   const choices = marketSourceChoices(settings.providers);
   let choosing = false;
-  const labelOf = (id: string) => `${settings.provider === id ? '[x]' : '[ ]'} ${tr(marketChoiceLabelKey(id))}`;
+  const labelOf = (id: string) => `${settings.provider === id ? '[x]' : '[ ]'} ${marketChoiceLabel(id, settings.providers)}`;
   await show({
     kind: 'list', textPicker: true, title: ' ',
     items: [tr('marketsProviderTitle'), ...choices.map(labelOf)],
@@ -7088,8 +7277,9 @@ const glassEvent = (eventType: OsEventTypeList) => onEvent({ sysEvent: { eventTy
 // - tap: CLICK. On a list, a tap on a row first moves the cursor to that row, so the row under the finger is the row
 //   clicked (row 0 of a module list opens the module strip, as its click does). A heading row does nothing. A tap on
 //   a text page, or off the rows, is a plain CLICK.
-// - double-tap: DOUBLE_CLICK (back). A screen with no way back (a module list) does nothing: there the ring's
-//   double-click closes the app, and the phone never closes it (as Esc on a keyboard).
+// - double-tap: DOUBLE_CLICK (back). The phone never closes the app: on the HUD (where the ring's double-click closes
+//   it) and on a module list that would close it (Settings > HUD home off) a double-tap does nothing; on a module list
+//   with the HUD on it shows the HUD, as the ring's double-click.
 // - hold: the long-press menu. An app cannot open the firmware's long-press popup (SDK 0.0.16), so the phone opens
 //   the same actions as a list on the glasses (Ctrl+,). Where a hold talks (a Coding, Messaging or AI Chat
 //   conversation) or the screen has no menu (the Email label search talks too), the hold is the ring's: LONG_PRESS
@@ -7112,7 +7302,8 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
   switch (g.kind) {
     case 'tap': return previewTap(s, g.at);
     case 'double':
-      if (!s.onBack && !(s.kind === 'list' && s.strip !== undefined)) return;
+      if (s.kind === 'text' && s.hud) return;
+      if (!s.onBack && !(s.kind === 'list' && s.strip !== undefined) && !hudStart) return;
       glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return;
     case 'hold': {
@@ -7877,6 +8068,8 @@ function ideKey(ev: KeyboardEvent): boolean {
         startFind(query => documentFind(s, doc, query));
       } else startFind();
       return true;
+    // Ctrl+0: the HUD home (2026-12-11).
+    case '0': void showHud(); return true;
     case '1': case '2': case '3': case '4': case '5': {
       const module = (['coding', 'email', 'chat', 'reader', 'ai'] as const)[Number(key) - 1];
       if (modules.includes(module)) void choosePhoneModule(module);
@@ -8085,14 +8278,20 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
       else glassEvent(key === 'j' ? OsEventTypeList.SCROLL_BOTTOM_EVENT : OsEventTypeList.SCROLL_TOP_EVENT);
       return true;
     case 'Enter': case 'o': glassEvent(OsEventTypeList.CLICK_EVENT); return true;
-    // Back. A module list has no back, and the keyboard never closes the app.
+    // Back. The keyboard never closes the app: on the HUD it does nothing; a page with no way back (a module list) shows
+    // the HUD home (2026-12-11), whatever the start setting; any other page goes back as a double-click does.
     case 'Escape': case 'Backspace': case 'u':
-      if (!moduleList) glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
+      if (s.kind === 'text' && s.hud) return true;
+      if (!s.onBack && !(s.kind === 'list' && s.strip !== undefined)) { void showHud(); return true; }
+      glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return true;
     // Space is armed on keydown / decided on keyup (short = page, held = ring hold); not here.
-    case 'Tab':
-      if (moduleList && !modulePending) cycleModule(moduleList);
+    case 'Tab': {
+      const step = ev.shiftKey ? -1 : 1;
+      if (moduleList && !modulePending) cycleModule(moduleList, step);
+      else if (s.kind === 'text' && s.hud) { hudHome.cycleBall(step); void repaintHud(s); }
       return true;
+    }
     case '?': showKeys(); return true;
   }
   if (key === 'Delete') {
@@ -8929,6 +9128,8 @@ function showKeyAwake() {
   if (status) status.textContent = tr(AWAKE_TEXT[awakeStatus]);
   const warn = document.getElementById('key-warn') as HTMLInputElement | null;
   if (warn) warn.checked = keyWarnOn;
+  const hudStartBox = document.getElementById('hud-start') as HTMLInputElement | null;
+  if (hudStartBox) hudStartBox.checked = hudStart;
 }
 // The page gets the key focus back after the cover opens or closes; the button that opened it (Black screen)
 // must not keep the DOM focus, or Space and Enter would press it again under the cover. A draft's text box
@@ -9019,7 +9220,7 @@ function onEvent(e: EvenHubEvent) {
     if (screen?.kind === 'list' && ((screen.module && !modulePending) || screen.listRedraw)) {
       const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
       if (action) void sessionCursorWrites.then(() => { if (current === screen) action.run(); });
-    } else if (screen?.kind === 'text' && ((screen.reader && !screen.voice) || screen === marketDetailScreen || screen === marketCompanyScreen)) {
+    } else if (screen?.kind === 'text' && ((screen.reader && !screen.voice) || screen === marketDetailScreen || screen === marketCompanyScreen || screen.hud)) {
       const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
       if (action) void readerWrites.then(() => { if (current === screen) return action.run(); }).catch(err => diag((err as Error).message));
     }
@@ -9058,6 +9259,17 @@ function onEvent(e: EvenHubEvent) {
   // Ignore repeated swipes/clicks during a fetch so one edge gesture changes
   // exactly one page and cannot activate a row from the page being replaced.
   if (s.kind === 'list' && s.paging) return;
+  // The HUD home (2026-12-11): a swipe moves the rail's ball (stopping at the ends), a click opens the module under it.
+  // A double-click ON THE HUD closes the app, as a module list's double-click did before the HUD (coordinator review
+  // of b71a5de: the glasses must keep a way out). The keyboard never sends it here (gmailKey: Esc on the HUD does
+  // nothing). A hold leaves the firmware's menu.
+  if (s.kind === 'text' && s.hud) {
+    if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
+      if (hudHome.moveBall(type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1)) void repaintHud(s);
+    } else if (type === OsEventTypeList.CLICK_EVENT) void openFromHud();
+    else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) { hudHome.stop(); cancelModuleSwitch(); bridge.shutDownPageContainer(1); }
+    return;
+  }
   // The module strip (2026-12-10): swipes move along it, not the list's cursor; a click picks, a double-click closes.
   // A hold is left to the list (row 0 asks nothing on a hold).
   if (s.kind === 'list' && s.strip !== undefined) {
@@ -9125,7 +9337,12 @@ function onEvent(e: EvenHubEvent) {
       void syncChatStatus(s);
       return;
     }
+    // A page with no way back (a module's list, a top-level notice): the HUD home (Eugene, 2026-12-11: "when you
+    // double click in your modules you end up exiting back to the main HUD"); the HUD's own double-click then closes
+    // the app. With Settings > HUD home off (start on the module list) the list's double-click closes the app, as
+    // before the HUD.
     if (s.onBack) s.onBack();
+    else if (hudStart) void showHud();
     else { cancelModuleSwitch(); bridge.shutDownPageContainer(1); }
     return;
   }
@@ -9411,7 +9628,8 @@ async function connect() {
     modules = phoneMarketsModules(offeredModules(), deskMarkets.phoneSelected());
     activeModule = deskMarkets.phoneSelected() ? 'markets' : 'coding';
     phone?.connection({ state: 'unpaired' });
-    return showModule(undefined, true);
+    hudBridgeUp = false;
+    return hudStart ? showHud() : showModule(undefined, true);
   }
   phone?.connection({ state: 'connecting' });
   try {
@@ -9431,7 +9649,7 @@ async function connect() {
     await api.health();
     const healthMs = Date.now() - healthStarted;
     const startModule = await prefs.get('module') as GlassModule | '';
-    const needThreads = !startModule || startModule === 'coding';
+    const needThreads = !hudStart && (!startModule || startModule === 'coding');
     let threads: Thread[] | undefined;
     let threadsMs = 0;
     if (needThreads) {
@@ -9461,7 +9679,8 @@ async function connect() {
     modules = phoneMarketsModules(offeredModules(['reader']), deskMarkets.phoneSelected());
     activeModule = savedModule === 'reader' ? 'reader' : deskMarkets.phoneSelected() ? 'markets' : 'coding';
     phone?.connection({ state: 'offline', error: (e as Error).message });
-    return showModule(undefined, true);
+    hudBridgeUp = false;
+    return hudStart ? showHud() : showModule(undefined, true);
   }
 }
 
@@ -9503,6 +9722,11 @@ async function openSavedOrHome(connection: Connection, known?: Thread[], knownCa
   if (modules.includes('email') && !demoConnection) scheduleMailPreload(MAIL_PRELOAD_FIRST_MS);
   chatTranslate = parseChatTranslate(await prefs.get(CHAT_TRANSLATE_KEY));
   phone?.connection(connection);
+  // The HUD home first (Eugene's choice, 2026-12-11), unless Settings > HUD home starts on the module list.
+  hudBridgeUp = connection.state === 'connected';
+  hudAgendaOffered = capabilities?.hudAgenda === true;
+  hudHome.feed.reset();
+  if (hudStart) return showHud();
   if (activeModule === 'ai') {
     const handle = await prefs.get('open-thread');
     if (handle && isAiHandle(handle)) return openAi(handle.slice(3), () => aiHome());
@@ -9620,6 +9844,11 @@ async function loadPreferences() {
   }
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
+  hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
+  hudOverrides = parseOverrides(await prefs.get(HUD_OVERRIDES_KEY), hudHome.base, hudHome.hud);
+  hudHome.setOverrides(hudOverrides);
+  await hudWeather.load();
+  phoneHud?.render();
   readerTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
   readerPhoneOnly = parsePhoneOnly(await prefs.get(PHONE_ONLY_KEY));
   useLang(pref);
@@ -9651,7 +9880,22 @@ async function main() {
   prefs = isDemoCode(await pairingStore.get('code')) ? demoPrefs : realPrefs;
   positions = prefs === demoPrefs ? demoPositions : realPositions;
   drafts = prefs === demoPrefs ? demoDrafts : realDrafts;
+  // Settings > HUD home's slot rows (app/src/hud-home/phone-hud.ts); a stub page without DOM building has none.
+  if (typeof document.createElement === 'function') phoneHud = createPhoneHud(document, {
+    design: () => hudHome.base,
+    hud: () => hudHome.hud,
+    overrides: () => hudOverrides,
+    save: saveHudOverrides,
+    provider: () => (demoConnection ? 'demo' : deskMarkets.selectedProvider()),
+    providerName: () => (demoConnection ? 'Demo data' : marketProviderName(deskMarkets.selectedProvider())),
+    watchlist: async () => (await (demoConnection ? api.markets.settings() : deskMarkets.source.settings())).watchlist ?? [],
+    checkTicker: hudCheckTicker,
+    unavailable: () => new Set(phoneBatteryApi() ? [] : ['battery.phone']),
+    weather: hudWeather,
+    weatherChanged: () => { hudHome.feed.forget('weather'); if (current?.kind === 'text' && current.hud) void hudHome.feed.tick().then(() => repaintHud(current as TextScreen)); },
+  });
   await loadPreferences();
+  void phoneHud?.refreshWatchlist();
   theme = createTheme({
     win: typeof window === 'undefined' ? undefined : window,
     doc: document,
@@ -10116,7 +10360,7 @@ async function main() {
       return;
     }
     // The module strip takes its keys first (before Find's typing or the IDE keys); any other key closes it, then does
-    // what it does on the list (Tab the next module, Ctrl+1..5 a module, Ctrl+F Find, c a new mail).
+    // what it does on the list (Tab/Shift+Tab cycle modules, Ctrl+1..5 choose a module, Ctrl+F finds, c starts a mail).
     const strip = current?.kind === 'list' && current.strip !== undefined ? current : null;
     const stripName = keyName(ev);
     // A modifier pressed alone (the Ctrl of a coming Ctrl+1) leaves the strip open until its key arrives.
@@ -10197,6 +10441,11 @@ async function main() {
     const on = (event.target as HTMLInputElement).checked;
     awake.setEnabled(on);
     prefs.set(KEY_AWAKE_KEY, on ? 'on' : 'off').catch(e => diag((e as Error).message));
+  });
+  // Settings > HUD home (2026-12-11): start on the HUD (default) or on the module list. Takes effect at the next start.
+  document.getElementById('hud-start')?.addEventListener('change', event => {
+    hudStart = (event.target as HTMLInputElement).checked;
+    prefs.set(HUD_START_KEY, hudStart ? 'on' : 'off').catch(e => diag((e as Error).message));
   });
   document.getElementById('key-warn')?.addEventListener('change', event => {
     keyWarnOn = (event.target as HTMLInputElement).checked;

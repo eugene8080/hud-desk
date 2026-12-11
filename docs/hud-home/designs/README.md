@@ -1,0 +1,22 @@
+# HUD home page: chosen designs
+Updated: 2026-12-11
+
+Designs Eugene picked, as exported from the HUD home editor (`docs/hud-home/hud-home-editor.html`, design format
+version 2). Each file is kept as he exported it; a later design gets a new file, so the history stays in git. Open
+one in the editor with Import.
+
+Each file here must keep importing unchanged: a later change to keys, field ids or kinds needs an upgrade path in
+`validateDesign()`. `tests/hud-home-design.test.mjs` and `scripts/check-hud-home-editor.mjs` import each file and draw it
+with every sample preset and every list full (each list padded to its maximum lines): no upgrade notes, the same text
+on export. `v1-investor.json` must show exactly its known errors (both lists run off the bottom of the screen);
+`v1.1-investor.json` must be clean (no errors or warnings, nothing in its keep-clear box, inside its 3 px safe edge,
+no two slots within 4 px).
+
+| File | Track | Chosen | Notes |
+| --- | --- | --- | --- |
+| `v1-investor.json` | 1: terminal / pixel / aviation | 2026-12-11 (Eugene: "lets go with this for the v1 of the HUD home page") | 'Investor' layout, pixel render, Scientifica text, Roboto Mono module rail, IBM Plex Mono clock (scale 2). Mirror pairs: SPX/HKEX and NDX/HSI dials, NVDA/0700.HK price boxes and change bars, messages/agenda lists. The bottom arc is the Claude 5-hour usage meter (slot id `spxarc` kept from the preset). Keep-clear box 286 x 164. Known error (Eugene's G2 check of beta 1.0.275): with four messages, the lists' 4th line is cut at the bottom of the screen (the editor's sample then had three; see v1.1). Kept unchanged. |
+| `v1.1-investor.json` | 1 | 2026-12-11, coordinator from his G2 check: lists moved up 9 px so the 4th line fits; v1 kept unchanged | v1 with only `msgs.y` and `agenda.y` changed, 266 -> 257 (the mirror pair). With every list full, the lists end at y 285, inside the 3 px safe edge; no errors or warnings. |
+| `v1.2-investor.json` | 1 | 2026-12-11, Eugene: 'Let's go with 3. Do it for both the bottom left and the bottom right text boxes' and glow off everywhere | v1.1 with `global.glow` false (the 2 px halo blurred the small, dim list text on the G2) and `msgs` / `agenda` brightness 10 -> 15 (list text level 7 -> 9, heads 13 -> 15); then (Eugene, same day: 'Make it slight larger') the module rail's text size 1 -> 1.25 (Roboto Mono kept smooth). Nothing moved; slot ids unchanged. |
+
+Track 2 (futuristic / cyberpunk, rendered images) is at the concept-art stage: `docs/hud-home/track-2.md` once its
+worker reports.

@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-11 the Even Hub **public build is 1.0.233** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.274**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-11 the Even Hub **public build is 1.0.233** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.279**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -51,7 +51,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 - The 'On your glasses' preview on the phone page is a ring you can see: tap = click, double-tap = back, swipe up or down = the ring's swipes, swipe left or right = whole pages. A tap on a list row moves the cursor to that row, then opens it; a tap on the top row opens the module strip. Hold = the long-press menu: an app cannot open the glasses' own long-press popup, so the phone shows the same actions as a list on the glasses (as `Ctrl+,`). Where a hold talks (a Coding, Messaging or AI Chat conversation, the Email label search) a hold on the preview talks, until you lift your finger. A double-tap on a module list does nothing: the phone never closes the app.
 
 **Keyboard**
-- Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `Ctrl+1` to `Ctrl+5` choose the modules and `Tab` steps to the next one; `Enter` on the top row opens the module strip (`Left` / `Right` move, `Enter` picks, `Esc` closes); `Ctrl+6` shows the phone's Settings page (again: the module page); `?` shows every key on the glasses.
+- Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `Ctrl+1` to `Ctrl+5` choose the modules; `Tab` / `Shift+Tab` switch to the next / previous module on a list or move the ball on the HUD (`Enter` opens); `Enter` on the top row opens the module strip (`Left` / `Right` move, `Enter` picks, `Esc` closes); `Ctrl+6` shows the phone's Settings page (again: the module page); `?` shows every key on the glasses.
 - On every module list `Ctrl+F` finds rows as you type (`F3` / `Shift+F3` next and previous), and `Enter` searches the content: Gmail's own search, Beeper's message search, the Reader's documents, the AI chats and the Coding transcripts ([how it works](docs/search.md)).
 
 **Reader: articles, PDFs and notes ([how it works](docs/reader.md))**

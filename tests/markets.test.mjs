@@ -12,6 +12,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createBridge } from '../bridge/server.mjs';
 import { createMarkets, MarketsError } from '../bridge/markets.mjs';
+import { CAPITAL_IQ_MOCK, createCapitalIqMockProvider } from '../bridge/markets-capital-iq-mock.mjs';
 import { anrHistoryRequest, bloombergSecurity, createBloombergProvider, estimateCurrency, fiscalCoveredCalendarYear, fiscalNtmOverlapMs,
   fiscalPeriod, mapBloombergRatingBucket, mapFiscalAnalystCounts, parseAnalystBrokers, parseAnalystSummary, parseAnrHistory,
   priceCompany, toEstimates, toQuote, tradeTime } from '../bridge/markets-bloomberg.mjs';
@@ -74,6 +75,94 @@ async function bridgeWith(t, options = {}) {
   await once(server, 'listening');
   return { port: server.address().port, clock, fake, dir };
 }
+
+test('Capital IQ mock is off by default and accepts only an explicit true opt-in', async t => {
+  for (const config of [
+    { bloomberg: { enabled: false } },
+    { bloomberg: { enabled: false }, capitalIqMock: { enabled: 'true' } },
+    { enabled: false, bloomberg: { enabled: false }, capitalIqMock: { enabled: true } },
+  ]) {
+    assert.equal(createMarkets({ config }), null);
+  }
+  const defaultMarkets = createMarkets({ config: { enabled: true } });
+  assert.deepEqual((await defaultMarkets.capabilities()).providers.map(provider => provider.id), ['bloomberg']);
+  defaultMarkets.close();
+  const { port } = await bridgeWith(t, { config: { bloomberg: { enabled: false } }, realProviders: true });
+  assert.equal((await call(port, 'GET', '/api/capabilities')).data.markets, undefined);
+  assert.equal((await call(port, 'GET', `/api/markets/quotes?provider=${CAPITAL_IQ_MOCK}`)).status, 404);
+});
+
+test('Capital IQ mock uses the normal bridge watchlist, quote detail, and chart routes', async t => {
+  const { port } = await bridgeWith(t, { config: { bloomberg: { enabled: false }, capitalIqMock: { enabled: true } },
+    realProviders: true });
+  const caps = (await call(port, 'GET', '/api/capabilities')).data;
+  assert.ok(caps.modules.includes('markets'));
+  const [provider] = caps.markets.providers;
+  assert.equal(provider.id, CAPITAL_IQ_MOCK);
+  assert.equal(provider.name, 'Capital IQ Mock');
+  assert.equal(provider.company, false);
+  assert.equal(provider.intraday, true);
+  const get = path => call(port, 'GET', `/api/markets/${path}`);
+  const settings = (await get('settings')).data;
+  assert.deepEqual(settings.watchlist, ['MOCKNW', 'MOCKFB', 'MOCKCT']);
+  const mixed = await get('quotes?symbols=mockfb,missing,mocknw,mockct');
+  assert.equal(mixed.status, 200);
+  const { items, source, delayNote, asOf } = mixed.data;
+  assert.equal(source, 'CIQ Mock');
+  assert.match(delayNote, /Invented.*synthetic/);
+  assert.deepEqual(items.map(row => [row.symbol, row.last, row.change, row.error]), [
+    ['MOCKFB', 81.11, -1.49, undefined], ['MISSING', undefined, undefined, 'unknown symbol'],
+    ['MOCKNW', 49.24, 1.14, undefined], ['MOCKCT', 27.35, 0, undefined],
+  ]);
+  const detail = await get('detail?symbol=MOCKNW');
+  assert.equal(detail.status, 200);
+  assert.deepEqual(detail.data.quote, items[2]);
+  assert.equal(detail.data.source, source);
+  assert.equal(detail.data.estimates, undefined);
+  assert.equal(detail.data.quote.changePct, 1.14 / 48.1 * 100);
+  const chart = await get('intraday?symbol=MOCKNW');
+  assert.equal(chart.status, 200);
+  const { intraday } = chart.data;
+  assert.equal(intraday.source, source);
+  assert.equal(intraday.asOf, asOf);
+  assert.equal(intraday.asOf, '2026-01-15T21:00:00.000Z');
+  assert.equal(intraday.live, false);
+  assert.equal(intraday.intervalMin, 5);
+  assert.equal(intraday.points.length, 79);
+  assert.equal(intraday.last, detail.data.quote.last);
+  assert.equal(intraday.previousClose, detail.data.quote.previousClose);
+  assert.equal(intraday.open, intraday.points[0].close);
+  assert.equal(intraday.high, Math.max(...intraday.points.map(point => point.close)));
+  assert.equal(intraday.low, Math.min(...intraday.points.map(point => point.close)));
+  assert.deepEqual(intraday.points.at(-1), { t: asOf, close: intraday.last });
+  for (let i = 1; i < intraday.points.length; i++) {
+    assert.equal(Date.parse(intraday.points[i].t) - Date.parse(intraday.points[i - 1].t), 300_000);
+  }
+  for (const path of ['detail', 'intraday']) {
+    assert.deepEqual(await get(`${path}?symbol=MISSING`), { status: 404, data: { ok: false, error: 'unknown symbol' } });
+  }
+  assert.equal((await get('company?symbol=MOCKNW')).status, 404);
+});
+
+test('Capital IQ mock transport joins REST responses across reordered symbols and headers', async () => {
+  const mock = createCapitalIqMockProvider({ request({ inputRequests }) {
+    assert.deepEqual(inputRequests, ['MOCKNW', 'MOCKFB', 'MISSING'].map(symbol =>
+      ({ function: 'GDSP', identifier: `${symbol}:`, mnemonic: 'IQ_CLOSEPRICE' })));
+    const result = { Function: 'GDSP', Mnemonic: 'IQ_CLOSEPRICE' };
+    return { GDSSDKResponse: [
+      { ...result, Identifier: 'MISSING:', ErrMsg: 'Invalid Identifier' },
+      { ...result, Identifier: 'MOCKFB:', ErrMsg: '', Headers: ['IQ_CLOSEPRICE'], Rows: [{ Row: ['0'] }] },
+      { ...result, Identifier: 'MOCKNW:', ErrMsg: '',
+        Headers: ['MOCK_AS_OF', 'MOCK_NAME', 'IQ_CLOSEPRICE', 'MOCK_CURRENCY', 'MOCK_PREVIOUS_CLOSE'],
+        Rows: [{ Row: ['2026-01-15T21:00:00Z', 'Northwind Robotics', '49.50', 'USD', '49.25'] }] },
+    ] };
+  } });
+  const rows = await mock.quote(['MOCKNW', 'MOCKFB', 'MISSING']);
+  assert.deepEqual(rows.map(row => [row.symbol, row.last, row.change, row.error]), [
+    ['MOCKNW', 49.5, 0.25, undefined], ['MOCKFB', undefined, undefined, 'no data'],
+    ['MISSING', undefined, undefined, 'unknown symbol'],
+  ]);
+});
 
 test('bloombergSecurity writes a watchlist entry as a Bloomberg security string or refuses it', () => {
   assert.equal(bloombergSecurity('ibm us'), 'IBM US Equity');

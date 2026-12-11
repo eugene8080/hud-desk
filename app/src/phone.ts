@@ -289,7 +289,7 @@ export const parseOpenFolds = (value: string | null | undefined) =>
 // far too large now we need to make each section collapsible"). All closed by default; the ones opened are saved on the
 // phone ('phone-settings-open'). Toggle '<name>-toggle' over '<name>-fold'. The connection card is not in the list: its
 // own status button opens while the phone is not paired or connected.
-export const SETTINGS_FOLDS = ['set-appearance', 'set-display', 'set-preview', 'set-keyboard', 'set-localcloud', 'set-ai', 'set-calendar',
+export const SETTINGS_FOLDS = ['set-appearance', 'set-display', 'set-preview', 'set-hud', 'set-keyboard', 'set-localcloud', 'set-ai', 'set-calendar',
   'set-mailaccounts', 'set-chatnets', 'set-reader', 'set-markets', 'set-language', 'set-help',
   'part-library', 'part-news', 'part-offline', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'] as const;
 export type SettingsFold = typeof SETTINGS_FOLDS[number];

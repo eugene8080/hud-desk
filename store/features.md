@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.274**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.279**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -545,6 +545,33 @@ Rule for every agent: each beta release updates this file in the release commit:
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
 
+### HUD home (2026-12-11)
+
+- HUD Desk opens on a HUD home page, one drawn picture with the centre of the view kept clear (design v1,
+  docs/hud-home/designs/v1.2-investor.json since 2026-12-11: v1 with the lists 9 px up, no glow, the lists brighter): the clock, countdowns to the NYSE open and the HKEX close, dials for the
+  S&P 500, Nasdaq 100 and Hang Seng moves, two watchlist tickers with price and change, the newest messages, today's
+  next events from your Google Calendar and a Claude 5-hour usage meter. It redraws every minute and when data
+  changes; market data follows the Markets source and its limits; missing data draws dim.
+- The module rail along the top: swipe moves the ball, click opens that module. A double-click at a module's top
+  level returns to the HUD; a double-click on the HUD closes the app. Keyboard: Ctrl+0 or Esc shows the HUD.
+- Settings > HUD home: off opens HUD Desk on the module list, as before.
+- Settings > HUD home lists every complication by position and lets you change it, the same choices for every
+  design: clock, date, next meeting; weather (Open-Meteo; your phone's location rounded to about 1 km, asked only
+  when you pick weather, or a place you type; C/F); glasses and phone battery; price and move of any watchlist
+  security; 16 index moves (marked where your data source cannot give them); open and close countdowns for 15
+  exchanges in their own time zones, with lunch breaks; every usage meter; unread Messaging and Email; Coding
+  sessions waiting. Changes show on the glasses at once and stay on the phone; Reset to v1.2 undoes them; the HUD's
+  long-press menu has Edit on phone.
+- Complications (worker hud-complications, not yet released): Settings > HUD home lists every place on the HUD
+  (mirror partners side by side) and lets you choose what it shows from the standard complications that suit it:
+  time and date, next meeting, weather (temperature, feels like, humidity, conditions, wind, chance of rain,
+  sunrise / sunset; Open-Meteo with your location rounded to about 1 km, or a place you type; C or F), glasses and
+  phone battery, every LLM usage meter of the Coding Usage page, unread Messaging and Email, Coding sessions waiting
+  for you, any security of your Markets watchlist (price, change) or a symbol you type (checked with your source),
+  index moves (16 indices from the S&P 500 to KOSPI) and the open / close countdown of 15 exchanges. Changes reach
+  the glasses at once; 'Reset to v1.2' restores the design. The HUD's hold menu has 'Edit on phone'. Chinese, Japanese
+  and Korean text draws in the app's pixel fonts; emoji are left out.
+
 ### Markets (2026-12-10)
 
 - A watchlist on the glasses: one row per ticker with its name, last price and the day's signed % change. The
@@ -806,5 +833,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.274: Markets keeps only data saved by the same version of HUD Desk, so after an update a page never opens without its newest parts (the analyst pages were missing for tickers first opened before 1.0.273). The phone's saved Markets data also works on older phones.
+1.0.279: The HUD home uses design v1.2: sharper text with the glow off, brighter message and agenda lists, and a slightly larger module rail; Settings > HUD home resets to v1.2.
 <!-- whatsnew:end -->

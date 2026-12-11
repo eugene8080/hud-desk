@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import { hdMonoChars, monoWidth } from './hd-mono-font.mjs';
+import { createCapitalIqMockProvider } from '../bridge/markets-capital-iq-mock.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
@@ -525,6 +526,54 @@ test('a saved Yahoo or Demo source loads as Twelve Data + FMP, and Settings has 
       assert.ok(i18n.t(key).split(/\s+/).every(part => monoWidth(part, 14.5, chars) <= labelWidth), `${lang} ${key}`);
     }
   });
+});
+
+test('the phone offers Capital IQ Mock only when listed by the bridge and opens its chart without phone keys', async () => {
+  const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
+  const card = load('phone-markets.ts', { document, require: name => imports[name] });
+  const provider = createCapitalIqMockProvider();
+  const { id, name, source, delayNote, where, company } = provider;
+  const symbol = 'MOCKNW';
+  const items = await provider.quote([symbol, 'MISSING']);
+  const [quote] = items;
+  const envelope = { ok: true, provider: id, source, delayNote, asOf: quote.asOf };
+  const remote = {
+    settings: async () => ({ ...envelope, watchlist: [symbol, 'MISSING'], max: 30,
+      providers: [{ id, name, source, delayNote, where, company, intraday: true }] }),
+    quotes: async () => ({ ...envelope, items }),
+    detail: async () => ({ ...envelope, symbol, quote }),
+    intraday: async () => intraday.parseIntradayAnswer({ intraday: await provider.intraday(symbol, quote) }),
+  };
+  const stored = new Map();
+  let offered = false;
+  const dm = desk.createDeskMarkets({ get: async key => stored.get(key) ?? '', set: async (key, value) => { stored.set(key, value); } },
+    remote, () => offered, async () => assert.fail('Unexpected phone provider request'));
+  await dm.init();
+  const panel = card.createPhoneMarkets({ offered: () => true, source: () => dm.source, keySaved: dm.keySaved, changed() {} }, document);
+  const radio = () => document.querySelector(`#markets-providers input[value="${id}"]`);
+  panel.render(false, true);
+  await settle();
+  assert.equal(radio(), null);
+  offered = true;
+  panel.reload();
+  await settle();
+  assert.equal(radio().closest('label').textContent, 'Capital IQ Mock');
+  radio().checked = true;
+  radio().dispatchEvent(new document.defaultView.Event('change'));
+  await settle();
+  assert.equal(stored.get('markets-source'), id);
+  assert.equal(document.querySelector('#markets-providers input[type="password"]'), null);
+  panel.render(true);
+  await settle();
+  assert.match(document.querySelector('#markets-source').textContent, /CIQ Mock.*Invented snapshot/);
+  assert.match(document.querySelector('#markets-list').textContent, /MOCKNW.*49\.24.*MISSING.*unknown ticker/i);
+  const first = document.querySelector('#markets-list .mkt-open');
+  first.dispatchEvent(new document.defaultView.Event('click'));
+  await settle();
+  const ticker = document.getElementById(first.getAttribute('aria-controls'));
+  assert.ok(ticker.querySelector('svg'));
+  assert.match(ticker.textContent, /CIQ Mock.*synthetic/);
+  assert.match(ticker.textContent, /Previous close 48\.10/);
 });
 
 test('the Settings Markets card offers the source radios, the keys they need, and a terms line', async () => {

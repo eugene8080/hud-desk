@@ -11,7 +11,7 @@ const PHONE_LIST = 'markets-phone-list';
 const TWELVE_LIST = 'markets-twelve-list', TWELVE_KEY = 'markets-twelve-key', TWELVE_RATE = 'markets-twelve-rate';
 const FMP_LIST = 'markets-fmp-list', FMP_KEY = 'markets-fmp-key', FMP_RATE = 'markets-fmp-rate';
 const COMBINED_LIST = 'markets-combined-list';
-const BLOOMBERG = 'bloomberg';
+const BRIDGE_PROVIDERS = ['bloomberg', 'capital-iq-mock'];
 
 const twelveInfo: MarketsProviderInfo = {
   id: TWELVE_DATA, name: 'Twelve Data', source: 'Twelve Data', delayNote: TWELVE_DATA_DELAY, where: 'phone', intraday: true,
@@ -48,7 +48,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   let provider: string = COMBINED;
   let twelveKey = '';
   let fmpKey = '';
-  // One shared watchlist for all three phone radios (Twelve Data + FMP, FMP, Twelve Data). Bloomberg keeps its own.
+  // All three phone radios share a watchlist. Each bridge provider keeps its own.
   let phoneList = [...FMP_DEFAULT_WATCHLIST];
 
   const bothKeysSaved = () => !!twelveKey && !!fmpKey;
@@ -123,9 +123,8 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   async function settings(): Promise<MarketsSettings> {
     const remote = bridgeOffersMarkets() ? await bridge.settings().catch(() => undefined) : undefined;
     const offered = (remote?.providers ?? []).filter(item => item.id !== 'yahoo' && item.id !== 'demo');
-    if (!isPhoneMarketsProvider(provider) && provider !== BLOOMBERG) provider = COMBINED;
-    if (provider === BLOOMBERG && remote && !offered.some(item => item.id === BLOOMBERG)) provider = COMBINED;
     const active = offered.some(item => item.id === provider);
+    if (!isPhoneMarketsProvider(provider) && (!BRIDGE_PROVIDERS.includes(provider) || (remote && !active))) provider = COMBINED;
     const watchlist = isPhoneMarketsProvider(provider) ? [...phoneList]
       : remote?.watchlists?.[provider] ?? (remote?.provider === provider ? remote.watchlist : []);
     return {
@@ -224,6 +223,19 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     // A phone source counts once any phone key is saved. Twelve Data + FMP is every new user's choice, so without
     // this a phone with no keys would offer (and start on) an empty Markets module even with no PC. With one key saved
     // the module is offered and names the key the chosen radio still needs.
+    // The HUD home (2026-12-11, app/src/hud-home/hud-feed.ts): quotes for symbols the user did not put on a watchlist
+    // (its index dials and ticker boxes), through the selected source's own readers, so the HUD shares their caches,
+    // rate limits and credit counters. A phone source without its key gives nothing; a bridge source (Bloomberg) is
+    // read one symbol at a time through its detail route. A symbol that fails comes back with its error.
+    async quotesFor(symbols: string[], selected = provider): Promise<MarketQuote[]> {
+      if (!symbols.length) return [];
+      if (selected === TWELVE_DATA) return twelveKey ? twelveReader.quotes(symbols, twelveKey) : [];
+      if (selected === FMP) return fmpKey ? fmpReader.quotes(symbols, fmpKey) : [];
+      if (selected === COMBINED) return twelveKey || fmpKey ? (await combinedReader.quotes(symbols, twelveKey, fmpKey)).items : [];
+      const remote = needBridge();
+      return Promise.all(symbols.map(symbol => remote.detail(symbol, selected).then(answer => answer.quote,
+        error => ({ symbol, error: (error as Error)?.message || 'failed' }) as MarketQuote)));
+    },
     phoneSelected: () => isPhoneMarketsProvider(provider) && !!(twelveKey || fmpKey),
     keySaved: (id = provider) => (id === COMBINED ? bothKeysSaved() : id === FMP ? !!fmpKey : !!twelveKey),
     creditsToday: (id = provider) => (id === FMP ? fmpReader.callsToday() : twelveReader.creditsToday()),

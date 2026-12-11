@@ -194,18 +194,21 @@ const ERROR_KEYS: Record<string, Key> = {
   'fmp-plan': 'marketsFmpPlan', 'fmp-unavailable': 'marketsFmpUnavailable',
   'fmp-storage': 'marketsStorage', 'fmp-limit': 'marketsFmpIntradayLimit',
 };
-// One choice at a time: Twelve Data + FMP, FMP, Twelve Data, then Bloomberg when the bridge lists it.
+// One choice at a time. Bridge sources appear only when the bridge lists them.
 export function marketSourceChoices(providers: { id: string }[]): string[] {
   const choices = [COMBINED, FMP, TWELVE_DATA];
-  if (providers.some(item => item.id === 'bloomberg')) choices.push('bloomberg');
+  for (const id of ['bloomberg', 'capital-iq-mock']) {
+    if (providers.some(item => item.id === id)) choices.push(id);
+  }
   return choices;
 }
 
-export function marketChoiceLabelKey(id: string): 'marketsCombinedRecommended' | 'marketsFmpRadio' | 'marketsTwelveRadio' | 'marketsBloombergChoice' {
-  if (id === FMP) return 'marketsFmpRadio';
-  if (id === TWELVE_DATA) return 'marketsTwelveRadio';
-  if (id === 'bloomberg') return 'marketsBloombergChoice';
-  return 'marketsCombinedRecommended';
+export function marketChoiceLabel(id: string, providers: { id: string; name: string }[]): string {
+  if (id === FMP) return t('marketsFmpRadio');
+  if (id === TWELVE_DATA) return t('marketsTwelveRadio');
+  if (id === 'bloomberg') return t('marketsBloombergChoice');
+  if (id === 'capital-iq-mock') return providers.find(item => item.id === id)?.name ?? 'Capital IQ Mock';
+  return t('marketsCombinedRecommended');
 }
 
 // The words for a failure code; an unknown code is shown after 'Markets failed' so its reason is never hidden.

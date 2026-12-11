@@ -26,6 +26,173 @@ relative links verified, mobile-responsive CSS) and built standalone self-contai
 to Eugene's Telegram. Documented Direction 06 and the shared-engine multi-skin architecture note in
 `docs/hud-home/track-2.md`.
 
+2026-12-11 UTC beta 1.0.279 (bridge 1.0.279): HUD design v1.2 on the glasses (worker hud-home-v1, merged 2b6ad79; Eugene asked
+in the worker's terminal: glow off everywhere, MSG and AGENDA lists at brightness 15, module rail text 1.25, 'Looks
+good build it'), Reset to v1.2; and the opt-in Capital IQ mock Markets provider (Eugene's Capital IQ session,
+c1a4891, merged 4266173 at Eugene's request: 'merge it, and when I get a hold of ... accounts ... I will log into and
+test'): off unless bridge/config.local.json markets.capitalIqMock.enabled is true; 'CIQ Mock' label, invented quotes
+and a 5-minute chart, no S&P calls. NOT done: his G2 check of v1.2; real Capital IQ sign-in (he arranges an account;
+the coordinator noted Capital IQ licences are usually per person).
+
+2026-12-11 UTC beta 1.0.278 (app only, bridge 1.0.275): worker shift-tab (Codex) merged (5ba04ac): Shift+Tab = previous
+module on the module lists and the HUD rail; Tab unchanged; Recent keeps its Shift+Tab; Keys page in nine languages.
+Request relayed by Eugene's 8BitDo Micro session (L = Shift+Tab, R = Tab). NOT done: his 8BitDo and G2 check.
+
+2026-12-11 UTC worker shift-tab (Codex GPT-6; NOT merged): the 8BitDo Micro's Tab and Shift+Tab bindings switch to
+the next and previous offered module in phone bar order, wrapping. On the HUD home the same keys move the rail
+ball right and left with keyboard wrapping. Enter opens the selected module. Recent, text fields and pickers
+keep their key handling. The Keys page lists both bindings in nine languages on one row. Its font selection
+accounts for actual headings at column breaks, so the extra row fits at the existing font sizes. Tests cover
+module order and wrap, backward movement in Recent, the HUD rail and the Keys page layout. App tsc and build
+passed. Full suite: 1,810 tests, 1,808 passed, 2 skipped, 0 failed. No beta, push or merge for this worker.
+Physical 8BitDo and G2 verification is open.
+
+2026-12-11 UTC worker capital-iq-mock (Codex GPT-6, child branch) added **Capital IQ Mock** to the
+phone and glasses source pickers when `markets.capitalIqMock.enabled` is true in the ignored bridge local config.
+The adapter parses REST-shaped in-process fixtures for three invented tickers, quote detail and 79 synthetic
+five-minute points for a fixed closed session. Tests covered default-off capabilities and routes, reordered quote
+responses, mixed valid and unknown symbols, detail and chart provenance, and the phone and glasses rendering paths.
+All 130 Markets tests passed, along with the focused glasses test, TypeScript and the app build. The full suite
+finished with 1,810 passed, zero failed and two skipped. Physical phone and G2 checks are open. S&P account access,
+verified production fields and cadence, and an authenticated transport are outside this task. No release or live
+bridge restart. Setup is in docs/markets.md.
+
+2026-12-11 UTC beta 1.0.277 (app only, bridge 1.0.275): the glasses bundle HUD design v1.1
+(docs/hud-home/designs/v1.1-investor.json: msgs and agenda lists moved from y 266 to 257, so 4 full lines end at y 285;
+made by worker hud-home-editor after Eugene's G2 check showed the 4th MSG line cut in half), Reset to v1.1, renderer
+copy app/src/hud-home/hud-pure.mjs regenerated (worker hud-home-v1, merged 3666c8d). Main was red on one test from
+the editor merge 9f72221 (stale renderer copy; the coordinator had run only the HUD design tests before pushing)
+until 3666c8d. Same day: the weather privacy paragraph published with Eugene's OK (22c90b5; live on the website
+about a minute after the push). NOT done: his phone check of weather (location prompt), phone battery, swaps.
+
+2026-12-11 UTC HUD home design v1.2 (Claude Opus 5.5, at Eugene's request in the worker terminal; branch
+eugene8080/hud-home-v1, NOT merged, no beta): Eugene found the MSG box blurry on the G2. A pixel-exact render of the box
+showed why: list text at panel level 7 of 15 and the glow's 2 px halo (about 2,200 faint pixels around 643 text pixels).
+He chose 'glow off, brightness 15' for both bottom lists, and glow off everywhere (glow is one global switch).
+docs/hud-home/designs/v1.2-investor.json = v1.1 with global.glow false and msgs / agenda brightness 15 (list text
+7 -> 9, names 13 -> 15); nothing moved, slot ids unchanged. The app bundles v1.2; 'Reset to v1.2' in nine languages.
+Checks: app tsc, app build, full suite 1,807 tests (1,805 pass, 0 fail, 2 skipped); simulator .local/hud-home-v1/16-v1.2.png
+(before: 15-v1.1.png); both sent to his Telegram. Then (Eugene: the module row looked blurry; he kept the smooth Roboto
+Mono, chose no glow and 'Make it slight larger'): v1.2's module rail text size 1 -> 1.25 (17-v1.2-rail125.png; 'Looks good
+build it'). Full suite again 1,807 tests (1,805 pass, 0 fail). NOT done: his G2 check.
+
+2026-12-11 UTC worker hud-home-v1, v1.1 bundled (Claude Opus 5.5; branch fast-forwarded to main 9f72221; NOT merged, no
+beta or push): the app now bundles docs/hud-home/designs/v1.1-investor.json (the two lists 9 px up; slot ids
+unchanged, so phone overrides carry over). scripts/build-hud-home-app.mjs writes app/src/hud-home/hud-design.ts
+(was v1-design.ts; HUD_DESIGN and HUD_DESIGN_FILE); 'Reset to v1.1' in nine languages. New test: a full 4-line message
+and agenda list with Chinese, Korean, Japanese and emoji lines draws inside the screen with no warnings (the same
+test fails with v1's y 266). Checks: app tsc, app build, full suite 1,807 tests (1,805 pass, 0 fail, 2 skipped);
+simulator picture .local/hud-home-v1/15-v1.1.png (lists moved up). The weather privacy text is held by the
+coordinator: store/privacy-and-terms.md and site/privacy.html not touched.
+
+2026-12-11 UTC beta 1.0.276 (app only, bridge 1.0.275): worker hud-home-v1's complications merged (31c040e): Settings >
+HUD home edits every slot's field and parameter from one standard catalogue for every design (Eugene: 'standard
+complications ... no matter the style'): weather via Open-Meteo (GPS rounded to 2 decimals, or a typed place), glasses
+and phone battery, watchlist securities, 16 indices, 15 exchanges (holidays only NYSE/Nasdaq and HKEX), every Usage
+meter, unread counts, Coding waiting; per-phone overrides over the unchanged v1 design, Reset to v1, Edit on phone in
+the HUD hold menu; CJK glyphs in HUD text, emoji dropped. The build declares Even Hub's 'location' permission. HELD:
+the weather privacy paragraph (store/privacy-and-terms.md + site/privacy.html; tests require both together; patches in
+.local/) until Eugene's OK. NOT done: his phone check (geolocation grant and Battery API in the Even app WebView are
+unchecked; the simulator has both); v1.1 (lists moved up) not yet made by the editor worker.
+
+2026-12-11 UTC worker hud-complications (Claude Opus 5.5; branch eugene8080/hud-home-v1 after main a8c8ed0; NOT merged, no
+beta, push or bridge restart): HUD home complications editable from the phone, after Eugene's G2 check of 1.0.275
+("ok everything works"; "when I go to settings there's no way to change these complications") and his scope change
+("we should always be able to select standard things no matter the style we choose"). Settings > HUD home lists every
+slot (by position and what it shows, mirror partners side by side) with its field from the standard complications
+that suit its kind and the field's choice (exchange, index, a security from the Markets watchlist or a typed symbol
+asked of the source once and refused without a price); per-phone overrides 'hud-overrides' over the unchanged v1
+design (only field and params; 'Reset to v1'); changes drawn at once; the HUD hold menu has 'Edit on phone'. Standard
+complications: time, date, next meeting, day rose; weather from Open-Meteo on the phone (GPS rounded to 2 decimals,
+asked only on a weather pick or 'Use my location', else a typed place; C/F; 30 min); glasses battery (SDK status) and
+phone battery (navigator.getBattery, greyed without it); every Usage meter; unread Messaging and Email; Coding
+sessions waiting; securities. Exchanges: 15 (NYSE, Nasdaq, TSX, LSE, Xetra, Euronext Paris, HKEX, SSE, SZSE, TSE, ASX,
+SGX, NSE, KRX, TWSE) in their own zones with lunch breaks; holidays for NYSE/Nasdaq and HKEX only; short labels
+(PARIS). Indices: 16 with Bloomberg / FMP / Twelve Data forms; the phone marks ones the source cannot give. CJK text
+draws from the app's shared CJK table, emoji are dropped (Eugene's G2 check: Chinese and an emoji showed boxes).
+app/app.json adds the Even Hub 'location' permission (evenhub pack: ok, no warnings). Privacy text: a new 'Weather on
+the HUD home' paragraph in store/privacy-and-terms.md and site/privacy.html (Updated 11 December 2026), NOT
+published (a site push needs Eugene's OK). Simulator (Demo): geolocation and getBattery exist in its WebView,
+Open-Meteo answers 200 with whitelist []; pictures .local/hud-home-v1/11-14-*.png (v1, AAPL and TSE, weather and
+battery slots, reset). NOT checked: the Even app's WebView on a phone (geolocation grant, Battery API). NOT done:
+v1.1 (docs/hud-home/designs/v1.1-investor.json is not on main yet; v1 stays bundled; slot ids match, so overrides
+carry over).
+
+2026-12-11 UTC beta 1.0.275 (bridge 1.0.275): worker hud-home-v1 (Claude) merged (71acbef): the HUD home page v1 on the
+glasses, the start screen by default (Settings > HUD home), drawn from docs/hud-home/designs/v1-investor.json by the
+editor's renderer (scripts/build-hud-home-app.mjs copies it into app/src/hud-home/); live data: phone clock,
+NYSE/HKEX countdowns, index dials and two tickers through the Markets source (5 min), Messaging, a new read-only
+GET /api/hud/agenda (bridge/hud.mjs: title, start, end only; pairing token and private-host gate), Claude 5-hour.
+Coordinator review: the first build removed every way to close the app from the glasses; fixed in 86da283 (a
+double-click on the HUD calls shutDownPageContainer(1) as the old top-level double-click did; inside a module it
+returns to the HUD). NOT done: Eugene's G2 and phone check.
+
+2026-12-11 UTC worker hud-home-editor (Claude Opus 5.5; coordinator request from Eugene's G2 check of beta 1.0.275): v1's
+message list cut its 4th line at the bottom of the screen. Cause confirmed: v1's lists have lines: 4 at y 266 and
+end at y 294 when full; the editor's sample feed had 3 items, so neither the preview nor the checks drew a 4th line.
+Done: sample feeds of 6+ items (messages with one Chinese and one emoji line, coding, meetings);
+HUD_SAMPLES.fillLists() pads every feed to 10 for the checks and for the preview ('Lists full (worst case)', on by
+default); a slot box crossing the screen edge is now an error like text off it (shown white on red as ERROR;
+keep-clear and safe edge stay warnings); a wide character the font lacks (from U+1100) counts a full em. The five
+starting designs pass clean with every list full. v1.1: docs/hud-home/designs/v1.1-investor.json = v1 with only
+msgs.y and agenda.y 266 -> 257 (lists end at y 285, inside the 3 px safe edge); tests: v1 shows exactly its known
+errors, v1.1 is clean (no errors or warnings, keep-clear clear, no two slots within 4 px). Node test 19/19, browser
+check 34/34; previews redrawn with lists full. Full suite 1,781 tests: 1,779 pass, 0 fail, 2 skipped (a first run hung
+in tests/antigravity.test.mjs while another agent's full suite ran on the PC; 3/3 alone; rerun clean). NOT done:
+beta/upload of v1.1 (coordinator); Eugene's G2 check.
+
+2026-12-11 UTC worker hud-home-editor (Claude Opus 5.5; coordinator request after Eugene chose v1): merged main
+(1c10b5c, fast-forward). Eugene's chosen design docs/hud-home/designs/v1-investor.json (format version 2) is now
+tested: tests/hud-home-design.test.mjs imports it (validateDesign leaves it unchanged, no notes, round trip) and draws
+it with all six presets (no warnings, nothing in its 286 x 164 keep-clear box, no two slots within 4 px: passes);
+scripts/check-hud-home-editor.mjs imports it in the editor (no notes, export gives the same text). Found: its
+message and agenda lists cross its own 3 px safe edge (the editor's warning line says so; text stays on the canvas):
+reported by the check, not failed, not changed (his file stays as he exported it). Rule recorded in
+docs/hud-home/designs/README.md: any change to keys, field ids or kinds needs an upgrade path. Node test 18/18,
+browser check 32/32, full suite 1,780 tests: 1,778 pass, 0 fail, 2 skipped. NOT done: Eugene's next comments.
+
+2026-12-11 UTC worker hud-home-v1, review fix (Claude Opus 5.5; NOT merged): the glasses keep a way to close the
+app. A double-click ON THE HUD calls bridge.shutDownPageContainer(1), as a module list's top-level double-click did
+before the HUD; a double-click inside a module (its top level) still returns to the HUD. With Settings > HUD home off
+(start on the module list) the list's double-click closes the app as before. The keyboard never closes the app (Esc,
+Backspace, u: nothing on the HUD, the HUD from a module list in both settings; Ctrl+0 the HUD); the phone preview's
+double-tap never closes it either. The Settings note (nine languages), docs/session-list.md, docs/hud-home/README.md,
+tests/ui.test.mjs and the simulator step 06 ('06-hud-double-click-exit': the glasses screen goes blank) updated.
+Checks: app tsc, app build, full suite 1,793 tests (1,791 pass, 0 fail, 2 skipped), simulator run in Demo mode.
+
+2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; NOT merged, no beta, no push, no bridge restart): the HUD home
+page v1 on the glasses (docs/hud-home/README.md 'Glasses build v1', docs/session-list.md 'HUD home'). The v1 design
+(docs/hud-home/designs/v1-investor.json) drawn by the editor's HUD-PURE renderer, copied unchanged by
+scripts/build-hud-home-app.mjs into app/src/hud-home/ (with the design, the two outline fonts v1 names, Roboto Mono
+and Blex Mono, their OFL texts and metrics; `--check` in tests), as one 576x288 picture in four tiles: glow, the
+editor's 16-level snap, Extra dimming; only changed tiles sent; redrawn every minute and on new data. Scientifica is
+HUD Desk's own table converted at start (equal to the editor's, tested). Start screen: the HUD (Demo too); phone
+Settings > HUD home switch (nine languages) starts on the module list. Rail: swipe moves the ball (stops at the
+ends), click opens that module; double-click on a module list (and Esc, Backspace, u on a list, Ctrl+0) returns to
+the HUD; (superseded by the review fix above: a double-click on the HUD closes the app; the phone preview's double-tap
+on a list goes to the HUD too); Tab moves the ball; Keys page row
+'HUD, Modules, Settings  Ctrl+0-5 · 6'. Data: phone clock; NYSE/HKEX countdowns from app/src/hud-home/exchanges.ts
+(own IANA zones, weekends, lunch breaks, 2026-2027 holidays and half days for NYSE/Nasdaq and HKEX only); index and
+ticker slots through the selected Markets source (markets-desk quotesFor; at most every 5 min per symbol, FMP 15,
+only while that exchange is open plus one read after the close, none at 80 % of daily credits); messages from the
+Messaging list (4 newest unread chats, newest message not mine); agenda from a NEW bridge route GET /api/hud/agenda
+(bridge/hud.mjs, pairing token + private-host gate, capability hudAgenda; titles and times only); Claude 5-hour from
+/api/usage. Missing data and bridge-only slots offline draw dim. Checks: app tsc, app build, full suite 1,793 tests
+(1,791 pass, 0 fail, 2 skipped; tests/hud-home.test.mjs new, tests/ui.test.mjs harness starts on the list by default
+plus two HUD tests). Official G2 simulator in Demo mode (scripts/check-hud-home-simulator.mjs): start, ball, open,
+back, HUD double-click stays; pictures in .local/hud-home-v1/. NOT done: real G2 and phone check; BRIDGE_VERSION not
+set (bridge/ changed: the release sets it); store/features.md not changed (no test needed it); other catalogue fields
+(weather, batteries, coding feed, other usage) have no live source.
+
+2026-12-11 UTC HUD home page v1 chosen (Eugene: "lets go with this for the v1 of the HUD home page"): his export
+of the editor's 'Investor' design saved unchanged as docs/hud-home/designs/v1-investor.json (format v2, 14 slots:
+module rail, clock, NYSE open countdown, SPX/NDX/HSI/HKEX dials in mirror pairs, NVDA and 0700.HK price boxes and
+change bars, messages and agenda lists, the bottom arc as the Claude 5-hour meter; pixel render, Scientifica;
+keep-clear 286 x 164), with docs/hud-home/designs/README.md as the index of chosen designs. The editor's rounds 2-3
+(worker hud-home-editor, 2782498) merged in 1dae3fd. NOT done: the glasses build of v1 (waits on his go); track 2
+concept art (worker hud-track2-visdev) running.
+>>>>>>> main
+
 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon + Nano Banana image generation; NOT merged, no beta,
 no push): Track 2 visual development concept art for HUD Desk's G2 home-page HUD (futuristic rendered depth, low-level
 green background fills, grain, glow, polished anti-aliased type, clear centre — original design language separate from
@@ -87,6 +254,70 @@ ready / first / second took 26,976 / 2,450 / 110 ms. After the change they took 
 produced transcripts. Startup varied between these single runs, so the ready times do not isolate the warm-up cost.
 The chat-voice suite passed 11/11, including the Python startup test with fake models. `npm test` passed 1,762 of
 1,764 tests, with 2 skipped and 0 failures. No live bridge requests, watch or USB use, downloads, or push.
+
+2026-12-11 UTC worker hud-home-editor round 3 (Claude Opus 5.5; NOT merged, no beta, no push): Eugene's five comments
+(sent through the coordinator) done in docs/hud-home/hud-home-editor.html. (1) Mirror pairs, as the Garmin grid
+face's editor does: slot key `mirror` (two-way, same kind; a one-sided link is unlinked with a note); editing,
+moving or restyling one gives the partner the mirrored geometry and look (x -> 576 - x, left <-> right styles; the
+partner keeps its field); 'Mirror partner' in the slot form, `<>` in the slot list, the partner outlined dashed;
+every starting design pairs its left/right rings, tapes, bars and lists. (2) Snapping: edges and centre lines snap
+to other slots' and to the canvas centre lines within 4 px while dragging, with yellow guides; Alt moves freely;
+Shift+arrows stop at the first line; a 'Snap' box. (3) Keep-clear force (the d3-force idea of the porttracker
+charts, written without a library: home pull, push out to the nearer side, 4 px collision for slots apart at home,
+safe edge, pairs kept symmetric, animated, settles on whole pixels); 'Keep-clear pushes slots' and 'Make these
+positions home'. Measured: every starting design clears a box 20 px wider or 20 px taller; past that Coder's and
+Everything's lists have no room and the warning line names them. (4) Rendering: `global.render` smooth by default
+(anti-aliased image snapped to 16 grey levels by 'Exact G2 levels'); crisp pixels stays as an option; line weight
+0.5-4 px. (5) Real fonts: the Garmin faces' Chakra Petch SemiBold (default values), Chivo Mono (default labels,
+100-900), Roboto Mono (100-700), Blex Mono and Doto (100-900, square dots), subset by the new
+scripts/build-hud-home-vector-fonts.py (fontTools) into docs/hud-home/fonts/ with each font's OFL text, embedded
+base64 by scripts/build-hud-home-fonts.mjs; sizes as cap heights, weights for the variable fonts; HUD Desk's pixel
+fonts remain selectable. Licences checked: all five name tables say SIL OFL 1.1; IBM Plex Mono declares the Reserved
+Font Name "Plex", so its subset is renamed Blex Mono; Chivo's OFL text is the standard OFL with its copyright line
+from the font. The page is now 0.4 MB (fonts 277 KB). Checks: tests/hud-home-design.test.mjs 17/17 (adds outline
+fonts, licences, mirror, force); scripts/check-hud-home-editor.mjs 31/31 (adds mirror, snap by mouse, Alt, Shift
+stop, force by keyboard); overlap rule kept (no two slots within 4 px). Previews redrawn. NOT done: Eugene's review;
+merge, beta, push.
+
+2026-12-11 UTC worker hud-home-editor round 2, coordinator review (Claude Opus 5.5; NOT merged): Investor's arc labels
+(-3, +3) touched the message and agenda lists. New check in tests/hud-home-design.test.mjs and
+scripts/check-hud-home-editor.mjs: each slot drawn alone into a recording context; no lit pixel of one slot within
+4 px of another's, labels included, for every starting design with every preset. It found Investor (both lists vs the
+arc) and, at near-limits, the Claude 5-hour tape's warning line within 4 px of the list beside it (Coder, Everything).
+Fixed: Investor's lists narrower (134 px) and further out; Coder's and Everything's left lists 6 px right. Node test
+13/13, browser check 25/25, previews redrawn. Full suite 1,768 tests: 1,765 pass, 2 skipped, 1 fail under load in tests/markets-cache.test.mjs (ENOTEMPTY on its temp folder cleanup; untouched here; 3/3 passes alone). NOT done: Eugene's review (waiting in the worker's terminal).
+
+2026-12-11 UTC worker hud-home-editor round 2 (Claude Opus 5.5; NOT merged, no beta, no push): Eugene's six comments
+of 14:44 UTC (typed into the round-1 worker, whose worktree was removed before it acted) done in
+docs/hud-home/hud-home-editor.html. (1) Five starting designs, Coder, Investor, Minimal, Day planner, Everything, in
+a 'Start from a design' group at the top of the panel, with 'Undo the pick'; docs/hud-home/hud-home-design.jsonc is
+Coder. Design file version 2 (keys changed); a version 1 file imports upgraded (pitch marks dropped with a note,
+stroke -> line, old scale into the sizes; fixture tests/fixtures/hud-home-design-v1.jsonc). (2) Fonts: HUD Desk's 17
+pixel fonts (app/src/fine-text.ts CELL_TABLES and PROP_TABLES, app menu order) embedded by the new generator
+scripts/build-hud-home-fonts.mjs (rerunnable; `--check`, also run by the test); a global value font and label font,
+per-slot overrides, whole-number text sizes 1x-4x; the stroke font is gone (no use found); the native firmware font
+is not offered (no glyph data; the HUD is one image). (3) Keyboard: Tab order through every control, one Tab stop per
+button group with arrows that move and pick, one click focuses a drop-down without opening it and Up/Down change it
+at once (done by the page, not left to the platform), Shift for 10 steps on sliders and number boxes, Enter toggles
+checkboxes, canvas arrows move the selected slot (Shift 10 px) and [ ] change slot, `,` `.` move the ball, `?` key
+list, the focus returns to the same control after a form rebuild, visible focus ring. (4) Nothing decorative: pitch
+marks and the `none` field removed; the arc is a meter for any numeric field (Claude 5-hour usage in Coder, the S&P
+move from zero in Investor), the day rose stays as field day.rose; list titles carry their count; ring styles
+segments/arc/needle; a control that would change nothing for the selected slot is not offered. (5) Line weight 1-4
+whole pixels, global and per slot; 'Exact G2 pixels' rasterises every line, arc and fill into whole pixels
+(Bresenham, square brush, fillRect only, no anti-aliasing, 16 levels); off = anti-aliased preview; glow is computed
+on the finished pixels (applyGlow), so it is in the image. (6) Look: frames with two cut corners and the label set
+into the top edge, slanted segmented bars, radial segment rings, angled brackets on the open module, small-caps
+labels; an original design language, no copy of a game, film or G2 app. Checks: tests/hud-home-design.test.mjs 12/12
+(fonts up to date, every design x every preset with no text off the canvas, centre clear, inside the safe edge,
+pixel mode fillRect only, line weights, v1 upgrade); scripts/check-hud-home-editor.mjs 24/24 with real key presses in
+headless Chromium, no network (Tab reaches all 117 controls, 284 controls change the preview from the keyboard and
+keep the focus, 30 design x preset pictures without warnings, exact mode 15 levels); full suite
+`node --test --test-concurrency=8 tests/*.test.mjs` 1,767 tests, 1,765 pass, 0 fail, 2 skipped. Previews
+docs/hud-home/previews/design-*.png and coder-near-limits.png / coder-long-text.png (the round-1 PNGs removed).
+Worktree note: app/node_modules here is a junction to the main checkout's (made for the test run; remove the link
+first when the worktree goes). NOT done: Eugene's review of the round (he steers it in this worker's terminal); merge,
+beta and push (coordinator); the glasses build.
 
 2026-12-11 UTC beta 1.0.272 (app only, bridge 1.0.271): 1.0.271 plus the corrected network permission text in
 app/app.json (it named only the PC bridge; it now names Markets and the phone's direct Twelve Data / FMP reads with

@@ -370,8 +370,9 @@ test('the module page and Settings follow the lab: order of the cards, the legen
   assert.ok(settings.indexOf('id="conn-card"') >= 0 && settings.indexOf('id="conn-card"') < settings.indexOf('id="appearance-card"'), 'the connection card first on Settings');
   const titles = [...settings.matchAll(/<h4[^>]*>(?:<button[^>]*>)?<span[^>]*data-i18n="(\w+)"/g)].map(m => m[1]);
   // Local or cloud AI (2026-12-05) sits before AI Chat. Calendars follows AI Chat. Bluetooth keyboard is a
-  // phone choice, after the two about the glasses' display and before the AI sections.
-  assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'keyboardTitle', 'localCloudTitle',
+  // phone choice, after the two about the glasses' display and before the AI sections. HUD home (2026-12-11, the glasses'
+  // start screen) follows the glasses preview.
+  assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'hudHomeTitle', 'keyboardTitle', 'localCloudTitle',
     'moduleAi', 'calTitle', 'mailAccountsTitle', 'messagingNetworksTitle', 'moduleReader', 'moduleMarkets', 'langLabel', 'helpTitle']);
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.readerSettingsTitle, en.mailAccountsTitle, en.messagingNetworksTitle, en.helpTitle],

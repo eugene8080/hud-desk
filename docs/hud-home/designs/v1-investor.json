@@ -1,0 +1,42 @@
+{
+  "version": 2,
+  "name": "Investor",
+  "canvas": {
+    "w": 576,
+    "h": 288
+  },
+  "global": {
+    "ink": "#4dff7a",
+    "render": "pixel",
+    "line": 1,
+    "font": "scientifica",
+    "fontSize": 6.5,
+    "weight": 900,
+    "labelFont": "scientifica",
+    "labelSize": 6,
+    "labelWeight": 500,
+    "glow": true,
+    "glowSize": 2,
+    "safe": 3,
+    "keepClear": {
+      "w": 286,
+      "h": 164
+    }
+  },
+  "slots": [
+    {"id":"modules","kind":"modules","field":"modules","params":{},"x":288,"y":10,"w":320,"scale":1,"line":0,"font":"robotomono","labelFont":"","weight":0,"mirror":"","brightness":15,"style":"rail","show":true},
+    {"id":"time","kind":"readout","field":"time.clock","params":{},"x":92,"y":10,"w":84,"scale":2,"line":0,"font":"blexmono","labelFont":"","weight":0,"mirror":"","brightness":11,"style":"plain","show":true,"label":false},
+    {"id":"nyse","kind":"readout","field":"market.open","params":{"exchange":"NYSE"},"x":486,"y":10,"w":110,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"","brightness":11,"style":"label-left","show":true,"label":true},
+    {"id":"spx","kind":"dial","field":"index.move","params":{"index":"SPX"},"x":24,"y":28,"r":19,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"hkex","brightness":11,"style":"segments","show":true},
+    {"id":"ndx","kind":"dial","field":"index.move","params":{"index":"NDX"},"x":24,"y":81,"r":19,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"hsi","brightness":11,"style":"segments","show":true},
+    {"id":"hsi","kind":"dial","field":"index.move","params":{"index":"HSI"},"x":552,"y":81,"r":19,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"ndx","brightness":11,"style":"segments","show":true},
+    {"id":"hkex","kind":"dial","field":"market.close","params":{"exchange":"HKEX"},"x":552,"y":28,"r":19,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"spx","brightness":11,"style":"segments","show":true},
+    {"id":"nvda","kind":"readout","field":"ticker.price","params":{"ticker":"NVDA"},"x":50,"y":145,"w":70,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"tcnt","brightness":12,"style":"box","show":true,"label":true},
+    {"id":"nvdac","kind":"bar","field":"ticker.change","params":{"ticker":"NVDA"},"x":80,"y":182,"w":130,"h":6,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"tcntc","brightness":10,"style":"segments","show":true},
+    {"id":"tcnt","kind":"readout","field":"ticker.price","params":{"ticker":"0700.HK"},"x":526,"y":145,"w":70,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"nvda","brightness":12,"style":"box","show":true,"label":true},
+    {"id":"tcntc","kind":"bar","field":"ticker.change","params":{"ticker":"0700.HK"},"x":496,"y":182,"w":130,"h":6,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"nvdac","brightness":10,"style":"segments","show":true},
+    {"id":"msgs","kind":"list","field":"feed.messages","params":{},"x":78,"y":266,"w":134,"scale":1,"line":0,"font":"scientifica","labelFont":"scientifica","weight":0,"mirror":"agenda","brightness":10,"style":"left","show":true,"lines":4,"title":true},
+    {"id":"agenda","kind":"list","field":"feed.agenda","params":{},"x":498,"y":266,"w":134,"scale":1,"line":0,"font":"scientifica","labelFont":"scientifica","weight":0,"mirror":"msgs","brightness":10,"style":"right","show":true,"lines":4,"title":true},
+    {"id":"spxarc","kind":"arc","field":"claude.5h","params":{},"x":288,"y":259,"r":220,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"","brightness":10,"style":"segments","show":true,"span":40}
+  ]
+}

@@ -1,0 +1,39 @@
+// HUD home: the round-1 default design (version 1), kept as a fixture for the v1 -> v2 import upgrade.
+//
+// Coordinates are G2 pixels on the 576 x 288 canvas, origin top left. x, y is each slot's CENTRE.
+// Brightness is a G2 level, 0 (off) to 15 (full). Field ids: docs/hud-home/README.md "Field catalogue".
+{
+  "version": 1,                 // format version; the editor refuses any other
+  "name": "default",
+  "canvas": { "w": 576, "h": 288 },
+  "global": {
+    "ink": "#4dff7a",           // the G2 green; the glasses use their own colour, the editor previews this one
+    "stroke": 1.3,              // line width in px for every stroke and glyph (glyphs scale it with their size)
+    "glyph": 9,                 // cap height in px of the stroke font at slot scale 1
+    "glow": true,               // soft glow around strokes (editor and simulator; the glasses may ignore it)
+    "glowSize": 3,
+    "safe": 6,                  // safe edge in px: the editor warns when a slot box crosses it
+    "keepClear": { "w": 180, "h": 110 }  // centre box kept free for the view (guide and warning only)
+  },
+  // One slot per line: id, kind, field, params, x, y, size keys of the kind, scale, brightness, style, show,
+  // then the kind's extras (tape: window; list: lines, title; readout: label; arc: span; dial/tape/bar: min, max).
+  // Presets set the field of slots d1-d4 by id.
+  "slots": [
+    {"id":"modules","kind":"modules","field":"modules","params":{},"x":288,"y":17,"w":312,"scale":1,"brightness":13,"style":"tube","show":true},
+    {"id":"time","kind":"readout","field":"time.clock","params":{},"x":288,"y":50,"w":120,"scale":2,"brightness":15,"style":"box","show":true,"label":false},
+    {"id":"date","kind":"readout","field":"date","params":{},"x":288,"y":74,"w":120,"scale":1,"brightness":10,"style":"plain","show":true,"label":false},
+    {"id":"wx","kind":"readout","field":"weather.cond","params":{},"x":364,"y":52,"w":70,"scale":1,"brightness":11,"style":"icon","show":true,"label":false},
+    {"id":"hum","kind":"readout","field":"weather.humidity","params":{},"x":210,"y":50,"w":70,"scale":1,"brightness":11,"style":"label-left","show":true,"label":true},
+    {"id":"ladder","kind":"ladder","field":"none","params":{},"x":288,"y":144,"w":206,"h":100,"gap":58,"scale":1,"brightness":4,"style":"marks","show":true},
+    {"id":"tapeL","kind":"tape","field":"claude.5h","params":{},"x":26,"y":152,"w":36,"h":146,"scale":1,"brightness":11,"style":"left","show":true,"window":0.5},
+    {"id":"tapeR","kind":"tape","field":"claude.week","params":{},"x":550,"y":152,"w":36,"h":146,"scale":1,"brightness":11,"style":"right","show":true,"window":0.5},
+    {"id":"d1","kind":"dial","field":"claude.fable","params":{},"x":84,"y":94,"r":18,"scale":1,"brightness":11,"style":"needle","show":true},
+    {"id":"d2","kind":"dial","field":"codex.week","params":{},"x":140,"y":94,"r":18,"scale":1,"brightness":11,"style":"needle","show":true},
+    {"id":"d3","kind":"dial","field":"weather.temp","params":{},"x":436,"y":94,"r":18,"scale":1,"brightness":11,"style":"needle","show":true},
+    {"id":"d4","kind":"dial","field":"meeting.in","params":{},"x":492,"y":94,"r":18,"scale":1,"brightness":11,"style":"needle","show":true},
+    {"id":"msgs","kind":"list","field":"feed.messages","params":{},"x":123,"y":158,"w":148,"scale":1,"brightness":10,"style":"left","show":true,"lines":3,"title":true},
+    {"id":"mtg","kind":"readout","field":"meeting.title","params":{},"x":453,"y":134,"w":148,"scale":1,"brightness":10,"style":"label-left","show":true,"label":true},
+    {"id":"code","kind":"list","field":"feed.coding","params":{},"x":453,"y":168,"w":148,"scale":1,"brightness":10,"style":"right","show":true,"lines":2,"title":true},
+    {"id":"rose","kind":"arc","field":"day.rose","params":{},"x":288,"y":246,"r":200,"scale":1,"brightness":9,"style":"rose","show":true,"span":70}
+  ]
+}

@@ -77,7 +77,7 @@ export type MarketDetail = MarketsEnvelope & {
 export type MarketQuotes = MarketsEnvelope & { items: MarketQuote[] };
 
 // A data source as the bridge describes it (capabilities.markets.providers, the settings answer). company: true when
-// the provider answers GET /api/markets/company (the company view, below); absent on providers and bridges without it.
+// the provider answers GET /api/markets/company. False skips the company view. Older capability records omit the flag.
 export type MarketsProviderInfo = { id: string; name: string; source: string; delayNote: string; where: 'bridge' | 'phone'; company?: boolean; intraday?: boolean };
 
 /** One session of UTC bar starts, in the price currency and oldest first. */

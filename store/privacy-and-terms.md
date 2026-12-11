@@ -1,6 +1,6 @@
 # HUD Desk
 ## Privacy Policy
-Updated 10 December 2026 | Developer: Quiet Signal
+Updated 11 December 2026 | Developer: Quiet Signal
 
 HUD Desk was called Orca Glass until 27 November 2026.
 
@@ -26,7 +26,9 @@ HUD Desk connects your glasses and phone to a companion bridge on a PC you contr
 
 **Markets.** You choose the market data source in Settings → Markets. With Bloomberg, the bridge on your PC reads prices, intraday bars and company fundamentals from your local Bloomberg Terminal (Desktop API) and stores the Bloomberg watchlist on your PC. With Twelve Data or Financial Modeling Prep (FMP), the phone sends your API key and the ticker symbols you view directly to Twelve Data (`api.twelvedata.com`) or Financial Modeling Prep (`financialmodelingprep.com`) under your own account (Twelve Data key in the Authorization header; FMP key in the `apikey` query parameter). Your Twelve Data and FMP keys, phone watchlists, local rate-limit counters and price baselines stay in the Even app's local storage on your phone and are never sent to Quiet Signal. Demo data uses invented companies and prices on the phone and sends nothing over the network.
 
-Microphone access enables voice input. Network access connects to the PC bridge over your Tailscale network. HUD Desk does not request location, push-notification or direct Bluetooth access, and does not track your location. The Even Realities app manages the glasses connection under its own permissions and privacy policy.
+**Weather on the HUD home.** Only if you choose a weather complication (temperature, conditions, wind, rain, humidity, sunrise or sunset), the app on your phone asks Open-Meteo (open-meteo.com) for the forecast at a place: your phone's location, rounded to two decimals (about 1 km) on the phone before it is sent, or a place you type in Settings → HUD home, whose name goes to Open-Meteo's place search. HUD Desk asks for your phone's location only when you pick a weather complication or press 'Use my location', keeps the rounded place on your phone, and never sends it to your PC bridge or to us. Open-Meteo sees your phone's internet address with each request, under its own terms and privacy policy. Without a location or a typed place, no weather request is made.
+
+Microphone access enables voice input. Network access connects to the PC bridge over your Tailscale network. Location access is used only for the weather complication described above; HUD Desk does not request push-notification or direct Bluetooth access, and does not track your location. The Even Realities app manages the glasses connection under its own permissions and privacy policy.
 
 ### Your devices, accounts and service providers
 Your Tailscale connection, email accounts, Google Calendar (when you connect it), Beeper account, AI providers (for example Anthropic, OpenAI, Cursor, Google, OpenRouter and Ollama), market data providers (Bloomberg, Twelve Data and Financial Modeling Prep) and the Internet Archive are used under your own accounts and choices. A confirmed instruction may be processed by the AI provider used by your selected agent or AI Chat engine; email goes through your mail provider, calendar data through Google, chat messages through the networks Beeper connects to, and market ticker queries through the market data provider you choose. This is your use of those services, not Quiet Signal collecting your content and sharing it. Those services and Even Realities have their own policies, retention settings and terms, and some of them charge for use.

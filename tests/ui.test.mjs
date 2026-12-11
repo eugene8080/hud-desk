@@ -2,11 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { DeviceConnectType, DeviceModel, DeviceStatus, formatEvenHubPageContainerValidationError, validateEvenHubPageContainer } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { loadI18n } from './load-i18n.mjs';
+import { hudHomeModules } from './hud-home-modules.mjs';
 import { largeCompany } from './fixtures/markets-large-company.mjs';
+import { createMarkets } from '../bridge/markets.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
 // Find and Search (2026-12-02): the match rule shared with the bridge, and the list's find logic.
@@ -56,6 +61,8 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fonts/pro
 const fineExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fine-text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: fineExports, require: name => ({ './i18n': i18nExports, './text': textExports, './fonts/glyphs': glyphExports, './fonts/proportional': propExports })[name], Uint8ClampedArray });
 const renderFineText = (text, ...args) => fineExports.renderFineScreen({ text, userTurns: [] }, ...args);
+// The HUD home (2026-12-11): the real app/src/hud-home modules, drawing with the same font tables.
+const hudModules = hudHomeModules({ fine: fineExports, glyphs: glyphExports, prop: propExports });
 // The Markets company view (2026-12-10): main.ts imports its models and the glasses renderer; the Demo data answers it.
 for (const name of ['markets-company', 'markets-company-glasses', 'markets-demo']) {
   const exports = {};
@@ -211,7 +218,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   // Explicit pairing/demo fixtures use raw SDK keys so they can verify namespace isolation.
   const fixtureDemo = !options.pairing && !options.paired && !Object.hasOwn(options.storage ?? {}, 'code');
   const fixtureKey = key => fixtureDemo && !demoModeExports.SHARED_PREF_KEYS.includes(key) ? `demo:${key}` : key;
-  const storage = new Map(Object.entries(options.storage ?? {}).map(([key, value]) => [fixtureKey(key), value]));
+  // The HUD home (2026-12-11) is the start screen by default; these controller tests start on the module list as before
+  // (Settings > HUD home off), in both namespaces, unless a test sets 'hud-start' itself.
+  const hudDefault = Object.hasOwn(options.storage ?? {}, 'hud-start') ? [] : fixtureDemo ? [['demo:hud-start', 'off']] : [['hud-start', 'off'], ['demo:hud-start', 'off']];
+  const storage = new Map([...hudDefault, ...Object.entries(options.storage ?? {}).map(([key, value]) => [fixtureKey(key), value])]);
   const stored = fixtureDemo ? {
     get: key => storage.get(fixtureKey(key)),
     *[Symbol.iterator]() { for (const [key, value] of storage) yield [key.replace(/^demo:/, ''), value]; },
@@ -287,6 +297,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       FOREGROUND_ENTER_EVENT: 4, FOREGROUND_EXIT_EVENT: 5, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 },
   }, { get: (target, key) => target[key] ?? Property });
   const imports = {
+    ...hudModules,
     ...marketModules,
     './markets-desk': { ...marketModules['./markets-desk'], createDeskMarkets: (...args) =>
       marketModules['./markets-desk'].createDeskMarkets(...args, options.marketFetch ?? (() => { throw new Error('Unexpected fetch'); })) },
@@ -958,6 +969,54 @@ test('Markets opens an index and a stock on the intraday chart', async () => {
   assert.deepEqual(markets.calls.slice(3), [['company', 'FBKM US Equity'], ['intraday', 'FBKM US Equity']]);
   await h.menu(1151);
   assert.deepEqual(markets.calls.slice(5), [['detail', 'FBKM US Equity']], 'Price and consensus uses the quote, with the chart on the company pages');
+});
+
+test('Markets glasses picker opens the Capital IQ mock watchlist, chart and quote pages', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'markets-capital-iq-ui-'));
+  const bridge = createMarkets({ dir, config: { bloomberg: { enabled: false }, capitalIqMock: { enabled: true } } });
+  t.after(async () => {
+    await bridge.flushCache();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const requests = new Map();
+  const read = (path, provider, symbol) => {
+    const request = bridge.routes[`GET /api/markets/${path}`](new URLSearchParams({
+      ...(provider && { provider }), ...(symbol && { symbol }),
+    }));
+    requests.set(path, request);
+    return request;
+  };
+  const markets = {
+    settings: () => read('settings'),
+    quotes: provider => read('quotes', provider),
+    detail: (symbol, provider) => read('detail', provider, symbol),
+    intraday: async (symbol, provider) =>
+      marketModules['./markets-intraday'].parseIntradayAnswer(await read('intraday', provider, symbol)),
+    company: (symbol, provider) => read('company', provider, symbol),
+  };
+  await markets.settings();
+  const h = await moduleHarness({ paired: true, markets, capabilities: { modules: ['coding', 'markets'], markets: await bridge.capabilities() },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'markets', 'list-text': 'native' } });
+  await h.menu(1150);
+  const picker = container(h, 'body').content;
+  assert.match(picker, /\[ \] Capital IQ Mock/);
+  await h.pickRow(picker.split('\n').findIndex(line => line.includes('Capital IQ Mock')));
+  await h.flush();
+  assert.equal(h.storage.get('markets-source'), 'capital-iq-mock');
+  assert.match(container(h, 'menu-count').content, /CIQ Mock/);
+  assert.match(container(h, 'body').content, /MOCKNW.*Northwind Robotics/);
+  assert.match(container(h, 'menu-right').content, /49\.24 \+2\.37%/);
+  await h.pickRow(1);
+  assert.ok(requests.has('detail') && requests.has('intraday'));
+  await Promise.all([requests.get('detail'), requests.get('intraday')]);
+  await h.flush();
+  assert.match(h.elements.get('diag').textContent, /MOCKNW intraday/);
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  const chart = createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  await h.scroll('down');
+  assert.match(h.elements.get('diag').textContent, /Markets page 2: rendered/);
+  assert.notEqual(createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex'), chart);
+  assert.ok(!requests.has('company'));
 });
 
 test('Markets glasses shows saved watchlist, company and index views at once without spinner, refreshes in background, keeps saved on failure and honours Refresh', async () => {
@@ -2283,8 +2342,109 @@ test('Tab debounces module loads; the module strip wraps over offered modules an
   await stripTo(h, 1);
   assert.match(container(h, 'body').content, /Page 1 survey/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[0], /^>/);
+  // Settings > HUD home off (this harness's default): a module list's double-click still closes the app.
   await h.back();
   assert.equal(h.exited(), 1);
+});
+
+test('module lists: Shift+Tab goes back and wraps in the offered order; Tab goes forward', async () => {
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat', 'future', 'email'] },
+    mail: mailFixture().fixture, chat: chatFixture().chat });
+  assert.match(container(h, 'head').content, /^\[Coding\]/);
+  await h.key('Tab', { shiftKey: true }); await h.debounce();
+  assert.equal(h.storage.get('module'), 'chat', 'Coding wraps to Messaging');
+  await h.key('Tab', { shiftKey: true }); await h.debounce();
+  assert.equal(h.storage.get('module'), 'email', 'Messaging goes back to Email');
+  await h.key('Tab'); await h.debounce();
+  assert.equal(h.storage.get('module'), 'chat', 'Email goes forward to Messaging');
+  await h.key('Tab'); await h.debounce();
+  assert.equal(h.storage.get('module'), 'coding', 'Messaging wraps to Coding');
+});
+
+// The HUD home (2026-12-11; app/src/hud-home/, docs/hud-home/README.md 'Glasses build v1'), in Demo mode.
+const isHudPage = page => page?.imageObject?.length === 4 && page.textObject.length === 1 && page.textObject[0].isEventCapture === 1;
+test('HUD home: the start screen; swipes move the ball, a click opens that module, a double-click or Esc comes back', async () => {
+  const h = await moduleHarness({ storage: { 'hud-start': 'on' }, capabilities: { modules: ['coding', 'email', 'chat'] },
+    mail: mailFixture().fixture, chat: chatFixture().chat });
+  const hud = h.pages.at(-1);
+  assert.ok(isHudPage(hud), 'Demo mode opens on the HUD');
+  const first = h.images.length;
+  assert.ok(first >= 4, 'the four tiles are sent');
+  assert.deepEqual([...new Set(h.images.slice(-4).map(image => image.containerName))].sort(), ['fine-0', 'fine-1', 'fine-2', 'fine-3']);
+  // Esc on the HUD does nothing: the keyboard never closes the app.
+  await h.key('Escape');
+  assert.equal(h.exited(), 0);
+  assert.equal(h.pages.at(-1), hud);
+  // A swipe forward moves the ball from Coding to Email (the rail's middle, three modules): only the top tiles change.
+  await h.scroll('down'); await h.flush();
+  assert.deepEqual(h.images.slice(first).map(image => image.containerName), ['fine-0', 'fine-1']);
+  // A swipe back at the first module: the ball stays, nothing is sent.
+  await h.scroll('up'); await h.flush();
+  const atStart = h.images.length;
+  await h.scroll('up'); await h.flush();
+  assert.equal(h.images.length, atStart, 'the ball stops at the first module');
+  await h.scroll('down'); await h.flush();
+  // A click opens the module under the ball.
+  await h.tap(); await h.debounce();
+  assert.equal(h.storage.get('module'), 'email');
+  assert.ok(!isHudPage(h.pages.at(-1)), 'the Email list');
+  // A double-click on the module's list: the HUD again, the ball on Email.
+  await h.back(); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(h.exited(), 0);
+  // Esc on a module list and Ctrl+0 anywhere: the HUD.
+  await h.tap(); await h.debounce();
+  assert.ok(!isHudPage(h.pages.at(-1)));
+  await h.key('Escape'); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)), 'Esc on a list');
+  await h.key('Enter'); await h.debounce();
+  assert.ok(!isHudPage(h.pages.at(-1)), 'Enter opens like a click');
+  await h.key('0', { ctrlKey: true }); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)), 'Ctrl+0');
+  // Ctrl+1 on the HUD opens Coding, also when Coding was the module open last.
+  await h.key('1', { ctrlKey: true }); await h.debounce();
+  assert.equal(h.storage.get('module'), 'coding');
+  assert.ok(!isHudPage(h.pages.at(-1)));
+  assert.equal(h.exited(), 0);
+  // Inside a module a double-click returns to the HUD; on the HUD a double-click closes the app (the glasses' way out).
+  await h.back(); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(h.exited(), 0);
+  await h.back(); await h.flush();
+  assert.equal(h.exited(), 1, 'the HUD double-click is the exit');
+});
+
+test('HUD home: Settings starts on the module list instead; the switch saves the choice', async () => {
+  const h = await moduleHarness({ storage: { 'hud-start': 'off' } });
+  assert.ok(!isHudPage(h.pages.at(-1)), 'off: the module list first');
+  const box = h.elements.get('hud-start');
+  assert.equal(box.checked, false);
+  // Off: the module list's double-click closes the app, as before the HUD; Esc shows the HUD and never closes.
+  await h.back(); await h.flush();
+  assert.equal(h.exited(), 1);
+  await h.key('Escape'); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)), 'Esc on the list');
+  assert.equal(h.exited(), 1);
+  box.listeners.change({ target: { checked: true } }); await h.flush();
+  assert.equal(h.storage.get('hud-start'), 'on');
+  // On: a module list's double-click reaches the HUD.
+  await h.tap(); await h.debounce();
+  assert.ok(!isHudPage(h.pages.at(-1)));
+  await h.back(); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(h.exited(), 1);
+});
+
+test('HUD home: Tab and Shift+Tab move the rail ball and Enter opens the selected module', async () => {
+  const h = await moduleHarness({ storage: { 'hud-start': 'on' }, capabilities: { modules: ['coding', 'email', 'chat'] },
+    mail: mailFixture().fixture, chat: chatFixture().chat });
+  await h.key('Tab');
+  await h.key('Enter'); await h.debounce();
+  assert.equal(h.storage.get('module'), 'email', 'Tab moved the ball right');
+  await h.key('Escape');
+  await h.key('Tab', { shiftKey: true });
+  await h.key('Enter'); await h.debounce();
+  assert.equal(h.storage.get('module'), 'coding', 'Shift+Tab moved the ball left');
 });
 
 test('missing capability modules fall back to Coding even with Email saved', async () => {
@@ -6045,6 +6205,20 @@ test('IDE keys: Ctrl+Tab lists recent conversations and releasing Ctrl opens the
   assert.match(container(h, 'body').content, /Content terminal-0/);
 });
 
+test('Recent: plain Shift+Tab moves backward without switching modules', async () => {
+  const h = await harness(3);
+  await h.pick(2);
+  await h.key('u');
+  await h.pick(3);
+  await h.key('u');
+  await h.pick(4);
+  await h.key('e', { ctrlKey: true });
+  assert.deepEqual(menuItems(h), ['[Coding] Session 2', '[Coding] Session 1', '[Coding] Session 0']);
+  await h.key('Tab', { shiftKey: true }); await h.keyup('Tab', { shiftKey: true });
+  await h.key('Enter');
+  assert.match(container(h, 'body').content, /Content terminal-2/);
+});
+
 test('IDE keys: Ctrl+F finds the next page with a word; Ctrl+Home/End; Ctrl+R; Ctrl+N; Ctrl+1/2 switch modules', async () => {
   const { fixture } = mailFixture();
   const h = await emailHarness(fixture);
@@ -6423,11 +6597,13 @@ test('? shows every key on one image page in two columns, in every pixel font; a
   // columns, so a proportional reader font shows it in a monospace font: the largest no taller than
   // it that fits, Misc Fixed 7x14 for all 15 (their lines are 16-24 px).
   for (const font of fineExports.FINE_FONTS) {
-    const used = fineExports.keysPageFont(rows.length, font);
+    const used = fineExports.keysPageFont(rows, font);
     assert.equal(used, font === 'ttyp15' || fineExports.isProportional(font) ? 'fixed14' : font, font);
     assert.ok(!fineExports.isProportional(used), font);
     const perColumn = Math.floor((288 - 4 - 4) / fineExports.fineLayout(used).line);
-    assert.ok(rows.length + 1 <= 2 * perColumn, `${font}: ${rows.length} rows, ${perColumn} a column`);
+    const firstColumn = rows[perColumn - 1]?.startsWith('# ') ? perColumn - 1 : perColumn;
+    assert.ok(rows.length - firstColumn <= perColumn, `${font}: ${rows.length} rows, ${perColumn} a column`);
+    assert.ok(!rows[firstColumn + perColumn - 1]?.startsWith('# '), `${font}: a heading ends the second column`);
   }
   assert.equal(JSON.stringify(fineExports.renderKeysPage(rows, 'galmuri14', 15)), JSON.stringify(fineExports.renderKeysPage(rows, 'fixed14', 15)));
   const h = await harness(2);
@@ -10517,14 +10693,17 @@ test('phone preview: a tap on a list row moves the cursor there, then opens it; 
   assert.equal(cursorRow(h), row);
   assert.equal([...h.timeouts.values()].filter(t => t.delay === 280).length, 0, 'no tap waiting');
   assert.deepEqual(opened, ['terminal-4'], 'no click opened anything');
-  // On the module list a double-tap does nothing: the ring's double-click would close the app; the phone never does.
+  // A tap below the last row is a plain click: the row under the cursor opens.
+  await phone.tap([300, 285]);
+  assert.deepEqual(opened, ['terminal-4', 'terminal-4']);
+  await phone.doubleTap();
+  assert.ok(container(h, 'menu-cursor'), 'back on the list');
+  // On the module list with the HUD off (where the ring's double-click closes the app) a double-tap does nothing:
+  // the phone never closes the app.
   const listPages = h.pages.length;
   await phone.doubleTap();
   assert.equal(h.exited(), 0);
   assert.equal(h.pages.length, listPages);
-  // A tap below the last row is a plain click: the row under the cursor opens.
-  await phone.tap([300, 285]);
-  assert.deepEqual(opened, ['terminal-4', 'terminal-4']);
 });
 
 test('phone preview: swipe up and down move the list cursor (the ring\'s SCROLL_TOP / SCROLL_BOTTOM), with an arrow', async () => {
@@ -11389,10 +11568,10 @@ test('IDE keys: Ctrl+6 shows the phone Settings page; Ctrl+6 again shows the mod
   await h.flush();
   assert.equal(h.phoneState.page, 'settings');
   assert.equal(h.phone().modules().selected, 'email');
-  const row = i18nExports.dictionaryFor('en').keysAll.split('\n').find(r => r.includes('Ctrl+1'));
-  assert.match(row ?? '', /Ctrl\+1-5 · 6/);
+  const row = i18nExports.dictionaryFor('en').keysAll.split('\n').find(r => r.includes('Ctrl+0'));
+  assert.match(row ?? '', /Ctrl\+0-5 · 6/);
   for (const lang of i18nExports.LANGS) {
-    assert.ok(i18nExports.dictionaryFor(lang).keysAll.includes('Ctrl+1-5 · 6'), `${lang} keys page names Ctrl+6`);
+    assert.ok(i18nExports.dictionaryFor(lang).keysAll.includes('Ctrl+0-5 · 6'), `${lang} keys page names Ctrl+6 (and Ctrl+0, the HUD home, since 2026-12-11)`);
   }
   // Settings is always on the bar, also when fewer modules are offered.
   const lone = await moduleHarness({ capabilities: { modules: ['coding'] } });

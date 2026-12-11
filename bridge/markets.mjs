@@ -37,24 +37,31 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBloombergProvider, estimateCurrency, exchangeDate, MarketsError, priceCompany } from './markets-bloomberg.mjs';
 import { createBridgeMarketsCache, DEFAULT_MARKETS_CACHE_DIR } from './markets-cache.mjs';
+import { CAPITAL_IQ_MOCK, CAPITAL_IQ_MOCK_WATCHLIST, createCapitalIqMockProvider } from './markets-capital-iq-mock.mjs';
 
 export { MarketsError };
 
 const DEFAULT_DIR = fileURLToPath(new URL('../.local/markets/', import.meta.url));
 export const MAX_WATCHLIST = 30;
-// A first watchlist for a provider with none saved: broad indices, so the module shows something at once.
-const DEFAULT_WATCHLISTS = { bloomberg: ['SPX Index', 'NDX Index', 'HSI Index'] };
+// A first watchlist for a provider with none saved.
+const DEFAULT_WATCHLISTS = {
+  bloomberg: ['SPX Index', 'NDX Index', 'HSI Index'],
+  [CAPITAL_IQ_MOCK]: CAPITAL_IQ_MOCK_WATCHLIST,
+};
 
 // createMarkets({ config, dir, providers, now, log }):
 // - config: config.local.json `markets` ({ enabled?, bloomberg?: { enabled?, python?, host?, port?, ... },
-//   quoteTtlMs?, detailTtlMs? }). enabled false turns the module off; true offers it even when no provider is usable
+//   capitalIqMock?: { enabled? }, quoteTtlMs?, detailTtlMs? }). enabled false turns the module off; true offers it even when no provider is usable
 //   yet (the glasses then show why).
 // - providers: tests pass fake providers.
 export function createMarkets({ config = {}, dir = DEFAULT_DIR, cacheDir = null, providers = null, now = Date.now, log = line => console.log(line) } = {}) {
   const settingsConfig = config && typeof config === 'object' ? config : {};
   if (settingsConfig.enabled === false) return null;
   const bloombergConfig = settingsConfig.bloomberg && typeof settingsConfig.bloomberg === 'object' ? settingsConfig.bloomberg : {};
-  const list = providers ?? (bloombergConfig.enabled === false ? [] : [createBloombergProvider({ ...bloombergConfig, log, now })]);
+  const list = providers ?? [
+    ...(bloombergConfig.enabled === false ? [] : [createBloombergProvider({ ...bloombergConfig, log, now })]),
+    ...(settingsConfig.capitalIqMock?.enabled === true ? [createCapitalIqMockProvider()] : []),
+  ];
   if (!list.length) return null;
   const byId = new Map(list.map(provider => [provider.id, provider]));
   const quoteTtlMs = positive(settingsConfig.quoteTtlMs, 10_000);
@@ -83,7 +90,8 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, cacheDir = null,
   function clean(saved) {
     const provider = typeof saved?.provider === 'string' && byId.has(saved.provider) ? saved.provider
       : list[0]?.id ?? '';
-    const watchlists = {};
+    // Keep saved lists for temporarily disabled sources. Only registered lists are exposed to clients.
+    const watchlists = { ...saved?.watchlists };
     for (const each of list) {
       const raw = Array.isArray(saved?.watchlists?.[each.id]) ? saved.watchlists[each.id] : DEFAULT_WATCHLISTS[each.id] ?? [];
       watchlists[each.id] = unique(raw.map(entry => each.normalize(entry)).filter(Boolean)).slice(0, MAX_WATCHLIST);
@@ -99,7 +107,8 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, cacheDir = null,
     settings = next;
   }
   const describe = provider => ({ id: provider.id, name: provider.name, source: provider.source, delayNote: provider.delayNote,
-    where: provider.where ?? 'bridge', ...(typeof provider.company === 'function' && { company: true }),
+    where: provider.where ?? 'bridge',
+    ...(typeof provider.company === 'function' ? { company: true } : provider.company === false ? { company: false } : {}),
     ...(typeof provider.intraday === 'function' && { intraday: true }) });
   async function settingsAnswer() {
     const current = await load();

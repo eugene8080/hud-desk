@@ -1,0 +1,229 @@
+// Settings > HUD home on the phone (2026-12-11, worker hud-complications): what each slot of the HUD shows.
+// Eugene: "when I go to settings there's no way to change these complications. I want to be able to swap the stocks
+// or change the stock exchange", and "we should always be able to select standard things no matter the style we
+// choose". One row per slot of the bundled design, mirror partners side by side; each row picks the slot's field
+// (the standard complications that suit its kind) and the field's choice (exchange, index, ticker). A change is
+// saved on this phone over the design and drawn on the glasses at once; 'Reset to v1.2' (the bundled design) clears them. The weather
+// place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
+import { t as tr, type Key } from '../i18n';
+import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
+import { checkOverride, fieldsForKind, indexSymbol, INDICES, slotPairs, slotPosition, tickerName, type HudOverrides, type SlotOverride } from './hud-catalog';
+import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
+import type { HudWeatherSource, WeatherUnit } from './hud-weather';
+
+export type PhoneHudDeps = {
+  design(): HudDesign;            // the bundled design (positions, kinds)
+  hud(): HudRenderer;             // its renderer (field types, kinds)
+  overrides(): HudOverrides;
+  save(next: HudOverrides): Promise<void>;
+  provider(): string;             // the selected Markets source ('demo' in Demo mode)
+  providerName(): string;
+  watchlist(): Promise<string[]>; // the selected source's watchlist, in its own symbol form
+  // A typed symbol, asked of the selected source once: true when it gives a price.
+  checkTicker(symbol: string): Promise<boolean>;
+  unavailable(): ReadonlySet<string>;
+  weather: HudWeatherSource;
+  weatherChanged(): void;         // the place or unit changed: the HUD reads the weather again
+};
+
+// The i18n key of a field's name, a position, a kind.
+export const fieldKey = (field: string) => (`hudF_${field.replace(/\./g, '_')}`) as Key;
+const POSITION_KEY: Record<string, Key> = {
+  topLeft: 'hudPosTopLeft', top: 'hudPosTop', topRight: 'hudPosTopRight', upperLeft: 'hudPosUpperLeft', upper: 'hudPosUpper',
+  upperRight: 'hudPosUpperRight', lowerLeft: 'hudPosLowerLeft', lower: 'hudPosLower', lowerRight: 'hudPosLowerRight',
+  bottomLeft: 'hudPosBottomLeft', bottom: 'hudPosBottom', bottomRight: 'hudPosBottomRight',
+};
+const KIND_KEY: Record<string, Key> = { dial: 'hudKindDial', readout: 'hudKindReadout', bar: 'hudKindBar', list: 'hudKindList', arc: 'hudKindArc', modules: 'hudKindRail' };
+const WEATHER = /^(weather\.|sun\.next$|day\.rose$)/;
+
+// What a slot shows, in words: the field and its choice ('Index move · S&P 500', 'Price · NVDA').
+export function slotShows(slot: Pick<HudSlot, 'field' | 'params'>): string {
+  const field = tr(fieldKey(slot.field));
+  const p = slot.params ?? {};
+  if (p.exchange) return `${field} · ${EXCHANGES[p.exchange as ExchangeId]?.short ?? p.exchange}`;
+  if (p.index) return `${field} · ${INDICES.find(i => i.id === p.index)?.name ?? p.index}`;
+  if (p.ticker) return `${field} · ${p.ticker}`;
+  return field;
+}
+// The row title: 'Top left dial: Index move · S&P 500'.
+export const slotTitle = (slot: HudSlot) =>
+  tr('hudSlotRow', tr(POSITION_KEY[slotPosition(slot)]), tr(KIND_KEY[slot.kind] ?? 'hudKindReadout'), slotShows(slot));
+
+// The default choice when a field is picked: the slot's own (design or override) if it suits, else the first.
+function defaultParams(field: string, before: Record<string, string>, watch: string[], provider: string): Record<string, string> {
+  if (field === 'market.open' || field === 'market.close') return { exchange: before.exchange || 'NYSE' };
+  if (field === 'index.move') return { index: before.index || 'SPX' };
+  if (field === 'ticker.price' || field === 'ticker.change') {
+    if (before.ticker) return { ...before };
+    return watch[0] ? { ticker: tickerName(watch[0]), symbol: watch[0], provider } : { ticker: 'NVDA' };
+  }
+  return {};
+}
+
+export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
+  const byId = (id: string) => doc.getElementById(id);
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
+    const node = doc.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  };
+  let watch: string[] = [];
+  let status = '';
+  let statusSlot = '';
+  let typing = '';
+
+  const effective = (slot: HudSlot): HudSlot => {
+    const o = deps.overrides()[slot.id];
+    return o ? { ...slot, field: o.field, params: { ...o.params } } : slot;
+  };
+  async function set(slot: HudSlot, next: SlotOverride) {
+    const checked = checkOverride(deps.design(), deps.hud(), slot.id, next);
+    if (!checked) return;
+    const all = { ...deps.overrides() };
+    const base = deps.design().slots.find(s => s.id === slot.id)!;
+    // The design's own choice again: no override.
+    if (base.field === checked.field && JSON.stringify(base.params) === JSON.stringify(checked.params)) delete all[slot.id];
+    else all[slot.id] = checked;
+    await deps.save(all);
+  }
+
+  function select(label: string, options: { value: string; text: string; disabled?: boolean }[], value: string, onChange: (v: string) => void) {
+    const row = el('label', 'row hud-pick');
+    const name = el('span', 'row-l', label);
+    const sel = el('select');
+    sel.setAttribute('aria-label', label);
+    for (const o of options) {
+      const opt = el('option', '', o.text);
+      opt.value = o.value;
+      if (o.disabled) opt.disabled = true;
+      // The current choice marked on its option (not select.value: the page's stub DOM in tests has no setter).
+      if (o.value === value) opt.selected = true;
+      sel.append(opt);
+    }
+    sel.addEventListener('change', () => onChange(sel.value));
+    row.append(name, sel);
+    return row;
+  }
+
+  function slotCard(slot: HudSlot): HTMLElement {
+    const shown = effective(slot);
+    const box = el('div', 'hud-slot');
+    box.dataset.slot = slot.id;
+    box.append(el('p', 'hud-slot-t', slotTitle(shown)));
+    if (slot.kind === 'modules') return box;
+    const fields = fieldsForKind(deps.hud(), slot.kind, deps.unavailable());
+    box.append(select(tr('hudShows'), fields.map(f => ({ value: f.field, text: f.available ? tr(fieldKey(f.field)) : `${tr(fieldKey(f.field))} ${tr('hudUnavailable')}`,
+      disabled: !f.available })), shown.field, field => {
+      if (WEATHER.test(field) && !deps.weather.place()) void askGps();
+      void set(slot, { field, params: defaultParams(field, shown.params, watch, deps.provider()) });
+    }));
+    const p = shown.params;
+    if (shown.field === 'market.open' || shown.field === 'market.close') {
+      box.append(select(tr('hudExchange'), EXCHANGE_IDS.map(id => ({ value: id, text: `${EXCHANGES[id].short} · ${EXCHANGES[id].name}` })), p.exchange,
+        exchange => { void set(slot, { field: shown.field, params: { exchange } }); }));
+    } else if (shown.field === 'index.move') {
+      const provider = deps.provider();
+      box.append(select(tr('hudIndex'), INDICES.map(i => ({ value: i.id,
+        text: provider !== 'demo' && !indexSymbol(i.id, provider) ? `${i.name} ${tr('hudNotFromSource', deps.providerName())}` : i.name })), p.index,
+        index => { void set(slot, { field: shown.field, params: { index } }); }));
+    } else if (shown.field === 'ticker.price' || shown.field === 'ticker.change') {
+      const current = p.symbol && p.provider === deps.provider() ? p.symbol : '';
+      const options = watch.map(sym => ({ value: sym, text: sym }));
+      if (!current) options.unshift({ value: '', text: p.ticker });
+      else if (!watch.includes(current)) options.unshift({ value: current, text: current });
+      options.push({ value: '*type*', text: tr('hudTickerType') });
+      box.append(select(tr('hudTicker'), options, typing === slot.id ? '*type*' : current, value => {
+        if (value === '*type*') { typing = slot.id; render(); return; }
+        typing = '';
+        if (value) void set(slot, { field: shown.field, params: { ticker: tickerName(value), symbol: value, provider: deps.provider() } });
+      }));
+      if (typing === slot.id) {
+        const row = el('div', 'row hud-type');
+        const input = el('input');
+        input.type = 'text'; input.maxLength = 40; input.autocapitalize = 'characters';
+        input.setAttribute('aria-label', tr('hudTicker'));
+        const check = el('button', 'btn', tr('hudTickerCheck'));
+        check.type = 'button';
+        check.addEventListener('click', () => { void typed(slot, shown.field, input.value); });
+        row.append(input, check);
+        box.append(row);
+      }
+    }
+    if (status && statusSlot === slot.id) box.append(el('p', 'note', status));
+    return box;
+  }
+
+  // A typed symbol: asked of the selected source once; refused when it gives no price.
+  async function typed(slot: HudSlot, field: string, raw: string) {
+    const symbol = raw.trim().replace(/\s+/g, ' ');
+    if (!symbol) return;
+    statusSlot = slot.id; status = tr('hudTickerChecking'); render();
+    const ok = await deps.checkTicker(symbol).catch(() => false);
+    if (!ok) { status = tr('hudTickerBad', symbol, deps.providerName()); render(); return; }
+    typing = ''; status = '';
+    await set(slot, { field, params: { ticker: tickerName(symbol), symbol, provider: deps.provider() } });
+  }
+
+  async function askGps() {
+    try { await deps.weather.useGps(); deps.weatherChanged(); }
+    catch (e) { /* The place row says what happened and offers the typed place. */ void e; }
+    render();
+  }
+
+  function weatherPart(): HTMLElement {
+    const part = el('div', 'hud-weather');
+    part.append(el('p', 'hud-slot-t', tr('hudWeatherTitle')));
+    const place = deps.weather.place();
+    const err = deps.weather.error();
+    part.append(el('p', 'note', place ? tr('hudWeatherAt', place.source === 'gps' ? tr('hudWeatherMyLocation') : place.name)
+      : err === 'unavailable' || err === 'denied' || err === 'failed' ? tr('hudWeatherGpsDenied', tr(err === 'denied' ? 'hudGpsDenied' : 'hudGpsUnavailable'))
+      : tr('hudWeatherNone')));
+    const gps = el('button', 'btn', tr('hudWeatherGps'));
+    gps.type = 'button';
+    gps.addEventListener('click', () => { void askGps(); });
+    const row = el('div', 'row hud-type');
+    const input = el('input');
+    input.type = 'text'; input.maxLength = 80;
+    input.setAttribute('aria-label', tr('hudWeatherPlace'));
+    input.placeholder = tr('hudWeatherPlace');
+    const find = el('button', 'btn', tr('hudWeatherFind'));
+    find.type = 'button';
+    find.addEventListener('click', () => {
+      const name = input.value;
+      void deps.weather.findPlace(name).then(() => { status = ''; deps.weatherChanged(); render(); },
+        () => { statusSlot = '*weather*'; status = tr('hudWeatherNotFound', name.trim()); render(); });
+    });
+    row.append(input, find);
+    part.append(gps, row);
+    if (status && statusSlot === '*weather*') part.append(el('p', 'note', status));
+    part.append(select(tr('hudWeatherUnit'), [{ value: 'c', text: tr('hudWeatherC') }, { value: 'f', text: tr('hudWeatherF') }], deps.weather.unit(),
+      unit => { void deps.weather.setUnit(unit as WeatherUnit).then(() => { deps.weatherChanged(); render(); }); }));
+    part.append(el('p', 'note', tr('hudWeatherNote')));
+    return part;
+  }
+
+  function render() {
+    const host = byId('hud-slots');
+    if (!host) return;
+    const parts: HTMLElement[] = [];
+    for (const pair of slotPairs(deps.design())) {
+      const row = el('div', pair.length > 1 ? 'hud-pair' : 'hud-single');
+      for (const slot of pair) row.append(slotCard(slot));
+      parts.push(row);
+    }
+    parts.push(weatherPart());
+    host.replaceChildren(...parts);
+    const reset = byId('hud-reset') as HTMLButtonElement | null;
+    if (reset) reset.disabled = !Object.keys(deps.overrides()).length;
+  }
+
+  byId('hud-reset')?.addEventListener('click', () => { typing = ''; status = ''; void deps.save({}); });
+
+  return {
+    render,
+    // The watchlist changed (Markets) or the source did: offer its symbols.
+    async refreshWatchlist() { watch = await deps.watchlist().catch(() => []); render(); },
+  };
+}
+export type PhoneHud = ReturnType<typeof createPhoneHud>;
