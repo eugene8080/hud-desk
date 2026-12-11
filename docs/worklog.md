@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task task_391ceae94071; merged main 4813fd2; NOT merged):
+G2 contrast and readability fix across **Smoked Strata**, **Phosphor Strata**, and **Smoked Optics** after Eugene's
+beta 1.0.280 G2 feedback (fills too bright on the waveguide, unreadable top-right `NO MEETINGS` and markets rows).
+(1) `app/src/hud-home/styles/smoked-strata-hybrid.ts`: dropped frosted pane fills to dark `L1` with sparse `L2` grain only
+(removed bright `L3` upper sheen), upgraded body/markets/labels to solid `Roboto Mono` weight 600 at `L14–15`, sized up
+markets (`cap 7.0`) and reinforced knocked-out `L0` bold text inside the small `L15` pills (`28M`, `WAIT`, active rail);
+empty-calendar `NO MEETINGS` and `NONE` stay legible (`L13–14`, no `MTG N…` clip); 73.1% L0 clear.
+(2) `app/src/hud-home/styles/phosphor-strata.ts`: dropped all stepped strata bands to dark `L1`, converted the big clock
+slab and wide meeting header from bright washes/inversions to dark `L1` fills with crisp structural rules and `L15` text,
+kept `L15` inverted knockouts strictly for small urgent pills (`28M`, coding waiting badge, active rail pill), and lifted
+all body/meta/market/empty-calendar text to `L14–15` weight 600; 79.3% L0 clear.
+(3) `app/src/hud-home/styles/smoked-optics.ts`: dropped frosted wing washes and static grain to dark `L1` (`L1–L2` only),
+switched small mono text to `Roboto Mono` weight 600 and lifted text/rail ink to `L14–15`; 71.9% L0 clear.
+(4) Shared contrast helper `tests/hud-contrast.mjs` enforces median stroke vs surrounding fill `>= 10` (inverse on knocked-out
+pills) and non-inverted fill `<= 2` across all three style test files (`tests/hud-style-smoked-strata-hybrid.test.mjs`,
+`tests/hud-style-phosphor-strata.test.mjs`, `tests/hud-style-smoked-optics.test.mjs`, Demo and `NO MEETINGS`).
+Before/after 16-level `compare-contrast.png` and updated `preview.png` generated and visually verified for all three in
+`.local/hud-styles/` and `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\` (`01-smoked-optics`,
+`02-phosphor-strata`, `06-smoked-strata-hybrid`). Style docs updated. Checks: `tsc`, `npm --prefix app run build`, and
+full suite `1,854 / 1,856` passed (2 skipped, 0 failed). NOT done: beta, push or merge (coordinator).
+
 2026-12-11 UTC beta 1.0.280 (bridge 1.0.280: the Capital IQ mock company view changed bridge files): seven HUD styles selectable in Settings > HUD home > HUD style
 (5d3e5e8): Vector Ledger plus six track-2 styles built in parallel (Rain Archive: hud-home-v1, Claude Opus; Smoked
 Optics, Veil Meridian, Prism Chassis: Antigravity Gemini 4 Neon; Phosphor Strata, Smoked Strata: Codex), shared

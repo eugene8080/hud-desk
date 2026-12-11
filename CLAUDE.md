@@ -103,6 +103,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; NOT merged): G2 contrast & readability fix for
+  **Smoked Strata**, **Phosphor Strata**, and **Smoked Optics** (dark `L1` fills with `L1–L2` max grain, Phosphor Strata big
+  clock slab converted to dark fill + bright text, inverted knockouts kept only for small urgent pills, text `L14–15` with
+  `>= 10` median contrast verified by shared `tests/hud-contrast.mjs` across Demo and `NO MEETINGS`); before/after
+  `compare-contrast.png` in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\` (`01`, `02`, `06`);
+  full suite 1,854 pass, 2 skipped, 0 fail. Open: merge, beta, Eugene's G2 check.
 - 2026-12-11 UTC beta 1.0.280 (bridge 1.0.280): seven HUD styles in Settings > HUD home > HUD style; CIQ mock company view;
   jagged Demo charts. Next: the original (Gemini) Rain Archive replaces the Opus one; perspective text option.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): all seven HUD styles registered and switchable in Settings > HUD

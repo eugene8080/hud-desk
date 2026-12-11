@@ -5,31 +5,32 @@ import type { HudFontSpec, HudStyle, HudStyleFrame, ResolvedSlot } from './types
 const WIDTH = 576;
 const HEIGHT = 288;
 const NAME = 'Phosphor Strata';
-const BODY: HudFontSpec = { id: 'robotomono', cap: 7, wt: 500 };
-const META: HudFontSpec = { id: 'robotomono', cap: 6, wt: 500 };
+const BODY: HudFontSpec = { id: 'robotomono', cap: 7, wt: 600 };
+const META: HudFontSpec = { id: 'robotomono', cap: 6.4, wt: 600 };
+const PILL: HudFontSpec = { id: 'robotomono', cap: 7.4, wt: 700 };
 const HEADER: HudFontSpec = { id: 'robotomono', cap: 8.5, wt: 700 };
-const CLOCK: HudFontSpec = { ...HEADER, cap: 12 };
+const CLOCK: HudFontSpec = { ...HEADER, cap: 13.5 };
 
 type Box = [number, number, number, number]; // x, y, width, height
 type Cell = { id: string; field: string; box: Box; kind?: string; params?: Record<string, string>; lines?: number };
 const CELLS: Cell[] = [
   { id: 'clock', field: 'time.clock', box: [49, 20, 132, 22] },
-  { id: 'date', field: 'date', box: [49, 45, 63, 14] },
-  { id: 'temperature', field: 'weather.temp', box: [112, 45, 30, 14] },
-  { id: 'conditions', field: 'weather.cond', box: [142, 45, 40, 14] },
-  { id: 'humidity', field: 'weather.humidity', box: [182, 45, 31, 14] },
+  { id: 'date', field: 'date', box: [49, 45, 65, 14] },
+  { id: 'temperature', field: 'weather.temp', box: [114, 45, 29, 14] },
+  { id: 'conditions', field: 'weather.cond', box: [143, 45, 40, 14] },
+  { id: 'humidity', field: 'weather.humidity', box: [183, 45, 30, 14] },
   { id: 'meeting-in', field: 'meeting.in', box: [383, 20, 42, 22] },
   { id: 'meeting-title', field: 'meeting.title', box: [425, 20, 102, 22] },
   { id: 'exchange', field: 'market.open', params: { exchange: 'NYSE' }, box: [445, 45, 82, 14] },
-  { id: 'claude-5h', kind: 'bar', field: 'claude.5h', box: [49, 105, 101, 12] },
-  { id: 'claude-week', kind: 'bar', field: 'claude.week', box: [49, 120, 101, 12] },
-  { id: 'codex', kind: 'bar', field: 'codex.week', box: [49, 135, 101, 12] },
-  { id: 'cursor', kind: 'bar', field: 'cursor.plan', box: [49, 150, 101, 12] },
-  { id: 'antigravity', kind: 'bar', field: 'agy.gemini.5h', box: [49, 165, 101, 12] },
+  { id: 'claude-5h', kind: 'bar', field: 'claude.5h', box: [49, 105, 104, 12] },
+  { id: 'claude-week', kind: 'bar', field: 'claude.week', box: [49, 120, 104, 12] },
+  { id: 'codex', kind: 'bar', field: 'codex.week', box: [49, 135, 104, 12] },
+  { id: 'cursor', kind: 'bar', field: 'cursor.plan', box: [49, 150, 104, 12] },
+  { id: 'antigravity', kind: 'bar', field: 'agy.gemini.5h', box: [49, 165, 104, 12] },
   { id: 'messages', kind: 'list', field: 'feed.messages', box: [49, 184, 127, 44], lines: 3 },
   { id: 'index-1', field: 'index.move', params: { index: 'SPX' }, box: [422, 112, 105, 14] },
   { id: 'index-2', field: 'index.move', params: { index: 'NDX' }, box: [412, 126, 115, 14] },
-  { id: 'ticker', field: 'ticker.price', params: { ticker: 'NVDA' }, box: [399, 140, 81, 14] },
+  { id: 'ticker', field: 'ticker.price', params: { ticker: 'NVDA' }, box: [396, 140, 84, 14] },
   { id: 'ticker-move', field: 'ticker.change', params: { ticker: 'NVDA' }, box: [480, 140, 47, 14] },
   { id: 'coding', kind: 'list', field: 'feed.coding', box: [390, 161, 113, 32], lines: 2 },
   { id: 'coding-waiting', field: 'coding.waiting', box: [504, 161, 23, 16] },
@@ -39,14 +40,14 @@ const CELLS: Cell[] = [
 const design: HudDesign = {
   version: 2, name: NAME, canvas: { w: WIDTH, h: HEIGHT },
   global: {
-    ink: '#00ff00', render: 'smooth', line: 1, font: 'robotomono', fontSize: 7, weight: 500,
-    labelFont: 'robotomono', labelSize: 6, labelWeight: 500, glow: false, glowSize: 0,
+    ink: '#00ff00', render: 'smooth', line: 1, font: 'robotomono', fontSize: 7, weight: 600,
+    labelFont: 'robotomono', labelSize: 6.3, labelWeight: 600, glow: false, glowSize: 0,
     safe: 5, keepClear: { w: 180, h: 110 },
   },
   slots: CELLS.map(({ id, field, box: [x, y, w, h], kind = 'readout', params = {}, lines }): HudSlot => ({
     id, field, kind, params, x, y, w, h, ...(lines !== undefined && { lines }), show: true,
-    scale: 1, line: 1, font: 'robotomono', labelFont: 'robotomono', weight: 500, mirror: '',
-    brightness: id === 'clock' || id === 'meeting-in' || id === 'coding-waiting' || kind === 'modules' ? 14 : 12,
+    scale: 1, line: 1, font: 'robotomono', labelFont: 'robotomono', weight: 600, mirror: '',
+    brightness: 15,
     style: kind === 'bar' ? 'solid' : kind === 'list' ? 'left' : kind === 'modules' ? 'rail' : 'plain',
   })),
 };
@@ -169,19 +170,20 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
       }
       pen += width;
     }
-    if (run) { ctx.fillStyle = ink; ctx.fillText(run, runStart, baseline); }
+    if (run) {
+      ctx.fillStyle = ink;
+      ctx.fillText(run, runStart, baseline);
+      // Knocked-out dark lettering inside bright pills gets a second crisp pass so thin edges resist G2 waveguide bloom.
+      if (level === 0) ctx.fillText(run, runStart, baseline);
+    }
     report.texts.push({ slot: slot.id, text: glyphs.map(g => g.ch).join(''),
       x0: left, y0: baseline - (hasBitmap ? Math.max(10, font.cap) : font.cap),
       x1: pen, y1: baseline + (hasBitmap ? 3 : Math.ceil(font.cap / 3)), clipped });
   }
 
-  // The broad face is solid. Two one-pixel soft steps stop the halo at the edge of the slab.
-  function slab(box: Box, level: number) {
+  // Small urgent knockout pill (<= 60 x 16 px): crisp bright face with dark knocked-out lettering.
+  function pill(box: Box, level: number) {
     const [x, y, w, h] = box;
-    if (level >= 11) {
-      fill(x - 2, y - 2, w + 4, h + 4, 1);
-      fill(x - 1, y - 1, w + 2, h + 2, 2);
-    }
     fill(x, y, w, h, level);
   }
 
@@ -191,18 +193,20 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const selected = Math.max(0, Math.min(modules.length - 1, ball));
     const step = w / modules.length;
     fill(x, y + h - 3, w, 1, 5);
-    // Draw all cell faces before the text so the selected slab cannot wash out adjacent labels.
-    fill(x, y, w, 18, 2);
+    // Dark level-1 rail band with a small solid inverted pill on the active selection only.
+    fill(x, y + 1, w, 15, 1);
     const sx = Math.round(x + step * selected), sw = Math.round(x + step * (selected + 1)) - sx;
-    slab([sx, y, sw, 18], slot.brightness);
+    pill([sx, y + 1, sw, 15], Math.min(15, Math.max(14, slot.brightness)));
     modules.forEach((label, i) => {
       const left = Math.round(x + step * i), right = Math.round(x + step * (i + 1));
-      text(slot, label, [left + 1, y, Math.max(0, right - left - 2), 16],
-        i === selected ? 0 : Math.min(slot.brightness, i === module ? 12 : 9), META, 'center');
+      const isSelected = i === selected;
+      text(slot, label, [left + 1, y + 1, Math.max(0, right - left - 2), 14],
+        isSelected ? 0 : Math.min(15, Math.max(14, slot.brightness - (i === module ? 0 : 1))),
+        isSelected ? PILL : META, 'center');
     });
     const marker = Math.round(sx + sw / 2) - 1;
     fill(marker - 1, y + h - 4, 5, 4, 2);
-    fill(marker, y + h - 4, 3, 3, Math.min(15, slot.brightness + 1));
+    fill(marker, y + h - 4, 3, 3, Math.min(15, slot.brightness));
   }
 
   ctx.save();
@@ -230,17 +234,20 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const offline = !frame.bridge && !frame.demo && isBridgeField(slot.field);
     const meetingNow = slot.field === 'meeting.in' && field.value !== null && field.value < 0;
     const noCodingCount = slot.field === 'coding.waiting' && frame.data.coding === undefined;
-    const missing = offline || (!meetingNow && field.full === '--') || (slot.field === 'meeting.in' && field.value === null)
+    const emptyCalendar = !offline && (
+      (slot.field === 'meeting.in' && field.value === null)
       || (slot.field === 'meeting.title' && !(frame.data.meetings as unknown[] | undefined)?.length)
-      || noCodingCount;
-    const light = missing ? Math.min(brightness, dimLevel(12)) : brightness;
+    );
+    const missing = offline || (!meetingNow && field.full === '--') || noCodingCount;
+    // Empty calendar ('NO MEETINGS' / 'NONE') is live status and stays clearly readable; missing data dims.
+    const light = missing ? Math.min(brightness, dimLevel(12)) : emptyCalendar ? Math.max(13, brightness - 1) : Math.max(14, brightness);
     const value = offline || noCodingCount ? '--' : meetingNow ? 'NOW' : fieldText(field);
     const pad: Box = [x + 5, y, w - 10, h - 1];
 
     if (slot.kind === 'list') {
       const rows = offline ? undefined : listRows(frame.data, field.id, Number(slot.lines));
       const bandHeight = Math.min(h, 2 + 14 * (rows?.length || 1));
-      fill(x, y, w, bandHeight, 2);
+      fill(x, y, w, bandHeight, 1);
       fill(id === 'messages' ? 37 : 534, y, 4, bandHeight, rows?.length ? 6 : 3);
       if (!rows?.length) {
         text(slot, `${field.short} --`, [x + 5, y, w - 10, 15], Math.min(brightness, 5));
@@ -248,41 +255,63 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
       }
       rows.forEach(({ text: row, mark }, index) => {
         const rowY = y + index * 14 + 1;
-        if (mark) fill(x + 5, rowY + 6, 3, 3, mark === 'waiting' ? brightness : Math.min(brightness, 7));
-        text(slot, row, [x + (mark ? 11 : 5), rowY, w - (mark ? 16 : 10), 14], brightness);
+        if (mark) fill(x + 5, rowY + 6, 3, 3, mark === 'waiting' ? 15 : Math.min(brightness, 9));
+        text(slot, row, [x + (mark ? 11 : 5), rowY, w - (mark ? 16 : 10), 14], Math.max(14, brightness));
       });
       continue;
     }
 
     if (slot.kind === 'bar') {
-      fill(x, y, w, h, 2);
-      fill(x, y, 1, h, Math.min(light, 8));
+      fill(x, y, w, h, 1);
+      fill(x, y, 1, h, Math.min(light, 6));
       fill(37, y, 4, h, Math.min(light, 6));
-      text(slot, USAGE_LABELS[field.id] ?? field.short, [x + 5, y, 29, h - 1], light, META);
-      const barX = x + 35, barWidth = w - 65;
-      fill(barX, y + 5, barWidth, 4, missing ? 3 : 4);
+      text(slot, USAGE_LABELS[field.id] ?? field.short, [x + 5, y, 31, h - 1], light, META);
+      const barX = x + 37, barWidth = w - 68;
+      fill(barX, y + 4, barWidth, 4, missing ? 2 : 3);
       if (field.value !== null && !offline && field.max > field.min) {
         const fraction = (field.value - field.min) / (field.max - field.min);
         const length = Math.round(barWidth * Math.max(0, Math.min(1, fraction)));
-        if (length) fill(barX, y + 5, length, 4, light);
+        if (length) fill(barX, y + 4, length, 4, light);
       }
       text(slot, value, [x + w - 29, y, 25, h - 1], light, META, 'right');
       continue;
     }
 
-    if (id === 'clock' || id === 'meeting-in') {
-      slab(box, light);
-      text(slot, value, pad, 0, id === 'clock' ? CLOCK : HEADER, id === 'clock' ? 'left' : 'center');
+    if (id === 'clock') {
+      // Big clock header uses a dark level-1 slab with crisp structural edge rules and bright L15 numerals.
+      fill(x, y, w, h, 1);
+      fill(x, y, 3, h, 7);
+      fill(x, y, w, 1, 4);
+      fill(x, y + h - 1, w, 1, 3);
+      text(slot, value, [x + 8, y, w - 12, h - 1], missing ? light : 15, CLOCK, 'left');
+    } else if (id === 'meeting-in') {
+      // Small urgent countdown pill (42 x 15 px): inverted knockout only when a real meeting countdown is active.
+      if (!missing && !emptyCalendar && field.id === 'meeting.in' && field.value !== null) {
+        fill(x, y, w, h, 1);
+        pill([x + 1, y + 3, w - 2, 16], 15);
+        text(slot, value, [x + 2, y + 3, w - 4, 15], 0, HEADER, 'center');
+      } else {
+        fill(x, y, w, h, 1);
+        fill(x, y, w, 1, 3);
+        text(slot, value, pad, light, META, 'center');
+      }
     } else if (id === 'meeting-title') {
-      fill(x, y, w, h, 3);
+      fill(x, y, w, h, 1);
+      fill(x, y, w, 1, 3);
+      fill(x + w - 1, y, 1, h, 5);
       text(slot, field.id === 'meeting.title' ? value.toUpperCase() : value, [x + 4, y, w - 8, h - 1], light, HEADER);
     } else if (id === 'coding-waiting') {
       const urgent = !missing && field.warn;
-      fill(x, y, w, h, urgent ? light : 2);
-      text(slot, value, [x + 2, y, w - 4, h - 1], urgent ? 0 : Math.min(light, 6), META, 'center');
+      if (urgent) {
+        pill([x, y, w, h], 15);
+        text(slot, value, [x + 2, y, w - 4, h - 1], 0, HEADER, 'center');
+      } else {
+        fill(x, y, w, h, 1);
+        text(slot, value, [x + 2, y, w - 4, h - 1], missing ? Math.min(light, 5) : light, META, 'center');
+      }
     } else {
-      fill(x, y, w, h, id === 'date' || id === 'index-1' ? 3 : 2);
-      if (id === 'exchange') fill(x + w - 1, y, 1, h, Math.min(light, 7));
+      fill(x, y, w, h, 1);
+      if (id === 'exchange') fill(x + w - 1, y, 1, h, Math.min(light, 6));
       if (id.startsWith('index') || id === 'ticker' || id === 'ticker-move') fill(534, y, 4, h, Math.min(light, 6));
       const sameTicker = id === 'ticker-move' && field.id === 'ticker.change' && ticker?.field === 'ticker.price'
         && ticker.params.ticker === slot.params.ticker && ticker.params.symbol === slot.params.symbol;
