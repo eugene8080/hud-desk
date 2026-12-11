@@ -12,7 +12,7 @@ import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
 
 export type PhoneHudDeps = {
-  design(): HudDesign;            // the bundled design (positions, kinds)
+  design(): HudDesign;            // the active style's base design (positions, kinds)
   hud(): HudRenderer;             // its renderer (field types, kinds)
   overrides(): HudOverrides;
   save(next: HudOverrides): Promise<void>;
@@ -92,9 +92,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     await deps.save(all);
   }
 
-  function select(label: string, options: { value: string; text: string; disabled?: boolean }[], value: string, onChange: (v: string) => void) {
-    const row = el('label', 'row hud-pick');
-    const name = el('span', 'row-l', label);
+  function select(label: string, options: { value: string; text: string; disabled?: boolean }[], value: string, onChange: (v: string) => void, showLabel = true) {
     const sel = el('select');
     sel.setAttribute('aria-label', label);
     for (const o of options) {
@@ -106,6 +104,9 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       sel.append(opt);
     }
     sel.addEventListener('change', () => onChange(sel.value));
+    if (!showLabel) return sel;
+    const row = el('label', 'row hud-pick');
+    const name = el('span', 'row-l', label);
     row.append(name, sel);
     return row;
   }
@@ -116,43 +117,51 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     box.dataset.slot = slot.id;
     box.append(el('p', 'hud-slot-t', slotTitle(shown)));
     if (slot.kind === 'modules') return box;
+    const controls = el('div', 'hud-ctls');
     const fields = fieldsForKind(deps.hud(), slot.kind, deps.unavailable());
-    box.append(select(tr('hudShows'), fields.map(f => ({ value: f.field, text: f.available ? tr(fieldKey(f.field)) : `${tr(fieldKey(f.field))} ${tr('hudUnavailable')}`,
+    controls.append(select(tr('hudShows'), fields.map(f => ({ value: f.field, text: f.available ? tr(fieldKey(f.field)) : `${tr(fieldKey(f.field))} ${tr('hudUnavailable')}`,
       disabled: !f.available })), shown.field, field => {
       if (WEATHER.test(field) && !deps.weather.place()) void askGps();
       void set(slot, { field, params: defaultParams(field, shown.params, watch, deps.provider()) });
-    }));
+    }, false));
     const p = shown.params;
+    let hasSub = false;
     if (shown.field === 'market.open' || shown.field === 'market.close') {
-      box.append(select(tr('hudExchange'), EXCHANGE_IDS.map(id => ({ value: id, text: `${EXCHANGES[id].short} · ${EXCHANGES[id].name}` })), p.exchange,
-        exchange => { void set(slot, { field: shown.field, params: { exchange } }); }));
+      hasSub = true;
+      controls.append(select(tr('hudExchange'), EXCHANGE_IDS.map(id => ({ value: id, text: `${EXCHANGES[id].short} · ${EXCHANGES[id].name}` })), p.exchange,
+        exchange => { void set(slot, { field: shown.field, params: { exchange } }); }, false));
     } else if (shown.field === 'index.move') {
+      hasSub = true;
       const provider = deps.provider();
-      box.append(select(tr('hudIndex'), INDICES.map(i => ({ value: i.id,
+      controls.append(select(tr('hudIndex'), INDICES.map(i => ({ value: i.id,
         text: provider !== 'demo' && !indexSymbol(i.id, provider) ? `${i.name} ${tr('hudNotFromSource', deps.providerName())}` : i.name })), p.index,
-        index => { void set(slot, { field: shown.field, params: { index } }); }));
+        index => { void set(slot, { field: shown.field, params: { index } }); }, false));
     } else if (shown.field === 'ticker.price' || shown.field === 'ticker.change') {
+      hasSub = true;
       const current = p.symbol && p.provider === deps.provider() ? p.symbol : '';
       const options = watch.map(sym => ({ value: sym, text: sym }));
       if (!current) options.unshift({ value: '', text: p.ticker });
       else if (!watch.includes(current)) options.unshift({ value: current, text: current });
       options.push({ value: '*type*', text: tr('hudTickerType') });
-      box.append(select(tr('hudTicker'), options, typing === slot.id ? '*type*' : current, value => {
+      controls.append(select(tr('hudTicker'), options, typing === slot.id ? '*type*' : current, value => {
         if (value === '*type*') { typing = slot.id; render(); return; }
         typing = '';
         if (value) void set(slot, { field: shown.field, params: { ticker: tickerName(value), symbol: value, provider: deps.provider() } });
-      }));
-      if (typing === slot.id) {
-        const row = el('div', 'row hud-type');
-        const input = el('input');
-        input.type = 'text'; input.maxLength = 40; input.autocapitalize = 'characters';
-        input.setAttribute('aria-label', tr('hudTicker'));
-        const check = el('button', 'btn', tr('hudTickerCheck'));
-        check.type = 'button';
-        check.addEventListener('click', () => { void typed(slot, shown.field, input.value); });
-        row.append(input, check);
-        box.append(row);
-      }
+      }, false));
+    }
+    if (hasSub) controls.classList.add('hud-ctls-2');
+    else box.classList.add('hud-slot-1');
+    box.append(controls);
+    if ((shown.field === 'ticker.price' || shown.field === 'ticker.change') && typing === slot.id) {
+      const row = el('div', 'row hud-type');
+      const input = el('input');
+      input.type = 'text'; input.maxLength = 40; input.autocapitalize = 'characters';
+      input.setAttribute('aria-label', tr('hudTicker'));
+      const check = el('button', 'btn', tr('hudTickerCheck'));
+      check.type = 'button';
+      check.addEventListener('click', () => { void typed(slot, shown.field, input.value); });
+      row.append(input, check);
+      box.append(row);
     }
     if (status && statusSlot === slot.id) box.append(el('p', 'note', status));
     return box;

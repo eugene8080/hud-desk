@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_ec3f22ac4e5e`; branch
+`eugene8080/hud-track2-visdev` merged `main` `4813fd2`, NOT merged back, no beta, no push): replaced the Opus
+`app/src/hud-home/styles/rain-archive.ts` with the approved compact Gemini Rain Archive renderer implementing
+`HudStyle` (`id: 'rain-archive'`, `RAIN_ARCHIVE_DESIGN` / `RAIN_DESIGN`, 19 editable standard complications,
+`19.5 px` IBM Plex Mono clock, strict `7.0 px` Scientifica cap-height floor, `3 × 15` `2 × 1` dot-matrix usage bars,
+crisp `7 px` Scientifica pixel bottom feeds with CJK support and long-workspace action preservation, wide `170 px`
+whisper rail with raindrop orb + 3 fading trail dots, `93.6%` L0 clear glass in Demo mode, `100%` clear `180 × 110`
+centre) and removed the branch's superseded `hud-styles.ts` and `hud-rain-archive.ts`. Ported the flat compact
+hairline `Settings > HUD home` slot rows (`app/src/hud-home/phone-hud.ts`, `app/index.html`; zero boxed cards, no
+redundant `"Shows"` rows while preserving `aria-label`, horizontal single-select rows, side-by-side dual-selects, and
+`44 px` tap targets) onto `main`'s 7-style `#hud-style` picker and per-style Reset. Rewrote
+`tests/hud-rain-archive.test.mjs` on the shared `tests/app-loader.mjs` loader. Checks: `npx --prefix app tsc -p app
+--noEmit` (0 errors), `npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (Track 1
+bundle unchanged), full suite `node --test --test-concurrency=8 tests/*.test.mjs` (`1,855` passed, `2` skipped, `0`
+failed), and live headless Chromium Demo preview (`.local/hud-rain-archive/05-rain-archive-post-merge-demo.png`,
+`06-phone-hud-settings-post-merge.png`, untracked) verified side-by-side against `01-rain-archive-compact.png`
+(exact visual match with `main`'s Demo securities). NOT done: merge to `main`, beta upload, push, Veil Meridian
+(already on `main`), or physical G2 check.
+
 2026-12-11 UTC beta 1.0.280 (bridge 1.0.280: the Capital IQ mock company view changed bridge files): seven HUD styles selectable in Settings > HUD home > HUD style
 (5d3e5e8): Vector Ledger plus six track-2 styles built in parallel (Rain Archive: hud-home-v1, Claude Opus; Smoked
 Optics, Veil Meridian, Prism Chassis: Antigravity Gemini 4 Neon; Phosphor Strata, Smoked Strata: Codex), shared

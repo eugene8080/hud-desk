@@ -103,6 +103,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_ec3f22ac4e5e`; branch merged `main`
+  `4813fd2`, NOT merged back): replaced `app/src/hud-home/styles/rain-archive.ts` with the approved compact Gemini Rain
+  Archive renderer (`HudStyle`, id `'rain-archive'`, `7.0 px` Scientifica floor, `93.6%` clear glass, `100%` clear
+  centre), dropped superseded `hud-styles.ts` / `hud-rain-archive.ts`, ported flat compact hairline `Settings > HUD home`
+  slot rows (`44 px` tap targets) onto `main`'s 7-style `#hud-style` picker, and moved `tests/hud-rain-archive.test.mjs`
+  onto `tests/app-loader.mjs`. Verified `tsc`, app build, Track 1 check, full suite `1,855/1,857` pass (`2` skipped, `0`
+  fail), and post-merge Demo preview matching `01-rain-archive-compact.png`. Open: coordinator merge, beta, and G2 check.
 - 2026-12-11 UTC beta 1.0.280 (bridge 1.0.280): seven HUD styles in Settings > HUD home > HUD style; CIQ mock company view;
   jagged Demo charts. Next: the original (Gemini) Rain Archive replaces the Opus one; perspective text option.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): all seven HUD styles registered and switchable in Settings > HUD
