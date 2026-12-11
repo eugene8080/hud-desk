@@ -16,7 +16,7 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-11 UTC beta 1.0.280 (app only, bridge 1.0.279): seven HUD styles selectable in Settings > HUD home > HUD style
+2026-12-11 UTC beta 1.0.280 (bridge 1.0.280: the Capital IQ mock company view changed bridge files): seven HUD styles selectable in Settings > HUD home > HUD style
 (5d3e5e8): Vector Ledger plus six track-2 styles built in parallel (Rain Archive: hud-home-v1, Claude Opus; Smoked
 Optics, Veil Meridian, Prism Chassis: Antigravity Gemini 4 Neon; Phosphor Strata, Smoked Strata: Codex), shared
 contract app/src/hud-home/styles/types.ts and registry; Capital IQ mock company view (10 pages, ANR, 30 brokers) and

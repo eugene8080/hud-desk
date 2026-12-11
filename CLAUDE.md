@@ -99,7 +99,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
-- 2026-12-11 UTC beta 1.0.280 (app only): seven HUD styles in Settings > HUD home > HUD style; CIQ mock company view;
+- 2026-12-11 UTC beta 1.0.280 (bridge 1.0.280): seven HUD styles in Settings > HUD home > HUD style; CIQ mock company view;
   jagged Demo charts. Next: the original (Gemini) Rain Archive replaces the Opus one; perspective text option.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): all seven HUD styles registered and switchable in Settings > HUD
   home (Vector Ledger, Rain Archive, Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis, Smoked Strata); shared
