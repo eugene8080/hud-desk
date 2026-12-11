@@ -163,6 +163,9 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-br
 const offlineStoreExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-store.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: offlineStoreExports, TextEncoder, URL, Intl });
+const aiPhoneExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-phone.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, require: () => offlineStoreExports });
 const offlineSyncExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-sync.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: offlineSyncExports, setTimeout, require: () => offlineStoreExports });
@@ -292,6 +295,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './api': { api, isAiHandle: handle => handle.startsWith('ai:'), setDemo: options.setDemo ?? (() => {}), setApiLang() {}, setConnection() {}, currentBase: () => '' },
     './ai-chat': aiExports,
     './ai-calendar': aiCalendarExports,
+    './ai-phone': aiPhoneExports,
     // options.paired: run as a paired (non-demo) app; the stored code must then be 'eho1.fixture.code'.
     './pairing': options.pairing ?? (options.paired
       ? { parseCode: code => code === 'eho1.fixture.code' ? { topic: 'fixture', token: 'code' } : null, resolveBase: async () => 'https://bridge.fixture.test' }

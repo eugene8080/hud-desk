@@ -9,12 +9,12 @@
   "permissions": [
     {
       "name": "network",
-      "desc": "Connects to the HUD Desk bridge on your own PC over Tailscale (agent sessions, email, messaging, reader, AI chat). The address comes from your pairing code.",
+      "desc": "Connects to the HUD Desk bridge at your pairing address. OpenRouter (phone) uses your own key to send AI Chat requests directly to OpenRouter.",
       "whitelist": []
     },
     {
       "name": "g2-microphone",
-      "desc": "Records a voice reply while you hold. The bridge transcribes it using your selected local or cloud engine. Release to review and click to send."
+      "desc": "Records voice while you hold. The bridge can transcribe a reply for review. OpenRouter (phone) sends audio to your chosen audio or transcription model on release."
     }
   ],
   "supported_languages": [

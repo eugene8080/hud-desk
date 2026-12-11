@@ -13,6 +13,7 @@ import { ENGINE_IDS, ENGINE_NAMES } from '../bridge/ai-engines.mjs';
 import { loadI18n } from './load-i18n.mjs';
 
 const EXPECTED = ['local', 'claude', 'codex', 'cursor', 'openrouter', 'antigravity', 'gemini'];
+const EXPECTED_APP = ['local', 'claude', 'codex', 'cursor', 'openrouter', 'openrouter-phone', 'antigravity', 'gemini'];
 
 // Same loader as tests/ui-languages.test.mjs: transpile one app module to CommonJS and run it in a sandbox.
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
@@ -39,9 +40,11 @@ test('the glasses and phone engine pickers use the same order, whatever order th
   assert.deepEqual(some.map(row => row.id), ['claude', 'codex', 'openrouter', 'antigravity', 'gemini']);
 });
 
-test('the app engine id type lists the same order as the bridge', () => {
+test('the app engine ID type keeps bridge order and includes OpenRouter on the phone', () => {
   const source = readFileSync(new URL('../app/src/api.ts', import.meta.url), 'utf8');
   const union = source.match(/export type AiEngineId = ([^;]+);/)?.[1];
   assert.ok(union, 'app/src/api.ts declares AiEngineId');
-  assert.deepEqual([...union.matchAll(/'([a-z]+)'/g)].map(match => match[1]), EXPECTED);
+  assert.deepEqual([...union.matchAll(/'([a-z-]+)'/g)].map(match => match[1]), EXPECTED_APP);
+  assert.deepEqual(ai.aiEngineRows([...EXPECTED_APP].reverse().map(id => ({ id, model: 'fixture', models: [], available: true })))
+    .map(row => row.id), EXPECTED_APP);
 });

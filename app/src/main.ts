@@ -23,7 +23,7 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
-import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
+import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiPhoneFailure, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import type { AiEngineChoice, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Lang, type LangPref } from './i18n';
@@ -74,6 +74,7 @@ import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './read
 import { detailLines, displaySymbol, intradayMissingLine, intradaySource, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
 import { activePhoneProviders, createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules, phoneProviderFrom } from './markets-desk';
+import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
 import { chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, withChartFirst, type CompanyPage } from './markets-company';
 import { quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
@@ -236,6 +237,8 @@ let readerDocs = new Reader();
 let openDoc: DocReader | undefined;
 let voiceAvailable = false;
 let aiSupported = false;
+let aiConnection: 'away' | 'connected' | 'demo' = 'away';
+let bridgeAiAvailable = false;
 // Google Calendar in AI Chat (2026-12-02): see the AI Chat: Google Calendar section below.
 let aiCalendarOffered = false;
 let localCloudAiOffered = false;
@@ -502,7 +505,12 @@ function selectThread(t: Thread | null) {
 }
 
 async function sayToThread(thread: Thread, text: string) {
-  try { await api.say(thread.handle, text); }
+  try {
+    if (isAiHandle(thread.handle) && isPhoneAi(thread.handle.slice(3))) {
+      await phoneAi.send(thread.handle.slice(3), text);
+      phone?.refreshAiChats();
+    } else await api.say(thread.handle, text);
+  }
   catch (error) {
     if (isAiHandle(thread.handle)) throw new Error(aiError((error as Error).message));
     throw error;
@@ -910,9 +918,10 @@ function chatStatusForPage(s: TextScreen, pageIndex = s.offset ?? 0, metrics = c
 }
 
 function readerStatusLeft(s: TextScreen, label?: string) {
+  if (voiceOffNotice?.screen === s && voiceOffNotice.full) return voiceOffNotice.note;
   if (s.reader?.coding) return statusLeft(label ?? s.activityLabel!, s.model);
   if (s.reader instanceof ChatReader) {
-    if (voiceOffNotice?.screen === s) return tr('voiceOffOnPc');
+    if (voiceOffNotice?.screen === s) return voiceOffNotice.note;
     if (label !== undefined && label.trim()) return label;
     bodyText(s);
     const raw = chatStatusForPage(s, s.offset ?? 0);
@@ -933,7 +942,7 @@ function readerHint(s: TextScreen, seconds: number | null | undefined) {
   const document = documentLocation(s, s.offset!, text => glassWidth(text) <= HINT.width - 6);
   if (document) return nativeRight(document, HINT.width);
   const page = s.refreshing ? tr('refreshing') : tr('pageCounter', s.offset! + 1, s.pages!.length);
-  if (voiceOffNotice?.screen === s) return nativeRight(page, HINT.width);
+  if (voiceOffNotice?.screen === s) return voiceOffNotice.full ? ' ' : nativeRight(page, HINT.width);
   if (s.reader instanceof ChatReader) {
     if (chatStatusForPage(s, s.offset ?? 0)) return nativeRight(page, HINT.width);
     return nativeRight(s.reader.hold ? statusRight(null, false, page, text => glassWidth(text) <= HINT.width - 6) : page, HINT.width);
@@ -1023,7 +1032,7 @@ function activityLabel(state: string) {
   return readerStatus(state);
 }
 
-let voiceOffNotice: { screen: TextScreen; timer: ReturnType<typeof setTimeout> } | undefined;
+let voiceOffNotice: { screen: TextScreen; note: string; full: boolean; timer: ReturnType<typeof setTimeout> } | undefined;
 
 // Reader status (left part of the status row). Writes are serialized with the
 // hint so the two layers of the row never interleave.
@@ -1032,7 +1041,7 @@ function writePanel(activity: string, active: () => boolean = () => true) {
   const write = panelWrites.then(async () => {
     if (!active() || owner?.kind !== 'text' || !owner.reader) return false;
     if (owner.fine) { owner.fineLabel = activity; requestFineStatus(owner); return true; }
-    const label = voiceOffNotice?.screen === owner ? statusNote(tr('voiceOffOnPc')) : activity;
+    const label = voiceOffNotice?.screen === owner ? statusNote(voiceOffNotice.note) : activity;
     let visible = readerStatusLeft(owner, label);
     if (owner.reader.coding) {
       try {
@@ -1041,7 +1050,7 @@ function writePanel(activity: string, active: () => boolean = () => true) {
       } catch (e) {
         // A missing image renderer must not prevent the status text.
         diag((e as Error).message);
-        visible = owner.model ? `${owner.model} ${label}` : label;
+        if (!(voiceOffNotice?.screen === owner && voiceOffNotice.full)) visible = owner.model ? `${owner.model} ${label}` : label;
       }
     }
     if (!active()) return false;
@@ -1051,7 +1060,7 @@ function writePanel(activity: string, active: () => boolean = () => true) {
   return write;
 }
 
-function showVoiceOff(screen: TextScreen) {
+function showVoiceOff(screen: TextScreen, note = tr('voiceOffOnPc'), full = false) {
   const refresh = async () => {
     if (current !== screen) return;
     try {
@@ -1060,7 +1069,7 @@ function showVoiceOff(screen: TextScreen) {
     } catch (e) { diag((e as Error).message); }
   };
   clearTimeout(voiceOffNotice?.timer);
-  voiceOffNotice = { screen, timer: setTimeout(() => {
+  voiceOffNotice = { screen, note, full, timer: setTimeout(() => {
     voiceOffNotice = undefined;
     void refresh();
   }, 4000) };
@@ -1322,7 +1331,8 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
 // [Tap&Hold for Input] Pg3/5' right. The timer shows whole minutes so the row
 // changes (and is re-sent) at most once a minute while idle text stays put.
 function fineStatus(s: TextScreen, page: number): FineStatus {
-  if (voiceOffNotice?.screen === s) return { left: tr('voiceOffOnPc'), right: tr('pageCounter', page + 1, readerLayout(s).length) };
+  if (voiceOffNotice?.screen === s) return { left: voiceOffNotice.note,
+    right: voiceOffNotice.full ? '' : tr('pageCounter', page + 1, readerLayout(s).length) };
   const label = s.fineLabel ?? s.activityLabel ?? readerStatus('unknown');
   if (s.reader instanceof ChatReader) {
     const metrics = chatStatusMetrics(s, page);
@@ -1396,7 +1406,7 @@ function readerMenu(screen: TextScreen) {
     ...(modules.includes('reader') && screen.reader?.links?.().length
       ? [{ id: OPEN_LINK_MENU_ID, label: tr('readerOpenLink'), run: (up?: Up) => openLinkFrom(screen, up) }] : []),
     ...(screen.reader instanceof DocReader ? documentMenu(screen, screen.reader) : []),
-    ...(modules.includes('ai') && aiSource(screen) && !bridgeAway
+    ...(modules.includes('ai') && aiSource(screen) && (!bridgeAway || phoneAiAvailable())
       ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }]
       : bridgeAway && aiSource(screen) ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => needsPcNotice(screen, tr('aiAsk'), up) }] : []),
     ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
@@ -2166,8 +2176,8 @@ function cancelModuleSwitch() {
 
 function showModule(mounted?: SessionMenuScreen, opening = false) {
   if (activeModule === 'markets') return opening ? refreshMarkets(mounted) : marketsHome(undefined, undefined, mounted);
-  if (marketsDisconnected && activeModule !== 'reader') return show(marketsDisconnected);
   if (activeModule === 'ai') return aiHome(undefined, undefined, mounted);
+  if (marketsDisconnected && activeModule !== 'reader') return show(marketsDisconnected);
   if (activeModule === 'reader') return readerHome(undefined, undefined, mounted);
   if (activeModule === 'chat') return chatHome(undefined, undefined, mounted);
   if (activeModule === 'email') return mailHome(undefined, undefined, mounted);
@@ -3320,11 +3330,32 @@ function scheduleOfflineSync(delay = OFFLINE_SYNC_MS) {
 function applyAiEngines(available: AiEngineId[] | undefined) {
   const hadSupport = aiSupported;
   aiSupported = available !== undefined;
-  const next = offeredModules([...modules.filter(id => id !== 'ai'), ...(available?.length ? ['ai'] : [])]);
+  bridgeAiAvailable = available?.some(id => id !== PHONE_AI) ?? false;
+  const next = withPhoneAiModule(modules, bridgeAiAvailable);
   if (next.join() !== modules.join() || hadSupport !== aiSupported) { modules = next; phone?.render(); }
 }
 
-type AiSource = { item: AiItem; title: string };
+const phoneAiAvailable = () => !demoConnection && phoneAi.keySaved;
+const phoneAiCanOpen = () => !demoConnection && (phoneAi.keySaved || phoneAi.hasChats);
+const withPhoneAiModule = (offered: GlassModule[], bridgeOffers: boolean) =>
+  offeredModules([...offered.filter(id => id !== 'ai'), ...(bridgeOffers || phoneAiCanOpen() ? ['ai'] : [])]);
+
+async function updatePhoneAiKey(key: string | null) {
+  await phoneAi.setKey(key);
+  if (phoneAiAvailable() && aiConnection === 'away' && !modules.includes('reader') && await offlineHasContent()) {
+    modules = offeredModules([...modules, 'reader']);
+  }
+  modules = withPhoneAiModule(modules, bridgeAiAvailable);
+  moduleCache.delete('ai');
+  if (listFinding?.module === 'ai') listFinding.pages.clear();
+  if (!modules.includes('ai') && activeModule === 'ai') {
+    activeModule = modules[0] ?? 'coding';
+    await showModule();
+  }
+  phone?.refreshAiChats();
+}
+
+type AiSource = { item: AiItem; title: string; phoneText?: string };
 function aiSource(screen: TextScreen): AiSource | null {
   const source = screen.reader;
   if (source instanceof DocReader) return { item: { kind: 'reader', id: source.item.id }, title: source.title };
@@ -3355,7 +3386,7 @@ function markAiRead(snapshot: AiSummary, sent: { upTo: number }) {
   const upTo = typeof snapshot.repliedAt === 'number' && Number.isSafeInteger(snapshot.repliedAt) ? snapshot.repliedAt : undefined;
   if (sent.upTo >= (upTo ?? Infinity)) return;
   sent.upTo = upTo ?? Infinity;
-  aiReadWrites = aiReadWrites.then(() => api.ai.read(snapshot.id, upTo)).then(result => {
+  aiReadWrites = aiReadWrites.then(() => aiDesk.read(snapshot.id, upTo)).then(result => {
     // Row 0's '[AI Chat {N}]' and the phone's Recent chats follow at once; the list itself reads again when shown.
     if (typeof result?.listUnread === 'number') moduleUnread.ai = result.listUnread;
     moduleCache.delete('ai');
@@ -3371,7 +3402,7 @@ function aiListColumns(row: AiSummary): SessionColumns {
   }
 }
 
-async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, mounted?: SessionMenuScreen, snapshot?: Awaited<ReturnType<typeof api.ai.chats>>) {
+async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, mounted?: SessionMenuScreen, snapshot?: Awaited<ReturnType<typeof aiDesk.chats>>) {
   clearTimeout(aiRetryTimer);
   selectThread(null);
   const owner = current, revision = moduleRevision;
@@ -3383,8 +3414,8 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
   const lead: SessionColumns = { marker: '', title: tr('aiNew'), right: '' };
   try {
     if (!snapshot) await aiReadWrites;
-    let result = snapshot ?? await api.ai.chats(page, undefined, size);
-    while (page > 0 && !result.items.length && active()) result = await api.ai.chats(--page, undefined, size);
+    let result = snapshot ?? await aiDesk.chats(page, undefined, size);
+    while (page > 0 && !result.items.length && active()) result = await aiDesk.chats(--page, undefined, size);
     if (!active()) return;
     const rows = result.items.filter(row => !phone?.swipeDeleteHides('ai', row.id));
     const stride = bridgeStride(result.size, aiFirstRow);
@@ -3991,12 +4022,16 @@ async function askAi(screen: TextScreen, up?: Up) {
   const back = () => { selectThread(null); setReplyTarget(reply); void show(screen); };
   const cancel = () => { if (up) void up(); else back(); };
   try {
-    const result = await api.ai.chats(0, source.item);
+    if (phoneAiAvailable()) {
+      const copy = source.item.kind === 'reader' ? await (await openOffline())?.getDoc(source.item.id) : null;
+      source.phoneText = copy?.text || screen.conversationText || screen.text;
+    }
+    const result = await aiDesk.chats(0, source.item);
     if (current !== owner) return;
     if (!result.items.length) return selectAiEngine(source, back, cancel);
     const showHistory = async (page: number, picked?: number, data?: typeof result) => {
       const owner = current;
-      const { items, hasMore } = data ?? await api.ai.chats(page, source.item);
+      const { items, hasMore } = data ?? await aiDesk.chats(page, source.item);
       if (current !== owner) return;
       let choosing = false;
       const labels = [tr('aiNew'), ...items.map(aiContinue)];
@@ -4020,15 +4055,15 @@ async function askAi(screen: TextScreen, up?: Up) {
 
 function selectAiEngine(source: AiSource | null, back: () => void, cancel = back) {
   return pickAiEngine(null, cancel,
-    choice => api.ai.create(choice.engine, source?.item ?? null, source?.title, choice.model || undefined, choice.effort), back);
+    choice => aiDesk.create(choice.engine, source?.item ?? null, source?.title, choice.model || undefined, choice.effort, source?.phoneText), back);
 }
 
-async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
+async function pickAiEngine(selected: AiSummary | null, cancel: Up,
   saveChoice: (choice: AiEngineChoice) => Promise<AiDetail>, back: () => void) {
   const owner = current;
   if (!owner) return;
   try {
-    const { engines } = await api.ai.engines();
+    const { engines } = await aiDesk.engines(selected?.id);
     if (current !== owner) return;
     const rows = aiEngineRows(engines);
     if (!rows.length) return show({ kind: 'text', title: moduleLabel('ai'), text: tr('aiNoEngines'), onBack: cancel, onClick: cancel });
@@ -4042,6 +4077,7 @@ async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
       const created = !selected;
       void saveChoice(choice)
         .then(async chat => {
+          if (created && isPhoneAi(chat.id)) phone?.refreshAiChats();
           if (current !== picker) return;
           const result = await openAi(chat.id, back, chat);
           // A new chat whose speak/reader page failed leaves no empty row: delete the just-created
@@ -4049,7 +4085,7 @@ async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
           // delete when the user left mid-open (result 'left').
           if (result !== 'failed' || !created) return;
           if ((chat.history?.length ?? 0) > 0 || chat.pending || chat.working) return;
-          await api.ai.delete(chat.id).catch(e => diag((e as Error).message));
+          await aiDesk.delete(chat.id).catch(e => diag((e as Error).message));
           moduleCache.delete('ai');
           phone?.refreshAiChats();
         })
@@ -4065,7 +4101,7 @@ async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
       if (choosing) return;
       if (needsCancel && i === 0) { void cancel(); return; }
       const engine = rows[i - Number(needsCancel)];
-      if (!selected && !aiChatEngineOffered) { save({ engine: engine.id, model: engine.model }); return; }
+      if (!selected && !aiChatEngineOffered && engine.id !== PHONE_AI) { save({ engine: engine.id, model: engine.model }); return; }
       const models = aiModels(engine);
       if (!models.length) { void aiNotice(new Error('model unavailable'), showEngines); return; }
       const activeModel = selected?.engine === engine.id ? aiModelId(engine, selected.model) : undefined;
@@ -4098,7 +4134,7 @@ async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
 }
 
 async function saveAiEngine(id: string, choice: AiEngineChoice) {
-  const chat = await api.ai.chatEngine(id, choice);
+  const chat = await aiDesk.chatEngine(id, choice);
   moduleCache.delete('ai');
   if (listFinding?.module === 'ai') listFinding.pages.clear();
   phone?.refreshAiChats();
@@ -4111,8 +4147,8 @@ async function saveAiEngine(id: string, choice: AiEngineChoice) {
 
 const AI_MENU_NAME_BYTES = 24;
 function aiEngineMenu(screen: TextScreen) {
-  if (!aiChatEngineOffered) return [];
   const id = screen.reader!.coding!.handle.slice(3);
+  if (!aiChatEngineOffered && !isPhoneAi(id)) return [];
   const back = () => { void Promise.resolve(screen.onBack?.()); };
   return [{
     // At most 24 UTF-8 bytes (worker page-limits, 2026-12-08): the 44-byte and 32-byte forms of this name were the only
@@ -4122,7 +4158,7 @@ function aiEngineMenu(screen: TextScreen) {
       const owner = current;
       const cancel = up ?? (() => show(screen));
       try {
-        const chat = await api.ai.detail(id);
+        const chat = await aiDesk.detail(id);
         if (current !== owner) return;
         if (chat.working) throw new Error('already thinking');
         await pickAiEngine(chat, cancel, choice => saveAiEngine(id, choice), back);
@@ -4144,13 +4180,13 @@ async function openAi(id: string, back: () => void, known?: AiDetail): Promise<'
   const owner = current;
   const goBack = () => { selectThread(null); back(); };
   try {
-    const chat = known ?? await api.ai.detail(id);
+    const chat = known ?? await aiDesk.detail(id);
     if (current !== owner) return 'left';
     const t: Thread = { handle: 'ai:' + id, agent: 'ai', title: aiTitle(chat), model: aiPanelModel(aiStatusModel(chat)), state: 'idle' };
     let initial: AiDetail | undefined = chat;
     const sent = { upTo: -1 };
     const load = async () => {
-      const snapshot = initial ?? await api.ai.detail(id);
+      const snapshot = initial ?? await aiDesk.detail(id);
       initial = undefined;
       // Shown on the glasses now: the turn it shows is read (2026-12-02), on the glasses and the phone.
       markAiRead(snapshot, sent);
@@ -4184,12 +4220,19 @@ async function openAiItem(chat: AiSummary, back: () => void) {
   if (!item) return;
   try {
     if (item.kind === 'reader') {
+      if (isPhoneAi(chat.id) && aiConnection === 'away') {
+        const copy = await (await openOffline())?.getDoc(item.id);
+        if (current !== owner) return;
+        if (!copy) throw new PhoneAiError('phone ai source');
+        return openDocument(infoToItem(copy), back);
+      }
       const { item: doc } = await api.reader.item(item.id);
       if (current === owner) {
         if (readerDocs.opensOnActions(doc) || doc.status === 'waiting') throw new Error('source unavailable');
         await openDocument(doc, back);
       }
-    } else if (item.kind === 'email') {
+    } else if (isPhoneAi(chat.id) && aiConnection === 'away') throw new PhoneAiError('phone ai source');
+    else if (item.kind === 'email') {
       await openMail({ account: item.account, id: item.id, subject: chat.title, from: '', date: 0, unread: false, count: 0 }, back);
     } else {
       await openChat({ id: item.id, title: chat.title, unread: false, unreadCount: 0, readOnly: true, date: 0, network: '' }, back);
@@ -4209,7 +4252,7 @@ function confirmAiDelete(chat: AiSummary, back: () => void, deleted: () => void)
       if (deleting || phone?.swipeDeleteHides('ai', chat.id)) return;
       deleting = true;
       const owner = current;
-      void api.ai.delete(chat.id).then(() => {
+      void aiDesk.delete(chat.id).then(() => {
         moduleCache.delete('ai');
         phone?.refreshAiChats();
         if (current === owner) deleted();
@@ -4363,7 +4406,7 @@ async function deleteOpenAi(screen: TextScreen, up?: Up) {
   const owner = current;
   const back = () => { if (up) void up(); else void show(screen); };
   try {
-    const chat = await api.ai.detail(screen.reader!.coding!.handle.slice(3));
+    const chat = await aiDesk.detail(screen.reader!.coding!.handle.slice(3));
     if (current === owner) return confirmAiDelete(chat, back, screen.onBack ?? back);
   } catch (error) { if (current === owner) await aiNotice(error, back); }
 }
@@ -6046,7 +6089,7 @@ async function openRowFromPhone(module: ListModule, key: string) {
 // reply) closes to the AI Chat list.
 async function deleteAiFromPhone(id: string) {
   const connection = connectionRevision;
-  await api.ai.delete(id);
+  await aiDesk.delete(id);
   if (connection !== connectionRevision) return;
   moduleCache.delete('ai');
   const s = current;
@@ -7226,7 +7269,7 @@ async function quickOpenItems(): Promise<FinderItem[]> {
     return (marketsWatchlist.answer?.items ?? []).map(item => ({ label: marketColumns(item).title, run: (up: Up) => openMarketSecurity(item.symbol, () => marketsHome(), up) }));
   }
   if (activeModule === 'ai') {
-    const pages = await Promise.all([0, 1, 2, 3, 4].map(page => api.ai.chats(page).catch(() => null)));
+    const pages = await Promise.all([0, 1, 2, 3, 4].map(page => aiDesk.chats(page).catch(() => null)));
     return pages.flatMap(page => page?.items ?? []).map(item => ({ label: aiTitle(item), run: () => openAi(item.id, () => { void aiHome(); }) }));
   }
   return (await api.threads()).map(t => ({ label: `${t.title} [${sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName).replace(/^\[|\]$/g, '')}]`, run: () => thread(t) }));
@@ -7583,7 +7626,7 @@ async function loadFindPage(f: ListFind, page: number): Promise<FindPage | null>
     if (!visible.length) return null;
     return { rows: rows(marketsFirstRow, visible.map(marketsColumns)), hasMore: (page + 1) * size < answer.items.length };
   }
-  const result = await api.ai.chats(page, undefined, aiPageSize());
+  const result = await aiDesk.chats(page, undefined, aiPageSize());
   return { rows: rows(aiFirstRow, result.items.map(aiListColumns)), hasMore: result.hasMore };
 }
 
@@ -8192,7 +8235,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
   let reading = false, checkingPhone = false;
   let lastReadOnly = t.readOnly;
   const readActivity = async () => {
-    const chat = ai ? await api.ai.detail(t.handle.slice(3)).catch(() => null) : null;
+    const chat = ai ? await aiDesk.detail(t.handle.slice(3)).catch(() => null) : null;
     const activity = ai ? { state: chat?.working ? 'working' : chat ? 'waiting' : 'unknown', elapsedSeconds: chat?.elapsedSeconds }
       : await api.activity(t.handle).catch(e => {
       diag(`Activity request failed: ${(e as Error).message}`);
@@ -8385,7 +8428,28 @@ async function record(target: VoiceTarget, hold = false) {
   if (search ? background?.kind !== 'list' || !(background.mailPicker || ('readerInput' in target && target.readerInput && background.textPicker))
     : background?.kind !== 'text' || !background.reader) return;
   if (!background) return;
-  if (!voiceAvailable) {
+  const phoneId = 'thread' in target && isAiHandle(target.thread.handle) && isPhoneAi(target.thread.handle.slice(3))
+    ? target.thread.handle.slice(3) : '';
+  let phoneVoice: ReturnType<PhoneAi['voice']>;
+  if (phoneId) {
+    let notice = '';
+    if (!phoneAi.keySaved) notice = tr('aiPhoneKeyError');
+    else {
+      try {
+        phoneVoice = phoneAi.voice((await phoneAi.detail(phoneId)).model);
+        if (!phoneVoice) notice = tr('aiPhoneVoice');
+      } catch (error) { notice = aiError((error as Error).message); }
+    }
+    if (current !== background || revision !== holdRevision || (hold && !holding)) return;
+    if (notice) {
+      if (background.kind === 'text') {
+        document.getElementById('reply-status')!.textContent = notice;
+        showVoiceOff(background, notice, true);
+      }
+      return;
+    }
+  }
+  if (!phoneId && !voiceAvailable) {
     if (background.kind === 'text') showVoiceOff(background);
     return;
   }
@@ -8496,7 +8560,15 @@ async function record(target: VoiceTarget, hold = false) {
       await pending;
       if (cancelled) return;
       const pcm = snapshot();
-      const text = pcm.length === lastBytes ? caption : (await api.transcribe(pcm)).text.trim();
+      if (phoneVoice === 'audio' && pcm.length) {
+        await phoneAi.send(phoneId, tr('aiPhoneAudio'), pcm);
+        phone?.refreshAiChats();
+        cancelCapture = null;
+        await closeVoice();
+        return;
+      }
+      const text = phoneVoice === 'transcribe' && pcm.length ? await phoneAi.transcribe(pcm)
+        : pcm.length === lastBytes ? caption : (await api.transcribe(pcm)).text.trim();
       if (cancelled) return;
       cancelCapture = null;
       if (!text) {
@@ -8513,7 +8585,9 @@ async function record(target: VoiceTarget, hold = false) {
     } catch (e) {
       if (cancelled) return;
       cancelCapture = null;
-      await voiceShow((e as Error).message, voiceReturn(), { onBack: () => { void closeVoice(); }, onClick: () => { void closeVoice(); } }).catch(e => diag((e as Error).message));
+      const notice = e instanceof PhoneAiError ? aiPhoneFailure(e) : (e as Error).message;
+      if (phoneId) document.getElementById('reply-status')!.textContent = notice;
+      await voiceShow(notice, voiceReturn(), { onBack: () => { void closeVoice(); }, onClick: () => { void closeVoice(); } }).catch(e => diag((e as Error).message));
     }
   };
   if (hold) releaseCapture = () => { void stop(true); };
@@ -8548,7 +8622,7 @@ async function record(target: VoiceTarget, hold = false) {
     if (stopped) return;
     const sec = Math.floor((Date.now() - t0) / 1000);
     if (sec >= MAX_REC_SEC) { void stop(true); return; }
-    if (pending) return; // No overlapping inference or growing request queue.
+    if (phoneId || pending) return; // Direct audio is sent once, on release.
     const pcm = snapshot();
     if (pcm.length < 16000 || pcm.length === lastBytes) return;
     pending = (async () => {
@@ -9130,6 +9204,8 @@ const pairingStore: PairingStore = {
   get: key => bridge.getLocalStorage(key),
   set: (key, value) => bridge.setLocalStorage(key, value),
 };
+const phoneAi = new PhoneAi({ get: key => bridge.getLocalStorage(key), set: (key, value) => bridge.setLocalStorage(key, value) });
+const aiDesk = deskAi(api.ai, phoneAi, () => aiConnection);
 const realPrefs = preferenceStore(pairingStore, false);
 const demoPrefs = preferenceStore(pairingStore, true);
 let prefs = realPrefs;
@@ -9208,6 +9284,9 @@ async function connect() {
   const code = await pairingStore.get('code');
   const typedOrigin = await pairingStore.get('bridge-origin');
   const pairing = parseCode(code);
+  aiConnection = 'away';
+  bridgeAiAvailable = false;
+  await phoneAi.load().catch(() => {});
   // In demo mode the form shows the kept pairing, never the word 'demo': Save and reconnect then leaves
   // the demo with it (or with what the user typed instead).
   const demoOn = isDemoCode(code);
@@ -9259,13 +9338,23 @@ async function connect() {
     diag(tr('diagOk', 0, tr('viaDemo'), '-', 3, 0, 0, 0, 0), true);
     return openSavedOrHome({ state: 'demo' });
   }
+  await phoneAi.list().catch(() => []);
   if (!pairing) {
     diag(tr('notPairedDiag'));
     marketsBridgeOffered = false;
     marketsDisconnected = { kind: 'text', title: 'HUD Desk', text: tr('notPaired') };
-    modules = phoneMarketsModules(offeredModules(), deskMarkets.phoneSelected());
-    activeModule = deskMarkets.phoneSelected() ? 'markets' : 'coding';
+    bridgeAway = true;
+    modules = withPhoneAiModule(phoneMarketsModules(offeredModules(phoneAiAvailable() && await offlineHasContent() ? ['reader'] : undefined),
+      deskMarkets.phoneSelected()), false);
+    const saved = await prefs.get('module');
+    activeModule = saved === 'reader' && modules.includes('reader') && phoneAiAvailable() ? 'reader'
+      : saved === 'markets' && deskMarkets.phoneSelected() ? 'markets'
+      : phoneAiCanOpen() ? 'ai' : deskMarkets.phoneSelected() ? 'markets' : 'coding';
     phone?.connection({ state: 'unpaired' });
+    if (activeModule === 'ai') {
+      const handle = await prefs.get('open-thread');
+      if (handle && isPhoneAi(handle.slice(3))) return openAi(handle.slice(3), () => aiHome());
+    }
     return showModule(undefined, true);
   }
   phone?.connection({ state: 'connecting' });
@@ -9307,13 +9396,20 @@ async function connect() {
     marketsDisconnected = { kind: 'text', title: tr('offlineTitle'), text: tr('offline', (e as Error).message), onClick: () => connect() };
     // Reading without the PC (2026-12-07): when the Reader was the module in use, it opens on the phone's copy; every other
     // module keeps this page.
-    const offlineReader = isUnreachable(e) && !demoConnection && await prefs.get('module') === 'reader';
-    if (offlineReader) {
-      bridgeAway = true;
-    }
-    modules = phoneMarketsModules(offeredModules(offlineReader ? ['reader'] : []), deskMarkets.phoneSelected());
-    activeModule = offlineReader ? 'reader' : deskMarkets.phoneSelected() ? 'markets' : 'coding';
+    aiConnection = 'away';
+    bridgeAiAvailable = false;
+    const saved = await prefs.get('module');
+    const offlineReader = !demoConnection && ((isUnreachable(e) && saved === 'reader') ||
+      (phoneAiAvailable() && await offlineHasContent()));
+    bridgeAway = true;
+    modules = withPhoneAiModule(phoneMarketsModules(offeredModules(offlineReader ? ['reader'] : []), deskMarkets.phoneSelected()), false);
+    activeModule = saved === 'reader' && offlineReader ? 'reader' : saved === 'markets' && deskMarkets.phoneSelected() ? 'markets'
+      : phoneAiCanOpen() ? 'ai' : deskMarkets.phoneSelected() ? 'markets' : 'coding';
     phone?.connection({ state: 'offline', error: (e as Error).message });
+    if (activeModule === 'ai') {
+      const handle = await prefs.get('open-thread');
+      if (handle && isPhoneAi(handle.slice(3))) return openAi(handle.slice(3), () => aiHome());
+    }
     return showModule(undefined, true);
   }
 }
@@ -9322,11 +9418,13 @@ async function connect() {
 // when Even recreates the page. Do the same for the chat that was open.
 async function openSavedOrHome(connection: Connection, known?: Thread[], knownCapabilities?: Awaited<ReturnType<typeof api.capabilities>> | null) {
   const capabilities = knownCapabilities !== undefined ? knownCapabilities : await api.capabilities().catch(() => null);
+  aiConnection = connection.state === 'demo' ? 'demo' : 'connected';
   voiceAvailable = capabilities?.voice === true;
   marketsDisconnected = null;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
   marketsProviders = capabilities?.markets?.providers ?? [];
-  modules = phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection && deskMarkets.phoneSelected());
+  modules = withPhoneAiModule(phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection && deskMarkets.phoneSelected()),
+    capabilities?.modules?.includes('ai') === true);
   applyCapabilities(capabilities);
   // Reading without the PC (2026-12-07): the bridge answered, so the phone copy syncs in the background soon.
   bridgeAway = false;
@@ -9527,8 +9625,19 @@ async function main() {
     phonePref: key => phonePrefs.get(key) ?? '',
     setPhonePref: async (key, value) => { phonePrefs.set(key, value); await prefs.set(key, value); },
     mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
-    aiChats: async () => (await api.ai.chats(0)).items,
+    aiChats: async () => (await aiDesk.chats(0)).items,
     aiChatEngineOffered: () => aiChatEngineOffered,
+    aiEngineChoices: id => aiDesk.engines(id),
+    aiDetail: id => aiDesk.detail(id),
+    aiSettings: existing => aiDesk.settings(existing),
+    phoneAiSettings: () => !demoConnection,
+    phoneAiAvailable,
+    phoneAiCanOpen,
+    phoneAiCatalog: () => phoneAi.catalog(),
+    phoneAiTranscriber: () => phoneAi.transcriber,
+    setPhoneAiPreset: (model, effort, transcriber) => phoneAi.setPreset(model, effort, transcriber),
+    setPhoneAiKey: updatePhoneAiKey,
+    newAiChat: () => selectAiEngine(null, () => { void aiHome(); }),
     changeAiChatEngine: saveAiEngine,
     openAiChat: id => openAiFromPhone(id),
     deleteAiChat: id => deleteAiFromPhone(id),

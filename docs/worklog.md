@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker ai-phone-openrouter (Codex, NOT merged): added OpenRouter (phone) with a phone-owned key, public model catalog, Gemini 3.1 Flash Lite default, supported effort, direct SSE/JSON, nine-language errors, and IndexedDB chats listed with bridge chats. Ask AI uses text loaded in the viewer or a Reader copy. G2 hold supports direct audio, optional OpenRouter transcription with review, and a localized fallback. Browser CORS from `https://example.org`: models 200 with 473 entries, completions and transcription 401 with an invented credential, preflights 204 with Authorization and Content-Type allowed. The simulator used fake data and verified Settings, engine and model picks, typed reply, Ask AI on a saved Reader copy, Recent chats after reload, and the voice fallback after a model switch. Six previews in `.local/ai-phone-openrouter/`. App build and type check passed. Full suite: 1,705 passed, 2 skipped, 0 failed. A real Android/G2 check and the privacy draft review remain open. See docs/ai-chat.md and docs/privacy-draft-phone-ai.md.
+
 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): coordinator merged worker markets-combined (Antigravity;
 378713d; merge 5323490). Eugene: "fmp and twelve data seem to be complementary. can we have users enable both" and
 "we need to have an option to select FMP and Twelve data simultaneously" (his 1.0.262 screenshots: FMP free filled

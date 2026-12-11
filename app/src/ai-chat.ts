@@ -8,8 +8,8 @@ import { calendarMark, eventRefusedLine, eventTranscriptLine } from './ai-calend
 // (aiEngineRows). Same order as bridge/ai-engines.mjs ENGINE_NAMES: Google's two engines last, together
 // (Eugene, 2026-12-06). tests/ai-engine-order.test.mjs keeps the two in step.
 const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
-  antigravity: 'Antigravity', gemini: 'Gemini' };
-export const aiEngineName = (id: AiEngineId) => names[id];
+  'openrouter-phone': 'OpenRouter', antigravity: 'Antigravity', gemini: 'Gemini' };
+export const aiEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneEngine') : names[id];
 const aiTime = (stamp: number) => new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(stamp);
 // Even's WebView can be older than Chrome 93 (no Object.hasOwn). Own keys only, as fine-text/main already do.
 const own = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key);
@@ -26,7 +26,8 @@ export function aiMarker(chat: Pick<AiSummary, 'id' | 'working' | 'unread'>): st
 }
 export const aiColumns = (chat: AiSummary, showModel = false): SessionColumns => ({
   marker: aiMarker(chat), ...(chat.working === true && { busy: true }),
-  title: aiTitle(chat), right: showModel && chat.model ? originAgentLabel(aiEngineName(chat.engine), modelAndEffort(chat).join(' · '))
+  title: aiTitle(chat), right: chat.engine === 'openrouter-phone' ? `[${t('aiPhoneTag')}]`
+    : showModel && chat.model ? originAgentLabel(aiEngineName(chat.engine), modelAndEffort(chat).join(' · '))
     : `[${aiEngineName(chat.engine)}|${aiTime(chat.updatedAt)}]`,
 });
 export const aiContinue = (chat: AiSummary) => t('aiContinue', aiEngineName(chat.engine), aiTime(chat.updatedAt));
@@ -44,7 +45,8 @@ export const aiEngineModelLabel = (chat: AiEngineChoice) => [aiEngineName(chat.e
 const aiModelGroup = (engine: AiEngine, model: string) =>
   engine.groups?.find(group => group.id === model || Object.values(group.variants).includes(model));
 export const aiModelId = (engine: AiEngine, model: string) => aiModelGroup(engine, model)?.id ?? model;
-export const aiModelName = (engine: AiEngine, model: string) => aiModelGroup(engine, model)?.label ?? model;
+export const aiModelName = (engine: AiEngine, model: string) => aiModelGroup(engine, model)?.label ??
+  (own(engine.modelNames ?? {}, model) ? engine.modelNames![model] : model);
 export const aiEfforts = (engine: AiEngine, model: string) => {
   const group = aiModelGroup(engine, model);
   const levels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -58,10 +60,14 @@ export function aiEngineRows(engines: AiEngine[]) {
   const order = Object.keys(names);
   return available.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map(engine => ({
     ...engine, label: engine.id === 'local' ? t(engine.web && engine.webEnabled !== false ? 'aiLocalWeb' : 'aiLocal') : engine.id === 'gemini' ? t('aiCloudGemini') :
-      engine.id === 'openrouter' ? t('aiCloudKey', names[engine.id]) : t('aiCloudPlan', names[engine.id]),
+      engine.id === 'openrouter-phone' ? t('aiPhoneEngine') : engine.id === 'openrouter' ? t('aiCloudKey', names[engine.id]) : t('aiCloudPlan', names[engine.id]),
   }));
 }
 const errors = new Map<string, Key>([
+  ['phone ai key', 'aiPhoneKeyError'], ['phone ai credits', 'aiPhoneCredits'], ['phone ai limit', 'aiPhoneLimit'],
+  ['phone ai offline', 'aiPhoneOffline'], ['phone ai source', 'aiPhoneNeedsPc'],
+  ['phone ai voice', 'aiPhoneVoice'],
+  ['phone ai storage', 'aiPhoneStorage'], ['phone ai full', 'aiPhoneFull'], ['phone ai missing', 'aiPhoneMissing'],
   ['context too large', 'aiTooLarge'], ['source unavailable', 'aiSourceUnavailable'],
   ['proxy unavailable', 'aiProxyUnavailable'], ['proxy connection failed', 'aiProxyUnavailable'],
   ['already thinking', 'aiThinking'], ['engine unavailable', 'aiEngineUnavailable'],
@@ -86,6 +92,10 @@ export function aiError(code: string) {
   const reason = String(code ?? '').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   return reason ? `${t('aiUnavailable')}: ${reason}` : t('aiUnavailable');
 }
+export function aiPhoneFailure(error: Error & { quota?: AiQuota }) {
+  const retry = error.quota?.retryAfter;
+  return [aiError(error.message), retry === undefined ? '' : t('aiQuotaRetry', String(retry))].filter(Boolean).join(' ');
+}
 const quotaScopes: Record<NonNullable<AiQuota['scope']>, Key> = {
   webSearch: 'aiQuotaWeb', requestsDay: 'aiQuotaRequestsDay', requestsMinute: 'aiQuotaRequestsMinute',
   tokensDay: 'aiQuotaTokensDay', tokensMinute: 'aiQuotaTokensMinute', spending: 'aiQuotaSpending',
@@ -104,7 +114,7 @@ export function aiTurnFailure(chat: AiDetail) {
   }
   const message = chat.engine === 'antigravity' && chat.error === 'authentication failed'
     ? `${aiError(chat.error)}. ${t('aiAntigravitySignIn')}` : aiError(chat.error);
-  const reason = `${aiEngineName(chat.engine)}: ${message}`;
+  const reason = chat.engine === 'openrouter-phone' ? message : `${aiEngineName(chat.engine)}: ${message}`;
   const quota = chat.quota;
   if (!quota) return reason;
   const scope = quota.scope && t(quotaScopes[quota.scope]);

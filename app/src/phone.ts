@@ -27,6 +27,7 @@ import { sendToChatView } from './phone-chat';
 import { aiMarker, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiEngineModelLabel } from './ai-chat';
 import { createPhoneCalendar } from './phone-calendar';
 import { createPhoneLocalCloudAi } from './phone-local-cloud-ai';
+import { isPhoneAi, PHONE_AI, PHONE_AI_KEY_URL, PHONE_AI_TRANSCRIBERS, type PhoneAi } from './ai-phone';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
@@ -62,6 +63,17 @@ export type PhoneDeps = {
   // Home > AI Chat > Recent chats: the newest chats, one opened on the glasses, one deleted (2026-12-01).
   aiChats(): Promise<AiSummary[]>;
   aiChatEngineOffered(): boolean;
+  aiEngineChoices(id: string): Promise<{ engines: AiEngine[] }>;
+  aiDetail(id: string): ReturnType<typeof api.ai.detail>;
+  aiSettings(existing?: AiSettings): Promise<AiSettings>;
+  phoneAiSettings(): boolean;
+  phoneAiAvailable(): boolean;
+  phoneAiCanOpen(): boolean;
+  phoneAiCatalog(): ReturnType<PhoneAi['catalog']>;
+  phoneAiTranscriber(): string;
+  setPhoneAiPreset(model: string, effort: string | null, transcriber?: string): Promise<void>;
+  setPhoneAiKey(key: string | null): Promise<void>;
+  newAiChat(): unknown;
   changeAiChatEngine(id: string, choice: AiEngineChoice): Promise<AiSummary>;
   openAiChat(id: string): Promise<void>;
   deleteAiChat(id: string): Promise<void>;
@@ -363,6 +375,7 @@ export function createPhone(deps: PhoneDeps) {
   let docsBusy = false;
   let aiSettings: AiSettings | undefined;
   let aiRouterCatalog: AiCatalog | undefined;
+  let phoneAiCatalog: Awaited<ReturnType<PhoneAi['catalog']>>;
   let aiRequest = false;
   let aiConnection = 0;
   // AI Chat sections open on this phone (null until the settings first arrive: then the last opened one,
@@ -487,7 +500,7 @@ export function createPhone(deps: PhoneDeps) {
     if (next === 'settings' && changed) {
       refreshFolder();
       loadExportFolder();
-      if (deps.aiSupported?.()) void loadAiSettings();
+      if (deps.aiSupported() || deps.phoneAiSettings()) void loadAiSettings();
       // The Calendars card reads the bridge again each time Settings opens (an account may have been connected).
       void calendar.load();
       void localCloudAi.load();
@@ -523,6 +536,7 @@ export function createPhone(deps: PhoneDeps) {
     if (fromSettings || !sameModule) toTop();
   }
   byId('tab-settings').addEventListener('click', showSettings);
+  byId('ai-new-phone').addEventListener('click', () => { void deps.newAiChat(); });
   byId('conn-toggle').addEventListener('click', () => {
     keepInPlace(byId('conn-toggle'), () => setConnOpen(byId('conn-body').hidden));
   });
@@ -946,6 +960,7 @@ export function createPhone(deps: PhoneDeps) {
     for (const { list } of Object.values(LIST_CARDS)) delete byId(list).dataset.rows;
     aiSettings = undefined;
     aiRouterCatalog = undefined;
+    phoneAiCatalog = undefined;
     aiRequest = false;
     byId('ai-settings-status').textContent = '';
     calendar.reset();
@@ -980,7 +995,7 @@ export function createPhone(deps: PhoneDeps) {
     if (c.state === 'unpaired' && setPage('settings')) toTop();
     render();
     if (!byId('page-settings').hidden) { refreshFolder(); loadExportFolder(); }
-    if (!byId('page-settings').hidden && deps.aiSupported?.()) void loadAiSettings();
+    if (!byId('page-settings').hidden && (deps.aiSupported() || deps.phoneAiSettings())) void loadAiSettings();
   }
 
   function renderBridgeUpdate() {
@@ -1121,12 +1136,13 @@ export function createPhone(deps: PhoneDeps) {
     const email = usable && selected === 'email';
     const chat = usable && selected === 'chat';
     const reading = usable && selected === 'reader';
-    const ai = usable && selected === 'ai';
+    const ai = (usable || deps.phoneAiCanOpen()) && selected === 'ai';
     byId('mail-filters-card').hidden = !email;
     byId('mailbox-card').hidden = !email || !(mailGroups?.length);
     byId('chat-filters-card').hidden = !chat;
     byId('docs-add-card').hidden = byId('docs-card').hidden = !reading;
     byId('ai-recent-card').hidden = !ai;
+    byId('ai-new-phone').hidden = !deps.phoneAiAvailable();
     library.render(reading, !byId('page-settings').hidden);
     news.render(!byId('page-settings').hidden);
     markets.render(page === 'settings' || selected === 'markets', page === 'settings', selected === 'markets');
@@ -1167,7 +1183,8 @@ export function createPhone(deps: PhoneDeps) {
     const bar = byId('module-switch');
     const settings = byId('tab-settings');
     const onSettings = page === 'settings';
-    const shown = usable ? offered : offered.filter(module => module === 'markets');
+    const shown = usable ? offered : offered.filter(module => module === 'markets' ||
+      module === 'ai' && deps.phoneAiCanOpen() || module === 'reader' && deps.phoneAiAvailable());
     const signature = JSON.stringify([shown, onSettings ? '' : selected, shown.map(module => moduleLabel(module))]);
     if (bar.dataset.bar !== signature) {
       bar.dataset.bar = signature;
@@ -1213,7 +1230,9 @@ export function createPhone(deps: PhoneDeps) {
       const result = await action();
       if (connection !== aiConnection) return;
       aiSettings = result;
-      deps.updateAiEngines(result.engines.filter(engine => engine.available).map(engine => engine.id));
+      if (lastConnection.state === 'connected' || lastConnection.state === 'demo') {
+        deps.updateAiEngines(result.engines.filter(engine => engine.available && engine.id !== PHONE_AI).map(engine => engine.id));
+      }
       status.textContent = '';
     } catch (error) {
       if (connection === aiConnection) status.textContent = aiError((error as Error).message);
@@ -1225,12 +1244,14 @@ export function createPhone(deps: PhoneDeps) {
   function loadAiSettings() {
     const connection = aiConnection;
     return changeAiSettings(async () => {
-      const [settings, catalog] = await Promise.all([
-        api.ai.settings(),
-        api.ai.openRouterModels?.().catch(() => undefined),
+      const [catalog, localCatalog] = await Promise.all([
+        deps.aiSupported() && (lastConnection.state === 'connected' || lastConnection.state === 'demo')
+          ? api.ai.openRouterModels?.().catch(() => undefined) : undefined,
+        deps.phoneAiAvailable() ? deps.phoneAiCatalog() : undefined,
       ]);
       if (connection === aiConnection && Array.isArray(catalog?.models) && Array.isArray(catalog.recommended)) aiRouterCatalog = catalog;
-      return settings;
+      if (connection === aiConnection && localCatalog) phoneAiCatalog = localCatalog;
+      return deps.aiSettings();
     });
   }
 
@@ -1245,7 +1266,7 @@ export function createPhone(deps: PhoneDeps) {
 
   function renderAiSettings() {
     const card = byId('ai-card');
-    card.hidden = !deps.aiSupported?.() || (lastConnection.state !== 'connected' && lastConnection.state !== 'demo');
+    card.hidden = !deps.phoneAiSettings() && !deps.aiSupported();
     if (card.hidden || aiRequest) return;
     const body = byId('ai-settings');
     if (!aiSettings) { body.replaceChildren(); return; }
@@ -1314,7 +1335,7 @@ export function createPhone(deps: PhoneDeps) {
       select.setAttribute('aria-label', name + ' ' + tr('aiModel'));
       const pricing = engine.id === 'gemini' ? engine.pricing : undefined;
       const priceNote = el('p', 'note ai-gemini-price');
-      const catalog = engine.id === 'openrouter' ? aiRouterCatalog : undefined;
+      const catalog = engine.id === 'openrouter' ? aiRouterCatalog : engine.id === PHONE_AI ? phoneAiCatalog : undefined;
       const routerLabels = new Map(catalog?.models.map(model => [model.id, routerModelLabel(model, currency)]));
       const supportsAuto = engine.id === 'codex' || engine.id === 'cursor' || engine.id === 'antigravity';
       const ids = catalog ? [...catalog.recommended, ...(routerLabels.has(engine.model) ? [engine.model] : [])]
@@ -1376,9 +1397,14 @@ export function createPhone(deps: PhoneDeps) {
         effort.replaceChildren(...(levels.length ? [option('', aiEffortName()), ...levels.map(level => option(level, aiEffortName(level)))] : []));
         effort.value = model === presetModel ? engine.effort ?? '' : '';
       };
-      const saveModel = (model: string, level: string | null) =>
-        changeAiSettings(() => api.ai.setSettings({ models: { [engine.id]: model },
+      const saveModel = (model: string, level: string | null) => changeAiSettings(async () => {
+        if (engine.id === PHONE_AI) {
+          await deps.setPhoneAiPreset(model, level);
+          return deps.aiSettings();
+        }
+        return deps.aiSettings(await api.ai.setSettings({ models: { [engine.id]: model },
           ...(aiEfforts(engine, model).length && { efforts: { [engine.id]: level } }) }));
+      });
       const save = button('aiSave', () => {
         const value = selected();
         if (value) void saveModel(value, effort.value || null);
@@ -1451,7 +1477,7 @@ export function createPhone(deps: PhoneDeps) {
           if (aiRequest) { toggle.checked = engine.webEnabled !== false; return; }
           const enabled = toggle.checked;
           toggle.disabled = true;
-          void changeAiSettings(() => api.ai.setSettings({ webSearch: { [engine.id]: enabled } }));
+          void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({ webSearch: { [engine.id]: enabled } })));
         });
         webLabel.append(toggle, el('span', '', tr('aiWebSearch')));
         controls.append(webLabel);
@@ -1459,10 +1485,10 @@ export function createPhone(deps: PhoneDeps) {
       if (engine.id === 'codex') controls.append(rejection, el('p', 'note', tr('aiCodexModelNote')));
       if (engine.id === 'antigravity' && !engine.available) controls.append(el('p', 'note', tr('aiAntigravitySignIn')));
       if (engine.id === 'cursor' && engine.available) {
-        controls.append(button('aiCursorModels', () => { void changeAiSettings(api.ai.cursorModels); }));
+        controls.append(button('aiCursorModels', () => { void changeAiSettings(async () => deps.aiSettings(await api.ai.cursorModels())); }));
       }
       if (engine.id === 'gemini' && aiSettings?.keySources.gemini) {
-        controls.append(button('aiGeminiModels', () => { void changeAiSettings(api.ai.geminiModels); }));
+        controls.append(button('aiGeminiModels', () => { void changeAiSettings(async () => deps.aiSettings(await api.ai.geminiModels())); }));
       }
       if (pricing) {
         controls.append(priceNote, el('p', 'note ai-gemini-grounding', tr('aiGeminiGroundingPrice',
@@ -1470,6 +1496,47 @@ export function createPhone(deps: PhoneDeps) {
       }
       if (engine.id === 'openrouter') controls.append(el('p', 'note', tr('aiOpenRouterWebCost')));
       const id = engine.id;
+      if (id === PHONE_AI) {
+        const key = el('input');
+        key.type = 'password';
+        key.maxLength = 512;
+        key.autocomplete = 'new-password';
+        key.spellcheck = false;
+        key.placeholder = engine.available ? '••••••••••••' : tr('aiKey');
+        key.setAttribute('aria-label', tr('aiKey'));
+        const keyRow = el('div', 'ai-key-row');
+        keyRow.append(key, button(engine.available ? 'aiReplaceKey' : 'aiSave', () => {
+          const value = key.value.trim();
+          key.value = '';
+          if (!value) return;
+          void changeAiSettings(async () => {
+            await deps.setPhoneAiKey(value);
+            phoneAiCatalog = await deps.phoneAiCatalog();
+            return deps.aiSettings();
+          });
+        }));
+        if (engine.available) keyRow.append(button('aiRemoveKey', () => {
+          void changeAiSettings(async () => { await deps.setPhoneAiKey(null); return deps.aiSettings(); });
+        }));
+        const link = el('a', '', tr('aiPhoneGetKey'));
+        link.href = PHONE_AI_KEY_URL;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        controls.append(el('p', 'note', tr('aiPhoneTools')), keyRow, link);
+        if (engine.available) {
+          const voice = el('select');
+          const label = el('label', 'row pick-row');
+          voice.setAttribute('aria-label', tr('aiPhoneTranscriber'));
+          voice.append(option(':default', tr('aiEffortDefault')), ...PHONE_AI_TRANSCRIBERS.map(model => option(model.id, model.name)));
+          voice.value = deps.phoneAiTranscriber() || ':default';
+          voice.addEventListener('change', () => {
+            const value = voice.value === ':default' ? '' : voice.value;
+            void changeAiSettings(async () => { await deps.setPhoneAiPreset(engine.model, engine.effort ?? null, value); return deps.aiSettings(); });
+          });
+          label.append(el('span', 'row-l', tr('aiPhoneTranscriber')), Object.assign(el('span', 'row-v'), { ariaHidden: 'true' }), chevron(), voice);
+          controls.append(label);
+        }
+      }
       if (id === 'local' || id === 'openrouter' || id === 'gemini') {
         const [field, labelKey] = keyFields[id];
         const source = aiSettings?.keySources[id];
@@ -1489,10 +1556,10 @@ export function createPhone(deps: PhoneDeps) {
         keyRow.append(key, button(source ? 'aiReplaceKey' : 'aiSave', () => {
           const value = key.value.trim();
           key.value = '';
-          if (value) void changeAiSettings(() => api.ai.setSettings({ [field]: value }));
+          if (value) void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({ [field]: value })));
         }));
         if (source === 'phone') {
-          const remove = button('aiRemoveKey', () => { void changeAiSettings(() => api.ai.setSettings({ [field]: null })); });
+          const remove = button('aiRemoveKey', () => { void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({ [field]: null }))); });
           remove.setAttribute('aria-label', `${tr('aiRemoveKey')} (${keyName})`);
           keyRow.append(remove);
         }
@@ -1735,18 +1802,21 @@ export function createPhone(deps: PhoneDeps) {
       const mark = el('span', 'glist-m', working ? '' : marker);
       if (working) mark.append(el('span', 'dot ok'));
       mark.setAttribute('aria-hidden', 'true');
-      const switchable = deps.aiChatEngineOffered?.();
+      const switchable = isPhoneAi(chat.id) ? deps.phoneAiAvailable() : deps.aiChatEngineOffered();
       const engine = switchable ? aiEngineModelLabel(chat) : aiEngineName(chat.engine);
+      const shownEngine = isPhoneAi(chat.id)
+        ? [tr('aiPhoneTag'), switchable && (chat.modelLabel || chat.model)].filter(Boolean).join(' · ')
+        : engine;
       row.setAttribute('aria-label', [title, engine, working ? tr('aiThinking') : marker === '/' ? tr('listUnread') : '']
         .filter(Boolean).join(' · '));
       row.append(...(marker || working ? [mark] : []), el('span', 'row-l', title));
-      if (!switchable) row.append(el('span', 'row-v', engine));
+      if (!switchable) row.append(el('span', 'row-v', shownEngine));
       row.append(chevron());
       row.addEventListener('click', () => { void deps.openAiChat(chat.id); });
       item.append(row);
       if (switchable) {
         item.classList.add('ai-chat-switchable');
-        const change = el('button', 'sec ai-chat-engine', engine);
+        const change = el('button', 'sec ai-chat-engine', shownEngine);
         change.type = 'button';
         change.setAttribute('aria-label', tr('aiEngineMenu', engine));
         change.disabled = working;
@@ -1775,7 +1845,7 @@ export function createPhone(deps: PhoneDeps) {
     document.body.append(sheet);
     sheet.showModal();
     try {
-      const [{ engines }, current] = await Promise.all([api.ai.engines(), api.ai.detail(chat.id)]);
+      const [{ engines }, current] = await Promise.all([deps.aiEngineChoices(chat.id), deps.aiDetail(chat.id)]);
       if (!sheet.open) return;
       if (connection !== aiConnection) { sheet.close(); return; }
       title.textContent = tr('aiEngineMenu', aiEngineModelLabel(current));
