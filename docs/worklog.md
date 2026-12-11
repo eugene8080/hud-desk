@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC Orca 'Delete failed' worktrees (coordinator; Orca 1.4.288, Windows): Eugene asked why deletes keep failing.
+Evidence from %APPDATA%\orca\logs (daemon.log, main.trace.ndjson) for watch-speech-resident: 10:02:38 the worker's two
+terminals closed (operator_close); 10:33:21 Orca created a NEW shell session in that worktree with no startup command
+(nobody asked for it), and the worktree.remove at 10:33:24 failed ('open in another program'); 11:03:03 that shell was
+closed and 1.3 s later (11:03:05) Orca created another one, and the remove at 11:03:12 failed again. The same 'Terminal 1'
+appears in every listed worktree after an Orca restart. On Windows a process's working folder cannot be removed, so the
+recreated shell blocks the delete. Two more causes: Codex worktrees stay locked for some minutes after their terminals
+close (agent processes outliving the shell, as in Orca issue #10004, closed 2026-07-24), and after a failed delete Orca
+refuses retries ('already accepted removal ... with a different branch choice') unless the retry repeats the first
+call's branch option (Orca issue #21763, closed 2026-12-07, a comment says still reproducible on 1.4.290). No open Orca
+issue describes the recreated shell (gh search on stablyai/orca, 2026-12-11). What worked: `orca terminal close
+--worktree path:<wt> --all`, then at once delete the (empty) folder, then repeat `orca worktree rm` with the SAME
+`--delete-branch` choice as the first attempt. Both stuck entries cleared that way.
+
 2026-12-11 UTC worker ai-phone-openrouter (Codex; f0745a5 on eugene8080/ai-phone-openrouter; NOT merged, HELD): AI Chat
 engine 'OpenRouter (phone)' with the user's own OpenRouter key on the phone, no PC needed: typed chat, voice where the
 model takes audio (else a message), Ask AI on offline Reader copies, chats in IndexedDB beside the bridge's. Browser
