@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.261 (bridge 1.0.261, app unchanged): coordinator merged worker watch-transcript-engine (Codex;
+3dac5f2 and 5fb77b3; merge 2a24b6d). Dispatched and reviewed by the HUD Watch coordinator session for Eugene's
+request to it ("Transcript: Garmin" / "Transcript: PC bridge, Whisper"); merge, release and restart here.
+POST /api/watch/transcribe and /api/watch/chat/transcribe answer an optional `engine` (at most 24 characters):
+'FunASR' (yue/auto, chat voice notes), 'Whisper', 'Whisper GPU' (read from whisper.cpp's startup stderr; a GPU worker
+that fell back to CPU says 'Whisper'), 'Gemini (cloud)', 'OpenRouter (cloud)'; absent when unknown. The watch writes
+'PC bridge: <engine>'. POST /api/transcribe (glasses) and /api/chat/transcribe answer as before. Coordinator review:
+whisperWorker resolves { base, engine } on every path, warmWhisper still returns the base; stderr drained after
+startup, never logged. Bridge restart: in this commit; version sent to the HUD Watch coordinator.
+
 2026-12-11 UTC beta 1.0.260 (bridge 1.0.260): coordinator merged worker usage-antigravity (Codex; 3b10c54; merge
 980ed14). Eugene: "add antigravity to the usage page, orca now detects it" (Orca's account list has `antigravity` with
 `session`, `weekly` and `buckets` per model group since 2026-12-11). GET /api/usage adds `antigravity` (Gemini 5-hour
@@ -25,7 +35,7 @@ Glasses and phone Usage show 'Antigravity · Gemini' and 'Claude + GPT'. Coordin
 read correctly. The worker's two failures were the midnight fixture bugs fixed on main in 7b58124. NOT done: his
 glasses/phone check. Bridge restart: in this commit.
 
-2026-12-11 UTC worker watch-transcript-engine (Codex GPT-6; NOT merged, no beta, no bridge restart): added optional
+2026-12-11 UTC worker watch-transcript-engine (Codex GPT-6; merged 2a24b6d, beta 1.0.261): added optional
 `engine` to both HUD Watch transcription replies. Cantonese and auto dictation and local Messaging voice notes
 report `FunASR`. English dictation reports `Whisper` (including GPU-to-CPU fallback), `Whisper GPU`,
 `Gemini (cloud)`, or `OpenRouter (cloud)`. The watch adds the `PC bridge:` prefix. New voice-note transcripts keep

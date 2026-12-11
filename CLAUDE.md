@@ -95,6 +95,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC beta 1.0.261 (bridge 1.0.261, app unchanged): worker watch-transcript-engine (Codex, via the HUD Watch
+  coordinator session) merged: watch transcripts carry an optional `engine` for the watch's 'PC bridge: <engine>'.
 - 2026-12-11 UTC beta 1.0.260 (bridge 1.0.260): worker usage-antigravity (Codex) merged: Antigravity (Gemini; Claude
   + GPT) on Coding's Usage page, glasses and phone. Open: his check.
 - 2026-12-11 UTC beta 1.0.259 (bridge 1.0.259): workers chat-voice-translate (Antigravity) and markets-chart-axes
@@ -103,7 +105,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   answer on his tap design (bottom-bar choice of actions) and on Cantonese vs Mandarin (asrLanguage 'yue' pinned);
   HUD Watch build 90,076 B (Dictate first, hud-watch e615ff4) sideloaded
   2026-12-11 07:56Z by the HUD Watch coordinator session (it does every watch sideload); its worker
-  watch-transcript-engine (orca-glass, `engine` field on watch transcripts) comes here for merge and release.
+  watch-transcript-engine (orca-glass, `engine` field on watch transcripts): merged, beta 1.0.261.
 - 2026-12-11 UTC Eugene's checks PASSED: G2 dictation (1.0.254), watch dictation (1.0.256), Orca chat view (1.0.257),
   chart axes (1.0.258; follow-ups to markets-chart-axes: smaller axis labels, chart as page 1 of every ticker).
   Quick reply 'OK, go ahead' -> 'OK go' (bridge/config.json, live after restart, version bump at the next release).
@@ -597,7 +599,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.260. When Even Hub
+  1.0.261. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
