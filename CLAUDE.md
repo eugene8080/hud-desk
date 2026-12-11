@@ -99,6 +99,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker coding-ask-dialog (Claude; NOT merged): Claude Code's question dialog from the G2: choices by
+  arrow keys + a screen check + Enter (never a digit, which the 'Type something' row typed as text), 'Type something'
+  through the usual review, typed text refused while a dialog is on screen. Open: merge, beta, his G2 check (TODOS.md).
 - 2026-12-11 UTC beta 1.0.267 (bridge 1.0.267, app unchanged): worker watch-dictation-parts (Codex, via the HUD Watch
   coordinator) merged: long watch dictations upload in parts (bodies over about 43.6 KB were cut on the way). Orca
   issue #64010 filed (deletes fail because Orca recreates a terminal in the worktree), comment on #21763.

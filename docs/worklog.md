@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker coding-ask-dialog (Claude Opus 5.5; NOT merged, no beta, no push, no bridge restart): Claude
+Code's question dialog (AskUserQuestion) from the G2. Cause of Eugene's report ('514' + his dictation in the dialog's
+text row, no option selected): HUD Desk sent each choice as a bare digit; Claude Code's select takes a digit as a
+hotkey only on a plain row, and on the 'Type something' row types it as text (read from the installed build's select
+code, not from a live dialog). The click on 4 moved the cursor into the text row; 5, 1, 4 were typed; his dictation
+followed because the dialog's wrapped hint line in a narrow pane hid the menu from the old parser, so /api/say did not
+refuse. Now: a kind `ask` menu (bridge/choices.mjs parseAskDialog; wide and narrow screens, tabs, multiSelect,
+review page), arrow keys + a screen check + Enter instead of digits (bridge/orca.mjs chooseAsk), 'Type something'
+through the usual review with the text typed only after it (POST /api/choice `text`), typed text refused while any
+such dialog is on screen (`dialog: true`), glasses rows with the PC's cursor, ticks and descriptions, six labels in nine
+languages. Tests: tests/coding-ask-dialog.test.mjs (24, synthetic screens) and two in tests/ui.test.mjs. NOT done: a
+live check (synthetic fixtures only, Eugene's rule), the preview layout on a real screen, the watch's free-text flow,
+permission prompts' own text rows (still digits). Open: Eugene's G2 check (TODOS.md). See docs/session-reader.md.
+
 2026-12-11 UTC watch dictation cut, cause (hud-watch 55effe7, via the HUD Watch coordinator): a 16-bit length wrap
 on the way from the phone. Every 30 s clip lost exactly 65,536 B (109,146 -> 43,610; 109,005 -> 43,469; 109,077 ->
 43,541), so before the parts upload (bridge 1.0.267) any single body up to 65,535 B, about 18 s, arrived whole. The

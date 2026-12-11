@@ -38,7 +38,25 @@ export function choiceNumber(text: string): string | null {
   return index >= 0 ? String(index + 1) : null;
 }
 
-export function readerContent(text: string, menu?: { question: string; options: { value: string; label: string }[] } | null, progress = '', working = false): string {
+type MenuText = { question: string; options: { value: string; label: string; description?: string; freeText?: boolean; checked?: boolean; submit?: boolean }[];
+  kind?: 'ask'; highlighted?: string | null; header?: string; tabs?: string };
+
+// One option row of a Claude Code question dialog (kind 'ask'): '>' marks the PC's cursor, '[x]'/'[ ]' a
+// multiSelect tick; the 'Type something' row reads freeTextLabel; the Submit/Next row has no number.
+export function askOptionRow(o: MenuText['options'][number], highlighted: string | null | undefined, freeTextLabel: string): string {
+  const mark = o.value === highlighted ? '>' : ' ';
+  const box = o.checked === undefined ? '' : o.checked ? '[x] ' : '[ ] ';
+  const label = o.freeText ? freeTextLabel : o.label;
+  return o.submit ? `${mark} ${label}` : `${mark}${o.value}. ${box}${label}`;
+}
+
+// The reader text below a conversation while a choice menu is open. A Claude Code question dialog (kind 'ask')
+// shows its tab bar, header chip, question, every option with its description (indented) and the PC's cursor.
+export function readerContent(text: string, menu?: MenuText | null, progress = '', working = false, freeTextLabel = 'Type something…'): string {
+  if (menu?.kind === 'ask') {
+    const rows = menu.options.flatMap(o => [askOptionRow(o, menu.highlighted, freeTextLabel), ...(o.description ? [`    ${o.description}`] : [])]);
+    return [text.trim(), menu.tabs ?? '', menu.header ? `[${menu.header}]` : '', menu.question, ...rows, 'Click for choices.'].filter(Boolean).join('\n');
+  }
   if (menu) return [text.trim(), menu.question, ...menu.options.map(o => `${o.value}. ${o.label}`), 'Click for choices. Hold to speak a number.'].filter(Boolean).join('\n');
   return [text.trim(), working ? `~ ${progress || 'Working…'}` : ''].filter(Boolean).join('\n');
 }

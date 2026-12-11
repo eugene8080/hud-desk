@@ -33,6 +33,8 @@ const ERROR_STATUS = {
   'terminal-closed': 409,
   'read-only': 409,
   'unknown-choice': 400,
+  // The watch has no free-text flow: its click on Claude Code's 'Type something' row is refused.
+  'text-required': 400,
   'send-uncertain': 502,
   'orca-unavailable': 503,
 };

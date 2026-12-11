@@ -1,5 +1,51 @@
 # Session reader
 
+## Claude Code question dialog (AskUserQuestion) — 2026-12-11 UTC (worker coding-ask-dialog, NOT merged)
+
+Eugene's G2 report (2026-12-11): in Coding, answering a Claude Code question dialog from the glasses, no option click
+selected anything, and 'Type something' could not be typed. The answer that reached the dialog was '514' followed by his
+dictated sentence.
+
+Cause, read from Claude Code's own select code in the installed build (2026-12-11; no live dialog was opened, read or
+answered): a digit key selects option N only while the dialog's cursor is on a plain row. On the 'Type something' row
+(a text input) the select ignores digit keys, so they are typed into that row as text. HUD Desk sent every choice as a
+bare digit (bridge/orca.mjs choose): the click on option 4 moved the cursor into the text row, and the later clicks
+typed '5', '1', '4' there. His dictation was then typed into the same row and submitted: when Orca's chat view leaves
+the pane narrow, the dialog's hint line wraps, the old parser found no menu, and POST /api/say did not refuse.
+
+What the bridge does now (bridge/choices.mjs parseAskDialog, bridge/orca.mjs chooseAsk):
+- Recognition: the dialog's hint line 'Enter to select ... Esc to cancel', joined over up to 10 rows (a narrow pane
+  wraps it). Such a screen gives a menu of kind `ask`: the question (wrapped rows rejoined at the pane's width), the
+  header chip or the tab bar of several questions (`header`, `tabs`), every option with its description, the row
+  under the PC's cursor (`highlighted`), the 'Type something' row (`freeText`), multiSelect ticks (`checked`) and
+  the multiSelect 'Submit'/'Next' row (value `submit`). The review page ('Review your answers', 'Submit answers' /
+  'Cancel') is kind `ask` too. The id covers the question, the tab names and the options, not the cursor or ticks.
+  Every other numbered menu (permission prompts, Codex menus) keeps the old parser and the digit, unchanged.
+- A dialog the parser cannot read (option 1 scrolled off a 10-column pane) still answers `dialog: true` on
+  GET /api/thread; typed text (POST /api/say, quick replies, the native voice router's input check) is refused and
+  the glasses say the pane is too narrow (`askDialogUnreadable`).
+- A choice is never a digit. The bridge sends arrow keys (ESC [ A / ESC [ B) from the screen's cursor to the chosen
+  row, reads the screen again and continues only if it shows the same dialog with the cursor on that row (else
+  `menu-changed`, nothing more sent), then Enter. Enter selects (single-select; the dialog moves to the next question
+  by itself), toggles a multiSelect row, or presses 'Submit'/'Next'.
+- 'Type something': POST /api/choice with `text` (the reviewed answer). One line; control bytes and line breaks become
+  spaces, so an Escape cannot cancel and a newline cannot submit early. After the arrow keys and the cursor check, the
+  bridge types the text (no Enter), reads the screen, and presses Enter only if the row shows that text (else
+  `send-uncertain`). A multiSelect free-text row gets no Enter (typing ticks it; Enter would untick it). A row that
+  already holds text is not offered as free text (typing would append), and a click without text is refused
+  (`text-required`).
+- Glasses: the reader shows the tab bar, header, question, options with their descriptions, '>' on the PC's cursor and
+  '[x]'/'[ ]' ticks; the choice list opens on the PC's cursor. A click on 'Type something…' opens 'Your answer':
+  hold (or click) to dictate and review as usual, or type in the phone's reply box ('Answer to: <session>'; a
+  Bluetooth keyboard types there). Only the reviewed text is sent. Six new labels in nine languages.
+- HUD Watch: the watch's choice route uses the same arrow-key path; its click on the free-text row answers 400
+  `text-required` (no free-text flow on the watch).
+
+Not checked: the real dialog on a live session (Eugene's rule: synthetic fixtures only), the preview layout (options
+beside a preview box; modelled from the code), Orca passing ESC and CR through `terminal send --text` on Windows
+(documented: 'control bytes pass through'). Permission prompts in Claude Code can have text-input rows too ('Yes, and
+tell Claude what to do next'); they still receive a digit as before (outside this task).
+
 ## Usage — 2026-12-11 UTC
 
 Coding Usage shows Antigravity after Claude, Codex and Cursor on the glasses

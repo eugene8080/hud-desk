@@ -8,6 +8,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Claude Code question dialog from the G2 (worker coding-ask-dialog, 2026-12-11; NOT merged): Eugene's G2 check.**
+  After the merge and beta: in Coding, on a Claude session showing an AskUserQuestion dialog, (1) click an option: it
+  is selected (not typed); (2) a multiSelect question: clicks tick rows, 'Submit' submits; (3) 'Type something…' ->
+  dictate or type in the phone's reply box -> review -> the text appears in the dialog's row and is submitted; (4) with
+  the session in Orca's chat view (narrow pane) the dialog still reads, or the glasses say the pane is too narrow and
+  refuse typed text. Not checked live by the worker (synthetic fixtures only). docs/session-reader.md
+
 - [ ] **Held until after the Finance contest entry (Eugene's Orca Kanban, 2026-12-11):** Capital IQ in Markets,
   8BitDo Micro support, FMP affiliate in the app and website. For the affiliate task: the 'Get a free key' links
   come from one constant per provider (FMP_SIGNUP_URL and the Twelve Data one added by worker
