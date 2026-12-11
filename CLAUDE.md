@@ -38,7 +38,11 @@ print the account email) and `agy usage` (Antigravity, percent remaining). 2026-
 Graphics go to Gemini (Eugene, 2026-12-11, after an A/B of two Rain Archive HUD builds: "Keep the gemini one, discard the
 opus one. And use Gemini for graphics from now on, it's much much better"): visual and art work (HUD styles, concept
 art, screenshots, rendering) goes to Antigravity on Gemini 4 Neon (`worker-start --agent antigravity --model
-gemini-4-neon-xhigh` or `-high`), not Claude or Codex.
+gemini-4-neon-xhigh` or `-high`), not Claude or Codex. Graphics workers send image previews to Eugene's Telegram as
+they go, not only at the end (Eugene, 2026-12-11: "keep sending me image previews in telegram so i can steer
+earlier"): `python %LOCALAPPDATA%\HudDesk\tg_send_file.py <png> "<caption>"` (bot credential from Windows Credential
+Manager; prints only 'sent'). Bugs and features go to workers, not the coordinator ("send the news regression and
+dimming to workers, don't do it here").
 Task size picks the agent before usage does (Eugene, 2026-12-11, after the Cursor worker on Grok 4.7 256K reached 78%
 context on the Markets settings redesign: "maybe opus would be a better worker ... or maybe a Gemini model with 1M"):
 large, many-file tasks (UI redesigns across the nine i18n files, removals across app and bridge) go to Claude (Opus)
