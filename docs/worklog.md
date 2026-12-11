@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-style-smoked-strata-hybrid (Codex GPT-6, NOT merged): added Smoked Strata, a standalone
+Track 2 HUD renderer with frosted corner panes, slanted usage meters, and inverted meeting, waiting, and selection pills.
+The 576 × 288 Demo export uses all 16 green levels and leaves the 180 × 110 centre entirely clear. Its whole-screen clear
+share is 73.25% versus 74.55% for the concept. Visually checked the preview and side-by-side export under
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\06-smoked-strata-hybrid\`.
+The shared coding feed supplies waiting counts. The preview uses invented details to exercise both coding rows.
+TypeScript, the app build, and all five focused tests passed. The initial full suite stalled in
+`tests/antigravity.test.mjs`, which passed in isolation. The full retry at concurrency 8 passed 1,824 tests
+with two skips and zero failures.
+Open: registry integration, detailed live coding-feed data, and a G2 check. Scope held to the renderer, tests, and docs.
+
 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock now serves all nine company
 pages after the intraday chart for its three invented tickers, including 30 broker rows per company and weekly and
 monthly ANR history. A single mapper reads the mnemonic records. The mock route returns 404 for uncovered symbols.
