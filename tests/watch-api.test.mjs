@@ -98,6 +98,7 @@ async function serve(t, options = {}) {
   };
   const server = createBridge({
     token: PAIR, privateHosts: [HOST], localAgentsConfig: false,
+    watchConfig: options.watchConfig,
     beeperConfig: options.beeperConfig ?? {}, mailConfig: null, readerConfig: { enabled: false }, orcaClient: orca,
     localCloudOptions: { dir: folder, ...options.localCloud },
     beeperOptions: { speech, clientOptions: { readToken: async () => 'fixture-beeper-token', async transport(url, init) {
@@ -225,13 +226,48 @@ test('authorized watch use warms speech in the background, excluding public phot
   assert.equal(warmCalls, 1);
 });
 
-test('bridge listen warms watch speech when a watch key is configured', { timeout: 5000 }, async t => {
-  const warmed = Promise.withResolvers();
-  let warmCalls = 0;
-  await serve(t, { speech: { warmForWatch() { warmCalls++; warmed.resolve(); } } });
-  await warmed.promise;
-  assert.equal(warmCalls, 1);
+test('bridge listen enables residency when a watch key is configured', { timeout: 5000 }, async t => {
+  const resident = Promise.withResolvers();
+  await serve(t, { speech: {
+    warmForWatch() { assert.fail('Startup should use the resident policy'); },
+    setWatchResident: resident.resolve,
+  } });
+  assert.equal(await resident.promise, true);
 });
+
+test('bridge enables default watch speech residency on key setup and disables it on revocation',
+  { timeout: 5000 }, async t => {
+    const initial = Promise.withResolvers();
+    const configured = Promise.withResolvers();
+    const revoked = Promise.withResolvers();
+    const changes = [];
+    const { keys } = await serve(t, { noKey: true, speech: {
+      warmForWatch() { assert.fail('A key change should use the resident policy'); },
+      setWatchResident(enabled) {
+        changes.push(enabled);
+        if (changes.length === 1) initial.resolve();
+        else if (enabled) configured.resolve();
+        else revoked.resolve();
+      },
+    } });
+    await initial.promise;
+    assert.deepEqual(changes, [false]);
+    await keys.replace();
+    await configured.promise;
+    await keys.revoke();
+    await revoked.promise;
+    assert.deepEqual(changes, [false, true, false]);
+  });
+
+test('bridge with watch.speechResident false still warms speech on listen with a key',
+  { timeout: 5000 }, async t => {
+    const warmed = Promise.withResolvers();
+    await serve(t, { watchConfig: { speechResident: false }, speech: {
+      warmForWatch: warmed.resolve,
+      setWatchResident() { assert.fail('Resident mode is disabled'); },
+    } });
+    await warmed.promise;
+  });
 
 test('watch coding thread logs only numeric timing fields and records an older-page cache hit', async t => {
   const { get, logs } = await serve(t, { orca: {
@@ -579,11 +615,26 @@ test('watch decodes Ogg Opus and PCM WAV and dispatches English, Cantonese and a
     assert.equal((await post('transcribe?fmt=wav', ogg)).status, 415);
     assert.equal(audio.length, 4);
     assert.match(logs.filter(line => line.includes('/api/watch/transcribe 200')).at(-1),
-      /^\[watch\] \/api\/watch\/transcribe 200 count=1 \d+ms decode=0ms workerStart=29ms inference=13ms$/);
-    assert(logs.some(line => line.endsWith('decode=0ms workerStart=0ms inference=13ms')));
+      /^\[watch\] \/api\/watch\/transcribe 200 count=1 \d+ms decode=0ms workerStart=29ms inference=13ms engine=FunASR$/);
+    assert(logs.some(line => line.endsWith('decode=0ms workerStart=0ms inference=13ms engine=FunASR')));
     assert(!logs.join('\n').includes('Detected speech'));
     assert(!logs.join('\n').includes('Invented speech'));
   });
+
+test('watch logs FunASR when a cold worker fails to start', { skip: !ffmpeg && 'ffmpeg unavailable' }, async t => {
+  const { post, logs } = await serve(t, {
+    watch: { ffmpeg: () => ffmpeg },
+    speech: { async transcribePcm(_pcm, _lang, timing) {
+      timing.workerStart = 29;
+      throw new Error('Fixture model unavailable');
+    } },
+  });
+  const response = await post('transcribe?lang=auto&fmt=wav', pcmWav(Buffer.alloc(16000)));
+  assert.equal(response.status, 503);
+  assert.deepEqual(response.data, error('voice-unavailable'));
+  assert(logs.some(line => line.startsWith('[watch] /api/watch/transcribe 503 count=0 ') &&
+    line.endsWith('workerStart=29ms inference=0ms engine=FunASR')));
+});
 
 // ---- Chat photos (2026-12-08): POST /api/watch/chat/photo and the one-time link GET /api/watch/img/<token> ----
 const LINK = new RegExp('^' + PHOTO_PATH.replaceAll('/', '\\/') + '[A-Za-z0-9_-]{22}$');
@@ -698,7 +749,7 @@ for (const [voice, engine, startupLines] of [
   test(`watch reports ${engine} for ${voice} dictation${backend}`, { skip: !ffmpeg && 'ffmpeg unavailable' }, async t => {
     const calls = [];
     const transcript = 'Fixture speech';
-    const { post, request } = await serve(t, {
+    const { post, request, logs } = await serve(t, {
       voice, watch: { ffmpeg: () => ffmpeg, englishTranscribe: undefined },
       localCloud: {
         async whisperTranscribe(_pcm, lang, { mode }) {
@@ -725,6 +776,7 @@ for (const [voice, engine, startupLines] of [
     const watch = await post('transcribe?fmt=wav', pcmWav(Buffer.alloc(16000)));
     assert.equal(watch.status, 200);
     assert.deepEqual(watch.data, { text: transcript, lang: 'en', ms: 0, engine });
+    assert(logs.some(line => line.startsWith('[watch] /api/watch/transcribe 200 ') && line.endsWith(` engine=${engine}`)));
     const phone = await request('/api/transcribe', { method: 'POST', bearer: PAIR, data: Buffer.alloc(16000) });
     assert.equal(phone.status, 200);
     assert.deepEqual(phone.data, { text: transcript });

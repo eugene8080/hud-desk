@@ -2,7 +2,7 @@
 // アプリの静的ファイルも同じオリジンで配るので、CORS は不要。
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, unwatchFile, watchFile } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
 import { Readable } from 'node:stream';
@@ -36,7 +36,7 @@ import { createLocalCloudDispatch, localCloudAgents } from './local-cloud-dispat
 import { BRIDGE_VERSION } from './version.mjs';
 import { createWatch, handleWatch } from './watch.mjs';
 import { decodeWatchAudio, watchFfmpeg } from './watch-audio.mjs';
-import { watchKey } from './watch-key.mjs';
+import { WATCH_KEY_FILE, watchKey } from './watch-key.mjs';
 import { createWatchPhotos } from './watch-photo.mjs';
 import { createPublicImageListener, readPublicImagesConfig } from './watch-public-img.mjs';
 import { createMarkets, MarketsError } from './markets.mjs';
@@ -494,14 +494,17 @@ export function createBridge({
     const started = Date.now();
     try {
       if (choice === 'gemini' || choice === 'openrouter') {
+        const engine = choice === 'gemini' ? 'Gemini (cloud)' : 'OpenRouter (cloud)';
+        if (timing) timing.engine = engine;
         try {
           const text = await localCloudDispatch.transcribeCloud(choice, pcm, lang, { quiet: Boolean(timing) });
           if (!timing) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
-          return { text, engine: choice === 'gemini' ? 'Gemini (cloud)' : 'OpenRouter (cloud)' };
+          return { text, engine };
         } finally {
           if (timing) timing.inference = Date.now() - started;
         }
       }
+      if (timing) timing.engine = 'Whisper';
       const result = await whisperTranscribe(pcm, lang, {
         mode: choice === 'local-gpu' ? 'local-gpu' : 'local-cpu', waitMs: timing ? 5000 : 0, timing,
       });
@@ -516,7 +519,8 @@ export function createBridge({
     const { text } = await voiceTranscribe(q, pcm);
     return { text };
   };
-  const keyFile = watchKey(watchOptions.keyFile);
+  const keyPath = watchOptions.keyFile ?? WATCH_KEY_FILE;
+  const keyFile = watchKey(keyPath);
   const ffmpeg = watchOptions.ffmpeg ?? (() => watchFfmpeg(local.ffmpegPath) || watchFfmpeg(beeperSettings?.speech.ffmpeg));
   const englishAvailable = watchOptions.englishAvailable ?? (async () => {
     const choice = await localCloud.choice('voice');
@@ -529,12 +533,13 @@ export function createBridge({
   const watchSpeech = chat?.watchSpeech;
   const funAsrAvailable = () => Boolean(watchSpeech?.transcribePcm && watchSpeech.available?.());
   const watchLog = watchOptions.log ?? console.log;
+  const warmFailed = () => watchLog('[watch] speech warm-up failed');
   const warmWatchSpeech = () => {
     if (!watchSpeech?.warmForWatch) return;
     // Give the request its turn before checking executables and starting the process.
     setImmediate(async () => {
       try { await watchSpeech.warmForWatch(); }
-      catch { watchLog('[watch] speech warm-up failed'); }
+      catch { warmFailed(); }
     });
   };
   // HUD Watch chat photos (2026-12-08, bridge/watch-photo.mjs): the same ffmpeg as the watch's dictation. Tests can
@@ -553,6 +558,7 @@ export function createBridge({
     async transcribe(pcm, lang, timing) {
       if (lang === 'en') return englishTranscribe(pcm, timing);
       if (!funAsrAvailable()) throw new Error('Chat speech setup required');
+      timing.engine = FUNASR_ENGINE;
       const result = await watchSpeech.transcribePcm(pcm, lang, timing);
       if (typeof result?.text !== 'string' || !result.language) throw new Error('Chat speech inference failed');
       return { ...result, engine: FUNASR_ENGINE };
@@ -753,11 +759,25 @@ export function createBridge({
     if (startReader) server.once('listening', () => reader.start().catch(() => console.error('[reader] folder intake did not start')));
   }
   server.once('listening', warmStartup);
-  if (watchSpeech?.warmForWatch) server.once('listening', () => {
-    void keyFile.status().then(configured => {
-      if (configured && server.listening) warmWatchSpeech();
-    }).catch(() => watchLog('[watch] speech warm-up could not check the watch key'));
-  });
+  if (watchSpeech?.warmForWatch) {
+    const keepResident = watchConfig?.speechResident !== false && typeof watchSpeech.setWatchResident === 'function';
+    let keyCheck = 0;
+    const refreshWatchSpeech = async () => {
+      const check = ++keyCheck;
+      try {
+        const configured = await keyFile.status();
+        if (!server.listening || check !== keyCheck) return;
+        if (keepResident) watchSpeech.setWatchResident(configured, warmFailed);
+        else if (configured) warmWatchSpeech();
+      } catch { watchLog('[watch] speech warm-up could not check the watch key'); }
+    };
+    server.once('listening', () => {
+      // The key CLI can create, replace or revoke the file while the bridge is running.
+      if (keepResident) watchFile(keyPath, { persistent: false, interval: 1000 }, refreshWatchSpeech);
+      void refreshWatchSpeech();
+    });
+    if (keepResident) server.once('close', () => unwatchFile(keyPath, refreshWatchSpeech));
+  }
   if (publicImageListener) {
     // Starts with the main server; tests await watchPublicImagesReady so photo URLs see the origin.
     server.watchPublicImagesReady = new Promise(resolve => {

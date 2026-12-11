@@ -520,7 +520,8 @@ export function createWatch({
       try { result = await transcribe(pcm, lang, timing); }
       catch { throw new WatchError('voice-unavailable', 503); }
       const payload = { text: display(result.text, 8192), lang: result.language || lang, ms: Math.max(0, now() - started) };
-      if (payload.text && result.engine) payload.engine = display(result.engine, 24);
+      if (result.engine) timing.engine = display(result.engine, 24);
+      if (payload.text && result.engine) payload.engine = timing.engine;
       return fit(payload, [[payload, 'text']]);
     },
   };
@@ -618,8 +619,11 @@ export async function handleWatch(req, res, url, route, {
     if (photoLink) log(`[watch] ${path} ${res.statusCode} bytes=${served} ${ms}ms`);
     else {
       let stages = '';
-      if (dictation) stages = ` decode=${timing.decode}ms workerStart=${timing.workerStart}ms inference=${timing.inference}ms`;
-      else if (timing) stages = ` list=${timing.list}ms thread=${timing.thread}ms history=${timing.history}ms build=${timing.build}ms revision=${timing.revision}ms cache=${timing.cache}`;
+      if (dictation) {
+        const engine = display(timing.engine, 24);
+        stages = ` decode=${timing.decode}ms workerStart=${timing.workerStart}ms inference=${timing.inference}ms`;
+        if (engine) stages += ` engine=${engine}`;
+      } else if (timing) stages = ` list=${timing.list}ms thread=${timing.thread}ms history=${timing.history}ms build=${timing.build}ms revision=${timing.revision}ms cache=${timing.cache}`;
       log(`[watch] ${path} ${res.statusCode} count=${count} ${ms}ms${stages}`);
     }
     if (res.statusCode >= 500) {

@@ -33,7 +33,7 @@ async function convert(ffmpeg, source, wav) {
   });
 }
 
-function startWorker(python, settings) {
+function startWorker(python, settings, onStop) {
   const args = ['-I', '-u', script, settings.language, settings.script, String(MAX_SECONDS),
     settings.modelDir || '', settings.vadDir || ''];
   const child = spawn(python, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
@@ -53,8 +53,10 @@ function startWorker(python, settings) {
     lines.close();
     child.kill();
     complete(null, new Error('Chat speech worker stopped'));
+    onStop();
   }
   child.on('error', stop);
+  child.on('exit', stop);
   child.stdin.on('error', stop);
   lines.on('close', stop);
   lines.on('line', line => {
@@ -80,14 +82,15 @@ function startWorker(python, settings) {
 }
 
 export function createChatSpeech(settings, { start = startWorker, convertAudio = convert, now = () => performance.now() } = {}) {
-  let queue = Promise.resolve(), idle, worker;
+  let queue = Promise.resolve(), idle, retry, worker;
   let closed = false, active = false, ready = false, watchUntil = 0;
-  let warmAfter = 0;
+  let resident = false, warmAfter = 0, reportWarmFailure;
   const stop = () => {
     clearTimeout(idle);
-    worker?.stop();
+    const current = worker;
     worker = undefined;
     ready = false;
+    current?.stop();
   };
   process.once('exit', stop);
   const ffmpegPath = () => executable('ffmpeg') || (settings.ffmpeg && existsSync(settings.ffmpeg) ? settings.ffmpeg : undefined);
@@ -99,7 +102,7 @@ export function createChatSpeech(settings, { start = startWorker, convertAudio =
   };
   function scheduleIdle() {
     clearTimeout(idle);
-    if (ready && !active) {
+    if (!resident && ready && !active) {
       // Messaging keeps its two-minute timeout without cutting short a recent watch extension.
       idle = setTimeout(stop, Math.max(CHAT_IDLE_MS, watchUntil - now()));
       idle.unref();
@@ -107,26 +110,51 @@ export function createChatSpeech(settings, { start = startWorker, convertAudio =
   }
   // Keep sharing startup until its promise settles, even if the child has just exited.
   const hasWorker = () => worker && (!ready || worker.alive);
-  const backOffWarmUp = () => { warmAfter = now() + WARM_BACKOFF_MS; };
+  function scheduleRetry() {
+    clearTimeout(retry);
+    if (!resident || closed || hasWorker()) return;
+    retry = setTimeout(() => {
+      if (now() < warmAfter) scheduleRetry();
+      else void warmForWatch().catch(() => reportWarmFailure?.());
+    }, Math.max(0, Math.ceil(warmAfter - now())));
+    retry.unref();
+  }
+  function backOffWarmUp() {
+    warmAfter = now() + WARM_BACKOFF_MS;
+    scheduleRetry();
+  }
+  function workerFailed(current) {
+    if (worker !== current) return;
+    stop();
+    backOffWarmUp();
+  }
   function ensureWorker(python, forWatch) {
     if (hasWorker()) return worker;
+    clearTimeout(retry);
     stop();
     let starting;
     try {
-      starting = worker = start(python, settings);
+      starting = worker = start(python, settings, () => {
+        // The readiness promise handles exits during startup.
+        if (ready && resident) workerFailed(starting);
+      });
     } catch (error) {
       backOffWarmUp();
       throw error;
     }
     void starting.ready.then(() => {
       if (worker !== starting) return;
+      if (resident && !starting.alive) {
+        workerFailed(starting);
+        return;
+      }
       ready = true;
-      if (forWatch) watchUntil = now() + WATCH_IDLE_MS;
+      // Renew a background warm-up's window only if the key policy has not cleared it.
+      if (forWatch && watchUntil > 0) watchUntil = now() + WATCH_IDLE_MS;
       scheduleIdle();
     }, () => {
       if (worker !== starting) return;
-      backOffWarmUp();
-      stop();
+      workerFailed(starting);
     });
     return starting;
   }
@@ -144,17 +172,22 @@ export function createChatSpeech(settings, { start = startWorker, convertAudio =
         if (closed) throw new Error('Chat speech stopped');
         const cold = !ready || !worker?.alive;
         const starting = now();
+        let current;
         try {
-          await ensureWorker(python, forWatch).ready;
+          current = ensureWorker(python, forWatch);
+          await current.ready;
         } finally {
           if (timing && cold) timing.workerStart = Math.round(now() - starting);
         }
         if (closed) throw new Error('Chat speech stopped');
         const inference = now();
         try {
-          return await worker.transcribe(wav, language);
+          const result = await current.transcribe(wav, language);
+          if (resident && result?.error) workerFailed(current);
+          return result;
         } catch (error) {
-          stop();
+          if (resident) workerFailed(current);
+          else if (worker === current) stop();
           throw error;
         } finally {
           if (timing) timing.inference = Math.round(now() - inference);
@@ -169,20 +202,33 @@ export function createChatSpeech(settings, { start = startWorker, convertAudio =
     queue = work.catch(() => {});
     return work;
   }
+  async function warmForWatch() {
+    if (closed) return;
+    watchUntil = now() + WATCH_IDLE_MS;
+    if (hasWorker()) {
+      scheduleIdle();
+      return;
+    }
+    // Explicit requests still use ensureWorker and may retry during this window.
+    if (now() < warmAfter) return;
+    const python = pythonPath();
+    if (python && ffmpegPath()) await ensureWorker(python, true).ready;
+    else if (resident) backOffWarmUp();
+  }
   return {
     // Offered to the app only when both tools exist; models are checked by the worker on first use.
     available: () => !closed && Boolean(ffmpegPath() && pythonPath()),
-    async warmForWatch() {
-      if (closed) return;
-      watchUntil = now() + WATCH_IDLE_MS;
-      if (hasWorker()) {
-        scheduleIdle();
-        return;
+    warmForWatch,
+    setWatchResident(enabled, onWarmFailure) {
+      if (closed || resident === enabled) return;
+      resident = enabled;
+      reportWarmFailure = onWarmFailure;
+      if (resident) scheduleRetry();
+      else {
+        clearTimeout(retry);
+        watchUntil = 0;
       }
-      // Explicit requests still use ensureWorker and may retry during this window.
-      if (now() < warmAfter) return;
-      const python = pythonPath();
-      if (python && ffmpegPath()) await ensureWorker(python, true).ready;
+      scheduleIdle();
     },
     transcribe(loadAudio) {
       return inWorker(async (folder, wav) => {
@@ -195,6 +241,6 @@ export function createChatSpeech(settings, { start = startWorker, convertAudio =
     },
     // Watch uploads have already passed the stricter stdin decoder and duration bound.
     transcribePcm: (pcm, language, timing) => inWorker((_folder, wav) => writeFile(wav, pcmWav(pcm)), language, timing, true),
-    close() { closed = true; stop(); process.removeListener('exit', stop); },
+    close() { closed = true; clearTimeout(retry); stop(); process.removeListener('exit', stop); },
   };
 }
