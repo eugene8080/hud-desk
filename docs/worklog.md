@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.257 (bridge 1.0.257, app unchanged): coordinator merged worker coding-chat-wrap (Claude;
+182beed; merge 1fbf817). Eugene: "the G2 display for the sessions only work properly when the orca is on terminal
+display; it doesn't wrap properly when it's in chat view". Verified cause (worker, read-only, Orca 1.4.288): Orca's
+chat view leaves the hidden PTY 10-22 columns wide and reports no columns; only 3 of 22 live panes had a verified
+transcript ('quit'-origin Orca records were refused); the screen reflow counted rows of 40+ columns only, so a
+22-column Codex reply reached the glasses as 35 lines and 10-column Claude screens gave no text. Fix: narrow panes
+(widest row under 40) answer from the verified transcript's newest turn, else Orca's own agent read, else the screen
+rejoined at its own width; 'quit' records bind under the same identity checks; box-drawing rows keep their breaks.
+Coordinator review: identity checks unchanged for 'quit'; old vs new reflow identical on the 18 wide live panes
+(worker). NOT done: unbound Codex panes still read their (rejoined) screen; choice menus and progress still parse
+narrow screen rows; Eugene's G2 and watch check in chat view (TODOS.md). Bridge restart: in this commit.
+
 2026-12-11 UTC beta 1.0.256 (bridge 1.0.256, app unchanged): coordinator merged worker watch-speech-warm (Codex;
 0e382a6 and review follow-up b35dc0b; merge e185321). Eugene: "now the watch does not work for voice to text, whereas
 the glasses do work". Cause (coordinator, measured): the watch's default language `auto` uses the FunASR worker
@@ -46,7 +58,7 @@ glasses' immediate busy response. The full Node suite ran 1,630 tests (1,628 pas
 worker did NOT run live bridge or watch checks, publish a beta, push, merge, restart the bridge, or edit the local
 config or watch app.
 
-2026-12-11 UTC worker coding-chat-wrap (Claude; NOT merged, no beta, no bridge restart). Eugene: "the G2 display for
+2026-12-11 UTC worker coding-chat-wrap (Claude; merged 1fbf817, beta 1.0.257). Eugene: "the G2 display for
 the sessions only work properly when the orca is on terminal display; it doesn't wrap properly when it's in chat view".
 Verified cause (read-only, Orca 1.4.288, his live sessions; no input sent, no view switched): (1) while Orca shows a
 session as a chat, the hidden pane's PTY stays narrow: two Claude panes at 10 columns (one had been 142 a few minutes

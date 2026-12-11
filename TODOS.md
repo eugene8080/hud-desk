@@ -8,7 +8,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
-- [ ] **Coding in Orca's chat view (worker coding-chat-wrap, 2026-12-11; NOT merged): Eugene's G2 and watch check.**
+- [ ] **Coding in Orca's chat view (worker coding-chat-wrap, 2026-12-11; beta 1.0.257): Eugene's G2 and watch check.**
   With a Claude session and a Codex session shown in Orca's chat view, open each on the glasses and on the watch: the
   text should read as in terminal view (whole paragraphs, paths and URLs unbroken). A Claude pane without a verified
   transcript shows Orca's own read, where messages over about 1,200 characters end '… (truncated)'. Known gaps: a

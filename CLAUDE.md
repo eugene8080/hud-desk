@@ -95,12 +95,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC beta 1.0.257 (bridge 1.0.257, app unchanged): worker coding-chat-wrap (Claude) merged: Coding pages
+  read the same when Orca shows a session in chat view (narrow hidden PTY): transcript first, Orca's agent read, then
+  the screen rejoined at its own width. Open: his G2/watch check in chat view (TODOS.md); worker markets-chart-axes
+  (Cursor) running.
 - 2026-12-11 UTC beta 1.0.256 (bridge 1.0.256, app unchanged): worker watch-speech-warm (Codex) merged: HUD Watch
   dictation timed out on a cold FunASR start (36.7 s after a restart); the worker now warms on watch activity and at
   start, stays 10 min after watch use, backs off failed warm-ups. Open: his watch dictation check; workers
   markets-chart-axes (Cursor) and coding-chat-wrap (Claude) running.
 - 2026-12-11 UTC worker watch-speech-warm (Codex; merged, beta 1.0.256) added background FunASR warm-up with ten-minute failure backoff, a ten-minute watch idle window, dictation stage timings, and a five-second watch wait for busy Whisper. See docs/watch-api.md and docs/worklog.md.
-- 2026-12-11 UTC worker coding-chat-wrap (Claude; NOT merged, bridge only): Orca's chat view leaves a session's PTY
+- 2026-12-11 UTC worker coding-chat-wrap (Claude; merged, beta 1.0.257, bridge only): Orca's chat view leaves a session's PTY
   10-22 columns wide and most panes read the screen, so Coding pages broke. Now 'quit' Orca records bind the
   transcript, a narrow pane reads its transcript (else Orca's own `agent read`), and the screen reflow uses a narrow
   capture's own width and rejoins cut paths/URLs; wide captures unchanged. Open: his G2/watch check. See docs/worklog.md.
@@ -574,7 +578,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.256. When Even Hub
+  1.0.257. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
