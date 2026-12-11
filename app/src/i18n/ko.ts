@@ -1028,6 +1028,8 @@ export const ko: Record<Key, string> = {
   offlineStatusOnPhone: "휴대폰에서 읽음",
   offlineOnPhone: "휴대폰",
   offlineEmpty: "휴대폰에 아직 없음",
+  offlineEmptyHow: "연 문서는 여기에 30일간 보관됩니다",
+  offlineReaderHint: "읽기는 휴대폰 사본으로 작동합니다",
   offlineNeedsPc: "PC가 필요합니다. 연결한 뒤 다시 시도하세요.",
   offlineKeep: "휴대폰에 보관",
   offlineUnkeep: "휴대폰에서 삭제",

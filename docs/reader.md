@@ -1429,6 +1429,26 @@ Places and bookmarks are queued on the phone and sent by the next sync. Ask AI, 
 say *This needs your PC*. Refresh in the long-press menu tries the bridge, and so does a probe every 30 s while the list is on screen. Every
 other module keeps today's offline page.
 
+**Airplane mode from any module (2026-12-11, worker reader-airplane).** Eugene on beta 1.0.265: "I tested airplane mode and the reader
+module disappeared." Cause: the offline start offered the Reader only when the saved module was `reader` (`connect()` in
+`app/src/main.ts`, since the reader-offline commit 13f1e27f, beta 1.0.216). Beta 1.0.244 (1ab5a784, Markets on the phone) made it visible:
+the offline start now draws a module list and a phone bar that offer Markets, and the Reader was not in them; the phone bar showed only
+Markets while not connected; and the Coding page stayed a text page, so the glasses had no strip to switch from. Now:
+- **Any failed connect** (not Demo) offers the Reader on the glasses (module list, strip on row 0, Tab, Ctrl+4) whatever the saved module,
+  with or without copies. The start module stays the saved one (Reader; Markets with a phone source; else Coding).
+- **A module that needs the PC** (Coding) shows `Cannot reach your PC` as a module list: row 0 is the module button (strip, Tab), row 1
+  reconnects on a click, row 2 says `Reader works from the phone's copy` (`offlineReaderHint`, nine languages). Not paired: the text
+  page as before (no Reader offered).
+- **No copies**: the Reader list shows `Nothing on the phone yet` and `Documents you open are kept here 30 days` (`offlineEmptyHow`,
+  nine languages) instead of hiding the module.
+- **Losing the bridge mid-session**: a Reader list read that fails as unreachable opens the phone copy also when it is empty (before:
+  only with content, else `Reader unavailable`).
+- **Phone**: while offline the bar keeps the Reader button (when a phone copy is possible, not Demo), the Reader page shows the glasses'
+  offline list (the mirror), the add card is hidden, and the card neither reads the bridge nor starts its 20 s poll (`readerAway`,
+  `app/src/phone.ts`).
+Tests: `tests/ui.test.mjs` 'airplane mode ...' and 'losing the bridge mid-session ...', `tests/reader-card.test.mjs` 'airplane mode ...'
+(each fails on 1.0.265's code).
+
 **Privacy.** Documents saved on the phone are in the Even app's storage on this phone (IndexedDB of its WebView, or the SDK's local storage) and
 are sent nowhere. *Clear phone copy* (Settings) removes them; it keeps the queue of places and bookmarks the bridge has not received yet.
 Demo mode saves nothing.

@@ -95,6 +95,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker reader-airplane (Claude; NOT merged): the Reader is offered in airplane mode from any module
+  (glasses list, strip, Tab/Ctrl+4, phone bar); cause: offline start offered it only when the saved module was 'reader'
+  (13f1e27f), exposed by 1.0.244's offline module list (1ab5a784). Open: his airplane test (TODOS.md). See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): worker markets-combined (Antigravity) merged: Twelve Data and
   FMP selectable together; the FMP watchlist key bug fixed. Open: his phone/G2 check with both keys.
 - 2026-12-11 UTC beta 1.0.264 (bridge 1.0.264, app unchanged): worker watch-dictation-size (Cursor, via the HUD Watch

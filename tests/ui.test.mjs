@@ -12363,10 +12363,76 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
 test('offline: nothing saved shows an empty list; Demo mode and other modules keep today\'s offline page', async () => {
   const empty = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader' },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
-  assert.deepEqual(readerRows(empty), ['Nothing on the phone yet']);
+  assert.deepEqual(readerRows(empty), ['Nothing on the phone yet', 'Documents you open are kept here 30 days']);
   const coding = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'coding' },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
   assert.match(JSON.stringify(coding.pages.at(-1)), /Cannot reach your PC/);
+});
+
+// ---- Airplane mode (2026-12-11, worker reader-airplane; Eugene on beta 1.0.265: "I tested airplane mode and the reader
+// module disappeared") ----
+// Until this fix the offline start offered the Reader only when the saved module was 'reader' (13f1e27f, beta 1.0.216);
+// from any other module the module list (beta 1.0.244: Coding and Markets) had no Reader, and the Coding page was a text
+// page, so the glasses had no strip to reach it. These tests start from Coding, Email and Markets, with and without copies.
+const offlineBook = 'Harbour field notes, first page.\n\nSecond page, still on the phone.';
+const seededBook = () => seededPhoneCopy(store => store.saveDoc({ item: savedItem('b1', 'Harbour field notes', { kind: 'pdf', engine: 'text', length: offlineBook.length }),
+  doc: { text: offlineBook, position: 0 } }));
+const coldOffline = async (module, seed = {}, extra = {}) => moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'),
+  storage: { code: 'eho1.fixture.code', module, ...seed }, capabilities: { modules: ['coding', 'email', 'reader'] }, reader: awayReader(extra.calls ?? []), ...extra });
+
+test('airplane mode, cold start from Coding: the Reader is offered, the Coding page is a module list, the strip opens the phone copy', async () => {
+  const calls = [];
+  const h = await coldOffline('coding', await seededBook(), { calls });
+  assert.deepEqual([...h.phone().modules().offered], ['coding', 'reader'], 'the Reader is offered without the bridge');
+  assert.equal(h.phone().modules().selected, 'coding');
+  assert.match(container(h, 'head').content, /^\[Coding\]/, 'the offline Coding page is a module list (row 0 is the module button)');
+  assert.deepEqual(readerRows(h), ['Cannot reach your PC', "Reader works from the phone's copy"]);
+  // Row 1 is under the cursor; up to row 0, then the strip: one step right is the Reader.
+  await h.scroll('up');
+  await stripTo(h, 1);
+  assert.equal(h.phone().modules().selected, 'reader');
+  assert.deepEqual(readerRows(h), ['Harbour field notes']);
+  assert.ok(rightColumn(h).includes('[PDF|On phone]'), rightColumn(h).join('|'));
+  await h.pickRow(1);
+  assert.ok(readerOpen(h), 'the copy opens');
+  assert.ok(JSON.stringify(h.pages.at(-1)).includes('Harbour field notes, first page.'));
+  assert.deepEqual(calls.filter(name => name === 'doc' || name === 'list'), [], 'nothing is read from the bridge');
+});
+
+test('airplane mode, cold start from Email: Tab and Ctrl+4 reach the Reader; Coding keeps Cannot reach your PC', async () => {
+  const h = await coldOffline('email', await seededBook());
+  assert.deepEqual([...h.phone().modules().offered], ['coding', 'reader'], 'Email needs the PC');
+  assert.match(JSON.stringify(h.pages.at(-1)), /Cannot reach your PC/);
+  await h.key('Tab'); await h.debounce();
+  assert.equal(h.phone().modules().selected, 'reader');
+  assert.deepEqual(readerRows(h), ['Harbour field notes']);
+  await h.key('Tab'); await h.debounce();
+  assert.equal(h.phone().modules().selected, 'coding');
+  assert.match(JSON.stringify(h.pages.at(-1)), /Cannot reach your PC/);
+  await h.key('4', { ctrlKey: true }); await h.debounce();
+  assert.equal(h.phone().modules().selected, 'reader');
+  assert.deepEqual(readerRows(h), ['Harbour field notes']);
+  // The phone bar is offered the Reader too (phone.ts keeps it while offline; tests/reader-card.test.mjs 'airplane mode').
+  assert.equal(lastConnection(h), 'offline');
+});
+
+test('airplane mode with no copies: the Reader is still offered and explains itself', async () => {
+  const h = await coldOffline('coding');
+  assert.ok(h.phone().modules().offered.includes('reader'));
+  await h.key('4', { ctrlKey: true }); await h.debounce();
+  assert.deepEqual(readerRows(h), ['Nothing on the phone yet', 'Documents you open are kept here 30 days']);
+  assert.doesNotMatch(JSON.stringify(h.pages.at(-1)), /Reader unavailable|Cannot reach your PC/);
+});
+
+test('losing the bridge mid-session: the Reader opens on the phone copy, also an empty one, instead of Reader unavailable', async () => {
+  const calls = [];
+  const h = await moduleHarness({ paired: true, storage: { code: 'eho1.fixture.code', module: 'coding' },
+    capabilities: { modules: ['coding', 'reader'] }, reader: awayReader(calls) });
+  assert.equal(lastConnection(h), 'connected');
+  await h.key('4', { ctrlKey: true }); await h.debounce();
+  assert.equal(h.phone().modules().selected, 'reader');
+  assert.ok(calls.includes('list'), 'the Reader asked the bridge first');
+  assert.deepEqual(readerRows(h), ['Nothing on the phone yet', 'Documents you open are kept here 30 days']);
 });
 
 // ---- News headline gutter (2026-12-07; app/src/reader-news.ts headlineMarker) ----

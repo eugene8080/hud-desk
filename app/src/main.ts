@@ -2166,12 +2166,28 @@ function cancelModuleSwitch() {
 
 function showModule(mounted?: SessionMenuScreen, opening = false) {
   if (activeModule === 'markets') return opening ? refreshMarkets(mounted) : marketsHome(undefined, undefined, mounted);
-  if (marketsDisconnected && activeModule !== 'reader') return show(marketsDisconnected);
+  if (marketsDisconnected && activeModule !== 'reader') return showDisconnected(marketsDisconnected);
   if (activeModule === 'ai') return aiHome(undefined, undefined, mounted);
   if (activeModule === 'reader') return readerHome(undefined, undefined, mounted);
   if (activeModule === 'chat') return chatHome(undefined, undefined, mounted);
   if (activeModule === 'email') return mailHome(undefined, undefined, mounted);
   return home(undefined, undefined, mounted);
+}
+
+// A module that needs the PC while the bridge cannot be reached (2026-12-11, worker reader-airplane). With the Reader
+// offered offline, the page is a module list, so row 0's button opens the module strip and Tab cycles: the glasses reach
+// the Reader without a keyboard. Row 1 is 'Cannot reach your PC' (a click reconnects, as the text page's click did), row
+// 2 says the Reader works from the phone. Not paired (no Reader offered): the text page as before.
+function showDisconnected(page: TextScreen) {
+  if (!modules.includes('reader') || modules.length < 2) return show(page);
+  const reconnect = () => { void connect(); };
+  const rows: SessionColumns[] = [{ marker: '', title: page.title ?? tr('offlineTitle'), right: '' },
+    { marker: '', title: tr('offlineReaderHint'), right: '' }];
+  return showModuleList(activeModule, 0, 1, {
+    columns: rows, items: rows.map(compactRow), headings: [2],
+    menuActions: [{ id: 1001, label: tr('refresh'), run: reconnect }],
+    onPick: i => { if (i === 0) reconnect(); },
+  });
 }
 
 function selectModule(next: GlassModule) {
@@ -2948,10 +2964,6 @@ function openOffline(): Promise<OfflineStore | null> {
 // lazily; menus must not wait for it to finish (2026-12-07: Location row was missing online while offlineStore
 // was still null). openOffline() still runs at connect and before filtered lists / |P marks.
 const offlineUsable = () => !demoConnection;
-async function offlineHasContent() {
-  const store = await openOffline();
-  return !!store && (store.list().length > 0 || store.feeds().some(feed => feed.headlines.length > 0));
-}
 async function offlineHasNews() {
   const store = await openOffline();
   return !!store && store.feeds().some(feed => feed.headlines.length > 0);
@@ -3177,12 +3189,13 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   const items = infos.slice(page * size, (page + 1) * size).map(infoToItem);
   readerShownItems = items;
   const rows = items.length ? items.map(item => filtered ? markRow(readerColumns(item, { native: listText === 'native' }), true) : offlineColumns(store!.info(item.id)!))
-    : [{ marker: '', title: tr('offlineEmpty'), right: '' } as SessionColumns];
+    : [{ marker: '', title: tr('offlineEmpty'), right: '' } as SessionColumns,
+      ...(filtered ? [] : [{ marker: '', title: tr('offlineEmptyHow'), right: '' } as SessionColumns])];
   const columns: SessionColumns[] = [...(tabRow ? [tabRow] : []), ...rows];
   const stride = bridgeStride(size, readerFirstRow + lead);
   const shown = await showModuleList('reader', page, selected, { columns, stride, mirror: { tab: readerTab, place: '', lead, items }, count: rangeLabel(page * size, items.length, infos.length),
     unread: savedUnread, omitUnread: lead > 0, firstItem: lead, itemCount: items.length,
-    items: columns.map(compactRow), headings: items.length ? undefined : [1 + lead],
+    items: columns.map(compactRow), headings: items.length ? undefined : rows.map((_, i) => 1 + lead + i),
     onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
     onNextPage: (page + 1) * size < infos.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
     menuActions: [refresh, ...phoneMenu, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => filtered ? askDeleteAt(items, up) : needsPcPage(tr('readerDelete'), up ?? (() => readerOfflineHome())) },
@@ -3507,7 +3520,7 @@ async function marketsChanged(settings?: MarketsSettings, fromPicker = false) {
     if (modules.includes('reader')) return choosePhoneModule('reader');
     activeModule = 'coding';
     phone?.render();
-    return show(marketsDisconnected);
+    return showDisconnected(marketsDisconnected);
   }
   if (marketsDisconnected && current === marketsDisconnected && deskMarkets.phoneSelected()) return choosePhoneModule('markets');
   const s = current;
@@ -4403,7 +4416,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       let overview: Awaited<ReturnType<typeof api.reader.news>>;
       try { overview = await api.reader.news(); }
       catch (e) {
-        if (!mounted && active() && isUnreachable(e) && await offlineHasContent()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+        if (!mounted && active() && isUnreachable(e) && offlineUsable()) { bridgeAway = true; return readerOfflineHome(page, selected); }
         throw e;
       }
       if (!active()) return;
@@ -4451,7 +4464,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       let result: Awaited<ReturnType<typeof api.reader.newsList>>;
       try { result = await api.reader.newsList(feed.id, page, size); }
       catch (e) {
-        if (!mounted && active() && isUnreachable(e) && await offlineHasContent()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+        if (!mounted && active() && isUnreachable(e) && offlineUsable()) { bridgeAway = true; return readerOfflineHome(page, selected); }
         throw e;
       }
       if (!active()) return;
@@ -4509,7 +4522,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       let roots: Awaited<ReturnType<typeof api.reader.library>>['roots'];
       try { roots = (await api.reader.library(false)).roots; }
       catch (e) {
-        if (!mounted && active() && isUnreachable(e) && await offlineHasContent()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+        if (!mounted && active() && isUnreachable(e) && offlineUsable()) { bridgeAway = true; return readerOfflineHome(page, selected); }
         throw e;
       }
       if (!active()) return;
@@ -4605,8 +4618,9 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       if (current === shown && activeModule === 'reader' && fontRevision === listFontRevision && !shown.paging && !modulePending) void readerHome(page, undefined, shown);
     }, items.some(item => item.status === 'converting') ? READER_RETRY_MS : READER_POLL_MS);
   } catch (error) {
-    // The bridge cannot be reached and the phone has documents: the Reader goes on from the phone's copy.
-    if (!mounted && active() && isUnreachable(error) && await offlineHasContent()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+    // The bridge cannot be reached: the Reader goes on from the phone's copy, also an empty one (its list says how it fills;
+    // until 2026-12-11 an empty copy fell through to 'Reader unavailable').
+    if (!mounted && active() && isUnreachable(error) && offlineUsable()) { bridgeAway = true; return readerOfflineHome(page, selected); }
     if (!mounted && active()) await showModuleList('reader', page, 0, {
       columns: [{ marker: '', title: tr('readerUnavailable'), right: '' }],
       items: [tr('readerUnavailable')], headings: [1], menuActions: [refresh],
@@ -9305,14 +9319,16 @@ async function connect() {
     diag(tr('diagNg', (e as Error).message, tr('viaCode'), currentBase()));
     marketsBridgeOffered = false;
     marketsDisconnected = { kind: 'text', title: tr('offlineTitle'), text: tr('offline', (e as Error).message), onClick: () => connect() };
-    // Reading without the PC (2026-12-07): when the Reader was the module in use, it opens on the phone's copy; every other
-    // module keeps this page.
-    const offlineReader = isUnreachable(e) && !demoConnection && await prefs.get('module') === 'reader';
-    if (offlineReader) {
-      bridgeAway = true;
-    }
-    modules = phoneMarketsModules(offeredModules(offlineReader ? ['reader'] : []), deskMarkets.phoneSelected());
-    activeModule = offlineReader ? 'reader' : deskMarkets.phoneSelected() ? 'markets' : 'coding';
+    // Reading without the PC (2026-12-07; airplane fix 2026-12-11, worker reader-airplane): the Reader is ALWAYS offered
+    // when the bridge cannot be reached, on the glasses (module list, strip, Tab, Ctrl+4) and the phone bar, and it opens on
+    // the phone's copy (an empty copy says so). Until 2026-12-11 it was offered only when the saved module was 'reader'
+    // (13f1e27f), so a start in airplane mode from any other module had no Reader at all; since beta 1.0.244 (1ab5a784)
+    // the offline start shows a module list and a phone bar with Markets in them, where the Reader was simply missing.
+    // Any connect failure counts (not only isUnreachable): the copies are on the phone, whatever the bridge answered.
+    const savedModule = await prefs.get('module');
+    bridgeAway = true;
+    modules = phoneMarketsModules(offeredModules(['reader']), deskMarkets.phoneSelected());
+    activeModule = savedModule === 'reader' ? 'reader' : deskMarkets.phoneSelected() ? 'markets' : 'coding';
     phone?.connection({ state: 'offline', error: (e as Error).message });
     return showModule(undefined, true);
   }
