@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.262 (bridge 1.0.262, app unchanged): coordinator merged worker watch-speech-resident (Codex;
+ea8cedb; merge acddf5b). Cause (coordinator, from process start times): Eugene's first watch dictation after a quiet
+spell took 17.2 s (workerStart 15.1 s) because FunASR had stopped after its 10-minute watch idle window; whisper-server
+ran unchanged since the bridge start (08:16:44 UTC), the FunASR worker started at 08:36:50 UTC with the request. The
+HUD Watch coordinator session reported it (first read as Whisper; the watch logs the answer's language). Now FunASR
+stays loaded while a watch key exists (`watch.speechResident`, default on; the key file is watched, so creating or
+revoking a key applies without a restart); a failed worker restarts after the 10-minute backoff; the watch dictation
+log line names the engine. FunASR's resident size on the bridge PC: about 1.4 GB (125 GB RAM). Bridge restart: in
+this commit; version sent to the HUD Watch coordinator.
+
 2026-12-11 UTC worktree cleanup (coordinator): removed the finished worker worktrees voice-path, watch-say-errors,
 watch-speech-warm, coding-chat-wrap, markets-chart-axes, usage-antigravity, watch-transcript-engine (orca-glass) and
 watch-dictate-first (hud-watch), all merged; and eight older empty leftovers (watch-crop, watch-thread-speed,
@@ -30,7 +40,7 @@ worktrees also stayed locked for some minutes after their terminals closed. Afte
 chat-voice-translate (follow-up running), watch-speech-resident (new), huddesk-vid and tailscale-reconnect (other
 sessions). Not touched: workspaces\orca-glass\hud-export-test-* (two test folders from 2026-12-10, not worktrees).
 
-2026-12-11 UTC worker watch-speech-resident (Codex GPT-6, NOT merged). The bridge 1.0.261 watch dictation
+2026-12-11 UTC worker watch-speech-resident (Codex GPT-6; merged acddf5b, beta 1.0.262). The bridge 1.0.261 watch dictation
 took 17,154 ms, including 15,149 ms waiting for FunASR after its idle timeout. A configured watch key now
 keeps FunASR resident by default (about 1.4 GB on the bridge PC). Key setup and revocation apply while the
 bridge is running. Self-hosters can set `watch.speechResident` to `false` in `bridge/config.local.json` to use the

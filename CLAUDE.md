@@ -95,7 +95,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
-- 2026-12-11 UTC worker watch-speech-resident (Codex, NOT merged): FunASR stays loaded with a watch key by default, retries failures after ten minutes, and watch dictation logs the engine.
+- 2026-12-11 UTC beta 1.0.262 (bridge 1.0.262, app unchanged): worker watch-speech-resident (Codex) merged: FunASR stays
+  loaded while a watch key exists, so watch dictation never waits for a cold start (was 15 s); about 1.4 GB.
+- 2026-12-11 UTC worker watch-speech-resident (Codex; merged, beta 1.0.262): FunASR stays loaded with a watch key by default, retries failures after ten minutes, and watch dictation logs the engine.
 - 2026-12-11 UTC beta 1.0.261 (bridge 1.0.261, app unchanged): worker watch-transcript-engine (Codex, via the HUD Watch
   coordinator session) merged: watch transcripts carry an optional `engine` for the watch's 'PC bridge: <engine>'.
 - 2026-12-11 UTC beta 1.0.260 (bridge 1.0.260): worker usage-antigravity (Codex) merged: Antigravity (Gemini; Claude
@@ -600,7 +602,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.261. When Even Hub
+  1.0.262. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
