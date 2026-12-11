@@ -5,11 +5,14 @@
 // read-only on the glasses: the bridge refuses any send to it.
 import { workspaceLabels } from './workspace-label.mjs';
 import { agentAttention, orcaReadState } from './activity.mjs';
+import { formatMessages } from './reader-text.mjs';
+import { unwrapUserText } from './unwrap-text.mjs';
 
 export const CHAT_PREFIX = 'chat:';
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const isChat = handle => typeof handle === 'string' && handle.startsWith(CHAT_PREFIX);
+export const isOrcaSessionId = id => typeof id === 'string' && SESSION_ID.test(id);
 
 // The Orca session ID inside a chat handle; anything else is refused before it reaches the CLI.
 export function chatSessionId(handle) {
@@ -62,4 +65,19 @@ export function chatText(entries) {
     .filter(e => e?.kind === 'message' && (e.role === 'user' || e.role === 'assistant') && typeof e.text === 'string' && e.text.trim())
     .map(e => `${e.role === 'user' ? '/' : '>'} ${e.text.trim().replace(/\r\n?|\n/g, '\n  ')}`)
     .join('\n\n');
+}
+
+// A terminal pane's conversation as Orca itself reads it (`orca agent read` on the pane's Orca session ID:
+// "a terminal agent's own transcript", source 'transcript'), in the same form as the bridge's own transcript
+// reader (bridge/conversation.mjs): no blank row between turns, the user's pasted hard wraps joined, tool
+// entries and injected context left out. Orca cuts each message at about 1,200 characters with
+// '… (truncated)' (measured 2026-12-11); the text keeps that marker so the glasses never pass a cut
+// message off as whole.
+const INJECTED = /^(?:<local-command|<command-name>|<system-reminder>|<task-notification>|This session is being continued from a previous conversation)/;
+export function terminalAgentText(entries) {
+  const messages = (Array.isArray(entries) ? entries : [])
+    .filter(e => e?.kind === 'message' && (e.role === 'user' || e.role === 'assistant') && typeof e.text === 'string' && e.text.trim())
+    .filter(e => e.role !== 'user' || !INJECTED.test(e.text.trim()))
+    .map(e => ({ role: e.role, text: e.role === 'user' ? unwrapUserText(e.text) : e.text.trim() }));
+  return formatMessages(messages, { preserveIndent: true });
 }

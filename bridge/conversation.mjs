@@ -79,13 +79,23 @@ const CLAUDE_LIKE = new Set(['claude', 'openclaude']);
 const normalize = value => String(value || '').replace(/^\\\\\?\\/, '').replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
 const formatTranscript = messages => formatMessages(messages, { preserveIndent: true });
 
+// Orca's saved record of a pane's agent session carries an origin: 'live' (a periodic capture while the
+// agent works), 'quit' (captured as Orca quit) or 'worktree-sleep' (an agent to resume when a sleeping
+// workspace wakes). Orca 1.4.288's capture code does not let a periodic capture replace a 'quit' record
+// that it judges the same, so a pane that outlives an Orca restart keeps 'quit'. Until 2026-12-11 only
+// 'live' bound a transcript, and such panes fell back to their terminal screen (that day: both panes of
+// the main checkout; one was 10 columns wide in Orca's chat view and gave the glasses no text at all).
+// A 'quit' record binds only under the same checks: the pane's current PTY incarnation, agent, workspace,
+// pane key and folder must all match, and the transcript's own first record must name the same session.
+const BOUND_ORIGINS = new Set(['live', 'quit']);
+
 export function transcriptBinding(session, terminal) {
   const key = `${terminal.tabId}:${terminal.leafId}`;
   const record = session.sleepingAgentSessionsByPaneKey?.[key];
   if (!['codex', 'claude', 'openclaude'].includes(terminal.agentIdentity) || !terminal.connected || terminal.orphaned ||
       (terminal.executionHostId && terminal.executionHostId !== 'local') ||
       session.terminalPtyIncarnationsByPaneKey?.[key] !== terminal.incarnationId ||
-      record?.agent !== terminal.agentIdentity || record.origin !== 'live' || record.worktreeId !== terminal.worktreeId ||
+      record?.agent !== terminal.agentIdentity || !BOUND_ORIGINS.has(record.origin) || record.worktreeId !== terminal.worktreeId ||
       record.paneKey !== key || normalize(record.providerSession?.cwd) !== normalize(terminal.worktreePath)) return null;
   const provider = record.providerSession;
   if (!/^[a-f0-9-]{36}$/i.test(provider?.id || '') || !provider.transcriptPath) return null;
@@ -136,7 +146,7 @@ export function cursorBinding(session, terminal) {
   if (!shape || !terminal.connected || terminal.orphaned ||
       (terminal.executionHostId && terminal.executionHostId !== 'local') ||
       session.terminalPtyIncarnationsByPaneKey?.[key] !== terminal.incarnationId ||
-      record?.agent !== terminal.agentIdentity || record.origin !== 'live' || record.worktreeId !== terminal.worktreeId ||
+      record?.agent !== terminal.agentIdentity || !BOUND_ORIGINS.has(record.origin) || record.worktreeId !== terminal.worktreeId ||
       record.paneKey !== key || !shape.test(record.providerSession?.id || '')) return null;
   const provider = { cursor: 'cursor', pi: 'pi' }[terminal.agentIdentity] || 'opencode';
   const path = typeof record.providerSession.transcriptPath === 'string' ? record.providerSession.transcriptPath : undefined;

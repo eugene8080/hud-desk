@@ -100,6 +100,10 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   start, stays 10 min after watch use, backs off failed warm-ups. Open: his watch dictation check; workers
   markets-chart-axes (Cursor) and coding-chat-wrap (Claude) running.
 - 2026-12-11 UTC worker watch-speech-warm (Codex; merged, beta 1.0.256) added background FunASR warm-up with ten-minute failure backoff, a ten-minute watch idle window, dictation stage timings, and a five-second watch wait for busy Whisper. See docs/watch-api.md and docs/worklog.md.
+- 2026-12-11 UTC worker coding-chat-wrap (Claude; NOT merged, bridge only): Orca's chat view leaves a session's PTY
+  10-22 columns wide and most panes read the screen, so Coding pages broke. Now 'quit' Orca records bind the
+  transcript, a narrow pane reads its transcript (else Orca's own `agent read`), and the screen reflow uses a narrow
+  capture's own width and rejoins cut paths/URLs; wide captures unchanged. Open: his G2/watch check. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.255 (bridge 1.0.255, app unchanged): worker watch-say-errors (Antigravity) merged: HUD Watch
   send failures answer explicit codes (409 terminal-closed / read-only, 502 send-uncertain, 503 orca-unavailable) and
   every watch 5xx logs a filtered reason. The two coding/say 500s of 2026-12-10/11 stay unexplained (no reason was

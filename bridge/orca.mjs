@@ -9,12 +9,12 @@ import { orcaExecutable, orcaUserDataDir } from './platform.mjs';
 import { parseChoices, validateChoice } from './choices.mjs';
 import { sessionTitles, sessionTitle } from './session-titles.mjs';
 import { activityState, agentAttention, orcaReadState, reportedElapsed } from './activity.mjs';
-import { terminalConversation, terminalModel } from './reader-text.mjs';
+import { screenSpan, terminalConversation, terminalModel } from './reader-text.mjs';
 import { terminalProvider } from './terminal-provider.mjs';
 import { progressSummary } from './progress.mjs';
 import { workspaceLabels } from './workspace-label.mjs';
 import { hermes, isHermes, hermesCatalog } from './hermes.mjs';
-import { chatActivity, chatSessionId, chatText, chatThreads, isChat } from './orca-chats.mjs';
+import { chatActivity, chatSessionId, chatText, chatThreads, isChat, isOrcaSessionId, terminalAgentText } from './orca-chats.mjs';
 
 const CHAT_READ_ONLY = 'Orca chats are read-only on the glasses: Orca has no command to send into a chat.';
 async function readChat(handle) {
@@ -275,6 +275,63 @@ const terminalScreen = handle => readOrca('terminal.read', { terminal: handle, s
   ['terminal', 'read', '--terminal', handle, '--screen'],
   r => r.terminal?.handle === handle && r.terminal.source === 'screen' && Array.isArray(r.terminal.tail));
 
+// Orca shows an agent session either as its terminal or as a chat. While the chat is shown, Orca leaves the
+// hidden pane's PTY very narrow (2026-12-11, read-only: two Claude panes at 10 columns, one Codex pane at
+// 22). A 10-column Claude screen holds about 400 characters of the latest reply and usually not the row
+// that starts it, so the screen parser returned nothing. Below NARROW_SCREEN columns the text comes from the
+// session's transcript: the bridge's own verified one (bridge/conversation.mjs), else Orca's own read of
+// that agent's transcript when Orca knows the pane's agent session (bridge/orca-chats.mjs
+// terminalAgentText). The screen still gives the menu, progress and input state. Codex panes have no Orca
+// session ID (checked 2026-12-11): without a verified transcript they keep the screen, rejoined at its own
+// width (bridge/reader-text.mjs). readThread answers with the transcript itself, not the screen, because the
+// watch route keeps the screen text whenever the history does not end with it (bridge/watch.mjs).
+const NARROW_SCREEN = 40;
+const narrowScreen = lines => { const span = screenSpan(lines); return span > 0 && span < NARROW_SCREEN; };
+
+// The Orca session ID of the agent running in this terminal pane, from `orca agent list`: the same pane,
+// the same agent, on this PC. Identity is Orca's, never inferred from a folder or a time. null if none.
+export function paneAgentSession(agents, terminal) {
+  const key = `${terminal?.tabId}:${terminal?.leafId}`;
+  const agent = (Array.isArray(agents) ? agents : []).find(a => a?.kind === 'terminal' && a.paneKey === key &&
+    a.agent === terminal.agentIdentity && (a.hostId ?? 'local') === 'local' && isOrcaSessionId(a.orcaSessionId));
+  return agent ? agent.orcaSessionId : null;
+}
+
+async function orcaPaneText(terminal) {
+  const { agents } = await readOrca('agent.list', {}, ['agent', 'list'], r => Array.isArray(r.agents));
+  const id = paneAgentSession(agents, terminal);
+  if (!id) return '';
+  const read = await readOrca('agent.read', { id, limit: 100 }, ['agent', 'read', id, '--limit', '100'],
+    r => r.orcaSessionId === id && Array.isArray(r.entries));
+  return read?.orcaSessionId === id && read.source === 'transcript' ? terminalAgentText(read.entries) : '';
+}
+
+// The newest turn of a conversation in reader form ('/ ' starts a user message, '> ' an agent message, two
+// spaces continue one): from the last user message, or, when that turn is longer than TAIL_CHARS, from the
+// first message that starts inside the last TAIL_CHARS. Always a suffix of the text, so the watch route's
+// merge (history ending with the screen text) takes the whole transcript from GET /api/history. The screen
+// read answers about this much in a wide pane; the native voice router reads it from the top.
+const TAIL_CHARS = 20_000;
+export function latestTurn(text) {
+  const lastUser = text.lastIndexOf('\n/ ');
+  let from = lastUser >= 0 ? lastUser + 1 : 0;
+  if (text.length - from > TAIL_CHARS) {
+    const floor = text.length - TAIL_CHARS - 1;
+    const starts = [text.indexOf('\n> ', floor), text.indexOf('\n/ ', floor)].filter(at => at >= 0);
+    if (starts.length) from = Math.min(...starts) + 1;
+  }
+  return text.slice(from);
+}
+
+async function narrowText(live) {
+  try {
+    const { readConversation } = await import('./conversation.mjs');
+    const conversation = await readConversation(live);
+    if (conversation?.text) return latestTurn(conversation.text);
+  } catch { /* No verified transcript; Orca's read is next. */ }
+  return orcaPaneText(live).catch(() => '');
+}
+
 export async function readThread(handle) {
   if (isHermes(handle)) return hermes.read(handle);
   if (isChat(handle)) { const { text } = await readChat(handle); return { text, menu: null, progress: '' }; }
@@ -282,7 +339,8 @@ export async function readThread(handle) {
   const lines = terminal.tail || [];
   const menu = parseChoices(lines);
   const agent = live.agentIdentity ?? null;
-  const answer = menu ? '' : terminalConversation(lines, agent, terminal.columns ?? terminal.cols ?? live.columns ?? live.cols);
+  const saved = menu || !narrowScreen(lines) ? '' : await narrowText(live);
+  const answer = menu ? '' : saved || terminalConversation(lines, agent, terminal.columns ?? terminal.cols ?? live.columns ?? live.cols);
   // Orca's agentIdentity can survive after Codex exits back to PowerShell.
   // Native voice must see a current Codex input row, never type into that shell.
   const bottom = lines.slice(-12);
@@ -312,6 +370,11 @@ export async function readHistory(handle) {
   const { terminal } = await readOrca('terminal.read', { terminal: handle, limit: 1000 },
     ['terminal', 'read', '--terminal', handle, '--limit', '1000'],
     r => r.terminal?.handle === handle && Array.isArray(r.terminal.tail));
+  if (narrowScreen(terminal.tail)) {
+    // The same narrow-pane read as readThread, so the glasses and the watch page through the same text.
+    const text = await orcaPaneText(fallback).catch(() => '');
+    if (text) return { text, limited: true, source: 'orca-agent', reason };
+  }
   // This is bounded Orca scrollback, not an invented or inferred conversation.
   const columns = terminal.columns ?? terminal.cols ?? fallback.columns ?? fallback.cols;
   return { text: terminalConversation(terminal.tail || [], fallback.agentIdentity, columns) || (['codex', 'claude', 'cursor', 'openclaude'].includes(fallback.agentIdentity) ? '' : '> Conversation-only text is unavailable for this terminal format.'), limited: true, source: 'terminal-buffer', reason };

@@ -103,6 +103,12 @@ const wide = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han
 const screenWidth = line => [...line].reduce((width, ch) =>
   width + (/\p{Mark}|\u200d/u.test(ch) ? 0 : wide.test(ch) ? 2 : 1), 0);
 
+// The widest row of a screen capture, in screen cells. A TUI never draws past the pane's right edge, and
+// Claude's rule lines and the Codex/Cursor footers run (almost) to it, so this is the pane width as the
+// capture shows it. Orca reports no column count (checked 2026-12-11: `terminal show` and `terminal read`
+// have none), so this is the only width evidence a screen read carries.
+export const screenSpan = lines => (lines || []).reduce((max, line) => Math.max(max, screenWidth(String(line ?? '').trimEnd())), 0);
+
 function wrapCandidate(left, right) {
   const leftBody = left.text.trimStart(), rightBody = right.text.trimStart();
   const marker = LIST_ITEM.exec(leftBody)?.[0] || '';
@@ -110,7 +116,9 @@ function wrapCandidate(left, right) {
   if (right.startsBlock || LIST_ITEM.test(rightBody) || !canJoinProse(left.text) ||
       textColumn !== right.column + indentOf(right.text)) return null;
   const used = left.column + screenWidth(left.text.trimEnd());
-  return { used, through: used + screenWidth(rightBody.match(/^\S+/u)[0]),
+  // tail: the left row's last token; head: the right row's first token (see cutToken).
+  const head = rightBody.match(/^\S+/u)[0];
+  return { used, through: used + screenWidth(head), textColumn, head, tail: left.text.trimEnd().match(/\S+$/u)[0],
     continuesSentence: !/[.!?…:]\s*$/u.test(leftBody) && /^\p{Ll}/u.test(rightBody) };
 }
 
@@ -135,14 +143,55 @@ function inferColumns(pairs) {
   return pairs.find(pair => pair?.used >= 40 && pair.continuesSentence)?.used || 0;
 }
 
-function terminalText(rows, columns) {
+// Orca shows an agent session either as its terminal or as a chat. While the chat is shown, Orca leaves
+// the hidden pane's PTY very narrow (2026-12-11, read-only: two Claude panes at 10 columns, a Codex pane
+// at 22), and the agent's TUI draws every reply wrapped at that width. inferColumns counts only rows of
+// 40+ columns, so no row of such a pane was rejoined: each 8-20 character row reached the glasses as its
+// own line. A narrow capture shows its own width instead: Claude's two rule lines and its full prose rows,
+// and Codex's full prose rows and footer, all end at the pane's last column, where both TUIs wrap (the
+// live panes above: 20-32 rows of a 50-52-row capture within one column of it). narrowSpan answers that width
+// when at least NARROW_ROWS rows end within one column of the widest row and it is under NARROW_SPAN;
+// otherwise 0, and the 2026-12-01 inference applies unchanged (a wide pane, or a small capture whose
+// widest row is just its longest line).
+const NARROW_SPAN = 64;
+const NARROW_ROWS = 3;
+export function narrowSpan(lines) {
+  const widths = (lines || []).map(line => screenWidth(String(line ?? '').trimEnd()));
+  const span = Math.max(0, ...widths);
+  if (span < 4 || span >= NARROW_SPAN) return 0;
+  return widths.filter(width => width >= span - 1).length >= NARROW_ROWS ? span : 0;
+}
+
+// A word wrapper moves a word that fits on one row to the next row whole, so a token wider than the
+// whole text column was cut where the row ended: a path, a URL, an identifier, or (at a 10-column pane)
+// any long word. Join such a cut with no space, never 'pa th'. Proof needed: the row ends exactly at the
+// wrap width, its last token plus the next row's first token is wider than the text column, and the next
+// row's first token is itself a piece of a token: it starts with closing punctuation or a path separator
+// ('https:|//example.org'), or holds a character prose words lack ('sam|ple-reports/2026'). A row that
+// one cut token fills exactly is often that token's last piece, followed by an ordinary word
+// ('...-final.md|and'), so the left row alone proves nothing. Letters only on the next row stay a word
+// boundary: 'transcri|pt' and 'long|sentence' draw the same rows at 8 columns, and an extra space misreads
+// less than two words run together. So does an opening bracket or quote ('final.md|(2026)').
+const CLOSES = /^(?:[,.;:!?)\]}%'’]|[/\\])/u;
+const OPENS = /^[(\[{"'“‘<]/u;
+const ENDS_SENTENCE = /[.,;:!?)\]}"'”’…]$/u;
+const TOKEN_CHAR = /[/\\_@#=~&+|$%:-]|\p{L}\.\p{L}/u;
+function cutToken(pair, width) {
+  if (pair.used !== width || screenWidth(pair.tail + pair.head) <= width - pair.textColumn) return false;
+  if (CLOSES.test(pair.head)) return true;
+  return !OPENS.test(pair.head) && !ENDS_SENTENCE.test(pair.tail) && TOKEN_CHAR.test(pair.head);
+}
+
+// narrow: narrowSpan of the whole capture (0 = wide or unknown). A reported column count still wins.
+function terminalText(rows, columns, narrow = 0) {
   const reported = Number.isInteger(columns) && columns > 0 ? columns : 0;
   return reflowProse(rows.map(row => row.text), (paragraph, start) => {
     const pairs = paragraph.slice(1).map((_, i) => wrapCandidate(rows[start + i], rows[start + i + 1]));
-    const width = reported || inferColumns(pairs);
+    const width = reported || narrow || inferColumns(pairs);
     return joinSoftLines(paragraph, (_, __, i) => {
       const pair = pairs[i];
-      return pair && pair.used <= width && width <= pair.through;
+      if (!pair || pair.used > width || width > pair.through) return false;
+      return cutToken(pair, width) ? '' : ' ';
     });
   }, { terminal: true }).join('\n');
 }
@@ -174,7 +223,7 @@ export function cursorConversation(lines, columns) {
       else kept.push({ text: raw.slice(2), column: 2 });
     } else mode = 'tool';
   }
-  return kept.length ? formatMessages([{ role: 'assistant', text: terminalText(kept, columns) }]) : '';
+  return kept.length ? formatMessages([{ role: 'assistant', text: terminalText(kept, columns, narrowSpan(lines)) }]) : '';
 }
 
 export function terminalConversation(lines, provider, columns) {
@@ -208,6 +257,7 @@ export function terminalConversation(lines, provider, columns) {
       current.rows.push({ text: line ? raw.slice(column) : '', column });
     }
   }
-  return formatMessages(messages.map(({ role, rows }) => ({ role, text: terminalText(rows, columns) })),
+  const narrow = narrowSpan(lines);
+  return formatMessages(messages.map(({ role, rows }) => ({ role, text: terminalText(rows, columns, narrow) })),
     { preserveIndent: true });
 }
