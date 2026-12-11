@@ -1209,6 +1209,8 @@ export const zhHans: Record<Key, string> = {
   marketsFmpLimit: "FMP 已达限额，{0} 秒后重试",
   marketsFmpLimitMin: "FMP 已达限额，{0} 分钟后重试",
   marketsFmpDaily: "FMP：今日调用已用完，{0} 重置",
+  marketsFmpQuota: "FMP：今日已用 {0}/{1} 次调用，{2} 重置",
+  marketsTwelveQuota: "Twelve Data：今日已用 {0}/{1} 额度，{2} 重置",
   marketsFmpDailyRow: "今日调用已用完，{0} 重置",
   marketsFmpCallsToday: "今日 FMP 调用：{0}（本机）",
   marketsFmpIntradayLimit: "FMP 已达限额，请稍后刷新。",

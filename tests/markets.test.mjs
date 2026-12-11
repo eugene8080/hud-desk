@@ -156,7 +156,7 @@ test('Yahoo Finance is not a Markets provider, including when a local flag asks 
   assert.deepEqual(await call(none, 'GET', '/api/markets/quotes?provider=yahoo&symbols=NWTQ'), { status: 404, data: { ok: false, error: 'not found' } });
 });
 
-test('company shares concurrent requests, reuses and refreshes quotes, expires fundamentals and serves stale data', async t => {
+test('company shares concurrent requests, reuses and refreshes quotes, expires fundamentals next UTC day and serves stale data', async t => {
   let reads = 0, quotePrice = 12, failCompany = false;
   const { port, clock, fake } = await bridgeWith(t, { company: ({ provider }) => {
     const baseQuote = provider.quote;
@@ -195,11 +195,14 @@ test('company shares concurrent requests, reuses and refreshes quotes, expires f
   assert.equal(reads, 1);
   fake.state.fail = null;
   failCompany = true;
+  // Next UTC day expires fundamentals; a failure returns the saved company marked stale.
+  clock.now = Date.UTC(2026, 11, 11, 8, 0, 0);
   const stale = await call(port, 'GET', path);
   assert.equal(stale.status, 200);
   assert.deepEqual(stale.data, { company: warm, stale: { error: 'timeout' } });
   assert.equal(reads, 2);
-  clock.now += 900_000;
+  // Past the 7-day disk stale window, the failure itself is the answer.
+  clock.now += 8 * 86_400_000;
   assert.deepEqual(await call(port, 'GET', path), { status: 504, data: { ok: false, error: 'timeout' } });
   assert.equal(reads, 3);
 });
@@ -266,7 +269,7 @@ test('intraday caches a live session for a minute and a closed one for 15 minute
   assert.equal(stale.status, 200);
   assert.deepEqual(stale.data.stale, { error: 'timeout' });
   assert.equal(stale.data.intraday.session, '2026-12-09');
-  clock.now += 16 * 60_000;
+  clock.now += 8 * 86_400_000;
   assert.deepEqual(await call(port, 'GET', '/api/markets/intraday?symbol=shut'), { status: 504, data: { ok: false, error: 'timeout' } });
   fail = false;
   const before = reads;

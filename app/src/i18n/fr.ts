@@ -1208,6 +1208,8 @@ export const fr: Record<Key, string> = {
   marketsFmpLimit: "Limite FMP, réessai dans {0} s",
   marketsFmpLimitMin: "Limite FMP, réessai dans {0} min",
   marketsFmpDaily: "FMP : appels du jour épuisés, reset {0}",
+  marketsFmpQuota: "FMP : {0} sur {1} appels aujourd'hui, reset {2}",
+  marketsTwelveQuota: "Twelve Data : {0} sur {1} crédits aujourd'hui, reset {2}",
   marketsFmpDailyRow: "Appels du jour épuisés, reset {0}",
   marketsFmpCallsToday: "Appels FMP aujourd'hui : {0} (ce téléphone)",
   marketsFmpIntradayLimit: "Limite FMP atteinte. Actualisez bientôt.",

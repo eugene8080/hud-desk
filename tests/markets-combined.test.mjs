@@ -275,11 +275,12 @@ test('combined routing (free keys on both): Twelve Data quotes & intraday, FMP c
   assert.equal(dm.creditsToday('twelve-data'), 2);
   assert.equal(dm.creditsToday('fmp'), 0);
 
-  // Security read (company + intraday): Page 1 intraday from Twelve Data, company pages from FMP.
+  // Security read (company + intraday): Page 1 intraday from Twelve Data, overview price from Twelve Data (0 FMP quote calls), fundamentals from FMP.
   const sec = await companyMod.readMarketSecurity(dm.source, 'NWTQ', 'twelve-fmp', true);
   assert.equal(sec.intraday.source, 'Twelve Data');
-  assert.equal(sec.view.source, 'FMP');
-  assert.equal(sec.view.valuation.price, 120.5);
+  assert.equal(sec.view.source, 'Twelve Data, FMP');
+  assert.equal(sec.view.valuation.price, 122.4);
+  assert.equal(calls.some(c => c.includes('/stable/quote') || c.includes('/stable/batch-quote')), false, 'combined mode never calls FMP quote when Twelve Data succeeds');
   assert.equal(sec.view.forward[0].analysts, 32);
   assert.equal(sec.view.annual.length, 7);
   assert.deepEqual(plain(sec.view.planLimited), ['quarters']);
@@ -287,8 +288,10 @@ test('combined routing (free keys on both): Twelve Data quotes & intraday, FMP c
   // Attribution per page.
   inLang('en', () => {
     assert.match(markets.intradaySource(sec.intraday, 'twelve-fmp'), /^Source: Twelve Data · .*delay depends on the exchange and your plan$/);
-    assert.match(companyMod.companySource(sec.view, 'twelve-fmp', NOW), /^Source: FMP · .*delay depends on your FMP plan$/);
+    assert.match(companyMod.companySource(sec.view, 'twelve-fmp', NOW), /^Source: Twelve Data, FMP · /);
     const pages = companyMod.companyPages(sec.view);
+    const years = pages.find(p => p.kind === 'table' && p.section === 'years');
+    assert.match(companyMod.companyPageSource(sec.view, years, 'twelve-fmp', NOW), /^Source: FMP · .*delay depends on your FMP plan$/);
     assert.match(pages[0].facts.join(' · '), /Quarterly EPS: Not in your FMP plan/);
   });
   // Twelve Data probed /earnings once (1 credit) and cached earningsPlanBlocked; second ticker spends 0 TD credits on /earnings.
@@ -368,9 +371,10 @@ test('quarterly EPS beats: FMP Starter+ skips Twelve Data /earnings; Twelve Data
     await dm.saveKey(FMP_KEY, 'fmp');
     await dm.source.saveSettings({ provider: 'twelve-fmp', watchlist: ['NWTQ'] });
     const view = await dm.source.company('NWTQ');
-    assert.equal(view.source, 'FMP');
+    assert.equal(view.source, 'Twelve Data, FMP');
     assert.equal(view.quarters.length, 4);
     assert.equal(calls.some(c => c.includes('api.twelvedata.com/earnings')), false);
+    assert.equal(calls.some(c => c.includes('/stable/quote') || c.includes('/stable/batch-quote')), false);
   }
 
   // 2. FMP Free refuses quarters (402) + Twelve Data Grow+ supplies /earnings -> per-page attribution separates them!
@@ -391,7 +395,7 @@ test('quarterly EPS beats: FMP Starter+ skips Twelve Data /earnings; Twelve Data
       const overview = pages.find(p => p.kind === 'overview');
       const quarters = pages.find(p => p.kind === 'table' && p.section === 'quarters');
       const years = pages.find(p => p.kind === 'table' && p.section === 'years');
-      assert.match(companyMod.companyPageSource(view, overview, 'twelve-fmp', NOW), /^Source: FMP/);
+      assert.match(companyMod.companyPageSource(view, overview, 'twelve-fmp', NOW), /^Source: Twelve Data, FMP/);
       assert.match(companyMod.companyPageSource(view, quarters, 'twelve-fmp', NOW), /^Source: Twelve Data/);
       assert.match(companyMod.companyPageSource(view, years, 'twelve-fmp', NOW), /^Source: FMP/);
       assert.match(companyMod.companySource(view, 'twelve-fmp', NOW), /^Source: Twelve Data, FMP/);
@@ -551,10 +555,10 @@ test('regression: saving FMP key clears stale fmp-key-required watchlist rows an
     phone.render(true, true);
     await settle();
     await readWatchlist();
-    // The missing key is named once above the list (a link to Settings), not on every row.
+    // The missing key is named above the list (a link to Settings) and on every unpriced row (never blank).
     assert.match(document.getElementById('markets-key-needed').textContent, /Add your FMP key in Settings/);
     assert.equal(document.getElementById('markets-key-needed').hidden, false);
-    assert.doesNotMatch(document.getElementById('markets-list').textContent, /Add your FMP key/);
+    assert.match(document.getElementById('markets-list').textContent, /\?NWTQ.*Add your FMP key in Settings/);
 
     // 2. Save FMP key -> changed(undefined) triggers fresh readWatchlist; stale fmp-key-required row is replaced with real price!
     const fmpInput = document.getElementById('markets-fmp-key');

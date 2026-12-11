@@ -10,7 +10,7 @@
 //   '(3,505)', EPS with the currency's mark '$4.90', multiples '13.5x', a miss in brackets.
 // - the page models both screens draw: tables of cells and chart series, in the interface language.
 import { intlLocale, t } from './i18n';
-import { dailySource, dateText, displaySymbol, fixed, formatPrice, intradayMissingLine, intradaySource, marketReadError, sourceLine, standInHeader, type IntradayRead, type MarketSecurity, type MarketsSource } from './markets';
+import { dailySource, dateText, displaySymbol, fixed, formatPrice, intradayMissingLine, intradaySource, marketReadError, sourceLine, standInHeader, type IntradayRead, type MarketReadOptions, type MarketSecurity, type MarketsSource } from './markets';
 import type { CompanyPlanSection, CompanyRead, CompanyView, DailySeriesView, IntradayView, SegmentSeries, StandInIntraday } from './markets-contract';
 import { indexStandIn, isMarketIndex } from './markets-intraday';
 import { TWELVE_DATA } from './markets-twelve-data';
@@ -21,12 +21,12 @@ const NO_INDEX_FALLBACK_ERRORS = new Set([
 ]);
 
 async function readMarketCharts(
-  source: MarketsSource, symbol: string, provider: string | undefined, previous?: MarketSecurity,
+  source: MarketsSource, symbol: string, provider: string | undefined, previous?: MarketSecurity, options?: MarketReadOptions,
 ): Promise<IntradayRead> {
   let intradayError: string | undefined;
   if (source.intraday) {
     try {
-      const intraday = await source.intraday(symbol, provider);
+      const intraday = await source.intraday(symbol, provider, options);
       return { intraday };
     } catch (error) {
       intradayError = marketReadError(error);
@@ -46,7 +46,7 @@ async function readMarketCharts(
   }
   // Index without real intraday: fetch 3-month daily closes and, for major US indices, an ETF intraday stand-in.
   const dailyTask: Promise<{ daily?: DailySeriesView; dailyError?: string }> = source.daily
-    ? source.daily(symbol, provider).then(daily => ({ daily }), error => {
+    ? source.daily(symbol, provider, options).then(daily => ({ daily }), error => {
       const code = marketReadError(error);
       if (code === 'not-supported' || code === 'not found') return {};
       return { daily: previous?.daily, dailyError: code };
@@ -57,7 +57,7 @@ async function readMarketCharts(
   const canStandIn = !!standInInfo && !!source.intraday && provider !== 'bloomberg' && provider !== 'demo'
     && intradayError !== 'not-supported' && intradayError !== 'not found';
   const standInTask: Promise<{ standIn?: StandInIntraday; standInError?: string }> = canStandIn
-    ? source.intraday!(standInInfo.etf, provider).then(
+    ? source.intraday!(standInInfo.etf, provider, options).then(
       series => ({ standIn: { standIn: standInInfo, series } }),
       error => (previous?.standIn ? { standIn: previous.standIn, standInError: marketReadError(error) } : {}),
     )
@@ -79,10 +79,10 @@ async function readMarketCharts(
 
 // The phone and glasses share one read when they open the same ticker. Keep the original data time on failure.
 export async function readMarketSecurity(source: MarketsSource, symbol: string, provider: string | undefined,
-  company: boolean, previous?: MarketSecurity, includeIntraday = true): Promise<MarketSecurity> {
-  const security = readMarketFacts(source, symbol, provider, company, previous);
+  company: boolean, previous?: MarketSecurity, includeIntraday = true, options?: MarketReadOptions): Promise<MarketSecurity> {
+  const security = readMarketFacts(source, symbol, provider, company, previous, options);
   if (!includeIntraday || (!source.intraday && !source.daily)) return security;
-  const charts = readMarketCharts(source, symbol, provider, previous);
+  const charts = readMarketCharts(source, symbol, provider, previous, options);
   const [facts, chart] = await Promise.all([security, charts]);
   if (chart.daily && 'detail' in facts) {
     const q = facts.detail.quote;
@@ -96,9 +96,9 @@ export async function readMarketSecurity(source: MarketsSource, symbol: string, 
 }
 
 async function readMarketFacts(source: MarketsSource, symbol: string, provider: string | undefined,
-  company: boolean, previous?: MarketSecurity): Promise<MarketSecurity> {
+  company: boolean, previous?: MarketSecurity, options?: MarketReadOptions): Promise<MarketSecurity> {
   if (company && source.company) {
-    try { return { view: await source.company(symbol, provider) }; }
+    try { return { view: await source.company(symbol, provider, options) }; }
     catch (error) {
       const companyError = marketReadError(error);
       // Older bridges omit the route. A transport or provider error leaves the company page available to retry.
@@ -109,7 +109,7 @@ async function readMarketFacts(source: MarketsSource, symbol: string, provider: 
     }
   }
   try {
-    return { detail: await source.detail(symbol, provider) };
+    return { detail: await source.detail(symbol, provider, options) };
   } catch (error) {
     const code = marketReadError(error);
     if (previous && 'detail' in previous) return { detail: { ...previous.detail, stale: { error: code } } };

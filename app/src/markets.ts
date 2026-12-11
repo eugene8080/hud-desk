@@ -23,16 +23,18 @@ export type { CompanyRead, CompanyView, DailySeriesView, IndexStandIn, MarketDet
   MarketsSettings, MarketYear, SegmentSeries, StandInIntraday } from './markets-contract';
 
 // Where the Markets pages read from. Errors are Error objects whose message is the code ('terminal-offline', ...).
+export type MarketReadOptions = { refresh?: boolean };
+export type MarketQuotaInfo = { provider: string; used: number; limit: number | null; resetAt: string; dailyLimited?: boolean };
 export type MarketsSource = {
   settings(): Promise<MarketsSettings>;
   saveSettings(change: MarketsChange): Promise<MarketsSettings>;
-  quotes(provider?: string): Promise<MarketQuotes>;
-  detail(symbol: string, provider?: string): Promise<MarketDetail>;
+  quotes(provider?: string, options?: MarketReadOptions): Promise<MarketQuotes>;
+  detail(symbol: string, provider?: string, options?: MarketReadOptions): Promise<MarketDetail>;
   // The company view (app/src/markets-company.ts): only sources whose provider says company: true answer it (Bloomberg,
   // Demo data); the others throw. Optional so a source without it (an older build's) still fits.
-  company?(symbol: string, provider?: string): Promise<CompanyRead>;
-  intraday?(symbol: string, provider?: string): Promise<IntradayView>;
-  daily?(symbol: string, provider?: string): Promise<DailySeriesView>;
+  company?(symbol: string, provider?: string, options?: MarketReadOptions): Promise<CompanyRead>;
+  intraday?(symbol: string, provider?: string, options?: MarketReadOptions): Promise<IntradayView>;
+  daily?(symbol: string, provider?: string, options?: MarketReadOptions): Promise<DailySeriesView>;
 };
 
 export type MarketWatchlist = { answer?: MarketQuotes; error?: string; reading?: boolean; failed?: boolean };
@@ -145,6 +147,26 @@ export function dailyLimitText(iso: string | undefined, provider?: string): stri
   const reset = resetTime(iso);
   if (provider === FMP) return reset ? t('marketsFmpDaily', reset) : t('marketsFmpIntradayLimit');
   return reset ? t('marketsTwelveDaily', reset) : t('marketsIntradayCredit');
+}
+
+// Minimal daily quota line shown under the phone watchlist only when it matters:
+// - free plans: silent below 80%, usage + reset time from 80% to 99%, daily-limit sentence at 100% or after a daily 429;
+// - paid plans (limit === null): silent until a daily-limit answer arrives.
+export function marketQuotaLine(quotas: readonly MarketQuotaInfo[]): string {
+  const parts: string[] = [];
+  for (const q of quotas) {
+    if (q.dailyLimited || (q.limit !== null && q.limit > 0 && q.used >= q.limit)) {
+      parts.push(dailyLimitText(q.resetAt, q.provider));
+      continue;
+    }
+    if (q.limit === null || q.limit <= 0) continue;
+    if (q.used < Math.ceil(q.limit * 0.8)) continue;
+    const reset = resetTime(q.resetAt);
+    if (!reset) continue;
+    const key = q.provider === FMP ? 'marketsFmpQuota' : 'marketsTwelveQuota';
+    parts.push(t(key, q.used, q.limit, reset));
+  }
+  return parts.join(' · ');
 }
 
 // Row 0's right label: the source and the data time ('Bloomberg 08:00', 'Twelve Data + FMP 08:00' when both phone

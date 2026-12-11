@@ -398,8 +398,8 @@ const barStamp = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}
 // otherwise the last bar of an earlier date in the window (PX_YEST_CLOSE would be this session's own close). The route
 // does not send previousFrom, eventType, zone, tried or barCount.
 export function buildIntradayView({
-  symbol, bars, now, zone, previousCloseField, currency, eventType, tried,
-  source = 'Bloomberg', delayNote = BLOOMBERG_DELAY_NOTE,
+  symbol, bars, now, zone, previousCloseField, fallbackPreviousClose, currency, eventType, tried,
+  source = 'Bloomberg', delayNote = BLOOMBERG_DELAY_NOTE, asOfOverride,
 } = {}) {
   const where = zone && typeof zone === 'object' ? zone : { source: 'utc' };
   const parsed = [];
@@ -420,19 +420,26 @@ export function buildIntradayView({
   const live = session === today && latest.ms - now <= 60_000 && now - latest.ms <= LIVE_BAR_MS;
   const prior = ordered.findLast(bar => exchangeDate(bar.ms, where) < session);
   const field = num(previousCloseField);
-  const previousFrom = session === today && field !== undefined ? 'PX_YEST_CLOSE' : prior ? 'prior-session' : undefined;
+  const savedPrev = num(fallbackPreviousClose);
+  const previousFrom = session === today && field !== undefined ? 'PX_YEST_CLOSE'
+    : prior ? 'prior-session'
+    : savedPrev !== undefined ? 'saved' : undefined;
   const highs = rows.map(bar => bar.high).filter(value => value !== undefined);
   const lows = rows.map(bar => bar.low).filter(value => value !== undefined);
   const view = {
-    symbol, source, asOf: new Date(now).toISOString(), delayNote,
+    symbol, source, asOf: typeof asOfOverride === 'string' && asOfOverride ? asOfOverride : new Date(now).toISOString(), delayNote,
     currency: text(currency)?.slice(0, 8), session, live, intervalMin: INTRADAY_INTERVAL_MIN,
     points: thinPoints(rows.map(bar => ({ t: bar.time, close: bar.close }))),
-    previousClose: previousFrom === 'PX_YEST_CLOSE' ? field : prior?.close,
+    previousClose: previousFrom === 'PX_YEST_CLOSE' ? field : previousFrom === 'prior-session' ? prior?.close : savedPrev,
     open: rows[0].open, high: highs.length ? Math.max(...highs) : undefined,
     low: lows.length ? Math.min(...lows) : undefined, last: latest.close,
     eventType: typeof eventType === 'string' ? eventType : undefined,
     zone: where.source, previousFrom, barCount: rows.length,
     tried: Array.isArray(tried) ? tried.filter(item => typeof item === 'string') : undefined,
+    _zone: where,
+    _bars: rows.map(({ time, open, high, low, close }) => Object.fromEntries(
+      Object.entries({ time, open, high, low, close }).filter(([, v]) => v !== undefined),
+    )),
   };
   return Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined));
 }
@@ -615,27 +622,50 @@ export function createBloombergProvider({
     // The live field check (scripts/markets-fields.mjs, docs/markets.md): FLDS metadata for each mnemonic.
     async fieldInfo(fields) { return (await run({ op: 'fieldinfo', fields })).data ?? {}; },
     // Today's session, or the last one when today's has not started. Quote currency keeps Bloomberg's spelling
-    // (GBp). The bar request covers the last four days; the view keeps the latest exchange date (docs/markets.md).
-    async intraday(symbol, quote) {
+    // (GBp). Cold reads cover the last four days; incremental reads (options.saved) ask only for bars from the
+    // last saved bar onward and append into the saved session (docs/markets.md 'Intraday chart').
+    async intraday(symbol, quote, options = {}) {
       if (quote?.error === 'unknown symbol') throw new MarketsError('unknown symbol', 404);
       const at = now();
       const end = new Date(at);
-      const start = new Date(at - INTRADAY_LOOKBACK_MS);
-      const fields = ['PX_YEST_CLOSE', 'TIME_ZONE_NUM', 'ID_MIC_PRIM_EXCH', ...(quote?.currency ? [] : ['CRNCY'])];
-      const { data } = await bdp([symbol], fields);
-      const row = data[symbol];
-      if (!row || typeof row !== 'object') throw new MarketsError('failed', 502);
-      if (row._error) throw new MarketsError('unknown symbol', 404);
+      const saved = !options?.refresh && options?.saved && typeof options.saved === 'object' ? options.saved : null;
+      const savedBars = Array.isArray(saved?.bars) && saved.bars.length ? saved.bars : null;
+      const lastBarMs = savedBars ? Math.max(...savedBars.map(bar => Date.parse(bar?.time ?? '')).filter(Number.isFinite)) : NaN;
+      const incremental = Number.isFinite(lastBarMs) && lastBarMs <= at && at - lastBarMs <= INTRADAY_LOOKBACK_MS;
+      const savedZone = saved?.zone && typeof saved.zone === 'object' ? saved.zone : null;
+      const sameSavedDay = incremental && savedZone && saved?.value?.session === exchangeDate(at, savedZone);
+
+      let zone = savedZone;
+      let previousCloseField = sameSavedDay ? saved?.value?.previousClose : undefined;
+      let currency = quote?.currency ?? (sameSavedDay ? saved?.value?.currency : undefined);
+      if (!sameSavedDay || !zone) {
+        const fields = ['PX_YEST_CLOSE', 'TIME_ZONE_NUM', 'ID_MIC_PRIM_EXCH', ...(currency ? [] : ['CRNCY'])];
+        const { data } = await bdp([symbol], fields);
+        const row = data[symbol];
+        if (!row || typeof row !== 'object') throw new MarketsError('failed', 502);
+        if (row._error) throw new MarketsError('unknown symbol', 404);
+        zone = exchangeZone(row.ID_MIC_PRIM_EXCH, num(row.TIME_ZONE_NUM));
+        previousCloseField = row.PX_YEST_CLOSE;
+        currency = currency ?? row.CRNCY;
+      }
+
+      const start = new Date(incremental ? Math.max(at - INTRADAY_LOOKBACK_MS, lastBarMs) : at - INTRADAY_LOOKBACK_MS);
       const answer = await run({
         op: 'intraday', security: symbol, interval: INTRADAY_INTERVAL_MIN,
         start: start.toISOString(), end: end.toISOString(),
       }, Math.max(requestTimeoutMs, INTRADAY_TIMEOUT_MS));
       const payload = answer.data && typeof answer.data === 'object' ? answer.data : {};
       if (payload._error) throw new MarketsError('unknown symbol', 404);
+      const incoming = Array.isArray(payload.bars) ? payload.bars : [];
+      const mergedBars = incremental && savedBars ? [...savedBars, ...incoming] : incoming;
+      const noNewBars = incremental && !incoming.length;
       const view = buildIntradayView({
-        symbol, bars: payload.bars, now: at, zone: exchangeZone(row.ID_MIC_PRIM_EXCH, num(row.TIME_ZONE_NUM)),
-        previousCloseField: row.PX_YEST_CLOSE, currency: quote?.currency ?? row.CRNCY,
+        symbol, bars: mergedBars, now: at, zone,
+        previousCloseField,
+        fallbackPreviousClose: saved?.value?.previousClose,
+        currency,
         eventType: payload.eventType, tried: payload.tried,
+        asOfOverride: noNewBars ? saved?.value?.asOf : undefined,
       });
       if (!view) throw new MarketsError('no data', 502);
       return view;

@@ -72,6 +72,7 @@ import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, typ
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 import { detailLines, displaySymbol, marketChoiceLabelKey, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
+import { createMarketPrefetcher, formatMarketTiming, MarketsCache, selectMarketsCacheBackend } from './markets-cache';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
 import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from './markets-desk';
 import { chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
@@ -2192,6 +2193,7 @@ function showDisconnected(page: TextScreen) {
 
 function selectModule(next: GlassModule) {
   cancelModuleSwitch();
+  if (next !== 'markets') marketPrefetcher.stop();
   activeModule = next;
   modulePending = true;
   const store = prefs;
@@ -3450,6 +3452,7 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
 const MARKETS_PROVIDER_MENU_ID = 1150;
 let marketsWatchlist: MarketWatchlist = {};
 let marketsQuoteRequest: Promise<MarketWatchlist> | undefined;
+let marketsQuoteReading = false;
 const marketSecurities = new Map<string, MarketSecurity>();
 let marketsProviderId = '';
 let marketsRevision = 0;
@@ -3458,6 +3461,7 @@ let marketsDisconnected: TextScreen | null = null;
 let marketDetailScreen: TextScreen | undefined;
 let marketCompanyScreen: TextScreen | undefined;
 let marketsProviders: MarketsProviderInfo[] = [];
+const marketsCache = new MarketsCache();
 const marketsStorage = {
   get: (name: string) => bridge.getLocalStorage(name),
   set: async (name: string, value: string) => { if (!await bridge.setLocalStorage(name, value)) throw new Error('Storage write rejected'); },
@@ -3465,15 +3469,56 @@ const marketsStorage = {
 const marketMarks = createMarketMarks(marketsStorage);
 const deskMarkets = createDeskMarkets(marketsStorage, {
   ...api.markets,
-  async intraday(symbol, provider) {
+  async intraday(symbol, provider, options) {
     if (!marketsProviders.some(entry => entry.id === provider && entry.intraday === true) || !api.markets.intraday) {
       throw new Error('not-supported');
     }
-    return api.markets.intraday(symbol, provider);
+    return api.markets.intraday(symbol, provider, options);
   },
 }, () => marketsBridgeOffered);
 const marketsSource = (): MarketsSource => demoConnection ? api.markets : deskMarkets.source;
 const currentMarketProvider = () => demoConnection ? 'demo' : deskMarkets.selectedProvider();
+
+const marketPrefetcher = createMarketPrefetcher({
+  isActive: () => !demoConnection && (activeModule === 'markets'
+    || current === marketDetailScreen || current === marketCompanyScreen
+    || (current?.kind === 'list' && current.module === 'markets')),
+  isBusy: () => !!marketsQuoteRequest,
+  isSavedToday: (provider, symbol) => marketsCache.isCompanySavedToday(provider, symbol),
+  isCandidate: symbol => companyCandidate(symbol),
+  async fetchCompany(provider, symbol) {
+    const source = marketsSource();
+    if (!source.company || !mayOfferCompany(provider, marketsProviders)) return;
+    const revision = marketsRevision;
+    const view = await source.company(symbol, provider);
+    if (revision !== marketsRevision) return;
+    const key = 'company:' + symbol;
+    const prior = marketSecurities.get(key) ?? marketsCache.getSecurity(provider, 'company', symbol);
+    const merged: MarketSecurity = prior ? { ...prior, view } : { view };
+    marketSecurities.set(key, merged);
+    marketsCache.setSecurity(provider, 'company', symbol, merged);
+  },
+});
+
+function hasSavedPrices(answer: MarketWatchlist['answer']): boolean {
+  return !!answer?.items.some(item => typeof item.last === 'number');
+}
+
+function hydrateSavedWatchlist(provider: string, watchlist?: readonly string[]): boolean {
+  if (hasSavedPrices(marketsWatchlist.answer) && marketsWatchlist.answer?.provider === provider) return true;
+  const saved = marketsCache.getWatchlist(provider);
+  if (!saved) return false;
+  if (watchlist?.length) {
+    const bySymbol = new Map(saved.items.map(item => [item.symbol, item]));
+    const items = watchlist.map(symbol => bySymbol.get(symbol) ?? { symbol });
+    if (!items.some(item => typeof item.last === 'number')) return false;
+    marketsWatchlist = { answer: { ...saved, items } };
+  } else {
+    marketsWatchlist = { answer: saved };
+  }
+  marketsProviderId = saved.provider;
+  return true;
+}
 
 function seedMarketsWatchlist(settings: MarketsSettings, previous = marketsWatchlist) {
   const provider = settings.provider === COMBINED
@@ -3481,7 +3526,7 @@ function seedMarketsWatchlist(settings: MarketsSettings, previous = marketsWatch
     : settings.providers.find(item => item.id === settings.provider);
   marketsProviderId = settings.provider;
   if (!provider) return;
-  const kept = previous.answer?.provider === provider.id ? previous.answer : undefined;
+  const kept = previous.answer?.provider === provider.id ? previous.answer : marketsCache.getWatchlist(provider.id);
   const keyNowSaved = !demoConnection && deskMarkets.keySaved(provider.id);
   const bySymbol = new Map(kept?.items
     .filter(item => !(keyNowSaved && (item.error === 'fmp-key-required' || item.error === 'twelve-key-required')))
@@ -3490,15 +3535,17 @@ function seedMarketsWatchlist(settings: MarketsSettings, previous = marketsWatch
     ok: true, provider: provider.id, source: provider.source, delayNote: provider.delayNote,
     asOf: kept?.asOf ?? '', stale: kept?.stale, dailyLimitReset: kept?.dailyLimitReset,
     items: settings.watchlist.map(symbol => bySymbol.get(symbol) ?? { symbol }),
-  }, error: kept?.stale?.error, failed: kept && previous.failed };
+  }, error: kept?.stale?.error, failed: kept && previous.answer?.provider === provider.id && previous.failed };
 }
 
 function resetMarketsReads() {
   marketsRevision++;
   marketsWatchlist = {};
   marketsQuoteRequest = undefined;
+  marketsQuoteReading = false;
   marketsProviderId = '';
   marketSecurities.clear();
+  marketPrefetcher.stop();
 }
 
 async function marketsChanged(settings?: MarketsSettings, fromPicker = false) {
@@ -3524,18 +3571,25 @@ async function marketsChanged(settings?: MarketsSettings, fromPicker = false) {
   }
   if (marketsDisconnected && current === marketsDisconnected && deskMarkets.phoneSelected()) return choosePhoneModule('markets');
   const s = current;
-  if (fromPicker) return switched ? refreshMarkets(undefined, 0, marketsFirstRow) : marketsHome(0, marketsFirstRow);
-  if (s && (s === marketDetailScreen || s === marketCompanyScreen)) return switched ? refreshMarkets(undefined, 0, marketsFirstRow) : marketsHome(0, marketsFirstRow);
-  if (s?.kind === 'list' && s.module === 'markets' && !modulePending) return switched ? refreshMarkets(s) : marketsHome(undefined, undefined, s);
-  if (switched) await readMarketsWatchlist();
+  const hasBlankRows = !!marketsWatchlist.answer?.items.some(item =>
+    typeof item.last !== 'number' && !item.error && !item.dailyLimitReset && item.retrySeconds === undefined);
+  const needRead = switched || hasBlankRows;
+  if (fromPicker) return needRead ? refreshMarkets(undefined, 0, marketsFirstRow) : marketsHome(0, marketsFirstRow);
+  if (s && (s === marketDetailScreen || s === marketCompanyScreen)) return needRead ? refreshMarkets(undefined, 0, marketsFirstRow) : marketsHome(0, marketsFirstRow);
+  if (s?.kind === 'list' && s.module === 'markets' && !modulePending) return needRead ? refreshMarkets(s) : marketsHome(undefined, undefined, s);
+  if (needRead) await readMarketsWatchlist();
 }
 
 // The phone and glasses can open together. They share the same in-flight watchlist read.
-function readMarketsWatchlist(): Promise<MarketWatchlist> {
-  if (marketsQuoteRequest) return marketsQuoteRequest;
+function readMarketsWatchlist(force = false): Promise<MarketWatchlist> {
+  if (marketsQuoteRequest && !force) return marketsQuoteRequest;
   const revision = marketsRevision;
   const previous = marketsWatchlist.answer;
-  marketsQuoteRequest = marketsSource().quotes().then(answer => ({
+  const hasSaved = hasSavedPrices(previous);
+  // No spinner / working dots on background refresh when saved prices are already on screen.
+  // Explicit user Refresh (force=true) still animates the kept rows to confirm the press.
+  marketsQuoteReading = force || !hasSaved;
+  const request = marketsSource().quotes(undefined, force ? { refresh: true } : undefined).then(answer => ({
     answer, error: answer.stale?.error, failed: !isPhoneMarketsProvider(answer.provider) && !!answer.stale,
   }), error => {
     const code = marketReadError(error);
@@ -3545,46 +3599,68 @@ function readMarketsWatchlist(): Promise<MarketWatchlist> {
     if (revision === marketsRevision) {
       marketsWatchlist = result;
       marketsProviderId = result.answer?.provider ?? '';
-      marketsQuoteRequest = undefined;
-      if (result.answer) void marketMarks.baseline(result.answer, result.failed);
+      if (marketsQuoteRequest === request) {
+        marketsQuoteRequest = undefined;
+        marketsQuoteReading = false;
+      }
+      if (result.answer) {
+        if (!result.failed && hasSavedPrices(result.answer)) marketsCache.setWatchlist(result.answer.provider, result.answer);
+        void marketMarks.baseline(result.answer, result.failed);
+      }
       moduleCache.delete('markets');
       phone?.marketsQuotes(result);
     }
     return result;
   });
-  phone?.marketsQuotes({ ...marketsWatchlist, reading: true });
-  return marketsQuoteRequest;
+  marketsQuoteRequest = request;
+  phone?.marketsQuotes({ ...marketsWatchlist, reading: marketsQuoteReading });
+  return request;
 }
 
-async function refreshMarkets(mounted?: SessionMenuScreen, page?: number, selected?: number) {
+async function refreshMarkets(mounted?: SessionMenuScreen, page?: number, selected?: number, force = false) {
   let owner = current;
   const revision = moduleRevision, dataRevision = marketsRevision;
   const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision;
+  const t0 = Date.now();
+  let hasSaved = hydrateSavedWatchlist(currentMarketProvider());
   if (!marketsWatchlist.answer) {
     // The settings supply ticker names before the first quotes arrive.
     const settings = await marketsSource().settings().catch(() => undefined);
     if (!active()) return;
-    if (settings && !marketsWatchlist.answer) seedMarketsWatchlist(settings);
+    if (settings && !marketsWatchlist.answer) {
+      seedMarketsWatchlist(settings);
+      hasSaved = hasSavedPrices(marketsWatchlist.answer);
+    }
   }
-  const request = readMarketsWatchlist();
+  const request = readMarketsWatchlist(force);
   const shown = await marketsHome(page, selected, mounted);
+  const savedMs = hasSaved ? Date.now() - t0 : null;
   if (!mounted) owner = shown ?? owner;
   const result = await request;
+  diag(formatMarketTiming('watchlist', savedMs, Date.now() - t0), true, 'markets-watchlist');
   if (active()) await marketsHome(undefined, undefined, shown ?? mounted);
   else if (revision === moduleRevision && dataRevision === marketsRevision &&
     current?.kind === 'list' && current.module === 'markets') await marketsHome(undefined, undefined, current);
+  if (!demoConnection && revision === moduleRevision && dataRevision === marketsRevision && result.answer) {
+    marketPrefetcher.start(result.answer.provider, result.answer.items.map(item => item.symbol));
+  }
   return result;
 }
 
-async function refreshMarketsFromPhone() {
+async function refreshMarketsFromPhone(force = false) {
   const owner = current;
-  if (owner?.kind === 'list' && owner.module === 'markets' && !modulePending) return await refreshMarkets(owner) ?? marketsWatchlist;
-  return readMarketsWatchlist();
+  if (owner?.kind === 'list' && owner.module === 'markets' && !modulePending) return await refreshMarkets(owner, undefined, undefined, force) ?? marketsWatchlist;
+  const t0 = Date.now();
+  const hasSaved = hydrateSavedWatchlist(currentMarketProvider());
+  const savedMs = hasSaved ? Date.now() - t0 : null;
+  const result = await readMarketsWatchlist(force);
+  diag(formatMarketTiming('watchlist', savedMs, Date.now() - t0), true, 'markets-watchlist');
+  return result;
 }
 
 const marketsRowsPerPage = () => marketsPageSize() - Number(!!marketsWatchlist.error);
 const marketsColumns = (quote: MarketQuote) => {
-  const reading = !!marketsQuoteRequest;
+  const reading = marketsQuoteReading;
   return marketColumns(quote, marketMarks.marker(marketsProviderId, quote, reading, !!marketsWatchlist.failed), reading, marketsProviderId);
 };
 
@@ -3618,7 +3694,7 @@ async function setMarketThreshold(value: MarketThreshold) {
 async function marketsHome(page = positions.markets.page, selected = positions.markets.cursor, mounted?: SessionMenuScreen): Promise<SessionMenuScreen | undefined> {
   selectThread(null);
   const { answer, error } = marketsWatchlist;
-  const refresh = { id: 1001, label: tr('refresh'), run: () => refreshMarkets() };
+  const refresh = { id: 1001, label: tr('refresh'), run: () => refreshMarkets(undefined, undefined, undefined, true) };
   const providerLabel = answer?.provider === COMBINED ? COMBINED_NAME : answer?.source || '-';
   const providerRow = { id: MARKETS_PROVIDER_MENU_ID, label: tr('marketsProvider', providerLabel), run: (up?: Up) => pickMarketsProvider(up) };
   if (!answer) {
@@ -3627,7 +3703,7 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
       right: error && !reading ? tr('marketsRetry') : '' };
     return showModuleList('markets', 0, marketsFirstRow, {
       items: [compactRow(failed)], columns: [failed], count: '', firstItem: 0, itemCount: 0,
-      menuActions: [refresh, providerRow], onPick: () => { if (error) void refreshMarkets(); },
+      menuActions: [refresh, providerRow], onPick: () => { if (error) void refreshMarkets(undefined, undefined, undefined, true); },
     }, mounted);
   }
   const size = marketsRowsPerPage();
@@ -3670,29 +3746,45 @@ function quoteTicker(symbol: string, result: MarketSecurity): TickerScreen {
   return { heading, pages: [], footer, quoteText: lines.join('\n'), leadPages };
 }
 
-async function openMarketDetail(symbol: string, first: MarketSecurity, read: () => Promise<MarketSecurity>, back: () => unknown,
-  opened?: (result: MarketSecurity) => void) {
+async function openMarketDetail(symbol: string, first: MarketSecurity, read: (force?: boolean) => Promise<MarketSecurity>, back: () => unknown,
+  opened?: (result: MarketSecurity) => void, background?: Promise<MarketSecurity>, startedAt?: number) {
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', tickerView: quoteTicker(symbol, first) };
   marketDetailScreen = screen;
-  let reading = false;
+  let reading = !!background;
+  const applyDetail = async (next: MarketSecurity, notifyOpen = false) => {
+    if (current !== screen) return;
+    const ticker = quoteTicker(symbol, next);
+    ticker.pendingPage = screen.tickerView?.pendingPage;
+    screen.tickerView = ticker;
+    layoutQuoteTicker(screen);
+    await repaintTicker(screen);
+    if (notifyOpen && current === screen) opened?.(next);
+  };
   const refresh = async () => {
     if (current !== screen || reading) return;
     reading = true;
+    const t0 = Date.now();
     try {
-      const next = await read();
-      if (current !== screen) return;
-      const ticker = quoteTicker(symbol, next);
-      ticker.pendingPage = screen.tickerView?.pendingPage;
-      screen.tickerView = ticker;
-      layoutQuoteTicker(screen);
-      await repaintTicker(screen);
+      const next = await read(true);
+      const kind = next.daily ? 'daily' : next.intraday ? 'intraday' : 'quote';
+      diag(formatMarketTiming(`${displaySymbol(symbol)} ${kind}`, 0, Date.now() - t0), true, 'markets-ticker');
+      await applyDetail(next);
     } finally { reading = false; }
   };
   const actions = [{ id: 1001, label: tr('refresh'), run: async (up?: Up) => { if (up) await show(screen); await refresh(); } }];
   screen.onClick = () => retryTickerPage(screen, refresh);
   screen.onBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
   await showMarketTicker(screen, actions);
-  if (current === screen) opened?.(first);
+  const savedMs = background && startedAt !== undefined ? Date.now() - startedAt : null;
+  if (current === screen && !background) opened?.(first);
+  if (background) {
+    try {
+      const next = await background;
+      const kind = next.daily ? 'daily' : next.intraday ? 'intraday' : 'quote';
+      if (startedAt !== undefined) diag(formatMarketTiming(`${displaySymbol(symbol)} ${kind}`, savedMs, Date.now() - startedAt), true, 'markets-ticker');
+      await applyDetail(next, true);
+    } finally { reading = false; }
+  }
 }
 
 function layoutQuoteTicker(screen: TextScreen) {
@@ -3852,18 +3944,26 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const provider = currentMarketProvider();
   const profile = marketsProviders.find(entry => entry.id === provider);
   const source = marketsSource();
+  const t0 = Date.now();
   // An absent capability record is inconclusive. Probe the route once on ticker open.
   const company = companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, marketsProviders);
   const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision;
-  const load = async (company: boolean, request?: Promise<MarketSecurity>, includeIntraday = true) => {
-    const key = (company ? 'company:' : 'detail:') + symbol;
-    const result = await (request ?? readMarketSecurity(source, symbol, provider, company, marketSecurities.get(key), includeIntraday));
+  const savedOf = (isCompany: boolean) => {
+    const key = (isCompany ? 'company:' : 'detail:') + symbol;
+    return marketSecurities.get(key) ?? marketsCache.getSecurity(provider, isCompany ? 'company' : 'detail', symbol);
+  };
+  const load = async (isCompany: boolean, request?: Promise<MarketSecurity>, includeIntraday = true, force = false) => {
+    const key = (isCompany ? 'company:' : 'detail:') + symbol;
+    const prior = savedOf(isCompany);
+    const result = await (request ?? readMarketSecurity(source, symbol, provider, isCompany, prior, includeIntraday, force ? { refresh: true } : undefined));
     if (dataRevision === marketsRevision && includeIntraday && (!('error' in result) || result.intraday || result.daily || result.standIn)) {
       const resultKey = 'error' in result ? key : ('view' in result ? 'company:' : 'detail:') + symbol;
       marketSecurities.set(resultKey, result);
+      if (!('error' in result)) marketsCache.setSecurity(provider, 'view' in result ? 'company' : 'detail', symbol, result);
     }
     return result;
   };
+  const saved = savedOf(company);
   const request = load(company, phoneRead);
   const opened = (result: MarketSecurity) => {
     if (dataRevision === marketsRevision) recordMarketOpen(provider, symbol, result);
@@ -3875,18 +3975,23 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
     const name = quotes?.items.find(item => item.symbol === symbol)?.name;
     const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider === FMP ? FMP_SOURCE : provider === COMBINED ? COMBINED_SOURCE : provider);
     const identity: CompanyRead = { symbol, name, source: label, delayNote: quotes?.delayNote ?? profile?.delayNote, units: 'millions', asOf: '' };
-    return openMarketCompany(identity, provider, request, load, leave, opened);
+    return openMarketCompany(identity, provider, request, load, leave, opened, saved, savedOf, t0);
+  }
+  if (saved && 'detail' in saved) {
+    return openMarketDetail(symbol, saved, force => load(false, undefined, true, force), leave, opened, request, t0);
   }
   if (owner?.kind === 'list' && owner.module === 'markets') listToast(tr('loadingShort'));
   const first = await request;
   if (!active()) return;
-  if (!('view' in first)) return openMarketDetail(symbol, first, () => load(false), leave, opened);
-  return openMarketCompany(first.view, provider, request, load, leave, opened);
+  const kind = 'view' in first ? 'company' : first.daily ? 'daily' : first.intraday ? 'intraday' : 'quote';
+  diag(formatMarketTiming(`${displaySymbol(symbol)} ${kind}`, null, Date.now() - t0), true, 'markets-ticker');
+  if (!('view' in first)) return openMarketDetail(symbol, first, force => load(false, undefined, true, force), leave, opened);
+  return openMarketCompany(first.view, provider, Promise.resolve(first), load, leave, opened, first, savedOf, t0);
 }
 
 async function openMarketCompany(identity: CompanyRead, provider: string, first: Promise<MarketSecurity>,
-  load: (company: boolean, request?: Promise<MarketSecurity>, includeIntraday?: boolean) => Promise<MarketSecurity>, back: () => unknown,
-  opened: (result: MarketSecurity) => void) {
+  load: (company: boolean, request?: Promise<MarketSecurity>, includeIntraday?: boolean, force?: boolean) => Promise<MarketSecurity>, back: () => unknown,
+  opened: (result: MarketSecurity) => void, saved?: MarketSecurity, savedOf?: (isCompany: boolean) => MarketSecurity | undefined, startedAt = Date.now()) {
   const symbol = identity.symbol, revision = marketsRevision;
   const notice = (message: string, result?: MarketSecurity): TickerScreen => {
     const company = companyScreenOf(identity, provider, result);
@@ -3896,16 +4001,20 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
     else company.pages.push(overview);
     return company;
   };
-  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: 0,
-    tickerView: notice(tr('marketsCompanyLoading', displaySymbol(symbol))) };
+  const hasSaved = !!saved && 'view' in saved;
+  const initialTicker = hasSaved
+    ? companyScreenOf(saved.view, provider, saved)
+    : notice(tr('marketsCompanyLoading', displaySymbol(symbol)));
+  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: 0, tickerView: initialTicker };
   marketCompanyScreen = screen;
   let reading = true;
-  const apply = async (request: Promise<MarketSecurity>, opening = false) => {
+  const apply = async (request: Promise<MarketSecurity>, opening = false, savedMs: number | null = null, t0 = startedAt) => {
     try {
       const next = await request;
       if (revision !== marketsRevision) return;
+      diag(formatMarketTiming(`${displaySymbol(symbol)} company`, savedMs, Date.now() - t0), true, 'markets-ticker');
       if ('detail' in next) {
-        if (current === screen) await openMarketDetail(symbol, next, () => load(false), back, opening ? opened : undefined);
+        if (current === screen) await openMarketDetail(symbol, next, force => load(false, undefined, true, force), back, opening ? opened : undefined);
         return;
       }
       const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error), next);
@@ -3918,22 +4027,31 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   const refresh = () => {
     if (current !== screen || reading) return;
     reading = true;
-    return apply(load(true));
+    const t0 = Date.now();
+    return apply(load(true, undefined, true, true), false, 0, t0);
   };
   const actions: NonNullable<TextScreen['menuActions']> = [
     { id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } },
     // The detail page's double-click restores the company page and its data time.
     { id: MARKETS_COMPANY_DETAIL_ID, label: tr('marketsCoDetail'), run: async up => {
       const owner = current;
-      const first = await load(false, undefined, false);
+      const tDetail = Date.now();
+      const savedDetail = savedOf?.(false);
+      const backToCo = up ?? (() => showMarketTicker(screen, actions));
+      if (savedDetail && 'detail' in savedDetail) {
+        return openMarketDetail(symbol, savedDetail, force => load(false, undefined, false, force), backToCo, opened, load(false, undefined, false), tDetail);
+      }
+      const firstDetail = await load(false, undefined, false);
       if (current !== owner) return;
-      return openMarketDetail(symbol, first, () => load(false, undefined, false), up ?? (() => showMarketTicker(screen, actions)), opened);
+      diag(formatMarketTiming(`${displaySymbol(symbol)} quote`, null, Date.now() - tDetail), true, 'markets-ticker');
+      return openMarketDetail(symbol, firstDetail, force => load(false, undefined, false, force), backToCo, opened);
     } },
   ];
   screen.onClick = () => retryTickerPage(screen, refresh);
   screen.onBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
   await showMarketTicker(screen, actions);
-  await apply(first, true);
+  const savedMs = hasSaved ? Date.now() - startedAt : null;
+  await apply(first, true, savedMs, startedAt);
 }
 
 // A phone tap may switch modules, which reads the watchlist once. The ticker request is shared with the card.
@@ -9493,7 +9611,11 @@ async function main() {
   // Every page, text and image the glasses accept is copied for the phone's 'On your glasses' strip
   // (glasses-mirror.ts, 2026-12-01).
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
-  await Promise.all([deskMarkets.init(), marketMarks.init()]);
+  await Promise.all([
+    marketsCache.init(() => selectMarketsCacheBackend({ indexedDB: typeof indexedDB !== 'undefined' ? indexedDB : null })),
+    deskMarkets.init(marketsCache),
+    marketMarks.init(),
+  ]);
   void watchGlassesStatus().catch(() => { /* Older Even hosts may lack the status API. */ });
   // 開発用URLからも接続コードと言語だけを読み込む
   const q = new URLSearchParams(location.search);
@@ -9695,11 +9817,17 @@ async function main() {
     marketsOffered: () => demoConnection ? modules.includes('markets') : true,
     marketsSource: () => marketsSource(),
     marketsReadWatchlist: refreshMarketsFromPhone,
+    marketsSavedWatchlist: provider => marketsCache.getWatchlist(provider),
+    marketsSavedSecurity: (provider, symbol, company) => marketsCache.getSecurity(provider, company ? 'company' : 'detail', symbol),
+    marketsSaveWatchlist: (provider, answer) => marketsCache.setWatchlist(provider, answer),
+    marketsSaveSecurity: (provider, symbol, company, result) => marketsCache.setSecurity(provider, company ? 'company' : 'detail', symbol, result),
+    marketsDiag: line => diag(line, true, 'markets-phone'),
     // In Demo mode Settings > Markets edits the saved choice, not the invented data on screen: re-read the demo source.
     marketsChanged: settings => { void marketsChanged(demoConnection ? undefined : settings); },
     marketsKeySaved: provider => deskMarkets.keySaved(provider),
     marketsSaveKey: (key, provider) => deskMarkets.saveKey(key, provider),
     marketsCreditsToday: provider => deskMarkets.creditsToday(provider),
+    marketsQuota: provider => demoConnection ? [] : deskMarkets.quota(provider),
     marketsMark: marketMarks.marker,
     marketsThreshold: marketMarks.threshold,
     marketsSetThreshold: setMarketThreshold,
