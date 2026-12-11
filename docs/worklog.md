@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; task task_3876fb2d84aa; branch on local main b4c5842; NOT merged, no
+beta or push): all seven HUD styles registered in app/src/hud-home/styles/index.ts (Vector Ledger, Rain Archive, Smoked
+Optics, Phosphor Strata, Veil Meridian, Prism Chassis, Smoked Strata), each with its own overrides and Reset. Tests: one
+shared loader tests/app-loader.mjs (every import resolved), used by the three failing style tests and the HUD tests; a new
+test draws every registered style in Demo mode with full lists (no warnings, every slot drawn, centre clear, Demo
+securities only) and checks overrides and reset per style. Smoked Strata's stray 'W 1' is now the coding panel header
+'CODING' / '1 WAITING'. Fonts: Chakra Petch and Chivo Mono join the shared bundle (app/src/hud-home/fonts/ with OFL texts);
+the styles' three copies are gone; the Prism Chassis and Veil Meridian loaders had never been called (they drew in the
+fallback) and now load. App bundle: 2,554 kB before the styles were registered, 2,652 kB registered with their own copies
+(only Smoked Optics' Chakra reached it), 2,683 kB shared (Chakra and Chivo once each, now really loaded). Previews:
+.local/hud-home-v1/styles/ (all-styles.png); store candidates store/screenshots/portal-1280-candidates/ (Smoked Optics,
+Prism Chassis). NOT done: merge, beta, his G2 check.
+
 2026-12-11 UTC worker hud-style-phosphor-strata (OpenAI Codex GPT-6, NOT merged): added the standalone
 Phosphor Strata track 2 renderer and six tests. The Demo frame uses all 16 G2 levels, leaves 79.5% of the
 panel at L0 and keeps the 180 × 110 centre entirely clear. The Demo preview and side-by-side concept

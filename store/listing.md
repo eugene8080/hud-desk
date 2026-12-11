@@ -51,6 +51,10 @@ maps every market slot to markets-demo's invented securities, so no real ticker 
 
 Gallery: `store/gallery.html`, section 'New in 1.0.280'. Eugene uploads the eight files. No portal action by this worker.
 
+Store candidates for the HUD styles (2026-12-11, not in the set yet): `screenshots/portal-1280-candidates/01c-hud-smoked-optics.png`
+(= `native/55-hud-smoked-optics.png`: the clearest to read, calm frosted panels) and `01c-hud-prism-chassis.png`
+(= `native/56-hud-prism-chassis.png`: the boldest look). Same capture path, Demo data only, nothing clipped.
+
 Rain Archive (2026-12-11, after the set above): `screenshots/portal-1280/01b-hud-rain-archive.png` (= `native/54-hud-rain-archive.png`,
 the same capture path, Demo mode, style Rain Archive; Demo securities only, nothing clipped). The portal takes 8: to
 show both HUD styles, replace `05-markets-beats.png` with it (three Markets shots remain: watchlist, company, analysts;

@@ -4,7 +4,7 @@
 //
 // Drawn procedurally (no pre-baked images) at 576x288 for 16-level monochrome green:
 // - Display typography (apex clock, date, top canopy metadata, bottom meridian rail): Chakra Petch SemiBold
-//   (subset in ./veil-meridian/chakra.ttf, SIL OFL 1.1), falling back gracefully to HUDF-robotomono.
+//   (the shared subset app/src/hud-home/fonts/chakra.ttf, SIL OFL 1.1), falling back gracefully to HUDF-robotomono.
 // - Tabular data and feeds (LLM usage bars, messages, markets glance, coding alerts): IBM Plex Mono subset
 //   (HUDF-blexmono), with the app's bundled 12x12 CJK pixel fallback for CJK/non-ASCII glyphs; unsupported
 //   characters (emoji, rare symbols) are dropped cleanly so no missing-glyph box is ever drawn.

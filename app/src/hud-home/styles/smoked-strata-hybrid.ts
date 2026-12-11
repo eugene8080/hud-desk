@@ -46,7 +46,9 @@ const design: HudDesign = {
     slot('messages', 'list', 'feed.messages', 'messages', 'usage', [43, 231, 151, 270], 14,
       {}, { lines: 3, title: false, style: 'left' }),
     // This count also subscribes the HUD controller to its standard coding reader.
-    slot('waiting', 'readout', 'coding.waiting', 'waiting', 'coding', [508, 229, 535, 240], 13),
+    // The coding panel's header row: 'CODING' on the left, the waiting count on the right ('1 WAITING'). It used to be a
+    // bare 'W 1' in a 27 px box that read as a stray mark (coordinator review, 2026-12-11).
+    slot('waiting', 'readout', 'coding.waiting', 'waiting', 'coding', [438, 229, 535, 240], 13),
     slot('coding', 'list', 'feed.coding', 'coding', 'coding', [431, 240, 535, 266], 14,
       {}, { lines: 2, title: false, style: 'left' }),
     slot('modules', 'modules', 'modules', 'rail', 'rail', [198, 250, 378, 280], 15, {}, { style: 'rail' }),
@@ -303,7 +305,10 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     }
     if (role === 'waiting') {
       const missing = f.id === 'coding.waiting' && frame.data.coding === undefined;
-      const value = f.id === 'coding.waiting' ? `W ${missing ? '--' : f.full}` : f.full;
+      // The panel's title on the left, the slot's value on the right: '1 WAITING' for the default field, else the
+      // field's own label and value (the slot is editable).
+      paint(s.id, 'CODING', box, label, Math.min(missing ? 5 : 9, level), 'left');
+      const value = f.id === 'coding.waiting' ? `${missing ? '--' : f.full} WAITING` : `${f.short} ${f.full}`;
       paint(s.id, value, box, label, missing ? Math.min(5, level) : level, 'right');
       continue;
     }

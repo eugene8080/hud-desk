@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
+import { appLoader } from './app-loader.mjs';
 
 const transpile = path => ts.transpileModule(readFileSync(new URL(`../app/src/${path}`, import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -28,7 +29,8 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const design = load('hud-home/hud-design.ts', {});
   const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
   const rainArchiveMod = load('hud-home/styles/rain-archive.ts', {});
-  const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger, './rain-archive': rainArchiveMod });
+  // The style registry with every registered style, through the shared loader (tests/app-loader.mjs).
+  const stylesMod = appLoader()('hud-home/styles/index.ts');
   const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
     './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod });
   const weather = load('hud-home/hud-weather.ts', {});

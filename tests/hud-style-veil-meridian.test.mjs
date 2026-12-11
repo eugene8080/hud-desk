@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { appLoader } from './app-loader.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 
 const transpile = path => ts.transpileModule(readFileSync(new URL(`../app/src/${path}`, import.meta.url), 'utf8'), {
@@ -26,27 +27,26 @@ function load(path, imports = {}, globals = {}) {
   return exports;
 }
 
-const { exports: i18n } = loadI18n();
-const textMod = load('text.ts', { './i18n': i18n });
-const glyphs = load('fonts/glyphs.ts');
-const prop = load('fonts/proportional.ts');
-const fine = load('fine-text.ts', { './i18n': i18n, './text': textMod, './fonts/glyphs': glyphs, './fonts/proportional': prop });
-const metrics = load('hud-home/vector-metrics.ts');
-const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fonts/proportional': prop, './vector-metrics': metrics });
-const exchanges = load('hud-home/exchanges.ts');
-const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
-const dataMod = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': dataMod });
-const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const designMod = load('hud-home/hud-design.ts');
-const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': designMod });
-const stylesIdx = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger });
-const home = load('hud-home/hud-home.ts', {
-  './hud-feed': feed, './hud-data': dataMod, './hud-render': render, './hud-design': designMod,
-  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesIdx,
-});
-const veilFont = load('hud-home/styles/veil-meridian/font.ts');
-const veil = load('hud-home/styles/veil-meridian.ts', { './veil-meridian/font': veilFont });
+// Modules through the shared loader (tests/app-loader.mjs): every import resolved, every registered style included.
+const appLoad = appLoader();
+const i18n = appLoad('i18n.ts');
+const textMod = appLoad('text.ts');
+const glyphs = appLoad('fonts/glyphs.ts');
+const prop = appLoad('fonts/proportional.ts');
+const fine = appLoad('fine-text.ts');
+const metrics = appLoad('hud-home/vector-metrics.ts');
+const fonts = appLoad('hud-home/hud-fonts.ts');
+const exchanges = appLoad('hud-home/exchanges.ts');
+const catalog = appLoad('hud-home/hud-catalog.ts');
+const dataMod = appLoad('hud-home/hud-data.ts');
+const render = appLoad('hud-home/hud-render.ts');
+const feed = appLoad('hud-home/hud-feed.ts');
+const designMod = appLoad('hud-home/hud-design.ts');
+const vectorLedger = appLoad('hud-home/styles/vector-ledger.ts');
+const stylesIdx = appLoad('hud-home/styles/index.ts');
+const home = appLoad('hud-home/hud-home.ts');
+const veilFont = appLoad('hud-home/styles/veil-meridian/font.ts');
+const veil = appLoad('hud-home/styles/veil-meridian.ts');
 
 const W = 576;
 const H = 288;

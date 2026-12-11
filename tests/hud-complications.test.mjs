@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { appLoader } from './app-loader.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
@@ -36,7 +37,8 @@ const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-cat
 const design = load('hud-home/hud-design.ts');
 const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
 const rainArchiveMod = load('hud-home/styles/rain-archive.ts', {});
-const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger, './rain-archive': rainArchiveMod });
+// The style registry with every registered style, through the shared loader (tests/app-loader.mjs).
+const stylesMod = appLoader()('hud-home/styles/index.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
   './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod });
 const weather = load('hud-home/hud-weather.ts');
@@ -426,7 +428,10 @@ const overlaps = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b
 test('styles: the picker switches style; each style keeps its own overrides and its own reset label', () => {
   const { hud } = controller();
   assert.deepEqual(plain(hud.styles().map(s => [s.id, s.name, s.track, s.resetLabel])),
-    [['vector-ledger', 'Vector Ledger', 1, 'v1.2'], ['rain-archive', 'Rain Archive', 2, 'Rain Archive']]);
+    [['vector-ledger', 'Vector Ledger', 1, 'v1.2'], ['rain-archive', 'Rain Archive', 2, 'Rain Archive'],
+      ['smoked-optics', 'Smoked Optics', 2, 'Smoked Optics'], ['phosphor-strata', 'Phosphor Strata', 2, 'Phosphor Strata'],
+      ['veil-meridian', 'Veil Meridian', 2, 'Veil Meridian'], ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis'],
+      ['smoked-strata-hybrid', 'Smoked Strata', 2, 'Smoked Strata']]);
   hud.setOverrides({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
   assert.equal(hud.setStyle('rain-archive'), true);
   assert.equal(hud.base.name, 'Rain Archive');
@@ -475,4 +480,32 @@ test('Rain Archive: every slot drawn with full lists, nothing off the screen, th
   const f2 = hud.frame();
   assert.equal(f2.tiles.length, 4);
   assert.ok(new Set(f2.tiles.flat()).size <= 16);
+});
+
+test('every registered style: Demo frame with full lists draws every slot, no warnings, the centre clear; overrides and reset per style', () => {
+  const { hud } = controller({ demo: () => true });
+  const filter = fonts.hudTextFilter(Object.values(hud.hud.FONTS));
+  for (const style of hud.styles()) {
+    hud.setStyle(style.id);
+    // A change on this style only (the first editable readout or dial slot gets the clock), then reset.
+    const target = hud.base.slots.find(s => s.kind === 'readout' || s.kind === 'dial');
+    hud.setOverrides({ [target.id]: { field: target.field === 'time.clock' ? 'date' : 'time.clock', params: {} } });
+    assert.notEqual(hud.design().slots.find(s => s.id === target.id).field, target.field, `${style.id}: override applied`);
+    hud.setOverrides({});
+    assert.equal(hud.design().slots.find(s => s.id === target.id).field, target.field, `${style.id}: reset`);
+    const shown = home.demoDesign(hud.design());
+    const d = data.hudData(shown, { ...hud.inputs(), textFilter: filter, messages: [{ from: 'A long sender name', text: 'x'.repeat(200) }, { from: '陳大文', text: '明天見 🙂' },
+      { from: 'Ops', text: 'Build 418 ok' }, { from: 'Sam', text: 'Lunch 12:30?' }] });
+    const frame = render.styleFrame(hud.hud, data.drawnDesign(shown, d, hud.hud, true), d, { bridge: true, demo: true, now: NOW });
+    const report = style.draw(render.softCanvas().ctx, frame);
+    assert.deepEqual(plain(report.warnings), [], style.id);
+    const ids = new Set(report.slots.map(s => s.id));
+    for (const s of shown.slots.filter(s => s.show)) assert.ok(ids.has(s.id), `${style.id}: ${s.id} drawn`);
+    const keep = keepBoxOf(shown);
+    for (const t of report.texts) assert.equal(overlaps([t.x0, t.y0, t.x1, t.y1], keep), false, `${style.id}: "${t.text}" in the clear centre`);
+    const texts = report.texts.map(t => t.text).join(' | ');
+    assert.ok(!/NVDA|0700|SPX|NDX|🙂/.test(texts), `${style.id}: ${texts}`);
+    assert.equal(hud.frame().tiles.length, 4, style.id);
+  }
+  hud.setStyle('vector-ledger');
 });
