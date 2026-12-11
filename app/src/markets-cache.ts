@@ -122,7 +122,8 @@ export type StoredIntradayBar = { t: string; close: number; open?: number; high?
 function readEntry(raw: string): StoredEntry | undefined {
   try {
     const entry = JSON.parse(raw) as StoredEntry | null;
-    if (entry?.appVersion === __APP_VERSION__ && Object.hasOwn(entry, 'value')) return entry;
+    // hasOwnProperty.call, not Object.hasOwn: older phone WebViews lack Object.hasOwn (AI Chat broke on it, 2026-12-07).
+    if (entry?.appVersion === __APP_VERSION__ && Object.prototype.hasOwnProperty.call(entry, 'value')) return entry;
   } catch { /* treat unreadable records as cache misses */ }
   return undefined;
 }
