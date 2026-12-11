@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_db48347ebb8c`; branch
+`eugene8080/hud-track2-visdev` fast-forwarded to `main` `5cbb32f`, NOT merged back, no beta, no push): adopted the
+Opus smooth `Blex Mono` cap-height small-text rendering inside the Gemini **Rain Archive** renderer
+(`app/src/hud-home/styles/rain-archive.ts`) while keeping the Gemini gradients, soft bloom, meeting mist ribbon, outer
+rain-dot veils, `3 × 15` dot-matrix bars, whisper rail, and raindrop orb untouched. Empirically compared `4.0`, `4.5`,
+and `5.0 px` cap heights on real Chromium 16-level G2 renders against the prior `7 px` Scientifica/Blex build and Opus
+(`d584738`, `4.5 px`): `4.0 px` collapsed lowercase counters (`e`, `a`, `6`, `5`), whereas **`4.5 px` cap** matched
+Opus's crispness with open counters and fit full Demo sentences (`Alex: Still on for lunch tomorrow?`,
+`Priya: Sent the deck, see page 4`, `Ops: Build 412 passed`) without clipping (`5.0 px` clipped the first message).
+Applied `4.5 px` smooth `Blex Mono` to feeds (`msgs`, `coding`), meters (`u1..u5`), and market rows (`idx1..tkr1`),
+with `5.0 px` weather & Roboto Mono rail, `5.5 px` date & meeting, `6.0 px` exchange, and `19.5 px` clock; kept bundled
+CJK pixel fallback in `drawMixedText` (11 px / 13 px line pitches so CJK lines stay separated) and fractional `x0`
+anti-aliasing (`94.4%` L0 clear glass in Demo mode, `100%` clear `180 × 110` centre, `16/16` G2 levels). Exported the
+side-by-side before / after / Opus comparison board to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\05-rain-archive\compare-small-text.png` and sent the
+3× sweep, comparison board, and final 2× preview to Eugene's Telegram. Checks: `npx --prefix app tsc -p app --noEmit`
+(0 errors), `npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (Track 1 unchanged),
+updated `tests/hud-rain-archive.test.mjs` (verifying full unclipped Demo sentences and `HUDF-blexmono` smooth `fillText`
+rendering), and full suite `node --test --test-concurrency=8 tests/*.test.mjs` (`1,860` passed, `2` skipped, `0`
+failed). NOT done: merge to `main`, beta upload, push, or physical G2 check.
+
 2026-12-11 UTC beta 1.0.281 (app only, bridge 1.0.280): Eugene's Rain Archive (hud-track2-visdev, Antigravity Gemini 4
 Neon, merged 2117044) replaces the Opus duplicate in styles/rain-archive.ts (his A/B: 'Keep the gemini one, discard
 the opus one'); compact hairline Settings > HUD home rows with 44 px tap targets on the 7-style picker. Measured fill

@@ -107,6 +107,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_db48347ebb8c`; branch on `main`
+  `5cbb32f`, NOT merged back): switched **Rain Archive** (`app/src/hud-home/styles/rain-archive.ts`) feeds, meters, and
+  secondary text under 7 px from Scientifica bitmap to smooth `Blex Mono` sized by cap height (`4.5 px` cap selected
+  from `4.0 / 4.5 / 5.0 px` 16-level sweep — full Demo sentences fit without clipping, bundled CJK fallback kept, Gemini
+  bloom/veils/bars/orb unchanged, `94.4%` clear glass, `100%` clear centre). Exported before/after/Opus comparison to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\05-rain-archive\compare-small-text.png` and sent
+  previews to Telegram. Verified `tsc`, app build, Track 1 check, and full suite `1,860/1,862` pass (`2` skipped, `0`
+  fail). Open: coordinator merge, beta, and Eugene's G2 check.
 - 2026-12-11 UTC beta 1.0.281 (app only): the Gemini Rain Archive (Eugene's pick) replaces the Opus one; compact HUD
   Settings rows. Running: darker fills (Smoked Optics/Strata, Phosphor Strata), perspective text, Extra dimming bug.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_ec3f22ac4e5e`; branch merged `main`
