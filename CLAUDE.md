@@ -95,7 +95,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
-- 2026-12-11 UTC worker voice-path (Codex, NOT merged) fixed bundled Whisper discovery and added a localized hold status on Messaging, Coding and AI Chat. See docs/worklog.md.
+- 2026-12-11 UTC beta 1.0.254 (bridge 1.0.254): worker voice-path (Codex) merged: voice was off on the bridge PC since
+  2026-12-09 (another tool's whisper-cli shim on PATH hid the bundled whisper-server), so Messaging could not dictate a
+  reply; the bridge now finds its bundled server, logs what is missing, and a hold with voice off says so. Worker
+  watch-say-errors (Antigravity) running: HUD Watch coding/say 500s get a logged reason and explicit codes.
+- 2026-12-11 UTC worker voice-path (Codex; merged, beta 1.0.254) fixed bundled Whisper discovery and added a localized hold status on Messaging, Coding and AI Chat. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.253 (bridge 1.0.253): workers markets-fmp (Antigravity) and markets-yahoo (Codex) merged:
   FMP phone source with the user's key (company pages, consensus, surprises, segments, intraday); Yahoo Finance as a
   PERSONAL-ONLY bridge source, off unless the bridge's own local setting enables it (steps in CLAUDE.local.md; no
@@ -557,7 +561,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.253. When Even Hub
+  1.0.254. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

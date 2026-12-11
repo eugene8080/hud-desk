@@ -16,7 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-11 UTC worker voice-path (Codex, NOT merged). Whisper server discovery honors existing environment overrides,
+2026-12-11 UTC beta 1.0.254 (bridge 1.0.254): coordinator merged worker voice-path (Codex; 3243496; merge 932724f).
+Eugene: "how come I can't send messages from the messaging module". Cause (coordinator, read-only): GET
+/api/capabilities answered voice: false since the Claude Eyes install of 2026-12-09 (~18:20 UTC) put a whisper-cli
+.cmd shim on PATH; bridge/platform.mjs took the PATH whisper-cli first and looked for whisper-server beside it (none),
+so every bridge start since had voice off and a ring hold in a Messaging chat did nothing (AI Chat the same; Coding
+tried to record). The phone's typed reply box kept working. Fix: the bundled server under .local/voice/bin is found
+independently of a PATH CLI shim (docs/voice-input.md has the order); startup and doctor name a missing server or
+model; a hold with voice off shows 'Voice is off on your PC' for 4 s (nine languages). Read-only check on the main
+checkout after the merge: the bundled server and CLI resolve, voiceAvailable true. Bridge restart and the live
+capabilities check: in this release's commit. Same day, worker watch-say-errors (Antigravity, running): HUD Watch
+POST /api/watch/coding/say answered 500 internal twice (2026-12-10 21:56 UTC - 2026-12-11 01:10 UTC) with the reason
+unlogged; that worker logs the reason and adds explicit codes.
+
+2026-12-11 UTC worker voice-path (Codex; merged 932724f, beta 1.0.254). Whisper server discovery honors existing environment overrides,
 then checks the bundle and PATH, with Homebrew lookup on macOS. The CLI stays paired when available and Windows filters
 shell shims from the binaries it can run. A read-only resolution against the main checkout selected both existing
 bundled executables even with a `.cmd` shim on PATH. Startup and doctor name the missing server or model. Doctor

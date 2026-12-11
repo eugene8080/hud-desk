@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.253**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.254**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -777,5 +777,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.253: Markets can use Financial Modeling Prep (FMP) with your own key: quotes, company pages with consensus estimates and analyst counts, earnings beats and misses, five years of results, revenue by segment, and the intraday chart. FMP's free key covers about 87 US symbols at end-of-day prices; its paid plans add real-time prices and more markets. Limits of your plan and the daily reset are shown in words.
+1.0.254: Voice replies work again on a PC where another program put its own speech tool on the PATH: the bridge now finds HUD Desk's own speech engine first. When voice is off on your PC, a hold in Messaging, Coding or AI Chat says so on the glasses instead of doing nothing. Typing a reply on the phone was not affected.
 <!-- whatsnew:end -->
