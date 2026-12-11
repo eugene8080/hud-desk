@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.280 (app only, bridge 1.0.279): seven HUD styles selectable in Settings > HUD home > HUD style
+(5d3e5e8): Vector Ledger plus six track-2 styles built in parallel (Rain Archive: hud-home-v1, Claude Opus; Smoked
+Optics, Veil Meridian, Prism Chassis: Antigravity Gemini 4 Neon; Phosphor Strata, Smoked Strata: Codex), shared
+contract app/src/hud-home/styles/types.ts and registry; Capital IQ mock company view (10 pages, ANR, 30 brokers) and
+seeded jagged synthetic charts for the CIQ mock and Demo (d23e203). Eugene's A/B: the hud-track2-visdev Rain Archive
+(Antigravity Gemini 4 Neon, built with him) beats the hud-home-v1 duplicate (Claude Opus); the original replaces it
+next. Coordinator miss: dispatched Rain Archive to hud-home-v1 without checking that Eugene was already building it
+in hud-track2-visdev. NOT done: his G2 flip-through; perspective text for Prism Chassis / Veil Meridian (asked).
+
 2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; task task_3876fb2d84aa; branch on local main b4c5842; NOT merged, no
 beta or push): all seven HUD styles registered in app/src/hud-home/styles/index.ts (Vector Ledger, Rain Archive, Smoked
 Optics, Phosphor Strata, Veil Meridian, Prism Chassis, Smoked Strata), each with its own overrides and Reset. Tests: one

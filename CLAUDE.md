@@ -99,6 +99,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC beta 1.0.280 (app only): seven HUD styles in Settings > HUD home > HUD style; CIQ mock company view;
+  jagged Demo charts. Next: the original (Gemini) Rain Archive replaces the Opus one; perspective text option.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): all seven HUD styles registered and switchable in Settings > HUD
   home (Vector Ledger, Rain Archive, Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis, Smoked Strata); shared
   Chakra/Chivo fonts; tests/app-loader.mjs. Open: merge, beta, his G2 check.
@@ -740,7 +742,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.279. When Even Hub
+  1.0.280. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
