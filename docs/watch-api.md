@@ -1,6 +1,6 @@
 # HUD Watch bridge API v1
 
-Updated: 2026-12-10 UTC
+Updated: 2026-12-11 UTC
 
 The HUD Desk bridge serves smaller JSON responses for the Garmin Connect IQ app at `https://<pc>.<tailnet>.ts.net:8443`. On the watch, Garmin Connect sends requests from the phone over Tailscale. The simulator sends them from the PC. Every `/api/watch/*` request on the main bridge, including CORS preflight, must pass the bridge's configured private-host gate. The public relay does not serve these routes. A request that carries `Tailscale-Funnel-Request` (any value) is outside the gate (`403 private-route`), like `cf-ray` today, so a misconfigured Funnel on the private port cannot open mail, chat, coding or the watch routes.
 
@@ -90,7 +90,7 @@ Send `{ "h": "<handle>", "i": 0 }` with the zero-based quick reply index. The re
 
 Send `{ "h": "<handle>", "text": "<message>" }`. The trimmed text must contain 1 to 2,000 UTF-16 code units. The response is `{ "ok": true }`. An open menu gets 409 `menu-open`.
 
-Coding detail and writes require a handle in the bridge's session list and return 404 `session-not-found` for an unknown handle. Delivery or read errors outside these named cases return 500 `internal`. After an uncertain write, reload the thread before sending again.
+Coding detail and writes require a handle in the bridge's session list and return 404 `session-not-found` for an unknown handle. Known refusals and transport failures return the explicit codes in [Error codes](#error-codes) below (an additive v1 change; old watch builds still see a non-200 and keep working). Delivery or read errors outside those named cases return 500 `internal` and log a filtered reason line. After `502 send-uncertain` or any uncertain write, the watch must not resend automatically: reload the thread first.
 
 ## Messaging
 
@@ -233,9 +233,35 @@ Send the recording as `application/octet-stream`, up to 1,048,576 bytes and 60 s
 
 The response is `{ "text": "<transcript>", "lang": "<detected or requested language>", "ms": 123 }`. `ms` measures decode and inference time. Errors are 413 `too-large` for the byte or duration limit, 415 `bad-audio` for an invalid media type, format or recording, 400 `lang-unsupported` for other languages, and 503 `voice-unavailable` when the requested engine or FFmpeg is unavailable or inference fails.
 
+## Error codes
+
+All watch errors use the HTTP status and `{ "ok": false, "error": "<code>" }`. Adding explicit Coding refusal and transport codes is an additive v1 change: older watch builds still receive a non-200 response and keep working.
+
+### Coding write and read errors
+
+| Status | Code | Cause | Suggested watch wording | Retry policy |
+| --- | --- | --- | --- | --- |
+| 400 | `bad-request` | Malformed JSON or invalid fields (`h`, `text`, `i`, `n`, `before`). | Invalid request | Do not retry unchanged. |
+| 400 | `unknown-choice` | Choice value `v` is not in the current menu. | Choice unavailable | Do not retry; reload thread. |
+| 404 | `session-not-found` | Handle is no longer in the bridge's session list. | Session closed | Do not retry; reload list. |
+| 409 | `menu-open` | An interactive choice menu is open (`coding/say`, `coding/reply`). | Question open — pick a choice | Do not retry as text; reload thread and answer the menu. |
+| 409 | `menu-changed` | Menu ID no longer matches the open menu (`coding/choice`). | Choices changed | Do not retry; reload thread. |
+| 409 | `cursor-expired` | Paging anchor no longer matches (`coding/thread`). | Reloading thread | Safe to reload newest page without `before`. |
+| 409 | `terminal-closed` | Orca terminal is disconnected or orphaned. | Terminal closed | Do not retry; reload list. |
+| 409 | `read-only` | Session cannot accept input now: read-only local CLI session (or another local send for that agent is already in flight), read-only Orca chat, or a Hermes terminal instead of its verified gateway session. | Session is read-only | Do not auto-retry; user may retry later once the session is writable. |
+| 502 | `send-uncertain` | Local CLI resume or Hermes delivery did not complete cleanly; the text may already have been taken. | Send uncertain — check thread | **Must not resend automatically.** Reload the thread before sending again. |
+| 503 | `orca-unavailable` | Orca CLI or `orca terminal send` failed or Orca is unavailable. | Orca unavailable | Safe for the user to retry manually after checking Orca (do not auto-replay writes blindly if Orca may have accepted input). |
+| 500 | `internal` | Unexpected bridge error (reason logged on the bridge). | Bridge error | Do not auto-retry writes; check thread or bridge log. |
+
+### Transport, Chat, Photo and Dictation errors
+
+- Auth & gate: `401 unauthorized`, `403 private-route`, `404 not-found`, `413 too-large`, `502 response-too-large`.
+- Chat & photos: `404 photo-unavailable`, `502 image-failed`, `503 chat-unavailable`, `503 images-unavailable`, plus Beeper error statuses and codes (such as `409 chat-read-only`, `502 beeper-response`, `502 beeper-network`).
+- Dictation: `400 lang-unsupported`, `413 too-large`, `415 bad-audio`, `503 voice-unavailable`.
+
 ## Logs and fixtures
 
-The watch HTTP log records the matched route, HTTP status, result count and elapsed time. It omits headers, queries, request bodies, chat names, message text and transcripts. The photo link is a credential for 60 seconds. Its log line on the main bridge names `/api/watch/img/*`, never the token, and records the number of JPEG bytes served (`bytes=`) instead of a count. The public listener logs `[watch] public /api/watch/img/* <status> <GET|HEAD> bytes=<n> <ms>ms ua=<User-Agent, printable ASCII, at most 60 characters>`; never the token, never the path of a refused request, never an IP. Refused-request lines are capped at about 10 per minute, then one line with the count. Nothing else about a picture is logged.
+The watch HTTP log records the matched route, HTTP status, result count and elapsed time. It omits headers, queries, request bodies, chat names, message text and transcripts. For every watch answer with HTTP status >= 500, the bridge logs one extra line `[watch] <route> <status> error=<code> reason=<message>` with the error's message cut to 200 characters and filtered through the same printable allowlist as `POST /api/diag/page` (every other character becomes `?`). It never logs `input.text`, chat text or tokens. The photo link is a credential for 60 seconds. Its log line on the main bridge names `/api/watch/img/*`, never the token, and records the number of JPEG bytes served (`bytes=`) instead of a count. The public listener logs `[watch] public /api/watch/img/* <status> <GET|HEAD> bytes=<n> <ms>ms ua=<User-Agent, printable ASCII, at most 60 characters>`; never the token, never the path of a refused request, never an IP. Refused-request lines are capped at about 10 per minute, then one line with the count. Nothing else about a picture is logged.
 
 The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtures. The dictation tests generate Ogg Opus and PCM WAV through FFmpeg and substitute the inference engines. The photo tests generate their pictures with FFmpeg (a large noise JPEG with EXIF and a comment added, a translucent PNG, an animated GIF, a four-colour quadrant JPEG, the same with an EXIF orientation 6 added), or substitute the conversion. The watch app can use its own fixture server in the simulator.
 
@@ -250,3 +276,4 @@ The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtu
 - Public image listener (2026-12-09): optional Funnel-facing listener for `GET`/`HEAD` `/api/watch/img/<token>` only; absolute `url` when on; `HEAD` does not spend a fetch; private-host gate refuses `Tailscale-Funnel-Request`.
 - Coding thread roles (2026-12-10): `who` and `join` sit beside `lines`. A cursor from before this change can 409 once because per-message cleaning moves the anchors; reload the newest page.
 - Photo zoom (2026-12-10): `src` in every `POST /api/watch/chat/photo` answer; optional `crop` (source pixels after EXIF rotation, clamped, 400 when malformed or empty, never enlarged) answered with the clamped `crop`; downloaded pictures kept in memory 5 minutes after the last use (at most 4 and 64 MB).
+- Explicit Coding write/read error codes and >= 500 reason logging (2026-12-11, additive v1): `409 terminal-closed`, `409 read-only`, `502 send-uncertain` (must not auto-resend), `503 orca-unavailable`; every watch answer >= 500 logs one extra line with the error message filtered through the `/api/diag/page` character allowlist and cut to 200 characters (never `input.text` or tokens).

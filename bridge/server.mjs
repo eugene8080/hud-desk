@@ -224,7 +224,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   const listThreads = async (fresh = false) => {
     const processReady = agents.prepareProcesses();
     const [{ threads, excluded, worktrees, available }] = await Promise.all([fresh ? orcaSnapshot(true) : orcaListing(), processReady]);
-    if (fresh && !available) throw new Error('Orca unavailable');
+    if (fresh && !available) throw Object.assign(new Error('Orca unavailable'), { code: 'orca-unavailable' });
     return [...threads, ...await agents.list(excluded, worktrees)].sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));
   };
   async function requireNoMenu(handle) {

@@ -34,13 +34,33 @@ export function looksLikeShellPrompt(line) {
 }
 
 export async function orca(args, { timeoutMs = 15000 } = {}) {
-  const { stdout } = await run(ORCA, [...args, '--json'], {
-    timeout: timeoutMs,
-    maxBuffer: 16 * 1024 * 1024,
-    windowsHide: true,
-  });
-  const out = JSON.parse(stdout);
-  if (!out.ok) throw new Error(out.error?.message || JSON.stringify(out.error || out));
+  let stdout;
+  try {
+    ({ stdout } = await run(ORCA, [...args, '--json'], {
+      timeout: timeoutMs,
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+    }));
+  } catch (error) {
+    // execFile errors include argv (which holds --text on terminal send). Keep only Orca's own JSON error
+    // message when present, otherwise a short failure code without argv or stderr.
+    let message = '';
+    if (typeof error?.stdout === 'string') {
+      try {
+        const out = JSON.parse(error.stdout);
+        if (out && out.ok === false) message = out.error?.message || JSON.stringify(out.error || out);
+      } catch {}
+    }
+    if (!message) {
+      const detail = error?.killed ? 'timed out' : error?.code != null ? String(error.code) : 'failed';
+      message = `Orca CLI ${detail}`;
+    }
+    throw Object.assign(new Error(message), { code: 'orca-unavailable' });
+  }
+  let out;
+  try { out = JSON.parse(stdout); }
+  catch { throw Object.assign(new Error('Orca returned an invalid response'), { code: 'orca-unavailable' }); }
+  if (!out.ok) throw Object.assign(new Error(out.error?.message || JSON.stringify(out.error || out)), { code: 'orca-unavailable' });
   return out.result;
 }
 
@@ -305,13 +325,15 @@ export async function readHistoryImage(handle, index) {
   return readTranscriptImage(live, index);
 }
 
-export async function requireLiveTerminal(handle) {
+export async function requireLiveTerminal(handle, show = showTerminal) {
   if (typeof handle !== 'string' || !handle) throw new Error('Missing terminal handle');
-  const { terminal } = await showTerminal(handle);
+  const { terminal } = await show(handle);
   if (!terminal?.connected || terminal.orphaned) {
-    throw new Error('Terminal is disconnected or orphaned.');
+    throw Object.assign(new Error('Terminal is disconnected or orphaned.'), { code: 'terminal-closed' });
   }
-  if (terminal.agentIdentity === 'hermes') throw new Error('Select the verified Hermes gateway session, not its terminal.');
+  if (terminal.agentIdentity === 'hermes') {
+    throw Object.assign(new Error('Select the verified Hermes gateway session, not its terminal.'), { code: 'read-only' });
+  }
   return terminal;
 }
 
@@ -349,7 +371,7 @@ export async function activity(handle) {
 
 export async function choose(handle, id, value) {
   if (isHermes(handle)) return hermes.choose(handle, id, value);
-  if (isChat(handle)) throw new Error(CHAT_READ_ONLY);
+  if (isChat(handle)) throw Object.assign(new Error(CHAT_READ_ONLY), { code: 'read-only' });
   const snapshot = await readThread(handle);
   const digit = validateChoice(snapshot.menu, id, value);
   // Recheck immediately before input. Orca has no atomic compare-and-send API;
@@ -371,7 +393,7 @@ export async function hasNumberedMenu(handle) {
 
 export async function sendToThread(handle, text, enter) {
   if (isHermes(handle)) return hermes.send(handle, text, enter);
-  if (isChat(handle)) throw new Error(CHAT_READ_ONLY);
+  if (isChat(handle)) throw Object.assign(new Error(CHAT_READ_ONLY), { code: 'read-only' });
   await requireLiveTerminal(handle);
   const args = ['terminal', 'send', '--terminal', handle, '--text', text];
   if (enter) args.push('--enter');

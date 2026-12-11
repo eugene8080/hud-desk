@@ -20,6 +20,22 @@ const THREAD_CACHE_SIZE = 4;
 // Messages whose image the decoder refused (an animated sticker on an older ffmpeg, a format it lacks): their chat
 // rows stop offering a photo. Keys are [chat id, message id]; the oldest go first.
 const FAILED_PHOTOS = 256;
+const LOG_REASON_CHARS = 200;
+const ERROR_STATUS = {
+  'menu-changed': 409,
+  'menu-open': 409,
+  'terminal-closed': 409,
+  'read-only': 409,
+  'unknown-choice': 400,
+  'send-uncertain': 502,
+  'orca-unavailable': 503,
+};
+
+// Same character allowlist as POST /api/diag/page (bridge/server.mjs), capped to 200 chars, so a >= 500
+// reason line explains why a watch request failed without risking control bytes or stray payloads.
+function safeReason(value) {
+  return String(value ?? '').replace(/[^A-Za-z0-9 :=,;|()#/_.>\[\]·-]/g, '?').slice(0, LOG_REASON_CHARS);
+}
 
 function plain(value) {
   // Strip terminal control strings before processing visible text. Preserve line boundaries for Markdown.
@@ -512,7 +528,14 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
   const started = Date.now();
   const timing = route && req.method === 'GET' && url.pathname === codingThreadPath
     ? { list: 0, thread: 0, history: 0, build: 0, revision: 0, cache: 0 } : undefined;
-  const answer = (status, error) => send(res, status, { ok: false, error });
+  let errorCode = '', errorReason = '';
+  const answer = (status, error, reason) => {
+    if (status >= 500) {
+      errorCode = error;
+      errorReason = reason || error;
+    }
+    return send(res, status, { ok: false, error });
+  };
   // The photo link carries its credential in the path: it is logged as '/api/watch/img/*' with the bytes served.
   const photoLink = url.pathname.startsWith(PHOTO_PATH);
   let count = 0, served = 0;
@@ -572,14 +595,22 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
     count = result.items?.length ?? result.msgs?.length ?? result.lines?.length ?? Number(Boolean(result.text || result.sent || result.url));
     return send(res, 200, result);
   } catch (error) {
-    if (error instanceof WatchError || error instanceof BeeperError) return answer(error.status, error.code === 'bad request' ? 'bad-request' : error.code);
-    if (error.code === 'menu-changed' || error.code === 'menu-open') return answer(409, error.code);
-    if (error.code === 'unknown-choice') return answer(400, error.code);
-    return answer(500, 'internal');
+    const reason = String(error?.message ?? '').trim() || (error instanceof Error ? error.name : error ? String(error) : '');
+    if (error instanceof WatchError || error instanceof BeeperError) {
+      return answer(error.status, error.code === 'bad request' ? 'bad-request' : error.code, reason);
+    }
+    if (typeof error?.code === 'string' && Object.hasOwn(ERROR_STATUS, error.code)) {
+      return answer(ERROR_STATUS[error.code], error.code, reason);
+    }
+    return answer(500, 'internal', reason || 'internal');
   } finally {
     const ms = Date.now() - started;
-    if (photoLink) log(`[watch] ${PHOTO_PATH}* ${res.statusCode} bytes=${served} ${ms}ms`);
-    else log(`[watch] ${route ? url.pathname : '/api/watch/*'} ${res.statusCode} count=${count} ${ms}ms` +
+    const path = photoLink ? `${PHOTO_PATH}*` : route ? url.pathname : '/api/watch/*';
+    if (photoLink) log(`[watch] ${path} ${res.statusCode} bytes=${served} ${ms}ms`);
+    else log(`[watch] ${path} ${res.statusCode} count=${count} ${ms}ms` +
       (timing ? ` list=${timing.list}ms thread=${timing.thread}ms history=${timing.history}ms build=${timing.build}ms revision=${timing.revision}ms cache=${timing.cache}` : ''));
+    if (res.statusCode >= 500) {
+      log(`[watch] ${path} ${res.statusCode} error=${errorCode || 'internal'} reason=${safeReason(errorReason || 'internal')}`);
+    }
   }
 }

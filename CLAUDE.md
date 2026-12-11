@@ -95,6 +95,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker watch-say-errors (Antigravity; NOT merged): HUD Watch API adds explicit Coding refusal/delivery codes (`409 terminal-closed`, `409 read-only`, `502 send-uncertain`, `503 orca-unavailable`) and logs one filtered 200-char reason line for every watch answer >= 500 (never `input.text` or tokens); glasses `/api/say` unchanged; 1,618 tests (1,616 pass, 0 fail, 2 skipped); watch repo wording NOT changed. See docs/watch-api.md and docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.253 (bridge 1.0.253): workers markets-fmp (Antigravity) and markets-yahoo (Codex) merged:
   FMP phone source with the user's key (company pages, consensus, surprises, segments, intraday); Yahoo Finance as a
   PERSONAL-ONLY bridge source, off unless the bridge's own local setting enables it (steps in CLAUDE.local.md; no
