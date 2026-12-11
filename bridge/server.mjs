@@ -485,22 +485,28 @@ export function createBridge({
   localCloudGate.read = localCloudDispatch.readImageCloud;
   localCloudGate.model = localCloudDispatch.imageModel;
   Object.assign(routes, localCloud.routes);
-  async function voiceTranscribe(q, pcm, quiet = false) {
+  async function voiceTranscribe(q, pcm, timing) {
     if (!pcm.length) return { text: '' };
     const lang = langOf(q);
     const choice = await localCloud.choice('voice');
     const started = Date.now();
     try {
       if (choice === 'gemini' || choice === 'openrouter') {
-        const text = await localCloudDispatch.transcribeCloud(choice, pcm, lang, { quiet });
-        if (!quiet) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
-        return { text };
+        try {
+          const text = await localCloudDispatch.transcribeCloud(choice, pcm, lang, { quiet: Boolean(timing) });
+          if (!timing) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
+          return { text };
+        } finally {
+          if (timing) timing.inference = Date.now() - started;
+        }
       }
-      const text = await transcribe(pcm, lang, { mode: choice === 'local-gpu' ? 'local-gpu' : 'local-cpu' });
-      if (!quiet) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
+      const text = await transcribe(pcm, lang, {
+        mode: choice === 'local-gpu' ? 'local-gpu' : 'local-cpu', waitMs: timing ? 5000 : 0, timing,
+      });
+      if (!timing) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
       return { text };
     } catch (error) {
-      if (!quiet) console.log(`local-cloud task=voice choice=${choice} failed duration=${Date.now() - started}ms`);
+      if (!timing) console.log(`local-cloud task=voice choice=${choice} failed duration=${Date.now() - started}ms`);
       throw error;
     }
   }
@@ -513,8 +519,19 @@ export function createBridge({
     if (choice === 'local-gpu' && !existsSync(WHISPER_SERVER)) return false;
     return localCloud.voiceReady();
   });
-  const englishTranscribe = watchOptions.englishTranscribe ?? (pcm => voiceTranscribe(new URLSearchParams({ lang: 'en' }), pcm, true));
-  const funAsrAvailable = () => Boolean(chat?.watchSpeech.transcribePcm && chat.watchSpeech.available?.());
+  const englishTranscribe = watchOptions.englishTranscribe ??
+    ((pcm, timing) => voiceTranscribe(new URLSearchParams({ lang: 'en' }), pcm, timing));
+  const watchSpeech = chat?.watchSpeech;
+  const funAsrAvailable = () => Boolean(watchSpeech?.transcribePcm && watchSpeech.available?.());
+  const watchLog = watchOptions.log ?? console.log;
+  const warmWatchSpeech = () => {
+    if (!watchSpeech?.warmForWatch) return;
+    // Give the request its turn before checking executables and starting the process.
+    setImmediate(async () => {
+      try { await watchSpeech.warmForWatch(); }
+      catch { watchLog('[watch] speech warm-up failed'); }
+    });
+  };
   // HUD Watch chat photos (2026-12-08, bridge/watch-photo.mjs): the same ffmpeg as the watch's dictation. Tests can
   // replace the conversion (watchOptions.photoConvert) and use the fixture clock for the link lifetime.
   const watchPhotos = createWatchPhotos({ ffmpeg, now: watchOptions.now,
@@ -528,10 +545,10 @@ export function createBridge({
       const english = await before(Promise.resolve().then(englishAvailable).catch(() => false), Date.now() + 2500);
       return [...(english ? ['en'] : []), ...(funAsrAvailable() ? ['yue', 'auto'] : [])];
     },
-    async transcribe(pcm, lang) {
-      if (lang === 'en') return englishTranscribe(pcm);
+    async transcribe(pcm, lang, timing) {
+      if (lang === 'en') return englishTranscribe(pcm, timing);
       if (!funAsrAvailable()) throw new Error('Chat speech setup required');
-      const result = await chat.watchSpeech.transcribePcm(pcm, lang);
+      const result = await watchSpeech.transcribePcm(pcm, lang, timing);
       if (typeof result?.text !== 'string' || !result.language) throw new Error('Chat speech inference failed');
       return result;
     },
@@ -540,6 +557,7 @@ export function createBridge({
     authorized: req => authorized(req, token) || keyFile.check(req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1] ?? ''),
     privateHostAllowed, raw, send, log: watchOptions.log, image: token => watchPhotos.take(token),
     imagePeek: token => watchPhotos.peek(token),
+    onAuthorized: warmWatchSpeech,
   });
   // Second listener for Funnel (image route only). Off by default; bind failure leaves the main bridge running.
   const publicImages = readPublicImagesConfig(watchOptions.publicImages ?? watchConfig?.publicImages);
@@ -727,6 +745,11 @@ export function createBridge({
     if (startReader) server.once('listening', () => reader.start().catch(() => console.error('[reader] folder intake did not start')));
   }
   server.once('listening', warmStartup);
+  if (watchSpeech?.warmForWatch) server.once('listening', () => {
+    void keyFile.status().then(configured => {
+      if (configured && server.listening) warmWatchSpeech();
+    }).catch(() => watchLog('[watch] speech warm-up could not check the watch key'));
+  });
   if (publicImageListener) {
     // Starts with the main server; tests await watchPublicImagesReady so photo URLs see the origin.
     server.watchPublicImagesReady = new Promise(resolve => {

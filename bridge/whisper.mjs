@@ -42,13 +42,13 @@ export const whisperArgs = (port, options = {}) => {
     ...(gpu ? [] : ['-ng']), ...(vad ? ['--vad', '-vm', VAD_MODEL] : [])];
 };
 
-let worker, ready, workerKey;
-let busy = false;
+let worker, ready, workerKey, loadedKey;
 export function stopWhisper() {
   worker?.kill();
   worker = undefined;
   ready = undefined;
   workerKey = undefined;
+  loadedKey = undefined;
 }
 process.once('exit', stopWhisper);
 
@@ -60,11 +60,13 @@ function modelFor(mode) {
   return MODEL;
 }
 
+const keyFor = (mode, model) => `${mode === 'local-gpu' ? 'gpu' : 'cpu'}:${model}`;
+
 // Keep the upstream model resident, on loopback only. Never reuse an unknown service.
 export function warmWhisper(mode = 'local-cpu') {
   const gpu = mode === 'local-gpu';
   const model = modelFor(mode);
-  const key = `${gpu ? 'gpu' : 'cpu'}:${model}`;
+  const key = keyFor(mode, model);
   if (ready && workerKey === key) return ready;
   if (ready) stopWhisper();
   workerKey = key;
@@ -87,7 +89,10 @@ export function warmWhisper(mode = 'local-cpu') {
     while (Date.now() < deadline) {
       if (failure) throw failure;
       const response = await fetch(`${base}/health`, { signal: AbortSignal.timeout(500) }).catch(() => null);
-      if (response?.ok) return base;
+      if (response?.ok) {
+        if (worker === child) loadedKey = key;
+        return base;
+      }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     throw new Error('Local speech engine startup timed out');
@@ -112,7 +117,35 @@ export function pcmWav(pcm) {
   return Buffer.concat([h, pcm]);
 }
 
-export async function transcribe(pcm, lang = 'en', { mode = 'local-cpu' } = {}) {
+// Glasses calls use the default fail-fast behavior. A waiting watch call shares one
+// deadline across all turns, including if another caller claims the engine first.
+export function createSpeechSingleFlight() {
+  let running;
+  return async (work, waitMs = 0) => {
+    const deadline = performance.now() + waitMs;
+    const busyError = () => new Error('Speech engine is busy; try again when the current transcription finishes');
+    while (running) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) throw busyError();
+      let timer;
+      try {
+        const expired = await Promise.race([running, new Promise(resolve => { timer = setTimeout(resolve, remaining, true); })]);
+        if (expired) throw busyError();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const result = Promise.resolve().then(work);
+    const mine = result.then(() => {}, () => {});
+    running = mine;
+    try { return await result; }
+    finally { if (running === mine) running = undefined; }
+  };
+}
+
+const runSingleFlight = createSpeechSingleFlight();
+
+export async function transcribe(pcm, lang = 'en', { mode = 'local-cpu', waitMs, timing } = {}) {
   if (lang !== 'en' && lang !== 'ja') throw new Error('Unsupported transcription language');
   if (!voiceAvailable() && mode === 'local-cpu') throw new Error('Local speech recognition is not configured');
   if (!Buffer.isBuffer(pcm) || pcm.length % 2 || pcm.length > 16000 * 2 * 90) throw new Error('Invalid microphone PCM');
@@ -126,31 +159,32 @@ export async function transcribe(pcm, lang = 'en', { mode = 'local-cpu' } = {}) 
   let energy = 0;
   for (let i = 0; i < pcm.length; i += 2) energy += pcm.readInt16LE(i) ** 2;
   if (Math.sqrt(energy / (pcm.length / 2)) < 30) return '';
-  if (busy) throw new Error('Speech engine is busy; try again when the current transcription finishes');
-  busy = true;
-  const started = Date.now();
-  try {
-    const base = await warmWhisper(mode);
-    const form = new FormData();
-    form.set('file', new Blob([pcmWav(pcm)], { type: 'audio/wav' }), 'speech.wav');
-    form.set('language', lang);
-    form.set('response_format', 'json');
-    form.set('temperature', '0');
-    const response = await fetch(`${base}/inference`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
-    if (!response.ok) throw new Error(`Local transcription failed (${response.status})`);
-    const result = await response.json();
-    if (typeof result.text !== 'string') throw new Error('Invalid local transcription response');
-    return result.text.trim();
-  } catch (e) {
-    // A timed-out native inference may still be running; discard that worker.
-    if (e.name === 'TimeoutError' || e.name === 'AbortError') stopWhisper();
-    throw e;
-  } finally {
-    busy = false;
-    // Duration only; never the transcript.
-    if (typeof console?.log === 'function') {
-      // Logged by the bridge route when Local or cloud AI is wired; keep quiet here for older callers.
-      void started;
+  return runSingleFlight(async () => {
+    const cold = !ready || loadedKey !== keyFor(mode, model);
+    const started = performance.now();
+    let base;
+    try { base = await warmWhisper(mode); }
+    finally {
+      if (timing && cold) timing.workerStart = Math.round(performance.now() - started);
     }
-  }
+    const inference = performance.now();
+    try {
+      const form = new FormData();
+      form.set('file', new Blob([pcmWav(pcm)], { type: 'audio/wav' }), 'speech.wav');
+      form.set('language', lang);
+      form.set('response_format', 'json');
+      form.set('temperature', '0');
+      const response = await fetch(`${base}/inference`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+      if (!response.ok) throw new Error(`Local transcription failed (${response.status})`);
+      const result = await response.json();
+      if (typeof result.text !== 'string') throw new Error('Invalid local transcription response');
+      return result.text.trim();
+    } catch (e) {
+      // A timed-out native inference may still be running; discard that worker.
+      if (e.name === 'TimeoutError' || e.name === 'AbortError') stopWhisper();
+      throw e;
+    } finally {
+      if (timing) timing.inference = Math.round(performance.now() - inference);
+    }
+  }, waitMs);
 }

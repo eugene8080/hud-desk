@@ -65,6 +65,7 @@ async function serve(t, options = {}) {
     orcaClient: orca,
     beeperOptions: options.beeperConfig === null ? undefined : {
       clientOptions: { readToken: async () => 'fixture-beeper-token', transport: beeperTransport },
+      speech: { available: () => false },
     },
     watchOptions: { keyFile, now: () => AT, log: line => logs.push(line), ...options.watch },
   }).listen(0, '127.0.0.1');

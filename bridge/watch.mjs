@@ -507,14 +507,16 @@ export function createWatch({
       chatCall('POST /api/chat/send', null, { chatId: id(input.id), text: messageText(input.text) }),
     'POST /api/watch/chat/read': (_params, input) =>
       chatCall('POST /api/chat/read', null, { chatId: id(input.id) }),
-    'POST /api/watch/transcribe': async (params, bytes) => {
+    'POST /api/watch/transcribe': async (params, bytes, timing = {}) => {
       const lang = params.get('lang') ?? 'en', fmt = params.get('fmt');
       if (!LANGS.includes(lang)) throw new WatchError('lang-unsupported', 400);
       if (fmt !== 'ogg' && fmt !== 'wav') throw new WatchError('bad-audio', 415);
       const started = now();
-      const pcm = await decode(bytes, fmt);
+      let pcm;
+      try { pcm = await decode(bytes, fmt); }
+      finally { timing.decode = Math.max(0, now() - started); }
       let result;
-      try { result = await transcribe(pcm, lang); }
+      try { result = await transcribe(pcm, lang, timing); }
       catch { throw new WatchError('voice-unavailable', 503); }
       const payload = { text: display(result.text, 8192), lang: result.language || lang, ms: Math.max(0, now() - started) };
       return fit(payload, [[payload, 'text']]);
@@ -524,9 +526,13 @@ export function createWatch({
 
 // image(token): the JPEG behind a photo link (counting one fetch), or null (bridge/watch-photo.mjs take()).
 // imagePeek(token): the same JPEG without spending a fetch (HEAD), or null (bridge/watch-photo.mjs peek()).
-export async function handleWatch(req, res, url, route, { authorized, privateHostAllowed, raw, send, log = console.log, image, imagePeek }) {
+export async function handleWatch(req, res, url, route, {
+  authorized, privateHostAllowed, raw, send, log = console.log, image, imagePeek, onAuthorized,
+}) {
   const started = Date.now();
-  const timing = route && req.method === 'GET' && url.pathname === codingThreadPath
+  const dictation = Boolean(route && req.method === 'POST' && url.pathname === '/api/watch/transcribe');
+  const timing = dictation ? { decode: 0, workerStart: 0, inference: 0 } :
+    route && req.method === 'GET' && url.pathname === codingThreadPath
     ? { list: 0, thread: 0, history: 0, build: 0, revision: 0, cache: 0 } : undefined;
   let errorCode = '', errorReason = '';
   const answer = (status, error, reason) => {
@@ -572,6 +578,7 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
       return res.end(jpeg);
     }
     if (!await authorized(req)) return answer(401, 'unauthorized');
+    onAuthorized?.();
     if (!route) return answer(404, 'not-found');
     let input;
     if (req.method === 'POST') {
@@ -607,8 +614,12 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
     const ms = Date.now() - started;
     const path = photoLink ? `${PHOTO_PATH}*` : route ? url.pathname : '/api/watch/*';
     if (photoLink) log(`[watch] ${path} ${res.statusCode} bytes=${served} ${ms}ms`);
-    else log(`[watch] ${path} ${res.statusCode} count=${count} ${ms}ms` +
-      (timing ? ` list=${timing.list}ms thread=${timing.thread}ms history=${timing.history}ms build=${timing.build}ms revision=${timing.revision}ms cache=${timing.cache}` : ''));
+    else {
+      let stages = '';
+      if (dictation) stages = ` decode=${timing.decode}ms workerStart=${timing.workerStart}ms inference=${timing.inference}ms`;
+      else if (timing) stages = ` list=${timing.list}ms thread=${timing.thread}ms history=${timing.history}ms build=${timing.build}ms revision=${timing.revision}ms cache=${timing.cache}`;
+      log(`[watch] ${path} ${res.statusCode} count=${count} ${ms}ms${stages}`);
+    }
     if (res.statusCode >= 500) {
       log(`[watch] ${path} ${res.statusCode} error=${errorCode || 'internal'} reason=${safeReason(errorReason || 'internal')}`);
     }

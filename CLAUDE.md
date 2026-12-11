@@ -95,6 +95,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker watch-speech-warm (Codex, NOT merged) added background FunASR warm-up with ten-minute failure backoff, a ten-minute watch idle window, dictation stage timings, and a five-second watch wait for busy Whisper. See docs/watch-api.md and docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.255 (bridge 1.0.255, app unchanged): worker watch-say-errors (Antigravity) merged: HUD Watch
   send failures answer explicit codes (409 terminal-closed / read-only, 502 send-uncertain, 503 orca-unavailable) and
   every watch 5xx logs a filtered reason. The two coding/say 500s of 2026-12-10/11 stay unexplained (no reason was

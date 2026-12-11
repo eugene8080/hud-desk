@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
+import { setImmediate } from 'node:timers/promises';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -34,7 +35,7 @@ async function serve(t, options = {}) {
   t.after(() => rm(folder, { recursive: true, force: true }));
   const keyFile = join(folder, 'watch-key.sha256');
   const keys = watchKey(keyFile);
-  const key = await keys.replace();
+  const key = options.noKey ? PAIR : await keys.replace();
   const writes = [], logs = [], audio = [];
   let time = AT, menu = MENU;
   const rows = Array.from({ length: 15 }, (_, i) => ({
@@ -84,10 +85,13 @@ async function serve(t, options = {}) {
   };
   const speech = {
     available: () => true,
-    async transcribePcm(pcm, lang) {
+    async transcribePcm(pcm, lang, timing) {
       audio.push({ pcm, lang });
+      timing.workerStart = lang === 'auto' ? 29 : 0;
+      timing.inference = 13;
       return { text: lang === 'yue' ? '廣東話' : 'Detected speech', language: lang === 'auto' ? 'yue' : lang };
     },
+    ...options.speech,
   };
   const server = createBridge({
     token: PAIR, privateHosts: [HOST], localAgentsConfig: false,
@@ -193,6 +197,35 @@ test('watch gate applies to preflights and unknown routes and rejects forwarded 
   assert.deepEqual(unknown.data, error('not-found'));
   assert(!logs.join('\n').includes('sensitive-path'));
   assert(logs.every(line => /^\[watch\] \/api\/watch\/\S+ \d{3} count=\d+ \d+ms$/.test(line)));
+});
+
+test('authorized watch use warms speech in the background, excluding public photo links', { timeout: 5000 }, async t => {
+  const entered = Promise.withResolvers();
+  const warming = Promise.withResolvers();
+  let warmCalls = 0;
+  t.after(() => warming.resolve());
+  const { get } = await serve(t, {
+    noKey: true, watch: { ffmpeg: () => null },
+    speech: { warmForWatch() { warmCalls++; entered.resolve(); return warming.promise; } },
+  });
+  assert.equal((await get('hello', { bearer: '' })).status, 401);
+  assert.equal((await get('hello', { host: 'public.example.test' })).status, 403);
+  assert.equal((await get('hello', { method: 'OPTIONS' })).status, 204);
+  assert.equal((await get('img/fixture-photo-token')).status, 404);
+  await setImmediate();
+  assert.equal(warmCalls, 0);
+  // This response arrives while model loading is still held by the fixture.
+  assert.equal((await get('hello')).status, 200);
+  await entered.promise;
+  assert.equal(warmCalls, 1);
+});
+
+test('bridge listen warms watch speech when a watch key is configured', { timeout: 5000 }, async t => {
+  const warmed = Promise.withResolvers();
+  let warmCalls = 0;
+  await serve(t, { speech: { warmForWatch() { warmCalls++; warmed.resolve(); } } });
+  await warmed.promise;
+  assert.equal(warmCalls, 1);
 });
 
 test('watch coding thread logs only numeric timing fields and records an older-page cache hit', async t => {
@@ -516,6 +549,10 @@ test('watch decodes Ogg Opus and PCM WAV and dispatches English, Cantonese and a
     assert.equal(wrongCodec.status, 415);
     assert.equal((await post('transcribe?fmt=wav', ogg)).status, 415);
     assert.equal(audio.length, 4);
+    assert.match(logs.filter(line => line.includes('/api/watch/transcribe 200')).at(-1),
+      /^\[watch\] \/api\/watch\/transcribe 200 count=1 \d+ms decode=0ms workerStart=29ms inference=13ms$/);
+    assert(logs.some(line => line.endsWith('decode=0ms workerStart=0ms inference=13ms')));
+    assert(!logs.join('\n').includes('Detected speech'));
     assert(!logs.join('\n').includes('Invented speech'));
   });
 

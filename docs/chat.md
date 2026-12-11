@@ -27,7 +27,7 @@ An empty `beeper` object uses the defaults above. Keep the token file under the 
 
 ### Local speech and translation
 
-Received audio uses FunASR SenseVoiceSmall on CUDA with a separate FSMN-VAD pass. VAD limits sections to 15 seconds. An isolated Python process loads both models on the first transcription and stops after two minutes of inactivity. The English Whisper setup in `scripts/setup-voice.ps1` still serves dictated replies.
+Received audio uses FunASR SenseVoiceSmall on CUDA with a separate FSMN-VAD pass. VAD limits sections to 15 seconds. An isolated Python process loads both models on the first transcription or during watch warm-up. Messaging alone keeps the process for two minutes of inactivity. Authorized watch activity extends that window to ten minutes. The English Whisper setup in `scripts/setup-voice.ps1` still serves dictated replies.
 
 - Set `beeper.asrPython` to the interpreter in an existing FunASR venv. For a venv in `.local/voice/venv`, the bridge resolves the interpreter automatically. Otherwise it tries `python` on PATH.
 - Install FFmpeg using `winget install --id Gyan.FFmpeg --exact`. The bridge tries PATH first. Set `beeper.ffmpegPath` to the installed executable when the bridge's service environment cannot find it on PATH.
