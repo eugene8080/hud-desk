@@ -17,9 +17,10 @@ import { basename, join, resolve } from 'node:path';
 
 const EDITOR = resolve('docs/hud-home/hud-home-editor.html');
 const FONT_DIR = resolve('docs/hud-home/fonts');
-// The bundled design (2026-12-11: v1.1, the lists 9 px up so four lines fit; slot ids as v1, so phone overrides carry
+// The bundled design (2026-12-11: v1.2 = v1.1 (lists 9 px up) with the glow off and the two lists at brightness 15;
+// slot ids as v1, so phone overrides carry
 // over). Change it here for a later chosen design and run the script.
-const DESIGN = resolve('docs/hud-home/designs/v1.1-investor.json');
+const DESIGN = resolve('docs/hud-home/designs/v1.2-investor.json');
 const OUT = resolve('app/src/hud-home');
 // The outline fonts the glasses bundle: the ones the v1 design names (Roboto Mono for the module rail, Blex Mono for
 // the clock). A design that names another outline font draws that slot in the design's global font instead (the

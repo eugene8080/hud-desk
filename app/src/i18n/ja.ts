@@ -940,7 +940,7 @@ export const ja: Record<Key, string> = {
   hudKindRail: 'レール',
   hudSlotRow: '{0}{1}: {2}',
   hudSlotsNote: 'HUD の各場所に表示する内容です。変更はすぐにグラスに反映され、このスマホに保存されます。配置はデザインのままです。',
-  hudReset: 'v1.1 に戻す',
+  hudReset: 'v1.2 に戻す',
   hudShows: '表示',
   hudExchange: '取引所',
   hudIndex: '指数',

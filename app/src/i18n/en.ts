@@ -970,7 +970,7 @@ export const en = {
   hudKindRail: 'rail',
   hudSlotRow: '{0} {1}: {2}',
   hudSlotsNote: 'What each place on the HUD shows. Changes reach the glasses at once and stay on this phone; the layout stays the design\'s.',
-  hudReset: 'Reset to v1.1',
+  hudReset: 'Reset to v1.2',
   hudShows: 'Shows',
   hudExchange: 'Exchange',
   hudIndex: 'Index',

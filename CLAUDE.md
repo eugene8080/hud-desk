@@ -104,6 +104,8 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   moves the HUD rail ball left. Tab goes forward in both places. The Keys page names both in nine languages.
 - 2026-12-11 UTC beta 1.0.277 (app only): HUD design v1.1 on the glasses (4th list line fits); weather privacy text
   live on the website (22c90b5, Eugene's OK). Open: his phone check of weather, battery and swaps.
+- 2026-12-11 UTC HUD design v1.2 (Claude, Eugene's choice; NOT merged): glow off everywhere, MSG / AGENDA lists at
+  brightness 15 (the MSG box was blurry on the G2), module rail text 1.25; app bundles v1.2, 'Reset to v1.2'. Open: merge, beta, his G2 check.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): the app bundles design v1.1 (lists 9 px up; 4-line lists with
   CJK and emoji checked on screen); 'Reset to v1.1'. Open: merge, beta, his G2 check.
 - 2026-12-11 UTC beta 1.0.276 (app only): HUD complications editable in Settings > HUD home (weather, batteries,
