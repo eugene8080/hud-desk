@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock now serves all nine company
+pages after the intraday chart for its three invented tickers, including 30 broker rows per company and weekly and
+monthly ANR history. A single mapper reads the mnemonic records. The mock route returns 404 for uncovered symbols.
+Both the mock and Demo use seeded walks for five-minute prices and ANR history. Demo indices also show three months
+of daily closes. The worker refreshed local glasses previews for the changed charts and all ten mock pages.
+TypeScript and the app build passed. The full suite passed 1,818 tests with two skips and zero failures.
+Live Capital IQ transport verification awaits account access. Beta, push, merge and bridge restart are outside the worker task.
+
 2026-12-11 UTC worker flaky-watch-residency (Codex GPT-6, NOT merged): the residency test in
 `tests/watch-api.test.mjs` was waiting for two OS stat-poll notifications at a 1,000 ms interval.
 The test now captures the watcher callback, awaits it after writing and removing the real key file, and checks

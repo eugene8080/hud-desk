@@ -27,6 +27,13 @@ async function readMarketCharts(
   if (source.intraday) {
     try {
       const intraday = await source.intraday(symbol, provider, options);
+      if (provider === 'demo' && isMarketIndex(symbol) && source.daily) {
+        try {
+          return { intraday, daily: await source.daily(symbol, provider, options) };
+        } catch (error) {
+          return { intraday, daily: previous?.daily, dailyError: marketReadError(error) };
+        }
+      }
       return { intraday };
     } catch (error) {
       intradayError = marketReadError(error);
@@ -756,12 +763,13 @@ export function chartLead(series: IntradayView | undefined, missingLine: string,
   return series ? { kind: 'intraday', series, footer } : { kind: 'quote', lines: [missingLine] };
 }
 export function tickerLeadPages(result: IntradayRead, provider: string): CompanyPage[] {
-  if (result.intraday) {
-    return [{ kind: 'intraday', series: result.intraday, footer: intradaySource(result.intraday, provider, result.intradayError) }];
-  }
   const pages: CompanyPage[] = [];
   if (result.daily) {
     pages.push({ kind: 'daily', series: result.daily, footer: dailySource(result.daily, provider, result.dailyError) });
+  }
+  if (result.intraday) {
+    pages.push({ kind: 'intraday', series: result.intraday, footer: intradaySource(result.intraday, provider, result.intradayError) });
+    return pages;
   }
   if (result.standIn) {
     pages.push({

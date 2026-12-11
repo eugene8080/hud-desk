@@ -1,7 +1,10 @@
 import { MarketsError } from './markets-bloomberg.mjs';
+import { companyRequests, mapCapitalIqCompany, number, responseRows } from './markets-capital-iq-company.mjs';
+import { companyFixture, securities } from './markets-capital-iq-fixtures.mjs';
+import { syntheticIntraday } from '../app/src/markets-synthetic.mjs';
 
 export const CAPITAL_IQ_MOCK = 'capital-iq-mock';
-const SOURCE = 'CIQ Mock';
+const SOURCE = 'Capital IQ Mock';
 const NOTE = 'Invented snapshot. Five-minute bars are synthetic.';
 const START = Date.parse('2026-01-15T14:30:00Z');
 const INTERVAL_MIN = 5;
@@ -9,12 +12,6 @@ const INTERVAL_MS = INTERVAL_MIN * 60_000;
 const INTERVALS = 78;
 const AS_OF = new Date(START + INTERVALS * INTERVAL_MS).toISOString();
 
-// Prices are in cents to keep the closing price and change coherent across the fixtures.
-const securities = new Map([
-  ['MOCKNW', { name: 'Northwind Robotics', previous: 4810, close: 4924 }],
-  ['MOCKFB', { name: 'Fabrikam Materials', previous: 8260, close: 8111 }],
-  ['MOCKCT', { name: 'Contoso Power', previous: 2735, close: 2735 }],
-]);
 export const CAPITAL_IQ_MOCK_WATCHLIST = [...securities.keys()];
 
 const QUOTE_HEADERS = ['IQ_CLOSEPRICE', 'MOCK_PREVIOUS_CLOSE', 'MOCK_NAME', 'MOCK_CURRENCY', 'MOCK_AS_OF'];
@@ -23,24 +20,28 @@ const CHART_HEADERS = ['MOCK_TIME', 'MOCK_CLOSE'];
 // GDSP and IQ_CLOSEPRICE are documented names. The extra quote columns and the
 // entire five-minute request are fixture conventions, not production API claims.
 function fixtureResponse({ inputRequests }) {
+  const companies = new Map();
   return {
     GDSSDKResponse: inputRequests.map(({ function: fn, identifier, mnemonic, properties }) => {
       const reply = { Function: fn, Identifier: identifier, Mnemonic: mnemonic, ErrMsg: '', Headers: [], Rows: [] };
-      const security = securities.get(identifier.slice(0, -1));
+      const symbol = identifier.endsWith(':') && identifier.slice(0, -1);
+      const security = securities.get(symbol);
       if (!security) return { ...reply, ErrMsg: 'Invalid Identifier' };
       const { previous, close, name } = security;
       if (fn === 'GDSP' && mnemonic === 'IQ_CLOSEPRICE') {
         return { ...reply, Headers: QUOTE_HEADERS, Rows: [{ Row: [close / 100, previous / 100, name, 'USD', AS_OF].map(String) }] };
       }
       if (fn === 'MOCK_INTRADAY' && mnemonic === 'MOCK_CLOSE' && properties?.mockIntervalMinutes === INTERVAL_MIN) {
-        const rows = Array.from({ length: INTERVALS + 1 }, (_, index) => {
-          const progress = index / INTERVALS;
-          const drift = (close - previous) * progress;
-          const wave = Math.sin(progress * Math.PI) * (65 * Math.sin(index / 5) + 25 * Math.cos(index / 2));
-          const cents = previous + Math.round(drift + wave);
-          return { Row: [new Date(START + index * INTERVAL_MS).toISOString(), String(cents / 100)] };
-        });
+        const prices = syntheticIntraday(`${symbol}|${AS_OF.slice(0, 10)}`, previous / 100, close / 100, INTERVALS + 1, security.vol);
+        const rows = prices.map((price, index) =>
+          ({ Row: [new Date(START + index * INTERVAL_MS).toISOString(), price.toFixed(2)] }));
         return { ...reply, Headers: CHART_HEADERS, Rows: rows };
+      }
+      const companyFunction = companyFields.get(mnemonic);
+      if (companyFunction === fn) {
+        if (!companies.has(symbol)) companies.set(symbol, companyFixture(symbol, AS_OF));
+        const [Headers, rows] = companies.get(symbol)[mnemonic];
+        return { ...reply, Headers, Rows: rows.map(row => ({ Row: row.map(String) })) };
       }
       return { ...reply, ErrMsg: 'Function Mismatch' };
     }),
@@ -49,22 +50,26 @@ function fixtureResponse({ inputRequests }) {
 
 const normalize = text => typeof text === 'string' && /^[A-Z][A-Z0-9]{0,11}$/i.test(text.trim()) ? text.trim().toUpperCase() : null;
 const quoteRequest = symbol => ({ function: 'GDSP', identifier: `${symbol}:`, mnemonic: 'IQ_CLOSEPRICE' });
+const companyFields = new Map(companyRequests('').map(request => [request.mnemonic, request.function]));
 const chartRequest = symbol => ({ function: 'MOCK_INTRADAY', identifier: `${symbol}:`, mnemonic: 'MOCK_CLOSE',
   properties: { mockIntervalMinutes: INTERVAL_MIN } });
 const responseKey = (fn, identifier, mnemonic) => JSON.stringify([fn, identifier, mnemonic]);
 
 const positive = value => {
-  const number = typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN;
-  return Number.isFinite(number) && number > 0 ? number : undefined;
+  const parsed = number(value);
+  return parsed > 0 ? parsed : undefined;
 };
 const timestamp = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value)
   && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : undefined;
 
-function responseRows(response, headers) {
-  if (response?.ErrMsg !== '' || !Array.isArray(response.Headers) || !Array.isArray(response.Rows)) return [];
-  const columns = headers.map(header => response.Headers.indexOf(header));
-  if (columns.some(column => column < 0)) return [];
-  return response.Rows.filter(item => Array.isArray(item?.Row)).map(({ Row }) => columns.map(column => Row[column]));
+function mapQuote(symbol, response) {
+  if (response?.ErrMsg === 'Invalid Identifier') return { symbol, error: 'unknown symbol', asOf: AS_OF };
+  const [price, prior, name, currency, time] = responseRows(response, QUOTE_HEADERS)[0] ?? [];
+  const last = positive(price), previousClose = positive(prior), asOf = timestamp(time);
+  if (last === undefined || previousClose === undefined || !asOf) return { symbol, error: 'no data', asOf: AS_OF };
+  const change = Number((last - previousClose).toFixed(2));
+  return { symbol, ...(typeof name === 'string' && { name }), ...(typeof currency === 'string' && { currency }),
+    last, previousClose, change, changePct: change / previousClose * 100, time: asOf, asOf };
 }
 
 // The transport accepts the JSON request body and returns the decoded JSON response.
@@ -80,19 +85,17 @@ export function createCapitalIqMockProvider({ request = fixtureResponse } = {}) 
 
   return {
     id: CAPITAL_IQ_MOCK, name: 'Capital IQ Mock', source: SOURCE, delayNote: NOTE, where: 'bridge',
-    normalize, available: () => true, company: false, detailUsesQuote: true,
+    normalize, available: () => true, detailUsesQuote: true,
     async quote(symbols) {
       const responses = await read(symbols.map(quoteRequest));
-      return symbols.map((symbol, index) => {
-        const response = responses[index];
-        if (response?.ErrMsg === 'Invalid Identifier') return { symbol, error: 'unknown symbol', asOf: AS_OF };
-        const [price, prior, name, currency, time] = responseRows(response, QUOTE_HEADERS)[0] ?? [];
-        const last = positive(price), previousClose = positive(prior), asOf = timestamp(time);
-        if (last === undefined || previousClose === undefined || !asOf) return { symbol, error: 'no data', asOf: AS_OF };
-        const change = Number((last - previousClose).toFixed(2));
-        return { symbol, ...(typeof name === 'string' && { name }), ...(typeof currency === 'string' && { currency }),
-          last, previousClose, change, changePct: change / previousClose * 100, time: asOf, asOf };
-      });
+      return symbols.map((symbol, index) => mapQuote(symbol, responses[index]));
+    },
+    async company(symbol, quote) {
+      const requests = companyRequests(`${symbol}:`);
+      if (!quote) requests.push(quoteRequest(symbol));
+      const records = await read(requests);
+      const pricing = quote ?? mapQuote(symbol, records.at(-1));
+      return mapCapitalIqCompany(records, { symbol, source: SOURCE, delayNote: NOTE, quote: pricing });
     },
     detail(_symbol, quote) {
       if (quote?.error) throw new MarketsError(quote.error, quote.error === 'unknown symbol' ? 404 : 502);

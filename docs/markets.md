@@ -385,8 +385,11 @@ bridge. Merge the entry into any existing `markets` settings.
 
 Start the development bridge and pair HUD Desk with it. In phone **Settings > Markets** or in the glasses'
 Markets long-press **Data source** menu, choose **Capital IQ Mock**. The first watchlist is `MOCKNW`, `MOCKFB`
-and `MOCKCT`. Open one to view its chart and quote. Add `MISSING` to exercise the unavailable row and detail.
-The source shows as **CIQ Mock**, with a fixed invented session dated 2026-01-15. The mock runs in process and
+and `MOCKCT` (Northwind Robotics, Fabrikam Materials and Contoso Power). Open one for the intraday chart and
+the same nine company pages as a fully covered Bloomberg company, including ANR and the broker list. The phone
+shows the same sections in the ticker panel. Every page names **Capital IQ Mock** and its data time, fixed at
+2026-01-15 21:00 UTC. Add `MISSING` to exercise the unavailable row. The company route returns HTTP 404 with
+`unknown symbol` for symbols outside the three invented issuers. The mock runs in process and
 uses no credentials or outbound requests. It has its own watchlist. To remove the choice, switch back to your
 usual source, set `enabled` to `false` or remove the entry, and restart the development bridge.
 
@@ -395,6 +398,23 @@ The adapter takes a single async-capable `request(body)` function returning deco
 and `Rows` containing `Row` arrays. The quote uses `GDSP` and `IQ_CLOSEPRICE` with fixture-only `MOCK_*` columns
 for the previous close, name, currency and timestamp. `MOCK_INTRADAY`, `MOCK_CLOSE` and the five-minute cadence are
 synthetic. The public guide describes daily through annual GDST frequencies. [S&P Capital IQ API developer guide](https://www.support.marketplace.spglobal.com/content/dam/spglobal/mi/en/documents/marketplace/api/guides/spglobalapidevelopersguide.pdf) · [S&P Capital IQ API release notes for IQ_CLOSEPRICE](https://www.spglobal.com/content/dam/spglobal/mi/en/documents/marketplace/newsletters/2022/data_management_solutions_communique_january_3_2022.pdf#page=11)
+
+Company records use the following mnemonics. The fixture values are invented and amount columns already use
+millions. The live transport can normalize entitled responses into the same named columns and pass them to
+`mapCapitalIqCompany`. Live function, period and field combinations, units, and the real adjusted EPS basis
+remain to be verified with account access.
+
+| Provenance | Mnemonics or record conventions |
+| --- | --- |
+| S&P public API documentation | `IQ_TOTAL_REV` and `IQ_CLOSEPRICE` |
+| S&P Excel plug-in documentation | `IQ_EBIT`, `IQ_DILUT_EPS_EXCL`, `IQ_EPS_EST`, `IQ_REVENUE_EST`, `IQ_EBIT_EST`, `IQ_PRICE_TARGET`, `IQ_AVG_BROKER_REC`. [S&P Capital IQ Excel plug-in formula guide (mirror)](https://assets.super.so/b1121fe9-6c32-45e4-8f29-fd5a47004dc9/files/2fd337ea-9715-4c22-b33a-fc4eab3799f7.pdf) |
+| Fixture placeholders | `IQ_EPS_NUM_EST` uses a Capital IQ-style name whose API availability is unverified. `MOCK_COMPANY`, `MOCK_SHARES_OUT`, `MOCK_NET_DEBT`, `MOCK_SEGMENT_REVENUE`, `MOCK_SEGMENT_EBIT`, `MOCK_BROKER_DETAIL` and `MOCK_ANR_HISTORY` are mock names. |
+| Fixture record layout | The `Period` labels and grouped rows for actuals, estimates, analyst counts, target statistics and rating counts are fixture conventions. For example, the S&P Excel guide lists `IQ_AVG_BROKER_REC` for a recommendation label. The mock uses it for a grouped record. |
+
+The January snapshot includes eight quarterly EPS rows, five reported fiscal years, five forecast years, and
+five years of segment revenue and EBIT. LTM matches FY2025 because Q4 is the latest reported quarter. NTM and six
+calendar years show EPS, P/E and contributor counts. The 30 broker rows reconcile to the ANR summary. Both the weekly
+and monthly history use the same invented price path, sampled at their respective intervals.
 
 ## Routes
 
@@ -498,7 +518,7 @@ or count. Default securities: SPX Index, IBM US Equity, 700 HK Equity, BABA US E
 
 ## Company view
 
-`GET /api/markets/company` uses the pairing token and private-host gate. Bloomberg advertises `company: true`
+`GET /api/markets/company` uses the pairing token and private-host gate. Bloomberg and Capital IQ Mock advertise `company: true`
 on its entry in `capabilities.markets.providers`. A provider with no company support answers HTTP 404
 `{ ok: false, error: 'not-supported' }`. The app supplies its own Demo company.
 
@@ -670,6 +690,13 @@ Analysts / ANR (2026-12-11, Demo data only, `.local/markets-analysts/`, not trac
 analyst counts, ANR (`2Y`, `5Y`, `6M`, Japanese, and FMP bars-only), Analysts broker list last page, and phone dark/light
 ANR panel (with `6M/1Y/2Y/5Y` chips, green/tan/red bars, target/price lines, spread area panel, and scrolling broker
 table — no orange in the phone palette).
+
+Demo and Capital IQ Mock intraday prices use a seeded geometric walk with an opening gap, larger moves near
+the session edges and occasional jumps. The final bar matches the fixture quote. Demo index pages also include
+three months of seeded weekday closes before the intraday page. Both sources' ANR price and target histories use
+seeded paths. Refreshed glasses previews in the worker's worktree show the Demo chart and ANR changes
+(`.local/markets-chart-axes/`, `.local/markets-analysts/`) and all ten Northwind Robotics pages
+(`.local/markets-capital-iq-mock/`).
 
 ## Intraday chart
 

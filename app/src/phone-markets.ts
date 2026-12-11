@@ -334,10 +334,10 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     node.id = panelId(symbol);
     node.setAttribute('role', 'region');
     node.setAttribute('aria-label', displaySymbol(symbol));
-    if (state?.intraday) node.append(renderIntradayPanel(doc, state.intraday, settings?.provider ?? '', width, state.intradayError));
-    else if (state?.daily || state?.standIn) {
+    if (state?.daily || state?.intraday || state?.standIn) {
       if (state.daily) node.append(renderDailyPanel(doc, state.daily, settings?.provider ?? '', width, state.dailyError));
-      if (state.standIn) {
+      if (state.intraday) node.append(renderIntradayPanel(doc, state.intraday, settings?.provider ?? '', width, state.intradayError));
+      else if (state.standIn) {
         node.append(renderIntradayPanel(
           doc, state.standIn.series, settings?.provider ?? '', width, state.standInError, standInHeader(state.standIn.standIn),
         ));
