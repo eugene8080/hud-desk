@@ -2311,12 +2311,11 @@ async function choosePhoneModule(next: GlassModule) {
   await finishModuleSwitch(owner, revision).catch(e => diag((e as Error).message));
 }
 
-// Tab (and nothing else since the strip, 2026-12-10): the next module, painted at once, its list 400 ms later so
-// quick Tabs pass modules without reading each. An open strip closes.
-function cycleModule(screen: SessionMenuScreen) {
+// Tab / Shift+Tab step through the offered modules in strip order. Paint the button now and load the list 400 ms later.
+function cycleModule(screen: SessionMenuScreen, step: -1 | 1) {
   const strip = screen.strip !== undefined;
   screen.strip = undefined;
-  const next = nextModule(modules, activeModule);
+  const next = step === 1 ? nextModule(modules, activeModule) : stepModule(modules, activeModule, step);
   if (next === activeModule) { if (strip) paintModuleHeading(screen, moduleRevision, true); return; }
   const revision = selectModule(next);
   paintModuleHeading(screen, revision, strip);
@@ -8286,11 +8285,12 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
       glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return true;
     // Space is armed on keydown / decided on keyup (short = page, held = ring hold); not here.
-    case 'Tab':
-      if (moduleList && !modulePending) cycleModule(moduleList);
-      // On the HUD: the ball to the next module (wrapping), as Tab cycles modules on a list.
-      else if (s.kind === 'text' && s.hud) { hudHome.cycleBall(); void repaintHud(s); }
+    case 'Tab': {
+      const step = ev.shiftKey ? -1 : 1;
+      if (moduleList && !modulePending) cycleModule(moduleList, step);
+      else if (s.kind === 'text' && s.hud) { hudHome.cycleBall(step); void repaintHud(s); }
       return true;
+    }
     case '?': showKeys(); return true;
   }
   if (key === 'Delete') {
@@ -10359,7 +10359,7 @@ async function main() {
       return;
     }
     // The module strip takes its keys first (before Find's typing or the IDE keys); any other key closes it, then does
-    // what it does on the list (Tab the next module, Ctrl+1..5 a module, Ctrl+F Find, c a new mail).
+    // what it does on the list (Tab/Shift+Tab cycle modules, Ctrl+1..5 choose a module, Ctrl+F finds, c starts a mail).
     const strip = current?.kind === 'list' && current.strip !== undefined ? current : null;
     const stripName = keyName(ev);
     // A modifier pressed alone (the Ctrl of a coming Ctrl+1) leaves the strip open until its key arrives.

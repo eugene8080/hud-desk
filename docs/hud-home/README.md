@@ -339,7 +339,7 @@ A design that names another outline font draws that slot in the renderer's fallb
   on a list, `Ctrl+0` anywhere. The keyboard never closes the app (`Esc` on the HUD does nothing); the phone
   preview's double-tap never closes it either. With 'Open HUD Desk on the HUD' off, a module list's double-click
   closes the app as before.
-- **Keys on the HUD:** arrows move the ball, `Enter` opens, `Tab` moves the ball to the next module (wrapping),
+- **Keys on the HUD:** arrows move the ball, `Enter` opens, `Tab` / `Shift+Tab` move the ball to the next / previous module (wrapping),
   `Ctrl+1..5` open that module directly, `Ctrl+6` the phone's Settings. The Keys page row reads
   'HUD, Modules, Settings  Ctrl+0-5 · 6'.
 

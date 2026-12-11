@@ -2295,6 +2295,20 @@ test('Tab debounces module loads; the module strip wraps over offered modules an
   assert.equal(h.exited(), 1);
 });
 
+test('module lists: Shift+Tab goes back and wraps in the offered order; Tab goes forward', async () => {
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat', 'future', 'email'] },
+    mail: mailFixture().fixture, chat: chatFixture().chat });
+  assert.match(container(h, 'head').content, /^\[Coding\]/);
+  await h.key('Tab', { shiftKey: true }); await h.debounce();
+  assert.equal(h.storage.get('module'), 'chat', 'Coding wraps to Messaging');
+  await h.key('Tab', { shiftKey: true }); await h.debounce();
+  assert.equal(h.storage.get('module'), 'email', 'Messaging goes back to Email');
+  await h.key('Tab'); await h.debounce();
+  assert.equal(h.storage.get('module'), 'chat', 'Email goes forward to Messaging');
+  await h.key('Tab'); await h.debounce();
+  assert.equal(h.storage.get('module'), 'coding', 'Messaging wraps to Coding');
+});
+
 // The HUD home (2026-12-11; app/src/hud-home/, docs/hud-home/README.md 'Glasses build v1'), in Demo mode.
 const isHudPage = page => page?.imageObject?.length === 4 && page.textObject.length === 1 && page.textObject[0].isEventCapture === 1;
 test('HUD home: the start screen; swipes move the ball, a click opens that module, a double-click or Esc comes back', async () => {
@@ -2367,6 +2381,18 @@ test('HUD home: Settings starts on the module list instead; the switch saves the
   await h.back(); await h.flush();
   assert.ok(isHudPage(h.pages.at(-1)));
   assert.equal(h.exited(), 1);
+});
+
+test('HUD home: Tab and Shift+Tab move the rail ball and Enter opens the selected module', async () => {
+  const h = await moduleHarness({ storage: { 'hud-start': 'on' }, capabilities: { modules: ['coding', 'email', 'chat'] },
+    mail: mailFixture().fixture, chat: chatFixture().chat });
+  await h.key('Tab');
+  await h.key('Enter'); await h.debounce();
+  assert.equal(h.storage.get('module'), 'email', 'Tab moved the ball right');
+  await h.key('Escape');
+  await h.key('Tab', { shiftKey: true });
+  await h.key('Enter'); await h.debounce();
+  assert.equal(h.storage.get('module'), 'coding', 'Shift+Tab moved the ball left');
 });
 
 test('missing capability modules fall back to Coding even with Email saved', async () => {
@@ -6127,6 +6153,20 @@ test('IDE keys: Ctrl+Tab lists recent conversations and releasing Ctrl opens the
   assert.match(container(h, 'body').content, /Content terminal-0/);
 });
 
+test('Recent: plain Shift+Tab moves backward without switching modules', async () => {
+  const h = await harness(3);
+  await h.pick(2);
+  await h.key('u');
+  await h.pick(3);
+  await h.key('u');
+  await h.pick(4);
+  await h.key('e', { ctrlKey: true });
+  assert.deepEqual(menuItems(h), ['[Coding] Session 2', '[Coding] Session 1', '[Coding] Session 0']);
+  await h.key('Tab', { shiftKey: true }); await h.keyup('Tab', { shiftKey: true });
+  await h.key('Enter');
+  assert.match(container(h, 'body').content, /Content terminal-2/);
+});
+
 test('IDE keys: Ctrl+F finds the next page with a word; Ctrl+Home/End; Ctrl+R; Ctrl+N; Ctrl+1/2 switch modules', async () => {
   const { fixture } = mailFixture();
   const h = await emailHarness(fixture);
@@ -6505,11 +6545,13 @@ test('? shows every key on one image page in two columns, in every pixel font; a
   // columns, so a proportional reader font shows it in a monospace font: the largest no taller than
   // it that fits, Misc Fixed 7x14 for all 15 (their lines are 16-24 px).
   for (const font of fineExports.FINE_FONTS) {
-    const used = fineExports.keysPageFont(rows.length, font);
+    const used = fineExports.keysPageFont(rows, font);
     assert.equal(used, font === 'ttyp15' || fineExports.isProportional(font) ? 'fixed14' : font, font);
     assert.ok(!fineExports.isProportional(used), font);
     const perColumn = Math.floor((288 - 4 - 4) / fineExports.fineLayout(used).line);
-    assert.ok(rows.length + 1 <= 2 * perColumn, `${font}: ${rows.length} rows, ${perColumn} a column`);
+    const firstColumn = rows[perColumn - 1]?.startsWith('# ') ? perColumn - 1 : perColumn;
+    assert.ok(rows.length - firstColumn <= perColumn, `${font}: ${rows.length} rows, ${perColumn} a column`);
+    assert.ok(!rows[firstColumn + perColumn - 1]?.startsWith('# '), `${font}: a heading ends the second column`);
   }
   assert.equal(JSON.stringify(fineExports.renderKeysPage(rows, 'galmuri14', 15)), JSON.stringify(fineExports.renderKeysPage(rows, 'fixed14', 15)));
   const h = await harness(2);

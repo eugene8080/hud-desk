@@ -1200,8 +1200,8 @@ export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = I
 // thin rule under it, then 'action<TAB>keys' rows with the keys at the right of the column. A group
 // heading never ends a column.
 // Screens with a fixed number of rows draw in the reader's font when it fits, else in the largest
-// smaller font that does (2026-11-29: the keys page's 37 rows in two columns need lines of at most
-// 14 px, so UW ttyp0 8x15 shows it in Misc Fixed 7x14). They are laid out in columns of cells
+// smaller font that does (the Keys page needs lines of at most 14 px, so UW ttyp0 8x15 shows it
+// in Misc Fixed 7x14). These screens are laid out in columns of cells
 // (keys right-aligned, bars, label columns), so they draw in monospace fonts only: a proportional
 // reader font starts from the largest monospace font no taller than it (UW ttyp0 8x15 for all 15).
 const MONO_BY_SIZE = FONTS_BY_SIZE.filter(font => !isProportional(font));
@@ -1214,23 +1214,29 @@ export const gridFont = (font: FineFont) => fitting(font, () => true);
 // A font's line height in pixels (its cell height; a proportional font's line).
 export const fontHeight = (font: FineFont) => TABLES[font].height;
 const keysPerColumn = (font: FineFont) => Math.floor((SCREEN.height - TOP - 4) / TABLES[font].height);
-export const keysPageFont = (rows: number, font: FineFont) => fitting(font, f => rows + 1 <= 2 * keysPerColumn(f));
+// Leave the last slot empty when a heading needs to carry its first action into the next column.
+const keysColumnBreak = (rows: readonly string[], capacity: number) =>
+  rows[capacity - 1]?.startsWith('# ') ? capacity - 1 : capacity;
+export const keysPageFont = (rows: readonly string[], font: FineFont) => fitting(font, f => {
+  const capacity = keysPerColumn(f);
+  const afterFirst = rows.slice(keysColumnBreak(rows, capacity));
+  return afterFirst.length <= keysColumnBreak(afterFirst, capacity);
+});
 export function renderKeysPage(rows: string[], readerFont: FineFont, level = INK_MAX): number[][] {
-  const font = keysPageFont(rows.length, readerFont);
+  const font = keysPageFont(rows, readerFont);
   const s = new Surface(font, inkByte(level));
   s.frame();
   const cw = unitOf(font), ch = TABLES[font].height;
   const { columns, textX } = fineLayout(font);
   const colCells = Math.floor((columns - 2) / 2);
   const perColumn = keysPerColumn(font);
+  const columnBreak = keysColumnBreak(rows, perColumn);
   const rule = Math.max(inkByte(1), Math.round(s.ink * 0.3 / 17) * 17);
-  let col = 0, row = 0;
   for (const [i, line] of rows.entries()) {
     const heading = line.startsWith('# ');
-    if (heading && row === perColumn - 1) { col++; row = 0; }
-    if (row >= perColumn) { col++; row = 0; }
-    if (col > 1) break;
-    if (heading && row > 0 && i > 0) row = Math.min(row, perColumn - 1);
+    const col = i < columnBreak ? 0 : 1;
+    const row = col === 0 ? i : i - columnBreak;
+    if (row >= perColumn || (heading && row === perColumn - 1)) break;
     const x = textX + col * (colCells + 2) * cw, y = TOP + row * ch;
     if (heading) {
       s.text(line.slice(2), x, y, colCells);
@@ -1241,7 +1247,6 @@ export function renderKeysPage(rows: string[], readerFont: FineFont, level = INK
       s.text(action, x, y, Math.max(0, colCells - keyCells - 1));
       s.text(keys, x + (colCells - keyCells) * cw, y, keyCells);
     }
-    row++;
   }
   return s.tiles();
 }

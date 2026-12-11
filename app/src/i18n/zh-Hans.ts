@@ -433,7 +433,7 @@ export const zhHans: Record<Key, string> = {
   findNotLoaded: '查找: {0} · 不在这些页中',
   findOlderMessages: '查找: {0} · 在更早的消息中',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# 移动\n下一行、上一行\tj k · ↓ ↑\n翻页、说话\tSpace · hold Space\n下一页、上一页\t→ ← · PgDn PgUp\n首页、末页\tCtrl+Home · Ctrl+End\n打开、返回\to Enter · u Esc\n模块栏、下一个\t第 0 行 Enter · Tab\nHUD、模块、设置\tCtrl+0-5 · 6\n删除阅读器 / AI 对话项目\tDel\n# 邮件\n写邮件\tc\n回复、全部回复\tr · a\n转发\tf\n归档、删除\te · # · Del\n未读、已读\tShift+U · Shift+I\n星标、撤销\ts · z\n# 草稿\n下一个输入框\tTab\n检查邮件\tCtrl+Enter\n检查回复\tEnter\n发送、关闭\tEnter · Esc\n# 编程、消息和 AI 对话\n回复、命令\tr · /\n打开图片、链接\tEnter\n# 图片\n下一个视图\tEnter\n区块、图片\t滑动 · j k\n反色\tn\n# IDE\n菜单\tCtrl+,\n快速打开\tCtrl+P\n命令\tCtrl+Shift+P\n最近\tCtrl+E · Ctrl+Tab\n查找、下一个\tCtrl+F · F3\n上一个匹配\tShift+F3 · Shift+Enter\n搜索内容\tCtrl+F, Enter\n刷新、新建\tCtrl+R · Ctrl+N\n后退、前进\tAlt+← · Alt+→\n本页\t?',
+  keysAll: '# 移动\n下一行、上一行\tj k · ↓ ↑\n翻页、说话\tSpace · hold Space\n下一页、上一页\t→ ← · PgDn PgUp\n首页、末页\tCtrl+Home · Ctrl+End\n打开、返回\to Enter · u Esc\n模块栏\t第 0 行 Enter\n下一个 / 上一个模块\tTab / Shift+Tab\nHUD、模块、设置\tCtrl+0-5 · 6\n删除阅读器 / AI 对话项目\tDel\n# 邮件\n写邮件\tc\n回复、全部回复\tr · a\n转发\tf\n归档、删除\te · # · Del\n未读、已读\tShift+U · Shift+I\n星标、撤销\ts · z\n# 草稿\n下一个输入框\tTab\n检查邮件\tCtrl+Enter\n检查回复\tEnter\n发送、关闭\tEnter · Esc\n# 编程、消息和 AI 对话\n回复、命令\tr · /\n打开图片、链接\tEnter\n# 图片\n下一个视图\tEnter\n区块、图片\t滑动 · j k\n反色\tn\n# IDE\n菜单\tCtrl+,\n快速打开\tCtrl+P\n命令\tCtrl+Shift+P\n最近\tCtrl+E · Ctrl+Tab\n查找、下一个\tCtrl+F · F3\n上一个匹配\tShift+F3 · Shift+Enter\n搜索内容\tCtrl+F, Enter\n刷新、新建\tCtrl+R · Ctrl+N\n后退、前进\tAlt+← · Alt+→\n本页\t?',
   imageViewFit: '原图',
   imageViewZoom: '放大',
   imageViewRead: 'AI 识读',

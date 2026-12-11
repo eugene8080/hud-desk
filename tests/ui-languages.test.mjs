@@ -633,7 +633,7 @@ test('pixel-font pages fit in every reader font in every language', () => {
     const keyRows = d.keysAll.split('\n');
     for (const font of fine.FINE_FONTS) {
       // The keys page: 'action  keys' in each of two columns (renderKeysPage).
-      const keysFont = fine.keysPageFont(keyRows.length, font);
+      const keysFont = fine.keysPageFont(keyRows, font);
       const { columns } = fine.fineLayout(keysFont);
       const colCells = Math.floor((columns - 2) / 2);
       for (const row of keyRows) {
@@ -695,7 +695,7 @@ test('pixel-drawn strings in every language draw from the pixel fonts, without t
       ['imageReadingModel', f => f, i18n.t('imageReadingModel', reader.processingModelText(i === 0 ? 'Ollama' : 'Claude', target, i !== 0))]),
     ['pageCounter', f => f, i18n.t('pageCounter', 12, 34)],
     ['font sample', f => f, fine.fontSample()],
-    ['keysAll', f => fine.keysPageFont(d.keysAll.split('\n').length, f), d.keysAll.replace(/^# /gm, '')],
+    ['keysAll', f => fine.keysPageFont(d.keysAll.split('\n'), f), d.keysAll.replace(/^# /gm, '')],
     ['compareBack', () => fine.COMPARE_BACK_FONT, d.compareBack],
     ...['compareBack', 'backgroundHalo', 'backgroundHaloOn', 'backgroundHaloOff', 'backgroundSample'].map(key => [key, f => fine.backgroundComparisonFont(f), d[key]]),
     ['background labels', f => fine.backgroundComparisonFont(f), fine.TURN_BACKGROUNDS.map(fine.turnBackgroundLabel).join(' ')],

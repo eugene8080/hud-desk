@@ -342,10 +342,9 @@ is centered using measured native text widths, and the active module's count
 is at the right. The aligned page uses six text containers. Coding's two
 filter rows and seven session slots start at row 1.
 
-Until 2026-12-10 a click on row 0 cycled through the modules offered by the bridge (since then it opens the module
-strip, below; Tab still cycles). The name updates
-immediately and the list loads after 600 ms without another click. Bridges
-with no `modules` field offer Coding. The last module is stored on the phone.
+Click row 0 to open the module strip. `Tab` and `Shift+Tab` go to the next and previous offered module in the
+strip's order, wrapping at both ends. The name updates immediately and the keyboard switch loads the list
+after 400 ms. Bridges with no `modules` field offer Coding. The last module is stored on the phone.
 Each module retains its page, cursor and filters when switching. Swipe up from
 row 1 to row 0, then swipe up again to reach the previous page if there is one.
 Double-click from the list goes to the HUD home (2026-12-11), where a double-click closes the app; with Settings >
@@ -369,7 +368,8 @@ docs/hud-home/README.md 'Glasses build v1'.
   (the saved module, as before). The choice is saved on the phone ('hud-start') and used at the next start. A start
   on the HUD does not wait for the Coding sessions.
 - **On the HUD:** a swipe moves the ball along the module rail (it stops at the first and the last module); a click
-  (or `Enter`) opens the module under it at its kept page and row; `Tab` moves the ball to the next module and wraps;
+  (or `Enter`) opens the module under it at its kept page and row; `Tab` / `Shift+Tab` move the ball to the next /
+  previous module and wrap;
   `Ctrl+1..5` open a module directly (also the one open last). A double-click ON THE HUD closes the app, as a module
   list's double-click did before the HUD (coordinator review, 2026-12-11: the glasses keep a way out). `Esc`,
   `Backspace` and `u` do nothing there: the keyboard never closes the app.
@@ -396,9 +396,9 @@ module. if the text does not fit the top row, we can do short form too."
 - **Pick:** a click (or `Enter`) on another module switches to it as the phone bar does: its button at once, then
   its list at its kept page and row. A click on the module already on screen, a double-click, `Esc`, `Backspace` or
   `u` closes the strip and row 0 is as before. A double-click in the strip never closes the app.
-- **Closed by** the phone choosing a module (the one on screen too), `Tab` (the next module), `Ctrl+1..5`, any other
-  key (which then does its usual job), and any other page replacing the list. A repaint of the same page (the
-  glasses back in the foreground) and a refresh of the list in place keep it open.
+- **Closed by** the phone choosing a module (the one on screen too), `Tab` / `Shift+Tab` (next / previous module),
+  `Ctrl+1..5`, any other key (which then does its usual job), and any other page replacing the list. A repaint of
+  the same page (the glasses back in the foreground) and a refresh of the list in place keep it open.
 - **Text:** the module under the brackets is `[Name]`; every other one has a space in each bracket's place, so the
   names keep their places when the brackets move (a bracket is 7 px in the glasses' font, a space 5 px). No unread
   counts: the phone bar shows none, a count changing while the strip is open would move the names after it, and the
