@@ -1218,6 +1218,7 @@ export const ko: Record<Key, string> = {
   marketsTwelveRadio: "Twelve Data",
   marketsFmpRadio: "FMP",
   marketsBothKeysRequired: "설정에서 Twelve Data와 FMP 키를 추가하세요",
+  marketsNoKeySaved: "저장된 키가 아직 없습니다",
   marketsOwnKeysNote: "본인 키입니다. Twelve Data 약관과 FMP 약관이 적용됩니다.",
   marketsChangeInSettings: "설정에서 변경",
 };

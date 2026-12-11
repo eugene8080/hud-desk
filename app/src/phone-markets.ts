@@ -8,13 +8,12 @@
 // when the source has them (Bloomberg, FMP, Twelve Data + FMP, Demo data), else the quote detail the glasses show
 // (Eugene, 2026-12-10: "we don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
-import { dailyLimitText, detailLines, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
+import { dailyLimitText, detailLines, marketChoiceLabelKey, marketSourceChoices, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
   type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA, TWELVE_DATA_SIGNUP_URL, TWELVE_DATA_SOURCE } from './markets-twelve-data';
 import { FMP, FMP_HOME_URL, FMP_SIGNUP_URL, FMP_SOURCE, FMP_TERMS_URL } from './markets-fmp';
 import { COMBINED, COMBINED_NAME, COMBINED_SOURCE } from './markets-combined';
-import { marketChoiceLabelKey, marketSourceChoices } from './markets-desk';
 import { renderCompanyPanel, renderIntradayPanel } from './phone-company';
 import { DEFAULT_MARKET_THRESHOLD, MARKET_THRESHOLDS, marketMarker, type MarketThreshold } from './markets-read';
 
@@ -93,7 +92,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     const isFmp = providerId === FMP;
     const group = el(doc, 'div', 'mkt-provider-group');
     group.dataset.provider = providerId;
-    const missingNote = el(doc, 'p', 'account-state');
+    const missingNote = el(doc, 'p', 'note');
     missingNote.hidden = true;
 
     const keyForm = el(doc, 'form', 'mkt-provider-form');
@@ -114,10 +113,13 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     getKeyLink.href = isFmp ? FMP_SIGNUP_URL : TWELVE_DATA_SIGNUP_URL;
     getKeyLink.target = '_blank';
     getKeyLink.rel = 'noreferrer';
+    // The key field keeps the row's width; 'Get a free key' (and Remove key once one is saved) sit on the row under it.
     const keyActions = el(doc, 'div', 'mkt-add');
-    keyActions.append(keyInput, saveBtn, getKeyLink);
-    keyForm.append(keyLabel, keyActions, removeBtn);
-    group.append(missingNote, keyForm);
+    keyActions.append(keyInput, saveBtn);
+    const keyLinks = el(doc, 'div', 'mkt-key-links');
+    keyLinks.append(getKeyLink, removeBtn);
+    keyForm.append(keyLabel, missingNote, keyActions, keyLinks);
+    group.append(keyForm);
 
     keyForm.addEventListener('submit', event => {
       event.preventDefault();
@@ -386,7 +388,8 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     if (!shown) return;
     const hasKey = !deps.keySaved || !!deps.keySaved(providerId);
     panel.missingNote.hidden = hasKey;
-    panel.missingNote.textContent = hasKey ? '' : tr(isFmp ? 'marketsFmpKeyRequired' : 'marketsKeyRequired');
+    // Inside Settings the note only says the field is empty; 'in Settings' wording is for the Markets page.
+    panel.missingNote.textContent = hasKey ? '' : tr('marketsNoKeySaved');
     panel.form.hidden = !deps.saveKey;
     panel.keyInput.disabled = panel.saveBtn.disabled = busy;
     panel.keyLabel.textContent = tr(isFmp ? 'marketsFmpApiKey' : 'marketsApiKey');

@@ -95,6 +95,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker markets-settings-finish (Claude; NOT merged): finished the split's WIP: three source radios (Twelve
+  Data + FMP default, FMP, Twelve Data; Bloomberg when offered) on phone and glasses, Demo radio and Yahoo (app and bridge)
+  removed, keys per radio with 'Get a free key', one terms line. Open: coordinator merge, his check.
 - 2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged): phone Markets keeps the watchlist; the data source, keys and move threshold live in a collapsible Settings > Markets card. Open: coordinator merge. Design update in progress: three radios, Yahoo and the Demo radio removed.
 - 2026-12-11 UTC beta 1.0.267 (bridge 1.0.267, app unchanged): worker watch-dictation-parts (Codex, via the HUD Watch
   coordinator) merged: long watch dictations upload in parts (bodies over about 43.6 KB were cut on the way). Orca

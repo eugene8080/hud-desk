@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker markets-settings-finish (Claude Opus 5.5; NOT merged, no beta, no push, no bridge restart): finished
+the Markets settings redesign that worker markets-settings-split (Cursor Grok 4.7) left as WIP a4d459b at 87% context.
+Design (Eugene, 2026-12-11): Settings > Markets has radios, one choice at a time: Twelve Data + FMP (Recommended, the
+default for a new phone), FMP, Twelve Data, and Bloomberg (through your PC) only when the bridge lists it; the glasses'
+Data source picker shows the same list (`marketSourceChoices`, moved to app/src/markets.ts so the phone card loads it
+without the readers). Only the keys the radio needs, each with 'Get a free key' (one sign-up URL constant per provider)
+and 'No key saved yet' when empty; no plan, limit or counter text in the card; one terms line at its foot. A missing
+key is named once above the watchlist with a link to the card. Demo data is no longer a radio: it shows only in the
+app-wide Demo mode; while Demo mode is on, Settings > Markets edits the saved choice (main.ts marketsChanged re-reads
+the demo source). Old saves: `yahoo`, `demo` or nothing load as Twelve Data + FMP. New rule: a phone radio offers
+Markets without a PC only when at least one phone key is saved (`phoneSelected`), so a keyless new phone neither shows
+nor starts on an empty Markets module (it had made ui tests fail). Yahoo Finance removed: bridge/markets-yahoo.mjs,
+tests/markets-yahoo.test.mjs, scripts/markets-yahoo-fields.mjs deleted; bridge/markets.mjs registration, default
+watchlist and `markets.yahoo` config; the `provider=yahoo` 404 case in bridge/server.mjs; app i18n keys (nine languages),
+picker, delay/error texts and the `shotYahooTerms` share line (WIP); main.ts list-note branch. Checks: `npx --prefix app
+tsc -p app --noEmit` exit 0, `npm --prefix app run build` exit 0, full suite (counts in the commit's worker report).
+Demo previews (360 px, both themes) in `.local/markets-settings/` of the worktree: 01 Markets page, 02 change line,
+03 glasses hold menu, 04 glasses Data source picker, 05 Settings folded, 06-08 Settings open with each phone radio.
+NOT done: Bloomberg radio preview (Demo mode has no bridge listing Bloomberg); his phone and G2 check; merge, beta,
+store/features.md text (release step); docs/markets-phone.md keeps its 2026-12-10 Yahoo probe as history.
+
 2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged, no beta, no push, no bridge restart): Eugene: the tickers stay on the Markets module, the data source and API key section moves to Settings, and that Settings section must fold. The phone Markets page keeps the watchlist (Up / Down / Remove, Add a ticker, Refresh, the source line, the ticker view and Charts jump) and a daily-limit banner when a read is paused. The source picker, key fields, plan notes, daily counters, terms links and the move threshold are only in Settings > Markets, a card after Reader and before Language, folded by default, its open state kept in phone-settings-open. Under the watchlist, one line names the active source and Change in Settings opens that card (revealSetting). The glasses source picker and the stored settings and keys are unchanged. Each source's control and key stay in the one Markets fold. Demo data offers one provider, so the Settings picker stays hidden and the open card shows the threshold. Checks: `npx --prefix app tsc -p app --noEmit` exit 0, `npm --prefix app run build` exit 0, `node --test --test-concurrency=8 tests/*.test.mjs` 1,699 tests (1,697 pass, 0 fail, 2 skipped). Previews (Demo data, both themes) in `.local/markets-settings-split/`. NOT done: his phone check, beta, merge.
 
 2026-12-11 UTC watch dictation cut, cause (hud-watch 55effe7, via the HUD Watch coordinator): a 16-bit length wrap

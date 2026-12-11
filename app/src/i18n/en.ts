@@ -1251,6 +1251,7 @@ export const en = {
   marketsTwelveRadio: "Twelve Data",
   marketsFmpRadio: "FMP",
   marketsBothKeysRequired: "Add your Twelve Data and FMP keys in Settings",
+  marketsNoKeySaved: "No key saved yet",
   marketsOwnKeysNote: "Your own keys; Twelve Data's terms and FMP's terms apply.",
   marketsChangeInSettings: "Change in Settings",
 };

@@ -51,8 +51,7 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
   const settingsConfig = config && typeof config === 'object' ? config : {};
   if (settingsConfig.enabled === false) return null;
   const bloombergConfig = settingsConfig.bloomberg && typeof settingsConfig.bloomberg === 'object' ? settingsConfig.bloomberg : {};
-  const list = (providers ?? (bloombergConfig.enabled === false ? [] : [createBloombergProvider({ ...bloombergConfig, log, now })]))
-    .filter(provider => provider.id !== 'yahoo');
+  const list = providers ?? (bloombergConfig.enabled === false ? [] : [createBloombergProvider({ ...bloombergConfig, log, now })]);
   if (!list.length) return null;
   const byId = new Map(list.map(provider => [provider.id, provider]));
   const quoteTtlMs = positive(settingsConfig.quoteTtlMs, 10_000);

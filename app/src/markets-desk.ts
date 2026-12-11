@@ -34,20 +34,6 @@ export function savedMarketProvider(saved: string | undefined): string {
   return saved;
 }
 
-// One choice at a time: Twelve Data + FMP, FMP, Twelve Data, then Bloomberg when the bridge lists it.
-export function marketSourceChoices(providers: { id: string }[]): string[] {
-  const choices = [COMBINED, FMP, TWELVE_DATA];
-  if (providers.some(item => item.id === BLOOMBERG)) choices.push(BLOOMBERG);
-  return choices;
-}
-
-export function marketChoiceLabelKey(id: string): 'marketsCombinedRecommended' | 'marketsFmpRadio' | 'marketsTwelveRadio' | 'marketsBloombergChoice' {
-  if (id === FMP) return 'marketsFmpRadio';
-  if (id === TWELVE_DATA) return 'marketsTwelveRadio';
-  if (id === BLOOMBERG) return 'marketsBloombergChoice';
-  return 'marketsCombinedRecommended';
-}
-
 export const phoneMarketsModules = <T extends string>(modules: T[], phoneSelected: boolean): (T | 'markets')[] =>
   phoneSelected && !modules.some(module => module === 'markets') ? [...modules, 'markets'] : modules;
 
@@ -231,7 +217,10 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     init,
     source,
     selectedProvider: () => provider,
-    phoneSelected: () => isPhoneMarketsProvider(provider),
+    // A phone source counts once any phone key is saved. Twelve Data + FMP is every new user's choice, so without
+    // this a phone with no keys would offer (and start on) an empty Markets module even with no PC. With one key saved
+    // the module is offered and names the key the chosen radio still needs.
+    phoneSelected: () => isPhoneMarketsProvider(provider) && !!(twelveKey || fmpKey),
     keySaved: (id = provider) => (id === COMBINED ? bothKeysSaved() : id === FMP ? !!fmpKey : !!twelveKey),
     creditsToday: (id = provider) => (id === FMP ? fmpReader.callsToday() : twelveReader.creditsToday()),
     async saveKey(value: string, id = provider) {

@@ -1220,6 +1220,7 @@ export const zhHant: Record<Key, string> = {
   marketsTwelveRadio: "Twelve Data",
   marketsFmpRadio: "FMP",
   marketsBothKeysRequired: "在設定中新增 Twelve Data 和 FMP 金鑰",
+  marketsNoKeySaved: "尚未儲存金鑰",
   marketsOwnKeysNote: "使用你自己的金鑰；適用 Twelve Data 的條款和 FMP 的條款。",
   marketsChangeInSettings: "在設定中變更",
 };

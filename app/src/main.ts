@@ -71,9 +71,9 @@ import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, pa
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
-import { detailLines, displaySymbol, intradayMissingLine, intradaySource, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
+import { detailLines, displaySymbol, marketChoiceLabelKey, marketSourceChoices, intradayMissingLine, intradaySource, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
-import { createDeskMarkets, isPhoneMarketsProvider, marketChoiceLabelKey, marketSourceChoices, phoneMarketsModules } from './markets-desk';
+import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from './markets-desk';
 import { chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, withChartFirst, type CompanyPage } from './markets-company';
 import { quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
@@ -3641,10 +3641,6 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
     headings.push(columns.length + marketsFirstRow);
     columns.push({ marker: '', title: twelveDataListNote(rows, answer.delayNote, answer.provider, answer.source), right: '' });
   }
-  if (answer.provider === 'yahoo') {
-    headings.push(columns.length + marketsFirstRow);
-    columns.push({ marker: '', title: sourceLine({ ...answer, asOf: '', stale: undefined }), right: '' });
-  }
   if (error) {
     headings.push(columns.length + marketsFirstRow);
     columns.push({ marker: '?', title: marketsErrorText(error), right: '' });
@@ -3652,7 +3648,7 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
   return showModuleList('markets', page, selected, {
     items: columns.map(compactRow), columns, stride: { size, limit: Infinity, first: marketsFirstRow },
     headings,
-    count: marketsHead(answer.provider === 'yahoo' ? { ...answer, source: 'Yahoo' } : answer, page, pages), firstItem: 0, itemCount: rows.length,
+    count: marketsHead(answer, page, pages), firstItem: 0, itemCount: rows.length,
     onPreviousPage: page > 0 ? () => marketsHome(page - 1, -1) : undefined,
     onNextPage: page + 1 < pages ? () => marketsHome(page + 1, marketsFirstRow) : undefined,
     menuActions: [refresh, providerRow],
@@ -9672,7 +9668,8 @@ async function main() {
     marketsOffered: () => demoConnection ? modules.includes('markets') : true,
     marketsSource: () => marketsSource(),
     marketsReadWatchlist: refreshMarketsFromPhone,
-    marketsChanged: settings => { void marketsChanged(settings); },
+    // In Demo mode Settings > Markets edits the saved choice, not the invented data on screen: re-read the demo source.
+    marketsChanged: settings => { void marketsChanged(demoConnection ? undefined : settings); },
     marketsKeySaved: provider => deskMarkets.keySaved(provider),
     marketsSaveKey: (key, provider) => deskMarkets.saveKey(key, provider),
     marketsCreditsToday: provider => deskMarkets.creditsToday(provider),

@@ -1217,6 +1217,7 @@ export const de: Record<Key, string> = {
   marketsTwelveRadio: "Twelve Data",
   marketsFmpRadio: "FMP",
   marketsBothKeysRequired: "Twelve Data- und FMP-Schlüssel in den Optionen hinzufügen",
+  marketsNoKeySaved: "Noch kein Schlüssel gespeichert",
   marketsOwnKeysNote: "Eigene Schlüssel; die Bedingungen von Twelve Data und die Bedingungen von FMP gelten.",
   marketsChangeInSettings: "In Optionen ändern",
 };

@@ -484,7 +484,8 @@ test('source switching keeps separate Bloomberg, Twelve Data and FMP watchlists 
     const storage = { get: async name => stored.get(name) ?? '', set: async (name, value) => { stored.set(name, value); } };
     let remote = ['NWTQ US Equity'];
     const bridge = {
-      settings: async () => ({ provider: 'bloomberg', watchlist: remote, watchlists: { bloomberg: remote }, providers: [], max: 30 }),
+      settings: async () => ({ provider: 'bloomberg', watchlist: remote, watchlists: { bloomberg: remote }, max: 30,
+        providers: [{ id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' }] }),
       saveSettings: async change => { remote = change.watchlist; return bridge.settings(); },
     };
     const fmpKey = 'invented-fmp-key-secret';

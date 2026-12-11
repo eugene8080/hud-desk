@@ -444,7 +444,8 @@ test('phone source selection keeps separate Twelve Data and Bloomberg watchlists
   let remote = ['NWTQ US Equity'];
   const bridgeSaves = [];
   const bridge = {
-    settings: async () => ({ provider: 'bloomberg', watchlist: remote, watchlists: { bloomberg: remote }, providers: [], max: 30 }),
+    settings: async () => ({ provider: 'bloomberg', watchlist: remote, watchlists: { bloomberg: remote }, max: 30,
+      providers: [{ id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' }] }),
     saveSettings: async change => { bridgeSaves.push(plain(change)); remote = change.watchlist; return bridge.settings(); },
   };
   function create() {
@@ -457,6 +458,10 @@ test('phone source selection keeps separate Twelve Data and Bloomberg watchlists
   }
   const first = create();
   await first.init();
+  // Nothing saved: every new phone starts on Twelve Data + FMP, not on the bridge's Bloomberg.
+  assert.equal((await first.source.settings()).provider, 'twelve-fmp');
+  assert.equal(first.phoneSelected(), false, 'no key yet: Markets is not offered for the phone source');
+  await first.source.saveSettings({ provider: 'bloomberg' });
   assert.deepEqual(plain((await first.source.settings()).watchlist), ['NWTQ US Equity']);
   await first.saveKey(twelveKey, 'twelve-data');
   const settings = await first.source.saveSettings({ provider: 'twelve-data', watchlist: [' fndx ', '0001.XF'] });

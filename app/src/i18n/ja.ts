@@ -1211,6 +1211,7 @@ export const ja: Record<Key, string> = {
   marketsTwelveRadio: "Twelve Data",
   marketsFmpRadio: "FMP",
   marketsBothKeysRequired: "設定でTwelve DataとFMPのキーを追加",
+  marketsNoKeySaved: "キーはまだ保存されていません",
   marketsOwnKeysNote: "自分のキーです。Twelve Dataの規約とFMPの規約が適用されます。",
   marketsChangeInSettings: "設定で変更",
 };

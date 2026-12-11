@@ -263,8 +263,8 @@ test('combined routing (free keys on both): Twelve Data quotes & intraday, FMP c
   const combined = await dm.source.saveSettings({ provider: 'twelve-fmp' });
   assert.equal(combined.provider, 'twelve-fmp');
   assert.deepEqual(plain(combined.watchlist), ['NWTQ', 'FNDX']);
-  // No third entry in providers list!
-  assert.deepEqual(plain(combined.providers.map(p => p.id)), ['bloomberg', 'twelve-data', 'fmp']);
+  // No third entry in providers list, and no Bloomberg without a bridge that offers it.
+  assert.deepEqual(plain(combined.providers.map(p => p.id)), ['twelve-data', 'fmp']);
 
   // Watchlist: Twelve Data answers both -> FMP is NOT called; source is 'Twelve Data'.
   const listAns = await dm.source.quotes();
@@ -452,8 +452,12 @@ test('source radios: one choice, keys for that choice, a missing key stays on th
     assert.deepEqual(radios().map(input => input.value), ['twelve-fmp', 'fmp', 'twelve-data', 'bloomberg']);
     assert.equal(radios()[0].checked, true);
     assert.equal(document.querySelector('#markets-providers input[type="checkbox"]'), null);
-    assert.match(document.querySelector('[data-provider="twelve-data"] .account-state').textContent, /Add your Twelve Data key in Settings/);
-    assert.match(document.querySelector('[data-provider="fmp"] .account-state').textContent, /Add your FMP key in Settings/);
+    // Inside Settings an empty field only says so; the 'in Settings' wording is for the Markets page.
+    assert.equal(document.querySelector('#markets-twelve-form .note').textContent, 'No key saved yet');
+    assert.equal(document.querySelector('#markets-fmp-form .note').textContent, 'No key saved yet');
+    // 'Get a free key' sits under each field, one sign-up constant per provider.
+    assert.deepEqual([...document.querySelectorAll('.mkt-key-links a')].map(a => [a.textContent, a.getAttribute('href')]),
+      [['Get a free key', twelve.TWELVE_DATA_SIGNUP_URL], ['Get a free key', fmp.FMP_SIGNUP_URL]]);
     assert.equal(document.getElementById('markets-credits'), null);
     assert.equal(document.getElementById('markets-fmp-credits'), null);
 
@@ -491,7 +495,8 @@ test('source radios: one choice, keys for that choice, a missing key stays on th
     await settle();
     assert.equal(dm.selectedProvider(), 'twelve-fmp');
     assert.equal(radios()[0].checked, true);
-    assert.match(document.querySelector('[data-provider="fmp"] .account-state').textContent, /Add your FMP key in Settings/);
+    assert.equal(document.querySelector('#markets-fmp-form .note').hidden, false);
+    assert.equal(document.querySelector('#markets-twelve-form .note').hidden, true);
 
     await pick('bloomberg');
     assert.equal(dm.selectedProvider(), 'bloomberg');
@@ -546,7 +551,10 @@ test('regression: saving FMP key clears stale fmp-key-required watchlist rows an
     phone.render(true, true);
     await settle();
     await readWatchlist();
-    assert.match(document.getElementById('markets-list').textContent, /Add your FMP key on the phone/);
+    // The missing key is named once above the list (a link to Settings), not on every row.
+    assert.match(document.getElementById('markets-key-needed').textContent, /Add your FMP key in Settings/);
+    assert.equal(document.getElementById('markets-key-needed').hidden, false);
+    assert.doesNotMatch(document.getElementById('markets-list').textContent, /Add your FMP key/);
 
     // 2. Save FMP key -> changed(undefined) triggers fresh readWatchlist; stale fmp-key-required row is replaced with real price!
     const fmpInput = document.getElementById('markets-fmp-key');
@@ -556,6 +564,7 @@ test('regression: saving FMP key clears stale fmp-key-required watchlist rows an
     assert.equal(changedCalls.at(-1), undefined, 'key save notifies changed(undefined) so stale key-error rows are never kept');
     assert.doesNotMatch(document.getElementById('markets-list').textContent, /Add your FMP key/);
     assert.match(document.getElementById('markets-list').textContent, /120\.50/);
+    assert.equal(document.getElementById('markets-key-needed').hidden, true);
   });
 });
 

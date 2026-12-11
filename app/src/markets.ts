@@ -159,6 +159,20 @@ const ERROR_KEYS: Record<string, Key> = {
   'fmp-plan': 'marketsFmpPlan', 'fmp-unavailable': 'marketsFmpUnavailable',
   'fmp-storage': 'marketsStorage', 'fmp-limit': 'marketsFmpIntradayLimit',
 };
+// One choice at a time: Twelve Data + FMP, FMP, Twelve Data, then Bloomberg when the bridge lists it.
+export function marketSourceChoices(providers: { id: string }[]): string[] {
+  const choices = [COMBINED, FMP, TWELVE_DATA];
+  if (providers.some(item => item.id === 'bloomberg')) choices.push('bloomberg');
+  return choices;
+}
+
+export function marketChoiceLabelKey(id: string): 'marketsCombinedRecommended' | 'marketsFmpRadio' | 'marketsTwelveRadio' | 'marketsBloombergChoice' {
+  if (id === FMP) return 'marketsFmpRadio';
+  if (id === TWELVE_DATA) return 'marketsTwelveRadio';
+  if (id === 'bloomberg') return 'marketsBloombergChoice';
+  return 'marketsCombinedRecommended';
+}
+
 // The words for a failure code; an unknown code is shown after 'Markets failed' so its reason is never hidden.
 export function marketsErrorText(code: string): string {
   if (code.startsWith('twelve-daily:')) return dailyLimitText(code.slice('twelve-daily:'.length), TWELVE_DATA);

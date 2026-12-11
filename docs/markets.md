@@ -56,11 +56,33 @@ threshold. Under that list, one line names the active source and **Change in Set
 reads the watchlist and the open ticker. A daily-limit banner still sits once at the top of the watchlist when a read is
 paused. The marks before the tickers match the glasses.
 
-**Settings > Markets** (`#markets-settings-card`) holds the data source (Bloomberg, Yahoo and Demo as single choices; Twelve
-Data and FMP as independent toggles), each phone source's key, plan notes, daily counters and terms links, and **Mark a
-ticker new after a move of** (0.5%, 1%, 2% or 5%; the default is 1%). It does not show the watchlist. The card folds like
-the other Settings cards: closed by default, and an opened card is kept in `phone-settings-open`. The glasses' source
-picker stays where it is, and the same settings and keys are stored as before.
+**Settings > Markets** (`#markets-settings-card`; Eugene's design of 2026-12-11) holds the data source, the keys it
+needs and **Mark a ticker new after a move of** (0.5%, 1%, 2% or 5%; the default is 1%). It does not show the watchlist.
+The card folds like the other Settings cards: closed by default, and an opened card is kept in `phone-settings-open`.
+
+- **Data source: radios, one choice at a time**, in this order: **Twelve Data + FMP (Recommended)** (`twelve-fmp`, the
+  default for a new phone), **FMP**, **Twelve Data**, and **Bloomberg (through your PC)** only when the paired bridge
+  lists Bloomberg. `marketSourceChoices` and `marketChoiceLabelKey` in `app/src/markets.ts` build the list for both the
+  phone and the glasses' **Data source** picker (long-press menu, `[x]` / `[ ]` rows), so the two always match.
+- **Keys**: only the key fields the selected radio needs (both for Twelve Data + FMP). Each has **Get a free key** under
+  the field (`TWELVE_DATA_SIGNUP_URL` in `app/src/markets-twelve-data.ts`, `FMP_SIGNUP_URL` in `app/src/markets-fmp.ts`:
+  one constant per provider, so an affiliate link replaces it in one place) and **Remove key** once one is saved. An
+  empty field says `No key saved yet`. A radio can be chosen before its key is saved.
+- **Missing key on the Markets page**: one line above the watchlist names it (`Add your FMP key in Settings`, or both
+  keys) and opens this card (`revealSetting`). The glasses' rows say the same.
+- **No plan, limit or counter text in the card.** The limit and reset messages that appear when a limit is hit stay
+  (watchlist banner, rows, glasses row 0). The per-UTC-day counters are still kept on the phone, but not shown.
+- **Terms**: one line at the foot of the card, `Your own keys; Twelve Data's terms and FMP's terms apply.`, both
+  phrases linked.
+- **Demo data is not a radio.** It shows only while the app-wide Demo mode is on (Settings, connection section); turning
+  Demo mode off returns Markets to the saved radio. While Demo mode is on, Settings > Markets edits the saved radio and
+  keys, not the invented data on screen.
+- **Old saves**: a saved `twelve-fmp` (both 1.0.265 checkboxes on) loads as the first radio; `twelve-data`, `fmp` and
+  `bloomberg` load as that radio; a saved `yahoo` or `demo`, or nothing saved, loads as Twelve Data + FMP
+  (`savedMarketProvider`, `app/src/markets-desk.ts`; the mapped value is written back).
+- **When the phone offers Markets without a PC**: a phone radio is selected and at least one phone key is saved
+  (`phoneSelected`). With no key at all the module is not offered offline and the app does not start on it; Settings >
+  Markets is always there to add one.
 
 Watchlist edits keep available prices and apply to the next read. Bloomberg saves its watchlist on the PC
 (`POST /api/markets/settings`), and Twelve Data and FMP each save their own watchlist on the phone. The glasses read the
@@ -129,7 +151,8 @@ reservations, daily reset time and this phone's UTC-day credit count across relo
   [Twelve Data Advanced docs](https://twelvedata.com/docs/advanced)), so HUD Desk does **not** call `/api_usage`.
   Instead, the phone counts its own reserved Twelve Data credits per UTC day (one per symbol in a `/quote` batch, one
   per `/time_series` call; persisted in the rate storage across WebView reloads and reset at `00:00 UTC`) and shows
-  `Twelve Data credits today: N (this phone)` in the Twelve Data section of **Settings > Markets**.
+  `Twelve Data credits today: N (this phone)`. Since 2026-12-11 (markets-settings-finish) the count is kept but not shown
+  in **Settings > Markets** (Eugene: no plan or counter text in that card).
 
 Coverage and delay depend on the exchange and plan.
 [Twelve Data batch requests](https://support.twelvedata.com/en/articles/5203360-batch-api-requests)
@@ -146,8 +169,8 @@ keep it. HUD Markets (`app/app.markets.json`) lists the origin.
 The provider's Authorization preflight passed in the earlier networking probe. [Even networking](https://hub.evenrealities.com/docs/build/networking) ·
 [HUD Markets phone networking and packaging](markets-phone.md)
 
-Use the Bloomberg choice with a paired PC for Terminal data, choose **Financial Modeling Prep** for phone-only company
-fundamentals and quotes, or choose Demo data to enter the existing Demo mode.
+Use the Bloomberg choice with a paired PC for Terminal data, or choose **Twelve Data + FMP**, **FMP** or **Twelve Data**
+for phone-only quotes and company fundamentals. Demo data is the app-wide Demo mode, not a source choice.
 Turn Demo mode off under the connection settings to return to your real source. For provider attribution and the
 open BYOK terms question, see the [HUD Markets store notes](../store/hud-markets.md).
 
@@ -219,7 +242,7 @@ so two currencies are never mixed.
   affected rows show `Today's calls used up, resets HH:MM`, and the phone card shows `FMP: today's calls used up, resets
   HH:MM` once at the top. Per-minute 429s show `FMP limit reached, retry in N s` (<= 90 s) or `N min` (> 90 s).
 - **Calls today**: HUD Desk counts this phone's FMP API calls per UTC day (persisted in local storage across reloads,
-  reset at `00:00 UTC`) and shows `FMP calls today: N (this phone)` in **Settings > Markets**.
+  reset at `00:00 UTC`). Since 2026-12-11 the count is kept but not shown in **Settings > Markets**.
 - **Attribution**: Every FMP view carries `Source: FMP`, the data/quote time, and `delay depends on your FMP plan`
   (linked to FMP on the phone). Sharing a glasses picture of FMP shows the Markets licence line (`shotMarketsLicence`).
 - Previews (synthetic FMP fixtures, official simulator, 2026-12-10): `.local/markets-fmp/` in the worker's worktree
@@ -228,21 +251,19 @@ so two currencies are never mixed.
 
 ## Twelve Data + FMP together (`app/src/markets-combined.ts`)
 
-Twelve Data and FMP are independent on/off toggles in **Settings → Markets** (checkboxes on the phone, toggleable `[x]` /
-`[ ]` rows on the glasses' **Data source** picker) — there is no separate third entry. Bloomberg, Yahoo Finance and Demo
-remain single choices: selecting one of them turns both phone sources off, and switching a phone source on turns them off.
-A phone source without a saved key cannot be switched on; its row stays disabled and names the missing key. Old saved
-single-provider settings (`bloomberg`, `twelve-data`, `fmp`, `yahoo`) load unchanged as that single choice.
+Since 2026-12-11 (worker markets-settings-finish) Twelve Data + FMP is the first of the source radios, **Twelve Data + FMP
+(Recommended)**, and the default for a new phone (section 'Phone'). 1.0.265 had two independent checkboxes; a save with
+both on loads as this radio. The routing below is unchanged.
 
 When both Twelve Data and FMP are switched on (`provider: 'twelve-fmp'` internally):
 - **Watchlist**: both sources use the same ticker form (`AAPL`, `0700.HK`, `^GSPC`), so turning the second phone source on
-  keeps the watchlist that was showing and saves it under `markets-combined-list` (up to 30 tickers). Removing one key while
-  both are on automatically steps back to the remaining keyed phone source.
+  keeps the watchlist that was showing and saves it under `markets-combined-list` (up to 30 tickers). Removing one key keeps
+  the radio; the Markets page then names the key to add.
 - **Row 0 and menu**: the glasses' watchlist head reads `Twelve Data + FMP <time>` (shortened to `TD + FMP` when stale or
   multi-page so it fits row 0 in all nine languages) and the long-press menu reads `Data: Twelve Data + FMP`.
 - **Per-provider limits and counters**: both providers keep their own rate windows, daily reset times (00:00 UTC for Twelve
   Data, 20:00 UTC / 3 PM EST for FMP), per-section `'Not in your FMP plan'` notes, and independent daily counters
-  (`Twelve Data credits today` and `FMP calls today`) shown together in **Settings > Markets**.
+  (`Twelve Data credits today` and `FMP calls today`), kept on the phone and not shown in **Settings > Markets**.
 
 **Routing and fallback table**:
 
@@ -262,6 +283,11 @@ When both Twelve Data and FMP are switched on (`provider: 'twelve-fmp'` internal
   `05-phone-company-combined.png`.
 
 ## Providers
+
+Bloomberg is the only bridge provider. Yahoo Finance was removed on 2026-12-11 (Eugene; worker markets-settings-finish):
+`bridge/markets-yahoo.mjs`, its tests and `scripts/markets-yahoo-fields.mjs` are deleted, `bridge/markets.mjs` no longer
+registers it or reads `markets.yahoo` from the local config, and `bridge/server.mjs` lost its `provider=yahoo` 404 case.
+A request naming `yahoo` gets `400 unknown provider` like any unknown id (`tests/markets.test.mjs`).
 
 A provider is one data source behind one shape (`bridge/markets.mjs`):
 

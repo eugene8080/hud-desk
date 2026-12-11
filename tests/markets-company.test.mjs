@@ -554,7 +554,7 @@ test('a failed company refresh keeps the original view, source time and error wi
   assert.match(co.companySource(result.view, 'demo'), /old: Bloomberg Terminal not running/);
 });
 
-test('Twelve Data terms: one note under the key field in all nine languages, its words linked to the terms, no overflow at 360 px', async () => {
+test('terms line: one note at the foot of Settings > Markets in all nine languages, both providers linked, no overflow at 360 px', async () => {
   const chars = hdMonoChars();
   const roboto = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
   const rows = [];
@@ -562,18 +562,20 @@ test('Twelve Data terms: one note under the key field in all nine languages, its
     const { document, phone } = phoneCard({ provider: 'twelve-data', companyFlag: false, saveKey: true });
     phone.render(true, true);
     await settle();
-    const terms = document.getElementById('markets-terms');
-    assert.equal(terms.closest('form').hidden, false, `${lang}: the key form is shown for Twelve Data`);
-    assert.equal(terms.textContent, i18n.t('marketsTwelveTerms'));
-    const link = terms.querySelector('a');
-    assert.equal(link.getAttribute('href'), 'https://twelvedata.com/terms');
-    assert.equal(link.textContent, i18n.t('marketsTwelveTermsLink'));
-    assert.equal(link.getAttribute('rel'), 'noreferrer');
+    // No plan, limit or per-provider terms text in the card (Eugene, 2026-12-11): one line names both terms.
+    assert.equal(document.getElementById('markets-terms'), null);
+    const terms = document.getElementById('markets-own-keys');
+    assert.equal(terms.textContent, i18n.t('marketsOwnKeysNote'));
+    const links = [...terms.querySelectorAll('a')];
+    assert.deepEqual(links.map(link => link.getAttribute('href')), ['https://twelvedata.com/terms', 'https://site.financialmodelingprep.com/terms-of-service']);
+    assert.deepEqual(links.map(link => link.textContent), [i18n.t('marketsTwelveTermsLink'), i18n.t('marketsFmpTermsLink')]);
+    assert.ok(links.every(link => link.getAttribute('rel') === 'noreferrer'));
     // The note's text size is --s1 (12 px); the card's inner width at 360 px is 312 px. No word is wider (nothing
     // overflows), and the sentence wraps to the rows below, as every note on the card does.
+    const sentence = i18n.t('marketsOwnKeysNote');
     for (const viewport of [360, 412]) {
       const inner = viewport - 48;
-      const words = /[぀-ヿ一-鿿]/.test(i18n.t('marketsTwelveTerms')) ? [...i18n.t('marketsTwelveTerms')] : i18n.t('marketsTwelveTerms').split(' ');
+      const words = /[぀-ヿ一-鿿]/.test(sentence) ? [...sentence] : sentence.split(' ');
       let lines = 1, line = 0;
       for (const word of words) {
         const w = monoWidth(word, 12, chars, roboto), space = monoWidth(' ', 12, chars, roboto);
