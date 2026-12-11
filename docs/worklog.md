@@ -32,6 +32,11 @@ directly onto `main` (`bea50ae`, Beta 1.0.279) alongside a Settings & glasses-me
   messages, live `feed.coding` notifications from Orca `api.threads()` (`needsYouAt` / `finishedAt`; `feed.coding` added
   to `hud-catalog.ts` and all 9 `app/src/i18n/*.ts`), and dotted bottom whisper rail with sculpted raindrop orb + 3
   fading phosphor droplets.
+- **Compact phone Settings > HUD home (`app/src/hud-home/phone-hud.ts`, `app/index.html`)**: removed the redundant
+  visible `Shows` / `Exchange` / `Index` / `Security` label rows inside slot cards (preserving `aria-label` on every
+  `<select>`), placed single-select slots on one horizontal `label | select` row and dual-select slots side by side in
+  two columns, and fixed `<select>` width overflow (`width: 100%; min-width: 0`) so 10 slots fit on one phone screen
+  (up from 4).
 - **Checks**: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (passed), live headless
   Chromium G2 tile capture in `.local/hud-rain-archive/` (untracked: `91.6%` L0 clear, `100.0%` clear `180×110` centre,
   `16/16` G2 levels, CJK + long-text stress clean, phone Settings card verified; 2× previews sent to Eugene's Telegram),
