@@ -10,13 +10,16 @@ import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
 import { checkOverride, fieldsForKind, indexSymbol, INDICES, slotPairs, slotPosition, tickerName, type HudOverrides, type SlotOverride } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
-import { HUD_DESIGN_STYLE } from './hud-design';
 
 export type PhoneHudDeps = {
   design(): HudDesign;            // the bundled design (positions, kinds)
   hud(): HudRenderer;             // its renderer (field types, kinds)
   overrides(): HudOverrides;
   save(next: HudOverrides): Promise<void>;
+  // The registered HUD styles (proper names, never translated) and the one on the glasses.
+  styles(): { id: string; name: string; resetLabel: string }[];
+  style(): string;
+  setStyle(id: string): Promise<void>;
   provider(): string;             // the selected Markets source ('demo' in Demo mode)
   providerName(): string;
   watchlist(): Promise<string[]>; // the selected source's watchlist, in its own symbol form
@@ -205,9 +208,15 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
   }
 
   function render() {
-    // 'HUD style: Vector Ledger': the words around the name follow the language; the name is a proper name.
+    // 'HUD style' and its choices: the styles' proper names (not translated). Each keeps its own slot choices.
     const style = byId('hud-style');
-    if (style) style.textContent = tr('hudStyleLine', HUD_DESIGN_STYLE);
+    if (style) {
+      const styles = deps.styles();
+      style.replaceChildren(select(tr('hudStyleLabel'), styles.map(s => ({ value: s.id, text: s.name })), deps.style(), id => {
+        typing = ''; status = '';
+        void deps.setStyle(id).then(render);
+      }));
+    }
     const host = byId('hud-slots');
     if (!host) return;
     const parts: HTMLElement[] = [];
@@ -219,7 +228,11 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     parts.push(weatherPart());
     host.replaceChildren(...parts);
     const reset = byId('hud-reset') as HTMLButtonElement | null;
-    if (reset) reset.disabled = !Object.keys(deps.overrides()).length;
+    if (reset) {
+      // 'Reset to v1.2' / 'Reset to Rain Archive': the active style's own defaults.
+      reset.textContent = tr('hudReset', deps.styles().find(s => s.id === deps.style())?.resetLabel ?? '');
+      reset.disabled = !Object.keys(deps.overrides()).length;
+    }
   }
 
   byId('hud-reset')?.addEventListener('click', () => { typing = ''; status = ''; void deps.save({}); });

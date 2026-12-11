@@ -36,7 +36,8 @@ const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pur
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
 const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
-const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger });
+const rainArchiveMod = load('hud-home/styles/rain-archive.ts', {});
+const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger, './rain-archive': rainArchiveMod });
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
   './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod });
 const weatherMod = load('hud-home/hud-weather.ts', {}, { URLSearchParams });
@@ -55,7 +56,7 @@ function controller(over = {}) {
     now: () => NOW, offsetMinutes: () => HK, modules: () => ['coding', 'email', 'chat', 'reader', 'ai', 'markets'], active: () => 'chat',
     bridge: () => true, demo: () => true, inkLevel: () => 15, canvas: () => null,
     readers: { provider: () => 'twelve-data', quotas: () => [], quotesFor: async () => [], readMessages: async () => ({ items: [], unread: 0 }),
-      readAgenda: async () => [], readUsage: async () => ({}), readMailUnread: async () => null, readCodingWaiting: async () => null,
+      readAgenda: async () => [], readUsage: async () => ({}), readMailUnread: async () => null, readCoding: async () => null,
       readWeather: async () => null, readBatteries: async () => ({}) },
     changed: () => calls.push('changed'), setTimer: () => 0, clearTimer: () => {},
     ...over,
@@ -68,7 +69,7 @@ const ALL_NEEDS = { messages: true, agenda: true, usage: true, mail: true, codin
 const feedDeps = over => ({
   now: () => NOW, bridge: () => true, provider: () => 'twelve-data', quotas: () => [], markets: () => [], needs: () => ALL_NEEDS,
   readQuotes: async () => ({}), readMessages: async () => ({ items: [], unread: 0 }), readAgenda: async () => [], readUsage: async () => ({}),
-  readMailUnread: async () => null, readCodingWaiting: async () => null, readWeather: async () => null, readBatteries: async () => ({}),
+  readMailUnread: async () => null, readCoding: async () => null, readWeather: async () => null, readBatteries: async () => ({}),
   changed: () => {}, ...over,
 });
 const hits = (a, b, gap = 0) => a[0] < b[2] + gap && a[2] + gap > b[0] && a[1] < b[3] + gap && a[3] + gap > b[1];

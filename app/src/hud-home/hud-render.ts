@@ -76,6 +76,7 @@ export function styleFrame(hud: HudRenderer, design: HudDesign, data: HudData, o
     resolve: slot => hud.resolveField(slot.field, slot.params, data) as unknown as ReturnType<HudStyleFrame['resolve']>,
     ink: level => hud.inkAt(design, level),
     measure: (text, f) => hud.textW(text, { id: f.id, v: true, cap: f.cap, wt: f.wt ?? 400 }),
+    fit: (text, f, maxW) => hud.fitText(text, { id: f.id, v: true, cap: f.cap, wt: f.wt ?? 400 }, maxW),
     css: f => `${Math.round(f.wt ?? 400)} ${emOf(f).toFixed(2)}px "${hud.VFONTS[f.id]?.family ?? `HUDF-${f.id}`}"`,
   };
 }

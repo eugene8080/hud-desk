@@ -19,8 +19,8 @@ export const FILLABLE_FIELDS = [
   'market.open', 'market.close', 'index.move', 'ticker.price', 'ticker.change',
   'claude.5h', 'claude.week', 'claude.fable', 'codex.5h', 'codex.week', 'cursor.plan', 'cursor.auto', 'cursor.api',
   'agy.gemini.5h', 'agy.gemini.week', 'agy.other.week',
-  'messages.unread', 'mail.unread', 'coding.waiting', 'meeting.in', 'meeting.title',
-  'feed.messages', 'feed.agenda', 'day.rose',
+  'messages.unread', 'mail.unread', 'coding.waiting', 'coding.done', 'meeting.in', 'meeting.title',
+  'feed.messages', 'feed.agenda', 'feed.coding', 'day.rose',
   'weather.temp', 'weather.feels', 'weather.humidity', 'weather.cond', 'weather.wind', 'weather.rain', 'sun.next',
   'battery.glasses', 'battery.phone',
 ] as const;

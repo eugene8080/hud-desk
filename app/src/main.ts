@@ -77,7 +77,8 @@ import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold 
 import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from './markets-desk';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
-import { checkOverride, HUD_OVERRIDES_KEY, parseOverrides, serializeOverrides, type HudOverrides } from './hud-home/hud-catalog';
+import { checkOverride, parseOverrides, serializeOverrides, type HudOverrides } from './hud-home/hud-catalog';
+import { HUD_STYLE_KEY, overridesKey, parseHudStyle } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
@@ -3548,9 +3549,17 @@ async function hudMailUnread(): Promise<number | null> {
   const page = await mail.list(0, 3);
   return typeof page.unread === 'number' ? page.unread : null;
 }
-// Coding sessions waiting for you: Orca rows with needsYouAt (bridge/activity.mjs agentAttention).
-async function hudCodingWaiting(): Promise<number | null> {
-  return (await api.threads()).filter(row => typeof row.needsYouAt === 'number').length;
+// Coding sessions waiting for you (Orca rows with needsYouAt, bridge/activity.mjs agentAttention), newest first, then the
+// ones finished in the last two hours (finishedAt): workspace and title.
+async function hudCoding() {
+  const rows = await api.threads();
+  const since = Date.now() - 2 * 3600_000;
+  const ws = (row: Thread) => row.workspaceLabel || row.workspaceName || '';
+  const waiting = rows.filter(row => typeof row.needsYouAt === 'number').sort((a, b) => b.needsYouAt! - a.needsYouAt!)
+    .map(row => ({ state: 'waiting' as const, ws: ws(row), text: row.title }));
+  const done = rows.filter(row => typeof row.needsYouAt !== 'number' && typeof row.finishedAt === 'number' && row.finishedAt > since)
+    .sort((a, b) => b.finishedAt! - a.finishedAt!).map(row => ({ state: 'done' as const, ws: ws(row), text: row.title }));
+  return [...waiting, ...done];
 }
 // Batteries: the glasses' from the SDK's device status (the glasses status line's), the phone's from the WebView's
 // Battery Status API where it has one (else the option is greyed on the phone).
@@ -3588,7 +3597,7 @@ const hudHome = createHudHome({
     readAgenda: hudAgenda,
     readUsage: hudUsage,
     readMailUnread: hudMailUnread,
-    readCodingWaiting: hudCodingWaiting,
+    readCoding: hudCoding,
     readWeather: () => hudWeather.read(),
     readBatteries: hudBatteries,
   },
@@ -3600,12 +3609,12 @@ const hudHome = createHudHome({
 });
 // Settings > HUD home (2026-12-11, worker hud-complications): this phone's changes to what each slot shows, saved as
 // one JSON preference ('hud-overrides') over the bundled design; the HUD redraws at once.
-let hudOverrides: HudOverrides = {};
 let phoneHud: PhoneHud | null = null;
+// The active style's changes, saved under that style's own key (styles/index.ts overridesKey).
 async function saveHudOverrides(next: HudOverrides) {
-  hudOverrides = next;
+  const key = overridesKey(hudHome.style().id);
   hudHome.setOverrides(next);
-  await prefs.set(HUD_OVERRIDES_KEY, serializeOverrides(next)).catch(e => diag((e as Error).message));
+  await prefs.set(key, serializeOverrides(next)).catch(e => diag((e as Error).message));
   phoneHud?.render();
   if (current?.kind === 'text' && current.hud) void repaintHud(current);
 }
@@ -9845,8 +9854,9 @@ async function loadPreferences() {
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
-  hudOverrides = parseOverrides(await prefs.get(HUD_OVERRIDES_KEY), hudHome.base, hudHome.hud);
-  hudHome.setOverrides(hudOverrides);
+  // Every style's own overrides, then the style chosen on this phone (Settings > HUD home).
+  for (const style of hudHome.styles()) hudHome.setOverridesFor(style.id, parseOverrides(await prefs.get(overridesKey(style.id)), style.design, hudHome.hud));
+  hudHome.setStyle(parseHudStyle(await prefs.get(HUD_STYLE_KEY), hudHome.styles()));
   await hudWeather.load();
   phoneHud?.render();
   readerTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
@@ -9884,8 +9894,15 @@ async function main() {
   if (typeof document.createElement === 'function') phoneHud = createPhoneHud(document, {
     design: () => hudHome.base,
     hud: () => hudHome.hud,
-    overrides: () => hudOverrides,
+    overrides: () => hudHome.overrides(),
     save: saveHudOverrides,
+    styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel })),
+    style: () => hudHome.style().id,
+    setStyle: async id => {
+      if (!hudHome.setStyle(id)) return;
+      await prefs.set(HUD_STYLE_KEY, id).catch(e => diag((e as Error).message));
+      if (current?.kind === 'text' && current.hud) { current.tiles = undefined; void repaintHud(current); }
+    },
     provider: () => (demoConnection ? 'demo' : deskMarkets.selectedProvider()),
     providerName: () => (demoConnection ? 'Demo data' : marketProviderName(deskMarkets.selectedProvider())),
     watchlist: async () => (await (demoConnection ? api.markets.settings() : deskMarkets.source.settings())).watchlist ?? [],
