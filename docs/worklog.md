@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-home-editor round 2, coordinator review (Claude Opus 5.5; NOT merged): Investor's arc labels
+(-3, +3) touched the message and agenda lists. New check in tests/hud-home-design.test.mjs and
+scripts/check-hud-home-editor.mjs: each slot drawn alone into a recording context; no lit pixel of one slot within
+4 px of another's, labels included, for every starting design with every preset. It found Investor (both lists vs the
+arc) and, at near-limits, the Claude 5-hour tape's warning line within 4 px of the list beside it (Coder, Everything).
+Fixed: Investor's lists narrower (134 px) and further out; Coder's and Everything's left lists 6 px right. Node test
+13/13, browser check 25/25, previews redrawn. Full suite 1,768 tests: 1,765 pass, 2 skipped, 1 fail under load in tests/markets-cache.test.mjs (ENOTEMPTY on its temp folder cleanup; untouched here; 3/3 passes alone). NOT done: Eugene's review (waiting in the worker's terminal).
+
 2026-12-11 UTC worker hud-home-editor round 2 (Claude Opus 5.5; NOT merged, no beta, no push): Eugene's six comments
 of 14:44 UTC (typed into the round-1 worker, whose worktree was removed before it acted) done in
 docs/hud-home/hud-home-editor.html. (1) Five starting designs, Coder, Investor, Minimal, Day planner, Everything, in

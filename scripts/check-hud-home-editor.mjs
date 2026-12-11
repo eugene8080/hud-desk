@@ -323,6 +323,33 @@ try {
   for (const [id, w] of Object.entries(grid)) if (w.length) check(`${id}: no text off the canvas, centre clear, inside the safe edge`, false, w.join('; '));
   check('every design x preset: no warnings', Object.values(grid).every((w) => !w.length));
 
+  // 10b. No two slots touch: each slot is drawn alone into a recording context (pixel mode draws
+  // with fillRect only), and no lit pixel of one may lie within 4 px of another's, labels included.
+  const touching = await evaluate(() => {
+    const E = window.HUDEDITOR, out = [];
+    const mask = (D, slot, data) => {
+      const m = new Uint8Array(576 * 288);
+      let style = '';
+      const ctx = new Proxy({ fillRect(x, y, w, h) { if (style === '#000') return; for (let j = Math.max(0, y); j < Math.min(288, y + h); j++) for (let i = Math.max(0, x); i < Math.min(576, x + w); i++) m[j * 576 + i] = 1; } },
+        { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { if (k === 'fillStyle') style = v; return true; } });
+      HUD.drawHud(ctx, data, Object.assign({}, D, { slots: [slot] }));
+      return m;
+    };
+    const near = (A, B, g) => {
+      for (let y = 0; y < 288; y++) for (let x = 0; x < 576; x++) {
+        if (!A[y * 576 + x]) continue;
+        for (let dy = -g; dy <= g; dy++) for (let dx = -g; dx <= g; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && X < 576 && Y >= 0 && Y < 288 && B[Y * 576 + X]) return `${x},${y}`; }
+      }
+      return null;
+    };
+    for (const D of E.DEFAULTS) for (const p of HUD_SAMPLES.PRESETS) {
+      const data = HUD_SAMPLES.presetData(p.id), ms = D.slots.map((s) => mask(D, s, data));
+      for (let a = 0; a < ms.length; a++) for (let b = a + 1; b < ms.length; b++) { const h = near(ms[a], ms[b], 4); if (h) out.push(`${D.name}/${p.id}: ${D.slots[a].id} and ${D.slots[b].id} near ${h}`); }
+    }
+    return out;
+  });
+  check('no two slots of a starting design draw within 4 px of each other (labels included), any preset', touching.length === 0, touching.join('; '));
+
   // 11. Exact G2 pixels: at most 16 brightness levels; smooth mode adds anti-aliased levels.
   const levels = await evaluate(() => {
     const count = (exact) => {

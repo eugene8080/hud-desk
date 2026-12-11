@@ -255,7 +255,8 @@ Not built yet. The plan, from Eugene's decisions of 2026-12-11:
 - `npm test` runs `tests/hud-home-design.test.mjs`: the renderer block has no DOM or clock use; the page's
   fonts match `scripts/build-hud-home-fonts.mjs --check`; the `.jsonc` equals the first starting design;
   every starting design validates unchanged and draws with every preset with no text off the canvas, nothing
-  in the keep-clear box and nothing past the safe edge; pixel mode draws with `fillRect` only; line weights
+  in the keep-clear box and nothing past the safe edge; no two slots draw within 4 px of each other (each slot
+  drawn alone, labels included, every preset); pixel mode draws with `fillRect` only; line weights
   (global and per slot) are whole pixels; text sizes are whole numbers and fonts per slot; long text is clipped
   with an ellipsis inside its slot; every field resolves; no decoration-only kind or field; the arc meters any
   numeric field and still draws the day rose; market countdowns; the version 1 upgrade; `validateDesign()`
@@ -267,6 +268,6 @@ Not built yet. The plan, from Eugene's decisions of 2026-12-11:
   focus; one click focuses a drop-down and ArrowDown changes it; canvas arrows, Shift+arrows, `[` `]`; arrows
   in the design and preset groups; Undo; `,` `.` and `?`; ball, add, duplicate, remove; export -> import round
   trip of every starting design; a version 1 file imports upgraded; an unknown version is refused; every
-  starting design with every preset has no warnings; exact mode has at most 16 levels.
+  starting design with every preset has no warnings and no two slots within 4 px; exact mode has at most 16 levels.
   `--previews` redraws `docs/hud-home/previews/`.
   Browser: `CHROME_PATH`, else Playwright's headless shell under `%LOCALAPPDATA%\ms-playwright`, else Chrome.

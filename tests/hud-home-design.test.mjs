@@ -77,6 +77,45 @@ test('every starting design draws every slot with every preset: no text off the 
   }
 });
 
+// Which pixels one slot lights (its labels included): the slot drawn alone into a recording context.
+// Black fills (a readout clearing the marks under it) are not ink.
+function slotMask(D, slot, data) {
+  const m = new Uint8Array(576 * 288);
+  let style = '';
+  const ctx = new Proxy({
+    fillRect(x, y, w, h) {
+      if (style === '#000') return;
+      for (let j = Math.max(0, y); j < Math.min(288, y + h); j++) for (let i = Math.max(0, x); i < Math.min(576, x + w); i++) m[j * 576 + i] = 1;
+    },
+  }, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { if (k === 'fillStyle') style = v; return true; } });
+  HUD.drawHud(ctx, data, { ...D, slots: [slot] });
+  return m;
+}
+// The first pixel of mask A that has a pixel of mask B within gap px (a square neighbourhood), or null.
+function nearPixel(A, B, gap) {
+  for (let y = 0; y < 288; y++) for (let x = 0; x < 576; x++) {
+    if (!A[y * 576 + x]) continue;
+    for (let dy = -gap; dy <= gap; dy++) for (let dx = -gap; dx <= gap; dx++) {
+      const X = x + dx, Y = y + dy;
+      if (X >= 0 && X < 576 && Y >= 0 && Y < 288 && B[Y * 576 + X]) return [x, y];
+    }
+  }
+  return null;
+}
+
+test('no two slots of a starting design draw within 4 px of each other, labels included, with any preset', () => {
+  for (const d of designs) {
+    const D = HUD.validateDesign(d);
+    for (const p of HUD_SAMPLES.PRESETS) {
+      const data = HUD_SAMPLES.presetData(p.id), masks = D.slots.map((s) => slotMask(D, s, data));
+      for (let a = 0; a < masks.length; a++) for (let b = a + 1; b < masks.length; b++) {
+        const hit = nearPixel(masks[a], masks[b], 4);
+        assert.equal(hit, null, `${d.name}/${p.id}: ${D.slots[a].id} and ${D.slots[b].id} touch near ${hit}`);
+      }
+    }
+  }
+});
+
 test('pixel mode draws with fillRect only (whole pixels, no anti-aliased paths)', () => {
   const D = HUD.validateDesign(designs[0]);
   const { ctx, calls } = recorder();

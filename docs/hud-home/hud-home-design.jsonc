@@ -34,7 +34,7 @@
     {"id":"d2","kind":"dial","field":"codex.5h","params":{},"x":136,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","brightness":11,"style":"segments","show":true},
     {"id":"d3","kind":"dial","field":"cursor.plan","params":{},"x":440,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","brightness":11,"style":"segments","show":true},
     {"id":"d4","kind":"dial","field":"agy.gemini.5h","params":{},"x":494,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","brightness":11,"style":"segments","show":true},
-    {"id":"code","kind":"list","field":"feed.coding","params":{},"x":120,"y":170,"w":140,"scale":1,"line":0,"font":"","labelFont":"","brightness":10,"style":"left","show":true,"lines":3,"title":true},
+    {"id":"code","kind":"list","field":"feed.coding","params":{},"x":126,"y":170,"w":140,"scale":1,"line":0,"font":"","labelFont":"","brightness":10,"style":"left","show":true,"lines":3,"title":true},
     {"id":"wait","kind":"readout","field":"coding.waiting","params":{},"x":456,"y":150,"w":44,"scale":1,"line":0,"font":"","labelFont":"","brightness":12,"style":"box","show":true,"label":true},
     {"id":"next","kind":"readout","field":"meeting.title","params":{},"x":456,"y":184,"w":140,"scale":1,"line":0,"font":"","labelFont":"","brightness":10,"style":"label-left","show":true,"label":true},
     {"id":"cxw","kind":"bar","field":"codex.week","params":{},"x":120,"y":226,"w":130,"h":6,"scale":1,"line":0,"font":"","labelFont":"","brightness":10,"style":"segments","show":true},
