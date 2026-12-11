@@ -183,6 +183,18 @@ Value formats: durations `45M`, `3H12`, `2D12`; percentages `42%` (`42` inside r
   Everything's lists sit 2 px from the box, so they can take about 20 px more width and 20 px more height), the
   warning line names what is still inside the box.
 
+## Lists full, errors and warnings
+
+- **Lists full (worst case)** (under the canvas, on by default): every list is drawn with as many lines as it can
+  show (`HUD_SAMPLES.fillLists()` pads the message, coding and agenda feeds to 10 items), so the preview shows the
+  most a list can take up. The checks draw every design this way. (Beta 1.0.275, Eugene's G2: v1's message list cut
+  its 4th line at the bottom edge, because the sample then had three messages.) The sample feeds have six items or
+  more, one in Chinese and one with an emoji; the fonts have no such glyphs, so a wide character (from U+1100)
+  counts a full em in width.
+- **Errors** (white on red, `ERROR:`): text leaving the screen, or a slot whose drawn box crosses the screen edge.
+  The checks fail on them for the starting designs. **Warnings**: a slot in the keep-clear box or past the safe
+  edge.
+
 ## Use the editor
 
 1. Open `docs/hud-home/hud-home-editor.html` in Chrome or Edge (double-click the file).
@@ -437,7 +449,7 @@ and "we should always be able to select standard things no matter the style we c
 
 - `npm test` runs `tests/hud-home-design.test.mjs`: the renderer block has no DOM or clock use; the page's
   fonts match `scripts/build-hud-home-fonts.mjs --check`; the `.jsonc` equals the first starting design;
-  every starting design validates unchanged and draws with every preset with no text off the canvas, nothing
+  every starting design validates unchanged and draws with every preset, every list full, with no errors, nothing
   in the keep-clear box and nothing past the safe edge; no two slots draw within 4 px of each other (each slot
   drawn alone, labels included, every preset); the starting designs render smooth with outline fonts
   (`fillText`); the five outline fonts are present, each with its OFL text, and the Plex subset carries no
@@ -447,8 +459,9 @@ and "we should always be able to select standard things no matter the style we c
   (20 px wider and 20 px taller boxes empty, pairs symmetric, every slot home again after); long text is clipped
   with an ellipsis inside its slot; every field resolves; no decoration-only kind or field; the arc meters any
   numeric field and still draws the day rose; market countdowns; the version 1 upgrade; `validateDesign()`
-  refusals and round trip; Eugene's chosen v1 (`docs/hud-home/designs/v1-investor.json`) imports unchanged with no
-  notes and draws with every preset with no warnings, nothing in its keep-clear box and no two slots within 4 px.
+  refusals and round trip; Eugene's chosen designs import unchanged with no notes: v1 shows
+  exactly its known errors (lists off the bottom edge), v1.1 differs from it only in the two lists' y and draws clean
+  with every preset, lists full.
 - `node scripts/check-hud-home-editor.mjs` opens the page from disk in headless Chromium (no network: every
   host name resolves to nothing) and checks with real key presses: no console errors and no requests; Tab
   reaches every control and Shift+Tab goes back; every control (view, global, each slot of "Coder", every
@@ -460,8 +473,8 @@ and "we should always be able to select standard things no matter the style we c
   home); arrows
   in the design and preset groups; Undo; `,` `.` and `?`; ball, add, duplicate, remove; export -> import round
   trip of every starting design; a version 1 file imports upgraded; an unknown version is refused; every
-  starting design with every preset has no warnings and no two slots within 4 px; the chosen v1 design imports
-  with no notes and no text off the canvas and exports the same text (its lists cross its own 3 px safe edge:
-  reported, not failed); exact mode has at most 16 levels.
+  starting design with every preset has no warnings and no two slots within 4 px; the chosen designs import with
+  no notes and export the same text, v1 with exactly its known errors, v1.1 with none; "Lists full" fills a short
+  list; exact mode has at most 16 levels.
   `--previews` redraws `docs/hud-home/previews/`.
   Browser: `CHROME_PATH`, else Playwright's headless shell under `%LOCALAPPDATA%\ms-playwright`, else Chrome.

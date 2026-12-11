@@ -138,6 +138,9 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   watchlist; quota line from 80%. Open: his phone/G2 check. The Finance submission moved to 1.0.272 (entry above).
 - 2026-12-11 UTC beta 1.0.270 (app only): 1.0.269 re-uploaded with the public 'new since 1.0.233' note: the build
   Eugene submits to the Finance track.
+- 2026-12-11 UTC worker hud-home-editor (Claude; NOT merged): from Eugene's G2 check of 1.0.275 (v1's 4th message line cut at
+  the bottom): checks and preview fill every list to its maximum, text or a slot past the screen edge is an error;
+  docs/hud-home/designs/v1.1-investor.json = v1 with the two lists 9 px up (clean). Open: beta of v1.1 (coordinator).
 - 2026-12-11 UTC worker hud-home-editor round 3 (Claude; NOT merged): mirror pairs, snapping, keep-clear as a force,
   smooth 16-level rendering, the Garmin faces' OFL outline fonts (docs/hud-home/fonts/). Open: Eugene's review.
 - 2026-12-11 UTC worker hud-home-editor round 2 (Claude; NOT merged, docs and scripts only): Eugene's comments on the

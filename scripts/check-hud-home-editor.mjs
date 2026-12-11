@@ -17,8 +17,9 @@ import WebSocket from 'ws';
 const previews = process.argv.includes('--previews');
 const page = resolve('docs/hud-home/hud-home-editor.html');
 const v1Text = readFileSync(resolve('tests/fixtures/hud-home-design-v1.jsonc'), 'utf8');
-// Eugene's chosen v1 of the HUD home page (design format version 2): must import as it is.
+// Eugene's chosen designs (design format version 2): must import as they are.
 const chosenV1 = readFileSync(resolve('docs/hud-home/designs/v1-investor.json'), 'utf8');
+const chosenV11 = readFileSync(resolve('docs/hud-home/designs/v1.1-investor.json'), 'utf8');
 
 function findBrowser() {
   if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) return process.env.CHROME_PATH;
@@ -214,7 +215,9 @@ try {
     E.rebuildForms();
   });
   controls.push(...(await keyRun('#sampleForm')).map((c) => ({ ...c, k: `sample ${c.k}` })));
-  const BEHAVIOUR = ['view view.snap', 'global.push'];
+  // Snap and 'pushes slots' change behaviour; 'Lists full' changes nothing where every list is already
+  // full (as in Coder with Busy day). Each is checked on its own.
+  const BEHAVIOUR = ['view view.snap', 'global.push', 'view view.full'];
   const dead = controls.filter((c) => !c.changed && !BEHAVIOUR.includes(c.k)), lost = controls.filter((c) => !c.kept);
   check(`every control changes the preview from the keyboard (${controls.length} controls)`, dead.length === 0, dead.map((c) => c.k).join('; '));
   check('the focus stays on the control after a key changes it (forms rebuild around it)', lost.length === 0, lost.map((c) => c.k).join('; '));
@@ -367,10 +370,28 @@ try {
   check(`export -> import round-trips every starting design (${rt.length})`, rt.every((r) => r.same), rt.filter((r) => !r.same).map((r) => r.name).join(', '));
   const up = await evaluate((txt) => { const notes = window.HUDEDITOR.importText(txt); const D = window.HUDEDITOR.design; return { version: D.version, slots: D.slots.length, ladder: D.slots.some((s) => s.kind === 'ladder'), notes }; }, v1Text);
   check('a version 1 design file imports, upgraded to version 2', up.version === 2 && !up.ladder && up.slots === 15 && up.notes.length >= 2, `${up.slots} slots; ${up.notes.join('; ')}`);
-  const chosen = await evaluate((txt) => { const E = window.HUDEDITOR, notes = E.importText(txt), cr = (t) => t.split(String.fromCharCode(13)).join(''); return { notes, warnings: E.render({ zoom: 1 }).warnings, same: cr(E.exportText()) === cr(txt) }; }, chosenV1);
-  // Its lists reach past its own 3 px safe edge (his layout; the text stays on the canvas): reported, not failed.
-  const hard = chosen.warnings.filter((w) => !/safe edge/.test(w)), soft = chosen.warnings.filter((w) => /safe edge/.test(w));
-  check('the chosen v1 design (docs/hud-home/designs/v1-investor.json) imports with no notes, no text off the canvas, centre clear, and exports the same text', !chosen.notes.length && !hard.length && chosen.same, JSON.stringify({ ...chosen, warnings: hard }) + (soft.length ? ` (known: ${soft.join('; ')})` : ''));
+  // The chosen designs in the editor, lists full: v1 shows exactly its known errors (its lists run off the
+  // bottom of the screen, found on the G2); v1.1 has no errors or warnings. Both export the same text.
+  const importChosen = (txt) => evaluate((txt) => {
+    const E = window.HUDEDITOR, notes = E.importText(txt), cr = (t) => t.split(String.fromCharCode(13)).join('');
+    E.view.full = true;
+    const r = E.render({ zoom: 1 });
+    return { notes, errors: [...new Set(r.errors.map((w) => w.replace(/text ".*" leaves/, 'text leaves')))].sort(), warnings: r.warnings.length - r.errors.length, same: cr(E.exportText()) === cr(txt) };
+  }, txt);
+  const v1 = await importChosen(chosenV1);
+  const known = ['agenda: crosses the screen edge', 'agenda: text leaves the canvas', 'msgs: crosses the screen edge', 'msgs: text leaves the canvas'];
+  check('the chosen v1 design imports unchanged and shows exactly its known errors (lists off the bottom edge)', !v1.notes.length && v1.same && JSON.stringify(v1.errors) === JSON.stringify(known), JSON.stringify(v1));
+  const v11 = await importChosen(chosenV11);
+  check('v1.1 imports unchanged with no errors and no warnings (lists full)', !v11.notes.length && v11.same && !v11.errors.length && !v11.warnings, JSON.stringify(v11));
+  const fullToggle = await evaluate(() => {
+    const E = window.HUDEDITOR;
+    E.applyDefault(0); E.applyPreset('quiet-morning');
+    const box = document.getElementById('vFull');
+    if (!box.checked) box.click();
+    const a = E.hash(); box.click(); const b = E.hash(); box.click();
+    return { changed: a !== b, back: E.hash() === a };
+  });
+  check('"Lists full" draws every list to its maximum (Quiet morning has one message)', fullToggle.changed && fullToggle.back, JSON.stringify(fullToggle));
   const bad = await evaluate(() => { try { window.HUDEDITOR.importText('{"version":3,"slots":[]}'); return 'accepted'; } catch (e) { return e.message; } });
   check('import refuses an unknown version', /version/.test(bad), bad);
 
