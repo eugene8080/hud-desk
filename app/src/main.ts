@@ -21,7 +21,7 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import type { AiEngineChoice, PictureEngine, ProcessingModel } from './api';
@@ -29,7 +29,7 @@ import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Lang, type LangPref } from './i18n';
 import { guardErrorScreen } from './guard-error';
 import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
-import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
+import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, usageProviders, usageSections, type ResetMode } from './usage-reset';
@@ -6323,7 +6323,9 @@ function thread(t: Thread, note = '', back: () => unknown = home) {
       diag(`Activity request failed: ${(e as Error).message}`);
       return { state: 'unknown', elapsedSeconds: null };
     });
-    const text = readerContent(conversationText, snapshot.menu, snapshot.progress, t.agent === 'claude' && state.state === 'working');
+    // dialog: a Claude Code question dialog the bridge could not read (a pane too narrow): say so, never offer typing.
+    const text = [readerContent(conversationText, snapshot.menu, snapshot.progress, t.agent === 'claude' && state.state === 'working', tr('askTypeSomething')),
+      snapshot.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
     if ('readOnly' in state && typeof state.readOnly === 'boolean') t.readOnly = state.readOnly;
     return { text, conversationText, choiceMenu: snapshot.menu, model: (useSaved ? saved!.model : undefined) || snapshot.model || t.model, activityState: state.state, reportedSeconds: state.state === 'working' ? state.elapsedSeconds ?? null : null, activityLabel: activityLabel(state.state), savedHistory: useSaved };
   };
@@ -8285,7 +8287,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     if (snapshot && screen.choiceMenu?.id !== snapshot.menu?.id) {
       screen.choiceMenu = snapshot.menu;
       await inputHint().catch(e => diag((e as Error).message));
-    }
+    } else if (snapshot?.menu) screen.choiceMenu = snapshot.menu; // same question: the PC's cursor and ticks may have moved
     if (screen.reading) { reading = false; return; }
     let r = await (screen.savedHistory ? api.history(t.handle) : Promise.resolve(snapshot)).catch(() => null);
     if (screen.savedHistory && (!r || !('source' in r) || !['codex-transcript', 'claude-transcript', 'cursor-transcript', 'opencode-transcript', 'pi-transcript', 'hermes-transcript'].includes(r.source || ''))) {
@@ -8306,7 +8308,8 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
         if (!screen.fine) { reading = false; await show(screen).catch(e => diag((e as Error).message)); return; }
         requestFineStatus(screen);
       }
-      const text = readerContent(screen.conversationText || '', screen.choiceMenu, snapshot?.progress, t.agent === 'claude' && screen.activityState === 'working');
+      const text = [readerContent(screen.conversationText || '', screen.choiceMenu, snapshot?.progress, t.agent === 'claude' && screen.activityState === 'working', tr('askTypeSomething')),
+        snapshot?.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
       if (text.trim() && text !== screen.text) {
         try { await updateText(screen.title, text); }
         catch (e) { diag((e as Error).message); }
@@ -8335,14 +8338,21 @@ function replies(t: Thread) {
   return guard(t.title, async () => {
     const { menu } = await api.thread(t.handle);
     if (menu) {
+      // Claude Code's question dialog (kind 'ask'): '>' marks the PC's cursor, ticks for multiSelect, the
+      // 'Type something' row opens the reply flow (askFreeText); the list opens on the PC's cursor.
+      const ask = menu.kind === 'ask';
+      const cursorRow = ask ? menu.options.findIndex(o => o.value === menu.highlighted) : -1;
       await show({
-        kind: 'list', title: t.title,
-        items: menu.options.map(o => `${o.value}. ${o.label}`),
+        kind: 'list', title: ask && menu.header ? menu.header : t.title,
+        items: menu.options.map(o => ask ? askOptionRow(o, menu.highlighted, tr('askTypeSomething')) : `${o.value}. ${o.label}`),
+        ...(cursorRow >= 0 ? { selected: cursorRow } : {}),
         onPick: (i) => {
           const option = menu.options[i];
           if (!option) return;
+          if (ask && option.freeText) { void askFreeText(t, menu, option); return; }
+          const row = ask ? askOptionRow(option, null, tr('askTypeSomething')).trim() : `${option.value}. ${option.label}`;
           show({ kind: 'text', title: tr('chooseHint'),
-            text: `${menu.question}\n\n${option.value}. ${option.label}${option.description ? '\n' + option.description : ''}`,
+            text: `${menu.question}\n\n${row}${option.description ? '\n' + option.description : ''}`,
             onBack: () => replies(t),
             onClick: () => guard(t.title, async () => {
               if (sending) return;
@@ -8360,6 +8370,31 @@ function replies(t: Thread) {
       return;
     }
     await thread(t);
+  }, () => thread(t));
+}
+
+// 'Type something' in Claude Code's question dialog (worker coding-ask-dialog, 2026-12-11): the answer comes from the
+// usual reply flow - hold (or click) to dictate and review on the glasses, or the phone's reply box (a Bluetooth
+// keyboard types there) - and only the reviewed text goes to the bridge, which moves the PC's cursor to the
+// free-text row, types it and checks the screen before Enter (bridge/orca.mjs chooseAsk). Nothing reaches the
+// dialog before the review is confirmed; a changed question is refused by the bridge (menu-changed).
+function askFreeText(t: Thread, menu: ChoiceMenu, option: ChoiceOption) {
+  let failure = '';
+  const send = async (text: string) => (await api.choice(t.handle, menu.id, option.value, text)).sent;
+  const done = (sent: string) => { void thread(t, tr('inputSent', sent)); };
+  const reply = async (text: string) => {
+    try { done(await send(text)); failure = ''; return true; }
+    catch (e) { failure = tr('askNotSent', (e as Error).message); return false; }
+  };
+  const dictate = (hold: boolean) => { void record({ reply, onResult: () => {} }, hold); };
+  setReplyTarget({ key: `ask:${t.handle}:${menu.id}`, label: tr('askReplyTo', t.title), thread: t,
+    send: async text => { done(await send(text)); } });
+  // No `coding` on this source: the Coding reader polls the thread and would replace this page's text.
+  const source = { title: tr('askTypeTitle'),
+    load: async () => ({ text: `${menu.question}\n\n${tr('askTypeHint')}` }),
+    statusText: () => failure, hold: () => dictate(true) };
+  return guard(t.title, async () => {
+    await openReader(source, () => { void replies(t); }, () => dictate(false));
   }, () => thread(t));
 }
 

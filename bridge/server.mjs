@@ -229,7 +229,10 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
     return [...threads, ...await agents.list(excluded, worktrees)].sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));
   };
   async function requireNoMenu(handle) {
-    if (!isLocalAgent(handle) && (await readThread(handle)).menu) {
+    // A Claude Code question dialog too narrow to read (dialog: true) refuses typed text as well: its free-text
+    // row takes a reply only through POST /api/choice with the reviewed text (worker coding-ask-dialog).
+    const snapshot = isLocalAgent(handle) ? null : await readThread(handle);
+    if (snapshot && (snapshot.menu || snapshot.dialog)) {
       throw Object.assign(new Error('Use the current question choices, not a text reply'), { code: 'menu-open' });
     }
   }
@@ -323,7 +326,9 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
     },
     'POST /api/choice': (_q, b) => {
       if (isLocalAgent(b.handle)) throw new Error('Local CLI sessions do not expose terminal choices.');
-      return orca.choose(b.handle, b.menuId, b.value);
+      // text: only for the 'Type something' row of Claude Code's question dialog, the reviewed answer to type.
+      if (b.text !== undefined && typeof b.text !== 'string') throw new Error('bad text');
+      return orca.choose(b.handle, b.menuId, b.value, b.text);
     },
     'GET /api/replies': (q) => config.replies.filter(r => r.enter).map((r) => pick(r.label, langOf(q))),
     'POST /api/reply': async (q, b) => {
