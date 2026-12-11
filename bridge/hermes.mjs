@@ -21,7 +21,11 @@ function execute(command, args, request, timeout) {
   return new Promise((resolve, reject) => {
     const child = execFile(command, args, { timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
       // execFile's raw errors include argv/stderr. Do not expose them to clients.
-      if (error) return reject(new Error(request?.action === 'send' ? 'Delivery uncertain. Reopen the session before sending again.' : 'Hermes is unavailable.'));
+      if (error) {
+        return reject(request?.action === 'send'
+          ? Object.assign(new Error('Delivery uncertain. Reopen the session before sending again.'), { code: 'send-uncertain' })
+          : new Error('Hermes is unavailable.'));
+      }
       try { resolve(JSON.parse(stdout)); } catch { reject(new Error('Hermes returned an invalid response.')); }
     });
     child.stdin.on('error', () => {});
@@ -39,12 +43,14 @@ async function localTransport(request) {
   const [command] = await runtime;
   const response = await execute(command, ['-I', helper, root], { ...request, root }, request.action === 'list' ? 14000 : 27000);
   // 'answer' is a write like 'send': a transport failure must not read as "not sent".
-  if (request.action === 'answer' && !response.ok && response.error === 'hermes_unavailable') throw new Error('Delivery uncertain. Reopen the session before choosing again.');
+  if (request.action === 'answer' && !response.ok && response.error === 'hermes_unavailable') {
+    throw Object.assign(new Error('Delivery uncertain. Reopen the session before choosing again.'), { code: 'send-uncertain' });
+  }
   if (!response.ok) throw Object.assign(new Error(response.error === 'question_pending' ? 'Hermes is waiting for an answer to its question. Click for choices, or answer it in Telegram or Hermes Desktop.'
     : response.error === 'question_changed' ? 'Question changed or was already answered. Nothing sent.'
     : response.error === 'stale_target' ? 'Hermes session changed or needs attention. Reopen it before sending.'
     : response.error === 'delivery_uncertain' ? 'Delivery uncertain. Reopen the session before sending again.' : 'Hermes is unavailable.'),
-  { code: { question_pending: 'menu-open', question_changed: 'menu-changed' }[response.error] });
+  { code: { question_pending: 'menu-open', question_changed: 'menu-changed', delivery_uncertain: 'send-uncertain' }[response.error] });
   return response.result;
 }
 
@@ -214,7 +220,9 @@ export function createHermesAdapter(transport = localTransport, { document = orc
       if (!enter) throw new Error('Hermes accepts complete confirmed messages only.');
       if (typeof text !== 'string' || !text.trim() || text.length > 16000) throw new Error('Invalid Hermes message.');
       const result = await request(handle, 'send', { text, submissionId: randomUUID() });
-      if (!result.accepted) throw new Error('Delivery uncertain. Reopen the session before sending again.');
+      if (!result.accepted) {
+        throw Object.assign(new Error('Delivery uncertain. Reopen the session before sending again.'), { code: 'send-uncertain' });
+      }
       return result;
     },
     status: () => ({ unavailableProfiles }),

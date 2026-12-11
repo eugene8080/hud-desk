@@ -40,6 +40,29 @@ app build passed. The full suite ran 1,617 tests (1,615 passed, 0 failed, 2 skip
 local config were left alone. No beta, merge, push, bridge restart
 or live dictation check was performed in the worker.
 
+2026-12-11 UTC worker watch-say-errors (Antigravity; NOT merged): HUD Watch bridge API now maps known Coding write/read
+refusals and transport failures to explicit HTTP status + error codes and logs a filtered reason line for every watch
+answer >= 500 (bridge, docs and tests only; no app change, no `bridge/platform.mjs` or `bridge/whisper.mjs` edit).
+Typed error codes attached at their sources without altering the error message text returned on the glasses `/api/say`,
+`/api/reply` and `/api/choice` routes: `bridge/orca.mjs` (`terminal-closed` for disconnected/orphaned terminals in
+`requireLiveTerminal`; `read-only` for `CHAT_READ_ONLY` in `sendToThread`/`choose` and Hermes terminal-not-gateway in
+`requireLiveTerminal`; `orca-unavailable` for `orca()` CLI/JSON failures, also keeping `execFile` argv/`--text` out of
+thrown error messages), `bridge/local-agents.mjs` (`read-only` for read-only and in-flight refusals; `send-uncertain`
+when resume fails), `bridge/hermes.mjs` (`send-uncertain` on delivery-uncertain/unaccepted sends and answers), and
+`bridge/server.mjs` (`orca-unavailable` on fresh `listThreads` failure). `bridge/watch.mjs` maps `terminal-closed` and
+`read-only` -> `409`, `send-uncertain` -> `502`, `orca-unavailable` -> `503` (keeping `409 menu-open`, `409 menu-changed`,
+`400 unknown-choice`, `404 session-not-found`, `WatchError` and `BeeperError` unchanged), and for every watch answer
+>= 500 logs one extra line `[watch] <route> <status> error=<code> reason=<filtered message>` cut to 200 characters
+through the same character filter as `POST /api/diag/page`, never logging `input.text`, chat text or tokens.
+`docs/watch-api.md` updated with the additive v1 error table (suggested watch wording and retry policy, including never
+auto-resending on `502 send-uncertain`) and >= 500 log line format. Checks: `node --test --test-concurrency=8
+tests/*.test.mjs` ran 1,618 tests (1,616 pass, 0 fail, 2 skipped), including 6 new tests in
+`tests/watch-say-errors.test.mjs` covering every mapping across `coding/say`, `coding/reply`, `coding/choice`,
+`coding/thread`, `chat/send`, `chat/read`, real `orca.mjs`/`local-agents.mjs`/`hermes.mjs` error sources, glasses
+`/api/say` compatibility, and log filtering/privacy. NOT done: the watch app's own wording lives in the separate private
+watch repo and is NOT changed; no live sends to any real terminal or chat; no `bridge/config.local.json` edit, no
+version bump, no beta upload, no bridge restart, no push, no merge.
+
 2026-12-11 UTC beta 1.0.253 (bridge 1.0.253): coordinator merged worker markets-yahoo (Codex; f5b921c, 46239f0;
 merge 6f58078) and worker markets-fmp (Antigravity; 2176ee1, 7d76a6e, be30d06). FMP: a phone source with the user's own
 key (Eugene chose it after the provider comparison in docs/markets-phone.md); review fixed one thing before merge: a

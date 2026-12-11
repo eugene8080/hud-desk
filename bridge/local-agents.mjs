@@ -349,7 +349,10 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
   async function send(handle, text, excluded) {
     const session = await selected(handle);
     const { agent, cwd, id, info, file, root } = session;
-    const readOnlyError = () => new Error('This local session is read-only. Close running agent terminals and try again after transcript writes stop.');
+    const readOnlyError = () => Object.assign(
+      new Error('This local session is read-only. Close running agent terminals and try again after transcript writes stop.'),
+      { code: 'read-only' },
+    );
     if (inFlight.has(agent)) throw readOnlyError();
     inFlight.add(agent);
     try {
@@ -364,7 +367,12 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
       const args = agent === 'claude' ? ['-p', '--resume', id] : ['exec', 'resume', '--skip-git-repo-check', id, '-'];
       const homeVariable = agent === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME';
       try { await launch(command, args, { cwd, env: { ...process.env, [homeVariable]: dirname(root) } }, text); }
-      catch { throw new Error('Resume did not complete. Check the saved conversation before sending again.'); }
+      catch {
+        throw Object.assign(
+          new Error('Resume did not complete. Check the saved conversation before sending again.'),
+          { code: 'send-uncertain' },
+        );
+      }
     } finally {
       inFlight.delete(agent);
       processAt = inventoryAt = -Infinity;
