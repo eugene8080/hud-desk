@@ -24,7 +24,7 @@
     }
   },
   "slots": [
-    {"id":"modules","kind":"modules","field":"modules","params":{},"x":288,"y":10,"w":320,"scale":1,"line":0,"font":"robotomono","labelFont":"","weight":0,"mirror":"","brightness":15,"style":"rail","show":true},
+    {"id":"modules","kind":"modules","field":"modules","params":{},"x":288,"y":10,"w":320,"scale":1.25,"line":0,"font":"robotomono","labelFont":"","weight":0,"mirror":"","brightness":15,"style":"rail","show":true},
     {"id":"time","kind":"readout","field":"time.clock","params":{},"x":92,"y":10,"w":84,"scale":2,"line":0,"font":"blexmono","labelFont":"","weight":0,"mirror":"","brightness":11,"style":"plain","show":true,"label":false},
     {"id":"nyse","kind":"readout","field":"market.open","params":{"exchange":"NYSE"},"x":486,"y":10,"w":110,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"","brightness":11,"style":"label-left","show":true,"label":true},
     {"id":"spx","kind":"dial","field":"index.move","params":{"index":"SPX"},"x":24,"y":28,"r":19,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"hkex","brightness":11,"style":"segments","show":true},

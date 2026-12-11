@@ -23,7 +23,9 @@ He chose 'glow off, brightness 15' for both bottom lists, and glow off everywher
 docs/hud-home/designs/v1.2-investor.json = v1.1 with global.glow false and msgs / agenda brightness 15 (list text
 7 -> 9, names 13 -> 15); nothing moved, slot ids unchanged. The app bundles v1.2; 'Reset to v1.2' in nine languages.
 Checks: app tsc, app build, full suite 1,807 tests (1,805 pass, 0 fail, 2 skipped); simulator .local/hud-home-v1/16-v1.2.png
-(before: 15-v1.1.png); both sent to his Telegram. NOT done: his G2 check.
+(before: 15-v1.1.png); both sent to his Telegram. Then (Eugene: the module row looked blurry; he kept the smooth Roboto
+Mono, chose no glow and 'Make it slight larger'): v1.2's module rail text size 1 -> 1.25 (17-v1.2-rail125.png; 'Looks good
+build it'). Full suite again 1,807 tests (1,805 pass, 0 fail). NOT done: his G2 check.
 
 2026-12-11 UTC worker hud-home-v1, v1.1 bundled (Claude Opus 5.5; branch fast-forwarded to main 9f72221; NOT merged, no
 beta or push): the app now bundles docs/hud-home/designs/v1.1-investor.json (the two lists 9 px up; slot ids

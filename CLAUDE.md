@@ -100,7 +100,7 @@ facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
 - 2026-12-11 UTC HUD design v1.2 (Claude, Eugene's choice; NOT merged): glow off everywhere, MSG / AGENDA lists at
-  brightness 15 (the MSG box was blurry on the G2); app bundles v1.2, 'Reset to v1.2'. Open: merge, beta, his G2 check.
+  brightness 15 (the MSG box was blurry on the G2), module rail text 1.25; app bundles v1.2, 'Reset to v1.2'. Open: merge, beta, his G2 check.
 - 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): the app bundles design v1.1 (lists 9 px up; 4-line lists with
   CJK and emoji checked on screen); 'Reset to v1.1'. Open: merge, beta, his G2 check.
 - 2026-12-11 UTC beta 1.0.276 (app only): HUD complications editable in Settings > HUD home (weather, batteries,

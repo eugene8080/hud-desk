@@ -36,7 +36,7 @@ export const HUD_DESIGN: unknown = {
       "x": 288,
       "y": 10,
       "w": 320,
-      "scale": 1,
+      "scale": 1.25,
       "line": 0,
       "font": "robotomono",
       "labelFont": "",
