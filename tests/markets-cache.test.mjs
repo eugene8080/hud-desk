@@ -1,7 +1,7 @@
 // Markets persistence, saved-first rendering, incremental intraday, Refresh and background top-up tests (2026-12-11).
 // Invented tickers, companies and figures only; fake IndexedDB, fake HTTP/workers and temp folders (no real data).
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -13,8 +13,10 @@ import { loadI18n } from './load-i18n.mjs';
 import { createMarkets, MarketsError } from '../bridge/markets.mjs';
 import { createBloombergProvider } from '../bridge/markets-bloomberg.mjs';
 import { createBridgeMarketsCache } from '../bridge/markets-cache.mjs';
+import { BRIDGE_VERSION } from '../bridge/version.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
+const APP_VERSION = JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url), 'utf8')).version;
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -24,7 +26,7 @@ const imports = { './i18n': i18n };
 const load = (name, extra = {}) => {
   const exports = {};
   vm.runInNewContext(transpile(name), {
-    exports, Intl, URL, AbortSignal, TextEncoder, setTimeout, clearTimeout,
+    exports, Intl, URL, AbortSignal, TextEncoder, setTimeout, clearTimeout, __APP_VERSION__: APP_VERSION,
     require: key => {
       if (!(key in imports)) throw new Error(`markets-cache.test.mjs missing import ${key}`);
       return imports[key];
@@ -142,6 +144,38 @@ test('phone IndexedDB MarketsCache persists across reloads, enforces size cap wi
   assert.equal((await cacheMod.selectMarketsCacheBackend({ indexedDB: null })).name, 'memory');
   assert.equal((await cacheMod.selectMarketsCacheBackend({ indexedDB: fakeIndexedDB({ failPut: true }).factory })).name, 'memory');
   assert.equal((await cacheMod.selectMarketsCacheBackend({ indexedDB: fakeIndexedDB({ dropWrites: true }).factory })).name, 'memory');
+});
+
+test('phone IndexedDB ignores other app versions and unversioned entries before saved-first rendering', async () => {
+  const { factory, data } = fakeIndexedDB();
+  const backend = await cacheMod.createMarketsIndexedDbBackend(factory);
+  const previous = load('markets-cache.ts', { __APP_VERSION__: '0.0.0' });
+  const oldCache = new previous.MarketsCache(backend);
+  await oldCache.init();
+  const symbol = 'NWTQ';
+  const provider = 'fmp';
+  const oldView = { view: { symbol, asOf: '2026-12-11T15:00:00Z' } };
+  const quote = { symbol, last: 42.5 };
+  const quoteKey = `fmp:quote:${symbol}`;
+  oldCache.setSecurity(provider, 'company', symbol, oldView);
+  oldCache.setJson(quoteKey, quote);
+  await oldCache.flush();
+  data.set(quoteKey, JSON.stringify(quote)); // The pre-versioning record shape.
+
+  const cache = new cacheMod.MarketsCache(backend);
+  await cache.init();
+  assert.equal(cache.getSecurity(provider, 'company', symbol), undefined);
+  assert.equal(cache.isCompanySavedToday(provider, symbol, Date.parse(oldView.view.asOf)), false);
+  assert.deepEqual(plain(cache.entriesWithPrefix('fmp:quote:')), []);
+  assert.equal(cache.usedBytes, 0);
+
+  const fresh = { view: { ...oldView.view, asOf: '2026-12-11T15:05:00Z' } };
+  cache.setSecurity(provider, 'company', symbol, fresh);
+  await cache.flush();
+  const reloaded = new cacheMod.MarketsCache(backend);
+  await reloaded.init();
+  assert.deepEqual(plain(reloaded.getSecurity(provider, 'company', symbol)), fresh);
+  assert.equal(JSON.parse(data.get(`view:sec:${provider}:company:${symbol}`)).appVersion, APP_VERSION);
 });
 
 // ---- 2. FMP phone persistence across reload, UTC-day expiry, incremental intraday, call counters & Refresh ----
@@ -522,6 +556,52 @@ test('bridge disk cache survives restarts, caches company/detail for UTC day, ap
   // Direct bridge cache safety: rejects oversized entry cleanly.
   const tiny = createBridgeMarketsCache({ dir: join(dir, 'tiny'), limitBytes: 10 });
   assert.equal(await tiny.set('k', { big: 'x'.repeat(100) }), false);
+});
+
+test('bridge ignores and rewrites other bridge versions and unversioned disk records', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'markets-bridge-version-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const disk = createBridgeMarketsCache({ dir });
+  const symbol = 'NWTQ US EQUITY';
+  const key = `company:bloomberg|${symbol}`;
+  const clock = Date.UTC(2026, 11, 11, 15);
+  const asOf = new Date(clock).toISOString();
+  const oldEntry = { at: clock, value: { symbol, currency: 'USD', asOf } };
+  assert.equal(await disk.set(key, oldEntry), true);
+  const [name] = await readdir(dir);
+  const file = join(dir, name);
+  const { bridgeVersion, ...unversioned } = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(bridgeVersion, BRIDGE_VERSION);
+
+  let companyCalls = 0;
+  const provider = {
+    id: 'bloomberg',
+    normalize: symbol => symbol,
+    quote: async () => [{ symbol, currency: 'USD', last: 42.5, asOf }],
+    company: async () => {
+      companyCalls++;
+      return { ...oldEntry.value, forward: [{ label: 'NTM', analysts: 3 }] };
+    },
+  };
+  const startBridge = () => createMarkets({ dir, cacheDir: dir, providers: [provider], now: () => clock });
+  const query = new URLSearchParams({ symbol });
+  for (const [index, invalid] of [{ ...unversioned, bridgeVersion: '0.0.0' }, unversioned].entries()) {
+    await writeFile(file, JSON.stringify(invalid));
+    assert.equal(await disk.get(key), null);
+    const bridge = startBridge();
+    const result = await bridge.routes['GET /api/markets/company'](query);
+    assert.equal(companyCalls, index + 1);
+    assert.equal(result.company.forward[0].analysts, 3);
+    await bridge.flushCache();
+    bridge.close();
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).bridgeVersion, BRIDGE_VERSION);
+    assert.equal((await disk.get(key)).value.forward[0].analysts, 3);
+  }
+
+  const reloaded = startBridge();
+  assert.equal((await reloaded.routes['GET /api/markets/company'](query)).company.forward[0].analysts, 3);
+  assert.equal(companyCalls, 2);
+  reloaded.close();
 });
 
 // ---- 5. Bloomberg provider incremental intraday sends start = last saved bar & skips redundant BDP on same day ----

@@ -99,6 +99,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker markets-cache-version (Codex GPT-6, NOT merged) tied saved Markets records to the bridge or app
+  version that wrote them, so a deployment fetches a fresh view when its saved record predates the code. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.273 (bridge 1.0.273): Finance submission build: markets-analysts (ANR page, broker page,
   forward analyst counts) and the FunASR warm-up merged; public note and description updated. Open: his G2 check,
   Markets portal screenshots, his submission.

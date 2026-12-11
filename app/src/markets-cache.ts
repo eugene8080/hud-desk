@@ -12,6 +12,8 @@
 //    stopping immediately on rate-limit, key, or offline errors.
 import type { MarketQuotes, MarketSecurity } from './markets';
 
+declare const __APP_VERSION__: string;
+
 export const MARKETS_CACHE_DB = 'hud-desk-markets-cache';
 export const MARKETS_CACHE_STORE = 'kv';
 export const MARKETS_CACHE_LIMIT_BYTES = 5 * 1024 * 1024; // 5 MB cap
@@ -114,7 +116,16 @@ export async function selectMarketsCacheBackend(env: { indexedDB?: IDBFactory | 
 }
 
 type IndexMeta = { bytes: number; updatedAt: number; accessedAt: number };
+type StoredEntry = { appVersion: string; value: unknown };
 export type StoredIntradayBar = { t: string; close: number; open?: number; high?: number; low?: number };
+
+function readEntry(raw: string): StoredEntry | undefined {
+  try {
+    const entry = JSON.parse(raw) as StoredEntry | null;
+    if (entry?.appVersion === __APP_VERSION__ && Object.hasOwn(entry, 'value')) return entry;
+  } catch { /* treat unreadable records as cache misses */ }
+  return undefined;
+}
 
 export const utcDayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
@@ -191,7 +202,7 @@ export class MarketsCache {
       for (let i = 0; i < keys.length; i++) {
         const key = keys[i];
         const value = values[i];
-        if (typeof value !== 'string') continue;
+        if (typeof value !== 'string' || !readEntry(value)) continue;
         // Do not overwrite entries written synchronously before hydration completed.
         if (!this.mem.has(key)) {
           const bytes = utf8Bytes(value);
@@ -221,13 +232,13 @@ export class MarketsCache {
     if (raw === undefined) return undefined;
     const meta = this.index.get(key);
     if (meta) meta.accessedAt = this.now();
-    try { return JSON.parse(raw) as T; } catch { return undefined; }
+    return readEntry(raw)?.value as T | undefined;
   }
 
   setJson(key: string, value: unknown): boolean {
     if (key === INDEX_KEY) return false;
     let raw: string;
-    try { raw = JSON.stringify(value); } catch { return false; }
+    try { raw = JSON.stringify({ appVersion: __APP_VERSION__, value } satisfies StoredEntry); } catch { return false; }
     const bytes = utf8Bytes(raw);
     const cap = this.limitBytes;
     if (bytes > cap) return false;
