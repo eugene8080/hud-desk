@@ -86,6 +86,8 @@ Git step succeeded before a later step failed.
 - Choose a provider at **Connect a mailbox now?** during setup.
   [Email setup](email-providers.md) covers Google sign-in, app passwords and connecting later.
 - [Messaging setup](chat.md) covers Beeper Desktop and its local API.
+- [Yahoo Finance (unofficial)](markets.md#yahoo-finance-unofficial) is an optional Markets source through the
+  paired PC. Select it in **Settings > Markets**.
 - [Send to HUD Desk](reader.md#share-from-other-apps-and-the-desktop-extension-2026-12-04) covers the
   Reader's other ways in: a Chrome bookmark, Android's share sheet, and a desktop Chrome extension loaded
   from this folder's `extension` directory (`npm run send:code` prints its setup code).

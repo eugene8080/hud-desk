@@ -162,12 +162,70 @@ Errors are `MarketsError(code, status)`. Watchlists are kept per provider, becau
   remembered for 5 minutes). Request deadline 12 s; past it the worker is stopped and the next request starts a new
   one. Delay note: real-time or delayed by exchange, as the Terminal's entitlements allow.
 - **demo** (`app/src/markets-demo.ts`, Demo mode only): invented companies and prices, source `Demo data`.
+- **yahoo** (`bridge/markets-yahoo.mjs`): Yahoo Finance through the paired PC. See [Yahoo Finance (unofficial)](#yahoo-finance-unofficial).
 - **HUD Markets' phone providers** (Twelve Data, its Demo data): in the app package, not on the bridge; same quote and
   detail fields (below).
 
 Symbols for Bloomberg: `bloombergSecurity` writes the ticker in capitals and the yellow key in Bloomberg's form
 (`ibm us` -> `IBM US Equity`, `spx index` -> `SPX Index`); without a key, `Equity` is added. `/isin/...` forms pass.
 At most 48 characters of `A-Z a-z 0-9 space . / = : + & ' -`.
+
+### Yahoo Finance (unofficial)
+
+Choose **Yahoo Finance (unofficial, through your PC)** in the phone’s **Settings > Markets**. The bridge offers
+Yahoo with company and intraday support even when Bloomberg is disabled or Python is absent. The app keeps its
+selected source, and each source has its own watchlist. A bridge configured without Bloomberg starts with no
+default source. Yahoo symbols are case-insensitive and use Yahoo’s suffixes, for example `AAPL`, `0700.HK`,
+`^GSPC`, `^HSI`, `EURUSD=X` and `CL=F`. The default Yahoo watchlist is `^GSPC`, `^NDX` and `^HSI`.
+
+Yahoo has no public Finance API. The endpoints can change or stop working without notice, and pricing delays
+vary by exchange. Yahoo’s US Terms §6.10.9 require express prior permission for automated access or collection.
+The chart endpoints omit the CORS header required by the phone. [Yahoo Terms](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html)
+[Yahoo exchange delays](https://help.yahoo.com/kb/yahoo-finance-plus/partnerships-sln2310.html)
+[Phone networking probe](markets-phone.md).
+
+| View | Endpoint and mapping |
+| --- | --- |
+| Watchlist and quote | `query1.finance.yahoo.com/v7/finance/quote` batches up to 30 symbols and returns price, change, percentage, previous close, open, high, low, volume, 52-week range, market cap, currency and last trade time where present. Indices, currencies and futures use the quote and chart views. |
+| Price and consensus | `query2.finance.yahoo.com/v10/finance/quoteSummary/<symbol>` uses `earningsTrend` periods `+0y` and `+1y` for FY1/FY2 EPS and revenue averages and analyst counts. `financialData` gives target and recommendation mean, with the mean reversed to the app’s 1 sell to 5 buy scale. Current `recommendationTrend` combines strong buys with buys and strong sells with sells. `calendarEvents` gives the earliest expected earnings date. |
+| Company overview and quarters | The same `quoteSummary` request supplies forward EPS, P/E and consensus counts. `defaultKeyStatistics` supplies shares, enterprise value, fiscal year end, most recent quarter and trailing EPS. Latest quote price and market cap come from v7. `financialData` supplies debt and cash for net debt. The bridge derives market cap from price and shares or EV from cap and net debt when the direct figures are missing. `earningsHistory` gives quarterly EPS actuals and estimates and the bridge calculates actual minus estimate. |
+| Annual and LTM | `query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/<symbol>` requests annual and trailing `TotalRevenue`, `OperatingIncome` and `DilutedEPS` together. `incomeStatementHistory` can fill missing dated actuals from `totalRevenue`, `operatingIncome` and `dilutedEPS`. The FY1/FY2 estimates fill projected years. `financialData.totalRevenue` and trailing EPS can fill missing LTM cells. Amounts in the company view use millions. |
+| Intraday | `query1.finance.yahoo.com/v8/finance/chart/<symbol>?range=1d&interval=5m` reads regular-session bars without a cookie. The bridge uses the chart’s exchange time zone, selects the most recent exchange-local session, takes the previous close from chart metadata for a one-day response and keeps up to 120 points. After the session closes, the chart is marked closed. |
+
+The company view leaves out segments and missing figures, including forward EBIT and any annual or trailing fields
+Yahoo omits. Quote and company pages can use different currencies for listing prices and fundamentals. Detail labels
+consensus in the reporting currency and omits P/E when the currencies differ. The company contract has one currency,
+so it leaves out figures known to be in a different currency.
+
+A cold company view takes one quote batch, one summary and one fundamentals request. A chart adds one independent
+request. A fresh watchlist quote removes the quote call, and detail and company share a summary for 60 seconds.
+The first authenticated read takes two extra requests for an anonymous cookie from `fc.yahoo.com` and a crumb from
+`query1.finance.yahoo.com/v1/test/getcrumb`. The bridge keeps both in memory and refreshes them once on HTTP 401
+or an Invalid Crumb answer. It reports refusal if the refresh fails. HTTP 429 tells the user to wait and blocks
+further requests in that group for at least 60 seconds or Yahoo’s longer `Retry-After`. Chart requests have their
+own backoff. Unknown quote symbols are per-row errors.
+
+The bridge runs Yahoo requests sequentially with a 3.5-second timeout per request. It reads on open and manual
+refresh, with no polling. The bridge caches quotes for 10 seconds, detail for 60 seconds, company fundamentals
+for 15 minutes and charts for 60 seconds live or 15 minutes closed. On failure it can return the kept answer,
+marked old with its original time, within 30 minutes.
+
+The live shape check used the provider directly. The session request was rate-limited, so the authenticated
+quote, detail and company mappings were checked with synthetic responses. All five live chart lines printed
+the same field names. The standalone AAPL timeseries probe returned annual and trailing operating-income records.
+The revenue and diluted EPS series contained metadata only.
+
+```text
+quote batch yahoo-rate-limit
+intraday fields: asOf,currency,delayNote,high,intervalMin,last,live,low,open,points,previousClose,session,source,symbol
+AAPL     intraday points  79  session pattern YYYY-MM-DD
+0700.HK  intraday points  67  session pattern YYYY-MM-DD
+^GSPC    intraday points  79  session pattern YYYY-MM-DD
+^HSI     intraday points  70  session pattern YYYY-MM-DD
+EURUSD=X intraday points 120  session pattern YYYY-MM-DD
+timeseries AAPL: annualOperatingIncome 4; trailingOperatingIncome 2
+timeseries AAPL: annualTotalRevenue, trailingTotalRevenue, annualDilutedEPS, trailingDilutedEPS metadata only
+```
 
 ## Routes
 
@@ -185,11 +243,12 @@ Reader): the watchlist is personal and the Desktop API licence is for the Termin
 | `GET /api/markets/intraday?provider=&symbol=` | `{ intraday: IntradayView, stale? }` |
 
 `GET /api/capabilities` has `markets: { providers: [{ id, name, source, delayNote, where, company?, intraday? }] }` and `markets` in
-`modules` when a provider is usable on this PC (a Python with blpapi is found; the Terminal may still be closed) or
-`markets.enabled` is true. Bridges before it omit both; the app then offers no Markets module.
+`modules` when Markets is enabled. Yahoo is advertised without a network probe.
+Bridges before Markets omit both. The app can still use its phone sources.
 
 Error codes: `terminal-offline` (503), `not-logged-in` (503), `not-entitled` (403), `no-python` / `no-blpapi` (503),
-`timeout` (504), `failed` (502), `bad request` / `bad symbol` / `bad watchlist` / `unknown provider` (400). Row
+`timeout` (504), `failed` / `yahoo-refused` (502), `yahoo-rate-limit` (429),
+`bad request` / `bad symbol` / `bad watchlist` / `unknown provider` (400). Row
 errors inside an answer: `unknown symbol`, `no price`, `no data`.
 
 Cache: a quote is served from memory for 10 s (`markets.quoteTtlMs`), a detail for 60 s (`markets.detailTtlMs`);
@@ -499,7 +558,8 @@ name was tried and reverted because it broke the four-text-sizes rule.
 
 Sharing a glasses picture of the Markets pages (phone 'Glasses picture') shows a licence line while the source
 is Bloomberg or Twelve Data: "Market data on this picture is licensed to you; check your data provider's terms
-before you share it." (nine languages, `shotMarketsLicence`). Demo data shows no line. Coding, Email, Messaging
+before you share it." (nine languages, `shotMarketsLicence`). Yahoo Finance shows its sharing terms line.
+Demo data shows no line. Coding, Email, Messaging
 and AI Chat keep their own line. `app/src/share.ts` `sharePictureNote`.
 
 ## Not done (2026-12-10)

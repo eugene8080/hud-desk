@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { hdMonoChars, monoWidth } from './hd-mono-font.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
@@ -429,7 +430,7 @@ test('phone source selection keeps separate Twelve Data and Bloomberg watchlists
   await first.source.saveSettings({ provider: 'bloomberg' });
   assert.deepEqual(plain((await first.source.settings()).watchlist), ['NWTQ US Equity']);
   await first.source.saveSettings({ watchlist: ['NWTQ Index'] });
-  assert.deepEqual(bridgeSaves, [{ watchlist: ['NWTQ Index'] }]);
+  assert.deepEqual(bridgeSaves, [{ provider: 'bloomberg', watchlist: ['NWTQ Index'] }]);
   await first.source.saveSettings({ provider: 'twelve-data', watchlist: ['FNDX'] });
 
   available = false;
@@ -443,6 +444,58 @@ test('phone source selection keeps separate Twelve Data and Bloomberg watchlists
   assert.equal(restarted.keySaved(), false);
   assert.equal((await restarted.source.quotes()).items[0].error, 'twelve-key-required');
   assert.ok(!JSON.stringify([...stored]).includes(twelveKey));
+});
+
+test('the Settings Markets card presents Yahoo as opt-in with its own symbols and watchlist', async () => {
+  const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  const { document } = parseHTML(html);
+  const card = load('phone-markets.ts', { document, require: name => imports[name] });
+  const remote = { provider: '', watchlist: [], watchlists: { yahoo: ['NWTQ'] }, max: 30,
+    providers: [{ id: 'yahoo', name: 'Yahoo Finance', source: 'Yahoo Finance', delayNote: 'Delays vary by exchange', where: 'bridge' }] };
+  const writes = [], stored = new Map();
+  const storage = { get: async name => stored.get(name) ?? '', set: async (name, value) => { stored.set(name, value); } };
+  const bridge = { settings: async () => remote, saveSettings: async change => {
+    writes.push(plain(change));
+    remote.provider = change.provider;
+    remote.watchlists.yahoo = change.watchlist;
+    return remote;
+  } };
+  const data = desk.createDeskMarkets(storage, bridge, () => true, async () => assert.fail('Yahoo uses the PC'), () => NOW);
+  await data.init();
+  assert.equal((await data.source.settings()).provider, 'bloomberg');
+  const panel = card.createPhoneMarkets({ offered: () => true, source: () => data.source, changed() {} }, document);
+  panel.render(true, true);
+  await settle();
+  const select = document.getElementById('markets-provider');
+  const option = select.querySelector('option[value="yahoo"]');
+  assert.equal(option.selected, false);
+  assert.equal(option.textContent, 'Yahoo Finance (unofficial, through your PC)');
+  const note = document.getElementById('markets-yahoo-note');
+  assert.equal(note.hidden, false);
+  assert.match(note.textContent, /no public API.*stop working without notice.*terms apply/);
+  option.selected = true;
+  select.dispatchEvent(new document.defaultView.Event('change'));
+  await settle();
+  assert.equal(stored.get('markets-source'), 'yahoo');
+  const preview = document.getElementById('markets-provider-preview');
+  assert.equal(preview.hidden, false);
+  assert.equal(preview.textContent, option.textContent);
+  assert.match(document.getElementById('markets-input').placeholder, /AAPL, 0700\.HK, \^GSPC/);
+  assert.match(document.getElementById('markets-list').textContent, /NWTQ/);
+  await data.source.saveSettings({ watchlist: ['^NWTQ'] });
+  assert.deepEqual(writes, [{ provider: 'yahoo', watchlist: ['^NWTQ'] }]);
+  assert.match(html, /#markets-provider-preview \{[^}]*padding: 8px 40px 8px 12px;[^}]*overflow-wrap: anywhere;/);
+  const chars = hdMonoChars();
+  const labelWidth = 360 - 2 * 12 - 2 * 12 - 12 - 40 - 2; // Page, card and select padding and border.
+  for (const lang of LANGS) inLang(lang, () => {
+    const chart = { source: 'Yahoo Finance', asOf: ASOF, delayNote: 'Delays vary by exchange' };
+    assert.match(markets.intradaySource(chart, 'yahoo'), /Yahoo Finance/);
+    assert.doesNotMatch(markets.marketsErrorText('yahoo-rate-limit'), /yahoo-rate-limit/);
+    assert.doesNotMatch(markets.marketsErrorText('yahoo-refused'), /yahoo-refused/);
+    const watchlistNote = markets.sourceLine({ ...chart, provider: 'yahoo', asOf: '' });
+    assert.ok(list.glassWidth(watchlistNote) <= 500, `${lang}: ${watchlistNote}`);
+    assert.ok(i18n.t('marketsYahooChoice').split(/\s+/).every(part => monoWidth(part, 14.5, chars) <= labelWidth), lang);
+  });
 });
 
 test('the Settings Markets card offers a password field, key removal, plan limits and linked attribution', async () => {

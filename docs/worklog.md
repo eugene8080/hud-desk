@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker markets-yahoo (Codex; NOT merged): added Yahoo Finance as an opt-in source through the PC
+bridge. The app keeps a Yahoo watchlist and shows the unofficial endpoint notice in Settings, localized attribution
+and exchange delay, and a Yahoo terms line when sharing a glasses picture. Yahoo is advertised without Python or
+a Yahoo request. A cold company page takes a quote, summary and fundamentals call, plus an independent call for its
+chart. First authenticated use adds a cookie and crumb request. The bridge retries authentication once, keeps all
+credentials in memory and uses the existing route caches. Live provider check by shape: Yahoo rate-limited the
+crumb, so authenticated quotes and fundamentals were verified with synthetic responses. Live charts for AAPL,
+0700.HK, ^GSPC, ^HSI and EURUSD=X returned all chart fields, including the previous close and a session date in
+YYYY-MM-DD format. A separate live AAPL fundamentals request returned operating-income records and metadata-only
+revenue and diluted EPS series. See docs/markets.md for endpoint and shape details. Bridge and app evidence:
+`node --test --test-concurrency=8 tests/*.test.mjs` 1,600 tests (1,598 pass, 0 fail, 2 skipped), app tsc and build
+pass. The 77 focused Markets, phone-style and sharing checks pass, including the 360 px selector model and
+glasses row widths across nine languages. No version edits, beta upload, bridge restart, push or public listing edits. An authenticated Yahoo live check
+and a physical phone/glasses check remain open.
+
 2026-12-10 UTC beta 1.0.252 (app only; bridge 1.0.250): coordinator merged worker markets-marks (Codex; e905648,
 merge dff1df2). Eugene asked why the watchlist showed '+' and '-' when the other modules use '/', '-' and the moving
 dots; he chose the house marks over direction marks ('^' 'v' '='). Review: app/src/markets-read.ts decides the mark

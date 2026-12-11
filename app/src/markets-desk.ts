@@ -31,7 +31,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       storage.get(LIST).catch(() => ''),
       reader.load(),
     ]);
-    provider = saved === TWELVE_DATA ? TWELVE_DATA : BLOOMBERG;
+    provider = saved || BLOOMBERG;
     key = savedKey;
     try {
       const entries: unknown = JSON.parse(savedList);
@@ -50,12 +50,15 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   }
 
   async function settings(): Promise<MarketsSettings> {
-    const remote = provider === BLOOMBERG && bridgeOffersMarkets() ? await bridge.settings().catch(() => undefined) : undefined;
-    const watchlist = provider === TWELVE_DATA ? [...list] : remote?.watchlist ?? [];
+    const remote = bridgeOffersMarkets() ? await bridge.settings().catch(() => undefined) : undefined;
+    const offered = remote?.providers?.length ? remote.providers : [pc];
+    const active = offered.some(item => item.id === provider);
+    const watchlist = provider === TWELVE_DATA ? [...list]
+      : remote?.watchlists?.[provider] ?? (remote?.provider === provider ? remote.watchlist : []);
     return {
       ok: true, provider, watchlist, watchlists: { ...remote?.watchlists, [TWELVE_DATA]: [...list] },
-      providers: [remote?.providers.find(item => item.id === BLOOMBERG) ?? pc, phone],
-      max: provider === TWELVE_DATA ? TWELVE_DATA_MAX : remote?.max ?? 0,
+      providers: [...offered, phone],
+      max: provider === TWELVE_DATA ? TWELVE_DATA_MAX : active ? remote?.max ?? 0 : 0,
     };
   }
 
@@ -71,13 +74,15 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     settings,
     async saveSettings(change) {
       const next = change.provider ?? provider;
-      if (next !== BLOOMBERG && next !== TWELVE_DATA) throw new Error('bad provider');
+      if (next !== provider && next !== TWELVE_DATA && !(await settings()).providers.some(item => item.id === next)) {
+        throw new Error('unknown provider');
+      }
       if (change.watchlist) {
         if (next === TWELVE_DATA) {
           const nextList = symbols(change.watchlist);
           await write(LIST, JSON.stringify(nextList));
           list = nextList;
-        } else await needBridge().saveSettings({ watchlist: change.watchlist });
+        } else await needBridge().saveSettings({ provider: next, watchlist: change.watchlist });
       }
       if (next !== provider) {
         await write(SOURCE, next);
@@ -90,7 +95,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       const items = await reader.quotes(list, key);
       return { ...envelope(items), items };
     },
-    // The company view: the bridge's (Bloomberg); Twelve Data is quotes only.
+    // Company support comes from the selected bridge provider.
     async company(symbol, selected = provider) {
       if (selected === TWELVE_DATA) throw new Error('company-needs-bloomberg');
       const remote = needBridge();
@@ -114,6 +119,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   return {
     init,
     source,
+    selectedProvider: () => provider,
     phoneSelected: () => provider === TWELVE_DATA,
     keySaved: () => !!key,
     creditsToday: () => reader.creditsToday(),
