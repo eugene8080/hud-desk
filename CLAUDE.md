@@ -99,11 +99,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
-- 2026-12-11 UTC worker markets-settings-finish (Claude; NOT merged): finished the split's WIP: three source radios (Twelve
+- 2026-12-11 UTC beta 1.0.269 (bridge 1.0.269): Finance contest candidate: Markets settings redesign (three radios,
+  Yahoo and the Demo radio removed), index charts on free keys (3-month daily + 'Today via SPY'), Usage with Fable and
+  Cursor groups. Open: his check, then the Finance submission (store/listing.md draft).
+- 2026-12-11 UTC worker markets-settings-finish (Claude; merged, beta 1.0.269): finished the split's WIP: three source radios (Twelve
   Data + FMP default, FMP, Twelve Data; Bloomberg when offered) on phone and glasses, Demo radio and Yahoo (app and bridge)
-  removed, keys per radio with 'Get a free key', one terms line. Open: coordinator merge, his check.
-- 2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged): phone Markets keeps the watchlist; the data source, keys and move threshold live in a collapsible Settings > Markets card. Open: coordinator merge. Design update in progress: three radios, Yahoo and the Demo radio removed.
-- 2026-12-11 UTC worker usage-fable-cursor (Codex GPT-6, NOT merged) added Claude Fable, Cursor model pools and blank missing resets on glasses and phone. See docs/worklog.md.
+  removed, keys per radio with 'Get a free key', one terms line. Open: his check.
+- 2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; merged with markets-settings-finish, beta 1.0.269): phone Markets keeps the watchlist; the data source, keys and move threshold live in a collapsible Settings > Markets card. Open: coordinator merge. Design update in progress: three radios, Yahoo and the Demo radio removed.
+- 2026-12-11 UTC worker usage-fable-cursor (Codex GPT-6; merged, beta 1.0.269) added Claude Fable, Cursor model pools and blank missing resets on glasses and phone. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.268 (bridge 1.0.268): worker coding-ask-dialog (Claude) merged: Claude Code's question dialog
   answered from the G2 (arrow keys + Enter, reviewed free text). Open: his G2 check. Running: markets-settings-finish
   (Claude, contest build), markets-index-charts (Antigravity).
@@ -639,7 +642,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.268. When Even Hub
+  1.0.269. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

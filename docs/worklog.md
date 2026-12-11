@@ -16,7 +16,34 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-11 UTC worker markets-settings-finish (Claude Opus 5.5; NOT merged, no beta, no push, no bridge restart): finished
+2026-12-11 UTC beta 1.0.269 (bridge 1.0.269; Finance contest candidate): coordinator merged markets-settings-split
+(Cursor; d27ed43 and its WIP a4d459b, stopped at 87% context) + markets-settings-finish (Claude; 2ad954e, 5bd0796;
+merge 6688085), markets-index-charts (Antigravity; 5d67656; merge 4c86b58) and usage-fable-cursor (Codex; 8ae45e6;
+merge 8375e92). Markets (Eugene's design, 2026-12-11): tickers on the Markets page, source and keys in a folding
+Settings card; three radios (Twelve Data + FMP recommended, FMP, Twelve Data) plus Bloomberg when the bridge offers
+it; only the needed keys with 'Get a free key' (one sign-up URL constant per provider); no plan text or counters; one
+terms line; the Demo radio removed (Demo mode only); Yahoo removed from the app and the bridge (bridge/markets-yahoo.mjs,
+its tests, script, registration and the provider=yahoo special case; a yahoo request now answers 400). Old saves of
+yahoo, demo or nothing load as Twelve Data + FMP; Markets without a PC is offered once a phone key is saved. Index
+charts: FMP's free plan serves index end-of-day history (^GSPC, ^IXIC, ^DJI); Twelve Data's Basic has none of its
+1,429 indices but has SPY, QQQ, DIA; index pages hide market cap, shares, P/E. Usage: Claude's Fable weekly row,
+Cursor's 'Cursor models' and 'Other models' beside the monthly total, blank missing resets. Coordinator review:
+previews 06-settings-open-twelve-fmp, 01-markets-page, 04-glasses-source-picker, 01-glasses-daily,
+02-glasses-standin, phone-time-left read as designed. NOT done: his phone and G2 check; then the Finance submission
+('Add to submission', Finance) with the note and entry text in store/listing.md.
+
+2026-12-11 UTC worker usage-fable-cursor (Codex GPT-6; merged 8375e92, beta 1.0.269) added Claude's weekly Fable row and
+Cursor's two model rows alongside the monthly total on the glasses and phone. The bridge accepts
+only the named Cursor buckets of 44,640 minutes and the Fable window of 10,080 minutes. Older Orca and
+app versions keep their existing usage windows. Reset text is blank when the selected mode has no
+reset information, including Antigravity's Claude + GPT rows. The new Cursor labels are in nine
+languages. TypeScript and the app build passed. Full suite: 1,752 tests, 1,750 passed, 2 skipped,
+0 failed, including privacy, older responses, reset modes, phone rendering and every glasses font.
+Invented-data browser previews (phone and glasses canvas) are in `.local/usage-fable-cursor/`.
+Physical phone and G2 checks are open. The worker brief holds beta, push, merge and bridge restart.
+See docs/session-reader.md.
+
+2026-12-11 UTC worker markets-settings-finish (Claude Opus 5.5; merged 6688085, beta 1.0.269): finished
 the Markets settings redesign that worker markets-settings-split (Cursor Grok 4.7) left as WIP a4d459b at 87% context.
 Design (Eugene, 2026-12-11): Settings > Markets has radios, one choice at a time: Twelve Data + FMP (Recommended, the
 default for a new phone), FMP, Twelve Data, and Bloomberg (through your PC) only when the bridge lists it; the glasses'
@@ -39,7 +66,7 @@ Demo previews (360 px, both themes) in `.local/markets-settings/` of the worktre
 NOT done: Bloomberg radio preview (Demo mode has no bridge listing Bloomberg); his phone and G2 check; merge, beta,
 store/features.md text (release step); docs/markets-phone.md keeps its 2026-12-10 Yahoo probe as history.
 
-2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged, no beta, no push, no bridge restart): Eugene: the tickers stay on the Markets module, the data source and API key section moves to Settings, and that Settings section must fold. The phone Markets page keeps the watchlist (Up / Down / Remove, Add a ticker, Refresh, the source line, the ticker view and Charts jump) and a daily-limit banner when a read is paused. The source picker, key fields, plan notes, daily counters, terms links and the move threshold are only in Settings > Markets, a card after Reader and before Language, folded by default, its open state kept in phone-settings-open. Under the watchlist, one line names the active source and Change in Settings opens that card (revealSetting). The glasses source picker and the stored settings and keys are unchanged. Each source's control and key stay in the one Markets fold. Demo data offers one provider, so the Settings picker stays hidden and the open card shows the threshold. Checks: `npx --prefix app tsc -p app --noEmit` exit 0, `npm --prefix app run build` exit 0, `node --test --test-concurrency=8 tests/*.test.mjs` 1,699 tests (1,697 pass, 0 fail, 2 skipped). Previews (Demo data, both themes) in `.local/markets-settings-split/`. NOT done: his phone check, beta, merge.
+2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; merged 6688085 with markets-settings-finish, beta 1.0.269): Eugene: the tickers stay on the Markets module, the data source and API key section moves to Settings, and that Settings section must fold. The phone Markets page keeps the watchlist (Up / Down / Remove, Add a ticker, Refresh, the source line, the ticker view and Charts jump) and a daily-limit banner when a read is paused. The source picker, key fields, plan notes, daily counters, terms links and the move threshold are only in Settings > Markets, a card after Reader and before Language, folded by default, its open state kept in phone-settings-open. Under the watchlist, one line names the active source and Change in Settings opens that card (revealSetting). The glasses source picker and the stored settings and keys are unchanged. Each source's control and key stay in the one Markets fold. Demo data offers one provider, so the Settings picker stays hidden and the open card shows the threshold. Checks: `npx --prefix app tsc -p app --noEmit` exit 0, `npm --prefix app run build` exit 0, `node --test --test-concurrency=8 tests/*.test.mjs` 1,699 tests (1,697 pass, 0 fail, 2 skipped). Previews (Demo data, both themes) in `.local/markets-settings-split/`. NOT done: his phone check, beta, merge.
 
 
 2026-12-11 UTC beta 1.0.268 (bridge 1.0.268): coordinator merged worker coding-ask-dialog (Claude; 6582f3e; merge 2dc04f5).
@@ -8808,17 +8835,6 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 - Older entries are history. Where a newer entry differs from an older one, the newer entry is the fact.
 
 ---
-
-2026-12-11 UTC worker usage-fable-cursor (Codex GPT-6, NOT merged) added Claude's weekly Fable row and
-Cursor's two model rows alongside the monthly total on the glasses and phone. The bridge accepts
-only the named Cursor buckets of 44,640 minutes and the Fable window of 10,080 minutes. Older Orca and
-app versions keep their existing usage windows. Reset text is blank when the selected mode has no
-reset information, including Antigravity's Claude + GPT rows. The new Cursor labels are in nine
-languages. TypeScript and the app build passed. Full suite: 1,752 tests, 1,750 passed, 2 skipped,
-0 failed, including privacy, older responses, reset modes, phone rendering and every glasses font.
-Invented-data browser previews (phone and glasses canvas) are in `.local/usage-fable-cursor/`.
-Physical phone and G2 checks are open. The worker brief holds beta, push, merge and bridge restart.
-See docs/session-reader.md.
 
 2026-12-11 UTC beta 1.0.268 (bridge 1.0.268): coordinator merged worker coding-ask-dialog (Claude; 6582f3e; merge 2dc04f5).
 Eugene answered the coordinator's AskUserQuestion from the G2 and could not select options or type ("514ETF standings

@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.268**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.269**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -587,10 +587,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   LTM and revenue by product segment) without Bloomberg or a PC. Indices (`^GSPC`, `^IXIC`, `^DJI`) show quote and
   intraday only. Free allows 250 calls a day across ~87 symbols (end-of-day); symbols or sections outside your FMP plan
   show 'Not in your FMP plan' while the rest of the page stays visible. Settings tracks this phone's FMP calls today.
-- Twelve Data and FMP together: in Settings → Markets (and the glasses' Data source picker), Twelve Data and FMP toggle
-  independently once their keys are saved so you can enable both at once (quotes and intraday charts from Twelve Data
-  with FMP fallback; company pages and consensus from FMP with Twelve Data quarterly EPS/quote fallback where available),
-  keeping one shared watchlist, separate daily counters and per-page source attribution.
+- Data source (Settings → Markets, and the glasses' Data source picker): Twelve Data + FMP (recommended: quotes and
+  intraday charts from Twelve Data, company pages and consensus from FMP, each the other's fallback), FMP or Twelve
+  Data, with only the keys that choice needs and a 'Get a free key' link for each; Bloomberg when your PC's bridge
+  offers it. One watchlist; every page names its source. Demo data comes from Demo mode.
+- Index charts on free keys: an index opens on its own 3-month daily chart (FMP end-of-day), then 'Today via' a
+  matching ETF (SPY for the S&P 500, QQQ for the Nasdaq 100, DIA for the Dow) from Twelve Data.
 - Long-press menu: Refresh, the data source, the menu font and Extra dimming.
 - Phone: Markets' card lists the watchlist with each price and change as the glasses show them; Up / Down / Remove per
   ticker and an Add field ('IBM US Equity', '700 HK Equity', 'SPX Index'; without a yellow key, Equity is added).
@@ -788,5 +790,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.268: Coding answers Claude Code's question dialogs from the glasses: click an option to select it, and 'Type something' lets you dictate or type an answer, reviewed before it is sent. Before, a click could type a number into the dialog instead of choosing.
+1.0.269: Markets sources are simpler: in Settings > Markets pick Twelve Data + FMP (recommended), FMP or Twelve Data, with only the keys that choice needs; the Markets page keeps just your watchlist. An index opens on its own 3-month daily chart, then today via a matching ETF (SPY for the S&P 500). Usage shows Claude's Fable limit and Cursor's model groups.
 <!-- whatsnew:end -->
