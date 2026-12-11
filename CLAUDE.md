@@ -101,6 +101,8 @@ facts) and update this section in the same commit.
 Updated 2026-12-11 UTC from the newest worklog entries:
 - 2026-12-11 UTC beta 1.0.270 (app only): 1.0.269 re-uploaded with the public 'new since 1.0.233' note: the build
   Eugene submits to the Finance track. Running: markets-cache (Antigravity), hud-home-editor (Claude).
+- 2026-12-11 UTC worker hud-home-editor (Claude; NOT merged): HUD home design editor docs/hud-home/hud-home-editor.html
+  (slots x field catalogue, aircraft-HUD stroke drawing, design file hud-home-design.json). Open: Eugene shapes the design; glasses build later.
 - 2026-12-11 UTC beta 1.0.269 (bridge 1.0.269): Finance contest candidate: Markets settings redesign (three radios,
   Yahoo and the Demo radio removed), index charts on free keys (3-month daily + 'Today via SPY'), Usage with Fable and
   Cursor groups. Open: his check, then the Finance submission (store/listing.md draft).

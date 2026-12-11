@@ -21,6 +21,24 @@ note as its changelog (Even Hub shows a build's own notes), for Eugene's Finance
 submission', Finance; entry text in store/listing.md). Eugene on 1.0.269: "everything looks good". No code
 change. NOT done: the submission itself (Eugene's, in the Even Hub portal).
 
+2026-12-11 UTC worker hud-home-editor (Claude Opus 5.5; NOT merged, no beta, no push): HUD home design editor,
+docs/hud-home/hud-home-editor.html (one page from disk, no network): live 576 x 288 canvas in the G2 look (exact
+16 levels or smooth, zoom, black / sky / bright backdrop, keep-clear and safe-edge guides, drag to move), stroke font
+(digits, A-Z, a-z, punctuation) and a pure renderer block drawHud(ctx, data, design) for the glasses build. Mid-task
+design change (Eugene via the coordinator): the HUD is built from slots (dial, tape, bar, readout, list, day-rose arc,
+module tape with the ball, pitch marks) that each show a field from a catalogue of 42 (LLM usage, time, world clock,
+date, sunrise/sunset, next meeting, market open/close by exchange, ticker price/change, index move, weather, unread
+counts, coding sessions, batteries, bridge, three lists), like the Garmin faces' data fields; labels follow their
+complication names. Default design (docs/hud-home/hud-home-design.jsonc): 4 dials, 2 tapes, module tape, boxed time,
+date, weather icon, humidity, message feed, next meeting, coding list, day rose; centre clear. Presets: busy day, quiet
+morning, near limits, long text, investor morning, coding day (each also sets dials d1-d4). Export/import
+hud-home-design.json (version 1, validated). Checks: tests/hud-home-design.test.mjs (8 tests, in npm test);
+scripts/check-hud-home-editor.mjs in headless Chromium with all host names unresolvable: 17/17 (no console errors,
+no requests, 111 control changes all change the preview, round trip, every preset with no text off the canvas and the
+centre clear). Full suite: 1,751 tests, 1,749 pass, 0 fail, 2 skipped. Previews (invented data): docs/hud-home/previews/default.png, preset-investor-morning.png,
+preset-long-text.png, preset-near-limits.png. NOT done: no app or bridge change (brief); the glasses build waits for
+Eugene to shape the design in the editor (plan in docs/hud-home/README.md).
+
 2026-12-11 UTC beta 1.0.269 (bridge 1.0.269; Finance contest candidate): coordinator merged markets-settings-split
 (Cursor; d27ed43 and its WIP a4d459b, stopped at 87% context) + markets-settings-finish (Claude; 2ad954e, 5bd0796;
 merge 6688085), markets-index-charts (Antigravity; 5d67656; merge 4c86b58) and usage-fable-cursor (Codex; 8ae45e6;

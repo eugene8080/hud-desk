@@ -1,0 +1,1391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HUD Desk - HUD home editor</title>
+<!--
+  HUD home editor. One self-contained page: no server, no network, no CDN, no web fonts.
+  Open it from disk. The renderer between the HUD-PURE markers below is the code the glasses
+  build will lift: drawHud(ctx, data, design) touches only the canvas context it is given.
+  Docs: docs/hud-home/README.md. Default design: docs/hud-home/hud-home-design.jsonc.
+-->
+<style>
+  :root { color-scheme: dark; --bg:#0d0f10; --panel:#16191b; --line:#2a2f33; --text:#d8dde0; --dim:#8a949b; --acc:#4dff7a; --warn:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { padding:10px 16px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; color:var(--acc); font-weight:600; }
+  header span { color:var(--dim); }
+  main { display:flex; gap:16px; padding:12px 16px; align-items:flex-start; }
+  #stage { position:sticky; top:12px; flex:1 1 auto; min-width:0; }
+  #canvasWrap { overflow:auto; border:1px solid var(--line); background:#000; max-width:100%; }
+  #view { display:block; image-rendering:pixelated; cursor:crosshair; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:8px 0; }
+  .bar label { display:flex; gap:4px; align-items:center; }
+  #warnings { margin:6px 0 0; padding:0; list-style:none; color:var(--warn); font-size:12px; }
+  #warnings li.ok { color:var(--dim); }
+  #panels { flex:0 0 430px; max-height:calc(100vh - 80px); overflow:auto; }
+  details.panel { background:var(--panel); border:1px solid var(--line); border-radius:6px; margin-bottom:10px; }
+  details.panel > summary { cursor:pointer; padding:8px 10px; font-weight:600; }
+  details.panel > div { padding:4px 10px 10px; }
+  .row { display:grid; grid-template-columns:120px 1fr; gap:6px; align-items:center; margin:3px 0; }
+  .row > span { color:var(--dim); }
+  .row input[type=number], .row input[type=text], .row select { width:100%; background:#0f1112; color:var(--text); border:1px solid var(--line); border-radius:3px; padding:2px 4px; }
+  .rng { display:flex; gap:6px; align-items:center; }
+  .rng input[type=range] { flex:1; }
+  .rng output { width:40px; text-align:right; color:var(--acc); font-variant-numeric:tabular-nums; }
+  button { background:#1f2427; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:3px 9px; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button.on { border-color:var(--acc); color:var(--acc); }
+  #slotList { width:100%; background:#0f1112; color:var(--text); border:1px solid var(--line); font:12px ui-monospace, Consolas, monospace; }
+  fieldset { border:1px solid var(--line); border-radius:4px; margin:6px 0; padding:4px 8px; }
+  legend { color:var(--dim); font-size:12px; }
+  textarea { width:100%; height:240px; background:#0f1112; color:var(--text); border:1px solid var(--line); font:11px ui-monospace, Consolas, monospace; }
+  .hint { color:var(--dim); font-size:12px; margin:4px 0; }
+  #status { color:var(--acc); font-size:12px; min-height:16px; }
+  kbd { border:1px solid var(--line); border-radius:3px; padding:0 4px; font-size:11px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HUD home editor</h1>
+  <span>576 x 288, the G2's display. Drawn strokes only. Drag a slot on the canvas to move it; <kbd>&larr;</kbd> <kbd>&rarr;</kbd> move the ball along the module tape.</span>
+</header>
+<main>
+  <section id="stage">
+    <div id="canvasWrap"><canvas id="view" width="1152" height="576"></canvas></div>
+    <div class="bar">
+      <label>Zoom <select id="vZoom"><option value="1">1x</option><option value="1.5">1.5x</option><option value="2" selected>2x</option><option value="3">3x</option></select></label>
+      <label><input type="checkbox" id="vExact" checked> Exact G2 levels (16)</label>
+      <label>Backdrop <select id="vBackdrop"><option value="none">Black (as on the glasses)</option><option value="sky">Sky and horizon</option><option value="day">Bright day</option></select></label>
+      <label><input type="checkbox" id="vGuides" checked> Guides</label>
+      <label><input type="checkbox" id="vOutlines"> Slot outlines</label>
+    </div>
+    <div class="bar">
+      <button id="ballLeft" title="Swipe back">&#9664; Ball left</button>
+      <button id="ballRight" title="Swipe forward">Ball right &#9654;</button>
+      <span class="hint">On the glasses a swipe moves the ball; a click opens the module; a double-click inside a module returns here.</span>
+    </div>
+    <ul id="warnings"></ul>
+  </section>
+
+  <aside id="panels">
+    <details class="panel" open>
+      <summary>Slots</summary>
+      <div>
+        <select id="slotList" size="9"></select>
+        <div class="bar">
+          <select id="addKind"></select>
+          <button id="slotAdd">Add</button>
+          <button id="slotDup">Duplicate</button>
+          <button id="slotDel">Remove</button>
+          <button id="slotUp" title="Draw earlier">&uarr;</button>
+          <button id="slotDown" title="Draw later (on top)">&darr;</button>
+        </div>
+        <div id="slotForm"></div>
+      </div>
+    </details>
+
+    <details class="panel" open>
+      <summary>Global</summary>
+      <div id="globalForm"></div>
+    </details>
+
+    <details class="panel" open>
+      <summary>Sample data</summary>
+      <div>
+        <div class="bar" id="presetBar"></div>
+        <p class="hint">A preset sets the sample data and which field sits in the four dial slots (d1-d4). Values are invented.</p>
+        <div id="sampleForm"></div>
+      </div>
+    </details>
+
+    <details class="panel" open>
+      <summary>Design file</summary>
+      <div>
+        <div class="bar">
+          <button id="fileExport">Export hud-home-design.json</button>
+          <label><button id="fileImportBtn">Import file...</button><input type="file" id="fileImport" accept=".json,.jsonc,application/json" hidden></label>
+        </div>
+        <div class="bar">
+          <button id="fileCopy">Copy to clipboard</button>
+          <button id="fileApply">Apply text below</button>
+          <button id="fileReset">Reset to default</button>
+        </div>
+        <div id="status"></div>
+        <textarea id="designText" spellcheck="false"></textarea>
+        <p class="hint">The text box shows the live design. Paste a design (comments allowed) and press "Apply text below".</p>
+      </div>
+    </details>
+  </aside>
+</main>
+
+<!-- The default design. docs/hud-home/hud-home-design.jsonc holds the same object with comments;
+     tests/hud-home-design.test.mjs checks that the two agree. -->
+<script type="application/json" id="hud-default-design">
+{
+  "version": 1,
+  "name": "default",
+  "canvas": { "w": 576, "h": 288 },
+  "global": { "ink": "#4dff7a", "stroke": 1.3, "glyph": 9, "glow": true, "glowSize": 3, "safe": 6, "keepClear": { "w": 180, "h": 110 } },
+  "slots": [
+    {"id":"modules","kind":"modules","field":"modules","params":{},"x":288,"y":17,"w":312,"scale":1,"brightness":13,"style":"tube","show":true},
+    {"id":"time","kind":"readout","field":"time.clock","params":{},"x":288,"y":50,"w":120,"scale":2,"brightness":15,"style":"box","show":true,"label":false},
+    {"id":"date","kind":"readout","field":"date","params":{},"x":288,"y":74,"w":120,"scale":1,"brightness":10,"style":"plain","show":true,"label":false},
+    {"id":"wx","kind":"readout","field":"weather.cond","params":{},"x":364,"y":52,"w":70,"scale":1,"brightness":11,"style":"icon","show":true,"label":false},
+    {"id":"hum","kind":"readout","field":"weather.humidity","params":{},"x":210,"y":50,"w":70,"scale":1,"brightness":11,"style":"label-left","show":true,"label":true},
+    {"id":"ladder","kind":"ladder","field":"none","params":{},"x":288,"y":144,"w":206,"h":100,"gap":58,"scale":1,"brightness":4,"style":"marks","show":true},
+    {"id":"tapeL","kind":"tape","field":"claude.5h","params":{},"x":26,"y":152,"w":36,"h":146,"scale":1,"brightness":11,"style":"left","show":true,"window":0.5},
+    {"id":"tapeR","kind":"tape","field":"claude.week","params":{},"x":550,"y":152,"w":36,"h":146,"scale":1,"brightness":11,"style":"right","show":true,"window":0.5},
+    {"id":"d1","kind":"dial","field":"claude.fable","params":{},"x":84,"y":94,"r":18,"scale":1,"brightness":11,"style":"needle","show":true},
+    {"id":"d2","kind":"dial","field":"codex.week","params":{},"x":140,"y":94,"r":18,"scale":1,"brightness":11,"style":"needle","show":true},
+    {"id":"d3","kind":"dial","field":"weather.temp","params":{},"x":436,"y":94,"r":18,"scale":1,"brightness":11,"style":"needle","show":true},
+    {"id":"d4","kind":"dial","field":"meeting.in","params":{},"x":492,"y":94,"r":18,"scale":1,"brightness":11,"style":"needle","show":true},
+    {"id":"msgs","kind":"list","field":"feed.messages","params":{},"x":123,"y":158,"w":148,"scale":1,"brightness":10,"style":"left","show":true,"lines":3,"title":true},
+    {"id":"mtg","kind":"readout","field":"meeting.title","params":{},"x":453,"y":134,"w":148,"scale":1,"brightness":10,"style":"label-left","show":true,"label":true},
+    {"id":"code","kind":"list","field":"feed.coding","params":{},"x":453,"y":168,"w":148,"scale":1,"brightness":10,"style":"right","show":true,"lines":2,"title":true},
+    {"id":"rose","kind":"arc","field":"day.rose","params":{},"x":288,"y":246,"r":200,"scale":1,"brightness":9,"style":"rose","show":true,"span":70}
+  ]
+}
+</script>
+
+<script>
+"use strict";
+/* BEGIN HUD-PURE ==========================================================================
+   The renderer. Pure: no DOM, no globals outside this block, no clock reads, no network.
+   Everything it needs comes in through drawHud(ctx, data, design); it returns a report
+   (slot boxes, text boxes, warnings) and draws only on ctx. The glasses build lifts this
+   block unchanged (or ports it line for line). Canvas calls used: save, restore, beginPath,
+   moveTo, lineTo, arc, closePath, stroke, fill, fillRect, setLineDash and the style fields.
+   ========================================================================================= */
+const HUD = (() => {
+  const W = 576, H = 288;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+
+  // ---- Stroke font ---------------------------------------------------------------------
+  // Each glyph is a list of polylines on a 4 x 6 grid (cap height 6, x-height from y=2,
+  // descenders to y=8). Fixed pitch: ADV units per character, so widths are cheap to compute
+  // on the glasses too. Octagonal corners give the angular HUD look without curves.
+  const ADV = 5.4;
+  const GLYPH_SRC = {
+    "0": "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0|3.6,1.2 0.4,4.8",
+    "1": "1,1 2,0 2,6|1,6 3,6",
+    "2": "0,1 1,0 3,0 4,1 4,2 0,6 4,6",
+    "3": "0,0 4,0 2,2.4 3,2.4 4,3.4 4,5 3,6 1,6 0,5",
+    "4": "3,6 3,0 0,4 4,4",
+    "5": "4,0 0,0 0,2.5 3,2.5 4,3.5 4,5 3,6 0,6",
+    "6": "3,0 1,0 0,1 0,5 1,6 3,6 4,5 4,3.5 3,2.5 0,2.5",
+    "7": "0,0 4,0 1.5,6",
+    "8": "1,0 3,0 4,1 4,2 3,3 1,3 0,2 0,1 1,0|1,3 0,4 0,5 1,6 3,6 4,5 4,4 3,3",
+    "9": "4,3.5 1,3.5 0,2.5 0,1 1,0 3,0 4,1 4,5 3,6 1,6",
+    "A": "0,6 0,2 2,0 4,2 4,6|0,4 4,4",
+    "B": "0,0 3,0 4,1 4,2 3,3 0,3|3,3 4,4 4,5 3,6 0,6 0,0",
+    "C": "4,1 3,0 1,0 0,1 0,5 1,6 3,6 4,5",
+    "D": "0,0 3,0 4,1 4,5 3,6 0,6 0,0",
+    "E": "4,0 0,0 0,6 4,6|0,3 3,3",
+    "F": "4,0 0,0 0,6|0,3 3,3",
+    "G": "4,1 3,0 1,0 0,1 0,5 1,6 3,6 4,5 4,3.5 2,3.5",
+    "H": "0,0 0,6|4,0 4,6|0,3 4,3",
+    "I": "1,0 3,0|2,0 2,6|1,6 3,6",
+    "J": "4,0 4,5 3,6 1,6 0,5",
+    "K": "0,0 0,6|4,0 0,4|1.2,2.8 4,6",
+    "L": "0,0 0,6 4,6",
+    "M": "0,6 0,0 2,3 4,0 4,6",
+    "N": "0,6 0,0 4,6 4,0",
+    "O": "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0",
+    "P": "0,6 0,0 3,0 4,1 4,2 3,3 0,3",
+    "Q": "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0|2.4,4.4 4,6.2",
+    "R": "0,6 0,0 3,0 4,1 4,2 3,3 0,3|2,3 4,6",
+    "S": "4,1 3,0 1,0 0,1 0,2 1,3 3,3 4,4 4,5 3,6 1,6 0,5",
+    "T": "0,0 4,0|2,0 2,6",
+    "U": "0,0 0,5 1,6 3,6 4,5 4,0",
+    "V": "0,0 2,6 4,0",
+    "W": "0,0 1,6 2,3 3,6 4,0",
+    "X": "0,0 4,6|4,0 0,6",
+    "Y": "0,0 2,3 4,0|2,3 2,6",
+    "Z": "0,0 4,0 0,6 4,6",
+    "a": "1,2 3,2 4,3 4,6|4,4 1,4 0,5 1,6 4,6",
+    "b": "0,0 0,6 3,6 4,5 4,3 3,2 0,2",
+    "c": "4,2 1,2 0,3 0,5 1,6 4,6",
+    "d": "4,0 4,6 1,6 0,5 0,3 1,2 4,2",
+    "e": "0,4 4,4 4,3 3,2 1,2 0,3 0,5 1,6 4,6",
+    "f": "4,0.2 3,0 2,1 2,6|0.5,2 3.5,2",
+    "g": "4,2 1,2 0,3 0,5 1,6 4,6|4,2 4,7 3,8 0,8",
+    "h": "0,0 0,6|0,2 3,2 4,3 4,6",
+    "i": "1,2 2,2 2,6|1,6 3,6|2,0.2 2,0.8",
+    "j": "2,2 3,2 3,7 2,8 0,8|3,0.2 3,0.8",
+    "k": "0,0 0,6|4,2 0,5|1.4,4 4,6",
+    "l": "1,0 2,0 2,6|1,6 3,6",
+    "m": "0,6 0,2 3.2,2 4,2.8 4,6|2,2 2,6",
+    "n": "0,6 0,2 3,2 4,3 4,6",
+    "o": "1,2 3,2 4,3 4,5 3,6 1,6 0,5 0,3 1,2",
+    "p": "0,8 0,2 3,2 4,3 4,5 3,6 0,6",
+    "q": "4,8 4,2 1,2 0,3 0,5 1,6 4,6",
+    "r": "0,6 0,2|0,3 1,2 4,2",
+    "s": "4,2 1,2 0,3 1,4 3,4 4,5 3,6 0,6",
+    "t": "2,0 2,5 3,6 4,6|0.5,2 3.5,2",
+    "u": "0,2 0,5 1,6 4,6 4,2",
+    "v": "0,2 2,6 4,2",
+    "w": "0,2 1,6 2,4 3,6 4,2",
+    "x": "0,2 4,6|4,2 0,6",
+    "y": "0,2 0,5 1,6 4,6|4,2 4,7 3,8 0,8",
+    "z": "0,2 4,2 0,6 4,6",
+    ".": "2,5.5 2,6",
+    ",": "2,5 1.2,7",
+    ":": "2,1.6 2,2.2|2,4.8 2,5.4",
+    ";": "2,1.6 2,2.2|2,4.8 1.2,6.6",
+    "-": "0.8,3 3.2,3",
+    "+": "0,3 4,3|2,1 2,5",
+    "=": "0.5,2 3.5,2|0.5,4 3.5,4",
+    "/": "0.4,6 3.6,0",
+    "\\": "0.4,0 3.6,6",
+    "%": "0,6 4,0|0,0 1.2,0 1.2,1.2 0,1.2 0,0|2.8,4.8 4,4.8 4,6 2.8,6 2.8,4.8",
+    "(": "3,0 2,1 2,5 3,6",
+    ")": "1,0 2,1 2,5 1,6",
+    "[": "3,0 1.6,0 1.6,6 3,6",
+    "]": "1,0 2.4,0 2.4,6 1,6",
+    "<": "4,0.5 0,3 4,5.5",
+    ">": "0,0.5 4,3 0,5.5",
+    "!": "2,0 2,4|2,5.5 2,6",
+    "?": "0,1 1,0 3,0 4,1 4,2 2,3.4 2,4.2|2,5.5 2,6",
+    "'": "2,0 2,1.6",
+    "\"": "1.2,0 1.2,1.6|2.8,0 2.8,1.6",
+    "#": "1.2,0 0.8,6|3.2,0 2.8,6|0,2 4,2|0,4 4,4",
+    "*": "2,1 2,5|0.4,2 3.6,4|3.6,2 0.4,4",
+    "_": "0,6 4,6",
+    "&": "4,6 1,2 1,1 2,0 3,1 3,2 0,4 0,5 1,6 2.5,6 4,4",
+    "@": "3,4 3,2 1.6,2 1,3 1.6,4 3,4 4,3.4 4,1 3,0 1,0 0,1 0,5 1,6 4,6",
+    "$": "4,1 1,1 0,2 1,3 3,3 4,4 3,5 0,5|2,0 2,6",
+    "^": "0.5,2 2,0 3.5,2",
+    "|": "2,0 2,7",
+    "~": "0,3.5 1,2.5 3,3.5 4,2.5",
+    "°": "1,0 2.4,0 2.4,1.4 1,1.4 1,0",
+    "…": "0.2,5.5 0.2,6|2,5.5 2,6|3.8,5.5 3.8,6",
+    "?fallback": "0,0 4,0 4,6 0,6 0,0"
+  };
+  const GLYPHS = {};
+  for (const [ch, src] of Object.entries(GLYPH_SRC)) {
+    GLYPHS[ch] = src.split("|").map((pl) => pl.trim().split(/\s+/).map((pt) => pt.split(",").map(Number)));
+  }
+  const glyphOf = (ch) => (ch === " " ? [] : GLYPHS[ch] || GLYPHS["?fallback"]);
+  // Width in px of n characters at cap height `size`: the last glyph has no trailing gap.
+  const textW = (str, size) => { const n = Array.from(String(str)).length; return n ? (n * ADV - (ADV - 4)) * size / 6 : 0; };
+  // Shorten text to maxW with a trailing ellipsis glyph. Returns the string to draw.
+  function fitText(str, size, maxW) {
+    str = String(str);
+    if (!(maxW > 0) || textW(str, size) <= maxW) return { s: str, clipped: false };
+    const cs = Array.from(str);
+    while (cs.length && textW(cs.join("").trimEnd() + "…", size) > maxW) cs.pop();
+    return { s: cs.length ? cs.join("").trimEnd() + "…" : "", clipped: true };
+  }
+
+  // ---- Pens and primitives ---------------------------------------------------------------
+  function hexRgb(h) { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); const n = m ? parseInt(m[1], 16) : 0x4dff7a; return [n >> 16, (n >> 8) & 255, n & 255]; }
+  // The G2 draws one colour at 16 brightness levels; level 0 is off (transparent on the lens).
+  function inkAt(D, level) { const k = clamp(Math.round(level), 0, 15) / 15; const c = hexRgb(D.global.ink); return `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`; }
+  function pen(ctx, D, level, wMul = 1) {
+    const c = inkAt(D, level);
+    ctx.strokeStyle = c; ctx.fillStyle = c;
+    ctx.lineWidth = D.global.stroke * wMul;
+    ctx.setLineDash([]);
+    if (D.global.glow) { ctx.shadowColor = c; ctx.shadowBlur = D.global.glowSize; }
+    else { ctx.shadowColor = "rgba(0,0,0,0)"; ctx.shadowBlur = 0; }
+  }
+  function seg(ctx, x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+  function poly(ctx, pts, close, fill) {
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    if (close) ctx.closePath();
+    if (fill) ctx.fill(); ctx.stroke();
+  }
+  function arcS(ctx, cx, cy, r, a0, a1) { ctx.beginPath(); ctx.arc(cx, cy, r, a0, a1); ctx.stroke(); }
+  function rectS(ctx, x, y, w, h) { poly(ctx, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], true); }
+  // Black out an area under a readout box (black = transparent on the glasses). No glow.
+  function knockout(ctx, pts) {
+    ctx.save(); ctx.shadowBlur = 0; ctx.shadowColor = "rgba(0,0,0,0)"; ctx.fillStyle = "#000";
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+
+  // Draw text. y is the vertical centre of the capitals. align: "left" | "center" | "right".
+  // Every text goes into the report so a check can see clipping and anything off the canvas.
+  // minSize > 0: shrink the text towards minSize before clipping it (dial and tape values).
+  function text(ctx, R, slotId, str, x, y, size, align = "center", maxW = 0, minSize = 0) {
+    if (minSize > 0 && maxW > 0) { const tw = textW(str, size); if (tw > maxW) size = Math.max(minSize, size * maxW / tw * 0.999); }
+    const f = fitText(str, size, maxW);
+    const s = f.s, w = textW(s, size);
+    const x0 = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+    const top = y - size / 2, u = size / 6;
+    const lw = ctx.lineWidth; ctx.lineWidth = lw * clamp(size / 9, 0.85, 1.7);
+    ctx.beginPath();
+    let cx = x0;
+    for (const ch of Array.from(s)) {
+      for (const pl of glyphOf(ch)) {
+        ctx.moveTo(cx + pl[0][0] * u, top + pl[0][1] * u);
+        for (let i = 1; i < pl.length; i++) ctx.lineTo(cx + pl[i][0] * u, top + pl[i][1] * u);
+      }
+      cx += ADV * u;
+    }
+    ctx.stroke(); ctx.lineWidth = lw;
+    const desc = /[gjpqy,;]/.test(s) ? size / 3 : 0;
+    const box = { slot: slotId, text: s, x0, y0: top, x1: x0 + w, y1: top + size + desc, clipped: f.clipped };
+    if (s) R.texts.push(box);
+    return w;
+  }
+
+  // ---- Weather icons (strokes) -----------------------------------------------------------
+  function cloud(ctx, cx, cy, s) {
+    seg(ctx, cx - 0.36 * s, cy + 0.2 * s, cx + 0.36 * s, cy + 0.2 * s);
+    arcS(ctx, cx - 0.26 * s, cy + 0.04 * s, 0.16 * s, Math.PI / 2, Math.PI * 1.5);
+    arcS(ctx, cx, cy - 0.04 * s, 0.24 * s, Math.PI * 1.08, Math.PI * 1.92);
+    arcS(ctx, cx + 0.26 * s, cy + 0.04 * s, 0.16 * s, -Math.PI / 2, Math.PI / 2);
+  }
+  function wxIcon(ctx, cond, cx, cy, s) {
+    if (cond === "sun") {
+      arcS(ctx, cx, cy, 0.22 * s, 0, Math.PI * 2);
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; seg(ctx, cx + Math.cos(a) * 0.32 * s, cy + Math.sin(a) * 0.32 * s, cx + Math.cos(a) * 0.46 * s, cy + Math.sin(a) * 0.46 * s); }
+    } else if (cond === "cloud") {
+      cloud(ctx, cx, cy, s);
+    } else if (cond === "rain") {
+      cloud(ctx, cx, cy - 0.12 * s, s);
+      for (const dx of [-0.2, 0, 0.2]) seg(ctx, cx + dx * s + 0.05 * s, cy + 0.18 * s, cx + dx * s - 0.05 * s, cy + 0.42 * s);
+    } else if (cond === "storm") {
+      cloud(ctx, cx, cy - 0.12 * s, s);
+      poly(ctx, [[cx + 0.06 * s, cy + 0.12 * s], [cx - 0.08 * s, cy + 0.3 * s], [cx + 0.06 * s, cy + 0.3 * s], [cx - 0.06 * s, cy + 0.48 * s]], false);
+    } else if (cond === "snow") {
+      cloud(ctx, cx, cy - 0.12 * s, s);
+      for (const dx of [-0.2, 0, 0.2]) { const x = cx + dx * s, y = cy + 0.34 * s, k = 0.06 * s; seg(ctx, x - k, y - k, x + k, y + k); seg(ctx, x + k, y - k, x - k, y + k); }
+    } else if (cond === "fog") {
+      for (const [dy, a, b] of [[-0.2, -0.4, 0.3], [0, -0.3, 0.4], [0.2, -0.4, 0.3]]) seg(ctx, cx + a * s, cy + dy * s, cx + b * s, cy + dy * s);
+    } else {
+      seg(ctx, cx - 0.2 * s, cy, cx + 0.2 * s, cy);
+    }
+  }
+  const COND_TEXT = { sun: "SUN", cloud: "CLOUD", rain: "RAIN", storm: "STORM", fog: "FOG", snow: "SNOW" };
+
+  // ---- Time and market helpers (sample-data maths; the glasses build uses real clocks) ----
+  const DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+  const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  function hm(str) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(str || "")); return m ? clamp(+m[1], 0, 23) * 60 + clamp(+m[2], 0, 59) : null; }
+  function fmtHM(min) { min = ((Math.round(min) % 1440) + 1440) % 1440; return String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0"); }
+  function fmtDur(m) {
+    if (!isNum(m) || m < 0) return "--";
+    m = Math.round(m);
+    if (m < 60) return m + "M";
+    if (m < 1440) return Math.floor(m / 60) + "H" + String(m % 60).padStart(2, "0");
+    return Math.floor(m / 1440) + "D" + String(Math.floor((m % 1440) / 60)).padStart(2, "0");
+  }
+  function dayIndex(d) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d.date || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 : 0; }
+  function nowMin(d) { const t = hm(d.time); return t == null ? 0 : t; }
+  // Regular sessions in local exchange time, fixed UTC offsets (no daylight saving, no holidays,
+  // no lunch breaks): good enough for sample data; the glasses build reads a real calendar.
+  const EXCHANGES = {
+    NYSE: { utc: -5, open: 570, close: 960 }, NASDAQ: { utc: -5, open: 570, close: 960 }, TSX: { utc: -5, open: 570, close: 960 },
+    LSE: { utc: 0, open: 480, close: 990 }, XETRA: { utc: 1, open: 540, close: 1050 }, EURONEXT: { utc: 1, open: 540, close: 1050 },
+    HKEX: { utc: 8, open: 570, close: 960 }, SSE: { utc: 8, open: 570, close: 900 }, TSE: { utc: 9, open: 540, close: 930 }, ASX: { utc: 10, open: 600, close: 960 },
+  };
+  function marketState(d, ex) {
+    const e = EXCHANGES[ex] || EXCHANGES.NYSE;
+    const off = isNum(d.utcOffset) ? d.utcOffset : 0;
+    const utcMin = dayIndex(d) * 1440 + nowMin(d) - off * 60;
+    const local = utcMin + e.utc * 60;
+    const day = Math.floor(local / 1440), tod = local - day * 1440;
+    const wd = (n) => ((n + 4) % 7 + 7) % 7; // day 0 of the epoch was a Thursday
+    const weekday = (n) => wd(n) >= 1 && wd(n) <= 5;
+    if (weekday(day) && tod >= e.open && tod < e.close) return { open: true, toClose: e.close - tod };
+    let n = weekday(day) && tod < e.open ? day : day + 1;
+    while (!weekday(n)) n++;
+    return { open: false, toOpen: n * 1440 + e.open - local };
+  }
+  const CITIES = { NYC: -5, LAX: -8, LON: 0, PAR: 1, DXB: 4, SIN: 8, HKG: 8, TYO: 9, SYD: 11, UTC: 0 };
+
+  // ---- Field catalogue ("complications") -------------------------------------------------
+  // type: pct | count | dur | clock | num | chg | temp | bool | cond | text | list | rose | modules | none
+  // get(data, params) returns a number, null (no data), or { value, text, short } for special cases.
+  // Labels follow the Garmin faces where they match: "Claude 5-hour usage" / 5H, "Humidity",
+  // "Wind speed", "Chance of rain".
+  const U = (k) => (d) => (d.usage && isNum(d.usage[k]) ? d.usage[k] : null);
+  const W_ = (k) => (d) => (d.weather && isNum(d.weather[k]) ? d.weather[k] : null);
+  const usageZones = { hi: [80, 100] };
+  const FIELDS = [
+    { id: "claude.5h", group: "LLM usage", label: "Claude 5-hour usage", short: "5H", type: "pct", zones: usageZones, get: U("claude5h") },
+    { id: "claude.week", group: "LLM usage", label: "Claude weekly usage", short: "1W", type: "pct", zones: usageZones, get: U("claudeWeek") },
+    { id: "claude.fable", group: "LLM usage", label: "Claude Fable weekly usage", short: "FA", type: "pct", zones: usageZones, get: U("claudeFable") },
+    { id: "codex.5h", group: "LLM usage", label: "Codex 5-hour usage", short: "CX5H", type: "pct", zones: usageZones, get: U("codex5h") },
+    { id: "codex.week", group: "LLM usage", label: "Codex weekly usage", short: "CX1W", type: "pct", zones: usageZones, get: U("codexWeek") },
+    { id: "cursor.plan", group: "LLM usage", label: "Cursor plan usage (monthly)", short: "PLAN", type: "pct", zones: usageZones, get: U("cursorPlan") },
+    { id: "cursor.auto", group: "LLM usage", label: "Cursor Auto usage", short: "AUTO", type: "pct", zones: usageZones, get: U("cursorAuto") },
+    { id: "cursor.api", group: "LLM usage", label: "Cursor API usage", short: "API", type: "pct", zones: usageZones, get: U("cursorApi") },
+    { id: "agy.gemini.5h", group: "LLM usage", label: "Antigravity Gemini 5-hour usage", short: "GM5H", type: "pct", zones: usageZones, get: U("agyGemini5h") },
+    { id: "agy.gemini.week", group: "LLM usage", label: "Antigravity Gemini weekly usage", short: "GM1W", type: "pct", zones: usageZones, get: U("agyGeminiWeek") },
+    { id: "agy.other.week", group: "LLM usage", label: "Antigravity Claude + GPT weekly usage", short: "AG1W", type: "pct", zones: usageZones, get: U("agyOtherWeek") },
+
+    { id: "time.clock", group: "Time", label: "Time (hours and minutes)", short: "TIME", type: "clock", get: (d) => hm(d.time) },
+    { id: "time.seconds", group: "Time", label: "Seconds", short: "SEC", type: "count", max: 60, get: (d) => (isNum(d.seconds) ? d.seconds : null) },
+    { id: "time.zone", group: "Time", label: "World clock", short: (p) => p.city, type: "clock",
+      params: [{ key: "city", label: "City", options: Object.keys(CITIES) }],
+      get: (d, p) => { const t = hm(d.time); return t == null ? null : (((t - (d.utcOffset || 0) * 60 + (CITIES[p.city] || 0) * 60) % 1440) + 1440) % 1440; } },
+    { id: "date", group: "Time", label: "Date", short: "DATE", type: "text",
+      get: (d) => { const n = dayIndex(d); const dt = new Date(n * 86400000); return DOW[dt.getUTCDay()] + " " + dt.getUTCDate() + " " + MON[dt.getUTCMonth()]; } },
+    { id: "sun.next", group: "Time", label: "Sunrise / sunset countdown", short: "SUN", type: "dur", max: 720,
+      get: (d) => { const now = nowMin(d), r = hm(d.weather && d.weather.sunrise), s = hm(d.weather && d.weather.sunset);
+        if (r == null || s == null) return null;
+        if (now < r) return { value: r - now, short: "RISE" };
+        if (now < s) return { value: s - now, short: "SET" };
+        return { value: 1440 - now + r, short: "RISE" }; } },
+
+    { id: "meeting.in", group: "Calendar", label: "Time to next meeting", short: "MTG", type: "dur", max: 60,
+      get: (d) => { const m = (d.meetings || [])[0]; return m && isNum(m.inMin) ? m.inMin : { value: null, text: "NONE" }; } },
+    { id: "meeting.title", group: "Calendar", label: "Next meeting", short: "NEXT", type: "text",
+      get: (d) => { const m = (d.meetings || [])[0]; return m ? String(m.title || "") : "No meetings"; } },
+
+    { id: "market.open", group: "Markets", label: "Time to market open", short: (p) => p.exchange, type: "dur", max: 600,
+      params: [{ key: "exchange", label: "Exchange", options: Object.keys(EXCHANGES) }],
+      get: (d, p) => { const m = marketState(d, p.exchange); return m.open ? { value: null, text: "OPEN" } : m.toOpen; } },
+    { id: "market.close", group: "Markets", label: "Time to market close", short: (p) => p.exchange, type: "dur", max: 480,
+      params: [{ key: "exchange", label: "Exchange", options: Object.keys(EXCHANGES) }],
+      get: (d, p) => { const m = marketState(d, p.exchange); return m.open ? m.toClose : { value: null, text: "SHUT" }; } },
+    { id: "ticker.price", group: "Markets", label: "Ticker price", short: (p) => p.ticker, type: "num", dec: 2,
+      params: [{ key: "ticker", label: "Ticker", options: "tickers" }],
+      get: (d, p) => { const t = d.tickers && d.tickers[p.ticker]; return t && isNum(t.price) ? t.price : null; } },
+    { id: "ticker.change", group: "Markets", label: "Ticker % change", short: (p) => p.ticker, type: "chg", max: 5,
+      params: [{ key: "ticker", label: "Ticker", options: "tickers" }],
+      get: (d, p) => { const t = d.tickers && d.tickers[p.ticker]; return t && isNum(t.chg) ? t.chg : null; } },
+    { id: "index.move", group: "Markets", label: "Index % move", short: (p) => p.index, type: "chg", max: 3,
+      params: [{ key: "index", label: "Index", options: "indices" }],
+      get: (d, p) => { const v = d.indices && d.indices[p.index]; return isNum(v) ? v : null; } },
+
+    { id: "weather.temp", group: "Weather", label: "Temperature", short: "TEMP", type: "temp", min: -10, max: 40, get: W_("temp") },
+    { id: "weather.feels", group: "Weather", label: "Feels like", short: "FEEL", type: "temp", min: -10, max: 40, get: W_("feels") },
+    { id: "weather.humidity", group: "Weather", label: "Humidity", short: "HUM", type: "pct", get: W_("humidity") },
+    { id: "weather.cond", group: "Weather", label: "Conditions", short: "WX", type: "cond", get: (d) => (d.weather && d.weather.cond) || null },
+    { id: "weather.wind", group: "Weather", label: "Wind speed", short: "WIND", type: "num", unit: "KMH", max: 60, dec: 0, get: W_("wind") },
+    { id: "weather.rain", group: "Weather", label: "Chance of rain", short: "RAIN", type: "pct", get: W_("rain") },
+
+    { id: "messages.unread", group: "Inbox", label: "Unread messages", short: "MSG", type: "count", max: 20, get: (d) => (d.counts && isNum(d.counts.messages) ? d.counts.messages : null) },
+    { id: "mail.unread", group: "Inbox", label: "Unread mail", short: "MAIL", type: "count", max: 50, get: (d) => (d.counts && isNum(d.counts.mail) ? d.counts.mail : null) },
+    { id: "coding.waiting", group: "Coding", label: "Coding sessions waiting for you", short: "WAIT", type: "count", max: 5, zones: { hi: [1, 99] }, get: (d) => (d.coding || []).filter((c) => c.state === "waiting").length },
+    { id: "coding.done", group: "Coding", label: "Coding sessions finished", short: "DONE", type: "count", max: 5, get: (d) => (d.coding || []).filter((c) => c.state === "done").length },
+
+    { id: "battery.glasses", group: "Devices", label: "Glasses battery", short: "G2", type: "pct", zones: { lo: [0, 20] }, get: (d) => (d.battery && isNum(d.battery.glasses) ? d.battery.glasses : null) },
+    { id: "battery.phone", group: "Devices", label: "Phone battery", short: "PHONE", type: "pct", zones: { lo: [0, 20] }, get: (d) => (d.battery && isNum(d.battery.phone) ? d.battery.phone : null) },
+    { id: "bridge.connected", group: "Devices", label: "Bridge connected", short: "PC", type: "bool", get: (d) => (typeof d.bridge === "boolean" ? d.bridge : null) },
+
+    { id: "feed.messages", group: "Lists", label: "Message feed (newest unread)", short: "MSG", type: "list" },
+    { id: "feed.coding", group: "Lists", label: "Coding notifications", short: "CODE", type: "list" },
+    { id: "feed.agenda", group: "Lists", label: "Agenda (next meetings)", short: "AGENDA", type: "list" },
+    { id: "day.rose", group: "Special", label: "Day rose (24 h, meetings as waypoints)", short: "DAY", type: "rose" },
+    { id: "modules", group: "Special", label: "Module tape with the ball", short: "MOD", type: "modules" },
+    { id: "none", group: "Special", label: "No data (decoration)", short: "", type: "none" },
+  ];
+  const FIELD = Object.fromEntries(FIELDS.map((f) => [f.id, f]));
+
+  // Default for a field parameter: the first option (a list, or the keys of a data object).
+  function paramOptions(def, data) {
+    if (Array.isArray(def.options)) return def.options;
+    const o = data && data[def.options];
+    return o && typeof o === "object" ? Object.keys(o) : [];
+  }
+  function fullParams(f, params, data) {
+    const p = Object.assign({}, params || {});
+    for (const def of f.params || []) if (p[def.key] == null || p[def.key] === "") p[def.key] = paramOptions(def, data)[0] || "";
+    return p;
+  }
+
+  // Resolve a field to what a slot draws: short label, numeric value (or null), range, text.
+  function resolveField(id, params, data) {
+    const f = FIELD[id] || FIELD.none;
+    const p = fullParams(f, params, data);
+    const short = String(typeof f.short === "function" ? f.short(p) : f.short || "");
+    const out = { id: f.id, type: f.type, label: f.label, short, value: null, min: isNum(f.min) ? f.min : 0, max: isNum(f.max) ? f.max : 100, text: "--", full: "--", unit: f.unit || "", warn: false, cond: null };
+    if (!f.get) return out;
+    let v = f.get(data || {}, p);
+    if (v && typeof v === "object") { if (v.short) out.short = v.short; if (v.text) { out.text = out.full = v.text; } v = v.value; }
+    if (f.type === "cond") { out.cond = v; out.text = out.full = COND_TEXT[v] || "--"; return out; }
+    if (f.type === "text") { out.text = out.full = v == null ? "--" : String(v); return out; }
+    if (f.type === "bool") { if (v == null) return out; out.value = v ? 1 : 0; out.max = 1; out.text = out.full = v ? "OK" : "LOST"; out.warn = !v; return out; }
+    if (!isNum(v)) return out;
+    out.value = v;
+    switch (f.type) {
+      case "pct": out.text = String(Math.round(v)); out.full = out.text + "%"; break;
+      case "count": out.text = out.full = String(Math.round(v)); break;
+      case "dur": out.text = out.full = fmtDur(v); break;
+      case "clock": out.text = out.full = fmtHM(v); out.max = 1440; break;
+      case "num": out.text = v.toFixed(isNum(f.dec) ? f.dec : 1); out.full = out.text + (f.unit ? " " + f.unit : ""); break;
+      case "chg": out.text = (v > 0 ? "+" : "") + v.toFixed(1); out.full = (v > 0 ? "+" : "") + v.toFixed(2) + "%"; out.min = -out.max; break;
+      case "temp": out.text = out.full = Math.round(v) + "°"; break;
+      default: out.text = out.full = String(v);
+    }
+    if (f.zones && f.zones.hi) out.warn = v >= f.zones.hi[0];
+    if (f.zones && f.zones.lo) out.warn = v <= f.zones.lo[1];
+    out.zones = f.zones || null;
+    return out;
+  }
+
+  // ---- Slot kinds ------------------------------------------------------------------------
+  const NUMERIC = ["pct", "count", "dur", "clock", "num", "chg", "temp", "bool"];
+  const KINDS = {
+    dial:    { label: "Round dial", accepts: NUMERIC.concat(["cond"]), size: { r: 18 }, styles: ["needle", "arc", "both"], defField: "claude.5h", extras: { min: null, max: null } },
+    tape:    { label: "Vertical tape", accepts: NUMERIC, size: { w: 36, h: 140 }, styles: ["left", "right"], defField: "claude.5h", extras: { window: 0.5, min: null, max: null } },
+    bar:     { label: "Horizontal bar", accepts: NUMERIC, size: { w: 120, h: 7 }, styles: ["solid", "cells", "ticks"], defField: "claude.5h", extras: { min: null, max: null } },
+    readout: { label: "Boxed readout", accepts: NUMERIC.concat(["cond", "text"]), size: { w: 120 }, styles: ["box", "plain", "label-left", "icon"], defField: "time.clock", extras: { label: true } },
+    list:    { label: "Text list", accepts: ["list"], size: { w: 150 }, styles: ["left", "right"], defField: "feed.messages", extras: { lines: 3, title: true } },
+    arc:     { label: "Heading arc (day rose)", accepts: ["rose"], size: { r: 200 }, styles: ["rose"], defField: "day.rose", extras: { span: 70 } },
+    modules: { label: "Module tape (one only)", accepts: ["modules"], size: { w: 312 }, styles: ["tube", "caret"], defField: "modules", single: true, extras: {} },
+    ladder:  { label: "Pitch marks (decoration)", accepts: ["none"], size: { w: 206, h: 100, gap: 58 }, styles: ["marks", "marks+centre"], defField: "none", extras: {} },
+  };
+  const fieldsFor = (kind) => FIELDS.filter((f) => KINDS[kind].accepts.includes(f.type));
+  function rangeOf(s, f) {
+    const min = isNum(s.min) ? s.min : f.min, max = isNum(s.max) ? s.max : f.max;
+    return max > min ? [min, max] : [min, min + 1];
+  }
+
+  function drawDial(ctx, s, d, D, R) {
+    const k = s.scale, r = s.r * k, g = D.global.glyph * k, cx = s.x, cy = s.y, b = s.brightness;
+    const f = resolveField(s.field, s.params, d);
+    const [min, max] = rangeOf(s, f);
+    const A0 = Math.PI * 0.75, SW = Math.PI * 1.5; // 270-degree sweep, open at the bottom
+    const ang = (t) => A0 + SW * t;
+    pen(ctx, D, b);
+    if (f.type === "cond") {
+      arcS(ctx, cx, cy, r, A0, A0 + SW);
+      wxIcon(ctx, f.cond, cx, cy - r * 0.1, r * 1.25);
+    } else {
+      arcS(ctx, cx, cy, r, A0, A0 + SW);
+      const n = r >= 14 ? 8 : 4;
+      for (let i = 0; i <= n; i++) {
+        const a = ang(i / n), L = i % (n / 4) === 0 ? r * 0.26 : r * 0.13;
+        seg(ctx, cx + Math.cos(a) * r, cy + Math.sin(a) * r, cx + Math.cos(a) * (r - L), cy + Math.sin(a) * (r - L));
+      }
+      // Warning zone: a second arc just inside the scale (the "redline").
+      const z = f.zones && (f.zones.hi || f.zones.lo);
+      if (z) {
+        const t0 = clamp((z[0] - min) / (max - min), 0, 1), t1 = clamp((z[1] - min) / (max - min), 0, 1);
+        if (t1 > t0) { pen(ctx, D, b, 1.6); arcS(ctx, cx, cy, r - 2.6 * k, ang(t0), ang(t1)); pen(ctx, D, b); }
+      }
+      if (f.value != null) {
+        const t = clamp((f.value - min) / (max - min), 0, 1), a = ang(t);
+        if (s.style === "arc" || s.style === "both") { pen(ctx, D, b, 2.6); arcS(ctx, cx, cy, r - 4.5 * k, A0, Math.max(A0 + 0.001, a)); pen(ctx, D, b); }
+        if (s.style === "needle" || s.style === "both") {
+          pen(ctx, D, clamp(b + 2, 0, 15), 1.3);
+          seg(ctx, cx + Math.cos(a) * r * 0.3, cy + Math.sin(a) * r * 0.3, cx + Math.cos(a) * (r - 1.5), cy + Math.sin(a) * (r - 1.5));
+          pen(ctx, D, b);
+        }
+      }
+      arcS(ctx, cx, cy, Math.max(1, 1.4 * k), 0, Math.PI * 2);
+    }
+    if (f.type !== "cond") { pen(ctx, D, clamp(b + (f.warn ? 4 : 2), 0, 15)); text(ctx, R, s.id, f.text, cx, cy + r * 0.5, g * 0.85, "center", r * 1.5, g * 0.55); }
+    pen(ctx, D, b);
+    const label = f.type === "cond" ? f.text : f.short;
+    text(ctx, R, s.id, label, cx, cy + r + 3 * k + g * 0.4, g * 0.8, "center", r * 2.8);
+    return [cx - r, cy - r, cx + r, cy + r + 3 * k + g * 0.8];
+  }
+
+  function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))); const m = raw / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
+
+  function drawTape(ctx, s, d, D, R) {
+    const k = s.scale, w = s.w * k, h = s.h * k, g = D.global.glyph * k, b = s.brightness;
+    const x0 = s.x - w / 2, y0 = s.y - h / 2, right = s.style === "right";
+    const f = resolveField(s.field, s.params, d);
+    const [min, max] = rangeOf(s, f);
+    const span = (max - min) * clamp(s.window, 0.1, 1);
+    const v = f.value == null ? min : clamp(f.value, min, max);
+    const ppu = h / span;
+    // Speed-tape layout: the scale line sits on the inner edge (towards the centre of the screen).
+    const xl = right ? x0 : x0 + w, dir = right ? 1 : -1;
+    pen(ctx, D, b);
+    seg(ctx, xl, y0, xl, y0 + h);
+    const step = niceStep(span / 6);
+    const bh = g + 7 * k;
+    const yOf = (t) => s.y - (t - v) * ppu;
+    for (let t = Math.ceil((v - span / 2) / step) * step; t <= v + span / 2 + 1e-9; t += step) {
+      if (t < min - 1e-9 || t > max + 1e-9) continue;
+      const y = yOf(t);
+      if (y < y0 - 0.5 || y > y0 + h + 0.5) continue;
+      const major = Math.round(t / step) % 2 === 0;
+      seg(ctx, xl, y, xl + dir * (major ? w * 0.28 : w * 0.14), y);
+      if (major && Math.abs(y - s.y) > bh / 2 + g * 0.45) {
+        const lab = f.type === "dur" ? fmtDur(t) : f.type === "clock" ? fmtHM(t) : String(Math.round(t * 100) / 100);
+        text(ctx, R, s.id, lab, xl + dir * (w * 0.36), y, g * 0.75, right ? "left" : "right", w * 0.62);
+      }
+    }
+    // Limit marks: a double bar at the top of the range, a double scale line over the warning zone.
+    const ym = yOf(max);
+    if (ym >= y0 && ym <= y0 + h) { seg(ctx, xl, ym, xl + dir * w * 0.6, ym); seg(ctx, xl, ym - 2 * k, xl + dir * w * 0.6, ym - 2 * k); }
+    const z = f.zones && (f.zones.hi || f.zones.lo);
+    if (z) {
+      const ya = clamp(yOf(Math.min(z[1], max)), y0, y0 + h), yb = clamp(yOf(Math.max(z[0], min)), y0, y0 + h);
+      if (yb - ya > 0.5) seg(ctx, xl + dir * 2.4 * k, ya, xl + dir * 2.4 * k, yb);
+    }
+    // Readout box with a notch pointing at the scale; black underneath so ticks do not show through.
+    const bx0 = x0 - (right ? 0 : 2), bx1 = x0 + w + (right ? 2 : 0), n = 5 * k;
+    const pts = right
+      ? [[bx1, s.y - bh / 2], [bx0 + n, s.y - bh / 2], [bx0, s.y], [bx0 + n, s.y + bh / 2], [bx1, s.y + bh / 2]]
+      : [[bx0, s.y - bh / 2], [bx1 - n, s.y - bh / 2], [bx1, s.y], [bx1 - n, s.y + bh / 2], [bx0, s.y + bh / 2]];
+    knockout(ctx, pts);
+    pen(ctx, D, clamp(b + (f.warn ? 4 : 2), 0, 15), f.warn ? 1.6 : 1);
+    poly(ctx, pts, true);
+    text(ctx, R, s.id, f.text, (bx0 + bx1) / 2 + (right ? n / 2 : -n / 2), s.y, g, "center", w - n - 2, g * 0.6);
+    pen(ctx, D, b);
+    text(ctx, R, s.id, f.short, s.x, y0 - 4 * k - g * 0.4, g * 0.8, "center", w + 10);
+    return [bx0, y0 - 4 * k - g * 0.8, bx1, y0 + h];
+  }
+
+  function drawBar(ctx, s, d, D, R) {
+    const k = s.scale, w = s.w * k, h = s.h * k, g = D.global.glyph * k, b = s.brightness;
+    const x0 = s.x - w / 2, y0 = s.y - h / 2;
+    const f = resolveField(s.field, s.params, d);
+    const [min, max] = rangeOf(s, f);
+    const t = f.value == null ? 0 : clamp((f.value - min) / (max - min), 0, 1);
+    pen(ctx, D, b);
+    const ly = y0 - 3 * k - g * 0.4;
+    text(ctx, R, s.id, f.short, x0, ly, g * 0.8, "left", w * 0.5);
+    pen(ctx, D, clamp(b + (f.warn ? 4 : 2), 0, 15));
+    text(ctx, R, s.id, f.full, x0 + w, ly, g * 0.8, "right", w * 0.5);
+    pen(ctx, D, b);
+    if (s.style === "cells") {
+      const gap = 1.5 * k, cw = (w - gap * 9) / 10;
+      for (let i = 0; i < 10; i++) {
+        const cx = x0 + i * (cw + gap), fill = clamp(t * 10 - i, 0, 1);
+        rectS(ctx, cx, y0, cw, h);
+        if (fill > 0) { ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = inkAt(D, b * 0.75); ctx.fillRect(cx, y0, cw * fill, h); ctx.restore(); }
+      }
+    } else {
+      rectS(ctx, x0, y0, w, h);
+      if (s.style === "ticks") for (let i = 1; i < 10; i++) seg(ctx, x0 + w * i / 10, y0 + h, x0 + w * i / 10, y0 + h - (i % 5 === 0 ? h * 0.7 : h * 0.35));
+      if (t > 0) {
+        if (s.style === "ticks") { pen(ctx, D, clamp(b + 2, 0, 15), 2); seg(ctx, x0 + 1, y0 + h * 0.3, x0 + 1 + (w - 2) * t, y0 + h * 0.3); pen(ctx, D, b); }
+        else { ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = inkAt(D, b * 0.75); ctx.fillRect(x0 + 1.5, y0 + 1.5, Math.max(0, (w - 3) * t), Math.max(0, h - 3)); ctx.restore(); }
+      }
+    }
+    return [x0, ly - g * 0.4, x0 + w, y0 + h];
+  }
+
+  function drawReadout(ctx, s, d, D, R) {
+    const k = s.scale, g = D.global.glyph * k, b = s.brightness, maxW = s.w * k;
+    const f = resolveField(s.field, s.params, d);
+    const lit = clamp(b + (f.warn ? 3 : 0), 0, 15);
+    const ls = Math.min(g * 0.75, D.global.glyph * 1.1);
+    pen(ctx, D, b);
+    if (s.style === "icon") {
+      const top = s.y - (2 * g + 3 * k + g * (s.label ? 2 : 1)) / 2;
+      let y = top;
+      if (s.label) { text(ctx, R, s.id, f.short, s.x, y + ls / 2, ls, "center", maxW); y += g; }
+      pen(ctx, D, lit);
+      if (f.type === "cond") wxIcon(ctx, f.cond, s.x, y + g, g * 2);
+      else text(ctx, R, s.id, f.text, s.x, y + g, g * 1.4, "center", maxW);
+      pen(ctx, D, b);
+      text(ctx, R, s.id, f.type === "cond" ? f.text : f.unit || f.short, s.x, y + 2 * g + 3 * k + g / 2, g * 0.8, "center", maxW);
+      return [s.x - Math.max(g, maxW / 2), top, s.x + Math.max(g, maxW / 2), y + 3 * g + 3 * k];
+    }
+    if (s.style === "label-left") {
+      const lw = s.label ? textW(f.short, ls) + 4 * k : 0;
+      const vs = fitText(f.full, g, maxW - lw).s;
+      const total = lw + textW(vs, g), x0 = s.x - total / 2;
+      if (s.label) text(ctx, R, s.id, f.short, x0, s.y, ls, "left");
+      pen(ctx, D, lit);
+      text(ctx, R, s.id, f.full, x0 + lw, s.y, g, "left", maxW - lw);
+      return [s.x - maxW / 2, s.y - g / 2, s.x + maxW / 2, s.y + g / 2 + g / 3];
+    }
+    if (s.style === "plain") {
+      let y = s.y;
+      if (s.label) { text(ctx, R, s.id, f.short, s.x, s.y - g / 2 - 3 * k - ls / 2, ls, "center", maxW); }
+      pen(ctx, D, lit);
+      text(ctx, R, s.id, f.full, s.x, y, g, "center", maxW);
+      return [s.x - maxW / 2, s.y - g / 2 - (s.label ? ls + 3 * k : 0), s.x + maxW / 2, s.y + g / 2 + g / 3];
+    }
+    // box
+    const vs = fitText(f.full, g, maxW - 8 * k).s;
+    const bw = textW(vs, g) + 10 * k, bh = g + 8 * k;
+    pen(ctx, D, lit, f.warn ? 1.6 : 1);
+    rectS(ctx, s.x - bw / 2, s.y - bh / 2, bw, bh);
+    if (f.warn) rectS(ctx, s.x - bw / 2 - 2 * k, s.y - bh / 2 - 2 * k, bw + 4 * k, bh + 4 * k);
+    text(ctx, R, s.id, f.full, s.x, s.y, g, "center", maxW - 8 * k);
+    pen(ctx, D, b);
+    if (s.label) text(ctx, R, s.id, f.short, s.x, s.y - bh / 2 - 3 * k - ls / 2, ls, "center", maxW);
+    return [s.x - bw / 2 - 2 * k, s.y - bh / 2 - 2 * k - (s.label ? ls + 3 * k : 0), s.x + bw / 2 + 2 * k, s.y + bh / 2 + 2 * k];
+  }
+
+  function listItems(field, d) {
+    if (field === "feed.messages") return (d.feed || []).map((m) => ({ head: String(m.from || "") + ":", body: String(m.text || "") }));
+    if (field === "feed.coding") return (d.coding || []).map((c) => ({ mark: c.state === "waiting" ? "wait" : "done", head: String(c.ws || ""), body: String(c.text || "") }));
+    if (field === "feed.agenda") { const now = nowMin(d); return (d.meetings || []).map((m) => ({ head: fmtHM(now + (+m.inMin || 0)), body: String(m.title || "") })); }
+    return [];
+  }
+
+  function drawList(ctx, s, d, D, R) {
+    const k = s.scale, w = s.w * k, g = D.global.glyph * k * 0.9, b = s.brightness, lh = g * 1.6;
+    const rows = (s.title ? 1 : 0) + s.lines;
+    const x0 = s.x - w / 2, top = s.y - rows * lh / 2, right = s.style === "right";
+    const f = resolveField(s.field, s.params, d);
+    let y = top + lh / 2;
+    pen(ctx, D, b);
+    if (s.title) {
+      const tw = text(ctx, R, s.id, f.short, right ? x0 + w : x0, y, g * 0.8, right ? "right" : "left", w);
+      // A rule from the title to the far edge, like a HUD data block header.
+      if (right) seg(ctx, x0, y, x0 + w - tw - 4 * k, y); else seg(ctx, x0 + tw + 4 * k, y, x0 + w, y);
+      y += lh;
+    }
+    const items = listItems(s.field, d).slice(0, s.lines);
+    if (!items.length) { pen(ctx, D, Math.max(1, b - 4)); text(ctx, R, s.id, "--", right ? x0 + w : x0, y, g, right ? "right" : "left", w); }
+    for (const it of items) {
+      const mw = it.mark ? g * 0.9 + 3 * k : 0;
+      const head = fitText(it.head, g, (w - mw) * 0.55).s;
+      const hw = textW(head, g) + (head ? g * 0.6 : 0);
+      const body = fitText(it.body, g, w - mw - hw).s;
+      const total = mw + hw + textW(body, g);
+      let x = right ? x0 + w - total : x0;
+      if (it.mark) {
+        const mx = x + g * 0.45, my = y;
+        pen(ctx, D, clamp(b + 3, 0, 15));
+        if (it.mark === "wait") poly(ctx, [[mx, my - g * 0.45], [mx + g * 0.45, my], [mx, my + g * 0.45], [mx - g * 0.45, my]], true, true);
+        else poly(ctx, [[mx - g * 0.4, my], [mx - g * 0.1, my + g * 0.35], [mx + g * 0.45, my - g * 0.4]], false);
+        x += mw;
+      }
+      pen(ctx, D, clamp(b + 3, 0, 15));
+      if (head) text(ctx, R, s.id, it.head, x, y, g, "left", (w - mw) * 0.55);
+      pen(ctx, D, b);
+      text(ctx, R, s.id, it.body, x + hw, y, g, "left", w - mw - hw);
+      y += lh;
+    }
+    return [x0, top, x0 + w, top + rows * lh];
+  }
+
+  function drawRose(ctx, s, d, D, R) {
+    const k = s.scale, r = s.r * k, g = D.global.glyph * k, b = s.brightness;
+    const cx = s.x, cy = s.y + r, half = clamp(s.span, 20, 360) / 2;
+    const now = nowMin(d) + (isNum(d.seconds) ? d.seconds / 60 : 0);
+    const DEG_PER_MIN = 15 / 60; // 24 h around 360 degrees, like a heading rose
+    const P = (deg, rad) => { const a = (deg - 90) * Math.PI / 180; return [cx + Math.cos(a) * rad, cy + Math.sin(a) * rad]; };
+    pen(ctx, D, b);
+    arcS(ctx, cx, cy, r, (-90 - half) * Math.PI / 180, (-90 + half) * Math.PI / 180);
+    const hourPx = r * 15 * Math.PI / 180;
+    const every = hourPx > g * 3.2 ? 1 : hourPx > g * 1.6 ? 2 : hourPx > g * 0.8 ? 3 : 6;
+    const startMin = Math.ceil((now - half / DEG_PER_MIN) / 15) * 15;
+    for (let t = startMin; t <= now + half / DEG_PER_MIN; t += 15) {
+      const deg = (t - now) * DEG_PER_MIN;
+      if (Math.abs(deg) > half) continue;
+      const tod = ((t % 1440) + 1440) % 1440, hour = tod % 60 === 0, halfh = tod % 30 === 0;
+      const L = (hour ? 7 : halfh ? 4 : 2) * k;
+      const [ax, ay] = P(deg, r), [bx, by] = P(deg, r + L);
+      seg(ctx, ax, ay, bx, by);
+      if (hour && (tod / 60) % every === 0) {
+        const [lx, ly] = P(deg, r + L + 3 * k + g * 0.45);
+        // Labels that would leave the canvas near the arc's ends are culled (they scroll back in).
+        if (ly - g * 0.45 >= 1 && ly + g * 0.45 <= H - 1 && lx > 4 && lx < W - 4) text(ctx, R, s.id, String(tod / 60).padStart(2, "0"), lx, ly, g * 0.85, "center");
+      }
+    }
+    // Meetings as waypoints: a band inside the arc over their duration and a diamond at the start.
+    for (const m of d.meetings || []) {
+      if (!isNum(m.inMin)) continue;
+      const d0 = m.inMin * DEG_PER_MIN, d1 = (m.inMin + (isNum(m.durMin) ? m.durMin : 30)) * DEG_PER_MIN;
+      const a0 = Math.max(d0, -half), a1 = Math.min(d1, half);
+      if (a1 > a0) { pen(ctx, D, clamp(b + 2, 0, 15), 1.8); arcS(ctx, cx, cy, r - 4 * k, (a0 - 90) * Math.PI / 180, (a1 - 90) * Math.PI / 180); }
+      if (Math.abs(d0) <= half) {
+        const [px, py] = P(d0, r - 10 * k), q = 3 * k;
+        pen(ctx, D, clamp(b + 3, 0, 15));
+        poly(ctx, [[px, py - q], [px + q, py], [px, py + q], [px - q, py]], true);
+      }
+    }
+    // Sunrise and sunset as small rings.
+    pen(ctx, D, b);
+    for (const key of ["sunrise", "sunset"]) {
+      const t = hm(d.weather && d.weather[key]);
+      if (t == null) continue;
+      let dm = t - now; if (dm > 720) dm -= 1440; if (dm < -720) dm += 1440;
+      const deg = dm * DEG_PER_MIN;
+      if (Math.abs(deg) <= half) { const [px, py] = P(deg, r - 10 * k); arcS(ctx, px, py, 2.2 * k, 0, Math.PI * 2); }
+    }
+    // "Now": a caret under the arc, pointing up at it.
+    pen(ctx, D, clamp(b + 4, 0, 15));
+    poly(ctx, [[cx, s.y + 2 * k], [cx - 4 * k, s.y + 10 * k], [cx + 4 * k, s.y + 10 * k]], true);
+    const ex = r * Math.sin(half * Math.PI / 180);
+    return [cx - ex, s.y - 7 * k - 3 * k - g, cx + ex, Math.min(H, cy - r * Math.cos(Math.min(half, 180) * Math.PI / 180))];
+  }
+
+  function drawModules(ctx, s, d, D, R) {
+    const k = s.scale, w = s.w * k, g = D.global.glyph * k, b = s.brightness;
+    const mods = (d.modules && d.modules.length ? d.modules : ["CODE"]).map(String);
+    const n = mods.length, sp = w / n, x0 = s.x - w / 2;
+    const sel = clamp(Math.round(isNum(d.module) ? d.module : 0), 0, n - 1);
+    const ball = clamp(isNum(d.ball) ? d.ball : sel, 0, n - 1);
+    const px = (i) => x0 + sp * (i + 0.5);
+    const tube = s.style !== "caret";
+    const bow = tube ? 4 * k : 0; // the tube's ends sit higher, like a slip-ball inclinometer
+    const yb = (x) => s.y - bow * Math.pow((x - s.x) / (w / 2), 2);
+    for (let i = 0; i < n; i++) {
+      const on = i === sel;
+      pen(ctx, D, on ? clamp(b + 2, 0, 15) : Math.max(1, Math.round(b * 0.55)));
+      const tw = text(ctx, R, s.id, mods[i], px(i), yb(px(i)), g, "center", sp - 6 * k);
+      if (on) {
+        const x = px(i), y = yb(x), e = tw / 2 + 4 * k, hh = g / 2 + 2.5 * k;
+        poly(ctx, [[x - e + 2 * k, y - hh], [x - e, y - hh], [x - e, y + hh], [x - e + 2 * k, y + hh]], false);
+        poly(ctx, [[x + e - 2 * k, y - hh], [x + e, y - hh], [x + e, y + hh], [x + e - 2 * k, y + hh]], false);
+      }
+    }
+    pen(ctx, D, b);
+    const bd = 6 * k, t0 = g / 2 + 4 * k;
+    if (tube) {
+      // Two curved rails, the ball between them under the selection.
+      const steps = 24, rail = (off) => { const pts = []; for (let i = 0; i <= steps; i++) { const x = x0 + w * i / steps; pts.push([x, yb(x) + off]); } poly(ctx, pts, false); };
+      rail(t0); rail(t0 + bd + 2 * k);
+      seg(ctx, x0, yb(x0) + t0, x0, yb(x0) + t0 + bd + 2 * k);
+      seg(ctx, x0 + w, yb(x0 + w) + t0, x0 + w, yb(x0 + w) + t0 + bd + 2 * k);
+      for (let i = 0; i < n; i++) { const x = px(i); seg(ctx, x, yb(x) + t0, x, yb(x) + t0 + 1.5 * k); }
+      const bx = x0 + sp * (ball + 0.5);
+      pen(ctx, D, clamp(b + 2, 0, 15));
+      ctx.beginPath(); ctx.arc(bx, yb(bx) + t0 + 1 * k + bd / 2, bd / 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      return [x0, s.y - bow - g / 2 - 2.5 * k, x0 + w, s.y + t0 + bd + 2 * k];
+    }
+    seg(ctx, x0, s.y + t0, x0 + w, s.y + t0);
+    for (let i = 0; i <= n; i++) seg(ctx, x0 + sp * i, s.y + t0, x0 + sp * i, s.y + t0 + 3 * k);
+    const bx = x0 + sp * (ball + 0.5);
+    pen(ctx, D, clamp(b + 2, 0, 15));
+    poly(ctx, [[bx, s.y + t0 + 1 * k], [bx - 4 * k, s.y + t0 + 8 * k], [bx + 4 * k, s.y + t0 + 8 * k]], true, true);
+    return [x0, s.y - g / 2 - 2.5 * k, x0 + w, s.y + t0 + 8 * k];
+  }
+
+  function drawLadder(ctx, s, d, D, R) {
+    const k = s.scale, w = s.w * k, h = s.h * k, gap = s.gap * k, g = D.global.glyph * k, b = s.brightness;
+    pen(ctx, D, b);
+    for (const sign of [-1, 1]) {
+      const y = s.y + sign * h / 2;
+      if (sign > 0) ctx.setLineDash([4 * k, 3 * k]); // below the horizon: dashed, as on a pitch ladder
+      for (const side of [-1, 1]) {
+        const xa = s.x + side * gap, xb = s.x + side * w / 2;
+        ctx.beginPath(); ctx.moveTo(xa, y - sign * 4 * k); ctx.lineTo(xa, y); ctx.lineTo(xb, y); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      for (const side of [-1, 1]) text(ctx, R, s.id, "5", s.x + side * (w / 2 + 3 * k + g * 0.3), y, g * 0.7, "center");
+    }
+    if (s.style === "marks+centre") {
+      // A small waterline mark: the only symbol allowed in the clear centre.
+      const c = 5 * k;
+      poly(ctx, [[s.x - 3 * c, s.y], [s.x - c, s.y], [s.x - c / 2, s.y + c / 2], [s.x, s.y], [s.x + c / 2, s.y + c / 2], [s.x + c, s.y], [s.x + 3 * c, s.y]], false);
+    }
+    return [s.x - w / 2 - 3 * k - g * 0.6, s.y - h / 2 - 4 * k, s.x + w / 2 + 3 * k + g * 0.6, s.y + h / 2 + 4 * k];
+  }
+
+  const DRAW = { dial: drawDial, tape: drawTape, bar: drawBar, readout: drawReadout, list: drawList, arc: drawRose, modules: drawModules, ladder: drawLadder };
+
+  // ---- The entry point -------------------------------------------------------------------
+  // data: the sample (or live) data object. design: a validated design (validateDesign()).
+  // Returns { slots: [{ id, kind, box:[x0,y0,x1,y1] }], texts: [...], warnings: [string] }.
+  function drawHud(ctx, data, design) {
+    const D = design, R = { slots: [], texts: [], warnings: [] };
+    ctx.save();
+    ctx.shadowBlur = 0; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const s of D.slots) {
+      if (!s.show) continue;
+      const fn = DRAW[s.kind];
+      if (!fn) { R.warnings.push(`${s.id}: unknown kind ${s.kind}`); continue; }
+      ctx.save();
+      const box = fn(ctx, s, data || {}, D, R);
+      ctx.restore();
+      R.slots.push({ id: s.id, kind: s.kind, box });
+    }
+    ctx.restore();
+    for (const t of R.texts) {
+      if (t.x0 < 0 || t.y0 < 0 || t.x1 > W || t.y1 > H) R.warnings.push(`${t.slot}: text "${t.text}" leaves the canvas`);
+    }
+    return R;
+  }
+
+  // ---- Design validation (shared by the editor's import and the glasses build) ----------
+  const GLOBAL_DEFAULTS = { ink: "#4dff7a", stroke: 1.3, glyph: 9, glow: true, glowSize: 3, safe: 6, keepClear: { w: 180, h: 110 } };
+  function num(v, def, lo, hi, what) {
+    if (v == null || v === "") return def;
+    const n = Number(v);
+    if (!Number.isFinite(n)) throw new Error(`${what} must be a number`);
+    return clamp(n, lo, hi);
+  }
+  function normSlot(s, i, seen) {
+    if (!s || typeof s !== "object") throw new Error(`slots[${i}] is not an object`);
+    const K = KINDS[s.kind];
+    if (!K) throw new Error(`slots[${i}].kind "${s.kind}" is not one of ${Object.keys(KINDS).join(", ")}`);
+    const field = s.field == null ? K.defField : String(s.field);
+    if (!FIELD[field]) throw new Error(`slots[${i}].field "${field}" is not in the field catalogue`);
+    if (!K.accepts.includes(FIELD[field].type)) throw new Error(`slots[${i}]: a ${s.kind} slot cannot show field ${field}`);
+    let id = String(s.id || `${s.kind}${i + 1}`).replace(/[^\w.-]/g, "_");
+    while (seen.has(id)) id += "_";
+    seen.add(id);
+    const params = {};
+    if (s.params && typeof s.params === "object") for (const [k, v] of Object.entries(s.params)) if (v != null && v !== "") params[k] = String(v);
+    const o = { id, kind: s.kind, field, params, x: num(s.x, 288, -200, 776, `slots[${i}].x`), y: num(s.y, 144, -200, 488, `slots[${i}].y`) };
+    for (const [key, def] of Object.entries(K.size)) o[key] = num(s[key], def, 1, 2000, `slots[${i}].${key}`);
+    o.scale = num(s.scale, 1, 0.3, 4, `slots[${i}].scale`);
+    o.brightness = Math.round(num(s.brightness, 11, 0, 15, `slots[${i}].brightness`));
+    o.style = K.styles.includes(s.style) ? s.style : K.styles[0];
+    o.show = s.show !== false;
+    for (const [key, def] of Object.entries(K.extras)) {
+      if (key === "min" || key === "max") { const v = s[key] == null || s[key] === "" ? null : num(s[key], null, -1e9, 1e9, `slots[${i}].${key}`); if (v != null) o[key] = v; continue; }
+      if (typeof def === "boolean") o[key] = s[key] == null ? def : !!s[key];
+      else if (key === "window") o[key] = num(s[key], def, 0.1, 1, `slots[${i}].window`);
+      else if (key === "span") o[key] = num(s[key], def, 20, 360, `slots[${i}].span`);
+      else if (key === "lines") o[key] = Math.round(num(s[key], def, 1, 10, `slots[${i}].lines`));
+      else o[key] = num(s[key], def, -1e9, 1e9, `slots[${i}].${key}`);
+    }
+    return o;
+  }
+  function validateDesign(o) {
+    if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error("the design is not a JSON object");
+    if (o.version !== 1) throw new Error(`design.version must be 1 (found ${JSON.stringify(o.version)})`);
+    if (!Array.isArray(o.slots)) throw new Error("design.slots must be an array");
+    const gi = o.global && typeof o.global === "object" ? o.global : {};
+    const ink = /^#[0-9a-f]{6}$/i.test(gi.ink || "") ? gi.ink.toLowerCase() : GLOBAL_DEFAULTS.ink;
+    const kc = gi.keepClear && typeof gi.keepClear === "object" ? gi.keepClear : {};
+    const global = {
+      ink,
+      stroke: num(gi.stroke, GLOBAL_DEFAULTS.stroke, 0.4, 4, "global.stroke"),
+      glyph: num(gi.glyph, GLOBAL_DEFAULTS.glyph, 4, 24, "global.glyph"),
+      glow: gi.glow == null ? GLOBAL_DEFAULTS.glow : !!gi.glow,
+      glowSize: num(gi.glowSize, GLOBAL_DEFAULTS.glowSize, 0, 12, "global.glowSize"),
+      safe: num(gi.safe, GLOBAL_DEFAULTS.safe, 0, 40, "global.safe"),
+      keepClear: { w: num(kc.w, GLOBAL_DEFAULTS.keepClear.w, 0, W, "global.keepClear.w"), h: num(kc.h, GLOBAL_DEFAULTS.keepClear.h, 0, H, "global.keepClear.h") },
+    };
+    const seen = new Set();
+    const slots = o.slots.map((s, i) => normSlot(s, i, seen));
+    if (slots.filter((s) => s.kind === "modules").length > 1) throw new Error("only one modules slot is allowed");
+    return { version: 1, name: String(o.name || "custom"), canvas: { w: W, h: H }, global, slots };
+  }
+  // A design as text: one slot per line so a diff shows which slot changed.
+  function designText(D) {
+    const head = Object.assign({}, D); delete head.slots;
+    const s = JSON.stringify(head, null, 2);
+    return s.slice(0, -2) + ',\n  "slots": [\n' + D.slots.map((x) => "    " + JSON.stringify(x)).join(",\n") + "\n  ]\n}\n";
+  }
+  // Strip // and /* */ comments outside strings (so a .jsonc file imports).
+  function stripJsonComments(src) {
+    let out = "", i = 0, inStr = false;
+    while (i < src.length) {
+      const c = src[i], n = src[i + 1];
+      if (inStr) { out += c; if (c === "\\") { out += n || ""; i += 2; continue; } if (c === '"') inStr = false; i++; continue; }
+      if (c === '"') { inStr = true; out += c; i++; continue; }
+      if (c === "/" && n === "/") { while (i < src.length && src[i] !== "\n") i++; continue; }
+      if (c === "/" && n === "*") { i += 2; while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++; i += 2; continue; }
+      out += c; i++;
+    }
+    return out;
+  }
+
+  return { W, H, drawHud, resolveField, validateDesign, designText, stripJsonComments, fieldsFor, paramOptions, fitText, textW, inkAt, FIELDS, FIELD, KINDS, EXCHANGES, CITIES, COND_TEXT };
+})();
+/* END HUD-PURE ============================================================================ */
+
+/* BEGIN HUD-SAMPLES ========================================================================
+   Invented sample data and presets. Pure data plus one merge helper; no DOM.
+   ========================================================================================= */
+const HUD_SAMPLES = (() => {
+  const BASE = {
+    time: "14:32", seconds: 18, date: "2026-12-11", utcOffset: 8,
+    module: 0, modules: ["CODE", "MAIL", "CHAT", "READ", "AI", "MKTS"],
+    usage: { claude5h: 42, claudeWeek: 61, claudeFable: 18, codex5h: 12, codexWeek: 35, cursorPlan: 54, cursorAuto: 20, cursorApi: 8, agyGemini5h: 15, agyGeminiWeek: 30, agyOtherWeek: 22 },
+    weather: { temp: 21, feels: 23, humidity: 78, cond: "cloud", wind: 14, rain: 30, sunrise: "06:52", sunset: "17:41" },
+    meetings: [
+      { title: "Design review", inMin: 28, durMin: 30 },
+      { title: "1:1 with Sam", inMin: 118, durMin: 30 },
+      { title: "Supplier call", inMin: 208, durMin: 60 },
+    ],
+    feed: [
+      { from: "Alex", text: "Still on for lunch tomorrow?" },
+      { from: "Priya", text: "Sent the deck, see page 4" },
+      { from: "Ops", text: "Build 412 passed" },
+    ],
+    coding: [
+      { state: "waiting", ws: "hud-desk", text: "Approve the plan?" },
+      { state: "done", ws: "site", text: "Tests pass" },
+    ],
+    counts: { messages: 5, mail: 12 },
+    battery: { glasses: 76, phone: 58 },
+    bridge: true,
+    tickers: { NVDA: { price: 131.2, chg: 1.8 }, AAPL: { price: 228.4, chg: -0.4 }, MSFT: { price: 441.9, chg: 0.3 }, "0700.HK": { price: 412.6, chg: 0.9 }, "9988.HK": { price: 86.35, chg: -1.2 } },
+    indices: { SPX: 0.6, NDX: 0.9, DJI: 0.2, HSI: -0.7, UKX: 0.1, N225: 1.1 },
+  };
+  // Which field sits in each of the four dial slots; every preset sets all four.
+  const DIALS = { d1: { field: "claude.fable" }, d2: { field: "codex.week" }, d3: { field: "weather.temp" }, d4: { field: "meeting.in" } };
+  const PRESETS = [
+    { id: "busy-day", name: "Busy day", data: {}, assign: {} },
+    { id: "quiet-morning", name: "Quiet morning", assign: {},
+      data: { time: "07:05", seconds: 0, usage: { claude5h: 3, claudeWeek: 8, claudeFable: 0, codex5h: 0, codexWeek: 4, cursorPlan: 11, cursorAuto: 2, cursorApi: 0, agyGemini5h: 0, agyGeminiWeek: 2, agyOtherWeek: 1 },
+        weather: { temp: 16, feels: 15, humidity: 55, cond: "sun", wind: 6, rain: 5 },
+        meetings: [{ title: "Standup", inMin: 115, durMin: 15 }], feed: [{ from: "Mum", text: "Good morning" }], coding: [], counts: { messages: 1, mail: 2 }, battery: { glasses: 100, phone: 97 } } },
+    { id: "near-limits", name: "Near limits", assign: {},
+      data: { time: "17:55", usage: { claude5h: 97, claudeWeek: 88, claudeFable: 100, codex5h: 91, codexWeek: 93, cursorPlan: 99, cursorAuto: 85, cursorApi: 96, agyGemini5h: 90, agyGeminiWeek: 82, agyOtherWeek: 100 },
+        weather: { temp: 33, feels: 39, humidity: 92, cond: "storm", wind: 65, rain: 90 },
+        meetings: [{ title: "Board call", inMin: 2, durMin: 90 }, { title: "Dinner", inMin: 95, durMin: 90 }],
+        coding: [{ state: "waiting", ws: "bridge", text: "Allow the edit?" }, { state: "waiting", ws: "site", text: "Pick an option" }, { state: "waiting", ws: "app", text: "Continue?" }],
+        counts: { messages: 19, mail: 48 }, battery: { glasses: 9, phone: 14 }, bridge: false } },
+    { id: "long-text", name: "Long text", assign: {},
+      data: { time: "23:59", seconds: 59, usage: { claude5h: 100, claudeWeek: 100, claudeFable: 100, codex5h: 100, codexWeek: 100, cursorPlan: 100, cursorAuto: 100, cursorApi: 100, agyGemini5h: 100, agyGeminiWeek: 100, agyOtherWeek: 100 },
+        weather: { temp: -12, feels: -21, humidity: 100, cond: "snow", wind: 118, rain: 100 },
+        meetings: [{ title: "Quarterly planning and budget review with the extended leadership group", inMin: 1439, durMin: 120 }],
+        feed: [
+          { from: "Alexandria Montgomery-Worthington", text: "This is a very long message that goes on and on to test clipping at the edge" },
+          { from: "Family group (12 people)", text: "Photo, photo, photo, voice note, photo and a long caption" },
+          { from: "X", text: "y" },
+        ],
+        coding: [{ state: "waiting", ws: "customer-onboarding-service-rewrite", text: "Approve the migration plan for the billing tables?" }, { state: "done", ws: "a-very-long-workspace-name", text: "All 1,742 tests pass after the refactor" }],
+        counts: { messages: 999, mail: 9999 },
+        tickers: { NVDA: { price: 12345.67, chg: -12.34 }, AAPL: { price: 228.4, chg: -0.4 }, MSFT: { price: 441.9, chg: 0.3 }, "0700.HK": { price: 412.6, chg: 0.9 }, "9988.HK": { price: 86.35, chg: -1.2 } } } },
+    { id: "investor-morning", name: "Investor morning",
+      assign: { d1: { field: "market.open", params: { exchange: "NYSE" } }, d2: { field: "index.move", params: { index: "SPX" } }, d3: { field: "ticker.change", params: { ticker: "NVDA" } }, d4: { field: "ticker.change", params: { ticker: "0700.HK" } } },
+      data: { time: "21:10", feed: [{ from: "Desk", text: "NVDA results after the close" }, { from: "Priya", text: "HSI closed -0.7%" }, { from: "Alex", text: "Call at 22:00?" }] } },
+    { id: "coding-day", name: "Coding day",
+      assign: { d1: { field: "codex.5h" }, d2: { field: "codex.week" }, d3: { field: "cursor.plan" }, d4: { field: "coding.waiting" } },
+      data: { time: "10:40", usage: { claude5h: 71, claudeWeek: 64 },
+        coding: [{ state: "waiting", ws: "hud-desk", text: "Approve the plan?" }, { state: "waiting", ws: "bridge", text: "Run the tests?" }, { state: "done", ws: "site", text: "Merged" }] } },
+  ];
+  const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+  // Deep merge: objects merge key by key; arrays and values replace.
+  function merge(a, b) {
+    const out = Array.isArray(a) ? a.slice() : Object.assign({}, a);
+    for (const [k, v] of Object.entries(b || {})) out[k] = isObj(v) && isObj(a && a[k]) ? merge(a[k], v) : JSON.parse(JSON.stringify(v));
+    return out;
+  }
+  function presetData(id) { const p = PRESETS.find((x) => x.id === id) || PRESETS[0]; return merge(BASE, p.data); }
+  // Apply a preset's dial assignments to a design (a copy is returned).
+  function presetDesign(id, design) {
+    const p = PRESETS.find((x) => x.id === id) || PRESETS[0];
+    const assign = Object.assign({}, DIALS, p.assign);
+    return Object.assign({}, design, { slots: design.slots.map((s) => (assign[s.id] && s.kind === "dial" ? Object.assign({}, s, { field: assign[s.id].field, params: Object.assign({}, assign[s.id].params || {}) }) : s)) });
+  }
+  return { BASE, PRESETS, DIALS, merge, presetData, presetDesign };
+})();
+/* END HUD-SAMPLES ========================================================================= */
+
+// ===== Editor (DOM) ========================================================================
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DEFAULT = HUD.validateDesign(JSON.parse($("hud-default-design").textContent));
+  const LS = { design: "hudHomeEditor.design", sample: "hudHomeEditor.sample", view: "hudHomeEditor.view" };
+  const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage off: fine */ } };
+
+  let D = (() => { try { const s = load(LS.design); return s ? HUD.validateDesign(s) : structuredClone(DEFAULT); } catch (e) { console.warn("Saved design ignored:", e.message); return structuredClone(DEFAULT); } })();
+  let S = load(LS.sample) || HUD_SAMPLES.presetData("busy-day");
+  const V = Object.assign({ zoom: 2, exact: true, backdrop: "none", guides: true, outlines: false }, load(LS.view) || {});
+  let sel = 0, ball = S.module || 0, anim = null, lastReport = null, drag = null;
+
+  const off = document.createElement("canvas"); off.width = HUD.W; off.height = HUD.H;
+  const octx = off.getContext("2d");
+  const view = $("view"), vctx = view.getContext("2d");
+
+  // ---- Rendering -------------------------------------------------------------------------
+  function backdrop(ctx, w, h) {
+    if (V.backdrop === "none") { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h); return; }
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    if (V.backdrop === "sky") { g.addColorStop(0, "#08142a"); g.addColorStop(0.55, "#3a5878"); g.addColorStop(0.56, "#3b3626"); g.addColorStop(1, "#15120b"); }
+    else { g.addColorStop(0, "#5d8fc4"); g.addColorStop(0.55, "#bcd3e6"); g.addColorStop(0.56, "#8a8a6a"); g.addColorStop(1, "#4d4a35"); }
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  }
+  // The G2 shows 16 levels of one green. Snap each pixel's brightness to the nearest level.
+  function quantize(ctx) {
+    const img = ctx.getImageData(0, 0, HUD.W, HUD.H), p = img.data;
+    const ink = HUD.inkAt(D, 15).match(/\d+/g).map(Number);
+    const ch = ink[1] >= ink[0] && ink[1] >= ink[2] ? 1 : ink[0] >= ink[2] ? 0 : 2;
+    for (let i = 0; i < p.length; i += 4) {
+      const lv = Math.round(Math.min(1, p[i + ch] / Math.max(1, ink[ch])) * 15) / 15;
+      p[i] = ink[0] * lv; p[i + 1] = ink[1] * lv; p[i + 2] = ink[2] * lv;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function intersects(a, b) { return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]; }
+  function keepBox() { const kc = D.global.keepClear; return [HUD.W / 2 - kc.w / 2, HUD.H / 2 - kc.h / 2, HUD.W / 2 + kc.w / 2, HUD.H / 2 + kc.h / 2]; }
+
+  function render(opts = {}) {
+    const z = opts.zoom || V.zoom;
+    lastReport = HUD.drawHud(octx, Object.assign({}, S, { ball }), D);
+    if (opts.exact ?? V.exact) quantize(octx);
+    const w = Math.round(HUD.W * z), h = Math.round(HUD.H * z);
+    if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
+    vctx.save();
+    vctx.imageSmoothingEnabled = !Number.isInteger(z);
+    if (opts.backdrop === false) { vctx.fillStyle = "#000"; vctx.fillRect(0, 0, w, h); } else backdrop(vctx, w, h);
+    vctx.globalCompositeOperation = "lighter"; // black adds nothing: the lens is see-through
+    vctx.drawImage(off, 0, 0, w, h);
+    vctx.restore();
+    const guides = opts.guides ?? V.guides, outlines = opts.guides === false ? false : V.outlines;
+    const kb = keepBox(), sf = D.global.safe;
+    if (guides) {
+      vctx.save(); vctx.setLineDash([6, 4]); vctx.lineWidth = 1;
+      vctx.strokeStyle = "rgba(255,80,220,0.8)"; vctx.strokeRect(kb[0] * z + 0.5, kb[1] * z + 0.5, (kb[2] - kb[0]) * z, (kb[3] - kb[1]) * z);
+      vctx.strokeStyle = "rgba(120,170,255,0.7)"; vctx.strokeRect(sf * z + 0.5, sf * z + 0.5, (HUD.W - 2 * sf) * z, (HUD.H - 2 * sf) * z);
+      vctx.restore();
+    }
+    const warns = lastReport.warnings.slice();
+    for (const r of lastReport.slots) {
+      if (r.kind !== "ladder" && intersects(r.box, kb)) warns.push(`${r.id}: enters the keep-clear box`);
+      const out = r.box[0] < sf || r.box[1] < sf || r.box[2] > HUD.W - sf || r.box[3] > HUD.H - sf;
+      if (out && r.kind !== "arc") warns.push(`${r.id}: outside the safe edge (${sf} px)`);
+    }
+    if (opts.guides !== false) {
+      vctx.save(); vctx.lineWidth = 1;
+      lastReport.slots.forEach((r) => {
+        const selected = D.slots[sel] && D.slots[sel].id === r.id;
+        if (!outlines && !selected) return;
+        vctx.strokeStyle = selected ? "rgba(0,220,255,0.95)" : "rgba(160,160,160,0.45)";
+        vctx.setLineDash(selected ? [] : [3, 3]);
+        vctx.strokeRect(r.box[0] * z - 1.5, r.box[1] * z - 1.5, (r.box[2] - r.box[0]) * z + 3, (r.box[3] - r.box[1]) * z + 3);
+      });
+      vctx.restore();
+    }
+    if (!opts.silent) {
+      const ul = $("warnings"); ul.innerHTML = "";
+      if (!warns.length) { const li = document.createElement("li"); li.className = "ok"; li.textContent = "No warnings: every text is on the canvas, the centre is clear."; ul.appendChild(li); }
+      for (const w of warns) { const li = document.createElement("li"); li.textContent = w; ul.appendChild(li); }
+      $("designText").value = HUD.designText(D);
+      save(LS.design, D); save(LS.sample, S); save(LS.view, V);
+    }
+    return { report: lastReport, warnings: warns };
+  }
+
+  // ---- Small form builders ---------------------------------------------------------------
+  function row(parent, label, el) { const r = document.createElement("label"); r.className = "row"; const s = document.createElement("span"); s.textContent = label; r.append(s, el); parent.appendChild(r); return el; }
+  function numIn(v, step, onset, opts = {}) {
+    const i = document.createElement("input"); i.type = "number"; i.step = step; i.value = v == null ? "" : v;
+    if (opts.min != null) i.min = opts.min; if (opts.max != null) i.max = opts.max; if (opts.placeholder) i.placeholder = opts.placeholder;
+    i.addEventListener("input", () => { if (i.value === "" && opts.blank) { onset(null); return; } const n = Number(i.value); if (Number.isFinite(n)) onset(n); });
+    return i;
+  }
+  function rangeIn(v, min, max, step, onset) {
+    const w = document.createElement("div"); w.className = "rng";
+    const i = document.createElement("input"); i.type = "range"; i.min = min; i.max = max; i.step = step; i.value = v;
+    const o = document.createElement("output"); o.textContent = v;
+    i.addEventListener("input", () => { o.textContent = i.value; onset(Number(i.value)); });
+    w.append(i, o); return w;
+  }
+  function textIn(v, onset) { const i = document.createElement("input"); i.type = "text"; i.value = v == null ? "" : v; i.addEventListener("input", () => onset(i.value)); return i; }
+  function chkIn(v, onset) { const i = document.createElement("input"); i.type = "checkbox"; i.checked = !!v; i.addEventListener("change", () => onset(i.checked)); return i; }
+  function selIn(options, v, onset) {
+    const s = document.createElement("select");
+    for (const o of options) {
+      if (o.group) { const g = document.createElement("optgroup"); g.label = o.group; for (const x of o.items) g.appendChild(new Option(x.label, x.value)); s.appendChild(g); }
+      else s.appendChild(new Option(o.label, o.value));
+    }
+    s.value = v; s.addEventListener("change", () => onset(s.value)); return s;
+  }
+
+  // ---- Slots panel -----------------------------------------------------------------------
+  // Non-breaking spaces: an <option> collapses ordinary runs of spaces.
+  function slotLabel(s) { return `${s.show ? " " : "-"} ${s.id.padEnd(8)} ${s.kind.padEnd(8)} ${s.field}${Object.keys(s.params).length ? " " + Object.values(s.params).join(",") : ""}`.replace(/ /g, " "); }
+  function refreshList() {
+    const l = $("slotList"); l.innerHTML = "";
+    D.slots.forEach((s, i) => l.appendChild(new Option(slotLabel(s), String(i))));
+    sel = Math.max(0, Math.min(sel, D.slots.length - 1)); l.value = String(sel);
+  }
+  function setSlot(mut, rebuild) { const s = D.slots[sel]; if (!s) return; mut(s); D = HUD.validateDesign(D); render(); refreshList(); if (rebuild) slotForm(); }
+  function slotForm() {
+    const host = $("slotForm"); host.innerHTML = "";
+    const s = D.slots[sel]; if (!s) { host.textContent = "No slots. Add one above."; return; }
+    const K = HUD.KINDS[s.kind], F = HUD.FIELD[s.field];
+    row(host, "Show", chkIn(s.show, (v) => setSlot((x) => (x.show = v))));
+    const kinds = Object.entries(HUD.KINDS).filter(([k, v]) => !v.single || k === s.kind || !D.slots.some((x) => x.kind === k)).map(([k, v]) => ({ value: k, label: v.label }));
+    row(host, "Kind", selIn(kinds, s.kind, (v) => setSlot((x) => {
+      const K2 = HUD.KINDS[v]; x.kind = v;
+      if (!K2.accepts.includes(HUD.FIELD[x.field].type)) { x.field = K2.defField; x.params = {}; }
+      for (const [k, d] of Object.entries(K2.size)) if (x[k] == null) x[k] = d;
+    }, true)));
+    const fl = HUD.fieldsFor(s.kind);
+    if (fl.length > 1) {
+      const groups = [];
+      for (const f of fl) { let g = groups.find((x) => x.group === f.group); if (!g) groups.push((g = { group: f.group, items: [] })); g.items.push({ value: f.id, label: f.label }); }
+      row(host, "Field", selIn(groups, s.field, (v) => setSlot((x) => { x.field = v; x.params = {}; delete x.min; delete x.max; }, true)));
+    }
+    for (const p of F.params || []) {
+      const opts = HUD.paramOptions(p, S).map((o) => ({ value: o, label: o }));
+      row(host, p.label, selIn(opts, s.params[p.key] || (opts[0] && opts[0].value) || "", (v) => setSlot((x) => (x.params = Object.assign({}, x.params, { [p.key]: v })))));
+    }
+    row(host, "x (centre)", numIn(s.x, 1, (v) => setSlot((x) => (x.x = v))));
+    row(host, "y (centre)", numIn(s.y, 1, (v) => setSlot((x) => (x.y = v))));
+    const sizeNames = { r: "Radius", w: "Width", h: "Height", gap: "Centre gap" };
+    for (const k of Object.keys(K.size)) row(host, sizeNames[k] || k, numIn(s[k], 1, (v) => setSlot((x) => (x[k] = v)), { min: 1 }));
+    row(host, "Scale", rangeIn(s.scale, 0.5, 3, 0.05, (v) => setSlot((x) => (x.scale = v))));
+    row(host, "Brightness", rangeIn(s.brightness, 0, 15, 1, (v) => setSlot((x) => (x.brightness = v))));
+    if (K.styles.length > 1) row(host, "Style", selIn(K.styles.map((v) => ({ value: v, label: v })), s.style, (v) => setSlot((x) => (x.style = v))));
+    if ("window" in K.extras) row(host, "Tape window", rangeIn(s.window, 0.2, 1, 0.05, (v) => setSlot((x) => (x.window = v))));
+    if ("span" in K.extras) row(host, "Arc span (deg)", rangeIn(s.span, 30, 360, 5, (v) => setSlot((x) => (x.span = v))));
+    if ("lines" in K.extras) row(host, "Lines shown", numIn(s.lines, 1, (v) => setSlot((x) => (x.lines = v)), { min: 1, max: 10 }));
+    if ("title" in K.extras) row(host, "Title row", chkIn(s.title, (v) => setSlot((x) => (x.title = v))));
+    if ("label" in K.extras) row(host, "Field label", chkIn(s.label, (v) => setSlot((x) => (x.label = v))));
+    if ("min" in K.extras && !["cond", "bool"].includes(F.type)) {
+      const r0 = HUD.resolveField(s.field, s.params, S);
+      row(host, "Scale min", numIn(s.min, "any", (v) => setSlot((x) => { if (v == null) delete x.min; else x.min = v; }), { blank: true, placeholder: `auto (${r0.min})` }));
+      row(host, "Scale max", numIn(s.max, "any", (v) => setSlot((x) => { if (v == null) delete x.max; else x.max = v; }), { blank: true, placeholder: `auto (${r0.max})` }));
+    }
+    const p = document.createElement("p"); p.className = "hint"; p.textContent = `Field: ${F.label}. Slot id ${s.id} (presets look slots up by id).`; host.appendChild(p);
+  }
+  function selectSlot(i) { sel = i; refreshList(); slotForm(); render(); }
+  function newId(kind) { let n = 1; while (D.slots.some((s) => s.id === kind + n)) n++; return kind + n; }
+
+  // ---- Global panel ----------------------------------------------------------------------
+  function globalForm() {
+    const host = $("globalForm"); host.innerHTML = "";
+    const g = D.global;
+    const set = (mut) => { mut(D.global); D = HUD.validateDesign(D); render(); };
+    const col = document.createElement("input"); col.type = "color"; col.value = g.ink; col.addEventListener("input", () => set((x) => (x.ink = col.value)));
+    row(host, "Ink colour", col);
+    row(host, "Stroke width", rangeIn(g.stroke, 0.5, 3, 0.1, (v) => set((x) => (x.stroke = v))));
+    row(host, "Glyph size", rangeIn(g.glyph, 5, 16, 0.5, (v) => set((x) => (x.glyph = v))));
+    row(host, "Glow", chkIn(g.glow, (v) => set((x) => (x.glow = v))));
+    row(host, "Glow size", rangeIn(g.glowSize, 0, 8, 0.5, (v) => set((x) => (x.glowSize = v))));
+    row(host, "Keep-clear width", rangeIn(g.keepClear.w, 0, 400, 2, (v) => set((x) => (x.keepClear.w = v))));
+    row(host, "Keep-clear height", rangeIn(g.keepClear.h, 0, 260, 2, (v) => set((x) => (x.keepClear.h = v))));
+    row(host, "Safe edge", rangeIn(g.safe, 0, 30, 1, (v) => set((x) => (x.safe = v))));
+    const p = document.createElement("p"); p.className = "hint"; p.textContent = "The keep-clear box and the safe edge are guides only: the editor warns when a slot enters them; the glasses draw nothing there."; host.appendChild(p);
+  }
+
+  // ---- Sample data panel -----------------------------------------------------------------
+  function sampleForm() {
+    const host = $("sampleForm"); host.innerHTML = "";
+    const changed = () => { ball = S.module; render(); };
+    const build = (parent, obj, path) => {
+      for (const [k, v] of Object.entries(obj)) {
+        if (k === "modules") continue;
+        const name = path ? `${path}.${k}` : k;
+        if (k === "cond") { row(parent, name, selIn(Object.keys(HUD.COND_TEXT).map((c) => ({ value: c, label: c })), v, (x) => { obj[k] = x; changed(); })); continue; }
+        if (k === "state") { row(parent, name, selIn([{ value: "waiting", label: "waiting" }, { value: "done", label: "done" }], v, (x) => { obj[k] = x; changed(); })); continue; }
+        if (k === "module") { row(parent, "selected module", selIn(S.modules.map((m, i) => ({ value: String(i), label: m })), String(v), (x) => { obj[k] = Number(x); changed(); })); continue; }
+        if (typeof v === "number") row(parent, name, numIn(v, "any", (x) => { obj[k] = x; changed(); }));
+        else if (typeof v === "string") row(parent, name, textIn(v, (x) => { obj[k] = x; changed(); }));
+        else if (typeof v === "boolean") row(parent, name, chkIn(v, (x) => { obj[k] = x; changed(); }));
+        else if (v && typeof v === "object") {
+          const fs = document.createElement("fieldset"); const lg = document.createElement("legend"); lg.textContent = name; fs.appendChild(lg);
+          build(fs, v, Array.isArray(v) ? "" : "");
+          if (Array.isArray(v) && v.length && typeof v[0] === "object") {
+            const bar = document.createElement("div"); bar.className = "bar";
+            const add = document.createElement("button"); add.textContent = "Add item"; add.onclick = () => { v.push(structuredClone(v[v.length - 1])); sampleForm(); changed(); };
+            const del = document.createElement("button"); del.textContent = "Remove last"; del.onclick = () => { v.pop(); sampleForm(); changed(); };
+            bar.append(add, del); fs.appendChild(bar);
+          }
+          parent.appendChild(fs);
+        }
+      }
+    };
+    build(host, S, "");
+  }
+  function applyPreset(id) {
+    S = HUD_SAMPLES.presetData(id); ball = S.module;
+    D = HUD.validateDesign(HUD_SAMPLES.presetDesign(id, D));
+    document.querySelectorAll("#presetBar button").forEach((b) => b.classList.toggle("on", b.dataset.id === id));
+    refreshList(); slotForm(); sampleForm(); render();
+  }
+
+  // ---- Design file -----------------------------------------------------------------------
+  function status(msg, bad) { const s = $("status"); s.textContent = msg; s.style.color = bad ? "var(--warn)" : "var(--acc)"; }
+  function importText(txt) {
+    const obj = JSON.parse(HUD.stripJsonComments(txt));
+    D = HUD.validateDesign(obj); sel = 0;
+    refreshList(); slotForm(); globalForm(); render();
+  }
+  function exportText() { return HUD.designText(D); }
+
+  // ---- Ball (swipe preview) --------------------------------------------------------------
+  function moveBall(dir) {
+    const n = (S.modules || []).length || 1;
+    S.module = Math.max(0, Math.min(n - 1, (S.module || 0) + dir));
+    if (anim) return;
+    const step = () => {
+      const t = S.module, dlt = t - ball;
+      ball = Math.abs(dlt) < 0.02 ? t : ball + dlt * 0.3;
+      render();
+      anim = ball !== t ? requestAnimationFrame(step) : null;
+      if (!anim) sampleForm();
+    };
+    anim = requestAnimationFrame(step);
+  }
+
+  // ---- Wiring ----------------------------------------------------------------------------
+  function bindView() {
+    $("vZoom").value = String(V.zoom); $("vExact").checked = V.exact; $("vBackdrop").value = V.backdrop; $("vGuides").checked = V.guides; $("vOutlines").checked = V.outlines;
+    $("vZoom").onchange = (e) => { V.zoom = Number(e.target.value); render(); };
+    $("vExact").onchange = (e) => { V.exact = e.target.checked; render(); };
+    $("vBackdrop").onchange = (e) => { V.backdrop = e.target.value; render(); };
+    $("vGuides").onchange = (e) => { V.guides = e.target.checked; render(); };
+    $("vOutlines").onchange = (e) => { V.outlines = e.target.checked; render(); };
+    $("ballLeft").onclick = () => moveBall(-1);
+    $("ballRight").onclick = () => moveBall(1);
+    document.addEventListener("keydown", (e) => {
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement && document.activeElement.tagName)) return;
+      if (e.key === "ArrowLeft") { moveBall(-1); e.preventDefault(); }
+      if (e.key === "ArrowRight") { moveBall(1); e.preventDefault(); }
+    });
+    $("slotList").onchange = (e) => selectSlot(Number(e.target.value));
+    const ak = $("addKind"); for (const [k, v] of Object.entries(HUD.KINDS)) ak.appendChild(new Option(v.label, k));
+    $("slotAdd").onclick = () => {
+      const kind = ak.value, K = HUD.KINDS[kind];
+      if (K.single && D.slots.some((s) => s.kind === kind)) { status("There is already a module tape.", true); return; }
+      D.slots.push(Object.assign({ id: newId(kind), kind, field: K.defField, params: {}, x: 288, y: 144, brightness: 11, scale: 1, show: true }, K.size));
+      D = HUD.validateDesign(D); selectSlot(D.slots.length - 1);
+    };
+    $("slotDup").onclick = () => { const s = D.slots[sel]; if (!s) return; if (HUD.KINDS[s.kind].single) { status("There can be one module tape only.", true); return; } const c = structuredClone(s); c.id = newId(s.kind); c.x += 10; c.y += 10; D.slots.splice(sel + 1, 0, c); D = HUD.validateDesign(D); selectSlot(sel + 1); };
+    $("slotDel").onclick = () => { if (!D.slots[sel]) return; D.slots.splice(sel, 1); D = HUD.validateDesign(D); selectSlot(Math.max(0, sel - 1)); };
+    $("slotUp").onclick = () => { if (sel < 1) return; const a = D.slots; [a[sel - 1], a[sel]] = [a[sel], a[sel - 1]]; selectSlot(sel - 1); };
+    $("slotDown").onclick = () => { const a = D.slots; if (sel >= a.length - 1) return; [a[sel + 1], a[sel]] = [a[sel], a[sel + 1]]; selectSlot(sel + 1); };
+
+    // Drag a slot on the canvas: pick the smallest box under the pointer.
+    const at = (e) => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) * (view.width / r.width) / V.zoom, (e.clientY - r.top) * (view.height / r.height) / V.zoom]; };
+    view.addEventListener("pointerdown", (e) => {
+      const [x, y] = at(e);
+      const hits = lastReport.slots.filter((r) => x >= r.box[0] && x <= r.box[2] && y >= r.box[1] && y <= r.box[3])
+        .sort((a, b) => (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) - (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]));
+      if (!hits.length) return;
+      const i = D.slots.findIndex((s) => s.id === hits[0].id);
+      selectSlot(i);
+      drag = { x, y, sx: D.slots[i].x, sy: D.slots[i].y };
+      view.setPointerCapture(e.pointerId);
+    });
+    view.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const [x, y] = at(e), s = D.slots[sel];
+      s.x = Math.round(drag.sx + x - drag.x); s.y = Math.round(drag.sy + y - drag.y);
+      render();
+    });
+    view.addEventListener("pointerup", () => { if (drag) { drag = null; refreshList(); slotForm(); } });
+
+    const pb = $("presetBar");
+    for (const p of HUD_SAMPLES.PRESETS) { const b = document.createElement("button"); b.textContent = p.name; b.dataset.id = p.id; b.onclick = () => applyPreset(p.id); pb.appendChild(b); }
+
+    $("fileExport").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([exportText()], { type: "application/json" }));
+      a.download = "hud-home-design.json"; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      status("Exported hud-home-design.json.");
+    };
+    $("fileImportBtn").onclick = (e) => { e.preventDefault(); $("fileImport").click(); };
+    $("fileImport").onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { importText(await f.text()); status(`Imported ${f.name}.`); } catch (err) { status(`Import failed: ${err.message}`, true); }
+      e.target.value = "";
+    };
+    $("fileApply").onclick = () => { try { importText($("designText").value); status("Applied."); } catch (err) { status(`Not applied: ${err.message}`, true); } };
+    $("fileCopy").onclick = async () => {
+      try { await navigator.clipboard.writeText(exportText()); status("Copied."); }
+      catch (e) { $("designText").select(); document.execCommand("copy"); status("Copied (fallback)."); }
+    };
+    $("fileReset").onclick = () => { D = structuredClone(DEFAULT); sel = 0; refreshList(); slotForm(); globalForm(); render(); status("Back to the default design."); };
+  }
+
+  // A small test hook for scripts/check-hud-home-editor.mjs (headless check) and the previews.
+  window.HUDEDITOR = {
+    get design() { return D; }, get sample() { return S; }, get view() { return V; },
+    render: (o) => render(Object.assign({ silent: true }, o)),
+    renderUi: () => render(),
+    hash() { const p = vctx.getImageData(0, 0, view.width, view.height).data; let h = 2166136261; for (let i = 0; i < p.length; i += 1) { h ^= p[i]; h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + ":" + view.width; },
+    exportText, importText, applyPreset, moveBall, selectSlot,
+    get ball() { return ball; },
+    rebuildForms() { refreshList(); slotForm(); globalForm(); sampleForm(); },
+    setSample(obj) { S = obj; ball = S.module || 0; sampleForm(); render(); },
+    snapshot(o = {}) { render(Object.assign({ silent: true, zoom: 2, exact: true, backdrop: false, guides: false }, o)); const url = view.toDataURL("image/png"); render(); return url; },
+  };
+
+  // #preset=<id> in the address opens on a preset.
+  bindView(); refreshList(); slotForm(); globalForm(); sampleForm(); render();
+  const m = /preset=([\w-]+)/.exec(location.hash); if (m) applyPreset(m[1]);
+})();
+</script>
+</body>
+</html>
