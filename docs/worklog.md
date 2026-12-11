@@ -64,6 +64,70 @@ produced transcripts. Startup varied between these single runs, so the ready tim
 The chat-voice suite passed 11/11, including the Python startup test with fake models. `npm test` passed 1,762 of
 1,764 tests, with 2 skipped and 0 failures. No live bridge requests, watch or USB use, downloads, or push.
 
+2026-12-11 UTC worker hud-home-editor round 3 (Claude Opus 5.5; NOT merged, no beta, no push): Eugene's five comments
+(sent through the coordinator) done in docs/hud-home/hud-home-editor.html. (1) Mirror pairs, as the Garmin grid
+face's editor does: slot key `mirror` (two-way, same kind; a one-sided link is unlinked with a note); editing,
+moving or restyling one gives the partner the mirrored geometry and look (x -> 576 - x, left <-> right styles; the
+partner keeps its field); 'Mirror partner' in the slot form, `<>` in the slot list, the partner outlined dashed;
+every starting design pairs its left/right rings, tapes, bars and lists. (2) Snapping: edges and centre lines snap
+to other slots' and to the canvas centre lines within 4 px while dragging, with yellow guides; Alt moves freely;
+Shift+arrows stop at the first line; a 'Snap' box. (3) Keep-clear force (the d3-force idea of the porttracker
+charts, written without a library: home pull, push out to the nearer side, 4 px collision for slots apart at home,
+safe edge, pairs kept symmetric, animated, settles on whole pixels); 'Keep-clear pushes slots' and 'Make these
+positions home'. Measured: every starting design clears a box 20 px wider or 20 px taller; past that Coder's and
+Everything's lists have no room and the warning line names them. (4) Rendering: `global.render` smooth by default
+(anti-aliased image snapped to 16 grey levels by 'Exact G2 levels'); crisp pixels stays as an option; line weight
+0.5-4 px. (5) Real fonts: the Garmin faces' Chakra Petch SemiBold (default values), Chivo Mono (default labels,
+100-900), Roboto Mono (100-700), Blex Mono and Doto (100-900, square dots), subset by the new
+scripts/build-hud-home-vector-fonts.py (fontTools) into docs/hud-home/fonts/ with each font's OFL text, embedded
+base64 by scripts/build-hud-home-fonts.mjs; sizes as cap heights, weights for the variable fonts; HUD Desk's pixel
+fonts remain selectable. Licences checked: all five name tables say SIL OFL 1.1; IBM Plex Mono declares the Reserved
+Font Name "Plex", so its subset is renamed Blex Mono; Chivo's OFL text is the standard OFL with its copyright line
+from the font. The page is now 0.4 MB (fonts 277 KB). Checks: tests/hud-home-design.test.mjs 17/17 (adds outline
+fonts, licences, mirror, force); scripts/check-hud-home-editor.mjs 31/31 (adds mirror, snap by mouse, Alt, Shift
+stop, force by keyboard); overlap rule kept (no two slots within 4 px). Previews redrawn. NOT done: Eugene's review;
+merge, beta, push.
+
+2026-12-11 UTC worker hud-home-editor round 2, coordinator review (Claude Opus 5.5; NOT merged): Investor's arc labels
+(-3, +3) touched the message and agenda lists. New check in tests/hud-home-design.test.mjs and
+scripts/check-hud-home-editor.mjs: each slot drawn alone into a recording context; no lit pixel of one slot within
+4 px of another's, labels included, for every starting design with every preset. It found Investor (both lists vs the
+arc) and, at near-limits, the Claude 5-hour tape's warning line within 4 px of the list beside it (Coder, Everything).
+Fixed: Investor's lists narrower (134 px) and further out; Coder's and Everything's left lists 6 px right. Node test
+13/13, browser check 25/25, previews redrawn. Full suite 1,768 tests: 1,765 pass, 2 skipped, 1 fail under load in tests/markets-cache.test.mjs (ENOTEMPTY on its temp folder cleanup; untouched here; 3/3 passes alone). NOT done: Eugene's review (waiting in the worker's terminal).
+
+2026-12-11 UTC worker hud-home-editor round 2 (Claude Opus 5.5; NOT merged, no beta, no push): Eugene's six comments
+of 14:44 UTC (typed into the round-1 worker, whose worktree was removed before it acted) done in
+docs/hud-home/hud-home-editor.html. (1) Five starting designs, Coder, Investor, Minimal, Day planner, Everything, in
+a 'Start from a design' group at the top of the panel, with 'Undo the pick'; docs/hud-home/hud-home-design.jsonc is
+Coder. Design file version 2 (keys changed); a version 1 file imports upgraded (pitch marks dropped with a note,
+stroke -> line, old scale into the sizes; fixture tests/fixtures/hud-home-design-v1.jsonc). (2) Fonts: HUD Desk's 17
+pixel fonts (app/src/fine-text.ts CELL_TABLES and PROP_TABLES, app menu order) embedded by the new generator
+scripts/build-hud-home-fonts.mjs (rerunnable; `--check`, also run by the test); a global value font and label font,
+per-slot overrides, whole-number text sizes 1x-4x; the stroke font is gone (no use found); the native firmware font
+is not offered (no glyph data; the HUD is one image). (3) Keyboard: Tab order through every control, one Tab stop per
+button group with arrows that move and pick, one click focuses a drop-down without opening it and Up/Down change it
+at once (done by the page, not left to the platform), Shift for 10 steps on sliders and number boxes, Enter toggles
+checkboxes, canvas arrows move the selected slot (Shift 10 px) and [ ] change slot, `,` `.` move the ball, `?` key
+list, the focus returns to the same control after a form rebuild, visible focus ring. (4) Nothing decorative: pitch
+marks and the `none` field removed; the arc is a meter for any numeric field (Claude 5-hour usage in Coder, the S&P
+move from zero in Investor), the day rose stays as field day.rose; list titles carry their count; ring styles
+segments/arc/needle; a control that would change nothing for the selected slot is not offered. (5) Line weight 1-4
+whole pixels, global and per slot; 'Exact G2 pixels' rasterises every line, arc and fill into whole pixels
+(Bresenham, square brush, fillRect only, no anti-aliasing, 16 levels); off = anti-aliased preview; glow is computed
+on the finished pixels (applyGlow), so it is in the image. (6) Look: frames with two cut corners and the label set
+into the top edge, slanted segmented bars, radial segment rings, angled brackets on the open module, small-caps
+labels; an original design language, no copy of a game, film or G2 app. Checks: tests/hud-home-design.test.mjs 12/12
+(fonts up to date, every design x every preset with no text off the canvas, centre clear, inside the safe edge,
+pixel mode fillRect only, line weights, v1 upgrade); scripts/check-hud-home-editor.mjs 24/24 with real key presses in
+headless Chromium, no network (Tab reaches all 117 controls, 284 controls change the preview from the keyboard and
+keep the focus, 30 design x preset pictures without warnings, exact mode 15 levels); full suite
+`node --test --test-concurrency=8 tests/*.test.mjs` 1,767 tests, 1,765 pass, 0 fail, 2 skipped. Previews
+docs/hud-home/previews/design-*.png and coder-near-limits.png / coder-long-text.png (the round-1 PNGs removed).
+Worktree note: app/node_modules here is a junction to the main checkout's (made for the test run; remove the link
+first when the worktree goes). NOT done: Eugene's review of the round (he steers it in this worker's terminal); merge,
+beta and push (coordinator); the glasses build.
+
 2026-12-11 UTC beta 1.0.272 (app only, bridge 1.0.271): 1.0.271 plus the corrected network permission text in
 app/app.json (it named only the PC bridge; it now names Markets and the phone's direct Twelve Data / FMP reads with
 the user's own keys), uploaded with the public 'new since 1.0.233' note. Eugene chose it over 1.0.270 as the
