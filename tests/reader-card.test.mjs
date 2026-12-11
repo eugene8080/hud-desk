@@ -1348,7 +1348,7 @@ test('Glasses display: Extra dimming increases with + and stops at Off and 14', 
   assert.deepEqual(saved, [14, 15, 1]);
 });
 
-test('Glasses display: Extra dimming and both notes are localized in every language', () => {
+test('Glasses display: Extra dimming, its font guidance and the settings note are localized in every language', () => {
   try {
     for (const lang of i18n.LANGS) {
       const { document } = parseHTML(INDEX);
@@ -1365,9 +1365,13 @@ test('Glasses display: Extra dimming and both notes are localized in every langu
       const words = i18n.dictionaryFor(lang);
       const row = document.getElementById('reader-ink-label');
       const note = document.querySelector('#reader-card [data-i18n="extraDimmingNote"]');
-      assert.equal(row.parentElement, note.previousElementSibling, lang);
-      assert.equal(note.nextElementSibling.getAttribute('data-i18n'), 'readerSettingsNote', lang);
-      assert.equal(note.nextElementSibling.textContent, words.readerSettingsNote, lang);
+      const guidance = note.nextElementSibling;
+      const settingsNote = note.parentElement.nextElementSibling;
+      assert.equal(row.parentElement, note.parentElement.previousElementSibling, lang);
+      assert.equal(guidance.getAttribute('data-i18n'), 'extraDimmingNativeHint', lang);
+      assert.equal(guidance.textContent, words.extraDimmingNativeHint, lang);
+      assert.equal(settingsNote.getAttribute('data-i18n'), 'readerSettingsNote', lang);
+      assert.equal(settingsNote.textContent, words.readerSettingsNote, lang);
       assert.ok(words.extraDimmingNote.includes('Even') && words.extraDimmingNote.includes('HUD Desk'), lang);
       assert.equal(note.textContent, words.extraDimmingNote, lang);
       if (lang !== 'en') assert.notEqual(note.textContent, i18n.dictionaryFor('en').extraDimmingNote, lang);

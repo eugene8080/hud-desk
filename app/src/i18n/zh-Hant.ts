@@ -324,6 +324,7 @@ export const zhHant: Record<Key, string> = {
   readerHaloLabel: '文字光暈',
   extraDimmingOff: '關閉',
   extraDimmingNote: '眼鏡亮度在 Even App 中設定。額外調暗可進一步降低 HUD Desk 文字的亮度。',
+  extraDimmingNativeHint: '原生字體有 4 檔。像素字體可進一步調暗。',
   readerSettingsNote: '與眼鏡上長按選單中的選項相同。背景和光暈只用於像素字型。',
   compareBack: '滑動選擇，點一下套用，點兩下返回。',
   pageRejected: '眼鏡拒絕了此頁面。滑動即可重試。',

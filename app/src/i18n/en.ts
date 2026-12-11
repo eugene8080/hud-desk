@@ -330,6 +330,7 @@ export const en = {
   readerHaloLabel: 'Halo around letters',
   extraDimmingOff: 'Off',
   extraDimmingNote: 'The glasses\' brightness is set in the Even app. Extra dimming darkens HUD Desk\'s text further.',
+  extraDimmingNativeHint: 'Native has 4 levels. Pixel fonts dim further.',
   readerSettingsNote: 'The same choices as the long-press menus on the glasses. Background and Halo apply to the pixel fonts.',
   compareBack: 'Swipe to choose, click to use, double-click to go back.',
   pageRejected: 'Glasses rejected the page. Swipe to retry.',

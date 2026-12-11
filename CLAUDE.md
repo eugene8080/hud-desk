@@ -103,8 +103,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker extra-dimming-reader (OpenAI Codex GPT-6.2 Sol, NOT merged). Native News headlines and
+  compact Reader lists now use the saved ink, and native text updates carry it explicitly. The glasses and phone
+  explain the four native text levels and the deeper range in pixel fonts. G2 simulator verified the Reader
+  module list, headlines and article pages in Native and all 17 pixel fonts. Open: physical G2 at minimum brightness.
 - 2026-12-11 UTC beta 1.0.281 (app only): the Gemini Rain Archive (Eugene's pick) replaces the Opus one; compact HUD
-  Settings rows. Running: darker fills (Smoked Optics/Strata, Phosphor Strata), perspective text, Extra dimming bug.
+  Settings rows. Running: darker fills (Smoked Optics/Strata, Phosphor Strata), perspective text.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_ec3f22ac4e5e`; branch merged `main`
   `4813fd2`, NOT merged back): replaced `app/src/hud-home/styles/rain-archive.ts` with the approved compact Gemini Rain
   Archive renderer (`HudStyle`, id `'rain-archive'`, `7.0 px` Scientifica floor, `93.6%` clear glass, `100%` clear

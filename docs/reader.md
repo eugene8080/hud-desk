@@ -9,6 +9,17 @@ the reader now so it's done then submit to evenhub with the reader included?") a
 routes, the formats and the PDF engines described here. The glasses and phone screens are a separate
 part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
 
+## Extra dimming
+
+Use **Extra dimming** in the glasses' long-press menu or in phone Settings. It applies to open articles,
+News headlines and the Reader module list. The Reader font controls article text and the Menu font
+controls lists. The Even app still sets the glasses' system brightness.
+
+The choices share one saved setting. Native text has four visible brightness levels. **Off–3**, **4–7**,
+**8–11** and **12–14** each produce one native text level, in order from brightest to dimmest.
+Choose a pixel font for finer or deeper dimming. Pixel fonts use all 15 visible image levels, so
+Off, 7 and 14 send levels 15, 8 and 1 respectively.
+
 ## Getting documents in
 
 1. **Phone page.** Paste a link or a text on HUD Desk's phone page. The app sends it to

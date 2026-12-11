@@ -322,6 +322,7 @@ export const es: Record<Key, string> = {
   readerHaloLabel: 'Halo alrededor de las letras',
   extraDimmingOff: 'No',
   extraDimmingNote: 'El brillo de las gafas se ajusta en la app de Even. La atenuación extra oscurece aún más el texto de HUD Desk.',
+  extraDimmingNativeHint: 'Nativa: 4 niveles. Las fuentes de píxeles atenúan más.',
   readerSettingsNote: 'Las mismas opciones que los menús de pulsación larga de las gafas. Fondo y Halo se aplican a las fuentes de píxeles.',
   compareBack: 'Desliza para elegir, toca para usar, toca dos veces para volver.',
   pageRejected: 'Las gafas rechazaron la página. Desliza para reintentar.',

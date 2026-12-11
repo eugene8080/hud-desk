@@ -321,6 +321,7 @@ export const de: Record<Key, string> = {
   readerHaloLabel: 'Halo um die Buchstaben',
   extraDimmingOff: 'Aus',
   extraDimmingNote: 'Die Helligkeit der Brille stellst du in der Even-App ein. Die Zusatzdimmung dunkelt den Text in HUD Desk weiter ab.',
+  extraDimmingNativeHint: 'Nativ: 4 Stufen. Pixelschriften dimmen stärker.',
   readerSettingsNote: 'Dieselben Optionen wie in den Menüs der Brille bei langem Drücken. Hintergrund und Halo gelten für die Pixelschriften.',
   compareBack: 'Wischen wählt, Tippen übernimmt, Doppeltippen geht zurück.',
   pageRejected: 'Die Brille hat die Seite abgelehnt. Wische, um es erneut zu versuchen.',

@@ -322,6 +322,7 @@ export const fr: Record<Key, string> = {
   readerHaloLabel: 'Halo autour des lettres',
   extraDimmingOff: 'Non',
   extraDimmingNote: 'La luminosité des lunettes se règle dans l’application Even. L’atténuation supplémentaire assombrit davantage le texte de HUD Desk.',
+  extraDimmingNativeHint: 'Natif : 4 niveaux. Les polices pixel atténuent plus.',
   readerSettingsNote: 'Les mêmes choix que dans les menus de l\'appui long sur les lunettes. Fond et Halo s\'appliquent aux polices pixel.',
   compareBack: 'Balayez pour choisir, appuyez pour valider, deux fois pour revenir.',
   pageRejected: 'Les lunettes ont refusé la page. Balayez pour réessayer.',
