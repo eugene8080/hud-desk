@@ -714,6 +714,8 @@ Your whole desk on your glasses
 
 HUD Desk (formerly Orca Glass) is a super app that puts six apps on G2: Coding, Email, Messaging, Reader, AI Chat and Markets, powered by your own Windows PC or Mac
 
+Markets: a watchlist, the intraday chart and company pages (valuation, estimates, earnings, segments). Bloomberg blpapi through your PC, or free Twelve Data and FMP keys without a PC
+
 Coding: watch Claude, Codex and agents work live. Answer by voice or keyboard. Support for Orca ADE
 
 Email: Gmail or any IMAP account. Search by voice; pair a keyboard to reply and send
@@ -723,8 +725,6 @@ Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, 
 Reader: three tabs: Clipped (share from: phone, desktop Chrome extension, and PDFs), Feed (news subscriptions, and free front page stories) and PC Library (browse your PC's folders). PDFs and EPUB books get contents, page jumps, bookmarks and find; AI converts the PDFs. Offline reading support
 
 AI Chat: chat with Claude, Codex, Cursor, Gemini, Qwen and more, or use Ask AI on the email, chat or document you are reading. It can search the web, and check or add events in your Google Calendar
-
-Markets: a watchlist, the intraday chart and company pages (valuation, estimates, earnings, segments). Bloomberg through your PC, or free Twelve Data and FMP keys without a PC
 
 Pictures: view images and zoom in; AI describes them, or redraws their small text sharp so it is readable on G2. Menus in nine languages
 
@@ -742,7 +742,7 @@ https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 <!-- description:end -->
 
-Portal tags (Eugene, 2026-12-11, 5 of 5): claude, email, chat, news, stocks. The description above is his portal edit of 2026-12-11 (one typo fixed here: 'deskopt' -> 'desktop').
+Portal tags (Eugene, 2026-12-11, 5 of 5): claude, email, chat, news, stocks. The description above is his portal edit of 2026-12-11, evening (Markets after the intro, 'Bloomberg blpapi'); the two video lines are kept from his 'Tour + lifestyle' choice (his paste had none).
 
 ## Paste: review release notes (next public submission; rewritten at 1.0.165)
 
