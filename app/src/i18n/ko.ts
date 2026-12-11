@@ -1176,7 +1176,7 @@ export const ko: Record<Key, string> = {
   marketsFmpKeyAccess: "FMP 키를 확인하세요",
   marketsFmpPlan: "FMP 요금제 미지원",
   marketsFmpUnavailable: "FMP 데이터를 가져올 수 없음",
-  marketsFmpDelay: "지연은 FMP 요금제에 따라 다름",
+  marketsFmpDelay: "FMP 요금제별 지연",
   marketsFmpLimit: "FMP 한도 초과, {0}초 후 재시도",
   marketsFmpLimitMin: "FMP 한도 초과, {0}분 후 재시도",
   marketsFmpDaily: "FMP: 오늘 호출 한도 소진, {0} 초기화",

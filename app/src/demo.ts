@@ -153,7 +153,7 @@ const content = {
       'demo-2': 'Looking into the timeouts.\nParallel tests shared one port, so each test now picks a free port.',
       'demo-3': 'Drafted release notes for v2.3.0.\n- New: CSV export\n- Fixed: date display offset\n\nPlease review the wording before publishing.',
     },
-    replies: ['1 (Yes)', "2 (Yes, don't ask again)", '3 (No)', 'Continue', 'OK, go ahead', 'Status in 3 lines'],
+    replies: ['1 (Yes)', "2 (Yes, don't ask again)", '3 (No)', 'Continue', 'OK go', 'Status in 3 lines'],
     prompts: ['Start without a prompt', 'Run tests and report', 'Summarize changes'],
     heard: 'Looks good, go ahead with that plan',
     week: 'week',

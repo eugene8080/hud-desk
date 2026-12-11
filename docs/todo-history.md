@@ -1,5 +1,12 @@
 # Orca Glass TODO history
 
+## Closed 2026-12-11 (moved from TODOS.md by the coordinator)
+
+- [x] **Coding in Orca's chat view (worker coding-chat-wrap, 2026-12-11; beta 1.0.257).** Narrow hidden panes read
+  from the transcript or Orca's agent read; narrow screens rejoin at their own width. Closed 2026-12-11: Eugene,
+  "viewing orca chat view works". Known gaps stay as written in docs/session-reader.md 'Orca chat view: narrow panes
+  and hard wraps' (an unbound Codex pane reads its rejoined screen; choice menus parse the narrow screen).
+
 ## Closed 2026-12-07 (moved from TODOS.md by the coordinator)
 
 - [x] **Ctrl+6 = phone Settings (Eugene, 2026-12-07: "keyboard : ctrl + 6 should be settings. we stop at Ctrl +

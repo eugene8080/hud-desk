@@ -1176,7 +1176,7 @@ export const fr: Record<Key, string> = {
   marketsFmpKeyAccess: "Vérifiez la clé FMP",
   marketsFmpPlan: "Hors de votre forfait FMP",
   marketsFmpUnavailable: "Données FMP indisponibles",
-  marketsFmpDelay: "délai selon votre forfait FMP",
+  marketsFmpDelay: "délai selon forfait FMP",
   marketsFmpLimit: "Limite FMP, réessai dans {0} s",
   marketsFmpLimitMin: "Limite FMP, réessai dans {0} min",
   marketsFmpDaily: "FMP : appels du jour épuisés, reset {0}",

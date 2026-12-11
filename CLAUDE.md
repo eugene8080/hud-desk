@@ -95,6 +95,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC Eugene's checks PASSED: G2 dictation (1.0.254), watch dictation (1.0.256), Orca chat view (1.0.257),
+  chart axes (1.0.258; follow-ups to markets-chart-axes: smaller axis labels, chart as page 1 of every ticker).
+  Quick reply 'OK, go ahead' -> 'OK go' (bridge/config.json, live after restart, version bump at the next release).
+  Workers running: chat-voice-translate (Antigravity), markets-chart-axes follow-up (Cursor), watch-dictate-first
+  (Claude, hud-watch repo).
 - 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): worker markets-chart-axes (Cursor) merged: labelled X and Y
   axes on every Markets chart, glasses and phone. Intraday axis times are in the phone's zone (the page's clock).
   Open: his G2/phone check.

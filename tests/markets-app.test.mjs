@@ -261,7 +261,9 @@ function phoneCard({ fail = null, mirrored = false } = {}) {
     quotes: async () => {
       calls.quotes++;
       if (quoteError) throw new Error(quoteError);
-      return { ok: true, provider: 'bloomberg', source: 'Bloomberg', delayNote: 'Bloomberg Terminal.', asOf: ASOF,
+      // The phone card formats the time against the real clock (no injected now): a fixed ASOF read as 'today' only
+      // on 2026-12-10 and failed from the next local midnight (2026-12-11). Now is always today.
+      return { ok: true, provider: 'bloomberg', source: 'Bloomberg', delayNote: 'Bloomberg Terminal.', asOf: new Date().toISOString(),
         items: watchlist.map(symbol => symbol.startsWith('BAD') ? { symbol, error: 'unknown symbol' } : { ...QUOTE, symbol, changePct: symbol.startsWith('CTSO') ? -1.5 : 2.04 }) };
     },
     detail: async () => DETAIL,

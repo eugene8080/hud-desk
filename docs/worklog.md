@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC test clock fixes (coordinator): after local midnight (2026-12-11) two tests failed on their fixed
+2026-12-10 fixture dates. tests/markets-app.test.mjs phone card: the card formats against the real clock, so its quote
+asOf is now `new Date()` (always today). tests/markets-fmp.test.mjs: the fixture date now always reads as an older day,
+which adds the date to the list footer; French (546 px) and Korean (540 px) then overflowed the 540 px glasses row, a
+real overflow for old quotes too. Shortened `marketsFmpDelay`: fr 'délai selon forfait FMP', ko 'FMP 요금제별 지연'.
+Measured with a quote from the day before: every other language fits (de 520, ko 532 before the change, en 513).
+tests/watch-who.test.mjs follows the 'OK go' reply. Full suite 1,651: 1,649 pass, 0 fail, 2 skipped.
+
+2026-12-11 UTC Eugene's checks (coordinator): "dictate on the glasses works, dictate on the watch works, viewing orca
+chat view works, chart axes work although the font is too big for the axes". So: Messaging/Coding dictation on the
+G2 (beta 1.0.254, voice-path) PASSED; HUD Watch dictation (1.0.256, watch-speech-warm) PASSED; Coding in Orca's chat
+view (1.0.257, coding-chat-wrap) PASSED (TODOS row closed into docs/todo-history.md); chart axes (1.0.258) work, with
+two follow-ups sent to the markets-chart-axes worker (Cursor): smaller axis labels, and the intraday chart as page 1
+of every ticker, index or stock ("so that it's uniform"). Same message: the Coding quick reply 'OK, go ahead' sent
+'OK, go ahead with that plan'; bridge/config.json now has label and text 'OK go' (Eugene: "change it to just say and
+show OK go"; app/src/demo.ts follows). Live after this commit's bridge restart; BRIDGE_VERSION is bumped by the next
+release (update-beta.mjs enforces it). "dictate to be the first option above OK" on the watch: worker
+watch-dictate-first (Claude) in the hud-watch repo (its own session was not running): Dictate first in both Reply
+menus; sideload when the watch is on USB.
+
 2026-12-11 UTC beta 1.0.258 (app only, bridge 1.0.257): coordinator merged worker markets-chart-axes (Cursor; 4e683a8;
 merge c228a37). Eugene: "All of the stock charts, security charts need X and Y axes with labels." Every Markets chart
 (intraday line, EPS, GAAP EBIT, revenue and EBIT segments) on the glasses and the phone has a Y axis with nice-step

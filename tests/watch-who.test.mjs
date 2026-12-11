@@ -10,7 +10,7 @@ import { watchKey } from '../bridge/watch-key.mjs';
 
 const AT = 1_765_200_000_000;
 const HOST = 'watch.example.test';
-const REPLIES = ['Continue', 'OK, go ahead', 'Status in 3 lines'];
+const REPLIES = ['Continue', 'OK go', 'Status in 3 lines'];
 
 async function serve(t, read) {
   const folder = await mkdtemp(join(tmpdir(), 'watch-who-'));
