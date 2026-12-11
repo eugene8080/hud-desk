@@ -268,7 +268,8 @@ test('Chrome diagnostic reports accept only known codes and numeric post statuse
   const h = await fixture(t, { log: line => logs.push(line) });
   await h.enable();
   const codes = ['no-host-access', 'login-or-challenge', 'navigation-blocked', 'navigation-failed',
-    'navigation-failed:error-page', 'navigation-failed:open-tab', 'navigation-failed:start-navigation',
+    'navigation-failed:error-page', 'navigation-failed:open-tab', 'navigation-failed:no-window',
+    'navigation-failed:tabs-busy', 'navigation-failed:start-navigation',
     'navigation-failed:read-tab', 'navigation-failed:url-unavailable', 'load-timeout',
     'load-timeout:status-loading', 'load-timeout:status-complete', 'rule-failed', 'script-failed', 'page-too-large', 'post-failed'];
   for (const [i, reason] of codes.entries()) {
@@ -291,6 +292,21 @@ test('Chrome diagnostic reports accept only known codes and numeric post statuse
   }
   await h.reader.idle();
   assert.ok(logs.every(line => !line.includes(LINK)));
+});
+
+test('News front-page refresh exposes the Chrome tab failure without falling back to a direct fetch', async t => {
+  const logs = [];
+  const h = await fixture(t, { log: line => logs.push(line) });
+  await h.enable();
+  await h.post('/api/reader/news/settings', { add: { url: 'https://example.test/', kind: 'page' } });
+  await until(async () => (await h.poll()).data.pending.length > 0);
+  const job = await h.claim();
+  assert.equal(job.links, true);
+  assert.equal((await h.browser('fail', {
+    jobId: job.id, claim: job.claim, reason: 'navigation-failed:no-window',
+  })).status, 200);
+  await until(() => logs.some(line => line.endsWith('failed (Chrome did not read the page (navigation-failed:no-window))')));
+  assert.deepEqual(h.fetched, []);
 });
 
 test('at the original deadline the longest browser teaser competes with the bridge fetch', async t => {

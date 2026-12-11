@@ -119,6 +119,35 @@ async function hasSiteAccess(chrome, url, sites) {
   return grants.some(Boolean);
 }
 
+const noWindow = error => /^(?:No current window\.?|No window with id: \d+\.)$/i.test(error?.message ?? '');
+const tabsBusy = error => /^Tabs cannot be edited right now\b/i.test(error?.message ?? '');
+
+async function openInactiveTab(chrome, signal, delay) {
+  const options = { url: 'about:blank', active: false };
+  let windowId;
+  let busyRetries = 0;
+  for (;;) {
+    signal.throwIfAborted();
+    try {
+      return await chrome.tabs.create(windowId === undefined ? options : { ...options, windowId });
+    } catch (error) {
+      if (noWindow(error) && windowId === undefined) {
+        // The service worker can be awake without a current window. Use an existing
+        // regular window belonging to this Chrome profile, without opening or focusing one.
+        const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
+        windowId = windows.find(window => !window.incognito && Number.isInteger(window.id))?.id;
+        if (windowId === undefined) throw error;
+      } else if (tabsBusy(error) && busyRetries < 2) {
+        // The tab strip can temporarily reject edits during a drag.
+        busyRetries++;
+        await delay(RETRY_MS);
+      } else {
+        throw error;
+      }
+    }
+  }
+}
+
 // budgetMs: the time this capture may take (the abort signal fires then); now: the clock of the paywall wait.
 // links: a front-page / Chrome-feed job (extension 1.0.10); see LINKS_QUIET_MS.
 async function capture(chrome, url, sites, signal, delay, { now, budgetMs, links = false }) {
@@ -143,7 +172,7 @@ async function capture(chrome, url, sites, signal, delay, { now, budgetMs, links
   const within = promise => Promise.race([promise, expired]);
   try {
     if (signal.aborted) throw signal.reason;
-    opened = chrome.tabs.create({ url: 'about:blank', active: false });
+    opened = openInactiveTab(chrome, signal, delay);
     tabId = (await within(opened)).id;
     if (!Number.isInteger(tabId)) throw new Error('no tab');
     try {
@@ -188,6 +217,8 @@ async function capture(chrome, url, sites, signal, delay, { now, budgetMs, links
     }
   } catch (error) {
     if (signal.aborted) return { error: timeoutCode };
+    if (step === 'open-tab' && noWindow(error)) return { error: 'navigation-failed:no-window' };
+    if (step === 'open-tab' && tabsBusy(error)) return { error: 'navigation-failed:tabs-busy' };
     return { error: /\bERR_BLOCKED_BY_CLIENT\b/.test(error?.message ?? '') ? 'navigation-blocked' : `navigation-failed:${step}` };
   } finally {
     signal.removeEventListener('abort', abort);

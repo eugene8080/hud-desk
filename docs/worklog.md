@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker news-regression (Codex GPT-6, NOT merged): the two retained bridge runs started at
+20:14:51 and 21:54:23 UTC. Work Chrome accepted 57 and 26 jobs by WebSocket push in 4–35 ms. Every claim
+failed with `navigation-failed:open-tab`, before the extension could install the rules or load a publisher page.
+The last claim was around the 22:24 UTC refresh. There were 60 front-page refreshes with no Chrome page,
+zero Chrome article/paywall verdicts, and zero `no article links` results. WSJ World and NYT RSS both returned HTTP
+200 in both runs. NYT had no ready article, so the list showed summaries. The latest saved ready Chrome News
+article was from 2026-12-10 17:05 UTC. The report window's bridge output had already rotated, so the exact onset
+and Chrome API rejection are unknown. The Markets cache, Capital IQ mock, HUD agenda, Watch and test helper
+changes did not modify the News fetch or Chrome job paths.
+
+Extension 1.0.12 tries an existing regular window when Chrome reports no current window, retries a busy tab strip
+twice and emits fixed, privacy-safe codes for both cases. The bridge retains validated Chrome failures on front-page
+refreshes. Tests cover both recovery paths, bounded failure, and the real bridge route. Full suite 1,863 passed,
+2 skipped, and the app build passed. Open: Eugene can open a
+regular window in Work Chrome, verify a known readable article there, and share its link to HUD Desk from Android
+to test the capture job. If tab creation still fails, quit and reopen Chrome, then repeat the share. Reopening a News
+feed after five minutes triggers its normal refresh. After merge, reload the extension in Work Chrome and restart
+the bridge to check the new diagnostics live. No Chrome interaction, bridge restart, beta or push from this branch.
+
 2026-12-11 UTC beta 1.0.281 (app only, bridge 1.0.280): Eugene's Rain Archive (hud-track2-visdev, Antigravity Gemini 4
 Neon, merged 2117044) replaces the Opus duplicate in styles/rain-archive.ts (his A/B: 'Keep the gemini one, discard
 the opus one'); compact hairline Settings > HUD home rows with 44 px tap targets on the 7-style picker. Measured fill

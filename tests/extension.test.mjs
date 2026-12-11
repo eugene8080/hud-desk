@@ -45,7 +45,7 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
   // Every file it names exists; icons have their sizes.
   for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js',
     'lib/browser-jobs.js', 'lib/browser-sites.js', 'lib/browser-wake.js', 'lib/page-access.js']) assert.ok(existsSync(new URL(file, EXT)), file);
-  assert.equal(manifest.version, '1.0.11');
+  assert.equal(manifest.version, '1.0.12');
   for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
     const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
     assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);
@@ -217,6 +217,55 @@ test('poller opens one inactive tab, captures, closes and sends with its claim',
   assert.deepEqual([sent.jobId, sent.claim, sent.url], ['job', 'claim', PAGE]);
   assert.match(sent.html, /Tidal Gardens/);
   assert.equal(fake.rules.size, 0);
+});
+
+test('poller recovers from a missing current window using an existing regular window', async () => {
+  const fake = browserFake();
+  const create = fake.chrome.tabs.create;
+  fake.chrome.windows = { getAll: async query => {
+    assert.deepEqual(query, { windowTypes: ['normal'] });
+    return [{ id: 1, incognito: true }, { id: 2, incognito: false }];
+  } };
+  fake.chrome.tabs.create = async opts => {
+    if (!('windowId' in opts)) throw new Error('No current window');
+    return create(opts);
+  };
+  await fake.run('push');
+  assert.deepEqual(fake.tabs, [['create', { active: false, url: 'about:blank', windowId: 2 }],
+    ['update', 27, { url: PAGE }], ['close', 27]]);
+  assert.ok(fake.pagePost);
+  assert.equal(fake.rules.size, 0);
+});
+
+test('poller retries a busy tab strip and reports only fixed codes if opening still fails', async () => {
+  const busy = 'Tabs cannot be edited right now (user may be dragging a tab).';
+  const recovered = browserFake();
+  const create = recovered.chrome.tabs.create;
+  let attempts = 0;
+  recovered.chrome.tabs.create = async opts => {
+    if (attempts++ < 2) throw new Error(busy);
+    return create(opts);
+  };
+  await recovered.run();
+  assert.equal(attempts, 3);
+  assert.ok(recovered.pagePost);
+
+  for (const [message, reason, tries] of [
+    ['No current window', 'navigation-failed:no-window', 1],
+    [busy, 'navigation-failed:tabs-busy', 3],
+    [`Could not open ${PAGE}`, 'navigation-failed:open-tab', 1],
+  ]) {
+    const failed = browserFake();
+    let failedAttempts = 0;
+    failed.chrome.tabs.create = async () => { failedAttempts++; throw new Error(message); };
+    failed.chrome.windows = { getAll: async () => [] };
+    await failed.run();
+    assert.equal(failedAttempts, tries);
+    assert.equal(failed.kept.get(BROWSER_FAILURE_STORE).reason, reason);
+    assert.deepEqual(failed.calls.find(([, data]) => data.action === 'fail')[1],
+      { action: 'fail', jobId: 'job', claim: 'claim', reason });
+    assert.deepEqual(failed.tabs, []);
+  }
 });
 
 test('one push drains three jobs, polling again after success and failure', async () => {

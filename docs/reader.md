@@ -937,6 +937,13 @@ The extension options show the last Chrome fetch failure code and UTC time. The 
 codes and a numeric HTTP status when available. Chrome can hide an off-list redirect under the existing
 permissions, so some blocked redirects appear as `navigation-failed`. [Chrome Tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs/)
 
+Extension 1.0.12 tries an existing regular window in the same profile if Chrome reports no current
+window. It retries a temporarily busy tab strip twice within the existing capture deadline. For
+`navigation-failed:no-window`, open a regular Chrome window in the profile with the extension and
+the site's grant. For `navigation-failed:tabs-busy`, finish any tab drag and try the article again.
+If `navigation-failed:open-tab` persists with a regular window open, quit and reopen that Chrome
+profile, then try the article again. In each case, the extension opens an inactive capture tab.
+
 The private bridge's `/api/reader/browser-jobs/wake` WebSocket takes the add-only key in its first message.
 It sends only a `job available` notice. Chrome sends a keepalive every 20 seconds, within the 30-second
 service-worker activity window supported since Chrome 116. The extension requires Chrome 120 and retries
@@ -962,7 +969,7 @@ Fetch again through his Chrome when it runs. (`markForChrome`, `chromeReturned`,
 `retryThroughChrome` and the refetch route in `bridge/reader.mjs`; `checkIn` in `bridge/reader-browser.mjs`; tests in
 `tests/reader-chrome-retry.test.mjs`.)
 
-- **Chrome closed.** Chrome exits with its last window, so no profile polls. Three minutes after the last check-in the
+- **Chrome closed.** When the Chrome process exits, the profile stops polling. Three minutes after the last check-in the
   bridge fetches a shared link itself: for a paywalled site the teaser, then an archive copy, else a partial
   *[Web|Paywall]* document. The same happens when Chrome closed less than three minutes before the share: the job
   expires after 90 seconds with no claim, and the bridge fetches the link.

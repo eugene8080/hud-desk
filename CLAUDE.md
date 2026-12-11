@@ -103,6 +103,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker news-regression (Codex GPT-6, NOT merged): Work Chrome claimed News jobs across a bridge restart
+  and failed at inactive tab creation. Extension 1.0.12 recovers a missing current window when a regular window exists,
+  retries a busy tab strip, and reports fixed codes that the bridge retains for front-page refreshes. Live check pending.
 - 2026-12-11 UTC beta 1.0.281 (app only): the Gemini Rain Archive (Eugene's pick) replaces the Opus one; compact HUD
   Settings rows. Running: darker fills (Smoked Optics/Strata, Phosphor Strata), perspective text, Extra dimming bug.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_ec3f22ac4e5e`; branch merged `main`
