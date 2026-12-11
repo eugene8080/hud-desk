@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { readBeeperConfig } from '../bridge/beeper.mjs';
 import { createChatSpeech } from '../bridge/chat-voice.mjs';
 
-function fixture(t, { holdStart = false, failStarts = 0 } = {}) {
+function fixture(t, { holdStart = false, failStarts = 0, failStartAt, failInference = false } = {}) {
   const clock = t.mock.timers;
   clock.enable({ apis: ['Date', 'setTimeout'] });
   const workers = [];
@@ -13,20 +13,22 @@ function fixture(t, { holdStart = false, failStarts = 0 } = {}) {
   const speech = createChatSpeech({ python: process.execPath, ffmpeg: process.execPath }, {
     now: Date.now,
     convertAudio: async () => {},
-    start() {
+    start(_python, _settings, onStop) {
       const startup = Promise.withResolvers();
       const worker = {
         alive: true,
         ready: startup.promise,
         stop() { this.alive = false; },
+        exit() { this.stop(); onStop(); },
         async transcribe(_wav, language) {
+          if (failInference) return { error: 'inference failed' };
           clock.tick(13);
           return { text: 'Fixture speech', language };
         },
       };
       workers.push(worker);
       spawned.resolve(startup);
-      if (workers.length <= failStarts) startup.reject(new Error('Fixture model unavailable'));
+      if (workers.length <= failStarts || workers.length === failStartAt) startup.reject(new Error('Fixture model unavailable'));
       else if (!holdStart) startup.resolve();
       return worker;
     },
@@ -45,8 +47,9 @@ test('Messaging alone releases FunASR after two minutes idle', async t => {
   assert.equal(workers[0].alive, false);
 });
 
-test('watch activity warms and renews a ten-minute idle window without restarting FunASR', async t => {
+test('with residency off, watch activity renews a ten-minute FunASR idle window', async t => {
   const { speech, clock, workers } = fixture(t);
+  speech.setWatchResident(false);
   await speech.warmForWatch();
   clock.tick(119_999);
   assert.equal(workers[0].alive, true);
@@ -58,6 +61,58 @@ test('watch activity warms and renews a ten-minute idle window without restartin
   assert.equal(workers[0].alive, true);
   clock.tick(1);
   assert.equal(workers[0].alive, false);
+});
+
+test('resident FunASR stays loaded through hours of inactivity and idles after revocation', async t => {
+  const { speech, clock, workers } = fixture(t);
+  speech.setWatchResident(true);
+  clock.tick(1);
+  await workers[0].ready;
+  clock.tick(3 * 60 * 60_000);
+  assert.equal(workers.length, 1);
+  assert.equal(workers[0].alive, true);
+  speech.setWatchResident(false);
+  clock.tick(119_999);
+  assert.equal(workers[0].alive, true);
+  clock.tick(1);
+  assert.equal(workers[0].alive, false);
+});
+
+test('resident FunASR restarts after a background delay and backs off again on failed startup', async t => {
+  const { speech, clock, workers } = fixture(t, { failStartAt: 2 });
+  const reported = Promise.withResolvers();
+  speech.setWatchResident(true, reported.resolve);
+  clock.tick(1);
+  await workers[0].ready;
+  workers[0].exit();
+  clock.tick(599_999);
+  await speech.warmForWatch();
+  assert.equal(workers.length, 1);
+  clock.tick(1);
+  await reported.promise;
+  assert.equal(workers.length, 2);
+  assert.equal(workers[1].alive, false);
+  clock.tick(599_999);
+  assert.equal(workers.length, 2);
+  clock.tick(1);
+  await workers[2].ready;
+  assert.equal(workers[2].alive, true);
+  workers[2].exit();
+  speech.close();
+  clock.tick(600_000);
+  assert.equal(workers.length, 3);
+});
+
+test('resident FunASR recycles a worker that reports an inference failure', async t => {
+  const { speech, clock, workers } = fixture(t, { failInference: true });
+  speech.setWatchResident(true);
+  assert.deepEqual(await speech.transcribePcm(Buffer.alloc(16_000), 'auto'), { error: 'inference failed' });
+  assert.equal(workers[0].alive, false);
+  clock.tick(599_999);
+  assert.equal(workers.length, 1);
+  clock.tick(1);
+  await workers[1].ready;
+  assert.equal(workers[1].alive, true);
 });
 
 test('FunASR measures a cold watch start separately from inference and reports zero startup when warm', async t => {

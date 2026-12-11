@@ -30,6 +30,16 @@ worktrees also stayed locked for some minutes after their terminals closed. Afte
 chat-voice-translate (follow-up running), watch-speech-resident (new), huddesk-vid and tailscale-reconnect (other
 sessions). Not touched: workspaces\orca-glass\hud-export-test-* (two test folders from 2026-12-10, not worktrees).
 
+2026-12-11 UTC worker watch-speech-resident (Codex GPT-6, NOT merged). The bridge 1.0.261 watch dictation
+took 17,154 ms, including 15,149 ms waiting for FunASR after its idle timeout. A configured watch key now
+keeps FunASR resident by default (about 1.4 GB on the bridge PC). Key setup and revocation apply while the
+bridge is running. Self-hosters can set `watch.speechResident` to `false` in `bridge/config.local.json` to use the
+10-minute watch idle window. Resident worker exits and failures schedule a background retry after ten
+minutes. Watch dictation logs the engine and stage timings. Fake-worker and HTTP tests cover hours of
+residency, idle expiry, key setup and revocation, background retry, and engine logging. The full Node suite
+ran 1,679 tests (1,677 passed, 0 failed, 2 skipped). This worker held beta, push, merge and bridge restart
+per the brief. Live watch verification is pending.
+
 2026-12-11 UTC beta 1.0.261 (bridge 1.0.261, app unchanged): coordinator merged worker watch-transcript-engine (Codex;
 3dac5f2 and 5fb77b3; merge 2a24b6d). Dispatched and reviewed by the HUD Watch coordinator session for Eugene's
 request to it ("Transcript: Garmin" / "Transcript: PC bridge, Whisper"); merge, release and restart here.

@@ -95,6 +95,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker watch-speech-resident (Codex, NOT merged): FunASR stays loaded with a watch key by default, retries failures after ten minutes, and watch dictation logs the engine.
 - 2026-12-11 UTC beta 1.0.261 (bridge 1.0.261, app unchanged): worker watch-transcript-engine (Codex, via the HUD Watch
   coordinator session) merged: watch transcripts carry an optional `engine` for the watch's 'PC bridge: <engine>'.
 - 2026-12-11 UTC beta 1.0.260 (bridge 1.0.260): worker usage-antigravity (Codex) merged: Antigravity (Gemini; Claude
