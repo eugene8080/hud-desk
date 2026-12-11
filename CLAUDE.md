@@ -99,7 +99,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
-- 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): HUD home v1 on the glasses (app/src/hud-home/, the
+- 2026-12-11 UTC beta 1.0.275 (bridge 1.0.275): HUD home page v1 is the start screen (worker hud-home-v1 merged);
+  double-click in a module -> HUD, on the HUD -> closes the app; GET /api/hud/agenda. Open: his G2 check.
+- 2026-12-11 UTC worker hud-home-v1 (Claude; merged 71acbef, beta 1.0.275): HUD home v1 on the glasses (app/src/hud-home/, the
   editor's renderer copied by scripts/build-hud-home-app.mjs), the start screen (Settings > HUD home), rail ball,
   double-click/Esc/Ctrl+0 back to the HUD, a double-click on the HUD closes the app (review fix), live clock, exchange countdowns, Markets quotes,
   messages, agenda (new GET /api/hud/agenda) and Claude 5-hour. Open: merge, beta, bridge restart, his G2 check.
@@ -682,7 +684,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.274. When Even Hub
+  1.0.275. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

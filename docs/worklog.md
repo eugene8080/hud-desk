@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.275 (bridge 1.0.275): worker hud-home-v1 (Claude) merged (71acbef): the HUD home page v1 on the
+glasses, the start screen by default (Settings > HUD home), drawn from docs/hud-home/designs/v1-investor.json by the
+editor's renderer (scripts/build-hud-home-app.mjs copies it into app/src/hud-home/); live data: phone clock,
+NYSE/HKEX countdowns, index dials and two tickers through the Markets source (5 min), Messaging, a new read-only
+GET /api/hud/agenda (bridge/hud.mjs: title, start, end only; pairing token and private-host gate), Claude 5-hour.
+Coordinator review: the first build removed every way to close the app from the glasses; fixed in 86da283 (a
+double-click on the HUD calls shutDownPageContainer(1) as the old top-level double-click did; inside a module it
+returns to the HUD). NOT done: Eugene's G2 and phone check.
+
 2026-12-11 UTC worker hud-home-editor (Claude Opus 5.5; coordinator request after Eugene chose v1): merged main
 (1c10b5c, fast-forward). Eugene's chosen design docs/hud-home/designs/v1-investor.json (format version 2) is now
 tested: tests/hud-home-design.test.mjs imports it (validateDesign leaves it unchanged, no notes, round trip) and draws

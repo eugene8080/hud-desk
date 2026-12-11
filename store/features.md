@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.274**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.275**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -545,6 +545,17 @@ Rule for every agent: each beta release updates this file in the release commit:
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
 
+### HUD home (2026-12-11)
+
+- HUD Desk opens on a HUD home page, one drawn picture with the centre of the view kept clear (design v1,
+  docs/hud-home/designs/v1-investor.json): the clock, countdowns to the NYSE open and the HKEX close, dials for the
+  S&P 500, Nasdaq 100 and Hang Seng moves, two watchlist tickers with price and change, the newest messages, today's
+  next events from your Google Calendar and a Claude 5-hour usage meter. It redraws every minute and when data
+  changes; market data follows the Markets source and its limits; missing data draws dim.
+- The module rail along the top: swipe moves the ball, click opens that module. A double-click at a module's top
+  level returns to the HUD; a double-click on the HUD closes the app. Keyboard: Ctrl+0 or Esc shows the HUD.
+- Settings > HUD home: off opens HUD Desk on the module list, as before.
+
 ### Markets (2026-12-10)
 
 - A watchlist on the glasses: one row per ticker with its name, last price and the day's signed % change. The
@@ -806,5 +817,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.274: Markets keeps only data saved by the same version of HUD Desk, so after an update a page never opens without its newest parts (the analyst pages were missing for tickers first opened before 1.0.273). The phone's saved Markets data also works on older phones.
+1.0.275: HUD Desk opens on a HUD home page: the clock, NYSE and HKEX countdowns, index dials, two tickers, new messages, today's agenda and Claude usage, drawn as one picture with the centre clear. Swipe to move along the module rail and click to open a module; a double-click in a module returns to the HUD, and on the HUD it closes the app. Settings > HUD home switches back to the module list.
 <!-- whatsnew:end -->
