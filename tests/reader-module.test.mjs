@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import * as chatLang from '../app/src/chat-lang.mjs';
 
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -24,7 +25,7 @@ const fine = load('fine-text.ts', { Uint8ClampedArray,
   require: name => ({ './i18n': i18n, './text': text, './fonts/glyphs': glyphs, './fonts/proportional': proportional })[name] });
 const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': { api: {} } })[name] });
 const sort = load('sort.ts', { require: () => i18n });
-const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list, './sort': sort })[name] });
+const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list, './sort': sort, './chat-lang.mjs': chatLang })[name] });
 // api: the stubbed bridge calls; timers: the debounce's setTimeout, run by the test.
 function readerModule(api = {}, timers = new Map()) {
   let id = 0;

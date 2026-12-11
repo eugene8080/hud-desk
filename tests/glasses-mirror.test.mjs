@@ -269,23 +269,25 @@ test('rowZeroLayout draws the module strip as one line and still centres the ver
 });
 
 test('native reader status row mirrors left status and right page counter without clipping or overlapping', () => {
-  const state = mirror.emptyMirror();
-  mirror.applyPage(state, { textObject: [
-    { containerID: 3, containerName: 'voice', xPosition: 16, yPosition: 254, width: 544, height: 28, content: 'Click: transcribe 3 voice notes', borderWidth: 0, paddingLength: 0 },
-    { containerID: 6, containerName: 'hint', xPosition: 280, yPosition: 254, width: 280, height: 28, content: ' '.repeat(40) + 'Pg2/2', borderWidth: 0, paddingLength: 0 },
-  ] });
-  const draws = [];
-  const ctx = {
-    clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, strokeRect() {}, putImageData() {},
-    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-    measureText: line => ({ width: [...line].length * 9 }),
-    fillText: (line, x, y, max = Infinity) => draws.push({ line, x, y, right: x + Math.min([...line].length * 9, max) }),
-  };
-  mirror.drawMirror(ctx, state, 'monospace');
-  assert.equal(draws.length, 2);
-  assert.equal(draws[0].line, 'Click: transcribe 3 voice notes');
-  assert.equal(draws[1].line, 'Pg2/2');
-  assert.equal(draws[0].y, draws[1].y);
-  assert.ok(draws[0].right + 10 <= draws[1].x, 'left status stops before right page counter');
-  assert.equal(draws[1].right, 554, 'right counter sits 6 px inside right edge');
+  for (const left of ['[Tap to transcribe]', 'Image Transcribe', '[Image] Transcribe', 'Transcription failed: busy [Tap to retry]']) {
+    const state = mirror.emptyMirror();
+    mirror.applyPage(state, { textObject: [
+      { containerID: 3, containerName: 'voice', xPosition: 16, yPosition: 254, width: 544, height: 28, content: left, borderWidth: 0, paddingLength: 0 },
+      { containerID: 6, containerName: 'hint', xPosition: 280, yPosition: 254, width: 280, height: 28, content: ' '.repeat(40) + 'Pg2/2', borderWidth: 0, paddingLength: 0 },
+    ] });
+    const draws = [];
+    const ctx = {
+      clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, strokeRect() {}, putImageData() {},
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      measureText: line => ({ width: [...line].length * 9 }),
+      fillText: (line, x, y, max = Infinity) => draws.push({ line, x, y, right: x + Math.min([...line].length * 9, max) }),
+    };
+    mirror.drawMirror(ctx, state, 'monospace');
+    assert.equal(draws.length, 2, left);
+    assert.equal(draws[0].line, left);
+    assert.equal(draws[1].line, 'Pg2/2');
+    assert.equal(draws[0].y, draws[1].y);
+    assert.ok(draws[0].right + 10 <= draws[1].x, `${left}: left status stops before right page counter`);
+    assert.equal(draws[1].right, 554, 'right counter sits 6 px inside right edge');
+  }
 });

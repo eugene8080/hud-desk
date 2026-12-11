@@ -1,5 +1,6 @@
 import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatPage, type ChatTranslation, type SearchPage } from './api';
 import { intlLocale, LANGS, t, type Lang } from './i18n';
+import { isForeignText, isForeignVoice } from './chat-lang.mjs';
 import { pruneFilter } from './filters';
 import { mailDate, mailFilterColumn, pdfTag, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
 import { glassWidth, MENU_RIGHT, unreadBraces, withPdfMark, type SessionColumns } from './session-list';
@@ -9,6 +10,39 @@ export const CHAT_NETWORKS_KEY = 'chat-networks';
 export const CHAT_TRANSLATE_KEY = 'chat-translate';
 export const CHAT_TRANSCRIBE_CAP = 24;
 export type ChatTranslateChoice = 'off' | Lang;
+export type ChatPageAction = 'image' | 'transcribe' | 'translate' | 'link';
+export const CHAT_ACTION_ORDER: readonly ChatPageAction[] = ['image', 'transcribe', 'translate', 'link'];
+
+export function chatActionWord(action: ChatPageAction): string {
+  switch (action) {
+    case 'image': return t('chatActionImage');
+    case 'transcribe': return t('chatActionTranscribe');
+    case 'translate': return t('chatActionTranslate');
+    case 'link': return t('chatActionLink');
+  }
+}
+
+export function chatTapHint(action: ChatPageAction): string {
+  switch (action) {
+    case 'image': return t('chatTapImage');
+    case 'transcribe': return t('chatTapTranscribe');
+    case 'translate': return t('chatTapTranslate');
+    case 'link': return t('chatTapLink');
+  }
+}
+
+export function chatActionBarText(actions: readonly ChatPageAction[], selected?: number): string {
+  if (actions.length === 0) return '';
+  if (actions.length === 1) return chatTapHint(actions[0]);
+  return actions.map((action, i) => i === selected ? `[${chatActionWord(action)}]` : chatActionWord(action)).join(' ');
+}
+
+// True when every bracketed highlight state ('[Image] Transcribe', 'Image [Transcribe]', ...) fits
+// inside `room` next to the page counter in the current language and font.
+export function chatInlineChoiceFits(actions: readonly ChatPageAction[], room: number, measure: (value: string) => number): boolean {
+  if (actions.length < 2) return false;
+  return actions.every((_, i) => measure(chatActionBarText(actions, i)) <= room);
+}
 
 // Saved translation target: 'off' or one of the nine app languages. An old saved boolean `true`
 // (or 'true') or 'en' reads as English so existing installs keep translating to English.
@@ -152,8 +186,12 @@ type VoiceStatus = 'chatTranscribing' | 'chatNotTranscribed';
 // images: message ids of the [Photo N] / [Sticker N] rows, N from 1 (2026-11-27).
 // pdfs (2026-11-30): each '[PDF: name]' tag, its message, its place among that message's PDFs, its line.
 // links (2026-12-06): the conversation's https links, each address once at its newest place, in line order.
+// messageLines (2026-12-11): each message's line span [startLine, endLine] and whether it still needs
+// on-demand translation (foreign text or foreign transcribed voice note not yet translated/checked).
+export type ChatMessageSpan = { id: string; startLine: number; endLine: number; foreign: boolean };
 type ChatContent = ReaderContent & { voiceLines: { id: string; line: number }[]; images: string[];
-  pdfs: { messageId: string; file: number; name: string; line: number }[]; links: ReaderLink[] };
+  pdfs: { messageId: string; file: number; name: string; line: number }[]; links: ReaderLink[];
+  messageLines: ChatMessageSpan[] };
 
 function durationTag(duration?: number) {
   if (duration === undefined || !Number.isFinite(duration) || duration < 0) return '';
@@ -267,18 +305,21 @@ export function chatColumns(chat: ChatItem, { now = Date.now(), zone = phoneTime
 }
 
 export function chatReaderText(conversation: ChatConversation, statuses = new Map<string, VoiceStatus>(),
-  translations = new Map<string, ChatTranslation>()): ChatContent {
+  translations = new Map<string, ChatTranslation>(), onDemandTarget: Lang | null = null): ChatContent {
   let lineIndex = 0;
   const voiceLines: ChatContent['voiceLines'] = [];
+  const messageLines: ChatMessageSpan[] = [];
   const images: string[] = [];
   const pdfs: ChatContent['pdfs'] = [];
   // By address: a later (newer) copy of an address replaces the earlier one and moves to the end, so the values are in
   // line order, each at its newest place.
   const links = new Map<string, ReaderLink>();
   const messages = [...conversation.messages].sort((a, b) => a.date - b.date).map(message => {
+    const startLine = lineIndex;
     const who = message.own ? '/' : `> ${line(message.from) || t('chatSender')}:`;
     const voice = message.voice;
     const id = voice?.id;
+    const msgId = message.id ?? id ?? '';
     if (id && !voice.transcript) voiceLines.push({ id, line: lineIndex });
     const status = id && statuses.get(id);
     const duration = durationTag(voice?.duration);
@@ -289,7 +330,7 @@ export function chatReaderText(conversation: ChatConversation, statuses = new Ma
     const files = message.id ? message.pdfs ?? [] : [];
     files.forEach((file, i) => pdfs.push({ messageId: message.id!, file: i, name: file.name, line: lineIndex }));
     const fileTags = files.map(file => pdfTag(file.name)).join(' ');
-    const translated = translations.get(message.id ?? id ?? '');
+    const translated = translations.get(msgId);
     const original = htmlBreaks(message.text);
     const caption = translated?.textLines ? withEnglishLines(original, translated.textLines)
       : withEnglish(original, translated?.text);
@@ -302,14 +343,26 @@ export function chatReaderText(conversation: ChatConversation, statuses = new Ma
       links.set(link.url, { ...link, line: first + link.line });
     }
     const text = `${who} ${[tag, fileTags, caption, transcript].filter(Boolean).join(' ').replace(/\r\n?|\n/g, '\n  ')}`;
-    lineIndex += text.split('\n').length;
+    const span = text.split('\n').length;
+    lineIndex += span;
+    if (msgId) {
+      let foreign = false;
+      if (onDemandTarget) {
+        const textChecked = Boolean(translated && (Object.prototype.hasOwnProperty.call(translated, 'textLines') || Object.prototype.hasOwnProperty.call(translated, 'text')));
+        const voiceChecked = Boolean(translated && Object.prototype.hasOwnProperty.call(translated, 'voice'));
+        const needsText = !textChecked && isForeignText(original, onDemandTarget);
+        const needsVoice = !voiceChecked && isForeignVoice(voice, onDemandTarget);
+        foreign = needsText || needsVoice;
+      }
+      messageLines.push({ id: msgId, startLine, endLine: startLine + span - 1, foreign });
+    }
     return text;
   });
   // No blank row between messages (Eugene, 2026-11-27): the '/ ' and '> Sender:' prefixes
   // already mark where each one starts.
   const earlier = messages.slice(0, -1).join('\n');
   return { text: messages.join('\n') || t('chatEmpty'), openingOffset: earlier ? earlier.length + 1 : 0, voiceLines, images, pdfs,
-    links: [...links.values()] };
+    links: [...links.values()], messageLines };
 }
 
 export class ChatReader implements ReaderSource<ChatContent> {
@@ -317,20 +370,29 @@ export class ChatReader implements ReaderSource<ChatContent> {
   readonly refreshOnEnd = true;
   private conversation: ChatConversation = { messages: [] };
   private statuses = new Map<string, VoiceStatus>();
-  private translations = new Map<Lang, Map<string, ChatTranslation>>();
+  private autoTranslations = new Map<Lang, Map<string, ChatTranslation>>();
+  private onDemandTranslations = new Map<Lang, Map<string, ChatTranslation>>();
+  private carriedTranscribed = new Set<string>();
   private transcribingProgress: { index: number; total: number } | null = null;
   private translatingCount = 0;
   private notice = '';
+  private failure: { text: string; retry?: () => void } | null = null;
 
   constructor(readonly chat: ChatItem, private translateTarget: () => Lang | null,
+    private onDemandTarget: () => Lang | null,
     private sendTarget: () => boolean, private baseStatus: () => string, readonly hold?: () => void) {
     this.title = chatTitle(chat);
   }
 
   readonly statusText = () => this.activeStatus() || ' ';
 
-  setNotice(text: string) { this.notice = text; }
-  clearNotice() { this.notice = ''; }
+  setNotice(text: string) { this.notice = text; this.failure = null; }
+  setFailure(text: string, retry?: () => void) { this.failure = { text, retry }; this.notice = ''; }
+  clearNotice() { this.notice = ''; this.failure = null; }
+  clearOnDemand() { this.onDemandTranslations.clear(); this.carriedTranscribed.clear(); }
+  clearCarriedTranscribed() { this.carriedTranscribed.clear(); }
+  failureState(): { text: string; retry?: () => void } | null { return this.failure; }
+  isWorking(): boolean { return this.transcribingProgress !== null || this.translatingCount > 0; }
 
   workingStatus(): string {
     if (this.transcribingProgress) {
@@ -342,7 +404,7 @@ export class ChatReader implements ReaderSource<ChatContent> {
   }
 
   activeStatus(): string {
-    return this.workingStatus() || this.notice || this.baseStatus().trim();
+    return this.workingStatus() || this.failure?.text || this.notice || this.baseStatus().trim();
   }
 
   untranscribedIds(newestFirst = false, cap = CHAT_TRANSCRIBE_CAP): string[] {
@@ -350,9 +412,19 @@ export class ChatReader implements ReaderSource<ChatContent> {
     return (newestFirst ? [...ids].reverse() : ids).slice(0, cap);
   }
 
+  // Foreign untranslated voice-note IDs just transcribed on this page (Rule 6): follows them even if
+  // reflow pushed them onto the next page, until translated or the user turns away.
+  carriedForeignIds(): string[] {
+    if (!this.carriedTranscribed.size || this.translateTarget() || !this.onDemandTarget()) return [];
+    const spans = this.content().messageLines;
+    return spans.filter(span => span.foreign && this.carriedTranscribed.has(span.id)).map(span => span.id);
+  }
+
   content() {
-    const target = this.translateTarget();
-    return chatReaderText(this.conversation, this.statuses, target ? this.translations.get(target) : undefined);
+    const auto = this.translateTarget();
+    const onDemand = auto ? null : this.onDemandTarget();
+    const activeMap = auto ? this.autoTranslations.get(auto) : onDemand ? this.onDemandTranslations.get(onDemand) : undefined;
+    return chatReaderText(this.conversation, this.statuses, activeMap, onDemand);
   }
 
   // The chat's PDF attachments (2026-11-30): each adds itself to the Reader through the bridge.
@@ -370,52 +442,88 @@ export class ChatReader implements ReaderSource<ChatContent> {
     return api.chat.image(this.chat.id, id, request);
   };
 
+  private preserveCache(source: Map<Lang, Map<string, ChatTranslation>>, previous: Map<string | undefined, ChatConversation['messages'][number]>, incoming: ChatConversation['messages']) {
+    const next = new Map<Lang, Map<string, ChatTranslation>>();
+    for (const message of incoming) {
+      const id = message.id;
+      if (!id) continue;
+      const before = previous.get(id);
+      const voice = message.voice && !message.voice.transcript && before?.voice?.transcript ? before.voice : message.voice;
+      for (const [target, cachedMap] of source) {
+        const cached = cachedMap.get(id);
+        if (!cached) continue;
+        let kept = next.get(target);
+        if (!kept) { kept = new Map(); next.set(target, kept); }
+        const entry: ChatTranslation = { id };
+        if (before?.text === message.text) {
+          if (Object.prototype.hasOwnProperty.call(cached, 'text')) entry.text = cached.text;
+          if (Object.prototype.hasOwnProperty.call(cached, 'textLines')) entry.textLines = cached.textLines;
+        }
+        if (before?.voice?.transcript === voice?.transcript && Object.prototype.hasOwnProperty.call(cached, 'voice')) {
+          entry.voice = cached.voice;
+        }
+        if (Object.keys(entry).length > 1) kept.set(id, entry);
+      }
+    }
+    return next;
+  }
+
   async load() {
     const incoming = await api.chat.messages(this.chat.id);
     const previous = new Map(this.conversation.messages.map(message => [message.id, message]));
-    const nextTranslations = new Map<Lang, Map<string, ChatTranslation>>();
+    const nextAuto = this.preserveCache(this.autoTranslations, previous, incoming.messages);
+    const nextOnDemand = this.preserveCache(this.onDemandTranslations, previous, incoming.messages);
     this.conversation = {
       messages: incoming.messages.map(message => {
-        const id = message.id;
-        const before = previous.get(id);
+        const before = previous.get(message.id);
         const voice = message.voice && !message.voice.transcript && before?.voice?.transcript ? before.voice : message.voice;
-        if (id) {
-          for (const [target, cachedMap] of this.translations) {
-            const cached = cachedMap.get(id);
-            if (!cached) continue;
-            let kept = nextTranslations.get(target);
-            if (!kept) { kept = new Map(); nextTranslations.set(target, kept); }
-            kept.set(id, { id,
-              text: before?.text === message.text ? cached.text : undefined,
-              textLines: before?.text === message.text ? cached.textLines : undefined,
-              voice: before?.voice?.transcript === voice?.transcript ? cached.voice : undefined,
-            });
-          }
-        }
         return { ...message, voice: voice && { ...voice } };
       }),
     };
-    this.translations = nextTranslations;
+    this.autoTranslations = nextAuto;
+    this.onDemandTranslations = nextOnDemand;
+    this.carriedTranscribed.clear();
     return this.content();
   }
 
-  async translate(ids?: string[], onStatus?: () => Promise<void> | void) {
+  async translate(ids?: string[], onStatus?: () => Promise<void> | void, mode: 'auto' | 'onDemand' = 'auto', onRetry?: () => void) {
     const conversation = this.conversation;
-    const target = this.translateTarget();
+    const target = mode === 'auto' ? this.translateTarget() : this.onDemandTarget();
     ids ??= conversation.messages.flatMap(message => message.id ? [message.id] : []);
     if (!target || !ids.length) return false;
+    this.failure = null;
     this.translatingCount++;
     await onStatus?.();
     try {
       const { items } = await api.chat.translate(this.chat.id, ids, this.sendTarget() ? target : undefined);
       if (this.conversation !== conversation) return false;
-      let cache = this.translations.get(target);
-      if (!cache) { cache = new Map(); this.translations.set(target, cache); }
+      const store = mode === 'auto' ? this.autoTranslations : this.onDemandTranslations;
+      let cache = store.get(target);
+      if (!cache) { cache = new Map(); store.set(target, cache); }
+      const byId = new Map(items.map(item => [item.id, item]));
       for (const item of items) cache.set(item.id, { ...cache.get(item.id), ...item });
-      return this.translateTarget() === target;
+      if (mode === 'onDemand') {
+        const messagesById = new Map(conversation.messages.map(m => [m.id ?? m.voice?.id ?? '', m]));
+        for (const id of ids) {
+          this.carriedTranscribed.delete(id);
+          const msg = messagesById.get(id);
+          const existing = { id, ...cache.get(id), ...byId.get(id) };
+          if (msg?.text && !Object.prototype.hasOwnProperty.call(existing, 'textLines') && !Object.prototype.hasOwnProperty.call(existing, 'text')) {
+            existing.textLines = null;
+          }
+          if (msg?.voice?.transcript && !Object.prototype.hasOwnProperty.call(existing, 'voice')) {
+            existing.voice = null;
+          }
+          cache.set(id, existing);
+        }
+      }
+      return mode === 'auto' ? this.translateTarget() === target : (!this.translateTarget() && this.onDemandTarget() === target);
     } catch (error) {
-      if (this.conversation === conversation && this.translateTarget() === target) {
-        this.notice = t('chatTranslateFailed', chatErrorReason(error));
+      const stillMatches = mode === 'auto'
+        ? this.translateTarget() === target
+        : (!this.translateTarget() && this.onDemandTarget() === target);
+      if (this.conversation === conversation && stillMatches) {
+        this.failure = { text: t('chatTranslateFailed', chatErrorReason(error)), retry: onRetry };
       }
       return false;
     } finally {
@@ -424,12 +532,14 @@ export class ChatReader implements ReaderSource<ChatContent> {
     }
   }
 
-  async transcribe(ids: string[], repaint: () => Promise<void>, onStatus?: () => Promise<void> | void) {
+  async transcribe(ids: string[], repaint: () => Promise<void>, onStatus?: () => Promise<void> | void, onRetry?: (failedIds: string[]) => void) {
     const pending = ids.filter(id => this.statuses.get(id) !== 'chatTranscribing');
     if (!pending.length) return;
     this.notice = '';
+    this.failure = null;
     pending.forEach(id => this.statuses.set(id, 'chatTranscribing'));
     const completed: string[] = [];
+    const failed: string[] = [];
     let transcribeError = '';
     try {
       for (let i = 0; i < pending.length; i++) {
@@ -445,20 +555,32 @@ export class ChatReader implements ReaderSource<ChatContent> {
           completed.push(id);
         } catch (error) {
           this.statuses.set(id, 'chatNotTranscribed');
+          failed.push(id);
           transcribeError = t('chatTranscribeFailed', chatErrorReason(error));
-          this.notice = transcribeError;
+          this.failure = { text: transcribeError, retry: () => onRetry?.([...failed]) };
         }
         await repaint();
       }
     } finally {
       this.transcribingProgress = null;
     }
-    if (completed.length && await this.translate(completed, onStatus)) {
-      if (transcribeError && !this.notice) this.notice = transcribeError;
-      await repaint();
+    if (completed.length && this.translateTarget()) {
+      const translated = await this.translate(completed, onStatus, 'auto', () => {
+        void this.translate(completed, onStatus, 'auto').then(ok => { if (ok) return repaint(); });
+      });
+      if (translated) {
+        if (failed.length && !this.failure) this.failure = { text: transcribeError, retry: () => onRetry?.(failed) };
+        await repaint();
+      } else {
+        if (failed.length && !this.failure) this.failure = { text: transcribeError, retry: () => onRetry?.(failed) };
+        await onStatus?.();
+      }
     } else {
-      if (transcribeError && !this.notice) this.notice = transcribeError;
-      await onStatus?.();
+      if (completed.length && !this.translateTarget() && this.onDemandTarget()) {
+        for (const id of completed) this.carriedTranscribed.add(id);
+      }
+      if (failed.length) this.failure = { text: transcribeError, retry: () => onRetry?.(failed) };
+      await repaint();
     }
   }
 }

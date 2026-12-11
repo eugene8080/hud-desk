@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import * as chatLang from '../app/src/chat-lang.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
@@ -26,7 +27,7 @@ const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureT
 const list = load('session-list.ts', { __APP_VERSION__: '1.0.193', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
 const sort = load('sort.ts', { require: () => i18n });
 const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': { api: {} } })[name] });
-const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list, './sort': sort })[name] });
+const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list, './sort': sort, './chat-lang.mjs': chatLang })[name] });
 const readerModule = load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': { api: {} }, './chat': chat, './session-list': list })[name] });
 const browse = load('reader-browse.ts', { require: name => ({ './i18n': i18n, './reader-module': readerModule })[name] });
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];

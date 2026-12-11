@@ -11,6 +11,8 @@ import { largeCompany } from './fixtures/markets-large-company.mjs';
 import * as chatArticle from '../app/src/chat-article.mjs';
 // Find and Search (2026-12-02): the match rule shared with the bridge, and the list's find logic.
 import * as textMatch from '../app/src/text-match.mjs';
+// Chat foreign-language detection (2026-12-11): shared between chat.ts and bridge/beeper.mjs.
+import * as chatLang from '../app/src/chat-lang.mjs';
 
 // The real dictionary, shared by every module below (one language state).
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
@@ -140,7 +142,7 @@ const chatSource = ts.transpileModule(readFileSync(new URL('../app/src/chat.ts',
 // sandbox: extra globals, e.g. an Intl whose default zone stands in for the phone's.
 function chatModule(api, sandbox = {}) {
   const exports = {};
-  vm.runInNewContext(chatSource, { exports, require: name => ({ './i18n': i18nExports, './mail': mailModule(api), './api': { api }, './session-list': listExports, './filters': filterExports, './sort': sortExports })[name], ...sandbox });
+  vm.runInNewContext(chatSource, { exports, require: name => ({ './i18n': i18nExports, './mail': mailModule(api), './api': { api }, './session-list': listExports, './filters': filterExports, './sort': sortExports, './chat-lang.mjs': chatLang })[name], ...sandbox });
   return exports;
 }
 const readerModuleSource = ts.transpileModule(readFileSync(new URL('../app/src/reader-module.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -1575,33 +1577,59 @@ test('Chat Translate capability gating: older bridge without chatTranslateTarget
   assert.deepEqual(requests, [{ chatId: 'fixture-0', ids: ['text'], target: undefined }]);
 });
 
-test('Chat click order: voice notes first, then photo, then link; menu transcribes all pages newest first (cap 24)', async () => {
+test('Chat multi-action bar: fixed order Image, Transcribe, Translate, Link; choice gestures; menu transcribes all pages newest first (cap 24)', async () => {
   const { chat } = chatFixture();
   const transcribed = [];
   const openedPhotos = [];
+  const translated = [];
   chat.messages = async () => ({ messages: [
     { id: 'v1', own: false, from: 'Fixture sender', date: 1, text: '', media: 'Voice', voice: { id: 'v1', duration: 6 } },
     { id: 'v2', own: false, from: 'Fixture sender', date: 2, text: '', media: 'Voice', voice: { id: 'v2', duration: 9 } },
     { id: 'p1', own: false, from: 'Fixture sender', date: 3, text: 'See https://example.org/mixed-story', media: 'Photo', image: true },
   ] });
-  chat.transcribe = async (_chatId, id) => { transcribed.push(id); return { text: `Transcript ${id}`, language: 'zh' }; };
+  chat.transcribe = async (_chatId, id) => { transcribed.push(id); return { text: `今日去邊度 ${id}`, language: 'yue' }; };
+  chat.translate = async (_chatId, ids, target) => {
+    translated.push({ ids: [...ids], target });
+    return { items: ids.map(id => ({ id, voice: `Where to go today ${id}` })) };
+  };
   chat.image = async (_chatId, messageId) => { openedPhotos.push(messageId); return glassImage(10); };
   const docs = linkReader(readerFixture());
   const h = await linkHarness(chat, docs);
   await h.pickRow(2);
-  // Idle hint reflects voice notes first (before photo and link).
-  assert.equal(container(h, 'voice').content.trim(), 'Click: transcribe 2 voice notes');
+  // Idle bar shows short action words in fixed order: Image, Transcribe, Link.
+  assert.equal(container(h, 'voice').content.trim(), 'Image Transcribe Link');
   assert.equal(container(h, 'hint').content.trim(), 'Pg1/1');
   assert.ok(h.pages.at(-1).menuObject.menuItems.some(({ itemID, itemName }) => itemID === 1125 && itemName === 'Transcribe voice notes'));
-  // 1st click transcribes voice notes (NOT photo, NOT link).
+  // 1st tap opens inline choice with first highlighted: '[Image] Transcribe Link'.
+  await h.tap();
+  assert.equal(container(h, 'voice').content.trim(), '[Image] Transcribe Link');
+  assert.deepEqual(transcribed, []);
+  assert.deepEqual(openedPhotos, []);
+  // Swipe moves highlight to Transcribe, tap runs it.
+  await h.scroll('down');
+  assert.equal(container(h, 'voice').content.trim(), 'Image [Transcribe] Link');
   await h.tap();
   await h.flush();
   assert.deepEqual(transcribed, ['v1', 'v2']);
   assert.deepEqual(openedPhotos, []);
   assert.deepEqual(docs.calls.add, []);
-  // Now all voice notes are transcribed; status row shifts to photo.
-  assert.equal(container(h, 'voice').content.trim(), 'Click: open photo');
-  // 2nd click opens the photo (NOT the link).
+  // Voice notes were Cantonese (foreign to English app): Translate is now offered in fixed order.
+  assert.equal(container(h, 'voice').content.trim(), 'Image Translate Link');
+  // Open choice, swipe to Translate, tap translates on demand.
+  await h.tap();
+  assert.equal(container(h, 'voice').content.trim(), '[Image] Translate Link');
+  await h.scroll('down');
+  assert.equal(container(h, 'voice').content.trim(), 'Image [Translate] Link');
+  await h.tap();
+  await h.flush();
+  assert.equal(translated.length, 1);
+  assert.deepEqual(translated[0].ids.sort(), ['v1', 'v2']);
+  assert.match(container(h, 'body').content, /Where to go\s+today v1/);
+  // After translating, bar drops Translate -> 'Image Link'.
+  assert.equal(container(h, 'voice').content.trim(), 'Image Link');
+  // Tap opens '[Image] Link', tap runs Image.
+  await h.tap();
+  assert.equal(container(h, 'voice').content.trim(), '[Image] Link');
   await h.tap();
   await h.flush();
   assert.deepEqual(openedPhotos, ['p1']);
@@ -1622,7 +1650,7 @@ test('Chat click order: voice notes first, then photo, then link; menu transcrib
   many.chat.transcribe = async (_chatId, id) => { order.push(id); return { text: `Text ${id}`, language: 'yue' }; };
   const m = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: many.chat });
   await m.pickRow(2);
-  // Newest page has no voice notes, photo, or link -> keeps [Tap&Hold for Input], but menu still offers Transcribe voice notes.
+  // Newest page has no voice notes, photo, foreign text, or link -> keeps [Tap&Hold for Input], but menu still offers Transcribe voice notes.
   assert.equal(container(m, 'voice').content.trim(), '');
   assert.match(container(m, 'hint').content, /\[Tap&Hold for Input\]/);
   assert.ok(m.pages.at(-1).menuObject.menuItems.some(({ itemID }) => itemID === 1125));
@@ -1633,7 +1661,7 @@ test('Chat click order: voice notes first, then photo, then link; menu transcrib
   assert.equal(order[23], 'vn-3');
 });
 
-test('Chat status row reports working progress, done state, and every failure (transcribe, translate, photo, link) in native and fine text', async () => {
+test('Chat status row ignores taps while working, shows failure + [Tap to retry], and retries every failure (transcribe, translate, photo, link) in native and fine text', async () => {
   const { chat } = chatFixture();
   const pendingTranscribe = [];
   const pendingTranslate = [];
@@ -1651,20 +1679,37 @@ test('Chat status row reports working progress, done state, and every failure (t
     chat,
   });
   await h.pickRow(2);
-  // Open triggers background translate -> 'Translating…'.
+  // Open triggers background auto-translate -> 'Translating…'; taps while working are ignored.
   assert.equal(container(h, 'voice').content.trim(), 'Translating…');
   assert.equal(container(h, 'hint').content.trim(), 'Pg1/1');
-  // Translation failure shows localized reason until next action.
+  await h.tap();
+  assert.equal(pendingTranscribe.length, 0, 'tap ignored while translating');
+  // Translation failure shows localized reason + '[Tap to retry]'.
   pendingTranslate.shift().reject(new Error('translation-model'));
   await h.flush();
-  assert.equal(container(h, 'voice').content.trim(), 'Translation failed: model unavailable');
-  // Click starts transcribing (clears previous failure) -> 'Transcribing 1 of 2…' then 'Transcribing 2 of 2…'.
+  assert.match(container(h, 'voice').content.trim(), /^Translation failed:.*\[Tap to retry\]$/);
+  // Tap retries the failed translation!
+  await h.tap();
+  assert.equal(container(h, 'voice').content.trim(), 'Translating…');
+  assert.equal(pendingTranslate.length, 1);
+  pendingTranslate.shift().resolve({ items: [] });
+  await h.flush();
+  // With Translate: ja active (automatic), only Image and Transcribe are offered (no Translate action).
+  assert.equal(container(h, 'voice').content.trim(), 'Image Transcribe');
+  // Choose Transcribe: tap opens choice, swipe selects Transcribe, tap starts transcribing.
+  await h.tap();
+  assert.equal(container(h, 'voice').content.trim(), '[Image] Transcribe');
+  await h.scroll('down');
+  assert.equal(container(h, 'voice').content.trim(), 'Image [Transcribe]');
   await h.tap();
   assert.equal(container(h, 'voice').content.trim(), 'Transcribing 1 of 2…');
+  // Tap while transcribing is ignored.
+  await h.tap();
+  assert.equal(pendingTranscribe.length, 1);
   pendingTranscribe.shift().resolve({ text: '第一句。', language: 'zh' });
   await h.flush();
   assert.equal(container(h, 'voice').content.trim(), 'Transcribing 2 of 2…');
-  // Second voice note fails -> 'Transcription failed: busy', while first still translates into Japanese!
+  // Second voice note fails -> 'Transcription failed: busy [Tap to retry]', while first still auto-translates into Japanese!
   pendingTranscribe.shift().reject(new Error('voice-busy'));
   await h.flush();
   assert.equal(container(h, 'voice').content.trim(), 'Translating…');
@@ -1672,35 +1717,41 @@ test('Chat status row reports working progress, done state, and every failure (t
   assert.equal(pendingTranslate[0].target, 'ja');
   pendingTranslate.shift().resolve({ items: [{ id: 'v1', voice: '最初の文。' }] });
   await h.flush();
-  // After translation succeeds, the transcription failure on v2 stays visible until the next action.
-  assert.equal(container(h, 'voice').content.trim(), 'Transcription failed: busy');
+  // After translation succeeds, the transcription failure on v2 stays visible with [Tap to retry].
+  assert.equal(container(h, 'voice').content.trim(), 'Transcription failed: busy [Tap to retry]');
   assert.match(container(h, 'body').content, /第一句。 \(最初の文。\)/);
-  // Retry click succeeds on v2 -> translates -> done -> status shifts to 'Click: open photo'.
+  // Retry tap succeeds on v2 -> auto-translates -> done -> single action '[Tap for image]'.
   await h.tap();
   assert.equal(container(h, 'voice').content.trim(), 'Transcribing…');
   pendingTranscribe.shift().resolve({ text: '第二句。', language: 'zh' });
   await h.flush();
   pendingTranslate.shift().resolve({ items: [{ id: 'v2', voice: '二番目の文。' }] });
   await h.flush();
-  assert.equal(container(h, 'voice').content.trim(), 'Click: open photo');
-  // Photo open failure (glasses reject image page): shows 'Photo failed: …' in status row.
+  assert.equal(container(h, 'voice').content.trim(), '[Tap for image]');
+  // Photo open failure (glasses reject image page): shows 'Photo failed: … [Tap to retry]' and retry tap re-attempts.
   const origRebuild = h.bridge.rebuildPageContainer;
   h.bridge.rebuildPageContainer = async () => false;
   await h.tap();
   await h.flush();
+  assert.match(container(h, 'voice').content.trim(), /^Photo failed: .*\[Tap to retry\]$/);
   h.bridge.rebuildPageContainer = origRebuild;
-  assert.match(container(h, 'voice').content.trim(), /^Photo failed: /);
+  await h.tap();
+  await h.flush();
+  assert.equal(h.pages.at(-1).imageObject?.[0]?.containerName, 'fine-0', 'retry tap opens the photo');
+  await h.back();
 
-  // Link open failure (glasses reject adding page): shows 'Link failed: …' in status row.
+  // Link open failure (glasses reject adding page): shows 'Link failed: … [Tap to retry]'.
   const linkChat = chatFixture();
   linkChat.chat.messages = async () => ({ messages: [{ id: 'l1', own: false, from: 'Fixture sender', date: 1, text: 'Read https://example.org/fail-link' }] });
   const l = await linkHarness(linkChat.chat, linkReader(readerFixture()));
   await l.pickRow(2);
-  assert.equal(container(l, 'voice').content.trim(), 'Click: open link');
+  assert.equal(container(l, 'voice').content.trim(), '[Tap for link]');
+  const origLinkRebuild = l.bridge.rebuildPageContainer;
   l.bridge.rebuildPageContainer = async () => false;
   await l.tap();
   await l.flush();
-  assert.match(container(l, 'voice').content.trim(), /^Link failed: /);
+  assert.match(container(l, 'voice').content.trim(), /^Link failed: .*\[Tap to retry\]$/);
+  l.bridge.rebuildPageContainer = origLinkRebuild;
 
   // Fine-text mode ('terminus') updates pixel status tiles cleanly without error.
   const fineChat = chatFixture();
@@ -1714,6 +1765,260 @@ test('Chat status row reports working progress, done state, and every failure (t
   await f.tap();
   await f.flush();
   assert.ok(f.images.length > tilesBefore, 'fine-text chat repaints status tiles on transcription and failure');
+});
+
+test('Chat single tap actions: voice in target lang stops after transcribe; foreign voice offers [Tap to translate]; foreign text (CJK & Latin) translates on demand when Translate is Off', async () => {
+  // 1. Voice note in English (app lang en, Translate Off): tap 1 transcribes -> bar returns to [Tap&Hold for Input].
+  const same = chatFixture();
+  const sameTrans = [];
+  same.chat.messages = async () => ({ messages: [
+    { id: 'v-en', own: false, from: 'Fixture sender', date: 1, text: '', media: 'Voice', voice: { id: 'v-en', duration: 5 } },
+  ] });
+  same.chat.transcribe = async () => ({ text: 'See you tomorrow morning.', language: 'en' });
+  same.chat.translate = async (_c, ids) => { sameTrans.push([...ids]); return { items: [] }; };
+  const s = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], chatTranslateTargets: ['en', 'fr', 'ja'] }, storage: { module: 'chat' }, chat: same.chat });
+  await s.pickRow(2);
+  assert.equal(container(s, 'voice').content.trim(), '[Tap to transcribe]');
+  await s.tap();
+  await s.flush();
+  assert.equal(container(s, 'voice').content.trim(), '');
+  assert.match(container(s, 'hint').content, /\[Tap&Hold for Input\]/);
+  assert.deepEqual(sameTrans, []);
+
+  // 2. Voice note in Cantonese (foreign to English app, Translate Off): tap 1 transcribes -> [Tap to translate] -> tap 2 translates.
+  const foreign = chatFixture();
+  const transCalls = [];
+  foreign.chat.messages = async () => ({ messages: [
+    { id: 'v-yue', own: false, from: 'Fixture sender', date: 1, text: '', media: 'Voice', voice: { id: 'v-yue', duration: 7 } },
+  ] });
+  foreign.chat.transcribe = async () => ({ text: '聽日見面。', language: 'yue' });
+  foreign.chat.translate = async (_c, ids, target) => {
+    transCalls.push({ ids: [...ids], target });
+    return { items: [{ id: 'v-yue', voice: 'See you tomorrow.' }] };
+  };
+  const f = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], chatTranslateTargets: ['en', 'fr', 'ja'] }, storage: { module: 'chat' }, chat: foreign.chat });
+  await f.pickRow(2);
+  assert.equal(container(f, 'voice').content.trim(), '[Tap to transcribe]');
+  await f.tap();
+  await f.flush();
+  assert.equal(transCalls.length, 0, 'Translate: Off does not auto-translate after transcription');
+  assert.equal(container(f, 'voice').content.trim(), '[Tap to translate]');
+  await f.tap();
+  await f.flush();
+  assert.deepEqual(transCalls, [{ ids: ['v-yue'], target: 'en' }]);
+  assert.match(container(f, 'body').content, /聽日見面。 \(See you\s+tomorrow\.\)/);
+  assert.equal(container(f, 'voice').content.trim(), '');
+  assert.match(container(f, 'hint').content, /\[Tap&Hold for Input\]/);
+
+  // 3. Foreign Latin text (French while app lang is English, Translate Off) offers [Tap to translate], while switching app lang to French treats French as native and English as foreign.
+  const latin = chatFixture();
+  const latinCalls = [];
+  latin.chat.messages = async () => ({ messages: [
+    { id: 'm-fr', own: false, from: 'Fixture sender', date: 1, text: 'Bonjour, nous sommes tous dans le train pour demain.' },
+  ] });
+  latin.chat.translate = async (_c, ids, target) => {
+    latinCalls.push({ ids: [...ids], target });
+    return { items: [{ id: 'm-fr', textLines: ['Hello, we are all on the train for tomorrow.'] }] };
+  };
+  const l = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], chatTranslateTargets: ['en', 'fr'] }, storage: { module: 'chat' }, chat: latin.chat });
+  await l.pickRow(2);
+  assert.equal(container(l, 'voice').content.trim(), '[Tap to translate]');
+  await l.tap();
+  await l.flush();
+  assert.deepEqual(latinCalls, [{ ids: ['m-fr'], target: 'en' }]);
+  assert.match(container(l, 'body').content, /\(Hello, we are all on the train/);
+  assert.equal(container(l, 'voice').content.trim(), '');
+
+  // Same French message with app language = French (Translate Off): not foreign -> [Tap&Hold for Input]; an English message IS foreign -> translates into 'fr'.
+  const frApp = chatFixture();
+  const frCalls = [];
+  frApp.chat.messages = async () => ({ messages: [
+    { id: 'm-fr', own: false, from: 'Fixture sender', date: 1, text: 'Bonjour, nous sommes tous dans le train pour demain.' },
+  ] });
+  try {
+    const lf = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], chatTranslateTargets: ['en', 'fr'] }, storage: { module: 'chat', lang: 'fr' }, chat: frApp.chat });
+    await lf.pickRow(2);
+    assert.equal(container(lf, 'voice').content.trim(), '');
+    frApp.chat.messages = async () => ({ messages: [
+      { id: 'm-en', own: false, from: 'Fixture sender', date: 2, text: 'Please check the schedule and tell me when you are ready tomorrow.' },
+    ] });
+    frApp.chat.translate = async (_c, ids, target) => {
+      frCalls.push({ ids: [...ids], target });
+      return { items: [{ id: 'm-en', textLines: ['Vérifie le planning pour demain.'] }] };
+    };
+    const le = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], chatTranslateTargets: ['en', 'fr'] }, storage: { module: 'chat', lang: 'fr' }, chat: frApp.chat });
+    await le.pickRow(2);
+    assert.equal(container(le, 'voice').content.trim(), '[Appui: traduire]');
+    await le.tap();
+    await le.flush();
+    assert.deepEqual(frCalls, [{ ids: ['m-en'], target: 'fr' }]);
+  } finally {
+    i18nExports.setLang('en');
+  }
+});
+
+test('Chat 4-action choice bar: swipe moves without turning pages, double-tap cancels without leaving chat, hold closes choice and dictates, fallback list when bar does not fit', async () => {
+  const { chat } = chatFixture();
+  const wantedImages = [];
+  const transcribed = [];
+  const translated = [];
+  chat.messages = async () => ({ messages: [
+    ...Array.from({ length: 12 }, (_, i) => ({
+      id: `old-${i}`, own: true, from: '', date: i + 1, text: `Earlier plain message line ${i} to create a previous page in this chat.`,
+    })),
+    { id: 'p1', own: false, from: 'Fixture sender', date: 20, text: '今晚見 https://example.org/four-actions', media: 'Photo', image: true },
+    { id: 'v1', own: false, from: 'Fixture sender', date: 21, text: '', media: 'Voice', voice: { id: 'v1', duration: 6 } },
+  ] });
+  chat.image = async (_c, id) => { wantedImages.push(id); return glassImage(10); };
+  chat.transcribe = async (_c, id) => { transcribed.push(id); return { text: 'Synthetic clip.', language: 'en' }; };
+  chat.translate = async (_c, ids) => { translated.push([...ids]); return { items: [{ id: 'p1', textLines: ['See you tonight https://example.org/four-actions'] }] }; };
+  const docs = linkReader(readerFixture());
+  const h = await linkHarness(chat, docs, ['coding', 'chat', 'reader'], { chatTranslateTargets: ['en', 'ja'], voice: true });
+  await h.pickRow(2);
+  const pageHint = container(h, 'hint').content.trim();
+  assert.match(pageHint, /^Pg[2-9]\/[2-9]$/, 'opened on a multi-page chat newest page');
+  assert.equal(container(h, 'voice').content.trim(), 'Image Transcribe Translate Link');
+
+  // Tap opens inline choice with first highlighted; swipe moves highlight through all 4 without turning pages.
+  await h.tap();
+  assert.equal(container(h, 'voice').content.trim(), '[Image] Transcribe Translate Link');
+  assert.equal(container(h, 'hint').content.trim(), pageHint);
+  await h.scroll('down');
+  assert.equal(container(h, 'voice').content.trim(), 'Image [Transcribe] Translate Link');
+  assert.equal(container(h, 'hint').content.trim(), pageHint);
+  await h.scroll('down');
+  assert.equal(container(h, 'voice').content.trim(), 'Image Transcribe [Translate] Link');
+  await h.scroll('down');
+  assert.equal(container(h, 'voice').content.trim(), 'Image Transcribe Translate [Link]');
+  await h.scroll('down');
+  assert.equal(container(h, 'voice').content.trim(), '[Image] Transcribe Translate Link', 'wraps forward');
+  await h.scroll('up');
+  assert.equal(container(h, 'voice').content.trim(), 'Image Transcribe Translate [Link]', 'wraps backward');
+  assert.equal(container(h, 'hint').content.trim(), pageHint, 'swiping in choice never turned pages');
+
+  // Double-tap cancels choice without leaving the chat.
+  await h.back();
+  assert.equal(container(h, 'voice').content.trim(), 'Image Transcribe Translate Link');
+  assert.equal(container(h, 'hint').content.trim(), pageHint);
+
+  // Hold while choice is open closes choice and starts dictation.
+  await h.tap();
+  assert.equal(container(h, 'voice').content.trim(), '[Image] Transcribe Translate Link');
+  h.press();
+  await h.flush();
+  assert.ok(h.mic.includes(true), 'hold starts microphone dictation');
+  await h.back();
+  h.release();
+  await h.flush();
+  assert.equal(container(h, 'voice').content.trim(), 'Image Transcribe Translate Link', 'returning from dictation leaves choice closed');
+
+  // Fallback list when action words do not fit beside the page counter: tap opens picker list, double-tap cancels, tap runs chosen action.
+  const enDict = i18nExports.dictionaryFor('en');
+  const savedTranscribe = enDict.chatActionTranscribe;
+  const savedTranslate = enDict.chatActionTranslate;
+  try {
+    enDict.chatActionTranscribe = 'TranscribeVoiceNoteLongLabel';
+    enDict.chatActionTranslate = 'TranslateMessageLongLabel';
+    await h.tap();
+    assert.deepEqual(choiceRows(h), ['> Image', '  TranscribeVoiceNoteLongLabel', '  TranslateMessageLongLabel', '  Link']);
+    await h.back();
+    assert.match(container(h, 'body').content, /four-actions/, 'double-tap closes fallback list back to chat');
+    // Hold in the fallback list closes it and starts dictation too.
+    await h.tap();
+    assert.deepEqual(choiceRows(h), ['> Image', '  TranscribeVoiceNoteLongLabel', '  TranslateMessageLongLabel', '  Link']);
+    const micBefore = h.mic.length;
+    h.press();
+    await h.flush();
+    assert.ok(h.mic.slice(micBefore).includes(true), 'hold in fallback list starts microphone dictation');
+    await h.back();
+    h.release();
+    await h.flush();
+    await h.tap();
+    await h.scroll('down');
+    await h.scroll('down');
+    await h.tap();
+    await h.flush();
+    assert.deepEqual(translated, [['p1']]);
+    assert.match(container(h, 'body').content, /See you tonight/);
+  } finally {
+    enDict.chatActionTranscribe = savedTranscribe;
+    enDict.chatActionTranslate = savedTranslate;
+  }
+
+  // Fine-text mode ('terminus'): choice bar opens, moves, and runs without error.
+  const fineHarness = await moduleHarness({
+    capabilities: { modules: ['coding', 'chat', 'reader'], chatTranslateTargets: ['en'] },
+    storage: { module: 'chat', 'reader-text': 'terminus' },
+    chat,
+    reader: docs.reader,
+  });
+  await fineHarness.pickRow(2);
+  const tilesBefore = fineHarness.images.length;
+  await fineHarness.tap();
+  await fineHarness.scroll('down');
+  await fineHarness.tap();
+  await fineHarness.flush();
+  assert.ok(fineHarness.images.length > tilesBefore);
+  assert.deepEqual(transcribed, ['v1']);
+});
+
+test('Chat transcription reflow: [Tap to translate] follows the newly transcribed foreign voice note even when reflow pushes it to the next page', async () => {
+  const { chat } = chatFixture();
+  const translated = [];
+  chat.messages = async () => ({ messages: [
+    ...Array.from({ length: 7 }, (_, i) => ({
+      id: `filler-${i}`, own: true, from: '', date: i + 1, text: `Plain English line ${i} filling the top of the opening page.`,
+    })),
+    { id: 'v-reflow', own: false, from: 'Fixture sender', date: 20, text: '', media: 'Voice', voice: { id: 'v-reflow', duration: 18 } },
+    { id: 'tail', own: true, from: '', date: 21, text: 'Okay, got it.' },
+  ] });
+  // Long Cantonese transcript pushes the conversation from 1 page to 2 pages so v-reflow spans/reflows onto page 2.
+  chat.transcribe = async () => ({
+    text: '今晚七點喺碼頭外面等大家，記住帶齊資料同埋雨傘，因為天文台話夜晚可能會落大雨，如果遲到記得早啲通知我哋一聲，多謝晒大家配合。',
+    language: 'yue',
+  });
+  chat.translate = async (_c, ids, target) => {
+    translated.push({ ids: [...ids], target });
+    return { items: [{ id: 'v-reflow', voice: 'Meet outside the pier at 7pm tonight and bring umbrellas.' }] };
+  };
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], chatTranslateTargets: ['en'] }, storage: { module: 'chat' }, chat });
+  await h.pickRow(2);
+  assert.equal(container(h, 'hint').content.trim(), 'Pg1/1');
+  assert.equal(container(h, 'voice').content.trim(), '[Tap to transcribe]');
+  await h.tap();
+  await h.flush();
+  // Page count increased due to reflow, and [Tap to translate] follows v-reflow immediately.
+  assert.match(container(h, 'hint').content.trim(), /^Pg[12]\/2$/);
+  assert.equal(container(h, 'voice').content.trim(), '[Tap to translate]');
+  // Even if the user flips to page 2 (where the reflowed transcript continues), [Tap to translate] is still offered.
+  if (container(h, 'hint').content.trim() === 'Pg1/2') {
+    await h.scroll('down');
+    assert.equal(container(h, 'hint').content.trim(), 'Pg2/2');
+    assert.equal(container(h, 'voice').content.trim(), '[Tap to translate]');
+  }
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(translated, [{ ids: ['v-reflow'], target: 'en' }]);
+  assert.match(container(h, 'body').content, /Meet outside the pier/);
+});
+
+test('Chat multiple images on a page: [Tap for image] opens the first and the viewer pages to the others', async () => {
+  const { chat } = chatFixture();
+  const opened = [];
+  chat.messages = async () => ({ messages: [
+    { id: 'img-1', own: false, from: 'Fixture sender', date: 1, text: 'First photo', media: 'Photo', image: true },
+    { id: 'img-2', own: false, from: 'Fixture sender', date: 2, text: 'Second photo', media: 'Photo', image: true },
+  ] });
+  chat.image = async (_c, id) => { opened.push(id); return glassImage(10); };
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
+  await h.pickRow(2);
+  assert.equal(container(h, 'voice').content.trim(), '[Tap for image]');
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(opened, ['img-1']);
+  await h.scroll('down');
+  await h.flush();
+  assert.deepEqual(opened, ['img-1', 'img-2']);
 });
 
 test('Chat translates each new transcript and keeps the newest message visible after older translations reflow', async () => {
@@ -3791,8 +4096,8 @@ test('Chat links: several on the page get a picker (host first, cut to the row);
   assert.deepEqual(older.calls.add, [{ url: 'https://example.org/older' }]);
 });
 
-test('Chat click: the page\'s voice notes first, then its photo, then its link (several: the picker); a link on another page: nothing', async () => {
-  // A photo and a link on the page: the photo opens.
+test('Chat tap: single action runs directly; 2+ actions open choice bar in fixed order; a link on another page: nothing', async () => {
+  // A photo and a link on the page: 2 actions -> 'Image Link'; tap opens '[Image] Link', tap opens photo.
   const photo = chatFixture();
   const wanted = [];
   photo.chat.messages = async () => ({ messages: [{ id: 'm1', own: false, from: 'Fixture sender', date: 2, text: 'Look https://example.org/photo-story', media: 'Photo', image: true }] });
@@ -3800,11 +4105,14 @@ test('Chat click: the page\'s voice notes first, then its photo, then its link (
   const photoDocs = linkReader(readerFixture());
   const p = await linkHarness(photo.chat, photoDocs);
   await p.pickRow(2);
+  assert.equal(container(p, 'voice').content.trim(), 'Image Link');
+  await p.tap();
+  assert.equal(container(p, 'voice').content.trim(), '[Image] Link');
   await p.tap();
   await p.flush();
   assert.deepEqual(wanted, ['m1']);
   assert.deepEqual(photoDocs.calls.add, []);
-  // A voice note without a transcript and a link on the page: the click transcribes.
+  // A voice note (English) and a link on the page: 2 actions -> 'Transcribe Link'; choose Transcribe, then only '[Tap for link]' remains.
   const voice = chatFixture();
   const transcribed = [];
   voice.chat.messages = async () => ({ messages: [
@@ -3815,11 +4123,15 @@ test('Chat click: the page\'s voice notes first, then its photo, then its link (
   const voiceDocs = linkReader(readerFixture());
   const v = await linkHarness(voice.chat, voiceDocs);
   await v.pickRow(2);
+  assert.equal(container(v, 'voice').content.trim(), 'Transcribe Link');
+  await v.tap();
+  assert.equal(container(v, 'voice').content.trim(), '[Transcribe] Link');
   await v.tap();
   await v.flush();
   assert.deepEqual(transcribed, ['v1']);
   assert.deepEqual(voiceDocs.calls.add, []);
-  // The voice note transcribed: the next click opens the link.
+  // The English voice note transcribed: only link remains -> single tap opens the link directly.
+  assert.equal(container(v, 'voice').content.trim(), '[Tap for link]');
   await v.tap();
   await v.flush();
   assert.deepEqual(voiceDocs.calls.add, [{ url: 'https://example.org/voice-story' }]);
@@ -3830,6 +4142,7 @@ test('Chat click: the page\'s voice notes first, then its photo, then its link (
   const oneDocs = linkReader(readerFixture());
   const o = await linkHarness(one.chat, oneDocs);
   await o.pickRow(2);
+  assert.equal(container(o, 'voice').content.trim(), '[Tap for link]');
   await o.tap();
   await o.flush();
   assert.deepEqual(oneDocs.calls.add, [{ url: GIFT_URL }]);
@@ -3842,6 +4155,7 @@ test('Chat click: the page\'s voice notes first, then its photo, then its link (
   const twoDocs = linkReader(readerFixture());
   const t2 = await linkHarness(two.chat, twoDocs);
   await t2.pickRow(2);
+  assert.equal(container(t2, 'voice').content.trim(), '[Tap for link]');
   await t2.tap();
   assert.deepEqual(choiceRows(t2), ['Which link?', '> example.org/one', '  example.org/two']);
   assert.deepEqual(twoDocs.calls.add, []);

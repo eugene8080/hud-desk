@@ -57,7 +57,7 @@ import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './c
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
 import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
-import { Chat, ChatReader, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatColumns, chatErrorReason, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatTranslateChoice } from './chat';
+import { Chat, ChatReader, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatActionBarText, chatActionWord, chatColumns, chatErrorReason, chatInlineChoiceFits, chatTapHint, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatMessageSpan, type ChatPageAction, type ChatTranslateChoice } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { applyDraftEdit, draftEdit } from './draft-keys';
@@ -130,7 +130,7 @@ type Screen = (
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
       strip?: GlassModule }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
@@ -530,6 +530,10 @@ let chatFeatures: ChatFeatures = { transcribe: true, translate: true };
 let orcaAvailable = true;
 const activeChatTranslateTarget = (): Lang | null =>
   chatFeatures.translate && chatTranslate !== 'off' && chatTranslateTargets.includes(chatTranslate) ? chatTranslate : null;
+const onDemandTranslateTarget = (): Lang | null =>
+  chatFeatures.translate && !activeChatTranslateTarget()
+    ? (chatTranslateTargets.includes(getLang()) ? getLang() : 'en')
+    : null;
 const chatTranslateDisplay = (): ChatTranslateChoice => activeChatTranslateTarget() ?? 'off';
 // Save on the PC (2026-12-01; capabilities.readerExport): the phone offers it with sharing.
 let readerExport = false;
@@ -837,19 +841,71 @@ function pageLinks(s: TextScreen, pageIndex = s.offset ?? 0): ReaderLink[] {
   return page ? all.filter(item => item.line >= page.firstLine && item.line <= page.lastLine) : [];
 }
 
-// Left status text for a Chat reader page: working state, failure/outcome notice, else a click hint
-// matching the page's click action order (voice notes -> photo -> link). Empty when nothing else to say
-// so the right side keeps '[Tap&Hold for Input]'.
-function chatStatusForPage(s: TextScreen, pageIndex = s.offset ?? 0): string {
+function pageTranslatableIds(s: TextScreen, pageIndex = s.offset ?? 0): string[] {
+  if (!(s.reader instanceof ChatReader) || !onDemandTranslateTarget()) return [];
+  const page = readerLayout(s)[pageIndex];
+  const ids = new Set<string>();
+  if (page) {
+    for (const span of s.messageLines ?? []) {
+      if (span.foreign && span.endLine >= page.firstLine && span.startLine <= page.lastLine) ids.add(span.id);
+    }
+  }
+  for (const id of s.reader.carriedForeignIds()) ids.add(id);
+  return [...ids];
+}
+
+// Available tap actions on the visible Chat page in Eugene's fixed order (2026-12-11):
+// Image, Transcribe, Translate, Link.
+function chatPageActions(s: TextScreen, pageIndex = s.offset ?? 0): ChatPageAction[] {
+  if (!(s.reader instanceof ChatReader)) return [];
+  const actions: ChatPageAction[] = [];
+  if (pageImage(s, pageIndex) !== undefined) actions.push('image');
+  if (chatFeatures.transcribe && pageVoiceIds(s, pageIndex).length) actions.push('transcribe');
+  if (pageTranslatableIds(s, pageIndex).length) actions.push('translate');
+  if (pageLinks(s, pageIndex).length) actions.push('link');
+  return actions;
+}
+
+function formatChatFailure(reason: string, room: number, measure: (value: string) => number): string {
+  const retry = tr('chatTapRetry');
+  const suffix = ` ${retry}`;
+  if (measure(reason + suffix) <= room) return reason + suffix;
+  const leftRoom = room - measure(suffix);
+  if (leftRoom >= measure('…')) return `${clipToWidth(reason, leftRoom, measure)}${suffix}`;
+  return clipToWidth(retry, room, measure);
+}
+
+function chatStatusMetrics(s: TextScreen, pageIndex = s.offset ?? 0): { room: number; measure: (value: string) => number; where: string } {
+  const pages = readerLayout(s);
+  const where = s.refreshing ? tr('refreshing') : tr('pageCounter', pageIndex + 1, pages.length);
+  if (s.fine) {
+    const font = s.fine;
+    const measure = (value: string) => fineCells(value, font);
+    const room = Math.max(0, fineLayout(font).columns - measure(where) - measure(' '));
+    return { room, measure, where };
+  }
+  return { room: Math.max(0, VOICE.width - glassWidth(where) - 16), measure: glassWidth, where };
+}
+
+// Left status text for a Chat reader page (Eugene's 2026-12-11 design):
+// working progress -> failure + '[Tap to retry]' -> transient notice -> single action hint
+// ('[Tap for image]' / '[Tap to transcribe]' / '[Tap to translate]' / '[Tap for link]') ->
+// multi-action bar ('Image Transcribe', or '[Image] Transcribe' while choosing). Empty when
+// there is nothing to do so the right side keeps '[Tap&Hold for Input]'.
+function chatStatusForPage(s: TextScreen, pageIndex = s.offset ?? 0, metrics = chatStatusMetrics(s, pageIndex)): string {
   if (!(s.reader instanceof ChatReader)) return '';
+  const { room, measure } = metrics;
+  const working = s.reader.workingStatus();
+  if (working) return clipToWidth(working, room, measure);
+  const failure = s.reader.failureState();
+  if (failure) return formatChatFailure(failure.text, room, measure);
   const active = s.reader.activeStatus();
-  if (active) return active;
-  const voiceIds = chatFeatures.transcribe ? pageVoiceIds(s, pageIndex) : [];
-  if (voiceIds.length === 1) return tr('chatHintTranscribeOne');
-  if (voiceIds.length > 1) return tr('chatHintTranscribeMany', voiceIds.length);
-  if (pageImage(s, pageIndex) !== undefined) return tr('chatHintOpenPhoto');
-  if (pageLinks(s, pageIndex).length) return tr('chatHintOpenLink');
-  return '';
+  if (active) return clipToWidth(active, room, measure);
+  const actions = chatPageActions(s, pageIndex);
+  if (!actions.length) return '';
+  if (actions.length === 1) return clipToWidth(chatTapHint(actions[0]), room, measure);
+  const selected = s.chatChoice !== undefined ? Math.max(0, Math.min(s.chatChoice, actions.length - 1)) : undefined;
+  return clipToWidth(chatActionBarText(actions, selected), room, measure);
 }
 
 function readerStatusLeft(s: TextScreen, label?: string) {
@@ -859,9 +915,7 @@ function readerStatusLeft(s: TextScreen, label?: string) {
     if (label !== undefined && label.trim()) return label;
     bodyText(s);
     const raw = chatStatusForPage(s, s.offset ?? 0);
-    if (!raw) return ' ';
-    const page = s.refreshing ? tr('refreshing') : tr('pageCounter', (s.offset ?? 0) + 1, s.pages!.length);
-    return clipToWidth(raw, Math.max(0, VOICE.width - glassWidth(page) - 16), glassWidth) || ' ';
+    return raw || ' ';
   }
   return label ?? s.activityLabel!;
 }
@@ -906,6 +960,8 @@ function flipReader(s: TextScreen, delta: number, refreshAtEnd = true): boolean 
   }
   if (s.reader instanceof ChatReader) {
     s.reader.clearNotice();
+    s.reader.clearCarriedTranscribed();
+    s.chatChoice = undefined;
     s.fineLabel = undefined;
   }
   s.reading = true; // Freeze this snapshot and its page count while browsing.
@@ -944,9 +1000,11 @@ async function refreshReader(s: TextScreen) {
     if (s.reader?.coding) await startReaderUpdates(s)?.();
     else if (s.reader?.refreshOnEnd) {
       if (s.reader instanceof ChatReader) {
-    s.reader.clearNotice();
-    s.fineLabel = undefined;
-  }
+        s.reader.clearNotice();
+        s.reader.clearCarriedTranscribed();
+        s.chatChoice = undefined;
+        s.fineLabel = undefined;
+      }
       const loaded = await s.reader.load();
       if (current === s) {
         if (loaded.text !== s.text || s.reader instanceof ChatReader) await updateText(s.title, loaded.text, loaded.openingOffset);
@@ -1046,7 +1104,10 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   clearInterval(menuPoll);
   if (s.kind === 'text' && s.reader) s.activityLabel = s.reader.statusText?.() ?? s.activityLabel ?? readerStatus('unknown');
   if (s.kind === 'text' && s.reader && !s.voice) {
-    if (s.reader instanceof ChatReader) Object.assign(s, s.reader.content());
+    if (s.reader instanceof ChatReader) {
+      s.chatChoice = undefined;
+      Object.assign(s, s.reader.content());
+    }
     s.fine = readerText === 'native' ? undefined : readerText;
     s.tiles = undefined; // A rebuild clears every image container.
     s.menuActions = readerMenu(s);
@@ -1263,12 +1324,10 @@ function fineStatus(s: TextScreen, page: number): FineStatus {
   if (voiceOffNotice?.screen === s) return { left: tr('voiceOffOnPc'), right: tr('pageCounter', page + 1, readerLayout(s).length) };
   const label = s.fineLabel ?? s.activityLabel ?? readerStatus('unknown');
   if (s.reader instanceof ChatReader) {
-    const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(s).length);
-    const raw = (s.fineLabel?.trim() || '') || chatStatusForPage(s, page);
-    if (raw) {
-      const maxCells = Math.max(0, fineLayout(s.fine!).columns - fineCells(where, s.fine) - fineCells(' ', s.fine));
-      return { left: clipToWidth(raw, maxCells, value => fineCells(value, s.fine)), right: where };
-    }
+    const metrics = chatStatusMetrics(s, page);
+    const { where, room, measure } = metrics;
+    const raw = s.fineLabel?.trim() ? clipToWidth(s.fineLabel.trim(), room, measure) : chatStatusForPage(s, page, metrics);
+    if (raw) return { left: raw, right: where };
     return { left: '', right: s.reader.hold
       ? statusRight(null, false, where, text => fineCells(text, s.fine) <= fineLayout(s.fine!).columns) : where };
   }
@@ -1359,7 +1418,7 @@ function readerMenu(screen: TextScreen) {
 
 // Ten native rows. At a page edge, a swipe opens the adjacent page.
 const TEXT_PICKER_ROWS = 10;
-function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string) {
+function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string, onHold?: () => void) {
   const headerRows = heading ? 1 : 0;
   const rows = TEXT_PICKER_ROWS - headerRows;
   const pageCount = Math.max(1, Math.ceil(labels.length / rows));
@@ -1375,6 +1434,7 @@ function showTextPicker(reader: Screen, labels: string[], selected: number, onPi
       onNextPage: page + 1 < pageCount ? () => open(page + 1, 0) : undefined,
       onPick: i => { if (i >= headerRows && i < items.length) onPick(start + i - headerRows); },
       onBack: () => up ? up() : show(reader),
+      ...(onHold && { onHold }),
     });
   };
   const at = Math.max(0, Math.min(selected, labels.length - 1));
@@ -1801,7 +1861,8 @@ async function updateText(title: string, text: string, openingOffset?: number, p
     if (active()) {
       Object.assign(screen, { title, text: next.text, openingOffset: next.openingOffset, offset: next.offset,
         pages: next.pages, pageText: next.pageText, responsePage: next.responsePage,
-        voiceLines: 'voiceLines' in next ? next.voiceLines : undefined });
+        voiceLines: 'voiceLines' in next ? next.voiceLines : undefined,
+        messageLines: 'messageLines' in next ? next.messageLines : undefined });
       if (screen.reader) await inputHint(true);
     }
   };
@@ -6265,7 +6326,7 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
   const back = returnTo ?? (() => chatHome());
   let outcome: 'chatSent' | 'chatNotSent' | undefined;
   let readFailed = false;
-  const source = new ChatReader(item, activeChatTranslateTarget, () => chatTranslateMulti,
+  const source = new ChatReader(item, activeChatTranslateTarget, onDemandTranslateTarget, () => chatTranslateMulti,
     () => outcome ? tr(outcome) : readFailed ? tr('chatNotMarkedRead') : '',
     !item.readOnly ? () => {
       outcome = undefined;
@@ -6281,35 +6342,52 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
     const screen = await openReader(source, back, () => {
       if (current?.kind !== 'text' || current.reader !== source || current.pageWriting) return;
       const screen = current;
-      outcome = undefined;
-      source.clearNotice();
-      // A click, in this order (updated 2026-12-11 after Eugene's report of a page with voice notes and a photo):
-      // 1. Transcribe the page's voice notes without a transcript (when the PC can: chatFeatures.transcribe).
-      // 2. Open the page's photo (once no untranscribed voice notes remain on the page).
-      // 3. Open the page's https link in the Reader (several: a 'Which link?' picker).
-      const ids = pageVoiceIds(screen);
-      if (ids.length && chatFeatures.transcribe) {
-        void transcribeChat(screen, source, ids);
+      // Rule 7: While working, taps are ignored.
+      if (source.isWorking()) return;
+      // Rule 7: On failure, a tap retries the failed action.
+      const failed = source.failureState();
+      if (failed?.retry) {
+        const retry = failed.retry;
+        outcome = undefined;
+        source.clearNotice();
+        screen.chatChoice = undefined;
+        retry();
         return;
       }
-      if (openPageImage(screen, reason => {
-        if (current === screen) {
-          source.setNotice(tr('chatPhotoFailed', chatErrorReason(reason)));
-          void syncChatStatus(screen);
-        }
-      })) return;
-      if (modules.includes('reader')) {
-        const opening = openLinkFrom(screen, undefined, true);
-        if (opening) {
-          void opening.catch(e => {
-            diag((e as Error).message);
-            if (current === screen) {
-              source.setNotice(tr('chatLinkFailed', chatErrorReason(e)));
-              void syncChatStatus(screen);
-            }
-          });
-        }
+      outcome = undefined;
+      source.clearNotice();
+      const actions = chatPageActions(screen);
+      if (!actions.length) return;
+      if (actions.length === 1) {
+        runChatAction(screen, source, actions[0]);
+        return;
       }
+      // Rule 3: 2+ actions — inline bottom-bar choice if all highlighted words fit, else fallback list.
+      if (screen.chatChoice !== undefined) {
+        const picked = actions[Math.max(0, Math.min(screen.chatChoice, actions.length - 1))];
+        screen.chatChoice = undefined;
+        runChatAction(screen, source, picked);
+        return;
+      }
+      const { room, measure } = chatStatusMetrics(screen);
+      if (chatInlineChoiceFits(actions, room, measure)) {
+        screen.chatChoice = 0;
+        void syncChatStatus(screen);
+        return;
+      }
+      void showTextPicker(screen, actions.map(chatActionWord), 0, i => {
+        const picked = actions[i];
+        if (!picked) return;
+        void show(screen).then(() => { if (current === screen) runChatAction(screen, source, picked); })
+          .catch(e => diag((e as Error).message));
+      }, undefined, undefined, source.hold ? () => {
+        if (!voiceAvailable) {
+          void show(screen).then(() => { if (current === screen) source.hold?.(); }).catch(e => diag((e as Error).message));
+          return;
+        }
+        current = screen;
+        source.hold?.();
+      } : undefined);
     });
     // Opening an unread chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), once,
     // after it is on screen; a failure shows in the status row and the chat stays unread.
@@ -7792,6 +7870,7 @@ function turnGlassPage(s: Screen, step: -1 | 1, refreshAtEnd: boolean): boolean 
   }
   if (s.sharePage) return moveSharePage(s, step);
   if (s.tickerView) return moveTickerPage(s, step);
+  if (s.chatChoice !== undefined && s.reader instanceof ChatReader && !s.voice) return moveChatChoice(s, step);
   if (s.reader && !s.voice) return flipReader(s, step, refreshAtEnd);
   return false;
 }
@@ -7898,7 +7977,57 @@ async function repaintChat(screen: TextScreen, position: 'page' | 'line' = 'page
   if (current === screen) await updateText(screen.title, screen.text, screen.openingOffset, position);
 }
 
+function moveChatChoice(screen: TextScreen, step: -1 | 1): boolean {
+  const actions = chatPageActions(screen);
+  if (actions.length < 2) {
+    screen.chatChoice = undefined;
+    void syncChatStatus(screen);
+    return false;
+  }
+  const before = screen.chatChoice ?? 0;
+  screen.chatChoice = (before + step + actions.length) % actions.length;
+  void syncChatStatus(screen);
+  return true;
+}
+
+function runChatAction(screen: TextScreen, source: ChatReader, action: ChatPageAction) {
+  screen.chatChoice = undefined;
+  source.clearNotice();
+  if (action === 'transcribe') {
+    const ids = pageVoiceIds(screen);
+    if (ids.length && chatFeatures.transcribe) void transcribeChat(screen, source, ids);
+    return;
+  }
+  if (action === 'translate') {
+    const ids = pageTranslatableIds(screen);
+    if (ids.length) void translateChatOnDemand(screen, source, ids);
+    return;
+  }
+  if (action === 'image') {
+    openPageImage(screen, reason => {
+      if (current === screen) {
+        source.setFailure(tr('chatPhotoFailed', chatErrorReason(reason)), () => runChatAction(screen, source, 'image'));
+        void syncChatStatus(screen);
+      }
+    });
+    return;
+  }
+  if (action === 'link' && modules.includes('reader')) {
+    const opening = openLinkFrom(screen, undefined, true);
+    if (opening) {
+      void opening.catch(e => {
+        diag((e as Error).message);
+        if (current === screen) {
+          source.setFailure(tr('chatLinkFailed', chatErrorReason(e)), () => runChatAction(screen, source, 'link'));
+          void syncChatStatus(screen);
+        }
+      });
+    }
+  }
+}
+
 async function transcribeChat(screen: TextScreen, source: ChatReader, ids: string[]) {
+  screen.chatChoice = undefined;
   try {
     await source.transcribe(
       ids,
@@ -7907,6 +8036,7 @@ async function transcribeChat(screen: TextScreen, source: ChatReader, ids: strin
         catch (e) { diag((e as Error).message); }
       },
       () => syncChatStatus(screen),
+      failedIds => { if (current === screen) void transcribeChat(screen, source, failedIds); },
     );
     if (current === screen) {
       screen.menuActions = readerMenu(screen);
@@ -7914,7 +8044,7 @@ async function transcribeChat(screen: TextScreen, source: ChatReader, ids: strin
     }
   } catch (e) {
     diag((e as Error).message);
-    source.setNotice(tr('chatTranscribeFailed', chatErrorReason(e)));
+    source.setFailure(tr('chatTranscribeFailed', chatErrorReason(e)), () => { if (current === screen) void transcribeChat(screen, source, ids); });
     await syncChatStatus(screen);
   }
 }
@@ -7930,12 +8060,25 @@ async function transcribeChatMenu(screen: TextScreen, source: ChatReader) {
 
 async function translateChat(screen: TextScreen, source: ChatReader) {
   try {
-    if (await source.translate(undefined, () => syncChatStatus(screen))) {
+    if (await source.translate(undefined, () => syncChatStatus(screen), 'auto', () => { if (current === screen) void translateChat(screen, source); })) {
       await repaintChat(screen, 'line');
     }
   } catch (e) {
     diag((e as Error).message);
-    source.setNotice(tr('chatTranslateFailed', chatErrorReason(e)));
+    source.setFailure(tr('chatTranslateFailed', chatErrorReason(e)), () => { if (current === screen) void translateChat(screen, source); });
+    await syncChatStatus(screen);
+  }
+}
+
+async function translateChatOnDemand(screen: TextScreen, source: ChatReader, ids: string[]) {
+  screen.chatChoice = undefined;
+  try {
+    if (await source.translate(ids, () => syncChatStatus(screen), 'onDemand', () => { if (current === screen) void translateChatOnDemand(screen, source, ids); })) {
+      await repaintChat(screen, 'line');
+    }
+  } catch (e) {
+    diag((e as Error).message);
+    source.setFailure(tr('chatTranslateFailed', chatErrorReason(e)), () => { if (current === screen) void translateChatOnDemand(screen, source, ids); });
     await syncChatStatus(screen);
   }
 }
@@ -7966,6 +8109,8 @@ async function setChatTranslation(target: ChatTranslateChoice, returnScreen?: Te
   if (screen && screen.reader instanceof ChatReader) {
     const source = screen.reader;
     source.clearNotice();
+    source.clearOnDemand();
+    screen.chatChoice = undefined;
     await readerWrites;
     if ((returnScreen ? current !== null : current === screen) && nextChoice === chatTranslate) {
       const next = { ...screen, ...source.content() };
@@ -8768,6 +8913,10 @@ function onEvent(e: EvenHubEvent) {
         if (!holding || holdRevision !== revision) return;
         const screen = current;
         if (screen?.kind === 'text') {
+          if (screen.chatChoice !== undefined) {
+            screen.chatChoice = undefined;
+            void syncChatStatus(screen);
+          }
           if (screen.reader instanceof DocReader) screen.reader.onHold?.();
           else screen.reader?.hold?.();
         } else screen?.onHold?.();
@@ -8779,6 +8928,11 @@ function onEvent(e: EvenHubEvent) {
     return;
   }
   if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
+    if (s.kind === 'text' && s.chatChoice !== undefined && s.reader instanceof ChatReader && !s.voice) {
+      s.chatChoice = undefined;
+      void syncChatStatus(s);
+      return;
+    }
     if (s.onBack) s.onBack();
     else { cancelModuleSwitch(); bridge.shutDownPageContainer(1); }
     return;
@@ -9224,8 +9378,18 @@ function redrawForLanguage() {
   if (s.kind === 'list' && (s.workspacePicker || s.agentPicker)) { refreshGlasses(); return; }
   if (s.kind === 'text' && s.usagePage) { void usage(); return; }
   if (s.kind === 'text' && s.reader && !s.voice) {
-    s.activityLabel = s.reader.statusText?.() ?? readerStatus(s.activityState || 'unknown', s.statusFrame || 0,
-      Date.now() - (s.statusStartedAt ?? Date.now()), !!s.reader.coding && isAiHandle(s.reader.coding.handle));
+    const reader = s.reader;
+    if (reader instanceof ChatReader) {
+      s.chatChoice = undefined;
+      reader.clearCarriedTranscribed();
+      const content = reader.content();
+      s.text = content.text;
+      s.messageLines = content.messageLines;
+      s.activityLabel = chatStatusForPage(s);
+    } else {
+      s.activityLabel = reader.statusText?.() ?? readerStatus(s.activityState || 'unknown', s.statusFrame || 0,
+        Date.now() - (s.statusStartedAt ?? Date.now()), !!reader.coding && isAiHandle(reader.coding.handle));
+    }
     s.fineLabel = undefined;
     void show(s).catch(e => diag((e as Error).message));
   }

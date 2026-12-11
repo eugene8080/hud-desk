@@ -9,6 +9,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import * as chatLang from '../app/src/chat-lang.mjs';
 
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -43,7 +44,7 @@ const hints = load('footer-hint.ts', { require: () => i18n });
 const usageReset = load('usage-reset.ts', { require: () => i18n });
 const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': { api: {} } })[name] });
 const sort = load('sort.ts', { require: () => i18n });
-const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list, './sort': sort })[name] });
+const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list, './sort': sort, './chat-lang.mjs': chatLang })[name] });
 const filters = load('filters.ts', { require: () => i18n });
 const reader = load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': { api: {} }, './chat': chat, './session-list': list })[name] });
 const ai = load('ai-chat.ts', { require: name => name === './coding-read' ? load('coding-read.ts') : i18n });
@@ -166,16 +167,23 @@ test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in ever
   assert.deepEqual(problems, []);
 });
 
-test('Chat status hints and working labels fit the status row beside Pg12/34 in every language', () => {
+test('Chat status hints, action words, and working labels fit the status row beside Pg12/34 in every language', () => {
   const problems = [];
   for (const lang of LANGS) inLang(lang, () => {
     const room = 544 - w(t('pageCounter', 12, 34)) - 16;
     for (const label of [
-      t('chatHintTranscribeOne'), t('chatHintTranscribeMany', 3),
-      t('chatHintOpenPhoto'), t('chatHintOpenLink'),
+      t('chatTapImage'), t('chatTapTranscribe'), t('chatTapTranslate'), t('chatTapLink'), t('chatTapRetry'),
+      chat.chatActionBarText(['image', 'transcribe'], 0),
+      chat.chatActionBarText(['transcribe', 'translate'], 1),
       t('chatStatusTranscribing'), t('chatStatusTranscribingOf', 2, 3), t('chatStatusTranslating'),
     ]) {
       if (w(label) > room) problems.push(`${lang}: '${label}' is ${w(label)} px > ${room}`);
+    }
+    // Every single action word fits a fallback list row well inside 210 px and 32 bytes.
+    for (const action of chat.CHAT_ACTION_ORDER) {
+      const word = chat.chatActionWord(action);
+      if (w(word) > MENU_PX) problems.push(`${lang}: action '${word}' is ${w(word)} px > ${MENU_PX}`);
+      if (bytes(word) > MENU_BYTES) problems.push(`${lang}: action '${word}' is ${bytes(word)} bytes > ${MENU_BYTES}`);
     }
   });
   assert.deepEqual(problems, []);
@@ -674,7 +682,10 @@ test('pixel-drawn strings in every language draw from the pixel fonts, without t
     'readerEngineMarker', 'readerEngineTextLocal', 'readerEngineClaude', 'readerEngineCodex',
     // Send to a chat (2026-12-02): the picker's row 0 and note, the review page in the menu font.
     'shareToChatHead', 'shareReadOnlyShort', 'shareTo', 'shareAttached', 'shareReviewHint', 'shareRetryHint', 'shareBackHint',
-    'shareNotSent', 'shareUncertain', 'shareFileGone', 'shareFooter', 'chatUnavailable'];
+    'shareNotSent', 'shareUncertain', 'shareFileGone', 'shareFooter', 'chatUnavailable',
+    // Chat tap-action hints and short words (2026-12-11).
+    'chatTapImage', 'chatTapTranscribe', 'chatTapTranslate', 'chatTapLink', 'chatTapRetry',
+    'chatActionImage', 'chatActionTranscribe', 'chatActionTranslate', 'chatActionLink'];
   const pages = d => [
     // [what, font for this reader font, text]
     ...readerKeys.map(key => [key, f => f, d[key]]),
