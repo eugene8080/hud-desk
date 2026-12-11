@@ -1,0 +1,118 @@
+// The HUD home as the glasses get it (2026-12-11; docs/hud-home/README.md 'Glasses build v1'): one 576x288 picture,
+// drawn by the editor's renderer on a canvas, glow added on the finished pixels, snapped to the G2's 16 levels
+// (exactly the editor's 'Exact G2 levels' view), scaled to the user's brightness (Extra dimming), and cut into the
+// SDK's four 288x144 image tiles like every other picture page (fine-text.ts FINE_TILES).
+import { FINE_TILES, inkByte, INK_MAX, SCREEN } from '../fine-text';
+import { createHud, type HudContext, type HudData, type HudDesign, type HudRenderer, type HudReport } from './hud-pure.mjs';
+import { designFontIds, hudPixelFontsFor, hudVectorFonts } from './hud-fonts';
+import { drawnDesign, useRealMarketHours } from './hud-data';
+
+export type HudCanvas = { ctx: HudContext & { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } };
+
+// One renderer per design: it parses the fonts the design names once, and its countdown fields read the real
+// exchange calendar.
+export function hudRenderer(design: HudDesign): HudRenderer {
+  const hud = createHud(hudPixelFontsFor(designFontIds(design)), hudVectorFonts());
+  useRealMarketHours(hud);
+  return hud;
+}
+
+// The ink's brightest channel (the editor's choice for glow and level snapping): green for the G2 ink.
+function inkChannel(hex: string): { channel: number; full: number } {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  const n = m ? parseInt(m[1], 16) : 0x4dff7a;
+  const rgb = [n >> 16, (n >> 8) & 255, n & 255];
+  const channel = rgb[1] >= rgb[0] && rgb[1] >= rgb[2] ? 1 : rgb[0] >= rgb[2] ? 0 : 2;
+  return { channel, full: Math.max(1, rgb[channel]) };
+}
+
+// RGBA (the canvas after glow) -> one panel byte per pixel: the editor's 16-level snap (round(value / ink * 15)),
+// then the user's brightness: a level scales by level/15 and a lit pixel never drops to off.
+export function panelPixels(rgba: Uint8ClampedArray, design: HudDesign, userLevel = INK_MAX): Uint8ClampedArray {
+  const { channel, full } = inkChannel(design.global.ink);
+  const scale = Math.max(1, Math.min(INK_MAX, Math.round(userLevel))) / INK_MAX;
+  const out = new Uint8ClampedArray(SCREEN.width * SCREEN.height);
+  for (let i = 0; i < out.length; i++) {
+    const level = Math.round(Math.min(1, rgba[i * 4 + channel] / full) * INK_MAX);
+    out[i] = level ? inkByte(Math.max(1, Math.round(level * scale))) : 0;
+  }
+  return out;
+}
+
+export function panelTiles(pixels: Uint8ClampedArray): number[][] {
+  return FINE_TILES.map(tile => {
+    const out = new Array<number>(tile.width * tile.height);
+    for (let y = 0; y < tile.height; y++) {
+      const row = (tile.yPosition + y) * SCREEN.width + tile.xPosition;
+      for (let x = 0; x < tile.width; x++) out[y * tile.width + x] = pixels[row + x];
+    }
+    return out;
+  });
+}
+
+export type HudFrame = { tiles: number[][]; report: HudReport; ms: number };
+
+// Draw one frame. canvas: a 576x288 2D context the caller owns (kept between frames). bridge: whether the PC answers
+// (bridge-only slots dim without it).
+export function renderHudFrame(hud: HudRenderer, canvas: HudCanvas, design: HudDesign, data: HudData, bridge: boolean,
+  userLevel = INK_MAX, now: () => number = Date.now): HudFrame {
+  const start = now();
+  const drawn = drawnDesign(design, data, hud, bridge);
+  const report = hud.drawHud(canvas.ctx, data, drawn);
+  const image = canvas.ctx.getImageData(0, 0, SCREEN.width, SCREEN.height);
+  hud.applyGlow(image.data, SCREEN.width, SCREEN.height, drawn);
+  const tiles = panelTiles(panelPixels(image.data, drawn, userLevel));
+  return { tiles, report, ms: now() - start };
+}
+
+// Which of the four tiles differ from what the glasses show (all four when nothing is shown yet).
+export function changedTiles(before: number[][] | undefined, next: number[][]): number[] {
+  return next.map((tile, i) => i).filter(i => {
+    const old = before?.[i];
+    if (!old || old.length !== next[i].length) return true;
+    for (let p = 0; p < old.length; p++) if (old[p] !== next[i][p]) return true;
+    return false;
+  });
+}
+
+// A software 2D context for where no canvas exists (Node tests, a WebView without one): fillRect into RGBA, exact
+// for everything the renderer draws in pixel mode with pixel fonts. Outline-font text (fillText) is only recorded,
+// not drawn, and path calls (smooth mode) draw nothing; texts records each fillText for the tests.
+export function softCanvas(width = SCREEN.width, height = SCREEN.height) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  const texts: { text: string; x: number; y: number; font: string; fill: string }[] = [];
+  const stack: string[] = [];
+  let rgb = [0, 0, 0];
+  const parse = (value: unknown) => {
+    const s = String(value);
+    const m = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(s);
+    if (m) return [+m[1], +m[2], +m[3]];
+    const h = /^#([0-9a-f]{6})$/i.exec(s) ?? /^#([0-9a-f]{3})$/i.exec(s);
+    if (h) {
+      const hex = h[1].length === 3 ? h[1].split('').map(c => c + c).join('') : h[1];
+      return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+    }
+    return [0, 0, 0];
+  };
+  let fill = '#000';
+  const ctx = {
+    get fillStyle() { return fill; },
+    set fillStyle(v: unknown) { fill = String(v); rgb = parse(v); },
+    strokeStyle: '#000' as unknown, lineWidth: 1, font: '', textBaseline: 'alphabetic', textAlign: 'left', fontKerning: 'none',
+    lineCap: 'butt', lineJoin: 'miter',
+    save() { stack.push(fill); },
+    restore() { const f = stack.pop(); if (f !== undefined) ctx.fillStyle = f; },
+    fillRect(x: number, y: number, w: number, h: number) {
+      const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y));
+      const x1 = Math.min(width, Math.round(x + w)), y1 = Math.min(height, Math.round(y + h));
+      for (let row = y0; row < y1; row++) for (let col = x0; col < x1; col++) {
+        const i = (row * width + col) * 4;
+        data[i] = rgb[0]; data[i + 1] = rgb[1]; data[i + 2] = rgb[2]; data[i + 3] = 255;
+      }
+    },
+    fillText(text: string, x: number, y: number) { texts.push({ text, x, y, font: ctx.font, fill }); },
+    beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, closePath() {}, stroke() {}, fill() {},
+    getImageData() { return { data: new Uint8ClampedArray(data) }; },
+  };
+  return { ctx, texts, data };
+}

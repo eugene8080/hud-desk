@@ -1,0 +1,67 @@
+// The HUD home's fonts on the glasses (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
+//
+// Pixel fonts: the editor embeds HUD Desk's own pixel fonts (scripts/build-hud-home-fonts.mjs copies them out of
+// app/src/fonts/), so the app hands the renderer the SAME tables it already ships, converted here at start to the
+// editor's table format. Nothing is duplicated in the bundle. The conversion is the generator's, line for line:
+// - only printable ASCII, the degree sign, the middle dot and the ellipsis are kept (the HUD draws those only);
+// - a cell font's glyph 'hex:rows' becomes 'hex:width,width,height,0,ascent-height,rows' (the whole cell is the box,
+//   its bottom row sits height-ascent below the baseline);
+// - a proportional font's entries are already 'hex:adv,w,h,xoff,yoff,rows'.
+// Outline fonts: their metrics come from ./vector-metrics.ts (generated); the font files are registered with the
+// WebView by ./hud-fonts-load.ts before the first draw.
+import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15 } from '../fonts/glyphs';
+import { BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
+  SONY_16, GALMURI_14 } from '../fonts/proportional';
+import type { HudPixelFont, HudVectorFont } from './hud-pure.mjs';
+import { HUD_VECTOR_METRICS } from './vector-metrics';
+
+type CellTable = { width: number; height: number; ascent: number; glyphs: string };
+type PropTable = { prop: true; height: number; ascent: number; glyphs: string };
+
+// The ids the editor uses (fine-text.ts's CELL_TABLES and PROP_TABLES keys), in the app's menu order.
+const PIXEL_TABLES: Record<string, CellTable | PropTable> = {
+  scientifica: SCIENTIFICA, gohu: GOHU, terminus: TERMINUS, fixed: FIXED, departure: DEPARTURE_MONO, fixed14: FIXED14, ttyp15: TTYP0_15,
+  blex14: BLEX_MONO_14 as PropTable, helv14: HELVETICA_14 as PropTable, galmuri11: GALMURI_11 as PropTable, ark16: ARK_PIXEL_16 as PropTable,
+  roboto14: ROBOTO_MONO_14 as PropTable, cronyx17: CRONYX_17 as PropTable, mssans20: MS_SANS_SERIF_20 as PropTable,
+  helv17: HELVETICA_17 as PropTable, sony16: SONY_16 as PropTable, galmuri14: GALMURI_14 as PropTable,
+};
+export const HUD_PIXEL_FONT_IDS = Object.keys(PIXEL_TABLES);
+
+const keep = (code: number) => (code >= 0x20 && code < 0x7f) || code === 0xb0 || code === 0xb7 || code === 0x2026;
+
+// One app font in the editor's table format. Throws on a table the editor format cannot hold (a cell wider than
+// 8 px), as the generator does, so a font change fails the tests rather than drawing garbage.
+export function hudPixelFont(id: string): HudPixelFont {
+  const table = PIXEL_TABLES[id];
+  if (!table) throw new Error(`unknown HUD pixel font ${id}`);
+  const prop = 'prop' in table && table.prop;
+  const entries: string[] = [];
+  for (const entry of table.glyphs.split(';')) {
+    const colon = entry.indexOf(':');
+    if (colon < 0) continue;
+    const hex = entry.slice(0, colon), rest = entry.slice(colon + 1), code = parseInt(hex, 16);
+    if (!keep(code)) continue;
+    if (prop) { entries.push(`${hex}:${rest}`); continue; }
+    const cell = table as CellTable;
+    if (cell.width > 8) throw new Error(`${id}: cells wider than 8 px are not supported`);
+    entries.push(`${hex}:${cell.width},${cell.width},${cell.height},0,${cell.ascent - cell.height},${rest}`);
+  }
+  if (!entries.some(e => e.startsWith('30:'))) throw new Error(`${id}: no digit zero`);
+  return { id, name: id, mono: !prop, height: table.height, ascent: table.ascent, glyphs: entries.join(';') };
+}
+
+// The pixel fonts a design draws with, plus Terminus (the renderer's fallback when no outline font is bundled under
+// the default id). Converting only these keeps start-up cheap (each table is a few kB of hex).
+export function hudPixelFontsFor(ids: Iterable<string>): HudPixelFont[] {
+  const wanted = new Set(['terminus', ...ids]);
+  return HUD_PIXEL_FONT_IDS.filter(id => wanted.has(id)).map(hudPixelFont);
+}
+
+export const hudVectorFonts = (): HudVectorFont[] => HUD_VECTOR_METRICS.map(m => ({ ...m }));
+
+// Every font id a design names (global value and label fonts, each slot's overrides).
+export function designFontIds(design: { global?: { font?: string; labelFont?: string }; slots?: { font?: string; labelFont?: string }[] }): string[] {
+  const ids = new Set<string>();
+  for (const id of [design.global?.font, design.global?.labelFont, ...(design.slots ?? []).flatMap(s => [s.font, s.labelFont])]) if (id) ids.add(id);
+  return [...ids];
+}

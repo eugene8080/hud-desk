@@ -431,7 +431,7 @@ export const de: Record<Key, string> = {
   findNotLoaded: 'Suche: {0} · nicht auf diesen Seiten',
   findOlderMessages: 'Suche: {0} · in älteren Nachrichten',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Bewegen\nZeile runter, hoch\tj k · ↓ ↑\nSeite, sprechen\tSpace · hold Space\nSeite vor, zurück\t→ ← · PgDn PgUp\nAnfang, Ende\tCtrl+Home · Ctrl+End\nÖffnen, zurück\to Enter · u Esc\nModulleiste, weiter\tEnter Zeile 0 · Tab\nModule, Optionen\tCtrl+1-5 · 6\nReader / KI-Chat löschen\tDel\n# E-Mail\nVerfassen\tc\nAntworten, allen\tr · a\nWeiterleiten\tf\nArchiv, löschen\te · # · Del\nUngelesen, gelesen\tShift+U · Shift+I\nStern, rückgängig\ts · z\n# Entwürfe\nNächstes Feld\tTab\nMail prüfen\tCtrl+Enter\nAntwort prüfen\tEnter\nSenden, schließen\tEnter · Esc\n# Coding, Nachrichten und KI-Chat\nAntworten, Befehl\tr · /\nBild, Link öffnen\tEnter\n# Bilder\nNächste Ansicht\tEnter\nAbschnitt, Bild\tWischen · j k\nNegativ\tn\n# IDE\nMenü\tCtrl+,\nSchnell öffnen\tCtrl+P\nBefehle\tCtrl+Shift+P\nZuletzt\tCtrl+E · Ctrl+Tab\nSuchen, weiter\tCtrl+F · F3\nVoriger Treffer\tShift+F3 · Shift+Enter\nInhalt durchsuchen\tCtrl+F, Enter\nNeu laden, neu\tCtrl+R · Ctrl+N\nZurück, vor\tAlt+← · Alt+→\nDiese Seite\t?',
+  keysAll: '# Bewegen\nZeile runter, hoch\tj k · ↓ ↑\nSeite, sprechen\tSpace · hold Space\nSeite vor, zurück\t→ ← · PgDn PgUp\nAnfang, Ende\tCtrl+Home · Ctrl+End\nÖffnen, zurück\to Enter · u Esc\nModulleiste, weiter\tEnter Zeile 0 · Tab\nHUD, Module, Optionen\tCtrl+0-5 · 6\nReader / KI-Chat löschen\tDel\n# E-Mail\nVerfassen\tc\nAntworten, allen\tr · a\nWeiterleiten\tf\nArchiv, löschen\te · # · Del\nUngelesen, gelesen\tShift+U · Shift+I\nStern, rückgängig\ts · z\n# Entwürfe\nNächstes Feld\tTab\nMail prüfen\tCtrl+Enter\nAntwort prüfen\tEnter\nSenden, schließen\tEnter · Esc\n# Coding, Nachrichten und KI-Chat\nAntworten, Befehl\tr · /\nBild, Link öffnen\tEnter\n# Bilder\nNächste Ansicht\tEnter\nAbschnitt, Bild\tWischen · j k\nNegativ\tn\n# IDE\nMenü\tCtrl+,\nSchnell öffnen\tCtrl+P\nBefehle\tCtrl+Shift+P\nZuletzt\tCtrl+E · Ctrl+Tab\nSuchen, weiter\tCtrl+F · F3\nVoriger Treffer\tShift+F3 · Shift+Enter\nInhalt durchsuchen\tCtrl+F, Enter\nNeu laden, neu\tCtrl+R · Ctrl+N\nZurück, vor\tAlt+← · Alt+→\nDiese Seite\t?',
   imageViewFit: 'Originalbild',
   imageViewZoom: 'Zoom',
   imageViewRead: 'KI-Auslesen',
@@ -887,6 +887,9 @@ export const de: Record<Key, string> = {
   keyboardTitle: 'Bluetooth-Tastatur',
   keyAwakeLabel: 'Handy für die Tastatur wach halten',
   keyWarnLabel: 'Tastaturknopf rot, wenn Tasten ausfallen',
+  hudHomeTitle: 'HUD-Startseite',
+  hudStartLabel: 'HUD Desk mit dem HUD öffnen',
+  hudStartNote: 'Aus: HUD Desk öffnet die Modulliste. Ein Doppelklick in der Liste eines Moduls, Esc oder Ctrl+0 führt zum HUD zurück.',
   keyAwakeOff: 'Aus: Der Bildschirm geht wie gewohnt aus.',
   keyAwakeIdle: 'Bildschirm an: ab der nächsten Taste',
   keyAwakeWakeLock: 'Bildschirm an: Wake Lock',

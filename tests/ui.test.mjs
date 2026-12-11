@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { DeviceConnectType, DeviceModel, DeviceStatus, formatEvenHubPageContainerValidationError, validateEvenHubPageContainer } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { loadI18n } from './load-i18n.mjs';
+import { hudHomeModules } from './hud-home-modules.mjs';
 import { largeCompany } from './fixtures/markets-large-company.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
@@ -56,6 +57,8 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fonts/pro
 const fineExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fine-text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: fineExports, require: name => ({ './i18n': i18nExports, './text': textExports, './fonts/glyphs': glyphExports, './fonts/proportional': propExports })[name], Uint8ClampedArray });
 const renderFineText = (text, ...args) => fineExports.renderFineScreen({ text, userTurns: [] }, ...args);
+// The HUD home (2026-12-11): the real app/src/hud-home modules, drawing with the same font tables.
+const hudModules = hudHomeModules({ fine: fineExports, glyphs: glyphExports, prop: propExports });
 // The Markets company view (2026-12-10): main.ts imports its models and the glasses renderer; the Demo data answers it.
 for (const name of ['markets-company', 'markets-company-glasses', 'markets-demo']) {
   const exports = {};
@@ -211,7 +214,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   // Explicit pairing/demo fixtures use raw SDK keys so they can verify namespace isolation.
   const fixtureDemo = !options.pairing && !options.paired && !Object.hasOwn(options.storage ?? {}, 'code');
   const fixtureKey = key => fixtureDemo && !demoModeExports.SHARED_PREF_KEYS.includes(key) ? `demo:${key}` : key;
-  const storage = new Map(Object.entries(options.storage ?? {}).map(([key, value]) => [fixtureKey(key), value]));
+  // The HUD home (2026-12-11) is the start screen by default; these controller tests start on the module list as before
+  // (Settings > HUD home off), in both namespaces, unless a test sets 'hud-start' itself.
+  const hudDefault = Object.hasOwn(options.storage ?? {}, 'hud-start') ? [] : fixtureDemo ? [['demo:hud-start', 'off']] : [['hud-start', 'off'], ['demo:hud-start', 'off']];
+  const storage = new Map([...hudDefault, ...Object.entries(options.storage ?? {}).map(([key, value]) => [fixtureKey(key), value])]);
   const stored = fixtureDemo ? {
     get: key => storage.get(fixtureKey(key)),
     *[Symbol.iterator]() { for (const [key, value] of storage) yield [key.replace(/^demo:/, ''), value]; },
@@ -287,6 +293,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       FOREGROUND_ENTER_EVENT: 4, FOREGROUND_EXIT_EVENT: 5, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 },
   }, { get: (target, key) => target[key] ?? Property });
   const imports = {
+    ...hudModules,
     ...marketModules,
     './markets-desk': { ...marketModules['./markets-desk'], createDeskMarkets: (...args) =>
       marketModules['./markets-desk'].createDeskMarkets(...args, options.marketFetch ?? (() => { throw new Error('Unexpected fetch'); })) },
@@ -2283,8 +2290,69 @@ test('Tab debounces module loads; the module strip wraps over offered modules an
   await stripTo(h, 1);
   assert.match(container(h, 'body').content, /Page 1 survey/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[0], /^>/);
+  // A double-click on a module's list goes to the HUD home (2026-12-11); it no longer closes the app.
   await h.back();
-  assert.equal(h.exited(), 1);
+  assert.equal(h.exited(), 0);
+  assert.equal(h.pages.at(-1).imageObject?.length, 4, 'the HUD picture page');
+});
+
+// The HUD home (2026-12-11; app/src/hud-home/, docs/hud-home/README.md 'Glasses build v1'), in Demo mode.
+const isHudPage = page => page?.imageObject?.length === 4 && page.textObject.length === 1 && page.textObject[0].isEventCapture === 1;
+test('HUD home: the start screen; swipes move the ball, a click opens that module, a double-click or Esc comes back', async () => {
+  const h = await moduleHarness({ storage: { 'hud-start': 'on' }, capabilities: { modules: ['coding', 'email', 'chat'] },
+    mail: mailFixture().fixture, chat: chatFixture().chat });
+  const hud = h.pages.at(-1);
+  assert.ok(isHudPage(hud), 'Demo mode opens on the HUD');
+  const first = h.images.length;
+  assert.ok(first >= 4, 'the four tiles are sent');
+  assert.deepEqual([...new Set(h.images.slice(-4).map(image => image.containerName))].sort(), ['fine-0', 'fine-1', 'fine-2', 'fine-3']);
+  // The HUD's own double-click and Esc do nothing: no exit, no new page.
+  await h.back(); await h.key('Escape');
+  assert.equal(h.exited(), 0);
+  assert.equal(h.pages.at(-1), hud);
+  // A swipe forward moves the ball from Coding to Email (the rail's middle, three modules): only the top tiles change.
+  await h.scroll('down'); await h.flush();
+  assert.deepEqual(h.images.slice(first).map(image => image.containerName), ['fine-0', 'fine-1']);
+  // A swipe back at the first module: the ball stays, nothing is sent.
+  await h.scroll('up'); await h.flush();
+  const atStart = h.images.length;
+  await h.scroll('up'); await h.flush();
+  assert.equal(h.images.length, atStart, 'the ball stops at the first module');
+  await h.scroll('down'); await h.flush();
+  // A click opens the module under the ball.
+  await h.tap(); await h.debounce();
+  assert.equal(h.storage.get('module'), 'email');
+  assert.ok(!isHudPage(h.pages.at(-1)), 'the Email list');
+  // A double-click on the module's list: the HUD again, the ball on Email.
+  await h.back(); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(h.exited(), 0);
+  // Esc on a module list and Ctrl+0 anywhere: the HUD.
+  await h.tap(); await h.debounce();
+  assert.ok(!isHudPage(h.pages.at(-1)));
+  await h.key('Escape'); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)), 'Esc on a list');
+  await h.key('Enter'); await h.debounce();
+  assert.ok(!isHudPage(h.pages.at(-1)), 'Enter opens like a click');
+  await h.key('0', { ctrlKey: true }); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)), 'Ctrl+0');
+  // Ctrl+1 on the HUD opens Coding, also when Coding was the module open last.
+  await h.key('1', { ctrlKey: true }); await h.debounce();
+  assert.equal(h.storage.get('module'), 'coding');
+  assert.ok(!isHudPage(h.pages.at(-1)));
+  assert.equal(h.exited(), 0);
+});
+
+test('HUD home: Settings starts on the module list instead; the switch saves the choice', async () => {
+  const h = await moduleHarness({ storage: { 'hud-start': 'off' } });
+  assert.ok(!isHudPage(h.pages.at(-1)), 'off: the module list first');
+  const box = h.elements.get('hud-start');
+  assert.equal(box.checked, false);
+  box.listeners.change({ target: { checked: true } }); await h.flush();
+  assert.equal(h.storage.get('hud-start'), 'on');
+  // On a module list a double-click still reaches the HUD.
+  await h.back(); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)));
 });
 
 test('missing capability modules fall back to Coding even with Email saved', async () => {
@@ -10494,7 +10562,7 @@ function openedSessions(h) {
   return opened;
 }
 
-test('phone preview: a tap on a list row moves the cursor there, then opens it; double-tap goes back; a module list never closes', async () => {
+test('phone preview: a tap on a list row moves the cursor there, then opens it; double-tap goes back; a module list goes to the HUD', async () => {
   const h = await harness(10);
   const phone = previewGestures(h);
   const opened = openedSessions(h);
@@ -10517,14 +10585,15 @@ test('phone preview: a tap on a list row moves the cursor there, then opens it; 
   assert.equal(cursorRow(h), row);
   assert.equal([...h.timeouts.values()].filter(t => t.delay === 280).length, 0, 'no tap waiting');
   assert.deepEqual(opened, ['terminal-4'], 'no click opened anything');
-  // On the module list a double-tap does nothing: the ring's double-click would close the app; the phone never does.
-  const listPages = h.pages.length;
-  await phone.doubleTap();
-  assert.equal(h.exited(), 0);
-  assert.equal(h.pages.length, listPages);
   // A tap below the last row is a plain click: the row under the cursor opens.
   await phone.tap([300, 285]);
   assert.deepEqual(opened, ['terminal-4', 'terminal-4']);
+  await phone.doubleTap();
+  assert.ok(container(h, 'menu-cursor'), 'back on the list');
+  // On the module list a double-tap goes to the HUD home (2026-12-11), as the ring's double-click; nothing closes the app.
+  await phone.doubleTap();
+  assert.equal(h.exited(), 0);
+  assert.equal(h.pages.at(-1).imageObject?.length, 4, 'the HUD picture page');
 });
 
 test('phone preview: swipe up and down move the list cursor (the ring\'s SCROLL_TOP / SCROLL_BOTTOM), with an arrow', async () => {
@@ -11389,10 +11458,10 @@ test('IDE keys: Ctrl+6 shows the phone Settings page; Ctrl+6 again shows the mod
   await h.flush();
   assert.equal(h.phoneState.page, 'settings');
   assert.equal(h.phone().modules().selected, 'email');
-  const row = i18nExports.dictionaryFor('en').keysAll.split('\n').find(r => r.includes('Ctrl+1'));
-  assert.match(row ?? '', /Ctrl\+1-5 · 6/);
+  const row = i18nExports.dictionaryFor('en').keysAll.split('\n').find(r => r.includes('Ctrl+0'));
+  assert.match(row ?? '', /Ctrl\+0-5 · 6/);
   for (const lang of i18nExports.LANGS) {
-    assert.ok(i18nExports.dictionaryFor(lang).keysAll.includes('Ctrl+1-5 · 6'), `${lang} keys page names Ctrl+6`);
+    assert.ok(i18nExports.dictionaryFor(lang).keysAll.includes('Ctrl+0-5 · 6'), `${lang} keys page names Ctrl+6 (and Ctrl+0, the HUD home, since 2026-12-11)`);
   }
   // Settings is always on the bar, also when fewer modules are offered.
   const lone = await moduleHarness({ capabilities: { modules: ['coding'] } });

@@ -23,6 +23,7 @@ import { leaveOnStop } from './lifecycle.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 import { createAi, createItemContext } from './ai-chat.mjs';
 import { createCalendar } from './calendar.mjs';
+import { createHud } from './hud.mjs';
 import { AiError } from './ai-engines.mjs';
 import { MAX_FILE_BYTES as MAX_UPLOAD_BYTES } from './reader-folder.mjs';
 import { MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
@@ -422,6 +423,8 @@ export function createBridge({
   // Google Calendar for AI Chat (2026-12-02, bridge/calendar.mjs): the calendars of the Gmail API accounts after
   // npm run calendar:connect. Tests pass aiOptions.calendar (a module with stubbed Google, or null for none).
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
+  // The HUD home's agenda (2026-12-11, bridge/hud.mjs): today's next events from the same calendars, read-only.
+  const hud = createHud({ calendar });
   const ai = aiOptions && createAi({ readerConfig, localAgents: localAgentsConfig,
     queue: imaging.modelQueue, context: createItemContext({ reader, mail, chat }), ...aiOptions, calendar });
   const aiCloudModel = async (engine, modality) => {
@@ -669,6 +672,9 @@ export function createBridge({
       // aiCalendar (2026-12-02): GET/POST /api/ai/calendar, a chat's Calendar switch and the event review routes.
       // Bridges before it omit the field, and the app offers no Calendars section or Calendar switch.
       ...(ai?.calendar && { aiCalendar: true }),
+      // hudAgenda (2026-12-11): GET /api/hud/agenda (the HUD home's agenda list, bridge/hud.mjs). Bridges before it omit
+      // the field, and the HUD dims its agenda list.
+      ...(hud && { hudAgenda: true }),
       orca: orcaOn, localAgents: agents.capabilities(),
       // search (2026-12-02; bridge/search.mjs): the modules whose content Enter on a list's Ctrl+F query can
       // search (GET /api/<module>/search). Bridges before it omit the field; the app then says to update the
@@ -733,14 +739,14 @@ export function createBridge({
     markets?.warm();
     mail?.warm();
   };
-  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets);
+  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud);
   const server = createServer(direct);
   const origin = relayOrigin(relayConfig);
   if (origin) {
     const pairing = identity ?? relayIdentity();
     // Only traffic authenticated and replay-checked by connectRelay enters this
     // adapter. Internet callers cannot claim a trusted host with an HTTP header.
-    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget, watch, markets);
+    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget, watch, markets, hud);
     let stopRelay;
     server.once('listening', async () => {
       try {
@@ -832,7 +838,7 @@ async function relayRequest(handler, token, { method, path, contentType }, bytes
   return result;
 }
 
-async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets) {
+async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud) {
   const url = new URL(req.url, 'http://x');
   // アプリを別オリジン(固定の置き場所)から開いても呼べるようにする。認証は Bearer なので Cookie は使わない
   res.setHeader('access-control-allow-origin', '*');
@@ -859,6 +865,10 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
   }
   // Markets (2026-12-10): the watchlist and Bloomberg data stay on the private network like mail (the Desktop API
   // licence is for the Terminal's own user): same token and private-host gate.
+  // The HUD home (2026-12-11, bridge/hud.mjs): the agenda is calendar data, private like mail.
+  if (url.pathname.startsWith('/api/hud/')) {
+    return handlePrivate(req, res, url, 'hud', hud?.routes[key], token, privateHostAllowed);
+  }
   if (url.pathname.startsWith('/api/markets/')) {
     return handlePrivate(req, res, url, 'markets', markets?.routes[key], token, privateHostAllowed);
   }
@@ -924,7 +934,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
 async function handlePrivate(req, res, url, module, route, token, privateHostAllowed) {
   const started = Date.now();
   let count = 0;
-  const errorShape = error => module === 'ai' || module === 'reader' || module === 'markets' ? { ok: false, error } : { error };
+  const errorShape = error => module === 'ai' || module === 'reader' || module === 'markets' || module === 'hud' ? { ok: false, error } : { error };
   // Browsers send preflight without bearer credentials. Apply the host gate to preflight as well.
   try {
     if (req.method !== 'OPTIONS' && !authorized(req, token)) return send(res, 401, errorShape('unauthorized'));

@@ -224,6 +224,19 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     // A phone source counts once any phone key is saved. Twelve Data + FMP is every new user's choice, so without
     // this a phone with no keys would offer (and start on) an empty Markets module even with no PC. With one key saved
     // the module is offered and names the key the chosen radio still needs.
+    // The HUD home (2026-12-11, app/src/hud-home/hud-feed.ts): quotes for symbols the user did not put on a watchlist
+    // (its index dials and ticker boxes), through the selected source's own readers, so the HUD shares their caches,
+    // rate limits and credit counters. A phone source without its key gives nothing; a bridge source (Bloomberg) is
+    // read one symbol at a time through its detail route. A symbol that fails comes back with its error.
+    async quotesFor(symbols: string[], selected = provider): Promise<MarketQuote[]> {
+      if (!symbols.length) return [];
+      if (selected === TWELVE_DATA) return twelveKey ? twelveReader.quotes(symbols, twelveKey) : [];
+      if (selected === FMP) return fmpKey ? fmpReader.quotes(symbols, fmpKey) : [];
+      if (selected === COMBINED) return twelveKey || fmpKey ? (await combinedReader.quotes(symbols, twelveKey, fmpKey)).items : [];
+      const remote = needBridge();
+      return Promise.all(symbols.map(symbol => remote.detail(symbol, selected).then(answer => answer.quote,
+        error => ({ symbol, error: (error as Error)?.message || 'failed' }) as MarketQuote)));
+    },
     phoneSelected: () => isPhoneMarketsProvider(provider) && !!(twelveKey || fmpKey),
     keySaved: (id = provider) => (id === COMBINED ? bothKeysSaved() : id === FMP ? !!fmpKey : !!twelveKey),
     creditsToday: (id = provider) => (id === FMP ? fmpReader.callsToday() : twelveReader.creditsToday()),

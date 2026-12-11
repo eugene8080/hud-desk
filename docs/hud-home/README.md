@@ -7,7 +7,7 @@ high-tech head-up display: thin precise lines, frames with cut corners, segmente
 dense readouts, drawn as one smooth image in real outline fonts and snapped to the G2's 16 levels of green, with the
 middle of your view kept clear. Every element on it shows data: nothing is decoration only. It shows no direction or map data.
 
-This folder holds the **editor**. The glasses version comes after the design is settled.
+This folder holds the **editor**. The glasses version of design v1 is described in 'Glasses build v1' below.
 
 | File | What it is |
 | --- | --- |
@@ -279,26 +279,90 @@ The page's script has four parts, marked in the source:
 The glasses build lifts `HUD-PURE` as it is (or ports it line for line), with the app's own font tables in place
 of `HUD_FONTS`, the same five outline font files, and gives it live data.
 
-## The glasses build (later)
+## Glasses build v1
 
-Not built yet. The plan, from Eugene's decisions of 2026-12-11:
+Built 2026-12-11 (worker hud-home-v1, NOT merged yet). The design is `docs/hud-home/designs/v1-investor.json`
+(Eugene's 'Investor' export: "lets go with this for the v1 of the HUD home page"). Code: `app/src/hud-home/`.
 
-- The HUD becomes the start screen. A Settings option still offers the module list as the start screen.
-- The module tape is the way in: a swipe moves the ball, a click opens that module, and a double-click
-  inside a module comes back to the HUD.
-- The G2 page is one drawn image (576 x 288) of `drawHud()` plus `applyGlow()`, snapped to 16 grey levels,
-  sent again when something changes.
-- Refresh once a minute (the clock and countdowns) and at once when a value changes (a new message, a
-  coding session that starts waiting, a usage update).
-- Data sources:
-  - LLM usage: the bridge's usage data (the same as Coding's Usage page).
-  - Weather: the phone's GPS position, then Open-Meteo (no key). In Hong Kong, HKO through its proxy.
-  - Calendar: the bridge's calendar (next meetings for `meeting.*`, `feed.agenda` and the day rose).
-  - Markets: the Markets module's selected provider (watchlist tickers, index moves); exchange hours from a
-    real calendar (the editor's sample maths has fixed UTC offsets, no daylight saving, no holidays and no
-    lunch breaks).
-  - Messages, mail and coding: the bridge's Messaging, Email and Coding feeds.
-  - Batteries and bridge state: the Even SDK and the app's connection state.
+### What the glasses show and how it is drawn
+
+- One 576 x 288 picture, the SDK's four 288 x 144 image tiles (as the Markets company pages). Each frame:
+  `drawHud()` on a canvas in the WebView, `applyGlow()` on the finished pixels, the editor's 'Exact G2 levels'
+  snap (`round(value / ink * 15)`), then the user's Extra dimming (a level scales by `level / 15`; a lit pixel
+  never turns off). Only the tiles whose pixels changed are sent (the ball moving on the rail sends one tile).
+- Redrawn at every minute boundary (the clock and the countdowns) and when a reading changes. Nothing is drawn
+  or read while another page is on the glasses.
+- The renderer is the editor's `HUD-PURE` block, unchanged: `scripts/build-hud-home-app.mjs` copies it into
+  `app/src/hud-home/hud-pure.mjs` (inside `createHud(HUD_FONTS, HUD_VECTOR_FONTS)`), the design into
+  `app/src/hud-home/v1-design.ts`, and the outline fonts the design names into `app/src/hud-home/fonts/`
+  (with their OFL texts) plus their metrics into `vector-metrics.ts`. `--check` tells if any copy is out of date
+  (`tests/hud-home.test.mjs` runs it). After the editor's renderer or the chosen design changes, run
+  `node scripts/build-hud-home-app.mjs` and commit the result.
+- The app replaces two field readers on its own copy (not in the block): `market.open` and `market.close` read the
+  real exchange calendar (below) instead of the editor's sample maths.
+
+### Fonts
+
+| Font in the design | On the glasses |
+| --- | --- |
+| `scientifica` (values and labels) | HUD Desk's own Scientifica table (`app/src/fonts/glyphs.ts`), converted at start to the editor's table format (`app/src/hud-home/hud-fonts.ts`, the generator's conversion line for line); nothing is duplicated. A test checks the conversion equals the editor's embedded table. |
+| `robotomono` (the module rail) | The editor's outline font: the same subset TTF, bundled (Vite `?inline`, 28.6 kB) and registered with `FontFace` (weight range 100-700), drawn with `fillText` and then snapped to the 16 levels, exactly as the editor's pixel render with an outline font. |
+| `blexmono` (the clock, text size 2) | The same: the editor's Blex Mono subset (19.2 kB). HUD Desk's `blex14` is a different thing (IBM Plex Mono rasterised at 14 px for the list pages), so it is not used here. |
+
+A design that names another outline font draws that slot in the renderer's fallback until its id is added to
+`BUNDLED` in the build script.
+
+### Navigation (Eugene's decisions of 2026-12-11)
+
+- **Start screen:** the HUD (Demo mode too). Phone Settings > HUD home > 'Open HUD Desk on the HUD' off starts on
+  the module list instead (preference `hud-start`, saved on the phone, next start).
+- **On the HUD:** the module rail at the top shows every offered module (`CODE MAIL CHAT READ AI MKTS`, ASCII
+  codes in every language: the outline fonts carry ASCII only), the module open last in angled brackets, the
+  ball under the one a click opens. A swipe moves the ball one module (it stops at the ends); a click opens that
+  module at its kept page and row. A double-click does nothing: the HUD is the top page and never closes the app
+  (the firmware's hold menu still has Close). The hold menu offers Extra dimming.
+- **Back to the HUD:** a double-click on a module's list (any page without a way back), `Esc`, `Backspace` or `u`
+  on a list, `Ctrl+0` anywhere. Before this, a double-click on a module list closed the app.
+- **Keys on the HUD:** arrows move the ball, `Enter` opens, `Tab` moves the ball to the next module (wrapping),
+  `Ctrl+1..5` open that module directly, `Ctrl+6` the phone's Settings. The Keys page row reads
+  'HUD, Modules, Settings  Ctrl+0-5 · 6'.
+
+### Live data per slot
+
+| Slot (field) | Source | When read |
+| --- | --- | --- |
+| `time` (`time.clock`) | The phone's clock and zone | Drawn every minute; no read |
+| `nyse` (`market.open` NYSE), `hkex` (`market.close` HKEX) | `app/src/hud-home/exchanges.ts`: regular sessions in the exchange's own IANA zone (daylight saving from the zone), weekends, the HKEX / SSE / TSE lunch breaks (the HKEX morning counts to 12:00), and a 2026-2027 holiday table with half days for NYSE/Nasdaq and HKEX only. The other eight exchanges of the catalogue know weekends and sessions only. No pre-market or auctions. | Drawn every minute |
+| `spx` `ndx` `hsi` (`index.move`), `nvda` `tcnt` (`ticker.price`), `nvdac` `tcntc` (`ticker.change`) | The Markets module's selected source through its own readers and saved-first caches (`markets-desk` `quotesFor`): Bloomberg `SPX Index`, `NDX Index`, `HSI Index`, `NVDA US Equity`, `700 HK Equity` (one detail read each, through the bridge); FMP and Twelve Data + FMP `^GSPC`, `^NDX`, `^HSI`, `NVDA`, `0700.HK`; Twelve Data `SPX`, `NDX`, `HSI`, `NVDA`, `700:HKEX`. Demo mode: invented values. | Per symbol at most every 5 minutes (FMP alone: every 15) and only while its exchange is open, plus one read after each close; none while the source's daily credits are 80 % used or its daily limit is reached. A day of minute ticks reads a US symbol at most 80 times. |
+| `msgs` (`feed.messages`) | The Messaging module's chat list (its network filter), the 4 newest unread chats; for each, the newest message not from you (`sender: text`), fetched again only when that chat's newest message changes. The title count is the list's unread count. | Every 60 s |
+| `agenda` (`feed.agenda`) | New bridge route `GET /api/hud/agenda?zone=&count=` (`bridge/hud.mjs`, behind the pairing token and the private-host gate, capability `hudAgenda`): today's next timed events in the phone's zone from the calendars AI Chat reads; title, start and end only. | Every 5 minutes |
+| `spxarc` (`claude.5h`) | `GET /api/usage` (the Coding Usage page's source): `claude.session.usedPercent` | Every 2 minutes |
+| `modules` | The offered modules and the ball | On every change |
+
+- **No data:** a symbol the source cannot give, and every bridge-only slot (messages, agenda, Claude usage) when
+  the bridge is not connected (offline, not paired), draw at a dim level (40 % of the slot's brightness) with the
+  renderer's `--`. The clock, the countdowns and phone-source markets work without a PC.
+- **Demo mode:** invented quotes, messages, agenda and usage (`hudDemoInputs`); no reads.
+
+### Checks
+
+- `tests/hud-home.test.mjs`: the copies are current; v1 draws every slot with invented data, no text off the
+  canvas, nothing in the keep-clear box, no two slots sharing a pixel (each slot drawn alone, its outline texts as
+  their boxes), the expected values drawn; long text clipped; missing data dimmed; four tiles in 16 levels, Extra
+  dimming caps and never turns a pixel off, only changed tiles; the exchange countdowns (zones and daylight saving,
+  weekend, Christmas, the day after Thanksgiving, HKEX lunch, Lunar New Year and its half day, rounding); the
+  phone clock; the read limits (a simulated day of minute ticks); the ball; the agenda route.
+- `tests/ui.test.mjs`: the start screen and its setting, swipes, click, double-click and Esc back to the HUD, the
+  HUD's double-click and Esc doing nothing, Ctrl+0, Ctrl+1 from the HUD, a module list's double-click no longer
+  closing the app.
+- `scripts/check-hud-home-simulator.mjs`: the official G2 simulator in Demo mode; pictures in `.local/hud-home-v1/`.
+
+### Not in v1
+
+- The other catalogue fields (weather, batteries, coding feed, other usage meters, world clocks, the day rose) have
+  renderer support but no live source: a design using them draws `--`.
+- Phone 'On your glasses' preview: it mirrors the tiles the glasses get (no separate card).
+- A real G2 check (the simulator only so far).
 
 ## Checks
 

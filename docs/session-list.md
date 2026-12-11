@@ -33,8 +33,9 @@ mainly for viewing." Worker preview-gestures.
   LONG_PRESS_RELEASE on the lift: a page where a hold talks (a Coding, Messaging or AI Chat conversation: a reader
   with `hold`), and a screen with no long-press actions (the Email label picker, whose hold is the voice search). A
   Reader document's hold (Delete) gives way to the menu, which has Delete.
-- **Double-tap** on a screen without a way back (a module list) does nothing: there the ring's double-click closes
-  the app, and the phone never closes it (as Esc on a keyboard). On the open module strip it closes the strip.
+- **Double-tap** on a screen without a way back (a module list) goes to the HUD home, as the ring's double-click
+  (2026-12-11; before, it did nothing, because the ring's double-click closed the app there). On the HUD it does
+  nothing. On the open module strip it closes the strip.
 - **Row taps.** A tap maps to the row the preview draws under the finger (the preview is the glasses' own layout).
   Native text, aligned (module lists, pickers with a row 0): row 0 is y 0-27, row i >= 1 is y 28 + 27(i-1) to
   28 + 27i (MENU_LEFT, `glasses-mirror.ts` NATIVE_LINE). The compact menu and native pickers: 27 px rows from the
@@ -347,7 +348,7 @@ immediately and the list loads after 600 ms without another click. Bridges
 with no `modules` field offer Coding. The last module is stored on the phone.
 Each module retains its page, cursor and filters when switching. Swipe up from
 row 1 to row 0, then swipe up again to reach the previous page if there is one.
-Double-click from the list closes the app. Coding's firmware menu offers
+Double-click from the list goes to the HUD home (2026-12-11; before, it closed the app). Coding's firmware menu offers
 Refresh sessions, New Session and Usage.
 
 On 2026-11-26, 168 tests and the app build passed. The isolated Even simulator
@@ -356,6 +357,22 @@ Coding-only behavior with a legacy capabilities response. The simulator's
 glasses screenshot endpoint returned solid green, so the layout was checked
 from container positions and content in the automation log. Physical G2
 verification is pending.
+
+## HUD home: start screen and the way back (2026-12-11)
+
+Eugene, 2026-12-11: the HUD home is the screen HUD Desk opens on, with a setting to start on the module list instead;
+"when you double click in your modules you end up exiting back to the main HUD". Design, data and drawing:
+docs/hud-home/README.md 'Glasses build v1'.
+
+- **Start:** the HUD, in Demo mode too. Phone Settings > HUD home > 'Open HUD Desk on the HUD' off: the module list
+  (the saved module, as before). The choice is saved on the phone ('hud-start') and used at the next start. A start
+  on the HUD does not wait for the Coding sessions.
+- **On the HUD:** a swipe moves the ball along the module rail (it stops at the first and the last module); a click
+  (or `Enter`) opens the module under it at its kept page and row; `Tab` moves the ball to the next module and wraps;
+  `Ctrl+1..5` open a module directly (also the one open last). A double-click, `Esc`, `Backspace` and `u` do
+  nothing: the HUD never closes the app (the firmware's hold menu still has Close).
+- **Back to the HUD:** a double-click on any page without a way back (a module's list), `Esc`, `Backspace` or `u` on
+  a list, `Ctrl+0` from anywhere. An open module strip still closes first (its own double-click and `Esc`).
 
 ## Module strip (2026-12-10)
 

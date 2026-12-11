@@ -99,6 +99,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): HUD home v1 on the glasses (app/src/hud-home/, the
+  editor's renderer copied by scripts/build-hud-home-app.mjs), the start screen (Settings > HUD home), rail ball,
+  double-click/Esc/Ctrl+0 back to the HUD (nothing closes the app), live clock, exchange countdowns, Markets quotes,
+  messages, agenda (new GET /api/hud/agenda) and Claude 5-hour. Open: merge, beta, bridge restart, his G2 check.
 - 2026-12-11 UTC HUD home page v1 chosen: docs/hud-home/designs/v1-investor.json (Eugene's 'Investor' export);
   editor rounds 2-3 merged (1dae3fd). Open: the glasses build of v1; track 2 concept art (hud-track2-visdev).
 - 2026-12-11 UTC Eugene SUBMITTED 1.0.273 to the Finance track (16:22 UTC, In review; one entry). Beta 1.0.274

@@ -1042,6 +1042,15 @@
            button red whenever keys are not arriving (off gives quiet grey). Black screen (app/src/black-cover.ts)
            is the header's button only (Eugene, 2026-12-03: "Will black screen button in the middle is redundant, it's
            already at the top of the page. you can remove the explainatin too"). -->
+      <!-- HUD home (2026-12-11, docs/hud-home/README.md 'Glasses build v1'): the start screen. On (the default, Eugene's
+           choice): the glasses open on the HUD; off: on the module list. Saved on the phone ('hud-start'). -->
+      <section class="card" id="hud-card" aria-labelledby="hud-title">
+        <h4 class="card-t"><button type="button" class="card-toggle" id="set-hud-toggle" aria-expanded="false" aria-controls="set-hud-fold"><span class="card-tt" id="hud-title" data-i18n="hudHomeTitle">HUD home</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="set-hud-fold" hidden>
+        <label class="check"><input type="checkbox" role="switch" id="hud-start" checked><span data-i18n="hudStartLabel">Open HUD Desk on the HUD</span></label>
+        <p class="note" data-i18n="hudStartNote">Off: HUD Desk opens on the module list. A double-click on a module's list, Esc or Ctrl+0 returns to the HUD.</p>
+        </div>
+      </section>
       <section class="card" id="keyboard-card" aria-labelledby="keyboard-title">
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-keyboard-toggle" aria-expanded="false" aria-controls="set-keyboard-fold"><span class="card-tt" id="keyboard-title" data-i18n="keyboardTitle">Bluetooth keyboard</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-keyboard-fold" hidden>

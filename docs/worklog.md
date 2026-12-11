@@ -16,6 +16,30 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; NOT merged, no beta, no push, no bridge restart): the HUD home
+page v1 on the glasses (docs/hud-home/README.md 'Glasses build v1', docs/session-list.md 'HUD home'). The v1 design
+(docs/hud-home/designs/v1-investor.json) drawn by the editor's HUD-PURE renderer, copied unchanged by
+scripts/build-hud-home-app.mjs into app/src/hud-home/ (with the design, the two outline fonts v1 names, Roboto Mono
+and Blex Mono, their OFL texts and metrics; `--check` in tests), as one 576x288 picture in four tiles: glow, the
+editor's 16-level snap, Extra dimming; only changed tiles sent; redrawn every minute and on new data. Scientifica is
+HUD Desk's own table converted at start (equal to the editor's, tested). Start screen: the HUD (Demo too); phone
+Settings > HUD home switch (nine languages) starts on the module list. Rail: swipe moves the ball (stops at the
+ends), click opens that module; double-click on a module list (and Esc, Backspace, u on a list, Ctrl+0) returns to
+the HUD; the HUD's double-click does nothing, so nothing closes the app any more (the firmware hold menu has Close;
+the phone preview's double-tap on a list now goes to the HUD too); Tab moves the ball; Keys page row
+'HUD, Modules, Settings  Ctrl+0-5 · 6'. Data: phone clock; NYSE/HKEX countdowns from app/src/hud-home/exchanges.ts
+(own IANA zones, weekends, lunch breaks, 2026-2027 holidays and half days for NYSE/Nasdaq and HKEX only); index and
+ticker slots through the selected Markets source (markets-desk quotesFor; at most every 5 min per symbol, FMP 15,
+only while that exchange is open plus one read after the close, none at 80 % of daily credits); messages from the
+Messaging list (4 newest unread chats, newest message not mine); agenda from a NEW bridge route GET /api/hud/agenda
+(bridge/hud.mjs, pairing token + private-host gate, capability hudAgenda; titles and times only); Claude 5-hour from
+/api/usage. Missing data and bridge-only slots offline draw dim. Checks: app tsc, app build, full suite 1,793 tests
+(1,791 pass, 0 fail, 2 skipped; tests/hud-home.test.mjs new, tests/ui.test.mjs harness starts on the list by default
+plus two HUD tests). Official G2 simulator in Demo mode (scripts/check-hud-home-simulator.mjs): start, ball, open,
+back, HUD double-click stays; pictures in .local/hud-home-v1/. NOT done: real G2 and phone check; BRIDGE_VERSION not
+set (bridge/ changed: the release sets it); store/features.md not changed (no test needed it); other catalogue fields
+(weather, batteries, coding feed, other usage) have no live source.
+
 2026-12-11 UTC HUD home page v1 chosen (Eugene: "lets go with this for the v1 of the HUD home page"): his export
 of the editor's 'Investor' design saved unchanged as docs/hud-home/designs/v1-investor.json (format v2, 14 slots:
 module rail, clock, NYSE open countdown, SPX/NDX/HSI/HKEX dials in mirror pairs, NVDA and 0700.HK price boxes and
