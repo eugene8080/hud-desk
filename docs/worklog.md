@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon + Nano Banana image generation; NOT merged, no beta,
+no push): Track 2 visual development concept art for HUD Desk's G2 home-page HUD (futuristic rendered depth, low-level
+green background fills, grain, glow, polished anti-aliased type, clear centre — original design language separate from
+Track 1's stroke-only editor). Explored 5 distinct directions (`01 Smoked Optics`, `02 Phosphor Strata`, `03 Veil
+Meridian`, `04 Prism Chassis`, `05 Rain Archive`), each with 2 full-colour 16:9 mood frames over real-world environments
+plus a matching hardware-honest `576 × 288` G2-TRUE frame (raw source, smooth `576 × 288`, and exact 16-level green
+`R=0, G=level*17, B=0` quantized via `quantize_g2.py` — all 5 verified `576 × 288`, 16/16 levels, `100%` clear in the
+`180 × 110` centre box, invented demo data only). Generated art, `quantize_g2.py`, and the offline contact sheet
+`vis-dev-board.html` (30 relative image links verified, 0 missing, 0 external URLs, headless Chrome render checked)
+live outside the repo in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\`. Repo adds only
+`docs/hud-home/track-2.md` (brief, direction notes, G2 metrics, and recommendation: `01 Smoked Optics` primary, or
+hybrid with `02 Phosphor Strata` inverted badges and `04 Prism Chassis` segmented cells). Open: Eugene picks a direction
+before any Track 2 code or assets enter the repo.
+
 2026-12-11 UTC Finance submission and beta 1.0.274 (bridge 1.0.274). Eugene submitted 1.0.273 to Even Hub at 16:22 UTC
 (Finance track; the portal replaced the Routines entry; description with Markets first and two video lines,
 tagline 'Code Email Message Read AI Markets. Hands free.', portal set store/screenshots/portal-1273/, accounts

@@ -99,6 +99,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; NOT merged, docs only): Track 2 HUD home visual
+  development (`docs/hud-home/track-2.md`): 5 original directions (`Smoked Optics`, `Phosphor Strata`, `Veil Meridian`,
+  `Prism Chassis`, `Rain Archive`), 10 mood frames + 5 raw & quantized `576 × 288` 16-level green G2 frames and offline
+  `vis-dev-board.html` in `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\`. Open: Eugene picks a
+  direction.
 - 2026-12-11 UTC Eugene SUBMITTED 1.0.273 to the Finance track (16:22 UTC, In review; one entry). Beta 1.0.274
   (bridge 1.0.274): saved Markets data tied to the version that wrote it. Open: approval, then he publishes before
   20 Dec 16:00 UTC. Running: hud-home-editor round 3 (Claude, Eugene's comments).
