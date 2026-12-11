@@ -209,7 +209,7 @@ That gives the PC a public entry point for this listener only. Every photo the w
 
 ### `POST /api/watch/chat/transcribe`
 
-Send `{ "id": "<chat id>", "msg": "<message id>" }`. The response includes `text` (up to 1,000 characters) and, when known, `"engine": "FunASR on PC"`. This uses the same cached transcript or FunASR worker as `POST /api/chat/transcribe`. New bridge transcripts keep the engine in the bridge's in-memory cache. Beeper-supplied transcripts have no recorded engine, so the field is omitted.
+Send `{ "id": "<chat id>", "msg": "<message id>" }`. The response includes `text` (up to 1,000 characters) and, when known, `"engine": "FunASR"`. This uses the same cached transcript or FunASR worker as `POST /api/chat/transcribe`. New bridge transcripts keep the engine in the bridge's in-memory cache. Beeper-supplied transcripts have no recorded engine, so the field is omitted.
 
 ### `POST /api/watch/chat/send`
 
@@ -235,13 +235,13 @@ When a watch key is configured, the bridge starts loading FunASR in the backgrou
 
 If dictation reaches FunASR while it is cold or still loading, the bridge waits and then transcribes the recording. Loading can outlast the phone's Garmin Connect request timeout, so the watch may show a connection failure even if the bridge finishes successfully. The watch log records elapsed milliseconds for decode, waiting for worker startup (zero when warm), and inference. It omits the transcript. English dictation using local Whisper can wait up to five seconds for the shared engine to become free before returning 503.
 
-The response is `{ "text": "<transcript>", "lang": "<detected or requested language>", "ms": 123, "engine": "FunASR on PC" }`. `ms` measures elapsed time from decode through transcription, including any wait for the engine.
+The response is `{ "text": "<transcript>", "lang": "<detected or requested language>", "ms": 123, "engine": "FunASR" }`. `ms` measures elapsed time from decode through transcription, including any wait for the engine.
 
-`engine` is an optional display string of up to 24 characters. It identifies the engine that produced the text. Older watch builds can ignore it.
+`engine` is an optional display string of up to 24 characters. It identifies the engine that produced the text. The watch adds the `PC bridge:` prefix. Older watch builds can ignore the field.
 
-- `FunASR on PC` for `yue` or `auto`.
-- `Whisper on PC` for the CPU path, including a GPU-configured Whisper worker that falls back to CPU.
-- `Whisper GPU on PC` for the local GPU path, which normally uses large-v3-turbo.
+- `FunASR` for `yue` or `auto`.
+- `Whisper` for the CPU path, including a GPU-configured Whisper worker that falls back to CPU.
+- `Whisper GPU` for the local GPU path, which normally uses large-v3-turbo.
 - `Gemini (cloud)` or `OpenRouter (cloud)` for the corresponding cloud voice path.
 
 The field is omitted when there is no transcript or when a GPU-enabled Whisper build does not identify the backend it used in its startup diagnostics. Errors are 413 `too-large` for the byte or duration limit, 415 `bad-audio` for an invalid media type, format or recording, 400 `lang-unsupported` for other languages, and 503 `voice-unavailable` when the requested engine or FFmpeg is unavailable or inference fails.

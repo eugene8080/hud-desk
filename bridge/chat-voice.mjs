@@ -11,7 +11,7 @@ import { pcmWav } from './whisper.mjs';
 const script = fileURLToPath(new URL('./chat-voice.py', import.meta.url));
 const voiceDir = fileURLToPath(new URL('../.local/voice/', import.meta.url));
 export const MAX_ASSET_BYTES = 32 * 1024 * 1024;
-export const FUNASR_ENGINE = 'FunASR on PC';
+export const FUNASR_ENGINE = 'FunASR';
 const MAX_SECONDS = 300;
 const CHAT_IDLE_MS = 2 * 60_000;
 const WATCH_IDLE_MS = 10 * 60_000;

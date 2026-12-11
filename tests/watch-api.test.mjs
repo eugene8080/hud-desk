@@ -454,7 +454,7 @@ for (const firstClient of ['watch', 'phone']) {
     const fromWatch = async () => {
       const response = await post('chat/transcribe', { id, msg });
       assert.equal(response.status, 200);
-      assert.deepEqual(response.data, { text: 'Fixture voice note', engine: 'FunASR on PC' });
+      assert.deepEqual(response.data, { text: 'Fixture voice note', engine: 'FunASR' });
     };
     if (firstClient === 'watch') await fromWatch();
     const phone = await request('/api/chat/transcribe', { method: 'POST', bearer: PAIR, data: { chatId: id, messageId: msg } });
@@ -567,7 +567,7 @@ test('watch decodes Ogg Opus and PCM WAV and dispatches English, Cantonese and a
     ]) {
       const response = await post(`transcribe?lang=${lang}&fmt=${fmt}`, input);
       assert.equal(response.status, 200, JSON.stringify(response.data));
-      assert.deepEqual(response.data, { text, lang: detected, ms: 0, ...(lang !== 'en' && { engine: 'FunASR on PC' }) });
+      assert.deepEqual(response.data, { text, lang: detected, ms: 0, ...(lang !== 'en' && { engine: 'FunASR' }) });
       assert.equal(audio.at(-1).lang, lang);
       assert.equal(audio.at(-1).pcm.length, 16_000);
     }
@@ -687,10 +687,10 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
 });
 
 for (const [voice, engine, startupLines] of [
-  ['local-cpu', 'Whisper on PC', ['no GPU found']],
-  ['local-gpu', 'Whisper GPU on PC', ['using CUDA0 backend']],
-  ['local-gpu', 'Whisper on PC', ['no GPU found']],
-  ['local-gpu', 'Whisper on PC', ['using CUDA0 backend', 'failed to initialize CUDA0 backend']],
+  ['local-cpu', 'Whisper', ['no GPU found']],
+  ['local-gpu', 'Whisper GPU', ['using CUDA0 backend']],
+  ['local-gpu', 'Whisper', ['no GPU found']],
+  ['local-gpu', 'Whisper', ['using CUDA0 backend', 'failed to initialize CUDA0 backend']],
   ['gemini', 'Gemini (cloud)'],
   ['openrouter', 'OpenRouter (cloud)'],
 ]) {

@@ -63,8 +63,8 @@ function modelFor(mode) {
 
 const keyFor = (mode, model) => `${mode === 'local-gpu' ? 'gpu' : 'cpu'}:${model}`;
 
-const CPU_ENGINE = 'Whisper on PC';
-const GPU_ENGINE = 'Whisper GPU on PC';
+const CPU_ENGINE = 'Whisper';
+const GPU_ENGINE = 'Whisper GPU';
 
 // whisper.cpp can continue on CPU even when the GPU was requested.
 export function whisperStartupEngine(stderr) {
