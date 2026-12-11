@@ -1219,4 +1219,5 @@ export const es: Record<Key, string> = {
   marketsCombinedListDelay: "TD bolsa/plan · FMP plan",
   marketsTwelvePlan: "No incluido en tu plan de Twelve Data",
   marketsNoKeyTag: "sin clave",
+  marketsChangeInSettings: "Cambiar en Ajustes",
 };

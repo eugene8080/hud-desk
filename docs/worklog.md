@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged, no beta, no push, no bridge restart): Eugene: the tickers stay on the Markets module, the data source and API key section moves to Settings, and that Settings section must fold. The phone Markets page keeps the watchlist (Up / Down / Remove, Add a ticker, Refresh, the source line, the ticker view and Charts jump) and a daily-limit banner when a read is paused. The source picker, key fields, plan notes, daily counters, terms links and the move threshold are only in Settings > Markets, a card after Reader and before Language, folded by default, its open state kept in phone-settings-open. Under the watchlist, one line names the active source and Change in Settings opens that card (revealSetting). The glasses source picker and the stored settings and keys are unchanged. Each source's control and key stay in the one Markets fold. Demo data offers one provider, so the Settings picker stays hidden and the open card shows the threshold. Checks: `npx --prefix app tsc -p app --noEmit` exit 0, `npm --prefix app run build` exit 0, `node --test --test-concurrency=8 tests/*.test.mjs` 1,699 tests (1,697 pass, 0 fail, 2 skipped). Previews (Demo data, both themes) in `.local/markets-settings-split/`. NOT done: his phone check, beta, merge.
+
 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): coordinator merged worker markets-combined (Antigravity;
 378713d; merge 5323490). Eugene: "fmp and twelve data seem to be complementary. can we have users enable both" and
 "we need to have an option to select FMP and Twelve data simultaneously" (his 1.0.262 screenshots: FMP free filled

@@ -48,15 +48,24 @@ Every page that shows data names its source, the data time and the delay (Even's
 
 ## Phone
 
-The Markets card (`app/src/phone-markets.ts`, `app/index.html` `#markets-card`) appears on the Markets module and in Settings. It shows the
-watchlist in the glasses' order with each price and change, Up / Down / Remove per ticker, an Add field, the source
-line, and the data source when there is more than one. The module page shares its read with the glasses. Opening
-the card in Settings can also read the list. The phone's Refresh button reads the watchlist and the ticker panel,
-if one is open. The marks before the tickers match the glasses. Under **Settings > Markets**, choose 0.5%, 1%, 2% or 5%
-in **Mark a ticker new after a move of**. The default is 1%. Watchlist edits keep available prices and apply to the
-next read. Bloomberg saves its watchlist on the PC (`POST /api/markets/settings`), and Twelve Data and FMP each save
-their own watchlist on the phone. The glasses read the same watchlist as the card. A tap on a ticker opens it on the glasses and
-its company view (or quote) under the row (section 'Company view').
+The Markets module page (`app/src/phone-markets.ts`, `app/index.html` `#markets-card`) shows the watchlist in the glasses'
+order with each price and change, Up / Down / Remove per ticker, Add a ticker, Refresh, and the source line (source, data
+time and delay). It does not show the data source picker, API keys, plan notes, daily counters, terms links or the move
+threshold. Under that list, one line names the active source and **Change in Settings** opens **Settings > Markets**
+(`phone.revealSetting`, the same path as a News status line). The module page shares its read with the glasses. Refresh
+reads the watchlist and the open ticker. A daily-limit banner still sits once at the top of the watchlist when a read is
+paused. The marks before the tickers match the glasses.
+
+**Settings > Markets** (`#markets-settings-card`) holds the data source (Bloomberg, Yahoo and Demo as single choices; Twelve
+Data and FMP as independent toggles), each phone source's key, plan notes, daily counters and terms links, and **Mark a
+ticker new after a move of** (0.5%, 1%, 2% or 5%; the default is 1%). It does not show the watchlist. The card folds like
+the other Settings cards: closed by default, and an opened card is kept in `phone-settings-open`. The glasses' source
+picker stays where it is, and the same settings and keys are stored as before.
+
+Watchlist edits keep available prices and apply to the next read. Bloomberg saves its watchlist on the PC
+(`POST /api/markets/settings`), and Twelve Data and FMP each save their own watchlist on the phone. The glasses read the
+same watchlist as the card. A tap on a ticker opens it on the glasses and its company view (or quote) under the row
+(section 'Company view').
 
 ## Intraday price
 
@@ -93,8 +102,8 @@ See [Twelve Data's timezone documentation](https://support.twelvedata.com/en/art
 4. Tap a ticker on the glasses for price and change, previous close, open/high/low, volume and the 52-week range
    when supplied (quotes only: no consensus or company pages). The page's foot names Twelve Data, the quote time or
    its absence, and the delay note, once (since 2026-12-10 the page has no second source line in its body). The phone
-   links the source attribution to Twelve Data and shows each quote's time; under the key field one note says the key
-   is your own Twelve Data account under Twelve Data's terms, linked to https://twelvedata.com/terms.
+   links the source attribution to Twelve Data and shows each quote's time. In **Settings > Markets**, under the key field,
+   one note says the key is your own Twelve Data account under Twelve Data's terms, linked to https://twelvedata.com/terms.
 
 Basic allows eight requests per minute and 800 per day. A watchlist holds up to eight symbols. HUD Desk batches
 eligible symbols into one `/quote` fetch, with one credit per symbol. The watchlist, detail and intraday reads share
@@ -120,8 +129,7 @@ reservations, daily reset time and this phone's UTC-day credit count across relo
   [Twelve Data Advanced docs](https://twelvedata.com/docs/advanced)), so HUD Desk does **not** call `/api_usage`.
   Instead, the phone counts its own reserved Twelve Data credits per UTC day (one per symbol in a `/quote` batch, one
   per `/time_series` call; persisted in the rate storage across WebView reloads and reset at `00:00 UTC`) and shows
-  `Twelve Data credits today: N (this phone)` in the Twelve Data section of the phone's Markets card (both on the
-  Markets page and in Settings → Markets).
+  `Twelve Data credits today: N (this phone)` in the Twelve Data section of **Settings > Markets**.
 
 Coverage and delay depend on the exchange and plan.
 [Twelve Data batch requests](https://support.twelvedata.com/en/articles/5203360-batch-api-requests)
@@ -211,7 +219,7 @@ so two currencies are never mixed.
   affected rows show `Today's calls used up, resets HH:MM`, and the phone card shows `FMP: today's calls used up, resets
   HH:MM` once at the top. Per-minute 429s show `FMP limit reached, retry in N s` (<= 90 s) or `N min` (> 90 s).
 - **Calls today**: HUD Desk counts this phone's FMP API calls per UTC day (persisted in local storage across reloads,
-  reset at `00:00 UTC`) and shows `FMP calls today: N (this phone)` in Settings and on the Markets card.
+  reset at `00:00 UTC`) and shows `FMP calls today: N (this phone)` in **Settings > Markets**.
 - **Attribution**: Every FMP view carries `Source: FMP`, the data/quote time, and `delay depends on your FMP plan`
   (linked to FMP on the phone). Sharing a glasses picture of FMP shows the Markets licence line (`shotMarketsLicence`).
 - Previews (synthetic FMP fixtures, official simulator, 2026-12-10): `.local/markets-fmp/` in the worker's worktree
@@ -234,7 +242,7 @@ When both Twelve Data and FMP are switched on (`provider: 'twelve-fmp'` internal
   multi-page so it fits row 0 in all nine languages) and the long-press menu reads `Data: Twelve Data + FMP`.
 - **Per-provider limits and counters**: both providers keep their own rate windows, daily reset times (00:00 UTC for Twelve
   Data, 20:00 UTC / 3 PM EST for FMP), per-section `'Not in your FMP plan'` notes, and independent daily counters
-  (`Twelve Data credits today` and `FMP calls today`) shown together in Settings and on the Markets card.
+  (`Twelve Data credits today` and `FMP calls today`) shown together in **Settings > Markets**.
 
 **Routing and fallback table**:
 

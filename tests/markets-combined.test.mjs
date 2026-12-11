@@ -560,9 +560,10 @@ test('regression: saving FMP key clears stale fmp-key-required watchlist rows an
       creditsToday: dm.creditsToday,
     }, document);
 
-    // 1. Initial load without key -> watchlist row shows '? NWTQ  Add your FMP key on the phone'.
-    phone.render(true, true, false);
+    // 1. The module page shares the glasses' read (Settings does not load the watchlist). The row shows the stale key error.
+    phone.render(true, true);
     await settle();
+    await readWatchlist();
     assert.match(document.getElementById('markets-list').textContent, /Add your FMP key on the phone/);
 
     // 2. Save FMP key -> changed(undefined) triggers fresh readWatchlist; stale fmp-key-required row is replaced with real price!

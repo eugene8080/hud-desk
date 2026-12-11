@@ -285,7 +285,7 @@ export const parseOpenFolds = (value: string | null | undefined) =>
 // phone ('phone-settings-open'). Toggle '<name>-toggle' over '<name>-fold'. The connection card is not in the list: its
 // own status button opens while the phone is not paired or connected.
 export const SETTINGS_FOLDS = ['set-appearance', 'set-display', 'set-preview', 'set-keyboard', 'set-localcloud', 'set-ai', 'set-calendar',
-  'set-mailaccounts', 'set-chatnets', 'set-reader', 'set-language', 'set-help',
+  'set-mailaccounts', 'set-chatnets', 'set-reader', 'set-markets', 'set-language', 'set-help',
   'part-library', 'part-news', 'part-offline', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'] as const;
 export type SettingsFold = typeof SETTINGS_FOLDS[number];
 export const parseSettingsFolds = (value: string | null | undefined) =>
@@ -443,7 +443,7 @@ export function createPhone(deps: PhoneDeps) {
     // The News status line's button: opens the part that holds the site list.
     reveal: id => { revealSetting(id); },
   });
-  // Markets (2026-12-10): the module page's Markets card (watchlist, data source).
+  // Markets (2026-12-10): the module page's watchlist, and Settings > Markets for the source, keys and threshold.
   const markets = createPhoneMarkets({
     offered: () => !!deps.marketsOffered?.() && !!deps.marketsSource,
     source: () => deps.marketsSource!(),
@@ -458,6 +458,7 @@ export function createPhone(deps: PhoneDeps) {
     seenOnPhone: deps.marketsSeenOnPhone,
     enterDemo: deps.marketsEnterDemo,
     openOnGlasses: deps.marketsOpenOnGlasses,
+    reveal: id => { revealSetting(id); },
   });
   // Offline reading (2026-12-07): Settings > Reader > Offline reading.
   const offlineCopy = createPhoneOffline({
@@ -1129,7 +1130,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('ai-recent-card').hidden = !ai;
     library.render(reading, !byId('page-settings').hidden);
     news.render(!byId('page-settings').hidden);
-    markets.render(page === 'settings' || selected === 'markets', page === 'settings', selected === 'markets');
+    markets.render(page !== 'settings' && selected === 'markets', page === 'settings', selected === 'markets');
     offlineCopy.render(!byId('page-settings').hidden);
     renderFolds();
     renderLists();

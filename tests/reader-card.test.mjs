@@ -1660,7 +1660,7 @@ test('phone list cards and AI delete: the words in all nine languages', () => {
 const SETTINGS_CARDS = { 'set-appearance': 'appearance-card', 'set-display': 'reader-card', 'set-preview': 'glasses-preview-card',
   'set-keyboard': 'keyboard-card', 'set-localcloud': 'local-cloud-ai-card', 'set-ai': 'ai-card', 'set-calendar': 'calendar-card',
   'set-mailaccounts': 'mail-accounts-card', 'set-chatnets': 'chat-settings-card', 'set-reader': 'reader-settings-card',
-  'set-language': 'lang-card', 'set-help': 'help-card' };
+  'set-markets': 'markets-settings-card', 'set-language': 'lang-card', 'set-help': 'help-card' };
 const SETTINGS_PARTS = ['part-library', 'part-news', 'part-offline', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'];
 
 function settingsCard(pref = '') {
@@ -1785,6 +1785,10 @@ test('Settings: revealSetting opens every fold that holds an element, shows Sett
   assert.equal(scrolled.length, 1, 'scrolled once, after the folds opened');
   assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'set-reader,part-browser']);
   assert.equal(c.phone.revealSetting('no-such-element'), false);
+  assert.equal(c.phone.revealSetting('markets-provider-label'), true);
+  assert.equal(doc.getElementById('set-markets-fold').hidden, false, 'Settings > Markets opens');
+  assert.equal(doc.getElementById('set-markets-toggle').getAttribute('aria-expanded'), 'true');
+  assert.ok(doc.getElementById('set-markets-fold').contains(doc.getElementById('markets-provider-label')));
 });
 
 // Fold / AI drop-down scroll lock (Eugene, 2026-12-08: expanding providers shifted the page).

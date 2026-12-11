@@ -243,7 +243,7 @@ test('Demo data: invented companies, the source is Demo data, a change of watchl
 });
 
 // The phone card on the real page, with a stub source that keeps a list in memory.
-function phoneCard({ fail = null, mirrored = false } = {}) {
+function phoneCard({ fail = null, mirrored = false, reveal, threshold = false } = {}) {
   const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
   const card = load('phone-markets.ts', { document, require: name => imports[name], setTimeout, clearTimeout, setInterval, clearInterval });
   let watchlist = ['NWTR US Equity', 'CTSO HK Equity', 'BAD US Equity'];
@@ -271,7 +271,8 @@ function phoneCard({ fail = null, mirrored = false } = {}) {
   };
   const readWatchlist = async () => ({ answer: await source.quotes() });
   const phone = card.createPhoneMarkets({ offered: () => true, source: () => source, changed: () => { calls.changed++; },
-    ...(mirrored && { readWatchlist }) }, document);
+    ...(mirrored && { readWatchlist }), ...(reveal && { reveal }),
+    ...(threshold && { threshold: () => 1, setThreshold: async () => {} }) }, document);
   return { document, phone, calls, readWatchlist, failQuotes: error => { quoteError = error; }, rows: () => [...document.querySelectorAll('#markets-list .mkt-row')] };
 }
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
@@ -320,9 +321,39 @@ test('phone card: the watchlist with prices as on the glasses, Up / Down / Remov
     await settle();
     assert.equal(document.getElementById('markets-add').disabled, true);
     assert.equal(input.placeholder, 'At most 4 tickers');
-    // One data source: no choice shown.
-    assert.equal(document.getElementById('markets-provider-box').hidden, true);
+    // The watchlist page has no source picker, key or threshold. Those live in Settings.
+    assert.equal(document.querySelector('#markets-card input[type="password"], #markets-card input[type="radio"], #markets-card input[type="checkbox"], #markets-card select, #markets-card #markets-providers'), null);
+    assert.equal(document.getElementById('markets-settings-card').hidden, true);
+    assert.equal(document.getElementById('markets-change-settings').textContent, 'Change in Settings');
+    assert.match(document.getElementById('markets-active-source').textContent, /Bloomberg/);
     assert.equal(calls.quotes, 1, 'editing the watchlist does not read prices');
+  });
+});
+
+test('the Markets page names the active source and Change in Settings reveals Settings > Markets', async () => {
+  await inLangAsync('en', async () => {
+    let revealed = '';
+    const { document, phone, calls } = phoneCard({ reveal: id => { revealed = id; }, threshold: true });
+    phone.render(true);
+    await settle();
+    const watch = document.getElementById('markets-card');
+    assert.equal(watch.querySelector('input[type="password"], input[type="radio"], input[type="checkbox"], select, #markets-terms, #markets-credits, #markets-new-threshold'), null);
+    assert.equal(document.getElementById('markets-change').hidden, false);
+    assert.equal(document.getElementById('markets-change-settings').textContent, 'Change in Settings');
+    assert.equal(document.getElementById('markets-active-source').textContent, 'Bloomberg');
+    document.getElementById('markets-change-settings').dispatchEvent(new document.defaultView.Event('click'));
+    assert.equal(revealed, 'markets-provider-label');
+    phone.render(false, true);
+    await settle();
+    assert.equal(watch.hidden, true);
+    const settingsCard = document.getElementById('markets-settings-card');
+    assert.equal(settingsCard.hidden, false);
+    assert.equal(settingsCard.parentElement.id, 'page-settings');
+    assert.equal(settingsCard.querySelector('#markets-list, #markets-form, #markets-refresh, #markets-source'), null);
+    const threshold = document.getElementById('markets-new-threshold');
+    assert.equal(document.getElementById('set-markets-fold').contains(threshold), true);
+    assert.equal(threshold.parentElement.hidden, false);
+    assert.equal(calls.quotes, 1, 'Settings does not read the watchlist');
   });
 });
 
@@ -519,8 +550,10 @@ test('the Settings Markets card offers a password field, key removal, plan limit
     keySaved: withoutPC.keySaved, saveKey: withoutPC.saveKey, enterDemo: async () => {} }, document);
   marketsCard.render(true, true);
   await settle();
-  assert.ok(document.querySelector('#page-settings #markets-card'));
-  assert.equal(document.querySelector('#markets-title').textContent, 'Markets');
+  assert.ok(document.querySelector('#page-settings #markets-settings-card'));
+  assert.equal(document.querySelector('#markets-settings-card #markets-list, #markets-settings-card #markets-form'), null, 'Settings does not show the watchlist');
+  assert.equal(document.querySelector('#markets-title').textContent, 'Watchlist');
+  assert.equal(document.querySelector('#markets-card input[type="password"]'), null);
   const radios = [...document.querySelectorAll('#markets-providers input[type="radio"]')];
   const boxes = [...document.querySelectorAll('#markets-providers input[type="checkbox"]')];
   assert.deepEqual(radios.map(input => input.value), ['bloomberg', 'demo']);
@@ -635,9 +668,11 @@ test('phone Markets card shows daily limit once at the top of the watchlist and 
       offered: () => true, source: () => withoutPC.source, changed() {},
       keySaved: withoutPC.keySaved, saveKey: withoutPC.saveKey, creditsToday: withoutPC.creditsToday,
     }, document);
-    marketsCard.render(true, false);
+    marketsCard.render(true, true);
     await settle();
     assert.equal(document.getElementById('markets-daily-limit').hidden, true);
+    assert.equal(document.getElementById('markets-credits').closest('#markets-settings-card').id, 'markets-settings-card');
+    assert.equal(document.querySelector('#markets-card #markets-credits'), null);
     assert.equal(document.getElementById('markets-credits').hidden, false);
     assert.equal(document.getElementById('markets-credits').textContent, 'Twelve Data credits today: 3 (this phone)');
     // Next minute: daily 429 hits. Banner shows once at top of watchlist, NOT repeated on every row.

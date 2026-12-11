@@ -1252,6 +1252,7 @@ export const en = {
   marketsCombinedListDelay: "TD venue/plan · FMP plan",
   marketsTwelvePlan: "Not in your Twelve Data plan",
   marketsNoKeyTag: "no key",
+  marketsChangeInSettings: "Change in Settings",
 };
 
 export type Key = keyof typeof en;

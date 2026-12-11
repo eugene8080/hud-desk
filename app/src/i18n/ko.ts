@@ -1219,4 +1219,5 @@ export const ko: Record<Key, string> = {
   marketsCombinedListDelay: "TD시장별·FMP요금제",
   marketsTwelvePlan: "Twelve Data 요금제 미지원",
   marketsNoKeyTag: "키 없음",
+  marketsChangeInSettings: "설정에서 변경",
 };

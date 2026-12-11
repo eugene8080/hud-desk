@@ -1212,4 +1212,5 @@ export const ja: Record<Key, string> = {
   marketsCombinedListDelay: "TD市場別·FMPプラン",
   marketsTwelvePlan: "Twelve Dataプラン対象外",
   marketsNoKeyTag: "キーなし",
+  marketsChangeInSettings: "設定で変更",
 };
