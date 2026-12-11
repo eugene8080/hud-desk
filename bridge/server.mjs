@@ -933,11 +933,7 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       });
       return res.end();
     }
-    if (!route) {
-      const unavailableYahoo = module === 'markets' && req.method === 'GET' && url.searchParams.get('provider') === 'yahoo'
-        && /^\/api\/markets\/(quotes|detail|company|intraday)$/.test(url.pathname);
-      return send(res, 404, errorShape(unavailableYahoo ? 'not-supported' : 'not found'));
-    }
+    if (!route) return send(res, 404, errorShape('not found'));
     let input;
     if (module === 'reader' && (url.pathname === '/api/reader/upload' || url.pathname === '/api/reader/export-image')) {
       // A file from the phone (2026-11-30): the raw bytes, up to 50 MB; announced larger is refused unread.
@@ -1085,7 +1081,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const marketsConfig = local.markets ?? config.markets ?? {};
   createBridge({
     relayConfig: config.relay, startReader: true, warmCaches: true, aiOptions: {}, watchConfig: local.watch ?? config.watch,
-    marketsConfig: marketsConfig && { ...marketsConfig, yahoo: local.markets?.yahoo },
+    marketsConfig,
   }).listen(PORT, HOST, () => {
     console.log(`evenhub-orca bridge: http://${HOST}:${PORT}/ (pair with npm run pair)`);
     startWhisper();

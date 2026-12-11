@@ -482,63 +482,47 @@ test('phone source selection keeps separate Twelve Data and Bloomberg watchlists
   assert.ok(!JSON.stringify([...stored]).includes(twelveKey));
 });
 
-test('the Settings Markets card presents Yahoo as opt-in with its own symbols and watchlist', async () => {
+test('a saved Yahoo or Demo source loads as Twelve Data + FMP, and Settings has no Yahoo or Demo radio', async () => {
   const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
   const { document } = parseHTML(html);
   const card = load('phone-markets.ts', { document, require: name => imports[name] });
-  const remote = { provider: '', watchlist: [], watchlists: { yahoo: ['NWTQ'] }, max: 30,
-    providers: [{ id: 'yahoo', name: 'Yahoo Finance', source: 'Yahoo Finance', delayNote: 'Delays vary by exchange', where: 'bridge' }] };
-  const writes = [], stored = new Map();
+  const remote = { provider: 'bloomberg', watchlist: ['NWTQ US Equity'], watchlists: { bloomberg: ['NWTQ US Equity'], yahoo: ['NWTQ'] }, max: 30,
+    providers: [{ id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' },
+      { id: 'yahoo', name: 'Yahoo Finance', source: 'Yahoo Finance', delayNote: 'Delays vary by exchange', where: 'bridge' }] };
+  const stored = new Map([['markets-source', 'yahoo']]);
   const storage = { get: async name => stored.get(name) ?? '', set: async (name, value) => { stored.set(name, value); } };
-  const bridge = { settings: async () => remote, saveSettings: async change => {
-    writes.push(plain(change));
-    remote.provider = change.provider;
-    remote.watchlists.yahoo = change.watchlist;
-    return remote;
-  } };
-  const data = desk.createDeskMarkets(storage, bridge, () => true, async () => assert.fail('Yahoo uses the PC'), () => NOW);
-  await data.init();
-  assert.equal((await data.source.settings()).provider, 'bloomberg');
-  const panel = card.createPhoneMarkets({ offered: () => true, source: () => data.source, changed() {} }, document);
+  const bridge = { settings: async () => remote, saveSettings: async () => remote };
+  const open = () => desk.createDeskMarkets(storage, bridge, () => true, async () => assert.fail('the phone does not call Yahoo'), () => NOW);
+  const yahooSaved = open();
+  await yahooSaved.init();
+  assert.equal(yahooSaved.selectedProvider(), 'twelve-fmp');
+  assert.equal(stored.get('markets-source'), 'twelve-fmp');
+  stored.set('markets-source', 'demo');
+  const demoSaved = open();
+  await demoSaved.init();
+  assert.equal(demoSaved.selectedProvider(), 'twelve-fmp');
+  assert.equal(stored.get('markets-source'), 'twelve-fmp');
+  const panel = card.createPhoneMarkets({ offered: () => true, source: () => demoSaved.source, changed() {},
+    keySaved: demoSaved.keySaved }, document);
   panel.render(true, true);
   await settle();
-  const yahooRadio = document.querySelector('#markets-providers input[type="radio"][value="yahoo"]');
-  assert.equal(yahooRadio.checked, false);
-  assert.equal(yahooRadio.closest('label').textContent, 'Yahoo Finance (unofficial, through your PC)');
-  const note = document.getElementById('markets-yahoo-note');
-  assert.equal(note.hidden, false);
-  assert.match(note.textContent, /no public API.*stop working without notice.*terms apply/);
-  yahooRadio.checked = true;
-  yahooRadio.dispatchEvent(new document.defaultView.Event('change'));
-  await settle();
-  assert.equal(stored.get('markets-source'), 'yahoo');
-  assert.match(document.getElementById('markets-input').placeholder, /AAPL, 0700\.HK, \^GSPC/);
-  assert.match(document.getElementById('markets-list').textContent, /NWTQ/);
-  await data.source.saveSettings({ watchlist: ['^NWTQ'] });
-  assert.deepEqual(writes, [{ provider: 'yahoo', watchlist: ['^NWTQ'] }]);
-  const chars = hdMonoChars();
-  const labelWidth = 360 - 2 * 12 - 2 * 12 - 34; // Page, card and checkbox gutter.
-  for (const lang of LANGS) inLang(lang, () => {
-    const chart = { source: 'Yahoo Finance', asOf: ASOF, delayNote: 'Delays vary by exchange' };
-    assert.match(markets.intradaySource(chart, 'yahoo'), /Yahoo Finance/);
-    assert.doesNotMatch(markets.marketsErrorText('yahoo-rate-limit'), /yahoo-rate-limit/);
-    assert.doesNotMatch(markets.marketsErrorText('yahoo-refused'), /yahoo-refused/);
-    const watchlistNote = markets.sourceLine({ ...chart, provider: 'yahoo', asOf: '' });
-    assert.ok(list.glassWidth(watchlistNote) <= 500, `${lang}: ${watchlistNote}`);
-    assert.ok(i18n.t('marketsYahooChoice').split(/\s+/).every(part => monoWidth(part, 14.5, chars) <= labelWidth), lang);
-  });
-  remote.provider = 'bloomberg';
-  remote.providers = [{ id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' }];
-  remote.watchlists = { bloomberg: [] };
-  panel.reload();
-  await settle();
   assert.equal(document.querySelector('#markets-providers input[value="yahoo"]'), null);
-  assert.equal(note.hidden, true);
-  assert.equal(note.textContent, '');
-  assert.equal((await data.source.settings()).provider, 'bloomberg');
+  assert.equal(document.querySelector('#markets-providers input[value="demo"]'), null);
+  assert.equal(document.getElementById('markets-yahoo-note'), null);
+  const radios = [...document.querySelectorAll('#markets-providers input[type="radio"]')];
+  assert.deepEqual(radios.map(input => input.value), ['twelve-fmp', 'fmp', 'twelve-data', 'bloomberg']);
+  assert.equal(radios[0].checked, true);
+  assert.equal(radios[0].closest('label').textContent, 'Twelve Data + FMP (Recommended)');
+  const chars = hdMonoChars();
+  const labelWidth = 360 - 2 * 12 - 2 * 12 - 34;
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const key of ['marketsCombinedRecommended', 'marketsFmpRadio', 'marketsTwelveRadio', 'marketsBloombergChoice']) {
+      assert.ok(i18n.t(key).split(/\s+/).every(part => monoWidth(part, 14.5, chars) <= labelWidth), `${lang} ${key}`);
+    }
+  });
 });
 
-test('the Settings Markets card offers a password field, key removal, plan limits and linked attribution', async () => {
+test('the Settings Markets card offers the source radios, the keys they need, and a terms line', async () => {
   const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
   const card = load('phone-markets.ts', { document, require: name => imports[name] });
   const stored = new Map([['markets-twelve-list', '["FNDX"]']]);
@@ -555,24 +539,24 @@ test('the Settings Markets card offers a password field, key removal, plan limit
   assert.equal(document.querySelector('#markets-title').textContent, 'Watchlist');
   assert.equal(document.querySelector('#markets-card input[type="password"]'), null);
   const radios = [...document.querySelectorAll('#markets-providers input[type="radio"]')];
-  const boxes = [...document.querySelectorAll('#markets-providers input[type="checkbox"]')];
-  assert.deepEqual(radios.map(input => input.value), ['bloomberg', 'demo']);
-  assert.deepEqual(boxes.map(input => input.value), ['twelve-data', 'fmp']);
-  // Phone sources without a saved key are disabled until a key is saved.
-  assert.equal(boxes[0].disabled, true);
-  assert.equal(boxes[1].disabled, true);
+  assert.deepEqual(radios.map(input => input.value), ['twelve-fmp', 'fmp', 'twelve-data']);
+  assert.equal(document.querySelector('#markets-providers input[type="checkbox"]'), null);
+  assert.equal(radios[0].checked, true);
+  assert.doesNotMatch(document.getElementById('markets-settings-card').textContent, /8 requests per minute|credits today|calls today/);
+  assert.match(document.getElementById('markets-own-keys').textContent, /Your own keys; Twelve Data's terms and FMP's terms apply/);
   const password = document.getElementById('markets-key');
   assert.equal(password.type, 'password');
-  assert.match(password.closest('form').textContent, /8 requests per minute, 800 per day/);
+  assert.equal(password.closest('form').querySelector('a').textContent, 'Get a free key');
+  assert.equal(password.closest('form').querySelector('a').href, twelve.TWELVE_DATA_SIGNUP_URL);
+  radios[2].checked = true;
+  radios[2].dispatchEvent(new document.defaultView.Event('change'));
+  await settle();
+  assert.equal(withoutPC.selectedProvider(), 'twelve-data');
+  assert.equal(document.getElementById('markets-fmp-key'), null);
   password.value = 'invented-key';
   password.closest('form').dispatchEvent(new document.defaultView.Event('submit'));
   await settle();
   assert.equal(password.value, '');
-  assert.equal(boxes[0].disabled, false);
-  boxes[0].checked = true;
-  boxes[0].dispatchEvent(new document.defaultView.Event('change'));
-  await settle();
-  assert.equal(withoutPC.phoneSelected(), true);
   document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
   await settle();
   assert.match(document.querySelector('#markets-list').textContent, /42\.50.*Quote time/);
@@ -584,7 +568,8 @@ test('the Settings Markets card offers a password field, key removal, plan limit
   await settle();
   document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
   await settle();
-  assert.match(document.querySelector('#markets-list').textContent, /Add your Twelve Data key/);
+  assert.match(document.getElementById('markets-key-needed').textContent, /Add your Twelve Data key in Settings/);
+  document.getElementById('markets-key-needed-settings').dispatchEvent(new document.defaultView.Event('click'));
 });
 
 test('Twelve Data details and limit rows display localized time, provenance and fields in all nine languages', () => {
@@ -671,10 +656,8 @@ test('phone Markets card shows daily limit once at the top of the watchlist and 
     marketsCard.render(true, true);
     await settle();
     assert.equal(document.getElementById('markets-daily-limit').hidden, true);
-    assert.equal(document.getElementById('markets-credits').closest('#markets-settings-card').id, 'markets-settings-card');
-    assert.equal(document.querySelector('#markets-card #markets-credits'), null);
-    assert.equal(document.getElementById('markets-credits').hidden, false);
-    assert.equal(document.getElementById('markets-credits').textContent, 'Twelve Data credits today: 3 (this phone)');
+    assert.equal(document.getElementById('markets-credits'), null, 'the daily counter is not on the Settings card');
+    assert.equal(withoutPC.creditsToday(), 3);
     // Next minute: daily 429 hits. Banner shows once at top of watchlist, NOT repeated on every row.
     clock += 60_000;
     document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
@@ -686,7 +669,7 @@ test('phone Markets card shows daily limit once at the top of the watchlist and 
     const listText = document.getElementById('markets-list').textContent;
     assert.doesNotMatch(listText, /credits used up/i, 'daily limit banner is not repeated on every row');
     assert.match(listText, /42\.50.*Cached quote/);
-    assert.equal(document.getElementById('markets-credits').textContent, 'Twelve Data credits today: 6 (this phone)');
+    assert.equal(withoutPC.creditsToday(), 6);
     // Reload keeps the persisted daily credit count before any new fetch.
     const reloaded = desk.createDeskMarkets(storage, {}, () => false, fakeFetch, () => clock);
     await reloaded.init();

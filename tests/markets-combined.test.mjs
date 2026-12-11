@@ -427,15 +427,16 @@ test('detail page mixes Twelve Data quote + FMP consensus, and out-of-plan FMP t
   });
 });
 
-test('simultaneous phone selection UX: independent checkboxes, key gating, single-choice radios, watchlist kept, and old saved state', async () => {
+test('source radios: one choice, keys for that choice, a missing key stays on the radio, old saves load as that choice', async () => {
   await inLangAsync('en', async () => {
     const { dm, stored } = makeDesk({ bridge: true });
     await dm.init();
 
-    // Switching on without a key is refused by deskMarkets.
-    await assert.rejects(dm.source.saveSettings({ provider: 'twelve-data' }), /twelve-key-required/);
-    await assert.rejects(dm.source.saveSettings({ provider: 'fmp' }), /fmp-key-required/);
-    await assert.rejects(dm.source.saveSettings({ provider: 'twelve-fmp' }), /twelve-key-required/);
+    // A radio can be selected before its key exists. The read then names the missing key.
+    const missing = await dm.source.saveSettings({ provider: 'twelve-data' });
+    assert.equal(missing.provider, 'twelve-data');
+    assert.equal((await dm.source.quotes()).items[0].error, 'twelve-key-required');
+    await dm.source.saveSettings({ provider: 'twelve-fmp' });
 
     const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
     const card = load('phone-markets.ts', { document, require: name => imports[name] });
@@ -446,49 +447,35 @@ test('simultaneous phone selection UX: independent checkboxes, key gating, singl
     phone.render(true, true);
     await settle();
 
-    // No third combined entry; Bloomberg + Demo are radios, Twelve Data + FMP are disabled checkboxes with missing-key notes.
-    const tdBox = document.querySelector('#markets-providers input[type="checkbox"][value="twelve-data"]');
-    const fmpBox = document.querySelector('#markets-providers input[type="checkbox"][value="fmp"]');
-    const bbgRadio = document.querySelector('#markets-providers input[type="radio"][value="bloomberg"]');
-    assert.equal(document.querySelector('#markets-providers input[value="twelve-fmp"]'), null, 'no third combined entry');
-    assert.equal(bbgRadio.checked, true);
-    assert.equal(tdBox.disabled, true);
-    assert.equal(fmpBox.disabled, true);
-    assert.match(document.querySelector('[data-provider="twelve-data"] .account-state').textContent, /Add your Twelve Data key/);
-    assert.match(document.querySelector('[data-provider="fmp"] .account-state').textContent, /Add your FMP key/);
-    assert.equal(document.getElementById('markets-combined-note').hidden, false);
+    // Three radios, Twelve Data + FMP first and selected for a new user. Both key fields, no counters.
+    const radios = () => [...document.querySelectorAll('#markets-providers input[type="radio"]')];
+    assert.deepEqual(radios().map(input => input.value), ['twelve-fmp', 'fmp', 'twelve-data', 'bloomberg']);
+    assert.equal(radios()[0].checked, true);
+    assert.equal(document.querySelector('#markets-providers input[type="checkbox"]'), null);
+    assert.match(document.querySelector('[data-provider="twelve-data"] .account-state').textContent, /Add your Twelve Data key in Settings/);
+    assert.match(document.querySelector('[data-provider="fmp"] .account-state').textContent, /Add your FMP key in Settings/);
+    assert.equal(document.getElementById('markets-credits'), null);
+    assert.equal(document.getElementById('markets-fmp-credits'), null);
 
-    // Save Twelve Data key -> Twelve Data checkbox unlocks; FMP stays disabled.
+    const pick = async value => {
+      const radio = radios().find(input => input.value === value);
+      radio.checked = true;
+      radio.dispatchEvent(new document.defaultView.Event('change'));
+      await settle();
+    };
+    await pick('twelve-data');
+    assert.equal(dm.selectedProvider(), 'twelve-data');
+    assert.equal(document.getElementById('markets-fmp-key'), null);
     const tdInput = document.getElementById('markets-key');
     tdInput.value = TD_KEY;
     tdInput.closest('form').dispatchEvent(new document.defaultView.Event('submit'));
     await settle();
-    assert.equal(tdBox.disabled, false);
-    assert.equal(fmpBox.disabled, true);
-
-    // Switch Twelve Data on -> turns Bloomberg off; customize Twelve Data list to ['NWTQ', 'FNDX'].
-    tdBox.checked = true;
-    tdBox.dispatchEvent(new document.defaultView.Event('change'));
-    await settle();
-    assert.equal(dm.selectedProvider(), 'twelve-data');
-    assert.equal(document.querySelector('#markets-providers input[type="radio"][value="bloomberg"]').checked, false);
     await dm.source.saveSettings({ watchlist: ['NWTQ', 'FNDX'] });
-
-    // Save FMP key and toggle FMP on -> BOTH checkboxes checked, watchlist kept as ['NWTQ', 'FNDX'], both counters shown!
-    const fmpInput = document.getElementById('markets-fmp-key');
-    fmpInput.value = FMP_KEY;
-    fmpInput.closest('form').dispatchEvent(new document.defaultView.Event('submit'));
-    await settle();
-    assert.equal(fmpBox.disabled, false);
-    fmpBox.checked = true;
-    fmpBox.dispatchEvent(new document.defaultView.Event('change'));
-    await settle();
+    await dm.saveKey(FMP_KEY, 'fmp');
+    await pick('twelve-fmp');
     assert.equal(dm.selectedProvider(), 'twelve-fmp');
-    assert.equal(tdBox.checked, true);
-    assert.equal(fmpBox.checked, true);
+    assert.equal(radios()[0].checked, true);
     assert.deepEqual(plain((await dm.source.settings()).watchlist), ['NWTQ', 'FNDX']);
-    assert.equal(document.getElementById('markets-credits').hidden, false);
-    assert.equal(document.getElementById('markets-fmp-credits').hidden, false);
 
     // Mixed source links both Twelve Data and FMP on the phone card.
     await dm.source.saveSettings({ watchlist: ['NWTQ', '^INX1'] });
@@ -498,23 +485,18 @@ test('simultaneous phone selection UX: independent checkboxes, key gating, singl
     assert.deepEqual(sourceLinks.map(a => a.textContent), ['Twelve Data', 'FMP']);
     assert.deepEqual(sourceLinks.map(a => a.href), ['https://twelvedata.com/', fmp.FMP_HOME_URL]);
 
-    // Removing FMP key while both are on steps down cleanly to Twelve Data alone.
+    // Removing the FMP key leaves the combined radio selected and names the missing key.
     const removeFmp = [...document.querySelectorAll('#markets-fmp-form button')].find(b => b.textContent === 'Remove key');
     removeFmp.dispatchEvent(new document.defaultView.Event('click'));
     await settle();
-    assert.equal(dm.selectedProvider(), 'twelve-data');
-    assert.equal(tdBox.checked, true);
-    assert.equal(fmpBox.checked, false);
-    assert.equal(fmpBox.disabled, true);
+    assert.equal(dm.selectedProvider(), 'twelve-fmp');
+    assert.equal(radios()[0].checked, true);
+    assert.match(document.querySelector('[data-provider="fmp"] .account-state').textContent, /Add your FMP key in Settings/);
 
-    // Selecting Bloomberg radio turns phone sources off.
-    const bbgRadio2 = document.querySelector('#markets-providers input[type="radio"][value="bloomberg"]');
-    bbgRadio2.checked = true;
-    bbgRadio2.dispatchEvent(new document.defaultView.Event('change'));
-    await settle();
+    await pick('bloomberg');
     assert.equal(dm.selectedProvider(), 'bloomberg');
-    assert.equal(tdBox.checked, false);
-    assert.equal(fmpBox.checked, false);
+    assert.equal(document.getElementById('markets-key'), null);
+    assert.equal(document.getElementById('markets-fmp-key'), null);
 
     // Old saved single-provider setting loads as that single choice.
     stored.set('markets-source', 'fmp');

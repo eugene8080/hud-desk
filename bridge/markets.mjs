@@ -11,8 +11,8 @@
 //     close() }
 // Providers can opt into the route's shared quote for detail with detailUsesQuote, skip it for an independent
 // chart with intradayUsesQuote: false, or supply priceCompany for their own cached-company repricing rules.
-// Errors are MarketsError(code, status) (bridge/markets-bloomberg.mjs). Bloomberg and Yahoo Finance
-// run here, and phone sources return the same shapes (docs/markets.md 'Providers').
+// Errors are MarketsError(code, status) (bridge/markets-bloomberg.mjs). Bloomberg runs here, and phone
+// sources return the same shapes (docs/markets.md 'Providers').
 //
 // Routes (behind the pairing token and the private-host gate, like Mail and the Reader; server.mjs handlePrivate):
 //   GET  /api/markets/settings                     -> Settings
@@ -34,29 +34,25 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBloombergProvider, estimateCurrency, MarketsError, priceCompany } from './markets-bloomberg.mjs';
-import { createYahooProvider, yahooSymbol } from './markets-yahoo.mjs';
 
 export { MarketsError };
 
 const DEFAULT_DIR = fileURLToPath(new URL('../.local/markets/', import.meta.url));
 export const MAX_WATCHLIST = 30;
 // A first watchlist for a provider with none saved: broad indices, so the module shows something at once.
-const DEFAULT_WATCHLISTS = { bloomberg: ['SPX Index', 'NDX Index', 'HSI Index'], yahoo: ['^GSPC', '^NDX', '^HSI'] };
+const DEFAULT_WATCHLISTS = { bloomberg: ['SPX Index', 'NDX Index', 'HSI Index'] };
 
 // createMarkets({ config, dir, providers, now, log }):
 // - config: config.local.json `markets` ({ enabled?, bloomberg?: { enabled?, python?, host?, port?, ... },
 //   quoteTtlMs?, detailTtlMs? }). enabled false turns the module off; true offers it even when no provider is usable
 //   yet (the glasses then show why).
-// - providers: tests pass fake providers. Yahoo also needs markets.yahoo.enabled: true and explicit selection.
+// - providers: tests pass fake providers.
 export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null, now = Date.now, log = line => console.log(line) } = {}) {
   const settingsConfig = config && typeof config === 'object' ? config : {};
   if (settingsConfig.enabled === false) return null;
   const bloombergConfig = settingsConfig.bloomberg && typeof settingsConfig.bloomberg === 'object' ? settingsConfig.bloomberg : {};
-  const yahooEnabled = settingsConfig.yahoo?.enabled === true;
-  const list = providers?.filter(provider => provider.id !== 'yahoo' || yahooEnabled) ?? [
-    ...(bloombergConfig.enabled === false ? [] : [createBloombergProvider({ ...bloombergConfig, log, now })]),
-    ...(yahooEnabled ? [createYahooProvider({ now })] : []),
-  ];
+  const list = (providers ?? (bloombergConfig.enabled === false ? [] : [createBloombergProvider({ ...bloombergConfig, log, now })]))
+    .filter(provider => provider.id !== 'yahoo');
   if (!list.length) return null;
   const byId = new Map(list.map(provider => [provider.id, provider]));
   const quoteTtlMs = positive(settingsConfig.quoteTtlMs, 10_000);
@@ -79,15 +75,11 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
   }
   function clean(saved) {
     const provider = typeof saved?.provider === 'string' && byId.has(saved.provider) ? saved.provider
-      : list.find(each => each.id !== 'yahoo')?.id ?? '';
+      : list[0]?.id ?? '';
     const watchlists = {};
     for (const each of list) {
       const raw = Array.isArray(saved?.watchlists?.[each.id]) ? saved.watchlists[each.id] : DEFAULT_WATCHLISTS[each.id] ?? [];
       watchlists[each.id] = unique(raw.map(entry => each.normalize(entry)).filter(Boolean)).slice(0, MAX_WATCHLIST);
-    }
-    // Preserve an existing private list if Yahoo is disabled while the user edits a different list.
-    if (!byId.has('yahoo') && Array.isArray(saved?.watchlists?.yahoo)) {
-      watchlists.yahoo = unique(saved.watchlists.yahoo.map(yahooSymbol).filter(Boolean)).slice(0, MAX_WATCHLIST);
     }
     return { provider, watchlists };
   }
@@ -145,7 +137,6 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
   }
   function providerFor(id) {
     const provider = byId.get(id);
-    if (!provider && id === 'yahoo') throw new MarketsError('not-supported', 404);
     if (!provider) throw new MarketsError('unknown provider', 400);
     return provider;
   }
@@ -286,10 +277,9 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, providers = null
     });
   }
 
-  // Yahoo requires no local runtime or network probe. Advertise it without waking the Bloomberg worker.
   let offeredAt = -Infinity, offeredValue = null, offeredPending = null;
   async function offered() {
-    if (settingsConfig.enabled === true || byId.has('yahoo')) return true;
+    if (settingsConfig.enabled === true) return true;
     if (offeredValue !== null && now() - offeredAt < 5 * 60_000) return offeredValue;
     offeredPending ??= Promise.all(list.map(provider => Promise.resolve(provider.available?.() ?? true).catch(() => false)))
       .then(all => { offeredValue = all.some(Boolean); offeredAt = now(); return offeredValue; })

@@ -157,7 +157,7 @@ export type PhoneDeps = {
   marketsThreshold?(): MarketThreshold;
   marketsSetThreshold?(value: MarketThreshold): Promise<void>;
   marketsSeenOnPhone?(provider: string, symbol: string, result: MarketSecurity): void;
-  marketsEnterDemo?(): Promise<void>;
+  marketsChoiceSource?(): MarketsSource;
   // A tap on a watchlist ticker opens that security on the glasses (main.ts openMarketFromPhone, 2026-12-10).
   marketsOpenOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
   // Reading without the PC (2026-12-07; app/src/phone-offline.ts, main.ts): the phone copy of documents and News articles.
@@ -456,7 +456,7 @@ export function createPhone(deps: PhoneDeps) {
     threshold: deps.marketsThreshold,
     setThreshold: deps.marketsSetThreshold,
     seenOnPhone: deps.marketsSeenOnPhone,
-    enterDemo: deps.marketsEnterDemo,
+    choiceSource: deps.marketsChoiceSource ? () => deps.marketsChoiceSource!() : undefined,
     openOnGlasses: deps.marketsOpenOnGlasses,
     reveal: id => { revealSetting(id); },
   });

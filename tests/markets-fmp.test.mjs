@@ -523,17 +523,17 @@ test('source switching keeps separate Bloomberg, Twelve Data and FMP watchlists 
     phone.render(true, true);
     await settle();
 
-    const radios = [...document.querySelectorAll('#markets-providers input[type="radio"]')].map(i => i.value);
-    const boxes = [...document.querySelectorAll('#markets-providers input[type="checkbox"]')];
-    assert.deepEqual(radios, ['bloomberg', 'demo']);
-    assert.deepEqual(boxes.map(i => i.value), ['twelve-data', 'fmp']);
-    assert.equal(boxes[0].checked, false);
-    assert.equal(boxes[1].checked, true);
+    const radios = [...document.querySelectorAll('#markets-providers input[type="radio"]')];
+    assert.deepEqual(radios.map(i => i.value), ['twelve-fmp', 'fmp', 'twelve-data', 'bloomberg']);
+    assert.equal(radios.find(i => i.value === 'fmp').checked, true);
+    assert.equal(document.querySelector('#markets-providers input[type="checkbox"]'), null);
+    assert.equal(document.getElementById('markets-key'), null, 'Twelve Data key stays hidden while FMP is selected');
     const links = [...document.querySelectorAll('#markets-settings-card a')];
-    const signup = links.find(a => a.textContent === 'Get a free key at FMP');
+    const signup = links.find(a => a.textContent === 'Get a free key');
     assert.equal(signup.href, fmp.FMP_SIGNUP_URL, 'uses single exported FMP_SIGNUP_URL constant');
     assert.match(document.getElementById('markets-card').textContent, /AAPL, 0700\.HK or \^GSPC/);
-    assert.match(document.getElementById('markets-fmp-credits').textContent, /^FMP calls today: \d+ \(this phone\)$/);
+    assert.equal(document.getElementById('markets-fmp-credits'), null);
+    assert.doesNotMatch(document.getElementById('markets-settings-card').textContent, /calls today|250 calls/);
     assert.ok(!document.body.textContent.includes(fmpKey), 'key never shown in DOM');
     const sourceLink = document.querySelector('#markets-source a');
     assert.equal(sourceLink.href, fmp.FMP_HOME_URL);

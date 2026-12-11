@@ -158,7 +158,6 @@ const ERROR_KEYS: Record<string, Key> = {
   'fmp-key-required': 'marketsFmpKeyRequired', 'fmp-key-access': 'marketsFmpKeyAccess',
   'fmp-plan': 'marketsFmpPlan', 'fmp-unavailable': 'marketsFmpUnavailable',
   'fmp-storage': 'marketsStorage', 'fmp-limit': 'marketsFmpIntradayLimit',
-  'yahoo-refused': 'marketsYahooRefused', 'yahoo-rate-limit': 'marketsYahooRateLimit',
 };
 // The words for a failure code; an unknown code is shown after 'Markets failed' so its reason is never hidden.
 export function marketsErrorText(code: string): string {
@@ -190,7 +189,6 @@ export function delayText(provider: string, delayNote: string, source?: string):
   if (eff === COMBINED && (!delayNote || delayNote === COMBINED_DELAY)) {
     return t('marketsCombinedDelay', t('marketsTwelveDelayShort'), t('marketsFmpDelay'));
   }
-  if (eff === 'yahoo') return t('marketsYahooDelay');
   return eff === 'bloomberg' ? t('marketsDelayBloomberg') : delayNote;
 }
 
@@ -281,13 +279,13 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
       ok(quote.marketCap) ? t('marketsCap', formatBig(quote.marketCap)) : ''].filter(Boolean);
     if (facts.length) lines.push(facts.join(' · '));
   }
-  if (detail.provider === TWELVE_DATA || detail.provider === FMP || detail.provider === COMBINED || detail.provider === 'yahoo') {
+  if (detail.provider === TWELVE_DATA || detail.provider === FMP || detail.provider === COMBINED) {
     const previous = pairs([[t('marketsPreviousClose'), quote.previousClose, formatPrice]]);
     const session = pairs([[t('marketsOpen'), quote.open, formatPrice], [t('marketsHigh'), quote.high, formatPrice], [t('marketsLow'), quote.low, formatPrice]]);
     const volume = pairs([[t('marketsVolume'), quote.volume, formatBig]]);
     const range = ok(quote.yearLow) && ok(quote.yearHigh) ? t('marketsYearRange', formatPrice(quote.yearLow), formatPrice(quote.yearHigh)) : '';
     // Quotes only for Twelve Data: no line about the consensus it lacks (Eugene, 2026-12-10: "we don't need the
-    // consensus data screens when ppl don't have bbg"). FMP, Twelve Data + FMP and Yahoo render consensus below when supplied.
+    // consensus data screens when ppl don't have bbg"). FMP and Twelve Data + FMP render consensus below when supplied.
     lines.push(...[previous, session, volume, range,
       detail.provider === TWELVE_DATA && detail.stale ? t('marketsOldBecause', marketsErrorText(detail.stale.error)) : ''].filter(Boolean));
   }
@@ -333,7 +331,7 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
 export function sourceLine(answer: MarketsEnvelope, now = Date.now()): string {
   const time = dataTime(answer.asOf, now);
   const eff = effectiveMarketsProvider(answer.provider, answer.source);
-  const linked = eff === TWELVE_DATA || eff === FMP || eff === COMBINED || eff === 'yahoo';
+  const linked = eff === TWELVE_DATA || eff === FMP || eff === COMBINED;
   const parts = [t(linked ? 'marketsSourceLinked' : 'marketsSource', answer.source),
     time ? t('marketsDataAt', time) : '', delayText(answer.provider, answer.delayNote, answer.source)];
   if (answer.stale) parts.push(t('marketsOldBecause', marketsErrorText(answer.stale.error)));
