@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.278 (app only, bridge 1.0.275): worker shift-tab (Codex) merged (5ba04ac): Shift+Tab = previous
+module on the module lists and the HUD rail; Tab unchanged; Recent keeps its Shift+Tab; Keys page in nine languages.
+Request relayed by Eugene's 8BitDo Micro session (L = Shift+Tab, R = Tab). NOT done: his 8BitDo and G2 check.
+
 2026-12-11 UTC worker shift-tab (Codex GPT-6; NOT merged): the 8BitDo Micro's Tab and Shift+Tab bindings switch to
 the next and previous offered module in phone bar order, wrapping. On the HUD home the same keys move the rail
 ball right and left with keyboard wrapping. Enter opens the selected module. Recent, text fields and pickers
