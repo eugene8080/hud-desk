@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker watch-dictation-size (Cursor; NOT merged, no beta, no bridge restart): the HUD Watch dictation log line now adds `bytes=` (request body length as received, when known) and `seconds=` (decoded 16 kHz mono 16-bit PCM length, one decimal) after the timing fields and before `engine=`. A failed decode logs `bytes=` and omits `seconds=`. A body refused before decode (413 too-large, 415 bad-audio) logs `bytes=` when the length is known; a chunked body past the limit has no known length, so both fields are omitted. The transcript and the audio stay out of the log, and the watch response body is unchanged. Watch tests: 40 pass, 0 fail. `npm test` after `npm --prefix app ci` (app/node_modules was missing; the run before that was 880 tests, 842 pass, 37 fail, 1 skipped, each fail ERR_MODULE_NOT_FOUND for typescript): 1,680 tests, 1,677 pass, 1 fail, 2 skipped. The failure was tests/antigravity.test.mjs, idle for about 17 minutes in the full run and stopped; alone it passed (3 tests, 3 pass, 8.6 s). Not done: merge, beta, bridge restart, and the CLAUDE.md current-state line (this worker may not edit that file).
+
 2026-12-11 UTC beta 1.0.262 (bridge 1.0.262, app unchanged): coordinator merged worker watch-speech-resident (Codex;
 ea8cedb; merge acddf5b). Cause (coordinator, from process start times): Eugene's first watch dictation after a quiet
 spell took 17.2 s (workerStart 15.1 s) because FunASR had stopped after its 10-minute watch idle window; whisper-server
