@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC HUD home page v1 chosen (Eugene: "lets go with this for the v1 of the HUD home page"): his export
+of the editor's 'Investor' design saved unchanged as docs/hud-home/designs/v1-investor.json (format v2, 14 slots:
+module rail, clock, NYSE open countdown, SPX/NDX/HSI/HKEX dials in mirror pairs, NVDA and 0700.HK price boxes and
+change bars, messages and agenda lists, the bottom arc as the Claude 5-hour meter; pixel render, Scientifica;
+keep-clear 286 x 164), with docs/hud-home/designs/README.md as the index of chosen designs. The editor's rounds 2-3
+(worker hud-home-editor, 2782498) merged in 1dae3fd. NOT done: the glasses build of v1 (waits on his go); track 2
+concept art (worker hud-track2-visdev) running.
+
 2026-12-11 UTC Finance submission and beta 1.0.274 (bridge 1.0.274). Eugene submitted 1.0.273 to Even Hub at 16:22 UTC
 (Finance track; the portal replaced the Routines entry; description with Markets first and two video lines,
 tagline 'Code Email Message Read AI Markets. Hands free.', portal set store/screenshots/portal-1273/, accounts

@@ -99,6 +99,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC HUD home page v1 chosen: docs/hud-home/designs/v1-investor.json (Eugene's 'Investor' export);
+  editor rounds 2-3 merged (1dae3fd). Open: the glasses build of v1; track 2 concept art (hud-track2-visdev).
 - 2026-12-11 UTC Eugene SUBMITTED 1.0.273 to the Finance track (16:22 UTC, In review; one entry). Beta 1.0.274
   (bridge 1.0.274): saved Markets data tied to the version that wrote it. Open: approval, then he publishes before
   20 Dec 16:00 UTC. Running: hud-home-editor round 3 (Claude, Eugene's comments).
