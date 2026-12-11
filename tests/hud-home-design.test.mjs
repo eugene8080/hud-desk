@@ -34,6 +34,8 @@ function recorder() {
   return { ctx, calls };
 }
 
+// A preset's data with every list feed padded to 10 items: each list draws all the lines it can show.
+const full = (id) => HUD_SAMPLES.fillLists(HUD_SAMPLES.presetData(id));
 const designs = JSON.parse(/<script type="application\/json" id="hud-default-designs">([\s\S]*?)<\/script>/.exec(html)[1]);
 const keepBox = (D) => { const kc = D.global.keepClear; return [288 - kc.w / 2, 144 - kc.h / 2, 288 + kc.w / 2, 144 + kc.h / 2]; };
 const hits = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
@@ -65,7 +67,7 @@ test('every starting design draws every slot with every preset: no text off the 
     const D = HUD.validateDesign(d), kb = keepBox(D), sf = D.global.safe;
     for (const p of HUD_SAMPLES.PRESETS) {
       const { ctx, calls } = recorder();
-      const R = HUD.drawHud(ctx, HUD_SAMPLES.presetData(p.id), D);
+      const R = HUD.drawHud(ctx, full(p.id), D);
       assert.deepEqual(R.warnings, [], `${d.name}/${p.id}: ${R.warnings.join('; ')}`);
       assert.equal(R.slots.length, D.slots.filter((s) => s.show).length);
       for (const s of R.slots) {
@@ -107,7 +109,7 @@ test('no two slots of a starting design draw within 4 px of each other, labels i
   for (const d of designs) {
     const D = HUD.validateDesign(d);
     for (const p of HUD_SAMPLES.PRESETS) {
-      const data = HUD_SAMPLES.presetData(p.id), masks = D.slots.map((s) => slotMask(D, s, data));
+      const data = full(p.id), masks = D.slots.map((s) => slotMask(D, s, data));
       for (let a = 0; a < masks.length; a++) for (let b = a + 1; b < masks.length; b++) {
         const hit = nearPixel(masks[a], masks[b], 4);
         assert.equal(hit, null, `${d.name}/${p.id}: ${D.slots[a].id} and ${D.slots[b].id} touch near ${hit}`);
@@ -141,27 +143,48 @@ test('the outline fonts are the Garmin faces\' OFL fonts, each with its licence 
   assert.ok(HUD.isVariable('chivo') && !HUD.isVariable('chakra'));
 });
 
-// Eugene's chosen v1 of the HUD home page, as he exported it (docs/hud-home/designs/README.md). It must stay
-// importable as it is: a change to keys, field ids or kinds needs an upgrade path in validateDesign().
-test('the chosen v1 design (docs/hud-home/designs/v1-investor.json) imports unchanged and draws cleanly with every preset', () => {
-  const raw = JSON.parse(readFileSync(fileURLToPath(new URL('../docs/hud-home/designs/v1-investor.json', import.meta.url)), 'utf8'));
-  const notes = [], D = HUD.validateDesign(raw, notes);
+// Eugene's chosen designs (docs/hud-home/designs/README.md), as exported. They must stay importable as they are:
+// a change to keys, field ids or kinds needs an upgrade path in validateDesign().
+const chosen = (file) => JSON.parse(readFileSync(fileURLToPath(new URL(`../docs/hud-home/designs/${file}`, import.meta.url)), 'utf8'));
+// Imports unchanged, then draws with every preset, lists full; returns the problems found.
+function checkChosen(raw) {
+  const notes = [], D = HUD.validateDesign(raw, notes), problems = new Set();
   assert.deepEqual(D, raw, 'validateDesign leaves the file as it is');
   assert.deepEqual(notes, [], 'no upgrade notes');
   assert.deepEqual(HUD.validateDesign(JSON.parse(HUD.designText(D))), D, 'export -> import round trip');
-  const kb = keepBox(D);
+  const kb = keepBox(D), sf = D.global.safe;
   for (const p of HUD_SAMPLES.PRESETS) {
-    const data = HUD_SAMPLES.presetData(p.id), { ctx } = recorder();
+    const data = full(p.id), { ctx } = recorder();
     const R = HUD.drawHud(ctx, data, D);
-    assert.deepEqual(R.warnings, [], `${p.id}: ${R.warnings.join('; ')}`);
+    for (const w of R.warnings) problems.add(w.replace(/text ".*" leaves/, 'text leaves'));
     assert.equal(R.slots.length, D.slots.filter((s) => s.show).length, `${p.id}: every slot drew`);
-    for (const r of R.slots) assert.equal(hits(r.box, kb), false, `${p.id}: ${r.id} enters its keep-clear box`);
+    for (const r of R.slots) {
+      if (hits(r.box, kb)) problems.add(`${r.id}: enters the keep-clear box`);
+      if (r.kind !== 'arc' && (r.box[0] < sf || r.box[1] < sf || r.box[2] > 576 - sf || r.box[3] > 288 - sf)) problems.add(`${r.id}: outside the safe edge`);
+    }
     const masks = D.slots.map((s) => slotMask(D, s, data));
     for (let a = 0; a < masks.length; a++) for (let b = a + 1; b < masks.length; b++) {
-      const hit = nearPixel(masks[a], masks[b], 4);
-      assert.equal(hit, null, `${p.id}: ${D.slots[a].id} and ${D.slots[b].id} within 4 px near ${hit}`);
+      if (nearPixel(masks[a], masks[b], 4)) problems.add(`${D.slots[a].id} and ${D.slots[b].id} within 4 px`);
     }
   }
+  return [...problems].sort();
+}
+
+test('the chosen v1 design (docs/hud-home/designs/v1-investor.json) imports unchanged; its only problem is the known one', () => {
+  // Found on the G2 (beta 1.0.275): with four messages the lists' last line runs off the bottom of the screen.
+  assert.deepEqual(checkChosen(chosen('v1-investor.json')), [
+    'agenda: crosses the screen edge', 'agenda: outside the safe edge', 'agenda: text leaves the canvas',
+    'msgs: crosses the screen edge', 'msgs: outside the safe edge', 'msgs: text leaves the canvas',
+  ]);
+});
+
+test('v1.1 (docs/hud-home/designs/v1.1-investor.json) is v1 with only the two lists moved up, and draws clean', () => {
+  const v1 = chosen('v1-investor.json'), v11 = chosen('v1.1-investor.json');
+  const diff = [];
+  for (const [i, s] of v11.slots.entries()) for (const k of Object.keys({ ...s, ...v1.slots[i] })) if (JSON.stringify(s[k]) !== JSON.stringify(v1.slots[i][k])) diff.push(`${s.id}.${k}`);
+  assert.deepEqual(diff, ['msgs.y', 'agenda.y'], 'only the lists\' y changed');
+  assert.deepEqual({ ...v11, slots: null }, { ...v1, slots: null }, 'name and global unchanged');
+  assert.deepEqual(checkChosen(v11), [], 'no errors or warnings, centre clear, inside the safe edge, nothing within 4 px');
 });
 
 test('pixel mode draws with fillRect only (whole pixels, no anti-aliased paths)', () => {

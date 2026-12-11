@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-home-editor (Claude Opus 5.5; coordinator request from Eugene's G2 check of beta 1.0.275): v1's
+message list cut its 4th line at the bottom of the screen. Cause confirmed: v1's lists have lines: 4 at y 266 and
+end at y 294 when full; the editor's sample feed had 3 items, so neither the preview nor the checks drew a 4th line.
+Done: sample feeds of 6+ items (messages with one Chinese and one emoji line, coding, meetings);
+HUD_SAMPLES.fillLists() pads every feed to 10 for the checks and for the preview ('Lists full (worst case)', on by
+default); a slot box crossing the screen edge is now an error like text off it (shown white on red as ERROR;
+keep-clear and safe edge stay warnings); a wide character the font lacks (from U+1100) counts a full em. The five
+starting designs pass clean with every list full. v1.1: docs/hud-home/designs/v1.1-investor.json = v1 with only
+msgs.y and agenda.y 266 -> 257 (lists end at y 285, inside the 3 px safe edge); tests: v1 shows exactly its known
+errors, v1.1 is clean (no errors or warnings, keep-clear clear, no two slots within 4 px). Node test 19/19, browser
+check 34/34; previews redrawn with lists full. Full suite 1,781 tests: 1,779 pass, 0 fail, 2 skipped (a first run hung
+in tests/antigravity.test.mjs while another agent's full suite ran on the PC; 3/3 alone; rerun clean). NOT done:
+beta/upload of v1.1 (coordinator); Eugene's G2 check.
+
 2026-12-11 UTC worker hud-home-editor (Claude Opus 5.5; coordinator request after Eugene chose v1): merged main
 (1c10b5c, fast-forward). Eugene's chosen design docs/hud-home/designs/v1-investor.json (format version 2) is now
 tested: tests/hud-home-design.test.mjs imports it (validateDesign leaves it unchanged, no notes, round trip) and draws

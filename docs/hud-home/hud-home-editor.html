@@ -26,6 +26,7 @@
   .bar label { display:flex; gap:4px; align-items:center; }
   #warnings { margin:6px 0 0; padding:0; list-style:none; color:var(--warn); font-size:12px; }
   #warnings li.ok { color:var(--dim); }
+  #warnings li.err { color:#fff; background:#7a1020; font-weight:600; padding:1px 4px; }
   #panels { flex:0 0 440px; max-height:calc(100vh - 70px); overflow:auto; padding-right:4px; }
   .panel { background:var(--panel); border:1px solid var(--line); margin-bottom:10px; }
   .panel > summary, .panel > h2 { cursor:pointer; padding:7px 10px; margin:0; font:600 11px/1.4 ui-monospace, Consolas, monospace; letter-spacing:.16em; text-transform:uppercase; color:var(--acc2); }
@@ -74,6 +75,7 @@
       <label><input type="checkbox" id="vGuides" data-k="view.guides" checked> Guides</label>
       <label><input type="checkbox" id="vOutlines" data-k="view.outlines"> Slot outlines</label>
       <label title="Edges and centre lines snap while you drag or move a slot; hold Alt to move freely"><input type="checkbox" id="vSnap" data-k="view.snap" checked> Snap</label>
+      <label title="Every list drawn with as many lines as it can show, as the checks do"><input type="checkbox" id="vFull" data-k="view.full" checked> Lists full (worst case)</label>
     </div>
     <div class="bar">
       <button id="ballLeft" title="Swipe back (key ,)">&#9664; Ball left</button>
@@ -488,7 +490,9 @@ const HUD = (() => {
     if (F.v) {
       const t = vtable(F.id);
       let u = 0;
-      for (const ch of Array.from(String(str))) { const a = t.adv.get(ch.codePointAt(0)); u += a == null ? t.adv0 : a; }
+      // A character the font lacks is drawn by the browser's fallback font: wide scripts (CJK,
+      // emoji, from U+1100) count a full em, anything else the width of a digit.
+      for (const ch of Array.from(String(str))) { const cp = ch.codePointAt(0), a = t.adv.get(cp); u += a != null ? a : cp >= 0x1100 ? t.f.upm : t.adv0; }
       return u / t.f.upm * emOf(F);
     }
     const t = table(F.id);
@@ -1273,6 +1277,10 @@ const HUD = (() => {
     for (const t of R.texts) {
       if (t.x0 < 0 || t.y0 < 0 || t.x1 > W || t.y1 > H) R.warnings.push(`${t.slot}: text "${t.text}" leaves the canvas`);
     }
+    // A slot whose drawn box crosses the screen edge (a list's empty last lines included) is an error too.
+    for (const r of R.slots) {
+      if (r.box[0] < -0.5 || r.box[1] < -0.5 || r.box[2] > W + 0.5 || r.box[3] > H + 0.5) R.warnings.push(`${r.id}: crosses the screen edge`);
+    }
     return R;
   }
 
@@ -1478,15 +1486,28 @@ const HUD_SAMPLES = (() => {
       { title: "Design review", inMin: 28, durMin: 30 },
       { title: "1:1 with Sam", inMin: 118, durMin: 30 },
       { title: "Supplier call", inMin: 208, durMin: 60 },
+      { title: "Gym", inMin: 290, durMin: 60 },
+      { title: "Dinner with Jo", inMin: 380, durMin: 90 },
+      { title: "Call Tokyo desk", inMin: 520, durMin: 30 },
     ],
+    // Six or more items, so a list of up to six lines is full in the preview (the checks fill every
+    // list to its maximum with fillLists). One line in Chinese, one with an emoji: the fonts here have
+    // no such glyphs, so they show what a missing character costs in width.
     feed: [
       { from: "Alex", text: "Still on for lunch tomorrow?" },
       { from: "Priya", text: "Sent the deck, see page 4" },
       { from: "Ops", text: "Build 412 passed" },
+      { from: "陳小姐", text: "今晚七點見" },
+      { from: "Sam", text: "On my way 🚗" },
+      { from: "Jo", text: "Booked the table" },
     ],
     coding: [
       { state: "waiting", ws: "hud-desk", text: "Approve the plan?" },
       { state: "done", ws: "site", text: "Tests pass" },
+      { state: "done", ws: "bridge", text: "Merged" },
+      { state: "done", ws: "watch", text: "Build ready" },
+      { state: "done", ws: "docs", text: "Updated the README" },
+      { state: "done", ws: "app", text: "Lint clean" },
     ],
     counts: { messages: 5, mail: 12 },
     battery: { glasses: 76, phone: 58 },
@@ -1533,7 +1554,17 @@ const HUD_SAMPLES = (() => {
     return out;
   }
   function presetData(id) { const p = PRESETS.find((x) => x.id === id) || PRESETS[0]; return merge(BASE, p.data); }
-  return { BASE, PRESETS, merge, presetData };
+  // The worst case for lists: every feed (messages, coding, agenda) padded to n items from the base
+  // feeds, so each list draws as many lines as it can show. The checks draw every design this way.
+  function fillLists(data, n = 10) {
+    const out = merge({}, data);
+    const pad = (key, make) => { const a = (out[key] || []).slice(); for (let i = a.length; i < n; i++) a.push(make(i)); out[key] = a; };
+    pad("feed", (i) => Object.assign({}, BASE.feed[i % BASE.feed.length]));
+    pad("coding", (i) => Object.assign({}, BASE.coding[i % BASE.coding.length]));
+    pad("meetings", (i) => ({ title: BASE.meetings[i % BASE.meetings.length].title, inMin: 60 + i * 75, durMin: 30 }));
+    return out;
+  }
+  return { BASE, PRESETS, merge, presetData, fillLists };
 })();
 /* END HUD-SAMPLES ========================================================================= */
 
@@ -1547,7 +1578,7 @@ const HUD_SAMPLES = (() => {
 
   let D = (() => { try { const s = load(LS.design); return s ? HUD.validateDesign(s) : structuredClone(DEFAULTS[0]); } catch (e) { console.warn("Saved design ignored:", e.message); return structuredClone(DEFAULTS[0]); } })();
   let S = load(LS.sample) || HUD_SAMPLES.presetData("busy-day");
-  const V = Object.assign({ zoom: 2, exact: true, backdrop: "none", guides: true, outlines: false, snap: true, push: false }, load(LS.view) || {});
+  const V = Object.assign({ zoom: 2, exact: true, backdrop: "none", guides: true, outlines: false, snap: true, push: false, full: true }, load(LS.view) || {});
   let sel = 0, ball = S.module || 0, anim = null, lastReport = null, drag = null, prevD = null;
   // Snap guides to draw (canvas coordinates), the keep-clear force's home positions and its animation.
   let snapGuides = [], guideTimer = null, homes = null, forceAnim = null;
@@ -1586,7 +1617,9 @@ const HUD_SAMPLES = (() => {
 
   function render(opts = {}) {
     const z = opts.zoom || V.zoom, exact = opts.exact ?? V.exact;
-    lastReport = HUD.drawHud(octx, Object.assign({}, S, { ball }), D);
+    // Lists full: each feed padded to its maximum, so the preview shows the worst case the checks test.
+    const data = Object.assign({}, V.full ? HUD_SAMPLES.fillLists(S) : S, { ball });
+    lastReport = HUD.drawHud(octx, data, D);
     const img = octx.getImageData(0, 0, HUD.W, HUD.H);
     HUD.applyGlow(img.data, HUD.W, HUD.H, D);
     if (exact) quantize(img);
@@ -1607,7 +1640,8 @@ const HUD_SAMPLES = (() => {
       vctx.strokeStyle = "rgba(120,170,255,0.7)"; vctx.strokeRect(sf * z + 0.5, sf * z + 0.5, (HUD.W - 2 * sf) * z, (HUD.H - 2 * sf) * z);
       vctx.restore();
     }
-    const warns = lastReport.warnings.slice();
+    // Errors: text or a slot past the screen edge (the renderer's report). Warnings: the guides.
+    const errors = lastReport.warnings.slice(), warns = [];
     for (const r of lastReport.slots) {
       if (intersects(r.box, kb)) warns.push(`${r.id}: enters the keep-clear box`);
       const out = r.box[0] < sf || r.box[1] < sf || r.box[2] > HUD.W - sf || r.box[3] > HUD.H - sf;
@@ -1635,12 +1669,13 @@ const HUD_SAMPLES = (() => {
     }
     if (!opts.silent) {
       const ul = $("warnings"); ul.innerHTML = "";
-      if (!warns.length) { const li = document.createElement("li"); li.className = "ok"; li.textContent = "No warnings: every text is on the canvas, the centre is clear."; ul.appendChild(li); }
-      for (const w of warns) { const li = document.createElement("li"); li.textContent = w; ul.appendChild(li); }
+      if (!errors.length && !warns.length) { const li = document.createElement("li"); li.className = "ok"; li.textContent = `No errors or warnings: every text and slot is on the screen, the centre is clear${V.full ? " (lists full)" : ""}.`; ul.appendChild(li); }
+      for (const w of errors) { const li = document.createElement("li"); li.className = "err"; li.textContent = `ERROR: ${w}`; ul.appendChild(li); }
+      for (const w of warns) { const li = document.createElement("li"); li.textContent = `Warning: ${w}`; ul.appendChild(li); }
       if (document.activeElement !== $("designText")) $("designText").value = HUD.designText(D);
       save(LS.design, D); save(LS.sample, S); save(LS.view, V);
     }
-    return { report: lastReport, warnings: warns };
+    return { report: lastReport, errors, warnings: errors.concat(warns) };
   }
 
   // ---- Focus kept across form rebuilds ---------------------------------------------------
@@ -2044,6 +2079,7 @@ const HUD_SAMPLES = (() => {
     $("vBackdrop").onchange = (e) => { V.backdrop = e.target.value; render(); };
     $("vGuides").onchange = (e) => { V.guides = e.target.checked; render(); };
     $("vOutlines").onchange = (e) => { V.outlines = e.target.checked; render(); };
+    $("vFull").checked = V.full; $("vFull").onchange = (e) => { V.full = e.target.checked; render(); };
     $("vSnap").checked = V.snap; $("vSnap").onchange = (e) => { V.snap = e.target.checked; render(); };
     $("ballLeft").onclick = () => moveBall(-1);
     $("ballRight").onclick = () => moveBall(1);
