@@ -35,8 +35,10 @@ const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-cat
 const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
+const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
+const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger });
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-  './hud-fonts': fonts, './hud-catalog': catalog });
+  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod });
 const weatherMod = load('hud-home/hud-weather.ts', {}, { URLSearchParams });
 
 const UTC = (s) => Date.parse(s);
@@ -308,4 +310,28 @@ test('GET /api/hud/agenda: today in the phone zone, titles and times only, never
   const failing = createBridgeHud({ calendar: { upcoming: async () => { throw new Error('calendar not connected'); } }, log: () => {} });
   assert.deepEqual(await failing.routes['GET /api/hud/agenda'](new URLSearchParams({ zone: 'UTC' })), { ok: true, zone: 'UTC', events: [], error: 'not-connected' });
   assert.equal(createBridgeHud({ calendar: null }), null, 'no calendar: no route');
+});
+
+test('HUD styles: the registry builds every style to the contract; Vector Ledger draws through it', () => {
+  const { hud } = controller();
+  const list = stylesMod.hudStyles(hud.hud);
+  assert.deepEqual(list.map(s => s.id), stylesMod.HUD_STYLE_FACTORIES.map(f => f.id));
+  for (const s of list) {
+    assert.ok(s.name && (s.track === 1 || s.track === 2) && typeof s.draw === 'function' && s.resetLabel, s.id);
+    for (const slot of s.design.slots) assert.ok(['dial', 'readout', 'bar', 'list', 'arc', 'modules'].includes(slot.kind), `${s.id}/${slot.id}: ${slot.kind}`);
+    assert.equal(s.design.slots.filter(slot => slot.kind === 'modules').length, 1, `${s.id} has one module rail`);
+  }
+  const vl = list.find(s => s.id === 'vector-ledger');
+  assert.equal(vl.name, 'Vector Ledger');
+  assert.equal(vl.resetLabel, 'v1.2');
+  assert.equal(stylesMod.parseHudStyle('nope', list), 'vector-ledger');
+  assert.equal(stylesMod.overridesKey('vector-ledger'), 'hud-overrides');
+  assert.equal(stylesMod.overridesKey('rain-archive'), 'hud-overrides-rain-archive');
+  // The frame a style gets: resolve, rail, measure, ink.
+  const f = render.styleFrame(hud.hud, hud.base, hud.data(), { bridge: true, demo: true, now: NOW });
+  assert.equal(f.resolve(hud.base.slots.find(s => s.id === 'time')).text, '14:32');
+  assert.deepEqual(plain(f.rail), { modules: ['CODE', 'MAIL', 'CHAT', 'READ', 'AI', 'MKTS'], module: 2, ball: 0 });
+  assert.ok(f.measure('14:32', { id: 'blexmono', cap: 13 }) > 30);
+  assert.match(f.css({ id: 'robotomono', cap: 8 }), /px "HUDF-robotomono"$/);
+  assert.equal(f.ink(0), 'rgb(0,0,0)');
 });

@@ -8,7 +8,8 @@
 import type { HudDesign, HudRenderer } from './hud-pure.mjs';
 import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, type QuotaLike } from './hud-feed';
 import { designMarkets, designNeeds, hudData, withTempUnit, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
-import { hudRenderer, renderHudFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
+import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
+import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { hudTextFilter } from './hud-fonts';
 import { applyOverrides, type HudOverrides } from './hud-catalog';
 import { HUD_DESIGN } from './hud-design';
@@ -120,11 +121,13 @@ export function hudQuote(q: { last?: number; change?: number; changePct?: number
 export function createHudHome(deps: HudHomeDeps) {
   // The design is validated by the renderer itself (an invalid file fails here, at start, not on the glasses).
   const bootstrap = hudRenderer(HUD_DESIGN as HudDesign);
-  const base: HudDesign = bootstrap.validateDesign(HUD_DESIGN);
-  const hud: HudRenderer = hudRenderer(base);
+  const hud: HudRenderer = hudRenderer(bootstrap.validateDesign(HUD_DESIGN));
   const textFilter = hudTextFilter(Object.values(hud.FONTS));
-  let overrides: HudOverrides = {};
-  let design = base;
+  // Every registered style (styles/index.ts), each with this phone's own overrides; one is on the glasses.
+  const styles: HudStyle[] = hudStyles(hud);
+  const overridesOf = new Map<HudStyleId, HudOverrides>(styles.map(s => [s.id, {}]));
+  let current: HudStyle = styles.find(s => s.id === DEFAULT_HUD_STYLE) ?? styles[0];
+  let design = current.design;
   let ball = 0;
   let fallback: HudCanvas | null = null;
 
@@ -183,20 +186,34 @@ export function createHudHome(deps: HudHomeDeps) {
   }
 
   return {
-    base,
+    // The active style's default layout (its slots before this phone's overrides).
+    get base() { return current.design; },
     design: () => design,
+    styles: () => styles,
+    style: () => current,
+    // Switch the style on the glasses: its own overrides apply; the caller saves the choice and redraws.
+    setStyle(id: HudStyleId) {
+      const next = styles.find(s => s.id === id);
+      if (!next || next === current) return false;
+      current = next;
+      design = applyOverrides(current.design, overridesOf.get(current.id) ?? {});
+      if (feed.running()) void feed.tick();
+      return true;
+    },
+    overridesFor: (id: HudStyleId) => overridesOf.get(id) ?? {},
+    // A style's overrides (loaded at start, or the phone's change); the active style redraws with them.
+    setOverridesFor(id: HudStyleId, next: HudOverrides) {
+      overridesOf.set(id, next);
+      if (id === current.id) { design = applyOverrides(current.design, next); if (feed.running()) void feed.tick(); }
+    },
     hud,
     feed,
     inputs,
     data: () => hudData(shown(), inputs()),
-    overrides: () => overrides,
-    // The phone's changes (already checked: hud-catalog parseOverrides / checkOverride). The next tick reads what the
-    // new fields need; the caller redraws.
-    setOverrides(next: HudOverrides) {
-      overrides = next;
-      design = applyOverrides(base, next);
-      if (feed.running()) void feed.tick();
-    },
+    overrides: () => overridesOf.get(current.id) ?? {},
+    // The active style's changes (already checked: hud-catalog parseOverrides / checkOverride). The next tick reads
+    // what the new fields need; the caller redraws.
+    setOverrides(next: HudOverrides) { this.setOverridesFor(current.id, next); },
     ball: () => { clampBall(); return ball; },
     // The ball on the module on screen last (the HUD opens with the ball where the user left).
     resetBall() { const i = deps.modules().indexOf(deps.active()); ball = i >= 0 ? i : 0; },
@@ -218,7 +235,8 @@ export function createHudHome(deps: HudHomeDeps) {
       if (!canvas) canvas = fallback ??= softCanvas();
       // Demo mode draws its invented data as if a bridge answered (the Demo bridge has every module).
       const drawn = withTempUnit(shown(), deps.tempUnit?.() ?? 'c');
-      return renderHudFrame(hud, canvas, drawn, hudData(drawn, inputs()), deps.demo() || deps.bridge(), deps.inkLevel(), deps.now);
+      return renderStyleFrame(current, hud, canvas, drawn, hudData(drawn, inputs()),
+        { bridge: deps.demo() || deps.bridge(), demo: deps.demo(), userLevel: deps.inkLevel(), now: deps.now });
     },
     // The minute clock and the reads run only while the HUD is on screen (Demo mode: the clock only).
     start() { feed.start(); },
