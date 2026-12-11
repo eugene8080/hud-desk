@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker voice-path (Codex, NOT merged). Whisper server discovery honors existing environment overrides,
+then checks the bundle and PATH, with Homebrew lookup on macOS. The CLI stays paired when available and Windows filters
+shell shims from the binaries it can run. A read-only resolution against the main checkout selected both existing
+bundled executables even with a `.cmd` shim on PATH. Startup and doctor name the missing server or model. Doctor
+reported both missing paths in the worker checkout, which has no local voice bundle.
+Messaging, Coding and AI Chat show a localized four-second status on ring and phone preview holds when voice is off.
+The UI regression test verifies both gestures, no microphone start, and keyboard reply in Messaging. TypeScript and the
+app build passed. The full suite ran 1,617 tests (1,615 passed, 0 failed, 2 skipped). The Eyes install, PATH and bridge
+local config were left alone. No beta, merge, push, bridge restart
+or live dictation check was performed in the worker.
+
 2026-12-11 UTC beta 1.0.253 (bridge 1.0.253): coordinator merged worker markets-yahoo (Codex; f5b921c, 46239f0;
 merge 6f58078) and worker markets-fmp (Antigravity; 2176ee1, 7d76a6e, be30d06). FMP: a phone source with the user's own
 key (Eugene chose it after the provider comparison in docs/markets-phone.md); review fixed one thing before merge: a

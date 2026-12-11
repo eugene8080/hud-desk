@@ -311,6 +311,7 @@ export const zhHant: Record<Key, string> = {
   chooseHint: '點一下選擇 / 點兩下取消',
   sending: '正在傳送…',
   inputSent: '已傳送輸入: {0}',
+  voiceOffOnPc: '電腦上的語音輸入已關閉',
   voiceListening: '正在聆聽… 放開即可確認',
   voiceSearchListening: '正在聆聽… 放開即可搜尋',
   voiceReview: '點一下傳送 / 點兩下取消',

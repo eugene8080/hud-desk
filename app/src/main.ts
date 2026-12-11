@@ -820,6 +820,7 @@ function readerHint(s: TextScreen, seconds: number | null | undefined) {
   const document = documentLocation(s, s.offset!, text => glassWidth(text) <= HINT.width - 6);
   if (document) return nativeRight(document, HINT.width);
   const page = s.refreshing ? tr('refreshing') : tr('pageCounter', s.offset! + 1, s.pages!.length);
+  if (voiceOffNotice?.screen === s) return nativeRight(page, HINT.width);
   if (!s.reader?.coding) return nativeRight(s.reader?.hold
     ? statusRight(null, false, page, text => glassWidth(text) <= HINT.width - 6) : page, HINT.width);
   const left = s.activityState === 'working'
@@ -893,13 +894,16 @@ function activityLabel(state: string) {
   return readerStatus(state);
 }
 
+let voiceOffNotice: { screen: TextScreen; timer: ReturnType<typeof setTimeout> } | undefined;
+
 // Reader status (left part of the status row). Writes are serialized with the
 // hint so the two layers of the row never interleave.
-function writePanel(label: string, active: () => boolean = () => true) {
+function writePanel(activity: string, active: () => boolean = () => true) {
   const owner = current;
   const write = panelWrites.then(async () => {
     if (!active() || owner?.kind !== 'text' || !owner.reader) return false;
-    if (owner.fine) { owner.fineLabel = label; requestFineStatus(owner); return true; }
+    if (owner.fine) { owner.fineLabel = activity; requestFineStatus(owner); return true; }
+    const label = voiceOffNotice?.screen === owner ? statusNote(tr('voiceOffOnPc')) : activity;
     let visible = readerStatusLeft(owner, label);
     if (owner.reader.coding) {
       try {
@@ -916,6 +920,22 @@ function writePanel(label: string, active: () => boolean = () => true) {
   });
   panelWrites = write.then(() => {}, () => {});
   return write;
+}
+
+function showVoiceOff(screen: TextScreen) {
+  const refresh = async () => {
+    if (current !== screen) return;
+    try {
+      await writePanel(screen.activityLabel ?? ' ', () => current === screen);
+      if (!screen.fine && current === screen) await inputHint();
+    } catch (e) { diag((e as Error).message); }
+  };
+  clearTimeout(voiceOffNotice?.timer);
+  voiceOffNotice = { screen, timer: setTimeout(() => {
+    voiceOffNotice = undefined;
+    void refresh();
+  }, 4000) };
+  void refresh();
 }
 
 async function inputHint() {
@@ -1163,6 +1183,7 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
 // [Tap&Hold for Input] Pg3/5' right. The timer shows whole minutes so the row
 // changes (and is re-sent) at most once a minute while idle text stays put.
 function fineStatus(s: TextScreen, page: number): FineStatus {
+  if (voiceOffNotice?.screen === s) return { left: tr('voiceOffOnPc'), right: tr('pageCounter', page + 1, readerLayout(s).length) };
   const label = s.fineLabel ?? s.activityLabel ?? readerStatus('unknown');
   if (!s.reader?.coding) {
     const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(s).length);
@@ -3937,7 +3958,7 @@ async function openAi(id: string, back: () => void, known?: AiDetail): Promise<'
       onDelete: (screen: TextScreen) => {
         if (!phone?.swipeDeleteHides('ai', id)) return confirmAiDelete(chat, () => { void show(screen); }, goBack);
       },
-      hold: voiceAvailable ? () => { void record({ thread: t }, true); } : undefined };
+      hold: () => { void record({ thread: t }, true); } };
     const screen = await openReader(source, goBack);
     if (screen && current === screen) {
       selectThread(t);
@@ -6144,7 +6165,7 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
   const revision = moduleRevision;
   const back = returnTo ?? (() => chatHome());
   let outcome: 'chatSent' | 'chatNotSent' | undefined;
-  const hold = voiceAvailable && !item.readOnly ? () => {
+  const hold = !item.readOnly ? () => {
     void record({ reply: async text => (await api.chat.send(item.id, text)).ok,
       onResult: sent => { outcome = sent ? 'chatSent' : 'chatNotSent'; } }, true);
   } : undefined;
@@ -7987,6 +8008,10 @@ async function record(target: VoiceTarget, hold = false) {
   if (search ? background?.kind !== 'list' || !(background.mailPicker || ('readerInput' in target && target.readerInput && background.textPicker))
     : background?.kind !== 'text' || !background.reader) return;
   if (!background) return;
+  if (!voiceAvailable) {
+    if (background.kind === 'text') showVoiceOff(background);
+    return;
+  }
   await (background.kind === 'text' ? readerWrites : sessionCursorWrites);
   if (current !== background || revision !== holdRevision || (hold && !holding)) return;
   const choiceMenu = background.kind === 'text' ? background.choiceMenu : undefined;

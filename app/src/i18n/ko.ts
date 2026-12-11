@@ -309,6 +309,7 @@ export const ko: Record<Key, string> = {
   chooseHint: '탭하면 선택 / 두 번 탭하면 취소',
   sending: '보내는 중…',
   inputSent: '입력을 보냄: {0}',
+  voiceOffOnPc: 'PC 음성 입력이 꺼져 있습니다',
   voiceListening: '듣는 중… 손을 떼면 확인',
   voiceSearchListening: '듣는 중… 손을 떼면 검색',
   voiceReview: '탭하면 보내기 / 두 번 탭하면 취소',

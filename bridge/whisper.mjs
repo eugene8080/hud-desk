@@ -9,7 +9,21 @@ const localVoice = fileURLToPath(new URL('../.local/voice/', import.meta.url));
 const { bin: WHISPER_BIN, server: WHISPER_SERVER } = whisperBinaries(localVoice);
 export { WHISPER_BIN, WHISPER_SERVER };
 export const MODEL = resolveWhisperModel(localVoice);
-export const voiceAvailable = () => existsSync(WHISPER_SERVER) && existsSync(MODEL);
+export function voiceMissing({ server = WHISPER_SERVER, model = MODEL, exists = existsSync } = {}) {
+  const missing = [];
+  if (!exists(server)) missing.push(`server ${JSON.stringify(server)}`);
+  if (!exists(model)) missing.push(`model ${JSON.stringify(model)}`);
+  return missing.length ? `missing ${missing.join(' and ')}` : '';
+}
+export const voiceAvailable = paths => !voiceMissing(paths);
+
+export function startWhisper(missing = voiceMissing()) {
+  if (missing) {
+    console.warn(`Local speech engine off: ${missing}`);
+    return;
+  }
+  return warmWhisper().then(() => console.log('Local speech engine ready')).catch(e => console.error(e.message));
+}
 // Same file as bridge/local-cloud-ai.mjs VOICE_GPU_MODEL / platform LARGE_TURBO.
 const VOICE_GPU_MODEL = 'ggml-large-v3-turbo-q5_0.bin';
 // Whisper invents short phrases ('you', 'Thank you.') for quiet microphone noise,

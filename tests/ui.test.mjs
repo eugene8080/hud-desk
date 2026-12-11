@@ -9861,6 +9861,43 @@ test('phone preview: hold opens the long-press menu on a list; on a conversation
   assert.match(voiceHint(h) ?? '', /send|review|edit/i);
 });
 
+test('a ring or phone preview hold reports unavailable voice on each talk page', async () => {
+  const { chat } = chatFixture();
+  const ai = fakeAi([chatRecord({ id: 'trail', title: 'Trail plan', item: null })]);
+  for (const module of ['coding', 'chat', 'ai']) {
+    const h = await moduleHarness({
+      capabilities: { ...aiCaps, voice: false }, storage: { module, lang: 'en' }, chat, ai: ai.api,
+    });
+    if (module === 'coding') await h.pick(2);
+    else await h.pickRow(2);
+    await h.flush();
+    assert.ok(container(h, 'voice'), `${module} opened a talk page`);
+    const body = container(h, 'body').content;
+    const before = container(h, 'voice').content;
+    const pages = h.pages.length;
+    const status = () => h.upgrades.findLast(u => u.containerName === 'voice')?.content;
+    h.press();
+    await h.flush();
+    assert.match(status(), /Voice is off on your PC/, module);
+    assert.doesNotMatch(container(h, 'hint').content, /Tap&Hold/, module);
+    h.release();
+    await h.flush();
+    const phone = previewGestures(h);
+    assert.ok(await phone.elapse(4000), module);
+    assert.equal(status(), before, module);
+    const lift = await phone.hold();
+    assert.match(status(), /Voice is off on your PC/, module);
+    await lift();
+    assert.deepEqual(h.mic, [], module);
+    assert.equal(h.pages.length, pages, module);
+    assert.equal(container(h, 'body').content, body, module);
+    if (module === 'chat') {
+      await h.key('r');
+      assert.match(voiceBody(h), /^Reply to: Sample group 1/);
+    }
+  }
+});
+
 test('phone preview: a tap on a text page is a plain click (the keys page closes), and the Settings sample only turns pages', async () => {
   const h = await harness(10);
   const phone = previewGestures(h);

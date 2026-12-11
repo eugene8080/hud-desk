@@ -317,6 +317,7 @@ export const en = {
   chooseHint: 'Click to choose / Double-click to cancel',
   sending: 'Sending…',
   inputSent: 'Input sent: {0}',
+  voiceOffOnPc: 'Voice is off on your PC',
   voiceListening: 'Listening… release to review',
   voiceSearchListening: 'Listening… release to search',
   voiceReview: 'Tap to send / Double tap to cancel',

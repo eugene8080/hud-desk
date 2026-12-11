@@ -95,6 +95,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker voice-path (Codex, NOT merged) fixed bundled Whisper discovery and added a localized hold status on Messaging, Coding and AI Chat. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.253 (bridge 1.0.253): workers markets-fmp (Antigravity) and markets-yahoo (Codex) merged:
   FMP phone source with the user's key (company pages, consensus, surprises, segments, intraday); Yahoo Finance as a
   PERSONAL-ONLY bridge source, off unless the bridge's own local setting enables it (steps in CLAUDE.local.md; no

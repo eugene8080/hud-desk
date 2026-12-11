@@ -309,6 +309,7 @@ export const fr: Record<Key, string> = {
   chooseHint: 'Appui pour choisir / Deux appuis pour annuler',
   sending: 'Envoi…',
   inputSent: 'Saisie envoyée : {0}',
+  voiceOffOnPc: 'La dictée est désactivée sur votre PC',
   voiceListening: 'Écoute… relâchez pour vérifier',
   voiceSearchListening: 'Écoute… relâchez pour chercher',
   voiceReview: 'Appui pour envoyer / Deux appuis pour annuler',
