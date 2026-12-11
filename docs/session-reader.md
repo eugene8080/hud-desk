@@ -436,6 +436,64 @@ prose. It preserves Markdown structure, short lines, deliberate breaks, assistan
 turns, and numbered image rows. The reader then wraps the prose at the selected
 font's width and derives the latest-response offset from the formatted turns.
 
+## Orca chat view: narrow panes and hard wraps (2026-12-11, NOT merged)
+
+Report (Eugene, 2026-12-11): the Coding pages read well when Orca shows a session as its terminal, but
+break at the wrong places when Orca shows it in its chat view.
+
+Cause (read-only checks on his live sessions, 2026-12-11, Orca 1.4.288):
+- While Orca shows a session as a chat, the hidden pane's PTY stays very narrow. Seen: two Claude panes at
+  10 columns (one of them was 142 columns a few minutes earlier) and one Codex pane at 22. Orca reports no
+  column count: `terminal show` and `terminal read` have none. `terminal read` gives `tailRows` with
+  `wrapped` and `trailingSpaces` per row, but on a resized pane they do not fit the rows (up to 51 trailing
+  spaces on a 10-column row), so the bridge does not use them.
+- The agent's TUI draws every reply wrapped at that width. Claude Code (Ink, wrap-ansi hard mode) also cuts
+  a word longer than the row: 'transcri' / 'pt'.
+- Most panes are read from the screen, not from a transcript: 3 of 22 live agent panes had a verified
+  transcript binding. A pane that outlived an Orca restart has an Orca record with origin 'quit', which the
+  bridge refused (both panes of the main checkout); the other panes had no record in Orca's saved workspace
+  session at all.
+- The 2026-12-01 reflow inferred the width only from rows of 40+ columns, so no row of a narrow pane was
+  joined: the 22-column Codex reply reached the glasses as 35 lines of 8-20 characters. A 10-column Claude
+  screen (54 rows) holds about 400 characters and no reply marker, so the screen parser gave no text.
+- The watch route keeps the screen text whenever the history does not end with it (bridge/watch.mjs
+  chooseSource), so a narrow screen won over a transcript there too.
+
+Sources of the Coding text now, in order:
+- GET /api/history: the bridge's verified transcript (unchanged), which now also binds an Orca record with
+  origin 'quit' under the same checks (current PTY incarnation, agent, workspace, pane key, folder, and the
+  transcript's own session ID). Origin 'worktree-sleep' still does not bind. Else, in a narrow pane (widest
+  screen row under 40 columns), Orca's own read of the pane agent's transcript, source 'orca-agent'. Else
+  the terminal screen.
+- GET /api/thread in a narrow pane: the newest turn of the verified transcript (bridge/orca.mjs
+  latestTurn: from the last user message, at most about 20,000 characters, always a suffix of the history
+  text, so the watch pages on into the history). Else Orca's own read. Else the screen. The menu, progress
+  and input state still come from the screen. Wide panes: unchanged.
+- Orca's own read is `agent.read` on the Orca session ID that `agent.list` gives for the same pane and
+  agent on this PC (bridge/orca.mjs paneAgentSession; identity is Orca's). Orca cuts each message at about
+  1,200 characters and adds '… (truncated)'; the glasses show that marker. Codex terminal panes have no Orca
+  session ID (2026-12-11), so a Codex pane without a verified transcript stays on the screen.
+
+Hard-wrap handling on the screen (bridge/reader-text.mjs):
+- narrowSpan: a capture is narrow when its widest row is under 64 columns and at least 3 rows end within
+  one column of it (Claude's two rule lines and its full prose rows; Codex's full prose rows and footer).
+  Its widest row is then the wrap width. A capture that is not narrow keeps the 2026-12-01 inference
+  unchanged. Old against new reflow on 21 live panes' screens: identical text on all 18 wide panes; the
+  22-column Codex pane went from 35 lines to 2 with the same non-space text; the two 10-column Claude
+  screens gave no text either way (those panes now read their transcript).
+- A row that ends exactly at the wrap width is joined to the next row without a space when the token they
+  form is wider than the text column and the next row's first token is itself a token piece: it starts
+  with closing punctuation, '/' or '\', or holds one of / \ _ @ # = ~ & + | $ % : - or a dotted name. This
+  rejoins cut paths and URLs, in wide panes too ('https:' / '//example.org').
+- Known limitation: a word of letters only, cut at a 10-column pane, gets a space ('transcri pt'), because
+  'long' / 'sentence' draws the same rows. Such panes read the transcript when one is known.
+- Rows with any box-drawing or block character (U+2500-U+259F) are structure and keep their breaks, as
+  pipe-table, list, fence and code rows already did (bridge/unwrap-text.mjs).
+
+Tests: tests/coding-chat-wrap.test.mjs renders one invented Claude turn and one Codex turn at 80 columns and
+at 22-40 columns and gets the same glasses text; code, list, table and box rows keep their breaks;
+transcript-backed panes and the watch route are covered there too.
+
 ## Nine chat rows, one status row, full-screen voice (2026-11-05, beta 1.0.34)
 
 User request: allocate nine rows to chat and one bottom row reading, for example,

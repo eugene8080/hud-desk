@@ -1,10 +1,14 @@
 // Test the original rows, even after several of them have been joined.
+// joins(line, next, index) answers a falsy value (keep the break), any other truthy value (join with one
+// space), or a string: the separator itself ('' joins a token the screen cut in the middle, 2026-12-11).
+const separatorOf = answer => typeof answer === 'string' ? answer : answer ? ' ' : null;
 export function joinSoftLines(lines, joins) {
   const out = [];
   for (let i = 0; i < lines.length; i++) {
     let paragraph = lines[i];
-    while (i + 1 < lines.length && joins(lines[i], lines[i + 1], i)) {
-      paragraph = paragraph.trimEnd() + ' ' + lines[++i].trimStart();
+    let separator;
+    while (i + 1 < lines.length && (separator = separatorOf(joins(lines[i], lines[i + 1], i))) !== null) {
+      paragraph = paragraph.trimEnd() + separator + lines[++i].trimStart();
     }
     out.push(paragraph);
   }
@@ -14,7 +18,9 @@ export function joinSoftLines(lines, joins) {
 const FENCE = /^\s*(\x60{3,}|~{3,})(.*)$/;
 export const LIST_ITEM = /^(?:[-*+•]|\d+[.)])(?:\s+|$)/u;
 const SETEXT = /^(?:=+|-+) *$/;
-const STRUCTURE = /^(?:\s|#|\/\s|[❯›●⏺]|\[Image \d+\]\s*$|\[(?:!?\[|[^\]]+\]:)|<[/!\w]|(?:─{3,}|[*_-]{3,})\s*$)|[|│┃]/u;
+// A table or box row: a pipe or any box-drawing or block character (U+2500-U+259F), anywhere in the row
+// (2026-12-11: box tops and bottoms such as '╭───╮' too, not only the '│' rows).
+const STRUCTURE = /^(?:\s|#|\/\s|[❯›●⏺]|\[Image \d+\]\s*$|\[(?:!?\[|[^\]]+\]:)|<[/!\w]|(?:─{3,}|[*_-]{3,})\s*$)|[|\u2500-\u259f]/u;
 const HARD_BREAK = /(?: {2,}|\\)$/;
 
 // Saved text can contain lazy list and quote continuations. Terminal text has

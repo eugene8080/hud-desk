@@ -8,6 +8,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Coding in Orca's chat view (worker coding-chat-wrap, 2026-12-11; NOT merged): Eugene's G2 and watch check.**
+  With a Claude session and a Codex session shown in Orca's chat view, open each on the glasses and on the watch: the
+  text should read as in terminal view (whole paragraphs, paths and URLs unbroken). A Claude pane without a verified
+  transcript shows Orca's own read, where messages over about 1,200 characters end '… (truncated)'. Known gaps: a
+  Codex pane without a verified transcript reads its narrow screen (rejoined); choice menus still parse the narrow
+  screen (not checked at narrow widths).
+  docs/session-reader.md 'Orca chat view: narrow panes and hard wraps'.
 - [ ] **Phone preview as the ring (worker preview-gestures, 2026-12-10): Eugene's phone check.** On the phone's 'On your
   glasses' preview: tap a list row (it opens), double-tap (back), hold (the long-press menu as a list; talks on a Coding,
   Messaging or AI Chat conversation), swipe up/down (cursor) and left/right (pages), in native text and one pixel font. Report

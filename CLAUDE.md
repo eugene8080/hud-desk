@@ -95,6 +95,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker coding-chat-wrap (Claude; NOT merged, bridge only): Orca's chat view leaves a session's PTY
+  10-22 columns wide and most panes read the screen, so Coding pages broke. Now 'quit' Orca records bind the
+  transcript, a narrow pane reads its transcript (else Orca's own `agent read`), and the screen reflow uses a narrow
+  capture's own width and rejoins cut paths/URLs; wide captures unchanged. Open: his G2/watch check. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.255 (bridge 1.0.255, app unchanged): worker watch-say-errors (Antigravity) merged: HUD Watch
   send failures answer explicit codes (409 terminal-closed / read-only, 502 send-uncertain, 503 orca-unavailable) and
   every watch 5xx logs a filtered reason. The two coding/say 500s of 2026-12-10/11 stay unexplained (no reason was

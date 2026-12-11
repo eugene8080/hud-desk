@@ -16,6 +16,34 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker coding-chat-wrap (Claude; NOT merged, no beta, no bridge restart). Eugene: "the G2 display for
+the sessions only work properly when the orca is on terminal display; it doesn't wrap properly when it's in chat view".
+Verified cause (read-only, Orca 1.4.288, his live sessions; no input sent, no view switched): (1) while Orca shows a
+session as a chat, the hidden pane's PTY stays narrow: two Claude panes at 10 columns (one had been 142 a few minutes
+before), one Codex pane at 22; Orca reports no column count, and `tailRows` wrapped/trailingSpaces do not fit a resized
+pane's rows. (2) Only 3 of 22 live agent panes had a verified transcript binding: panes that outlived an Orca restart
+carry Orca records with origin 'quit', which the bridge refused (both panes of the main checkout), and the others had
+no record in Orca's saved workspace session. (3) The 2026-12-01 screen reflow counted only rows of 40+ columns, so the
+22-column Codex reply reached the glasses as 35 lines; a 10-column Claude screen (54 rows, about 400 characters, no
+reply marker) gave no text. (4) The watch route keeps the screen text whenever the history does not end with it.
+Fix: 'quit' records bind under the same checks (bridge/conversation.mjs); a narrow pane (widest screen row under 40
+columns) answers GET /api/thread with the newest turn of its verified transcript (a suffix of GET /api/history, at most
+about 20,000 characters), else Orca's own read of the pane agent's transcript (`agent.read`; Orca cuts each message at
+about 1,200 characters with '… (truncated)'; GET /api/history source 'orca-agent'), else the screen
+(bridge/orca.mjs); the screen reflow uses a confirmed narrow capture's own width (narrowSpan: widest row under 64 and
+reached by at least 3 rows) and joins cut paths and URLs without a space at any width (bridge/reader-text.mjs);
+box-drawing rows keep their breaks (bridge/unwrap-text.mjs). Wide captures keep the 2026-12-01 inference. Read-only
+checks with the new code: old against new reflow on 21 live screens: identical on all 18 wide panes, the 22-column
+Codex pane 35 lines -> 2 with the same non-space text; both 10-column Claude panes now read claude-transcript, and the
+main checkout pane's newest reply matched Orca's own `agent read` of that pane. Tests: tests/coding-chat-wrap.test.mjs
+(13; one invented turn at 80 and at 22-40 columns gives the same text); full suite 1,636 tests, 1,634 pass, 0 fail, 2
+skipped. App unchanged (no tsc/build needed). This worktree has an app/node_modules junction to the main checkout's
+(unlink it before the worktree is removed). NOT done: his G2 and watch check in chat view; Codex panes have no Orca
+session ID, so a Codex pane without a verified transcript still reads its screen (rejoined); a letters-only word cut at a
+10-column pane keeps a space ('transcri pt'); choice menus and progress still parse the narrow screen rows; Codex's
+'▸ Worked for …' divider row shows inside reply text at every width (existing, not changed). docs/session-reader.md
+'Orca chat view: narrow panes and hard wraps'.
+
 2026-12-11 UTC beta 1.0.255 (bridge 1.0.255, app unchanged): coordinator merged worker watch-say-errors (Antigravity;
 0182571; merge 95ec785). Eugene: "I also had a cannot connect to bridge 500 problem using HUD from my Garmin watch".
 Bridge log of the run 2026-12-10 21:56 UTC - 2026-12-11 01:10 UTC: /api/watch/transcribe 200 then
