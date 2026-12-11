@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.276**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.277**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -833,5 +833,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.276: Settings > HUD home lets you change every complication: weather (your phone's location rounded to about 1 km, or a place you type), glasses and phone battery, any watchlist security, 16 indices, open and close countdowns for 15 exchanges, every usage meter, unread counts and Coding sessions waiting. Reset to v1 undoes it. Chinese, Japanese and Korean text on the HUD reads properly.
+1.0.277: The HUD home uses design v1.1: the message and agenda lists sit a little higher, so a fourth line is no longer cut off at the bottom; Settings > HUD home resets to v1.1. Long Chinese, Japanese and Korean lines fit too.
 <!-- whatsnew:end -->

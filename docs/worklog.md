@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.277 (app only, bridge 1.0.275): the glasses bundle HUD design v1.1
+(docs/hud-home/designs/v1.1-investor.json: msgs and agenda lists moved from y 266 to 257, so 4 full lines end at y 285;
+made by worker hud-home-editor after Eugene's G2 check showed the 4th MSG line cut in half), Reset to v1.1, renderer
+copy app/src/hud-home/hud-pure.mjs regenerated (worker hud-home-v1, merged 3666c8d). Main was red on one test from
+the editor merge 9f72221 (stale renderer copy; the coordinator had run only the HUD design tests before pushing)
+until 3666c8d. Same day: the weather privacy paragraph published with Eugene's OK (22c90b5; live on the website
+about a minute after the push). NOT done: his phone check of weather (location prompt), phone battery, swaps.
+
 2026-12-11 UTC worker hud-home-v1, v1.1 bundled (Claude Opus 5.5; branch fast-forwarded to main 9f72221; NOT merged, no
 beta or push): the app now bundles docs/hud-home/designs/v1.1-investor.json (the two lists 9 px up; slot ids
 unchanged, so phone overrides carry over). scripts/build-hud-home-app.mjs writes app/src/hud-home/hud-design.ts

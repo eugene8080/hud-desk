@@ -8,12 +8,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
-- [ ] **Weather privacy paragraph HELD for Eugene's OK (2026-12-11).** Beta 1.0.276 adds HUD weather (Open-Meteo, rounded
-  location) and Even Hub's 'location' permission. The paragraph for store/privacy-and-terms.md and the regenerated
-  site/privacy.html are kept as patches in .local/ (pending-store-privacy-hud-weather.patch,
-  pending-site-privacy-hud-weather.patch); a site push publishes, so apply and push only after his OK, and update the
-  portal's Privacy PDF with the build that goes public. Before the public listing: tell him the build adds Location.
-
+- [ ] **Weather privacy: website done, portal PDF open (2026-12-11).** Eugene OK'd the paragraph; it is live on
+  site/privacy.html and in store/privacy-and-terms.md (22c90b5). Open: replace the portal's Privacy PDF with the build
+  that goes public, and tell him that build adds the Location permission.
 - [ ] **Claude Code question dialog from the G2 (worker coding-ask-dialog, 2026-12-11; beta 1.0.268): Eugene's G2 check.**
   After the merge and beta: in Coding, on a Claude session showing an AskUserQuestion dialog, (1) click an option: it
   is selected (not typed); (2) a multiSelect question: clicks tick rows, 'Submit' submits; (3) 'Type something…' ->
