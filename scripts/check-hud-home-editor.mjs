@@ -105,6 +105,7 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: pathToFileURL(page).href });
   for (let i = 0; i < 100 && !(await evaluate(() => document.readyState === 'complete' && !!window.HUDEDITOR).catch(() => false)); i++) await new Promise((r) => setTimeout(r, 100));
+  await evaluate(() => window.HUDEDITOR.ready);
 
   // 1. Loads with no console errors and no network requests beyond the page itself.
   await new Promise((r) => setTimeout(r, 300));
@@ -117,6 +118,7 @@ try {
     // Mark the old page, so the wait below cannot mistake it for the reloaded one.
     await evaluate((hash) => { window.__old = true; localStorage.clear(); setTimeout(() => { location.hash = hash; location.reload(); }, 0); }, hash).catch(() => {});
     for (let i = 0; i < 100 && !(await evaluate(() => !window.__old && document.readyState === 'complete' && !!window.HUDEDITOR).catch(() => false)); i++) await new Promise((r) => setTimeout(r, 100));
+    await evaluate(() => window.HUDEDITOR.ready);
   };
 
   // 2. Every control is reachable with Tab (one stop per radio group), and Shift+Tab goes back.
@@ -210,7 +212,8 @@ try {
     E.rebuildForms();
   });
   controls.push(...(await keyRun('#sampleForm')).map((c) => ({ ...c, k: `sample ${c.k}` })));
-  const dead = controls.filter((c) => !c.changed), lost = controls.filter((c) => !c.kept);
+  const BEHAVIOUR = ['view view.snap', 'global.push'];
+  const dead = controls.filter((c) => !c.changed && !BEHAVIOUR.includes(c.k)), lost = controls.filter((c) => !c.kept);
   check(`every control changes the preview from the keyboard (${controls.length} controls)`, dead.length === 0, dead.map((c) => c.k).join('; '));
   check('the focus stays on the control after a key changes it (forms rebuild around it)', lost.length === 0, lost.map((c) => c.k).join('; '));
 
@@ -243,6 +246,62 @@ try {
   canvasKeys.push(['[', (await evaluate(() => window.HUDEDITOR.sel)) === 1]);
   canvasKeys.push(['canvas keeps the focus', (await focusedName()) === 'view']);
   check('canvas: arrows move the slot, Shift moves 10 px, [ ] select slots', canvasKeys.every((c) => c[1]), canvasKeys.filter((c) => !c[1]).map((c) => c[0]).join(', '));
+
+  // 5b. Mirror pairs: moving the left ring moves its partner, mirrored across the centre line.
+  await reload();
+  const mir = await evaluate(() => { const E = window.HUDEDITOR, i = E.design.slots.findIndex((s) => s.id === 'd1'); E.selectSlot(i); document.getElementById('view').focus(); return E.design.slots[i].mirror; });
+  await press('ArrowRight'); await press('ArrowDown', { shift: true });
+  const pair = await evaluate(() => { const S = window.HUDEDITOR.design.slots, a = S.find((s) => s.id === 'd1'), b = S.find((s) => s.id === 'd4'); return { a: [a.x, a.y], b: [b.x, b.y] }; });
+  check('mirror pairs: moving d1 moves d4 to its mirror image', mir === 'd4' && pair.a[0] + pair.b[0] === 576 && pair.a[1] === pair.b[1] && pair.a[0] === 83, JSON.stringify(pair));
+
+  // 5c. Snapping: a drag near another slot's centre line lands on it and shows the guide; Alt moves freely.
+  await reload();
+  const drag = async (id, dx, alt) => {
+    const p = await evaluate((id) => {
+      const E = window.HUDEDITOR, v = document.getElementById('view');
+      const b = E.render({ zoom: E.view.zoom }).report.slots.find((x) => x.id === id).box;
+      E.renderUi();
+      const r = v.getBoundingClientRect(), k = r.width / 576; // measured after the redraw sets the canvas size
+      return { x: r.x + (b[0] + b[2]) / 2 * k, y: r.y + (b[1] + b[3]) / 2 * k, k };
+    }, id);
+    const mods = alt ? 1 : 0;
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1, modifiers: mods });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x + dx * p.k / 2, y: p.y, button: 'left', buttons: 1, modifiers: mods });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x + dx * p.k, y: p.y, button: 'left', buttons: 1, modifiers: mods });
+    const during = await evaluate(() => window.HUDEDITOR.guides.slice());
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x + dx * p.k, y: p.y, button: 'left', clickCount: 1, modifiers: mods });
+    return { during, x: await evaluate((id) => window.HUDEDITOR.design.slots.find((s) => s.id === id).x, id) };
+  };
+  const snapped = await drag('wait', 2, false);
+  const lined = await evaluate((g) => { const b = window.HUDEDITOR.render({ zoom: 1 }).report.slots.find((x) => x.id === 'wait').box; return g.some((l) => l.x != null && [b[0], (b[0] + b[2]) / 2, b[2]].some((e) => Math.abs(e - l.x) <= 0.5)); }, snapped.during);
+  check('snapping: a 2 px drag snaps the box onto a line (edge or centre) and shows its guide', snapped.during.length > 0 && lined && snapped.x !== 458, JSON.stringify(snapped));
+  const free = await drag('wait', 2, true);
+  check('snapping: with Alt the drag moves freely (exactly 2 px)', free.x === snapped.x + 2 && free.during.length === 0, JSON.stringify(free));
+  await evaluate(() => { const E = window.HUDEDITOR; E.selectSlot(E.design.slots.findIndex((s) => s.id === 'wait')); document.getElementById('view').focus(); });
+  const x0w = await evaluate(() => window.HUDEDITOR.design.slots.find((s) => s.id === 'wait').x);
+  await press('ArrowLeft', { shift: true });
+  const step = await evaluate(() => ({ x: window.HUDEDITOR.design.slots.find((s) => s.id === 'wait').x, g: window.HUDEDITOR.guides.length }));
+  check('snapping: Shift+arrow stops at the first line on its way (guide shown)', x0w - step.x >= 1 && x0w - step.x <= 10 && step.g > 0, `${x0w} -> ${step.x}`);
+
+  // 5d. The keep-clear force, by keyboard: push on, the width 20 px up, then back.
+  await reload();
+  await evaluate(() => document.querySelector('[data-k="global.push"]').focus());
+  await press(' ');
+  await evaluate(() => document.querySelector('[data-k="global.keepW"]').focus());
+  await press('ArrowRight', { shift: true });
+  await new Promise((r) => setTimeout(r, 2500));
+  const pushed = await evaluate(() => {
+    const E = window.HUDEDITOR, D = E.design, kc = D.global.keepClear, kb = [288 - kc.w / 2, 144 - kc.h / 2, 288 + kc.w / 2, 144 + kc.h / 2];
+    const R = E.render({ zoom: 1 }).report, inBox = R.slots.filter((r) => r.box[0] < kb[2] && r.box[2] > kb[0] && r.box[1] < kb[3] && r.box[3] > kb[1]).map((r) => r.id);
+    const moved = D.slots.filter((s) => E.homes[s.id] && (E.homes[s.id].x !== s.x || E.homes[s.id].y !== s.y)).map((s) => s.id);
+    const asym = D.slots.filter((s) => s.mirror && s.x + D.slots.find((m) => m.id === s.mirror).x !== 576).map((s) => s.id);
+    return { w: kc.w, inBox, moved, asym, whole: D.slots.every((s) => Number.isInteger(s.x) && Number.isInteger(s.y)) };
+  });
+  check('keep-clear force: 20 px wider pushes slots out (whole pixels, pairs symmetric)', pushed.w === 200 && !pushed.inBox.length && pushed.moved.length > 0 && !pushed.asym.length && pushed.whole, JSON.stringify(pushed));
+  await press('ArrowLeft', { shift: true });
+  await new Promise((r) => setTimeout(r, 2500));
+  const homeAgain = await evaluate(() => { const E = window.HUDEDITOR; return E.design.slots.filter((s) => Math.abs(E.homes[s.id].x - s.x) > 1 || Math.abs(E.homes[s.id].y - s.y) > 1).map((s) => s.id); });
+  check('keep-clear force: back to 180 px, every slot returns home', homeAgain.length === 0, homeAgain.join(', '));
 
   // 6. Radio groups: arrows move and pick (starting designs, sample presets).
   await reload();

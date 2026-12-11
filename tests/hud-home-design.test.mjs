@@ -25,8 +25,8 @@ const { HUD, HUD_SAMPLES } = new Function(`${block('HUD-FONTS')}\n${pure}\n${blo
 
 // A context that accepts every call the renderer makes and counts fills and strokes.
 function recorder() {
-  const calls = { fillRect: 0, stroke: 0 };
-  const target = { fillRect() { calls.fillRect++; }, stroke() { calls.stroke++; } };
+  const calls = { fillRect: 0, stroke: 0, fillText: 0 };
+  const target = { fillRect() { calls.fillRect++; }, stroke() { calls.stroke++; }, fillText() { calls.fillText++; } };
   const ctx = new Proxy(target, {
     get: (t, k) => (k in t ? t[k] : () => {}),
     set: (t, k, v) => { t[k] = v; return true; },
@@ -72,7 +72,7 @@ test('every starting design draws every slot with every preset: no text off the 
         assert.equal(hits(s.box, kb), false, `${d.name}/${p.id}: ${s.id} enters the keep-clear box`);
         if (s.kind !== 'arc') assert.ok(s.box[0] >= sf && s.box[1] >= sf && s.box[2] <= 576 - sf && s.box[3] <= 288 - sf, `${d.name}/${p.id}: ${s.id} crosses the safe edge ${s.box.map(Math.round)}`);
       }
-      assert.ok(calls.fillRect > 500, `${d.name}/${p.id} drew pixels`);
+      assert.ok(calls.stroke + calls.fillText > 20, `${d.name}/${p.id} drew`);
     }
   }
 });
@@ -116,17 +116,42 @@ test('no two slots of a starting design draw within 4 px of each other, labels i
   }
 });
 
+// A starting design switched to crisp pixel rendering with pixel fonts.
+const pixelDesign = (d) => HUD.validateDesign({ ...d, global: { ...d.global, render: 'pixel', font: 'terminus', labelFont: 'scientifica' } });
+
+test('starting designs render smooth (anti-aliased) with outline fonts by default', () => {
+  for (const d of designs) {
+    const D = HUD.validateDesign(d);
+    assert.equal(D.global.render, 'smooth', d.name);
+    assert.ok(HUD.isVector(D.global.font) && HUD.isVector(D.global.labelFont), `${d.name} uses outline fonts`);
+    let texts = 0;
+    const ctx = new Proxy({ fillText() { texts++; } }, { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true });
+    HUD.drawHud(ctx, HUD_SAMPLES.presetData('busy-day'), D);
+    assert.ok(texts > 10, `${d.name} draws its text with fillText`);
+  }
+});
+
+test('the outline fonts are the Garmin faces\' OFL fonts, each with its licence text', () => {
+  for (const id of ['chakra', 'chivo', 'robotomono', 'blexmono', 'doto']) {
+    assert.ok(HUD.VFONTS[id], id);
+    const lic = readFileSync(fileURLToPath(new URL(`../docs/hud-home/fonts/${id}-OFL.txt`, import.meta.url)), 'utf8');
+    assert.match(lic, /SIL OPEN FONT LICENSE Version 1\.1/, `${id}-OFL.txt`);
+  }
+  assert.equal(/Plex/.test(HUD.VFONTS.blexmono.family + HUD.VFONTS.blexmono.name.split('(')[0]), false, 'the subset does not carry the Reserved Font Name');
+  assert.ok(HUD.isVariable('chivo') && !HUD.isVariable('chakra'));
+});
+
 test('pixel mode draws with fillRect only (whole pixels, no anti-aliased paths)', () => {
-  const D = HUD.validateDesign(designs[0]);
+  const D = pixelDesign(designs[0]);
   const { ctx, calls } = recorder();
   HUD.drawHud(ctx, HUD_SAMPLES.presetData('busy-day'), D);
   assert.equal(calls.stroke, 0);
   const smooth = recorder();
-  HUD.drawHud(smooth.ctx, HUD_SAMPLES.presetData('busy-day'), D, { mode: 'smooth' });
+  HUD.drawHud(smooth.ctx, HUD_SAMPLES.presetData('busy-day'), HUD.validateDesign(designs[0]));
   assert.ok(smooth.calls.stroke > 0, 'smooth mode strokes paths');
 });
 
-test('line weight is whole pixels, global and per slot', () => {
+test('line weight: global and per slot; pixel mode draws it in whole pixels', () => {
   // Record every 1-pixel-thick rectangle a straight scale line makes, by its thickness.
   const widths = (D) => {
     const seen = [];
@@ -135,21 +160,22 @@ test('line weight is whole pixels, global and per slot', () => {
     return seen;
   };
   const one = { version: 2, slots: [{ id: 't', kind: 'tape', field: 'claude.5h', x: 100, y: 144 }] };
-  const thick = HUD.validateDesign({ ...one, global: { line: 3 } });
+  const thick = HUD.validateDesign({ ...one, global: { line: 3, render: 'pixel' } });
   assert.ok(widths(thick).includes(3), 'global line 3 draws 3 px lines');
-  const slot = HUD.validateDesign({ version: 2, global: { line: 1 }, slots: [{ ...one.slots[0], line: 4 }] });
+  const slot = HUD.validateDesign({ version: 2, global: { line: 1, render: 'pixel' }, slots: [{ ...one.slots[0], line: 4 }] });
   assert.ok(widths(slot).includes(4), 'a slot line of 4 overrides the global 1');
-  assert.equal(HUD.validateDesign({ version: 2, global: { line: 2.6 }, slots: [] }).global.line, 3, 'rounded to whole pixels');
+  assert.equal(HUD.validateDesign({ version: 2, global: { line: 2.6 }, slots: [] }).global.line, 2.5, 'half-pixel steps');
 });
 
-test('text sizes are whole numbers and fonts are per slot', () => {
+test('text sizes in quarter steps (pixel fonts draw them whole) and fonts per slot', () => {
   const D = HUD.validateDesign({ version: 2, slots: [{ id: 'a', kind: 'readout', field: 'time.clock', scale: 2.4, font: 'departure', x: 288, y: 40 }, { id: 'b', kind: 'readout', field: 'time.clock', font: 'no-such-font', x: 288, y: 240 }] });
-  assert.equal(D.slots[0].scale, 2);
+  assert.equal(D.slots[0].scale, 2.5);
   assert.equal(D.slots[1].font, '', 'an unknown font falls back to the global font');
   const { ctx } = recorder();
   const R = HUD.drawHud(ctx, HUD_SAMPLES.presetData('busy-day'), D);
   const a = R.texts.find((t) => t.slot === 'a' && t.text === '14:32'), b = R.texts.find((t) => t.slot === 'b' && t.text === '14:32');
-  assert.ok(a.x1 - a.x0 > (b.x1 - b.x0) * 1.5, 'the 2x Departure clock is wider than the 1x Terminus one');
+  assert.equal(a.x1 - a.x0, 5 * 7 * 3, 'the pixel font draws 2.5x as a whole 3x');
+  assert.ok(a.x1 - a.x0 > (b.x1 - b.x0) * 1.5, 'the 3x Departure clock is wider than the 1x global one');
   assert.ok(Number.isInteger(a.x0) && Number.isInteger(a.y0), 'text sits on whole pixels');
 });
 
@@ -208,6 +234,45 @@ test('a version 1 design imports, upgraded: pitch marks removed, geometry and li
   assert.equal(D.global.line, 1);
   const { ctx } = recorder();
   assert.ok(HUD.drawHud(ctx, HUD_SAMPLES.presetData('busy-day'), D).slots.length > 10);
+});
+
+test('mirror pairs: the partner takes the mirrored geometry and look; links must be pairs', () => {
+  const a = { id: 'L', kind: 'tape', field: 'claude.5h', x: 30, y: 150, w: 40, h: 120, scale: 1.5, line: 2, brightness: 9, style: 'left', mirror: 'R' };
+  const b = { id: 'R', kind: 'tape', field: 'claude.week', x: 500, y: 100, mirror: 'L' };
+  const D = HUD.validateDesign({ version: 2, slots: [a, b] });
+  const m = HUD.mirrorSlot(D.slots[0], D.slots[1]);
+  assert.deepEqual([m.x, m.y, m.w, m.h, m.scale, m.line, m.brightness, m.style, m.field], [546, 150, 40, 120, 1.5, 2, 9, 'right', 'claude.week']);
+  const notes = [];
+  const one = HUD.validateDesign({ version: 2, slots: [a, { ...b, mirror: '' }] }, notes);
+  assert.equal(one.slots[0].mirror, '', 'a one-sided link is dropped');
+  assert.ok(notes.some((n) => /unlinked/.test(n)));
+  for (const d of designs) {
+    const Dd = HUD.validateDesign(d);
+    for (const s of Dd.slots.filter((x) => x.mirror)) {
+      const p = Dd.slots.find((x) => x.id === s.mirror);
+      assert.equal(s.x + p.x, 576, `${d.name}: ${s.id} and ${p.id} are symmetric`);
+      assert.equal(s.y, p.y);
+    }
+  }
+});
+
+test('the keep-clear force pushes slots out of a bigger box, keeps pairs symmetric, and brings them home', () => {
+  for (const d of designs) {
+    const D = HUD.validateDesign(d), data = HUD_SAMPLES.presetData('busy-day');
+    const homes = Object.fromEntries(D.slots.map((s) => [s.id, { x: s.x, y: s.y }]));
+    // 20 px wider, then 20 px taller: as far as every starting design has room (Coder's and
+    // Everything's lists sit 2 px from the box; past the room the editor's warnings name what stays in).
+    for (const big of [[288 - 100, 144 - 55, 288 + 100, 144 + 55], [288 - 90, 144 - 65, 288 + 90, 144 + 65]]) {
+      let pos = HUD.forceSettle(HUD.forceNodes(D, HUD.drawHud(recorder().ctx, data, D), homes), big);
+      const pushed = { ...D, slots: D.slots.map((s) => ({ ...s, ...pos[s.id] })) };
+      const R = HUD.drawHud(recorder().ctx, data, pushed);
+      for (const r of R.slots) assert.equal(hits(r.box, big), false, `${d.name}: ${r.id} left in the bigger keep-clear box ${r.box.map(Math.round)}`);
+      for (const s of pushed.slots.filter((x) => x.mirror)) assert.ok(Math.abs(s.x + pushed.slots.find((x) => x.id === s.mirror).x - 576) <= 1, `${d.name}: ${s.id} pair stays symmetric`);
+      // Back to the design's own box: every slot returns to its home.
+      pos = HUD.forceSettle(HUD.forceNodes(pushed, R, homes), keepBox(D));
+      for (const s of D.slots) assert.ok(Math.abs(pos[s.id].x - s.x) <= 1 && Math.abs(pos[s.id].y - s.y) <= 1, `${d.name}: ${s.id} home again (${pos[s.id].x},${pos[s.id].y} vs ${s.x},${s.y})`);
+    }
+  }
 });
 
 test('validateDesign refuses bad input and round-trips its own text', () => {

@@ -2,43 +2,49 @@
 // The editor (docs/hud-home/hud-home-editor.html) embeds the same object as the first of its starting designs;
 // tests/hud-home-design.test.mjs checks that the two agree. Export from the editor writes the same shape without
 // comments (hud-home-design.json); "Apply text below" and "Import file" accept this file with its comments, and
-// upgrade a version 1 file (pitch marks removed, stroke font -> pixel fonts).
+// upgrade a version 1 file (pitch marks removed, stroke font -> the default fonts).
 //
 // Coordinates are G2 pixels on the 576 x 288 canvas, origin top left. x, y is each slot's centre (an arc's apex).
 // Brightness is a G2 level, 0 (off) to 15 (full). Field ids: docs/hud-home/README.md "Field catalogue".
-// Font ids: docs/hud-home/README.md "Fonts" (HUD Desk's pixel fonts).
+// Font ids: docs/hud-home/README.md "Fonts, line weight and the look".
 {
   "version": 2,                 // format version; version 1 is upgraded on import, anything else is refused
   "name": "Coder",
   "canvas": { "w": 576, "h": 288 },
   "global": {
     "ink": "#4dff7a",           // preview colour only; the glasses draw in their own green
-    "line": 1,                  // line weight in whole pixels (1-4) for every slot that does not set its own
-    "font": "terminus",         // value font (a HUD Desk pixel font id)
-    "labelFont": "scientifica", // label font: short labels, scale numbers
-    "glow": true,               // a soft halo around lit pixels, drawn into the image (G2 levels)
-    "glowSize": 1,              // halo radius in pixels (1-3)
+    "render": "smooth",         // "smooth": anti-aliased image snapped to the G2's 16 grey levels; "pixel": crisp pixel art
+    "line": 1,                  // line weight in px (0.5 steps) for every slot that does not set its own
+    "font": "chakra",           // value font: an outline font id (Garmin faces) or a HUD Desk pixel font id
+    "fontSize": 9,              // value capital height in px (outline fonts)
+    "weight": 600,              // value weight (variable outline fonts)
+    "labelFont": "chivo",       // label font: short labels, scale numbers
+    "labelSize": 6,             // label capital height in px (outline fonts)
+    "labelWeight": 500,         // label weight (variable outline fonts)
+    "glow": true,               // a soft halo around lit pixels, drawn into the image (grey levels)
+    "glowSize": 2,              // halo radius in pixels (1-3)
     "safe": 6,                  // safe edge in px: the editor warns when a slot box crosses it
-    "keepClear": { "w": 180, "h": 110 }  // centre box kept free for the view (guide and warning only)
+    "keepClear": { "w": 180, "h": 110 }  // centre box kept free for the view (a guide; in the editor optionally a force)
   },
-  // One slot per line: id, kind, field, params, x, y, size keys of the kind, scale (text size 1-4, whole numbers),
-  // line (0 = global), font and labelFont ("" = global), brightness, style, show, then the kind's extras
+  // One slot per line: id, kind, field, params, x, y, size keys of the kind, scale (text size 0.5-4; pixel fonts
+  // draw it whole), line (0 = global), font and labelFont ("" = global), weight (0 = global), mirror (the partner's
+  // id across the vertical centre line, or ""), brightness, style, show, then the kind's extras
   // (tape: window; list: lines, title; readout: label; arc: span; dial/tape/bar/arc: min, max).
   "slots": [
-    {"id":"modules","kind":"modules","field":"modules","params":{},"x":288,"y":16,"w":320,"scale":1,"line":0,"font":"","labelFont":"","brightness":13,"style":"rail","show":true},
-    {"id":"time","kind":"readout","field":"time.clock","params":{},"x":288,"y":50,"w":84,"scale":2,"line":0,"font":"departure","labelFont":"","brightness":15,"style":"box","show":true,"label":false},
-    {"id":"date","kind":"readout","field":"date","params":{},"x":288,"y":76,"w":110,"scale":1,"line":0,"font":"","labelFont":"","brightness":9,"style":"plain","show":true,"label":false},
-    {"id":"c5h","kind":"tape","field":"claude.5h","params":{},"x":26,"y":160,"w":36,"h":150,"scale":1,"line":0,"font":"","labelFont":"","brightness":11,"style":"left","show":true,"window":0.5},
-    {"id":"c1w","kind":"tape","field":"claude.week","params":{},"x":550,"y":160,"w":36,"h":150,"scale":1,"line":0,"font":"","labelFont":"","brightness":11,"style":"right","show":true,"window":0.5},
-    {"id":"d1","kind":"dial","field":"claude.fable","params":{},"x":82,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","brightness":11,"style":"segments","show":true},
-    {"id":"d2","kind":"dial","field":"codex.5h","params":{},"x":136,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","brightness":11,"style":"segments","show":true},
-    {"id":"d3","kind":"dial","field":"cursor.plan","params":{},"x":440,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","brightness":11,"style":"segments","show":true},
-    {"id":"d4","kind":"dial","field":"agy.gemini.5h","params":{},"x":494,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","brightness":11,"style":"segments","show":true},
-    {"id":"code","kind":"list","field":"feed.coding","params":{},"x":126,"y":170,"w":140,"scale":1,"line":0,"font":"","labelFont":"","brightness":10,"style":"left","show":true,"lines":3,"title":true},
-    {"id":"wait","kind":"readout","field":"coding.waiting","params":{},"x":456,"y":150,"w":44,"scale":1,"line":0,"font":"","labelFont":"","brightness":12,"style":"box","show":true,"label":true},
-    {"id":"next","kind":"readout","field":"meeting.title","params":{},"x":456,"y":184,"w":140,"scale":1,"line":0,"font":"","labelFont":"","brightness":10,"style":"label-left","show":true,"label":true},
-    {"id":"cxw","kind":"bar","field":"codex.week","params":{},"x":120,"y":226,"w":130,"h":6,"scale":1,"line":0,"font":"","labelFont":"","brightness":10,"style":"segments","show":true},
-    {"id":"cauto","kind":"bar","field":"cursor.auto","params":{},"x":456,"y":226,"w":130,"h":6,"scale":1,"line":0,"font":"","labelFont":"","brightness":10,"style":"segments","show":true},
-    {"id":"day","kind":"arc","field":"claude.5h","params":{},"x":288,"y":232,"r":300,"scale":1,"line":0,"font":"","labelFont":"","brightness":10,"style":"segments","show":true,"span":54}
+    {"id":"modules","kind":"modules","field":"modules","params":{},"x":288,"y":16,"w":320,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"","brightness":13,"style":"rail","show":true},
+    {"id":"time","kind":"readout","field":"time.clock","params":{},"x":288,"y":50,"w":84,"scale":2,"line":0,"font":"","labelFont":"","weight":0,"mirror":"","brightness":15,"style":"box","show":true,"label":false},
+    {"id":"date","kind":"readout","field":"date","params":{},"x":288,"y":76,"w":110,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"","brightness":9,"style":"plain","show":true,"label":false},
+    {"id":"c5h","kind":"tape","field":"claude.5h","params":{},"x":26,"y":160,"w":36,"h":150,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"c1w","brightness":11,"style":"left","show":true,"window":0.5},
+    {"id":"c1w","kind":"tape","field":"claude.week","params":{},"x":550,"y":160,"w":36,"h":150,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"c5h","brightness":11,"style":"right","show":true,"window":0.5},
+    {"id":"d1","kind":"dial","field":"claude.fable","params":{},"x":82,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"d4","brightness":11,"style":"segments","show":true},
+    {"id":"d2","kind":"dial","field":"codex.5h","params":{},"x":136,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"d3","brightness":11,"style":"segments","show":true},
+    {"id":"d3","kind":"dial","field":"cursor.plan","params":{},"x":440,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"d2","brightness":11,"style":"segments","show":true},
+    {"id":"d4","kind":"dial","field":"agy.gemini.5h","params":{},"x":494,"y":96,"r":19,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"d1","brightness":11,"style":"segments","show":true},
+    {"id":"code","kind":"list","field":"feed.coding","params":{},"x":126,"y":170,"w":140,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"","brightness":10,"style":"left","show":true,"lines":3,"title":true},
+    {"id":"wait","kind":"readout","field":"coding.waiting","params":{},"x":456,"y":150,"w":44,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"","brightness":12,"style":"box","show":true,"label":true},
+    {"id":"next","kind":"readout","field":"meeting.title","params":{},"x":456,"y":184,"w":140,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"","brightness":10,"style":"label-left","show":true,"label":true},
+    {"id":"cxw","kind":"bar","field":"codex.week","params":{},"x":120,"y":226,"w":130,"h":6,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"cauto","brightness":10,"style":"segments","show":true},
+    {"id":"cauto","kind":"bar","field":"cursor.auto","params":{},"x":456,"y":226,"w":130,"h":6,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"cxw","brightness":10,"style":"segments","show":true},
+    {"id":"day","kind":"arc","field":"claude.5h","params":{},"x":288,"y":232,"r":300,"scale":1,"line":0,"font":"","labelFont":"","weight":0,"mirror":"","brightness":10,"style":"segments","show":true,"span":54}
   ]
 }

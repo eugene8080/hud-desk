@@ -1,11 +1,11 @@
 # HUD home: design editor
 
-Generated: 2026-12-11 (round 2: Eugene's comments of 2026-12-11 14:44 UTC)
+Generated: 2026-12-11 (round 3: Eugene's comments of 2026-12-11, after round 2)
 
 The HUD home is a planned start screen for HUD Desk on the G2: a page you can keep open all the time. It is a
 high-tech head-up display: thin precise lines, frames with cut corners, segmented meters, small-caps labels and
-dense readouts, drawn in HUD Desk's own pixel fonts in the G2's 16 levels of green, with the middle of your view
-kept clear. Every element on it shows data: nothing is decoration only. It shows no direction or map data.
+dense readouts, drawn as one smooth image in real outline fonts and snapped to the G2's 16 levels of green, with the
+middle of your view kept clear. Every element on it shows data: nothing is decoration only. It shows no direction or map data.
 
 This folder holds the **editor**. The glasses version comes after the design is settled.
 
@@ -13,8 +13,10 @@ This folder holds the **editor**. The glasses version comes after the design is 
 | --- | --- |
 | `docs/hud-home/hud-home-editor.html` | The editor: one self-contained page. Open it from disk; it needs no server and no network. |
 | `docs/hud-home/hud-home-design.jsonc` | The first starting design ("Coder"), with comments. The editor embeds it with the other four. |
-| `docs/hud-home/previews/*.png` | Each starting design, and "Coder" at its limits, drawn by the editor at 2x in exact G2 pixels (invented data). |
-| `scripts/build-hud-home-fonts.mjs` | Writes HUD Desk's pixel fonts into the page (rerun it after the app's fonts change). |
+| `docs/hud-home/previews/*.png` | Each starting design, and "Coder" at its limits, drawn by the editor at 2x in exact G2 levels (invented data). |
+| `docs/hud-home/fonts/` | The outline fonts (subsets of the Garmin faces' fonts, `.ttf`), their metrics (`metrics.json`) and each font's SIL Open Font License text (`<id>-OFL.txt`). |
+| `scripts/build-hud-home-vector-fonts.py` | Subsets the Garmin faces' fonts into `docs/hud-home/fonts/`: `python scripts/build-hud-home-vector-fonts.py <folder of the Garmin faces repository>` (fontTools). |
+| `scripts/build-hud-home-fonts.mjs` | Writes both kinds of font into the page: HUD Desk's pixel fonts from `app/src/fonts/`, the outline fonts from `docs/hud-home/fonts/` (rerun after either changes; `--check` tells if the page is out of date). |
 | `scripts/check-hud-home-editor.mjs` | Headless browser check of the editor, keyboard included (and `--previews` to redraw the PNGs). |
 | `tests/hud-home-design.test.mjs` | Node test of the renderer, the starting designs, the fonts and the v1 upgrade (part of `npm test`). |
 | `tests/fixtures/hud-home-design-v1.jsonc` | The round-1 default design (version 1), for the upgrade test. |
@@ -22,7 +24,9 @@ This folder holds the **editor**. The glasses version comes after the design is 
 ## Starting designs
 
 The **Start from a design** panel, top right, offers five complete designs (slots, fields, fonts, line weights,
-look). Pick one, then edit it; **Undo the pick** brings back the design you had before.
+look, mirror pairs). Pick one, then edit it; **Undo the pick** brings back the design you had before. All five use
+smooth rendering, Chakra Petch SemiBold for values and Chivo Mono for labels; their left and right rings, tapes,
+bars and lists are mirror pairs.
 
 | Design | What it shows |
 | --- | --- |
@@ -51,8 +55,9 @@ Claude usage, the time to the next meeting, the time to the NYSE open or a ticke
 | `modules` | The module tape (one only): the module names, the open one in angled brackets, a rail with the ball (a slanted block) that a swipe slides along. | `w` | `rail`, `caret` | - |
 
 Every slot also has `id`, `field`, `params`, `x`, `y` (the slot's centre; an arc's apex), `scale` (text size,
-1-4), `line` (line weight, 0 = global), `font` and `labelFont` ("" = global), `brightness` (G2 level 0-15),
-`style` and `show`. `min` and `max` replace the field's own range; leave them out for the default.
+0.5-4), `line` (line weight, 0 = global), `font` and `labelFont` ("" = global), `weight` (0 = global), `mirror`
+(the partner's id, or ""), `brightness` (G2 level 0-15), `style` and `show`. `min` and `max` replace the field's
+own range; leave them out for the default.
 
 Round 1's pitch marks (`ladder`) and the `none` field were decoration only. They are gone; an imported version 1
 design drops them (see "Version 1 files").
@@ -114,46 +119,84 @@ Which kinds take which types: `dial` all numeric types and `cond`; `tape` and `b
 Value formats: durations `45M`, `3H12`, `2D12`; percentages `42%` (`42` inside rings and tapes); changes
 `+1.80%` (`+1.8` inside rings); temperatures `21°`. A missing value shows `--`.
 
-## Fonts, line weight and the look
+## Fonts, rendering, line weight and the look
 
-- **Fonts** are HUD Desk's own pixel fonts, the 17 that the glasses' small-text pages use (Scientifica 5x11,
-  GohuFont 6x11, Terminus 6x12, Misc Fixed 6x13 and 7x14, Departure 7x14, UW ttyp0 8x15, Blex, Helvetica 14
-  and 17, Galmuri11 and 14, Ark Pixel 16, Roboto, Cronyx 17, MS Sans Serif 20, Sony 8x16), in the app's menu
-  order. `scripts/build-hud-home-fonts.mjs` copies their glyph tables from `app/src/fonts/` into the page
-  (printable ASCII, `°`, `·` and `…`); the test fails if the page's copy is out of date. Each glyph is drawn
-  pixel for pixel. Sizes are whole-number multiples (text size 1x-4x), so every size is one the glasses can
-  show; a value too wide for its ring or tape steps down a whole size before it is clipped.
-  The glasses' native firmware font is not offered: no glyph data for it exists outside the glasses, and the
-  HUD home is one drawn image, which cannot use native text.
-- **Font ids**: `scientifica`, `gohu`, `terminus`, `fixed`, `departure`, `fixed14`, `ttyp15`, `blex14`,
-  `helv14`, `galmuri11`, `ark16`, `roboto14`, `cronyx17`, `mssans20`, `helv17`, `sony16`, `galmuri14`.
-  `global.font` is the value font, `global.labelFont` the font of labels and scale numbers; each slot can
-  override either.
-- **Line weight** is whole pixels, 1-4: `global.line`, and `line` per slot (0 = the global one). Meter values
-  draw one pixel heavier than the frame.
-- **Exact G2 pixels** (on by default, under the canvas): every line, arc and fill is rasterised into whole
-  pixels (Bresenham lines with a square brush of the line weight, arcs one pixel thin at weight 1, scanline
-  fills), nothing is anti-aliased, and the picture is snapped to the G2's 16 levels. Off: the same shapes as
-  anti-aliased canvas paths, a smoother preview the glasses cannot show.
-- **Glow**: a halo of radius 1-3 px around lit pixels, computed on the finished pixels (`applyGlow`), so it is
-  in the image the glasses would get, at G2 levels.
+- **Rendering** (`global.render`): `smooth` (the default) draws an anti-aliased image: lines, arcs, fills and
+  outline-font text, at any fraction of a pixel. The G2 shows a picture in 16 grey levels, so the anti-aliasing
+  becomes grey levels at the edges, the way a fully drawn HUD image looks right on the glasses, instead of 1-bit
+  pixel steps. **Exact G2 levels** under the canvas (on by default) shows that snapped image; off, the unsnapped
+  image. `pixel` is crisp pixel art: every line, arc and fill rasterised into whole pixels (Bresenham lines with a
+  square brush, arcs one pixel thin at weight 1, scanline fills), no anti-aliasing.
+- **Outline fonts** (the default): the Garmin faces' fonts with thickness, all under the SIL Open Font License 1.1
+  (each font's own name table says so; the texts are in `docs/hud-home/fonts/<id>-OFL.txt`):
+
+  | Id | Font | Weights | From |
+  | --- | --- | --- | --- |
+  | `chakra` | Chakra Petch SemiBold (default value font) | 600 | grid face |
+  | `chivo` | Chivo Mono (default label font) | 100-900 | grid face |
+  | `robotomono` | Roboto Mono | 100-700 | grid face |
+  | `blexmono` | Blex Mono: IBM Plex Mono Regular, subset and renamed, as the OFL requires for its Reserved Font Name "Plex" | 400 | shared tools |
+  | `doto` | Doto, dot-matrix (roundness pinned to square dots) | 100-900 | terminal face |
+
+  Each is subset to printable ASCII, `°`, `·` and `…` and embedded as base64; the editor registers them with the
+  browser. Sizes are capital heights in px (`global.fontSize`, `global.labelSize`, times the slot's text size,
+  0.5x-4x in quarter steps); weights apply to the variable fonts (`global.weight`, `global.labelWeight`, and
+  `weight` per slot, 0 = global). Widths come from each font's own advance table (kerning off), so a layout
+  measures the same in the browser and in the Node test. A value too wide for its ring or tape shrinks (to 70 %)
+  before it is clipped.
+- **Pixel fonts**: HUD Desk's own 17, the ones the glasses' small-text pages use (Scientifica 5x11, GohuFont 6x11,
+  Terminus 6x12, Misc Fixed 6x13 and 7x14, Departure 7x14, UW ttyp0 8x15, Blex, Helvetica 14 and 17, Galmuri11
+  and 14, Ark Pixel 16, Roboto, Cronyx 17, MS Sans Serif 20, Sony 8x16), copied from `app/src/fonts/`. Ids:
+  `scientifica`, `gohu`, `terminus`, `fixed`, `departure`, `fixed14`, `ttyp15`, `blex14`, `helv14`, `galmuri11`,
+  `ark16`, `roboto14`, `cronyx17`, `mssans20`, `helv17`, `sony16`, `galmuri14`. Drawn pixel for pixel at
+  whole-number sizes (a 2.5x text size draws 3x). The glasses' native firmware font is not offered: no glyph data
+  for it exists outside the glasses, and the HUD home is one drawn image.
+- `global.font` is the value font, `global.labelFont` the font of labels and scale numbers; each slot can override
+  either. The font lists show the outline fonts first, then the pixel fonts.
+- **Line weight**: 0.5-4 px in half steps, `global.line` and `line` per slot (0 = the global one); pixel rendering
+  rounds it to whole pixels. Meter values draw one step heavier than the frame.
+- **Glow**: a halo of radius 1-3 px around lit pixels, computed on the finished pixels (`applyGlow`), so it is in
+  the image the glasses would get, as soft grey levels.
 - **The look**: an original high-tech design language: thin lines, frames with two opposite corners cut at
   45 degrees, labels set into the frame's top edge, segmented and slanted meters, angled brackets around the
   open module. It copies no game, film or other G2 app.
+
+## Mirror pairs, snapping and the keep-clear force
+
+- **Mirror pairs** (as in the Garmin grid face's editor): a slot can have a mirror partner of the same kind
+  (`mirror`, the partner's id; both name each other). Moving, resizing or restyling one gives the partner the same
+  geometry and look mirrored across the vertical centre line: `x -> 576 - x` (x is the centre), same y, sizes,
+  text size, fonts, weight, line, brightness and extras, and a `left` style becomes `right`. The partner keeps its
+  own field, parameters, range and visibility. **Mirror partner** in the slot form links or unlinks; the slot list
+  shows `<> id`; the selected slot's partner is outlined dashed on the canvas.
+- **Snapping** (the **Snap** box under the canvas, on by default): while you drag a slot, its left, right, top and
+  bottom edges and its centre lines snap to other slots' edges and centre lines and to the canvas centre lines,
+  within 4 px, and yellow guides show the lines it meets. Hold **Alt** to move freely. With the keyboard,
+  Shift+arrows move 10 px but stop at the first line on the way; plain arrows move 1 px and show the lines the
+  slot then sits on.
+- **Keep-clear force** (**Keep-clear pushes slots** in Global; the idea of the force charts in Eugene's porttracker
+  repo, written here without a library): with it on, the keep-clear box pushes. Growing it pushes the slots in it
+  out to the nearer side (a slot on the centre line goes up or down); shrinking it lets them come back. Each slot is
+  pulled towards its home position, kept 4 px from slots it was clear of at home, kept inside the safe edge, and
+  mirror pairs stay symmetric; the motion animates and settles on whole pixels. Home is where the slots were when
+  you turned the force on, or when you press **Make these positions home**. Where there is no room (Coder's and
+  Everything's lists sit 2 px from the box, so they can take about 20 px more width and 20 px more height), the
+  warning line names what is still inside the box.
 
 ## Use the editor
 
 1. Open `docs/hud-home/hud-home-editor.html` in Chrome or Edge (double-click the file).
 2. **Start from a design**: pick one of the five (arrows move between them and pick at once).
-3. Pick a slot in the **Slots** list or click it on the canvas; drag it, or move it with the arrows (Shift =
-   10 px). Its form sets show/hide, kind, field and field choices, position, size, text size, value and label
-   font, line weight, brightness, style and the kind's extras. **Add**, **Duplicate**, **Remove**, and the
+3. Pick a slot in the **Slots** list or click it on the canvas; drag it (it snaps), or move it with the arrows
+   (Shift = 10 px). Its form sets show/hide, kind, field and field choices, mirror partner, position, size, text
+   size, value font and weight, label font, line weight, brightness, style and the kind's extras. **Add**, **Duplicate**, **Remove**, and the
    arrows change the drawing order.
-4. **Global**: preview ink, line weight, value font, label font, glow and its size, keep-clear box, safe edge.
+4. **Global**: preview ink, rendering, line weight, value font (size, weight), label font (size, weight), glow and
+   its size, keep-clear box and its force, safe edge.
 5. **Sample data**: edit any value, or pick a preset: Busy day, Quiet morning, Near limits, Long text,
    Investor morning, Coding day. A preset changes the data only, never the design.
-6. Under the canvas: zoom, **Exact G2 pixels**, a backdrop (black as on the lens, a night city, a bright day),
-   guides (the keep-clear box in pink, the safe edge in blue) and slot outlines. The warning line lists any
+6. Under the canvas: zoom, **Exact G2 levels**, a backdrop (black as on the lens, a night city, a bright day),
+   guides (the keep-clear box in pink, the safe edge in blue), slot outlines and **Snap**. The warning line lists any
    text that leaves the canvas and any slot that enters the keep-clear box or crosses the safe edge.
 7. **Ball left / Ball right**, or `,` and `.`, slide the ball along the module tape, as a swipe will.
 8. **Design file**: **Export** downloads `hud-home-design.json`; **Import file** and **Apply text below** read
@@ -175,7 +218,8 @@ Every control is reachable with the keyboard alone (**Keys ?** in the header, or
 | A slider | Left/Right; with Shift 10 steps. |
 | A number box | Up/Down; with Shift 10 steps; or type. |
 | `Enter` / `Space` | Toggle a checkbox, press a button, open or close a panel. |
-| Canvas (click it or Tab to it) | Arrows move the selected slot 1 px, Shift+arrows 10 px; `[` `]` select the previous / next slot. |
+| Canvas (click it or Tab to it) | Arrows move the selected slot 1 px; Shift+arrows 10 px, stopping at the first line on the way; `[` `]` select the previous / next slot. A mirror partner moves with it. |
+| Dragging | Snaps to edges and centre lines; `Alt` moves freely. |
 | `,` `.` | Ball left / right (not while typing in a box). |
 | `?` | Show or hide the key list. |
 
@@ -190,19 +234,23 @@ label) is not offered.
   "version": 2,               // version 1 is upgraded on import; any other is refused
   "name": "Coder",
   "canvas": { "w": 576, "h": 288 },
-  "global": { "ink": "#4dff7a", "line": 1, "font": "terminus", "labelFont": "scientifica", "glow": true,
-              "glowSize": 1, "safe": 6, "keepClear": { "w": 180, "h": 110 } },
+  "global": { "ink": "#4dff7a", "render": "smooth", "line": 1, "font": "chakra", "fontSize": 9, "weight": 600,
+              "labelFont": "chivo", "labelSize": 6, "labelWeight": 500, "glow": true, "glowSize": 2, "safe": 6,
+              "keepClear": { "w": 180, "h": 110 } },
   "slots": [ { "id": "d1", "kind": "dial", "field": "claude.fable", "params": {}, "x": 82, "y": 96, "r": 19,
-               "scale": 1, "line": 0, "font": "", "labelFont": "", "brightness": 11, "style": "segments",
-               "show": true }, ... ]
+               "scale": 1, "line": 0, "font": "", "labelFont": "", "weight": 0, "mirror": "d4", "brightness": 11,
+               "style": "segments", "show": true }, ... ]
 }
 ```
 
 - `global.ink`: preview colour only; the glasses draw in their own green.
-- `global.keepClear`, `global.safe`: guides and warnings only. Nothing is drawn for them.
+- `global.keepClear`, `global.safe`: guides and warnings (and in the editor the keep-clear force). Nothing is drawn
+  for them.
+- Round 3 added `render`, `fontSize`, `weight`, `labelSize`, `labelWeight` (global) and `weight`, `mirror` (slot).
+  They have defaults, so a round-2 file still imports (it then renders smooth); the version stays 2.
 - Slot keys: see "Slot kinds" above. `validateDesign()` in the editor fills a missing key with its default,
-  clamps numbers, rounds text sizes and line weights to whole numbers, replaces an unknown font with the
-  global one, and refuses an unknown kind, an unknown field, a field the kind cannot show, a second module tape
+  clamps numbers, rounds text sizes to quarter steps and line weights to half steps, replaces an unknown font
+  with the global one, unlinks a mirror that is not a two-way pair of one kind (with a note), and refuses an unknown kind, an unknown field, a field the kind cannot show, a second module tape
   and a version other than 1 or 2.
 - Export writes one slot per line, so a diff shows which slot changed.
 
@@ -211,23 +259,25 @@ label) is not offered.
 Round 1's files (version 1: stroke font, continuous scale, pitch marks) import upgraded: pitch marks and the
 `none` field are removed (the status line says so), `global.stroke` becomes `global.line` (rounded), a slot's
 old `scale` multiplies its size keys and becomes the nearest whole text size, ring style `both` becomes
-`needle` (`needle` and `arc` stay), the module tape's `tube` becomes `rail`, and the fonts are the defaults (Terminus, Scientifica).
+`needle` (`needle` and `arc` stay), the module tape's `tube` becomes `rail`, and the fonts are the defaults (Chakra Petch, Chivo Mono).
 
 ## The renderer
 
 The page's script has four parts, marked in the source:
 
-- `HUD-FONTS`: the generated font tables (`const HUD_FONTS`).
+- `HUD-FONTS`: the generated font tables (`const HUD_FONTS`, pixel; `const HUD_VECTOR_FONTS`, outline, with the
+  base64 font files).
 - `HUD-PURE`: the renderer. `drawHud(ctx, data, design, { mode })` draws on a 576 x 288 canvas context and
   returns a report (slot boxes, text boxes, warnings). `applyGlow(pixels, w, h, design)` adds the glow to the
-  finished RGBA pixels. It reads no DOM, no clock and no network; the time comes in `data`. In `pixel` mode it
-  uses only `save`, `restore`, `fillRect` and `fillStyle`. It also holds the field catalogue, the slot kinds
-  and `validateDesign()` (with the version 1 upgrade).
+  finished RGBA pixels. It reads no DOM, no clock and no network; the time comes in `data`. In `pixel` mode
+  with pixel fonts it uses only `save`, `restore`, `fillRect` and `fillStyle`. It also holds the field catalogue,
+  the slot kinds, `validateDesign()` (with the version 1 upgrade), `mirrorSlot()` and the keep-clear force
+  (`forceNodes()`, `forceStep()`, `forceSettle()`).
 - `HUD-SAMPLES`: the invented sample data and the presets.
 - The editor (DOM): forms, keyboard, drag, the G2 level snap, guides, file import and export.
 
 The glasses build lifts `HUD-PURE` as it is (or ports it line for line), with the app's own font tables in place
-of `HUD_FONTS`, and gives it live data.
+of `HUD_FONTS`, the same five outline font files, and gives it live data.
 
 ## The glasses build (later)
 
@@ -236,8 +286,8 @@ Not built yet. The plan, from Eugene's decisions of 2026-12-11:
 - The HUD becomes the start screen. A Settings option still offers the module list as the start screen.
 - The module tape is the way in: a swipe moves the ball, a click opens that module, and a double-click
   inside a module comes back to the HUD.
-- The G2 page is one drawn image (576 x 288) of `drawHud()` in `pixel` mode plus `applyGlow()`, sent again
-  when something changes.
+- The G2 page is one drawn image (576 x 288) of `drawHud()` plus `applyGlow()`, snapped to 16 grey levels,
+  sent again when something changes.
 - Refresh once a minute (the clock and countdowns) and at once when a value changes (a new message, a
   coding session that starts waiting, a usage update).
 - Data sources:
@@ -256,8 +306,12 @@ Not built yet. The plan, from Eugene's decisions of 2026-12-11:
   fonts match `scripts/build-hud-home-fonts.mjs --check`; the `.jsonc` equals the first starting design;
   every starting design validates unchanged and draws with every preset with no text off the canvas, nothing
   in the keep-clear box and nothing past the safe edge; no two slots draw within 4 px of each other (each slot
-  drawn alone, labels included, every preset); pixel mode draws with `fillRect` only; line weights
-  (global and per slot) are whole pixels; text sizes are whole numbers and fonts per slot; long text is clipped
+  drawn alone, labels included, every preset); the starting designs render smooth with outline fonts
+  (`fillText`); the five outline fonts are present, each with its OFL text, and the Plex subset carries no
+  "Plex" name; pixel mode with pixel fonts draws with `fillRect` only; line weights (global and per slot; whole
+  pixels in pixel mode); text sizes in quarter steps (pixel fonts whole) and fonts per slot; mirror pairs (the
+  partner's mirrored geometry, one-sided links dropped, every starting pair symmetric); the keep-clear force
+  (20 px wider and 20 px taller boxes empty, pairs symmetric, every slot home again after); long text is clipped
   with an ellipsis inside its slot; every field resolves; no decoration-only kind or field; the arc meters any
   numeric field and still draws the day rose; market countdowns; the version 1 upgrade; `validateDesign()`
   refusals and round trip.
@@ -265,7 +319,11 @@ Not built yet. The plan, from Eugene's decisions of 2026-12-11:
   host name resolves to nothing) and checks with real key presses: no console errors and no requests; Tab
   reaches every control and Shift+Tab goes back; every control (view, global, each slot of "Coder", every
   sample value on a design that shows every field) changes the preview from the keyboard alone and keeps the
-  focus; one click focuses a drop-down and ArrowDown changes it; canvas arrows, Shift+arrows, `[` `]`; arrows
+  focus (Snap and 'pushes slots' change behaviour, not the picture, and are checked on their own); one click
+  focuses a drop-down and ArrowDown changes it; canvas arrows, Shift+arrows, `[` `]`; a mirror partner follows a
+  moved slot; a drag snaps onto a line with its guide, and with Alt moves freely; Shift+arrow stops at a line;
+  the keep-clear force by keyboard (20 px wider empties the box, whole pixels, pairs symmetric; back, every slot
+  home); arrows
   in the design and preset groups; Undo; `,` `.` and `?`; ball, add, duplicate, remove; export -> import round
   trip of every starting design; a version 1 file imports upgraded; an unknown version is refused; every
   starting design with every preset has no warnings and no two slots within 4 px; exact mode has at most 16 levels.

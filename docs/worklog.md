@@ -16,6 +16,30 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-home-editor round 3 (Claude Opus 5.5; NOT merged, no beta, no push): Eugene's five comments
+(sent through the coordinator) done in docs/hud-home/hud-home-editor.html. (1) Mirror pairs, as the Garmin grid
+face's editor does: slot key `mirror` (two-way, same kind; a one-sided link is unlinked with a note); editing,
+moving or restyling one gives the partner the mirrored geometry and look (x -> 576 - x, left <-> right styles; the
+partner keeps its field); 'Mirror partner' in the slot form, `<>` in the slot list, the partner outlined dashed;
+every starting design pairs its left/right rings, tapes, bars and lists. (2) Snapping: edges and centre lines snap
+to other slots' and to the canvas centre lines within 4 px while dragging, with yellow guides; Alt moves freely;
+Shift+arrows stop at the first line; a 'Snap' box. (3) Keep-clear force (the d3-force idea of the porttracker
+charts, written without a library: home pull, push out to the nearer side, 4 px collision for slots apart at home,
+safe edge, pairs kept symmetric, animated, settles on whole pixels); 'Keep-clear pushes slots' and 'Make these
+positions home'. Measured: every starting design clears a box 20 px wider or 20 px taller; past that Coder's and
+Everything's lists have no room and the warning line names them. (4) Rendering: `global.render` smooth by default
+(anti-aliased image snapped to 16 grey levels by 'Exact G2 levels'); crisp pixels stays as an option; line weight
+0.5-4 px. (5) Real fonts: the Garmin faces' Chakra Petch SemiBold (default values), Chivo Mono (default labels,
+100-900), Roboto Mono (100-700), Blex Mono and Doto (100-900, square dots), subset by the new
+scripts/build-hud-home-vector-fonts.py (fontTools) into docs/hud-home/fonts/ with each font's OFL text, embedded
+base64 by scripts/build-hud-home-fonts.mjs; sizes as cap heights, weights for the variable fonts; HUD Desk's pixel
+fonts remain selectable. Licences checked: all five name tables say SIL OFL 1.1; IBM Plex Mono declares the Reserved
+Font Name "Plex", so its subset is renamed Blex Mono; Chivo's OFL text is the standard OFL with its copyright line
+from the font. The page is now 0.4 MB (fonts 277 KB). Checks: tests/hud-home-design.test.mjs 17/17 (adds outline
+fonts, licences, mirror, force); scripts/check-hud-home-editor.mjs 31/31 (adds mirror, snap by mouse, Alt, Shift
+stop, force by keyboard); overlap rule kept (no two slots within 4 px). Previews redrawn. NOT done: Eugene's review;
+merge, beta, push.
+
 2026-12-11 UTC worker hud-home-editor round 2, coordinator review (Claude Opus 5.5; NOT merged): Investor's arc labels
 (-3, +3) touched the message and agenda lists. New check in tests/hud-home-design.test.mjs and
 scripts/check-hud-home-editor.mjs: each slot drawn alone into a recording context; no lit pixel of one slot within
