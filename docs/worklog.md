@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; branch merged main d23e203; NOT merged):
+standalone track-2 HUD style **Smoked Optics** (`app/src/hud-home/styles/smoked-optics.ts`, id `smoked-optics`,
+proper name `Smoked Optics`, track 2) implementing `app/src/hud-home/styles/types.ts` (`HudStyle`) without editing
+Settings, `styles/index.ts`, `main.ts` or phone code. Bundles the Chakra Petch SemiBold subset and OFL licence under
+`app/src/hud-home/styles/smoked-optics/` (`chakra.ttf`, `chakra-OFL.txt`, `font.ts`) alongside bundled IBM Plex Mono
+and the app's `CJK_12` bitmap fallback (emoji dropped, no missing-glyph boxes). Draws five rounded-outer /
+45°-chamfered-inner frosted-glass wings with vertical `L2` wash, deterministic 1-level optical film grain, luminous
+capsule usage bars, 3-line messages, 2-line coding alerts, and a bottom module pill with glowing optical orb. All 19
+elements map to standard `design-v2` complication slots (swappable in Settings, missing data dims, Demo mode uses
+`demoDesign` invented securities only). Real headless Chromium 16-level Demo preview (`.local/hud-styles/smoked-optics/preview.png`,
+side-by-side `compare.png`, copied to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\01-smoked-optics\`)
+visually checked against `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\01-smoked-optics\g2-576x288-16lvl.png`:
+`71.9%` L0 clear (`100%` clear in `180 × 110` centre), `24.7%` L1–4 wash, `2.7%` L5–10, `0.7%` L11–15, all 16 levels used,
+zero warnings, zero clipping. Docs in `docs/hud-home/styles/smoked-optics.md`; 6 new tests in
+`tests/hud-style-smoked-optics.test.mjs` pass; `tsc` and `npm --prefix app run build` pass; full suite passed 1,824/1,827
+(2 skipped, 1 unrelated transient Windows temp-rmdir `ENOTEMPTY` in `tests/markets.test.mjs` under concurrent worker
+load; `node --test tests/markets.test.mjs tests/hud-*.test.mjs` then passed 80/80, 0 fail). NOT done: registry wiring,
+beta, push or merge (coordinator / integrator).
+
 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock now serves all nine company
 pages after the intraday chart for its three invented tickers, including 30 broker rows per company and weekly and
 monthly ANR history. A single mapper reads the mnemonic records. The mock route returns 404 for uncovered symbols.

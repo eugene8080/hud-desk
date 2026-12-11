@@ -99,6 +99,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; NOT merged): standalone track-2 HUD style
+  **Smoked Optics** (`app/src/hud-home/styles/smoked-optics.ts`, Chakra Petch subset + OFL under `styles/smoked-optics/`,
+  `docs/hud-home/styles/smoked-optics.md`, `tests/hud-style-smoked-optics.test.mjs`), 16-level Demo preview & side-by-side
+  compare in `.local/hud-styles/smoked-optics/` and `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\01-smoked-optics\`.
+  Open: integrator registration in `styles/index.ts`, Eugene's review, merge.
 - 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock has the intraday page and all
   nine company pages, including analyst recommendations and 30 invented brokers. Demo and mock prices use seeded
   paths, and Demo indices show three months of daily closes. See docs/worklog.md.
