@@ -314,7 +314,8 @@ Not built yet. The plan, from Eugene's decisions of 2026-12-11:
   (20 px wider and 20 px taller boxes empty, pairs symmetric, every slot home again after); long text is clipped
   with an ellipsis inside its slot; every field resolves; no decoration-only kind or field; the arc meters any
   numeric field and still draws the day rose; market countdowns; the version 1 upgrade; `validateDesign()`
-  refusals and round trip.
+  refusals and round trip; Eugene's chosen v1 (`docs/hud-home/designs/v1-investor.json`) imports unchanged with no
+  notes and draws with every preset with no warnings, nothing in its keep-clear box and no two slots within 4 px.
 - `node scripts/check-hud-home-editor.mjs` opens the page from disk in headless Chromium (no network: every
   host name resolves to nothing) and checks with real key presses: no console errors and no requests; Tab
   reaches every control and Shift+Tab goes back; every control (view, global, each slot of "Coder", every
@@ -326,6 +327,8 @@ Not built yet. The plan, from Eugene's decisions of 2026-12-11:
   home); arrows
   in the design and preset groups; Undo; `,` `.` and `?`; ball, add, duplicate, remove; export -> import round
   trip of every starting design; a version 1 file imports upgraded; an unknown version is refused; every
-  starting design with every preset has no warnings and no two slots within 4 px; exact mode has at most 16 levels.
+  starting design with every preset has no warnings and no two slots within 4 px; the chosen v1 design imports
+  with no notes and no text off the canvas and exports the same text (its lists cross its own 3 px safe edge:
+  reported, not failed); exact mode has at most 16 levels.
   `--previews` redraws `docs/hud-home/previews/`.
   Browser: `CHROME_PATH`, else Playwright's headless shell under `%LOCALAPPDATA%\ms-playwright`, else Chrome.
