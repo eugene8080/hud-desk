@@ -8,7 +8,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
-- [ ] **Reader in airplane mode (worker reader-airplane, 2026-12-11; NOT merged): Eugene's airplane test.** Eugene on
+- [ ] **Reader in airplane mode (worker reader-airplane, 2026-12-11; beta 1.0.266): Eugene's airplane test.** Eugene on
   1.0.265: "I tested airplane mode and the reader module disappeared." With the fix: turn airplane mode on, start HUD Desk
   from Coding (or any module), and check that (1) the glasses' Coding page reads 'Cannot reach your PC' / 'Reader works
   from the phone's copy', (2) a click on row 0 opens the strip with Reader in it, Tab and Ctrl+4 reach it too, (3) the

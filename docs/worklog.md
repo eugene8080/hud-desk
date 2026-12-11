@@ -16,7 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-11 UTC worker reader-airplane (Claude Opus 5.5; branch eugene8080/reader-airplane; NOT merged, no beta, no push, bridge
+2026-12-11 UTC beta 1.0.266 (app only, bridge 1.0.264): coordinator merged worker reader-airplane (Claude; d69db8f;
+merge 1e65d6b). Eugene on 1.0.265: "I tested airplane mode and the reader module disappeared. We are advertising that
+the reader should work on airplanes!" Verified cause (worker, git blame plus tests that fail on 1.0.265): connect()
+offered the Reader offline only when the saved module was 'reader' (13f1e27f, beta 1.0.216); 1ab5a784 (beta 1.0.244)
+drew an offline module list and phone bar with Markets but no Reader. Now any failed connect except Demo offers the
+Reader on the glasses (module list, strip, Tab, Ctrl+4) and the phone bar; PC modules show 'Cannot reach your PC' with
+'Reader works from the phone's copy'. Coordinator review: previews 01-cold-start-coding (glasses and phone) read as
+designed. NOT done: his airplane test (TODOS.md); a start with no pairing at all still offers no Reader.
+
+2026-12-11 UTC worker reader-airplane (Claude Opus 5.5; merged 1e65d6b, beta 1.0.266, bridge
 untouched): Eugene on 1.0.265: "I tested airplane mode and the reader module disappeared." Verified cause (git blame, then tests
 that fail on 1.0.265's code): `connect()`'s offline branch in app/src/main.ts offered the Reader only when the saved module was
 'reader' (reader-offline, 13f1e27f, beta 1.0.216). Markets-twelvedata (1ab5a784, beta 1.0.244) kept that condition and replaced the
