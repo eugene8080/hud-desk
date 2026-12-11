@@ -1215,4 +1215,10 @@ export const zhHant: Record<Key, string> = {
   marketsFmpTermsLink: "FMP 的條款",
   marketsCoAnnual: "財年",
   marketsCoSegments: "分部",
+  marketsCombinedChoice: "Twelve Data + FMP",
+  marketsCombinedNote: "同時開啟後，報價與圖表來自 Twelve Data，公司資料來自 FMP。",
+  marketsCombinedDelay: "Twelve Data：{0} · FMP：{1}",
+  marketsCombinedListDelay: "TD市場/方案 · FMP方案",
+  marketsTwelvePlan: "不在你的 Twelve Data 方案內",
+  marketsNoKeyTag: "無金鑰",
 };

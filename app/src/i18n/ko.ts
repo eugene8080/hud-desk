@@ -1213,4 +1213,10 @@ export const ko: Record<Key, string> = {
   marketsFmpTermsLink: "FMP 약관",
   marketsCoAnnual: "회계연도",
   marketsCoSegments: "부문",
+  marketsCombinedChoice: "Twelve Data + FMP",
+  marketsCombinedNote: "둘 다 켜면 시세와 차트는 Twelve Data, 기업 데이터는 FMP에서 가져옵니다.",
+  marketsCombinedDelay: "Twelve Data: {0} · FMP: {1}",
+  marketsCombinedListDelay: "TD시장별·FMP요금제",
+  marketsTwelvePlan: "Twelve Data 요금제 미지원",
+  marketsNoKeyTag: "키 없음",
 };

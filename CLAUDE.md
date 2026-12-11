@@ -98,6 +98,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
 - 2026-12-11 UTC beta 1.0.264 (bridge 1.0.264, app unchanged): worker watch-dictation-size (Cursor, via the HUD Watch
   coordinator) merged: the watch dictation log line has bytes= and seconds= (empty long dictations under study).
   Running: worker markets-combined (Antigravity): Twelve Data and FMP selectable together; the FMP watchlist key bug.
+- 2026-12-11 UTC worker markets-combined (Antigravity Gemini 4 Neon; NOT merged): simultaneous Twelve Data + FMP phone source toggles (checkboxes on phone, independent `[x]`/`[ ]` rows on glasses, no third entry; Twelve Data quotes/intraday + FMP company data with cross-fallbacks, per-page attribution, independent counters, `shotMarketsLicence`) and FMP watchlist-key save bug fix (`deps.changed(next ?? undefined)` + stale `*-key-required` filter); 1,695/1,697 tests pass (2 skipped, 0 failed); previews in `.local/markets-combined/`.
 - 2026-12-11 UTC beta 1.0.263 (bridge 1.0.263): Eugene's Messaging tap design merged (worker chat-voice-translate,
   Antigravity): tap hints, a choice bar for several actions, on-demand translation, retry. Open: his G2 check.
 - 2026-12-11 UTC beta 1.0.262 (bridge 1.0.262, app unchanged): worker watch-speech-resident (Codex) merged: FunASR stays

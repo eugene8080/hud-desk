@@ -51,6 +51,8 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   modules['./markets-chart-axes'] = load('markets-chart-axes.ts', { require: name => (name === './i18n' ? i18n : undefined) });
   modules['./markets-intraday'] = load('markets-intraday.ts', { require: name => modules[name] });
   modules['./markets-twelve-data'] = load('markets-twelve-data.ts', { require: name => modules[name] });
+  modules['./markets-fmp'] = load('markets-fmp.ts', { require: name => modules[name] });
+  modules['./markets-combined'] = load('markets-combined.ts', { require: name => modules[name] });
   modules['./markets'] = load('markets.ts', { Intl, require: name => name === './i18n' ? i18n : modules[name] });
   modules['./phone-markets'] = load('phone-markets.ts', { document, require: name => name === './i18n' ? i18n : modules[name] });
   // Offline reading (2026-12-07): app/src/phone-offline.ts and the store it reads its constants from.

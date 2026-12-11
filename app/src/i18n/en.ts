@@ -1245,6 +1245,13 @@ export const en = {
   marketsFmpTermsLink: "FMP's terms",
   marketsCoAnnual: "Fiscal years",
   marketsCoSegments: "Segments",
+  // Combined Twelve Data + FMP source (2026-12-11; app/src/markets-combined.ts, docs/markets.md).
+  marketsCombinedChoice: "Twelve Data + FMP",
+  marketsCombinedNote: "Select both for prices and charts from Twelve Data, company data from FMP.",
+  marketsCombinedDelay: "Twelve Data: {0} · FMP: {1}",
+  marketsCombinedListDelay: "TD venue/plan · FMP plan",
+  marketsTwelvePlan: "Not in your Twelve Data plan",
+  marketsNoKeyTag: "no key",
 };
 
 export type Key = keyof typeof en;

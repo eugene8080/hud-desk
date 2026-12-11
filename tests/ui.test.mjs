@@ -18,7 +18,7 @@ import * as chatLang from '../app/src/chat-lang.mjs';
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const marketModules = Object.create(null);
-for (const name of ['coding-read', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-desk', 'markets']) {
+for (const name of ['coding-read', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -342,7 +342,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './list-find': listFindExports,
     './text-match.mjs': textMatch,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
-    './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']), marketsQuotes() {},
+    './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']), marketsQuotes() {}, reloadMarkets() {},
       setBridgeUpdate: available => bridgeUpdates.push(available),
       renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']),
       showModulePage: () => { const moved = phoneState.page !== 'home'; phoneState.page = 'home'; if (moved) phoneCalls.push(['showModulePage']); return moved; },
@@ -433,8 +433,8 @@ test('HUD Desk opens Twelve Data Markets on glasses with no paired PC or reachab
     assert.equal(lastConnection(h), paired ? 'offline' : 'unpaired');
     assert.equal(phone.marketsOffered(), true);
     const markets = phone.marketsSource();
+    await phone.marketsSaveKey(secret, 'twelve-data');
     await markets.saveSettings({ provider: 'twelve-data', watchlist: ['NWTQ', 'FNDX'] });
-    await phone.marketsSaveKey(secret);
     phone.marketsChanged();
     await h.flush();
     await phone.setModule('markets');
@@ -548,6 +548,60 @@ test('HUD Desk opens FMP Markets without a PC bridge: company view on equities, 
   assert.ok(indexCalls.some(p => p.startsWith('/stable/historical-chart/5min:^INX1')), 'index fetches intraday');
   assert.ok(!indexCalls.some(p => p.includes('income-statement') || p.includes('analyst-estimates')), 'index never calls company endpoints');
   assert.doesNotMatch(JSON.stringify([h.pages, h.upgrades, h.diagPages]), new RegExp(secret), 'FMP key never leaks into pages or diagnostics');
+});
+
+test('HUD Desk glasses picker toggles Twelve Data and FMP together and key save refreshes stale fmp-key-required watchlist', async () => {
+  const tdSecret = 'invented-td-ui-secret';
+  const fmpSecret = 'invented-fmp-ui-secret';
+  const h = await moduleHarness({
+    paired: false,
+    healthError: new Error('Failed to fetch'),
+    storage: { code: '', lang: 'en', 'markets-source': 'fmp', 'markets-fmp-list': '["NWTQ"]', 'markets-twelve-key': tdSecret },
+    marketFetch: async url => {
+      if (url.origin === 'https://api.twelvedata.com') {
+        if (url.pathname === '/quote') {
+          return Response.json({ name: 'Northwind Devices', close: '122.40', currency: 'USD', percent_change: '3.73', last_quote_at: 1796916300 });
+        }
+        return Response.json({ status: 'error', code: 403, message: 'plan' }, { status: 403 });
+      }
+      if (url.pathname === '/stable/quote') {
+        return Response.json([{ symbol: 'NWTQ', name: 'Northwind Devices', price: 120.5, change: 2.5, changePercentage: 2.12, exchange: 'NASDAQ', timestamp: 1796916300 }]);
+      }
+      if (url.pathname === '/stable/profile') return Response.json([{ symbol: 'NWTQ', companyName: 'Northwind Devices', currency: 'USD', exchange: 'NASDAQ' }]);
+      return Response.json([]);
+    },
+  });
+  await h.flush();
+  // Starts on old saved FMP setting without key -> watchlist shows 'Add your FMP key on the phone'.
+  assert.match(container(h, 'body').content, /NWTQ · Add your FMP key on the phone/);
+
+  // Save FMP key (as phone-markets.ts does: saveKey then marketsChanged(undefined)) -> watchlist refreshes immediately!
+  await h.phone().marketsSaveKey(fmpSecret, 'fmp');
+  h.phone().marketsChanged(undefined);
+  await h.flush();
+  assert.doesNotMatch(container(h, 'body').content, /Add your FMP key/);
+  assert.match(container(h, 'body').content, /NWTQ\s+Northwind Devices/);
+  assert.match(container(h, 'menu-right').content, /120\.50/);
+
+  // Open Data source picker (menu 1150) -> toggle Twelve Data ON while FMP is ON -> both marked [x]!
+  await h.menu(1150);
+  await h.flush();
+  const pickerBefore = container(h, 'body').content;
+  assert.match(pickerBefore, /\[ \] Twelve Data/);
+  assert.match(pickerBefore, /\[x\] FMP/);
+  const tdRow = pickerBefore.split('\n').findIndex(line => line.includes('Twelve Data'));
+  await h.pickRow(tdRow);
+  await h.flush();
+  const pickerAfter = container(h, 'body').content;
+  assert.match(pickerAfter, /\[x\] Twelve Data/);
+  assert.match(pickerAfter, /\[x\] FMP/);
+  // Double-click back -> applies combined mode: row 0 shows 'Twelve Data + FMP', watchlist shows Twelve Data's 122.40!
+  await h.back();
+  await h.flush();
+  assert.match(container(h, 'menu-count').content.trim(), /^Twelve Data \+ FMP /);
+  assert.match(container(h, 'menu-right').content, /122\.40/);
+  assert.equal(h.phone().glassesShareNote(), 'shotMarketsLicence');
+  assert.doesNotMatch(JSON.stringify([h.pages, h.upgrades, h.diagPages]), new RegExp(`${tdSecret}|${fmpSecret}`));
 });
 
 // The Markets company view (2026-12-10): a click on a ticker whose provider says company: true opens the company pages

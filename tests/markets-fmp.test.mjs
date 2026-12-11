@@ -34,6 +34,7 @@ const intraday = load('markets-intraday.ts', { require: () => axes });
 const twelve = load('markets-twelve-data.ts', { require: () => intraday });
 const fmp = load('markets-fmp.ts', { require: () => intraday });
 const imports = { './i18n': i18n, './markets-chart-axes': axes, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
+imports['./markets-combined'] = load('markets-combined.ts', { require: name => imports[name] });
 imports['./coding-read'] = load('coding-read.ts');
 imports['./markets-read'] = load('markets-read.ts', { require: name => imports[name] });
 const markets = load('markets.ts', { require: name => imports[name] });
@@ -492,15 +493,15 @@ test('source switching keeps separate Bloomberg, Twelve Data and FMP watchlists 
     const dm = desk.createDeskMarkets(storage, bridge, () => true, fakeFetch, () => NOW);
     await dm.init();
 
-    // Configure Twelve Data watchlist & key.
+    // Configure Twelve Data key & watchlist.
+    await dm.saveKey(twelveKey, 'twelve-data');
     await dm.source.saveSettings({ provider: 'twelve-data', watchlist: ['FNDX'] });
-    await dm.saveKey(twelveKey);
 
-    // Switch to FMP, set FMP watchlist (including international & index) and key.
+    // Save FMP key, switch to FMP, and set FMP watchlist (including international & index).
+    await dm.saveKey(fmpKey, 'fmp');
     const fmpSettings = await dm.source.saveSettings({ provider: 'fmp', watchlist: [' nwtq ', '0001.hk', '^gspc'] });
     assert.deepEqual(plain(fmpSettings.watchlist), ['NWTQ', '0001.HK', '^GSPC']);
     await assert.rejects(dm.source.saveSettings({ watchlist: ['BAD TICKER'] }), /bad symbol/);
-    await dm.saveKey(fmpKey);
     assert.equal(dm.keySaved('fmp'), true);
     assert.equal(dm.keySaved('twelve-data'), true);
 
@@ -522,21 +523,24 @@ test('source switching keeps separate Bloomberg, Twelve Data and FMP watchlists 
     phone.render(true, true);
     await settle();
 
-    const options = [...document.querySelectorAll('#markets-provider option')].map(o => o.value);
-    assert.deepEqual(options, ['bloomberg', 'twelve-data', 'fmp', 'demo']);
-    assert.equal(document.getElementById('markets-provider').value, 'fmp');
+    const radios = [...document.querySelectorAll('#markets-providers input[type="radio"]')].map(i => i.value);
+    const boxes = [...document.querySelectorAll('#markets-providers input[type="checkbox"]')];
+    assert.deepEqual(radios, ['bloomberg', 'demo']);
+    assert.deepEqual(boxes.map(i => i.value), ['twelve-data', 'fmp']);
+    assert.equal(boxes[0].checked, false);
+    assert.equal(boxes[1].checked, true);
     const links = [...document.querySelectorAll('#markets-card a')];
     const signup = links.find(a => a.textContent === 'Get a free key at FMP');
     assert.equal(signup.href, fmp.FMP_SIGNUP_URL, 'uses single exported FMP_SIGNUP_URL constant');
     assert.match(document.getElementById('markets-card').textContent, /AAPL, 0700\.HK or \^GSPC/);
-    assert.match(document.getElementById('markets-credits').textContent, /^FMP calls today: \d+ \(this phone\)$/);
+    assert.match(document.getElementById('markets-fmp-credits').textContent, /^FMP calls today: \d+ \(this phone\)$/);
     assert.ok(!document.getElementById('markets-card').textContent.includes(fmpKey), 'key never shown in DOM');
     const sourceLink = document.querySelector('#markets-source a');
     assert.equal(sourceLink.href, fmp.FMP_HOME_URL);
     assert.match(sourceLink.parentElement.textContent, /^Source: FMP.*delay depends on your FMP plan/);
 
     // Remove key clears FMP key but keeps Twelve Data key.
-    const remove = [...document.querySelectorAll('#markets-card button')].find(b => b.textContent === 'Remove key');
+    const remove = [...document.querySelectorAll('#markets-fmp-form button')].find(b => b.textContent === 'Remove key');
     remove.dispatchEvent(new document.defaultView.Event('click'));
     await settle();
     assert.equal(dm.keySaved('fmp'), false);

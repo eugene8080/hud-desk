@@ -29,6 +29,8 @@ export type MarketQuote = {
   // ISO UTC reset time when Twelve Data's daily credit allowance is used up (00:00 UTC on Basic).
   dailyLimitReset?: string;
   cached?: boolean;
+  // Optional provider tag set by combined sources so per-row status/reset messages name the right provider.
+  provider?: string;
   // 'unknown symbol' | 'no price' | 'no data'
   error?: string;
 };
@@ -118,6 +120,8 @@ export type MarketsChange = { provider?: string; watchlist?: string[] };
 
 // Company sections that a provider's subscription plan refused (e.g. FMP HTTP 402/403).
 export type CompanyPlanSection = 'valuation' | 'forward' | 'quarters' | 'annual' | 'ltm' | 'segments';
+// Per-section source metadata when a combined source mixes providers across pages.
+export type CompanySectionSource = { source: string; asOf: string; delayNote?: string };
 
 // One product-segment series per segment, annual, oldest period first; values[i] belongs to periods[i] (null: none).
 export type SegmentSeries = { periods: string[]; series: Array<{ name: string; values: Array<number | null> }> };
@@ -156,6 +160,8 @@ export type CompanyView = {
   segments?: { revenue?: SegmentSeries; ebit?: SegmentSeries };
   // Sections explicitly refused by the user's provider plan (never placeholders for data a source does not offer).
   planLimited?: CompanyPlanSection[];
+  // Per-section attribution when a combined source mixes providers across pages (e.g. FMP fundamentals + Twelve Data quarters).
+  sectionSources?: Partial<Record<'overview' | 'quarters' | 'fundamentals', CompanySectionSource>>;
 };
 
 // The route's answer. stale: the provider failed just now and this is a view read in the last 30 minutes (the bridge's

@@ -384,11 +384,11 @@ export function chartDomain(chart: CompanyChart): [number, number] {
 // ---- Pages ----
 // The glasses' pages in order; a page whose data the provider did not give is left out.
 export type CompanyPage =
-  | { kind: 'overview'; title: string; facts: string[]; valuation: CompanyTable | null; forward: CompanyTable | null }
-  | { kind: 'table'; table: CompanyTable }
-  | { kind: 'chart'; chart: CompanyChart }
+  | { kind: 'overview'; title: string; facts: string[]; valuation: CompanyTable | null; forward: CompanyTable | null; footer?: string }
+  | { kind: 'table'; table: CompanyTable; section?: 'quarters' | 'years'; footer?: string }
+  | { kind: 'chart'; chart: CompanyChart; footer?: string }
   | { kind: 'intraday'; series: IntradayView; footer: string }
-  | { kind: 'quote'; lines: string[] };
+  | { kind: 'quote'; lines: string[]; footer?: string };
 // Page 1 of every ticker is the intraday chart, or one line when that chart has no series. The rest keep
 // today's order (overview or quote, then tables, then the fundamental charts).
 export function chartLead(series: IntradayView | undefined, missingLine: string, footer = ''): CompanyPage {
@@ -402,7 +402,10 @@ export function companyPages(view: CompanyView): CompanyPage[] {
   const planNote = companyPlanNote(view);
   if (planNote) facts.push(planNote);
   const pages: CompanyPage[] = [{ kind: 'overview', title: companyTitle(view), facts, valuation: valuationTable(view), forward: forwardTable(view) }];
-  for (const table of [quarterTable(view), yearTable(view)]) if (table) pages.push({ kind: 'table', table });
+  const quarters = quarterTable(view);
+  if (quarters) pages.push({ kind: 'table', table: quarters, section: 'quarters' });
+  const years = yearTable(view);
+  if (years) pages.push({ kind: 'table', table: years, section: 'years' });
   for (const chart of [epsChart(view), ebitChart(view), segmentChart(view, 'revenue'), segmentChart(view, 'ebit')]) if (chart) pages.push({ kind: 'chart', chart });
   return pages;
 }
@@ -412,9 +415,27 @@ export function companyPages(view: CompanyView): CompanyPage[] {
 export const companySource = (view: CompanyRead, provider: string, now = Date.now()) =>
   sourceLine({ ok: true, provider, source: view.source, delayNote: view.delayNote ?? '', asOf: view.asOf, ...(view.stale && { stale: view.stale }) }, now);
 
+// Per-page attribution for the glasses when a combined source mixes providers across pages.
+export function companyPageSource(view: CompanyRead, page: CompanyPage, provider: string, now = Date.now()): string {
+  if (page.kind === 'intraday') return page.footer;
+  const sections = view.sectionSources;
+  if (sections) {
+    const picked = page.kind === 'overview' ? sections.overview
+      : page.kind === 'table' && page.section === 'quarters' ? sections.quarters
+      : sections.fundamentals;
+    if (picked) {
+      return sourceLine({
+        ok: true, provider, source: picked.source, delayNote: picked.delayNote ?? '', asOf: picked.asOf,
+        ...(view.stale && { stale: view.stale }),
+      }, now);
+    }
+  }
+  return companySource(view, provider, now);
+}
+
 // Which watchlist entries can have a company view: not an index (^GSPC), currency/future (=X/=F), or Bloomberg non-equity
 // yellow key; a provider without yellow keys sends plain tickers, which can.
 export const companyCandidate = (symbol: string) => !/^\^|=| (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
 // The older capability records could omit the flag. Only a definite no skips the route probe.
 export const mayOfferCompany = (provider: string, providers: ReadonlyArray<{ id: string; company?: boolean }>) =>
-  provider !== TWELVE_DATA && providers.find(item => item.id === provider)?.company !== false;
+  provider === 'twelve-fmp' || (provider !== TWELVE_DATA && providers.find(item => item.id === provider)?.company !== false);
