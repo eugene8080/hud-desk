@@ -1658,7 +1658,7 @@ test('phone list cards and AI delete: the words in all nine languages', () => {
 
 // Settings folds (Eugene, 2026-12-07: "our settings menu is far too large now we need to make each section collapsible").
 const SETTINGS_CARDS = { 'set-appearance': 'appearance-card', 'set-display': 'reader-card', 'set-preview': 'glasses-preview-card',
-  'set-keyboard': 'keyboard-card', 'set-localcloud': 'local-cloud-ai-card', 'set-ai': 'ai-card', 'set-calendar': 'calendar-card',
+  'set-hud': 'hud-card', 'set-keyboard': 'keyboard-card', 'set-localcloud': 'local-cloud-ai-card', 'set-ai': 'ai-card', 'set-calendar': 'calendar-card',
   'set-mailaccounts': 'mail-accounts-card', 'set-chatnets': 'chat-settings-card', 'set-reader': 'reader-settings-card',
   'set-markets': 'markets-settings-card', 'set-language': 'lang-card', 'set-help': 'help-card' };
 const SETTINGS_PARTS = ['part-library', 'part-news', 'part-offline', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'];

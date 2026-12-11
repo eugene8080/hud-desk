@@ -432,7 +432,7 @@ export const it: Record<Key, string> = {
   findNotLoaded: 'Trova: {0} · non in queste pagine',
   findOlderMessages: 'Trova: {0} · in messaggi più vecchi',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Spostarsi\nRiga giù, su\tj k · ↓ ↑\nPagina, parla\tSpace · hold Space\nPagina giù, su\t→ ← · PgDn PgUp\nInizio, fine\tCtrl+Home · Ctrl+End\nApri, indietro\to Enter · u Esc\nBarra moduli, succ.\tEnter riga 0 · Tab\nModuli, Opzioni\tCtrl+1-5 · 6\nElimina in Lettore / Chat IA\tDel\n# Email\nScrivi\tc\nRispondi, a tutti\tr · a\nInoltra\tf\nArchivia, elimina\te · # · Del\nNon letta, letta\tShift+U · Shift+I\nSpeciale, annulla\ts · z\n# Bozze\nCampo successivo\tTab\nRivedi email\tCtrl+Enter\nRivedi risposta\tEnter\nInvia, chiudi\tEnter · Esc\n# Codice, Messaggi e Chat IA\nRispondi, comando\tr · /\nApri immagine, link\tEnter\n# Immagini\nVista successiva\tEnter\nSezione, immagine\tscorri · j k\nNegativo\tn\n# IDE\nMenu\tCtrl+,\nApertura rapida\tCtrl+P\nComandi\tCtrl+Shift+P\nRecenti\tCtrl+E · Ctrl+Tab\nTrova, successivo\tCtrl+F · F3\nPrecedente\tShift+F3 · Shift+Enter\nCerca nel contenuto\tCtrl+F, Enter\nAggiorna, nuovo\tCtrl+R · Ctrl+N\nIndietro, avanti\tAlt+← · Alt+→\nQuesta pagina\t?',
+  keysAll: '# Spostarsi\nRiga giù, su\tj k · ↓ ↑\nPagina, parla\tSpace · hold Space\nPagina giù, su\t→ ← · PgDn PgUp\nInizio, fine\tCtrl+Home · Ctrl+End\nApri, indietro\to Enter · u Esc\nBarra moduli, succ.\tEnter riga 0 · Tab\nHUD, Moduli, Opzioni\tCtrl+0-5 · 6\nElimina in Lettore / Chat IA\tDel\n# Email\nScrivi\tc\nRispondi, a tutti\tr · a\nInoltra\tf\nArchivia, elimina\te · # · Del\nNon letta, letta\tShift+U · Shift+I\nSpeciale, annulla\ts · z\n# Bozze\nCampo successivo\tTab\nRivedi email\tCtrl+Enter\nRivedi risposta\tEnter\nInvia, chiudi\tEnter · Esc\n# Codice, Messaggi e Chat IA\nRispondi, comando\tr · /\nApri immagine, link\tEnter\n# Immagini\nVista successiva\tEnter\nSezione, immagine\tscorri · j k\nNegativo\tn\n# IDE\nMenu\tCtrl+,\nApertura rapida\tCtrl+P\nComandi\tCtrl+Shift+P\nRecenti\tCtrl+E · Ctrl+Tab\nTrova, successivo\tCtrl+F · F3\nPrecedente\tShift+F3 · Shift+Enter\nCerca nel contenuto\tCtrl+F, Enter\nAggiorna, nuovo\tCtrl+R · Ctrl+N\nIndietro, avanti\tAlt+← · Alt+→\nQuesta pagina\t?',
   imageViewFit: 'Immagine originale',
   imageViewZoom: 'Zoom',
   imageViewRead: 'Lettura IA',
@@ -888,6 +888,9 @@ export const it: Record<Key, string> = {
   keyboardTitle: 'Tastiera Bluetooth',
   keyAwakeLabel: 'Tieni acceso il telefono per la tastiera',
   keyWarnLabel: 'Tasto tastiera rosso se i tasti si fermano',
+  hudHomeTitle: 'Home HUD',
+  hudStartLabel: 'Apri HUD Desk sull’HUD',
+  hudStartNote: 'Attivo: un doppio clic in un modulo torna all’HUD; un doppio clic sull’HUD chiude HUD Desk. Disattivato: HUD Desk si apre sull’elenco del modulo, dove un doppio clic lo chiude. Esc o Ctrl+0 mostra l’HUD.',
   keyAwakeOff: 'Disattivato: lo schermo si spegne come sempre.',
   keyAwakeIdle: 'Schermo acceso: dal prossimo tasto',
   keyAwakeWakeLock: 'Schermo acceso: wake lock',
