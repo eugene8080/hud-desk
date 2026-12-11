@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readBeeperConfig } from '../bridge/beeper.mjs';
@@ -245,4 +245,56 @@ test('bridge/chat-voice.py auto mode detects Mandarin, Cantonese, mixed Chinese 
   assert.deepEqual(result.yue, { res: { text: 'HK:阵间见', language: 'yue' }, langs: ['auto'] });
   assert.deepEqual(result.mul, { res: { text: 'HK:你好 HK:多谢', language: 'mul' }, langs: ['auto', 'auto'] });
   assert.deepEqual(result.en, { res: { text: 'Hello there', language: 'en' }, langs: ['auto'] });
+});
+
+test('FunASR runs silent VAD and ASR before ready and still reports ready if warm-up fails', () => {
+  const workerScript = fileURLToPath(new URL('../bridge/chat-voice.py', import.meta.url));
+  const py = `
+import json, runpy, sys, types
+
+script, language, expected_language, fail = sys.argv[1:]
+audio = object()
+calls = []
+
+def zeros(size, dtype):
+    assert size == 16000 and dtype == 'float32'
+    return audio
+
+class Model:
+    def __init__(self, model, **kwargs):
+        self.model = model
+
+    def generate(self, **kwargs):
+        if self.model == 'vad':
+            assert kwargs == dict(input=audio, disable_pbar=True)
+            calls.append('vad')
+            return [{'value': []}]
+        assert self.model == 'asr'
+        assert kwargs == dict(input=audio, cache={}, language=expected_language, use_itn=True, disable_pbar=True)
+        calls.append('asr')
+        if fail == 'yes':
+            raise RuntimeError('synthetic failure')
+        return [{'text': 'discard this'}]
+
+def check_print(value, **kwargs):
+    if kwargs['file'] is not sys.stderr:
+        assert json.loads(value) == {'ready': True}
+        assert calls == ['vad', 'asr']
+    print(value, **kwargs)
+
+sys.modules['funasr'] = types.SimpleNamespace(AutoModel=Model)
+sys.modules['opencc'] = types.SimpleNamespace(OpenCC=None)
+sys.modules['numpy'] = types.SimpleNamespace(zeros=zeros, float32='float32')
+main = runpy.run_path(script)['main']
+main.__globals__.update(model_dir=lambda configured, name: configured, print=check_print)
+sys.argv = [script, language, 'none', '300', 'asr', 'vad']
+main()
+`;
+  for (const [language, expectedLanguage, fail] of [['yue', 'yue', 'no'], ['invalid', 'auto', 'yes']]) {
+    const result = spawnSync('python', ['-c', py, workerScript, language, expectedLanguage, fail], { encoding: 'utf8' });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ready: true });
+    assert.equal(result.stderr.trim(), fail === 'yes' ? 'FunASR warm-up failed (RuntimeError)' : '');
+  }
 });

@@ -233,6 +233,8 @@ Send the recording as `application/octet-stream`, up to 1,048,576 bytes and 60 s
 
 By default, the bridge loads FunASR in the background and keeps it in memory while a watch key is configured. This uses about 1.4 GB of resident memory on the bridge PC. The bridge picks up watch key setup and revocation while it is running. Set `"speechResident": false` inside the `watch` object in `bridge/config.local.json` to restore the 10-minute watch idle timeout. Authorized watch requests also warm FunASR in the background, except for the public photo link. Messaging voice notes alone use a two-minute idle timeout.
 
+The worker runs one silent inference pass before it reports ready, so a successful warm-up moves the first transcription's CUDA initialization into startup.
+
 After a failed FunASR start, background warm-up waits 10 minutes before trying again. In resident mode the bridge schedules that retry automatically after a startup failure, worker exit, or inference failure. Transcription requests can still start a worker immediately.
 
 If dictation reaches FunASR while it is cold or still loading, the bridge waits and then transcribes the recording. Loading can outlast the phone's Garmin Connect request timeout, so the watch may show a connection failure even if the bridge finishes successfully. English dictation using local Whisper can wait up to five seconds for the shared engine to become free before returning 503.
