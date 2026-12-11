@@ -8,6 +8,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Windows temp-file races in tests (2026-12-11).** Under full parallel load with workers running suites:
+  tests/markets.test.mjs fails cleanup with ENOTEMPTY (rmdir of a markets-cache temp folder while cache writes
+  are still settling) and tests/self-host.test.mjs with EPERM (rename of config.local.json.*.tmp). Both pass alone
+  3/3. Fix: await the cache's flush before removing the folder; retry the rename in the test helper as the
+  product code does.
+
 - [ ] **Weather privacy: website done, portal PDF open (2026-12-11).** Eugene OK'd the paragraph; it is live on
   site/privacy.html and in store/privacy-and-terms.md (22c90b5). Open: replace the portal's Privacy PDF with the build
   that goes public, and tell him that build adds the Location permission.

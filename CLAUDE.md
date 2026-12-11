@@ -107,6 +107,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): HUD style fixes, News Chrome-tab recovery, Extra dimming
+  everywhere. Open: Eugene reloads the extension in Work Chrome; G2 checks.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_db48347ebb8c`; branch on `main`
   `5cbb32f`, NOT merged back): switched **Rain Archive** (`app/src/hud-home/styles/rain-archive.ts`) feeds, meters, and
   secondary text under 7 px from Scientifica bitmap to smooth `Blex Mono` sized by cap height (`4.5 px` cap selected
@@ -786,7 +788,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.281. When Even Hub
+  1.0.282. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

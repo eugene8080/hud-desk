@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): merged 5cbb32f (perspective text, shared text-warp.ts,
+Veil washes; Antigravity), e236e91 (darker fills <= level 2 and >= 10-level text contrast for Smoked Optics, Smoked
+Strata, Phosphor Strata; Antigravity), 5997812 (Rain Archive small text in smooth Blex Mono by cap height 4.5 px;
+Antigravity), 5cc362c (News: all 83 Work Chrome jobs on 2026-12-11 failed creating the extension's inactive blank
+tab; the extension now recovers and reports the Chrome error; extension 1.0.12; Codex), 0d8ee75 (Extra dimming:
+native headline rebuilds and text upgrades carried no ink; native text has four steps, the menu says so; Codex).
+The prism-chassis worker's perspective duplicate (ae00e8d) was not merged: the coordinator had sent the same brief
+to two workers. Full suite 1,870 tests (1,868 pass, 2 skipped); an earlier run had two Windows temp-file races
+(markets.test ENOTEMPTY rmdir, self-host EPERM rename) that pass alone 3/3: hardening item in TODOS.md. NOT done:
+Eugene reloads extension 1.0.12 in Work Chrome and opens a normal Work Chrome window; his G2 checks.
+
 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_db48347ebb8c`; branch
 `eugene8080/hud-track2-visdev` fast-forwarded to `main` `5cbb32f`, NOT merged back, no beta, no push): adopted the
 Opus smooth `Blex Mono` cap-height small-text rendering inside the Gemini **Rain Archive** renderer
