@@ -98,6 +98,35 @@ export type IntradayView = {
   last?: number;
 };
 
+/** End-of-day closing series for an index (e.g. 3 months of trading days), oldest first. */
+export type DailySeriesView = {
+  symbol: string;
+  name?: string;
+  source: string;
+  asOf: string;
+  delayNote?: string;
+  currency?: string;
+  months: number;
+  /** Daily closes: `t` is 'YYYY-MM-DD', oldest first. */
+  points: Array<{ t: string; close: number }>;
+  high?: number;
+  low?: number;
+  last?: number;
+};
+
+/** Major US ETF stand-in used for a 'Today' intraday chart when an index lacks free intraday bars. */
+export type IndexStandIn = {
+  etf: string;
+  indexName: string;
+  /** True when the ETF directly tracks the index (^GSPC/SPX -> SPY, ^NDX/NDX -> QQQ, ^DJI/INDU -> DIA); false for ^IXIC -> QQQ (Nasdaq 100 ETF). */
+  exact: boolean;
+};
+
+export type StandInIntraday = {
+  standIn: IndexStandIn;
+  series: IntradayView;
+};
+
 // GET/POST /api/markets/settings: the chosen provider, its watchlist, every provider's list (symbols are
 // provider-specific: 'IBM US Equity' for Bloomberg), the providers and the most symbols one list may hold.
 export type MarketsSettings = {

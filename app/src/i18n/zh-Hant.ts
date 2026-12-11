@@ -1223,4 +1223,7 @@ export const zhHant: Record<Key, string> = {
   marketsCombinedListDelay: "TD市場/方案 · FMP方案",
   marketsTwelvePlan: "不在你的 Twelve Data 方案內",
   marketsNoKeyTag: "無金鑰",
+  marketsDailyHeader: "{0} · 日線 {1}個月",
+  marketsStandInTracks: "今日經 {0}（追蹤 {1}）",
+  marketsStandInEtf: "今日經 {0}（{1} ETF）",
 };

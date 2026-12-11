@@ -1221,4 +1221,7 @@ export const es: Record<Key, string> = {
   marketsCombinedListDelay: "TD bolsa/plan · FMP plan",
   marketsTwelvePlan: "No incluido en tu plan de Twelve Data",
   marketsNoKeyTag: "sin clave",
+  marketsDailyHeader: "{0} · diario, {1} meses",
+  marketsStandInTracks: "Hoy vía {0} (sigue a {1})",
+  marketsStandInEtf: "Hoy vía {0} (ETF {1})",
 };

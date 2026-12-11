@@ -6,10 +6,10 @@
 // Access-Control-Allow-Origin: *. The key is therefore sent in the apikey query parameter and never enters logs,
 // Diagnostics, error strings, or stored URLs.
 import type {
-  CompanyPlanSection, CompanyRead, CompanyView, IntradayView, MarketDetail, MarketEstimates,
+  CompanyPlanSection, CompanyRead, CompanyView, DailySeriesView, IntradayView, MarketDetail, MarketEstimates,
   MarketQuote, MarketRatings, MarketYear, SegmentSeries,
 } from './markets-contract';
-import { thinIntradayPoints } from './markets-intraday';
+import { isMarketIndex, thinIntradayPoints } from './markets-intraday';
 
 export const FMP = 'fmp';
 export const FMP_NAME = 'Financial Modeling Prep';
@@ -34,7 +34,7 @@ export function fmpSymbol(text: string): string | null {
   return /^\^?[A-Z0-9][A-Z0-9.-]{0,23}$/.test(symbol) ? symbol : null;
 }
 
-export const isFmpIndex = (symbol: string): boolean => symbol.startsWith('^');
+export const isFmpIndex = (symbol: string): boolean => isMarketIndex(symbol);
 
 function numeric(value: unknown): number | undefined {
   if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined;
@@ -182,12 +182,14 @@ export function normalizeFmpQuote(
   const ms = rawTime !== undefined && rawTime > 0 ? (rawTime > 1e11 ? rawTime : rawTime * 1000) : NaN;
   const time = Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
   const currency = currencyCode(q.currency) ?? profile?.currency;
+  const rawCap = numeric(q.marketCap ?? q.mktCap) ?? profile?.marketCap;
+  const marketCap = !isFmpIndex(symbol) && rawCap !== undefined && rawCap > 0 ? rawCap : undefined;
   const fields = {
     currency,
     change: numeric(q.change),
     changePct: numeric(q.changePercentage ?? q.changesPercentage),
     time,
-    marketCap: numeric(q.marketCap ?? q.mktCap) ?? profile?.marketCap,
+    marketCap,
     previousClose: numeric(q.previousClose),
     open: numeric(q.open),
     high: numeric(q.dayHigh),
@@ -291,6 +293,44 @@ export function normalizeFmpIntraday(
     ...(current[0].open !== undefined && { open: current[0].open }),
     high: Math.max(...current.map(bar => bar.high ?? bar.close)),
     low: Math.min(...current.map(bar => bar.low ?? bar.close)),
+    last: last.close,
+  };
+}
+
+export function normalizeFmpDaily(
+  input: unknown, symbol: string, now: number,
+  meta: { name?: string; currency?: string; months?: number } = {},
+): DailySeriesView {
+  const rows = Array.isArray(input)
+    ? input
+    : input && typeof input === 'object' && Array.isArray((input as { historical?: unknown }).historical)
+      ? (input as { historical: unknown[] }).historical
+      : [];
+  if (!rows.length) throw new Error('no data');
+  const today = utcDay(now + DAY);
+  const valid = new Map<string, { t: string; close: number; high?: number; low?: number }>();
+  for (const item of rows) {
+    if (!item || typeof item !== 'object') continue;
+    const bar = item as Record<string, unknown>;
+    const date = ymd(bar.date);
+    const close = numeric(bar.close ?? bar.price);
+    if (!date || date > today || close === undefined) continue;
+    valid.set(date, { t: date, close, high: numeric(bar.high), low: numeric(bar.low) });
+  }
+  const bars = [...valid.values()].sort((a, b) => a.t.localeCompare(b.t));
+  const last = bars.at(-1);
+  if (!last) throw new Error('no data');
+  return {
+    symbol,
+    ...(meta.name && { name: meta.name }),
+    source: FMP_SOURCE,
+    asOf: new Date(now).toISOString(),
+    delayNote: FMP_DELAY,
+    ...(meta.currency && { currency: meta.currency }),
+    months: meta.months ?? 3,
+    points: thinIntradayPoints(bars.map(({ t, close }) => ({ t, close }))),
+    high: Math.max(...bars.map(bar => bar.high ?? bar.close)),
+    low: Math.min(...bars.map(bar => bar.low ?? bar.close)),
     last: last.close,
   };
 }
@@ -702,6 +742,8 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
   const profileCache = new Map<string, FmpProfile>();
   const endpointCache = new Map<string, CachedPayload>();
   const intradayCache = new Map<string, IntradayView>();
+  const intradayPlanBlocked = new Map<string, number>();
+  const dailyCache = new Map<string, { day: string; view: DailySeriesView }>();
   let batchQuoteBlocked = false;
   let cooldown = 0;
   let dailyReset = 0;
@@ -1082,13 +1124,18 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
       const ttl = cached.live ? MINUTE : FIFTEEN_MIN;
       if (start - Date.parse(cached.asOf) < ttl) return cached;
     }
+    const planAt = intradayPlanBlocked.get(symbol);
+    if (planAt !== undefined && start - planAt < DAY) throw new Error('fmp-plan');
     if (cooldown > start) {
       throw new Error(dailyReset > start ? `fmp-daily:${new Date(dailyReset).toISOString()}` : 'fmp-limit');
     }
     const from = utcDay(start - 5 * DAY);
     const to = utcDay(start + DAY);
     const res = await callApi('/stable/historical-chart/5min', { symbol, from, to }, key, generation);
-    if (!res.ok) throw new Error(outcomeErrorCode(res));
+    if (!res.ok) {
+      if (res.kind === 'plan') intradayPlanBlocked.set(symbol, now());
+      throw new Error(outcomeErrorCode(res));
+    }
     const q = quoteCache.get(symbol);
     const p = profileCache.get(symbol);
     const view = normalizeFmpIntraday(res.data, symbol, now(), {
@@ -1097,6 +1144,35 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
       previousClose: q?.previousClose,
     });
     intradayCache.set(symbol, view);
+    return view;
+  }
+
+  async function readDaily(symbol: string, key: string, generation: number): Promise<DailySeriesView> {
+    if (fmpSymbol(symbol) !== symbol) throw new Error('bad symbol');
+    await loadRate();
+    if (!key || generation !== revision) throw new Error('fmp-key-required');
+    const start = now();
+    syncDay(start);
+    const today = utcDay(start);
+    const cached = dailyCache.get(symbol);
+    if (cached && cached.day === today) return cached.view;
+    if (cooldown > start) {
+      throw new Error(dailyReset > start ? `fmp-daily:${new Date(dailyReset).toISOString()}` : 'fmp-limit');
+    }
+    const fromDate = new Date(start);
+    fromDate.setUTCMonth(fromDate.getUTCMonth() - 3);
+    const from = utcDay(fromDate.getTime());
+    const to = utcDay(start + DAY);
+    const res = await callApi('/stable/historical-price-eod/light', { symbol, from, to }, key, generation);
+    if (!res.ok) throw new Error(outcomeErrorCode(res));
+    const q = quoteCache.get(symbol);
+    const p = profileCache.get(symbol);
+    const view = normalizeFmpDaily(res.data, symbol, now(), {
+      name: q?.name && q.name !== symbol ? q.name : p?.companyName,
+      currency: q?.currency ?? p?.currency,
+      months: 3,
+    });
+    dailyCache.set(symbol, { day: today, view });
     return view;
   }
 
@@ -1117,6 +1193,9 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
     intraday(symbol: string, key: string) {
       return enqueue(generation => readIntraday(symbol, key, generation));
     },
+    daily(symbol: string, key: string) {
+      return enqueue(generation => readDaily(symbol, key, generation));
+    },
     clear() {
       revision++;
       batchQuoteBlocked = false;
@@ -1124,6 +1203,8 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
       profileCache.clear();
       endpointCache.clear();
       intradayCache.clear();
+      intradayPlanBlocked.clear();
+      dailyCache.clear();
       // Keep daily call count and cooldown across key changes, matching Twelve Data.
     },
   };

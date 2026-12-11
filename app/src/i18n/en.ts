@@ -1254,6 +1254,10 @@ export const en = {
   marketsCombinedListDelay: "TD venue/plan · FMP plan",
   marketsTwelvePlan: "Not in your Twelve Data plan",
   marketsNoKeyTag: "no key",
+  // Index daily chart and ETF stand-in (2026-12-11; docs/markets.md).
+  marketsDailyHeader: "{0} · daily, {1} months",
+  marketsStandInTracks: "Today via {0} (tracks the {1})",
+  marketsStandInEtf: "Today via {0} ({1} ETF)",
 };
 
 export type Key = keyof typeof en;

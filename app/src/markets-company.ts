@@ -10,21 +10,88 @@
 //   '(3,505)', EPS with the currency's mark '$4.90', multiples '13.5x', a miss in brackets.
 // - the page models both screens draw: tables of cells and chart series, in the interface language.
 import { intlLocale, t } from './i18n';
-import { dateText, displaySymbol, fixed, formatPrice, marketReadError, sourceLine, type MarketSecurity, type MarketsSource } from './markets';
-import type { CompanyPlanSection, CompanyRead, CompanyView, IntradayView, SegmentSeries } from './markets-contract';
+import { dailySource, dateText, displaySymbol, fixed, formatPrice, intradayMissingLine, intradaySource, marketReadError, sourceLine, standInHeader, type IntradayRead, type MarketSecurity, type MarketsSource } from './markets';
+import type { CompanyPlanSection, CompanyRead, CompanyView, DailySeriesView, IntradayView, SegmentSeries, StandInIntraday } from './markets-contract';
+import { indexStandIn, isMarketIndex } from './markets-intraday';
 import { TWELVE_DATA } from './markets-twelve-data';
+
+const NO_INDEX_FALLBACK_ERRORS = new Set([
+  'twelve-key-required', 'fmp-key-required', 'twelve-key-access', 'fmp-key-access',
+  'terminal-offline', 'not-logged-in', 'no-python', 'no-blpapi', 'markets-needs-bridge',
+]);
+
+async function readMarketCharts(
+  source: MarketsSource, symbol: string, provider: string | undefined, previous?: MarketSecurity,
+): Promise<IntradayRead> {
+  let intradayError: string | undefined;
+  if (source.intraday) {
+    try {
+      const intraday = await source.intraday(symbol, provider);
+      return { intraday };
+    } catch (error) {
+      intradayError = marketReadError(error);
+    }
+  }
+  if (!isMarketIndex(symbol)) {
+    if (!source.intraday || intradayError === 'not-supported' || intradayError === 'not found') return {};
+    return { intraday: previous?.intraday, intradayError };
+  }
+  if (intradayError && NO_INDEX_FALLBACK_ERRORS.has(intradayError)) {
+    return {
+      intraday: previous?.intraday,
+      ...(previous?.daily && { daily: previous.daily }),
+      ...(previous?.standIn && { standIn: previous.standIn }),
+      intradayError,
+    };
+  }
+  // Index without real intraday: fetch 3-month daily closes and, for major US indices, an ETF intraday stand-in.
+  const dailyTask: Promise<{ daily?: DailySeriesView; dailyError?: string }> = source.daily
+    ? source.daily(symbol, provider).then(daily => ({ daily }), error => {
+      const code = marketReadError(error);
+      if (code === 'not-supported' || code === 'not found') return {};
+      return { daily: previous?.daily, dailyError: code };
+    })
+    : Promise.resolve({});
+
+  const standInInfo = indexStandIn(symbol);
+  const canStandIn = !!standInInfo && !!source.intraday && provider !== 'bloomberg' && provider !== 'demo'
+    && intradayError !== 'not-supported' && intradayError !== 'not found';
+  const standInTask: Promise<{ standIn?: StandInIntraday; standInError?: string }> = canStandIn
+    ? source.intraday!(standInInfo.etf, provider).then(
+      series => ({ standIn: { standIn: standInInfo, series } }),
+      error => (previous?.standIn ? { standIn: previous.standIn, standInError: marketReadError(error) } : {}),
+    )
+    : Promise.resolve({});
+
+  const [dailyRes, standInRes] = await Promise.all([dailyTask, standInTask]);
+  if (dailyRes.daily || standInRes.standIn) {
+    return {
+      ...(dailyRes.daily && { daily: dailyRes.daily }),
+      ...(dailyRes.daily && dailyRes.dailyError && { dailyError: dailyRes.dailyError }),
+      ...(standInRes.standIn && { standIn: standInRes.standIn }),
+      ...(standInRes.standIn && standInRes.standInError && { standInError: standInRes.standInError }),
+    };
+  }
+  if (!source.intraday && !dailyRes.dailyError) return {};
+  if ((intradayError === 'not-supported' || intradayError === 'not found') && !dailyRes.dailyError) return {};
+  return { intraday: previous?.intraday, intradayError: intradayError ?? dailyRes.dailyError };
+}
 
 // The phone and glasses share one read when they open the same ticker. Keep the original data time on failure.
 export async function readMarketSecurity(source: MarketsSource, symbol: string, provider: string | undefined,
   company: boolean, previous?: MarketSecurity, includeIntraday = true): Promise<MarketSecurity> {
   const security = readMarketFacts(source, symbol, provider, company, previous);
-  if (!includeIntraday || !source.intraday) return security;
-  const series = source.intraday(symbol, provider).then(intraday => ({ intraday }), error => {
-    const code = marketReadError(error);
-    if (code === 'not-supported' || code === 'not found') return {};
-    return { intraday: previous?.intraday, intradayError: code };
-  });
-  const [facts, chart] = await Promise.all([security, series]);
+  if (!includeIntraday || (!source.intraday && !source.daily)) return security;
+  const charts = readMarketCharts(source, symbol, provider, previous);
+  const [facts, chart] = await Promise.all([security, charts]);
+  if (chart.daily && 'detail' in facts) {
+    const q = facts.detail.quote;
+    const name = chart.daily.name ?? (q.name && q.name !== q.symbol ? q.name : undefined);
+    const currency = chart.daily.currency ?? q.currency;
+    if (name !== chart.daily.name || currency !== chart.daily.currency) {
+      chart.daily = { ...chart.daily, ...(name && { name }), ...(currency && { currency }) };
+    }
+  }
   return { ...facts, ...chart };
 }
 
@@ -387,15 +454,35 @@ export type CompanyPage =
   | { kind: 'overview'; title: string; facts: string[]; valuation: CompanyTable | null; forward: CompanyTable | null; footer?: string }
   | { kind: 'table'; table: CompanyTable; section?: 'quarters' | 'years'; footer?: string }
   | { kind: 'chart'; chart: CompanyChart; footer?: string }
-  | { kind: 'intraday'; series: IntradayView; footer: string }
+  | { kind: 'intraday'; series: IntradayView; footer: string; heading?: string }
+  | { kind: 'daily'; series: DailySeriesView; footer: string }
   | { kind: 'quote'; lines: string[]; footer?: string };
-// Page 1 of every ticker is the intraday chart, or one line when that chart has no series. The rest keep
-// today's order (overview or quote, then tables, then the fundamental charts).
+// Page 1 of every ticker is the intraday chart, or one line when that chart has no series. For an index without
+// intraday on free plans, page 1 is the 3-month daily chart followed by an ETF stand-in 'Today' page when available.
 export function chartLead(series: IntradayView | undefined, missingLine: string, footer = ''): CompanyPage {
   return series ? { kind: 'intraday', series, footer } : { kind: 'quote', lines: [missingLine] };
 }
-export function withChartFirst(pages: CompanyPage[], lead?: CompanyPage): CompanyPage[] {
-  return lead ? [lead, ...pages] : pages;
+export function tickerLeadPages(result: IntradayRead, provider: string): CompanyPage[] {
+  if (result.intraday) {
+    return [{ kind: 'intraday', series: result.intraday, footer: intradaySource(result.intraday, provider, result.intradayError) }];
+  }
+  const pages: CompanyPage[] = [];
+  if (result.daily) {
+    pages.push({ kind: 'daily', series: result.daily, footer: dailySource(result.daily, provider, result.dailyError) });
+  }
+  if (result.standIn) {
+    pages.push({
+      kind: 'intraday',
+      series: result.standIn.series,
+      heading: standInHeader(result.standIn.standIn),
+      footer: intradaySource(result.standIn.series, provider, result.standInError),
+    });
+  }
+  return pages.length ? pages : [chartLead(undefined, intradayMissingLine(result.intradayError))];
+}
+export function withChartFirst(pages: CompanyPage[], lead?: CompanyPage | CompanyPage[]): CompanyPage[] {
+  if (!lead) return pages;
+  return Array.isArray(lead) ? [...lead, ...pages] : [lead, ...pages];
 }
 export function companyPages(view: CompanyView): CompanyPage[] {
   const facts = companyFacts(view);
@@ -417,7 +504,7 @@ export const companySource = (view: CompanyRead, provider: string, now = Date.no
 
 // Per-page attribution for the glasses when a combined source mixes providers across pages.
 export function companyPageSource(view: CompanyRead, page: CompanyPage, provider: string, now = Date.now()): string {
-  if (page.kind === 'intraday') return page.footer;
+  if (page.kind === 'intraday' || page.kind === 'daily') return page.footer;
   const sections = view.sectionSources;
   if (sections) {
     const picked = page.kind === 'overview' ? sections.overview
@@ -433,9 +520,9 @@ export function companyPageSource(view: CompanyRead, page: CompanyPage, provider
   return companySource(view, provider, now);
 }
 
-// Which watchlist entries can have a company view: not an index (^GSPC), currency/future (=X/=F), or Bloomberg non-equity
-// yellow key; a provider without yellow keys sends plain tickers, which can.
-export const companyCandidate = (symbol: string) => !/^\^|=| (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
+// Which watchlist entries can have a company view: not an index (^GSPC, SPX, SPX Index), currency/future (=X/=F),
+// or Bloomberg non-equity yellow key; a provider without yellow keys sends plain tickers, which can.
+export const companyCandidate = (symbol: string) => !isMarketIndex(symbol) && !/=| (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
 // The older capability records could omit the flag. Only a definite no skips the route probe.
 export const mayOfferCompany = (provider: string, providers: ReadonlyArray<{ id: string; company?: boolean }>) =>
   provider === 'twelve-fmp' || (provider !== TWELVE_DATA && providers.find(item => item.id === provider)?.company !== false);
