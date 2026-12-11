@@ -9,6 +9,7 @@ import { createChatSpeech, FUNASR_ENGINE, MAX_ASSET_BYTES } from './chat-voice.m
 import { CHAT_TRANSLATE_TARGETS, DEFAULT_TRANSLATION_MODEL, isTranslateTarget, localModelName, translateEntries, translationAvailable } from './chat-translate.mjs';
 import { exportFileName, isPng, MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
 import { MAX_SHARE_TEXT_BYTES, shareLimits, utf8Length } from '../app/src/chat-article.mjs';
+import { isForeignText, sameLanguage } from '../app/src/chat-lang.mjs';
 import { MAX_QUERY_CHARS, MAX_RESULTS, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -253,30 +254,16 @@ export const MAX_PDF_BYTES = 50 * 1024 * 1024;
 export const previewHasPdf = preview => Array.isArray(preview?.attachments) && preview.attachments.some(isPdfFile);
 // A list marker or indent before a line's content (kept out of the translation request).
 const LINE_PREFIX = /^\s*(?:[•\-*]|\d{1,3}[.)]|>)?\s*/u;
-// A line worth translating: into English, non-ASCII letters (Chinese, Japanese, accented, ...);
-// into another language, any line with letters that is not a bare URL (the model returns null for
-// lines already in the target language).
+// A line worth translating: into English, non-ASCII letters (Chinese, Japanese, accented, ...) or
+// Latin text detected as another language (app/src/chat-lang.mjs); into another language, any line
+// with letters that is not a bare URL (the model returns null for lines already in the target).
 const FOREIGN = /[^\x00-\x7f]/u;
 const HAS_LETTER = /\p{L}/u;
 const BARE_URL = /^https?:\/\/\S+$/iu;
 const shouldTranslateLine = (content, target) => target === 'en'
-  ? FOREIGN.test(content)
+  ? FOREIGN.test(content) || isForeignText(content, 'en')
   : HAS_LETTER.test(content) && !BARE_URL.test(content);
-const SAME_LANGUAGE = {
-  en: /^(?:en(?:[-_].+)?|english)$/i,
-  'zh-Hans': /^(?:zh[-_]hans(?:[-_].+)?|zh[-_](?:cn|sg))$/i,
-  'zh-Hant': /^(?:zh[-_]hant(?:[-_].+)?|zh[-_](?:tw|hk|mo))$/i,
-  fr: /^(?:fr(?:[-_].+)?|french)$/i,
-  de: /^(?:de(?:[-_].+)?|german)$/i,
-  it: /^(?:it(?:[-_].+)?|italian)$/i,
-  ja: /^(?:ja(?:[-_].+)?|japanese)$/i,
-  ko: /^(?:ko(?:[-_].+)?|korean)$/i,
-  es: /^(?:es(?:[-_].+)?|spanish)$/i,
-};
-export const sameLanguage = (lang, target = 'en') => {
-  const value = typeof lang === 'string' ? lang.trim() : '';
-  return Boolean(value && SAME_LANGUAGE[target]?.test(value));
-};
+export { sameLanguage };
 
 function chatMessage(item, transcript) {
   const attachments = Array.isArray(item.attachments) ? item.attachments : [];

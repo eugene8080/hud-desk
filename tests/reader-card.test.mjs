@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import * as chatLang from '../app/src/chat-lang.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const { exports: i18n, sandbox: i18nPage } = loadI18n();
@@ -26,7 +27,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   const api = { api: fakeApi };
   const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': api })[name] });
   const sort = load('sort.ts', { require: () => i18n });
-  const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort })[name] });
+  const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort, './chat-lang.mjs': chatLang })[name] });
   const modules = {
     './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
     './filters': load('filters.ts', { require: () => i18n }),

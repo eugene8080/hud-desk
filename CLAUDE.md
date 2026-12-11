@@ -95,6 +95,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker chat-voice-translate (Antigravity Gemini 4 Neon, branch `eugene8080/chat-voice-translate`, NOT merged):
+  Eugene's Messaging tap-action design (single-action `[Tap to …]` hints, multi-action `Image Transcribe Translate Link`
+  inline choice bar + fallback list, on-demand per-page translation when `Translate: Off` alongside automatic
+  `Translate: <language>`, shared script/Latin foreign detection in `app/src/chat-lang.mjs`, transcription reflow
+  tracking, working ignore and `[Tap to retry]`, 9 languages, 8 official G2 simulator `-v2` previews). 1,680/1,682
+  tests pass (2 skipped, 0 failed). Open: coordinator review/merge, beta upload, and real G2 check.
 - 2026-12-11 UTC beta 1.0.261 (bridge 1.0.261, app unchanged): worker watch-transcript-engine (Codex, via the HUD Watch
   coordinator session) merged: watch transcripts carry an optional `engine` for the watch's 'PC bridge: <engine>'.
 - 2026-12-11 UTC beta 1.0.260 (bridge 1.0.260): worker usage-antigravity (Codex) merged: Antigravity (Gemini; Claude

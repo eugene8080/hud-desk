@@ -326,6 +326,33 @@ test('Chat translation supports target languages, caches per target, skips same-
   assert.match(requests[2].system, /natural German/);
 });
 
+test('Chat translation sends unaccented foreign Latin text to Ollama when target is English and skips English lines', async t => {
+  const seen = [];
+  const messages = [
+    { id: 'fr-ascii', isSender: false, senderName: 'Fixture sender', timestamp: new Date(1000).toISOString(), text: 'Bonjour, nous sommes tous dans le train pour demain.' },
+    { id: 'en-plain', isSender: false, senderName: 'Fixture sender', timestamp: new Date(2000).toISOString(), text: 'Thanks, we will be ready for the meeting tomorrow.' },
+  ];
+  const request = await serve(t, {
+    config: { translationModel: 'fixture:local' },
+    transport: () => Response.json({ items: messages }),
+    ollamaTransport: (url, options) => {
+      const { pathname } = new URL(url);
+      if (pathname === '/api/show') return Response.json({ model_info: { 'general.architecture': 'fixture' } });
+      const body = JSON.parse(options.body);
+      const entries = JSON.parse(body.messages[1].content);
+      seen.push(entries);
+      return Response.json({ message: { content: JSON.stringify(entries.map(() => 'Hello, we are all on the train for tomorrow.')) } });
+    },
+  });
+  const res = await request('/api/chat/translate', { method: 'POST', body: { chatId, messageIds: ['fr-ascii', 'en-plain'], target: 'en' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(seen, [['Bonjour, nous sommes tous dans le train pour demain.']]);
+  assert.deepEqual(res.data, { items: [
+    { id: 'fr-ascii', textLines: ['Hello, we are all on the train for tomorrow.'] },
+    { id: 'en-plain', textLines: [null] },
+  ] });
+});
+
 test('Capabilities add Chat only with a Beeper config and put it after Email', async t => {
   const transport = () => { assert.fail('Capabilities should not reach Beeper'); };
   const absent = await serve(t, { config: null, transport });

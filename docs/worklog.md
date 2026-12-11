@@ -16,6 +16,33 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker chat-voice-translate (Antigravity Gemini 4 Neon; NOT merged): implemented Eugene's Messaging
+page tap-action design on branch `eugene8080/chat-voice-translate` (fast-forwarded onto `origin/main` `05c3217`, beta
+1.0.261) across glasses native text, every pixel font, the phone's 'On your glasses' preview, and all nine interface
+languages. Status row names a single action (`[Tap for image]`, `[Tap to transcribe]`, `[Tap to translate]`,
+`[Tap for link]`) and runs it on one tap, or keeps `[Tap&Hold for Input]` when nothing applies; several images on a
+page open the first and page to the others in the viewer. Two or more actions appear in fixed order (`Image`,
+`Transcribe`, `Translate`, `Link`): tap opens inline choice (`[Image] Transcribe`), swipe moves highlight without
+turning pages, tap runs it, double-tap cancels without leaving the chat, and hold closes the choice and starts voice
+dictation; if the words do not fit beside the page counter, tap falls back to a selectable native list (`showTextPicker`,
+with double-tap back and hold to dictate). Shared foreign-language detection (`app/src/chat-lang.mjs`, also used by
+`bridge/beeper.mjs`) uses FunASR's reported language tag for voice notes and deterministic script detection plus a
+lightweight local diacritic/function-word scorer for Latin-script text (`en`, `fr`, `de`, `it`, `es`) so `Translate: Off`
+makes zero background Ollama calls while unaccented foreign Latin messages still translate to English. Both translation
+modes work: `Translate: <language>` stays automatic (no `Translate` action offered), while `Translate: Off` offers
+on-demand per-page `[Tap to translate]` into the app language and follows newly transcribed foreign voice notes even
+when transcription reflow moves them onto the next page. While working, taps are ignored; failures show `<reason>
+[Tap to retry]` and tap retries the failed action. `asrLanguage` default remains `'auto'`. Checked:
+`npx --prefix app tsc -p app --noEmit` passed; `npm --prefix app run build` passed;
+`node --test --test-concurrency=8 tests/*.test.mjs` ran 1,682 tests (1,680 passed, 0 failed, 2 skipped), including new
+tests in `tests/chat-lang.test.mjs`, `tests/beeper.test.mjs`, `tests/glasses-mirror.test.mjs`, `tests/ui-languages.test.mjs`,
+and `tests/ui.test.mjs`. Visually verified eight 576x288 official Even G2 simulator previews on synthetic chats under
+`.local/chat-voice-translate/` (`01-single-action-transcribe-v2.png` through `08-failure-retry-v2.png`) and closed both
+temporary Orca terminals. Reminder before removing this worktree: `app/node_modules` is a Windows directory junction to
+the main checkout's `app/node_modules` (unlink it first). NOT done: merge to `main`, push, beta upload, bridge restart,
+`bridge/config.local.json` or `store/features.md` edits, and live Beeper / real G2 hardware verification (waits on
+coordinator review/merge and Eugene's glasses test).
+
 2026-12-11 UTC beta 1.0.261 (bridge 1.0.261, app unchanged): coordinator merged worker watch-transcript-engine (Codex;
 3dac5f2 and 5fb77b3; merge 2a24b6d). Dispatched and reviewed by the HUD Watch coordinator session for Eugene's
 request to it ("Transcript: Garmin" / "Transcript: PC bridge, Whisper"); merge, release and restart here.

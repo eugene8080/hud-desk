@@ -18,6 +18,7 @@ import { EXPORT_FOLDER_NAME, exportFileName, MAX_EXPORT_IMAGE_BYTES } from '../b
 import { loadI18n } from './load-i18n.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
+import * as chatLang from '../app/src/chat-lang.mjs';
 import { noEngines, serve } from './reader-helpers.mjs';
 
 const require = createRequire(import.meta.url);
@@ -405,7 +406,7 @@ function phoneModule(document, navigator, clipboardItem) {
   const api = { api: {} };
   const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': api })[name] });
   const sort = load('sort.ts', { require: () => i18n });
-  const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort })[name] });
+  const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort, './chat-lang.mjs': chatLang })[name] });
   const modules = {
     './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
     './filters': load('filters.ts', { require: () => i18n }),
