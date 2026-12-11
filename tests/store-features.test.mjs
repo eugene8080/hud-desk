@@ -27,7 +27,9 @@ test('store description block matches store/description.txt and fits the portal 
 
 test('the store description keeps its source and fork lines', () => {
   const lines = read('store/description.txt').trimEnd().split('\n');
-  assert(lines.includes('Source: https://github.com/eugene8080/hud-desk'), 'the Source line');
+  // Eugene's portal edit of 2026-12-11 lists the repo link bare; the 'Source: ' label is optional, the link is not.
+  assert(lines.includes('Source: https://github.com/eugene8080/hud-desk') || lines.includes('https://github.com/eugene8080/hud-desk'),
+    'the source repo line');
   assert(lines.includes('Fork of: https://github.com/2ero20ne/orca-glass under MIT License'), 'the Fork of line');
 });
 
