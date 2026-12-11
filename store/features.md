@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.270**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.271**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -586,18 +586,22 @@ Rule for every agent: each beta release updates this file in the release commit:
   (valuation, forward multiples with analyst counts, quarterly EPS surprises, five reported fiscal years and estimates,
   LTM and revenue by product segment) without Bloomberg or a PC. Indices (`^GSPC`, `^IXIC`, `^DJI`) show quote and
   intraday only. Free allows 250 calls a day across ~87 symbols (end-of-day); symbols or sections outside your FMP plan
-  show 'Not in your FMP plan' while the rest of the page stays visible. Settings tracks this phone's FMP calls today.
+  show 'Not in your FMP plan' while the rest of the page stays visible. From 80% of the day's calls, the watchlist's
+  source line shows how many are used and when they reset.
 - Data source (Settings → Markets, and the glasses' Data source picker): Twelve Data + FMP (recommended: quotes and
   intraday charts from Twelve Data, company pages and consensus from FMP, each the other's fallback), FMP or Twelve
   Data, with only the keys that choice needs and a 'Get a free key' link for each; Bloomberg when your PC's bridge
   offers it. One watchlist; every page names its source. Demo data comes from Demo mode.
 - Index charts on free keys: an index opens on its own 3-month daily chart (FMP end-of-day), then 'Today via' a
   matching ETF (SPY for the S&P 500, QQQ for the Nasdaq 100, DIA for the Dow) from Twelve Data.
+- Saved data: Markets opens at once on the data it last read (FMP and Twelve Data kept on the phone, Bloomberg on
+  the PC), with its data time, and refreshes in the background; Refresh reads now. A company page opened again
+  the same day costs no FMP calls.
 - Long-press menu: Refresh, the data source, the menu font and Extra dimming.
 - Phone: Markets' card lists the watchlist with each price and change as the glasses show them; Up / Down / Remove per
   ticker and an Add field ('IBM US Equity', '700 HK Equity', 'SPX Index'; without a yellow key, Equity is added).
-  Bloomberg keeps up to 30 tickers on the PC. Twelve Data keeps up to eight and FMP keeps up to 30 on the phone. The glasses show the
-  selected source's watchlist. Tap a ticker and the glasses open it (switching to Markets first); under the row the
+  Bloomberg keeps up to 30 tickers on the PC. The three phone sources share one watchlist of up to 30 tickers on the
+  phone. The glasses show the selected source's watchlist. Tap a ticker and the glasses open it (switching to Markets first); under the row the
   phone shows the same company view (Bloomberg, FMP or Demo), with charts and a numbers table per segment chart, or the quote for Twelve Data and indices.
 - No trading: Markets reads prices and estimates only.
 - Demo mode: invented companies and prices labelled 'Demo data', each with a full company view (a profitable grower
@@ -792,5 +796,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.270: new since 1.0.233: Markets (new): a watchlist, intraday charts and company pages with consensus estimates, earnings beats and segments; every page names its source, data time and delay. Free Twelve Data and FMP keys on the phone (no PC needed) or Bloomberg through your PC; Demo mode shows sample data. Messaging: tap to transcribe voice notes and translate into nine languages. Coding reads well in Orca's chat view. Control the glasses from the phone's preview.
+1.0.271: Markets opens at once on the data it last read, with its time, and refreshes in the background; Refresh reads now. Your phone keeps FMP and Twelve Data answers and the PC keeps Bloomberg's, so a company page opened again the same day costs no FMP calls. Every ticker without a price says why (daily limit and its reset, plan, key). The three phone sources share one watchlist. From 80% of a day's calls, the watchlist shows how many are used.
 <!-- whatsnew:end -->

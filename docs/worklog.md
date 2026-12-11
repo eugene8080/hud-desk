@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.271 (bridge 1.0.271): worker markets-cache (Antigravity) merged (f9f02b8): Markets opens from
+saved data (phone IndexedDB 5 MB; bridge .local/markets-cache/, gitignored, survives restarts) and refreshes in the
+background; FMP rows always give their reason; one phone watchlist for the three phone radios; a quota line from
+80%; a same-day FMP company reopen costs 0 calls. Coordinator review: cache writes stay inside the cache folder
+(path check, atomic, owner-only modes); full test runs leave no files in the default folder. Beats/misses check
+(Eugene: 'disappeared', on Bloomberg): live bridge answers carry 8 quarters (NVDA, AAPL, SPCX; ANT estimates
+only), the app's parser and page builder keep them, and the glasses draw the page; it is page 3 since 1.0.259 put
+the chart first. Twelve Data /earnings is Grow+ (20 credits), so free keys get no Twelve Data beats; FMP free
+access to /stable/earnings is unconfirmed (FMP's site refuses automated reads). NOT done: Eugene's phone/G2 check.
+
 2026-12-11 UTC beta 1.0.270 (app only, bridge 1.0.269): the 1.0.269 app re-uploaded with the public 'new since 1.0.233'
 note as its changelog (Even Hub shows a build's own notes), for Eugene's Finance-track submission ('Add to
 submission', Finance; entry text in store/listing.md). Eugene on 1.0.269: "everything looks good". No code
