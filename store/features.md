@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.280**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.281**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -836,5 +836,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.280: Settings > HUD home > HUD style: choose from seven HUD styles: Vector Ledger, Rain Archive, Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis and Smoked Strata, each with its own complications. Demo charts now move like real prices.
+1.0.281: Rain Archive is the finer original design (thin dot-matrix bars, finer type, a soft raindrop rail), and Settings > HUD home lists its complications in compact rows that are easy to tap.
 <!-- whatsnew:end -->

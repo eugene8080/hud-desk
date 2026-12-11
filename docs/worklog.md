@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.281 (app only, bridge 1.0.280): Eugene's Rain Archive (hud-track2-visdev, Antigravity Gemini 4
+Neon, merged 2117044) replaces the Opus duplicate in styles/rain-archive.ts (his A/B: 'Keep the gemini one, discard
+the opus one'); compact hairline Settings > HUD home rows with 44 px tap targets on the 7-style picker. Measured fill
+levels (16-level Demo renders): Smoked Optics, Phosphor Strata, Smoked Strata at level 5 (too bright, fixes running:
+fills <= 2, text 12-15), Prism Chassis and Veil Meridian 3, Vector Ledger 1. NOT done: his G2 check.
+
 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_ec3f22ac4e5e`; branch
 `eugene8080/hud-track2-visdev` merged `main` `4813fd2`, NOT merged back, no beta, no push): replaced the Opus
 `app/src/hud-home/styles/rain-archive.ts` with the approved compact Gemini Rain Archive renderer implementing
