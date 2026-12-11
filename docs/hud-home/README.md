@@ -293,6 +293,11 @@ of `HUD_FONTS`, the same five outline font files, and gives it live data.
 
 ## Glasses build v1
 
+Style: "Vector Ledger" (Eugene, 2026-12-11: the name of track 1, the terminal / pixel / aviation designs v1-v1.2; a
+proper name, not translated). Settings > HUD home shows 'HUD style: Vector Ledger' (the words around the name in
+nine languages). The design format has no style field (`validateDesign()` keeps only its own keys), so the name is
+`STYLE` in `scripts/build-hud-home-app.mjs`, generated as `HUD_DESIGN_STYLE` in `app/src/hud-home/hud-design.ts`.
+
 Built 2026-12-11 (worker hud-home-v1; beta 1.0.275). The design was `docs/hud-home/designs/v1-investor.json`
 (Eugene's 'Investor' export: "lets go with this for the v1 of the HUD home page"); since 2026-12-11 the app bundles
 `docs/hud-home/designs/v1.1-investor.json` (the two lists 9 px up, so a full 4-line list stays on the screen), and

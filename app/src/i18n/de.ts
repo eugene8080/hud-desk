@@ -946,6 +946,7 @@ export const de: Record<Key, string> = {
   hudKindRail: 'Leiste',
   hudSlotRow: '{0}: {1}: {2}',
   hudSlotsNote: 'Was jede Stelle des HUD zeigt. Änderungen erscheinen sofort auf der Brille und bleiben auf diesem Telefon; das Layout bleibt das des Designs.',
+  hudStyleLine: 'HUD-Stil: {0}',
   hudReset: 'Auf v1.2 zurücksetzen',
   hudShows: 'Zeigt',
   hudExchange: 'Börse',

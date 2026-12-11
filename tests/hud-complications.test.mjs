@@ -37,7 +37,7 @@ const design = load('hud-home/hud-design.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
   './hud-fonts': fonts, './hud-catalog': catalog });
 const weather = load('hud-home/hud-weather.ts');
-const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges });
+const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges, './hud-design': design });
 
 const plain = v => JSON.parse(JSON.stringify(v));
 const UTC = s => Date.parse(s);
@@ -286,7 +286,7 @@ function choose(document, select, value) {
   select.dispatchEvent(new document.defaultView.Event('change'));
 }
 test('the phone card: one row per slot, partners side by side, a typed symbol is checked once, reset clears', async () => {
-  const { document } = parseHTML('<html><body><div id="hud-slots"></div><button id="hud-reset">Reset</button></body></html>');
+  const { document } = parseHTML('<html><body><p id="hud-style"></p><div id="hud-slots"></div><button id="hud-reset">Reset</button></body></html>');
   const { hud } = controller();
   let overrides = {};
   const checked = [];
@@ -302,6 +302,9 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
   });
   await card.refreshWatchlist();
   const host = document.getElementById('hud-slots');
+  // The style's proper name, the words around it in the language (Eugene, 2026-12-11: track 1 is 'Vector Ledger').
+  assert.equal(design.HUD_DESIGN_STYLE, 'Vector Ledger');
+  assert.equal(document.getElementById('hud-style').textContent, 'HUD style: Vector Ledger');
   assert.equal(host.querySelectorAll('.hud-slot').length, hud.base.slots.length);
   assert.equal(host.querySelectorAll('.hud-pair').length, 5, 'five mirror pairs side by side');
   const nvda = () => host.querySelector('[data-slot="nvda"]');
