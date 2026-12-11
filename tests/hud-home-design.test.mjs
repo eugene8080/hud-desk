@@ -141,6 +141,29 @@ test('the outline fonts are the Garmin faces\' OFL fonts, each with its licence 
   assert.ok(HUD.isVariable('chivo') && !HUD.isVariable('chakra'));
 });
 
+// Eugene's chosen v1 of the HUD home page, as he exported it (docs/hud-home/designs/README.md). It must stay
+// importable as it is: a change to keys, field ids or kinds needs an upgrade path in validateDesign().
+test('the chosen v1 design (docs/hud-home/designs/v1-investor.json) imports unchanged and draws cleanly with every preset', () => {
+  const raw = JSON.parse(readFileSync(fileURLToPath(new URL('../docs/hud-home/designs/v1-investor.json', import.meta.url)), 'utf8'));
+  const notes = [], D = HUD.validateDesign(raw, notes);
+  assert.deepEqual(D, raw, 'validateDesign leaves the file as it is');
+  assert.deepEqual(notes, [], 'no upgrade notes');
+  assert.deepEqual(HUD.validateDesign(JSON.parse(HUD.designText(D))), D, 'export -> import round trip');
+  const kb = keepBox(D);
+  for (const p of HUD_SAMPLES.PRESETS) {
+    const data = HUD_SAMPLES.presetData(p.id), { ctx } = recorder();
+    const R = HUD.drawHud(ctx, data, D);
+    assert.deepEqual(R.warnings, [], `${p.id}: ${R.warnings.join('; ')}`);
+    assert.equal(R.slots.length, D.slots.filter((s) => s.show).length, `${p.id}: every slot drew`);
+    for (const r of R.slots) assert.equal(hits(r.box, kb), false, `${p.id}: ${r.id} enters its keep-clear box`);
+    const masks = D.slots.map((s) => slotMask(D, s, data));
+    for (let a = 0; a < masks.length; a++) for (let b = a + 1; b < masks.length; b++) {
+      const hit = nearPixel(masks[a], masks[b], 4);
+      assert.equal(hit, null, `${p.id}: ${D.slots[a].id} and ${D.slots[b].id} within 4 px near ${hit}`);
+    }
+  }
+});
+
 test('pixel mode draws with fillRect only (whole pixels, no anti-aliased paths)', () => {
   const D = pixelDesign(designs[0]);
   const { ctx, calls } = recorder();

@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-home-editor (Claude Opus 5.5; coordinator request after Eugene chose v1): merged main
+(1c10b5c, fast-forward). Eugene's chosen design docs/hud-home/designs/v1-investor.json (format version 2) is now
+tested: tests/hud-home-design.test.mjs imports it (validateDesign leaves it unchanged, no notes, round trip) and draws
+it with all six presets (no warnings, nothing in its 286 x 164 keep-clear box, no two slots within 4 px: passes);
+scripts/check-hud-home-editor.mjs imports it in the editor (no notes, export gives the same text). Found: its
+message and agenda lists cross its own 3 px safe edge (the editor's warning line says so; text stays on the canvas):
+reported by the check, not failed, not changed (his file stays as he exported it). Rule recorded in
+docs/hud-home/designs/README.md: any change to keys, field ids or kinds needs an upgrade path. Node test 18/18,
+browser check 32/32, full suite 1,780 tests: 1,778 pass, 0 fail, 2 skipped. NOT done: Eugene's next comments.
+
 2026-12-11 UTC HUD home page v1 chosen (Eugene: "lets go with this for the v1 of the HUD home page"): his export
 of the editor's 'Investor' design saved unchanged as docs/hud-home/designs/v1-investor.json (format v2, 14 slots:
 module rail, clock, NYSE open countdown, SPX/NDX/HSI/HKEX dials in mirror pairs, NVDA and 0700.HK price boxes and
