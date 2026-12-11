@@ -99,6 +99,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-style-phosphor-strata (OpenAI Codex GPT-6, NOT merged): standalone track 2
+  renderer and Demo previews. The 180 × 110 centre is fully clear. Open: style registration and a physical G2 check.
 - 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock has the intraday page and all
   nine company pages, including analyst recommendations and 30 invented brokers. Demo and mock prices use seeded
   paths, and Demo indices show three months of daily closes. See docs/worklog.md.
