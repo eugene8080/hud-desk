@@ -25,6 +25,19 @@ Detailed coding alerts draw when supplied. The current live feed reports a waiti
 shows as one Waiting row and a count badge. Registry, Settings and live feed integration remain with
 the integration worker. No beta, push or merge back for this worker. Physical G2 verification is open.
 
+2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; task task_c033dded6604; NOT merged, no beta or push): HUD style contract
+(d264c91, merged to main as d228a49: styles/types.ts HudStyle / HudStyleFrame, styles/index.ts registry, Vector Ledger
+adapted) and the second style, Rain Archive (track 2, concept 05), as app/src/hud-home/styles/rain-archive.ts: procedural,
+smooth Blex Mono text and Roboto Mono rail labels, pixel-exact rain veils, threads, dot-matrix meters, marks and raindrop,
+bloom and fog pillows in post; 23 slots in catalogue kinds, every one editable. Settings > HUD home: 'HUD style' picker
+(proper names), overrides per style (hud-overrides / hud-overrides-<id>), 'Reset to v1.2' / 'Reset to Rain Archive'
+(hudReset now 'Reset to {0}', nine languages; hudStyleLabel). New catalogue fields feed.coding and coding.done, read from the
+bridge's session list (needsYouAt waiting, finishedAt within two hours). Tests: style switch and per-style overrides, Rain
+Archive with full lists and CJK/emoji (no warnings, centre clear, >= 85 % clear by the software canvas), Demo securities only.
+Simulator (Demo): 94.5 % clear glass (concept 91.5 %); .local/hud-home-v1/rain-archive-vs-concept.png;
+store/screenshots/portal-1280/01b-hud-rain-archive.png (native/54-hud-rain-archive.png), suggested to replace 05-markets-beats.
+NOT done: the five other track-2 styles' registration (waits on their workers); his G2 check.
+
 2026-12-11 UTC worker ciq-mock-company (Codex GPT-6, NOT merged): Capital IQ Mock now serves all nine company
 pages after the intraday chart for its three invented tickers, including 30 broker rows per company and weekly and
 monthly ANR history. A single mapper reads the mnemonic records. The mock route returns 404 for uncovered symbols.

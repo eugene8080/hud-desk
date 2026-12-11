@@ -7,7 +7,7 @@
 // double-click at a module's top level comes back here.
 import type { HudDesign, HudRenderer } from './hud-pure.mjs';
 import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, type QuotaLike } from './hud-feed';
-import { designMarkets, designNeeds, hudData, withTempUnit, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
+import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { hudTextFilter } from './hud-fonts';
@@ -48,7 +48,7 @@ export function demoDesign(design: HudDesign): HudDesign {
 // Demo mode (no bridge, no provider): invented values for every standard complication (public repo: no real prices
 // or people).
 export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<HudInputs, 'quotes' | 'messages' | 'unread' | 'agenda' | 'claude5h' |
-  'usage' | 'mailUnread' | 'codingWaiting' | 'weather' | 'batteries'> {
+  'usage' | 'mailUnread' | 'coding' | 'weather' | 'batteries'> {
   const at = (min: number) => now + min * 60_000;
   const quotes: Record<string, HudQuote> = {
   };
@@ -71,7 +71,7 @@ export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<Hu
     usage: { claude5h: 42, claudeWeek: 61, claudeFable: 18, codex5h: 12, codexWeek: 35, cursorPlan: 54, cursorAuto: 20, cursorApi: 8,
       agyGemini5h: 15, agyGeminiWeek: 30, agyOtherWeek: 22 },
     mailUnread: 12,
-    codingWaiting: 1,
+    coding: [{ state: 'waiting', ws: 'hud-home', text: 'Approve' }, { state: 'done', ws: 'markets', text: 'Tests pass' }],
     weather: { temp: 21, feels: 23, humidity: 78, cond: 'cloud', wind: 14, rain: 30, sunrise: '06:52', sunset: '17:41' },
     batteries: { glasses: 76, phone: 58 },
   };
@@ -86,7 +86,7 @@ export type HudReaders = {
   readAgenda(): Promise<HudEvent[]>;
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
-  readCodingWaiting(): Promise<number | null>;
+  readCoding(): Promise<HudCoding[] | null>;
   readWeather(): Promise<HudWeather | null>;
   readBatteries(): Promise<HudBatteries>;
 };
@@ -156,7 +156,7 @@ export function createHudHome(deps: HudHomeDeps) {
     readAgenda: () => deps.readers.readAgenda(),
     readUsage: () => deps.readers.readUsage(),
     readMailUnread: () => deps.readers.readMailUnread(),
-    readCodingWaiting: () => deps.readers.readCodingWaiting(),
+    readCoding: () => deps.readers.readCoding(),
     readWeather: () => deps.readers.readWeather(),
     readBatteries: () => deps.readers.readBatteries(),
     changed: deps.changed,
@@ -182,7 +182,7 @@ export function createHudHome(deps: HudHomeDeps) {
     }
     const s = feed.state;
     return { ...baseInputs, quotes: s.quotes, messages: s.messages, unread: s.unread, agenda: s.agenda, usage: s.usage,
-      mailUnread: s.mailUnread ?? undefined, codingWaiting: s.codingWaiting ?? undefined, weather: s.weather, batteries: s.batteries };
+      mailUnread: s.mailUnread ?? undefined, coding: s.coding ?? undefined, weather: s.weather, batteries: s.batteries };
   }
 
   return {

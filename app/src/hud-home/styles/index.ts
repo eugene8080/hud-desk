@@ -4,11 +4,13 @@
 import type { HudRenderer } from '../hud-pure.mjs';
 import type { HudStyle, HudStyleId } from './types';
 import { vectorLedger } from './vector-ledger';
+import { rainArchive } from './rain-archive';
 
 export type HudStyleFactory = (hud: HudRenderer) => HudStyle;
 
 export const HUD_STYLE_FACTORIES: { id: HudStyleId; factory: HudStyleFactory }[] = [
   { id: 'vector-ledger', factory: vectorLedger },
+  { id: 'rain-archive', factory: rainArchive },
 ];
 export const DEFAULT_HUD_STYLE: HudStyleId = 'vector-ledger';
 export const HUD_STYLE_KEY = 'hud-style';

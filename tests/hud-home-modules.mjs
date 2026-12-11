@@ -27,7 +27,8 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
   const design = load('hud-home/hud-design.ts', {});
   const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
-  const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger });
+  const rainArchiveMod = load('hud-home/styles/rain-archive.ts', {});
+  const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger, './rain-archive': rainArchiveMod });
   const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
     './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod });
   const weather = load('hud-home/hud-weather.ts', {});
@@ -35,6 +36,7 @@ export function hudHomeModules({ fine, glyphs, prop }) {
     './hud-home/hud-home': home,
     './hud-home/hud-render': render,
     './hud-home/hud-catalog': catalog,
+    './hud-home/styles': stylesMod,
     './hud-home/hud-data': data,
     './hud-home/hud-weather': weather,
     // The phone card needs a DOM; the controller harness's stub page has none (tests/hud-home.test.mjs covers it).

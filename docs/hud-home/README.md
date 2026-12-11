@@ -291,6 +291,43 @@ The page's script has four parts, marked in the source:
 The glasses build lifts `HUD-PURE` as it is (or ports it line for line), with the app's own font tables in place
 of `HUD_FONTS`, the same five outline font files, and gives it live data.
 
+## HUD styles (2026-12-11)
+
+A HUD style is a module under `app/src/hud-home/styles/` that implements `HudStyle` (`styles/types.ts`; its header
+holds the rules) and is registered in `styles/index.ts`. The app keeps each style's default layout (design-v2 slot
+shape), applies this phone's overrides per style, maps markets to Demo securities in Demo mode, dims missing data,
+reads only what the slots need, calls `draw(ctx, frame)` and `post(rgba)`, snaps to 16 levels and sends the changed
+tiles. Settings > HUD home's 'HUD style' picker lists the registered styles by their proper names (not translated);
+each style keeps its own slot choices (preference `hud-overrides` for Vector Ledger, `hud-overrides-<id>` for the
+others) and its own 'Reset to ...' (Vector Ledger: v1.2; a track-2 style: its name). The choice is `hud-style`.
+
+| Style | Track | Module | Notes |
+| --- | --- | --- | --- |
+| Vector Ledger | 1 | `styles/vector-ledger.ts` | The editor's designs (v1.2) through the editor's renderer. |
+| Rain Archive | 2 | `styles/rain-archive.ts` | Concept 05 (docs/hud-home/track-2.md), procedural. |
+
+### Rain Archive
+
+Drawn procedurally (no concept images in the repo): a borderless HUD with regular micro-dot rain veils down both
+edges (levels 1-4, fading inward and towards the band's ends), two datum threads (level 3) with level-9 anchors, a
+large clock top left (Blex Mono, the IBM Plex Mono subset, cap 20, level 15, soft bloom and a fog pillow), the date and
+a weather line under it (temperature · conditions · humidity), the next meeting on a fog pillow top right ('DESIGN
+REVIEW · 24M'), the markets glance under it (exchange countdown, two index moves, a ticker with price and change),
+five dot-matrix usage meters (3 rows x 16 cells; label, matrix, percent) and the three newest messages bottom left,
+coding alerts bottom right (a filled diamond for waiting, a tick for finished; workspace: title), and the module rail as
+a dotted horizon with Roboto Mono labels, a level-15 raindrop under the ball and three fading phosphor dots. Text is
+smooth (anti-aliased outline fonts snapped to the 16 levels); dots, meters, marks and the drop are pixel-exact; bloom
+and fog are a pass on the finished pixels (`post`). Its 23 slots use the catalogue kinds (readout cells, bar meters,
+lists, the rail), so every one is editable in Settings > HUD home with the standard catalogue; cells in one row (the
+weather line, the meeting line, a ticker's price and change) join with ' · ' or a space, and a ticker's label is
+written once. Missing data dims a cell; long lines are shortened with '…'; emoji are dropped, CJK draws in the
+WebView's fallback font (the outline subsets are ASCII). Keep-clear box 300 x 140; measured in the simulator: 94.5 %
+of the screen clear glass (the concept: 91.5 %). Coding alerts need the bridge's session list (Orca rows with
+`needsYouAt` = waiting, `finishedAt` in the last two hours = finished; new fields `feed.coding` and `coding.done`).
+Preview next to the concept: `.local/hud-home-v1/rain-archive-vs-concept.png` (the concept put through the
+simulator's display curve, alpha about 255 * (level / 15)^(1/3), so both read alike); `scripts/check-hud-styles-simulator.mjs`
+captures every registered style.
+
 ## Glasses build v1
 
 Style: "Vector Ledger" (Eugene, 2026-12-11: the name of track 1, the terminal / pixel / aviation designs v1-v1.2; a

@@ -35,7 +35,8 @@ const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pur
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
 const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
-const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger });
+const rainArchiveMod = load('hud-home/styles/rain-archive.ts', {});
+const stylesMod = load('hud-home/styles/index.ts', { './vector-ledger': vectorLedger, './rain-archive': rainArchiveMod });
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
   './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod });
 const weather = load('hud-home/hud-weather.ts');
@@ -53,7 +54,7 @@ function controller(over = {}) {
     readers: { provider: () => 'bloomberg', quotas: () => [],
       quotesFor: async symbols => { asked.push(...symbols); return symbols.map(symbol => ({ symbol, last: 100, changePct: 1.5 })); },
       readMessages: async () => ({ items: [], unread: 0 }), readAgenda: async () => [], readUsage: async () => ({}),
-      readMailUnread: async () => null, readCodingWaiting: async () => null, readWeather: async () => null, readBatteries: async () => ({}) },
+      readMailUnread: async () => null, readCoding: async () => null, readWeather: async () => null, readBatteries: async () => ({}) },
     changed: () => {}, setTimer: () => 0, clearTimer: () => {},
     ...over,
   };
@@ -96,7 +97,7 @@ test('every standard complication is offered where the slot kind can draw it, th
   for (const f of ['claude.5h', 'codex.week', 'agy.other.week', 'weather.temp', 'weather.cond', 'battery.glasses', 'battery.phone', 'market.open',
     'index.move', 'ticker.change', 'messages.unread', 'mail.unread', 'coding.waiting']) assert.ok(dial.includes(f), `dial: ${f}`);
   assert.ok(readout.includes('meeting.title') && readout.includes('date') && readout.includes('weather.cond'));
-  assert.deepEqual(plain(list).sort(), ['feed.agenda', 'feed.messages']);
+  assert.deepEqual(plain(list).sort(), ['feed.agenda', 'feed.coding', 'feed.messages']);
   assert.ok(arc.includes('day.rose') && !dial.includes('day.rose'));
   assert.ok(!bar.includes('weather.cond') && !bar.includes('date'), 'a bar draws numbers only');
   for (const kind of ['dial', 'readout', 'bar', 'list', 'arc']) for (const f of catalog.fieldsForKind(H, kind)) assert.ok(H.FIELD[f.field], f.field);
@@ -288,9 +289,10 @@ function choose(document, select, value) {
   select.dispatchEvent(new document.defaultView.Event('change'));
 }
 test('the phone card: one row per slot, partners side by side, a typed symbol is checked once, reset clears', async () => {
-  const { document } = parseHTML('<html><body><p id="hud-style"></p><div id="hud-slots"></div><button id="hud-reset">Reset</button></body></html>');
+  const { document } = parseHTML('<html><body><div id="hud-style"></div><div id="hud-slots"></div><button id="hud-reset">Reset</button></body></html>');
   const { hud } = controller();
   let overrides = {};
+  let styleNow = 'vector-ledger';
   const checked = [];
   const w = weather.createHudWeather({ fetch: async () => ({ ok: false }), now: () => NOW, geolocation: () => undefined, load: async () => '', save: async () => {}, locale: () => 'en-GB' });
   await w.load();
@@ -301,12 +303,18 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
     watchlist: async () => ['NVDA US Equity', 'AAPL US Equity'],
     checkTicker: async symbol => { checked.push(symbol); return symbol === 'MSFT US Equity'; },
     unavailable: () => new Set(['battery.phone']), weather: w, weatherChanged: () => {},
+    styles: () => [{ id: 'vector-ledger', name: 'Vector Ledger', resetLabel: 'v1.2' }, { id: 'rain-archive', name: 'Rain Archive', resetLabel: 'Rain Archive' }],
+    style: () => styleNow, setStyle: async id => { styleNow = id; },
   });
   await card.refreshWatchlist();
   const host = document.getElementById('hud-slots');
   // The style's proper name, the words around it in the language (Eugene, 2026-12-11: track 1 is 'Vector Ledger').
   assert.equal(design.HUD_DESIGN_STYLE, 'Vector Ledger');
-  assert.equal(document.getElementById('hud-style').textContent, 'HUD style: Vector Ledger');
+  const styleSel = document.getElementById('hud-style').querySelector('select');
+  assert.deepEqual([...styleSel.options].map(o => o.textContent), ['Vector Ledger', 'Rain Archive']);
+  assert.equal([...styleSel.options].find(o => o.selected).value, 'vector-ledger');
+  assert.match(document.getElementById('hud-style').textContent, /^HUD style/);
+  assert.equal(document.getElementById('hud-reset').textContent, 'Reset to v1.2');
   assert.equal(host.querySelectorAll('.hud-slot').length, hud.base.slots.length);
   assert.equal(host.querySelectorAll('.hud-pair').length, 5, 'five mirror pairs side by side');
   const nvda = () => host.querySelector('[data-slot="nvda"]');
@@ -409,4 +417,62 @@ test('Demo mode never draws a real ticker or index: every market slot shows a De
     assert.ok(m, `${name} is in markets-demo.ts`);
     assert.deepEqual([Number(m[1]), Number(m[2])], [last, change], name);
   }
+});
+
+// ---- HUD styles (2026-12-11): the registry, the per-style overrides and Rain Archive (styles/rain-archive.ts). ----
+const keepBoxOf = d => { const kc = d.global.keepClear; return [288 - kc.w / 2, 144 - kc.h / 2, 288 + kc.w / 2, 144 + kc.h / 2]; };
+const overlaps = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+
+test('styles: the picker switches style; each style keeps its own overrides and its own reset label', () => {
+  const { hud } = controller();
+  assert.deepEqual(plain(hud.styles().map(s => [s.id, s.name, s.track, s.resetLabel])),
+    [['vector-ledger', 'Vector Ledger', 1, 'v1.2'], ['rain-archive', 'Rain Archive', 2, 'Rain Archive']]);
+  hud.setOverrides({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
+  assert.equal(hud.setStyle('rain-archive'), true);
+  assert.equal(hud.base.name, 'Rain Archive');
+  assert.deepEqual(plain(hud.overrides()), {}, 'Rain Archive starts with no changes');
+  const o = catalog.parseOverrides(JSON.stringify({ mkt: { field: 'market.close', params: { exchange: 'HKEX' } }, nyse: { field: 'time.clock' } }), hud.base, hud.hud);
+  assert.deepEqual(Object.keys(plain(o)), ['mkt'], "Vector Ledger's slot ids are not Rain Archive's");
+  hud.setOverrides(plain(o));
+  assert.equal(hud.design().slots.find(s => s.id === 'mkt').params.exchange, 'HKEX');
+  hud.setStyle('vector-ledger');
+  assert.equal(hud.design().slots.find(s => s.id === 'nyse').params.exchange, 'TSE', 'Vector Ledger kept its own change');
+  assert.equal(plain(hud.overridesFor('rain-archive')).mkt.params.exchange, 'HKEX');
+  assert.equal(hud.setStyle('nope'), false);
+  // Every Rain Archive slot is editable with the standard catalogue: its kinds are catalogue kinds.
+  for (const s of rainArchiveMod.RAIN_DESIGN.slots) if (s.kind !== 'modules') assert.ok(catalog.fieldsForKind(hud.hud, s.kind).some(f => f.field === s.field), `${s.id}: ${s.field} fits ${s.kind}`);
+});
+
+test('Rain Archive: every slot drawn with full lists, nothing off the screen, the centre clear, mostly clear glass', () => {
+  const { hud } = controller({ demo: () => true });
+  hud.setStyle('rain-archive');
+  const d = data.hudData(home.demoDesign(hud.design()), { ...hud.inputs(),
+    messages: [{ from: 'A long sender name', text: 'x'.repeat(200) }, { from: '陳大文', text: '明天見 🙂' }, { from: 'Ops', text: 'Build 418 ok' }],
+    coding: [{ state: 'waiting', ws: 'a-very-long-workspace-name', text: 'Approve the plan that is long' }, { state: 'done', ws: 'markets', text: 'Tests pass' }],
+    textFilter: fonts.hudTextFilter(Object.values(hud.hud.FONTS)) });
+  const style = hud.style();
+  const canvas = render.softCanvas();
+  const shown = home.demoDesign(hud.design());
+  const frame = render.styleFrame(hud.hud, shown, d, { bridge: true, demo: true, now: NOW });
+  const report = style.draw(canvas.ctx, frame);
+  assert.deepEqual(plain(report.warnings), []);
+  assert.deepEqual(plain(report.slots.map(s => s.id)).sort(), plain(shown.slots.filter(s => s.show).map(s => s.id)).sort());
+  const keep = keepBoxOf(shown);
+  for (const s of report.slots) assert.equal(overlaps(s.box, keep), false, `${s.id} enters the clear centre`);
+  for (const t of report.texts) assert.equal(overlaps([t.x0, t.y0, t.x1, t.y1], keep), false, `"${t.text}" enters the clear centre`);
+  // Lit pixels (dots, meters, marks, rail) plus the text boxes: the concept's ~90 % clear glass, the centre 100 %.
+  const lit = new Set();
+  for (let i = 0; i < 576 * 288; i++) if (canvas.data[i * 4 + 1] > 0) lit.add(i);
+  for (const t of report.texts) for (let y = Math.floor(t.y0); y < Math.ceil(t.y1); y++) for (let x = Math.floor(t.x0); x < Math.ceil(t.x1); x++) lit.add(y * 576 + x);
+  assert.ok(1 - lit.size / (576 * 288) >= 0.85, `clear share ${(1 - lit.size / (576 * 288)).toFixed(3)}`);
+  for (const p of lit) { const x = p % 576, y = Math.floor(p / 576); assert.ok(!(x >= keep[0] && x < keep[2] && y >= keep[1] && y < keep[3]), `pixel ${x},${y} in the centre`); }
+  // The values: Demo securities only, the long message clipped, the CJK kept and the emoji dropped.
+  const texts = report.texts.map(t => t.text).join(' | ');
+  for (const v of ['DEMO500', 'DEMOTECH', 'FBKM US', 'NYSE', 'CL 5H', '42%', '陳大文', 'Approve']) assert.ok(texts.includes(v), `${v} in ${texts}`);
+  assert.ok(!/NVDA|SPX|NDX|🙂/.test(texts), texts);
+  assert.ok(report.texts.some(t => t.clipped), 'a long line is clipped');
+  // The whole frame through the app's pipeline: four tiles, 16 levels.
+  const f2 = hud.frame();
+  assert.equal(f2.tiles.length, 4);
+  assert.ok(new Set(f2.tiles.flat()).size <= 16);
 });

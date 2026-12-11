@@ -56,6 +56,7 @@ export type HudStyleFrame = {
   hud: HudRenderer;                        // the editor's renderer: field catalogue, pixel fonts, drawHud
   ink(level: number): string;              // the CSS colour of a G2 level 0-15
   measure(text: string, font: HudFontSpec): number;   // width in px of an outline-font text
+  fit(text: string, font: HudFontSpec, maxW: number): { s: string; clipped: boolean };  // shortened with '…' to maxW
   css(font: HudFontSpec): string;          // the ctx.font string for that spec
 };
 
