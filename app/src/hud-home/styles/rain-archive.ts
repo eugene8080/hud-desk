@@ -2,11 +2,12 @@
 // Borderless archival monospace HUD with fading outer micro-dot rain coordinate veils, thin vertical datum
 // threads with anchor nodes, soft L1-L3 ambient bloom strictly behind large focal anchors (clock, meeting
 // highlight ribbon, raindrop orb — never blurring small body text on the G2), 3x15 dot-matrix usage bars,
-// crisp CJK-safe Scientifica bottom feeds, and a dotted bottom whisper rail with a glowing raindrop orb +
-// phosphor trail.
+// crisp smooth Blex Mono feeds (4.5 px cap height anti-aliased into 16 levels, with bundled CJK pixel fallback),
+// and a dotted bottom whisper rail with a glowing raindrop orb + phosphor trail.
 //
-// Concept-art proportions with body text pinned to the Scientifica floor (7 px cap height; never smaller
-// than Scientifica), delicate 2x1 micro-dot bars, and 93.8% clear glass (100% clear 180x110 centre).
+// Concept-art proportions with all small text sized by cap height in smooth Blex Mono / Roboto Mono
+// (4.5 px feeds/meters/market rows, 5.0 px weather/rail, 5.5 px date/meeting, 6.0 px exchange, 19.5 px clock),
+// delicate 2x1 micro-dot bars, and ~94% clear glass (100% clear 180x110 centre).
 //
 // Pure: no DOM, clock, or network. Every slot is a standard HudSlot from the same complication catalogue so
 // Settings > HUD home can swap any field or parameter on the phone.
@@ -27,10 +28,10 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
     render: 'smooth',
     line: 1,
     font: 'blexmono',
-    fontSize: 7,
+    fontSize: 4.5,
     weight: 400,
     labelFont: 'blexmono',
-    labelSize: 7,
+    labelSize: 4.5,
     labelWeight: 400,
     glow: false,       // Localized optical bloom is painted in the backdrop; small body text stays razor-crisp.
     glowSize: 0,
@@ -61,8 +62,8 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
     { id: 'u5', kind: 'bar', field: 'agy.gemini.5h', params: {}, x: 116, y: 210, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
 
     // Bottom-left & bottom-right borderless feeds
-    { id: 'msgs', kind: 'list', field: 'feed.messages', params: {}, x: 116, y: 252, w: 142, scale: 1, line: 0, font: 'scientifica', labelFont: 'scientifica', weight: 0, mirror: 'coding', brightness: 15, style: 'left', show: true, lines: 3, title: false },
-    { id: 'coding', kind: 'list', field: 'feed.coding', params: {}, x: 460, y: 252, w: 142, scale: 1, line: 0, font: 'scientifica', labelFont: 'scientifica', weight: 0, mirror: 'msgs', brightness: 15, style: 'right', show: true, lines: 2, title: false },
+    { id: 'msgs', kind: 'list', field: 'feed.messages', params: {}, x: 116, y: 252, w: 142, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'coding', brightness: 13, style: 'left', show: true, lines: 3, title: false },
+    { id: 'coding', kind: 'list', field: 'feed.coding', params: {}, x: 460, y: 252, w: 142, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'msgs', brightness: 14, style: 'right', show: true, lines: 2, title: false },
 
     // Bottom-centre whisper rail
     { id: 'modules', kind: 'modules', field: 'modules', params: {}, x: 288, y: 266, w: 184, scale: 1, line: 0, font: 'robotomono', labelFont: 'robotomono', weight: 500, mirror: '', brightness: 15, style: 'tube', show: true },
@@ -72,7 +73,8 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
 // Alias kept for shared HUD style tests expecting RAIN_DESIGN.
 export const RAIN_DESIGN: HudDesign = RAIN_ARCHIVE_DESIGN;
 
-// Compact typography & layout metrics faithful to the concept art while keeping all text >= Scientifica (7 px cap).
+// Compact typography & layout metrics faithful to the concept art: smooth Blex Mono sized by cap height
+// (4.5 px smallest cap height empirically picked from 4.0 / 4.5 / 5.0 px 16-level legibility comparison).
 type LayoutSpec = {
   lx: number; rx: number; textLeft: number; rightX: number;
   clockCap: number; clockAltCap: number; clockY: number; clockBloom: [number, number, number, number, number];
@@ -81,8 +83,8 @@ type LayoutSpec = {
   mktOpenCap: number; mktOpenY: number; mktRowCap: number; mktRowsY: [number, number, number];
   barYs: [number, number, number, number, number]; barCap: number; barX: number; barValX: number;
   barCols: number; barPitchX: number; barPitchY: number; barDotW: number; barDotH: number;
-  msgsY: number; msgsPitch: number; msgsMaxRight: number; msgsCap: number; msgsPixel: boolean;
-  codingY: number; codingPitch: number; codingMinLeft: number; codingCap: number; codingPixel: boolean;
+  msgsY: number; msgsPitch: number; msgsMaxRight: number; msgsCap: number;
+  codingY: number; codingPitch: number; codingMinLeft: number; codingCap: number;
   railY: number; railCap: number; railSpan: number; railStep: number;
   veilPeak: number; veilCols: number[];
 };
@@ -90,14 +92,14 @@ type LayoutSpec = {
 const LAYOUT: LayoutSpec = {
   lx: 34, rx: W - 35, textLeft: 46, rightX: 531,
   clockCap: 19.5, clockAltCap: 15, clockY: 32, clockBloom: [87, 32, 54, 21, 2.5],
-  dateCap: 7.0, dateY: 50, wxCap: 7.0, wxY: 61, wxMaxRight: 184,
-  mtgCap: 7.0, mtgY: 29, mtgRibbonX0: 392, mtgRibbonY0: 21, mtgRibbonY1: 37, mtgMaxW: 132,
-  mktOpenCap: 7.5, mktOpenY: 51, mktRowCap: 7.0, mktRowsY: [64, 75, 86],
-  barYs: [164, 175, 186, 197, 208], barCap: 7.0, barX: 79, barValX: 150,
+  dateCap: 5.5, dateY: 49, wxCap: 5.0, wxY: 59, wxMaxRight: 184,
+  mtgCap: 5.5, mtgY: 29, mtgRibbonX0: 394, mtgRibbonY0: 22, mtgRibbonY1: 36, mtgMaxW: 128,
+  mktOpenCap: 6.0, mktOpenY: 50, mktRowCap: 4.5, mktRowsY: [61, 70, 79],
+  barYs: [168, 178, 188, 198, 208], barCap: 4.5, barX: 70, barValX: 135,
   barCols: 15, barPitchX: 3, barPitchY: 2, barDotW: 2, barDotH: 1,
-  msgsY: 236, msgsPitch: 13, msgsMaxRight: 184, msgsCap: 7.0, msgsPixel: true,
-  codingY: 242, codingPitch: 14, codingMinLeft: 392, codingCap: 7.0, codingPixel: true,
-  railY: 261, railCap: 7.0, railSpan: 170, railStep: 34,
+  msgsY: 236, msgsPitch: 11, msgsMaxRight: 188, msgsCap: 4.5,
+  codingY: 242, codingPitch: 13, codingMinLeft: 392, codingCap: 4.5,
+  railY: 261, railCap: 5.0, railSpan: 170, railStep: 34,
   veilPeak: 3.4, veilCols: [6, 13, 20, 27, 41, 48, 55, 62, 69, 76],
 };
 
@@ -146,78 +148,6 @@ function parsePixel(f: HudPixelFont): ParsedPixelFont {
   const out = { f, map, capH: HGlyph ? r1 - r0 + 1 : f.ascent, capTop: top };
   pixelCache.set(f, out);
   return out;
-}
-
-// Measure & draw crisp pixel text using Scientifica (7 px cap height, 5 px ASCII advance, full CJK coverage).
-function measurePixel(str: string, pxFont: ParsedPixelFont): number {
-  let w = 0;
-  for (const ch of Array.from(str)) {
-    const g = pxFont.map.get(ch.codePointAt(0)!);
-    w += g ? g.adv : 5;
-  }
-  return w;
-}
-
-function clipPixel(str: string, maxW: number, pxFont: ParsedPixelFont): { text: string; width: number; clipped: boolean } {
-  const full = measurePixel(str, pxFont);
-  if (full <= maxW + 0.5) return { text: str, width: full, clipped: false };
-  const ell = pxFont.map.has(0x2026) ? '\u2026' : '...';
-  const ellW = measurePixel(ell, pxFont);
-  let out = '', w = 0;
-  for (const ch of Array.from(str)) {
-    const cw = measurePixel(ch, pxFont);
-    if (w + cw + ellW > maxW + 0.5) break;
-    out += ch;
-    w += cw;
-  }
-  const text = out.trimEnd() + ell;
-  return { text, width: measurePixel(text, pxFont), clipped: true };
-}
-
-function drawPixelText(
-  ctx: HudContext,
-  ink: (level: number) => string,
-  report: HudReport,
-  pxFont: ParsedPixelFont,
-  slotId: string,
-  raw: string,
-  x: number,
-  yCenter: number,
-  maxW: number,
-  align: 'left' | 'center' | 'right',
-  level: number,
-): number {
-  const s = raw.trim();
-  if (!s || maxW <= 0) return 0;
-  const fit = clipPixel(s, maxW, pxFont);
-  const x0 = Math.round(align === 'center' ? x - fit.width / 2 : align === 'right' ? x - fit.width : x);
-  const topPx = Math.round(yCenter - pxFont.capH / 2) - pxFont.capTop;
-  const basePx = topPx + pxFont.f.ascent;
-  ctx.fillStyle = ink(level);
-  let pen = x0;
-  for (const ch of Array.from(fit.text)) {
-    const g = pxFont.map.get(ch.codePointAt(0)!);
-    if (g) {
-      const gy = basePx - g.h - g.yo;
-      for (let r = 0; r < g.h; r++) {
-        const row = g.rows[r];
-        if (!row) continue;
-        for (let c = 0; c < g.w; c++) {
-          if (!((row >>> (g.bits - 1 - c)) & 1)) continue;
-          let e = c;
-          while (e + 1 < g.w && ((row >>> (g.bits - 2 - e)) & 1)) e++;
-          ctx.fillRect(pen + g.xo + c, gy + r, e - c + 1, 1);
-          c = e;
-        }
-      }
-      pen += g.adv;
-    } else {
-      pen += 5;
-    }
-  }
-  const desc = /[gjpqy,;]/.test(fit.text) ? pxFont.f.height - pxFont.f.ascent : 0;
-  report.texts.push({ slot: slotId, text: fit.text, x0, y0: topPx + pxFont.capTop, x1: x0 + fit.width, y1: basePx + desc, clipped: fit.clipped });
-  return fit.width;
 }
 
 // Measure text width using outline font metrics for ASCII and the bundled Scientifica/CJK table for non-ASCII.
@@ -285,7 +215,7 @@ function drawMixedText(
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     ctx.fontKerning = 'none';
-    ctx.fillText(fit.text, Math.round(x0), base);
+    ctx.fillText(fit.text, x0, base);
   } else {
     const monoAdv = vf ? (vf.adv['30'] ?? vf.upm * 0.6) / vf.upm * em : cap * 0.65;
     let pen = Math.round(x0);
@@ -642,19 +572,6 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     report.slots.push({ id: s.id, kind: s.kind, box: [x0, y0, x1, y1] });
   };
   const showVal = (s: HudSlot) => frame.resolve(s);
-  const drawBody = (
-    usePixel: boolean,
-    slotId: string,
-    raw: string,
-    x: number,
-    y: number,
-    cap: number,
-    maxW: number,
-    align: 'left' | 'center' | 'right',
-    level: number,
-  ) => (usePixel && pxFont
-    ? drawPixelText(ctx, ink, report, pxFont, slotId, raw, x, y, maxW, align, level)
-    : drawMixedText(ctx, hud, ink, report, pxFont, slotId, raw, x, y, cap, maxW, align, level, 'blexmono', 400));
 
   // 2. Upper-left: hero time, date, combined crisp weather/sub-readout line
   const timeSlot = byId.get('time');
@@ -677,9 +594,9 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     let pen = spec.textLeft;
     for (let i = 0; i < wxSlots.length; i++) {
       const s = wxSlots[i];
-      if (i > 0 && pen + 12 < spec.wxMaxRight) {
-        drawMixedText(ctx, hud, ink, report, pxFont, s.id, '\u00b7', pen + 3, spec.wxY, spec.wxCap, 10, 'left', Math.max(1, s.brightness - 4), 'blexmono', 400);
-        pen += 11;
+      if (i > 0 && pen + 10 < spec.wxMaxRight) {
+        drawMixedText(ctx, hud, ink, report, pxFont, s.id, '\u00b7', pen + 2, spec.wxY, spec.wxCap, 10, 'left', Math.max(1, s.brightness - 4), 'blexmono', 400);
+        pen += 8;
       }
       const f = showVal(s);
       const val = f.type === 'pct' ? (f.full || f.text) : f.text;
@@ -705,9 +622,9 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     if (mtgTitle) {
       const ft = showVal(mtgTitle);
       const titleTxt = (ft.text && ft.text !== '--' ? ft.text : '--').toUpperCase();
-      const sepGap = mtgIn ? inW + 12 : 0;
+      const sepGap = mtgIn ? inW + 10 : 0;
       if (mtgIn) {
-        drawMixedText(ctx, hud, ink, report, pxFont, mtgTitle.id, '\u00b7', rightX - inW - 6, spec.mtgY, spec.mtgCap, 8, 'center', Math.max(2, mtgTitle.brightness - 4), 'blexmono', 400);
+        drawMixedText(ctx, hud, ink, report, pxFont, mtgTitle.id, '\u00b7', rightX - inW - 5, spec.mtgY, spec.mtgCap, 8, 'center', Math.max(2, mtgTitle.brightness - 4), 'blexmono', 400);
       }
       const avail = Math.max(40, spec.mtgMaxW - sepGap);
       const tw = drawMixedText(ctx, hud, ink, report, pxFont, mtgTitle.id, titleTxt, rightX - sepGap, spec.mtgY, spec.mtgCap, avail, 'right', mtgTitle.brightness, 'blexmono', 400);
@@ -740,9 +657,9 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     }
     const valW = drawMixedText(ctx, hud, ink, report, pxFont, s.id, valTxt, rightX, y, spec.mktRowCap, 98, 'right', s.brightness, 'blexmono', 400);
     const lbl = (f.short || '').toUpperCase();
-    const lblMax = Math.max(18, 140 - valW - 5);
-    const lblW = drawMixedText(ctx, hud, ink, report, pxFont, s.id, lbl, rightX - valW - 5, y, spec.mktRowCap, lblMax, 'right', Math.max(2, s.brightness - 3), 'blexmono', 400);
-    rec(s, rightX - valW - 5 - lblW, y - 4, rightX, y + 4);
+    const lblMax = Math.max(18, 140 - valW - 4);
+    const lblW = drawMixedText(ctx, hud, ink, report, pxFont, s.id, lbl, rightX - valW - 4, y, spec.mktRowCap, lblMax, 'right', Math.max(2, s.brightness - 2), 'blexmono', 400);
+    rec(s, rightX - valW - 4 - lblW, y - 4, rightX, y + 4);
   }
 
   // 4. Lower-left: 5 dot-matrix usage bars (any numeric complication works seamlessly)
@@ -763,40 +680,40 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     rec(s, spec.textLeft, y - 4, spec.barValX, y + 4);
   }
 
-  // 5. Bottom-left: borderless 3-line rolling Messages (crisp 7 px Scientifica pixel text, full CJK support)
+  // 5. Bottom-left: borderless 3-line rolling Messages (smooth 4.5 px cap Blex Mono + bundled CJK pixel fallback)
   const msgsSlot = byId.get('msgs');
   if (msgsSlot) {
     const lines = Math.max(1, Math.min(4, Number(msgsSlot.lines ?? 3)));
     const rows = resolveListRows(msgsSlot.field, data).slice(0, lines);
     if (!rows.length) {
-      drawBody(spec.msgsPixel, msgsSlot.id, '--', spec.textLeft, spec.msgsY, spec.msgsCap, spec.msgsMaxRight - spec.textLeft, 'left', Math.max(2, msgsSlot.brightness - 8));
+      drawMixedText(ctx, hud, ink, report, pxFont, msgsSlot.id, '--', spec.textLeft, spec.msgsY, spec.msgsCap, spec.msgsMaxRight - spec.textLeft, 'left', Math.max(2, msgsSlot.brightness - 7), 'blexmono', 400);
     } else {
       for (let i = 0; i < rows.length; i++) {
         const y = spec.msgsY + i * spec.msgsPitch;
         const row = rows[i];
         let x = spec.textLeft;
         if (row.mark) {
-          drawCodingMark(ctx, ink, row.mark, x + 2, y, row.mark === 'waiting' ? 15 : Math.max(3, msgsSlot.brightness - 4));
+          drawCodingMark(ctx, ink, row.mark, x + 2, y, row.mark === 'waiting' ? 15 : Math.max(3, msgsSlot.brightness - 3));
           x += 9;
         }
         if (row.head) {
-          const hw = drawBody(spec.msgsPixel, msgsSlot.id, row.head, x, y, spec.msgsCap, Math.max(20, (spec.msgsMaxRight - x) * 0.48), 'left', msgsSlot.brightness);
-          x += hw + 4;
+          const hw = drawMixedText(ctx, hud, ink, report, pxFont, msgsSlot.id, row.head, x, y, spec.msgsCap, Math.max(20, (spec.msgsMaxRight - x) * 0.48), 'left', msgsSlot.brightness, 'blexmono', 400);
+          x += hw + 3;
         }
         if (row.body && x < spec.msgsMaxRight - 8) {
-          drawBody(spec.msgsPixel, msgsSlot.id, row.body, x, y, spec.msgsCap, spec.msgsMaxRight - x, 'left', Math.max(2, msgsSlot.brightness - 3));
+          drawMixedText(ctx, hud, ink, report, pxFont, msgsSlot.id, row.body, x, y, spec.msgsCap, spec.msgsMaxRight - x, 'left', Math.max(2, msgsSlot.brightness - 3), 'blexmono', 400);
         }
       }
     }
     rec(msgsSlot, spec.textLeft, spec.msgsY - 5, spec.msgsMaxRight, spec.msgsY + (lines - 1) * spec.msgsPitch + 5);
   }
 
-  // 6. Bottom-right: borderless 2-line Coding notifications (crisp pixel diamond/check + CJK-safe text)
+  // 6. Bottom-right: borderless 2-line Coding notifications (crisp pixel diamond/check + smooth 4.5 px Blex Mono / CJK)
   if (codingSlot) {
     const lines = Math.max(1, Math.min(3, Number(codingSlot.lines ?? 2)));
     const rows = codingRows.slice(0, lines);
     if (!rows.length) {
-      drawBody(spec.codingPixel, codingSlot.id, '--', rightX, spec.codingY, spec.codingCap, rightX - spec.codingMinLeft, 'right', Math.max(2, codingSlot.brightness - 8));
+      drawMixedText(ctx, hud, ink, report, pxFont, codingSlot.id, '--', rightX, spec.codingY, spec.codingCap, rightX - spec.codingMinLeft, 'right', Math.max(2, codingSlot.brightness - 7), 'blexmono', 400);
     } else {
       for (let i = 0; i < rows.length; i++) {
         const y = spec.codingY + i * spec.codingPitch;
@@ -805,15 +722,15 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
         const markGap = row.mark ? 12 : 0;
         const avail = rightX - spec.codingMinLeft - markGap;
         // Keep the action text readable when a workspace name alone would fill the whole line.
-        if (row.head && row.body && pxFont && measurePixel(lineTxt, pxFont) > avail + 0.5) {
+        if (row.head && row.body && measureMixed(lineTxt, spec.codingCap, 'blexmono', hud, pxFont) > avail + 0.5) {
           const headMax = Math.max(24, Math.floor(avail * 0.44));
-          const fitHead = clipPixel(row.head.replace(/:$/, ''), headMax - 5, pxFont).text;
+          const fitHead = clipMixed(row.head.replace(/:$/, ''), headMax - 4, spec.codingCap, 'blexmono', hud, pxFont).text;
           lineTxt = `${fitHead}: ${row.body}`;
         }
         const lv = row.mark === 'waiting' ? codingSlot.brightness : Math.max(2, codingSlot.brightness - 3);
-        const tw = drawBody(spec.codingPixel, codingSlot.id, lineTxt, rightX, y, spec.codingCap, avail, 'right', lv);
+        const tw = drawMixedText(ctx, hud, ink, report, pxFont, codingSlot.id, lineTxt, rightX, y, spec.codingCap, avail, 'right', lv, 'blexmono', 400);
         if (row.mark) {
-          drawCodingMark(ctx, ink, row.mark, rightX - tw - (row.mark === 'done' ? 8 : 7), y, row.mark === 'waiting' ? 15 : Math.max(3, codingSlot.brightness - 4));
+          drawCodingMark(ctx, ink, row.mark, rightX - tw - (row.mark === 'done' ? 8 : 7), y, row.mark === 'waiting' ? 15 : Math.max(3, codingSlot.brightness - 3));
         }
       }
     }

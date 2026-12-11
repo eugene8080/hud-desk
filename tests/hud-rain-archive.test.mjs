@@ -1,8 +1,8 @@
 // Track 2 Direction 05 — Rain Archive (2026-12-11; app/src/hud-home/styles/rain-archive.ts):
 // 576x288 16-level G2 rendering through the shared HudStyle registry and shared test loader (tests/app-loader.mjs),
-// 100% clear 180x110 centre, >=90% clear glass, 3x15 dot-matrix meters, full Scientifica bottom feeds,
-// CJK/emoji safety, long-workspace action preservation, Extra dimming, dirty-tile diffing, complication swaps,
-// and flat compact Settings > HUD home rendering on main's HUD style picker.
+// 100% clear 180x110 centre, >=90% clear glass, 3x15 dot-matrix meters, smooth 4.5 px cap Blex Mono feeds
+// fitting full sentences, CJK/emoji safety, long-workspace action preservation, Extra dimming, dirty-tile diffing,
+// complication swaps, and flat compact Settings > HUD home rendering on main's HUD style picker.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -85,12 +85,27 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
     assert.equal(full[y * 576 + x], 0, `keep-clear centre pixel (${x},${y}) must be level 0`);
   }
 
-  // Key compact Rain Archive text elements are emitted, with Demo securities only and full Scientifica lines.
+  // Key compact Rain Archive text elements are emitted, with Demo securities only and full smooth Blex Mono feed lines.
   const texts = frame.report.texts.map(t => t.text);
-  for (const want of ['14:32', 'FRI 11 DEC', '21°', 'CLOUD', '78%', 'DESIGN REVIEW', '28M', 'NYSE 7H58', 'DEMO500', 'DEMOTECH', 'FBKM US', 'CL 5H', '42%', 'Alex:', 'Build 412 passed', 'hud-home:', 'markets: Tests pass', 'CODE', 'MKTS']) {
+  for (const want of ['14:32', 'FRI 11 DEC', '21°', 'CLOUD', '78%', 'DESIGN REVIEW', '28M', 'NYSE 7H58', 'DEMO500', 'DEMOTECH', 'FBKM US', 'CL 5H', '42%', 'Alex:', 'Still on for lunch tomorrow?', 'Sent the deck, see page 4', 'Build 412 passed', 'hud-home:', 'markets: Tests pass', 'CODE', 'MKTS']) {
     assert.ok(texts.some(t => t.includes(want)), `missing "${want}" in: ${texts.join(' | ')}`);
   }
+  for (const t of frame.report.texts.filter(x => x.slot === 'msgs' || x.slot === 'coding')) {
+    assert.equal(t.clipped, false, `standard Demo feed line should fit without clipping: "${t.text}"`);
+  }
   assert.ok(!texts.some(t => /\b(NVDA|SPX|NDX)\b/.test(t)), `Demo mode must not show real tickers: ${texts.join(' | ')}`);
+
+  // Confirm small feeds draw through smooth outline font (Blex Mono, 4.5 px cap) rather than bitmap glyphs.
+  const probe = render.softCanvas();
+  const shown = home.demoDesign(hud.design());
+  const fProbe = render.styleFrame(hud.hud, shown, hud.data(), { bridge: true, demo: true, now: NOW });
+  hud.style().draw(probe.ctx, fProbe);
+  const feedFill = probe.texts.find(t => t.text.includes('Still on for lunch tomorrow?'));
+  assert.ok(feedFill, 'message feed drawn via fillText (smooth Blex Mono)');
+  assert.match(feedFill.font, /HUDF-blexmono/, `expected Blex Mono outline font, got ${feedFill.font}`);
+  const codingFill = probe.texts.find(t => t.text.includes('markets: Tests pass'));
+  assert.ok(codingFill, 'coding feed drawn via fillText (smooth Blex Mono)');
+  assert.match(codingFill.font, /HUDF-blexmono/, `expected Blex Mono outline font, got ${codingFill.font}`);
 
   // Extra dimming scales bright pixels cleanly without turning any lit pixel off.
   const dim = makeHud({ inkLevel: () => 5 });
