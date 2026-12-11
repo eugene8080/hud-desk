@@ -564,6 +564,11 @@ if (lifestyleMode) {
 const aiSummaries = aiChats.map(({ history, pending, ...summary }) => summary);
 const aiSettings = { engines: aiEngines, keySources: { openrouter: 'file', gemini: 'phone', local: 'phone' }, ollamaWebNeedsCredits: false };
 const api = `
+// Markets (2026-12-11): the same invented Demo companies as app/src/markets-demo.ts (never a live provider).
+import { DEMO_MARKETS_PROVIDER, demoMarkets } from '/src/markets-demo.ts';
+import { parseCompanyAnswer } from '/src/markets-company.ts';
+import { parseIntradayAnswer } from '/src/markets-intraday.ts';
+const marketQuery = (symbol, provider, options) => new URLSearchParams(Object.assign({}, symbol ? { symbol } : {}, provider ? { provider } : {}, options && options.refresh ? { refresh: '1' } : {}));
 const aiSettings = ${JSON.stringify(aiSettings)};
 const aiSummaries = ${JSON.stringify(aiSummaries)};
 const aiChats = ${JSON.stringify(aiChats)};
@@ -593,9 +598,18 @@ export const api={
   health:async()=>({ok:true}),
   // A page the glasses rejected (app/src/main.ts logPageRejection, 2026-12-08): the sizes line goes to the console here.
   diagPage:async(line)=>{console.log('Store preview: page rejected:',line);return {ok:true};},
-  capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat','reader','ai'],ai:${JSON.stringify(aiEngines.map(engine => engine.id))},
+  capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat','reader','ai','markets'],ai:${JSON.stringify(aiEngines.map(engine => engine.id))},
     chatFeatures:{transcribe:true,translate:true},readerEngines:{text:true,marker:true,claude:true,codex:true},readerArchive:true,readerPage:true,readerDelete:true,readerFiles:true,
-    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,readerLibrary:true,readerNews:${newsFeeds.length},chatShare:true,chatSort:['recent','unread'],codingSort:['recent','activity'],aiCalendar:true}),
+    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,readerLibrary:true,readerNews:${newsFeeds.length},chatShare:true,chatSort:['recent','unread'],codingSort:['recent','activity'],aiCalendar:true,
+    markets:{providers:[DEMO_MARKETS_PROVIDER]}}),
+  markets:{
+    settings:async()=>demoMarkets('GET','/api/markets/settings',new URLSearchParams(),{}),
+    saveSettings:async body=>demoMarkets('POST','/api/markets/settings',new URLSearchParams(),body||{}),
+    quotes:async(provider,options)=>demoMarkets('GET','/api/markets/quotes',marketQuery(undefined,provider,options),{}),
+    detail:async(symbol,provider,options)=>demoMarkets('GET','/api/markets/detail',marketQuery(symbol,provider,options),{}),
+    company:async(symbol,provider,options)=>parseCompanyAnswer(demoMarkets('GET','/api/markets/company',marketQuery(symbol,provider,options),{})),
+    intraday:async(symbol,provider,options)=>parseIntradayAnswer(demoMarkets('GET','/api/markets/intraday',marketQuery(symbol,provider,options),{})),
+  },
   ai:{
     engines:async()=>({engines:aiSettings.engines}),
     settings:async()=>aiSettings,

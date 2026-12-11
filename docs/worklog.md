@@ -23,6 +23,19 @@ the same key. Regression tests use invented data and cover older, unversioned an
 and the app build passed. The cache suite passed 13/13 and `npm test` passed 1,768 of 1,770 with 2 skipped and
 0 failures. Startup pruning was left out. Merge, beta, push and bridge restart are outside this worker's scope.
 
+2026-12-11 UTC worker store-markets-shots (Cursor Grok 4.7; NOT merged, no beta, no push, nothing uploaded): portal set
+for the Finance submission of build 1.0.273. Eight transparent 576x288 captures in `store/screenshots/portal-1273/`,
+upload order: Markets watchlist, Fabrikam Instruments overview (forward multiples with the analyst-count column),
+the ANR analyst page (2Y), quarterly EPS beats/misses, then byte-identical copies of portal-1232's coding, email,
+messaging-translate and AI Chat shots. The four new ones are also `store/screenshots/native/49`–`52` and the black
+previews beside them; gallery section 'New in 1.0.273'; the order is in store/listing.md 'Portal set for 1.0.273'.
+Demo data only (invented companies). Menu font Blex 8x19, Tube 1/2, Halo off, the list font of the 1.0.145 portal
+set. The watchlist row 0 reads HUD Desk 1.0.273. Company pages are pictures, so they show the page counter and
+'Demo data', not that version row. Shot 4 is quarterly EPS (Pg3/10), not the intraday chart: both fit, and the
+beat/miss column is what the entry describes. The store fixture now answers Markets from app/src/markets-demo.ts
+so the simulator can show the module. `node --test --test-concurrency=8 tests/*.test.mjs`: 1,768 tests, 1,766 pass,
+0 fail, 2 skipped. NOT done: merge, beta, Even Hub upload (his), site/ (a site push publishes).
+
 2026-12-11 UTC beta 1.0.273 (bridge 1.0.273): the Finance submission build (Eugene's choice: the ANR analyst page in it).
 Merged: worker markets-analysts (Antigravity, bafd2d0: forward analyst counts, ANR-style analyst page, per-broker
 page; coordinator review: invented firms and analysts only in Demo and tests) and speech-first-inference (Codex via

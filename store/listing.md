@@ -1,5 +1,5 @@
 # Even Hub listing — Orca Glass
-Updated: 2026-12-08
+Updated: 2026-12-11
 
 ## Draft: next public submission (prepared 2026-12-11; Finance track; build 1.0.273 uploaded with this note: Eugene's choice, after 1.0.272, so that the ANR analyst page is in it)
 
@@ -25,6 +25,30 @@ keys work without it), in-app purchases No.
 
 The store description in store/features.md ('Paste: store description') and store/description.txt names Markets
 (six apps).
+
+## Portal set for 1.0.273
+
+Agent: Cursor Grok 4.7, Orca worker for the coordinator (task task_a16210617889). Finance submission build 1.0.273.
+Repo only: nothing uploaded to Even Hub, site/ not touched. Demo data only (invented companies from
+app/src/markets-demo.ts). Menu font Blex 8x19, the list font of the 1.0.145 portal set; Background Tube 1/2, Halo off.
+Company pages are pictures that start from that font. The ticker is Fabrikam Instruments (FBKM US): every page fits.
+Shot 4 is the Quarterly EPS beats and misses page (Pg3/10). The intraday chart (Pg1/10) also fits; the beats page
+is the one in the set because the beat/miss column is the feature the entry describes.
+
+- Portal set, upload in this order (transparent originals; each byte-identical to its source):
+
+| Portal file | Same pixels as | Shows |
+| --- | --- | --- |
+| `screenshots/portal-1273/01-markets-watchlist.png` | `native/49-markets-watchlist.png` | Markets watchlist, Demo data: seven invented tickers with prices and moves. Row 0: HUD Desk 1.0.273, Demo data 01:00. |
+| `screenshots/portal-1273/02-markets-company.png` | `native/50-markets-company.png` | Fabrikam Instruments overview: valuation beside forward multiples, Analysts count on every row (38 down to 3). |
+| `screenshots/portal-1273/03-markets-analysts.png` | `native/51-markets-analysts.png` | Analyst page: consensus 4.50, Buy/Hold/Sell, 12M target, and the 2-year chart (Pg9/10). |
+| `screenshots/portal-1273/04-markets-beats.png` | `native/52-markets-beats.png` | Quarterly EPS (adjusted): Est, Act, Beat/(Miss), eight quarters; 2027Q4 not yet reported. |
+| `screenshots/portal-1273/05-coding-reader.png` | `portal-1232/01-coding-reader.png` | Coding reader (unchanged from the 1.0.232 set). |
+| `screenshots/portal-1273/06-email.png` | `portal-1232/04-email.png` | Email list (unchanged from the 1.0.232 set). |
+| `screenshots/portal-1273/07-messaging-translate.png` | `portal-1232/05-messaging-translate.png` | Messaging with translation (unchanged from the 1.0.232 set). |
+| `screenshots/portal-1273/08-ai-chat.png` | `portal-1232/07-ai-chat.png` | AI Chat (unchanged from the 1.0.232 set). |
+
+Gallery: `store/gallery.html`, section 'New in 1.0.273'. Eugene uploads the eight files. No portal action by this worker.
 
 ## Current status
 

@@ -101,6 +101,9 @@ facts) and update this section in the same commit.
 Updated 2026-12-11 UTC from the newest worklog entries:
 - 2026-12-11 UTC worker markets-cache-version (Codex GPT-6, NOT merged) tied saved Markets records to the bridge or app
   version that wrote them, so a deployment fetches a fresh view when its saved record predates the code. See docs/worklog.md.
+- 2026-12-11 UTC worker store-markets-shots (Cursor Grok 4.7; NOT merged): portal set `store/screenshots/portal-1273/`
+  for the Finance submission of 1.0.273 (Markets watchlist, Fabrikam overview, ANR page, quarterly EPS, then the
+  1.0.232 coding, email, messaging and AI Chat shots). Demo data only. Open: his upload. site/ not touched.
 - 2026-12-11 UTC beta 1.0.273 (bridge 1.0.273): Finance submission build: markets-analysts (ANR page, broker page,
   forward analyst counts) and the FunASR warm-up merged; public note and description updated. Open: his G2 check,
   Markets portal screenshots, his submission.
