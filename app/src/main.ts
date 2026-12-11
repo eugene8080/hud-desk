@@ -21,7 +21,7 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import type { AiEngineChoice, PictureEngine, ProcessingModel } from './api';
@@ -29,7 +29,7 @@ import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Lang, type LangPref } from './i18n';
 import { guardErrorScreen } from './guard-error';
 import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
-import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
+import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, usageProviders, usageSections, type ResetMode } from './usage-reset';
@@ -71,10 +71,10 @@ import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, pa
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
-import { detailLines, displaySymbol, marketChoiceLabelKey, marketSourceChoices, intradayMissingLine, intradaySource, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
+import { detailLines, displaySymbol, marketChoiceLabelKey, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
 import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from './markets-desk';
-import { chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, withChartFirst, type CompanyPage } from './markets-company';
+import { chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
@@ -3658,16 +3658,16 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
 
 // The quote and consensus pages retain their data time and their current page on refresh.
 function quoteTicker(symbol: string, result: MarketSecurity): TickerScreen {
-  const chart = marketIntradayPage(result, 'detail' in result ? result.detail.provider : currentMarketProvider());
+  const provider = 'detail' in result ? result.detail.provider : currentMarketProvider();
+  const leadPages = tickerLeadPages(result, provider);
   if (!('detail' in result)) {
     const text = marketsErrorText('error' in result ? result.error : 'failed');
-    return { heading: displaySymbol(symbol), pages: [], footer: '', quoteText: text, intraday: chart };
+    return { heading: displaySymbol(symbol), pages: [], footer: '', quoteText: text, leadPages };
   }
   const detail = result.detail, footer = sourceLine(detail);
   const [heading, ...lines] = detailLines(detail);
   if (lines.at(-1) === footer) lines.pop();
-  return { heading, pages: [], footer, quoteText: lines.join('\n'), intraday: chart,
-    intradayNote: chart ? undefined : intradayMissingLine(result.intradayError) };
+  return { heading, pages: [], footer, quoteText: lines.join('\n'), leadPages };
 }
 
 async function openMarketDetail(symbol: string, first: MarketSecurity, read: () => Promise<MarketSecurity>, back: () => unknown,
@@ -3699,7 +3699,7 @@ function layoutQuoteTicker(screen: TextScreen) {
   const ticker = screen.tickerView!;
   if (ticker.quoteText === undefined) return;
   const pages = quotePicturePages(ticker.quoteText, screen.fine!, ticker.footer);
-  const lead = ticker.intraday ?? chartLead(undefined, ticker.intradayNote || intradayMissingLine());
+  const lead = ticker.leadPages?.length ? ticker.leadPages : [chartLead(undefined, intradayMissingLine())];
   ticker.pages = withChartFirst(pages, lead);
   screen.offset = Math.min(screen.offset ?? 0, ticker.pages.length - 1);
 }
@@ -3757,18 +3757,11 @@ async function pickMarketsProvider(up?: Up) {
 // data is left out) are pictures in four tiles, whatever the list font: swipe turns them, a click reads them again, a
 // double-click goes back to the watchlist, the long-press menu has Refresh and the detail page ('Price and consensus').
 type TickerScreen = { heading: string; pages: CompanyPage[]; footer: string; pendingPage?: number;
-  quoteText?: string; intraday?: Extract<CompanyPage, { kind: 'intraday' }>; intradayNote?: string; };
+  quoteText?: string; leadPages?: CompanyPage[]; };
 const MARKETS_COMPANY_DETAIL_ID = 1151;
 
-function marketIntradayPage(result: MarketSecurity, provider: string): Extract<CompanyPage, { kind: 'intraday' }> | undefined {
-  const series = result.intraday;
-  if (series) return { kind: 'intraday', series, footer: intradaySource(series, provider, result.intradayError) };
-}
-
 function companyScreenOf(view: CompanyRead, provider: string, result?: MarketSecurity): TickerScreen {
-  const lead = result
-    ? marketIntradayPage(result, provider) ?? chartLead(undefined, intradayMissingLine(result.intradayError))
-    : undefined;
+  const lead = result ? tickerLeadPages(result, provider) : undefined;
   const pages = companyPages(view).map(page =>
     view.sectionSources ? { ...page, footer: companyPageSource(view, page, provider) } : page);
   return { heading: companyTitle(view), pages: withChartFirst(pages, lead), footer: companySource(view, provider) };
@@ -3779,7 +3772,7 @@ function tickerTiles(s: TextScreen, index: number): number[][] {
   const company = s.tickerView!;
   const at = Math.max(0, Math.min(index, company.pages.length - 1));
   const page = company.pages[at];
-  const footer = page.kind === 'intraday' ? page.footer : tickerCompanyFooter(company.pages, at, page.footer ?? company.footer);
+  const footer = page.kind === 'intraday' || page.kind === 'daily' ? page.footer : tickerCompanyFooter(company.pages, at, page.footer ?? company.footer);
   return renderCompanyPage(page, s.fine!, inkLevel, at, company.pages.length, footer, company.heading, turnBackground, turnHalo);
 }
 
@@ -3792,7 +3785,7 @@ async function paintTickerTiles(s: TextScreen, page: number): Promise<boolean> {
     ? upgradeText(new TextContainerUpgrade({ ...MARKET_DRAW_STATUS, content })).catch(() => false)
     : Promise.resolve(false);
   const kind = company.pages[page]?.kind;
-  const chart = kind === 'chart' || kind === 'intraday';
+  const chart = kind === 'chart' || kind === 'intraday' || kind === 'daily';
   let progress: Promise<boolean> | undefined;
   const timer = setTimeout(() => { progress = status(tr(chart ? 'marketsDrawingChart' : 'loadingShort')); }, 200);
   let sent = 0, rejected = false;
@@ -3865,7 +3858,7 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const load = async (company: boolean, request?: Promise<MarketSecurity>, includeIntraday = true) => {
     const key = (company ? 'company:' : 'detail:') + symbol;
     const result = await (request ?? readMarketSecurity(source, symbol, provider, company, marketSecurities.get(key), includeIntraday));
-    if (dataRevision === marketsRevision && includeIntraday && (!('error' in result) || result.intraday)) {
+    if (dataRevision === marketsRevision && includeIntraday && (!('error' in result) || result.intraday || result.daily || result.standIn)) {
       const resultKey = 'error' in result ? key : ('view' in result ? 'company:' : 'detail:') + symbol;
       marketSecurities.set(resultKey, result);
     }
@@ -6285,7 +6278,9 @@ function thread(t: Thread, note = '', back: () => unknown = home) {
       diag(`Activity request failed: ${(e as Error).message}`);
       return { state: 'unknown', elapsedSeconds: null };
     });
-    const text = readerContent(conversationText, snapshot.menu, snapshot.progress, t.agent === 'claude' && state.state === 'working');
+    // dialog: a Claude Code question dialog the bridge could not read (a pane too narrow): say so, never offer typing.
+    const text = [readerContent(conversationText, snapshot.menu, snapshot.progress, t.agent === 'claude' && state.state === 'working', tr('askTypeSomething')),
+      snapshot.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
     if ('readOnly' in state && typeof state.readOnly === 'boolean') t.readOnly = state.readOnly;
     return { text, conversationText, choiceMenu: snapshot.menu, model: (useSaved ? saved!.model : undefined) || snapshot.model || t.model, activityState: state.state, reportedSeconds: state.state === 'working' ? state.elapsedSeconds ?? null : null, activityLabel: activityLabel(state.state), savedHistory: useSaved };
   };
@@ -8247,7 +8242,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     if (snapshot && screen.choiceMenu?.id !== snapshot.menu?.id) {
       screen.choiceMenu = snapshot.menu;
       await inputHint().catch(e => diag((e as Error).message));
-    }
+    } else if (snapshot?.menu) screen.choiceMenu = snapshot.menu; // same question: the PC's cursor and ticks may have moved
     if (screen.reading) { reading = false; return; }
     let r = await (screen.savedHistory ? api.history(t.handle) : Promise.resolve(snapshot)).catch(() => null);
     if (screen.savedHistory && (!r || !('source' in r) || !['codex-transcript', 'claude-transcript', 'cursor-transcript', 'opencode-transcript', 'pi-transcript', 'hermes-transcript'].includes(r.source || ''))) {
@@ -8268,7 +8263,8 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
         if (!screen.fine) { reading = false; await show(screen).catch(e => diag((e as Error).message)); return; }
         requestFineStatus(screen);
       }
-      const text = readerContent(screen.conversationText || '', screen.choiceMenu, snapshot?.progress, t.agent === 'claude' && screen.activityState === 'working');
+      const text = [readerContent(screen.conversationText || '', screen.choiceMenu, snapshot?.progress, t.agent === 'claude' && screen.activityState === 'working', tr('askTypeSomething')),
+        snapshot?.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
       if (text.trim() && text !== screen.text) {
         try { await updateText(screen.title, text); }
         catch (e) { diag((e as Error).message); }
@@ -8297,14 +8293,21 @@ function replies(t: Thread) {
   return guard(t.title, async () => {
     const { menu } = await api.thread(t.handle);
     if (menu) {
+      // Claude Code's question dialog (kind 'ask'): '>' marks the PC's cursor, ticks for multiSelect, the
+      // 'Type something' row opens the reply flow (askFreeText); the list opens on the PC's cursor.
+      const ask = menu.kind === 'ask';
+      const cursorRow = ask ? menu.options.findIndex(o => o.value === menu.highlighted) : -1;
       await show({
-        kind: 'list', title: t.title,
-        items: menu.options.map(o => `${o.value}. ${o.label}`),
+        kind: 'list', title: ask && menu.header ? menu.header : t.title,
+        items: menu.options.map(o => ask ? askOptionRow(o, menu.highlighted, tr('askTypeSomething')) : `${o.value}. ${o.label}`),
+        ...(cursorRow >= 0 ? { selected: cursorRow } : {}),
         onPick: (i) => {
           const option = menu.options[i];
           if (!option) return;
+          if (ask && option.freeText) { void askFreeText(t, menu, option); return; }
+          const row = ask ? askOptionRow(option, null, tr('askTypeSomething')).trim() : `${option.value}. ${option.label}`;
           show({ kind: 'text', title: tr('chooseHint'),
-            text: `${menu.question}\n\n${option.value}. ${option.label}${option.description ? '\n' + option.description : ''}`,
+            text: `${menu.question}\n\n${row}${option.description ? '\n' + option.description : ''}`,
             onBack: () => replies(t),
             onClick: () => guard(t.title, async () => {
               if (sending) return;
@@ -8322,6 +8325,31 @@ function replies(t: Thread) {
       return;
     }
     await thread(t);
+  }, () => thread(t));
+}
+
+// 'Type something' in Claude Code's question dialog (worker coding-ask-dialog, 2026-12-11): the answer comes from the
+// usual reply flow - hold (or click) to dictate and review on the glasses, or the phone's reply box (a Bluetooth
+// keyboard types there) - and only the reviewed text goes to the bridge, which moves the PC's cursor to the
+// free-text row, types it and checks the screen before Enter (bridge/orca.mjs chooseAsk). Nothing reaches the
+// dialog before the review is confirmed; a changed question is refused by the bridge (menu-changed).
+function askFreeText(t: Thread, menu: ChoiceMenu, option: ChoiceOption) {
+  let failure = '';
+  const send = async (text: string) => (await api.choice(t.handle, menu.id, option.value, text)).sent;
+  const done = (sent: string) => { void thread(t, tr('inputSent', sent)); };
+  const reply = async (text: string) => {
+    try { done(await send(text)); failure = ''; return true; }
+    catch (e) { failure = tr('askNotSent', (e as Error).message); return false; }
+  };
+  const dictate = (hold: boolean) => { void record({ reply, onResult: () => {} }, hold); };
+  setReplyTarget({ key: `ask:${t.handle}:${menu.id}`, label: tr('askReplyTo', t.title), thread: t,
+    send: async text => { done(await send(text)); } });
+  // No `coding` on this source: the Coding reader polls the thread and would replace this page's text.
+  const source = { title: tr('askTypeTitle'),
+    load: async () => ({ text: `${menu.question}\n\n${tr('askTypeHint')}` }),
+    statusText: () => failure, hold: () => dictate(true) };
+  return guard(t.title, async () => {
+    await openReader(source, () => { void replies(t); }, () => dictate(false));
   }, () => thread(t));
 }
 

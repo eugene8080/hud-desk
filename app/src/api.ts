@@ -143,7 +143,13 @@ export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; e
   openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
-export type ChoiceMenu = { id: string; question: string; options: { value: string; label: string; description?: string }[] };
+// kind 'ask' = Claude Code's question dialog (AskUserQuestion; bridge/choices.mjs parseAskDialog): the bridge answers
+// with arrow keys and Enter, never a digit. highlighted = the option under the PC's cursor; freeText = the
+// 'Type something' row (a click opens the reply flow, POST /api/choice with the reviewed text); value 'submit' =
+// the multiSelect Submit/Next row. Bridges before 1.0.268 send no kind.
+export type ChoiceOption = { value: string; label: string; description?: string; freeText?: boolean; checked?: boolean; submit?: boolean };
+export type ChoiceMenu = { id: string; question: string; options: ChoiceOption[]; kind?: 'ask'; highlighted?: string | null;
+  multiSelect?: boolean; header?: string; tabs?: string; review?: boolean };
 export type Provider = { id: string; models: string[]; ok: boolean; note: string };
 export type Workspace = { id: string; name: string; lastActivityAt?: number; hermes?: 'bot' | 'session' | 'job' };
 export type Activity = 'working' | 'waiting' | 'attention' | 'unknown';
@@ -580,8 +586,9 @@ export const api = {
   historyImage: (handle: string, index: number, request: ImageRequest = {}) =>
     call<ImageAnswer>('GET', `/api/history/image?${new URLSearchParams({ handle, index: String(index), ...viewQuery(request) })}`, undefined, 200000),
   history: (handle: string) => call<{ text: string; model?: string; source?: string; limited?: boolean; messageCount?: number; reason?: string }>('GET', `/api/history?handle=${encodeURIComponent(handle)}`),
-  thread: (handle: string) => call<{ text: string; menu?: ChoiceMenu | null; progress?: string; model?: string }>('GET', `/api/thread?handle=${encodeURIComponent(handle)}`),
-  choice: (handle: string, menuId: string, value: string) => call<{ sent: string }>('POST', '/api/choice', { handle, menuId, value }),
+  thread: (handle: string) => call<{ text: string; menu?: ChoiceMenu | null; dialog?: boolean; progress?: string; model?: string }>('GET', `/api/thread?handle=${encodeURIComponent(handle)}`),
+  // text: only for the freeText row of a kind 'ask' menu, after the user reviewed it.
+  choice: (handle: string, menuId: string, value: string, text?: string) => call<{ sent: string }>('POST', '/api/choice', text === undefined ? { handle, menuId, value } : { handle, menuId, value, text }),
   replies: () => call<string[]>('GET', '/api/replies'),
   reply: (handle: string, index: number) => call<{ sent: string }>('POST', '/api/reply', { handle, index }),
   transcribe: (pcm: Uint8Array) => call<{ text: string }>('POST', '/api/transcribe', pcm),

@@ -31,13 +31,68 @@ nor starts on an empty Markets module (it had made ui tests fail). Yahoo Finance
 tests/markets-yahoo.test.mjs, scripts/markets-yahoo-fields.mjs deleted; bridge/markets.mjs registration, default
 watchlist and `markets.yahoo` config; the `provider=yahoo` 404 case in bridge/server.mjs; app i18n keys (nine languages),
 picker, delay/error texts and the `shotYahooTerms` share line (WIP); main.ts list-note branch. Checks: `npx --prefix app
-tsc -p app --noEmit` exit 0, `npm --prefix app run build` exit 0, full suite (counts in the commit's worker report).
+tsc -p app --noEmit` exit 0, `npm --prefix app run build` exit 0, `node --test --test-concurrency=8 tests/*.test.mjs` 1,703
+tests (1,701 pass, 0 fail, 2 skipped); after merging origin/main (index charts 4c86b58, beta 1.0.268) 1,740 tests (1,738
+pass, 0 fail, 2 skipped); tests/markets-index-charts.test.mjs now mounts the card on app/index.html.
 Demo previews (360 px, both themes) in `.local/markets-settings/` of the worktree: 01 Markets page, 02 change line,
 03 glasses hold menu, 04 glasses Data source picker, 05 Settings folded, 06-08 Settings open with each phone radio.
 NOT done: Bloomberg radio preview (Demo mode has no bridge listing Bloomberg); his phone and G2 check; merge, beta,
 store/features.md text (release step); docs/markets-phone.md keeps its 2026-12-10 Yahoo probe as history.
 
-2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged, no beta, no push, no bridge restart): Eugene: the tickers stay on the Markets module, the data source and API key section moves to Settings, and that Settings section must fold. The phone Markets page keeps the watchlist (Up / Down / Remove, Add a ticker, Refresh, the source line, the ticker view and Charts jump) and a daily-limit banner when a read is paused. The source picker, key fields, plan notes, daily counters, terms links and the move threshold are only in Settings > Markets, a card after Reader and before Language, folded by default, its open state kept in phone-settings-open. Under the watchlist, one line names the active source and Change in Settings opens that card (revealSetting). The glasses source picker and the stored settings and keys are unchanged. Each source's control and key stay in the one Markets fold. Demo data offers one provider, so the Settings picker stays hidden and the open card shows the threshold. Checks: `npx --prefix app tsc -p app --noEmit` exit 0, `npm --prefix app run build` exit 0, `node --test --test-concurrency=8 tests/*.test.mjs` 1,699 tests (1,697 pass, 0 fail, 2 skipped). Previews (Demo data, both themes) in `.local/markets-settings-split/`. NOT done: his phone check, beta, merge.
+2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged, no beta, no push, no bridge restart): Eugene: the tickers stay on the Markets module, the data source and API key section moves to Settings, and that Settings section must fold. The phone Markets page keeps the watchlist (Up / Down / Remove, Add a ticker, Refresh, the source line, the ticker view and Charts jump) and a daily-limit banner when a read is paused. The source picker, key fields, plan notes, daily counters, terms links and the move threshold are only in Settings > Markets, a card after Reader and before Language, folded by default, its open state kept in phone-settings-open. Under the watchlist, one line names the active source and Change in Settings opens that card (revealSetting). The glasses source picker and the stored settings and keys are unchanged. Each source's control and key stay in the one Markets fold. Demo data offers one provider, so the Settings picker stays hidden and the open card shows the threshold. Checks: `npx --prefix app tsc -p app --noEmit` exit 0, `npm --prefix app run build` exit 0, `node --test --test-concurrency=8 tests/*.test.mjs` 1,699 tests (1,697 pass, 0 fail, 2 skipped). Previews (Demo data, both themes) in `.local/markets-settings-split/`. NOT done: his phone check, beta, merge.
+
+2026-12-11 UTC beta 1.0.268 (bridge 1.0.268): coordinator merged worker coding-ask-dialog (Claude; 6582f3e; merge 2dc04f5).
+Eugene answered the coordinator's AskUserQuestion from the G2 and could not select options or type ("514ETF standings
+..." arrived). Cause (worker, from the installed Claude Code's select code): a digit selects only on a plain row; on
+the 'Type something' row it is typed as text, so his click on 4 moved the cursor there and 5, 1, 4 were typed; his
+dictation followed because the narrow chat-view pane hid the menu from the old parser and /api/say did not refuse.
+Now: menu kind 'ask' (wide and narrow; tabs, multiSelect, review page, Type something, the PC's cursor), answered with
+arrow keys, a fresh screen check, then Enter; Type something types only reviewed text and checks the screen; typed
+text is refused while any dialog is on screen; permission prompts keep digits. Coordinator check: Orca `terminal send
+--text` delivers ESC[B, ESC[A and CR as raw bytes (1b5b42, 1b5b41, 0d; plain text 6162; no bracketed paste), measured
+with a throwaway byte-logging terminal, not a Claude session. NOT done: his G2 check (TODOS.md); the real dialog and
+the preview layout are unchecked live. Bridge restart: in this commit.
+
+2026-12-11 UTC worker coding-ask-dialog (Claude Opus 5.5; merged 2dc04f5, beta 1.0.268): Claude
+Code's question dialog (AskUserQuestion) from the G2. Cause of Eugene's report ('514' + his dictation in the dialog's
+text row, no option selected): HUD Desk sent each choice as a bare digit; Claude Code's select takes a digit as a
+hotkey only on a plain row, and on the 'Type something' row types it as text (read from the installed build's select
+code, not from a live dialog). The click on 4 moved the cursor into the text row; 5, 1, 4 were typed; his dictation
+followed because the dialog's wrapped hint line in a narrow pane hid the menu from the old parser, so /api/say did not
+refuse. Now: a kind `ask` menu (bridge/choices.mjs parseAskDialog; wide and narrow screens, tabs, multiSelect,
+review page), arrow keys + a screen check + Enter instead of digits (bridge/orca.mjs chooseAsk), 'Type something'
+through the usual review with the text typed only after it (POST /api/choice `text`), typed text refused while any
+such dialog is on screen (`dialog: true`), glasses rows with the PC's cursor, ticks and descriptions, six labels in nine
+languages. Tests: tests/coding-ask-dialog.test.mjs (24, synthetic screens) and two in tests/ui.test.mjs. NOT done: a
+live check (synthetic fixtures only, Eugene's rule), the preview layout on a real screen, the watch's free-text flow,
+permission prompts' own text rows (still digits). Open: Eugene's G2 check (TODOS.md). See docs/session-reader.md.
+
+2026-12-11 UTC worker markets-index-charts (Antigravity Gemini 4 Neon; NOT merged, no beta/push/restart): index charts
+on free FMP and Twelve Data keys (daily 3-month index chart + ETF 'Today' stand-in + clean index quote page). Verified
+free provider coverage (documented endpoints and public catalogs, no real keys or market data): FMP Basic (free, 250
+calls/day) documents `/stable/historical-price-eod/light` (and `/full`) for index EOD history (`^GSPC`, `^IXIC`, `^DJI`;
+non-US/niche indices depend on FMP's free symbol pool), while `/stable/historical-chart/5min` requires Starter+; Twelve
+Data public `GET /indices?show_plan=true` (1,429 entries) lists 0 indices on Basic (`HSI` is Pro; major US cash indices
+are not on Basic), while public `GET /etf?show_plan=true` confirms `SPY`, `QQQ` and `DIA` are all on Basic (free).
+Implemented: (1) 3-month daily close chart as page 1 when an index lacks free intraday bars (`DailySeriesView`,
+`dailyAxis`/`dailyPlot`, `dailyDateTicks`, `normalizeFmpDaily` via `/stable/historical-price-eod/light`,
+`normalizeTwelveDataDaily` via `/time_series?interval=1day&outputsize=65`, combined FMP-first then Twelve Data routing,
+same axis style as intraday without a previous-close line, header e.g. `S&P 500 · daily, 3 months` on glasses and phone);
+(2) 'Today' ETF stand-in page right after it for major US indices (`^GSPC`/`SPX` -> `SPY`, `^NDX`/`NDX` -> `QQQ`,
+`^IXIC` -> `QQQ` explicitly labelled `Nasdaq 100 ETF` rather than Composite, `^DJI`/`INDU` -> `DIA`; skipped quietly
+for indices without a clear US ETF such as `^HSI`/`HSI`), localized across all nine languages (`marketsDailyHeader`,
+`marketsStandInTracks`, `marketsStandInEtf`); (3) unchanged behaviour when real index intraday exists (Bloomberg, FMP
+paid, Demo) or for stocks; (4) index quote page hides non-applicable fields (never prints `Mkt cap 0`, hides index
+market cap, shares and consensus/P/E); (5) daily history cached for the UTC day and counted in per-provider daily
+counters (FMP also caches 402 intraday refusals per symbol for 24 h); (6) fixed fractional Y-tick rounding in
+`app/src/markets-company-glasses.ts` (`drawAxes`/`drawIntraday`/`drawDaily`) caught during visual preview review.
+Stayed out of the Settings > Markets card, source picker and Yahoo code (`markets-settings-split` had not yet merged to
+`main`). Checks: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (pass),
+`node --test --test-concurrency=8 tests/*.test.mjs` (1,723 tests: 1,721 pass, 0 fail, 2 skipped, including 11 new tests
+in `tests/markets-index-charts.test.mjs`). Invented-data previews under `.local/markets-index-charts/`:
+`01-glasses-daily.png`, `02-glasses-standin.png`, `03-glasses-ixic-standin.png`, `04-glasses-quote.png`,
+`05-phone-index-daily-standin.png`. NOT done: live real-key test on Eugene's phone/G2, merge of `markets-settings-split`
+(not yet on `origin/main`), coordinator merge, beta upload, push or bridge restart.
 
 2026-12-11 UTC watch dictation cut, cause (hud-watch 55effe7, via the HUD Watch coordinator): a 16-bit length wrap
 on the way from the phone. Every 30 s clip lost exactly 65,536 B (109,146 -> 43,610; 109,005 -> 43,469; 109,077 ->

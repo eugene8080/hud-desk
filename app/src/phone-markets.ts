@@ -8,13 +8,13 @@
 // when the source has them (Bloomberg, FMP, Twelve Data + FMP, Demo data), else the quote detail the glasses show
 // (Eugene, 2026-12-10: "we don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
-import { dailyLimitText, detailLines, marketChoiceLabelKey, marketSourceChoices, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine,
+import { dailyLimitText, detailLines, marketChoiceLabelKey, marketSourceChoices, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
   type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA, TWELVE_DATA_SIGNUP_URL, TWELVE_DATA_SOURCE } from './markets-twelve-data';
 import { FMP, FMP_HOME_URL, FMP_SIGNUP_URL, FMP_SOURCE, FMP_TERMS_URL } from './markets-fmp';
 import { COMBINED, COMBINED_NAME, COMBINED_SOURCE } from './markets-combined';
-import { renderCompanyPanel, renderIntradayPanel } from './phone-company';
+import { renderCompanyPanel, renderDailyPanel, renderIntradayPanel } from './phone-company';
 import { DEFAULT_MARKET_THRESHOLD, MARKET_THRESHOLDS, marketMarker, type MarketThreshold } from './markets-read';
 
 // Twelve Data's terms (Eugene, 2026-12-10): the key is the user's own account, under the provider's terms.
@@ -294,6 +294,14 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     node.setAttribute('role', 'region');
     node.setAttribute('aria-label', displaySymbol(symbol));
     if (state?.intraday) node.append(renderIntradayPanel(doc, state.intraday, settings?.provider ?? '', width, state.intradayError));
+    else if (state?.daily || state?.standIn) {
+      if (state.daily) node.append(renderDailyPanel(doc, state.daily, settings?.provider ?? '', width, state.dailyError));
+      if (state.standIn) {
+        node.append(renderIntradayPanel(
+          doc, state.standIn.series, settings?.provider ?? '', width, state.standInError, standInHeader(state.standIn.standIn),
+        ));
+      }
+    }
     else if (state) node.append(el(doc, 'p', 'note', intradayMissingLine(state.intradayError)));
     // The quote detail: the glasses' detail page lines without its first (the row above names the security).
     if (state && 'detail' in state) {

@@ -6,7 +6,7 @@ import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { orcaExecutable, orcaUserDataDir } from './platform.mjs';
-import { parseChoices, validateChoice } from './choices.mjs';
+import { parseChoices, validateChoice, askDialogOnScreen, askMoveKeys, askFreeText, askShowsText, KEY_ENTER } from './choices.mjs';
 import { sessionTitles, sessionTitle } from './session-titles.mjs';
 import { activityState, agentAttention, orcaReadState, reportedElapsed } from './activity.mjs';
 import { screenSpan, terminalConversation, terminalModel } from './reader-text.mjs';
@@ -337,7 +337,10 @@ export async function readThread(handle) {
   if (isChat(handle)) { const { text } = await readChat(handle); return { text, menu: null, progress: '' }; }
   const [live, { terminal }] = await Promise.all([requireLiveTerminal(handle), terminalScreen(handle)]);
   const lines = terminal.tail || [];
-  const menu = parseChoices(lines);
+  const menu = parseChoices(lines, terminal.columns ?? terminal.cols ?? live.columns ?? live.cols);
+  // A Claude Code question dialog the parser could not read (too narrow): no menu, but typed text must
+  // still be refused (bridge/server.mjs requireNoMenu).
+  const dialog = !menu && askDialogOnScreen(lines);
   const agent = live.agentIdentity ?? null;
   const saved = menu || !narrowScreen(lines) ? '' : await narrowText(live);
   const answer = menu ? '' : saved || terminalConversation(lines, agent, terminal.columns ?? terminal.cols ?? live.columns ?? live.cols);
@@ -348,7 +351,7 @@ export async function readThread(handle) {
     !bottom.slice(-4).some(l => looksLikeShellPrompt(l));
   // The selected ❯ 1. row is a menu cursor, not a new user message. Deliver
   // the prompt structurally and retain saved/previous chat in the reader.
-  return { text: menu ? '' : answer || (['codex', 'claude', 'cursor', 'openclaude'].includes(agent) ? '' : '> Conversation-only text is unavailable for this terminal format.'), menu, progress: menu ? '' : progressSummary(lines, agent), inputReady, model: terminalModel(lines) || undefined };
+  return { text: menu ? '' : answer || (['codex', 'claude', 'cursor', 'openclaude'].includes(agent) ? '' : '> Conversation-only text is unavailable for this terminal format.'), menu, progress: menu ? '' : progressSummary(lines, agent), inputReady: inputReady && !dialog, ...(dialog ? { dialog: true } : {}), model: terminalModel(lines) || undefined };
 }
 
 export async function readHistory(handle) {
@@ -432,15 +435,61 @@ export async function activity(handle) {
   return { state, elapsedSeconds: state === 'working' ? reportedElapsed(screen?.terminal?.tail || [], terminal.agentIdentity) : null };
 }
 
-export async function choose(handle, id, value) {
+export async function choose(handle, id, value, text, io = {}) {
   if (isHermes(handle)) return hermes.choose(handle, id, value);
   if (isChat(handle)) throw Object.assign(new Error(CHAT_READ_ONLY), { code: 'read-only' });
-  const snapshot = await readThread(handle);
+  const snapshot = await (io.readThread ?? readThread)(handle);
+  if (snapshot.menu?.kind === 'ask') return chooseAsk(handle, snapshot.menu, id, value, text, io);
+  if (text !== undefined) throw Object.assign(new Error('This question takes no typed answer.'), { code: 'unknown-choice' });
   const digit = validateChoice(snapshot.menu, id, value);
   // Recheck immediately before input. Orca has no atomic compare-and-send API;
   // a terminal transition in the remaining interval cannot be ruled out.
   await sendToThread(handle, digit, false);
   return { sent: snapshot.menu.options.find(o => o.value === digit).label };
+}
+
+// Claude Code's question dialog (kind 'ask', bridge/choices.mjs parseAskDialog). Never a digit: on the free-text
+// row Claude Code types digits as text. Steps, each checked against a fresh screen read:
+//   1. arrow keys from the screen's cursor to the chosen row;
+//   2. the screen must show the same dialog with the cursor on that row, else nothing more is sent;
+//   3. free-text row: type the reviewed text (one line, no control bytes) into the empty row, and check the
+//      screen shows it;
+//   4. Enter: selects (single-select), toggles (multiSelect), or submits ('Submit'/'Next' row). On a
+//      multiSelect free-text row typing already ticks it, so no Enter (Enter would untick it).
+// Orca has no atomic compare-and-send: a change on the PC between a check and the next key cannot be ruled
+// out, but each step re-reads the screen first and stops at the first difference.
+async function readAskMenu(handle, io) {
+  return (await (io.readThread ?? readThread)(handle)).menu;
+}
+
+async function chooseAsk(handle, menu, id, value, text, io) {
+  const send = io.sendToThread ?? sendToThread;
+  validateChoice(menu, id, value);
+  const option = menu.options.find(o => o.value === value);
+  const typed = option.freeText ? askFreeText(text) : undefined;
+  if (!option.freeText && text !== undefined) {
+    throw Object.assign(new Error('Only the Type something row takes a typed answer.'), { code: 'unknown-choice' });
+  }
+  const changed = () => Object.assign(new Error('Question changed. Reopen the thread before choosing.'), { code: 'menu-changed' });
+  const keys = askMoveKeys(menu, menu.highlighted, value);
+  if (keys) {
+    await send(handle, keys, false);
+    const moved = await readAskMenu(handle, io);
+    if (moved?.kind !== 'ask' || moved.id !== menu.id || moved.highlighted !== value) throw changed();
+  }
+  if (typed !== undefined) {
+    await send(handle, typed, false);
+    const shown = await readAskMenu(handle, io);
+    // The row's label is now the typed text, so the dialog's id changed; the cursor and the row must not.
+    if (shown?.kind !== 'ask' || shown.highlighted !== value || !askShowsText(shown, value, typed)) {
+      throw Object.assign(new Error('The typed answer did not appear in the dialog. Check the PC; nothing was submitted.'), { code: 'send-uncertain' });
+    }
+    if (menu.multiSelect) return { sent: typed };
+    await send(handle, KEY_ENTER, false);
+    return { sent: typed };
+  }
+  await send(handle, KEY_ENTER, false);
+  return { sent: option.label };
 }
 
 // 番号付きの選択肢(❯ 1. Yes / 2. … )が画面に出ているか

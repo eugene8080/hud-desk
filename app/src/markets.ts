@@ -14,12 +14,13 @@ import type { SessionColumns } from './session-list';
 import { TWELVE_DATA, TWELVE_DATA_DELAY, TWELVE_DATA_SOURCE } from './markets-twelve-data';
 import { FMP, FMP_DELAY, FMP_SOURCE } from './markets-fmp';
 import { COMBINED, COMBINED_DELAY, COMBINED_NAME, COMBINED_SOURCE } from './markets-combined';
+import { indexDisplayName, isMarketIndex } from './markets-intraday';
 import { marketMarker } from './markets-read';
 
 // ---- Shapes: app/src/markets-contract.ts (shared with HUD Markets, app/src/markets-entry.ts) ----
-import type { CompanyRead, IntradayView, MarketDetail, MarketQuote, MarketQuotes, MarketsChange, MarketsEnvelope, MarketsSettings, MarketYear } from './markets-contract';
-export type { CompanyRead, CompanyView, MarketDetail, MarketEstimates, MarketQuote, MarketQuotes, MarketRatings, MarketsChange, MarketsEnvelope, MarketsProviderInfo,
-  MarketsSettings, MarketYear, SegmentSeries } from './markets-contract';
+import type { CompanyRead, DailySeriesView, IndexStandIn, IntradayView, MarketDetail, MarketQuote, MarketQuotes, MarketsChange, MarketsEnvelope, MarketsSettings, MarketYear, StandInIntraday } from './markets-contract';
+export type { CompanyRead, CompanyView, DailySeriesView, IndexStandIn, MarketDetail, MarketEstimates, MarketQuote, MarketQuotes, MarketRatings, MarketsChange, MarketsEnvelope, MarketsProviderInfo,
+  MarketsSettings, MarketYear, SegmentSeries, StandInIntraday } from './markets-contract';
 
 // Where the Markets pages read from. Errors are Error objects whose message is the code ('terminal-offline', ...).
 export type MarketsSource = {
@@ -31,10 +32,18 @@ export type MarketsSource = {
   // Demo data); the others throw. Optional so a source without it (an older build's) still fits.
   company?(symbol: string, provider?: string): Promise<CompanyRead>;
   intraday?(symbol: string, provider?: string): Promise<IntradayView>;
+  daily?(symbol: string, provider?: string): Promise<DailySeriesView>;
 };
 
 export type MarketWatchlist = { answer?: MarketQuotes; error?: string; reading?: boolean; failed?: boolean };
-export type IntradayRead = { intraday?: IntradayView; intradayError?: string };
+export type IntradayRead = {
+  intraday?: IntradayView;
+  intradayError?: string;
+  daily?: DailySeriesView;
+  dailyError?: string;
+  standIn?: StandInIntraday;
+  standInError?: string;
+};
 export type MarketSecurity = IntradayRead & ({ view: CompanyRead } | { detail: MarketDetail } | { error: string });
 
 export const marketReadError = (error: unknown): string =>
@@ -109,6 +118,10 @@ function dayMonth(ms: number, withYear = false, utc = false): string {
 const sameDay = (a: number, b: number) => dayMonth(a, true) === dayMonth(b, true);
 // A calendar date ('2027-02-03') as '3 Feb 2027' in the interface language (no time zone shift: the date as written).
 export const dateText = (ymd: string) => dayMonth(Date.parse(`${ymd}T12:00:00Z`), true, true);
+// Short day + month ('11 Sep') in UTC for daily chart X-axis ticks.
+export function shortDateText(ms: number): string {
+  return Number.isFinite(ms) ? dayMonth(ms, false, true) : '';
+}
 // The data time in the phone's time zone: '08:00' today, '9 Dec 21:00' on another day.
 export function dataTime(iso: string | undefined, now = Date.now()): string {
   const ms = Date.parse(iso ?? '');
@@ -248,6 +261,31 @@ export function intradaySource(view: IntradayView, provider: string, error?: str
     ...(error && { stale: { error } }) });
 }
 
+export function dailyHeader(view: DailySeriesView): string {
+  return t('marketsDailyHeader', indexDisplayName(view.symbol, view.name), view.months);
+}
+
+export function standInHeader(standIn: IndexStandIn): string {
+  return t(standIn.exact ? 'marketsStandInTracks' : 'marketsStandInEtf', standIn.etf, standIn.indexName);
+}
+
+export function dailyFacts(view: DailySeriesView): string[] {
+  const latest = view.last ?? view.points.at(-1)!.close;
+  const first = view.points.length > 1 ? view.points[0].close : undefined;
+  const change = first === undefined ? '' : formatChange(latest - first);
+  const percent = first ? formatPct((latest - first) / Math.abs(first) * 100) : '';
+  return [
+    [formatPrice(latest), view.currency, change, percent].filter(Boolean).join(' '),
+    ([[t('marketsHigh'), view.high], [t('marketsLow'), view.low]] as const)
+      .flatMap(([label, value]) => value === undefined ? [] : [`${label} ${formatPrice(value)}`]).join(' · '),
+  ].filter(Boolean);
+}
+
+export function dailySource(view: DailySeriesView, provider: string, error?: string): string {
+  return sourceLine({ ok: true, provider, source: view.source, asOf: view.asOf, delayNote: view.delayNote ?? '',
+    ...(error && { stale: { error } }) });
+}
+
 export function twelveDataListNote(rows: MarketQuote[], note: string, provider: string = TWELVE_DATA, source?: string): string {
   const priced = rows.filter(row => ok(row.last));
   const time = priced.length && priced.every(row => row.time) ? priced.map(row => row.time!).sort()[0] : undefined;
@@ -289,8 +327,10 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
     const change = [ok(quote.change) ? formatChange(quote.change) : '', ok(quote.changePct) ? formatPct(quote.changePct) : ''].filter(Boolean).join('  ');
     lines.push(`${formatPrice(quote.last)}${quote.currency ? ` ${quote.currency}` : ''}${change ? `  ${change}` : ''}`);
     const trade = tradeText(quote.time, now);
+    const index = isMarketIndex(detail.symbol);
+    const showCap = !index && ok(quote.marketCap) && quote.marketCap > 0;
     const facts = [detail.provider === TWELVE_DATA || detail.provider === FMP || detail.provider === COMBINED ? quoteTimeText(quote, now) : trade ? t('marketsLastTrade', trade) : '',
-      ok(quote.marketCap) ? t('marketsCap', formatBig(quote.marketCap)) : ''].filter(Boolean);
+      showCap ? t('marketsCap', formatBig(quote.marketCap as number)) : ''].filter(Boolean);
     if (facts.length) lines.push(facts.join(' · '));
   }
   if (detail.provider === TWELVE_DATA || detail.provider === FMP || detail.provider === COMBINED) {
@@ -303,7 +343,7 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
     lines.push(...[previous, session, volume, range,
       detail.provider === TWELVE_DATA && detail.stale ? t('marketsOldBecause', marketsErrorText(detail.stale.error)) : ''].filter(Boolean));
   }
-  if (detail.provider !== TWELVE_DATA && estimates) {
+  if (detail.provider !== TWELVE_DATA && estimates && !isMarketIndex(detail.symbol)) {
     lines.push(estimates.currency ? t('marketsConsensusIn', estimates.currency) : t('marketsConsensus'));
     let any = false;
     for (const year of estimates.years ?? []) {

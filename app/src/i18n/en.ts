@@ -348,6 +348,12 @@ export const en = {
   voiceReturn: 'Tap or double tap to return',
   finishingTranscription: 'Finishing transcription…',
   sayOptionNumber: 'Say one of the displayed option numbers. Nothing sent.',
+  askTypeSomething: 'Type something…',
+  askTypeTitle: 'Your answer',
+  askTypeHint: 'Hold to dictate your answer, or type it in the phone\'s reply box. You review it first; nothing is typed on the PC before you send.',
+  askReplyTo: 'Answer to: {0}',
+  askNotSent: 'Answer not sent: {0}',
+  askDialogUnreadable: 'Claude Code shows a question this pane is too narrow to read. Widen the session on the PC.',
   monthly: 'Monthly',
   resetLine: 'Reset: {0}  (Click to change)',
   resetComputer: 'Computer time',
@@ -1254,6 +1260,10 @@ export const en = {
   marketsNoKeySaved: "No key saved yet",
   marketsOwnKeysNote: "Your own keys; Twelve Data's terms and FMP's terms apply.",
   marketsChangeInSettings: "Change in Settings",
+  // Index daily chart and ETF stand-in (2026-12-11; docs/markets.md).
+  marketsDailyHeader: "{0} · daily, {1} months",
+  marketsStandInTracks: "Today via {0} (tracks the {1})",
+  marketsStandInEtf: "Today via {0} ({1} ETF)",
 };
 
 export type Key = keyof typeof en;

@@ -152,6 +152,37 @@ export function intradayTimeTicks(first: number, last: number): number[] {
   return [first, ...mid, last];
 }
 
+/**
+ * First date, UTC month starts between (or evenly spaced dates on short windows), and the last date.
+ * Used for multi-month daily charts; `thinLabels` drops colliding interior dates while keeping ends.
+ */
+export function dailyDateTicks(first: number, last: number): number[] {
+  if (!Number.isFinite(first)) return [];
+  if (!Number.isFinite(last) || last <= first) return [first];
+  const start = new Date(first);
+  const months: number[] = [];
+  let y = start.getUTCFullYear();
+  let m = start.getUTCMonth() + 1;
+  if (m > 11) { y++; m = 0; }
+  for (let guard = 0; guard < 36; guard++) {
+    const ms = Date.UTC(y, m, 1, 12, 0, 0);
+    if (ms >= last) break;
+    if (ms > first) months.push(ms);
+    m++;
+    if (m > 11) { y++; m = 0; }
+  }
+  if (months.length >= 1 && months.length <= 3) return [first, ...months, last];
+  if (months.length > 3) {
+    const step = Math.ceil(months.length / 3);
+    const picked = months.filter((_, i) => i % step === 0).slice(0, 3);
+    return [first, ...picked, last];
+  }
+  const span = last - first;
+  const gaps = span >= 14 * 86_400_000 ? 3 : 2;
+  const mid = Array.from({ length: gaps - 1 }, (_, i) => Math.round(first + span * (i + 1) / gaps));
+  return [first, ...mid, last];
+}
+
 /** 'FY24' -> '24', '26Q1' -> 'Q1'. A label that is already short (LTM) stays. */
 export function tighterPeriod(label: string): string {
   return label.replace(/^FY(\d{2})/, '$1').replace(/^\d{2}(?=Q[1-4])/, '');

@@ -252,7 +252,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     transcribe: async pcm => { transcriptions.push(pcm); return { text: 'A voice test.' }; },
     imageIdle: async () => { imageIdles.push(Date.now()); return { ok: true }; },
     say: async (handle, text) => { sends.push({ handle, text }); return { sent: text }; },
-    choice: async (handle, menuId, value) => { choices.push({ handle, menuId, value }); return { sent: value }; },
+    choice: async (handle, menuId, value, text) => {
+      choices.push(text === undefined ? { handle, menuId, value } : { handle, menuId, value, text }); return { sent: text ?? value };
+    },
   };
   const bridge = {
     updateImageRawData: async value => { images.push(value); return 'success'; },
@@ -7166,6 +7168,50 @@ test('stale spoken choices fail without sending a sentence or automatically retr
   await h.tap(); await h.flush();
   assert.equal(attempts, 1);
   assert.ok(h.upgrades.some(u => u.content.includes('Question changed')));
+  assert.equal(h.sends.length, 0);
+});
+
+// Claude Code's question dialog (AskUserQuestion, kind 'ask'; worker coding-ask-dialog 2026-12-11). Synthetic menu
+// as the bridge answers it (bridge/choices.mjs parseAskDialog); no live session.
+const askPrompt = { id: 'ask-a', kind: 'ask', header: 'Data', question: 'Which data should the example page use?', highlighted: '2',
+  multiSelect: false, options: [
+    { value: '1', label: 'Index data', description: 'Daily index feed.' }, { value: '2', label: 'ETF standings' },
+    { value: '3', label: 'Type something.', freeText: true }, { value: '4', label: 'Chat about this' },
+  ] };
+
+test('question dialog: rows mark the PC cursor and the free-text row, the list opens on the cursor, a click sends the value', async () => {
+  const h = await harness();
+  await h.pick(2);
+  h.api.thread = async () => ({ text: 'Public reply', menu: askPrompt });
+  await [...h.timers.values()][0]();
+  assert.ok(h.upgrades.some(u => u.content.includes('>2. ETF standings')) || h.pages.at(-1).textObject.some(c => c.content.includes('>2. ETF standings')));
+  await h.tap();
+  assert.deepEqual([...h.pages.at(-1).listObject[0].itemContainer.itemName],
+    [' 1. Index data', '>2. ETF standings', ' 3. Type something…', ' 4. Chat about this']);
+  await h.pick(0);
+  assert.ok(h.pages.at(-1).textObject.some(c => c.content.includes('Daily index feed.')));
+  h.api.thread = async () => ({ text: 'Reply after choice', menu: null });
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(h.choices, [{ handle: 'terminal-0', menuId: 'ask-a', value: '1' }]);
+  assert.equal(h.sends.length, 0);
+});
+
+test('question dialog: Type something opens the answer page; the reviewed dictation goes as the row\'s text, never a say', async () => {
+  const h = await harness(2, true, 'hold');
+  h.api.thread = async () => ({ text: '', menu: askPrompt });
+  h.api.transcribe = async () => ({ text: 'Use the index data, please' });
+  await h.pick(2);
+  await h.tap();
+  await h.pick(2);
+  assert.ok(h.pages.at(-1).textObject.some(c => c.content.includes('Which data should the example page use?')));
+  assert.equal(h.choices.length, 0);
+  h.press(); await h.flush(); h.audio(); h.release();
+  await h.flush(); await h.flush();
+  assert.ok(h.upgrades.some(u => u.containerName === 'voice-body' && u.content === 'Use the index data, please'));
+  assert.equal(h.choices.length, 0, 'nothing is sent before the review is confirmed');
+  await h.tap(); await h.flush();
+  assert.deepEqual(h.choices, [{ handle: 'terminal-0', menuId: 'ask-a', value: '3', text: 'Use the index data, please' }]);
   assert.equal(h.sends.length, 0);
 });
 

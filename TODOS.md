@@ -8,6 +8,17 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Claude Code question dialog from the G2 (worker coding-ask-dialog, 2026-12-11; beta 1.0.268): Eugene's G2 check.**
+  After the merge and beta: in Coding, on a Claude session showing an AskUserQuestion dialog, (1) click an option: it
+  is selected (not typed); (2) a multiSelect question: clicks tick rows, 'Submit' submits; (3) 'Type something…' ->
+  dictate or type in the phone's reply box -> review -> the text appears in the dialog's row and is submitted; (4) with
+  the session in Orca's chat view (narrow pane) the dialog still reads, or the glasses say the pane is too narrow and
+  refuse typed text. Not checked live by the worker (synthetic fixtures only). docs/session-reader.md
+
+- [ ] **Held until after the Finance contest entry (Eugene's Orca Kanban, 2026-12-11):** Capital IQ in Markets,
+  8BitDo Micro support, FMP affiliate in the app and website. For the affiliate task: the 'Get a free key' links
+  come from one constant per provider (FMP_SIGNUP_URL and the Twelve Data one added by worker
+  markets-settings-split); change those rather than adding links. A site/ push publishes the website: Eugene's OK.
 - [ ] **AI Chat from the phone (worker ai-phone-openrouter, f0745a5, HELD until the Finance contest build is cut).**
   Then merge (expect conflicts in app/src/main.ts and app/src/phone.ts with markets-settings-split), add
   docs/privacy-draft-phone-ai.md's paragraph to store/privacy-and-terms.md and site/privacy.html in the same release

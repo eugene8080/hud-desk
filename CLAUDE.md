@@ -35,6 +35,10 @@ your own once an hour during long sessions") and send new workers to the agents 
 `orca account list --json` -> `result.rateLimits` (Claude 5-hour and weekly, Codex weekly, Cursor monthly; never
 print the account email) and `agy usage` (Antigravity, percent remaining). 2026-12-10 21:40 UTC: Claude 12% 5-hour /
 39% weekly, Codex 3% weekly, Cursor 31% monthly, Antigravity 0%.
+Task size picks the agent before usage does (Eugene, 2026-12-11, after the Cursor worker on Grok 4.7 256K reached 78%
+context on the Markets settings redesign: "maybe opus would be a better worker ... or maybe a Gemini model with 1M"):
+large, many-file tasks (UI redesigns across the nine i18n files, removals across app and bridge) go to Claude (Opus)
+or Antigravity (Gemini, 1M context); Cursor and Codex get contained tasks.
 2026-11-04 Eugene authorizes reading his
 existing Claude sessions and user-initiated G2 numbered/voice input. Do not
 autonomously prompt, launch or submit live Claude choices for tests. Use synthetic
@@ -99,6 +103,13 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   Data + FMP default, FMP, Twelve Data; Bloomberg when offered) on phone and glasses, Demo radio and Yahoo (app and bridge)
   removed, keys per radio with 'Get a free key', one terms line. Open: coordinator merge, his check.
 - 2026-12-11 UTC worker markets-settings-split (Cursor Grok 4.7; NOT merged): phone Markets keeps the watchlist; the data source, keys and move threshold live in a collapsible Settings > Markets card. Open: coordinator merge. Design update in progress: three radios, Yahoo and the Demo radio removed.
+- 2026-12-11 UTC beta 1.0.268 (bridge 1.0.268): worker coding-ask-dialog (Claude) merged: Claude Code's question dialog
+  answered from the G2 (arrow keys + Enter, reviewed free text). Open: his G2 check. Running: markets-settings-finish
+  (Claude, contest build), markets-index-charts (Antigravity).
+- 2026-12-11 UTC worker coding-ask-dialog (Claude; merged, beta 1.0.268): Claude Code's question dialog from the G2: choices by
+  arrow keys + a screen check + Enter (never a digit, which the 'Type something' row typed as text), 'Type something'
+  through the usual review, typed text refused while a dialog is on screen. Open: merge, beta, his G2 check (TODOS.md).
+- 2026-12-11 UTC worker markets-index-charts (Antigravity Gemini 4 Neon; NOT merged): free-plan index charts (3-month daily close page 1 via FMP EOD light / Twelve Data 1day fallback + 'Today' ETF stand-in page 2 for ^GSPC/SPX->SPY, ^NDX/NDX->QQQ, ^IXIC->QQQ as Nasdaq 100 ETF, ^DJI/INDU->DIA; skipped for HSI; real intraday & stocks unchanged; index quote hides Mkt cap 0 / shares / P/E; UTC-day cache + counters; 9 languages; 1,721/1,723 tests pass, 2 skipped, 0 fail; previews in `.local/markets-index-charts/`).
 - 2026-12-11 UTC beta 1.0.267 (bridge 1.0.267, app unchanged): worker watch-dictation-parts (Codex, via the HUD Watch
   coordinator) merged: long watch dictations upload in parts (bodies over about 43.6 KB were cut on the way). Orca
   issue #64010 filed (deletes fail because Orca recreates a terminal in the worktree), comment on #21763.
@@ -627,7 +638,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.267. When Even Hub
+  1.0.268. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

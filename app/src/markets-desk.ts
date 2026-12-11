@@ -211,6 +211,14 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       if (!remote.intraday) throw new Error('not-supported');
       return remote.intraday(symbol, selected);
     },
+    async daily(symbol, selected = provider) {
+      if (selected === TWELVE_DATA) return twelveReader.daily(symbol, twelveKey);
+      if (selected === FMP) return fmpReader.daily(symbol, fmpKey);
+      if (selected === COMBINED) return combinedReader.daily(symbol, twelveKey, fmpKey);
+      const remote = needBridge();
+      if (!remote.daily) throw new Error('not-supported');
+      return remote.daily(symbol, selected);
+    },
   };
 
   return {
