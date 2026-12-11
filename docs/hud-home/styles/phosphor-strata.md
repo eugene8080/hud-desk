@@ -17,16 +17,20 @@ rail inverts the selected label and marks its position on the line below.
   draws other supported glyphs, including CJK, with the app's shared bitmap
   fallback. It drops unsupported characters before drawing and adds an ellipsis
   when text exceeds its slot's width.
-- The thin outer brackets and datum spines frame stepped L2–3 phosphor bands.
-  Spines, separators and unfilled meter tracks sit at L3–8. Body copy and lit
-  meters reach L12. The clock, countdown, waiting-count badge and selected
-  module use solid L14 slabs with L0 lettering. A two-step halo stays close to
-  the clock, countdown and selected module. The rail marker reaches L15.
-- The Demo preview uses all 16 levels and leaves 79.5% of the panel at L0,
+- The thin outer brackets and datum spines frame stepped dark L1 phosphor bands
+  (never bright L2–3 washes behind text). Spines, separators and unfilled meter
+  tracks sit at L2–7. Body copy, headers, clock numerals, and lit meters reach
+  L14–15 (at least 10 levels above the L1 band fill under `tests/hud-contrast.mjs`,
+  including `NO MEETINGS` / `NONE` when the calendar is empty). The big clock slab
+  and wide meeting title use dark L1 fills with bright L14–15 text; inverted L15
+  knockout pills with crisp L0 bold lettering are reserved strictly for small
+  urgent badges (meeting countdown, coding waiting count, and the active module
+  rail selection).
+- The Demo preview uses all 16 levels and leaves 79.3% of the panel at L0,
   including the entire 180 × 110 sightline. The concept leaves 82.2% at L0. The
   live layout spends the extra area on longer market symbols and wider feeds.
-  It keeps the concept's brackets, stepped washes, inverted labels and rail
-  detent. The motion sketches and coloured mood-frame effects were omitted
+  It keeps the concept's brackets, stepped strata, small urgent inverted badges
+  and rail detent. The motion sketches and coloured mood-frame effects were omitted
   from the static monochrome renderer.
 
 ## Data
@@ -43,8 +47,8 @@ preview uses two invented Coding notifications to show both row states.
 
 ## Previews
 
-- Demo render: `.local/hud-styles/phosphor-strata/preview.png`
-- Render and concept, left to right:
-  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\02-phosphor-strata\compare.png`
+- Demo render: `.local/hud-styles/phosphor-strata/preview.png` and before/after `compare-contrast.png`
+- Render, concept comparison, and before/after contrast comparison:
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\02-phosphor-strata\` (`preview.png`, `compare.png`, `compare-contrast.png`)
 - Original art:
   `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\02-phosphor-strata\`

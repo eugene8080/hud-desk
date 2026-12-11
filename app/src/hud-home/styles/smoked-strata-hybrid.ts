@@ -7,11 +7,13 @@ type Role = 'clock' | 'date' | 'weather' | 'meeting' | 'countdown' | 'market' | 
 type Pane = 'time' | 'markets' | 'usage' | 'coding' | 'rail';
 
 const name = 'Smoked Strata';
-const body: HudFontSpec = { id: 'blexmono', cap: 6.5 };
-const markets: HudFontSpec = { id: 'blexmono', cap: 6.25 };
-const label: HudFontSpec = { id: 'robotomono', cap: 6.5, wt: 500 };
-const headline: HudFontSpec = { id: 'robotomono', cap: 8, wt: 600 };
-const clock: HudFontSpec = { id: 'robotomono', cap: 14.5, wt: 500 };
+const body: HudFontSpec = { id: 'robotomono', cap: 6.6, wt: 600 };
+const markets: HudFontSpec = { id: 'robotomono', cap: 7.0, wt: 600 };
+const label: HudFontSpec = { id: 'robotomono', cap: 6.7, wt: 600 };
+const pillText: HudFontSpec = { id: 'robotomono', cap: 7.0, wt: 700 };
+const badgeHeadline: HudFontSpec = { id: 'robotomono', cap: 8.2, wt: 700 };
+const headline: HudFontSpec = { id: 'robotomono', cap: 8.0, wt: 600 };
+const clock: HudFontSpec = { id: 'robotomono', cap: 15.0, wt: 600 };
 
 function slot(id: string, kind: string, field: string, role: Role, pane: Pane, box: Box, brightness: number,
   params: HudSlot['params'] = {}, extra: Partial<HudSlot> = {}): HudSlot {
@@ -26,46 +28,45 @@ const design: HudDesign = {
     labelFont: 'blexmono', labelSize: 6.5, labelWeight: 400, glow: false, glowSize: 0, safe: 6,
     keepClear: { w: 180, h: 110 } },
   slots: [
-    slot('clock', 'readout', 'time.clock', 'clock', 'time', [43, 16, 108, 42], 15),
-    slot('date', 'readout', 'date', 'date', 'time', [112, 17, 188, 30], 13),
-    slot('temp', 'readout', 'weather.temp', 'weather', 'time', [112, 30, 133, 43], 11),
-    slot('conditions', 'readout', 'weather.cond', 'weather', 'time', [134, 30, 164, 43], 11),
-    slot('humidity', 'readout', 'weather.humidity', 'weather', 'time', [166, 30, 190, 43], 11),
-    slot('meeting', 'readout', 'meeting.title', 'meeting', 'markets', [388, 16, 491, 33], 14),
-    slot('countdown', 'readout', 'meeting.in', 'countdown', 'markets', [494, 16, 532, 33], 15),
-    slot('exchange', 'readout', 'market.open', 'market', 'markets', [392, 43, 532, 55], 12, { exchange: 'NYSE' }),
-    slot('index-1', 'readout', 'index.move', 'market', 'markets', [404, 55, 532, 67], 13, { index: 'SPX' }),
-    slot('index-2', 'readout', 'index.move', 'market', 'markets', [416, 67, 532, 79], 13, { index: 'NDX' }),
-    slot('ticker', 'readout', 'ticker.price', 'market', 'markets', [423, 79, 501, 91], 13, { ticker: 'NVDA' }),
-    slot('ticker-move', 'readout', 'ticker.change', 'move', 'markets', [502, 79, 532, 91], 13, { ticker: 'NVDA' }),
+    slot('clock', 'readout', 'time.clock', 'clock', 'time', [39, 15, 108, 43], 15),
+    slot('date', 'readout', 'date', 'date', 'time', [112, 15, 194, 29], 15),
+    slot('temp', 'readout', 'weather.temp', 'weather', 'time', [112, 30, 134, 44], 15),
+    slot('conditions', 'readout', 'weather.cond', 'weather', 'time', [135, 30, 168, 44], 15),
+    slot('humidity', 'readout', 'weather.humidity', 'weather', 'time', [169, 30, 195, 44], 15),
+    slot('meeting', 'readout', 'meeting.title', 'meeting', 'markets', [384, 14, 495, 33], 15),
+    slot('countdown', 'readout', 'meeting.in', 'countdown', 'markets', [498, 14, 540, 33], 15),
+    slot('exchange', 'readout', 'market.open', 'market', 'markets', [390, 41, 540, 54], 15, { exchange: 'NYSE' }),
+    slot('index-1', 'readout', 'index.move', 'market', 'markets', [402, 54, 540, 67], 15, { index: 'SPX' }),
+    slot('index-2', 'readout', 'index.move', 'market', 'markets', [414, 67, 540, 80], 15, { index: 'NDX' }),
+    slot('ticker', 'readout', 'ticker.price', 'market', 'markets', [424, 80, 508, 93], 15, { ticker: 'NVDA' }),
+    slot('ticker-move', 'readout', 'ticker.change', 'move', 'markets', [508, 80, 540, 93], 15, { ticker: 'NVDA' }),
     ...[
       ['claude-5h', 'claude.5h'], ['claude-week', 'claude.week'], ['codex', 'codex.week'],
       ['cursor', 'cursor.plan'], ['antigravity', 'agy.gemini.5h'],
-    ].map(([id, field], i) => slot(id, 'bar', field, 'usage', 'usage', [43, 173 + 11 * i, 142, 184 + 11 * i], 13,
+    ].map(([id, field], i) => slot(id, 'bar', field, 'usage', 'usage', [39, 171 + 11 * i, 140, 182 + 11 * i], 15,
       {}, { h: 5, style: 'cells' })),
-    slot('messages', 'list', 'feed.messages', 'messages', 'usage', [43, 231, 151, 270], 14,
+    slot('messages', 'list', 'feed.messages', 'messages', 'usage', [39, 231, 152, 270], 14,
       {}, { lines: 3, title: false, style: 'left' }),
     // This count also subscribes the HUD controller to its standard coding reader.
-    // The coding panel's header row: 'CODING' on the left, the waiting count on the right ('1 WAITING'). It used to be a
-    // bare 'W 1' in a 27 px box that read as a stray mark (coordinator review, 2026-12-11).
-    slot('waiting', 'readout', 'coding.waiting', 'waiting', 'coding', [438, 229, 535, 240], 13),
-    slot('coding', 'list', 'feed.coding', 'coding', 'coding', [431, 240, 535, 266], 14,
+    // The coding panel's header row: 'CODING' on the left, the waiting count on the right ('1 WAITING').
+    slot('waiting', 'readout', 'coding.waiting', 'waiting', 'coding', [433, 227, 540, 239], 15),
+    slot('coding', 'list', 'feed.coding', 'coding', 'coding', [421, 240, 540, 268], 15,
       {}, { lines: 2, title: false, style: 'left' }),
-    slot('modules', 'modules', 'modules', 'rail', 'rail', [198, 250, 378, 280], 15, {}, { style: 'rail' }),
+    slot('modules', 'modules', 'modules', 'rail', 'rail', [195, 249, 381, 280], 15, {}, { style: 'rail' }),
   ],
 };
 
 // All fills stop at the pane edges. The four cut corners face the open glass.
 const panes: Record<Pane, Point[]> = {
-  time: [[40, 8], [193, 8], [198, 11], [200, 16], [200, 34], [184, 51], [40, 51], [34, 47], [33, 43], [33, 16], [35, 11]],
-  markets: [[383, 8], [537, 8], [542, 11], [544, 16], [544, 89], [541, 94], [536, 96], [434, 96], [429, 93], [378, 43],
-    [376, 38], [376, 16], [378, 11]],
-  usage: [[40, 168], [132, 168], [137, 170], [157, 196], [159, 201], [159, 266], [156, 271], [151, 273], [40, 273],
-    [35, 270], [33, 265], [33, 176], [35, 171]],
-  coding: [[434, 228], [537, 228], [542, 231], [544, 236], [544, 263], [541, 268], [536, 270], [423, 270],
-    [418, 267], [416, 262], [416, 245], [419, 240], [429, 230]],
-  rail: [[198, 247], [378, 247], [383, 250], [385, 254], [385, 263], [382, 268], [377, 269], [198, 269],
-    [193, 266], [191, 262], [191, 254], [194, 249]],
+  time: [[39, 9], [193, 9], [198, 12], [200, 16], [200, 34], [184, 51], [39, 51], [34, 47], [33, 43], [33, 16], [35, 11]],
+  markets: [[384, 9], [539, 9], [544, 12], [546, 16], [546, 89], [543, 94], [538, 96], [428, 96], [423, 93], [380, 42],
+    [378, 37], [378, 16], [380, 11]],
+  usage: [[39, 167], [131, 167], [136, 169], [156, 195], [158, 200], [158, 266], [155, 271], [150, 273], [39, 273],
+    [34, 270], [33, 265], [33, 175], [35, 170]],
+  coding: [[432, 226], [539, 226], [544, 229], [546, 234], [546, 263], [543, 268], [538, 270], [421, 270],
+    [416, 267], [415, 262], [415, 244], [418, 239], [427, 228]],
+  rail: [[197, 247], [379, 247], [384, 250], [386, 254], [386, 263], [383, 268], [378, 269], [197, 269],
+    [192, 266], [190, 262], [190, 254], [193, 249]],
 };
 
 function polygon(ctx: HudContext, points: Point[]) {
@@ -75,35 +76,34 @@ function polygon(ctx: HudContext, points: Point[]) {
   ctx.closePath();
 }
 
+// Dark smoked-glass panes: level 1 base fill with sparse level 2 grain only (never level 3 behind text),
+// so every text run keeps high contrast on the physical G2 waveguide.
 function frost(ctx: HudContext, frame: HudStyleFrame, points: Point[]) {
   polygon(ctx, points);
-  ctx.fillStyle = frame.ink(2);
+  ctx.fillStyle = frame.ink(1);
   ctx.fill();
-  ctx.strokeStyle = frame.ink(5);
+  ctx.strokeStyle = frame.ink(4);
   ctx.lineWidth = 0.85;
   ctx.stroke();
 
   const [first, second] = points;
-  ctx.fillStyle = frame.ink(7);
+  ctx.fillStyle = frame.ink(5);
   ctx.fillRect(first[0] + 1, first[1], second[0] - first[0] - 2, 1);
 
-  // Trace the pane's scanline intersections so the sparse grain follows the chamfers.
+  // Sparse level-2 optical grain following the chamfered interior (slightly denser near top rim).
   const top = first[1];
   const bottom = Math.max(...points.map(p => p[1]));
+  ctx.fillStyle = frame.ink(2);
   for (let y = top + 2; y < bottom - 1; y++) {
     const edges = points.flatMap(([x0, y0], i) => {
       const [x1, y1] = points[(i + 1) % points.length];
       return (y0 <= y && y < y1) || (y1 <= y && y < y0) ? [x0 + (x1 - x0) * (y - y0) / (y1 - y0)] : [];
     });
     const left = Math.ceil(Math.min(...edges)) + 2, right = Math.floor(Math.max(...edges)) - 2;
-    const sheen = y - top < (bottom - top) * 0.26;
-    if (sheen) {
-      ctx.fillStyle = frame.ink(3);
-      ctx.fillRect(left, y, Math.max(0, right - left), 1);
-    }
-    ctx.fillStyle = frame.ink(sheen ? 2 : 3);
-    const phase = (Math.imul(y, y * 109 + 67) >>> 0) % 43;
-    for (let x = left + phase; x < right; x += 43) ctx.fillRect(x, y, 1, 1);
+    const upper = y - top < (bottom - top) * 0.24;
+    const stride = upper ? 19 : 37;
+    const phase = (Math.imul(y, y * 109 + 67) >>> 0) % stride;
+    for (let x = left + phase; x < right; x += stride) ctx.fillRect(x, y, 1, 1);
   }
 }
 
@@ -172,7 +172,11 @@ function textPainter(ctx: HudContext, frame: HudStyleFrame, report: HudReport) {
     let x = x0, runStart = x0, outlines = '';
     for (const { ch, glyph, w } of runs) {
       if (glyph) {
-        if (outlines) ctx.fillText(outlines, runStart, base);
+        if (outlines) {
+      ctx.fillText(outlines, runStart, base);
+      // Reinforce knocked-out L0 lettering inside bright pills so anti-aliased stems stay sharp against G2 bloom.
+      if (level === 0) ctx.fillText(outlines, runStart, base);
+    }
         outlines = '';
         const digits = Math.ceil(glyph.w / 8) * 2;
         for (let row = 0; row < glyph.h; row++) {
@@ -189,7 +193,11 @@ function textPainter(ctx: HudContext, frame: HudStyleFrame, report: HudReport) {
       }
       x += w;
     }
-    if (outlines) ctx.fillText(outlines, runStart, base);
+    if (outlines) {
+      ctx.fillText(outlines, runStart, base);
+      // Reinforce knocked-out L0 lettering inside bright pills so anti-aliased stems stay sharp against G2 bloom.
+      if (level === 0) ctx.fillText(outlines, runStart, base);
+    }
     report.texts.push({ slot: id, text: runs.map(run => run.ch).join(''), x0, x1: x, y0: base - rise, y1: base + descent, clipped });
   };
 }
@@ -211,8 +219,8 @@ function meter(ctx: HudContext, frame: HudStyleFrame, paint: PaintText, s: HudSl
   const [l, t, r, b] = box;
   const f = frame.resolve(s);
   const short = usageNames[f.id] ?? f.short;
-  const trackStart = l + 30, trackEnd = r - 24;
-  const level = f.value === null ? Math.min(5, s.brightness) : s.brightness;
+  const trackStart = l + 32, trackEnd = r - 24;
+  const level = f.value === null ? Math.min(5, s.brightness) : Math.max(14, s.brightness);
   const min = typeof s.min === 'number' ? s.min : f.min, max = typeof s.max === 'number' ? s.max : f.max;
   const lit = f.value === null ? 0 : Math.round(10 * Math.max(0, Math.min(1, (f.value - min) / (max > min ? max - min : 1))));
   paint(s.id, short, [l, t, trackStart - 1, b], label, level);
@@ -221,7 +229,7 @@ function meter(ctx: HudContext, frame: HudStyleFrame, paint: PaintText, s: HudSl
   for (let i = 0; i < 10; i++) {
     const x = trackStart + step * i;
     polygon(ctx, [[x + 2, y], [x + step - 1, y], [x + step - 3, y + 5], [x, y + 5]]);
-    ctx.fillStyle = frame.ink(i < lit ? level : 4);
+    ctx.fillStyle = frame.ink(i < lit ? level : 3);
     ctx.fill();
   }
 }
@@ -229,7 +237,8 @@ function meter(ctx: HudContext, frame: HudStyleFrame, paint: PaintText, s: HudSl
 function list(ctx: HudContext, frame: HudStyleFrame, paint: PaintText, s: HudSlot, box: Box) {
   const [l, t, r, b] = box;
   const { id } = frame.resolve(s);
-  const rows = Math.min(Number(s.lines), Math.floor((b - t) / 13));
+  const rowH = id === 'feed.coding' ? 14 : 13;
+  const rows = Math.min(Number(s.lines), Math.floor((b - t) / rowH));
   const data = frame.data;
   const messages = data.feed as { from?: string; text?: string }[] | undefined;
   const coding = data.coding as { ws?: string; text?: string; state?: string }[] | undefined;
@@ -239,12 +248,16 @@ function list(ctx: HudContext, frame: HudStyleFrame, paint: PaintText, s: HudSlo
     : id === 'feed.agenda'
       ? (meetings ?? []).slice(0, rows).map(m => ({ text: [typeof m.inMin === 'number' ? `${m.inMin}m` : '', m.title].filter(Boolean).join('  '), status: '' }))
       : (messages ?? []).slice(0, rows).map(m => ({ text: [m.from, m.text].filter(Boolean).join(': '), status: '' }));
-  if (!items.length) paint(s.id, '--', [l, t, r, t + 13], body, Math.min(5, s.brightness));
+  if (!items.length) paint(s.id, '--', [l, t, r, t + rowH], body, Math.min(5, s.brightness));
   items.forEach(({ text, status }, i) => {
-    const y = t + 13 * i;
-    if (status === 'WAIT') badge(ctx, frame, [l, y + 1, l + 29, y + 12], s.brightness);
-    if (status) paint(s.id, status, [l, y, l + 29, y + 13], label, status === 'WAIT' ? 0 : Math.min(10, s.brightness), 'center');
-    if (text) paint(s.id, text, [status ? l + 33 : l, y, r, y + 13], body, s.brightness);
+    const y = t + rowH * i;
+    if (status === 'WAIT') {
+      badge(ctx, frame, [l, y, l + 33, y + rowH - 1], Math.min(15, Math.max(14, s.brightness)));
+      paint(s.id, status, [l, y, l + 33, y + rowH - 1], pillText, 0, 'center');
+    } else if (status) {
+      paint(s.id, status, [l, y, l + 33, y + rowH], label, Math.max(13, Math.min(14, s.brightness)), 'center');
+    }
+    if (text) paint(s.id, text, [status ? l + 37 : l, y, r, y + rowH], body, s.brightness);
   });
 }
 
@@ -256,18 +269,18 @@ function rail(ctx: HudContext, frame: HudStyleFrame, paint: PaintText, s: HudSlo
     const left = l + step * i, right = left + step, x = (left + right) / 2;
     const selected = i === ball, openLast = i === module;
     if (selected) {
-      badge(ctx, frame, [left + 1, t + 1, right - 1, t + 15], Math.min(14, s.brightness));
+      badge(ctx, frame, [left + 1, t, right - 1, t + 16], Math.min(15, Math.max(14, s.brightness)));
       for (const [radius, level] of [[7.5, 1], [6, 2], [4.5, 4], [3.25, 11], [2, 15]]) {
         ctx.beginPath();
-        ctx.arc(x, t + 20, radius, 0, Math.PI * 2);
+        ctx.arc(x, t + 21, radius, 0, Math.PI * 2);
         ctx.fillStyle = frame.ink(Math.min(s.brightness, level));
         ctx.fill();
       }
     } else if (openLast) {
       ctx.fillStyle = frame.ink(Math.min(7, s.brightness));
-      ctx.fillRect(x - 4, t + 15, 8, 1);
+      ctx.fillRect(x - 4, t + 16, 8, 1);
     }
-    paint(s.id, text, [left + 2, t + 1, right - 2, t + 15], label, selected ? 0 : Math.min(12, s.brightness), 'center');
+    paint(s.id, text, [left + 1, t, right - 1, t + 16], selected ? pillText : label, selected ? 0 : Math.min(15, s.brightness), 'center');
   });
 }
 
@@ -279,12 +292,12 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
   ctx.lineJoin = 'round';
   for (const pane of new Set(shown.map(s => s.pane as Pane))) frost(ctx, frame, panes[pane]);
   if (shown.some(s => s.pane === 'markets')) {
-    ctx.fillStyle = frame.ink(4);
-    ctx.fillRect(428, 38, 104, 1);
+    ctx.fillStyle = frame.ink(3);
+    ctx.fillRect(422, 37, 120, 1);
   }
   if (shown.some(s => s.pane === 'usage')) {
-    ctx.fillStyle = frame.ink(4);
-    ctx.fillRect(43, 228, 108, 1);
+    ctx.fillStyle = frame.ink(3);
+    ctx.fillRect(39, 228, 114, 1);
   }
   const price = shown.find(s => s.id === 'ticker');
   for (const s of shown) {
@@ -295,21 +308,26 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     if (s.kind === 'modules') { rail(ctx, frame, paint, s, box); continue; }
     if (s.kind === 'bar') { meter(ctx, frame, paint, s, box); continue; }
     const f = frame.resolve(s);
-    const level = f.full === '--' || (f.id === 'meeting.in' && f.value === null) ||
-      (f.id === 'meeting.title' && !(frame.data.meetings as unknown[] | undefined)?.length) ? Math.min(5, s.brightness) : s.brightness;
     const role = s.role as Role;
+    const emptyCalendar = (f.id === 'meeting.in' && f.value === null) ||
+      (f.id === 'meeting.title' && !(frame.data.meetings as unknown[] | undefined)?.length);
+    const missing = f.full === '--';
+    // Missing readings dim to <= 5; an empty calendar ('NO MEETINGS' / 'NONE') is live status and stays legible (>= 12).
+    const level = missing ? Math.min(5, s.brightness) : emptyCalendar ? Math.min(14, Math.max(13, s.brightness - 1)) : s.brightness;
     if (role === 'countdown' && f.id === 'meeting.in' && f.value !== null && level >= 10) {
-      badge(ctx, frame, [l, t + 2, r, b - 2], Math.min(14, level));
-      paint(s.id, f.full, [l + 2, t, r - 2, b], headline, 0, 'center');
+      badge(ctx, frame, [l, t + 1, r, b - 1], Math.min(15, Math.max(14, level)));
+      paint(s.id, f.full, [l + 2, t, r - 2, b], badgeHeadline, 0, 'center');
+      continue;
+    }
+    if (role === 'countdown' && f.id === 'meeting.in' && f.value === null) {
+      paint(s.id, f.full, box, label, level, 'right');
       continue;
     }
     if (role === 'waiting') {
-      const missing = f.id === 'coding.waiting' && frame.data.coding === undefined;
-      // The panel's title on the left, the slot's value on the right: '1 WAITING' for the default field, else the
-      // field's own label and value (the slot is editable).
-      paint(s.id, 'CODING', box, label, Math.min(missing ? 5 : 9, level), 'left');
-      const value = f.id === 'coding.waiting' ? `${missing ? '--' : f.full} WAITING` : `${f.short} ${f.full}`;
-      paint(s.id, value, box, label, missing ? Math.min(5, level) : level, 'right');
+      const noCoding = f.id === 'coding.waiting' && frame.data.coding === undefined;
+      paint(s.id, 'CODING', box, label, noCoding ? Math.min(5, level) : Math.max(14, level - 1), 'left');
+      const value = f.id === 'coding.waiting' ? `${noCoding ? '--' : f.full} WAITING` : `${f.short} ${f.full}`;
+      paint(s.id, value, box, label, noCoding ? Math.min(5, level) : Math.max(15, level), 'right');
       continue;
     }
     const market = role === 'market' || role === 'move';

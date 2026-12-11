@@ -4,7 +4,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import vm from 'node:vm';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
+import { fileURLToPath } from 'node:url';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
+import { assertTextContrast } from './hud-contrast.mjs';
 
 const modules = new Map([['hud-home/hud-pure.mjs', pure]]);
 function load(file) {
@@ -144,10 +147,29 @@ test('Phosphor Strata dims unavailable fields and uses the selected rail positio
     data: { meetings: undefined, coding: undefined } };
   const { report, pixels } = phosphorPreview(undefined, live);
   const at = (x, y) => pixels[y * WIDTH + x];
-  assert.equal(at(400, 22), 5 * 17);
-  assert.equal(at(195, 256), 2 * 17);
-  assert.equal(at(333, 256), 14 * 17);
+  // Offline meeting-in uses dark level-1 slab (no bright background wash); idle rail is level 1; selected AI pill is level 15.
+  assert.equal(at(400, 22), 1 * 17);
+  assert.equal(at(195, 256), 1 * 17);
+  assert.equal(at(333, 256), 15 * 17);
   assert.equal(report.texts.find(({ slot }) => slot === 'coding-waiting').text, '--');
+});
+
+test('Phosphor Strata meets >= 10 contrast over dark level 1-2 fills (Demo and NO MEETINGS) with only small urgent knockouts', () => {
+  for (const id of ['robotomono', 'blexmono']) {
+    const path = fileURLToPath(new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url));
+    assert.ok(GlobalFonts.registerFromPath(path, hud.VFONTS[id].family), `load ${id}`);
+  }
+  const demo = phosphorPreview(createCanvas(WIDTH, HEIGHT).getContext('2d'));
+  const demoRows = assertTextContrast(demo.pixels, demo.report, { width: WIDTH, height: HEIGHT, minContrast: 10, maxFill: 2, label: 'Phosphor Strata Demo' });
+  // Big clock slab is now dark fill with bright text (NOT inverted); small urgent pills stay inverted.
+  assert.ok(demoRows.some(r => r.slot === 'clock' && !r.inverted && r.fill <= 2 && r.contrast >= 10), 'clock uses dark fill + bright text');
+  for (const slot of ['meeting-in', 'coding-waiting', 'rail']) {
+    assert.ok(demoRows.some(r => r.slot === slot && r.inverted && r.contrast >= 10), `${slot} keeps small urgent knockout pill`);
+  }
+  const noMtg = phosphorPreview(createCanvas(WIDTH, HEIGHT).getContext('2d'), { data: { meetings: [] } });
+  const noMtgRows = assertTextContrast(noMtg.pixels, noMtg.report, { width: WIDTH, height: HEIGHT, minContrast: 10, maxFill: 2, label: 'Phosphor Strata no meetings' });
+  assert.ok(noMtgRows.some(r => r.slot === 'meeting-title' && r.text === 'NO MEETINGS' && r.contrast >= 10));
+  assert.ok(noMtgRows.some(r => r.slot === 'meeting-in' && r.text === 'NONE' && !r.inverted && r.contrast >= 10));
 });
 
 test('Phosphor Strata represents live count-only Coding data once and honors a list swap', () => {

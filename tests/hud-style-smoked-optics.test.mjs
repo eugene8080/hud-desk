@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import { appLoader } from './app-loader.mjs';
+import { assertTextContrast } from './hud-contrast.mjs';
+import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -351,4 +353,34 @@ test('missing data draws dim and standard complication overrides swap cleanly', 
   assert.ok(swapTexts.includes('76%'), 'swapped glasses battery rendered');
   assert.ok(swapTexts.includes('58%'), 'swapped phone battery bar rendered');
   assert.ok(swapTexts.includes('Supplier call'), 'swapped bottom-right agenda list rendered');
+});
+
+test('every text run meets >= 10 contrast over dark level 1-2 fills on real canvas (Demo and NO MEETINGS)', () => {
+  const { hud, style, textFilter } = makeHud();
+  for (const id of ['robotomono', 'blexmono', 'chakra']) {
+    const path = fileURLToPath(new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url));
+    assert.ok(GlobalFonts.registerFromPath(path, hud.VFONTS[id].family), `load ${id}`);
+  }
+  const demoD = homeMod.demoDesign(style.design);
+  const d = dataMod.hudData(demoD, {
+    now: NOW,
+    offsetMinutes: OFFSET_MIN,
+    modules: ['coding', 'email', 'chat', 'reader', 'ai', 'markets'],
+    ball: 0,
+    active: 0,
+    textFilter,
+    ...homeMod.hudDemoInputs(NOW),
+  });
+  d.coding = [
+    { state: 'waiting', ws: 'hud-home', text: 'Approve plan' },
+    { state: 'done', ws: 'markets', text: 'Tests pass' },
+  ];
+
+  for (const [label, data] of [['Smoked Optics Demo', d], ['Smoked Optics no meetings', { ...d, meetings: [] }]]) {
+    const canvas = createCanvas(W, H);
+    const frame = renderMod.renderStyleFrame(style, hud, { ctx: canvas.getContext('2d') }, demoD, data, { bridge: true, demo: true, userLevel: 15, now: () => NOW });
+    assert.deepEqual(plain(frame.report.warnings), []);
+    const pixels = tilesToScreen(frame.tiles);
+    assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 10, maxFill: 2, label });
+  }
 });

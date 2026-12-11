@@ -32,18 +32,18 @@ Every panel element is backed by a standard `design-v2` catalogue slot (`readout
 
 ## Fonts & CJK fallback
 
-- **Chakra Petch SemiBold** (`HUDF-chakra`): subset TrueType font (`12 KB`) and SIL OFL 1.1 licence bundled under `app/src/hud-home/styles/smoked-optics/chakra.ttf` and `chakra-OFL.txt`, registered via `loadSmokedOpticsFont()` (`app/src/hud-home/styles/smoked-optics/font.ts`). Used for the hero clock, date, meeting title, countdown badge, and module rail.
-- **IBM Plex Mono** (`HUDF-blexmono`, already bundled in `app/src/hud-home/fonts/`): used for weather readouts, markets glance, usage bars, messages, and coding alerts.
+- **Chakra Petch SemiBold** (`HUDF-chakra`, shared subset in `app/src/hud-home/fonts/chakra.ttf` and `chakra-OFL.txt`): used for the hero clock, date, meeting title, countdown badge, and module rail.
+- **Roboto Mono** (`HUDF-robotomono`, weight 500, shared subset in `app/src/hud-home/fonts/robotomono.ttf`): used for weather readouts, markets glance, usage bars, messages, and coding alerts so small monochrome stems stay solid and high-contrast on the G2 waveguide.
 - **CJK & emoji**: non-ASCII glyphs are resolved from the app's bundled `CJK_12` bitmap fallback table (carried on `frame.hud.FONTS`, covering Hong Kong Traditional Chinese, GB2312, JIS/kana, and Hangul) and rendered inline at whole pixels without missing-glyph boxes. Unsupported code points and emoji are dropped cleanly.
 
-## Level budget (measured on 16-level Demo preview)
+## Level budget & contrast (measured on 16-level Demo preview)
 
 Measured on `.local/hud-styles/smoked-optics/preview.png` (`576 × 288`, exact 16-level G2 output):
 
 - **L0 clear**: `71.9%` (`100.0%` clear inside the `180 × 110` central box; `0` lit pixels)
-- **L1–L4 frosted wash, micro-grain, rim shading & orb bloom**: `24.7%` (dominated by calm `L2` frosted glass, `L3` upper bevel highlights, and sparse `L1` micro-grain)
-- **L5–L10 glass rims, bar tracks, secondary labels & body feeds**: `2.7%`
-- **L11–L15 hero clock, lit usage pills, waiting diamond & optical orb**: `0.7%`
+- **L1–L2 dark smoked-glass wash & deterministic micro-grain**: dominant `L1` interior fill with sparse `L2` grain and upper specular line (no bright `L3` wash behind text)
+- **L3–L10 glass rims, bar tracks, anti-aliased edges & orb halo**
+- **L14–L15 text, hero clock, lit usage pills, waiting diamond & optical orb**: every text run meets `>= 10` levels median stroke-to-fill contrast (over `<= 2` non-inverted fills) under the shared `tests/hud-contrast.mjs` check (both Demo and empty-calendar `NO MEETINGS` / `NONE`).
 - **Levels used**: `16 / 16`
 
 ## Concept elements kept vs adapted

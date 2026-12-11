@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { hudHomeModules } from './hud-home-modules.mjs';
+import { assertTextContrast } from './hud-contrast.mjs';
 
 // The same app modules, font metrics, Demo mapping and panel quantizer that the glasses use.
 function load(path, imports = {}) {
@@ -157,4 +158,19 @@ test('the layout subscribes to coding counts, swaps list fields and keeps missin
     const [l, t, r, b] = report.slots.find(s => s.id === slot).box;
     for (let y = t; y < b; y++) assert.ok(pixels.slice(y * width + l, y * width + r).every(p => p <= 5 * 17), slot);
   }
+});
+
+test('every text run meets >= 10 contrast over dark level 1-2 fills (and inverse on knockout pills), including NO MEETINGS', () => {
+  const { design, data } = setup();
+  const demoFrame = render(design, data);
+  const demoRows = assertTextContrast(demoFrame.pixels, demoFrame.report, { width, height, minContrast: 10, maxFill: 2, label: 'Smoked Strata Demo' });
+  // Solid knockout pills (countdown, WAIT, active CODE) must render dark text on bright fill.
+  for (const slot of ['countdown', 'coding', 'modules']) {
+    assert.ok(demoRows.some(r => r.slot === slot && r.inverted && r.contrast >= 10), `${slot} has inverted knockout pill contrast >= 10`);
+  }
+  // Empty calendar ('NO MEETINGS' + 'NONE') must stay readable on the top-right frosted pane.
+  const noMtgFrame = render(design, { ...data, meetings: [] });
+  const noMtgRows = assertTextContrast(noMtgFrame.pixels, noMtgFrame.report, { width, height, minContrast: 10, maxFill: 2, label: 'Smoked Strata no meetings' });
+  assert.ok(noMtgRows.some(r => r.slot === 'meeting' && r.text === 'NO MEETINGS' && r.contrast >= 10), 'NO MEETINGS readable');
+  assert.ok(noMtgRows.some(r => r.slot === 'countdown' && r.text === 'NONE' && r.contrast >= 10), 'NONE readable');
 });
