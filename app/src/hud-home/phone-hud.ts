@@ -10,6 +10,7 @@ import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
 import { checkOverride, fieldsForKind, indexSymbol, INDICES, slotPairs, slotPosition, tickerName, type HudOverrides, type SlotOverride } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
+import { HUD_DESIGN_STYLE } from './hud-design';
 
 export type PhoneHudDeps = {
   design(): HudDesign;            // the bundled design (positions, kinds)
@@ -204,6 +205,9 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
   }
 
   function render() {
+    // 'HUD style: Vector Ledger': the words around the name follow the language; the name is a proper name.
+    const style = byId('hud-style');
+    if (style) style.textContent = tr('hudStyleLine', HUD_DESIGN_STYLE);
     const host = byId('hud-slots');
     if (!host) return;
     const parts: HTMLElement[] = [];

@@ -26,6 +26,31 @@ keys work without it), in-app purchases No.
 The store description in store/features.md ('Paste: store description') and store/description.txt names Markets
 (six apps).
 
+## Portal set for 1.0.280
+
+Agent: Claude Opus 5.5, Orca worker for the coordinator (task task_bb31e0ae9e65). Finance resubmission (Eugene,
+2026-12-11: the HUD home goes into the contest build). Repo only: nothing uploaded to Even Hub. Demo data only. The new
+shot is the HUD home in Demo mode with design v1.2 (style "Vector Ledger"), captured from the official simulator with
+`scripts/store-capture.mjs` (the same native 576x288 transparent framebuffer as the 1.0.273 set; the HUD is one
+picture, so the list font does not apply). The clock and the countdowns show the simulator's time; the indices
+(DEMO500, DEMOTECH, DEMOASIA), tickers (FBKM US, CTSO HK), messages and meetings are invented Demo values: Demo mode
+maps every market slot to markets-demo's invented securities, so no real ticker appears. The email shot drops out.
+
+- Portal set, upload in this order (transparent originals; each byte-identical to its source):
+
+| Portal file | Same pixels as | Shows |
+| --- | --- | --- |
+| `screenshots/portal-1280/01-hud-home.png` | `native/53-hud-home.png` | HUD home (Vector Ledger, v1.2): clock, module rail, NYSE and HKEX countdowns, index dials, two tickers, messages, agenda, Claude 5-hour meter. Demo data. |
+| `screenshots/portal-1280/02-markets-watchlist.png` | `portal-1273/01-markets-watchlist.png` | Markets watchlist (unchanged from the 1.0.273 set). |
+| `screenshots/portal-1280/03-markets-company.png` | `portal-1273/02-markets-company.png` | Fabrikam Instruments overview (unchanged). |
+| `screenshots/portal-1280/04-markets-analysts.png` | `portal-1273/03-markets-analysts.png` | Analyst page (unchanged). |
+| `screenshots/portal-1280/05-markets-beats.png` | `portal-1273/04-markets-beats.png` | Quarterly EPS beats and misses (unchanged). |
+| `screenshots/portal-1280/06-coding-reader.png` | `portal-1273/05-coding-reader.png` | Coding reader (unchanged). |
+| `screenshots/portal-1280/07-messaging-translate.png` | `portal-1273/07-messaging-translate.png` | Messaging with translation (unchanged). |
+| `screenshots/portal-1280/08-ai-chat.png` | `portal-1273/08-ai-chat.png` | AI Chat (unchanged). |
+
+Gallery: `store/gallery.html`, section 'New in 1.0.280'. Eugene uploads the eight files. No portal action by this worker.
+
 ## Portal set for 1.0.273
 
 Agent: Cursor Grok 4.7, Orca worker for the coordinator (task task_a16210617889). Finance submission build 1.0.273.

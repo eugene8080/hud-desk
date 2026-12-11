@@ -21,6 +21,10 @@ const FONT_DIR = resolve('docs/hud-home/fonts');
 // slot ids as v1, so phone overrides carry
 // over). Change it here for a later chosen design and run the script.
 const DESIGN = resolve('docs/hud-home/designs/v1.2-investor.json');
+// The bundled design's style: a proper name, never translated (Eugene, 2026-12-11: track 1, terminal / pixel /
+// aviation, is "Vector Ledger"). The design format (version 2) has no style field and validateDesign() keeps only its
+// own keys, so the name lives here and in the generated module, not in the design file.
+const STYLE = 'Vector Ledger';
 const OUT = resolve('app/src/hud-home');
 // The outline fonts the glasses bundle: the ones the v1 design names (Roboto Mono for the module rail, Blex Mono for
 // the clock). A design that names another outline font draws that slot in the design's global font instead (the
@@ -77,6 +81,7 @@ function build() {
     '// design from the editor into docs/hud-home/designs/, point DESIGN in the script at it, and run the script.',
     '// The app validates it with the renderer\'s own validateDesign() at start.',
     `export const HUD_DESIGN_FILE = ${JSON.stringify(basename(DESIGN))};`,
+    `export const HUD_DESIGN_STYLE = ${JSON.stringify(STYLE)};`,
     `export const HUD_DESIGN: unknown = ${JSON.stringify(design, null, 2)};`,
     '',
   ].join('\n'));

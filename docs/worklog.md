@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC worker hud-home-v1 (Claude Opus 5.5; task task_bb31e0ae9e65; branch fast-forwarded to main bea50ae; NOT
+merged): Finance resubmission items. (1) Style name "Vector Ledger" for track 1 (v1-v1.2): Settings > HUD home shows
+'HUD style: Vector Ledger' (nine languages around the proper name); kept as HUD_DESIGN_STYLE in the generated
+app/src/hud-home/hud-design.ts (the design format has no style field); docs/hud-home/README.md and designs/README.md.
+(2) Portal set store/screenshots/portal-1280/: 01-hud-home.png (new; native/53-hud-home.png, the simulator's 576x288
+transparent framebuffer, Demo mode, design v1.2, looked at: Demo data, nothing clipped) then 02-08 byte-identical to
+portal-1273's 01-05, 07, 08 (email drops out); store/listing.md 'Portal set for 1.0.280', store/gallery.html 'New in
+1.0.280' (preview 53-hud-home.png). Demo mode then (coordinator, Finance rules: demo or synthetic data only) maps every index dial and ticker
+slot to markets-demo's invented securities (DEMO500, DEMOTECH, DEMOASIA, FBKM US, CTSO HK, ...; demoDesign in
+app/src/hud-home/hud-home.ts; markets-demo.ts gained DEMOTECH and DEMOASIA); 01-hud-home.png recaptured with them. Checks: full suite. NOT done: upload (Eugene).
+
 2026-12-11 UTC beta 1.0.279 (bridge 1.0.279): HUD design v1.2 on the glasses (worker hud-home-v1, merged 2b6ad79; Eugene asked
 in the worker's terminal: glow off everywhere, MSG and AGENDA lists at brightness 15, module rail text 1.25, 'Looks
 good build it'), Reset to v1.2; and the opt-in Capital IQ mock Markets provider (Eugene's Capital IQ session,

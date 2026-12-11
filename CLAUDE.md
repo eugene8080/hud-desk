@@ -99,6 +99,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC worker hud-home-v1 (Claude; NOT merged): HUD style name "Vector Ledger" on the phone card; portal set
+  store/screenshots/portal-1280/ (01 HUD home, then 1.0.273's set without email), listing.md and gallery.html. Open: his upload.
 - 2026-12-11 UTC beta 1.0.279 (bridge 1.0.279): HUD design v1.2 (glow off, brighter lists, larger rail) and the opt-in
   Capital IQ mock provider (off by default). Open: his G2 check; real Capital IQ sign-in later.
 - 2026-12-11 UTC beta 1.0.278 (app only): Shift+Tab = previous module (8BitDo Micro L/R). Open: his check.

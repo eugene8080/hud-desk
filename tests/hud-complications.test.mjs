@@ -37,7 +37,7 @@ const design = load('hud-home/hud-design.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
   './hud-fonts': fonts, './hud-catalog': catalog });
 const weather = load('hud-home/hud-weather.ts');
-const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges });
+const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges, './hud-design': design });
 
 const plain = v => JSON.parse(JSON.stringify(v));
 const UTC = s => Date.parse(s);
@@ -286,7 +286,7 @@ function choose(document, select, value) {
   select.dispatchEvent(new document.defaultView.Event('change'));
 }
 test('the phone card: one row per slot, partners side by side, a typed symbol is checked once, reset clears', async () => {
-  const { document } = parseHTML('<html><body><div id="hud-slots"></div><button id="hud-reset">Reset</button></body></html>');
+  const { document } = parseHTML('<html><body><p id="hud-style"></p><div id="hud-slots"></div><button id="hud-reset">Reset</button></body></html>');
   const { hud } = controller();
   let overrides = {};
   const checked = [];
@@ -302,6 +302,9 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
   });
   await card.refreshWatchlist();
   const host = document.getElementById('hud-slots');
+  // The style's proper name, the words around it in the language (Eugene, 2026-12-11: track 1 is 'Vector Ledger').
+  assert.equal(design.HUD_DESIGN_STYLE, 'Vector Ledger');
+  assert.equal(document.getElementById('hud-style').textContent, 'HUD style: Vector Ledger');
   assert.equal(host.querySelectorAll('.hud-slot').length, hud.base.slots.length);
   assert.equal(host.querySelectorAll('.hud-pair').length, 5, 'five mirror pairs side by side');
   const nvda = () => host.querySelector('[data-slot="nvda"]');
@@ -376,4 +379,32 @@ test('v1.2 is bundled (v1.1 lists, glow off, lists at 15): full 4-line message a
     assert.ok(lines.some(t => t.text.includes('陳大文')) && lines.some(t => t.text.includes('좋아요')));
   }
   i18n.setLang('en');
+});
+
+test('Demo mode never draws a real ticker or index: every market slot shows a Demo security from markets-demo', () => {
+  const { hud } = controller({ demo: () => true });
+  // Even with the phone's overrides naming real securities.
+  hud.setOverrides({ nvda: { field: 'ticker.price', params: { ticker: 'AAPL US', symbol: 'AAPL US Equity', provider: 'bloomberg' } },
+    nvdac: { field: 'ticker.change', params: { ticker: 'AAPL US', symbol: 'AAPL US Equity', provider: 'bloomberg' } },
+    tcnt: { field: 'ticker.price', params: { ticker: 'MSFT' } }, spx: { field: 'index.move', params: { index: 'DAX' } },
+    nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
+  const real = [...catalog.INDICES.flatMap(i => [i.id, i.name, i.bloomberg]), 'NVDA', '0700', 'AAPL', 'MSFT', 'TENCENT'];
+  const report = hud.hud.drawHud(render.softCanvas().ctx, hud.data(), home.demoDesign(hud.design()));
+  const texts = report.texts.map(t => t.text);
+  for (const t of texts) for (const r of real) assert.ok(!t.toUpperCase().includes(r.toUpperCase()), `"${t}" names the real ${r}`);
+  for (const name of ['DEMO500', 'DEMOTECH', 'DEMOASIA', 'FBKM US', 'CTSO HK']) assert.ok(texts.includes(name), `${name} is drawn (${texts.join(' | ')})`);
+  assert.ok(texts.includes('TSE'), 'exchange countdowns keep their real exchange');
+  // The same frame the glasses get uses the Demo design.
+  assert.equal(hud.frame().tiles.length, 4);
+  // Outside Demo mode nothing is mapped.
+  const live = controller().hud;
+  live.setOverrides({ nvda: { field: 'ticker.price', params: { ticker: 'AAPL US', symbol: 'AAPL US Equity', provider: 'bloomberg' } } });
+  assert.equal(live.data().tickers['AAPL US'] !== undefined, true);
+  // The Demo values are markets-demo's own.
+  const demoSrc = readFileSync(new URL('../app/src/markets-demo.ts', import.meta.url), 'utf8');
+  for (const [name, last, change] of [...home.HUD_DEMO_TICKERS.map(([n, l, c]) => [`${n} Equity`, l, c]), ...home.HUD_DEMO_INDICES.map(([n, l, c]) => [`${n} Index`, l, c])]) {
+    const m = new RegExp(`'${name}': \\{ name: '[^']+', last: ([\\d.]+), change: (-?[\\d.]+)`).exec(demoSrc);
+    assert.ok(m, `${name} is in markets-demo.ts`);
+    assert.deepEqual([Number(m[1]), Number(m[2])], [last, change], name);
+  }
 });

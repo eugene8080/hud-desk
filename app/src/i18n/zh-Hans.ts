@@ -948,6 +948,7 @@ export const zhHans: Record<Key, string> = {
   hudKindRail: '栏',
   hudSlotRow: '{0}{1}：{2}',
   hudSlotsNote: 'HUD 上每个位置显示的内容。更改会立即显示在眼镜上并保存在这部手机上；布局保持设计不变。',
+  hudStyleLine: 'HUD 风格：{0}',
   hudReset: '恢复为 v1.2',
   hudShows: '显示',
   hudExchange: '交易所',

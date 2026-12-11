@@ -2,6 +2,7 @@
 // design from the editor into docs/hud-home/designs/, point DESIGN in the script at it, and run the script.
 // The app validates it with the renderer's own validateDesign() at start.
 export const HUD_DESIGN_FILE = "v1.2-investor.json";
+export const HUD_DESIGN_STYLE = "Vector Ledger";
 export const HUD_DESIGN: unknown = {
   "version": 2,
   "name": "Investor",

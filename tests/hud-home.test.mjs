@@ -87,19 +87,21 @@ test('the app carries the editor renderer, fonts and the v1 design the build scr
 
 test('v1 draws every slot with invented data: nothing off the canvas, the centre clear, slots apart', () => {
   const { hud } = controller();
+  // Demo mode draws the Demo securities (hud-home.ts demoDesign): the same slots with invented indices and tickers.
+  const base = home.demoDesign(hud.base);
   const d = hud.data();
   const canvas = render.softCanvas();
-  const report = hud.hud.drawHud(canvas.ctx, d, hud.base);
+  const report = hud.hud.drawHud(canvas.ctx, d, base);
   assert.deepEqual(report.warnings, []);
-  assert.equal(report.slots.length, hud.base.slots.filter(s => s.show).length);
+  assert.equal(report.slots.length, base.slots.filter(s => s.show).length);
   assert.deepEqual(report.slots.map(s => s.id).sort(), ['agenda', 'hkex', 'hsi', 'modules', 'msgs', 'ndx', 'nvda', 'nvdac', 'nyse', 'spx', 'spxarc', 'tcnt', 'tcntc', 'time']);
-  const kc = hud.base.global.keepClear, keep = [288 - kc.w / 2, 144 - kc.h / 2, 288 + kc.w / 2, 144 + kc.h / 2];
+  const kc = base.global.keepClear, keep = [288 - kc.w / 2, 144 - kc.h / 2, 288 + kc.w / 2, 144 + kc.h / 2];
   for (const s of report.slots) assert.equal(hits(s.box, keep), false, `${s.id} enters the keep-clear box`);
   // Each slot's lit pixels (its outline-font texts as their boxes): no two slots share a pixel.
   const masks = new Map();
-  for (const slot of hud.base.slots) {
+  for (const slot of base.slots) {
     const one = render.softCanvas();
-    const r = hud.hud.drawHud(one.ctx, d, { ...hud.base, slots: [slot] });
+    const r = hud.hud.drawHud(one.ctx, d, { ...base, slots: [slot] });
     const lit = new Set();
     for (let i = 0; i < 576 * 288; i++) if (one.data[i * 4 + 1] > 0) lit.add(i);
     for (const t of r.texts) for (let y = Math.floor(t.y0); y < Math.ceil(t.y1); y++) for (let x = Math.floor(t.x0); x < Math.ceil(t.x1); x++) lit.add(y * 576 + x);
@@ -114,7 +116,7 @@ test('v1 draws every slot with invented data: nothing off the canvas, the centre
   }
   // The values the slots show (the readouts' texts).
   const texts = report.texts.map(t => t.text);
-  for (const value of ['14:32', 'NYSE', '7H58', '1H28', '+0.4', '+0.9', '-0.6', '131.20', '412.60', '+1.84%', '-0.90%', 'Alex:', 'MSG', 'AGENDA', '42%', 'CHAT']) {
+  for (const value of ['14:32', 'NYSE', '7H58', '1H28', 'DEMO500', '+0.4', 'DEMOTECH', '+0.8', 'DEMOASIA', '-0.5', 'FBKM US', '131.40', '+2.07%', 'CTSO HK', '18.02', '-2.17%', 'Alex:', 'MSG', 'AGENDA', '42%', 'CHAT']) {
     assert.ok(texts.some(t => t.includes(value)), `"${value}" is drawn (${texts.join(' | ')})`);
   }
 });
