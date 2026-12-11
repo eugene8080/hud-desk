@@ -16,7 +16,7 @@ import * as textMatch from '../app/src/text-match.mjs';
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const marketModules = Object.create(null);
-for (const name of ['coding-read', 'markets-read', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-desk', 'markets']) {
+for (const name of ['coding-read', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },

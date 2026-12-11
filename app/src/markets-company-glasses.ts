@@ -5,6 +5,7 @@
 //
 // The panel is green and 16 steps of brightness, so nothing here relies on colour:
 // - estimates are dimmer than actuals in the tables (his workbooks print them in red) and hollow in the bar charts;
+// - every chart has a Y axis (three to five nice values, light gridlines) and an X axis (periods, or clock times);
 // - the last twelve months (LTM) is a half-lit bar set apart by a gap;
 // - stacked segments differ by fill with a 1 px black gap
 //   between neighbours (solid, rising hatch, dim, dots, falling hatch, outline: the two hatches are three apart, as
@@ -17,7 +18,8 @@
 import { t } from './i18n';
 import { drawTickerHeading, fineCells, fineMeasure, fitting, fontHeight, inkByte, INK_MAX, Surface, unitOf, type FineFont, type TurnBackground } from './fine-text';
 import { chartDomain, stackColumns, type BarChartModel, type CompanyPage, type CompanyTable, type StackChartModel } from './markets-company';
-import { dataTime, dateText, intradayFacts, intradayPrice } from './markets';
+import { axisNumber, intradayTimeTicks, niceValueTicks, placePeriodLabels, thinLabels, yRect, type XLabel } from './markets-chart-axes';
+import { clockText, dateText, intradayFacts, intradayPrice } from './markets';
 import { intradayPlot } from './markets-intraday';
 import { readerPages } from './text';
 
@@ -242,7 +244,43 @@ function drawKeys(s: Surface, keys: string[], x: number, y: number, font: FineFo
 // The plot's vertical scale: labels get their own room above the highest and below the lowest bar.
 function scale(domain: [number, number], top: number, bottom: number) {
   const [lo, hi] = domain;
-  return (v: number) => Math.round(top + (hi - v) / (hi - lo) * (bottom - top));
+  const span = hi - lo || 1;
+  return (v: number) => Math.round(top + (hi - v) / span * (bottom - top));
+}
+
+// The widest Y labels, in the largest font that keeps the gutter under about a third of the screen.
+function yGutter(base: FineFont, texts: string[]): { font: FineFont; width: number } {
+  const room = Math.floor((X1 - X0) * 0.34);
+  const font = fitting(base, f => Math.max(...texts.map(text => px(text, f))) + 8 <= room);
+  return { font, width: Math.max(8, ...texts.map(text => px(text, font))) + 8 };
+}
+
+// The axis lines and their labels. Y labels sit in the gutter; X labels sit under the axis.
+// Gridlines are drawn by the caller, under the series, so a bar or the line stays on top of them.
+function drawAxes(s: Surface, plotLeft: number, plotRight: number, scaleTop: number, axisBottom: number, xTop: number,
+  yTicks: Array<{ y: number; text: string }>, yFont: FineFont, xLabels: XLabel[], xFont: FineFont, ink: Inks) {
+  const yh = fontHeight(yFont);
+  // A label may hang half its height past the axis line, and stops short of the X labels.
+  const clampBottom = Math.min(axisBottom + Math.ceil(yh / 2), xTop - 1);
+  const labelled = thinLabels(yTicks, tick => {
+    const w = px(tick.text, yFont);
+    return yRect(tick.text, tick.y, yh, plotLeft - 5 - w, w, scaleTop, clampBottom);
+  }, 1, (tick, index) => index === 0 || index === yTicks.length - 1 || tick.text === '0');
+  s.rect(plotLeft, scaleTop, 1, Math.max(1, axisBottom - scaleTop), ink.ink);
+  s.rect(plotLeft, axisBottom, Math.max(1, plotRight - plotLeft), 1, ink.ink);
+  s.font = yFont;
+  for (const tick of labelled) {
+    const w = px(tick.text, yFont);
+    const box = yRect(tick.text, tick.y, yh, plotLeft - 5 - w, w, scaleTop, clampBottom);
+    s.rect(plotLeft - 3, tick.y, 3, 1, ink.ink);
+    s.text(tick.text, box.left, box.top, fineCells(tick.text, yFont), ink.ink);
+  }
+  s.font = xFont;
+  for (const label of xLabels) {
+    const w = px(label.text, xFont);
+    const left = label.anchor === 'start' ? label.x : label.anchor === 'end' ? label.x - w : label.x - w / 2;
+    s.text(label.text, Math.round(left), xTop, fineCells(label.text, xFont), ink.dim);
+  }
 }
 
 function drawBarChart(s: Surface, chart: BarChartModel, plan: Plan, ink: Inks) {
@@ -257,18 +295,27 @@ function drawBarChart(s: Surface, chart: BarChartModel, plan: Plan, ink: Inks) {
   }
   const areaTop = titleY + lh + 3 + (beside ? 0 : lh + 2) + 2;
   const areaBottom = footerTop(font, plan.footer.length) - 5;
+  const domain = chartDomain(chart);
+  const axis = niceValueTicks(domain[0], domain[1], true);
+  const yLabels = axis.values.map(v => axisNumber(v, axis.step));
+  const gutter = yGutter(font, yLabels);
+  const plotLeft = X0 + gutter.width, plotRight = X1;
   // Slots: one per bar; LTM after half a slot of gap, so it reads as apart from the fiscal years.
   const ltm = chart.points.some(p => p.kind === 'ltm');
-  const slot = (X1 - X0) / (chart.points.length + (ltm ? 0.5 : 0));
-  const centre = (i: number) => X0 + slot * (i + 0.5 + (ltm && chart.points[i].kind === 'ltm' ? 0.5 : 0));
+  const slot = (plotRight - plotLeft) / (chart.points.length + (ltm ? 0.5 : 0));
+  const centre = (i: number) => plotLeft + slot * (i + 0.5 + (ltm && chart.points[i].kind === 'ltm' ? 0.5 : 0));
   const barW = Math.max(3, Math.min(44, Math.floor(slot * 0.6)));
   const valueFont = labelFont(font, chart.points.map(p => p.text), slot - 4);
   const tickFont = labelFont(font, chart.points.map(p => p.short), slot - 2) ?? 'scientifica';
-  const vh = valueFont ? fontHeight(valueFont) + 1 : 0, th = fontHeight(tickFont);
-  const domain = chartDomain(chart);
+  const vh = valueFont ? fontHeight(valueFont) + 1 : 0, th = fontHeight(tickFont), yh = fontHeight(gutter.font);
   const tickY = areaBottom - th;
-  const y = scale(domain, areaTop + vh, tickY - 3 - (domain[0] < 0 ? vh : 0));
+  const axisBottom = tickY - 2;
+  const scaleTop = areaTop + Math.max(vh, Math.ceil(yh / 2));
+  const scaleBottom = axisBottom - Math.max(domain[0] < 0 ? vh : 0, Math.ceil(yh / 2));
+  const y = scale([axis.min, axis.max], scaleTop, Math.max(scaleTop + 1, scaleBottom));
   const zero = y(0);
+  const yTicks = axis.values.map(v => ({ y: y(v), text: axisNumber(v, axis.step) }));
+  for (const tick of yTicks) if (Math.abs(tick.y - zero) > 1) s.rect(plotLeft, tick.y, plotRight - plotLeft, 1, ink.rule);
   chart.points.forEach((p, i) => {
     const x = Math.round(centre(i) - barW / 2);
     const top = Math.min(y(p.value), zero), height = Math.max(1, Math.abs(y(p.value) - zero));
@@ -281,13 +328,11 @@ function drawBarChart(s: Surface, chart: BarChartModel, plan: Plan, ink: Inks) {
       s.font = valueFont;
       s.text(p.text, Math.round(centre(i) - w / 2), ly, fineCells(p.text, valueFont), p.kind === 'estimate' ? ink.dim : ink.ink);
     }
-    s.font = tickFont;
-    const tw = px(p.short, tickFont);
-    s.text(p.short, Math.round(centre(i) - tw / 2), tickY, fineCells(p.short, tickFont), ink.dim);
   });
+  s.rect(plotLeft, zero, plotRight - plotLeft, 1, ink.rule);
+  const periods = placePeriodLabels(chart.points.map(p => p.short), chart.points.map((_, i) => centre(i)), text => px(text, tickFont), th, 2);
+  drawAxes(s, plotLeft, plotRight, scaleTop, axisBottom, tickY, yTicks, gutter.font, periods, tickFont, ink);
   s.font = font;
-  // The zero line over the bars' feet, across the plot.
-  s.rect(X0, zero, X1 - X0, 1, ink.rule);
   footerRows(s, plan.footer, font, ink);
 }
 
@@ -327,18 +372,26 @@ function drawStackChart(s: Surface, chart: StackChartModel, plan: Plan, ink: Ink
   if (mixed) s.rect(legendX, ly + Math.floor(lh / 2) - 1, 10, 2, ink.ink);
   s.text(t('marketsCoTotal'), legendX + swatchCells * cw, ly, nameCells, ink.ink);
   s.text(totalText, legendX + (legendCells - fineCells(totalText, font)) * cw, ly, fineCells(totalText, font), ink.ink);
-  // The plot: left of the legend.
+  // The plot: left of the legend, with the Y gutter inside that.
+  const domain = chartDomain(chart);
+  const axis = niceValueTicks(domain[0], domain[1], true);
+  const gutter = yGutter(font, axis.values.map(v => axisNumber(v, axis.step)));
+  const plotLeft = X0 + gutter.width;
   const plotX1 = legendX - 3 * cw;
-  const slot = (plotX1 - X0) / chart.periods.length;
+  const slot = Math.max(4, (plotX1 - plotLeft) / chart.periods.length);
   const barW = Math.max(3, Math.min(48, Math.floor(slot * 0.6)));
-  const centre = (i: number) => X0 + slot * (i + 0.5);
+  const centre = (i: number) => plotLeft + slot * (i + 0.5);
   const valueFont = labelFont(font, chart.totalText.filter(Boolean), slot - 2);
   const tickFont = labelFont(font, chart.short, slot - 2) ?? 'scientifica';
-  const vh = valueFont ? fontHeight(valueFont) + 1 : 0, th = fontHeight(tickFont);
-  const domain = chartDomain(chart);
+  const vh = valueFont ? fontHeight(valueFont) + 1 : 0, th = fontHeight(tickFont), yh = fontHeight(gutter.font);
   const tickY = bottom - th;
-  const y = scale(domain, titleY + lh + 5 + vh, tickY - 3 - (domain[0] < 0 ? vh : 0));
+  const axisBottom = tickY - 2;
+  const scaleTop = titleY + lh + 5 + Math.max(vh, Math.ceil(yh / 2));
+  const scaleBottom = axisBottom - Math.max(domain[0] < 0 ? vh : 0, Math.ceil(yh / 2));
+  const y = scale([axis.min, axis.max], scaleTop, Math.max(scaleTop + 1, scaleBottom));
   const zero = y(0);
+  const yTicks = axis.values.map(v => ({ y: y(v), text: axisNumber(v, axis.step) }));
+  for (const tick of yTicks) if (Math.abs(tick.y - zero) > 1) s.rect(plotLeft, tick.y, Math.max(1, plotX1 - plotLeft), 1, ink.rule);
   columns.forEach((column, i) => {
     const x = Math.round(centre(i) - barW / 2);
     for (const piece of column.pieces) {
@@ -360,11 +413,11 @@ function drawStackChart(s: Surface, chart: StackChartModel, plan: Plan, ink: Ink
       s.font = valueFont;
       s.text(text, Math.round(centre(i) - w / 2), ty, fineCells(text, valueFont), ink.ink);
     }
-    s.font = tickFont;
-    s.text(chart.short[i], Math.round(centre(i) - px(chart.short[i], tickFont) / 2), tickY, fineCells(chart.short[i], tickFont), ink.dim);
   });
+  s.rect(plotLeft, zero, Math.max(1, plotX1 - plotLeft), 1, ink.rule);
+  const periods = placePeriodLabels(chart.short, chart.short.map((_, i) => centre(i)), text => px(text, tickFont), th, 2);
+  drawAxes(s, plotLeft, plotX1, scaleTop, axisBottom, tickY, yTicks, gutter.font, periods, tickFont, ink);
   s.font = font;
-  s.rect(X0, zero, plotX1 - X0, 1, ink.rule);
   footerRows(s, plan.footer, font, ink);
 }
 
@@ -374,27 +427,56 @@ function drawIntraday(s: Surface, page: Extract<CompanyPage, { kind: 'intraday' 
   if (series.previousClose !== undefined) lines.push(`${t('marketsPreviousClose')} ${intradayPrice(series, series.previousClose)}`);
   let y = TOP + lh + 3;
   lines.forEach((line, i) => { s.text(line, X0, y, columns, i === 0 ? ink.dim : ink.ink); y += lh; });
+  // The currency once, on the title row, when the row already names the session and still has room.
+  const unit = series.currency ?? '';
+  if (unit && fineCells(lines[0], font) + GAP_CELLS + fineCells(unit, font) <= columns) {
+    s.text(unit, X0 + (columns - fineCells(unit, font)) * unitOf(font), TOP + lh + 3, fineCells(unit, font), ink.dim);
+  }
   const ticks = footerTop(font, plan.footer.length) - lh - 5;
-  const plot = intradayPlot(series, X0 + 2, y + 2, X1 - X0 - 5, ticks - y - 6);
+  const yLabels = plotAxisLabels(series);
+  const gutter = yGutter(font, yLabels);
+  const plotLeft = X0 + gutter.width, plotRight = X1 - 2;
+  const yh = fontHeight(gutter.font);
+  const scaleTop = y + Math.ceil(yh / 2);
+  const axisBottom = ticks - 2 - Math.ceil(yh / 2);
+  const plot = intradayPlot(series, plotLeft + 1, scaleTop, Math.max(8, plotRight - plotLeft - 2), Math.max(8, axisBottom - scaleTop));
+  const yTicks = plot.axis.values.map(v => ({ y: plot.yAt(v), text: axisNumber(v, plot.axis.step) }));
+  for (const tick of yTicks) if (plot.baseline === undefined || Math.abs(tick.y - plot.baseline) > 1) {
+    s.rect(plotLeft, Math.round(tick.y), Math.max(1, plotRight - plotLeft), 1, ink.rule);
+  }
   if (plot.baseline !== undefined) {
     const baseline = Math.round(plot.baseline);
-    s.pattern(X0, baseline, X1 - X0, 1, ink.dim, x => x % 8 < 4);
+    s.pattern(plotLeft, baseline, Math.max(1, plotRight - plotLeft), 1, ink.dim, x => x % 8 < 4);
   }
   for (let i = 1; i < plot.points.length; i++) {
     const a = plot.points[i - 1], b = plot.points[i];
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
     for (let j = 0; j <= steps; j++) {
-      const x = Math.round(a.x + (b.x - a.x) * j / steps), y = Math.round(a.y + (b.y - a.y) * j / steps);
-      s.rect(x, y, 1, 2, ink.ink);
+      const x = Math.round(a.x + (b.x - a.x) * j / steps), py = Math.round(a.y + (b.y - a.y) * j / steps);
+      s.rect(x, py, 1, 2, ink.ink);
     }
   }
   const last = plot.points.at(-1)!;
   s.rect(Math.round(last.x) - 1, Math.round(last.y) - 1, 3, 3, ink.ink);
-  const firstLabel = dataTime(series.points[0].t, plot.last);
-  const lastLabel = dataTime(series.points.at(-1)!.t, plot.last);
-  s.text(firstLabel, X0, ticks, columns, ink.dim);
-  if (plot.first !== plot.last) s.text(lastLabel, X0 + (columns - fineCells(lastLabel, font)) * unitOf(font), ticks, columns, ink.dim);
+  const times = intradayTimeTicks(plot.first, plot.last);
+  const timeLabels: XLabel[] = times.map((t, i) => {
+    const text = clockText(t);
+    const anchor = i === 0 ? 'start' as const : i === times.length - 1 ? 'end' as const : 'middle' as const;
+    const x = i === 0 ? plotLeft : i === times.length - 1 ? plotRight : plot.xAt(t);
+    return { text, x, width: px(text, font), height: lh, anchor };
+  });
+  const placed = thinLabels(timeLabels, label => {
+    const left = label.anchor === 'start' ? label.x : label.anchor === 'end' ? label.x - label.width : label.x - label.width / 2;
+    return { left, right: left + label.width, top: ticks, bottom: ticks + lh, text: label.text };
+  }, 2);
+  drawAxes(s, plotLeft, plotRight, scaleTop, axisBottom, ticks, yTicks, gutter.font, placed, font, ink);
+  s.font = font;
   footerRows(s, plan.footer, font, ink);
+}
+
+function plotAxisLabels(series: Extract<CompanyPage, { kind: 'intraday' }>['series']): string[] {
+  const plot = intradayPlot(series, 0, 0, 10, 10);
+  return plot.axis.values.map(v => axisNumber(v, plot.axis.step));
 }
 // One page as the four tiles, in the font that fits it (companyPageFont), at the user's brightness.
 export function renderCompanyPage(page: CompanyPage, readerFont: FineFont, level: number, at: number, count: number, footer: string,

@@ -394,8 +394,9 @@
       .cv-svg text { font-family: var(--font-value); font-size: var(--s1); font-variant-numeric: tabular-nums; }
       .cv-val { fill: var(--text); }
       .cv-val-est { fill: var(--muted); font-style: italic; }
-      .cv-tick { fill: var(--muted); }
-      .cv-zero { stroke: var(--ctl-line); stroke-width: 1; }
+      .cv-tick, .cv-y { fill: var(--muted); }
+      .cv-zero, .cv-grid { stroke: var(--ctl-line); stroke-width: 1; }
+      .cv-axis { stroke: var(--text); stroke-width: 1; }
       .cv-intraday-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
       .cv-intraday-baseline { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; }
       .cv-bar { fill: var(--accent); }

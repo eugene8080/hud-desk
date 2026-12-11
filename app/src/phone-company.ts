@@ -3,8 +3,8 @@
 // (app/src/phone-markets.ts).
 //
 // Chart rules (the dataviz method; colours are the page's theme tokens, app/index.html '.cv'):
-// - one axis, every bar from zero; negative values below it; a value on every bar (Eugene reads his charts that way),
-//   so the bars need no y-axis or gridlines, only the zero line;
+// - every bar grows from zero; negative values below it; a value on every bar (Eugene reads his charts that way);
+// - a Y axis of three to five nice values with light gridlines, and an X axis under the periods or the session times;
 // - EPS and EBIT are one series: actuals filled in the accent, estimates hollow (the accent outline on a light wash),
 //   the last twelve months after a wider gap; a legend only when both kinds are shown;
 // - segments are categorical: five validated hues in a fixed order (blue, aqua, violet, magenta, yellow; no orange,
@@ -17,7 +17,8 @@ import { t } from './i18n';
 import { chartDomain, companyFacts, companyPlanNote, companySource, epsChart, ebitChart, forwardTable, quarterTable, segmentChart, stackColumns, valuationTable,
   yearTable, type BarChartModel, type CompanyTable, type StackChartModel } from './markets-company';
 import type { CompanyRead, IntradayView } from './markets-contract';
-import { dataTime, dateText, intradayFacts, intradayPrice, intradaySource, marketsErrorText, type IntradayRead } from './markets';
+import { axisNumber, intradayTimeTicks, niceValueTicks, placePeriodLabels, thinLabels, type XLabel } from './markets-chart-axes';
+import { clockText, dateText, intradayFacts, intradayPrice, intradaySource, marketsErrorText, type IntradayRead } from './markets';
 import { intradayPlot } from './markets-intraday';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -34,6 +35,7 @@ function labelStep(texts: string[], slot: number): number {
   return Math.max(1, Math.ceil((widest + 4) / slot));
 }
 const shown = (i: number, count: number, step: number) => (count - 1 - i) % step === 0;
+const yGutterPx = (texts: string[]) => Math.ceil(Math.max(...texts.map(textWidth), 8) + 8);
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = doc.createElement(tag);
@@ -117,7 +119,33 @@ function legend(doc: Document, items: Array<{ swatch: string; name: string; valu
 // The vertical scale: zero always in range; labels get their room above the top and (with negatives) below the bottom.
 function yScale(domain: [number, number], top: number, bottom: number) {
   const [lo, hi] = domain;
-  return (v: number) => top + (hi - v) / (hi - lo) * (bottom - top);
+  const span = hi - lo || 1;
+  return (v: number) => top + (hi - v) / span * (bottom - top);
+}
+
+// Y labels in the gutter (class cv-y, so period labels stay cv-tick) and the two axis lines.
+function appendAxes(doc: Document, root: SVGElement, plotLeft: number, plotRight: number, scaleTop: number, axisBottom: number, labelY: number,
+  yTicks: Array<{ y: number; text: string }>, xLabels: XLabel[]) {
+  const height = 12;
+  const clampBottom = Math.min(axisBottom + height / 2, labelY - 1);
+  const labelled = thinLabels(yTicks, tick => {
+    const width = textWidth(tick.text);
+    let top = tick.y - height / 2;
+    if (top < scaleTop) top = scaleTop;
+    if (top + height > clampBottom) top = Math.max(scaleTop, clampBottom - height);
+    return { left: plotLeft - 6 - width, right: plotLeft - 6, top, bottom: top + height, text: tick.text };
+  }, 1, (tick, index) => index === 0 || index === yTicks.length - 1 || tick.text === '0');
+  root.append(svg(doc, 'line', { x1: plotLeft, x2: plotLeft, y1: scaleTop, y2: axisBottom, class: 'cv-axis' }));
+  root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: axisBottom, y2: axisBottom, class: 'cv-axis' }));
+  for (const tick of labelled) {
+    root.append(svg(doc, 'line', { x1: plotLeft - 4, x2: plotLeft, y1: tick.y, y2: tick.y, class: 'cv-axis' }));
+    root.append(svg(doc, 'text', { x: plotLeft - 6, y: tick.y, 'text-anchor': 'end', 'dominant-baseline': 'middle', class: 'cv-y' }, tick.text));
+  }
+  for (const label of xLabels) {
+    root.append(svg(doc, 'text', {
+      x: label.x, y: labelY, 'text-anchor': label.anchor, class: 'cv-tick',
+    }, label.text));
+  }
 }
 
 function barChart(doc: Document, chart: BarChartModel, width: number, id: string): HTMLElement {
@@ -125,19 +153,26 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
   const kinds = new Set(chart.points.map(p => p.kind === 'ltm' ? 'actual' : p.kind));
   if (kinds.size > 1) caption.append(legend(doc, [{ swatch: 'cv-k-actual', name: t('marketsCoActual') }, { swatch: 'cv-k-est', name: t('marketsCoEstimate') }]));
   const domain = chartDomain(chart);
+  const axis = niceValueTicks(domain[0], domain[1], true);
+  const yTexts = axis.values.map(v => axisNumber(v, axis.step));
+  const plotLeft = yGutterPx(yTexts), plotRight = width - 2;
   const root = svg(doc, 'svg', { viewBox: `0 0 ${width} ${CHART_HEIGHT}`, role: 'img', class: 'cv-svg',
     'aria-label': t('marketsCoChart', chart.title, chart.points.map(p => `${p.label} ${p.text}`).join(', ')) });
   const ltm = chart.points.some(p => p.kind === 'ltm');
-  const slot = (width - 4) / (chart.points.length + (ltm ? 0.5 : 0));
+  const slot = (plotRight - plotLeft) / (chart.points.length + (ltm ? 0.5 : 0));
   const barW = Math.min(24, Math.max(4, slot * 0.6));
-  const centre = (i: number) => 2 + slot * (i + 0.5 + (ltm && chart.points[i].kind === 'ltm' ? 0.5 : 0));
+  const centre = (i: number) => plotLeft + slot * (i + 0.5 + (ltm && chart.points[i].kind === 'ltm' ? 0.5 : 0));
   const plotBottom = CHART_HEIGHT - TICK_ROOM;
-  const y = yScale(domain, LABEL_ROOM, plotBottom - (domain[0] < 0 ? LABEL_ROOM : 0));
+  const y = yScale([axis.min, axis.max], LABEL_ROOM, plotBottom - (axis.min < 0 ? LABEL_ROOM : 0));
   const zero = y(0);
+  const yTicks = axis.values.map(v => ({ y: y(v), text: axisNumber(v, axis.step), value: v }));
+  for (const tick of yTicks) if (Math.abs(tick.value) > 1e-9) {
+    root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: tick.y, y2: tick.y, class: 'cv-grid' }));
+  }
   // The value labels: with the currency's mark when every one fits its bar, else without it, else on every other bar.
   const marked = labelStep(chart.points.map(p => p.text), slot) === 1;
   const texts = chart.points.map(p => marked ? p.text : p.bare);
-  const valueStep = labelStep(texts, slot), tickStep = labelStep(chart.points.map(p => p.short), slot);
+  const valueStep = labelStep(texts, slot);
   chart.points.forEach((p, i) => {
     const x = centre(i) - barW / 2, end = y(p.value);
     const estimate = p.kind === 'estimate';
@@ -148,9 +183,10 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
     if (shown(i, chart.points.length, valueStep)) {
       root.append(svg(doc, 'text', { x: centre(i), y: p.value >= 0 ? end - 4 : end + 13, 'text-anchor': 'middle', class: estimate ? 'cv-val cv-val-est' : 'cv-val' }, texts[i]));
     }
-    if (shown(i, chart.points.length, tickStep)) root.append(svg(doc, 'text', { x: centre(i), y: CHART_HEIGHT - 5, 'text-anchor': 'middle', class: 'cv-tick' }, p.short));
   });
-  root.append(svg(doc, 'line', { x1: 0, x2: width, y1: zero, y2: zero, class: 'cv-zero' }));
+  root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: zero, y2: zero, class: 'cv-zero' }));
+  const periods = placePeriodLabels(chart.points.map(p => p.short), chart.points.map((_, i) => centre(i)), textWidth, 12, 2);
+  appendAxes(doc, root, plotLeft, plotRight, LABEL_ROOM, plotBottom, CHART_HEIGHT - 5, yTicks, periods);
   figure.append(root);
   return figure;
 }
@@ -165,15 +201,21 @@ function stackChart(doc: Document, chart: StackChartModel, width: number, id: st
   items.push({ swatch: mixed ? 'cv-k-net' : 'cv-k-none', name: t('marketsCoTotal'), value: chart.totalText[chart.latest] || '-' });
   caption.append(legend(doc, items, chart.periods[chart.latest]));
   const domain = chartDomain(chart);
+  const axis = niceValueTicks(domain[0], domain[1], true);
+  const plotLeft = yGutterPx(axis.values.map(v => axisNumber(v, axis.step))), plotRight = width - 2;
   const root = svg(doc, 'svg', { viewBox: `0 0 ${width} ${CHART_HEIGHT}`, role: 'img', class: 'cv-svg',
     'aria-label': t('marketsCoChart', chart.title, chart.periods.map((p, i) => `${p} ${chart.totalText[i] || '-'}`).join(', ')) });
-  const slot = (width - 4) / chart.periods.length;
+  const slot = (plotRight - plotLeft) / chart.periods.length;
   const barW = Math.min(24, Math.max(6, slot * 0.55));
-  const centre = (i: number) => 2 + slot * (i + 0.5);
+  const centre = (i: number) => plotLeft + slot * (i + 0.5);
   const plotBottom = CHART_HEIGHT - TICK_ROOM;
-  const y = yScale(domain, LABEL_ROOM, plotBottom - (domain[0] < 0 ? LABEL_ROOM : 0));
+  const y = yScale([axis.min, axis.max], LABEL_ROOM, plotBottom - (axis.min < 0 ? LABEL_ROOM : 0));
   const zero = y(0);
-  const valueStep = labelStep(chart.totalText, slot), tickStep = labelStep(chart.short, slot);
+  const yTicks = axis.values.map(v => ({ y: y(v), text: axisNumber(v, axis.step), value: v }));
+  for (const tick of yTicks) if (Math.abs(tick.value) > 1e-9) {
+    root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: tick.y, y2: tick.y, class: 'cv-grid' }));
+  }
+  const valueStep = labelStep(chart.totalText, slot);
   columns.forEach((column, i) => {
     const x = centre(i) - barW / 2;
     const outermost = { up: column.pieces.filter(p => p.value > 0).at(-1), down: column.pieces.filter(p => p.value < 0).at(-1) };
@@ -201,9 +243,10 @@ function stackChart(doc: Document, chart: StackChartModel, width: number, id: st
     if (total !== null && shown(i, chart.periods.length, valueStep)) {
       root.append(svg(doc, 'text', { x: centre(i), y: total >= 0 ? y(column.top) - 4 : y(column.bottom) + 13, 'text-anchor': 'middle', class: 'cv-val' }, chart.totalText[i]));
     }
-    if (shown(i, chart.periods.length, tickStep)) root.append(svg(doc, 'text', { x: centre(i), y: CHART_HEIGHT - 5, 'text-anchor': 'middle', class: 'cv-tick' }, chart.short[i]));
   });
-  root.append(svg(doc, 'line', { x1: 0, x2: width, y1: zero, y2: zero, class: 'cv-zero' }));
+  root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: zero, y2: zero, class: 'cv-zero' }));
+  const periods = placePeriodLabels(chart.short, chart.short.map((_, i) => centre(i)), textWidth, 12, 2);
+  appendAxes(doc, root, plotLeft, plotRight, LABEL_ROOM, plotBottom, CHART_HEIGHT - 5, yTicks, periods);
   figure.append(root);
   // The table twin: every segment's value per period, for reading exact figures and for screen readers.
   const details = el(doc, 'details', 'cv-numbers');
@@ -240,19 +283,35 @@ export function renderIntradayPanel(doc: Document, series: IntradayView, provide
   for (const fact of intradayFacts(series)) figure.append(el(doc, 'p', 'cv-facts', fact));
   const baseline = series.previousClose === undefined ? '' : `${t('marketsPreviousClose')} ${intradayPrice(series, series.previousClose)}`;
   if (baseline) figure.append(el(doc, 'p', 'muted cv-facts', baseline));
-  const w = Math.max(240, width), h = 146;
-  const plot = intradayPlot(series, 5, 4, w - 10, h - 24);
+  const w = Math.max(240, width), h = 168;
+  const probe = intradayPlot(series, 0, 0, 10, 10);
+  const plotLeft = yGutterPx(probe.axis.values.map(v => axisNumber(v, probe.axis.step)));
+  const plotRight = w - 4, scaleTop = 10, axisBottom = h - 22;
+  const plot = intradayPlot(series, plotLeft + 1, scaleTop, Math.max(8, plotRight - plotLeft - 2), Math.max(8, axisBottom - scaleTop));
   const closes = series.points.map(bar => bar.close);
-  const accessible = [title, ...intradayFacts(series), baseline,
+  const accessible = [title, ...intradayFacts(series), baseline, series.currency ?? '',
     intradayPrice(series, Math.min(...closes)) + ' – ' + intradayPrice(series, Math.max(...closes))].filter(Boolean);
   const chart = svg(doc, 'svg', { viewBox: `0 0 ${w} ${h}`, class: 'cv-svg', role: 'img', 'aria-label': accessible.join(' · ') });
-  if (plot.baseline !== undefined) chart.append(svg(doc, 'line', { x1: 5, x2: w - 5, y1: plot.baseline, y2: plot.baseline, class: 'cv-intraday-baseline' }));
+  const yTicks = plot.axis.values.map(v => ({ y: plot.yAt(v), text: axisNumber(v, plot.axis.step), value: v }));
+  for (const tick of yTicks) if (plot.baseline === undefined || Math.abs(tick.y - plot.baseline) > 1) {
+    chart.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: tick.y, y2: tick.y, class: 'cv-grid' }));
+  }
+  if (plot.baseline !== undefined) chart.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: plot.baseline, y2: plot.baseline, class: 'cv-intraday-baseline' }));
   chart.append(svg(doc, 'polyline', { points: plot.points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '), class: 'cv-intraday-line' }));
   const last = plot.points.at(-1)!;
   chart.append(svg(doc, 'circle', { cx: last.x, cy: last.y, r: 2.5, class: 'cv-bar' }));
-  chart.append(svg(doc, 'text', { x: 5, y: h - 2, class: 'cv-tick' }, dataTime(series.points[0].t, plot.last)));
-  if (plot.first !== plot.last) chart.append(svg(doc, 'text', { x: w - 5, y: h - 2, 'text-anchor': 'end', class: 'cv-tick' },
-    dataTime(series.points.at(-1)!.t, plot.last)));
+  const times = intradayTimeTicks(plot.first, plot.last);
+  const timeLabels: XLabel[] = times.map((t, i) => {
+    const text = clockText(t);
+    const anchor = i === 0 ? 'start' as const : i === times.length - 1 ? 'end' as const : 'middle' as const;
+    const x = i === 0 ? plotLeft : i === times.length - 1 ? plotRight : plot.xAt(t);
+    return { text, x, width: textWidth(text), height: 12, anchor };
+  });
+  const placed = thinLabels(timeLabels, label => {
+    const left = label.anchor === 'start' ? label.x : label.anchor === 'end' ? label.x - label.width : label.x - label.width / 2;
+    return { left, right: left + label.width, top: h - 4, bottom: h + 8, text: label.text };
+  }, 2);
+  appendAxes(doc, chart, plotLeft, plotRight, scaleTop, axisBottom, h - 4, yTicks, placed);
   figure.append(chart, el(doc, 'p', 'note cv-source', intradaySource(series, provider, error)));
   return figure;
 }
