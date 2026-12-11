@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC beta 1.0.255 (bridge 1.0.255, app unchanged): coordinator merged worker watch-say-errors (Antigravity;
+0182571; merge 95ec785). Eugene: "I also had a cannot connect to bridge 500 problem using HUD from my Garmin watch".
+Bridge log of the run 2026-12-10 21:56 UTC - 2026-12-11 01:10 UTC: /api/watch/transcribe 200 then
+/api/watch/coding/say 500 twice, reason not logged; the watch app words any non-200 as a connection failure. Now:
+409 terminal-closed, 409 read-only, 502 send-uncertain (never auto-resend), 503 orca-unavailable, other 500s logged
+with a filtered reason line (docs/watch-api.md 'Error codes'). orca() errors carry Orca's own JSON message or a short
+code, never execFile's argv (which held the dictated text on terminal send). Review: no caller relied on the raw
+execFile error fields. The cause of the two 500s is still unknown (no reason was logged then); the next failure will
+name it. NOT done: the watch app's wording (private watch repo). Bridge restart: in this release's commit.
+
 2026-12-11 UTC beta 1.0.254 (bridge 1.0.254): coordinator merged worker voice-path (Codex; 3243496; merge 932724f).
 Eugene: "how come I can't send messages from the messaging module". Cause (coordinator, read-only): GET
 /api/capabilities answered voice: false since the Claude Eyes install of 2026-12-09 (~18:20 UTC) put a whisper-cli
@@ -40,7 +50,7 @@ app build passed. The full suite ran 1,617 tests (1,615 passed, 0 failed, 2 skip
 local config were left alone. No beta, merge, push, bridge restart
 or live dictation check was performed in the worker.
 
-2026-12-11 UTC worker watch-say-errors (Antigravity; NOT merged): HUD Watch bridge API now maps known Coding write/read
+2026-12-11 UTC worker watch-say-errors (Antigravity; merged 95ec785, beta 1.0.255): HUD Watch bridge API now maps known Coding write/read
 refusals and transport failures to explicit HTTP status + error codes and logs a filtered reason line for every watch
 answer >= 500 (bridge, docs and tests only; no app change, no `bridge/platform.mjs` or `bridge/whisper.mjs` edit).
 Typed error codes attached at their sources without altering the error message text returned on the glasses `/api/say`,
