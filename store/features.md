@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-10. Current beta: **1.0.259**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-10. Current beta: **1.0.260**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -782,5 +782,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.259: Messaging transcribes voice notes with a click and says what it is doing in the status row (what a click will do, progress, or why it failed); 'Transcribe voice notes' is in the long-press menu; Translate now offers all nine app languages. Markets opens every ticker on its intraday chart, with smaller axis labels. The Coding quick reply 'OK, go ahead' is now 'OK go'.
+1.0.260: Coding's Usage page shows Antigravity next to Claude, Codex and Cursor: its Gemini models and its Claude and GPT models, each with the five-hour and weekly use and when they reset, on the glasses and the phone.
 <!-- whatsnew:end -->
