@@ -946,7 +946,6 @@ export const ja: Record<Key, string> = {
   hudStyleLabel: 'スタイル',
   hudStyleInvestor: 'Investor (v1.2)',
   hudStyleRainArchive: 'Rain Archive',
-  hudStyleRainArchiveLarge: 'Rain Archive (L)',
   hudStyleMenu: 'スタイル: {0}',
   hudShows: '表示',
   hudExchange: '取引所',

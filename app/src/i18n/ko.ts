@@ -953,7 +953,6 @@ export const ko: Record<Key, string> = {
   hudStyleLabel: '스타일',
   hudStyleInvestor: 'Investor (v1.2)',
   hudStyleRainArchive: 'Rain Archive',
-  hudStyleRainArchiveLarge: 'Rain Archive (L)',
   hudStyleMenu: '스타일: {0}',
   hudShows: '표시',
   hudExchange: '거래소',

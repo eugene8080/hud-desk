@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-11 UTC HUD Track 2 Rain Archive — keep compact only, drop large preset (Antigravity Gemini 4 Neon, Eugene's
+direction after inspecting Telegram previews; branch `eugene8080/hud-track2-visdev`, NOT merged, no beta, no push):
+removed `'rain-archive-large'` (`Rain Archive (L)`, `RAIN_ARCHIVE_LARGE_DESIGN`, `drawRainArchiveLarge`, and
+`hudStyleRainArchiveLarge` from all 9 `app/src/i18n/*.ts` files), leaving the single compact **Rain Archive** style
+(`19.5 px` clock, strict `7.0 px` Scientifica text floor, `3 × 15` `2 × 1` dot bars, crisp `7 px` Scientifica feeds,
+`93.8%` clear glass, `100%` clear `180 × 110` centre) alongside `Investor (v1.2)` in `Settings > HUD home` and the
+glasses HUD hold menu. Checks: `tsc`, `npm --prefix app run build`, `scripts/build-hud-home-app.mjs --check`, and HUD
++ `phone-style` + `i18n` tests (all pass). Open: Eugene's merge/beta and physical G2 test; Direction 03 (**Veil
+Meridian**) queued next.
+
 2026-12-11 UTC HUD Track 2 Rain Archive compact/large split + 44 px flat Settings tap targets (Antigravity Gemini 4
 Neon, direct user follow-up; branch `eugene8080/hud-track2-visdev`, NOT merged, no beta, no push): added a compact
 default **Rain Archive** matching the concept art's airy proportions while keeping **Rain Archive (L)** selectable right

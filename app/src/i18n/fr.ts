@@ -953,7 +953,6 @@ export const fr: Record<Key, string> = {
   hudStyleLabel: 'Style',
   hudStyleInvestor: 'Investor (v1.2)',
   hudStyleRainArchive: 'Rain Archive',
-  hudStyleRainArchiveLarge: 'Rain Archive (L)',
   hudStyleMenu: 'Style : {0}',
   hudShows: 'Affiche',
   hudExchange: 'Bourse',

@@ -976,7 +976,6 @@ export const en = {
   hudStyleLabel: 'Style',
   hudStyleInvestor: 'Investor (v1.2)',
   hudStyleRainArchive: 'Rain Archive',
-  hudStyleRainArchiveLarge: 'Rain Archive (L)',
   hudStyleMenu: 'Style: {0}',
   hudShows: 'Shows',
   hudExchange: 'Exchange',

@@ -4,10 +4,8 @@
 // highlight ribbon, raindrop orb — never blurring small body text on the G2), 3-row dot-matrix usage bars,
 // crisp CJK-safe feeds, and a dotted bottom whisper rail with a glowing raindrop orb + phosphor trail.
 //
-// Supports two size presets via one renderer so Eugene can test real-world G2 legibility directly:
-// - 'compact': concept-art proportions with body text pinned to the Scientifica floor (7 px cap height;
-//   never smaller than Scientifica) and delicate micro-dot bars + wider breathing room.
-// - 'large':   scaled-up typography (25 px clock, 7.5-9 px body/rail) and bolder 2x2 dot-matrix bars.
+// Concept-art proportions with body text pinned to the Scientifica floor (7 px cap height; never smaller
+// than Scientifica), delicate 3x15 micro-dot bars, crisp Scientifica bottom feeds, and wide breathing room.
 //
 // Pure: no DOM, clock, or network. Every slot is a standard HudSlot from the same complication catalogue so
 // Settings > HUD home can swap any field or parameter on the phone.
@@ -15,8 +13,6 @@ import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudRepo
 
 const W = 576;
 const H = 288;
-
-export type RainArchiveSize = 'compact' | 'large';
 
 // Default Rain Archive design (version 2): 19 standard editable slots arranged along the left, right, and
 // bottom perimeter with a wide 100%-clear centre window (keepClear 180x110).
@@ -71,14 +67,7 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
   ],
 };
 
-// Large-scale design variant: identical 19 editable slots so overrides carry cleanly between both sizes.
-export const RAIN_ARCHIVE_LARGE_DESIGN: HudDesign = {
-  ...RAIN_ARCHIVE_DESIGN,
-  name: 'Rain Archive (L)',
-  global: { ...RAIN_ARCHIVE_DESIGN.global, fontSize: 9, labelSize: 8 },
-};
-
-// Size-specific typography & layout metrics. Compact never drops below Scientifica's 7 px cap height.
+// Compact typography & layout metrics faithful to the concept art while keeping all text >= Scientifica (7 px cap).
 type LayoutSpec = {
   lx: number; rx: number; textLeft: number; rightX: number;
   clockCap: number; clockAltCap: number; clockY: number; clockBloom: [number, number, number, number, number];
@@ -93,35 +82,18 @@ type LayoutSpec = {
   veilPeak: number; veilCols: number[];
 };
 
-const LAYOUTS: Record<RainArchiveSize, LayoutSpec> = {
-  // Compact: faithful to the concept art's airy proportions while keeping all text >= Scientifica (7 px cap).
-  compact: {
-    lx: 34, rx: W - 35, textLeft: 46, rightX: 531,
-    clockCap: 19.5, clockAltCap: 15, clockY: 32, clockBloom: [87, 32, 54, 21, 2.5],
-    dateCap: 7.0, dateY: 50, wxCap: 7.0, wxY: 61, wxMaxRight: 184,
-    mtgCap: 7.0, mtgY: 29, mtgRibbonX0: 392, mtgRibbonY0: 21, mtgRibbonY1: 37, mtgMaxW: 132,
-    mktOpenCap: 7.5, mktOpenY: 51, mktRowCap: 7.0, mktRowsY: [64, 75, 86],
-    barYs: [164, 175, 186, 197, 208], barCap: 7.0, barX: 79, barValX: 150,
-    barCols: 15, barPitchX: 3, barPitchY: 2, barDotW: 2, barDotH: 1,
-    msgsY: 236, msgsPitch: 13, msgsMaxRight: 184, msgsCap: 7.0, msgsPixel: true,
-    codingY: 242, codingPitch: 14, codingMinLeft: 392, codingCap: 7.0, codingPixel: true,
-    railY: 261, railCap: 7.0, railSpan: 170, railStep: 34,
-    veilPeak: 3.4, veilCols: [6, 13, 20, 27, 41, 48, 55, 62, 69, 76],
-  },
-  // Large: bigger, bolder type and 2x2 dot bars for side-by-side G2 legibility testing.
-  large: {
-    lx: 30, rx: W - 31, textLeft: 44, rightX: 533,
-    clockCap: 25, clockAltCap: 18, clockY: 30, clockBloom: [97, 31, 66, 23, 2.3],
-    dateCap: 8.5, dateY: 54, wxCap: 8.0, wxY: 69, wxMaxRight: 194,
-    mtgCap: 8.5, mtgY: 29, mtgRibbonX0: 382, mtgRibbonY0: 19, mtgRibbonY1: 40, mtgMaxW: 146,
-    mktOpenCap: 9.0, mktOpenY: 56, mktRowCap: 8.0, mktRowsY: [73, 87, 101],
-    barYs: [154, 167, 180, 193, 206], barCap: 7.5, barX: 82, barValX: 166,
-    barCols: 14, barPitchX: 4, barPitchY: 3, barDotW: 2, barDotH: 2,
-    msgsY: 234, msgsPitch: 14, msgsMaxRight: 180, msgsCap: 8.0, msgsPixel: false,
-    codingY: 237, codingPitch: 16, codingMinLeft: 396, codingCap: 8.0, codingPixel: false,
-    railY: 259, railCap: 8.5, railSpan: 164, railStep: 33,
-    veilPeak: 3.1, veilCols: [5, 13, 21, 39, 47, 55, 63],
-  },
+const LAYOUT: LayoutSpec = {
+  lx: 34, rx: W - 35, textLeft: 46, rightX: 531,
+  clockCap: 19.5, clockAltCap: 15, clockY: 32, clockBloom: [87, 32, 54, 21, 2.5],
+  dateCap: 7.0, dateY: 50, wxCap: 7.0, wxY: 61, wxMaxRight: 184,
+  mtgCap: 7.0, mtgY: 29, mtgRibbonX0: 392, mtgRibbonY0: 21, mtgRibbonY1: 37, mtgMaxW: 132,
+  mktOpenCap: 7.5, mktOpenY: 51, mktRowCap: 7.0, mktRowsY: [64, 75, 86],
+  barYs: [164, 175, 186, 197, 208], barCap: 7.0, barX: 79, barValX: 150,
+  barCols: 15, barPitchX: 3, barPitchY: 2, barDotW: 2, barDotH: 1,
+  msgsY: 236, msgsPitch: 13, msgsMaxRight: 184, msgsCap: 7.0, msgsPixel: true,
+  codingY: 242, codingPitch: 14, codingMinLeft: 392, codingCap: 7.0, codingPixel: true,
+  railY: 261, railCap: 7.0, railSpan: 170, railStep: 34,
+  veilPeak: 3.4, veilCols: [6, 13, 20, 27, 41, 48, 55, 62, 69, 76],
 };
 
 // Short labels tuned for Rain Archive's compact usage column while falling back cleanly to the field's own short label.
@@ -636,9 +608,8 @@ export function drawRainArchive(
   data: HudData,
   design: HudDesign,
   hud: HudRenderer,
-  size: RainArchiveSize = 'compact',
 ): HudReport {
-  const spec = LAYOUTS[size];
+  const spec = LAYOUT;
   const report: HudReport = { slots: [], texts: [], warnings: [] };
   const byId = new Map(design.slots.filter(s => s.show).map(s => [s.id, s]));
   const pxFont = hud.FONTS.scientifica ? parsePixel(hud.FONTS.scientifica) : null;
@@ -793,7 +764,7 @@ export function drawRainArchive(
     rec(s, spec.textLeft, y - 4, spec.barValX, y + 4);
   }
 
-  // 5. Bottom-left: borderless 3-line rolling Messages (compact uses crisp 7px Scientifica; large uses 8px IBM Plex Mono)
+  // 5. Bottom-left: borderless 3-line rolling Messages (crisp 7 px Scientifica pixel text, full CJK support)
   const msgsSlot = byId.get('msgs');
   if (msgsSlot) {
     const lines = Math.max(1, Math.min(4, Number(msgsSlot.lines ?? 3)));
@@ -870,8 +841,3 @@ export function drawRainArchive(
 
   return report;
 }
-
-export const drawRainArchiveCompact = (ctx: HudContext, data: HudData, design: HudDesign, hud: HudRenderer) =>
-  drawRainArchive(ctx, data, design, hud, 'compact');
-export const drawRainArchiveLarge = (ctx: HudContext, data: HudData, design: HudDesign, hud: HudRenderer) =>
-  drawRainArchive(ctx, data, design, hud, 'large');

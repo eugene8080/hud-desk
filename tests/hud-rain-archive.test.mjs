@@ -61,71 +61,61 @@ function makeHud(over = {}) {
   return home.createHudHome(deps);
 }
 
-test('HUD style registry parses saved ids, cycles styles, and shares Rain Archive overrides across compact/large', () => {
+test('HUD style registry parses saved ids, cycles styles, and isolates per-style override keys', () => {
   assert.equal(styles.parseHudStyle(undefined), 'investor');
   assert.equal(styles.parseHudStyle('unknown'), 'investor');
+  assert.equal(styles.parseHudStyle('rain-archive-large'), 'investor');
   assert.equal(styles.parseHudStyle('rain-archive'), 'rain-archive');
-  assert.equal(styles.parseHudStyle('rain-archive-large'), 'rain-archive-large');
   assert.equal(styles.nextHudStyle('investor'), 'rain-archive');
-  assert.equal(styles.nextHudStyle('rain-archive'), 'rain-archive-large');
-  assert.equal(styles.nextHudStyle('rain-archive-large'), 'investor');
+  assert.equal(styles.nextHudStyle('rain-archive'), 'investor');
   assert.equal(styles.hudOverridesKey('investor'), 'hud-overrides');
   assert.equal(styles.hudOverridesKey('rain-archive'), 'hud-overrides-rain-archive');
-  assert.equal(styles.hudOverridesKey('rain-archive-large'), 'hud-overrides-rain-archive');
 });
 
-test('Rain Archive compact and large both render cleanly on 576x288 with 100% clear centre, 16 levels, and Extra dimming', () => {
-  for (const [styleId, expectedName] of [['rain-archive', 'Rain Archive'], ['rain-archive-large', 'Rain Archive (L)']]) {
-    const hud = makeHud();
-    hud.setStyle(styleId);
-    assert.equal(hud.style(), styleId);
-    assert.equal(hud.base.name, expectedName);
+test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110 centre, exact 16 levels, full lines, Extra dimming', () => {
+  const hud = makeHud();
+  hud.setStyle('rain-archive');
+  assert.equal(hud.style(), 'rain-archive');
+  assert.equal(hud.base.name, 'Rain Archive');
 
-    const frame = hud.frame();
-    assert.deepEqual(plain(frame.report.warnings), []);
-    assert.equal(frame.report.slots.length, 19);
-    assert.equal(frame.tiles.length, 4);
-    for (const tile of frame.tiles) assert.equal(tile.length, 288 * 144);
+  const frame = hud.frame();
+  assert.deepEqual(plain(frame.report.warnings), []);
+  assert.equal(frame.report.slots.length, 19);
+  assert.equal(frame.tiles.length, 4);
+  for (const tile of frame.tiles) assert.equal(tile.length, 288 * 144);
 
-    // Reconstruct 576x288 panel bytes and check exact 16-level quantization and 100% clear 180x110 centre box.
-    const full = new Uint8Array(576 * 288);
-    const offsets = [[0, 0], [288, 0], [0, 144], [288, 144]];
-    for (let t = 0; t < 4; t++) {
-      const [ox, oy] = offsets[t];
-      for (let y = 0; y < 144; y++) for (let x = 0; x < 288; x++) full[(oy + y) * 576 + ox + x] = frame.tiles[t][y * 288 + x];
-    }
-    const levels = new Set(full);
-    for (const v of levels) assert.equal(v % 17, 0, `${styleId}: ${v} is a valid G2 level`);
-    assert.ok(levels.size >= 8 && levels.size <= 16, `${styleId}: expected rich multi-level ramp, got ${levels.size}`);
-    for (let y = 89; y < 199; y++) for (let x = 198; x < 378; x++) {
-      assert.equal(full[y * 576 + x], 0, `${styleId}: keep-clear centre pixel (${x},${y}) must be level 0`);
-    }
-
-    // Key Rain Archive text elements are emitted.
-    const texts = frame.report.texts.map(t => t.text);
-    for (const want of ['14:32', 'FRI 11 DEC', '21°', 'CLOUD', '78%', 'DESIGN REVIEW', '28M', 'NYSE 7H58', 'SPX', 'NDX', 'NVDA', 'CL 5H', '42%', 'Alex:', 'hud-home:', 'CODE', 'MKTS']) {
-      assert.ok(texts.some(t => t.includes(want)), `${styleId}: missing "${want}" in: ${texts.join(' | ')}`);
-    }
-
-    // Compact mode keeps full Scientifica lines without premature truncation on standard demo items.
-    if (styleId === 'rain-archive') {
-      assert.ok(texts.some(t => t.includes('Build 412 passed')), `compact should fit full Ops message: ${texts.join(' | ')}`);
-      assert.ok(texts.some(t => t.includes('markets: Tests pass')), `compact should fit full coding line: ${texts.join(' | ')}`);
-    }
-
-    // Extra dimming scales bright pixels cleanly without turning any lit pixel off.
-    const dim = makeHud({ inkLevel: () => 5 });
-    dim.setStyle(styleId);
-    const dimFrame = dim.frame();
-    assert.ok(dimFrame.tiles.flat().reduce((m, v) => Math.max(m, v), 0) <= 5 * 17);
-    assert.equal(dimFrame.tiles.flat().filter(v => v > 0).length, frame.tiles.flat().filter(v => v > 0).length);
-
-    // Moving the raindrop orb from CODE (tile 2) to MKTS (tile 3) changes only the bottom tiles (2 & 3).
-    for (let i = 0; i < 5; i++) hud.moveBall(1);
-    assert.equal(hud.ballModule(), 'markets');
-    const moved = hud.frame();
-    assert.deepEqual(plain(render.changedTiles(frame.tiles, moved.tiles)), [2, 3]);
+  // Reconstruct 576x288 panel bytes and check exact 16-level quantization and 100% clear 180x110 centre box.
+  const full = new Uint8Array(576 * 288);
+  const offsets = [[0, 0], [288, 0], [0, 144], [288, 144]];
+  for (let t = 0; t < 4; t++) {
+    const [ox, oy] = offsets[t];
+    for (let y = 0; y < 144; y++) for (let x = 0; x < 288; x++) full[(oy + y) * 576 + ox + x] = frame.tiles[t][y * 288 + x];
   }
+  const levels = new Set(full);
+  for (const v of levels) assert.equal(v % 17, 0, `${v} is a valid G2 level`);
+  assert.ok(levels.size >= 8 && levels.size <= 16, `expected rich multi-level ramp, got ${levels.size}`);
+  for (let y = 89; y < 199; y++) for (let x = 198; x < 378; x++) {
+    assert.equal(full[y * 576 + x], 0, `keep-clear centre pixel (${x},${y}) must be level 0`);
+  }
+
+  // Key Rain Archive text elements are emitted, including full Scientifica feed lines without premature truncation.
+  const texts = frame.report.texts.map(t => t.text);
+  for (const want of ['14:32', 'FRI 11 DEC', '21°', 'CLOUD', '78%', 'DESIGN REVIEW', '28M', 'NYSE 7H58', 'SPX', 'NDX', 'NVDA', 'CL 5H', '42%', 'Alex:', 'Build 412 passed', 'hud-home:', 'markets: Tests pass', 'CODE', 'MKTS']) {
+    assert.ok(texts.some(t => t.includes(want)), `missing "${want}" in: ${texts.join(' | ')}`);
+  }
+
+  // Extra dimming scales bright pixels cleanly without turning any lit pixel off.
+  const dim = makeHud({ inkLevel: () => 5 });
+  dim.setStyle('rain-archive');
+  const dimFrame = dim.frame();
+  assert.ok(dimFrame.tiles.flat().reduce((m, v) => Math.max(m, v), 0) <= 5 * 17);
+  assert.equal(dimFrame.tiles.flat().filter(v => v > 0).length, frame.tiles.flat().filter(v => v > 0).length);
+
+  // Moving the raindrop orb from CODE (tile 2) to MKTS (tile 3) changes only the bottom tiles (2 & 3).
+  for (let i = 0; i < 5; i++) hud.moveBall(1);
+  assert.equal(hud.ballModule(), 'markets');
+  const moved = hud.frame();
+  assert.deepEqual(plain(render.changedTiles(frame.tiles, moved.tiles)), [2, 3]);
 });
 
 test('Rain Archive handles CJK messages, emoji stripping, long text clipping, offline dimming, and complication swaps', async () => {
@@ -190,7 +180,7 @@ test('Phone HUD card switches style, lists distinct slot titles for Rain Archive
   card.render();
   const styleSel = document.querySelector('#hud-style-row select');
   assert.ok(styleSel, 'style dropdown rendered');
-  assert.deepEqual([...styleSel.options].map(o => o.value), ['investor', 'rain-archive', 'rain-archive-large']);
+  assert.deepEqual([...styleSel.options].map(o => o.value), ['investor', 'rain-archive']);
   for (const o of styleSel.options) o.selected = o.value === 'rain-archive';
   Object.defineProperty(styleSel, 'value', { configurable: true, get: () => 'rain-archive' });
   styleSel.dispatchEvent(new document.defaultView.Event('change'));
@@ -207,10 +197,10 @@ test('Phone HUD card switches style, lists distinct slot titles for Rain Archive
   const enc = new TextEncoder();
   for (const lang of i18n.LANGS) {
     const dict = i18n.dictionaryFor(lang);
-    for (const k of ['hudF_feed_coding', 'hudStyleLabel', 'hudStyleInvestor', 'hudStyleRainArchive', 'hudStyleRainArchiveLarge', 'hudStyleMenu', 'hudResetStyle']) {
+    for (const k of ['hudF_feed_coding', 'hudStyleLabel', 'hudStyleInvestor', 'hudStyleRainArchive', 'hudStyleMenu', 'hudResetStyle']) {
       assert.ok(dict[k], `${lang} missing ${k}`);
     }
-    for (const styleKey of ['hudStyleInvestor', 'hudStyleRainArchive', 'hudStyleRainArchiveLarge']) {
+    for (const styleKey of ['hudStyleInvestor', 'hudStyleRainArchive']) {
       const label = dict.hudStyleMenu.replace('{0}', dict[styleKey]);
       assert.ok(enc.encode(label).length <= 32, `${lang} "${label}" exceeds 32 UTF-8 bytes (${enc.encode(label).length})`);
     }
