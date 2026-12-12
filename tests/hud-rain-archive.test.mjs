@@ -258,8 +258,8 @@ test('Rain Archive glows stay within Veil Meridian measured bounds (clock exact,
   assert.ok(rainArchiveMod.SIDE_VEIL_PEAK <= veilMod.CRESCENT_WASH_PEAK, `side veil dots <= Veil crescent (${veilMod.CRESCENT_WASH_PEAK})`);
   assert.ok(rainArchiveMod.DATUM_THREAD_PEAK <= 3.5, `datum thread capped at <= L3, got ${rainArchiveMod.DATUM_THREAD_PEAK}`);
   assert.ok(rainArchiveMod.ANCHOR_HALO_PEAK <= 4.0, `anchor halo peak <= L4, got ${rainArchiveMod.ANCHOR_HALO_PEAK}`);
-  assert.ok(rainArchiveMod.ORB_GLOW_PEAK <= 4.5 && rainArchiveMod.ORB_GLOW_PEAK <= veilMod.RAIL_GLOW_PEAK,
-    `orb glow peak ${rainArchiveMod.ORB_GLOW_PEAK} must stay within Veil+1 (<= L4) and <= Veil rail (${veilMod.RAIL_GLOW_PEAK})`);
+  assert.ok(rainArchiveMod.ORB_GLOW_PEAK <= 4.5 && rainArchiveMod.ORB_GLOW_PEAK <= veilMod.CRESCENT_WASH_PEAK,
+    `orb glow peak ${rainArchiveMod.ORB_GLOW_PEAK} must stay within Veil+1 (<= L4) and <= Veil wash (${veilMod.CRESCENT_WASH_PEAK})`);
 
   let prevAnchor = Infinity;
   for (let d = 1; d <= 9; d++) {

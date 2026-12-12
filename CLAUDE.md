@@ -107,6 +107,18 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_381356dadbf1`; branch merged
+  `main` `87f2910`, NOT merged back): rescaled **Veil Meridian** (`79.6%` clear, `192 × 120` clear centre, clock
+  `13.5`, date/canopy `4.8`, bars `4.7`, exchange `5.0`, markets/lists `4.5`, rail `5.4–5.8` / `184 px` span) and
+  **Prism Chassis** (`68.0%` clear, `280 × 152` clear centre, clock `13.5`, date/meeting/rail `5.2` / `174 px` dock,
+  weather/exchange/bars/markets/lists `4.5`, blade fills `<= L1`) to match Vector Ledger / Rain Archive with `>= 10`
+  real-canvas contrast (`0` clipped Demo strings) across Off/Subtle/Full (`MIN_FULL_WARP_CAP = 5.0`, S-curve hinting in
+  `text-warp.ts`). Replaced Veil Meridian's bottom orb spotlight with a small, faint `<= 5 px`, fixed-`L3` 8×8 Bayer
+  pattern-faded halo reusing `fine-text.ts`'s exported `dither(k)` / `BAYER8` (kept smooth clock bloom and smooth
+  `L4 -> 1` washes after Telegram A/B). Exported `compare-scale.png` (`03-veil-meridian`, `04-prism-chassis`) and
+  merged 6-style `all-styles-combined.png` to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\` and
+  sent previews to Telegram. Verified `tsc`, app build, Track 1 check, and full suite `1,874/1,876` pass (`2` skipped,
+  `0` fail). Open: coordinator merge, beta, and Eugene's G2 check.
 - 2026-12-12 UTC beta 1.0.283 (app only, bridge 1.0.282): universal Extra dimming, HUD style picker in the HUD's
   long-press menu, softer Rain Archive glows. Running: HUD scale workers, Smoked Strata deletion. Open: his G2 check.
 - 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_253d313a3223`; branch on `main`
