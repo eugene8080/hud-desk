@@ -192,6 +192,10 @@ test('v1.2 (docs/hud-home/designs/v1.2-investor.json) removes Lower right list a
   assert.equal(v12.slots.find(s => s.id === 'coding'), undefined, 'Lower right list removed');
   const msgs = v12.slots.find(s => s.id === 'msgs');
   const br = v12.slots.find(s => s.id === 'agenda');
+  const mod = v12.slots.find(s => s.id === 'modules');
+  assert.equal(v12.global.fontSize, 5.5);
+  assert.equal(mod.scale, 1);
+  assert.equal(mod.w, 240);
   assert.equal(msgs.y, 240);
   assert.equal(msgs.w, 178);
   assert.equal(msgs.lines, 7);
@@ -201,8 +205,7 @@ test('v1.2 (docs/hud-home/designs/v1.2-investor.json) removes Lower right list a
   assert.equal(br.field, 'feed.codingMessages');
   assert.equal(msgs.mirror, 'agenda');
   assert.equal(br.mirror, 'msgs');
-  // modules.scale 1.25 intentionally sits at y0=2.9 (0.1 px above safe=3); every other slot (including both 7-row wide lists) is spotless.
-  assert.deepEqual(checkChosen(v12), ['modules: outside the safe edge'], 'both 7-row wide lists stay inside safe edge, centre clear, nothing within 4 px');
+  assert.deepEqual(checkChosen(v12), [], 'every slot (including shrunk 5.5px rail and wide 7-row lists) stays inside safe edge, centre clear, nothing within 4 px');
 });
 
 test('pixel mode draws with fillRect only (whole pixels, no anti-aliased paths)', () => {

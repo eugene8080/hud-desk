@@ -93,9 +93,14 @@ test('Demo mode renders top-left clock, compact 24h market clock + status line, 
   assert.equal(f1.report.slots.length, 19);
   assert.deepEqual(plain(f1.tiles), plain(f2.tiles), 'deterministic output');
 
-  // Top-left digital clock, compact LLM bars (<= 115px), and narrower 6 stock boxes (<= 74px).
+  // Top-left digital clock, compact module rail (~5.5px cap matching Smoked Optics 5.6px), compact LLM bars (<= 115px), and narrower 6 stock boxes (<= 74px).
   const timeBox = f1.report.slots.find(s => s.id === 'time').box;
   assert.ok(timeBox[0] <= 12 && timeBox[2] <= 84, `time sits in top-left corner (${timeBox.join(', ')})`);
+  const modRun = f1.report.texts.find(t => t.slot === 'modules' && t.text === 'CODE');
+  const modCap = +(modRun.y1 - modRun.y0).toFixed(2);
+  assert.ok(modCap >= 5.2 && modCap <= 5.9, `module rail cap ${modCap}px matches Smoked Optics (5.6px)`);
+  const modBox = f1.report.slots.find(s => s.id === 'modules').box;
+  assert.equal(modBox[2] - modBox[0], 240, 'proportional module rail width (240px)');
   const barBox = f1.report.slots.find(s => s.id === 'use_1').box;
   assert.ok(barBox[2] - barBox[0] <= 115, `compact LLM bar width (${barBox[2] - barBox[0]}px <= 115px)`);
   const stkBox = f1.report.slots.find(s => s.id === 'stk_1').box;

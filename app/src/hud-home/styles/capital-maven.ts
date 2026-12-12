@@ -283,7 +283,7 @@ function rawCapitalMavenDesign(): unknown {
       render: 'pixel',
       line: 1,
       font: 'scientifica',
-      fontSize: 6.5,
+      fontSize: 5.5,
       weight: 900,
       labelFont: 'scientifica',
       labelSize: 6,
@@ -295,8 +295,8 @@ function rawCapitalMavenDesign(): unknown {
     },
     slots: [
       // Top bar (digital clock tucked into top-left corner, Vector Ledger rail & NYSE countdown)
-      { id: 'modules', kind: 'modules', field: 'modules', params: {}, x: 288, y: 10, w: 320, scale: 1.25, line: 0, font: 'robotomono', labelFont: '', weight: 0, mirror: '', brightness: 15, style: 'rail', show: true },
-      { id: 'time', kind: 'readout', field: 'time.clock', params: {}, x: 42, y: 10, w: 72, scale: 2, line: 0, font: 'blexmono', labelFont: '', weight: 0, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
+      { id: 'modules', kind: 'modules', field: 'modules', params: {}, x: 288, y: 10, w: 240, scale: 1, line: 0, font: 'robotomono', labelFont: '', weight: 0, mirror: '', brightness: 15, style: 'rail', show: true },
+      { id: 'time', kind: 'readout', field: 'time.clock', params: {}, x: 42, y: 10, w: 72, scale: 2.25, line: 0, font: 'blexmono', labelFont: '', weight: 0, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
       { id: 'nyse', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, x: 522, y: 10, w: 88, scale: 1, line: 0, font: '', labelFont: '', weight: 0, mirror: '', brightness: 13, style: 'label-left', show: true, label: true },
 
       // Upper-left: compact 24-hour stock market opening-hours clock + single status line below it

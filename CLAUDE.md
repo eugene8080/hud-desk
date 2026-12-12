@@ -108,6 +108,15 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_00b7290f931a`; branch
+  `eugene8080/hud-style-smoked-optics`, NOT merged back): **Vector Ledger & Capital Maven compact top module rail** —
+  shrunk the top module rail text from `8.1 px` to `5.5 px` cap (matching Smoked Optics's `5.6 px` rail;
+  `global.fontSize: 5.5`, `modules.scale: 1`, `modules.w: 240` with proportional brackets/ball; `time.scale: 2.25` =
+  `12.4 px`) in both `docs/hud-home/designs/v1.2-investor.json` (regenerated `hud-design.ts`, `--check` passes, `0`
+  safe-edge warnings in `checkChosen`) and `app/src/hud-home/styles/capital-maven.ts` (`95.2%` clear VL / `93.8%` clear
+  Capital Maven). Sent updated `compare-r2.png` and `all-seven-styles.png` to Telegram and exported to OneDrive.
+  Verified `tsc`, Vite build, `--check`, `tests/hud-*.test.mjs` (`104/104`), and full suite `1,887` passed / `2`
+  skipped / `0` failed. Open: merge, beta, Eugene's G2 check.
 - 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_a1e5ed99c4e4`; branch
   `eugene8080/hud-style-smoked-optics` merged with `main` `5eb3179`, NOT merged back): **Capital Maven round 2**
   (`app/src/hud-home/styles/capital-maven.ts`) — moved digital clock to top-left corner (`x = 6..78`), removed the

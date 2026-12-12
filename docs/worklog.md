@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_00b7290f931a`; branch
+`eugene8080/hud-style-smoked-optics`, NOT merged back, no beta, no push): **Vector Ledger & Capital Maven compact top
+module rail** matching Smoked Optics's rail text size (`5.6 px` cap).
+- **Rail sizing**: changed `global.fontSize` `6.5 -> 5.5`, `modules.scale` `1.25 -> 1` (`5.5 px` cap vs `8.125 px`
+  before, matching Smoked Optics's `5.6 px`), `modules.w` `320 -> 240` (proportional angled brackets and slanted ball),
+  and `time.scale` `2 -> 2.25` (`12.4 px` cap, keeping the hero clock virtually unchanged) in both
+  `docs/hud-home/designs/v1.2-investor.json` (regenerated `app/src/hud-home/hud-design.ts`, `--check` passes) and
+  `app/src/hud-home/styles/capital-maven.ts`. Clear glass rose to `95.2%` (Vector Ledger) and `93.8%` (Capital Maven R2),
+  and `checkChosen(v1.2-investor.json)` now passes with `0` safe-edge warnings across every slot.
+- **Previews & checks**: updated `compare-r2.png` and `all-seven-styles.png`, sent both to Eugene's Telegram, and
+  exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`. Updated
+  `tests/hud-home-design.test.mjs`, `tests/hud-style-capital-maven.test.mjs`, `docs/hud-home/designs/README.md`, and
+  `docs/hud-home/styles/capital-maven.md`. Verified: `npm --prefix app run build` (`tsc && vite build`, 0 errors),
+  `node scripts/build-hud-home-app.mjs --check` (up to date), `tests/hud-*.test.mjs` (`104/104`), and full suite
+  `node --test --test-concurrency=8 tests/*.test.mjs` (`1,887` passed / `2` skipped / `0` failed). Not done: merge to
+  `main`, push, beta upload, or real G2 hardware test (left to coordinator).
+
 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_a1e5ed99c4e4`; branch
 `eugene8080/hud-style-smoked-optics` merged with `main` `5eb3179`, NOT merged back, no beta, no push): **Capital Maven
 round 2** (`app/src/hud-home/styles/capital-maven.ts`) from Eugene's marked preview and Market Sessions widget.
