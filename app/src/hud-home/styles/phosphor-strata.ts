@@ -5,43 +5,43 @@ import type { HudFontSpec, HudStyle, HudStyleFrame, ResolvedSlot } from './types
 const WIDTH = 576;
 const HEIGHT = 288;
 const NAME = 'Phosphor Strata';
-const BODY: HudFontSpec = { id: 'robotomono', cap: 7, wt: 600 };
-const META: HudFontSpec = { id: 'robotomono', cap: 6.4, wt: 600 };
-const PILL: HudFontSpec = { id: 'robotomono', cap: 7.4, wt: 700 };
-const HEADER: HudFontSpec = { id: 'robotomono', cap: 8.5, wt: 700 };
+const BODY: HudFontSpec = { id: 'robotomono', cap: 5.0, wt: 700 };
+const META: HudFontSpec = { id: 'robotomono', cap: 5.2, wt: 700 };
+const PILL: HudFontSpec = { id: 'robotomono', cap: 5.6, wt: 700 };
+const HEADER: HudFontSpec = { id: 'robotomono', cap: 6.2, wt: 700 };
 const CLOCK: HudFontSpec = { ...HEADER, cap: 13.5 };
 
 type Box = [number, number, number, number]; // x, y, width, height
 type Cell = { id: string; field: string; box: Box; kind?: string; params?: Record<string, string>; lines?: number };
 const CELLS: Cell[] = [
-  { id: 'clock', field: 'time.clock', box: [49, 20, 132, 22] },
-  { id: 'date', field: 'date', box: [49, 45, 65, 14] },
-  { id: 'temperature', field: 'weather.temp', box: [114, 45, 29, 14] },
-  { id: 'conditions', field: 'weather.cond', box: [143, 45, 40, 14] },
-  { id: 'humidity', field: 'weather.humidity', box: [183, 45, 30, 14] },
-  { id: 'meeting-in', field: 'meeting.in', box: [383, 20, 42, 22] },
-  { id: 'meeting-title', field: 'meeting.title', box: [425, 20, 102, 22] },
-  { id: 'exchange', field: 'market.open', params: { exchange: 'NYSE' }, box: [445, 45, 82, 14] },
-  { id: 'claude-5h', kind: 'bar', field: 'claude.5h', box: [49, 105, 104, 12] },
-  { id: 'claude-week', kind: 'bar', field: 'claude.week', box: [49, 120, 104, 12] },
-  { id: 'codex', kind: 'bar', field: 'codex.week', box: [49, 135, 104, 12] },
-  { id: 'cursor', kind: 'bar', field: 'cursor.plan', box: [49, 150, 104, 12] },
-  { id: 'antigravity', kind: 'bar', field: 'agy.gemini.5h', box: [49, 165, 104, 12] },
-  { id: 'messages', kind: 'list', field: 'feed.messages', box: [49, 184, 127, 44], lines: 3 },
-  { id: 'index-1', field: 'index.move', params: { index: 'SPX' }, box: [422, 112, 105, 14] },
-  { id: 'index-2', field: 'index.move', params: { index: 'NDX' }, box: [412, 126, 115, 14] },
-  { id: 'ticker', field: 'ticker.price', params: { ticker: 'NVDA' }, box: [396, 140, 84, 14] },
-  { id: 'ticker-move', field: 'ticker.change', params: { ticker: 'NVDA' }, box: [480, 140, 47, 14] },
-  { id: 'coding', kind: 'list', field: 'feed.coding', box: [390, 161, 113, 32], lines: 2 },
-  { id: 'coding-waiting', field: 'coding.waiting', box: [504, 161, 23, 16] },
-  { id: 'rail', kind: 'modules', field: 'modules', box: [187, 254, 202, 25] },
+  { id: 'clock', field: 'time.clock', box: [47, 16, 78, 22] },
+  { id: 'date', field: 'date', box: [47, 41, 56, 11] },
+  { id: 'temperature', field: 'weather.temp', box: [103, 41, 26, 11] },
+  { id: 'conditions', field: 'weather.cond', box: [129, 41, 34, 11] },
+  { id: 'humidity', field: 'weather.humidity', box: [163, 41, 26, 11] },
+  { id: 'meeting-in', field: 'meeting.in', box: [414, 16, 34, 19] },
+  { id: 'meeting-title', field: 'meeting.title', box: [448, 16, 81, 19] },
+  { id: 'exchange', field: 'market.open', params: { exchange: 'NYSE' }, box: [477, 38, 52, 11] },
+  { id: 'claude-5h', kind: 'bar', field: 'claude.5h', box: [47, 138, 96, 10] },
+  { id: 'claude-week', kind: 'bar', field: 'claude.week', box: [47, 150, 96, 10] },
+  { id: 'codex', kind: 'bar', field: 'codex.week', box: [47, 162, 96, 10] },
+  { id: 'cursor', kind: 'bar', field: 'cursor.plan', box: [47, 174, 96, 10] },
+  { id: 'antigravity', kind: 'bar', field: 'agy.gemini.5h', box: [47, 186, 96, 10] },
+  { id: 'messages', kind: 'list', field: 'feed.messages', box: [47, 204, 156, 38], lines: 3 },
+  { id: 'index-1', field: 'index.move', params: { index: 'SPX' }, box: [395, 138, 134, 12] },
+  { id: 'index-2', field: 'index.move', params: { index: 'NDX' }, box: [395, 150, 134, 12] },
+  { id: 'ticker', field: 'ticker.price', params: { ticker: 'NVDA' }, box: [395, 162, 99, 12] },
+  { id: 'ticker-move', field: 'ticker.change', params: { ticker: 'NVDA' }, box: [494, 162, 35, 12] },
+  { id: 'coding', kind: 'list', field: 'feed.coding', box: [395, 180, 115, 27], lines: 2 },
+  { id: 'coding-waiting', field: 'coding.waiting', box: [510, 180, 19, 14] },
+  { id: 'rail', kind: 'modules', field: 'modules', box: [201, 256, 174, 19] },
 ];
 
 const design: HudDesign = {
   version: 2, name: NAME, canvas: { w: WIDTH, h: HEIGHT },
   global: {
-    ink: '#00ff00', render: 'smooth', line: 1, font: 'robotomono', fontSize: 7, weight: 600,
-    labelFont: 'robotomono', labelSize: 6.3, labelWeight: 600, glow: false, glowSize: 0,
+    ink: '#00ff00', render: 'smooth', line: 1, font: 'robotomono', fontSize: 5, weight: 700,
+    labelFont: 'robotomono', labelSize: 5, labelWeight: 700, glow: false, glowSize: 0,
     safe: 5, keepClear: { w: 180, h: 110 },
   },
   slots: CELLS.map(({ id, field, box: [x, y, w, h], kind = 'readout', params = {}, lines }): HudSlot => ({
@@ -162,7 +162,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     let runStart = left;
     for (const { ch, width, bitmap } of glyphs) {
       if (bitmap) {
-        if (run) { ctx.fillStyle = ink; ctx.fillText(run, runStart, baseline); run = ''; }
+        if (run) { ctx.fillStyle = ink; ctx.fillText(run, Math.round(runStart), baseline); run = ''; }
         paintGlyph(ctx, ink, bitmap, pen, baseline);
       } else {
         if (!run) runStart = pen;
@@ -172,13 +172,17 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     }
     if (run) {
       ctx.fillStyle = ink;
-      ctx.fillText(run, runStart, baseline);
-      // Knocked-out dark lettering inside bright pills gets a second crisp pass so thin edges resist G2 waveguide bloom.
-      if (level === 0) ctx.fillText(run, runStart, baseline);
+      const rx = Math.round(runStart);
+      ctx.fillText(run, rx, baseline);
+      // Small bright strokes and knocked-out dark lettering inside bright pills get a crisp reinforcing pass so thin edges resist G2 bloom.
+      if (level === 0 || (level >= 14 && font.cap <= 5.8)) ctx.fillText(run, rx, baseline);
+      if (level === 0 && font.cap <= 6.2) ctx.fillText(run, rx, baseline);
     }
-    report.texts.push({ slot: slot.id, text: glyphs.map(g => g.ch).join(''),
+    const drawnText = glyphs.map(g => g.ch).join('');
+    const hasDesc = /[gjpqy,;]/u.test(drawnText);
+    report.texts.push({ slot: slot.id, text: drawnText,
       x0: left, y0: baseline - (hasBitmap ? Math.max(10, font.cap) : font.cap),
-      x1: pen, y1: baseline + (hasBitmap ? 3 : Math.ceil(font.cap / 3)), clipped });
+      x1: pen, y1: baseline + (hasBitmap ? 3 : hasDesc ? Math.ceil(font.cap / 3) : 0), clipped });
   }
 
   // Small urgent knockout pill (<= 60 x 16 px): crisp bright face with dark knocked-out lettering.
@@ -194,14 +198,14 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const step = w / modules.length;
     fill(x, y + h - 3, w, 1, 5);
     // Dark level-1 rail band with a small solid inverted pill on the active selection only.
-    fill(x, y + 1, w, 15, 1);
+    fill(x, y + 1, w, 13, 1);
     const sx = Math.round(x + step * selected), sw = Math.round(x + step * (selected + 1)) - sx;
-    pill([sx, y + 1, sw, 15], Math.min(15, Math.max(14, slot.brightness)));
+    pill([sx, y + 1, sw, 13], Math.min(15, Math.max(14, slot.brightness)));
     modules.forEach((label, i) => {
       const left = Math.round(x + step * i), right = Math.round(x + step * (i + 1));
       const isSelected = i === selected;
-      text(slot, label, [left + 1, y + 1, Math.max(0, right - left - 2), 14],
-        isSelected ? 0 : Math.min(15, Math.max(14, slot.brightness - (i === module ? 0 : 1))),
+      text(slot, label, [left + 1, y + 1, Math.max(0, right - left - 2), 12],
+        isSelected ? 0 : Math.min(15, Math.max(15, slot.brightness)),
         isSelected ? PILL : META, 'center');
     });
     const marker = Math.round(sx + sw / 2) - 1;
@@ -239,24 +243,31 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
       || (slot.field === 'meeting.title' && !(frame.data.meetings as unknown[] | undefined)?.length)
     );
     const missing = offline || (!meetingNow && field.full === '--') || noCodingCount;
-    // Empty calendar ('NO MEETINGS' / 'NONE') is live status and stays clearly readable; missing data dims.
-    const light = missing ? Math.min(brightness, dimLevel(12)) : emptyCalendar ? Math.max(13, brightness - 1) : Math.max(14, brightness);
+    const rightPanel = id.startsWith('index') || id.startsWith('ticker') || id === 'coding' || id === 'coding-waiting';
+    // Right-middle markets/coding boxes stay as bright as the left panel (L14-15 on dark L1 fill), even for '--'.
+    // Empty calendar ('NO MEETINGS' / 'NONE') is live status and stays clearly readable; other missing slots dim.
+    const light = rightPanel
+      ? (missing ? 14 : 15)
+      : missing ? Math.min(brightness, dimLevel(12)) : emptyCalendar ? Math.max(13, brightness - 1) : Math.max(14, brightness);
     const value = offline || noCodingCount ? '--' : meetingNow ? 'NOW' : fieldText(field);
     const pad: Box = [x + 5, y, w - 10, h - 1];
 
     if (slot.kind === 'list') {
       const rows = offline ? undefined : listRows(frame.data, field.id, Number(slot.lines));
-      const bandHeight = Math.min(h, 2 + 14 * (rows?.length || 1));
-      fill(x, y, w, bandHeight, 1);
-      fill(id === 'messages' ? 37 : 534, y, 4, bandHeight, rows?.length ? 6 : 3);
+      const bandHeight = Math.min(h, 2 + 12 * (rows?.length || 1));
+      const isCoding = id === 'coding';
+      // Coding box matches the full width of the rectangular markets box above it (including the waiting badge column).
+      const boxW = isCoding ? (529 - x) : w;
+      fill(x, y, boxW, bandHeight, 1);
+      fill(id === 'messages' ? 37 : 535, y, 3, bandHeight, isCoding ? 7 : rows?.length ? 6 : 3);
       if (!rows?.length) {
-        text(slot, `${field.short} --`, [x + 5, y, w - 10, 15], Math.min(brightness, 5));
+        text(slot, `${field.short} --`, [x + 5, y, w - 10, 12], isCoding ? 14 : Math.min(brightness, 5));
         continue;
       }
       rows.forEach(({ text: row, mark }, index) => {
-        const rowY = y + index * 14 + 1;
-        if (mark) fill(x + 5, rowY + 6, 3, 3, mark === 'waiting' ? 15 : Math.min(brightness, 9));
-        text(slot, row, [x + (mark ? 11 : 5), rowY, w - (mark ? 16 : 10), 14], Math.max(14, brightness));
+        const rowY = y + index * 12 + 1;
+        if (mark) fill(x + 5, rowY + 5, 2, 2, mark === 'waiting' ? 15 : 13);
+        text(slot, row, [x + (mark ? 10 : 5), rowY, w - (mark ? 15 : 10), 12], 15);
       });
       continue;
     }
@@ -264,16 +275,16 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     if (slot.kind === 'bar') {
       fill(x, y, w, h, 1);
       fill(x, y, 1, h, Math.min(light, 6));
-      fill(37, y, 4, h, Math.min(light, 6));
-      text(slot, USAGE_LABELS[field.id] ?? field.short, [x + 5, y, 31, h - 1], light, META);
-      const barX = x + 37, barWidth = w - 68;
-      fill(barX, y + 4, barWidth, 4, missing ? 2 : 3);
+      fill(37, y, 3, h, Math.min(light, 6));
+      text(slot, USAGE_LABELS[field.id] ?? field.short, [x + 4, y, 26, h - 1], light, META);
+      const barX = x + 32, barWidth = w - 56;
+      fill(barX, y + 3, barWidth, 3, missing ? 2 : 3);
       if (field.value !== null && !offline && field.max > field.min) {
         const fraction = (field.value - field.min) / (field.max - field.min);
         const length = Math.round(barWidth * Math.max(0, Math.min(1, fraction)));
-        if (length) fill(barX, y + 4, length, 4, light);
+        if (length) fill(barX, y + 3, length, 3, light);
       }
-      text(slot, value, [x + w - 29, y, 25, h - 1], light, META, 'right');
+      text(slot, value, [x + w - 22, y, 19, h - 1], light, META, 'right');
       continue;
     }
 
@@ -285,11 +296,11 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
       fill(x, y + h - 1, w, 1, 3);
       text(slot, value, [x + 8, y, w - 12, h - 1], missing ? light : 15, CLOCK, 'left');
     } else if (id === 'meeting-in') {
-      // Small urgent countdown pill (42 x 15 px): inverted knockout only when a real meeting countdown is active.
+      // Small urgent countdown pill (30 x 14 px): inverted knockout only when a real meeting countdown is active.
       if (!missing && !emptyCalendar && field.id === 'meeting.in' && field.value !== null) {
         fill(x, y, w, h, 1);
-        pill([x + 1, y + 3, w - 2, 16], 15);
-        text(slot, value, [x + 2, y + 3, w - 4, 15], 0, HEADER, 'center');
+        pill([x + 1, y + 2, w - 2, 14], 15);
+        text(slot, value, [x + 2, y + 2, w - 4, 13], 0, HEADER, 'center');
       } else {
         fill(x, y, w, h, 1);
         fill(x, y, w, 1, 3);
@@ -307,12 +318,12 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
         text(slot, value, [x + 2, y, w - 4, h - 1], 0, HEADER, 'center');
       } else {
         fill(x, y, w, h, 1);
-        text(slot, value, [x + 2, y, w - 4, h - 1], missing ? Math.min(light, 5) : light, META, 'center');
+        text(slot, value, [x + 2, y, w - 4, h - 1], light, META, 'center');
       }
     } else {
       fill(x, y, w, h, 1);
       if (id === 'exchange') fill(x + w - 1, y, 1, h, Math.min(light, 6));
-      if (id.startsWith('index') || id === 'ticker' || id === 'ticker-move') fill(534, y, 4, h, Math.min(light, 6));
+      if (id.startsWith('index') || id === 'ticker' || id === 'ticker-move') fill(535, y, 3, h, 7);
       const sameTicker = id === 'ticker-move' && field.id === 'ticker.change' && ticker?.field === 'ticker.price'
         && ticker.params.ticker === slot.params.ticker && ticker.params.symbol === slot.params.symbol;
       const market = id === 'exchange' || id.startsWith('index') || id.startsWith('ticker');

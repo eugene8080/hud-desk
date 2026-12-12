@@ -195,8 +195,8 @@ test('keeps 180x110 centre 100% clear and preserves open-glass clear share (~70%
     }
     assert.equal(centreLit, 0, `180x110 centre must be 100% L0 clear at ball=${ball}`);
     const clearShare = clearPx / (W * H);
-    assert.ok(clearShare >= 0.68 && clearShare <= 0.80, `open-glass clear share ${(clearShare * 100).toFixed(1)}% should stay near concept (~74%)`);
-    assert.ok(washPx > 20000, `frosted low-level wash L1-4 should cover the glass panes (got ${washPx} px)`);
+    assert.ok(clearShare >= 0.74 && clearShare <= 0.85, `open-glass clear share ${(clearShare * 100).toFixed(1)}% should stay compact (~78.5%)`);
+    assert.ok(washPx > 18000, `frosted low-level wash L1-4 should cover the glass panes (got ${washPx} px)`);
   }
 });
 
@@ -383,4 +383,57 @@ test('every text run meets >= 10 contrast over dark level 1-2 fills on real canv
     const pixels = tilesToScreen(frame.tiles);
     assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 10, maxFill: 2, label });
   }
+});
+
+test('role sizes, rail width, and panel footprints stay inside the Vector Ledger / Rain Archive scale range', () => {
+  const { hud, style, textFilter } = makeHud();
+  const demoD = homeMod.demoDesign(style.design);
+  const d = dataMod.hudData(demoD, {
+    now: NOW,
+    offsetMinutes: OFFSET_MIN,
+    modules: ['coding', 'email', 'chat', 'reader', 'ai', 'markets'],
+    ball: 0,
+    active: 0,
+    textFilter,
+    ...homeMod.hudDemoInputs(NOW),
+  });
+  d.coding = [
+    { state: 'waiting', ws: 'hud-home', text: 'Approve plan' },
+    { state: 'done', ws: 'markets', text: 'Tests pass' },
+  ];
+  const frame = renderMod.renderStyleFrame(style, hud, renderMod.softCanvas(), demoD, d, { bridge: true, demo: true, userLevel: 15, now: () => NOW });
+  assert.deepEqual(plain(frame.report.warnings), []);
+  // All Demo lines fit without ugly truncation at compact scale.
+  assert.deepEqual(plain(frame.report.texts.filter(t => t.clipped).map(t => `${t.slot}:${t.text}`)), []);
+
+  // Cap heights measured from non-descender text boxes per role (refs: Rain Archive 4.5..19.5, Vector Ledger 6.0..13.0 / rail 8.1).
+  const capOf = slot => {
+    const run = frame.report.texts.find(t => t.slot === slot && !/[gjpqy,;]/u.test(t.text));
+    assert.ok(run, `non-descender text run for ${slot}`);
+    return +(run.y1 - run.y0).toFixed(2);
+  };
+  const clockCap = capOf('clock');
+  const dateCap = capOf('date');
+  const mtgCap = capOf('mtg_title');
+  const mtgInCap = capOf('mtg_in');
+  const wxCap = capOf('wx_temp');
+  const exCap = capOf('mkt_ex');
+  const mktCap = capOf('mkt_idx1');
+  const useCap = capOf('use_cl5h');
+  const listCap = capOf('msgs');
+  const railCap = capOf('modules');
+
+  assert.ok(clockCap >= 13 && clockCap <= 19.5, `clock cap ${clockCap}px in [13, 19.5]`);
+  for (const [name, cap] of [['date', dateCap], ['mtg_title', mtgCap], ['mtg_in', mtgInCap], ['mkt_ex', exCap]]) {
+    assert.ok(cap >= 4.5 && cap <= 6.5, `${name} cap ${cap}px in [4.5, 6.5]`);
+  }
+  for (const [name, cap] of [['weather', wxCap], ['markets', mktCap], ['usage', useCap], ['lists', listCap]]) {
+    assert.ok(cap >= 4.5 && cap <= 6.5, `${name} small text cap ${cap}px in [4.5, 6.5] (>= Rain Archive 4.5px floor)`);
+  }
+  assert.ok(railCap >= 4.5 && railCap <= 8.1, `rail cap ${railCap}px in [4.5, 8.1]`);
+
+  // Compact rail footprint (Rain Archive 170px span, Vector Ledger 320px) and keep-clear margins.
+  const railSlot = frame.report.slots.find(s => s.id === 'modules');
+  const railW = railSlot.box[2] - railSlot.box[0];
+  assert.ok(railW >= 165 && railW <= 190, `rail width ${railW}px compact near Rain Archive (170px)`);
 });

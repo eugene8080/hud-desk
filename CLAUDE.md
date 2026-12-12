@@ -106,7 +106,19 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-11 UTC from the newest worklog entries:
+Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_db79e12568b9`; branch merged
+  `main` `74e061e`, NOT merged back): deleted **Smoked Strata** (`smoked-strata-hybrid.ts`, test, doc, registry entry,
+  table row) and wired `restoreHudStylePrefs` in `app/src/main.ts` so a retired saved selection falls back to
+  `vector-ledger` and clears its saved overrides (tested in `tests/hud-complications.test.mjs`); rescaled **Smoked
+  Optics** (`78.5%` clear, clock `14.5`, headers/rail `5.5–5.6`, small text `5.0–5.4 px`, rail `178 × 16`, `0` clipped
+  Demo lines, `>= 10` contrast) and **Phosphor Strata** (`82.8%` clear, clock `13.5`, meeting/waiting `6.2`, rail
+  `5.2–5.6`, small text `5.0–5.2 px`, rail `174 × 19`, `0` clipped Demo lines, uniform `134 px` rectangular right-middle
+  markets and coding boxes with bright right edge bars matching the concept art, and `L14–15` / `>= 10` contrast even
+  for `'--'`) into the Vector Ledger / Rain Archive scale range with per-role scale tests in each style's test file;
+  exported `compare-scale.png` and Phosphor Strata `compare-right-box.png` to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\` (`01-smoked-optics`, `02-phosphor-strata`) and
+  sent 4-up previews to Telegram. Open: coordinator merge, beta, and Eugene's G2 check.
 - 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): HUD style fixes, News Chrome-tab recovery, Extra dimming
   everywhere. Open: Eugene reloads the extension in Work Chrome; G2 checks.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_db48347ebb8c`; branch on `main`

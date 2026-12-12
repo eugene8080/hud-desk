@@ -430,8 +430,7 @@ test('styles: the picker switches style; each style keeps its own overrides and 
   assert.deepEqual(plain(hud.styles().map(s => [s.id, s.name, s.track, s.resetLabel])),
     [['vector-ledger', 'Vector Ledger', 1, 'v1.2'], ['rain-archive', 'Rain Archive', 2, 'Rain Archive'],
       ['smoked-optics', 'Smoked Optics', 2, 'Smoked Optics'], ['phosphor-strata', 'Phosphor Strata', 2, 'Phosphor Strata'],
-      ['veil-meridian', 'Veil Meridian', 2, 'Veil Meridian'], ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis'],
-      ['smoked-strata-hybrid', 'Smoked Strata', 2, 'Smoked Strata']]);
+      ['veil-meridian', 'Veil Meridian', 2, 'Veil Meridian'], ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis']]);
   hud.setOverrides({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
   assert.equal(hud.setStyle('rain-archive'), true);
   assert.equal(hud.base.name, 'Rain Archive');
@@ -507,5 +506,31 @@ test('every registered style: Demo frame with full lists draws every slot, no wa
     assert.ok(!/NVDA|0700|SPX|NDX|🙂/.test(texts), `${style.id}: ${texts}`);
     assert.equal(hud.frame().tiles.length, 4, style.id);
   }
-  hud.setStyle('vector-ledger');
+  assert.equal(hud.setStyle('vector-ledger'), true);
+});
+
+test('retired Smoked Strata selection on a phone falls back to Vector Ledger without error and drops its overrides', async () => {
+  const { hud } = controller({ demo: () => true });
+  const store = new Map([
+    [stylesMod.HUD_STYLE_KEY, 'smoked-strata-hybrid'],
+    [stylesMod.overridesKey('smoked-strata-hybrid'), JSON.stringify({ clock: { field: 'date', params: {} } })],
+    [stylesMod.overridesKey('vector-ledger'), JSON.stringify({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } })],
+  ]);
+  const prefs = {
+    get: async k => store.get(k) ?? '',
+    set: async (k, v) => { store.set(k, v); },
+  };
+  const errors = [];
+  const chosen = await stylesMod.restoreHudStylePrefs(prefs, hud.styles(), {
+    setOverridesFor: (id, raw, style) => hud.setOverridesFor(id, catalog.parseOverrides(raw, style.design, hud.hud)),
+    setStyle: id => { hud.setStyle(id); },
+  }, e => errors.push(e));
+  assert.deepEqual(errors, []);
+  assert.equal(chosen, 'vector-ledger');
+  assert.equal(hud.style().id, 'vector-ledger');
+  assert.equal(hud.setStyle('smoked-strata-hybrid'), false);
+  assert.equal(store.get(stylesMod.HUD_STYLE_KEY), 'vector-ledger', 'saved selection updated to Vector Ledger');
+  assert.equal(store.get(stylesMod.overridesKey('smoked-strata-hybrid')), '', 'retired Smoked Strata overrides dropped');
+  assert.equal(hud.design().slots.find(s => s.id === 'nyse').params.exchange, 'TSE', 'Vector Ledger overrides preserved');
+  assert.equal(hud.frame().tiles.length, 4, 'fallback frame renders cleanly');
 });
