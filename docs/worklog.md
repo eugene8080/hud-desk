@@ -16,6 +16,35 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_e9664a716902`; branch
+`eugene8080/hud-track2-visdev` fast-forwarded to `main` `5eb3179`, NOT merged back, no beta, no push): **Rain Archive
+round 5 — Archival Index module rail** (`app/src/hud-home/styles/rain-archive.ts`) from Eugene's G2 feedback (`orb and
+3 smaller orbs next to it no longer fit the theme`). First rendered and sent a 5-concept `2×` + `4×` mockup board
+(`rail-selector-concepts.png`, zero code changes: **1** Optical Corner Brackets, **2** Vernier Underline + Section
+Tick, **3** Inverted Archival Index Chip, **4** Caret + `2×1` Micro-Dot Dash, **5** Archival Index Number `— 01 —`, all
+with orb & 3 trail dots removed); Eugene picked **5** (`msg_56bcf207caa5`).
+- **Archival Index Number rail (`RAIL_SELECTOR = 'archival-index'`)**: removed the circle orb, 3 trail dots, and dotted
+  horizon completely (`ORB_GLOW_CORE_R = 0`, `oldTrailBandLit: 45 -> 0` for `ball = 0`). Drew faint `1 px` `L1`
+  vertical divider ticks (`7 px` tall, `y = 259..265`) halfway between adjacent module slots, crisp `1 px` `L15`
+  underline (`y = 268`, also preserving a full `L15 (255)` `fillRect` peak for Extra dimming checks in `tests/ui.test.mjs`)
+  and `— 01 —`..`— 06 —` counter (`4.5 px` smooth `Blex Mono 400`, `L11`, flanked by `3 px` `L3` dashes at `y = 274`)
+  directly beneath the selected module, and quiet `3 px` `L1` micro-dashes beneath unselected slots (`L6` inactive,
+  `L10` open module when cursor moves elsewhere). Preserved Option D broken `L1` vertical margins + section ticks + `L1`
+  corner L-marks, `9.75 px` glow-free clock, `4.5 px` smooth Blex Mono floor, `Newest coding messages`, `3 × 15`
+  dot-matrix bars, zero glow anywhere (`style.post = undefined`), `97.1%` clear glass, `100%` clear `180 × 110` centre,
+  `16/16` G2 levels, `0` warnings.
+- **Previews & checks**: exported `rail-selector-concepts.png`, `compare-r5-index-rail.png` (`before 5eb3179 | after`
+  at `2×` + `4×` rail crops for both `ball = CODE -> — 01 —` and `ball = CHAT -> — 03 —`), and refreshed 6-style `2×`
+  sheet (`six-style-r5.png` and `all-styles-combined.png`) to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`; sent concepts, `compare-r5-index-rail.png`,
+  standalone `2×`, and `six-style-r5.png` to Eugene's Telegram. Updated `tests/hud-rain-archive.test.mjs` to assert
+  `RAIL_SELECTOR === 'archival-index'`, faint `L1` slot ticks, `L15` underline, `01` -> `06` counter updates with dirty
+  tiles `[2, 3]`, and `0` orb/trail/dotted-horizon pixels. Verified: `npx --prefix app tsc -p app --noEmit` (0 errors),
+  `npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (up to date),
+  `tests/hud-rain-archive.test.mjs` (`5/5` pass), `tests/ui.test.mjs` Extra dimming pass, and full suite
+  `node --test --test-concurrency=8 tests/*.test.mjs` (`1,881` passed, `2` skipped, `0` failed). NOT done: merge to
+  `main`, beta upload, push, or physical G2 check.
+
 2026-12-12 UTC beta 1.0.294 (app only, bridge 1.0.292): merged 8fb83ef (Smoked Optics round 3: tighter top-right
 box, rail and coding box joined, 4 wider rows) and 74d97aa (Veil Meridian round 5: 7 message and 6 coding rows);
 Antigravity. Running: Vector Ledger without the Lower right list. NOT done: his G2 check.
