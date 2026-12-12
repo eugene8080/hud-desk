@@ -7,7 +7,7 @@ Module: `app/src/hud-home/styles/prism-chassis.ts`
 Fonts & loader: `app/src/hud-home/styles/prism-chassis/`
 Reference concept: `docs/hud-home/track-2.md` (section `### 04 — Prism Chassis`)
 Concept art (outside repo): `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\04-prism-chassis\`
-Build previews (outside repo): `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\` (`preview.png`, `compare.png`, `compare-scale.png`, `compare-perspective.png`, `compare-r2.png`, `compare-r3.png`, `zoom-perspective-check.png`)
+Build previews (outside repo): `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\` (`preview.png`, `compare.png`, `compare-scale.png`, `compare-perspective.png`, `compare-r4.png`, `debug-vp-guides.png`)
 
 ## Overview
 
@@ -36,21 +36,20 @@ Build previews (outside repo): `%OneDrive%\Documents Personal\HUD Desk exports\H
 
 ## 16-level palette & optical post-pass
 
-Measured on the 16-level hardware-quantized Demo preview (`preview.png`, all 16 levels used; `maxFill = 1`, `0` clipped Demo strings, `minContrast = 8` on Off and `8.5–12` across warped runs in Subtle/Full):
+Measured on the 16-level hardware-quantized Demo preview (`preview.png`, all 16 levels used; `maxFill = 1`, `0` clipped Demo strings, `minContrast = 8` on Off and `8–12` across projected runs in Subtle/Full):
 
-- **L0 (`68.3%`)**: 100% of the `280 × 152` centre keep-clear window and wide inter-blade channels.
-- **L1–4 (`26.5%`)**: Dark directional smoked-glass blade fills (`L1.15–1.25` upper shoulder to `L0.35` lower interior so local fill behind every text run stays `<= L1`), 45° diagonal micro-mesh etching, sleek `2.4 px` machined inner bevel walls, unlit slanted bar cells (`L3`), and recessed track floor.
-- **L5–10 (`3.4%`)**: Directional outer bevel rims, corner mitre seams, converging markets hairline dividers, and recessed track catch-light lip.
-- **L11–15 (`1.8%`)**: Hero clock (`14:32`), crisp supersampled blade-plane labels, values and feeds (`L15`), active lit slanted cells, waiting diamond, specular blade shoulder glints, module dock tabs (`L15` active + underline + rim glint, `L14` inactive), and faceted crystal prism cursor (`5.6 × 5.0 px`).
-- **`post()` pass**: Applies localized high-threshold bloom strictly around the prism diamond cursor (`y = 261`), top-right alert beacon (`409, 31`), and upper blade corner glints—skipping `keepClear` pixels and never blurring body or list text (honouring the G2 legibility findings from v1.2).
+- **L0 (`69.3%`)**: 100% of the `280 × 152` centre keep-clear window and wide inter-blade channels (`63.6%` in flat `Off`, `66.9%` in `Subtle`, `69.3%` in `Full`).
+- **L1–4 (`25.6%`)**: Dark directional smoked-glass blade fills (`L1.15–1.25` upper shoulder to `L0.35` lower interior so local fill behind every text run stays `<= L1`), perspective-projected diagonal micro-mesh etching, sleek projected machined inner bevel walls, unlit foreshortened bar cells (`L3`), and recessed track floor.
+- **L5–10 (`3.3%`)**: Directional outer bevel rims, corner mitre seams, converging markets hairline dividers, and recessed track catch-light lip.
+- **L11–15 (`1.8%`)**: Hero clock (`14:32`), crisp supersampled homography-projected labels, values and feeds (`L15`), active lit foreshortened cells, waiting diamond, specular blade shoulder glints, module dock tabs (`L15` active + underline + rim glint, `L14` inactive), and faceted crystal prism cursor (`5.4 × 4.8 px`).
+- **`post()` pass**: Applies localized high-threshold bloom strictly around the prism diamond cursor, projected top-right alert beacon, and upper blade corner glints—skipping `keepClear` pixels and never blurring body or list text (honouring the G2 legibility findings from v1.2).
 
-## Perspective geometry & concept elements kept vs adapted
+## True 3D planar homography & concept elements kept vs adapted
 
-- **2-point cockpit perspective (matching concept art `04-prism-chassis/g2-source-raw.png`)**:
-  - **Eye-level horizon**: `PRISM_HORIZON_Y = 144` (exact vertical midpoint of `576 × 288`).
-  - **Two symmetric vanishing points** on the horizon: left wing blades (`BLADE_TL`, `BLADE_ML`, `BLADE_BL`) converge rightward toward `(PRISM_VP_L_X = 1450, 144)`; right wing blades (`BLADE_TR`, `BLADE_MR`, `BLADE_BR`) mirror symmetrically toward `(PRISM_VP_R_X = -874, 144)`. Vertical stems and blade edges stay strictly vertical (`skewX = 0`).
-  - **Unified line convergence**: top blades tilt down toward centre (`±0.08–0.09`); mid-left LLM usage labels + 10-cell gauges and mid-right market rows + horizontal separator lines fan symmetrically across the `y = 144` horizon (`+0.039` at top down to `-0.026` at bottom on the left, exact mirror on the right); bottom drawers tilt upward toward centre (`±0.07–0.09`).
-  - **Shorter, horizon-aligned bottom module dock (`27 px` tall, `y = 241..268`, down from `38 px`)**: faces straight forward (`slope = 0`) with its bottom edge at `y = 268` aligned dead flush with the recessed inner bottom corners of both `BLADE_BL` (`[160, 268]`) and `BLADE_BR` (`[416, 268]`), forming one continuous wrap-around 3D cockpit floor line across the bottom of the screen.
-- **Adapted for `576 × 288` compact scale & G2 legibility (`2026-12-12`, Round 3)**:
-  - **Full-plane perspective with smooth 16-level optical AA (`app/src/hud-home/styles/text-warp.ts`)**: replaced the harsh binary `[0.14..0.52]` S-curve with a smooth power-lifted 16-level AA transfer (`raw <= 0.06 -> 0`, else `((raw - 0.06) / 0.54)^0.78`) and paired it with single-pass `4×` supersampled `Blex Mono 400` (`4.65–4.8 px`, gentle foreshortening keeping post-warp `cap >= 4.5 px` everywhere). Under `Subtle` and `Full`, EVERY blade element (clock, date, weather, meeting, exchange, LLM labels & gauges, tickers & dividers, messages & coding drawers) renders in true cockpit perspective with open counters and zero clipped Demo lines; `Off` draws everything flat.
-  - **Unclipped Demo drawers (`140 px` inner width)**: full Demo messages (`Alex: Still on for lunch tomorrow?`, `Priya: Sent the deck, see page 4`, `Ops: Build 412 passed`), coding alerts, and `NEXT 28M · DESIGN REVIEW` fit cleanly inside the chamfered blades across `Off`, `Subtle`, and `Full` with zero clipping.
+- **Exact `PGL(3)` 2-point cockpit perspective (derived from concept art `04-prism-chassis/g2-source-raw.png`)**:
+  - **Concept art measurements**: `g2-source-raw.png` blades converge toward eye-level vanishing points around `(1046..1403, 144)` with near/far height ratios of `~1.10–1.18×`.
+  - **Unified planar homography (`createPlaneHomography` / `homographyTextWarp` in `app/src/hud-home/styles/text-warp.ts`)**: eye-level horizon at `PRISM_HORIZON_Y = 144`, focal distance `PRISM_FOCAL_D = 980` from outer near edges `x = 14 / 562`, placing symmetric vanishing points at **`VP_L = (994, 144)`** and **`VP_R = (-418, 144)`**.
+  - **Single transform for geometry AND contents**: every side blade (`LOCAL_BLADE_TL`, `LOCAL_BLADE_ML`, `LOCAL_BLADE_BL`) is defined as a flat local chamfered rectangle in `(uInward, yWorld)` and projected through the EXACT same `PlaneHomography` — outer polygon, chamfers, inset bevel walls, diagonal micro-mesh, all 50 slanted LLM gauge cells, all 3 market separator lines, alert icons, and every text run all converge strictly to `VP_L` / `VP_R` with projective foreshortening (`1.18×` TL/TR, `1.10×` ML/MR, `1.16×` BL/BR; near edge visibly taller than far edge; text and cells shrink naturally toward the far inner edge).
+  - **Off / Subtle / Full & flush dock alignment**: `Off` (`invD = 0`) draws flat orthogonal chamfered rectangles with the `26 px` dock bottom flush at `y = 282`; `Subtle` (`52%`) projects converging trapezoids with dock flush at `y = 272`; `Full` (`100%`) projects full converging trapezoids with dock bottom flush at `y = 263` meeting the inner bottom corners of `BLADE_BL` and `BLADE_BR`.
+- **Small-text floor after projection (`2026-12-12`, Round 4)**:
+  - `capForFarFloor(baseCap, hom, farU)` scales each run's local cap height so the **projected cap height at the FAR inner edge stays strictly `>= 4.52 px`** (`>= 4.5 px` floor) in `Off`, `Subtle`, and `Full`, while `4×` supersampled `Blex Mono 400` with smooth 16-level optical AA keeps lowercase counters open and `0` Demo lines clipped across all three modes.
