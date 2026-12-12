@@ -227,18 +227,14 @@ test('Veil Meridian and Prism Chassis render Off, Subtle and Full with zero warn
         assert.ok(fullSpan > subSpan, `Prism Chassis ${slotId} tilts more in Full (${fullSpan.toFixed(1)} > ${subSpan.toFixed(1)})`);
       }
     } else {
-      // Meridian rail (5.4-5.8 px cap) curves progressively off -> subtle -> full
-      const offSpan = boxSpanY(results.off, 'modules');
-      const subSpan = boxSpanY(results.subtle, 'modules');
-      const fullSpan = boxSpanY(results.full, 'modules');
-      assert.ok(subSpan > offSpan, `Veil Meridian rail curves in Subtle (${subSpan.toFixed(1)} > ${offSpan.toFixed(1)})`);
-      assert.ok(fullSpan > subSpan, `Veil Meridian rail curves more in Full (${fullSpan.toFixed(1)} > ${subSpan.toFixed(1)})`);
-      // Small left crescent meter (4.7 px < 5.0 px) falls back to Subtle in Full mode
-      assert.deepEqual(
-        results.subtle.filter(t => t.slot === 'u1'),
-        results.full.filter(t => t.slot === 'u1'),
-        'Veil Meridian small text (<5.0 px) falls back to Subtle in Full mode',
-      );
+      // Top canopy, side panels, and meridian rail all curve/tilt progressively off -> subtle -> full
+      for (const slotId of ['modules', 'wx1', 'u1', 'mkt', 'msgs']) {
+        const offSpan = boxSpanY(results.off, slotId);
+        const subSpan = boxSpanY(results.subtle, slotId);
+        const fullSpan = boxSpanY(results.full, slotId);
+        assert.ok(subSpan > offSpan, `Veil Meridian ${slotId} curves/tilts in Subtle (${subSpan.toFixed(1)} > ${offSpan.toFixed(1)})`);
+        assert.ok(fullSpan > subSpan, `Veil Meridian ${slotId} curves/tilts more in Full (${fullSpan.toFixed(1)} > ${subSpan.toFixed(1)})`);
+      }
     }
   }
 });

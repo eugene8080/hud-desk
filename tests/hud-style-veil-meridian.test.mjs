@@ -218,8 +218,8 @@ test('centre keep-clear box is 100% clear and overall clear-glass share matches 
   }
   assert.equal(kcLit, 0, 'centre keep-clear box must have zero lit pixels');
   const clearPct = (clearTotal / (W * H)) * 100;
-  assert.ok(clearPct >= 90 && clearPct <= 99.8, `clear share ${clearPct.toFixed(1)}% with thin side curves and no side wash`);
-  assert.ok(mistTotal < 900, `side crescent washes removed completely (only dim tracks/curves & tight Bayer glows remain, got ${mistTotal} px)`);
+  assert.ok(clearPct >= 90 && clearPct <= 100, `clear share ${clearPct.toFixed(1)}% with thin side curves and no side wash`);
+  assert.ok(mistTotal < 900, `side crescent washes removed completely (only dim tracks/curves & tight smooth glows remain, got ${mistTotal} px)`);
 });
 
 test('CJK text uses bundled CJK fallback with zero boxes and emoji are dropped', () => {
@@ -322,109 +322,63 @@ test('standard complication swaps, rail positions and determinism all hold', () 
   assert.equal(Buffer.compare(Buffer.from(r1.rgba), Buffer.from(r2.rgba)), 0);
 });
 
-test('side crescent washes are removed completely while clock glow and bottom orb fade via 8x8 Bayer pattern at fixed L3 ink', () => {
-  // 1. Side washes removed completely (0); clock glow & bottom orb use fixed L3 ink
-  assert.equal(veil.CRESCENT_WASH_INK, 0, 'side crescent washes removed completely');
-  assert.equal(veil.CRESCENT_WASH_PEAK, 0, 'side crescent wash peak is 0');
+test('zero glow everywhere: post() adds 0 lit pixels (no clock, date, orb or side glow)', () => {
+  // 1. All glow constants and analytical glow helpers are strictly 0
+  assert.equal(veil.CRESCENT_WASH_INK, 0);
+  assert.equal(veil.CRESCENT_WASH_PEAK, 0);
+  assert.equal(veil.CLOCK_BLOOM_PEAK, 0);
+  assert.equal(veil.ORB_GLOW_INK, 0);
+  assert.equal(veil.ORB_GLOW_RADIUS, 0);
+  assert.equal(veil.RAIL_GLOW_PEAK, 0);
   assert.equal(veil.crescentWashEnvelope(40, 144, 'left'), 0);
   assert.equal(veil.crescentWashLit(40, 144, 'left'), false);
   assert.equal(veil.crescentWashLevel(536, 144, 'right'), 0);
-  assert.equal(veil.CLOCK_BLOOM_PEAK, 3, 'clock glow uses fixed L3 ink');
-  assert.ok(veil.ORB_GLOW_INK >= 1 && veil.ORB_GLOW_INK <= veil.CLOCK_BLOOM_PEAK, `orb glow ink L${veil.ORB_GLOW_INK} <= clock bloom L${veil.CLOCK_BLOOM_PEAK}`);
-  assert.ok(veil.ORB_GLOW_RADIUS <= 5, `orb glow radius ${veil.ORB_GLOW_RADIUS} <= 5 px`);
+  assert.equal(veil.orbGlowLevel(200, 260, 200, 260), 0);
+  assert.equal(veil.railGlowLevel(200, 260, 200, 260), 0);
 
-  assert.deepEqual(
-    [0.4, 0.28, 0.2, 0.12, 0.06, 0.02].map(v => veil.clockGlowFillSixteenths(v)),
-    [8, 5, 4, 2, 1, 0],
-    'clock glow pattern fill fraction steps down monotonically to 0',
-  );
-  const orbSteps = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map(d => veil.orbGlowFillSixteenths(d));
-  assert.deepEqual(orbSteps, [8, 5, 4, 2, 1, 0], 'orb pattern fill fraction steps down 1/2 -> 5/16 -> 1/4 -> 1/8 -> 1/16 -> 0');
+  // 2. Concave-up top canopy matches concept art (lowest beside clock, curving upward toward outer tips)
+  assert.ok(veil.topCanopyY(0) < veil.topCanopyY(0.5) && veil.topCanopyY(0.5) < veil.topCanopyY(1), 'top canopy slopes smoothly down toward clock');
+  const midSlope = veil.topCanopyY(1) - veil.topCanopyY(0.5);
+  const outerSlope = veil.topCanopyY(0.5) - veil.topCanopyY(0);
+  assert.ok(outerSlope > midSlope, 'top canopy is concave-up like the concept art');
 
-  // 2. Actual 16-level quantized post() pixels on a clean canvas + synthetic L15 clock strokes
+  // 3. post() adds strictly 0 lit pixels on a canvas containing bright L15 time, date and orb pixels
   const hud = makeHud();
   const style = veil.veilMeridian(hud);
   const demoDes = home.demoDesign(style.design);
   const d = demoDataFor(hud, demoDes);
   const frame = buildFrame(hud, demoDes, d);
-  const blank = new Uint8ClampedArray(W * H * 4);
-  for (let i = 3; i < blank.length; i += 4) blank[i] = 255;
-  // Synthetic L15 clock strokes around (288, 21) so clock Bayer bloom can be audited independently
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
   for (let y = 16; y <= 26; y++) for (const sx of [272, 282, 292, 302]) {
-    for (let dx = 0; dx < 2; dx++) {
-      const idx = (y * W + sx + dx) * 4;
-      blank[idx] = 0x4d; blank[idx + 1] = 0xff; blank[idx + 2] = 0x7a;
-    }
+    const idx = (y * W + sx) * 4;
+    rgba[idx] = 0x4d; rgba[idx + 1] = 0xff; rgba[idx + 2] = 0x7a;
   }
-  style.post(blank, W, H, frame);
-  const panel = render.panelPixels(blank, frame.design, 15);
-  const lvlAt = (x, y) => Math.round(panel[y * W + x] / 17);
-
-  // Side crescent bands must have ZERO wash pixels added by post()
-  let sideLit = 0;
-  for (let y = 50; y <= 230; y++) {
-    for (let x = 28; x <= 180; x++) if (lvlAt(x, y) > 0) sideLit++;
-    for (let x = 396; x <= 548; x++) if (lvlAt(x, y) > 0) sideLit++;
+  const before = Buffer.from(rgba);
+  style.post(rgba, W, H, frame);
+  let glowDiffPixels = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (rgba[i * 4 + 1] !== before[i * 4 + 1]) glowDiffPixels++;
   }
-  assert.equal(sideLit, 0, `side crescent bands must have zero wash pixels, got ${sideLit}`);
-
-  // Clock glow Bayer pattern audit: ONLY ONE fixed low ink level (L3) outside strokes, stays tight <= 5 px
-  const clockGlowLevels = new Set();
-  let maxClockDist = 0;
-  for (let y = 8; y <= 34; y++) for (let x = 260; x <= 316; x++) {
-    const l = lvlAt(x, y);
-    if (l === 0 || l >= 14) continue;
-    clockGlowLevels.add(l);
-    let minD = 999;
-    for (const sx of [272, 282, 292, 302]) {
-      const dx = x < sx ? sx - x : x > sx + 1 ? x - (sx + 1) : 0;
-      const dy = y < 16 ? 16 - y : y > 26 ? y - 26 : 0;
-      minD = Math.min(minD, Math.hypot(dx, dy));
-    }
-    if (minD > maxClockDist) maxClockDist = minD;
-  }
-  assert.deepEqual([...clockGlowLevels], [veil.CLOCK_BLOOM_PEAK], `clock glow lights pixels at ONE fixed ink L${veil.CLOCK_BLOOM_PEAK}`);
-  assert.ok(maxClockDist <= 5.0, `clock Bayer glow stays within <= 5 px of strokes, got ${maxClockDist.toFixed(1)} px`);
-
-  // Bottom orb quantized pattern audit: one fixed low ink level (L3), gone past 5 px from pearl edge, fill fraction falls with distance.
-  const railSlot = frame.design.slots.find(s => s.kind === 'modules');
-  const sp = (railSlot.w ?? 184) / MODULES.length;
-  const bx = railSlot.x - (railSlot.w ?? 184) / 2 + sp * 0.5;
-  const by = veil.bottomArcY(bx);
-  const orbLevels = new Set();
-  let maxOrbEdgeDist = 0;
-  let innerLit = 0, innerTot = 0, outerLit = 0, outerTot = 0;
-  for (let y = Math.floor(by - 18); y <= Math.min(H - 1, Math.ceil(by + 18)); y++) {
-    for (let x = Math.floor(bx - 18); x <= Math.ceil(bx + 18); x++) {
-      const edgeDist = Math.hypot(x - bx, y - by) - veil.ORB_CORE_RADIUS;
-      const l = lvlAt(x, y);
-      if (l > 0) {
-        orbLevels.add(l);
-        if (edgeDist > maxOrbEdgeDist) maxOrbEdgeDist = edgeDist;
-      }
-      if (edgeDist > 0 && edgeDist <= 2) { innerTot++; if (l > 0) innerLit++; }
-      else if (edgeDist > 2 && edgeDist <= 5) { outerTot++; if (l > 0) outerLit++; }
-    }
-  }
-  assert.deepEqual([...orbLevels], [veil.ORB_GLOW_INK], `orb glow lights pixels at ONE fixed low ink level L${veil.ORB_GLOW_INK}`);
-  assert.ok(maxOrbEdgeDist <= veil.ORB_GLOW_RADIUS + 1e-6, `orb glow gone past ${veil.ORB_GLOW_RADIUS} px (max=${maxOrbEdgeDist.toFixed(2)})`);
-  const innerFrac = innerLit / Math.max(1, innerTot);
-  const outerFrac = outerLit / Math.max(1, outerTot);
-  assert.ok(innerFrac > outerFrac && outerFrac > 0, `orb pattern fill fraction falls with distance (${innerFrac.toFixed(2)} -> ${outerFrac.toFixed(2)})`);
+  assert.equal(glowDiffPixels, 0, `post() must add 0 lit glow pixels, got ${glowDiffPixels}`);
 });
 
-test('compact scale matches Vector Ledger / Rain Archive reference range and keeps small text (<5.8 px) unwarped', () => {
+test('compact scale matches Vector Ledger / Rain Archive reference range and tilts side panels in Subtle/Full (flat in Off)', () => {
   const slots = new Map(veil.VEIL_MERIDIAN_SLOTS.map(s => [s.id, s]));
   const capOf = id => slots.get(id).cap;
 
+  assert.equal(veil.VEIL_MIN_WARP_CAP, 4.5, 'post-warp small-text cap floor is 4.5 px');
   assert.ok(capOf('time') >= 12 && capOf('time') <= 16, `clock cap ${capOf('time')} within 12-16 px`);
   for (const id of ['date', 'wx1', 'wx2', 'wx3', 'mtg1', 'mtg2']) {
     assert.ok(capOf(id) >= 4.5 && capOf(id) <= 5.8, `${id} cap ${capOf(id)} within 4.5-5.8 px`);
   }
   for (const id of ['u1', 'u2', 'u3', 'u4', 'u5', 'ix1', 'ix2', 'tk1', 'tk2', 'msgs', 'code']) {
     assert.ok(capOf(id) >= 4.5 && capOf(id) <= 5.2, `${id} cap ${capOf(id)} within 4.5-5.2 px`);
-    assert.equal(veil.crescentSlope(102, 'left', 'full', capOf(id)), 0, `small text ${id} (${capOf(id)} px) stays unwarped`);
   }
+  assert.equal(veil.crescentSlope(98, 'left', 'off'), 0, 'Off mode is strictly flat');
+  assert.ok(veil.crescentSlope(98, 'left', 'full') > veil.crescentSlope(98, 'left', 'subtle') && veil.crescentSlope(98, 'left', 'subtle') > 0, 'upper-left tilts down-right progressively');
+  assert.ok(veil.crescentSlope(200, 'left', 'full') < veil.crescentSlope(200, 'left', 'subtle') && veil.crescentSlope(200, 'left', 'subtle') < 0, 'lower-left tilts up-right progressively');
+  assert.ok(veil.crescentSlope(104, 'right', 'full') < 0 && veil.crescentSlope(200, 'right', 'full') > 0, 'right side mirrors left curve');
   assert.ok(capOf('mkt') >= 4.5 && capOf('mkt') <= 6.0, `exchange cap ${capOf('mkt')} within 4.5-6.0 px`);
   assert.ok(capOf('modules') >= 5.0 && capOf('modules') <= 6.2, `rail cap ${capOf('modules')} within 5.0-6.2 px`);
   assert.ok(slots.get('modules').w <= 200, `rail span ${slots.get('modules').w} <= 200 px`);
@@ -432,7 +386,7 @@ test('compact scale matches Vector Ledger / Rain Archive reference range and kee
   assert.ok(kc.w >= 180 && kc.h >= 110, `keepClear ${kc.w}x${kc.h} >= 180x110`);
 });
 
-test('every text run sits on pure L0 black (2 px halo) with crisp contrast across Off, Subtle and Full modes', () => {
+test('curved canopy, perspective side panels and smooth glows meet contrast >= 10 (Subtle/Full) over <= L1 background', () => {
   const realLoad = appLoader({ globals: { document: { createElement: () => createCanvas(1, 1) } } });
   const rFonts = realLoad('hud-home/hud-fonts.ts');
   const rData = realLoad('hud-home/hud-data.ts');
@@ -474,11 +428,12 @@ test('every text run sits on pure L0 black (2 px halo) with crisp contrast acros
     return px;
   };
 
-  for (const [label, data, perspective] of [
-    ['Veil Meridian Demo (full)', d, 'full'],
-    ['Veil Meridian Demo (subtle)', d, 'subtle'],
-    ['Veil Meridian Demo (off)', d, 'off'],
-    ['Veil Meridian no meetings (full)', { ...d, meetings: [] }, 'full'],
+  const modePixels = new Map();
+  for (const [label, data, perspective, minContrast] of [
+    ['Veil Meridian Demo (full)', d, 'full', 10],
+    ['Veil Meridian Demo (subtle)', d, 'subtle', 10],
+    ['Veil Meridian Demo (off)', d, 'off', 8],
+    ['Veil Meridian no meetings (full)', { ...d, meetings: [] }, 'full', 10],
   ]) {
     const canvas = createCanvas(W, H);
     const frame = rRender.renderStyleFrame(style, hud, { ctx: canvas.getContext('2d') }, demoDes, data, {
@@ -491,7 +446,31 @@ test('every text run sits on pure L0 black (2 px halo) with crisp contrast acros
     assert.deepEqual(plain(frame.report.warnings), [], `${label} warnings`);
     assert.equal(frame.report.texts.filter(t => t.clipped).length, 0, `${label} zero clipped Demo text`);
     const pixels = tilesToScreen(frame.tiles);
-    // Single-pass Blex Mono 400 (Rain Archive recipe) sits on pure L0 black (<= L1 halo) with zero wash behind text.
-    assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 8, maxFill: 1, label });
+    if (data === d) modePixels.set(perspective, pixels);
+    assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast, maxFill: 0, label });
+  }
+
+  // Verify top canopy wings, side bars/lists/markets, and bottom rail ALL curve/tilt progressively Off -> Subtle -> Full.
+  const pxOff = modePixels.get('off');
+  const pxSub = modePixels.get('subtle');
+  const pxFull = modePixels.get('full');
+  const diffRect = (a, b, x0, y0, x1, y1) => {
+    let diff = 0;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (a[y * W + x] !== b[y * W + x]) diff++;
+    return diff;
+  };
+  for (const [name, x0, y0, x1, y1] of [
+    ['top-left canopy weather', 140, 4, 250, 26],
+    ['top-right canopy meeting', 326, 4, 480, 26],
+    ['left usage bars & labels', 44, 88, 152, 168],
+    ['left messages list', 38, 174, 190, 224],
+    ['right markets & dividers', 416, 94, 536, 164],
+    ['right coding alerts', 416, 176, 534, 218],
+    ['bottom meridian rail', 192, 240, 384, 266],
+  ]) {
+    const dOffSub = diffRect(pxOff, pxSub, x0, y0, x1, y1);
+    const dSubFull = diffRect(pxSub, pxFull, x0, y0, x1, y1);
+    assert.ok(dOffSub > 20, `${name} curves/tilts Off -> Subtle (${dOffSub} px)`);
+    assert.ok(dSubFull > 20, `${name} curves/tilts further Subtle -> Full (${dSubFull} px)`);
   }
 });
