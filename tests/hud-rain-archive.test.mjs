@@ -176,7 +176,7 @@ test('Phone HUD card switches style via #hud-style and renders flat compact hair
     design: () => hud.base, hud: () => hud.hud,
     styles: () => hud.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel })),
     style: () => hud.style().id,
-    setStyle: async next => { hud.setStyle(next); },
+    setStyle: async next => { hud.setStyle(next); card.render(); },
     overrides: () => hud.overrides(),
     save: async next => { hud.setOverrides(plain(next)); card.render(); },
     provider: () => 'demo', providerName: () => 'Demo data',
@@ -203,7 +203,7 @@ test('Phone HUD card switches style via #hud-style and renders flat compact hair
   assert.ok(slotSelects.length >= 18);
   for (const s of slotSelects) assert.ok(s.getAttribute('aria-label'), 'select keeps accessible aria-label');
   assert.ok(document.querySelector('#hud-slots .hud-single .hud-slot-1'), 'single-select slots use compact 1-row layout');
-  assert.ok(document.querySelector('#hud-slots .hud-single .hud-ctls-2'), 'dual-select slots sit side by side');
+  assert.ok(document.querySelector('#hud-slots .hud-single .hud-ctls-2'), 'dual-select slots have a second control');
 
   // Every Rain Archive slot row title in Settings > HUD home is unique.
   const titles = [...document.querySelectorAll('#hud-slots .hud-slot-t')].map(n => n.textContent);

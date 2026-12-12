@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import WebSocket from 'ws';
+import { checkHudPickerScroll } from './check-hud-picker-scroll.mjs';
 
 const cdpPort = process.env.ORCA_GLASS_CDP_PORT || 9336;
 const out = process.env.ORCA_GLASS_PHONE_LAYOUT_OUT || '.local/phone-layout';
@@ -167,6 +168,8 @@ await scrollTo(0);
 await shot('09-settings-top.png');
 await scrollTo('end');
 await shot('10-settings-end.png');
+const hudPickerChecks = await checkHudPickerScroll(evaluate);
+console.log(`HUD picker position, scroll and focus verified for ${hudPickerChecks.length} changes`);
 // 11-13. German (the longest labels): Coding, the header with Black screen (a key turns the keyboard on), Settings.
 await language('de');
 await wait(800);

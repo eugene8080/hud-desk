@@ -107,6 +107,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker settings-printout HUD picker scroll fix (OpenAI Codex GPT-6.2 Sol, NOT merged). HUD selects
+  stay in place and regain focus after a redraw. Verified 152 changes across all six styles at phone width.
+  Open: Android device check.
 - 2026-12-12 UTC beta 1.0.284 (app only, bridge 1.0.282): all HUD styles at the Vector Ledger / Rain Archive scale,
   Phosphor's right box, Veil's pattern-faded orb, Smoked Strata removed. Open: his G2 check; pattern fade elsewhere.
 - 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_381356dadbf1`; branch merged

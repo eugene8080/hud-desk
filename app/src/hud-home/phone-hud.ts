@@ -19,7 +19,7 @@ export type PhoneHudDeps = {
   // The registered HUD styles (proper names, never translated) and the one on the glasses.
   styles(): { id: string; name: string; resetLabel: string; perspective?: boolean }[];
   style(): string;
-  setStyle(id: string): Promise<void>;
+  setStyle(id: string): Promise<void>; // the same shared save-and-redraw path as the glasses picker
   provider(): string;             // the selected Markets source ('demo' in Demo mode)
   providerName(): string;
   watchlist(): Promise<string[]>; // the selected source's watchlist, in its own symbol form
@@ -28,6 +28,7 @@ export type PhoneHudDeps = {
   unavailable(): ReadonlySet<string>;
   weather: HudWeatherSource;
   weatherChanged(): void;         // the place or unit changed: the HUD reads the weather again
+  keepInPlace?: typeof import('../phone').keepInPlace;
 };
 
 // The i18n key of a field's name, a position, a kind.
@@ -147,6 +148,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
         if (value === '*type*') { typing = slot.id; render(); return; }
         typing = '';
         if (value) void set(slot, { field: shown.field, params: { ticker: tickerName(value), symbol: value, provider: deps.provider() } });
+        else render();
       }, false));
     }
     if (hasSub) controls.classList.add('hud-ctls-2');
@@ -216,7 +218,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     return part;
   }
 
-  function render() {
+  function draw() {
     // 'HUD style' and its choices: the styles' proper names (not translated). Each keeps its own slot choices.
     const style = byId('hud-style');
     if (style) {
@@ -225,7 +227,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       const rows: HTMLElement[] = [
         select(tr('hudStyleLabel'), styles.map(s => ({ value: s.id, text: s.name })), deps.style(), id => {
           typing = ''; status = '';
-          void deps.setStyle(id).then(render);
+          void deps.setStyle(id);
         }),
       ];
       if (active?.perspective) {
@@ -255,6 +257,28 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       reset.textContent = tr('hudReset', deps.styles().find(s => s.id === deps.style())?.resetLabel ?? '');
       reset.disabled = !Object.keys(deps.overrides()).length;
     }
+  }
+
+  function render() {
+    // Saving any choice redraws this section. Carry the focus to the same picker
+    // without asking the WebView to scroll it into view a second time.
+    const active = doc.activeElement;
+    if (!deps.keepInPlace || active?.tagName !== 'SELECT') { draw(); return; }
+    const scope = active.closest<HTMLElement>('#hud-style, #hud-slots .hud-slot, #hud-slots .hud-weather');
+    if (!scope) { draw(); return; }
+    const slot = scope.dataset.slot;
+    const index = Array.from(scope.querySelectorAll('select')).indexOf(active as HTMLSelectElement);
+    const label = active.getAttribute('aria-label');
+    const selector = slot !== undefined ? `#hud-slots [data-slot="${CSS.escape(slot)}"]`
+      : scope.id === 'hud-style' ? '#hud-style' : '#hud-slots .hud-weather';
+    let replacement: HTMLSelectElement | undefined;
+    deps.keepInPlace(active, () => {
+      draw();
+      const select = doc.querySelector(selector)?.querySelectorAll('select')[index];
+      if (select?.getAttribute('aria-label') !== label) return;
+      replacement = select;
+      replacement?.focus({ preventScroll: true });
+    }, () => replacement);
   }
 
   byId('hud-reset')?.addEventListener('click', () => { typing = ''; status = ''; void deps.save({}); });

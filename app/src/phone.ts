@@ -307,7 +307,7 @@ export function keepInPlace(anchor: Element, change: () => void, again?: () => E
   const before = topOf(anchor);
   change();
   if (before == null || typeof window === 'undefined') return;
-  const after = topOf(again?.() ?? anchor);
+  const after = topOf(again ? again() : anchor);
   if (after == null) return;
   const delta = after - before;
   if (!delta) return;

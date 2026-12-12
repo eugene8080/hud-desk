@@ -301,11 +301,18 @@
       #hud-slots .hud-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 10px; }
       #hud-slots .hud-slot, #hud-slots .hud-weather { border: 0; border-radius: 0; padding: 0; min-width: 0; }
       #hud-slots .hud-slot-t { margin: 2px 0 2px; font-size: var(--s1); font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
-      #hud-slots .hud-single .hud-slot-1 { display: flex; align-items: center; gap: 8px; }
-      #hud-slots .hud-single .hud-slot-1 .hud-slot-t { flex: 1 1 52%; margin: 0; }
-      #hud-slots .hud-single .hud-slot-1 .hud-ctls { flex: 0 1 46%; min-width: 0; }
+      /* A field can add a picker or a longer summary. Keep both below or beside the first picker
+         so the active control does not move, even when the selected label needs another line. */
+      #hud-slots .hud-single .hud-slot:has(.hud-ctls) {
+        display: grid; grid-template-columns: minmax(0, 54fr) minmax(0, 46fr); align-items: start; column-gap: 8px;
+      }
+      #hud-slots .hud-single .hud-slot:has(.hud-ctls) .hud-slot-t {
+        display: flex; align-items: center; min-height: var(--tap); margin: 0;
+      }
+      #hud-slots .hud-single .hud-type, #hud-slots .hud-single .hud-slot > .note { grid-column: 1 / -1; }
+      #hud-slots .hud-pair .hud-slot { display: flex; flex-direction: column; }
+      #hud-slots .hud-pair .hud-ctls { order: -1; }
       #hud-slots .hud-ctls { display: grid; gap: 4px; min-width: 0; }
-      #hud-slots .hud-single .hud-ctls-2 { grid-template-columns: 1fr 1fr; gap: 6px; }
       #hud-slots select { width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: 4px 26px 4px 8px;
         font-size: var(--s1); background-position: right 5px center; background-size: 16px 16px; }
       #hud-slots .hud-weather { padding: 4px 0; }

@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker settings-printout HUD picker scroll fix (OpenAI Codex GPT-6.2 Sol, NOT merged).
+Reproduced on beta 1.0.284 at 360 CSS px after merging main `225cafc`. Adding a dependent picker moved the
+field picker down about 18 px. A longer index summary moved its picker down about 14 px. The HUD preview
+and fold stayed the same height, and the redraw replaced the focused select. Kept dependent controls and
+wrapping summaries below or beside the active picker, reused `keepInPlace` to restore focus without native
+scrolling, removed the second style redraw, and closed the custom ticker row immediately when returning to
+the default choice. No wording edits. Local Chromium Demo passed 152 picker changes across six styles at
+360 px and the seven-case regression at 320, 360 and 390 px with zero picker or scroll movement. App build
+passed. Suite: 1,874 passed, 2 skipped. Open: Android device check. No beta, push or merge back.
+
 2026-12-12 UTC beta 1.0.284 (app only, bridge 1.0.282): from Eugene's G2 check of 1.0.282 ('they all look too
 big except for the original vector ledger and rain archive'; 'delete smoked Strata'; Phosphor Strata's right
 panel 'should be a box'; Veil's module bar orb glow 'too strong ... fading via the pixel pattern'): merged

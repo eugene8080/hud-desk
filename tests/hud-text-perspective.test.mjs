@@ -157,7 +157,7 @@ test('Text perspective setting persists with style overrides, defaults to Full, 
     save: async next => { savedByStyle.set(activeId, plain(next)); card.render(); },
     styles: () => styles.map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective })),
     style: () => activeId,
-    setStyle: async id => { activeId = id; },
+    setStyle: async id => { activeId = id; card.render(); },
     provider: () => 'demo', providerName: () => 'Demo', watchlist: async () => [],
     checkTicker: async () => false, unavailable: () => new Set(), weather: w, weatherChanged: () => {},
   });
