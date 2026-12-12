@@ -16,6 +16,9 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.297 (app only, bridge 1.0.292): merged e9c5bc3 (Antigravity: ticker.quote field, Prism
+5 stock rows, visible-element Settings group names in all seven styles). NOT done: his G2 and phone check.
+
 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_746474eccfa1`; branch
 `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `ad8189f`, NOT merged back, no beta, no push): **Combined
 `Price and change (%)` catalog field, Prism Chassis 5-row middle-right box (R6), and visible-element Settings grouping
