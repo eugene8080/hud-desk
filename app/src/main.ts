@@ -34,7 +34,7 @@ import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-sta
 import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, usageProviders, usageSections, type ResetMode } from './usage-reset';
 import { filterAgents, agentFilterName, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
-import { createPhone, type Connection, type GlassesList, type ListModule } from './phone';
+import { createPhone, keepInPlace, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
 import { PHONE_CHAT_PAGE } from './phone-chat';
 import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-header';
@@ -9986,6 +9986,7 @@ async function main() {
     checkTicker: hudCheckTicker,
     unavailable: () => new Set(phoneBatteryApi() ? [] : ['battery.phone']),
     weather: hudWeather,
+    keepInPlace,
     weatherChanged: () => { hudHome.feed.forget('weather'); if (current?.kind === 'text' && current.hud) void hudHome.feed.tick().then(() => repaintHud(current as TextScreen)); },
   });
   await loadPreferences();

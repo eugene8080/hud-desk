@@ -107,6 +107,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker settings-printout HUD picker scroll fix (OpenAI Codex GPT-6.2 Sol, NOT merged). HUD selects
+  stay in place and regain focus after a redraw. Verified 152 changes across all six styles at phone width.
+  Open: Android device check.
 - 2026-12-12 UTC beta 1.0.284 (app only, bridge 1.0.282): all HUD styles at the Vector Ledger / Rain Archive scale,
   Phosphor's right box, Veil's pattern-faded orb, Smoked Strata removed. Open: his G2 check; pattern fade elsewhere.
 - 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_381356dadbf1`; branch merged
@@ -148,6 +151,12 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   exported `compare-scale.png` and Phosphor Strata `compare-right-box.png` to
   `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\` (`01-smoked-optics`, `02-phosphor-strata`) and
   sent 4-up previews to Telegram. Open: coordinator merge, beta, and Eugene's G2 check.
+- 2026-12-12 UTC worker settings-printout follow-up (OpenAI Codex GPT-6.2 Sol, NOT merged). Replaced the text
+  printouts with the built phone UI in light mode, including 55 native pickers, option lists, margin badges and
+  the HUD preview. The proposal includes red and blue markup and an After layout. Open: pen review.
+- 2026-12-12 UTC worker settings-printout (OpenAI Codex GPT-6.2 Sol, NOT merged). Added a fixture-only phone Settings
+  export and compact copy/layout proposal with matching S-markers. Both HTML/PDF pairs sent to Telegram. The original
+  has 15 cards and 1,284 marked blocks. Open: pen review and any later app edits.
 - 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): HUD style fixes, News Chrome-tab recovery, Extra dimming
   in Reader. Open: Eugene reloads the extension in Work Chrome; G2 checks.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_db48347ebb8c`; branch on `main`

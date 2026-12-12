@@ -306,7 +306,7 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
     checkTicker: async symbol => { checked.push(symbol); return symbol === 'MSFT US Equity'; },
     unavailable: () => new Set(['battery.phone']), weather: w, weatherChanged: () => {},
     styles: () => [{ id: 'vector-ledger', name: 'Vector Ledger', resetLabel: 'v1.2' }, { id: 'rain-archive', name: 'Rain Archive', resetLabel: 'Rain Archive' }],
-    style: () => styleNow, setStyle: async id => { styleNow = id; },
+    style: () => styleNow, setStyle: async id => { styleNow = id; card.render(); },
   });
   await card.refreshWatchlist();
   const host = document.getElementById('hud-slots');

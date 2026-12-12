@@ -1824,6 +1824,13 @@ test('keepInPlace: a lower row keeps its screen offset while an upper body close
   keepInPlace(current, () => { current = jumped; }, () => current);
   assert.deepEqual(deltas, [-80]);
   assert.equal(scrollY, 70);
+  // A style switch can remove the old picker outright. Its detached box is not a scroll target.
+  deltas.length = 0;
+  let attached = true;
+  const removed = { getBoundingClientRect: () => ({ top: attached ? 140 : 0 }) };
+  keepInPlace(removed, () => { attached = false; }, () => null);
+  assert.deepEqual(deltas, []);
+  assert.equal(scrollY, 70);
 });
 
 test('Settings fold: a tap corrects scroll when the tapped row would move', async () => {
