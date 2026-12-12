@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.306 (bridge 1.0.306): merged 06c0238 (Gemini: phone OpenRouter voice transcribed by the
+PC bridge first, default transcriber, region 403 headline and 7-day marks (Hong Kong blocks OpenAI/Google models),
+Web search switch, read-only Calendar via new GET /api/ai/calendar/context). Bridge restarted. NOT done: his checks.
+
 2026-12-12 UTC worker key-saved-state (Antigravity Gemini 4 Neon, task `task_c93bd18cf382`, NOT merged). Follow-up on
 `eugene8080/key-saved-state` (rebased/merged with `main` `85c5d49`, two commits) for OpenRouter (phone) voice, region
 403 handling, web search, and read-only bridge Calendar:

@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC beta 1.0.306 (bridge 1.0.306): phone OpenRouter voice via PC, region messages, web search, Calendar.
 - 2026-12-12 UTC worker key-saved-state (Antigravity Gemini 4 Neon, task `task_c93bd18cf382`, NOT merged). OpenRouter
   (phone) follow-up: bridge-first voice transcription (falling back to audio model or default
   `openai/gpt-4o-mini-transcribe` with explicit `Off` and dynamic provider-labeled `(cloud)` catalog transcribers when
@@ -1112,7 +1113,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.305. When Even Hub
+  1.0.306. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
