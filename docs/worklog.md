@@ -16,6 +16,36 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_746474eccfa1`; branch
+`eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `ad8189f`, NOT merged back, no beta, no push): **Combined
+`Price and change (%)` catalog field, Prism Chassis 5-row middle-right box (R6), and visible-element Settings grouping
+across all seven HUD styles** from Eugene's feedback (`add Price and change (%) field, 5 rows in Prism Chassis right
+middle box mirroring the left side, and name Settings groups after visible elements with no Top/Upper overlap`):
+- **Combined catalog field (`ticker.quote`, `Price and change (%)`)**: added `ticker.quote` to
+  `docs/hud-home/hud-home-editor.html` (regenerated `app/src/hud-home/hud-pure.mjs`), `hud-catalog.ts`, `hud-data.ts`,
+  `hud-home.ts`, `phone-hud.ts`, and all nine languages (`app/src/i18n/*.ts`). Available on every `readout` slot across
+  all styles with one field picker + ticker picker, live quote fetching via `designMarkets()`, Demo mapping via
+  `demoDesign()`, and missing-data dimming (`resolveField` preserves numeric `value` alongside formatted `price + % chg`).
+- **Prism Chassis 5-row Middle right box**: replaced legacy split slots (`ix1`, `ix2`, `tk1`, `tk2`) with 5 single-slot
+  `ticker.quote` rows (`mr1..mr5`, `y = 92, 115, 138, 161, 184`, `23 px` pitch mirroring `u1..u5`, separated by 4
+  converging perspective dividers; 5 watchlist defaults mapped to 5 invented Demo securities in Demo mode; saved
+  overrides for removed slots drop quietly). Flat `L1` fills, `PGL(3)` perspective, `0` clipped Demo lines, `100%` clear
+  `280 × 152` centre, and `minContrast = 10` (`Off`/`Full`) / `10.5` (`Subtle`) with `maxFill = 1` hold in both Chromium
+  and NAPI-canvas.
+- **Visible-element Settings grouping across all 7 styles (9 languages)**: preserved optional `slot.group` in `normSlot`
+  and added composable non-overlapping band + element headings (`Upper / Middle / Lower / Centre` + element noun, plus
+  standalone `Module bar`; zero `Top`/`Upper` or `Lower`/`Bottom` overlap in any style) across `prism-chassis` (`Upper
+  left box`, `Upper right box`, `Middle left box`, `Middle right box`, `Lower left box`, `Lower right box`, `Module bar`),
+  `vector-ledger`, `capital-maven`, `rain-archive`, `smoked-optics`, `phosphor-strata`, and `veil-meridian`, translated
+  across all nine languages (`hudBand*`, `hudEl*`). Added per-style 1-to-1 DOM tests in `tests/hud-complications.test.mjs`
+  verifying every Settings heading maps to one drawn element and no style mixes overlapping spatial words.
+- **Previews & checks**: sent `compare-r6.png` (`now R5 | after R6 5-row`) and `compare-perspective.png` to Eugene's
+  Telegram and exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\`.
+  Verified: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (passed),
+  `node scripts/build-hud-home-app.mjs --check` (up to date), and full suite
+  `node --test --test-concurrency=8 tests/*.test.mjs` (`1,888` passed, `2` skipped, `0` failed). NOT done: merge to
+  `main`, beta upload, push, or physical G2 check.
+
 2026-12-12 UTC beta 1.0.296 (app only, bridge 1.0.292): merged 256fdd5 (Antigravity: Prism Chassis flat L1 fills;
 small text Chivo Mono 550-600 to reach contrast 10, an exception to the Blex Mono 400-500 floor). NOT done: G2 check.
 

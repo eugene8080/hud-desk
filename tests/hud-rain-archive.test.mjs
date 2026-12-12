@@ -207,7 +207,7 @@ test('Phone HUD card switches style via #hud-style and renders flat compact hair
   assert.ok(document.querySelector('#hud-slots .hud-group .hud-slot-1'), 'grouped single-select slots use compact layout');
   assert.ok(document.querySelector('#hud-slots .hud-group .hud-ctls-2'), 'dual-select slots have a second control');
   assert.deepEqual([...document.querySelectorAll('#hud-slots .hud-group-h')].map(n => n.textContent),
-    ['Top left box', 'Top right box', 'Upper right box', 'Lower left bars']);
+    ['Upper left clock', 'Upper right block', 'Middle left bars']);
 
   // Every Rain Archive slot name in Settings > HUD home is unique.
   const names = [...document.querySelectorAll('#hud-slots .hud-slot')].map(n => n.dataset.slotName);

@@ -295,35 +295,35 @@ function rawCapitalMavenDesign(): unknown {
     },
     slots: [
       // Top bar (digital clock tucked into top-left corner, Vector Ledger rail & NYSE countdown)
-      { id: 'modules', kind: 'modules', field: 'modules', params: {}, x: 288, y: 10, w: 240, scale: 1, line: 0, font: 'robotomono', labelFont: '', weight: 0, mirror: '', brightness: 15, style: 'rail', show: true },
-      { id: 'time', kind: 'readout', field: 'time.clock', params: {}, x: 42, y: 10, w: 72, scale: 2.25, line: 0, font: 'blexmono', labelFont: '', weight: 0, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
-      { id: 'nyse', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, x: 522, y: 10, w: 88, scale: 1, line: 0, font: '', labelFont: '', weight: 0, mirror: '', brightness: 13, style: 'label-left', show: true, label: true },
+      { id: 'modules', kind: 'modules', field: 'modules', params: {}, group: ':rail', x: 288, y: 10, w: 240, scale: 1, line: 0, font: 'robotomono', labelFont: '', weight: 0, mirror: '', brightness: 15, style: 'rail', show: true },
+      { id: 'time', kind: 'readout', field: 'time.clock', params: {}, group: 'upperLeft:clock', x: 42, y: 10, w: 72, scale: 2.25, line: 0, font: 'blexmono', labelFont: '', weight: 0, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
+      { id: 'nyse', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, group: 'upperRight:readout', x: 522, y: 10, w: 88, scale: 1, line: 0, font: '', labelFont: '', weight: 0, mirror: '', brightness: 13, style: 'label-left', show: true, label: true },
 
       // Upper-left: compact 24-hour stock market opening-hours clock + single status line below it
-      { id: 'mkt_clock', kind: 'dial', field: 'market.open', params: { exchange: 'NYSE' }, x: 58, y: 74, r: 36, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'mkt_clock', kind: 'dial', field: 'market.open', params: { exchange: 'NYSE' }, group: 'upperLeft:dial', x: 58, y: 74, r: 36, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
 
-      // Lower-left: compact group of 6 single-row LLM usage bars (all in lowerLeft band -> Settings "Lower left bars 1..6")
-      { id: 'use_1', kind: 'bar', field: 'claude.5h', params: {}, x: 64, y: 144, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
-      { id: 'use_2', kind: 'bar', field: 'claude.week', params: {}, x: 64, y: 153, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
-      { id: 'use_3', kind: 'bar', field: 'codex.week', params: {}, x: 64, y: 162, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
-      { id: 'use_4', kind: 'bar', field: 'cursor.plan', params: {}, x: 64, y: 171, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
-      { id: 'use_5', kind: 'bar', field: 'agy.gemini.5h', params: {}, x: 64, y: 180, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
-      { id: 'use_6', kind: 'bar', field: 'agy.gemini.week', params: {}, x: 64, y: 189, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      // Middle-left: compact group of 6 single-row LLM usage bars
+      { id: 'use_1', kind: 'bar', field: 'claude.5h', params: {}, group: 'middleLeft:bars', x: 64, y: 144, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'use_2', kind: 'bar', field: 'claude.week', params: {}, group: 'middleLeft:bars', x: 64, y: 153, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'use_3', kind: 'bar', field: 'codex.week', params: {}, group: 'middleLeft:bars', x: 64, y: 162, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'use_4', kind: 'bar', field: 'cursor.plan', params: {}, group: 'middleLeft:bars', x: 64, y: 171, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'use_5', kind: 'bar', field: 'agy.gemini.5h', params: {}, group: 'middleLeft:bars', x: 64, y: 180, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'use_6', kind: 'bar', field: 'agy.gemini.week', params: {}, group: 'middleLeft:bars', x: 64, y: 189, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
 
-      // Right side: 6 narrower stacked chamfered stock price boxes (all in upperRight band -> Settings "Upper right box 1..6")
-      { id: 'stk_1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, x: 532, y: 76, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
-      { id: 'stk_2', kind: 'readout', field: 'ticker.price', params: { ticker: '0700.HK' }, x: 532, y: 86, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
-      { id: 'stk_3', kind: 'readout', field: 'ticker.price', params: { ticker: 'AAPL' }, x: 532, y: 96, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
-      { id: 'stk_4', kind: 'readout', field: 'ticker.price', params: { ticker: 'MSFT' }, x: 532, y: 106, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
-      { id: 'stk_5', kind: 'readout', field: 'ticker.price', params: { ticker: 'AMZN' }, x: 532, y: 116, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
-      { id: 'stk_6', kind: 'readout', field: 'ticker.price', params: { ticker: 'GOOGL' }, x: 532, y: 126, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      // Middle-right: 6 narrower stacked chamfered stock price boxes
+      { id: 'stk_1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, group: 'middleRight:boxes', x: 532, y: 76, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      { id: 'stk_2', kind: 'readout', field: 'ticker.price', params: { ticker: '0700.HK' }, group: 'middleRight:boxes', x: 532, y: 86, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      { id: 'stk_3', kind: 'readout', field: 'ticker.price', params: { ticker: 'AAPL' }, group: 'middleRight:boxes', x: 532, y: 96, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      { id: 'stk_4', kind: 'readout', field: 'ticker.price', params: { ticker: 'MSFT' }, group: 'middleRight:boxes', x: 532, y: 106, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      { id: 'stk_5', kind: 'readout', field: 'ticker.price', params: { ticker: 'AMZN' }, group: 'middleRight:boxes', x: 532, y: 116, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      { id: 'stk_6', kind: 'readout', field: 'ticker.price', params: { ticker: 'GOOGL' }, group: 'middleRight:boxes', x: 532, y: 126, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
 
-      // Bottom-left & bottom-right wide mirrored lists (6 rows x 178 px each)
-      { id: 'msgs', kind: 'list', field: 'feed.messages', params: {}, x: 99, y: 246, w: 178, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'coding', brightness: 15, style: 'left', show: true, lines: 6, title: true },
-      { id: 'coding', kind: 'list', field: 'feed.codingMessages', params: {}, x: 477, y: 246, w: 178, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'msgs', brightness: 15, style: 'right', show: true, lines: 6, title: true },
+      // Lower-left & lower-right wide mirrored lists (6 rows x 178 px each)
+      { id: 'msgs', kind: 'list', field: 'feed.messages', params: {}, group: 'lowerLeft:list', x: 99, y: 246, w: 178, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'coding', brightness: 15, style: 'left', show: true, lines: 6, title: true },
+      { id: 'coding', kind: 'list', field: 'feed.codingMessages', params: {}, group: 'lowerRight:list', x: 477, y: 246, w: 178, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'msgs', brightness: 15, style: 'right', show: true, lines: 6, title: true },
 
-      // Bottom-centre Claude 5h arc (exact Vector Ledger arc)
-      { id: 'spxarc', kind: 'arc', field: 'claude.5h', params: {}, x: 288, y: 259, r: 220, scale: 1, line: 0, font: '', labelFont: '', weight: 0, mirror: '', brightness: 11, style: 'segments', show: true, span: 40 },
+      // Lower-centre Claude 5h arc (exact Vector Ledger arc)
+      { id: 'spxarc', kind: 'arc', field: 'claude.5h', params: {}, group: 'lower:arc', x: 288, y: 259, r: 220, scale: 1, line: 0, font: '', labelFont: '', weight: 0, mirror: '', brightness: 11, style: 'segments', show: true, span: 40 },
     ],
   };
 }

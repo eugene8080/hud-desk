@@ -101,41 +101,41 @@ const makeSlot = (
 }) as VeilSlot;
 
 export const VEIL_MERIDIAN_SLOTS: VeilSlot[] = [
-  // Top apex: compact hero clock (13.5 px) & date (4.8 px)
-  makeSlot({ id: 'time', kind: 'readout', field: 'time.clock', role: 'clock', x: 288, y: 21, w: 60, cap: 13.5, brightness: 15 }),
-  makeSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', x: 288, y: 36, w: 80, cap: 4.8, brightness: 15 }),
+  // Centre apex: compact hero clock (13.5 px) & date (4.8 px)
+  makeSlot({ id: 'time', kind: 'readout', field: 'time.clock', role: 'clock', group: 'centre:clock', x: 288, y: 21, w: 60, cap: 13.5, brightness: 15 }),
+  makeSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', group: 'centre:clock', x: 288, y: 36, w: 80, cap: 4.8, brightness: 15 }),
 
-  // Top-left canopy: weather (temp · cond · humidity)
-  makeSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'canopy', row: 'topL', order: 0, align: 'right', x: 152, y: 20, w: 36, cap: 5.0, brightness: 15, sep: ' · ' }),
-  makeSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'canopy', row: 'topL', order: 1, align: 'right', x: 174, y: 20, w: 46, cap: 5.0, brightness: 15, sep: ' · ' }),
-  makeSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'canopy', row: 'topL', order: 2, align: 'right', x: 194, y: 20, w: 36, cap: 5.0, brightness: 15, sep: ' · ' }),
+  // Upper-left canopy: weather (temp · cond · humidity)
+  makeSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'canopy', group: 'upperLeft:header', row: 'topL', order: 0, align: 'right', x: 152, y: 20, w: 36, cap: 5.0, brightness: 15, sep: ' · ' }),
+  makeSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'canopy', group: 'upperLeft:header', row: 'topL', order: 1, align: 'right', x: 174, y: 20, w: 46, cap: 5.0, brightness: 15, sep: ' · ' }),
+  makeSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'canopy', group: 'upperLeft:header', row: 'topL', order: 2, align: 'right', x: 194, y: 20, w: 36, cap: 5.0, brightness: 15, sep: ' · ' }),
 
-  // Top-right canopy: next meeting countdown & title
-  makeSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'canopy', row: 'topR', order: 0, align: 'left', x: 386, y: 20, w: 54, cap: 5.0, brightness: 15, prefix: 'NEXT ', sep: ' · ' }),
-  makeSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'canopy', row: 'topR', order: 1, align: 'left', x: 432, y: 20, w: 94, cap: 5.0, brightness: 15, upper: true, sep: ' · ' }),
+  // Upper-right canopy: next meeting countdown & title
+  makeSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'canopy', group: 'upperRight:header', row: 'topR', order: 0, align: 'left', x: 386, y: 20, w: 54, cap: 5.0, brightness: 15, prefix: 'NEXT ', sep: ' · ' }),
+  makeSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'canopy', group: 'upperRight:header', row: 'topR', order: 1, align: 'left', x: 432, y: 20, w: 94, cap: 5.0, brightness: 15, upper: true, sep: ' · ' }),
 
-  // Left side: 5 compact LLM usage bars (Blex Mono 400 5.0 px, 16 px pitch; follows left curve in Subtle/Full)
-  makeSlot({ id: 'u1', kind: 'bar', field: 'claude.5h', role: 'meter', x: 76, y: 66, w: 72, h: 3, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'u2', kind: 'bar', field: 'claude.week', role: 'meter', x: 73, y: 82, w: 72, h: 3, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'u3', kind: 'bar', field: 'codex.week', role: 'meter', x: 71, y: 98, w: 72, h: 3, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'u4', kind: 'bar', field: 'cursor.plan', role: 'meter', x: 71, y: 114, w: 72, h: 3, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'u5', kind: 'bar', field: 'agy.gemini.week', role: 'meter', x: 73, y: 130, w: 72, h: 3, cap: 5.0, brightness: 15 }),
+  // Middle-left: 5 compact LLM usage bars (Blex Mono 400 5.0 px, 16 px pitch; follows left curve in Subtle/Full)
+  makeSlot({ id: 'u1', kind: 'bar', field: 'claude.5h', role: 'meter', group: 'middleLeft:bars', x: 76, y: 66, w: 72, h: 3, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'u2', kind: 'bar', field: 'claude.week', role: 'meter', group: 'middleLeft:bars', x: 73, y: 82, w: 72, h: 3, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'u3', kind: 'bar', field: 'codex.week', role: 'meter', group: 'middleLeft:bars', x: 71, y: 98, w: 72, h: 3, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'u4', kind: 'bar', field: 'cursor.plan', role: 'meter', group: 'middleLeft:bars', x: 71, y: 114, w: 72, h: 3, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'u5', kind: 'bar', field: 'agy.gemini.week', role: 'meter', group: 'middleLeft:bars', x: 73, y: 130, w: 72, h: 3, cap: 5.0, brightness: 15 }),
 
-  // Left side: newest rolling messages (7 lines, Blex Mono 400 5.0 px, 13 px pitch; follows lower-left curve in Subtle/Full)
-  makeSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', align: 'left', x: 102, y: 158, w: 148, lines: 7, step: 13, cap: 5.0, brightness: 15 }),
+  // Lower-left: newest rolling messages (7 lines, Blex Mono 400 5.0 px, 13 px pitch; follows lower-left curve in Subtle/Full)
+  makeSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', group: 'lowerLeft:list', align: 'left', x: 102, y: 158, w: 148, lines: 7, step: 13, cap: 5.0, brightness: 15 }),
 
-  // Right side: compact markets glance (Blex Mono 400 5.0 px, 16 px pitch; aligned with u2..u5, follows right curve in Subtle/Full)
-  makeSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'market', row: 'm1', align: 'right', x: 486, y: 82, w: 104, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'market', row: 'm2', align: 'right', x: 486, y: 98, w: 104, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'market', row: 'm3', align: 'right', x: 486, y: 114, w: 104, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 0, align: 'right', x: 472, y: 130, w: 60, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 1, align: 'right', x: 514, y: 130, w: 46, cap: 5.0, brightness: 15 }),
+  // Middle-right: compact markets glance (Blex Mono 400 5.0 px, 16 px pitch; aligned with u2..u5, follows right curve in Subtle/Full)
+  makeSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'market', group: 'middleRight:block', row: 'm1', align: 'right', x: 486, y: 82, w: 104, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'market', group: 'middleRight:block', row: 'm2', align: 'right', x: 486, y: 98, w: 104, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'market', group: 'middleRight:block', row: 'm3', align: 'right', x: 486, y: 114, w: 104, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'market', group: 'middleRight:block', row: 'm4', order: 0, align: 'right', x: 472, y: 130, w: 60, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'market', group: 'middleRight:block', row: 'm4', order: 1, align: 'right', x: 514, y: 130, w: 46, cap: 5.0, brightness: 15 }),
 
-  // Right side: newest coding messages (6 lines, Blex Mono 400 5.0 px, 13 px pitch; mirrors msgs along lower-right curve in Subtle/Full)
-  makeSlot({ id: 'code', kind: 'list', field: 'feed.codingMessages', role: 'list', align: 'right', x: 486, y: 158, w: 140, lines: 6, step: 13, cap: 5.0, brightness: 15 }),
+  // Lower-right: newest coding messages (6 lines, Blex Mono 400 5.0 px, 13 px pitch; mirrors msgs along lower-right curve in Subtle/Full)
+  makeSlot({ id: 'code', kind: 'list', field: 'feed.codingMessages', role: 'list', group: 'lowerRight:list', align: 'right', x: 486, y: 158, w: 140, lines: 6, step: 13, cap: 5.0, brightness: 15 }),
 
-  // Bottom meridian rail (compact 5.8 px cap, 6.2 px selected, 184 px span; curves along meridian arc)
-  makeSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 254, w: 184, cap: 5.8, brightness: 15 }),
+  // Module bar (compact 5.8 px cap, 6.2 px selected, 184 px span; curves along meridian arc)
+  makeSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', group: ':rail', x: 288, y: 254, w: 184, cap: 5.8, brightness: 15 }),
 ];
 
 // Fallback slot metadata table keyed by slot id (survives validateDesign stripping custom keys).

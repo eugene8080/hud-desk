@@ -89,16 +89,25 @@ test('Prism Chassis exports valid HudStyle contract, design-v2 layout, and bundl
       assert.ok(catalog.fieldsForKind(hud, s.kind).length > 0, `${s.id} kind ${s.kind} is editable`);
     }
   }
-  // Overrides from Settings > HUD home apply cleanly to Prism Chassis slots.
+  // Overrides from Settings > HUD home apply cleanly to Prism Chassis slots, while saved overrides for removed slots
+  // (ix1, ix2, tk1, tk2) drop quietly without error.
   const rawOverrides = JSON.stringify({
     mkt: { field: 'market.open', params: { exchange: 'TSE' } },
-    ix1: { field: 'index.move', params: { index: 'HSI' } },
+    mr1: { field: 'index.move', params: { index: 'HSI' } },
+    mr2: { field: 'ticker.quote', params: { ticker: 'TSLA' } },
     u1: { field: 'battery.glasses', params: {} },
+    ix1: { field: 'index.move', params: { index: 'HSI' } },
+    ix2: { field: 'index.move', params: { index: 'DAX' } },
+    tk1: { field: 'ticker.price', params: { ticker: 'NVDA' } },
+    tk2: { field: 'ticker.change', params: { ticker: 'NVDA' } },
   });
   const parsed = catalog.parseOverrides(rawOverrides, style.design, hud);
-  assert.deepEqual(Object.keys(parsed).sort(), ['ix1', 'mkt', 'u1']);
+  assert.deepEqual(Object.keys(parsed).sort(), ['mkt', 'mr1', 'mr2', 'u1']);
   const overridden = catalog.applyOverrides(style.design, parsed);
   assert.equal(overridden.slots.find(s => s.id === 'mkt').params.exchange, 'TSE');
+  assert.equal(overridden.slots.find(s => s.id === 'mr1').field, 'index.move');
+  assert.equal(overridden.slots.find(s => s.id === 'mr2').field, 'ticker.quote');
+  assert.equal(overridden.slots.find(s => s.id === 'mr2').params.ticker, 'TSLA');
   assert.equal(overridden.slots.find(s => s.id === 'u1').field, 'battery.glasses');
 
   // The font subsets and OFL texts are the HUD's shared copies (app/src/hud-home/fonts/, since 2026-12-11); the style
@@ -129,10 +138,10 @@ test('Demo mode draws only invented securities (no real tickers) and keeps the c
   assert.equal(report.slots.length, demoDes.slots.filter(s => s.show).length);
 
   const drawnText = report.texts.map(t => t.text).join(' | ');
-  for (const expected of ['14:32', 'FRI 11 DEC', 'NYSE', 'DEMO500', 'DEMOTECH', 'FBKM', 'CL 5H', 'CODE', 'atlas:', 'beacon:']) {
+  for (const expected of ['14:32', 'FRI 11 DEC', 'NYSE', 'FBKM', '131.40 +2.1%', 'CTSO', 'NWTR', 'RLCD', 'TLSP', 'CL 5H', 'CODE', 'atlas:', 'beacon:']) {
     assert.ok(drawnText.includes(expected), `expected "${expected}" in drawn text: ${drawnText}`);
   }
-  for (const forbidden of ['SPX', 'NDX', 'NVDA', 'AAPL', '0700.HK', 'MSFT', 'GOOG']) {
+  for (const forbidden of ['SPX', 'NDX', 'NVDA', 'AAPL', '0700.HK', 'MSFT', 'AMZN', 'GOOG']) {
     assert.ok(!drawnText.includes(forbidden), `real security "${forbidden}" must not appear in Demo mode`);
   }
 
@@ -248,7 +257,7 @@ test('Missing data and offline bridge dim affected slots and rail ball moves cle
   const offlineFrame = makeFrame(hud, demoDes, offlineData, { bridge: false, demo: false });
   assert.ok(offlineFrame.design.slots.find(s => s.id === 'u1').brightness <= 6, 'bridge usage slot dimmed');
   assert.ok(offlineFrame.design.slots.find(s => s.id === 'wx1').brightness <= 6, 'missing weather slot dimmed');
-  assert.ok(offlineFrame.design.slots.find(s => s.id === 'ix1').brightness <= 6, 'missing index slot dimmed');
+  assert.ok(offlineFrame.design.slots.find(s => s.id === 'mr1').brightness <= 6, 'missing ticker.quote slot dimmed');
   const offlineReport = style.draw(render.softCanvas().ctx, offlineFrame);
   assert.deepEqual([...offlineReport.warnings], []);
   assert.ok(offlineReport.texts.some(t => t.text === '--'), 'missing slots show dim -- placeholder');
@@ -273,7 +282,7 @@ test('compact scale matches Vector Ledger / Rain Archive reference range across 
   for (const id of ['date', 'mtg1', 'mtg2', 'modules']) {
     assert.ok(capOf(id) >= 4.8 && capOf(id) <= 6.0, `${id} cap ${capOf(id)} within 4.8-6.0 px`);
   }
-  for (const id of ['wx1', 'wx2', 'wx3', 'mkt', 'u1', 'u2', 'u3', 'u4', 'u5', 'ix1', 'ix2', 'tk1', 'tk2', 'msgs', 'code']) {
+  for (const id of ['wx1', 'wx2', 'wx3', 'mkt', 'u1', 'u2', 'u3', 'u4', 'u5', 'mr1', 'mr2', 'mr3', 'mr4', 'mr5', 'msgs', 'code']) {
     assert.ok(capOf(id) >= 4.3 && capOf(id) <= 5.2, `${id} cap ${capOf(id)} within 4.3-5.2 px`);
   }
   assert.ok(slots.get('modules').w <= 190, `dock rail span ${slots.get('modules').w} <= 190 px`);
@@ -390,7 +399,7 @@ test('all blades, gauges, dividers and text project via true 3D homography (flat
     // Flat uniform L1 panel interiors: zero gradient fade (L0) and zero mesh variance (L2+) in open blade interiors.
     if (data === d && perspective === 'full') {
       for (const [zone, x0, y0, x1, y1] of [
-        ['MR open interior', 480, 176, 550, 196],
+        ['MR open interior', 484, 191, 546, 195],
         ['BR open interior', 502, 252, 546, 268],
       ]) {
         let nonL1 = 0;

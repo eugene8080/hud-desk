@@ -784,6 +784,13 @@ const HUD = (() => {
     { id: "ticker.change", group: "Markets", label: "Ticker % change", short: (p) => p.ticker, type: "chg", max: 5,
       params: [{ key: "ticker", label: "Ticker", options: "tickers" }],
       get: (d, p) => { const t = d.tickers && d.tickers[p.ticker]; return t && isNum(t.chg) ? t.chg : null; } },
+    { id: "ticker.quote", group: "Markets", label: "Price and change (%)", short: (p) => p.ticker, type: "text",
+      params: [{ key: "ticker", label: "Ticker", options: "tickers" }],
+      get: (d, p) => { const t = d.tickers && d.tickers[p.ticker]; if (!t) return null;
+        const hasP = isNum(t.price), hasC = isNum(t.chg); if (!hasP && !hasC) return null;
+        const pStr = hasP ? (Math.abs(t.price) >= 1000 ? t.price.toFixed(1) : t.price.toFixed(2)) : "";
+        const cStr = hasC ? ((t.chg > 0 ? "+" : "") + t.chg.toFixed(1) + "%") : "";
+        return { value: hasP ? t.price : t.chg, text: pStr && cStr ? `${pStr} ${cStr}` : (pStr || cStr) }; } },
     { id: "index.move", group: "Markets", label: "Index % move", short: (p) => p.index, type: "chg", max: 3,
       params: [{ key: "index", label: "Index", options: "indices" }],
       get: (d, p) => { const v = d.indices && d.indices[p.index]; return isNum(v) ? v : null; } },
@@ -834,9 +841,9 @@ const HUD = (() => {
     if (f.type === "clock") out.max = 1440;
     if (!f.get) return out;
     let v = f.get(data || {}, p);
-    if (v && typeof v === "object") { if (v.short) out.short = v.short; if (v.text) { out.text = out.full = v.text; } v = v.value; }
+    if (v && typeof v === "object") { if (v.short) out.short = v.short; if (v.text) { out.text = out.full = v.text; } if (isNum(v.value)) out.value = v.value; v = v.value; }
     if (f.type === "cond") { out.cond = v; out.text = out.full = COND_TEXT[v] || "--"; return out; }
-    if (f.type === "text") { out.text = out.full = v == null ? "--" : String(v); return out; }
+    if (f.type === "text") { if (out.text === "--" && v != null) out.text = out.full = String(v); return out; }
     if (f.type === "bool") { if (v == null) return out; out.value = v ? 1 : 0; out.max = 1; out.text = out.full = v ? "OK" : "LOST"; out.warn = !v; return out; }
     if (!isNum(v)) return out;
     out.value = v;
@@ -1347,6 +1354,7 @@ const HUD = (() => {
     o.brightness = Math.round(num(s.brightness, 11, 0, 15, `slots[${i}].brightness`));
     o.style = K.styles.includes(s.style) ? s.style : K.styles[0];
     o.show = s.show !== false;
+    if (typeof s.group === "string" && s.group) o.group = s.group;
     for (const [key, def] of Object.entries(K.extras)) {
       if (key === "min" || key === "max") { const v = s[key] == null || s[key] === "" ? null : num(s[key], null, -1e9, 1e9, `slots[${i}].${key}`); if (v != null) o[key] = v; continue; }
       if (typeof def === "boolean") o[key] = s[key] == null ? def : !!s[key];

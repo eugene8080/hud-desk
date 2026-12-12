@@ -29,7 +29,8 @@ type Canvas2DLike = HudContext & {
 
 // ---- Default slot layout (design-v2 shape) -------------------------------------------------------------------------
 export type PrismChassisSlot = HudSlot & {
-  role: 'clock' | 'date' | 'wx' | 'mtg-in' | 'mtg-title' | 'exchange' | 'meter' | 'mkt-idx' | 'mkt-price' | 'mkt-chg' | 'list' | 'rail';
+  role: 'clock' | 'date' | 'wx' | 'mtg-in' | 'mtg-title' | 'exchange' | 'meter' | 'mkt-row' | 'list' | 'rail';
+  group?: string;
   order?: number;
   cap?: number;
   lines?: number;
@@ -41,34 +42,45 @@ const mkSlot = (s: Partial<PrismChassisSlot> & Pick<PrismChassisSlot, 'id' | 'ki
   ({ params: {}, scale: 1, line: 0, font: '', labelFont: '', weight: 0, mirror: '', style: '', show: true, ...s }) as PrismChassisSlot;
 
 export const PRISM_CHASSIS_SLOTS: PrismChassisSlot[] = [
-  // Top-left visor blade: hero clock, date, weather (temp, cond, humidity)
-  mkSlot({ id: 'time', kind: 'readout', field: 'time.clock', role: 'clock', x: 46, y: 23, w: 54, cap: 13.5, brightness: 15 }),
-  mkSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', x: 112, y: 18, w: 76, cap: 5.2, brightness: 15 }),
-  mkSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'wx', order: 0, x: 86, y: 31, w: 22, cap: 4.8, brightness: 15 }),
-  mkSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'wx', order: 1, x: 112, y: 31, w: 32, cap: 4.8, brightness: 15 }),
-  mkSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'wx', order: 2, x: 140, y: 31, w: 22, cap: 4.8, brightness: 15 }),
+  // Upper-left visor box: hero clock, date, weather (temp, cond, humidity)
+  mkSlot({ id: 'time', kind: 'readout', field: 'time.clock', role: 'clock', group: 'upperLeft:box', x: 46, y: 23, w: 54, cap: 13.5, brightness: 15 }),
+  mkSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', group: 'upperLeft:box', x: 112, y: 18, w: 76, cap: 5.2, brightness: 15 }),
+  mkSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'wx', group: 'upperLeft:box', order: 0, x: 86, y: 31, w: 22, cap: 4.8, brightness: 15 }),
+  mkSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'wx', group: 'upperLeft:box', order: 1, x: 112, y: 31, w: 32, cap: 4.8, brightness: 15 }),
+  mkSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'wx', group: 'upperLeft:box', order: 2, x: 140, y: 31, w: 22, cap: 4.8, brightness: 15 }),
 
-  // Top-right visor blade: next meeting countdown + title, exchange open countdown
-  mkSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'mtg-in', x: 454, y: 18, w: 46, cap: 5.2, brightness: 15 }),
-  mkSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'mtg-title', x: 512, y: 18, w: 78, cap: 5.2, brightness: 15 }),
-  mkSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'exchange', x: 504, y: 31, w: 94, cap: 4.8, brightness: 15 }),
+  // Upper-right visor box: next meeting countdown + title, exchange open countdown
+  mkSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'mtg-in', group: 'upperRight:box', x: 454, y: 18, w: 46, cap: 5.2, brightness: 15 }),
+  mkSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'mtg-title', group: 'upperRight:box', x: 512, y: 18, w: 78, cap: 5.2, brightness: 15 }),
+  mkSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'exchange', group: 'upperRight:box', x: 504, y: 31, w: 94, cap: 4.8, brightness: 15 }),
 
-  // Mid-left telemetry rack: 5 projectively foreshortened 10-cell segmented LLM usage meters
+  // Middle-left telemetry box: 5 projectively foreshortened 10-cell segmented LLM usage meters
   ...(['claude.5h', 'claude.week', 'codex.week', 'cursor.plan', 'agy.gemini.week'] as const).map((field, i) =>
-    mkSlot({ id: `u${i + 1}`, kind: 'bar', field, role: 'meter', order: i, x: 61, y: 88 + i * 23, w: 82, h: 4, cap: 4.8, brightness: 15 })),
+    mkSlot({ id: `u${i + 1}`, kind: 'bar', field, role: 'meter', group: 'middleLeft:box', order: i, x: 61, y: 88 + i * 23, w: 82, h: 4, cap: 4.8, brightness: 15 })),
 
-  // Mid-right markets blade: 2 indices + ticker (price & % change) with converging perspective dividers
-  mkSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'mkt-idx', order: 0, x: 514, y: 98, w: 84, cap: 4.8, brightness: 15 }),
-  mkSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'mkt-idx', order: 1, x: 514, y: 126, w: 84, cap: 4.8, brightness: 15 }),
-  mkSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'mkt-price', order: 2, x: 498, y: 154, w: 50, cap: 4.8, brightness: 15 }),
-  mkSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'mkt-chg', order: 2, x: 538, y: 154, w: 28, cap: 4.8, brightness: 15 }),
+  // Middle-right markets box: 5 rows mirroring the 5 left bars, each one combined Price and change (%) slot
+  ...(['NVDA', '0700.HK', 'AAPL', 'MSFT', 'AMZN'] as const).map((ticker, i) =>
+    mkSlot({
+      id: `mr${i + 1}`,
+      kind: 'readout',
+      field: 'ticker.quote',
+      params: { ticker },
+      role: 'mkt-row',
+      group: 'middleRight:box',
+      order: i,
+      x: 514,
+      y: 92 + i * 23,
+      w: 90,
+      cap: 4.8,
+      brightness: 15,
+    })),
 
-  // Bottom-left messages drawer (3 lines) & bottom-right coding messages drawer (2 lines)
-  mkSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', x: 90, y: 258, w: 154, cap: 4.65, brightness: 15, lines: 3, style: 'left' }),
-  mkSlot({ id: 'code', kind: 'list', field: 'feed.codingMessages', role: 'list', x: 486, y: 258, w: 154, cap: 4.65, brightness: 15, lines: 2, style: 'left' }),
+  // Lower-left messages box (3 lines) & lower-right coding messages box (2 lines)
+  mkSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', group: 'lowerLeft:box', x: 90, y: 258, w: 154, cap: 4.65, brightness: 15, lines: 3, style: 'left' }),
+  mkSlot({ id: 'code', kind: 'list', field: 'feed.codingMessages', role: 'list', group: 'lowerRight:box', x: 486, y: 258, w: 154, cap: 4.65, brightness: 15, lines: 2, style: 'left' }),
 
   // Bottom-centre slim beveled module dock aligned flush with projected inner bottom corners of BL/BR
-  mkSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 246, w: 174, cap: 5.0, brightness: 15, style: 'rail' }),
+  mkSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', group: ':rail', x: 288, y: 246, w: 174, cap: 5.0, brightness: 15, style: 'rail' }),
 ];
 
 export const PRISM_CHASSIS_DESIGN: HudDesign = {
@@ -832,8 +844,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     R.slots.push({ id: s.id, kind: s.kind, box: polyBounds(bPts) });
   });
 
-  // ---- 4. Mid-Right Markets Blade: 2 Indices + Ticker + Exact Converging Dividers (via rightH) --------------------
-  const mrUNear = 8, mrUFar = 92, mrU = mrUFar - mrUNear;
+  // ---- 4. Mid-Right Markets Blade: 5 Rows Mirroring Left Bars + Exact Converging Dividers (via rightH) ------------
+  const mrUNear = 6, mrUFar = 96, mrU = mrUFar - mrUNear;
   const drawPlaneDivider = (yWorld: number) => {
     const [xA, yA] = rightH.forward(mrUFar, yWorld);
     const [xB, yB] = rightH.forward(mrUNear, yWorld);
@@ -845,19 +857,26 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     ctx.stroke();
   };
 
-  const idxSlots = byRole('mkt-idx');
-  idxSlots.forEach((s, i) => {
+  const mrSlots = byRole('mkt-row');
+  mrSlots.forEach((s, i) => {
     const r = res.get(s.id)!;
-    const yW = 98 + i * 28;
-    const cap = capForFarFloor(4.9, rightH, mrUFar);
+    const yW = 92 + i * 23;
+    const cap = capForFarFloor(4.8, rightH, mrUFar);
     const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
     const dim = isMissing(s, r);
     const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 1));
     const lblLvl = dim ? Math.min(s.brightness, 5) : s.brightness;
 
-    const vw = drawPlaneText(r.full.toUpperCase(), 'right', mrUNear, 0, yW, font, valLvl, 'right', s.id, 38);
-    drawPlaneText(r.short.toUpperCase(), 'right', mrUNear, -mrU, yW, font, lblLvl, 'left', s.id, Math.max(20, mrU - vw - 3));
-    drawPlaneDivider(yW + 13);
+    const valText = r.full.toUpperCase();
+    const vw = drawPlaneText(valText, 'right', mrUNear, 0, yW, font, valLvl, 'right', s.id, 60);
+    const leftAvail = Math.max(18, mrU - vw - 4.5);
+    let label = r.short.toUpperCase();
+    if (measureMixed(label, font) > leftAvail && label.includes(' ')) {
+      const compact = label.split(' ')[0];
+      if (measureMixed(compact, font) <= leftAvail) label = compact;
+    }
+    drawPlaneText(label, 'right', mrUNear, -mrU, yW, font, lblLvl, 'left', s.id, leftAvail);
+    if (i < mrSlots.length - 1) drawPlaneDivider(yW + 11.5);
     const bPts = [
       rightH.forward(mrUFar, yW - cap / 2 - 1),
       rightH.forward(mrUNear, yW - cap / 2 - 1),
@@ -866,51 +885,6 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     ];
     R.slots.push({ id: s.id, kind: s.kind, box: polyBounds(bPts) });
   });
-
-  const tkPrice = byRole('mkt-price')[0];
-  const tkChg = byRole('mkt-chg')[0];
-  if (tkPrice || tkChg) {
-    const yW = 98 + idxSlots.length * 28;
-    const cap = capForFarFloor(4.9, rightH, mrUFar);
-    const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
-    const rP = tkPrice ? res.get(tkPrice.id)! : null;
-    const rC = tkChg ? res.get(tkChg.id)! : null;
-
-    const chgText = rC
-      ? (rP && rC.short === rP.short ? rC.full : `${rC.short} ${rC.full}`).toUpperCase()
-      : '';
-    const cw = tkChg && chgText
-      ? drawPlaneText(chgText, 'right', mrUNear, 0, yW, font, isMissing(tkChg, rC!) ? Math.min(tkChg.brightness, 5) : lv(tkChg.brightness, 1), 'right', tkChg.id, 36)
-      : 0;
-
-    if (tkPrice && rP) {
-      const leftAvail = Math.max(24, mrU - cw - 3);
-      let leftStr = `${rP.short} ${rP.full}`.toUpperCase();
-      if (measureMixed(leftStr, font) > leftAvail && rP.short.includes(' ')) {
-        const shortBase = rP.short.split(' ')[0];
-        const compact = `${shortBase} ${rP.full}`.toUpperCase();
-        if (measureMixed(compact, font) <= leftAvail) leftStr = compact;
-      }
-      const pw = drawPlaneText(leftStr, 'right', mrUNear, -mrU, yW, font, isMissing(tkPrice, rP) ? Math.min(tkPrice.brightness, 5) : tkPrice.brightness, 'left', tkPrice.id, leftAvail);
-      const bPts = [
-        rightH.forward(mrUFar, yW - cap / 2 - 1),
-        rightH.forward(mrUFar - pw, yW - cap / 2 - 1),
-        rightH.forward(mrUFar - pw, yW + cap / 2 + 2),
-        rightH.forward(mrUFar, yW + cap / 2 + 2),
-      ];
-      R.slots.push({ id: tkPrice.id, kind: tkPrice.kind, box: polyBounds(bPts) });
-    }
-    if (tkChg) {
-      const bPts = [
-        rightH.forward(mrUNear + cw, yW - cap / 2 - 1),
-        rightH.forward(mrUNear, yW - cap / 2 - 1),
-        rightH.forward(mrUNear, yW + cap / 2 + 2),
-        rightH.forward(mrUNear + cw, yW + cap / 2 + 2),
-      ];
-      R.slots.push({ id: tkChg.id, kind: tkChg.kind, box: polyBounds(bPts) });
-    }
-    drawPlaneDivider(yW + 13);
-  }
 
   // ---- 5. Bottom-Left Messages & Bottom-Right Coding Drawers (all projected via leftH / rightH) -------------------
   for (const s of byRole('list')) {

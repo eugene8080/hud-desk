@@ -108,6 +108,18 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_746474eccfa1`; branch
+  `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `ad8189f`, NOT merged back): **Combined `Price and change
+  (%)` (`ticker.quote`) field, Prism Chassis 5-row Middle right box (R6), and visible-element Settings groups across all
+  7 styles** — added `ticker.quote` (one picker + ticker picker, all readout slots, live quotes, Demo mapping, dimming,
+  9 languages); replaced Prism Chassis's split right-middle slots (`ix1`, `ix2`, `tk1`, `tk2`) with 5 `ticker.quote`
+  rows (`mr1..mr5`, `23 px` pitch mirroring `u1..u5`, flat `L1` fills, `PGL(3)` perspective, `minContrast >= 10`, `0`
+  clipped, old overrides dropped quietly); mapped Settings headings 1-to-1 to visible drawn elements across all 7 styles
+  with non-overlapping `Upper / Middle / Lower / Centre` + `Module bar` labels in all 9 languages (`Upper/Middle/Lower
+  left/right box` + `Module bar` on Prism Chassis) and per-style tests. Sent `compare-r6.png` and
+  `compare-perspective.png` to Telegram and exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2
+  builds\04-prism-chassis\`. Verified `tsc`, Vite build, Track 1 check, and full suite `1,888` passed / `2` skipped / `0`
+  failed. Open: merge, beta, Eugene's G2 check.
 - 2026-12-12 UTC beta 1.0.296 (app only, bridge 1.0.292): Prism Chassis flat fills.
 - 2026-12-12 UTC beta 1.0.295 (app only, bridge 1.0.292): Capital Maven; Vector Ledger lists; Rain index selector.
 - 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_ead89560513a`; branch

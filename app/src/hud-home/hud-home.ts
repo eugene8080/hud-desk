@@ -11,7 +11,7 @@ import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { hudTextFilter } from './hud-fonts';
-import { applyOverrides, textPerspectiveOf, type HudOverrides } from './hud-catalog';
+import { applyOverrides, isTickerField, textPerspectiveOf, type HudOverrides } from './hud-catalog';
 import { HUD_DESIGN } from './hud-design';
 
 // The start-screen preference: 'off' starts on the module list; anything else (unset included) on the HUD.
@@ -40,7 +40,7 @@ export function demoDesign(design: HudDesign): HudDesign {
   };
   return { ...design, slots: design.slots.map(s => {
     if (s.field === 'index.move') return { ...s, params: { index: pick(indexOf, s.params.index ?? '', HUD_DEMO_INDICES) } };
-    if (s.field === 'ticker.price' || s.field === 'ticker.change') return { ...s, params: { ticker: pick(tickerOf, s.params.symbol || s.params.ticker || '', HUD_DEMO_TICKERS) } };
+    if (isTickerField(s.field)) return { ...s, params: { ticker: pick(tickerOf, s.params.symbol || s.params.ticker || '', HUD_DEMO_TICKERS) } };
     return s;
   }) };
 }
