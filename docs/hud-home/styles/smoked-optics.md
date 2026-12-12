@@ -33,7 +33,7 @@ Every panel element is backed by a standard `design-v2` catalogue slot (`readout
 ## Fonts & CJK fallback
 
 - **Chakra Petch SemiBold** (`HUDF-chakra`, shared subset in `app/src/hud-home/fonts/chakra.ttf` and `chakra-OFL.txt`): used for the hero clock, date, meeting title, countdown badge, and module rail.
-- **Blex Mono 400** (`HUDF-blexmono`, Rain Archive small-text recipe, shared subset in `app/src/hud-home/fonts/blexmono.ttf`): used for weather readouts, markets glance, usage bars, messages, and the 4-row coding messages chamber (`5.0–5.2 px` cap, single-pass, `L15` over dark `L1` fills) so letter counters stay crisp and open on the G2 waveguide.
+- **Blex Mono 400** (`HUDF-blexmono`, Archival Index small-text recipe, shared subset in `app/src/hud-home/fonts/blexmono.ttf`): used for weather readouts, markets glance, usage bars, messages, and the 4-row coding messages chamber (`5.0–5.2 px` cap, single-pass, `L15` over dark `L1` fills) so letter counters stay crisp and open on the G2 waveguide.
 - **CJK & emoji**: non-ASCII glyphs are resolved from the app's bundled `CJK_12` bitmap fallback table (carried on `frame.hud.FONTS`, covering Hong Kong Traditional Chinese, GB2312, JIS/kana, and Hangul) and rendered inline at whole pixels without missing-glyph boxes. Unsupported code points and emoji are dropped cleanly.
 
 ## Level budget & contrast (measured on 16-level Demo preview)

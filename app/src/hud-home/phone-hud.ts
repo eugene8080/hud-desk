@@ -321,7 +321,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     host.replaceChildren(...parts);
     const reset = byId('hud-reset') as HTMLButtonElement | null;
     if (reset) {
-      // 'Reset to v1.2' / 'Reset to Rain Archive': the active style's own defaults.
+      // 'Reset to v1.2' / 'Reset to Archival Index': the active style's own defaults.
       reset.textContent = tr('hudReset', deps.styles().find(s => s.id === deps.style())?.resetLabel ?? '');
       reset.disabled = !Object.keys(deps.overrides()).length;
     }

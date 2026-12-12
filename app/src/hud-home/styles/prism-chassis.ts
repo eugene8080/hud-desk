@@ -43,7 +43,7 @@ const mkSlot = (s: Partial<PrismChassisSlot> & Pick<PrismChassisSlot, 'id' | 'ki
 
 export const PRISM_CHASSIS_SLOTS: PrismChassisSlot[] = [
   // Upper-left visor box: hero clock, date, weather (temp, cond, humidity)
-  mkSlot({ id: 'time', kind: 'readout', field: 'time.clock', role: 'clock', group: 'upperLeft:box', x: 46, y: 23, w: 54, cap: 13.5, brightness: 15 }),
+  mkSlot({ id: 'time', kind: 'readout', field: 'time.clock', role: 'clock', group: 'upperLeft:box', x: 46, y: 23, w: 62, cap: 13.5, brightness: 15 }),
   mkSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', group: 'upperLeft:box', x: 112, y: 18, w: 76, cap: 5.2, brightness: 15 }),
   mkSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'wx', group: 'upperLeft:box', order: 0, x: 86, y: 31, w: 22, cap: 4.8, brightness: 15 }),
   mkSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'wx', group: 'upperLeft:box', order: 1, x: 112, y: 31, w: 32, cap: 4.8, brightness: 15 }),
@@ -642,7 +642,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const r = res.get(clockSlot.id)!;
     const cap = isFlat ? (clockSlot.cap ?? 13.5) : 14.5;
     const beforeLen = R.texts.length;
-    const w = drawPlaneText(r.full, 'left', 10, 0, 24.5, { kind: 'chakra', cap, wt: 600 }, clockSlot.brightness, 'left', clockSlot.id, 56);
+    const w = drawPlaneText(r.full, 'left', 10, 0, 24.5, { kind: 'chakra', cap, wt: 600 }, clockSlot.brightness, 'left', clockSlot.id, 62);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
     const [fx, fy] = leftH.forward(10, 24.5);
     R.slots.push({ id: clockSlot.id, kind: clockSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [fx, fy - cap / 2 - 1, fx + w, fy + cap / 2 + 2] });
@@ -653,15 +653,15 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const cap = capForFarFloor(dateSlot.cap ?? 5.2, leftH, 148);
     const label = r.full.toUpperCase();
     const beforeLen = R.texts.length;
-    const w = drawPlaneText(label, 'left', 70, 0, 18.5, { kind: 'chakra', cap, wt: 600 }, dateSlot.brightness, 'left', dateSlot.id, 88);
+    const w = drawPlaneText(label, 'left', 74, 0, 18.5, { kind: 'chakra', cap, wt: 600 }, dateSlot.brightness, 'left', dateSlot.id, 86);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
-    const [fx, fy] = leftH.forward(70, 18.5);
+    const [fx, fy] = leftH.forward(74, 18.5);
     R.slots.push({ id: dateSlot.id, kind: dateSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [fx, fy - cap / 2 - 1, fx + w, fy + cap / 2 + 2] });
   }
   const wxSlots = byRole('wx');
   if (wxSlots.length) {
-    const maxU = 96;
-    const cap = capForFarFloor(4.9, leftH, 70 + maxU);
+    const maxU = 94;
+    const cap = capForFarFloor(4.9, leftH, 74 + maxU);
     const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
     let pen = 0;
     const yW = 31.5;
@@ -670,15 +670,15 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       if (i === 1) pen += 3;
       else if (i > 1 && pen < maxU - 6) {
         pen += 2.8;
-        drawPlaneSepDot('left', 70 + pen, yW, lv(s.brightness, -2));
+        drawPlaneSepDot('left', 74 + pen, yW, lv(s.brightness, -2));
         pen += 3.6;
       }
       const val = r.full.toUpperCase();
       const rem = Math.max(0, maxU - pen);
       const beforeLen = R.texts.length;
-      const w = rem > 4 ? drawPlaneText(val, 'left', 70, pen, yW, font, isMissing(s, r) ? Math.min(s.brightness, 5) : s.brightness, 'left', s.id, rem) : 0;
+      const w = rem > 4 ? drawPlaneText(val, 'left', 74, pen, yW, font, isMissing(s, r) ? Math.min(s.brightness, 5) : s.brightness, 'left', s.id, rem) : 0;
       const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
-      const [fx, fy] = leftH.forward(70 + pen, yW);
+      const [fx, fy] = leftH.forward(74 + pen, yW);
       R.slots.push({ id: s.id, kind: s.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [fx, fy - cap / 2 - 1, fx + w, fy + cap / 2 + 2] });
       pen += w;
     });

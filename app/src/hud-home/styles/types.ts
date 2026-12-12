@@ -1,6 +1,6 @@
-// HUD styles (2026-12-11): the contract every HUD home style implements. Track 1 is Vector Ledger (the editor's
-// designs, drawn by the editor's renderer); track 2 styles (Rain Archive, Smoked Optics, Phosphor Strata, Veil Meridian,
-// Prism Chassis, Hybrid) are procedural renderers in app/src/hud-home/styles/<id>.ts.
+// HUD styles (2026-12-11): the contract every HUD home style implements. Track 1 is Vector Ledger and Capital Maven;
+// track 2 styles (Archival Index [id 'rain-archive'], Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis)
+// are procedural renderers in app/src/hud-home/styles/<id>.ts.
 //
 // What the app does for every style (app/src/hud-home/hud-home.ts, hud-render.ts):
 // - keeps the style's default layout (`design`, the editor's design-v2 shape), applies this phone's overrides per style

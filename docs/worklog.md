@@ -16,6 +16,39 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_5e7ce9222823`; branch
+`eugene8080/hud-track2-visdev` fast-forwarded to `main` `0acbaa1`, NOT merged back, no beta, no push): **Renamed "Rain
+Archive" to "Archival Index" (keeping style id `'rain-archive'`) and captured the `1.0.298` Even Hub portal screenshot
+set (`store/screenshots/portal-1298/`, 8 of 8 max)**:
+- **Display-name rename (`Rain Archive` -> `Archival Index`)**: updated `RAIN_ARCHIVE_DESIGN.name`, `rainArchive().name`,
+  and `rainArchive().resetLabel` in `app/src/hud-home/styles/rain-archive.ts` while preserving `id: 'rain-archive'` and
+  `overridesKey('rain-archive') === 'hud-overrides-rain-archive'` so saved user picks and slot overrides keep working.
+  Updated `phone-hud.ts`, `styles/types.ts`, `docs/hud-home/` (`README.md`, `track-2.md`, `designs/README.md`,
+  `styles/capital-maven.md`, `styles/phosphor-strata.md`, `styles/smoked-optics.md`), `store/features.md`,
+  `store/listing.md`, `store/gallery.html`, and name assertions in `tests/hud-rain-archive.test.mjs`,
+  `tests/hud-complications.test.mjs`, and `tests/ui.test.mjs`.
+- **Wide-digit clock clipping fix caught during capture**: visual inspection of the first simulator capture at `05:05`/
+  `05:06` caught `05:...` truncation in `smoked-optics.ts` (`maxW = 54`) and `prism-chassis.ts` (`maxW = 56`) whenever
+  four-digit times lack a narrow `'1'` (`00:00` measures `58.0 px` at `cap 14.5`). Widened the clock budget (`60 px` in
+  `smoked-optics.ts` with `PANES.tl.x1` `174 -> 181`; `62 px` in `prism-chassis.ts` shifting date/weather from `u=70` to
+  `u=74`), added a `00:00` non-clipping regression check across all 7 styles in `tests/hud-complications.test.mjs`, and
+  recaptured all 7 styles cleanly at `05:09` with zero clipping.
+- **Even Hub portal screenshots (`store/screenshots/portal-1298/`, 8 transparent `576x288` RGBA PNGs, Demo data only)**:
+  captured all 7 HUD styles from the official G2 simulator (`evenhub-simulator.exe` `/api/screenshot/glasses`, matching
+  `portal-1280/01-hud-home*.png` size, alpha LUT, and framing) into `store/screenshots/native/57..63` + opaque previews
+  `store/screenshots/57..63` (`store-previews.py`) and copied byte-identical into `store/screenshots/portal-1298/`:
+  `01-hud-vector-ledger.png`, `02-hud-capital-maven.png`, `03-hud-archival-index.png`, `04-hud-smoked-optics.png`,
+  `05-hud-phosphor-strata.png`, `06-hud-veil-meridian.png`, `07-hud-prism-chassis.png`, plus `08-markets-watchlist.png`
+  copied from `portal-1273/01-markets-watchlist.png`. Documented the upload order, the **8-image Even Hub portal limit**,
+  and the 7 dropped `1.0.273` shots (`02-markets-company` through `08-ai-chat`) in `store/listing.md` and
+  `store/gallery.html`. Built and visually checked a 2x contact sheet (`%OneDrive%\Documents Personal\HUD Desk
+  exports\HUD track 2 builds\portal-1298-contact-sheet.png`, untracked) and sent it to Eugene's Telegram (`sent`).
+- **Checks**: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (passed), `node
+  scripts/build-hud-home-app.mjs --check` (up to date), `tests/store-features.test.mjs` (5/5 passed), full suite (`node
+  --test --test-concurrency=8 tests/*.test.mjs`: `1,896 passed, 2 skipped, 0 failed`), privacy scan on diff (0 hits),
+  temporary simulator/Vite Orca tabs closed. NOT done: no beta upload, no push, no merge to `main`, no Even Hub portal
+  upload.
+
 2026-12-12 UTC beta 1.0.297 (app only, bridge 1.0.292): merged e9c5bc3 (Antigravity: ticker.quote field, Prism
 5 stock rows, visible-element Settings group names in all seven styles). NOT done: his G2 and phone check.
 

@@ -20,7 +20,7 @@ Id: `capital-maven` · Name: `Capital Maven` (proper name, not translated) · Tr
 4. **Right-side 6 narrow stacked chamfered stock price boxes (`stk_1`..`stk_6`, Settings `Upper right box 1..6`)**:
    - Six narrow chamfered Vector Ledger frames (`x = 496..566`, `70 px` wide × `23 px` tall, `29 px` pitch, `y = 29..197`) with top-notched ticker labels (`4.6 px`), readable prices (`5.4 px`), and right-aligned `%` change (`4.8 px`). Defaults map cleanly to all six invented Demo securities (`FBKM US`, `CTSO HK`, `NWTR US`, `RLCD US`, `TLSP US`, `WWIM LN`) in Demo mode.
 5. **Wide mirrored bottom lists (`msgs` & `coding`, Settings `Bottom left list | Bottom right list`)**:
-   - `178 px` wide × `6` rows (`y = 208..285`, `11 px` pitch) in Rain Archive `Blex Mono 400` (`4.8 px` cap, open counters) with inline `CJK_12` bitmap fallback and emoji stripped.
+   - `178 px` wide × `6` rows (`y = 208..285`, `11 px` pitch) in Archival Index `Blex Mono 400` (`4.8 px` cap, open counters) with inline `CJK_12` bitmap fallback and emoji stripped.
 
 ## Previews
 

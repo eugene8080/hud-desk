@@ -305,7 +305,7 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
     watchlist: async () => ['NVDA US Equity', 'AAPL US Equity'],
     checkTicker: async symbol => { checked.push(symbol); return symbol === 'MSFT US Equity'; },
     unavailable: () => new Set(['battery.phone']), weather: w, weatherChanged: () => {},
-    styles: () => [{ id: 'vector-ledger', name: 'Vector Ledger', resetLabel: 'v1.2' }, { id: 'rain-archive', name: 'Rain Archive', resetLabel: 'Rain Archive' }],
+    styles: () => [{ id: 'vector-ledger', name: 'Vector Ledger', resetLabel: 'v1.2' }, { id: 'rain-archive', name: 'Archival Index', resetLabel: 'Archival Index' }],
     style: () => styleNow, setStyle: async id => { styleNow = id; card.render(); },
   });
   await card.refreshWatchlist();
@@ -313,7 +313,7 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
   // The style's proper name, the words around it in the language (Eugene, 2026-12-11: track 1 is 'Vector Ledger').
   assert.equal(design.HUD_DESIGN_STYLE, 'Vector Ledger');
   const styleSel = document.getElementById('hud-style').querySelector('select');
-  assert.deepEqual([...styleSel.options].map(o => o.textContent), ['Vector Ledger', 'Rain Archive']);
+  assert.deepEqual([...styleSel.options].map(o => o.textContent), ['Vector Ledger', 'Archival Index']);
   assert.equal([...styleSel.options].find(o => o.selected).value, 'vector-ledger');
   assert.match(document.getElementById('hud-style').textContent, /^HUD style/);
   assert.equal(document.getElementById('hud-reset').textContent, 'Reset to v1.2');
@@ -466,15 +466,15 @@ test('styles: the picker switches style; each style keeps its own overrides and 
   const { hud } = controller();
   assert.deepEqual(plain(hud.styles().map(s => [s.id, s.name, s.track, s.resetLabel])),
     [['vector-ledger', 'Vector Ledger', 1, 'v1.2'], ['capital-maven', 'Capital Maven', 1, 'Capital Maven'],
-      ['rain-archive', 'Rain Archive', 2, 'Rain Archive'], ['smoked-optics', 'Smoked Optics', 2, 'Smoked Optics'],
+      ['rain-archive', 'Archival Index', 2, 'Archival Index'], ['smoked-optics', 'Smoked Optics', 2, 'Smoked Optics'],
       ['phosphor-strata', 'Phosphor Strata', 2, 'Phosphor Strata'], ['veil-meridian', 'Veil Meridian', 2, 'Veil Meridian'],
       ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis']]);
   hud.setOverrides({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
   assert.equal(hud.setStyle('rain-archive'), true);
-  assert.equal(hud.base.name, 'Rain Archive');
-  assert.deepEqual(plain(hud.overrides()), {}, 'Rain Archive starts with no changes');
+  assert.equal(hud.base.name, 'Archival Index');
+  assert.deepEqual(plain(hud.overrides()), {}, 'Archival Index starts with no changes');
   const o = catalog.parseOverrides(JSON.stringify({ mkt: { field: 'market.close', params: { exchange: 'HKEX' } }, nyse: { field: 'time.clock' } }), hud.base, hud.hud);
-  assert.deepEqual(Object.keys(plain(o)), ['mkt'], "Vector Ledger's slot ids are not Rain Archive's");
+  assert.deepEqual(Object.keys(plain(o)), ['mkt'], "Vector Ledger's slot ids are not Archival Index's");
   hud.setOverrides(plain(o));
   assert.equal(hud.design().slots.find(s => s.id === 'mkt').params.exchange, 'HKEX');
   hud.setStyle('vector-ledger');
@@ -543,6 +543,15 @@ test('every registered style: Demo frame with full lists draws every slot, no wa
     const texts = report.texts.map(t => t.text).join(' | ');
     assert.ok(!/NVDA|0700|SPX|NDX|🙂/.test(texts), `${style.id}: ${texts}`);
     assert.equal(hud.frame().tiles.length, 4, style.id);
+    // Wide 24h clock strings like 00:00 (no narrow '1') must never truncate on any style.
+    const wideNow = new Date('2026-12-12T00:00:00Z');
+    const wideData = data.hudData(shown, { ...hud.inputs(), now: wideNow, tz: 'UTC', textFilter: filter });
+    const wideFrame = render.styleFrame(hud.hud, data.drawnDesign(shown, wideData, hud.hud, true), wideData, { bridge: true, demo: true, now: wideNow });
+    const wideReport = style.draw(render.softCanvas().ctx, wideFrame);
+    const clockSlot = shown.slots.find(s => s.show && s.field === 'time.clock');
+    const clockRun = wideReport.texts.find(t => t.slot === clockSlot.id);
+    assert.equal(clockRun?.text, '00:00', `${style.id}: wide clock 00:00 not truncated (got ${clockRun?.text})`);
+    assert.equal(clockRun?.clipped, false, `${style.id}: wide clock 00:00 not clipped`);
   }
   assert.equal(hud.setStyle('vector-ledger'), true);
 });

@@ -40,14 +40,14 @@ function makeHud(over = {}) {
   return home.createHudHome(deps);
 }
 
-test('Rain Archive is registered under id rain-archive with the HudStyle contract and isolated overrides key', () => {
+test('Archival Index is registered under id rain-archive with the HudStyle contract and isolated overrides key', () => {
   const hud = makeHud();
   const list = stylesMod.hudStyles(hud.hud);
   const ra = list.find(s => s.id === 'rain-archive');
   assert.ok(ra, 'rain-archive registered in styles/index.ts');
-  assert.equal(ra.name, 'Rain Archive');
+  assert.equal(ra.name, 'Archival Index');
   assert.equal(ra.track, 2);
-  assert.equal(ra.resetLabel, 'Rain Archive');
+  assert.equal(ra.resetLabel, 'Archival Index');
   assert.equal(ra.design, rainArchiveMod.RAIN_ARCHIVE_DESIGN);
   assert.equal(ra.design, rainArchiveMod.RAIN_DESIGN);
   assert.equal(stylesMod.parseHudStyle('rain-archive', list), 'rain-archive');
@@ -60,7 +60,7 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
   const hud = makeHud();
   assert.equal(hud.setStyle('rain-archive'), true);
   assert.equal(hud.style().id, 'rain-archive');
-  assert.equal(hud.base.name, 'Rain Archive');
+  assert.equal(hud.base.name, 'Archival Index');
 
   const frame = hud.frame();
   assert.deepEqual(plain(frame.report.warnings), []);
@@ -189,14 +189,14 @@ test('Phone HUD card switches style via #hud-style and renders flat compact hair
 
   const styleSel = document.querySelector('#hud-style select');
   assert.ok(styleSel, 'HUD style dropdown rendered');
-  assert.ok([...styleSel.options].some(o => o.value === 'rain-archive' && o.textContent === 'Rain Archive'));
+  assert.ok([...styleSel.options].some(o => o.value === 'rain-archive' && o.textContent === 'Archival Index'));
   for (const o of styleSel.options) o.selected = o.value === 'rain-archive';
   Object.defineProperty(styleSel, 'value', { configurable: true, get: () => 'rain-archive' });
   styleSel.dispatchEvent(new document.defaultView.Event('change'));
   await new Promise(r => setImmediate(r));
 
   assert.equal(hud.style().id, 'rain-archive');
-  assert.equal(document.getElementById('hud-reset').textContent, 'Reset to Rain Archive');
+  assert.equal(document.getElementById('hud-reset').textContent, 'Reset to Archival Index');
   assert.equal(document.querySelectorAll('#hud-slots .hud-slot').length, 19);
 
   // Flat compact rows omit redundant visible "Shows" labels while preserving aria-label on every <select>.
