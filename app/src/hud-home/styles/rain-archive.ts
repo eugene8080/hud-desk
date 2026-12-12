@@ -1,9 +1,11 @@
 // Track 2 Direction 05 — Rain Archive (2026-12-11, docs/hud-home/track-2.md):
 // Borderless archival monospace HUD with fading outer micro-dot rain coordinate veils, thin vertical datum
-// threads with anchor nodes, soft L1-L3 ambient bloom strictly behind large focal anchors (clock, meeting
-// highlight ribbon, raindrop orb — never blurring small body text on the G2), 3x15 dot-matrix usage bars,
-// crisp smooth Blex Mono feeds (4.5 px cap height anti-aliased into 16 levels, with bundled CJK pixel fallback),
-// and a dotted bottom whisper rail with a glowing raindrop orb + phosphor trail.
+// threads with anchor nodes, Veil-matched tight stroke-hugging clock bloom (post pass, r=3, peak <= L3 at
+// 1-2 px, L1 at 3-5 px, zero oval halo), Veil+1 Bayer-dithered tight halos (peak <= L4 at 1-2 px, fading
+// monotonically to L1 by 6-8 px, zero stepped rings or flat ovals) on the focal meeting row, side anchors,
+// and selected-module raindrop orb, 3x15 dot-matrix usage bars, crisp smooth Blex Mono feeds (4.5 px cap
+// height anti-aliased into 16 levels, with bundled CJK pixel fallback), and a dotted bottom whisper rail
+// with a glowing raindrop orb + phosphor trail.
 //
 // Concept-art proportions with all small text sized by cap height in smooth Blex Mono / Roboto Mono
 // (4.5 px feeds/meters/market rows, 5.0 px weather/rail, 5.5 px date/meeting, 6.0 px exchange, 19.5 px clock),
@@ -91,9 +93,9 @@ type LayoutSpec = {
 
 const LAYOUT: LayoutSpec = {
   lx: 34, rx: W - 35, textLeft: 46, rightX: 531,
-  clockCap: 19.5, clockAltCap: 15, clockY: 32, clockBloom: [87, 32, 54, 21, 2.5],
+  clockCap: 19.5, clockAltCap: 15, clockY: 32, clockBloom: [87, 32, 54, 21, 0],
   dateCap: 5.5, dateY: 49, wxCap: 5.0, wxY: 59, wxMaxRight: 184,
-  mtgCap: 5.5, mtgY: 29, mtgRibbonX0: 394, mtgRibbonY0: 22, mtgRibbonY1: 36, mtgMaxW: 128,
+  mtgCap: 5.5, mtgY: 29, mtgRibbonX0: 394, mtgRibbonY0: 21, mtgRibbonY1: 37, mtgMaxW: 128,
   mktOpenCap: 6.0, mktOpenY: 50, mktRowCap: 4.5, mktRowsY: [61, 70, 79],
   barYs: [168, 178, 188, 198, 208], barCap: 4.5, barX: 70, barValX: 135,
   barCols: 15, barPitchX: 3, barPitchY: 2, barDotW: 2, barDotH: 1,
@@ -102,6 +104,52 @@ const LAYOUT: LayoutSpec = {
   railY: 261, railCap: 5.0, railSpan: 170, railStep: 34,
   veilPeak: 3.4, veilCols: [6, 13, 20, 27, 41, 48, 55, 62, 69, 76],
 };
+
+// Exported glow calibration constants & continuous profiles:
+// - Clock: exact Veil Meridian tight stroke bloom (r=3, gain=0.36, cap=0.22 -> peak <= L3 at 1-2 px, L1 at 3-5 px).
+// - Side anchors, focal meeting row, and selected-module orb: Veil + 1 tight Bayer-dithered profile
+//   (peak <= L4 at 1-2 px outside core/strokes, decaying monotonically to L1 by 6-8 px, 0 beyond ~9 px, no flat ovals).
+// - Outer rain-dot veils and datum threads kept at design strength (<= L3) with softened halos only.
+export const CLOCK_BLOOM_RADIUS = 3;
+export const CLOCK_BLOOM_GAIN = 0.36;
+export const CLOCK_BLOOM_CAP = 0.22;
+export const ACCENT_BLOOM_RADIUS = 4;
+export const ACCENT_BLOOM_GAIN = 0.42;
+export const ACCENT_BLOOM_CAP = 4 / 15; // Veil clock cap (L3) + 1 level = L4 max at 1-2 px
+export const SIDE_VEIL_PEAK = 3.4;
+export const DATUM_THREAD_PEAK = 3.4;
+export const ANCHOR_HALO_PEAK = 3.8;
+export const ANCHOR_HALO_RADIUS = 8.5; // 1.5 px core -> halo extends 1-7 px outside core edge (L4 -> L1 -> 0)
+export const ORB_GLOW_PEAK = 4.2;
+export const ORB_GLOW_CORE_R = 3.2;    // raindrop core radius (~3 px)
+export const ORB_GLOW_FALLOFF = 8.0;   // halo decays monotonically from core edge out to ~8 px (L4 at 1-2 px -> L1 at 6-8 px -> 0)
+
+// 4x4 ordered Bayer dithering matrix normalized to [-0.5, +0.5] for smooth 16-level transitions without hard rims.
+const BAYER_4 = [
+  0, 8, 2, 10,
+  12, 4, 14, 6,
+  3, 11, 1, 9,
+  15, 7, 13, 5,
+];
+const bayerOffset = (x: number, y: number) => (BAYER_4[((y & 3) << 2) | (x & 3)] + 0.5) / 16 - 0.5;
+
+// Continuous monotonic radial glow level outside the raindrop core (L4 at 1-2 px -> L1 at 6-8 px -> 0 at >8 px).
+export function orbGlowLevel(x: number, y: number, orbX: number, orbY: number): number {
+  const dist = Math.hypot(x - orbX, (y - orbY) * 1.15);
+  const edgeDist = Math.max(0, dist - ORB_GLOW_CORE_R);
+  if (edgeDist >= ORB_GLOW_FALLOFF) return 0;
+  const u = edgeDist / ORB_GLOW_FALLOFF;
+  return ORB_GLOW_PEAK * Math.pow(1 - u, 1.75);
+}
+
+// Continuous monotonic radial halo outside a 3x3 datum anchor node (L4 at 1-2 px -> L1 at 6-7 px -> 0).
+export function anchorHaloLevel(x: number, y: number, cx: number, cy: number, peak = ANCHOR_HALO_PEAK): number {
+  const dist = Math.hypot(x - cx, y - cy);
+  const edgeDist = Math.max(0, dist - 1.5);
+  const span = ANCHOR_HALO_RADIUS - 1.5;
+  if (edgeDist >= span) return 0;
+  return peak * Math.pow(1 - edgeDist / span, 1.8);
+}
 
 // Short labels tuned for Rain Archive's compact usage column while falling back cleanly to the field's own short label.
 const USAGE_SHORT: Record<string, string> = {
@@ -268,35 +316,45 @@ function drawMixedText(
   return fit.width;
 }
 
-// ---- Atmospheric Backdrop Buffer (exact 0..15 G2 levels, run-length emitted via fillRect) ----
+// ---- Atmospheric Backdrop Buffer (exact 0..15 G2 levels, Bayer-dithered glows, run-length fillRect) ----
 function createGlowBuffer() {
   const buf = new Float32Array(W * H);
-  const putMax = (x: number, y: number, v: number) => {
+  const ditherMask = new Uint8Array(W * H); // 1 for continuous soft glows (dithered), 0 for crisp pixel elements
+  const putMax = (x: number, y: number, v: number, dither = false) => {
     const ix = Math.round(x), iy = Math.round(y);
     if (ix < 0 || ix >= W || iy < 0 || iy >= H) return;
     const i = iy * W + ix;
-    if (v > buf[i]) buf[i] = v;
+    if (v > buf[i]) {
+      buf[i] = v;
+      ditherMask[i] = dither ? 1 : 0;
+    }
   };
   const addSoftEllipse = (cx: number, cy: number, rx: number, ry: number, peak: number) => {
+    if (peak <= 0) return;
     const x0 = Math.max(0, Math.floor(cx - rx)), x1 = Math.min(W - 1, Math.ceil(cx + rx));
     const y0 = Math.max(0, Math.floor(cy - ry)), y1 = Math.min(H - 1, Math.ceil(cy + ry));
     for (let y = y0; y <= y1; y++) {
       const dy = (y - cy) / ry;
       for (let x = x0; x <= x1; x++) {
         const dx = (x - cx) / rx;
-        const d2 = dx * dx + dy * dy;
-        if (d2 >= 1) continue;
-        const v = peak * Math.pow(1 - d2, 1.85);
-        const i = y * W + x;
-        if (v > buf[i]) buf[i] = v;
+        const r = Math.hypot(dx, dy);
+        if (r >= 1) continue;
+        const v = peak * Math.pow(1 - r, 1.85);
+        putMax(x, y, v, true);
       }
     }
   };
-  const addAnchorNode = (cx: number, cy: number, core = 12, halo = 3.2) => {
-    addSoftEllipse(cx, cy, 5.5, 5.5, halo);
+  const addAnchorNode = (cx: number, cy: number, core = 12, halo = ANCHOR_HALO_PEAK) => {
+    const r = Math.ceil(ANCHOR_HALO_RADIUS);
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, Math.ceil(cy + r)); y++) {
+      for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, Math.ceil(cx + r)); x++) {
+        const v = anchorHaloLevel(x, y, cx, cy, halo);
+        if (v > 0.12) putMax(x, y, v, true);
+      }
+    }
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
-        putMax(cx + dx, cy + dy, dx === 0 && dy === 0 ? core : Math.round(core * 0.55));
+        putMax(cx + dx, cy + dy, dx === 0 && dy === 0 ? core : Math.round(core * 0.55), false);
       }
     }
   };
@@ -306,14 +364,21 @@ function createGlowBuffer() {
     const ky0 = Math.round(H / 2 - kc.h / 2), ky1 = Math.round(H / 2 + kc.h / 2);
     for (let y = ky0; y < ky1; y++) for (let x = kx0; x < kx1; x++) buf[y * W + x] = 0;
 
+    const quant = (x: number, y: number) => {
+      const i = y * W + x;
+      const raw = buf[i];
+      if (raw <= 0) return 0;
+      const v = ditherMask[i] ? (raw <= 0.12 ? 0 : raw + bayerOffset(x, y) * 0.42) : raw;
+      return clamp(Math.round(v), 0, 15);
+    };
+
     for (let y = 0; y < H; y++) {
-      const row = y * W;
       let x = 0;
       while (x < W) {
-        const lv = clamp(Math.round(buf[row + x]), 0, 15);
+        const lv = quant(x, y);
         if (lv === 0) { x++; continue; }
         let e = x + 1;
-        while (e < W && clamp(Math.round(buf[row + e]), 0, 15) === lv) e++;
+        while (e < W && quant(e, y) === lv) e++;
         ctx.fillStyle = ink(lv);
         ctx.fillRect(x, y, e - x, 1);
         x = e;
@@ -335,16 +400,16 @@ function paintAtmosphere(
   const g = createGlowBuffer();
   const { lx, rx } = spec;
 
-  // 1. Vertical outer datum threads (fading softly at top & bottom tips)
+  // 1. Vertical outer datum threads (design thread kept, capped at L3 so it never reads as glare)
   for (let y = 10; y <= 274; y++) {
     const fadeTop = clamp((y - 10) / 20, 0, 1);
     const fadeBot = clamp((274 - y) / 20, 0, 1);
-    const v = 3.8 * Math.min(fadeTop, fadeBot);
+    const v = DATUM_THREAD_PEAK * Math.min(fadeTop, fadeBot);
     g.putMax(lx, y, v);
     g.putMax(rx, y, v);
   }
 
-  // 2. Fading outer micro-dot rain coordinate veils (levels 1-3 along the far edges; masked off text blocks)
+  // 2. Fading outer micro-dot rain coordinate veils (design L1-3 dots preserved; masked off text blocks)
   const leftCols = spec.veilCols;
   const maxColX = leftCols[leftCols.length - 1];
   for (let ci = 0; ci < leftCols.length; ci++) {
@@ -366,41 +431,28 @@ function paintAtmosphere(
     }
   }
 
-  // 3. Soft localized Gaussian bloom behind hero clock (NEVER on small body text!)
+  // 3. Hero clock datum anchor (clock glow itself is a Veil-matched tight stroke-hugging post() bloom, no oval!)
   if (opts.hasClock) {
-    const [bx, by, brx, bry, bpk] = spec.clockBloom;
-    g.addSoftEllipse(bx, by, brx, bry, bpk);
-    g.addAnchorNode(lx, spec.clockY, 12, 3.0);
+    g.addAnchorNode(lx, spec.clockY, 12, ANCHOR_HALO_PEAK);
   }
 
-  // 4. Soft horizontal L1-L2.2 fog highlight ribbon behind the upper-right focal meeting row
+  // 4. Focal meeting datum anchor (meeting row glow is a Veil+1 tight stroke-hugging post() bloom, no flat pill!)
   if (opts.hasMeeting) {
-    const cy = (spec.mtgRibbonY0 + spec.mtgRibbonY1) / 2;
-    const halfH = (spec.mtgRibbonY1 - spec.mtgRibbonY0) / 2 + 0.5;
-    for (let y = spec.mtgRibbonY0; y <= spec.mtgRibbonY1; y++) {
-      const vy = 1 - Math.pow(Math.abs(y - cy) / halfH, 2);
-      if (vy <= 0) continue;
-      for (let x = spec.mtgRibbonX0; x <= rx - 2; x++) {
-        const vxLeft = x < spec.mtgRibbonX0 + 30 ? (x - spec.mtgRibbonX0) / 30 : 1;
-        const vxRight = x > rx - 8 ? clamp((rx - x) / 8, 0.35, 1) : 1;
-        g.putMax(x, y, 2.2 * vxLeft * vxRight * Math.pow(vy, 0.75));
-      }
-    }
-    g.addAnchorNode(rx, spec.mtgY, 12, 3.2);
+    g.addAnchorNode(rx, spec.mtgY, 12, ANCHOR_HALO_PEAK);
   }
 
-  // 5. Quiet datum anchor nodes for markets, messages, and coding alerts
-  if (opts.hasMkt) g.addAnchorNode(rx, spec.mktOpenY, 11, 2.6);
+  // 5. Quiet datum anchor nodes for markets, messages, and coding alerts (Bayer-dithered tight halos <= L4 -> L1)
+  if (opts.hasMkt) g.addAnchorNode(rx, spec.mktOpenY, 11, 3.0);
   if (opts.hasMsgs) {
-    g.addAnchorNode(lx, spec.msgsY, 10, 2.2);
-    g.addAnchorNode(lx, spec.msgsY + spec.msgsPitch, 8, 1.8);
+    g.addAnchorNode(lx, spec.msgsY, 10, 2.6);
+    g.addAnchorNode(lx, spec.msgsY + spec.msgsPitch, 8, 2.0);
   }
   if (opts.hasCoding) {
-    g.addAnchorNode(rx, spec.codingY, opts.hasWaiting ? 13 : 10, opts.hasWaiting ? 3.4 : 2.2);
-    g.addAnchorNode(rx, spec.codingY + spec.codingPitch, 9, 2.0);
+    g.addAnchorNode(rx, spec.codingY, opts.hasWaiting ? 13 : 10, opts.hasWaiting ? ANCHOR_HALO_PEAK : 2.6);
+    g.addAnchorNode(rx, spec.codingY + spec.codingPitch, 9, 2.2);
   }
 
-  // 6. Bottom whisper dotted horizon rail + glowing raindrop orb + 3 fading phosphor trail droplets
+  // 6. Bottom whisper dotted horizon rail + tight Bayer-dithered Veil+1 orb halo + 3 fading phosphor droplets
   if (opts.hasRail) {
     const ry = 275;
     for (let x = 166; x <= 410; x += 5) {
@@ -410,7 +462,18 @@ function paintAtmosphere(
       const lv = Math.max(1, Math.round(edge * 4.5));
       g.putMax(x, ry, lv);
     }
-    g.addSoftEllipse(orbX, ry, 13, 10, 4.2);
+    // Tight Bayer-dithered radial halo around the raindrop orb (L4 at 1-2 px outside core -> L1 by 6-8 px -> 0)
+    const reach = Math.ceil(ORB_GLOW_CORE_R + ORB_GLOW_FALLOFF);
+    const gx0 = Math.max(0, Math.floor(orbX - reach));
+    const gx1 = Math.min(W - 1, Math.ceil(orbX + reach));
+    const gy0 = Math.max(200, Math.floor(ry - reach));
+    const gy1 = Math.min(H - 1, Math.ceil(ry + reach));
+    for (let y = gy0; y <= gy1; y++) {
+      for (let x = gx0; x <= gx1; x++) {
+        const v = orbGlowLevel(x, y, orbX, ry);
+        if (v > 0.12) g.putMax(x, y, v, true);
+      }
+    }
     const dropRows: [number, number, number][] = [
       [-5, 0, 11],
       [-4, 0, 14],
@@ -432,7 +495,7 @@ function paintAtmosphere(
     for (const [offset, lv] of trail) {
       const tx = orbX + orbTrailDir * offset;
       if (tx >= 170 && tx <= 406) {
-        g.addSoftEllipse(tx, ry, 3.5, 3.5, Math.max(1.2, lv * 0.28));
+        g.addSoftEllipse(tx, ry, 4.0, 3.5, Math.min(2.2, lv * 0.2));
         g.putMax(tx, ry, lv);
         g.putMax(tx + 1, ry, lv);
         g.putMax(tx, ry - 1, Math.max(2, Math.round(lv * 0.85)));
@@ -764,6 +827,118 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
   return report;
 }
 
+// Post-pass: tight stroke-hugging blooms matching Veil Meridian's clock bloom (r=3, peak <= L3 at 1-2 px,
+// L1 at 3-5 px) for the clock, and Veil+1 (Bayer-dithered, peak <= L4 at 1-2 px, L1 by 6-8 px, zero flat
+// ovals or stepped rings) for the upper-right focal meeting row and bottom selected module label.
+function parseHexInk(hex: string): [number, number, number] {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  const n = m ? parseInt(m[1], 16) : 0x4dff7a;
+  return [n >> 16, (n >> 8) & 255, n & 255];
+}
+
+function postRainArchive(rgba: Uint8ClampedArray, w: number, h: number, frame: HudStyleFrame): void {
+  const ink = parseHexInk(frame.design.global.ink);
+  const ch = ink[1] >= ink[0] && ink[1] >= ink[2] ? 1 : ink[0] >= ink[2] ? 0 : 2;
+  const full = Math.max(1, ink[ch]);
+  const kc = frame.design.global.keepClear ?? { w: 180, h: 110 };
+  const kcX0 = Math.floor(w / 2 - kc.w / 2), kcX1 = Math.ceil(w / 2 + kc.w / 2);
+  const kcY0 = Math.floor(h / 2 - kc.h / 2), kcY1 = Math.ceil(h / 2 + kc.h / 2);
+
+  const bloomRect = (x0: number, y0: number, x1: number, y1: number, r: number, gain: number, capV: number, dither = false) => {
+    const ax0 = clamp(Math.floor(x0), 0, w - 1);
+    const ax1 = clamp(Math.ceil(x1), 0, w - 1);
+    const ay0 = clamp(Math.floor(y0), 0, h - 1);
+    const ay1 = clamp(Math.ceil(y1), 0, h - 1);
+    const bw = ax1 - ax0 + 1;
+    const bh = ay1 - ay0 + 1;
+    if (bw <= 1 || bh <= 1) return;
+
+    const src = new Float32Array(bw * bh);
+    const tmp = new Float32Array(bw * bh);
+    for (let yy = 0; yy < bh; yy++) {
+      for (let xx = 0; xx < bw; xx++) {
+        src[yy * bw + xx] = rgba[((ay0 + yy) * w + (ax0 + xx)) * 4 + ch] / full;
+      }
+    }
+    const span = 2 * r + 1;
+    for (let yy = 0; yy < bh; yy++) {
+      for (let xx = 0; xx < bw; xx++) {
+        let sum = 0;
+        for (let k = -r; k <= r; k++) sum += src[yy * bw + clamp(xx + k, 0, bw - 1)];
+        tmp[yy * bw + xx] = sum / span;
+      }
+    }
+    for (let yy = 0; yy < bh; yy++) {
+      for (let xx = 0; xx < bw; xx++) {
+        let sum = 0;
+        for (let k = -r; k <= r; k++) sum += tmp[clamp(yy + k, 0, bh - 1) * bw + xx];
+        const rawLv = Math.min(capV, (sum / span) * gain) * 15;
+        const gx = ax0 + xx, gy = ay0 + yy;
+        const dLv = dither ? (rawLv <= 0.12 ? 0 : rawLv + bayerOffset(gx, gy) * 0.42) : rawLv;
+        if (dLv < 0.5) continue;
+        if (gx >= kcX0 && gx < kcX1 && gy >= kcY0 && gy < kcY1) continue;
+        const v = Math.min(capV, dLv / 15);
+        const i = gy * w + gx;
+        if (v > rgba[i * 4 + ch] / full) {
+          rgba[i * 4] = Math.round(ink[0] * v);
+          rgba[i * 4 + 1] = Math.round(ink[1] * v);
+          rgba[i * 4 + 2] = Math.round(ink[2] * v);
+          rgba[i * 4 + 3] = 255;
+        }
+      }
+    }
+  };
+
+  // 1. Clock: exact Veil Meridian tight stroke bloom (r=3, gain=0.36, cap=0.22 -> peak <= L3 at 1-2 px, L1 at 3-5 px).
+  const timeSlot = frame.design.slots.find(s => s.show && s.id === 'time');
+  if (timeSlot) {
+    bloomRect(
+      LAYOUT.textLeft - 5,
+      LAYOUT.clockY - LAYOUT.clockCap / 2 - 5,
+      LAYOUT.textLeft + 106,
+      LAYOUT.clockY + LAYOUT.clockCap / 2 + 2,
+      CLOCK_BLOOM_RADIUS,
+      CLOCK_BLOOM_GAIN,
+      CLOCK_BLOOM_CAP,
+      false,
+    );
+  }
+
+  // 2. Upper-right focal meeting row: tight Bayer-dithered Veil+1 stroke bloom (no flat pill).
+  const hasMeeting = frame.design.slots.some(s => s.show && (s.id === 'mtg_title' || s.id === 'mtg_in'));
+  if (hasMeeting) {
+    bloomRect(
+      LAYOUT.mtgRibbonX0,
+      LAYOUT.mtgY - 9,
+      LAYOUT.rightX + 4,
+      LAYOUT.mtgY + 9,
+      ACCENT_BLOOM_RADIUS,
+      ACCENT_BLOOM_GAIN,
+      ACCENT_BLOOM_CAP,
+      true,
+    );
+  }
+
+  // 3. Bottom selected-module label: tight Bayer-dithered Veil+1 stroke bloom matching the orb halo below it.
+  const modSlot = frame.design.slots.find(s => s.show && s.id === 'modules');
+  const modules = frame.rail.modules.filter(Boolean);
+  if (modSlot && modules.length) {
+    const ball = clamp(Math.round(frame.rail.ball), 0, modules.length - 1);
+    const xs = railPositions(modules, LAYOUT);
+    const bx = xs[ball] ?? W / 2;
+    bloomRect(
+      bx - 18,
+      LAYOUT.railY - 8,
+      bx + 18,
+      LAYOUT.railY + 7,
+      ACCENT_BLOOM_RADIUS,
+      ACCENT_BLOOM_GAIN,
+      ACCENT_BLOOM_CAP,
+      true,
+    );
+  }
+}
+
 export function rainArchive(_hud?: HudRenderer): HudStyle {
   return {
     id: 'rain-archive',
@@ -772,5 +947,6 @@ export function rainArchive(_hud?: HudRenderer): HudStyle {
     design: RAIN_ARCHIVE_DESIGN,
     resetLabel: 'Rain Archive',
     draw: drawRainArchive,
+    post: postRainArchive,
   };
 }

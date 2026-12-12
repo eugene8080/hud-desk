@@ -16,6 +16,7 @@ const data = load('hud-home/hud-data.ts');
 const render = load('hud-home/hud-render.ts');
 const stylesMod = load('hud-home/styles/index.ts');
 const rainArchiveMod = load('hud-home/styles/rain-archive.ts');
+const veilMod = load('hud-home/styles/veil-meridian.ts');
 const home = load('hud-home/hud-home.ts');
 const weather = load('hud-home/hud-weather.ts');
 const phoneHudMod = load('hud-home/phone-hud.ts');
@@ -207,4 +208,115 @@ test('Phone HUD card switches style via #hud-style and renders flat compact hair
   // Every Rain Archive slot row title in Settings > HUD home is unique.
   const titles = [...document.querySelectorAll('#hud-slots .hud-slot-t')].map(n => n.textContent);
   assert.equal(new Set(titles).size, titles.length, titles.join(' | '));
+});
+
+test('Rain Archive glows stay within Veil Meridian measured bounds (clock exact, side/orb Veil+1 tight dithered halos)', () => {
+  const hud = makeHud();
+  hud.setStyle('rain-archive');
+  const style = hud.style();
+  assert.equal(typeof style.post, 'function', 'Rain Archive exposes post() for Veil-matched clock & Veil+1 accent blooms');
+
+  // 1. Clock bloom parameters match Veil Meridian (r=3, gain=0.36, cap=0.22 -> peak <= L3 within 1-5 px of strokes).
+  assert.equal(rainArchiveMod.CLOCK_BLOOM_RADIUS, 3);
+  assert.equal(rainArchiveMod.CLOCK_BLOOM_GAIN, 0.36);
+  assert.ok(rainArchiveMod.CLOCK_BLOOM_CAP <= 0.22 + 1e-9);
+  assert.equal(rainArchiveMod.ACCENT_BLOOM_RADIUS, 4);
+  assert.ok(rainArchiveMod.ACCENT_BLOOM_CAP <= 4 / 15 + 1e-9, 'accent bloom capped at Veil clock + 1 level (L4)');
+
+  // Verify post() on synthetic L15 clock strokes produces a tight <=L3 halo within <=5 px and never touches keep-clear.
+  const W = 576, H = 288;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
+  for (let y = 23; y <= 41; y++) for (const sx of [50, 66, 82, 98, 114]) {
+    for (let dx = 0; dx < 3; dx++) {
+      const idx = (y * W + sx + dx) * 4;
+      rgba[idx] = 0x4d; rgba[idx + 1] = 0xff; rgba[idx + 2] = 0x7a;
+    }
+  }
+  const shown = home.demoDesign(hud.design());
+  const f = render.styleFrame(hud.hud, shown, hud.data(), { bridge: true, demo: true, now: NOW });
+  style.post(rgba, W, H, f);
+  const postPanel = render.panelPixels(rgba, shown, 15);
+  let clockHaloPeak = 0, clockHaloMaxDist = 0;
+  for (let y = 10; y <= 52; y++) for (let x = 35; x <= 156; x++) {
+    const lv = Math.round(postPanel[y * W + x] / 17);
+    if (lv === 0 || lv >= 14) continue;
+    if (lv > clockHaloPeak) clockHaloPeak = lv;
+    let minD = 999;
+    for (const sx of [50, 66, 82, 98, 114]) {
+      const dx = x < sx ? sx - x : x > sx + 2 ? x - (sx + 2) : 0;
+      const dy = y < 23 ? 23 - y : y > 41 ? y - 41 : 0;
+      const d = Math.hypot(dx, dy);
+      if (d < minD) minD = d;
+    }
+    if (minD > clockHaloMaxDist) clockHaloMaxDist = minD;
+  }
+  assert.ok(clockHaloPeak >= 1 && clockHaloPeak <= 3, `clock halo peak must match Veil (1..3), got L${clockHaloPeak}`);
+  assert.ok(clockHaloMaxDist <= 5.0, `clock halo must stay tight within <=5 px of strokes, got ${clockHaloMaxDist.toFixed(1)} px`);
+
+  // 2. Analytical Veil+1 anchor halo & bottom orb profiles stay bounded and decay monotonically to 0 by 6-8 px outside core.
+  assert.ok(rainArchiveMod.SIDE_VEIL_PEAK <= veilMod.CRESCENT_WASH_PEAK, `side veil dots <= Veil crescent (${veilMod.CRESCENT_WASH_PEAK})`);
+  assert.ok(rainArchiveMod.DATUM_THREAD_PEAK <= 3.5, `datum thread capped at <= L3, got ${rainArchiveMod.DATUM_THREAD_PEAK}`);
+  assert.ok(rainArchiveMod.ANCHOR_HALO_PEAK <= 4.0, `anchor halo peak <= L4, got ${rainArchiveMod.ANCHOR_HALO_PEAK}`);
+  assert.ok(rainArchiveMod.ORB_GLOW_PEAK <= 4.5 && rainArchiveMod.ORB_GLOW_PEAK <= veilMod.RAIL_GLOW_PEAK,
+    `orb glow peak ${rainArchiveMod.ORB_GLOW_PEAK} must stay within Veil+1 (<= L4) and <= Veil rail (${veilMod.RAIL_GLOW_PEAK})`);
+
+  let prevAnchor = Infinity;
+  for (let d = 1; d <= 9; d++) {
+    const v = rainArchiveMod.anchorHaloLevel(34 + d, 32, 34, 32);
+    assert.ok(v <= prevAnchor + 1e-9, `anchor halo monotonic at d=${d}`);
+    prevAnchor = v;
+  }
+  assert.equal(prevAnchor, 0, 'anchor halo decays completely to 0 by 9 px');
+
+  let prevOrb = Infinity;
+  const orbLevels = new Set();
+  for (let edge = 0; edge <= 10; edge++) {
+    const v = rainArchiveMod.orbGlowLevel(203 + rainArchiveMod.ORB_GLOW_CORE_R + edge, 275, 203, 275);
+    assert.ok(v <= prevOrb + 1e-9, `orb glow monotonic at edge=${edge}: ${v} > ${prevOrb}`);
+    prevOrb = v;
+    if (Math.round(v) > 0) orbLevels.add(Math.round(v));
+  }
+  assert.equal(prevOrb, 0, 'orb halo decays completely to 0 beyond ~8 px outside core');
+  assert.ok(orbLevels.size >= 3, `orb glow spans >= 3 distinct non-zero levels before 0, got [${[...orbLevels].join(', ')}]`);
+
+  // 3. Actual quantized 16-level frame confirms zero clock oval, zero flat meeting pill, rain dots/threads <= L3, and tight <= L4 orb halo.
+  const frame = hud.frame();
+  const full = new Uint8Array(W * H);
+  const offsets = [[0, 0], [288, 0], [0, 144], [288, 144]];
+  for (let t = 0; t < 4; t++) {
+    const [ox, oy] = offsets[t];
+    for (let y = 0; y < 144; y++) for (let x = 0; x < 288; x++) full[(oy + y) * W + ox + x] = Math.round(frame.tiles[t][y * 288 + x] / 17);
+  }
+  // Above the clock digits (where the old 108x42 oval sat): must be 100% clear (0).
+  let oldOvalLit = 0;
+  for (let y = 11; y <= 19; y++) for (let x = 42; x <= 142; x++) if (full[y * W + x] > 0) oldOvalLit++;
+  assert.equal(oldOvalLit, 0, `old clock oval area above digits must be clear, found ${oldOvalLit} lit px`);
+
+  // Left of the meeting text (where the old flat 146x15 pill extended): must be 100% clear (0).
+  let oldPillLit = 0;
+  for (let y = 21; y <= 37; y++) for (let x = 394; x <= 418; x++) if (full[y * W + x] > 0) oldPillLit++;
+  assert.equal(oldPillLit, 0, `old flat meeting pill tail must be gone, found ${oldPillLit} lit px`);
+
+  // Side rain-dot veil & datum thread preserved at <= L3.
+  let veilPeak = 0, threadPeak = 0;
+  for (let y = 80; y <= 155; y++) {
+    if (full[y * W + 34] > threadPeak) threadPeak = full[y * W + 34];
+    for (let x = 4; x <= 80; x++) if (x !== 34 && full[y * W + x] > veilPeak) veilPeak = full[y * W + x];
+  }
+  assert.ok(veilPeak >= 2 && veilPeak <= 3, `side rain-veil dots preserved at L2-L3, got L${veilPeak}`);
+  assert.ok(threadPeak >= 2 && threadPeak <= 3, `datum thread capped at L2-L3, got L${threadPeak}`);
+
+  // Bottom selected-module orb halo (ball=0 -> orbX=203, orbY=275, outside drop core d>5, excluding rail dots and right-side trail droplets): peak <= L4 and 0 by d>=13.
+  let orbHaloPeak = 0, orbFarLit = 0;
+  for (let y = 265; y < H; y++) for (let x = 165; x <= 245; x++) {
+    if (y === 275 && Math.abs(x - 203) >= 8) continue;
+    if (x >= 209 && Math.abs(y - 275) <= 4) continue; // skip the 3 fading phosphor trail droplets and their micro-halos
+    const d = Math.hypot(x - 203, y - 275);
+    const lv = full[y * W + x];
+    if (d > 5.0 && lv > orbHaloPeak) orbHaloPeak = lv;
+    if (d >= 13.0 && lv > 0) orbFarLit++;
+  }
+  assert.ok(orbHaloPeak >= 1 && orbHaloPeak <= 4, `bottom orb halo peak must be L1-L4, got L${orbHaloPeak}`);
+  assert.equal(orbFarLit, 0, `bottom orb halo must decay to 0 by 13 px from orb centre, found ${orbFarLit} lit px`);
 });

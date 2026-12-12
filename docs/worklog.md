@@ -16,6 +16,31 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_253d313a3223`; branch
+`eugene8080/hud-track2-visdev` fast-forwarded to `main` `74e061e`, NOT merged back, no beta, no push): softened
+**Rain Archive**'s clock, side-panel, and bottom-module glows (`app/src/hud-home/styles/rain-archive.ts`) after
+Eugene's G2 check on beta 1.0.282, calibrating against **Veil Meridian**'s subtle clock bloom measured on real Chromium
+16-level Demo renders (`bloomRect(r=3, gain=0.36, cap=0.22)` -> peak **L3**, max distance **5 px** from strokes,
+`1 px` avg `1.89`, `2 px` avg `1.32`, `3–5 px` L1, `0` beyond `5 px`). Replaced Rain Archive's stepped `108 × 42 px`
+clock oval (`234` lit px above digits alone) with Veil Meridian's exact tight `r = 3` clock stroke bloom in
+`postRainArchive` (measured AFTER: peak **L3**, max distance **4 px**, `1 px` avg `1.58`, `2 px` avg `1.21`, `3 px` avg
+`1.03`, `4 px` L1, `0` lit px in the old oval). Replaced the `146 × 15 px` flat stepped meeting pill (`214` L2 + `274`
+L1 px left of text -> `0` flat pill px) with tight Bayer-dithered Veil+1 stroke bloom (`r = 4`, `gain = 0.42`,
+`cap = 4/15` -> `<= L4` within `4–7 px` of letters). Preserved the side rain-coordinate dots (peak **L3**) and datum
+threads (capped **L4 -> L3**), and switched side anchor halos (`ANCHOR_HALO_PEAK = 3.8`, `r = 8.5`) and the bottom
+raindrop orb halo (`ORB_GLOW_PEAK = 4.2`, core `3.2`, falloff `8.0`, plus matching Veil+1 stroke bloom on active `CODE`)
+to monotonic 4×4 Bayer-dithered falloffs (`<= L4` at `1–2 px` outside core, decaying smoothly to L1 by `6–8 px` and `0`
+beyond `~8 px`; orb avg at `5 / 8 / 12 px` from core: `2.95 / 1.16 / 0.00` hard cliff -> `2.61 / 0.71 / 0.11` dithered
+smoothly to `0` by `13 px`). Clear glass improved `94.4% -> 95.0%` L0 (`100%` clear `180 × 110` centre, `16/16` G2
+levels, `0` warnings); layout, scale, `4.5 px` smooth Blex Mono small text, and `3 × 15` dot-matrix bars unchanged.
+Exported BEFORE / AFTER / Veil Meridian 3-up comparison with 2× details to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\05-rain-archive\compare-glow.png` and sent comparison
+and 2× preview to Eugene's Telegram. Checks: `npx --prefix app tsc -p app --noEmit` (0 errors),
+`npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (Track 1 unchanged), added
+glow-bounds and monotonic-falloff assertions in `tests/hud-rain-archive.test.mjs` (`5/5` pass), and full suite
+`node --test --test-concurrency=8 tests/*.test.mjs` (`1,869` passed, `2` skipped, `0` failed). NOT done: merge to
+`main`, beta upload, push, or physical G2 check.
+
 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): merged 5cbb32f (perspective text, shared text-warp.ts,
 Veil washes; Antigravity), e236e91 (darker fills <= level 2 and >= 10-level text contrast for Smoked Optics, Smoked
 Strata, Phosphor Strata; Antigravity), 5997812 (Rain Archive small text in smooth Blex Mono by cap height 4.5 px;
