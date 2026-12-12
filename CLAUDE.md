@@ -106,7 +106,17 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-11 UTC from the newest worklog entries:
+Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_253d313a3223`; branch on `main`
+  `74e061e`, NOT merged back): softened **Rain Archive** (`app/src/hud-home/styles/rain-archive.ts`) glows after G2
+  check on beta 1.0.282 — replaced the stepped `108 × 42 px` clock oval with Veil Meridian's tight `r = 3` stroke
+  bloom (peak L3, `<= 4 px` spread, matching Veil's L3 / `5 px`), removed the flat `146 × 15 px` meeting pill, kept
+  side rain-coordinate dots (L3) and datum threads (capped L4 -> L3), and gave the focal meeting row, side anchor
+  halos, and bottom selected `CODE` + raindrop orb tight monotonic 4×4 Bayer-dithered Veil+1 halos (`<= L4` at 1–2 px,
+  fading to L1 by 6–8 px, `95.0%` L0 clear glass, `100%` clear centre). Exported BEFORE / AFTER / Veil Meridian
+  comparison to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\05-rain-archive\compare-glow.png` and
+  sent previews to Telegram. Verified `tsc`, app build, Track 1 check, `tests/hud-rain-archive.test.mjs` (`5/5`), and
+  full suite `1,869/1,871` pass (`2` skipped, `0` fail). Open: coordinator merge, beta, and Eugene's G2 check.
 - 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): HUD style fixes, News Chrome-tab recovery, Extra dimming
   everywhere. Open: Eugene reloads the extension in Work Chrome; G2 checks.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_db48347ebb8c`; branch on `main`
