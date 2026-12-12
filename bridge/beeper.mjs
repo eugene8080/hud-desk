@@ -433,6 +433,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         rows.set(item.id, {
           id: item.id, title: text(item.title), date: date(item.lastActivity) || date(item.preview?.timestamp),
           unread: Number(item.unreadCount) > 0 || item.isMarkedUnread === true, unreadCount: unreadCount(item.unreadCount),
+          pinned: item.isPinned === true,
           readOnly: item.isReadOnly === true, account: item.accountID, network: text(item.network),
           previewPdf, capabilities: shareCapabilities(item.capabilities),
           previewText: text(item.preview?.text), previewType: text(item.preview?.type),
@@ -611,7 +612,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         const network = catalog.get(item.account) ?? item.network;
         return !networks.size || networks.has(watch ? network.toLowerCase() : network);
       };
-      if (rawSize === null) await before(Promise.all(waits), deadline);
+      if (rawSize === null && !watch) await before(Promise.all(waits), deadline);
       else {
         if (!accounts.ready) await before(accounts.refresh(), deadline);
         const catalog = accounts.read(new Map());
@@ -625,6 +626,8 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         await chats.waitFor(snapshot => {
           if (!snapshot) return false;
           if (!snapshot.partial) return true;
+          // An older Beeper page can hold a pin that outranks any unpinned chat already read.
+          if (watch) return false;
           if (!networks.size && !unreadFirst) return snapshot.items.size > end;
           let matches = 0;
           for (const item of snapshot.items.values()) {
@@ -635,8 +638,11 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       }
       const catalog = accounts.read(new Map());
       const { items, partial } = chats.read({ items: new Map(), partial: false });
+      if (watch && (!chats.ready || partial)) throw new BeeperError('beeper-stale', 503);
       // Sorted before paging, so the pages, row 0's count and the network filter agree in either order.
-      const matches = [...items.values()].filter(item => matchesNetwork(item, catalog)).sort(unreadFirst ? byUnread : byRecent);
+      const byOrder = unreadFirst ? byUnread : byRecent;
+      const matches = [...items.values()].filter(item => matchesNetwork(item, catalog))
+        .sort(watch ? (a, b) => Number(b.pinned) - Number(a.pinned) || byOrder(a, b) : byOrder);
       return {
         ...(rawSize !== null && { size }),
         // hasPdf (2026-11-30): 'recent' = the chat's last message (Beeper's preview, part of every chat
@@ -645,11 +651,11 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         // shareLimit (2026-12-02): how long a shared text may be in this chat (chatLimits), so the review
         // on the phone or the glasses composes a message the send accepts.
         // selfName (2026-12-02): the owner's name for the owner's own chat (selfChatName); the app shows it with ' (You)'.
-        items: matches.slice(start, end).map(row => [row, selfChatName(row, owners.get(row.account))]).map(([{ id, title, date, unread, unreadCount, readOnly, account, network, previewPdf, capabilities, previewText, previewType }, selfName]) =>
+        items: matches.slice(start, end).map(row => [row, selfChatName(row, owners.get(row.account))]).map(([{ id, title, date, unread, unreadCount, pinned, readOnly, account, network, previewPdf, capabilities, previewText, previewType }, selfName]) =>
           ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '', ...(selfName && { selfName }),
             shareLimit: shareLimits({ network: catalog.get(account) ?? network, capabilities }),
             ...((previewPdf || pdfChats.get(id)) && { hasPdf: true }),
-            ...(watch && { last: chatPreview(previewText, previewType, previewPdf) }) })),
+            ...(watch && { last: chatPreview(previewText, previewType, previewPdf), ...(pinned && { pinned: true }) }) })),
         unread: matches.filter(item => item.unread).length, hasMore: end < matches.length || (partial && start < matches.length),
         // Row 0's '1-8 of 56' (Eugene, 2026-11-30): the chats matching the network filter. Exact once
         // every page of Beeper's chat list has been read; while the first read is still paging (or has

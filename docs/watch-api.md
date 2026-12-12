@@ -97,10 +97,14 @@ Coding detail and writes require a handle in the bridge's session list and retur
 ### `GET /api/watch/chats[?net=whatsapp]`
 
 ```json
-{ "items": [{ "id": "<chat id>", "name": "<chat name>", "net": "whatsapp", "unread": 3, "last": "<preview>", "at": 1765200000 }] }
+{ "items": [{ "id": "<chat id>", "name": "<chat name>", "net": "whatsapp", "unread": 3, "last": "<preview>", "at": 1765200000, "pinned": true }] }
 ```
 
-At most 20 chats, unread first and then newest first. The optional filter takes one Beeper network name, case-insensitively. Returned network names are lower-case. The name has up to 32 characters and the preview up to 80. When Beeper supplies no preview text, `last` can be a media tag or an empty string. `unread` is the number of unread messages, with a minimum of one for a manually marked unread chat. `at` uses Unix epoch seconds.
+The optional `net` filter takes one Beeper network name, case-insensitively. The bridge filters first, then sorts pinned chats ahead of other chats. Within each group it sorts unread first, then newest first. The response has at most 20 chats. Only pinned chats carry `pinned: true`.
+
+The bridge uses its shared [Beeper chat-list scan](https://developers.beeper.com/desktop-api-reference/resources/chats/methods/list/), following older cursors with up to 200 chats per page because the list has no pinned-only filter. The watch uses a completed snapshot and waits up to three seconds for the first one. If the scan is still incomplete, the route returns `503 beeper-stale` and the shared scan can finish in the background for the next request.
+
+Returned network names are lower-case. The name has up to 32 characters and the preview up to 80. When Beeper supplies no preview text, `last` can be a media tag or an empty string. `unread` is the number of unread messages, with a minimum of one for a manually marked unread chat. `at` uses Unix epoch seconds.
 
 ### `GET /api/watch/chat?id=<chat id>`
 
@@ -291,7 +295,7 @@ All watch errors use the HTTP status and `{ "ok": false, "error": "<code>" }`. D
 ### Transport, Chat, Photo and Dictation errors
 
 - Auth & gate: `401 unauthorized`, `403 private-route`, `404 not-found`, `413 too-large`, `502 response-too-large`.
-- Chat & photos: `404 photo-unavailable`, `502 image-failed`, `503 chat-unavailable`, `503 images-unavailable`, plus Beeper error statuses and codes (such as `409 chat-read-only`, `502 beeper-response`, `502 beeper-network`).
+- Chat & photos: `404 photo-unavailable`, `502 image-failed`, `503 chat-unavailable`, `503 images-unavailable`, plus Beeper error statuses and codes (such as `409 chat-read-only`, `502 beeper-response`, `502 beeper-network`, `503 beeper-stale`).
 - Dictation: `400 lang-unsupported`, `413 too-large`, `415 bad-audio`, `503 voice-unavailable`.
 
 ## Logs and fixtures

@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker watch-pins (Codex, task `task_0ac81dabfd85`, NOT merged).
+HUD Watch filters by network, then puts Beeper pins first. Both groups keep the unread-first, newest-first order.
+The 20-chat cap follows sorting, and only a pinned row carries `pinned: true`. The route uses the shared
+Beeper cursor scan of up to 200 chats per page and returns `503 beeper-stale` if no complete snapshot is
+available within its three-second wait. Two synthetic regressions failed on the previous code and pass with
+the fix. They cover a pin on a later page, network filtering, the cap, the field shape, the phone and glasses
+chat-list response, and a retry after the scan finishes. App TypeScript passed. The full suite passed 1,918
+tests with two skips, including the existing phone and glasses Messaging checks. Live watch verification and
+the release remain with the coordinator.
+
 2026-12-12 UTC beta 1.0.302 (app only, bridge 1.0.298): merged 9c7316f (Codex: Reader Back keeps the headline, paper and
 PC folder; full metered Feed pages fit; the four dfb1f1e regressions from the audit). NOT done: his G2 check.
 

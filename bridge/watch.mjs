@@ -486,6 +486,7 @@ export function createWatch({
       const items = rows.map(row => ({
         id: row.id, name: display(row.title, 32), net: display(row.network, 32).toLowerCase(),
         unread: Math.max(Number(row.unread), row.unreadCount), last: display(row.last, 80), at: epoch(row.date),
+        ...(row.pinned && { pinned: true }),
       }));
       return fit({ items }, items.flatMap(row => [[row, 'name'], [row, 'last']]), items);
     },
