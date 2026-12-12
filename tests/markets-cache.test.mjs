@@ -146,6 +146,22 @@ test('phone IndexedDB MarketsCache persists across reloads, enforces size cap wi
   assert.equal((await cacheMod.selectMarketsCacheBackend({ indexedDB: fakeIndexedDB({ dropWrites: true }).factory })).name, 'memory');
 });
 
+test('an older phone WebView can reopen a saved Markets quote without Object.hasOwn', async () => {
+  const legacyObject = vm.runInNewContext('delete Object.hasOwn; Object');
+  const { MarketsCache } = load('markets-cache.ts', { Object: legacyObject });
+  const backend = await cacheMod.createMarketsIndexedDbBackend(fakeIndexedDB().factory);
+  const key = 'fmp:quote:NWTQ';
+  const quote = { symbol: 'NWTQ', last: 42.5 };
+  const writer = new MarketsCache(backend);
+  await writer.init();
+  writer.setJson(key, quote);
+  await writer.flush();
+
+  const reader = new MarketsCache(backend);
+  await reader.init();
+  assert.equal(reader.getJson(key)?.last, quote.last);
+});
+
 test('phone IndexedDB ignores other app versions and unversioned entries before saved-first rendering', async () => {
   const { factory, data } = fakeIndexedDB();
   const backend = await cacheMod.createMarketsIndexedDbBackend(factory);

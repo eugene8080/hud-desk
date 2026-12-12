@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { appLoader } from './app-loader.mjs';
 import * as chatLang from '../app/src/chat-lang.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
@@ -1903,6 +1904,50 @@ test('AI Chat engine: opening a lower provider keeps its offset across the re-re
   assert.match(INDEX, /\.prov-b, \[id\$="-fold"\] \{ overflow-anchor: none; \}/);
   assert.match(INDEX, /\.prov-h \{[^}]*overflow-anchor: auto;/s);
   assert.match(INDEX, /\.card-toggle \{[^}]*overflow-anchor: auto;/s);
+});
+
+test('changing HUD style keeps the redrawn picker focused at the same viewport position', () => {
+  const { document } = parseHTML('<html><body><div id="hud-style"></div></body></html>');
+  const { keepInPlace } = phoneModule(document, []);
+  const { createPhoneHud } = appLoader()('hud-home/phone-hud');
+  let style = 'vector-ledger';
+  let scroll = 0;
+  let focused;
+  Object.defineProperty(document, 'activeElement', { get: () => focused });
+  const make = document.createElement.bind(document);
+  document.createElement = tag => {
+    const element = make(tag);
+    if (tag === 'select') {
+      const layoutTop = style === 'vector-ledger' ? 200 : 240;
+      element.getBoundingClientRect = () => ({ top: layoutTop - scroll });
+      element.focus = options => {
+        assert.equal(options.preventScroll, true);
+        focused = element;
+      };
+    }
+    return element;
+  };
+  const view = document.defaultView;
+  const scrollBy = view.scrollBy;
+  view.scrollBy = (_x, y) => { scroll += y; };
+  try {
+    const card = createPhoneHud(document, {
+      keepInPlace, style: () => style, overrides: () => ({}),
+      styles: () => [{ id: 'vector-ledger', name: 'Vector Ledger' }, { id: 'prism-chassis', name: 'Prism Chassis', perspective: true }],
+      setStyle: id => { style = id; card.render(); },
+    });
+    card.render();
+    const original = document.querySelector('select');
+    focused = original;
+    const before = original.getBoundingClientRect().top;
+    Object.defineProperty(original, 'value', { value: 'prism-chassis' });
+    original.dispatchEvent(new view.Event('change'));
+    assert.equal(document.querySelectorAll('select').length, 2, 'perspective is now available');
+    assert.ok(focused === document.querySelector('select'), 'the replacement style picker owns focus');
+    assert.equal(focused.getBoundingClientRect().top, before);
+  } finally {
+    view.scrollBy = scrollBy;
+  }
 });
 
 // ---- The Documents card follows the glasses' Reader list (phone-mirror-reader, 2026-12-07) ----
