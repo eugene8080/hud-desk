@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.298 (bridge 1.0.298, extension 1.0.13): merged 4fb9be2 (Codex: extension fetch log
+and redacted support report; Feed swipe-delete regression from fc3abd5 fixed; Fetch again on phone and G2). Bridge
+restarted. NOT done: Eugene reloads the extension; his checks.
+
 2026-12-12 UTC beta 1.0.297 (app only, bridge 1.0.292): merged e9c5bc3 (Antigravity: ticker.quote field, Prism
 5 stock rows, visible-element Settings group names in all seven styles). NOT done: his G2 and phone check.
 
