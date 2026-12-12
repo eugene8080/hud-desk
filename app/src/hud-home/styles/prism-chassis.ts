@@ -62,9 +62,9 @@ export const PRISM_CHASSIS_SLOTS: PrismChassisSlot[] = [
   mkSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'mkt-price', order: 2, x: 498, y: 154, w: 50, cap: 4.8, brightness: 15 }),
   mkSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'mkt-chg', order: 2, x: 538, y: 154, w: 28, cap: 4.8, brightness: 15 }),
 
-  // Bottom-left messages drawer (3 lines) & bottom-right coding alerts drawer (2 lines)
+  // Bottom-left messages drawer (3 lines) & bottom-right coding messages drawer (2 lines)
   mkSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', x: 90, y: 258, w: 154, cap: 4.65, brightness: 15, lines: 3, style: 'left' }),
-  mkSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', x: 486, y: 258, w: 154, cap: 4.65, brightness: 15, lines: 2, style: 'left' }),
+  mkSlot({ id: 'code', kind: 'list', field: 'feed.codingMessages', role: 'list', x: 486, y: 258, w: 154, cap: 4.65, brightness: 15, lines: 2, style: 'left' }),
 
   // Bottom-centre slim beveled module dock aligned flush with projected inner bottom corners of BL/BR
   mkSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 246, w: 174, cap: 5.0, brightness: 15, style: 'rail' }),
@@ -1200,8 +1200,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 // ---- List data extraction ------------------------------------------------------------------------------------------
 type ListItem = { head: string; body: string; mark?: 'wait' | 'done' };
 function extractListItems(field: string, d: HudData): ListItem[] {
-  if (field === 'feed.messages') {
-    return ((d.feed as { from?: string; text?: string }[]) ?? []).map(m => ({
+  if (field === 'feed.messages' || field === 'feed.codingMessages') {
+    const feed = (field === 'feed.messages' ? d.feed : d.codingFeed) as { from?: string; text?: string }[] | undefined;
+    return (feed ?? []).map(m => ({
       head: String(m.from ?? ''),
       body: String(m.text ?? ''),
     }));

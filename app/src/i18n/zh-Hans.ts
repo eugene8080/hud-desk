@@ -909,6 +909,7 @@ export const zhHans: Record<Key, string> = {
   hudF_mail_unread: '未读邮件',
   hudF_coding_waiting: '等待你的 Coding 会话',
   hudF_coding_done: '已完成的 Coding 会话',
+  hudF_feed_codingMessages: '最新 Coding 消息',
   hudF_feed_coding: 'Coding 提醒',
   hudF_meeting_in: '距下一个会议',
   hudF_meeting_title: '下一个会议',

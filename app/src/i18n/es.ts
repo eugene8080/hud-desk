@@ -908,6 +908,7 @@ export const es: Record<Key, string> = {
   hudF_mail_unread: 'Correos sin leer',
   hudF_coding_waiting: 'Sesiones de Coding que te esperan',
   hudF_coding_done: 'Sesiones de Coding terminadas',
+  hudF_feed_codingMessages: 'Últimos mensajes de Coding',
   hudF_feed_coding: 'Avisos de Coding',
   hudF_meeting_in: 'Tiempo hasta la próxima reunión',
   hudF_meeting_title: 'Próxima reunión',

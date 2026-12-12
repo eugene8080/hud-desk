@@ -910,6 +910,7 @@ export const zhHant: Record<Key, string> = {
   hudF_mail_unread: '未讀郵件',
   hudF_coding_waiting: '等待你的 Coding 工作階段',
   hudF_coding_done: '已完成的 Coding 工作階段',
+  hudF_feed_codingMessages: '最新 Coding 訊息',
   hudF_feed_coding: 'Coding 提醒',
   hudF_meeting_in: '距下一個會議',
   hudF_meeting_title: '下一個會議',

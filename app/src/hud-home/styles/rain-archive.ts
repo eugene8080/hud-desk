@@ -63,7 +63,7 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
 
     // Bottom-left & bottom-right borderless feeds
     { id: 'msgs', kind: 'list', field: 'feed.messages', params: {}, x: 116, y: 252, w: 142, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'coding', brightness: 13, style: 'left', show: true, lines: 3, title: false },
-    { id: 'coding', kind: 'list', field: 'feed.coding', params: {}, x: 460, y: 252, w: 142, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'msgs', brightness: 14, style: 'right', show: true, lines: 2, title: false },
+    { id: 'coding', kind: 'list', field: 'feed.codingMessages', params: {}, x: 460, y: 252, w: 142, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'msgs', brightness: 14, style: 'right', show: true, lines: 2, title: false },
 
     // Bottom-centre whisper rail
     { id: 'modules', kind: 'modules', field: 'modules', params: {}, x: 288, y: 266, w: 184, scale: 1, line: 0, font: 'robotomono', labelFont: 'robotomono', weight: 500, mirror: '', brightness: 15, style: 'tube', show: true },
@@ -503,8 +503,8 @@ function fieldRatio(slot: HudSlot, f: ResolvedSlot, hud: HudRenderer): number | 
 
 type ListRow = { mark?: 'waiting' | 'done'; head: string; body: string };
 function resolveListRows(field: string, data: HudData): ListRow[] {
-  if (field === 'feed.messages') {
-    const feed = (data.feed as { from?: string; text?: string }[] | undefined) ?? [];
+  if (field === 'feed.messages' || field === 'feed.codingMessages') {
+    const feed = ((field === 'feed.messages' ? data.feed : data.codingFeed) as { from?: string; text?: string }[] | undefined) ?? [];
     return feed.map(m => ({ head: m.from ? `${m.from}:` : '', body: m.text ?? '' }));
   }
   if (field === 'feed.coding') {
@@ -712,7 +712,7 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     rec(msgsSlot, spec.textLeft, spec.msgsY - 5, spec.msgsMaxRight, spec.msgsY + (lines - 1) * spec.msgsPitch + 5);
   }
 
-  // 6. Bottom-right: borderless 2-line Coding notifications (crisp pixel diamond/check + smooth 4.5 px Blex Mono / CJK)
+  // 6. Bottom-right: borderless two-line list, with status marks when showing Coding alerts.
   if (codingSlot) {
     const lines = Math.max(1, Math.min(3, Number(codingSlot.lines ?? 2)));
     const rows = codingRows.slice(0, lines);

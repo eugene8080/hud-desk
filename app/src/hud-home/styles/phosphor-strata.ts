@@ -47,7 +47,7 @@ const CELLS: Cell[] = [
   { id: 'market-bar-5', kind: 'bar', field: 'ticker.change', params: { ticker: 'AAPL' }, box: [413, 188, 116, 9], mirror: 'antigravity' },
   // Four-row lower-left messages list mirrored identically to a four-row lower-right coding sessions list.
   { id: 'messages', kind: 'list', field: 'feed.messages', box: [47, 201, 150, 50], lines: 4, mirror: 'coding', style: 'left' },
-  { id: 'coding', kind: 'list', field: 'feed.coding', box: [379, 201, 150, 50], lines: 4, mirror: 'messages', style: 'right' },
+  { id: 'coding', kind: 'list', field: 'feed.codingMessages', box: [379, 201, 150, 50], lines: 4, mirror: 'messages', style: 'right' },
   { id: 'rail', kind: 'modules', field: 'modules', box: [201, 256, 174, 19] },
 ];
 
@@ -98,8 +98,10 @@ function paintGlyph(ctx: HudContext, ink: string, glyph: string, x: number, base
 type Align = 'left' | 'right' | 'center';
 type FeedRow = { text: string; mark?: 'waiting' | 'done' };
 function listRows(data: HudStyleFrame['data'], field: string, lines: number): FeedRow[] | undefined {
-  if (field === 'feed.messages') return (data.feed as { from: string; text: string }[] | undefined)
-    ?.slice(0, lines).map(({ from, text }) => ({ text: from ? `${from}: ${text}` : text }));
+  if (field === 'feed.messages' || field === 'feed.codingMessages') {
+    const feed = (field === 'feed.messages' ? data.feed : data.codingFeed) as { from: string; text: string }[] | undefined;
+    return feed?.slice(0, lines).map(({ from, text }) => ({ text: from ? `${from}: ${text}` : text }));
+  }
   if (field === 'feed.agenda') return (data.meetings as { title: string; inMin: number }[] | undefined)
     ?.slice(0, lines).map(({ title, inMin }) => ({ text: `${inMin < 0 ? 'NOW' : `${inMin}M`} ${title}` }));
   if (field === 'feed.coding') {

@@ -56,7 +56,7 @@ function controller(over = {}) {
     readers: { provider: () => 'bloomberg', quotas: () => [],
       quotesFor: async symbols => { asked.push(...symbols); return symbols.map(symbol => ({ symbol, last: 100, changePct: 1.5 })); },
       readMessages: async () => ({ items: [], unread: 0 }), readAgenda: async () => [], readUsage: async () => ({}),
-      readMailUnread: async () => null, readCoding: async () => null, readWeather: async () => null, readBatteries: async () => ({}) },
+      readCodingMessages: async () => [], readMailUnread: async () => null, readCoding: async () => null, readWeather: async () => null, readBatteries: async () => ({}) },
     changed: () => {}, setTimer: () => 0, clearTimer: () => {},
     ...over,
   };
@@ -99,7 +99,7 @@ test('every standard complication is offered where the slot kind can draw it, th
   for (const f of ['claude.5h', 'codex.week', 'agy.other.week', 'weather.temp', 'weather.cond', 'battery.glasses', 'battery.phone', 'market.open',
     'index.move', 'ticker.change', 'messages.unread', 'mail.unread', 'coding.waiting']) assert.ok(dial.includes(f), `dial: ${f}`);
   assert.ok(readout.includes('meeting.title') && readout.includes('date') && readout.includes('weather.cond'));
-  assert.deepEqual(plain(list).sort(), ['feed.agenda', 'feed.coding', 'feed.messages']);
+  assert.deepEqual(plain(list).sort(), ['feed.agenda', 'feed.coding', 'feed.codingMessages', 'feed.messages']);
   assert.ok(arc.includes('day.rose') && !dial.includes('day.rose'));
   assert.ok(!bar.includes('weather.cond') && !bar.includes('date'), 'a bar draws numbers only');
   for (const kind of ['dial', 'readout', 'bar', 'list', 'arc']) for (const f of catalog.fieldsForKind(H, kind)) assert.ok(H.FIELD[f.field], f.field);
@@ -201,7 +201,7 @@ test('the standard complications: usage meters, counts, batteries and weather re
   assert.ok(drawn.slots.find(s => s.id === 'spx').brightness < swapped.slots.find(s => s.id === 'spx').brightness);
   assert.ok(drawn.slots.find(s => s.id === 'hsi').brightness < swapped.slots.find(s => s.id === 'hsi').brightness);
   // The design's needs follow the overrides: weather and battery reads only when shown.
-  assert.deepEqual(plain(data.designNeeds(swapped)), { messages: true, agenda: true, usage: true, mail: false, coding: false, weather: true, battery: true });
+  assert.deepEqual(plain(data.designNeeds(swapped)), { messages: true, codingMessages: true, agenda: true, usage: true, mail: false, coding: false, weather: true, battery: true });
   assert.equal(data.designNeeds(hud.base).weather, false);
   // Fahrenheit: the temperature slots get a Fahrenheit range.
   assert.deepEqual([data.withTempUnit(swapped, 'f').slots.find(s => s.id === 'hsi').min, data.withTempUnit(swapped, 'f').slots.find(s => s.id === 'hsi').max], [14, 104]);
@@ -453,7 +453,7 @@ test('Rain Archive: every slot drawn with full lists, nothing off the screen, th
   hud.setStyle('rain-archive');
   const d = data.hudData(home.demoDesign(hud.design()), { ...hud.inputs(),
     messages: [{ from: 'A long sender name', text: 'x'.repeat(200) }, { from: '陳大文', text: '明天見 🙂' }, { from: 'Ops', text: 'Build 418 ok' }],
-    coding: [{ state: 'waiting', ws: 'a-very-long-workspace-name', text: 'Approve the plan that is long' }, { state: 'done', ws: 'markets', text: 'Tests pass' }],
+    codingMessages: [{ from: 'a-very-long-workspace-name', text: 'Approve the plan that is long' }, { from: 'atlas', text: 'Tests pass' }],
     textFilter: fonts.hudTextFilter(Object.values(hud.hud.FONTS)) });
   const style = hud.style();
   const canvas = render.softCanvas();

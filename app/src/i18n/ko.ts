@@ -908,6 +908,7 @@ export const ko: Record<Key, string> = {
   hudF_mail_unread: '읽지 않은 메일',
   hudF_coding_waiting: '응답을 기다리는 Coding 세션',
   hudF_coding_done: '완료된 Coding 세션',
+  hudF_feed_codingMessages: '최신 Coding 메시지',
   hudF_feed_coding: 'Coding 알림',
   hudF_meeting_in: '다음 일정까지',
   hudF_meeting_title: '다음 일정',

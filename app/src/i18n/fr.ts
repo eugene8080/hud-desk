@@ -908,6 +908,7 @@ export const fr: Record<Key, string> = {
   hudF_mail_unread: 'E-mails non lus',
   hudF_coding_waiting: 'Sessions Coding qui vous attendent',
   hudF_coding_done: 'Sessions Coding terminées',
+  hudF_feed_codingMessages: 'Derniers messages de Coding',
   hudF_feed_coding: 'Alertes Coding',
   hudF_meeting_in: 'Temps avant la prochaine réunion',
   hudF_meeting_title: 'Prochaine réunion',

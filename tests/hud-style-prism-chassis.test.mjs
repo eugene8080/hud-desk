@@ -129,7 +129,7 @@ test('Demo mode draws only invented securities (no real tickers) and keeps the c
   assert.equal(report.slots.length, demoDes.slots.filter(s => s.show).length);
 
   const drawnText = report.texts.map(t => t.text).join(' | ');
-  for (const expected of ['14:32', 'FRI 11 DEC', 'NYSE', 'DEMO500', 'DEMOTECH', 'FBKM', 'CL 5H', 'CODE', 'hud-home', 'markets']) {
+  for (const expected of ['14:32', 'FRI 11 DEC', 'NYSE', 'DEMO500', 'DEMOTECH', 'FBKM', 'CL 5H', 'CODE', 'atlas:', 'beacon:']) {
     assert.ok(drawnText.includes(expected), `expected "${expected}" in drawn text: ${drawnText}`);
   }
   for (const forbidden of ['SPX', 'NDX', 'NVDA', 'AAPL', '0700.HK', 'MSFT', 'GOOG']) {

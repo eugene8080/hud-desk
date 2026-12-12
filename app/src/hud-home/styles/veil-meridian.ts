@@ -130,8 +130,8 @@ export const VEIL_MERIDIAN_SLOTS: VeilSlot[] = [
   makeSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 0, align: 'right', x: 472, y: 152, w: 60, cap: 4.8, brightness: 15 }),
   makeSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 1, align: 'right', x: 514, y: 152, w: 46, cap: 4.8, brightness: 15 }),
 
-  // Right side: coding notifications (2 lines, Blex Mono 400 4.8 px, 14 px pitch; follows lower-right curve in Subtle/Full)
-  makeSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', align: 'right', x: 486, y: 186, w: 106, lines: 2, step: 14, cap: 4.8, brightness: 15 }),
+  // Right side: newest coding messages (2 lines, Blex Mono 400 4.8 px, 14 px pitch; follows lower-right curve in Subtle/Full)
+  makeSlot({ id: 'code', kind: 'list', field: 'feed.codingMessages', role: 'list', align: 'right', x: 486, y: 186, w: 106, lines: 2, step: 14, cap: 4.8, brightness: 15 }),
 
   // Bottom meridian rail (compact 5.8 px cap, 6.2 px selected, 184 px span; curves along meridian arc)
   makeSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 254, w: 184, cap: 5.8, brightness: 15 }),
@@ -831,7 +831,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     ];
   }
 
-  // ---- 6. Borderless Lists (Messages Left, Coding Alerts Right, compact 4.5 px) ---------
+  // ---- 6. Borderless lists (Messages left, Coding messages right) ---------
   function drawList(s: HudSlot, meta: VeilSlotMeta): [number, number, number, number] {
     const font: LocalFont = { family: 'blexmono', cap: meta.cap };
     const items = listItems(s.field, f.data);
@@ -996,8 +996,9 @@ function compactTickerLabel(short: string): string {
 
 type ListItem = { head: string; body: string; mark?: 'wait' | 'done' };
 function listItems(field: string, d: HudData): ListItem[] {
-  if (field === 'feed.messages') {
-    return ((d.feed as { from?: string; text?: string }[] | undefined) ?? []).map(m => ({
+  if (field === 'feed.messages' || field === 'feed.codingMessages') {
+    const feed = (field === 'feed.messages' ? d.feed : d.codingFeed) as { from?: string; text?: string }[] | undefined;
+    return (feed ?? []).map(m => ({
       head: String(m.from ?? ''),
       body: String(m.text ?? ''),
     }));

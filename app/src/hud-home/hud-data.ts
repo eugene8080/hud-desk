@@ -28,6 +28,7 @@ export type HudInputs = {
   active?: number;            // the module last opened (bracketed); default: the ball's
   quotes?: Record<string, HudQuote | undefined>; // by the design's own ticker / index name ('NVDA', 'SPX')
   messages?: HudMessage[];
+  codingMessages?: HudMessage[];
   unread?: number;
   agenda?: HudEvent[];
   claude5h?: number | null;
@@ -85,6 +86,7 @@ export function designNeeds(design: HudDesign) {
   const has = (re: RegExp) => [...fields].some(f => re.test(f));
   return {
     messages: has(/^(feed\.messages|messages\.unread)$/),
+    codingMessages: fields.has('feed.codingMessages'),
     agenda: has(/^(feed\.agenda|meeting\.)/),
     usage: has(/^(claude|codex|cursor|agy)\./),
     mail: fields.has('mail.unread'),
@@ -121,6 +123,7 @@ export function hudData(design: HudDesign, inputs: HudInputs): HudData {
     tickers: tickerData,
     indices: indexData,
     ...(inputs.messages && { feed: inputs.messages.map(m => ({ from: clean(m.from), text: clean(m.text) })) }),
+    ...(inputs.codingMessages && { codingFeed: inputs.codingMessages.map(m => ({ from: clean(m.from), text: clean(m.text) })) }),
     counts: { ...(isNum(inputs.unread) && { messages: inputs.unread }), ...(isNum(inputs.mailUnread) && { mail: inputs.mailUnread }) },
     ...(inputs.coding ? { coding: inputs.coding.map(c => ({ state: c.state, ws: clean(c.ws), text: clean(c.text) })) }
       : isNum(inputs.codingWaiting) && { coding: Array.from({ length: Math.max(0, Math.round(inputs.codingWaiting)) }, () => ({ state: 'waiting', ws: '', text: '' })) }),

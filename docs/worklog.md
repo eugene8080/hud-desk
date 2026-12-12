@@ -59,6 +59,14 @@ flush 26 px dock; min contrast 8 on some projected runs, below the floor of 10).
   tests/*.test.mjs` (`1,876` passed, `2` skipped, `0` failed). NOT done: merge to `main`, beta upload, push, or
   physical G2 check.
 
+2026-12-12 UTC worker hud-coding-messages (Codex GPT-6.2 Sol, NOT merged): added Newest coding messages as the
+Coding list default for all six HUD styles, with a new list above Agenda in Vector Ledger. The private bridge
+route reads the Coding conversation preview for each recent session, shares concurrent refreshes, and caches previews.
+Phone overrides still accept Coding alerts. Localized the field in nine languages. Sent Vector Ledger and
+Phosphor Strata Demo renders to Telegram. Verified the app build, TypeScript, generated files, and the full suite
+(1,880 passed, 2 skipped). Reran the focused HUD tests after adding Hermes prompt cleanup (35 passed). Open:
+coordinator merge, bridge version bump and restart, beta and hardware check. No push from this worktree.
+
 2026-12-12 UTC beta 1.0.290 (app only, bridge 1.0.282): merged 959b62d (Antigravity: Advanced slot pickers grouped
 per box or bar group, numbered, no repeated field names, nine languages; the parallel Codex 3e1649a not merged).
 NOT done: his phone check.

@@ -121,6 +121,10 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   (`concept | 1.0.290 | after`), VP converging-guide debug overlay, `Off/Subtle/Full`, and 6-style sheet to Telegram
   and exported; verified `tsc`, Vite build, Track 1 check, `26/26` targeted HUD tests, and full suite `1,876` passed /
   `2` skipped / `0` failed. Open: merge, beta, G2 check.
+- 2026-12-12 UTC worker hud-coding-messages (Codex GPT-6.2 Sol, NOT merged): all six HUD styles default to
+  Newest coding messages, with saved Coding alerts still supported. Bridge preview route added. Vector Ledger
+  and Phosphor Strata Demo renders sent to Telegram. Open: coordinator merge, bridge version bump and restart,
+  beta and physical G2 check.
 - 2026-12-12 UTC beta 1.0.290 (app only, bridge 1.0.282): HUD Advanced pickers grouped by box.
 - 2026-12-12 UTC beta 1.0.289 (app only, bridge 1.0.282): no glow on Rain Archive / Veil Meridian; Rain clock half
   size, dimmer rain; Veil concept curves. Running: slot pickers grouped by box.

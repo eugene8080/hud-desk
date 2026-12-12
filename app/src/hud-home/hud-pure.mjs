@@ -396,6 +396,7 @@ const HUD = (() => {
     { id: "bridge.connected", group: "Devices", label: "Bridge connected", short: "PC", type: "bool", get: (d) => (typeof d.bridge === "boolean" ? d.bridge : null) },
 
     { id: "feed.messages", group: "Lists", label: "Message feed (newest unread)", short: "MSG", type: "list" },
+    { id: "feed.codingMessages", group: "Lists", label: "Newest coding messages", short: "CODE", type: "list" },
     { id: "feed.coding", group: "Lists", label: "Coding notifications", short: "CODE", type: "list" },
     { id: "feed.agenda", group: "Lists", label: "Agenda (next meetings)", short: "AGENDA", type: "list" },
     { id: "modules", group: "Special", label: "Module tape with the ball", short: "MOD", type: "modules" },
@@ -663,7 +664,10 @@ const HUD = (() => {
   }
 
   function listItems(field, d) {
-    if (field === "feed.messages") return (d.feed || []).map((m) => ({ head: String(m.from || "") + ":", body: String(m.text || "") }));
+    if (field === "feed.messages" || field === "feed.codingMessages") {
+      const feed = field === "feed.messages" ? d.feed : d.codingFeed;
+      return (feed || []).map((m) => ({ head: String(m.from || "") + ":", body: String(m.text || "") }));
+    }
     if (field === "feed.coding") return (d.coding || []).map((c) => ({ mark: c.state === "waiting" ? "wait" : "done", head: String(c.ws || ""), body: String(c.text || "") }));
     if (field === "feed.agenda") { const now = nowMin(d); return (d.meetings || []).map((m) => ({ head: fmtHM(now + (+m.inMin || 0)), body: String(m.title || "") })); }
     return [];
