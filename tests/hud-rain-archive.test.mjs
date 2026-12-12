@@ -211,12 +211,12 @@ test('Phone HUD card switches style via #hud-style and renders flat compact hair
   assert.equal(new Set(names).size, names.length, names.join(' | '));
 });
 
-test('Rain Archive R3: half-size 9.75 px clock, tidy date/weather, L1 thinned rain veil & threads, and ZERO glow/bloom/halo anywhere', () => {
+test('Rain Archive R4: Option D (dot matrix removed, broken L1 margins + ticks + L1 corners), crisp 7x7 circle orb, 9.75 px clock, and ZERO glow anywhere', () => {
   const hud = makeHud();
   hud.setStyle('rain-archive');
   const style = hud.style();
 
-  // 1. Zero glow pass and zero glow/bloom/halo constants everywhere.
+  // 1. Zero glow pass, zero dot matrix, Option D margin/corner constants, and circular orb.
   assert.equal(style.post, undefined, 'Rain Archive must have no post() glow pass (0 lit pixels from glow passes)');
   assert.equal(rainArchiveMod.RAIN_ARCHIVE_DESIGN.global.glow, false);
   assert.equal(rainArchiveMod.RAIN_ARCHIVE_DESIGN.global.glowSize, 0);
@@ -231,15 +231,18 @@ test('Rain Archive R3: half-size 9.75 px clock, tidy date/weather, L1 thinned ra
   assert.equal(rainArchiveMod.ANCHOR_HALO_RADIUS, 0);
   assert.equal(rainArchiveMod.ORB_GLOW_PEAK, 0);
   assert.equal(rainArchiveMod.ORB_GLOW_FALLOFF, 0);
-  assert.equal(rainArchiveMod.SIDE_VEIL_PEAK, 1.0, 'side rain-veil dots minimized to L1');
-  assert.equal(rainArchiveMod.DATUM_THREAD_PEAK, 1.0, 'outer datum threads minimized to L1');
+  assert.equal(rainArchiveMod.SIDE_VEIL_PEAK, 0, 'background rain-dot veil removed completely');
+  assert.equal(rainArchiveMod.DATUM_THREAD_PEAK, 0, 'full-height dotted datum threads removed completely');
+  assert.equal(rainArchiveMod.MARGIN_LINE_LEVEL, 1, 'broken archival vertical margins at L1');
+  assert.equal(rainArchiveMod.CORNER_MARK_LEVEL, 1, 'optical corner L-marks at L1');
+  assert.equal(rainArchiveMod.ORB_SHAPE, 'circle');
 
   for (let d = 0; d <= 10; d++) {
-    assert.equal(rainArchiveMod.anchorHaloLevel(34 + d, 28, 34, 28), 0, `anchor halo must be 0 at d=${d}`);
+    assert.equal(rainArchiveMod.anchorHaloLevel(38 + d, 28, 38, 28), 0, `anchor halo must be 0 at d=${d}`);
     assert.equal(rainArchiveMod.orbGlowLevel(203 + d, 275, 203, 275), 0, `orb halo must be 0 at d=${d}`);
   }
 
-  // 2. Actual quantized 16-level frame confirms tidy upper-left block, zero clock/meeting/anchor/orb glow, and L1 thinned rain veil & threads.
+  // 2. Actual quantized 16-level frame confirms tidy upper-left block, zero dot matrix, Option D lines/ticks/corners, and 7x7 circle orb.
   const W = 576, H = 288;
   const frame = hud.frame();
   const timeRec = frame.report.texts.find(t => t.slot === 'time');
@@ -257,56 +260,62 @@ test('Rain Archive R3: half-size 9.75 px clock, tidy date/weather, L1 thinned ra
     for (let y = 0; y < 144; y++) for (let x = 0; x < 288; x++) full[(oy + y) * W + ox + x] = Math.round(frame.tiles[t][y * 288 + x] / 17);
   }
 
-  // Zero glow / oval / anchor halo anywhere around the upper-left clock (outside the 3x3 datum mark at (34, 28)).
+  // Zero background dot matrix or threads across the open mid-left and mid-right side bands.
+  let midSideLit = 0;
+  for (let y = 60; y <= 160; y++) for (let x = 0; x <= 180; x++) if (full[y * W + x] > 0) midSideLit++;
+  for (let y = 88; y <= 232; y++) for (let x = 395; x < W; x++) if (full[y * W + x] > 0) midSideLit++;
+  assert.equal(midSideLit, 0, `open mid-side bands must have 0 dot-matrix or thread pixels, found ${midSideLit}`);
+
+  // Zero glow / oval anywhere around the upper-left clock (outside the broken margin & tick at x=38..40).
   let clockHaloPx = 0;
-  for (let y = 11; y <= 38; y++) for (let x = 36; x <= 142; x++) if (full[y * W + x] > 0) clockHaloPx++;
+  for (let y = 11; y <= 38; y++) for (let x = 41; x <= 142; x++) if (full[y * W + x] > 0) clockHaloPx++;
   assert.equal(clockHaloPx, 0, `upper-left clock backdrop must be 100% glow-free, found ${clockHaloPx} lit backdrop px`);
 
-  // Zero meeting pill or bloom anywhere in the upper-right meeting band (outside the 3x3 datum mark at (541, 29)).
+  // Zero meeting pill or bloom anywhere in the upper-right meeting band (outside the broken margin & tick at x=536..538).
   let mtgBackdropPx = 0;
-  for (let y = 21; y <= 37; y++) for (let x = 394; x <= 539; x++) if (full[y * W + x] > 0) mtgBackdropPx++;
+  for (let y = 21; y <= 37; y++) for (let x = 394; x <= 535; x++) if (full[y * W + x] > 0) mtgBackdropPx++;
   assert.equal(mtgBackdropPx, 0, `meeting band must have 0 glow/pill backdrop pixels, found ${mtgBackdropPx}`);
 
-  // Zero radial anchor halos around all datum anchor marks (distance 2..6 px outside each 3x3 crosshair).
-  let anchorHaloPx = 0;
-  for (const [ax, ay] of [[34, 28], [541, 29], [541, 50], [34, 236], [541, 242]]) {
-    for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
-      const d = Math.hypot(dx, dy);
-      if (d < 2 || d > 6) continue;
-      const gx = ax + dx, gy = ay + dy;
-      if (gx === ax) continue; // L1 datum thread column
-      if (full[gy * W + gx] > 1) anchorHaloPx++; // L1 rain veil dots allowed; any > L1 is halo
+  // Option D: all four L1 optical corner L-marks present strictly at L1.
+  for (const [cx, cy, dx, dy] of [[10, 10, 1, 1], [W - 11, 10, -1, 1], [10, H - 11, 1, -1], [W - 11, H - 11, -1, -1]]) {
+    for (let i = 0; i <= 7; i++) {
+      assert.equal(full[cy * W + (cx + dx * i)], 1, `corner mark horizontal arm L1 at (${cx + dx * i},${cy})`);
+      assert.equal(full[(cy + dy * i) * W + cx], 1, `corner mark vertical arm L1 at (${cx},${cy + dy * i})`);
     }
   }
-  assert.equal(anchorHaloPx, 0, `all datum anchors must have 0 radial halo pixels, found ${anchorHaloPx}`);
 
-  // Zero orb or trail droplet halo pixels anywhere around the bottom rail cursor (ball=0 -> orbX=203, orbY=275).
-  let orbHaloPx = 0;
+  // Option D: broken L1 vertical margin hairlines strictly beside data blocks + crisp 3 px section ticks.
+  for (const [mx, y0, y1, tickY] of [[38, 22, 55, 28], [38, 165, 211, 168], [38, 232, 261, 236], [538, 25, 83, 29], [538, 238, 259, 242]]) {
+    for (let y = y0; y <= y1; y++) {
+      const lv = full[y * W + mx];
+      if (y === tickY || (mx === 538 && y === 50)) assert.ok(lv >= 2 && lv <= 3, `section tick L2-L3 at (${mx},${y}), got L${lv}`);
+      else assert.equal(lv, 1, `broken margin hairline L1 at (${mx},${y}), got L${lv}`);
+    }
+  }
+  assert.ok(full[28 * W + 39] >= 2 && full[28 * W + 40] >= 1, 'left clock 3 px section tick present');
+  assert.ok(full[29 * W + 537] >= 2 && full[29 * W + 536] >= 1, 'right meeting 3 px section tick present');
+
+  // Module-rail selector is a crisp 7x7 symmetric circle at (203, 275) with zero raindrop tip and zero glow/halo.
+  let oMinX = W, oMaxX = -1, oMinY = H, oMaxY = -1, orbHaloPx = 0;
   for (let y = 264; y < H; y++) for (let x = 185; x <= 238; x++) {
     if (y === 275 && Math.abs(x - 203) >= 8) continue; // single-pixel rail dots
-    if ((y === 274 || y === 275) && ((x >= 213 && x <= 214) || (x >= 221 && x <= 222) || (x >= 229 && x <= 230))) continue; // 3 crisp 2x2 trail droplets
-    if (Math.abs(x - 203) <= 3 && y >= 270 && y <= 278) continue; // crisp raindrop cursor silhouette
-    if (full[y * W + x] > 0) orbHaloPx++;
-  }
-  assert.equal(orbHaloPx, 0, `bottom raindrop cursor and trail must have 0 halo pixels, found ${orbHaloPx}`);
-
-  // Side rain-dot veil & datum threads kept as a pattern strictly at L1 (and thinned below solid density).
-  let veilPeak = 0, veilLit = 0, threadPeak = 0, threadLit = 0;
-  for (let y = 75; y <= 155; y++) {
-    for (const tx of [34, 541]) {
-      const lv = full[y * W + tx];
-      if (lv > threadPeak) threadPeak = lv;
-      if (lv > 0) threadLit++;
-    }
-    for (let x = 4; x <= 80; x++) {
-      if (x === 34) continue;
-      const lv = full[y * W + x];
-      if (lv > veilPeak) veilPeak = lv;
-      if (lv > 0) veilLit++;
+    if ((y === 274 || y === 275) && ((x >= 213 && x <= 214) || (x >= 221 && x <= 222) || (x >= 229 && x <= 230))) continue; // 3 crisp 2x2 trail dots
+    const lv = full[y * W + x];
+    if (Math.abs(x - 203) <= 3 && Math.abs(y - 275) <= 3) {
+      if (lv > 0) {
+        if (x < oMinX) oMinX = x; if (x > oMaxX) oMaxX = x;
+        if (y < oMinY) oMinY = y; if (y > oMaxY) oMaxY = y;
+      }
+    } else if (lv > 0) {
+      orbHaloPx++;
     }
   }
-  assert.equal(veilPeak, 1, `side rain-veil dots must be strictly L1, got L${veilPeak}`);
-  assert.ok(veilLit >= 15 && veilLit <= 70, `thinned side rain-veil pattern preserved (${veilLit} L1 dots in mid-left zone)`);
-  assert.equal(threadPeak, 1, `datum threads must be strictly L1, got L${threadPeak}`);
-  assert.ok(threadLit >= 50 && threadLit <= 100, `datum threads kept and stippled below solid density (${threadLit}/162 mid px)`);
+  assert.equal(orbHaloPx, 0, `circle orb and trail must have 0 glow/halo/raindrop-tip pixels outside 7x7 circle, found ${orbHaloPx}`);
+  assert.equal(oMaxX - oMinX + 1, 7, `circle orb width must be 7 px, got ${oMaxX - oMinX + 1}`);
+  assert.equal(oMaxY - oMinY + 1, 7, `circle orb height must be 7 px (not 9 px raindrop), got ${oMaxY - oMinY + 1}`);
+  for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+    const v = full[(275 + dy) * W + (203 + dx)];
+    assert.equal(v, full[(275 - dy) * W + (203 + dx)], `circle orb Y-symmetric at (${dx},${dy})`);
+    assert.equal(v, full[(275 + dy) * W + (203 - dx)], `circle orb X-symmetric at (${dx},${dy})`);
+  }
 });

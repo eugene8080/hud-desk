@@ -16,6 +16,36 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_65001a7b3efd`; branch
+`eugene8080/hud-track2-visdev` fast-forwarded to `main` `ac2dd08`, NOT merged back, no beta, no push): **Rain Archive
+round 4** (`app/src/hud-home/styles/rain-archive.ts`) from Eugene's G2 feedback (`background dot matrix not a nice
+texture on G2 lenses — try mockups with it removed or scanlines`). First rendered and sent a 4-way `2×` Demo mockup
+board (`mockups-r4-abcd.png`: **A** pure clear glass `97.3%`, **B** pitch-3 `L1` text-zone scanlines `94.1%`, **C**
+sparse horizontal `L1–L2` structural rules `96.9%`, **D** broken `L1` vertical archival margin hairlines + `3 px`
+section ticks + `L1` corner marks `97.1%`) with zero code changes; Eugene picked **D** and asked to change the bottom
+module selector from a raindrop to a crisp circle (`msg_a0abebb55d7c`).
+- **Option D clear-glass structure**: removed the background rain-dot matrix (`SIDE_VEIL_PEAK = 0`) and full-height
+  stippled datum threads (`DATUM_THREAD_PEAK = 0`, `BAYER_4` dropped), leaving `0` lit pixels across the open mid-left
+  and mid-right side bands (`245 -> 0` mid-side px). Added four whisper `L1` optical corner L-marks (`7 px` arms at
+  `(10, 10)`, `(565, 10)`, `(10, 277)`, `(565, 277)`), broken `1 px` `L1` vertical margin hairlines strictly beside
+  active data blocks (`x = 38` at `22..55`, `165..211`, `232..261`; `x = 538` at `25..83`, `238..259`; wide open
+  middle sightline), and crisp `3 px` `L2–L3` horizontal section index ticks.
+- **Crisp `7 × 7` circle selector orb**: replaced the `7 × 9` pointed raindrop cursor with a symmetric `7 × 7` crisp
+  circle orb (`ORB_SHAPE = 'circle'`, `37` lit px, `0` X/Y symmetry diffs, `0` glow/halo pixels outside `|dx|,|dy| <= 3`)
+  centered on the dotted horizon rail (`y = 275`), keeping the 3 crisp `2 × 2` trail dots. Preserved `9.75 px` glow-free
+  clock, tidy date/weather, `4.5 px` smooth Blex Mono floor, `Newest coding messages` default, `3 × 15` dot-matrix
+  bars, and zero glow anywhere (`style.post = undefined`). Clear glass improved `97.0% -> 97.1%` L0 (`100%` clear
+  `180 × 110` centre, `16/16` G2 levels, `0` warnings).
+- **Previews & checks**: exported `mockups-r4-abcd.png`, `compare-r4.png` (`before ac2dd08 | after R4` at `2×` + zoomed
+  crops), and refreshed 6-style `2×` sheet (`six-style-r4.png` and `all-styles-combined.png`) to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`; sent mockups, `compare-r4.png`, standalone `2×`,
+  and `six-style-r4.png` to Eugene's Telegram. Updated `tests/hud-rain-archive.test.mjs` to assert `0` mid-side
+  dot-matrix pixels, `L1` corner marks, broken `L1` vertical margins + section ticks, and `7 × 7` X/Y-symmetric circle
+  orb with `0` glow/halo pixels. Verified: `npx --prefix app tsc -p app --noEmit` (0 errors),
+  `npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (up to date),
+  `tests/hud-rain-archive.test.mjs` (`5/5` pass), and full suite `node --test --test-concurrency=8 tests/*.test.mjs`
+  (`1,880` passed, `2` skipped, `0` failed). NOT done: merge to `main`, beta upload, push, or physical G2 check.
+
 2026-12-12 UTC beta 1.0.292 (bridge 1.0.292): merged 65155dd (Codex: Newest coding messages list, private cached
 bridge route in bridge/hud.mjs, default in all six styles, saved Coding alerts kept). Bridge restarted. NOT done:
 his G2 check; Rain Archive background pick (mockups A-D sent).

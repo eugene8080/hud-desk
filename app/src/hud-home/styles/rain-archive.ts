@@ -1,13 +1,14 @@
 // Track 2 Direction 05 — Rain Archive (2026-12-11, docs/hud-home/track-2.md):
-// Borderless archival monospace HUD with whisper-quiet L1 micro-dot rain coordinate veils, finely stippled
-// L1 vertical datum threads with crisp pixel datum ticks, compact 9.75 px clock tucked neatly above date and
-// weather, ZERO glow/bloom/halo passes anywhere on the canvas (crisp G2 elements only), 3x15 dot-matrix usage
-// bars, crisp smooth Blex Mono feeds (4.5 px cap height anti-aliased into 16 levels, with bundled CJK pixel
-// fallback), and a dotted bottom whisper rail with a crisp raindrop cursor + 3 trail droplets.
+// Borderless archival monospace HUD on clear glass (background dot matrix removed): broken 1 px L1 vertical
+// archival margin hairlines strictly beside the data blocks (wide open middle sightline), small crisp 3 px
+// section index ticks (L2-L3), whisper L1 outer corner L-marks, compact 9.75 px clock tucked neatly above date
+// and weather, ZERO glow/bloom/halo passes anywhere (crisp G2 elements only), 3x15 dot-matrix usage bars, crisp
+// smooth Blex Mono feeds (4.5 px cap height anti-aliased into 16 levels, with bundled CJK pixel fallback), and
+// a dotted bottom whisper rail with a crisp 7x7 circle selector orb + 3 trail dots.
 //
 // Concept-art proportions with all small text sized by cap height in smooth Blex Mono / Roboto Mono
 // (4.5 px feeds/meters/market rows, 5.0 px weather/rail, 5.5 px date/meeting, 6.0 px exchange, 9.75 px clock),
-// delicate 2x1 micro-dot bars, and ~97% clear glass (100% clear 180x110 centre).
+// delicate 2x1 micro-dot bars, and ~97.1% clear glass (100% clear 180x110 centre).
 //
 // Pure: no DOM, clock, or network. Every slot is a standard HudSlot from the same complication catalogue so
 // Settings > HUD home can swap any field or parameter on the phone.
@@ -86,11 +87,10 @@ type LayoutSpec = {
   msgsY: number; msgsPitch: number; msgsMaxRight: number; msgsCap: number;
   codingY: number; codingPitch: number; codingMinLeft: number; codingCap: number;
   railY: number; railCap: number; railSpan: number; railStep: number;
-  veilPeak: number; veilCols: number[];
 };
 
 const LAYOUT: LayoutSpec = {
-  lx: 34, rx: W - 35, textLeft: 46, rightX: 531,
+  lx: 38, rx: 538, textLeft: 46, rightX: 531,
   clockCap: 9.75, clockAltCap: 8.5, clockY: 28, clockBloom: [0, 0, 0, 0, 0],
   dateCap: 5.5, dateY: 41, wxCap: 5.0, wxY: 51, wxMaxRight: 184,
   mtgCap: 5.5, mtgY: 29, mtgRibbonX0: 394, mtgRibbonY0: 21, mtgRibbonY1: 37, mtgMaxW: 128,
@@ -100,14 +100,13 @@ const LAYOUT: LayoutSpec = {
   msgsY: 236, msgsPitch: 11, msgsMaxRight: 188, msgsCap: 4.5,
   codingY: 242, codingPitch: 13, codingMinLeft: 392, codingCap: 4.5,
   railY: 261, railCap: 5.0, railSpan: 170, railStep: 34,
-  veilPeak: 1.0, veilCols: [6, 15, 24, 42, 51, 60, 69, 78],
 };
 
-// Exported calibration constants (all glow/bloom/halo values are 0 — Rain Archive draws crisp elements only):
+// Exported calibration constants (all glow/bloom/halo and dot-matrix values are 0 — crisp elements only):
 // - Clock: compact 9.75 px cap (50% of 19.5 px), zero glow.
-// - Side rain-dot veils and outer datum threads: minimum visible G2 level (L1) and spatially thinned so the
-//   archival coordinate pattern stays legible without adding glare on the dark glass.
-// - Anchor ticks, meeting row, bottom whisper rail, and raindrop cursor: zero bloom, zero radial halo, zero soft falloff.
+// - Option D structure: dot matrix removed (SIDE_VEIL_PEAK = 0, DATUM_THREAD_PEAK = 0); broken 1 px L1 vertical
+//   archival margin hairlines beside data blocks only (open middle), small 3 px L2-L3 section ticks, and L1 corner L-marks.
+// - Module selector: crisp 7x7 circle orb (no raindrop tip, no glow), with 3 crisp 2x2 trail dots.
 export const CLOCK_CAP_PX = LAYOUT.clockCap;
 export const CLOCK_BLOOM_RADIUS = 0;
 export const CLOCK_BLOOM_GAIN = 0;
@@ -115,21 +114,16 @@ export const CLOCK_BLOOM_CAP = 0;
 export const ACCENT_BLOOM_RADIUS = 0;
 export const ACCENT_BLOOM_GAIN = 0;
 export const ACCENT_BLOOM_CAP = 0;
-export const SIDE_VEIL_PEAK = 1.0;       // Minimum visible G2 hardware level (L1)
-export const DATUM_THREAD_PEAK = 1.0;    // Minimum visible G2 hardware level (L1), finely stippled
+export const SIDE_VEIL_PEAK = 0;         // Background dot matrix removed completely
+export const DATUM_THREAD_PEAK = 0;      // Full-height dotted datum threads removed
+export const MARGIN_LINE_LEVEL = 1;      // Broken 1 px L1 archival margin hairlines beside data blocks only
+export const CORNER_MARK_LEVEL = 1;      // Whisper 7x7 L1 optical corner L-marks
 export const ANCHOR_HALO_PEAK = 0;
 export const ANCHOR_HALO_RADIUS = 0;
 export const ORB_GLOW_PEAK = 0;
 export const ORB_GLOW_CORE_R = 3.2;
 export const ORB_GLOW_FALLOFF = 0;
-
-// 4x4 ordered Bayer matrix used strictly for spatial density thinning of the L1 micro-dot rain grid (never glow).
-const BAYER_4 = [
-  0, 8, 2, 10,
-  12, 4, 14, 6,
-  3, 11, 1, 9,
-  15, 7, 13, 5,
-];
+export const ORB_SHAPE = 'circle' as const;
 
 // Exported zero-glow profiles (kept for test compatibility — always 0 everywhere).
 export function orbGlowLevel(_x: number, _y: number, _orbX: number, _orbY: number): number {
@@ -315,14 +309,18 @@ function createBackdropBuffer() {
     const i = iy * W + ix;
     if (lv > buf[i]) buf[i] = lv;
   };
-  // Crisp 3x3 datum crosshair mark on the L1 vertical thread (zero halo pixels beyond 1 px from centre).
-  const addAnchorMark = (cx: number, cy: number, core: number, arm: number) => {
-    putMax(cx, cy, core);
-    if (arm > 0) {
-      putMax(cx - 1, cy, arm);
-      putMax(cx + 1, cy, arm);
-      putMax(cx, cy - 1, arm);
-      putMax(cx, cy + 1, arm);
+  const vLine = (x: number, y0: number, y1: number, lv: number) => {
+    for (let y = y0; y <= y1; y++) putMax(x, y, lv);
+  };
+  const hTick = (x: number, y: number, dir: 1 | -1, lv: number) => {
+    putMax(x, y, lv);
+    putMax(x + dir, y, lv);
+    putMax(x + dir * 2, y, Math.max(1, lv - 1));
+  };
+  const cornerMark = (cx: number, cy: number, dx: 1 | -1, dy: 1 | -1, len = 7, lv = CORNER_MARK_LEVEL) => {
+    for (let i = 0; i <= len; i++) {
+      putMax(cx + dx * i, cy, lv);
+      putMax(cx, cy + dy * i, lv);
     }
   };
   const flush = (ctx: HudContext, ink: (level: number) => string, design: HudDesign) => {
@@ -344,7 +342,7 @@ function createBackdropBuffer() {
       }
     }
   };
-  return { buf, putMax, addAnchorMark, flush };
+  return { buf, putMax, vLine, hTick, cornerMark, flush };
 }
 
 function paintBackdrop(
@@ -354,57 +352,50 @@ function paintBackdrop(
   spec: LayoutSpec,
   orbX: number,
   orbTrailDir: 1 | -1,
-  opts: { hasClock: boolean; hasMeeting: boolean; hasMkt: boolean; hasMsgs: boolean; hasCoding: boolean; hasWaiting: boolean; hasRail: boolean },
+  opts: {
+    hasClock: boolean; hasDate: boolean; hasWx: boolean;
+    hasMeeting: boolean; hasMkt: boolean; hasBars: boolean;
+    hasMsgs: boolean; hasCoding: boolean; hasRail: boolean;
+  },
 ) {
   const g = createBackdropBuffer();
   const { lx, rx } = spec;
 
-  // 1. Vertical outer datum threads: minimum visible L1, finely stippled (50% duty cycle, 25% in top/bottom tapers)
-  for (let y = 10; y <= 274; y++) {
-    const inTaper = y < 30 || y > 254;
-    if (inTaper ? (y % 4 !== 0) : (y % 2 !== 0)) continue;
-    g.putMax(lx, y, DATUM_THREAD_PEAK);
-    g.putMax(rx, y, DATUM_THREAD_PEAK);
-  }
+  // 1. Whisper L1 optical corner L-marks (7 px arms at the four corners; frames the glass without boxing anything)
+  g.cornerMark(10, 10, 1, 1);
+  g.cornerMark(W - 11, 10, -1, 1);
+  g.cornerMark(10, H - 11, 1, -1);
+  g.cornerMark(W - 11, H - 11, -1, -1);
 
-  // 2. Whisper-quiet outer micro-dot rain coordinate veils: strictly L1 (minimum visible level) and thinned by
-  //    a wider 9x9 archival pitch + ordered envelope dropout so the rain pattern reads softly without glare.
-  const leftCols = spec.veilCols;
-  const maxColX = leftCols[leftCols.length - 1];
-  for (let ci = 0; ci < leftCols.length; ci++) {
-    const x = leftCols[ci];
-    const rxDist = Math.abs(x - (lx - 4)) / Math.max(38, maxColX - (lx - 14));
-    const colWeight = Math.max(0, 1 - rxDist * rxDist);
-    for (let y = 32, ri = 0; y <= 248; y += 9, ri++) {
-      const yDist = Math.abs(y - 138) / 116;
-      const env = colWeight * Math.max(0, 1 - yDist * yDist);
-      if (env < 0.22) continue;
-      // Ordered 4x4 Bayer threshold on the coarse dot grid fades density smoothly toward the edges strictly at L1.
-      const keepProb = clamp(env * 0.92, 0, 0.92);
-      const thresh = (BAYER_4[((ri & 3) << 2) | (ci & 3)] + 0.5) / 16;
-      if (thresh >= keepProb) continue;
-      const clearLeftText = x >= spec.textLeft - 5 && (y < spec.wxY + 12 || y > spec.barYs[0] - 12);
-      if (!clearLeftText) g.putMax(x, y, spec.veilPeak);
-      const mx = W - 1 - x;
-      const clearRightText = mx <= spec.rightX + 5 && (y < spec.mktRowsY[2] + 12 || y > spec.codingY - 12);
-      if (!clearRightText) g.putMax(mx, y, spec.veilPeak);
-    }
+  // 2. Broken 1 px L1 vertical archival margin hairlines ONLY beside the data blocks (open middle sightline)
+  //    plus small crisp 3 px horizontal section index ticks (L2-L3). Zero background dot matrix, zero glow.
+  if (opts.hasClock || opts.hasDate || opts.hasWx) {
+    const y0 = opts.hasClock ? 22 : opts.hasDate ? 37 : 47;
+    const y1 = opts.hasWx ? 55 : opts.hasDate ? 45 : 34;
+    g.vLine(lx, y0, y1, MARGIN_LINE_LEVEL);
+    if (opts.hasClock) g.hTick(lx, spec.clockY, 1, 3);
   }
-
-  // 3. Crisp 3x3 datum crosshair marks on the L1 threads (ZERO radial halos anywhere)
-  if (opts.hasClock) g.addAnchorMark(lx, spec.clockY, 5, 2);
-  if (opts.hasMeeting) g.addAnchorMark(rx, spec.mtgY, 8, 3);
-  if (opts.hasMkt) g.addAnchorMark(rx, spec.mktOpenY, 6, 2);
+  if (opts.hasBars) {
+    g.vLine(lx, 165, 211, MARGIN_LINE_LEVEL);
+    g.hTick(lx, spec.barYs[0], 1, 2);
+  }
   if (opts.hasMsgs) {
-    g.addAnchorMark(lx, spec.msgsY, 6, 2);
-    g.addAnchorMark(lx, spec.msgsY + spec.msgsPitch, 4, 1);
+    g.vLine(lx, 232, 261, MARGIN_LINE_LEVEL);
+    g.hTick(lx, spec.msgsY, 1, 2);
+  }
+  if (opts.hasMeeting || opts.hasMkt) {
+    const y0 = opts.hasMeeting ? 25 : 46;
+    const y1 = opts.hasMkt ? 83 : 33;
+    g.vLine(rx, y0, y1, MARGIN_LINE_LEVEL);
+    if (opts.hasMeeting) g.hTick(rx, spec.mtgY, -1, 3);
+    if (opts.hasMkt) g.hTick(rx, spec.mktOpenY, -1, 2);
   }
   if (opts.hasCoding) {
-    g.addAnchorMark(rx, spec.codingY, opts.hasWaiting ? 9 : 6, opts.hasWaiting ? 3 : 2);
-    g.addAnchorMark(rx, spec.codingY + spec.codingPitch, 5, 2);
+    g.vLine(rx, 238, 259, MARGIN_LINE_LEVEL);
+    g.hTick(rx, spec.codingY, -1, 3);
   }
 
-  // 4. Bottom whisper dotted horizon rail + crisp raindrop cursor + 3 crisp trail droplets (ZERO glow/halo)
+  // 3. Bottom whisper dotted horizon rail + crisp 7x7 circle selector orb + 3 crisp 2x2 trail dots (ZERO glow)
   if (opts.hasRail) {
     const ry = 275;
     for (let x = 166; x <= 410; x += 5) {
@@ -414,25 +405,20 @@ function paintBackdrop(
       const lv = edge >= 0.7 ? 3 : edge >= 0.35 ? 2 : 1;
       g.putMax(x, ry, lv);
     }
-    // Crisp raindrop cursor (strictly within the teardrop silhouette, zero halo pixels outside)
-    const dropRows: [number, number, number][] = [
-      [-5, 0, 12],
-      [-4, 0, 14],
-      [-3, 1, 14],
-      [-2, 2, 15],
-      [-1, 2, 15],
-      [0, 3, 15],
-      [1, 3, 15],
-      [2, 2, 14],
-      [3, 1, 13],
+    // Crisp 7x7 symmetric circle orb (same ~7 px diameter as prior drop, no pointed tip, zero halo outside r=3.2)
+    const circleRows: [number, [number, number][]][] = [
+      [-3, [[-1, 11], [0, 14], [1, 11]]],
+      [-2, [[-2, 13], [-1, 15], [0, 15], [1, 15], [2, 13]]],
+      [-1, [[-3, 11], [-2, 15], [-1, 15], [0, 15], [1, 15], [2, 15], [3, 11]]],
+      [0, [[-3, 14], [-2, 15], [-1, 15], [0, 15], [1, 15], [2, 15], [3, 14]]],
+      [1, [[-3, 11], [-2, 15], [-1, 15], [0, 15], [1, 15], [2, 15], [3, 11]]],
+      [2, [[-2, 13], [-1, 15], [0, 15], [1, 15], [2, 13]]],
+      [3, [[-1, 11], [0, 14], [1, 11]]],
     ];
-    for (const [dy, hw, lv] of dropRows) {
-      for (let dx = -hw; dx <= hw; dx++) {
-        const edge = Math.abs(dx) === hw && hw >= 2 ? lv - 2 : lv;
-        g.putMax(orbX + dx, ry + dy, edge);
-      }
+    for (const [dy, spans] of circleRows) {
+      for (const [dx, lv] of spans) g.putMax(orbX + dx, ry + dy, lv);
     }
-    // 3 crisp 2x2 pixel trail droplets (zero soft ellipse halo)
+    // 3 crisp 2x2 pixel trail dots (zero soft ellipse halo)
     const trail: [number, number][] = [[10, 11], [18, 7], [26, 4]];
     for (const [offset, lv] of trail) {
       const tx = orbX + orbTrailDir * offset;
@@ -559,16 +545,17 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
 
   const codingSlot = byId.get('coding');
   const codingRows = codingSlot ? resolveListRows(codingSlot.field, data) : [];
-  const hasWaiting = codingRows.some(r => r.mark === 'waiting');
 
-  // 1. Crisp backdrop layer (L1 stippled datum threads, L1 thinned micro-dot rain veil, crisp 3x3 datum ticks, dotted rail + crisp raindrop cursor)
+  // 1. Crisp Option D backdrop layer (L1 corner L-marks, broken L1 vertical margins + 3 px section ticks, dotted rail + crisp 7x7 circle orb)
   paintBackdrop(ctx, ink, design, spec, orbX, orbTrailDir, {
     hasClock: byId.has('time'),
+    hasDate: byId.has('date'),
+    hasWx: byId.has('wx_temp') || byId.has('wx_cond') || byId.has('wx_hum'),
     hasMeeting: byId.has('mtg_title') || byId.has('mtg_in'),
     hasMkt: byId.has('mkt') || byId.has('idx1') || byId.has('idx2') || byId.has('tkr1'),
+    hasBars: byId.has('u1') || byId.has('u2') || byId.has('u3') || byId.has('u4') || byId.has('u5'),
     hasMsgs: byId.has('msgs'),
     hasCoding: !!codingSlot,
-    hasWaiting,
     hasRail: byId.has('modules') && modules.length > 0,
   });
 
@@ -741,7 +728,7 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     rec(codingSlot, spec.codingMinLeft, spec.codingY - 5, rightX, spec.codingY + (lines - 1) * spec.codingPitch + 5);
   }
 
-  // 7. Bottom-centre: module whisper rail labels above the dotted line and crisp raindrop cursor
+  // 7. Bottom-centre: module whisper rail labels above the dotted line and crisp 7x7 circle selector orb
   const modSlot = byId.get('modules');
   if (modSlot) {
     for (let i = 0; i < modules.length; i++) {
