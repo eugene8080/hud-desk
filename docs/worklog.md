@@ -16,6 +16,30 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker website-markets (Antigravity Gemini 4 Neon, task `task_8ab55b1ea1fd`, NOT merged): updated the
+static website (`site/`) for HUD home and Markets ahead of the public Finance release and FMP affiliate review.
+- Added the **HUD home** section (`#hud-home`) right after the hero, describing the start screen (time, weather via
+  Open-Meteo, markets, messages, coding, AI usage, editable in Settings > HUD home) with a 7-style carousel copied
+  byte-identical from `store/screenshots/57-hud-vector-ledger.png`..`63-hud-prism-chassis.png` (Vector Ledger, Capital
+  Maven, Archival Index, Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis; Demo data only).
+- Added the **Markets** tab panel (`#markets`, default open tab in `#modules`) with four Demo-data captures copied
+  byte-identical from `store/screenshots/49-markets-watchlist.png`..`52-markets-beats.png` (watchlist, company overview,
+  quarterly EPS beats, analyst recommendations), short bullets covering watchlist/intraday charts, company pages, phone
+  keys (Twelve Data + FMP) or Bloomberg through the PC bridge, and the phone Markets page (no Yahoo or Capital IQ named).
+- Added one `"Get a free FMP key"` link in `#markets` matching `FMP_SIGNUP_URL` in `app/src/markets-fmp.ts` with an
+  HTML placeholder comment for the future affiliate URL and one-line disclosure (documented in `docs/website.md`).
+- Updated hero copy/slides (HUD home and Markets first, all 10 screens), meta description, top nav, "One row, six
+  modules" (`Coding, Email, Messaging, Reader, AI Chat, Markets`), setup/keyboard/display notes, and the "Where each
+  part runs" table (added Markets and Weather rows); kept `site/privacy.html` unchanged (already names Markets and
+  Weather). Fixed `.feature .fine` grid `order: 3` in `site/style.css` so odd-row feature tabs with a `.fine` note stay
+  side-by-side on desktop.
+- Verified in headless Edge at 1440 px desktop and 360 px phone width: 65/65 images loaded, 0 horizontal overflow across
+  all seven tabs, hero/HUD/Markets carousels and `#coding`/`#markets` hash routing work. Sent seven desktop/mobile
+  previews from `.local/website-markets-preview/` to Eugene's Telegram (`sent` × 7); Eugene reviewed and confirmed they
+  look good. Added assertions in `tests/site.test.mjs`; site/store tests passed (`31/31`), full suite passed (`1,914
+  passed, 2 skipped, 0 failed`). NOT done: no publish, beta, push or merge to `main` (awaits coordinator merge after
+  Eugene's publish OK).
+
 2026-12-12 UTC regression audit (NOT merged). Reviewed 284 historical behaviour fixes on main at
 `04fdb9c`. The offline UI reproduces four losses from `dfb1f1e`. Back loses the selected headline,
 paper or PC library root, and a full metered Feed page emits ten rows into nine native body slots.

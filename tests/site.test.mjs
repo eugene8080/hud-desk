@@ -346,3 +346,57 @@ test('the privacy policy discloses the click-to-load YouTube tour', () => {
   assert.match(read(join(repo, SOURCE)),
     /The video on the home page comes from YouTube \(youtube-nocookie\.com\) and loads only after you press play/);
 });
+
+// ---- HUD home & Markets (2026-12-12) ------------------------------------------------------
+
+test('the home page has a HUD home section near the top with all seven styles', () => {
+  const index = read(join(site, 'index.html'));
+  const heroEnd = index.indexOf('</section>', index.indexOf('class="hero"'));
+  const hudStart = index.indexOf('id="hud-home"');
+  const featuresStart = index.indexOf('id="features"');
+  assert(hudStart > heroEnd && hudStart < featuresStart, 'HUD home sits after the hero and before the module list');
+  const section = index.slice(hudStart, index.indexOf('</section>', hudStart));
+  assert(section.includes('data-rotator'), 'HUD home has a style carousel');
+  const expected = [
+    ['57-hud-vector-ledger.png', 'Vector Ledger'],
+    ['58-hud-capital-maven.png', 'Capital Maven'],
+    ['59-hud-archival-index.png', 'Archival Index'],
+    ['60-hud-smoked-optics.png', 'Smoked Optics'],
+    ['61-hud-phosphor-strata.png', 'Phosphor Strata'],
+    ['62-hud-veil-meridian.png', 'Veil Meridian'],
+    ['63-hud-prism-chassis.png', 'Prism Chassis'],
+  ];
+  const slides = [...section.matchAll(/<img src="img\/glasses\/([^"]+)"[\s\S]*?<p class="slide-cap"><b>([^<]+)<\/b>/g)]
+    .map(m => [m[1], m[2]]);
+  assert.deepEqual(slides, expected, 'HUD home carousel shows all seven styles in registry order');
+});
+
+test('the home page lists six modules including Markets, with the FMP signup URL matching app/src/markets-fmp.ts', () => {
+  const index = read(join(site, 'index.html'));
+  assert.match(index, /One row, six modules/);
+  for (const mod of ['#coding', '#email', '#messaging', '#reader', '#ai-chat', '#markets']) {
+    assert(index.includes(`href="${mod}"`), `module list links to ${mod}`);
+  }
+  const marketsStart = index.indexOf('id="markets"');
+  assert(marketsStart > 0, 'Markets section exists');
+  const section = index.slice(marketsStart, index.indexOf('</section>', marketsStart));
+  assert(section.includes('data-tab-panel'), 'Markets is a module tab panel');
+  assert(section.includes('data-rotator'), 'Markets has a screen carousel');
+  for (const shot of ['49-markets-watchlist.png', '50-markets-company.png', '51-markets-analysts.png', '52-markets-beats.png']) {
+    assert(section.includes(`img/glasses/${shot}`), `Markets shows ${shot}`);
+  }
+  assert(!/\byahoo\b|capital\s*iq/i.test(section), 'Markets does not name non-public sources (Yahoo or Capital IQ)');
+  // Single FMP sign-up link matching FMP_SIGNUP_URL in app/src/markets-fmp.ts, with affiliate placeholder comment.
+  const fmpSrc = read(join(repo, 'app', 'src', 'markets-fmp.ts'));
+  const urlMatch = fmpSrc.match(/export const FMP_SIGNUP_URL\s*=\s*'([^']+)'/);
+  assert(urlMatch, 'FMP_SIGNUP_URL exists in app/src/markets-fmp.ts');
+  const fmpUrl = urlMatch[1];
+  const linkTag = `<a href="${fmpUrl}">Get a free FMP key</a>`;
+  assert.equal(index.split(linkTag).length - 1, 1, 'exactly one "Get a free FMP key" link on the page');
+  assert(section.includes(linkTag), 'the FMP sign-up link sits in the Markets section');
+  assert(/<!--[^>]*affiliate[^>]*disclosure[^>]*-->/i.test(section), 'HTML comment marks where affiliate URL and disclosure go once approved');
+  // "Where each part runs" table covers Markets.
+  const tableStart = index.indexOf('<table class="where">');
+  const table = index.slice(tableStart, index.indexOf('</table>', tableStart));
+  assert.match(table, /<th scope="row">Markets<\/th>[\s\S]*?Twelve Data[\s\S]*?Financial Modeling Prep[\s\S]*?Bloomberg/i);
+});

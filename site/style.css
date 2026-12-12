@@ -179,9 +179,10 @@ h2, h3, .tagline, .brand, .btn:not(.btn-primary), .modules a, .slide-cap b, .vie
    max-width stays none on desktop so the global img rule cannot fractional-shrink it. */
 .hero-rotator .lens img { width: 1152px; max-width: none; }
 
-/* ---- Tour video (click-to-load YouTube; no request until play) ------------------------- */
+/* ---- HUD home & Tour video (click-to-load YouTube; no request until play) -------------- */
 
-.tour { padding: 8px 0 56px; border-top: 1px solid var(--line-soft); }
+.hud-home { border-top: 1px solid var(--line-soft); }
+.tour { padding: 48px 0 56px; border-top: 1px solid var(--line-soft); }
 .tour h2 { margin-bottom: 20px; }
 .video-embed {
   position: relative;
@@ -307,7 +308,7 @@ h2, h3, .tagline, .brand, .btn:not(.btn-primary), .modules a, .slide-cap b, .vie
   content: ""; position: absolute; left: -4px; right: -4px; top: -15px; bottom: -15px;
 }
 .rotator-controls .dot[aria-current="true"]::before { background: var(--green); }
-.rotator-controls .dots { display: flex; gap: 6px; padding: 0 4px; }
+.rotator-controls .dots { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px; }
 .rotator-controls .play { margin-left: auto; }
 
 /* ---- Modules row ----------------------------------------------------------------------- */
@@ -542,7 +543,7 @@ table.where tbody th { color: var(--text); font-weight: 600; }
 .tab:hover { border-color: var(--green); color: inherit; }
 .tab[aria-selected="true"] { color: #000; background: var(--green); border-color: var(--green); }
 .tab:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
-.feature .fine { grid-column: 1 / -1; margin: 8px 0 0; font-size: 0.85em; opacity: 0.8; }
+.feature .fine { grid-column: 1 / -1; order: 3; margin: 8px 0 0; font-size: 0.85em; opacity: 0.8; }
 
 /* Demo article page (site/demo/): a readable, newspaper-like column in the site's colours. */
 .demo-article { max-width: 40rem; margin: 0 auto; padding: 32px 20px 56px; }

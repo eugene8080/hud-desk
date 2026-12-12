@@ -111,6 +111,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker website-markets (Antigravity Gemini 4 Neon, task `task_8ab55b1ea1fd`, NOT merged). Added HUD home
+  (seven-style carousel) and Markets (default open tab, four Demo screens, single FMP sign-up link matching
+  `FMP_SIGNUP_URL` with affiliate comment) to `site/index.html`, updated to six modules and the "Where each part runs"
+  table, fixed `.feature .fine` desktop grid order, verified desktop and 360 px phone in headless Edge, sent seven
+  previews to Telegram (Eugene: looks good), and passed `tests/site.test.mjs` (`23/23`) and the full suite (`1,914
+  passed, 2 skipped, 0 failed`). Open: coordinator merge to publish when Eugene approves.
 - 2026-12-12 UTC regression audit (NOT merged). [284 fixes](docs/regression-audit.md), 276 guarded,
   four undone by `dfb1f1e` in Feed and PC library navigation or layout, four unsure. Six new tests.
 - 2026-12-12 UTC beta 1.0.301 (app only, bridge 1.0.298): Coding replies open at the first row.
