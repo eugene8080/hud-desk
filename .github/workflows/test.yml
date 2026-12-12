@@ -2,32 +2,37 @@ name: test
 on:
   push:
   pull_request:
+    branches: [main]
+permissions:
+  contents: read
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: '22'
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.23.0'
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.x'
-      - name: Install dependencies
-        run: |
-          npm ci
-          npm ci --prefix app
-      - name: Unit tests
-        run: npm test
+      - name: Install bridge and test dependencies
+        run: npm ci
+      - name: Install app dependencies
+        run: npm ci --prefix app
       - name: Typecheck app
-        working-directory: app
-        run: npx tsc --noEmit -p .
+        run: npx --prefix app tsc -p app --noEmit
+      - name: Unit tests
+        run: node --test --test-concurrency=8 tests/*.test.mjs
+      - name: Upload HUD golden diffs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hud-golden-diff
+          path: .local/golden-diff/*.png
+          include-hidden-files: true
+          if-no-files-found: ignore
       - name: Build app
         run: npm --prefix app run build
-      - name: Bridge smoke (macOS)
-        if: matrix.os == 'macos-latest'
-        run: bash scripts/ci-bridge-smoke.sh

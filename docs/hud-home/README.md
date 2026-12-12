@@ -524,6 +524,13 @@ and "we should always be able to select standard things no matter the style we c
 
 ## Checks
 
+- `npm test` compares the 576 × 288, 16-level Demo HUD against `tests/golden/hud/<id>.png` for every
+  registered style. The test runs the glasses renderer on a Node canvas with bundled fonts, a fixed clock and
+  offline Demo data.
+  A mismatch reports the changed pixel count and writes the actual frame and a red pixel diff under
+  `.local/golden-diff/`. When a style changes, run `npm run golden:update` on Windows, review the images,
+  and commit the updated golden image in the same commit as the style change.
+
 - `npm test` runs `tests/hud-home-design.test.mjs`: the renderer block has no DOM or clock use; the page's
   fonts match `scripts/build-hud-home-fonts.mjs --check`; the `.jsonc` equals the first starting design;
   every starting design validates unchanged and draws with every preset, every list full, with no errors, nothing
