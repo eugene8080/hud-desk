@@ -218,18 +218,14 @@ test('Veil Meridian and Prism Chassis render Off, Subtle and Full with zero warn
       return Math.max(...hit.map(t => t.y1)) - Math.min(...hit.map(t => t.y0));
     };
     if (id === 'prism-chassis') {
-      // Clock (13.5 px cap) gets stronger skew from off -> subtle -> full
-      const offSpan = boxSpanY(results.off, 'time');
-      const subSpan = boxSpanY(results.subtle, 'time');
-      const fullSpan = boxSpanY(results.full, 'time');
-      assert.ok(subSpan > offSpan, `Prism Chassis clock tilts in Subtle (${subSpan.toFixed(1)} > ${offSpan.toFixed(1)})`);
-      assert.ok(fullSpan > subSpan, `Prism Chassis clock tilts more in Full (${fullSpan.toFixed(1)} > ${subSpan.toFixed(1)})`);
-      // Small weather run (4.5 px < 5.0 px) falls back to Subtle in Full mode
-      assert.deepEqual(
-        results.subtle.filter(t => t.slot === 'wx1'),
-        results.full.filter(t => t.slot === 'wx1'),
-        'Prism Chassis small text (<5.0 px) falls back to Subtle in Full mode',
-      );
+      // Every blade element (clock, weather, bars, markets, lists) gets stronger perspective tilt off -> subtle -> full
+      for (const slotId of ['time', 'wx1', 'u1', 'ix1', 'msgs']) {
+        const offSpan = boxSpanY(results.off, slotId);
+        const subSpan = boxSpanY(results.subtle, slotId);
+        const fullSpan = boxSpanY(results.full, slotId);
+        assert.ok(subSpan > offSpan, `Prism Chassis ${slotId} tilts in Subtle (${subSpan.toFixed(1)} > ${offSpan.toFixed(1)})`);
+        assert.ok(fullSpan > subSpan, `Prism Chassis ${slotId} tilts more in Full (${fullSpan.toFixed(1)} > ${subSpan.toFixed(1)})`);
+      }
     } else {
       // Meridian rail (5.4-5.8 px cap) curves progressively off -> subtle -> full
       const offSpan = boxSpanY(results.off, 'modules');

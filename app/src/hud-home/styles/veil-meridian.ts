@@ -1,6 +1,6 @@
-// Veil Meridian (track 2, concept 03): curved aperture HUD with thin tapering top canopy, opposing left/right
-// crescent arcs, gradual multi-level L4->1 perimeter veil washes, borderless data clusters hugging the curves,
-// and a gently upward-curved bottom meridian rail with a luminous pearl orb and wide soft glow under the selected module.
+// Veil Meridian (track 2, concept 03): curved aperture HUD with thin tapering top canopy, opposing thin left/right
+// curved lines matching the bottom meridian curve (no side fade washes), borderless data clusters hugging the curves,
+// and a gently upward-curved bottom meridian rail with a luminous pearl orb and tight Bayer pattern-faded glow.
 //
 // Compact scale tuned to match Vector Ledger (v1.2) and Rain Archive:
 // - Apex clock 13.5 px, date/canopy 4.8 px, usage/markets/feeds 4.5-5.2 px, meridian rail 5.4-5.8 px (182 px span),
@@ -553,13 +553,11 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   strokeTaperedCurve(36, u => [W - (TOP_X_OUTER + canopySpan * u), topCanopyY(u)], canopyLevel, canopyWidth);
   strokeTaperedCurve(18, u => [W - (TOP_X_OUTER + canopySpan * (0.45 + 0.53 * u)), topCanopyY(0.45 + 0.53 * u) + 1.5], u => 2.6 * Math.sin(u * Math.PI), () => 0.75);
 
-  // Left & right crescent arcs
-  const sideLevel = (t: number) => { const s = 2 * t - 1; return clamp(9 * Math.pow(Math.max(0, 1 - s * s), 1.15), 0, 9); };
+  // Left & right thin curved lines (exact same tapered curve style as the bottom meridian curve; no side fade glow)
+  const sideLevel = (t: number) => { const s = 2 * t - 1; return clamp(9.5 * Math.pow(Math.max(0, 1 - s * s), 1.25), 0, 10); };
   const sideWidth = (t: number) => { const s = 2 * t - 1; return 0.5 + 1.05 * Math.max(0, 1 - s * s); };
-  strokeTaperedCurve(44, t => { const y = SIDE_Y0 + (SIDE_Y1 - SIDE_Y0) * t; return [leftArcX(y), y]; }, sideLevel, sideWidth);
-  strokeTaperedCurve(28, t => { const y = SIDE_Y0 + 18 + (SIDE_Y1 - SIDE_Y0 - 36) * t; return [leftArcX(y) + 1.6, y]; }, t => { const s = 2 * t - 1; return 2.5 * Math.max(0, 1 - s * s); }, () => 0.75);
-  strokeTaperedCurve(44, t => { const y = SIDE_Y0 + (SIDE_Y1 - SIDE_Y0) * t; return [rightArcX(y), y]; }, sideLevel, sideWidth);
-  strokeTaperedCurve(28, t => { const y = SIDE_Y0 + 18 + (SIDE_Y1 - SIDE_Y0 - 36) * t; return [rightArcX(y) - 1.6, y]; }, t => { const s = 2 * t - 1; return 2.5 * Math.max(0, 1 - s * s); }, () => 0.75);
+  strokeTaperedCurve(56, t => { const y = SIDE_Y0 + (SIDE_Y1 - SIDE_Y0) * t; return [leftArcX(y), y]; }, sideLevel, sideWidth);
+  strokeTaperedCurve(56, t => { const y = SIDE_Y0 + (SIDE_Y1 - SIDE_Y0) * t; return [rightArcX(y), y]; }, sideLevel, sideWidth);
 
   // Bottom meridian arc
   strokeTaperedCurve(
@@ -1037,9 +1035,9 @@ function listItems(field: string, d: HudData): ListItem[] {
   return [];
 }
 
-// ---- 8x8 Bayer pattern-faded glows & washes (reusing fine-text.ts dither(k) in absolute screen coords) ---
-export const CRESCENT_WASH_INK = 3;    // single fixed low ink level (L3) for Bayer crescent washes
-export const CRESCENT_WASH_PEAK = CRESCENT_WASH_INK;
+// ---- 8x8 Bayer pattern-faded glows (reusing fine-text.ts dither(k) in absolute screen coords; side washes removed) ---
+export const CRESCENT_WASH_INK = 0;    // side fading glow removed completely (Eugene, 2026-12-12); thin side curves only
+export const CRESCENT_WASH_PEAK = 0;
 export const CLOCK_BLOOM_RADIUS = 3;   // tight r=3 clock glow field (fixed L3 ink, Bayer pattern fade)
 export const CLOCK_BLOOM_PEAK = 3;
 export const ORB_CORE_RADIUS = 3.2;    // compact pearl bead radius
@@ -1084,47 +1082,28 @@ export function clockGlowFillSixteenths(fieldVal: number): number {
   return 1;                       // 1/16
 }
 
-// Normalized [0..1] crescent wash envelope (142 px depth at equator, tapering smoothly to zero at arc tips).
-export function crescentWashEnvelope(x: number, y: number, side: 'left' | 'right'): number {
-  if (y < SIDE_Y0 + 2 || y > SIDE_Y1 - 2) return 0;
-  const t = (y - SIDE_CY) / (SIDE_HALF - 2);
-  const vEnv = Math.max(0, 1 - t * t);
-  if (vEnv <= 0.01) return 0;
-  const arcX = side === 'left' ? leftArcX(y) : rightArcX(y);
-  const dist = side === 'left' ? x - arcX : arcX - x;
-  if (dist < 1) return 0;
-  const depth = 142 * Math.pow(vEnv, 0.72);
-  const u = dist / Math.max(1, depth);
-  if (u >= 1) return 0;
-  return Math.pow(vEnv, 1.25) * Math.pow(1 - u, 1.6);
+// Side crescent washes removed completely (2026-12-12): always 0 / false.
+export function crescentWashEnvelope(_x: number, _y: number, _side: 'left' | 'right'): number {
+  return 0;
 }
 
-// Stepped fill fraction (in sixteenths) for the crescent washes (1/2 -> 5/16 -> 1/4 -> 5/32 -> 1/8 -> 1/16 -> 1/32 -> 0).
-export function crescentWashFillSixteenths(norm: number): number {
-  if (norm <= 0.03) return 0;
-  if (norm >= 0.72) return 8;   // 1/2
-  if (norm >= 0.54) return 5;   // 5/16
-  if (norm >= 0.38) return 4;   // 1/4
-  if (norm >= 0.25) return 2.5; // 5/32
-  if (norm >= 0.14) return 2;   // 1/8
-  if (norm >= 0.07) return 1;   // 1/16
-  return 0.5;                   // 1/32
+export function crescentWashFillSixteenths(_norm: number): number {
+  return 0;
 }
 
-// Screen-space pattern fade for the side crescent washes: fixed L3 ink, continuous absolute (x, y) Bayer pattern.
-export function crescentWashLit(x: number, y: number, side: 'left' | 'right'): boolean {
-  return bayerLit(crescentWashFillSixteenths(crescentWashEnvelope(x, y, side)), x, y);
+export function crescentWashLit(_x: number, _y: number, _side: 'left' | 'right'): boolean {
+  return false;
 }
 
-export function crescentWashLevel(x: number, y: number, side: 'left' | 'right'): number {
-  return crescentWashLit(x, y, side) ? CRESCENT_WASH_INK : 0;
+export function crescentWashLevel(_x: number, _y: number, _side: 'left' | 'right'): number {
+  return 0;
 }
 
 export function railGlowLevel(x: number, y: number, bx: number, by: number): number {
   return orbGlowLit(x, y, bx, by) ? ORB_GLOW_INK : 0;
 }
 
-// ---- Atmospheric Post-Processing (8x8 Bayer Pattern Fade on Crescent Washes, Clock Glow & Bottom Orb) ---
+// ---- Atmospheric Post-Processing (8x8 Bayer Pattern Fade on Clock Glow & Bottom Orb; no side washes) ---
 function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame): void {
   const ink = parseHexInk(f.design.global.ink);
   const ch = ink[1] >= ink[0] && ink[1] >= ink[2] ? 1 : ink[0] >= ink[2] ? 0 : 2;
@@ -1158,27 +1137,7 @@ function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame): 
     }
   };
 
-  // 1. Side crescent washes: fixed L3 ink, 8x8 Bayer pattern fade in absolute screen coordinates, respecting 2 px text halo.
-  const washV = CRESCENT_WASH_INK / 15;
-  for (let y = SIDE_Y0 + 2; y <= SIDE_Y1 - 2; y++) {
-    const lxStart = Math.ceil(leftArcX(y) + 1);
-    const lxEnd = Math.min(kcX0 - 2, w - 1);
-    for (let x = lxStart; x <= lxEnd; x++) {
-      const env = crescentWashEnvelope(x, y, 'left');
-      if (env <= 0.03) break;
-      if (!inTextHalo(x, y) && bayerLit(crescentWashFillSixteenths(env), x, y)) raise(x, y, washV);
-    }
-
-    const rxEnd = Math.floor(rightArcX(y) - 1);
-    const rxStart = Math.max(kcX1 + 2, 0);
-    for (let x = rxEnd; x >= rxStart; x--) {
-      const env = crescentWashEnvelope(x, y, 'right');
-      if (env <= 0.03) break;
-      if (!inTextHalo(x, y) && bayerLit(crescentWashFillSixteenths(env), x, y)) raise(x, y, washV);
-    }
-  }
-
-  // 2. Clock glow: tight r=3 box-blur intensity mapped onto 8x8 Bayer pattern at fixed L3 ink (skipping date halo).
+  // 1. Clock glow: tight r=3 box-blur intensity mapped onto 8x8 Bayer pattern at fixed L3 ink (skipping date halo).
   const clockSlot = f.design.slots.find(s => s.show && ((s as VeilSlot).role === 'clock' || s.id === 'time'));
   if (clockSlot) {
     const ax0 = clamp(Math.floor(clockSlot.x - 32), 0, w - 1);

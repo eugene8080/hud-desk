@@ -10,7 +10,7 @@
 // characters (emoji and unsupported glyphs are dropped rather than drawn as missing-glyph boxes).
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import type { HudStyle, HudStyleFrame, ResolvedSlot, TextPerspective } from './types';
-import { bladeWarp, drawWarpedRun, effectivePerspective, type TextWarpSpec } from './text-warp';
+import { bladeWarp, drawWarpedRun, type TextWarpSpec } from './text-warp';
 
 const W = 576, H = 288;
 
@@ -40,33 +40,33 @@ const mkSlot = (s: Partial<PrismChassisSlot> & Pick<PrismChassisSlot, 'id' | 'ki
 
 export const PRISM_CHASSIS_SLOTS: PrismChassisSlot[] = [
   // Top-left visor blade: hero clock, date, weather (temp, cond, humidity)
-  mkSlot({ id: 'time', kind: 'readout', field: 'time.clock', role: 'clock', x: 46, y: 22, w: 50, cap: 13.5, brightness: 15 }),
-  mkSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', x: 112, y: 19, w: 76, cap: 5.2, brightness: 15 }),
-  mkSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'wx', order: 0, x: 86, y: 30, w: 22, cap: 4.5, brightness: 15 }),
-  mkSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'wx', order: 1, x: 112, y: 30, w: 32, cap: 4.5, brightness: 15 }),
-  mkSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'wx', order: 2, x: 140, y: 30, w: 22, cap: 4.5, brightness: 15 }),
+  mkSlot({ id: 'time', kind: 'readout', field: 'time.clock', role: 'clock', x: 46, y: 23, w: 50, cap: 13.5, brightness: 15 }),
+  mkSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', x: 112, y: 23, w: 76, cap: 5.2, brightness: 15 }),
+  mkSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'wx', order: 0, x: 86, y: 34, w: 22, cap: 4.8, brightness: 15 }),
+  mkSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'wx', order: 1, x: 112, y: 34, w: 32, cap: 4.8, brightness: 15 }),
+  mkSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'wx', order: 2, x: 140, y: 34, w: 22, cap: 4.8, brightness: 15 }),
 
   // Top-right visor blade: next meeting countdown + title, exchange open countdown
-  mkSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'mtg-in', x: 454, y: 19.5, w: 46, cap: 5.2, brightness: 15 }),
-  mkSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'mtg-title', x: 512, y: 19.5, w: 78, cap: 5.2, brightness: 15 }),
-  mkSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'exchange', x: 504, y: 30, w: 94, cap: 4.5, brightness: 15 }),
+  mkSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'mtg-in', x: 454, y: 23, w: 46, cap: 5.2, brightness: 15 }),
+  mkSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'mtg-title', x: 512, y: 23, w: 78, cap: 5.2, brightness: 15 }),
+  mkSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'exchange', x: 504, y: 34, w: 94, cap: 4.8, brightness: 15 }),
 
-  // Mid-left telemetry rack: 5 slanted 10-cell segmented LLM usage meters
+  // Mid-left telemetry rack: 5 slanted 10-cell segmented LLM usage meters (fanned across eye-level horizon y=144)
   ...(['claude.5h', 'claude.week', 'codex.week', 'cursor.plan', 'agy.gemini.week'] as const).map((field, i) =>
-    mkSlot({ id: `u${i + 1}`, kind: 'bar', field, role: 'meter', order: i, x: 61, y: 86 + i * 16, w: 78, h: 4, cap: 4.5, brightness: 15 })),
+    mkSlot({ id: `u${i + 1}`, kind: 'bar', field, role: 'meter', order: i, x: 61, y: 89 + i * 23, w: 78, h: 4, cap: 4.8, brightness: 15 })),
 
-  // Mid-right markets blade: 2 indices + ticker (price & % change)
-  mkSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'mkt-idx', order: 0, x: 514, y: 96, w: 78, cap: 4.5, brightness: 15 }),
-  mkSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'mkt-idx', order: 1, x: 514, y: 115, w: 78, cap: 4.5, brightness: 15 }),
-  mkSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'mkt-price', order: 2, x: 498, y: 134, w: 50, cap: 4.5, brightness: 15 }),
-  mkSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'mkt-chg', order: 2, x: 538, y: 134, w: 28, cap: 4.5, brightness: 15 }),
+  // Mid-right markets blade: 2 indices + ticker (price & % change) with converging perspective dividers
+  mkSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'mkt-idx', order: 0, x: 514, y: 98, w: 80, cap: 4.8, brightness: 15 }),
+  mkSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'mkt-idx', order: 1, x: 514, y: 126, w: 80, cap: 4.8, brightness: 15 }),
+  mkSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'mkt-price', order: 2, x: 498, y: 154, w: 50, cap: 4.8, brightness: 15 }),
+  mkSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'mkt-chg', order: 2, x: 538, y: 154, w: 28, cap: 4.8, brightness: 15 }),
 
   // Bottom-left messages drawer (2-3 lines) & bottom-right coding alerts drawer (2 lines)
-  mkSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', x: 90, y: 253, w: 136, cap: 4.5, brightness: 15, lines: 3, style: 'left' }),
-  mkSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', x: 486, y: 253, w: 136, cap: 4.5, brightness: 15, lines: 2, style: 'left' }),
+  mkSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', x: 90, y: 253, w: 140, cap: 4.65, brightness: 15, lines: 3, style: 'left' }),
+  mkSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', x: 486, y: 253, w: 140, cap: 4.65, brightness: 15, lines: 2, style: 'left' }),
 
-  // Bottom-centre beveled module dock with recessed channel and faceted prism cursor
-  mkSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 252.5, w: 174, cap: 5.2, brightness: 15, style: 'rail' }),
+  // Bottom-centre slim beveled module dock aligned flush with bottom edges of BL/BR drawers
+  mkSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 249.5, w: 174, cap: 5.0, brightness: 15, style: 'rail' }),
 ];
 
 export const PRISM_CHASSIS_DESIGN: HudDesign = {
@@ -104,8 +104,26 @@ const CHAKRA_ADV: Record<number, number> = {
 const CHIVO_UPM = 1000, CHIVO_CAP = 686, CHIVO_DESC = 250, CHIVO_ADV = 600;
 const BLEX_UPM = 1000, BLEX_CAP = 698, BLEX_DESC = 220, BLEX_ADV = 600;
 
-// Rain Archive small-text floor (Eugene, 2026-12-12): never perspective-warp small text under 6 px cap.
-export const PRISM_MIN_WARP_CAP = 6.0;
+// Unified 2-point cockpit perspective geometry (matching concept art 04-prism-chassis):
+// Eye-level horizon at y = 144; left blades converge toward (VP_L_X, 144), right blades mirror toward (VP_R_X, 144),
+// and the slim centre module dock bridges horizontally flush with the recessed inner bottom corners of BL/BR (y = 268).
+export const PRISM_HORIZON_Y = 144;
+export const PRISM_VP_L_X = 1450;
+export const PRISM_VP_R_X = W - PRISM_VP_L_X;
+export const PRISM_MIN_WARP_CAP = 4.5; // post-warp cap-height floor preserved across every run
+
+export function prismPlaneSlope(side: 'left' | 'right', ax: number, ay: number): number {
+  return side === 'left'
+    ? (PRISM_HORIZON_Y - ay) / (PRISM_VP_L_X - ax)
+    : -(PRISM_HORIZON_Y - ay) / (ax - PRISM_VP_R_X);
+}
+
+export function prismPlaneTaperY(side: 'left' | 'right', ax: number): number {
+  // Gentle projective vertical foreshortening (~3% across a drawer) keeping post-warp cap >= 4.5 px everywhere.
+  return side === 'left'
+    ? -0.32 / (PRISM_VP_L_X - ax)
+    : 0.32 / (ax - PRISM_VP_R_X);
+}
 
 type FontKind = 'chakra' | 'chivo' | 'blex';
 type FontCfg = { kind: FontKind; cap: number; wt?: number };
@@ -157,21 +175,22 @@ function getFallbackTable(hud: HudRenderer): ParsedFallback | null {
   return parsed;
 }
 
-// ---- Concept blade polygons (mirrored horizontally across x = 288) -------------------------------------------------
+// ---- Concept blade polygons (mirrored horizontally across x = 288; edges lie on exact rays to VP_L / VP_R) ---------
 type Pt = [number, number];
 const mirrorPts = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [W - x, y]);
 
-const BLADE_TL: Pt[] = [[22, 6], [172, 15], [180, 23], [180, 27], [162, 45], [20, 38], [14, 32], [14, 14]];
+const BLADE_TL: Pt[] = [[22, 6], [172, 20], [180, 28], [180, 32], [162, 49], [20, 39], [14, 33], [14, 14]];
 const BLADE_TR: Pt[] = mirrorPts(BLADE_TL);
 
-const BLADE_ML: Pt[] = [[20, 70], [44, 70], [50, 76], [96, 76], [106, 86], [106, 162], [96, 172], [22, 178], [14, 170], [14, 76]];
+const BLADE_ML: Pt[] = [[20, 68], [44, 69], [50, 75], [98, 78], [108, 88], [108, 189], [98, 199], [22, 202], [14, 194], [14, 74]];
 const BLADE_MR: Pt[] = mirrorPts(BLADE_ML);
 
-const BLADE_BL: Pt[] = [[22, 232], [156, 224], [166, 234], [166, 264], [156, 274], [24, 281], [14, 271], [14, 240]];
+const BLADE_BL: Pt[] = [[22, 234], [160, 225], [170, 235], [170, 258], [160, 268], [22, 281], [14, 273], [14, 242]];
 const BLADE_BR: Pt[] = mirrorPts(BLADE_BL);
 
-const BLADE_DOCK: Pt[] = [[200, 242], [376, 242], [390, 256], [390, 268], [378, 280], [198, 280], [186, 268], [186, 256]];
-const DOCK_TRACK: Pt[] = [[200, 264], [376, 264], [381, 269], [376, 274], [200, 274], [195, 269]];
+// Shorter module dock (27 px tall, y 241..268): bottom edge aligns flush with inner bottom corners of BL/BR (y = 268).
+const BLADE_DOCK: Pt[] = [[196, 241], [380, 241], [390, 251], [390, 258], [380, 268], [196, 268], [186, 258], [186, 251]];
+const DOCK_TRACK: Pt[] = [[198, 258], [378, 258], [382, 261], [378, 264], [198, 264], [194, 261]];
 
 const METER_LABEL: Record<string, string> = {
   'claude.5h': 'CL 5H', 'claude.week': 'CL 1W', 'claude.fable': 'CL FA',
@@ -267,26 +286,23 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   };
   const mode: TextPerspective = f.perspective ?? 'full';
   const SUBTLE_K = 0.52;
+  const perspK = mode === 'off' ? 0 : mode === 'subtle' ? SUBTLE_K : 1;
   const cjk = getFallbackTable(f.hud);
 
-  const makeBladeWarp = (
+  // Build blade-plane perspective warp for ANY element (text, headers, Blex Mono readouts/meters/lists).
+  // Off = strictly flat (undefined); Subtle = 52% tilt; Full = 100% blade-plane perspective converging to VP_L / VP_R.
+  // Vertical stems stay strictly vertical (skewX = 0) matching 2-point cockpit perspective and keeping 1px stems crisp.
+  const makePlaneWarp = (
+    side: 'left' | 'right',
     ax: number,
     ay: number,
-    cap: number,
-    fullOpts: { slope: number; skewX?: number; taperY?: number; uMin?: number; uMax?: number },
+    uMin: number,
+    uMax: number,
   ): TextWarpSpec | undefined => {
-    if (mode === 'off' || cap < PRISM_MIN_WARP_CAP) return undefined;
-    const probe = bladeWarp(ax, ay, fullOpts);
-    const eff = effectivePerspective(mode, cap * probe.minScaleY);
-    if (eff === 'off') return undefined;
-    const k = eff === 'full' ? 1 : SUBTLE_K;
-    return bladeWarp(ax, ay, {
-      slope: fullOpts.slope * k,
-      skewX: (fullOpts.skewX ?? 0) * k,
-      taperY: (fullOpts.taperY ?? 0) * k,
-      uMin: fullOpts.uMin,
-      uMax: fullOpts.uMax,
-    });
+    if (perspK === 0) return undefined;
+    const slope = prismPlaneSlope(side, ax, ay) * perspK;
+    const taperY = prismPlaneTaperY(side, ax) * perspK;
+    return bladeWarp(ax, ay, { slope, skewX: 0, taperY, uMin, uMax });
   };
 
   const cjkScale = (cap: number) => clamp(cap / 8.2, 0.65, 1.15);
@@ -586,14 +602,13 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     ctx.fillRect(Math.round(dx - 0.5), Math.round(dy - 0.5), 1.4, 1.4);
   };
 
-  // ---- 1. Top-Left Blade: Clock, Date, Weather (skewed onto BLADE_TL angled plane) ---------------------------------
-  const tlSlope = 0.066;
+  // ---- 1. Top-Left Blade: Clock, Date, Weather (all converging on BLADE_TL plane toward VP_L) ----------------------
   const clockSlot = byRole('clock')[0];
   if (clockSlot) {
     const r = res.get(clockSlot.id)!;
     const cap = clockSlot.cap ?? 13.5;
-    const cy = mode === 'off' ? 23 : 21;
-    const wSpec = makeBladeWarp(23, cy, cap, { slope: tlSlope, skewX: 0.025, taperY: -0.00045, uMin: 0, uMax: 50 });
+    const cy = mode === 'off' ? 24.5 : 21.5;
+    const wSpec = makePlaneWarp('left', 23, cy, 0, 50);
     const beforeLen = R.texts.length;
     const w = drawText(r.full, 23, cy, { kind: 'chakra', cap, wt: 600 }, clockSlot.brightness, 'left', clockSlot.id, 50, wSpec, 23);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
@@ -604,48 +619,47 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const r = res.get(dateSlot.id)!;
     const cap = dateSlot.cap ?? 5.2;
     const label = r.full.toUpperCase();
-    const dy = 20;
-    const wSpec = makeBladeWarp(74, dy, cap, { slope: tlSlope, skewX: 0.02, taperY: -0.0002, uMin: 0, uMax: 76 });
+    const dy = mode === 'off' ? 23.5 : 22;
+    const wSpec = makePlaneWarp('left', 76, dy, 0, 76);
     const beforeLen = R.texts.length;
-    const w = drawText(label, 74, dy, { kind: 'chakra', cap, wt: 600 }, dateSlot.brightness, 'left', dateSlot.id, 76, wSpec, 74);
+    const w = drawText(label, 76, dy, { kind: 'chakra', cap, wt: 600 }, dateSlot.brightness, 'left', dateSlot.id, 76, wSpec, 76);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
-    R.slots.push({ id: dateSlot.id, kind: dateSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [74, dy - cap / 2 - 1, 74 + w, dy + cap / 2 + 2] });
+    R.slots.push({ id: dateSlot.id, kind: dateSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [76, dy - cap / 2 - 1, 76 + w, dy + cap / 2 + 2] });
   }
   const wxSlots = byRole('wx');
   if (wxSlots.length) {
-    const cap = Math.max(4.6, wxSlots[0].cap ?? 4.6);
+    const cap = Math.max(4.8, wxSlots[0].cap ?? 4.8);
     const font: FontCfg = { kind: 'blex', cap, wt: 400 };
     const maxW = 84;
-    let pen = 74;
-    const y = 30.5;
-    const wSpec = makeBladeWarp(74, y, cap, { slope: tlSlope, uMin: 0, uMax: maxW });
+    let pen = 76;
+    const y = mode === 'off' ? 34 : 33;
+    const wSpec = makePlaneWarp('left', 76, y, 0, maxW);
     wxSlots.forEach((s, i) => {
       const r = res.get(s.id)!;
       if (i === 1) pen += 3;
-      else if (i > 1 && pen < 74 + maxW - 5) {
+      else if (i > 1 && pen < 76 + maxW - 5) {
         pen += 2.5;
-        drawSepDot(pen, y, lv(s.brightness, -2), wSpec, 74);
+        drawSepDot(pen, y, lv(s.brightness, -2), wSpec, 76);
         pen += 3.5;
       }
       const val = r.full.toUpperCase();
-      const rem = Math.max(0, 74 + maxW - pen);
+      const rem = Math.max(0, 76 + maxW - pen);
       const beforeLen = R.texts.length;
-      const w = rem > 4 ? drawText(val, pen, y, font, isMissing(s, r) ? Math.min(s.brightness, 5) : s.brightness, 'left', s.id, rem, wSpec, 74) : 0;
+      const w = rem > 4 ? drawText(val, pen, y, font, isMissing(s, r) ? Math.min(s.brightness, 5) : s.brightness, 'left', s.id, rem, wSpec, 76) : 0;
       const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
       R.slots.push({ id: s.id, kind: s.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [pen, y - cap / 2 - 1, pen + w, y + cap / 2 + 2] });
       pen += w;
     });
   }
 
-  // ---- 2. Top-Right Blade: Alert Pip, Next Meeting, Exchange Countdown --------------------------------------------
-  const trSlope = -0.066;
+  // ---- 2. Top-Right Blade: Alert Pip, Next Meeting, Exchange Countdown (all converging on BLADE_TR toward VP_R) ----
   const mtgIn = byRole('mtg-in')[0];
   const mtgTitle = byRole('mtg-title')[0];
   const hasMtg = !!((mtgIn && res.get(mtgIn.id)?.value !== null) || (mtgTitle && res.get(mtgTitle.id)?.text !== '--' && res.get(mtgTitle.id)?.text !== 'No meetings'));
 
-  // Glowing alert beacon pip on left side of top-right blade (alpha radial halo so glass underneath is preserved)
+  // Glowing alert beacon pip on inner-left side of top-right blade (aligned with meeting plane)
   {
-    const px = 409, py = 25;
+    const px = 409, py = 31;
     const pipLvl = hasMtg && (mtgIn?.brightness ?? 12) > 6 ? 15 : 5;
     if (c2d.createRadialGradient) {
       const rg = c2d.createRadialGradient(px, py, 0.4, px, py, 6.8);
@@ -670,13 +684,13 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   }
 
   if (mtgIn || mtgTitle) {
-    const y = 20;
+    const y = mode === 'off' ? 23.5 : 18.5;
     const cap = (mtgIn?.cap ?? mtgTitle?.cap ?? 5.2);
     const font: FontCfg = { kind: 'chakra', cap, wt: 600 };
     const rightEdge = 550;
     const leftEdge = 418;
     const avail = rightEdge - leftEdge;
-    const wSpec = makeBladeWarp(rightEdge, y, cap, { slope: trSlope, skewX: -0.02, taperY: 0.00025, uMin: -avail, uMax: 0 });
+    const wSpec = makePlaneWarp('right', rightEdge, y, -avail, 0);
 
     const rIn = mtgIn ? res.get(mtgIn.id)! : null;
     const rTitle = mtgTitle ? res.get(mtgTitle.id)! : null;
@@ -716,42 +730,42 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const mktSlot = byRole('exchange')[0];
   if (mktSlot) {
     const r = res.get(mktSlot.id)!;
-    const cap = Math.max(4.6, mktSlot.cap ?? 4.6);
-    const y = 30.5;
+    const cap = Math.max(4.8, mktSlot.cap ?? 4.8);
+    const y = mode === 'off' ? 34 : 29.5;
     const label = `${r.short ? r.short.toUpperCase() + ' ' : ''}${r.full.toUpperCase()}`;
-    const wSpec = makeBladeWarp(550, y, cap, { slope: trSlope, uMin: -116, uMax: 0 });
+    const wSpec = makePlaneWarp('right', 550, y, -116, 0);
     const beforeLen = R.texts.length;
     const w = drawText(label, 550, y, { kind: 'blex', cap, wt: 400 }, mktSlot.brightness, 'right', mktSlot.id, 116, wSpec, 550);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
     R.slots.push({ id: mktSlot.id, kind: mktSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [550 - w, y - cap / 2 - 1, 550, y + cap / 2 + 2] });
   }
 
-  // ---- 3. Mid-Left Telemetry Rack: 5 Slanted 10-Cell Segmented Usage Bars (flat Blex Mono 400 labels) --------------
+  // ---- 3. Mid-Left Telemetry Rack: 5 Slanted 10-Cell Usage Meters (labels + gauges fanned across y=144 horizon) ----
   const meters = byRole('meter');
   meters.forEach((s, i) => {
     const r = res.get(s.id)!;
     const x0 = 22;
     const rowW = 78;
-    const ty = 86 + i * 16;
-    const cap = Math.max(4.6, s.cap ?? 4.6);
+    const ty = 89 + i * 23;
+    const cap = Math.max(4.8, s.cap ?? 4.8);
     const font: FontCfg = { kind: 'blex', cap, wt: 400 };
     const tag = (METER_LABEL[s.field] ?? r.short).toUpperCase();
     const valStr = r.full.toUpperCase();
     const dim = isMissing(s, r);
     const lblLvl = dim ? Math.min(s.brightness, 5) : s.brightness;
     const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 1));
-    // Rain Archive font floor: small text (< 6 px cap) stays strictly horizontal and unwarped.
-    const rowSlope = 0;
-    const wSpec = undefined;
+    const wSpec = makePlaneWarp('left', x0, ty, 0, rowW);
+    const rowSlope = prismPlaneSlope('left', x0, ty + 5.6) * perspK;
+    const barTaper = prismPlaneTaperY('left', x0) * perspK;
 
     const lw = drawText(tag, x0, ty, font, lblLvl, 'left', s.id, 44, wSpec, x0);
     drawText(valStr, x0 + lw + 3.5, ty, font, valLvl, 'left', s.id, rowW - lw - 3.5, wSpec, x0);
 
-    // 10 slanted parallelogram cells directly below label, following the exact same row slope.
-    const by = ty + 4.8;
-    const bh = 3.8;
+    // 10 slanted parallelogram cells directly below label, tilted and gently foreshortened onto the exact blade plane.
+    const by = ty + 5.6;
+    const bh = 4.2;
     const cells = 10;
-    const gap = 1.6;
+    const gap = 1.5;
     const slant = 1.6;
     const cw = (rowW - gap * (cells - 1) - slant) / cells;
     const frac = r.value === null ? 0 : clamp((r.value - r.min) / ((r.max - r.min) || 1), 0, 1);
@@ -761,13 +775,17 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 
     for (let c = 0; c < cells; c++) {
       const cx0 = x0 + c * (cw + gap);
-      const yOff0 = rowSlope * (cx0 - x0);
-      const yOff1 = rowSlope * (cx0 + cw - x0);
+      const u0 = cx0 - x0;
+      const u1 = cx0 + cw - x0;
+      const yOff0 = rowSlope * u0;
+      const yOff1 = rowSlope * u1;
+      const h0 = bh * clamp(1 + barTaper * u0, 0.8, 1.1);
+      const h1 = bh * clamp(1 + barTaper * u1, 0.8, 1.1);
       const cellPts: Pt[] = [
         [cx0 + slant, by + yOff0],
         [cx0 + slant + cw, by + yOff1],
-        [cx0 + cw, by + bh + yOff1],
-        [cx0, by + bh + yOff0],
+        [cx0 + cw, by + h1 + yOff1],
+        [cx0, by + h0 + yOff0],
       ];
       const isFull = r.value !== null && c < fullLit;
       const isPart = r.value !== null && c === fullLit && partial > 0.12;
@@ -776,7 +794,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         const baseLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 14 : (isLeading ? lv(s.brightness, 1) : lv(s.brightness, -1)));
         tracePoly(ctx, cellPts);
         if (c2d.createLinearGradient) {
-          const g = c2d.createLinearGradient(cx0, by + yOff0, cx0, by + bh + yOff0);
+          const g = c2d.createLinearGradient(cx0, by + yOff0, cx0, by + h0 + yOff0);
           g.addColorStop(0, col(Math.min(15, baseLvl + 2)));
           g.addColorStop(0.6, col(baseLvl));
           g.addColorStop(1, col(Math.max(2, baseLvl - 2.5)));
@@ -796,95 +814,105 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     R.slots.push({ id: s.id, kind: s.kind, box: [x0, Math.min(ty, ty + endShift) - cap / 2 - 1, x0 + rowW, Math.max(by + bh, by + bh + endShift) + 1] });
   });
 
-  // ---- 4. Mid-Right Markets Blade: 2 Indices + Ticker (Price & Change) ---------------------------------------------
-  const mrLeft = 475, mrRight = 554, mrW = mrRight - mrLeft, mrMid = (mrLeft + mrRight) / 2;
-  const drawDivider = (y: number, slope: number) => {
-    ctx.strokeStyle = col(4.0);
-    ctx.lineWidth = 0.8;
+  // ---- 4. Mid-Right Markets Blade: 2 Indices + Ticker + Converging Perspective Dividers ----------------------------
+  const mrLeft = 474, mrRight = 554, mrW = mrRight - mrLeft;
+  const drawDivider = (yAtRight: number) => {
+    const slope = prismPlaneSlope('right', mrRight, yAtRight) * perspK;
+    ctx.strokeStyle = col(4.2);
+    ctx.lineWidth = 0.85;
     ctx.beginPath();
-    ctx.moveTo(mrLeft, y + slope * (mrLeft - mrMid));
-    ctx.lineTo(mrRight, y + slope * (mrRight - mrMid));
+    ctx.moveTo(mrLeft, yAtRight + slope * (mrLeft - mrRight));
+    ctx.lineTo(mrRight, yAtRight);
     ctx.stroke();
   };
 
   const idxSlots = byRole('mkt-idx');
   idxSlots.forEach((s, i) => {
     const r = res.get(s.id)!;
-    const y = 96 + i * 19;
-    const cap = Math.max(4.6, s.cap ?? 4.6);
+    const y = 98 + i * 28;
+    const cap = Math.max(4.8, s.cap ?? 4.8);
     const font: FontCfg = { kind: 'blex', cap, wt: 400 };
     const dim = isMissing(s, r);
     const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 1));
     const lblLvl = dim ? Math.min(s.brightness, 5) : s.brightness;
-    const rowSlope = 0;
-    const wSpec = undefined;
+    const rowSlope = prismPlaneSlope('right', mrRight, y) * perspK;
+    const wSpec = makePlaneWarp('right', mrRight, y, -mrW, 0);
 
-    const vw = drawText(r.full.toUpperCase(), mrRight, y, font, valLvl, 'right', s.id, 36, wSpec, mrMid);
-    drawText(r.short.toUpperCase(), mrLeft, y, font, lblLvl, 'left', s.id, Math.max(20, mrW - vw - 3.5), wSpec, mrMid);
-    drawDivider(y + 9.5, rowSlope);
-    const halfY = Math.abs(rowSlope) * (mrW / 2);
-    R.slots.push({ id: s.id, kind: s.kind, box: [mrLeft, y - cap / 2 - halfY - 1, mrRight, y + cap / 2 + halfY + 2] });
+    const vw = drawText(r.full.toUpperCase(), mrRight, y, font, valLvl, 'right', s.id, 36, wSpec, mrRight);
+    drawText(r.short.toUpperCase(), mrLeft, y, font, lblLvl, 'left', s.id, Math.max(20, mrW - vw - 3), wSpec, mrRight);
+    drawDivider(y + 13);
+    const dropY = rowSlope * (-mrW);
+    R.slots.push({ id: s.id, kind: s.kind, box: [mrLeft, Math.min(y, y + dropY) - cap / 2 - 1, mrRight, Math.max(y, y + dropY) + cap / 2 + 2] });
   });
 
   const tkPrice = byRole('mkt-price')[0];
   const tkChg = byRole('mkt-chg')[0];
   if (tkPrice || tkChg) {
-    const y = 96 + idxSlots.length * 19;
-    const cap = Math.max(4.6, tkPrice?.cap ?? tkChg?.cap ?? 4.6);
+    const y = 98 + idxSlots.length * 28;
+    const cap = Math.max(4.8, tkPrice?.cap ?? tkChg?.cap ?? 4.8);
     const font: FontCfg = { kind: 'blex', cap, wt: 400 };
     const rP = tkPrice ? res.get(tkPrice.id)! : null;
     const rC = tkChg ? res.get(tkChg.id)! : null;
-    const rowSlope = 0;
-    const wSpec = undefined;
+    const rowSlope = prismPlaneSlope('right', mrRight, y) * perspK;
+    const wSpec = makePlaneWarp('right', mrRight, y, -mrW, 0);
 
     const chgText = rC
       ? (rP && rC.short === rP.short ? rC.full : `${rC.short} ${rC.full}`).toUpperCase()
       : '';
     const cw = tkChg && chgText
-      ? drawText(chgText, mrRight, y, font, isMissing(tkChg, rC!) ? Math.min(tkChg.brightness, 5) : lv(tkChg.brightness, 1), 'right', tkChg.id, 34, wSpec, mrMid)
+      ? drawText(chgText, mrRight, y, font, isMissing(tkChg, rC!) ? Math.min(tkChg.brightness, 5) : lv(tkChg.brightness, 1), 'right', tkChg.id, 34, wSpec, mrRight)
       : 0;
 
-    const halfY = Math.abs(rowSlope) * (mrW / 2);
+    const dropY = rowSlope * (-mrW);
     if (tkPrice && rP) {
-      const leftAvail = Math.max(24, mrW - cw - 3.5);
+      const leftAvail = Math.max(24, mrW - cw - 3);
       let leftStr = `${rP.short} ${rP.full}`.toUpperCase();
       if (measureMixed(leftStr, font) > leftAvail && rP.short.includes(' ')) {
         const shortBase = rP.short.split(' ')[0];
         const compact = `${shortBase} ${rP.full}`.toUpperCase();
         if (measureMixed(compact, font) <= leftAvail) leftStr = compact;
       }
-      const pw = drawText(leftStr, mrLeft, y, font, isMissing(tkPrice, rP) ? Math.min(tkPrice.brightness, 5) : tkPrice.brightness, 'left', tkPrice.id, leftAvail, wSpec, mrMid);
-      R.slots.push({ id: tkPrice.id, kind: tkPrice.kind, box: [mrLeft, y - cap / 2 - halfY - 1, mrLeft + pw, y + cap / 2 + halfY + 2] });
+      const pw = drawText(leftStr, mrLeft, y, font, isMissing(tkPrice, rP) ? Math.min(tkPrice.brightness, 5) : tkPrice.brightness, 'left', tkPrice.id, leftAvail, wSpec, mrRight);
+      R.slots.push({ id: tkPrice.id, kind: tkPrice.kind, box: [mrLeft, Math.min(y, y + dropY) - cap / 2 - 1, mrLeft + pw, Math.max(y, y + dropY) + cap / 2 + 2] });
     }
     if (tkChg) {
-      R.slots.push({ id: tkChg.id, kind: tkChg.kind, box: [mrRight - cw, y - cap / 2 - halfY - 1, mrRight, y + cap / 2 + halfY + 2] });
+      R.slots.push({ id: tkChg.id, kind: tkChg.kind, box: [mrRight - cw, Math.min(y, y + dropY) - cap / 2 - 1, mrRight, Math.max(y, y + dropY) + cap / 2 + 2] });
     }
-    drawDivider(y + 9.5, rowSlope);
+    drawDivider(y + 13);
   }
 
-  // ---- 5. Bottom-Left Messages Drawer & Bottom-Right Coding Drawer (flat Blex Mono 400 on <= L1 dark glass) --------
+  // ---- 5. Bottom-Left Messages Drawer & Bottom-Right Coding Drawer (all text & icons on converging blade planes) ---
   for (const s of byRole('list')) {
     const isRight = s.x > W / 2;
-    const x0 = isRight ? 418 : 22;
-    const maxW = 136;
+    const side: 'left' | 'right' = isRight ? 'right' : 'left';
+    const x0 = isRight ? 416 : 20;
+    const maxW = 140;
+    const anchorX = isRight ? x0 + maxW : x0;
     const n = s.lines ?? (s.field === 'feed.coding' ? 2 : 3);
-    const cap = Math.max(4.6, s.cap ?? 4.6);
+    const cap = Math.max(4.65, s.cap ?? 4.65);
     const font: FontCfg = { kind: 'blex', cap, wt: 400 };
     const items = extractListItems(s.field, f.data).slice(0, n);
-    const step = n <= 2 ? 13 : 11;
-    // Rain Archive font floor: small list text (< 6 px cap) stays strictly horizontal and unwarped.
-    const drawerSlope = 0;
-    const yStart = n <= 2 ? 246 : 242;
+    // Slightly tighter flat pitch when Off so 3 flat lines stay comfortably inside the converging drawer bevels.
+    const step = n <= 2 ? (mode === 'off' ? 12 : 13.5) : (mode === 'off' ? 9.5 : 11.5);
+    const yStart = n <= 2
+      ? (mode === 'off' ? 245 : 249.5)
+      : (mode === 'off' ? 242 : 246);
     const dim = s.brightness <= 6;
+    let minBoxY = H, maxBoxY = 0;
 
     if (!items.length) {
-      drawText('--', x0, yStart, font, Math.min(s.brightness, 5), 'left', s.id, maxW);
+      const wSpec = makePlaneWarp(side, anchorX, yStart, isRight ? -maxW : 0, isRight ? 0 : maxW);
+      drawText('--', x0, yStart, font, Math.min(s.brightness, 5), 'left', s.id, maxW, wSpec, anchorX);
+      minBoxY = yStart - cap / 2 - 2;
+      maxBoxY = yStart + cap / 2 + 2;
     } else {
       items.forEach((it, idx) => {
         const y = yStart + idx * step;
+        const wSpec = makePlaneWarp(side, anchorX, y, isRight ? -maxW : 0, isRight ? 0 : maxW);
         let tx = x0;
         if (it.mark) {
-          drawAlertIcon(it.mark, x0 + 3.5, y, dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? 15 : lv(s.brightness, 0)));
+          const [ix, iy] = wSpec ? wSpec.forward((x0 + 3.5) - anchorX, 0) : [x0 + 3.5, y];
+          drawAlertIcon(it.mark, ix, iy, dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? 15 : lv(s.brightness, 0)));
           tx = x0 + 10;
         }
         const avail = x0 + maxW - tx;
@@ -893,20 +921,25 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         const headLvl = dim ? Math.min(s.brightness, 5) : 15;
         const bodyLvl = dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? 15 : s.brightness);
 
+        const beforeLen = R.texts.length;
         if (headRaw && body) {
           const hw = measureMixed(headRaw, font);
           const headCap = Math.min(avail * 0.46, hw);
-          const drawnH = drawText(headRaw, tx, y, font, headLvl, 'left', s.id, headCap);
+          const drawnH = drawText(headRaw, tx, y, font, headLvl, 'left', s.id, headCap, wSpec, anchorX);
           const gap = 3;
           const rem = Math.max(0, avail - drawnH - gap);
-          if (rem > 8) drawText(body, tx + drawnH + gap, y, font, bodyLvl, 'left', s.id, rem);
+          if (rem > 8) drawText(body, tx + drawnH + gap, y, font, bodyLvl, 'left', s.id, rem, wSpec, anchorX);
         } else {
-          drawText(headRaw || body, tx, y, font, headLvl, 'left', s.id, avail);
+          drawText(headRaw || body, tx, y, font, headLvl, 'left', s.id, avail, wSpec, anchorX);
+        }
+        for (let ti = beforeLen; ti < R.texts.length; ti++) {
+          minBoxY = Math.min(minBoxY, R.texts[ti].y0);
+          maxBoxY = Math.max(maxBoxY, R.texts[ti].y1);
         }
       });
     }
-    const halfY = Math.abs(drawerSlope) * (maxW / 2);
-    R.slots.push({ id: s.id, kind: s.kind, box: [x0, yStart - cap / 2 - halfY - 2, x0 + maxW, yStart + (n - 1) * step + cap / 2 + halfY + 2] });
+    if (minBoxY > maxBoxY) { minBoxY = yStart - cap / 2 - 2; maxBoxY = yStart + (n - 1) * step + cap / 2 + 2; }
+    R.slots.push({ id: s.id, kind: s.kind, box: [x0, minBoxY - 1, x0 + maxW, maxBoxY + 1] });
   }
 
   function drawAlertIcon(kind: 'wait' | 'done', cx: number, cy: number, level: number) {
@@ -933,7 +966,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     }
   }
 
-  // ---- 6. Bottom-Centre Module Dock: Labels, Recessed Channel, Faceted Prism Diamond -------------------------------
+  // ---- 6. Bottom-Centre Slim Module Dock (aligned flush with bottom lines of BL/BR drawers at y=268) ---------------
   const railSlot = byRole('rail')[0];
   if (railSlot) {
     const mods = f.rail.modules.length ? f.rail.modules : ['CODE'];
@@ -944,43 +977,44 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const centerOf = (i: number) => x0 + sp * (i + 0.5);
     const ballIdx = clamp(Math.round(f.rail.ball), 0, n - 1);
     const modIdx = clamp(Math.round(f.rail.module), 0, n - 1);
-    const cap = railSlot.cap ?? 5.2;
+    const cap = railSlot.cap ?? 5.0;
     const font: FontCfg = { kind: 'chakra', cap, wt: 600 };
 
     // Specular glint on the dock's top rim directly above the active module
     const bx = centerOf(ballIdx);
     if (c2d.createLinearGradient) {
-      const gx0 = clamp(bx - 18, 202, 374), gx1 = clamp(bx + 18, 202, 374);
-      const sg = c2d.createLinearGradient(gx0, 242, gx1, 242);
+      const gx0 = clamp(bx - 18, 198, 378), gx1 = clamp(bx + 18, 198, 378);
+      const sg = c2d.createLinearGradient(gx0, 241, gx1, 241);
       sg.addColorStop(0, gcol(15, 0));
       sg.addColorStop(0.5, gcol(15, 0.95));
       sg.addColorStop(1, gcol(15, 0));
       ctx.strokeStyle = sg;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(gx0, 242.3);
-      ctx.lineTo(gx1, 242.3);
+      ctx.moveTo(gx0, 241.3);
+      ctx.lineTo(gx1, 241.3);
       ctx.stroke();
     }
 
+    const labelY = 249.5;
     mods.forEach((m, i) => {
       const isBall = i === ballIdx;
       const isOpen = i === modIdx;
       const level = isBall ? 15 : isOpen ? lv(railSlot.brightness, -1) : lv(railSlot.brightness, -1);
       const cx = centerOf(i);
-      const tw = drawText(m.toUpperCase(), cx, railSlot.y, font, level, 'center', railSlot.id, sp - 3);
+      const tw = drawText(m.toUpperCase(), cx, labelY, font, level, 'center', railSlot.id, sp - 3);
       if (isBall) {
         // Subtle crisp luminous bar directly under active module name
         ctx.fillStyle = col(11);
-        ctx.fillRect(Math.round(cx - tw / 2), Math.round(railSlot.y + cap / 2 + 2.5), Math.round(tw), 1);
+        ctx.fillRect(Math.round(cx - tw / 2), Math.round(labelY + cap / 2 + 1.8), Math.round(tw), 1);
       }
     });
 
-    // Milled recessed horizontal slider channel
+    // Slim milled recessed horizontal slider channel (y 258..264, centered at y=261)
     ctx.save();
     tracePoly(ctx, DOCK_TRACK);
     if (c2d.createLinearGradient) {
-      const tg = c2d.createLinearGradient(0, 264, 0, 274);
+      const tg = c2d.createLinearGradient(0, 258, 0, 264);
       tg.addColorStop(0, col(0.45));
       tg.addColorStop(0.55, col(0.95));
       tg.addColorStop(1, col(1.8));
@@ -989,24 +1023,22 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       ctx.fillStyle = col(1);
     }
     ctx.fill();
-    // Recessed channel outer bevel: top inner shadow L3.2, bottom inner catch-light L7
     ctx.strokeStyle = col(3.2);
-    ctx.lineWidth = 0.95;
+    ctx.lineWidth = 0.85;
     tracePoly(ctx, DOCK_TRACK);
     ctx.stroke();
     ctx.strokeStyle = col(7.0);
-    ctx.lineWidth = 1.0;
+    ctx.lineWidth = 0.95;
     ctx.beginPath();
-    ctx.moveTo(200, 274);
-    ctx.lineTo(376, 274);
-    ctx.lineTo(381, 269);
+    ctx.moveTo(198, 264);
+    ctx.lineTo(378, 264);
+    ctx.lineTo(382, 261);
     ctx.stroke();
-    // Inner track groove line
     ctx.strokeStyle = col(2.4);
-    ctx.lineWidth = 0.75;
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.moveTo(202, 269);
-    ctx.lineTo(374, 269);
+    ctx.moveTo(200, 261);
+    ctx.lineTo(376, 261);
     ctx.stroke();
     ctx.restore();
 
@@ -1014,17 +1046,17 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     for (let i = 0; i < n; i++) {
       const tx = Math.round(centerOf(i));
       ctx.fillStyle = col(i === ballIdx ? 12 : 3.5);
-      ctx.fillRect(tx, 266, 1, 6);
+      ctx.fillRect(tx, 259, 1, 4);
     }
 
-    // Faceted glowing crystal prism diamond cursor centered under selected module
-    drawPrismDiamond(bx, 269);
+    // Faceted glowing crystal prism diamond cursor centered on slim track (y=261)
+    drawPrismDiamond(bx, 261);
 
-    R.slots.push({ id: railSlot.id, kind: railSlot.kind, box: [186, 242, 390, 280] });
+    R.slots.push({ id: railSlot.id, kind: railSlot.kind, box: [186, 241, 390, 268] });
   }
 
   function drawPrismDiamond(cx: number, cy: number) {
-    const rx = 6.8, ry = 6.2;
+    const rx = 5.6, ry = 5.0;
     const top: Pt = [cx, cy - ry];
     const right: Pt = [cx + rx, cy];
     const bot: Pt = [cx, cy + ry];
@@ -1035,16 +1067,16 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const tBot: Pt = [cx, cy + ry * 0.42];
     const tLeft: Pt = [cx - rx * 0.46, cy - ry * 0.04];
 
-    // Translucent radial crystal halo (alpha fades cleanly to 0, never obscures labels or track)
+    // Translucent radial crystal halo (sized to the slim 27 px dock so it never raises glass behind the module label)
     if (c2d.createRadialGradient) {
-      const g = c2d.createRadialGradient(cx, cy, 1.2, cx, cy, 11.5);
+      const g = c2d.createRadialGradient(cx, cy, 1.0, cx, cy, 8.8);
       g.addColorStop(0, gcol(15, 0.72));
-      g.addColorStop(0.45, gcol(12, 0.34));
-      g.addColorStop(0.8, gcol(8, 0.12));
+      g.addColorStop(0.45, gcol(12, 0.32));
+      g.addColorStop(0.8, gcol(8, 0.1));
       g.addColorStop(1, gcol(6, 0));
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(cx, cy, 11.5, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 8.8, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1166,19 +1198,19 @@ function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame) {
     }
   };
 
-  // 1. Prism diamond cursor bloom on the bottom dock
+  // 1. Prism diamond cursor bloom on the bottom dock (centered at y=261)
   const railSlot = (f.design.slots as PrismChassisSlot[]).find(s => s.role === 'rail' && s.show);
   if (railSlot) {
     const n = Math.max(1, f.rail.modules.length);
     const wd = railSlot.w ?? 174;
     const sp = wd / n;
     const bx = Math.round(railSlot.x - wd / 2 + sp * (clamp(Math.round(f.rail.ball), 0, n - 1) + 0.5));
-    const by = 269;
-    localBloom(bx - 12, by - 10, bx + 12, by + 10, 3, 0.9, 0.45);
+    const by = 261;
+    localBloom(bx - 10, by - 8, bx + 10, by + 8, 3, 0.85, 0.45);
   }
 
-  // 2. Top-right alert beacon bloom
-  localBloom(400, 17, 418, 35, 2, 0.85, 0.5);
+  // 2. Top-right alert beacon bloom (centered at 409, 31)
+  localBloom(400, 23, 418, 41, 2, 0.85, 0.5);
 
   // 3. Subtle shoulder glint bloom along top outer bevel corners (high threshold so text stays razor sharp)
   localBloom(12, 4, 96, 20, 2, 0.5, 0.82);
