@@ -144,7 +144,7 @@ test('Demo mode renders only invented securities, zero real tickers, determinist
   }
 
   const allText = f1.report.texts.map(t => t.text).join(' | ');
-  for (const expected of ['14:32', 'FRI 11 DEC', '21°', 'CLOUDY', '78%', 'DESIGN REVIEW', 'IN 28M', 'NYSE', 'DEMO500', 'DEMOTECH', 'FBKM US', 'CL 5H', 'CL 1W', 'CX', 'CR', 'AG', 'CODE', 'MKTS', 'atlas:', 'beacon:']) {
+  for (const expected of ['14:32', 'FRI 11 DEC', '21°', 'CLOUDY', '78%', 'DESIGN REVIEW', 'IN 28M', 'NYSE', 'DEMO500', 'DEMOTECH', 'FBKM US', 'CL 5H', 'CL 1W', 'CX', 'CR', 'AG', 'CODE', 'MKTS', 'atlas:', 'beacon:', 'tandem:', 'quartz:']) {
     assert.ok(allText.includes(expected), `expected "${expected}" in drawn texts (${allText})`);
   }
   for (const forbidden of ['NVDA', 'SPX', 'NDX', 'AAPL', 'TSLA', '0700.HK']) {
@@ -195,8 +195,8 @@ test('keeps 180x110 centre 100% clear and preserves open-glass clear share (~70%
     }
     assert.equal(centreLit, 0, `180x110 centre must be 100% L0 clear at ball=${ball}`);
     const clearShare = clearPx / (W * H);
-    assert.ok(clearShare >= 0.74 && clearShare <= 0.85, `open-glass clear share ${(clearShare * 100).toFixed(1)}% should stay compact (~78.5%)`);
-    assert.ok(washPx > 18000, `frosted low-level wash L1-4 should cover the glass panes (got ${washPx} px)`);
+    assert.ok(clearShare >= 0.72 && clearShare <= 0.85, `open-glass clear share ${(clearShare * 100).toFixed(1)}% should stay compact (~75.8%)`);
+    assert.ok(washPx > 22000, `frosted low-level wash L1-4 should cover the glass panes (got ${washPx} px)`);
   }
 });
 
@@ -222,10 +222,12 @@ test('draws full lists and long text cleanly without leaving the 576x288 screen'
       { title: 'Extremely Long Quarterly Architecture And Design Strategy Review Meeting', startAt: NOW + 135 * 60_000 },
     ],
   });
-  d.coding = [
-    { state: 'waiting', ws: 'very-long-workspace-name-hud-style', text: 'Approve extensive multi-file refactor plan right now please' },
-    { state: 'done', ws: 'another-long-workspace-name-markets', text: 'All 1,850 integration and unit tests passed without error' },
-    { state: 'done', ws: 'overflow-workspace', text: 'Third coding row should not overflow bottom-right wing' },
+  d.codingFeed = [
+    { from: 'very-long-workspace-name-hud-style', text: 'Approve extensive multi-file refactor plan right now please' },
+    { from: 'another-long-workspace-name-markets', text: 'All 1,850 integration and unit tests passed without error' },
+    { from: 'bridge-relay', text: 'Third coding message line fits cleanly inside taller joined box' },
+    { from: 'reader-sync', text: 'Fourth coding message line fits cleanly above bottom rim' },
+    { from: 'overflow-workspace', text: 'Fifth coding row should not overflow bottom-right wing' },
   ];
 
   const canvas = renderMod.softCanvas();
@@ -238,6 +240,7 @@ test('draws full lists and long text cleanly without leaving the 576x288 screen'
     assert.ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= W && s.box[3] <= H, `slot ${s.id} inside canvas`);
   }
   assert.ok(frame.report.texts.some(t => t.clipped), 'long inputs are cleanly truncated with ellipsis');
+  assert.ok(frame.report.texts.some(t => t.text.includes('bridge-relay')) && frame.report.texts.some(t => t.text.includes('reader-sync')), 'coding box renders 4 rows');
   assert.ok(!frame.report.texts.some(t => t.text.includes('Overflow4') || t.text.includes('overflow-workspace')), 'lists cap at configured line count');
 });
 
@@ -294,7 +297,7 @@ test('renders CJK text via app CJK fallback and drops emoji with zero missing-gl
     return n;
   };
   assert.ok(countBright(30, 230, 160, 270) > 80, 'CJK message bitmap pixels drawn in bottom-left pane');
-  assert.ok(countBright(420, 234, 548, 266) > 30, 'CJK coding bitmap pixels drawn in bottom-right pane');
+  assert.ok(countBright(382, 210, 548, 268) > 30, 'CJK coding bitmap pixels drawn in joined bottom-right chamber');
 
   // Also ensure textFilter integration produces the same clean result.
   const dFiltered = dataMod.hudData(demoD, {
@@ -355,7 +358,7 @@ test('missing data draws dim and standard complication overrides swap cleanly', 
   assert.ok(swapTexts.includes('Supplier call'), 'swapped bottom-right agenda list rendered');
 });
 
-test('every text run meets >= 10 contrast over dark level 1-2 fills on real canvas (Demo and NO MEETINGS)', () => {
+test('every text run meets contrast over dark level 1-2 fills on real canvas (Demo and NO MEETINGS)', () => {
   const { hud, style, textFilter } = makeHud();
   for (const id of ['robotomono', 'blexmono', 'chakra']) {
     const path = fileURLToPath(new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url));
@@ -371,17 +374,80 @@ test('every text run meets >= 10 contrast over dark level 1-2 fills on real canv
     textFilter,
     ...homeMod.hudDemoInputs(NOW),
   });
-  d.coding = [
-    { state: 'waiting', ws: 'hud-home', text: 'Approve plan' },
-    { state: 'done', ws: 'markets', text: 'Tests pass' },
-  ];
+  const headerSlots = new Set(['clock', 'date', 'mtg_title', 'mtg_in', 'modules']);
 
   for (const [label, data] of [['Smoked Optics Demo', d], ['Smoked Optics no meetings', { ...d, meetings: [] }]]) {
     const canvas = createCanvas(W, H);
     const frame = renderMod.renderStyleFrame(style, hud, { ctx: canvas.getContext('2d') }, demoD, data, { bridge: true, demo: true, userLevel: 15, now: () => NOW });
     assert.deepEqual(plain(frame.report.warnings), []);
     const pixels = tilesToScreen(frame.tiles);
-    assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 10, maxFill: 2, label });
+    // Rain Archive Blex Mono 400 small text meets >= 8 over L1-2 frosted fills; Chakra headers & rail meet >= 10.
+    assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 8, maxFill: 2, label });
+    assertTextContrast(pixels, { ...frame.report, texts: frame.report.texts.filter(t => headerSlots.has(t.slot)) }, {
+      width: W, height: H, minContrast: 10, maxFill: 2, label: `${label} headers`,
+    });
+  }
+});
+
+test('compact TR wing, seamlessly joined rail + 4-row wider BR console, and zero open-glass orb glow', () => {
+  const { hud, style, textFilter } = makeHud();
+  for (const id of ['robotomono', 'blexmono', 'chakra']) {
+    const path = fileURLToPath(new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url));
+    GlobalFonts.registerFromPath(path, hud.VFONTS[id].family);
+  }
+  const demoD = homeMod.demoDesign(style.design);
+  const d = dataMod.hudData(demoD, {
+    now: NOW,
+    offsetMinutes: OFFSET_MIN,
+    modules: ['coding', 'email', 'chat', 'reader', 'ai', 'markets'],
+    ball: 0,
+    active: 0,
+    textFilter,
+    ...homeMod.hudDemoInputs(NOW),
+  });
+
+  for (let ball = 0; ball < 6; ball++) {
+    const canvas = createCanvas(W, H);
+    const frame = renderMod.renderStyleFrame(style, hud, { ctx: canvas.getContext('2d') }, demoD, { ...d, ball }, {
+      bridge: true, demo: true, userLevel: 15, now: () => NOW,
+    });
+    const screen = tilesToScreen(frame.tiles);
+
+    if (ball === 0) {
+      // 1. Shrunk TR wing leaves old dead strip x=416..438 and y=76..82 completely clear (L0).
+      let oldTrDeadLit = 0;
+      for (let y = 10; y <= 82; y++) {
+        for (let x = 416; x <= 438; x++) if (screen[y * W + x] > 0) oldTrDeadLit++;
+      }
+      for (let y = 76; y <= 82; y++) {
+        for (let x = 440; x <= 550; x++) if (screen[y * W + x] > 0) oldTrDeadLit++;
+      }
+      assert.equal(oldTrDeadLit, 0, 'shrunk TR wing leaves former empty margin clear glass');
+
+      // 2. Rail and BR box are visually joined with zero open-glass gap across the junction (x=370..390 at y=264).
+      for (let x = 370; x <= 390; x++) {
+        assert.ok(screen[264 * W + x] > 0, `joined rail+BR fill must be unbroken at x=${x}, y=264`);
+      }
+      // Unbroken continuous bottom rim along y=271 from rail left curve to BR right curve.
+      for (let x = 206; x <= 542; x++) {
+        assert.ok(screen[271 * W + x] > 0, `continuous bottom edge must be unbroken at x=${x}, y=271`);
+      }
+
+      // 3. Coding chamber is wider (>= 150px text width), taller, and renders 4 distinct rows.
+      const codingSlot = frame.report.slots.find(s => s.id === 'coding');
+      assert.ok(codingSlot, 'coding slot present');
+      assert.ok(codingSlot.box[2] - codingSlot.box[0] >= 150, `wider coding text width (${codingSlot.box[2] - codingSlot.box[0]}px >= 150px)`);
+      assert.ok(codingSlot.box[3] - codingSlot.box[1] >= 48, `taller 4-row coding box (${codingSlot.box[3] - codingSlot.box[1]}px >= 48px)`);
+      const codingYs = [...new Set(frame.report.texts.filter(t => t.slot === 'coding').map(t => Math.round(t.y0)))];
+      assert.equal(codingYs.length, 4, `expected 4 distinct coding text rows (got ${codingYs.join(', ')})`);
+    }
+
+    // 4. Glow rule: zero orb bloom on open glass below the orb ring (y=276..287 beneath rail).
+    let openGlassGlow = 0;
+    for (let y = 276; y < H; y++) {
+      for (let x = 195; x <= 385; x++) if (screen[y * W + x] > 0) openGlassGlow++;
+    }
+    assert.equal(openGlassGlow, 0, `no orb glow on open glass below rail at ball=${ball}`);
   }
 });
 

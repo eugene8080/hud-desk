@@ -108,6 +108,17 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_5fd797f124a0`; branch
+  `eugene8080/hud-style-smoked-optics` fast-forwarded to `main` `6ca79c0`, NOT merged back): **Smoked Optics round 3**
+  (`app/src/hud-home/styles/smoked-optics.ts`) — shrunk top-right wing (`134 × 72 -> 110 × 64 px`, `18 px` chamfer)
+  tightly around meeting + markets, visually joined bottom module rail and bottom-right coding box into one continuous
+  chamfered silhouette (`traceJoinedRailBr` + `joinedRailBrSdf`, flat bottom rim `y = 272`, `4 px` inner junction bevel,
+  zero seam), expanded the coding chamber (`128 × 36 -> 172 × 66 px`, `4` rows × `157 px` text), switched small text to
+  `Blex Mono 400` open counters, and clamped rail orb bloom strictly inside the frosted fill (`0` open-glass glow,
+  `75.8%` clear, `100%` clear `180 × 110` centre). Sent `compare-r3` and 6-style sheet to Telegram and exported to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\01-smoked-optics\`. Verified `tsc`, Vite build,
+  Track 1 check, `tests/hud-style-smoked-optics.test.mjs` (`9/9`), and full suite `1,881` passed / `2` skipped / `0`
+  failed. Open: merge, beta, Eugene's G2 check.
 - 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_65001a7b3efd`; branch fast-forwarded to
   `main` `ac2dd08`, NOT merged back): **Rain Archive round 4** (`app/src/hud-home/styles/rain-archive.ts`) — sent 4-way
   `A/B/C/D` backdrop mockups (`mockups-r4-abcd.png`) to Telegram; Eugene picked **Option D** + circle selector. Removed

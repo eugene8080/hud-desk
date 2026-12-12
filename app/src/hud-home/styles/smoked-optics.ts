@@ -16,19 +16,21 @@ const KEEP_W = 180;
 const KEEP_H = 110;
 
 // ---- Pane geometry -----------------------------------------------------------------------
-// Five compact frosted mineral-glass wings keeping the 180x110 centre 100% transparent (L0)
-// and ~79% of the total 576x288 viewport clear glass, scaled to match Vector Ledger / Rain Archive.
+// Four frosted mineral-glass zones (three corner wings + one joined bottom module rail and
+// coding console) keeping the 180x110 centre 100% transparent (L0) and ~74%+ clear glass.
 type CutCorner = 'none' | 'tl' | 'tr' | 'bl' | 'br';
 type Pane = { id: string; x0: number; y0: number; x1: number; y1: number; r: number; cutCorner: CutCorner; cut: number };
 
+const JOIN_BEVEL = 4;
 const PANES: Record<'tl' | 'tr' | 'bl' | 'br' | 'rail', Pane> = {
   tl:   { id: 'tl',   x0: 26,  y0: 10,  x1: 174, y1: 46,  r: 6, cutCorner: 'br',   cut: 11 },
-  tr:   { id: 'tr',   x0: 416, y0: 10,  x1: 550, y1: 82,  r: 6, cutCorner: 'bl',   cut: 30 },
+  tr:   { id: 'tr',   x0: 440, y0: 10,  x1: 550, y1: 74,  r: 6, cutCorner: 'bl',   cut: 18 },
   bl:   { id: 'bl',   x0: 26,  y0: 176, x1: 184, y1: 272, r: 6, cutCorner: 'tr',   cut: 52 },
-  br:   { id: 'br',   x0: 422, y0: 236, x1: 550, y1: 272, r: 6, cutCorner: 'tl',   cut: 14 },
-  rail: { id: 'rail', x0: 199, y0: 256, x1: 377, y1: 272, r: 5, cutCorner: 'none', cut: 0  },
+  br:   { id: 'br',   x0: 378, y0: 206, x1: 550, y1: 272, r: 6, cutCorner: 'tl',   cut: 11 },
+  rail: { id: 'rail', x0: 199, y0: 256, x1: 378, y1: 272, r: 5, cutCorner: 'none', cut: 0  },
 };
-const ALL_PANES: Pane[] = [PANES.tl, PANES.tr, PANES.bl, PANES.br, PANES.rail];
+// Extended rail sub-box used inside the seamless joined Rail+BR union SDF.
+const RAIL_UNION_BOX: Pane = { id: 'rail', x0: PANES.rail.x0, y0: PANES.rail.y0, x1: PANES.br.x0 + 14, y1: PANES.rail.y1, r: PANES.rail.r, cutCorner: 'none', cut: 0 };
 
 // ---- Font metrics ------------------------------------------------------------------------
 // Exact advance table for Chakra Petch SemiBold (docs/hud-home/fonts/metrics.json) so widths
@@ -366,6 +368,88 @@ function drawFrostedPane(ctx: HudContext, frame: HudStyleFrame, p: Pane): void {
   ctx.restore();
 }
 
+// Trace the visually joined bottom module rail + bottom-right coding console as one continuous
+// closed silhouette (flat unbroken bottom rim, 45-degree inner junction bevel, chamfered BR top-left).
+function traceJoinedRailBr(ctx: HudContext, inset = 0): void {
+  const rx0 = PANES.rail.x0 + inset;
+  const ry0 = PANES.rail.y0 + inset;
+  const rr = Math.max(1, PANES.rail.r - inset);
+  const bx0 = PANES.br.x0 + inset;
+  const by0 = PANES.br.y0 + inset;
+  const bx1 = PANES.br.x1 - inset;
+  const by1 = PANES.br.y1 - inset;
+  const br = Math.max(1, PANES.br.r - inset);
+  const bcut = Math.max(0, PANES.br.cut + inset * 0.414);
+  const jOff = inset * 0.414;
+
+  ctx.beginPath();
+  // Start along top edge of rail after its top-left rounded corner, going clockwise.
+  ctx.moveTo(rx0 + rr, ry0);
+  // Rail top edge -> 45-degree inner concave bevel rising into BR left wall
+  ctx.lineTo(PANES.br.x0 - JOIN_BEVEL + jOff, ry0);
+  ctx.lineTo(bx0, PANES.rail.y0 - JOIN_BEVEL + jOff);
+  // BR left wall -> BR top-left 45-degree chamfer
+  ctx.lineTo(bx0, PANES.br.y0 + bcut);
+  ctx.lineTo(PANES.br.x0 + bcut, by0);
+  // BR top edge -> BR top-right rounded corner
+  ctx.lineTo(bx1 - br, by0);
+  ctx.arc(bx1 - br, by0 + br, br, -Math.PI / 2, 0);
+  // BR right edge -> BR bottom-right rounded corner
+  ctx.lineTo(bx1, by1 - br);
+  ctx.arc(bx1 - br, by1 - br, br, 0, Math.PI / 2);
+  // One unbroken flat bottom edge spanning BR and rail -> rail bottom-left rounded corner
+  ctx.lineTo(rx0 + rr, by1);
+  ctx.arc(rx0 + rr, by1 - rr, rr, Math.PI / 2, Math.PI);
+  // Rail left edge -> rail top-left rounded corner
+  ctx.lineTo(rx0, ry0 + rr);
+  ctx.arc(rx0 + rr, ry0 + rr, rr, Math.PI, Math.PI * 1.5);
+  ctx.closePath();
+}
+
+function drawJoinedRailBr(ctx: HudContext, frame: HudStyleFrame): void {
+  const c2d = ctx as Canvas2DLike;
+  ctx.save();
+  if (typeof c2d.createLinearGradient === 'function') {
+    const grad = c2d.createLinearGradient(PANES.br.x0, PANES.br.y0, PANES.br.x0, PANES.br.y1);
+    const [r, g, b] = inkRgb(frame.design.global.ink);
+    const rgbaAt = (lvl: number) => `rgb(${Math.round(r * lvl / 15)},${Math.round(g * lvl / 15)},${Math.round(b * lvl / 15)})`;
+    grad.addColorStop(0, rgbaAt(1.35));
+    grad.addColorStop(0.45, rgbaAt(1.12));
+    grad.addColorStop(1, rgbaAt(0.95));
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = frame.ink(1);
+  }
+  traceJoinedRailBr(ctx, 0.5);
+  ctx.fill();
+
+  if (typeof c2d.createLinearGradient === 'function') {
+    const rim = c2d.createLinearGradient(PANES.br.x0, PANES.br.y0, PANES.br.x0, PANES.br.y1);
+    rim.addColorStop(0, frame.ink(5));
+    rim.addColorStop(0.55, frame.ink(4));
+    rim.addColorStop(1, frame.ink(3));
+    ctx.strokeStyle = rim;
+  } else {
+    ctx.strokeStyle = frame.ink(4);
+  }
+  ctx.lineWidth = 1;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  traceJoinedRailBr(ctx, 0.5);
+  ctx.stroke();
+
+  // Subtle inner upper specular lines along both upper horizontal edges (BR top and rail top).
+  ctx.strokeStyle = frame.ink(2);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(PANES.br.x0 + PANES.br.cut + 2, PANES.br.y0 + 1.5);
+  ctx.lineTo(PANES.br.x1 - PANES.br.r, PANES.br.y0 + 1.5);
+  ctx.moveTo(PANES.rail.x0 + PANES.rail.r, PANES.rail.y0 + 1.5);
+  ctx.lineTo(PANES.br.x0 - JOIN_BEVEL - 1, PANES.rail.y0 + 1.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
 // Smooth vector mini weather icon matching the frosted glass aesthetic.
 function drawMiniWeatherIcon(ctx: HudContext, frame: HudStyleFrame, cond: string | null, cx: number, cy: number, level: number): void {
   ctx.save();
@@ -451,6 +535,18 @@ function paneSdf(x: number, y: number, p: Pane): number {
   else if (p.cutCorner === 'tr') chamfer = ((x - (p.x1 - p.cut)) + (p.y0 - y)) * invSqrt2;
   else if (p.cutCorner === 'tl') chamfer = (((p.x0 + p.cut) - x) + (p.y0 - y)) * invSqrt2;
   return Math.max(roundBox, chamfer);
+}
+
+// Exact signed distance for the joined Rail+BR console (negative inside, 0 on boundary).
+function joinedRailBrSdf(x: number, y: number): number {
+  const dRail = paneSdf(x, y, RAIL_UNION_BOX);
+  const dBr = paneSdf(x, y, PANES.br);
+  const fillet = Math.max(
+    ((PANES.br.x0 - x) + (PANES.rail.y0 - y) - JOIN_BEVEL) * Math.SQRT1_2,
+    x - (PANES.br.x0 + 4),
+    y - (PANES.rail.y0 + 4),
+  );
+  return Math.min(dRail, dBr, fillet);
 }
 
 // Fast deterministic integer hash in [-1, 1] for static optical film grain (no flicker).
@@ -544,27 +640,27 @@ function rawSmokedOpticsDesign(): unknown {
       { id: 'wx_cond', kind: 'readout', field: 'weather.cond',     params: {},                  x: 124, y: 33, w: 34,  scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 600, mirror: '', brightness: 15, style: 'icon',  show: true, label: false },
       { id: 'wx_hum',  kind: 'readout', field: 'weather.humidity', params: {},                  x: 152, y: 33, w: 18,  scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 600, mirror: '', brightness: 15, style: 'plain', show: true, label: false },
 
-      // Top-right glass wing: next meeting + countdown pill over markets glance
-      { id: 'mtg_title', kind: 'readout', field: 'meeting.title', params: {},                  x: 462, y: 20, w: 88,  scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 600, mirror: '', brightness: 15, style: 'plain',      show: true, label: false },
-      { id: 'mtg_in',    kind: 'readout', field: 'meeting.in',    params: {},                  x: 526, y: 20, w: 36,  scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 600, mirror: '', brightness: 15, style: 'box',        show: true, label: false },
-      { id: 'mkt_ex',    kind: 'readout', field: 'market.open',   params: { exchange: 'NYSE' },x: 482, y: 39, w: 120, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 600, mirror: '', brightness: 15, style: 'label-left', show: true, label: true },
-      { id: 'mkt_idx1',  kind: 'readout', field: 'index.move',    params: { index: 'SPX' },    x: 484, y: 50, w: 116, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'label-left', show: true, label: true },
-      { id: 'mkt_idx2',  kind: 'readout', field: 'index.move',    params: { index: 'NDX' },    x: 488, y: 60, w: 108, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'label-left', show: true, label: true },
-      { id: 'mkt_tkr',   kind: 'readout', field: 'ticker.price',  params: { ticker: 'NVDA' },  x: 493, y: 70, w: 100, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'label-left', show: true, label: true },
+      // Top-right glass wing (compact around meeting + markets glance)
+      { id: 'mtg_title', kind: 'readout', field: 'meeting.title', params: {},                  x: 478, y: 20, w: 68,  scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 600, mirror: '', brightness: 15, style: 'plain',      show: true, label: false },
+      { id: 'mtg_in',    kind: 'readout', field: 'meeting.in',    params: {},                  x: 528, y: 20, w: 34,  scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 600, mirror: '', brightness: 15, style: 'box',        show: true, label: false },
+      { id: 'mkt_ex',    kind: 'readout', field: 'market.open',   params: { exchange: 'NYSE' },x: 496, y: 37, w: 96,  scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'label-left', show: true, label: true },
+      { id: 'mkt_idx1',  kind: 'readout', field: 'index.move',    params: { index: 'SPX' },    x: 496, y: 47, w: 96,  scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'label-left', show: true, label: true },
+      { id: 'mkt_idx2',  kind: 'readout', field: 'index.move',    params: { index: 'NDX' },    x: 498, y: 57, w: 92,  scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'label-left', show: true, label: true },
+      { id: 'mkt_tkr',   kind: 'readout', field: 'ticker.price',  params: { ticker: 'NVDA' },  x: 502, y: 66, w: 86,  scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'label-left', show: true, label: true },
 
       // Bottom-left glass wing: five LLM usage bars stacked over rolling messages
-      { id: 'use_cl5h', kind: 'bar',  field: 'claude.5h',       params: {}, x: 74, y: 188, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'solid', show: true },
-      { id: 'use_cl1w', kind: 'bar',  field: 'claude.week',     params: {}, x: 74, y: 197, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'solid', show: true },
-      { id: 'use_cx',   kind: 'bar',  field: 'codex.week',      params: {}, x: 74, y: 206, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'solid', show: true },
-      { id: 'use_cr',   kind: 'bar',  field: 'cursor.plan',     params: {}, x: 74, y: 215, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'solid', show: true },
-      { id: 'use_ag',   kind: 'bar',  field: 'agy.gemini.week', params: {}, x: 74, y: 224, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'solid', show: true },
-      { id: 'msgs',     kind: 'list', field: 'feed.messages',   params: {}, x: 103, y: 250, w: 140, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'left', show: true, lines: 3, title: false },
+      { id: 'use_cl5h', kind: 'bar',  field: 'claude.5h',       params: {}, x: 74, y: 188, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'solid', show: true },
+      { id: 'use_cl1w', kind: 'bar',  field: 'claude.week',     params: {}, x: 74, y: 197, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'solid', show: true },
+      { id: 'use_cx',   kind: 'bar',  field: 'codex.week',      params: {}, x: 74, y: 206, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'solid', show: true },
+      { id: 'use_cr',   kind: 'bar',  field: 'cursor.plan',     params: {}, x: 74, y: 215, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'solid', show: true },
+      { id: 'use_ag',   kind: 'bar',  field: 'agy.gemini.week', params: {}, x: 74, y: 224, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'solid', show: true },
+      { id: 'msgs',     kind: 'list', field: 'feed.messages',   params: {}, x: 106, y: 250, w: 148, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'left', show: true, lines: 3, title: false },
 
-      // Bottom-right glass wing: newest coding messages (2 lines)
-      { id: 'coding',   kind: 'list', field: 'feed.codingMessages',     params: {}, x: 488, y: 254, w: 110, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'left', show: true, lines: 2, title: false },
+      // Bottom-right coding chamber (visually joined to the bottom module rail, 4 wider lines)
+      { id: 'coding',   kind: 'list', field: 'feed.codingMessages', params: {}, x: 465, y: 239, w: 157, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 400, mirror: '', brightness: 15, style: 'left', show: true, lines: 4, title: false },
 
-      // Bottom-centre frosted module rail pill with optical orb
-      { id: 'modules',  kind: 'modules', field: 'modules',      params: {}, x: 288, y: 264, w: 178, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 600, mirror: '', brightness: 15, style: 'rail', show: true },
+      // Bottom-centre frosted module rail (visually joined into the bottom-right coding chamber)
+      { id: 'modules',  kind: 'modules', field: 'modules',      params: {}, x: 288, y: 264, w: 179, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 600, mirror: '', brightness: 15, style: 'rail', show: true },
     ],
   };
 }
@@ -619,13 +715,16 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
   const slots = frame.design.slots.filter(s => s.show);
   const byId = new Map<string, HudSlot>(slots.map(s => [s.id, s]));
 
-  // Draw the five frosted mineral-glass wings (only draw a wing if at least one of its slots is shown).
+  // Draw the frosted mineral-glass zones (rail + BR render as one seamless joined shape when both are shown).
   const hasAny = (ids: string[]) => ids.some(id => byId.has(id));
   if (hasAny(['clock', 'date', 'wx_temp', 'wx_cond', 'wx_hum'])) drawFrostedPane(ctx, frame, PANES.tl);
   if (hasAny(['mtg_title', 'mtg_in', 'mkt_ex', 'mkt_idx1', 'mkt_idx2', 'mkt_tkr'])) drawFrostedPane(ctx, frame, PANES.tr);
   if (hasAny(['use_cl5h', 'use_cl1w', 'use_cx', 'use_cr', 'use_ag', 'msgs'])) drawFrostedPane(ctx, frame, PANES.bl);
-  if (hasAny(['coding'])) drawFrostedPane(ctx, frame, PANES.br);
-  if (hasAny(['modules'])) drawFrostedPane(ctx, frame, PANES.rail);
+  const showCoding = byId.has('coding');
+  const showModules = byId.has('modules');
+  if (showCoding && showModules) drawJoinedRailBr(ctx, frame);
+  else if (showCoding) drawFrostedPane(ctx, frame, PANES.br);
+  else if (showModules) drawFrostedPane(ctx, frame, PANES.rail);
 
   // ---- 1. Top-Left Pane (Clock + Date + Weather) -----------------------------------------
   const clockSlot = byId.get('clock');
@@ -653,7 +752,7 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
   if (wxTempSlot) {
     const f = frame.resolve(wxTempSlot);
     const txt = f.full;
-    const res = drawMixedText(ctx, report, frame, cjk, wxTempSlot.id, txt, wxPen, 33, { id: 'robotomono', cap: 5.0, wt: 700 }, 'left', 20, clampLevel(wxTempSlot.brightness));
+    const res = drawMixedText(ctx, report, frame, cjk, wxTempSlot.id, txt, wxPen, 33, { id: 'blexmono', cap: 5.0, wt: 400 }, 'left', 20, clampLevel(wxTempSlot.brightness));
     report.slots.push({ id: wxTempSlot.id, kind: wxTempSlot.kind, box: [wxPen, 30, Math.max(wxPen + 8, res.x1), 37] });
     wxPen = res.x1 + 2.5;
   }
@@ -668,14 +767,14 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     if (f.type === 'cond') {
       const lbl = f.cond ? condLabel(f.cond, f.text) : '--';
       const iconW = f.cond ? 8 : 0;
-      const res = drawMixedText(ctx, report, frame, cjk, wxCondSlot.id, lbl, wxPen, 33, { id: 'robotomono', cap: 5.0, wt: 700 }, 'left', Math.max(14, avail - iconW), lvl);
+      const res = drawMixedText(ctx, report, frame, cjk, wxCondSlot.id, lbl, wxPen, 33, { id: 'blexmono', cap: 5.0, wt: 400 }, 'left', Math.max(14, avail - iconW), lvl);
       if (f.cond && res.x1 + 8 <= wxRight - humW) {
         drawMiniWeatherIcon(ctx, frame, f.cond, res.x1 + 5.2, 32.8, scaleBright(wxCondSlot.brightness, 14, 15));
       }
       report.slots.push({ id: wxCondSlot.id, kind: wxCondSlot.kind, box: [wxPen, 30, Math.min(wxRight - humW, res.x1 + iconW), 37] });
     } else {
       const txt = `${f.short.toUpperCase()} ${f.full}`;
-      const res = drawMixedText(ctx, report, frame, cjk, wxCondSlot.id, txt, wxPen, 33, { id: 'robotomono', cap: 5.0, wt: 700 }, 'left', avail, lvl);
+      const res = drawMixedText(ctx, report, frame, cjk, wxCondSlot.id, txt, wxPen, 33, { id: 'blexmono', cap: 5.0, wt: 400 }, 'left', avail, lvl);
       report.slots.push({ id: wxCondSlot.id, kind: wxCondSlot.kind, box: [wxPen, 30, res.x1, 37] });
     }
   }
@@ -683,29 +782,29 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
   if (wxHumSlot) {
     const f = frame.resolve(wxHumSlot);
     const txt = f.full;
-    const res = drawMixedText(ctx, report, frame, cjk, wxHumSlot.id, txt, wxRight, 33, { id: 'robotomono', cap: 5.0, wt: 700 }, 'right', 18, clampLevel(wxHumSlot.brightness));
+    const res = drawMixedText(ctx, report, frame, cjk, wxHumSlot.id, txt, wxRight, 33, { id: 'blexmono', cap: 5.0, wt: 400 }, 'right', 18, clampLevel(wxHumSlot.brightness));
     report.slots.push({ id: wxHumSlot.id, kind: wxHumSlot.kind, box: [Math.min(wxRight - 12, res.x0), 30, wxRight, 37] });
   }
 
-  // ---- 2. Top-Right Pane (Meeting + Countdown Pill + Divider + Markets Glance) -----------
-  const trRight = 543;
+  // ---- 2. Top-Right Pane (Compact Meeting + Countdown Pill + Divider + Markets Glance) ---
+  const trRight = 544;
   let badgeLeft = trRight;
   const mtgInSlot = byId.get('mtg_in');
   if (mtgInSlot) {
     const f = frame.resolve(mtgInSlot);
     const badgeText = f.type === 'dur' && f.value !== null ? `IN ${f.full}` : f.full.toUpperCase();
     const m = fontMetricsFor(frame, 'chakra');
-    const cleanBadge = fitMixed(badgeText, m, 5.2, 38, cjk).text;
+    const cleanBadge = fitMixed(badgeText, m, 5.2, 36, cjk).text;
     const tw = measureMixed(cleanBadge, m, 5.2, cjk);
-    const pillW = clamp(Math.ceil(tw + 8), 26, 42);
+    const pillW = clamp(Math.ceil(tw + 8), 26, 40);
     const pillH = 11;
     const px0 = trRight - pillW;
     const py0 = 15;
     badgeLeft = px0;
 
-    // Dark frosted countdown badge pill (L2 fill, L6 rim, bright L15 text -> contrast >= 10)
+    // Dark frosted countdown badge pill (L1 fill, L6 rim, bright L15 text -> contrast >= 10)
     const borderLvl = scaleBright(mtgInSlot.brightness, 6, 15);
-    const fillLvl = scaleBright(mtgInSlot.brightness, 2, 15);
+    const fillLvl = scaleBright(mtgInSlot.brightness, 1, 15);
     ctx.save();
     ctx.fillStyle = frame.ink(fillLvl);
     traceRoundedRect(ctx, px0 + 0.5, py0 + 0.5, pillW - 1, pillH - 1, 2.5);
@@ -727,9 +826,10 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     // Uppercase ASCII meeting titles to match concept art while keeping CJK untouched.
     const txt = /[\u1100-\uFFFF]/.test(raw) ? raw : raw.toUpperCase();
     const titleRight = mtgInSlot ? badgeLeft - 5 : trRight;
-    const titleMaxW = Math.max(26, titleRight - 422);
+    const titleLeft = PANES.tr.x0 + 5;
+    const titleMaxW = Math.max(26, titleRight - titleLeft);
     const res = drawMixedText(ctx, report, frame, cjk, mtgTitleSlot.id, txt, titleRight, 20.5, { id: 'chakra', cap: 5.6, wt: 600 }, 'right', titleMaxW, clampLevel(mtgTitleSlot.brightness));
-    report.slots.push({ id: mtgTitleSlot.id, kind: mtgTitleSlot.kind, box: [Math.max(422, res.x0), 16, titleRight, 25] });
+    report.slots.push({ id: mtgTitleSlot.id, kind: mtgTitleSlot.kind, box: [Math.max(titleLeft, res.x0), 16, titleRight, 25] });
   }
 
   // Subtle etched hairline separating meeting header from markets stack.
@@ -738,17 +838,17 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     ctx.strokeStyle = frame.ink(3);
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(436, 30.5);
-    ctx.lineTo(trRight, 30.5);
+    ctx.moveTo(PANES.tr.x0 + 8, 29.5);
+    ctx.lineTo(trRight, 29.5);
     ctx.stroke();
     ctx.restore();
   }
 
   const trRows: { id: string; y: number; leftBound: number; cap: number }[] = [
-    { id: 'mkt_ex',   y: 39, leftBound: 424, cap: 5.4 },
-    { id: 'mkt_idx1', y: 50, leftBound: 428, cap: 5.0 },
-    { id: 'mkt_idx2', y: 60, leftBound: 438, cap: 5.0 },
-    { id: 'mkt_tkr',  y: 70, leftBound: 448, cap: 5.0 },
+    { id: 'mkt_ex',   y: 37,   leftBound: 446, cap: 5.2 },
+    { id: 'mkt_idx1', y: 47,   leftBound: 446, cap: 5.0 },
+    { id: 'mkt_idx2', y: 56.5, leftBound: 450, cap: 5.0 },
+    { id: 'mkt_tkr',  y: 66,   leftBound: 457, cap: 5.0 },
   ];
   const tickers = (frame.data.tickers as Record<string, { price?: number; chg?: number }> | undefined) ?? {};
 
@@ -784,15 +884,15 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
       display = `${splitHead} ${splitVal}`;
     }
 
-    const m = fontMetricsFor(frame, 'robotomono');
+    const m = fontMetricsFor(frame, 'blexmono');
     const cap = row.cap;
     if (splitHead && splitVal && measureMixed(display, m, cap, cjk) <= maxW) {
-      const vRes = drawMixedText(ctx, report, frame, cjk, slot.id, splitVal, trRight, row.y, { id: 'robotomono', cap, wt: 700 }, 'right', maxW, valLvl);
+      const vRes = drawMixedText(ctx, report, frame, cjk, slot.id, splitVal, trRight, row.y, { id: 'blexmono', cap, wt: 400 }, 'right', maxW, valLvl);
       const spaceW = measureMixed(' ', m, cap, cjk);
-      const hRes = drawMixedText(ctx, report, frame, cjk, slot.id, splitHead, vRes.x0 - spaceW, row.y, { id: 'robotomono', cap, wt: 700 }, 'right', Math.max(10, vRes.x0 - spaceW - row.leftBound), labelLvl);
+      const hRes = drawMixedText(ctx, report, frame, cjk, slot.id, splitHead, vRes.x0 - spaceW, row.y, { id: 'blexmono', cap, wt: 400 }, 'right', Math.max(10, vRes.x0 - spaceW - row.leftBound), labelLvl);
       report.slots.push({ id: slot.id, kind: slot.kind, box: [Math.min(hRes.x0, vRes.x0), row.y - 4, trRight, row.y + 4] });
     } else {
-      const res = drawMixedText(ctx, report, frame, cjk, slot.id, display, trRight, row.y, { id: 'robotomono', cap, wt: 700 }, 'right', maxW, valLvl);
+      const res = drawMixedText(ctx, report, frame, cjk, slot.id, display, trRight, row.y, { id: 'blexmono', cap, wt: 400 }, 'right', maxW, valLvl);
       report.slots.push({ id: slot.id, kind: slot.kind, box: [Math.max(row.leftBound, res.x0), row.y - 4, trRight, row.y + 4] });
     }
   }
@@ -816,7 +916,7 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const f = frame.resolve(slot);
     const b = clampLevel(slot.brightness);
     const lbl = BAR_SHORT[slot.field] ?? f.short.toUpperCase();
-    drawMixedText(ctx, report, frame, cjk, slot.id, lbl, barLabelX, row.y, { id: 'robotomono', cap: 5.2, wt: 700 }, 'left', 24, b);
+    drawMixedText(ctx, report, frame, cjk, slot.id, lbl, barLabelX, row.y, { id: 'blexmono', cap: 5.2, wt: 400 }, 'left', 24, b);
 
     const trackLvl = scaleBright(b, 3, 15);
     drawCapsule(ctx, barTrackX, row.y - 1.1, barTrackW, 2.2, frame.ink(trackLvl));
@@ -830,19 +930,19 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
 
     const valStr = f.value === null ? '--' : f.full;
     const valLvl = f.value === null ? scaleBright(b, 5, 15) : b;
-    const vRes = drawMixedText(ctx, report, frame, cjk, slot.id, valStr, barValX, row.y, { id: 'robotomono', cap: 5.2, wt: 700 }, 'left', 22, valLvl);
+    const vRes = drawMixedText(ctx, report, frame, cjk, slot.id, valStr, barValX, row.y, { id: 'blexmono', cap: 5.2, wt: 400 }, 'left', 22, valLvl);
     report.slots.push({ id: slot.id, kind: slot.kind, box: [barLabelX, row.y - 3.5, Math.max(barValX + 14, vRes.x1), row.y + 3.5] });
   }
 
   const msgsSlot = byId.get('msgs');
   if (msgsSlot) {
-    drawWingList(ctx, report, frame, cjk, msgsSlot, 33, 237, 145, 12, 3, 5.0);
+    drawWingList(ctx, report, frame, cjk, msgsSlot, 32, 237, 149, 12, 3, 5.0);
   }
 
-  // ---- 4. Bottom-Right Pane (Coding Alerts, 2 Lines) -------------------------------------
+  // ---- 4. Bottom-Right Coding Chamber (Joined to Rail, 4 Wider Lines) --------------------
   const codingSlot = byId.get('coding');
   if (codingSlot) {
-    drawWingList(ctx, report, frame, cjk, codingSlot, 433, 248, 111, 13, 2, 5.0);
+    drawWingList(ctx, report, frame, cjk, codingSlot, 387, 219, 157, 13, 4, 5.0);
   }
 
   // ---- 5. Bottom-Centre Module Rail Pill + Optical Orb -----------------------------------
@@ -916,10 +1016,10 @@ function drawWingList(
   const maxLines = clamp(Math.round(typeof slot.lines === 'number' ? slot.lines : defaultLines), 1, defaultLines);
   const items = extractListItems(slot.field, frame.data).slice(0, maxLines);
   const b = clampLevel(slot.brightness);
-  const m = fontMetricsFor(frame, 'robotomono');
+  const m = fontMetricsFor(frame, 'blexmono');
 
   if (!items.length) {
-    drawMixedText(ctx, report, frame, cjk, slot.id, '--', x0, firstY, { id: 'robotomono', cap, wt: 500 }, 'left', maxW, scaleBright(b, 5, 15));
+    drawMixedText(ctx, report, frame, cjk, slot.id, '--', x0, firstY, { id: 'blexmono', cap, wt: 400 }, 'left', maxW, scaleBright(b, 5, 15));
     report.slots.push({ id: slot.id, kind: slot.kind, box: [x0, firstY - 6, x0 + maxW, firstY + (maxLines - 1) * rowH + 6] });
     return;
   }
@@ -963,13 +1063,13 @@ function drawWingList(
 
     if (it.head) {
       const headMax = Math.min(avail, Math.round(avail * 0.55));
-      const hRes = drawMixedText(ctx, report, frame, cjk, slot.id, it.head, pen, y, { id: 'robotomono', cap, wt: 700 }, 'left', headMax, headLvl);
+      const hRes = drawMixedText(ctx, report, frame, cjk, slot.id, it.head, pen, y, { id: 'blexmono', cap, wt: 400 }, 'left', headMax, headLvl);
       const sp = measureMixed(' ', m, cap, cjk);
       pen = hRes.x1 + sp;
       avail = Math.max(0, x0 + maxW - pen);
     }
     if (it.body && avail > 6) {
-      drawMixedText(ctx, report, frame, cjk, slot.id, it.body, pen, y, { id: 'robotomono', cap, wt: 700 }, 'left', avail, bodyLvl);
+      drawMixedText(ctx, report, frame, cjk, slot.id, it.body, pen, y, { id: 'blexmono', cap, wt: 400 }, 'left', avail, bodyLvl);
     }
   }
 
@@ -989,12 +1089,14 @@ function postSmokedOptics(rgba: Uint8ClampedArray, width: number, height: number
 
   const slots = frame.design.slots.filter(s => s.show);
   const shown = new Set(slots.map(s => s.id));
+  const byId = new Map<string, HudSlot>(slots.map(s => [s.id, s]));
   const activePanes: Pane[] = [];
   if (['clock', 'date', 'wx_temp', 'wx_cond', 'wx_hum'].some(id => shown.has(id))) activePanes.push(PANES.tl);
   if (['mtg_title', 'mtg_in', 'mkt_ex', 'mkt_idx1', 'mkt_idx2', 'mkt_tkr'].some(id => shown.has(id))) activePanes.push(PANES.tr);
   if (['use_cl5h', 'use_cl1w', 'use_cx', 'use_cr', 'use_ag', 'msgs'].some(id => shown.has(id))) activePanes.push(PANES.bl);
-  if (shown.has('coding')) activePanes.push(PANES.br);
-  if (shown.has('modules')) activePanes.push(PANES.rail);
+  const joinBottom = shown.has('coding') && shown.has('modules');
+  if (!joinBottom && shown.has('coding')) activePanes.push(PANES.br);
+  if (!joinBottom && shown.has('modules')) activePanes.push(PANES.rail);
 
   const setLevel = (idx: number, lvl: number) => {
     const k = clamp(lvl, 0, 15) / 15;
@@ -1005,18 +1107,18 @@ function postSmokedOptics(rgba: Uint8ClampedArray, width: number, height: number
   };
 
   // 1. Dark smoked-glass wash (L1 dominant) with subtle 1-level deterministic optical grain strictly in L1-L2.
-  for (const p of activePanes) {
-    const x0 = Math.max(0, Math.floor(p.x0));
-    const y0 = Math.max(0, Math.floor(p.y0));
-    const x1 = Math.min(width - 1, Math.ceil(p.x1));
-    const y1 = Math.min(height - 1, Math.ceil(p.y1));
-    const ph = Math.max(1, p.y1 - p.y0);
+  const applyPaneWash = (bx0: number, by0: number, bx1: number, by1: number, sdfAt: (x: number, y: number) => number) => {
+    const x0 = Math.max(0, Math.floor(bx0));
+    const y0 = Math.max(0, Math.floor(by0));
+    const x1 = Math.min(width - 1, Math.ceil(bx1));
+    const y1 = Math.min(height - 1, Math.ceil(by1));
+    const ph = Math.max(1, by1 - by0);
     for (let y = y0; y <= y1; y++) {
-      const vt = (y - p.y0) / ph;
-      // Dark smoked vertical wash: L1.25 near top edge fading to L0.95 downward (quantizes to L1 with sparse L2 grain).
+      const vt = (y - by0) / ph;
+      // Dark smoked vertical wash: L1.22 near top edge fading to L0.96 downward (quantizes to L1 with sparse L2 grain).
       const baseWash = 1.22 - 0.26 * vt;
       for (let x = x0; x <= x1; x++) {
-        const d = paneSdf(x + 0.5, y + 0.5, p);
+        const d = sdfAt(x + 0.5, y + 0.5);
         if (d > -1.0) continue; // preserve anti-aliased bevel rim and clear exterior
         const idx = (y * width + x) * 4;
         const cur = (rgba[idx + ch] / full) * 15;
@@ -1028,10 +1130,17 @@ function postSmokedOptics(rgba: Uint8ClampedArray, width: number, height: number
         setLevel(idx, next);
       }
     }
+  };
+
+  for (const p of activePanes) {
+    applyPaneWash(p.x0, p.y0, p.x1, p.y1, (x, y) => paneSdf(x, y, p));
+  }
+  if (joinBottom) {
+    applyPaneWash(PANES.rail.x0, PANES.br.y0, PANES.br.x1, PANES.br.y1, joinedRailBrSdf);
   }
 
-  // 2. Soft halo around bright focal strokes (hero clock inside TL, lit usage bars inside BL).
-  const bloomBox = (bx0: number, by0: number, bx1: number, by1: number, pane: Pane, r: number, gain: number, minSrc: number) => {
+  // 2. Soft halo around bright focal strokes strictly inside each panel's fill (never on open glass).
+  const bloomBox = (bx0: number, by0: number, bx1: number, by1: number, sdfAt: (x: number, y: number) => number, r: number, gain: number, minSrc: number) => {
     const x0 = Math.max(0, bx0), y0 = Math.max(0, by0), x1 = Math.min(width - 1, bx1), y1 = Math.min(height - 1, by1);
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
     if (bw <= 0 || bh <= 0) return;
@@ -1054,7 +1163,7 @@ function postSmokedOptics(rgba: Uint8ClampedArray, width: number, height: number
     for (let y = 0; y < bh; y++) {
       for (let x = 0; x < bw; x++) {
         const px = x0 + x, py = y0 + y;
-        if (paneSdf(px + 0.5, py + 0.5, pane) > -0.5) continue;
+        if (sdfAt(px + 0.5, py + 0.5) > -0.5) continue;
         let s = 0;
         for (let k = -r; k <= r; k++) { const c = y + k; if (c >= 0 && c < bh) s += tmp[c * bw + x]; }
         const halo = (s / span) * gain;
@@ -1069,32 +1178,35 @@ function postSmokedOptics(rgba: Uint8ClampedArray, width: number, height: number
     }
   };
 
-  if (shown.has('clock')) bloomBox(30, 14, 88, 42, PANES.tl, 2, 0.20, 11);
+  if (shown.has('clock')) bloomBox(30, 14, 88, 42, (x, y) => paneSdf(x, y, PANES.tl), 2, 0.20, 11);
   if (['use_cl5h', 'use_cl1w', 'use_cx', 'use_cr', 'use_ag'].some(id => shown.has(id))) {
-    bloomBox(54, 184, 98, 228, PANES.bl, 2, 0.30, 11);
+    bloomBox(54, 184, 98, 228, (x, y) => paneSdf(x, y, PANES.bl), 2, 0.30, 11);
   }
-  if (shown.has('coding')) bloomBox(430, 242, 444, 268, PANES.br, 2, 0.34, 12);
+  if (byId.get('coding')?.field === 'feed.coding') {
+    const codingSdf = joinBottom ? joinedRailBrSdf : (x: number, y: number) => paneSdf(x, y, PANES.br);
+    bloomBox(385, 213, 398, 264, codingSdf, 2, 0.34, 12);
+  }
 
-  // 3. Optical orb radial bloom on the module rail (casts L1-L4 glow upward into the pill and onto the rim).
+  // 3. Optical orb radial bloom strictly inside the frosted rail/console fill (never leaks onto open glass).
   if (shown.has('modules')) {
     const mods = frame.rail.modules.length ? frame.rail.modules : ['CODE'];
     const ball = clamp(Math.round(frame.rail.ball), 0, mods.length - 1);
     const orbX = moduleCenterX(ball, mods.length);
     const orbY = PANES.rail.y1;
     const rad = 10;
+    const railSdf = joinBottom ? joinedRailBrSdf : (x: number, y: number) => paneSdf(x, y, PANES.rail);
     const x0 = Math.max(0, Math.floor(orbX - rad));
     const x1 = Math.min(width - 1, Math.ceil(orbX + rad));
     const y0 = Math.max(0, Math.floor(orbY - rad));
-    const y1 = Math.min(height - 1, Math.ceil(orbY + rad));
+    const y1 = Math.min(height - 1, Math.ceil(orbY + 1));
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
+        if (railSdf(x + 0.5, y + 0.5) > -0.5) continue; // keep open glass below the rail 100% clear
         const dx = x + 0.5 - orbX;
         const dy = y + 0.5 - orbY;
         const dist = Math.hypot(dx, dy);
         if (dist > rad || dist < 2.8) continue;
-        // Slightly stronger upward bloom into the frosted rail pill.
-        const upward = dy < 0 ? 1.15 : 0.92;
-        const glow = 4.2 * upward * Math.exp(-((dist - 2.8) * (dist - 2.8)) / 16);
+        const glow = 4.6 * Math.exp(-((dist - 2.8) * (dist - 2.8)) / 16);
         if (glow < 0.45) continue;
         const idx = (y * width + x) * 4;
         const cur = (rgba[idx + ch] / full) * 15;

@@ -16,6 +16,35 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_5fd797f124a0`; branch
+`eugene8080/hud-style-smoked-optics` fast-forwarded to `main` `6ca79c0`, NOT merged back, no beta, no push): **Smoked
+Optics round 3** (`app/src/hud-home/styles/smoked-optics.ts`) from Eugene's marked-up G2 screenshot (`shrink the right
+top element; bottom module selector and right bottom element are visually joined; the right bottom element gets wider
+and taller for the purpose of fitting 4 rows of wider text`).
+- **Compact top-right wing**: shrunk `PANES.tr` from `416..550 × 10..82` (`134 × 72 px`, `30 px` chamfer) to
+  `440..550 × 10..74` (`110 × 64 px`, `18 px` chamfer; `-27%` area), cutting the empty left frosted strip while keeping
+  balanced margins on `DESIGN REVIEW [IN 28M]`, `NO MEETINGS [NONE]`, and all 4 market rows (`0` clipped Demo lines).
+- **Joined bottom module rail + taller/wider 4-row coding console**: merged `PANES.rail` (`199..378 × 256..272`) and
+  `PANES.br` (`378..550 × 206..272`, `11 px` top-left chamfer; expanded from `128 × 36` to `172 × 66 px`) into one
+  continuous closed frosted-glass silhouette (`traceJoinedRailBr` + exact `joinedRailBrSdf`) with an unbroken flat bottom
+  rim at `y = 272`, a crisp `4 px` 45° inner junction bevel, seamless `L1` dark vertical wash + deterministic `L1–L2`
+  grain, and zero internal seam (falling back cleanly to standalone panes if either slot is hidden in Settings). Updated
+  the `coding` slot (`feed.codingMessages` default) to **4 rows × `157 px` text width** (`~36` chars/row vs `2 × 111 px`
+  before, `13 px` row pitch for `12 × 12` CJK fallback).
+- **Small-text recipe & glow rule**: switched small text (weather, markets, usage bars, messages, coding) from bold
+  `Roboto Mono 700` to Rain Archive's crisp single-pass `Blex Mono 400` (`5.0–5.2 px` cap, open counters; `msgs` width
+  `145 -> 149 px` for `0` Demo clips) and clamped the rail orb bloom strictly inside the frosted rail fill (`0` glow
+  pixels on open glass below `y = 272` across all 6 ball positions). Clear glass: `75.8%` (`100%` clear `180 × 110`
+  centre, `0` lit keep-clear pixels, `16/16` G2 levels, `0` warnings).
+- **Previews & checks**: sent `compare-r3-final.png` (`now | after`) and refreshed 6-style combined sheet
+  (`all-six-styles.png`) to Eugene's Telegram and exported `preview.png`, `compare-r3.png`, and `all-six-styles.png` to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\01-smoked-optics\`. Updated
+  `docs/hud-home/styles/smoked-optics.md` and `tests/hud-style-smoked-optics.test.mjs` (`9/9` pass, including compact TR,
+  unbroken joined rail+BR junction & bottom rim, 4-row wider coding box, zero open-glass orb glow, and contrast checks).
+  Verified: `npm --prefix app run build` (`tsc && vite build`, 0 errors), `node scripts/build-hud-home-app.mjs --check`
+  (up to date), full suite `node --test --test-concurrency=8 tests/*.test.mjs` (`1,881` passed / `2` skipped / `0`
+  failed). Not done: merge to `main`, push, beta upload, or real G2 hardware test (left to coordinator).
+
 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_65001a7b3efd`; branch
 `eugene8080/hud-track2-visdev` fast-forwarded to `main` `ac2dd08`, NOT merged back, no beta, no push): **Rain Archive
 round 4** (`app/src/hud-home/styles/rain-archive.ts`) from Eugene's G2 feedback (`background dot matrix not a nice
