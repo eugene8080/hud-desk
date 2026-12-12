@@ -107,6 +107,17 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_f6cea7895883`; branch fast-forwarded to
+  `main` `479be24`, NOT merged back): **Rain Archive round 3** (`app/src/hud-home/styles/rain-archive.ts`) — halved
+  clock (`19.5 -> 9.75 px`, rendered `81×20 -> 40×10 px`) with `date` (`y=41`) and `weather` (`y=51`) tucked cleanly
+  underneath, removed EVERY glow/bloom/halo across the entire style (`style.post = undefined`, post pixels `1,596 -> 0`,
+  orb halo `220 -> 0`, anchor halos `171 -> 0`, crisp `3×3` datum crosshairs & `2×2` trail droplets only), and
+  minimized rain-dot veils & outer datum threads to strictly **L1** thinned (`fullVeil` `672` L3 -> `144` L1 px,
+  stippled L1 threads `162` L3 -> `80` L1 mid px; clear glass `95.0% -> 97.0%`, `100%` clear centre, `4.5 px` smooth
+  Blex Mono floor preserved). Sent `now | after` (`compare-r3.png`), standalone `2×`, and 6-style `six-style-r3.png` to
+  Telegram and exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`. Verified `tsc`, Vite
+  build, Track 1 check, `tests/hud-rain-archive.test.mjs` (`5/5`), and full suite `1,876` passed / `2` skipped / `0`
+  failed. Open: merge, beta, Eugene's G2 check.
 - 2026-12-12 UTC beta 1.0.288 (app only, bridge 1.0.282): Veil side curves; Prism full perspective, aligned dock.
 - 2026-12-12 UTC beta 1.0.287 (app only, bridge 1.0.282): Settings wording from his pen review (nine languages).
   Running: Veil side lines, Prism full perspective.

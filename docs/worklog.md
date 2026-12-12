@@ -16,6 +16,38 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_f6cea7895883`; branch
+`eugene8080/hud-track2-visdev` fast-forwarded to `main` `479be24`, NOT merged back, no beta, no push): **Rain Archive
+round 3** (`app/src/hud-home/styles/rain-archive.ts`) from Eugene's G2 feedback (`clock too big — shrink 50%`,
+`minimize brightness of dark pattern background`, plus coordinator follow-up `msg_6d33e023fdca`: remove every glow,
+bloom, and halo everywhere on Rain Archive — crisp elements only).
+- **Clock & upper-left block**: shrunk clock cap 50% (`19.5 -> 9.75 px`, `clockAltCap 15 -> 8.5 px`, rendered glyph box
+  `81 × 20 -> 40 × 10 px` at `clockY = 28`, `y = 23..32`) and tucked `date` (`5.5 px`, `dateY = 41`, `y = 39..44`) and
+  `weather` (`5.0 px`, `wxY = 51`, `y = 49..54`) neatly underneath aligned with upper-right `mtgY = 29` / `mktOpenY = 50`.
+- **Zero glow everywhere**: removed `postRainArchive` (`style.post = undefined`), removed all `bloomRect` passes, all
+  radial anchor halos (`ANCHOR_HALO_PEAK = 0`, replaced with crisp `3 × 3` pixel datum crosshairs on the L1 threads),
+  all raindrop orb radial glow (`ORB_GLOW_PEAK = 0`), and all soft ellipses behind the 3 trail droplets (crisp `2 × 2`
+  pixel droplets only). Measured BEFORE (`479be24`) -> AFTER on real Chromium 16-level Demo renders: total post-glow
+  pixels `1,596 -> 0` (clock `881 -> 0`, meeting `567 -> 0`, rail `148 -> 0`), orb halo pixels `220 -> 0`, anchor halo
+  pixels `171 -> 0`.
+- **Rain-dot pattern & datum threads at L1, thinned**: lowered `SIDE_VEIL_PEAK` and `DATUM_THREAD_PEAK` from `3.4` (L3)
+  to **`1.0` (strictly L1, byte 17)**; widened rain-dot veil pitch from `7 × 7` to `9 × 9 px` with 4×4 ordered envelope
+  thinning (`fullVeil` `672` px / `peak L3` / `totalLv 1,180` -> `144` px / `peak L1` / `totalLv 144`, `-87.8%`
+  luminance; mid-left zone `120 -> 42` L1 dots); stippled both datum threads (`50%` duty cycle, `25%` in 20 px
+  top/bottom tapers: mid threads `162` L3 px / `totalLv 486` -> `80` L1 px / `totalLv 80`, `-83.5%` luminance) while
+  keeping the archival pattern intact. Preserved `4.5 px` smooth Blex Mono floor, `3 × 15` dot-matrix bars, and all 19
+  editable slots; clear glass improved `95.0% -> 97.0%` L0 (`100%` clear `180 × 110` centre, `16/16` G2 levels, `0`
+  warnings, `0` clipped Demo lines).
+- **Previews & checks**: exported `now | after` (`2×` + `4×` crops of Clock, Meeting+Anchor, Orb+Rail) to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\05-rain-archive\compare-r3.png` and updated 6-style
+  `2×` sheet to `...\all-styles-combined.png` and `...\05-rain-archive\six-style-r3.png`; sent `compare-r3.png`,
+  standalone `2×`, and `six-style-r3.png` to Eugene's Telegram. Updated `tests/hud-rain-archive.test.mjs` to assert
+  `style.post === undefined`, `0` clock/meeting/anchor/orb glow pixels, halved `9.75 px` clock + tidy date/weather
+  spacing, and strictly `L1` thinned rain veil & stippled threads. Verified: `npx --prefix app tsc -p app --noEmit` (0
+  errors), `npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (up to date),
+  `tests/hud-rain-archive.test.mjs` (`5/5` pass), and full suite `node --test --test-concurrency=8 tests/*.test.mjs`
+  (`1,876` passed, `2` skipped, `0` failed). NOT done: merge to `main`, beta upload, push, or physical G2 check.
+
 2026-12-12 UTC beta 1.0.288 (app only, bridge 1.0.282): merged fc1cce4 (Antigravity: Veil Meridian side washes
 removed for thin curved side lines like the bottom curve, 94.8% clear glass; Prism Chassis 2-point perspective on
 every element under Subtle/Full incl. Blex Mono text, post-warp cap >= 4.5 px; 27 px dock aligned with the lower
