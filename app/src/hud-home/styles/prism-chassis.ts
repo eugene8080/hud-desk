@@ -102,17 +102,28 @@ const CHAKRA_ADV: Record<number, number> = {
   0xb0: 352, 0xb7: 227, 0x2026: 682,
 };
 const CHIVO_UPM = 1000, CHIVO_CAP = 686, CHIVO_DESC = 250, CHIVO_ADV = 600;
+const BLEX_UPM = 1000, BLEX_CAP = 698, BLEX_DESC = 220, BLEX_ADV = 600;
 
-type FontKind = 'chakra' | 'chivo';
+// Rain Archive small-text floor (Eugene, 2026-12-12): never perspective-warp small text under 6 px cap.
+export const PRISM_MIN_WARP_CAP = 6.0;
+
+type FontKind = 'chakra' | 'chivo' | 'blex';
 type FontCfg = { kind: FontKind; cap: number; wt?: number };
 
 const isOutlineCp = (cp: number) => (cp >= 0x20 && cp < 0x7f) || cp === 0xb0 || cp === 0xb7 || cp === 0x2026;
-const emOfFont = (f: FontCfg) => (f.kind === 'chakra' ? f.cap * CHAKRA_UPM / CHAKRA_CAP : f.cap * CHIVO_UPM / CHIVO_CAP);
+const emOfFont = (f: FontCfg) => (
+  f.kind === 'chakra' ? f.cap * CHAKRA_UPM / CHAKRA_CAP
+    : f.kind === 'blex' ? f.cap * BLEX_UPM / BLEX_CAP
+    : f.cap * CHIVO_UPM / CHIVO_CAP
+);
 const cssOfFont = (f: FontCfg) => f.kind === 'chakra'
   ? `${Math.round(f.wt ?? 600)} ${emOfFont(f).toFixed(2)}px "HUDF-chakra", "HUDF-robotomono", monospace`
+  : f.kind === 'blex'
+  ? `${Math.round(f.wt ?? 400)} ${emOfFont(f).toFixed(2)}px "HUDF-blexmono", "HUDF-robotomono", monospace`
   : `${Math.round(f.wt ?? 500)} ${emOfFont(f).toFixed(2)}px "HUDF-chivo", "HUDF-blexmono", "HUDF-robotomono", monospace`;
 const outlineAdv = (cp: number, f: FontCfg) => {
   if (f.kind === 'chakra') return (CHAKRA_ADV[cp] ?? 580) / CHAKRA_UPM * emOfFont(f);
+  if (f.kind === 'blex') return BLEX_ADV / BLEX_UPM * emOfFont(f);
   return CHIVO_ADV / CHIVO_UPM * emOfFont(f);
 };
 
@@ -264,7 +275,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     cap: number,
     fullOpts: { slope: number; skewX?: number; taperY?: number; uMin?: number; uMax?: number },
   ): TextWarpSpec | undefined => {
-    if (mode === 'off') return undefined;
+    if (mode === 'off' || cap < PRISM_MIN_WARP_CAP) return undefined;
     const probe = bladeWarp(ax, ay, fullOpts);
     const eff = effectivePerspective(mode, cap * probe.minScaleY);
     if (eff === 'off') return undefined;
@@ -303,7 +314,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     });
     const full = clean.join('');
     if (!(maxW > 0) || measureMixed(full, font) <= maxW) return { s: full, clipped: false };
-    const ell = font.kind === 'chakra' ? '\u2026' : '..';
+    const ell = font.kind === 'chivo' ? '..' : '\u2026';
     const ellW = measureMixed(ell, font);
     while (clean.length && measureMixed(clean.join('').trimEnd(), font) + ellW > maxW) clean.pop();
     return { s: clean.length ? clean.join('').trimEnd() + ell : '', clipped: true };
@@ -343,7 +354,6 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     yMid: number,
     font: FontCfg,
     fillCss: string,
-    reinforce1x = false,
   ) {
     const base = yMid + font.cap / 2;
     const sc = cjkScale(font.cap);
@@ -359,9 +369,6 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       target.textAlign = 'left';
       target.fontKerning = 'none';
       target.fillText(run, runX, base);
-      // At 1x compact sizes (cap <= 6.2), a second pass on the exact same coordinates lifts sub-1px AA stems
-      // into crisp L13-15 core strokes without widening the glyph footprint.
-      if (reinforce1x && font.cap <= 6.2) target.fillText(run, runX, base);
       run = '';
     };
     for (const ch of Array.from(s)) {
@@ -393,7 +400,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     if (!s) return 0;
     const width = measureMixed(s, font);
     const x0 = align === 'center' ? x - width / 2 : align === 'right' ? x - width : x;
-    const descRatio = font.kind === 'chakra' ? CHAKRA_DESC / CHAKRA_UPM : CHIVO_DESC / CHIVO_UPM;
+    const descRatio = font.kind === 'chakra' ? CHAKRA_DESC / CHAKRA_UPM : font.kind === 'blex' ? BLEX_DESC / BLEX_UPM : CHIVO_DESC / CHIVO_UPM;
     const desc = /[gjpqy,;]/.test(s) ? descRatio * emOfFont(font) : 0;
 
     if (warp) {
@@ -415,7 +422,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         renderAt4x: sctx => { paintMixedOn(sctx, s, u0, 0, font, '#ffffff'); },
         fallbackDraw: () => {
           const [fx, fy] = warp.forward(u0, 0);
-          paintMixedOn(ctx, s, fx, fy, font, col(level), true);
+          paintMixedOn(ctx, s, fx, fy, font, col(level));
         },
       });
       R.texts.push({ slot: slotId, text: s, x0: box[0], y0: box[1], x1: box[2], y1: box[3], clipped: fit.clipped });
@@ -423,7 +430,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     }
 
     const base = Math.round(y + font.cap / 2);
-    paintMixedOn(ctx, s, x0, base - font.cap / 2, font, col(level), true);
+    paintMixedOn(ctx, s, x0, base - font.cap / 2, font, col(level));
     R.texts.push({ slot: slotId, text: s, x0, y0: base - font.cap, x1: x0 + width, y1: base + desc, clipped: fit.clipped });
     return width;
   }
@@ -557,14 +564,14 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     ctx.restore();
   }
 
-  // ---- Draw all 7 Milled-Glass Chassis Blades (compact perimeter frame, dark <= L2 interiors) ----------------------
-  drawGlassBlade(BLADE_TL, { lightSide: 'left', glintEdges: [0, 7], glintPeak: 14, fillTop: 1.45, fillBot: 0.45 });
-  drawGlassBlade(BLADE_TR, { lightSide: 'right', glintEdges: [0, 7], glintPeak: 14, fillTop: 1.45, fillBot: 0.45 });
-  drawGlassBlade(BLADE_ML, { lightSide: 'left', glintEdges: [0, 9], glintPeak: 12.5, fillTop: 1.35, fillBot: 0.45 });
-  drawGlassBlade(BLADE_MR, { lightSide: 'right', glintEdges: [0, 9], glintPeak: 12.5, fillTop: 1.35, fillBot: 0.45 });
-  drawGlassBlade(BLADE_BL, { lightSide: 'left', glintEdges: [0, 7], glintPeak: 11.5, fillTop: 1.35, fillBot: 0.45 });
-  drawGlassBlade(BLADE_BR, { lightSide: 'right', glintEdges: [0, 7], glintPeak: 11.5, fillTop: 1.35, fillBot: 0.45 });
-  drawGlassBlade(BLADE_DOCK, { lightSide: 'top', glintEdges: [0], glintPeak: 13.5, fillTop: 1.45, fillBot: 0.45 });
+  // ---- Draw all 7 Milled-Glass Chassis Blades (compact perimeter frame, dark <= L1 interiors behind text) ----------
+  drawGlassBlade(BLADE_TL, { lightSide: 'left', glintEdges: [0, 7], glintPeak: 14, fillTop: 1.25, fillBot: 0.35 });
+  drawGlassBlade(BLADE_TR, { lightSide: 'right', glintEdges: [0, 7], glintPeak: 14, fillTop: 1.25, fillBot: 0.35 });
+  drawGlassBlade(BLADE_ML, { lightSide: 'left', glintEdges: [0, 9], glintPeak: 12.5, fillTop: 1.15, fillBot: 0.35 });
+  drawGlassBlade(BLADE_MR, { lightSide: 'right', glintEdges: [0, 9], glintPeak: 12.5, fillTop: 1.15, fillBot: 0.35 });
+  drawGlassBlade(BLADE_BL, { lightSide: 'left', glintEdges: [0, 7], glintPeak: 11.5, fillTop: 1.15, fillBot: 0.35 });
+  drawGlassBlade(BLADE_BR, { lightSide: 'right', glintEdges: [0, 7], glintPeak: 11.5, fillTop: 1.15, fillBot: 0.35 });
+  drawGlassBlade(BLADE_DOCK, { lightSide: 'top', glintEdges: [0], glintPeak: 13.5, fillTop: 1.25, fillBot: 0.35 });
 
   // ---- Resolve shown slots -----------------------------------------------------------------------------------------
   const shown = f.design.slots.filter(s => s.show) as PrismChassisSlot[];
@@ -597,7 +604,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const r = res.get(dateSlot.id)!;
     const cap = dateSlot.cap ?? 5.2;
     const label = r.full.toUpperCase();
-    const dy = mode === 'off' ? 19.5 : 19.5;
+    const dy = 20;
     const wSpec = makeBladeWarp(74, dy, cap, { slope: tlSlope, skewX: 0.02, taperY: -0.0002, uMin: 0, uMax: 76 });
     const beforeLen = R.texts.length;
     const w = drawText(label, 74, dy, { kind: 'chakra', cap, wt: 600 }, dateSlot.brightness, 'left', dateSlot.id, 76, wSpec, 74);
@@ -606,11 +613,11 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   }
   const wxSlots = byRole('wx');
   if (wxSlots.length) {
-    const cap = wxSlots[0].cap ?? 4.5;
-    const font: FontCfg = { kind: 'chivo', cap, wt: 500 };
-    const maxW = 78;
+    const cap = Math.max(4.6, wxSlots[0].cap ?? 4.6);
+    const font: FontCfg = { kind: 'blex', cap, wt: 400 };
+    const maxW = 84;
     let pen = 74;
-    const y = mode === 'off' ? 30 : 29.5;
+    const y = 30.5;
     const wSpec = makeBladeWarp(74, y, cap, { slope: tlSlope, uMin: 0, uMax: maxW });
     wxSlots.forEach((s, i) => {
       const r = res.get(s.id)!;
@@ -630,7 +637,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     });
   }
 
-  // ---- 2. Top-Right Blade: Alert Pip, Next Meeting, Exchange Countdown (mirrored blade plane) ---------------------
+  // ---- 2. Top-Right Blade: Alert Pip, Next Meeting, Exchange Countdown --------------------------------------------
   const trSlope = -0.066;
   const mtgIn = byRole('mtg-in')[0];
   const mtgTitle = byRole('mtg-title')[0];
@@ -638,7 +645,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 
   // Glowing alert beacon pip on left side of top-right blade (alpha radial halo so glass underneath is preserved)
   {
-    const px = 409, py = mode === 'off' ? 25 : 26.5;
+    const px = 409, py = 25;
     const pipLvl = hasMtg && (mtgIn?.brightness ?? 12) > 6 ? 15 : 5;
     if (c2d.createRadialGradient) {
       const rg = c2d.createRadialGradient(px, py, 0.4, px, py, 6.8);
@@ -663,7 +670,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   }
 
   if (mtgIn || mtgTitle) {
-    const y = mode === 'off' ? 20 : 18.5;
+    const y = 20;
     const cap = (mtgIn?.cap ?? mtgTitle?.cap ?? 5.2);
     const font: FontCfg = { kind: 'chakra', cap, wt: 600 };
     const rightEdge = 550;
@@ -709,35 +716,33 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const mktSlot = byRole('exchange')[0];
   if (mktSlot) {
     const r = res.get(mktSlot.id)!;
-    const cap = mktSlot.cap ?? 4.5;
-    const y = mode === 'off' ? 30.5 : 29;
+    const cap = Math.max(4.6, mktSlot.cap ?? 4.6);
+    const y = 30.5;
     const label = `${r.short ? r.short.toUpperCase() + ' ' : ''}${r.full.toUpperCase()}`;
     const wSpec = makeBladeWarp(550, y, cap, { slope: trSlope, uMin: -116, uMax: 0 });
     const beforeLen = R.texts.length;
-    const w = drawText(label, 550, y, { kind: 'chivo', cap, wt: 500 }, mktSlot.brightness, 'right', mktSlot.id, 116, wSpec, 550);
+    const w = drawText(label, 550, y, { kind: 'blex', cap, wt: 400 }, mktSlot.brightness, 'right', mktSlot.id, 116, wSpec, 550);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
     R.slots.push({ id: mktSlot.id, kind: mktSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [550 - w, y - cap / 2 - 1, 550, y + cap / 2 + 2] });
   }
 
-  // ---- 3. Mid-Left Telemetry Rack: 5 Slanted 10-Cell Segmented Usage Bars ------------------------------------------
+  // ---- 3. Mid-Left Telemetry Rack: 5 Slanted 10-Cell Segmented Usage Bars (flat Blex Mono 400 labels) --------------
   const meters = byRole('meter');
   meters.forEach((s, i) => {
     const r = res.get(s.id)!;
     const x0 = 22;
     const rowW = 78;
     const ty = 86 + i * 16;
-    const cap = s.cap ?? 4.5;
-    const font: FontCfg = { kind: 'chivo', cap, wt: 500 };
+    const cap = Math.max(4.6, s.cap ?? 4.6);
+    const font: FontCfg = { kind: 'blex', cap, wt: 400 };
     const tag = (METER_LABEL[s.field] ?? r.short).toUpperCase();
     const valStr = r.full.toUpperCase();
     const dim = isMissing(s, r);
     const lblLvl = dim ? Math.min(s.brightness, 5) : s.brightness;
     const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 1));
-    // Subtle visor-convergence fan across the mid-left blade (top tilts gently down-right, bottom tilts up-right).
-    const fanT = (i - 2) / 2;
-    const effMeter = effectivePerspective(mode, cap);
-    const rowSlope = effMeter === 'off' ? 0 : -fanT * 0.048 * (effMeter === 'full' ? 1 : SUBTLE_K);
-    const wSpec = rowSlope !== 0 ? bladeWarp(x0, ty, { slope: rowSlope, uMin: 0, uMax: rowW }) : undefined;
+    // Rain Archive font floor: small text (< 6 px cap) stays strictly horizontal and unwarped.
+    const rowSlope = 0;
+    const wSpec = undefined;
 
     const lw = drawText(tag, x0, ty, font, lblLvl, 'left', s.id, 44, wSpec, x0);
     drawText(valStr, x0 + lw + 3.5, ty, font, valLvl, 'left', s.id, rowW - lw - 3.5, wSpec, x0);
@@ -806,14 +811,13 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   idxSlots.forEach((s, i) => {
     const r = res.get(s.id)!;
     const y = 96 + i * 19;
-    const cap = s.cap ?? 4.5;
-    const font: FontCfg = { kind: 'chivo', cap, wt: 500 };
+    const cap = Math.max(4.6, s.cap ?? 4.6);
+    const font: FontCfg = { kind: 'blex', cap, wt: 400 };
     const dim = isMissing(s, r);
     const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 1));
     const lblLvl = dim ? Math.min(s.brightness, 5) : s.brightness;
-    const effMkt = effectivePerspective(mode, cap);
-    const rowSlope = effMkt === 'off' ? 0 : (i === 0 ? -0.044 : -0.016) * (effMkt === 'full' ? 1 : SUBTLE_K);
-    const wSpec = rowSlope !== 0 ? bladeWarp(mrMid, y, { slope: rowSlope, uMin: -mrW / 2, uMax: mrW / 2 }) : undefined;
+    const rowSlope = 0;
+    const wSpec = undefined;
 
     const vw = drawText(r.full.toUpperCase(), mrRight, y, font, valLvl, 'right', s.id, 36, wSpec, mrMid);
     drawText(r.short.toUpperCase(), mrLeft, y, font, lblLvl, 'left', s.id, Math.max(20, mrW - vw - 3.5), wSpec, mrMid);
@@ -826,13 +830,12 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const tkChg = byRole('mkt-chg')[0];
   if (tkPrice || tkChg) {
     const y = 96 + idxSlots.length * 19;
-    const cap = tkPrice?.cap ?? tkChg?.cap ?? 4.5;
-    const font: FontCfg = { kind: 'chivo', cap, wt: 500 };
+    const cap = Math.max(4.6, tkPrice?.cap ?? tkChg?.cap ?? 4.6);
+    const font: FontCfg = { kind: 'blex', cap, wt: 400 };
     const rP = tkPrice ? res.get(tkPrice.id)! : null;
     const rC = tkChg ? res.get(tkChg.id)! : null;
-    const effTk = effectivePerspective(mode, cap);
-    const rowSlope = effTk === 'off' ? 0 : 0.016 * (effTk === 'full' ? 1 : SUBTLE_K);
-    const wSpec = rowSlope !== 0 ? bladeWarp(mrMid, y, { slope: rowSlope, uMin: -mrW / 2, uMax: mrW / 2 }) : undefined;
+    const rowSlope = 0;
+    const wSpec = undefined;
 
     const chgText = rC
       ? (rP && rC.short === rP.short ? rC.full : `${rC.short} ${rC.full}`).toUpperCase()
@@ -859,35 +862,29 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     drawDivider(y + 9.5, rowSlope);
   }
 
-  // ---- 5. Bottom-Left Messages Drawer & Bottom-Right Coding Drawer (skewed onto angled drawer planes) --------------
+  // ---- 5. Bottom-Left Messages Drawer & Bottom-Right Coding Drawer (flat Blex Mono 400 on <= L1 dark glass) --------
   for (const s of byRole('list')) {
     const isRight = s.x > W / 2;
     const x0 = isRight ? 418 : 22;
     const maxW = 136;
     const n = s.lines ?? (s.field === 'feed.coding' ? 2 : 3);
-    const cap = s.cap ?? 4.5;
-    const font: FontCfg = { kind: 'chivo', cap, wt: 500 };
+    const cap = Math.max(4.6, s.cap ?? 4.6);
+    const font: FontCfg = { kind: 'blex', cap, wt: 400 };
     const items = extractListItems(s.field, f.data).slice(0, n);
     const step = n <= 2 ? 13 : 11;
-    // Matches BLADE_BL (-0.059) and BLADE_BR (+0.059) drawer tilt.
-    const effList = effectivePerspective(mode, cap);
-    const drawerSlope = effList === 'off' ? 0 : (isRight ? 0.059 : -0.059) * (effList === 'full' ? 1 : 0.8);
-    // Anchor at the drawer's horizontal centre so both left and right ends clear the top & bottom bevel walls cleanly.
-    const midX = x0 + maxW / 2;
+    // Rain Archive font floor: small list text (< 6 px cap) stays strictly horizontal and unwarped.
+    const drawerSlope = 0;
     const yStart = n <= 2 ? 246 : 242;
     const dim = s.brightness <= 6;
 
     if (!items.length) {
-      const wSpec = drawerSlope !== 0 ? bladeWarp(midX, yStart, { slope: drawerSlope, uMin: -maxW / 2, uMax: maxW / 2 }) : undefined;
-      drawText('--', x0, yStart, font, Math.min(s.brightness, 5), 'left', s.id, maxW, wSpec, midX);
+      drawText('--', x0, yStart, font, Math.min(s.brightness, 5), 'left', s.id, maxW);
     } else {
       items.forEach((it, idx) => {
         const y = yStart + idx * step;
-        const wSpec = drawerSlope !== 0 ? bladeWarp(midX, y, { slope: drawerSlope, uMin: -maxW / 2, uMax: maxW / 2 }) : undefined;
         let tx = x0;
         if (it.mark) {
-          const iconY = y + drawerSlope * (x0 + 3.5 - midX);
-          drawAlertIcon(it.mark, x0 + 3.5, iconY, dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? 15 : lv(s.brightness, 0)));
+          drawAlertIcon(it.mark, x0 + 3.5, y, dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? 15 : lv(s.brightness, 0)));
           tx = x0 + 10;
         }
         const avail = x0 + maxW - tx;
@@ -899,12 +896,12 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         if (headRaw && body) {
           const hw = measureMixed(headRaw, font);
           const headCap = Math.min(avail * 0.46, hw);
-          const drawnH = drawText(headRaw, tx, y, font, headLvl, 'left', s.id, headCap, wSpec, midX);
+          const drawnH = drawText(headRaw, tx, y, font, headLvl, 'left', s.id, headCap);
           const gap = 3;
           const rem = Math.max(0, avail - drawnH - gap);
-          if (rem > 8) drawText(body, tx + drawnH + gap, y, font, bodyLvl, 'left', s.id, rem, wSpec, midX);
+          if (rem > 8) drawText(body, tx + drawnH + gap, y, font, bodyLvl, 'left', s.id, rem);
         } else {
-          drawText(headRaw || body, tx, y, font, headLvl, 'left', s.id, avail, wSpec, midX);
+          drawText(headRaw || body, tx, y, font, headLvl, 'left', s.id, avail);
         }
       });
     }

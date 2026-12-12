@@ -281,13 +281,15 @@ test('compact scale matches Vector Ledger / Rain Archive reference range across 
   assert.ok(kc.w >= 260 && kc.h >= 140, `keepClear ${kc.w}x${kc.h} >= 260x140`);
 });
 
-test('every text run meets >= 10 contrast over <= L2 glass fills on real canvas across Off, Subtle and Full modes', () => {
+test('every text run meets Rain Archive font floor (>= 8 contrast over <= L1 fill, no warp < 6px, clock warp kept) across Off, Subtle and Full modes', () => {
   const realLoad = appLoader({ globals: { document: { createElement: () => createCanvas(1, 1) } } });
   const rFonts = realLoad('hud-home/hud-fonts.ts');
   const rData = realLoad('hud-home/hud-data.ts');
   const rRender = realLoad('hud-home/hud-render.ts');
   const rHome = realLoad('hud-home/hud-home.ts');
   const rPrism = realLoad('hud-home/styles/prism-chassis.ts');
+
+  assert.equal(rPrism.PRISM_MIN_WARP_CAP, 6.0, 'small text under 6 px cap must stay unwarped');
 
   const hud = rRender.hudRenderer({ global: { font: 'blexmono', labelFont: 'blexmono' }, slots: [] });
   for (const id of ['robotomono', 'blexmono', 'chakra', 'chivo']) {
@@ -323,6 +325,7 @@ test('every text run meets >= 10 contrast over <= L2 glass fills on real canvas 
     return px;
   };
 
+  const modePixels = new Map();
   for (const [label, data, perspective] of [
     ['Prism Chassis Demo (full)', d, 'full'],
     ['Prism Chassis Demo (subtle)', d, 'subtle'],
@@ -340,9 +343,30 @@ test('every text run meets >= 10 contrast over <= L2 glass fills on real canvas 
     assert.deepEqual([...frame.report.warnings], [], `${label} warnings`);
     assert.equal(frame.report.texts.filter(t => t.clipped).length, 0, `${label} zero clipped Demo text`);
     const pixels = tilesToScreen(frame.tiles);
+    if (data === d) modePixels.set(perspective, pixels);
     let clearPx = 0;
     for (let i = 0; i < pixels.length; i++) if (pixels[i] === 0) clearPx++;
     assert.ok(clearPx / pixels.length >= 0.64, `${label} clear glass ${(clearPx / pixels.length * 100).toFixed(1)}% >= 64%`);
-    assertTextContrast(pixels, frame.report, { width: 576, height: 288, minContrast: 10, maxFill: 2, label });
+    assertTextContrast(pixels, frame.report, { width: 576, height: 288, minContrast: 8, maxFill: 1, label });
   }
+
+  // Verify small text regions (messages drawer y=224..270, x=24..152) stay strictly unwarped between Off and Full,
+  // while the 13.5 px hero clock region (y=12..34, x=14..78) still tilts with blade perspective.
+  const pxOff = modePixels.get('off');
+  const pxFull = modePixels.get('full');
+  let msgDiff = 0;
+  for (let y = 224; y <= 270; y++) {
+    for (let x = 24; x <= 152; x++) {
+      if (pxOff[y * 576 + x] !== pxFull[y * 576 + x]) msgDiff++;
+    }
+  }
+  assert.equal(msgDiff, 0, `messages drawer (< 6 px cap) must stay pixel-identical between Off and Full, got ${msgDiff} differing pixels`);
+
+  let clockDiff = 0;
+  for (let y = 12; y <= 34; y++) {
+    for (let x = 14; x <= 78; x++) {
+      if (pxOff[y * 576 + x] !== pxFull[y * 576 + x]) clockDiff++;
+    }
+  }
+  assert.ok(clockDiff > 30, `13.5 px hero clock must warp between Off and Full, got ${clockDiff} differing pixels`);
 });

@@ -125,6 +125,17 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   `compare-r2.png` to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\02-phosphor-strata\` and sent
   the 6-style combined sheet to Telegram. Verified `tsc`, app build, Track 1 check, and full suite `1,875/1,877` pass
   (`2` skipped, `0` fail). Open: coordinator merge, beta, and Eugene's G2 check.
+- 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_8fa5b45fe06e`; branch
+  `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `225cafc`, NOT merged back): switched all three **Veil
+  Meridian** glows (bottom orb, clock bloom, side crescent washes) to 8×8 Bayer pattern fade at fixed `L3` ink with a
+  `2 px` `L0` text/bar halo (`92.0%` clear, `192 × 120` clear centre) and applied Eugene's confirmed Rain Archive
+  small-text floor (`Blex Mono 400`, single crisp `fillText`, `L15`, `<= L1` behind, unwarped `< 6 px` cap) to both
+  **Veil Meridian** (`4.8 px` bars/markets/lists, `VEIL_MIN_WARP_CAP = 5.8`, `maxFill = 0`, `minC = 8`, curved rail
+  kept) and **Prism Chassis** (`4.6 px` small text, `PRISM_MIN_WARP_CAP = 6.0`, `69.6%` clear, `maxFill = 1`,
+  `minC = 8`, `13.5 px` Chakra clock warp + `5.2 px` flat headers kept). Zero slot/layout changes; A/B comparisons
+  and refreshed 6-style sheet sent to Telegram and exported. Full suite verified (`26/26` targeted HUD tests, `tsc`,
+  Vite build, Track 1 `--check`, `1,873` passed / `2` skipped / `tests/markets.test.mjs` `29/29` on rerun). Open:
+  merge, beta, G2 check.
 - 2026-12-12 UTC beta 1.0.284 (app only, bridge 1.0.282): all HUD styles at the Vector Ledger / Rain Archive scale,
   Phosphor's right box, Veil's pattern-faded orb, Smoked Strata removed. Open: his G2 check; pattern fade elsewhere.
 - 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_381356dadbf1`; branch merged
