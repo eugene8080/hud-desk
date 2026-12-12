@@ -7,9 +7,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { loadI18n } from './load-i18n.mjs';
 import { appLoader } from './app-loader.mjs';
+import { assertTextContrast } from './hud-contrast.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 
 const transpile = path => ts.transpileModule(readFileSync(new URL(`../app/src/${path}`, import.meta.url), 'utf8'), {
@@ -259,5 +262,87 @@ test('Missing data and offline bridge dim affected slots and rail ball moves cle
     const img = c.ctx.getImageData(0, 0, 576, 288);
     style.post(img.data, 576, 288, f);
     assert.deepEqual([...r.warnings], [], `ball=${ball} warnings`);
+  }
+});
+
+test('compact scale matches Vector Ledger / Rain Archive reference range across every role', () => {
+  const slots = new Map(prismMod.PRISM_CHASSIS_SLOTS.map(s => [s.id, s]));
+  const capOf = id => slots.get(id).cap;
+
+  assert.ok(capOf('time') >= 12 && capOf('time') <= 16, `clock cap ${capOf('time')} within 12-16 px`);
+  for (const id of ['date', 'mtg1', 'mtg2', 'modules']) {
+    assert.ok(capOf(id) >= 4.8 && capOf(id) <= 6.0, `${id} cap ${capOf(id)} within 4.8-6.0 px`);
+  }
+  for (const id of ['wx1', 'wx2', 'wx3', 'mkt', 'u1', 'u2', 'u3', 'u4', 'u5', 'ix1', 'ix2', 'tk1', 'tk2', 'msgs', 'code']) {
+    assert.ok(capOf(id) >= 4.3 && capOf(id) <= 5.2, `${id} cap ${capOf(id)} within 4.3-5.2 px`);
+  }
+  assert.ok(slots.get('modules').w <= 190, `dock rail span ${slots.get('modules').w} <= 190 px`);
+  const kc = prismMod.PRISM_CHASSIS_DESIGN.global.keepClear;
+  assert.ok(kc.w >= 260 && kc.h >= 140, `keepClear ${kc.w}x${kc.h} >= 260x140`);
+});
+
+test('every text run meets >= 10 contrast over <= L2 glass fills on real canvas across Off, Subtle and Full modes', () => {
+  const realLoad = appLoader({ globals: { document: { createElement: () => createCanvas(1, 1) } } });
+  const rFonts = realLoad('hud-home/hud-fonts.ts');
+  const rData = realLoad('hud-home/hud-data.ts');
+  const rRender = realLoad('hud-home/hud-render.ts');
+  const rHome = realLoad('hud-home/hud-home.ts');
+  const rPrism = realLoad('hud-home/styles/prism-chassis.ts');
+
+  const hud = rRender.hudRenderer({ global: { font: 'blexmono', labelFont: 'blexmono' }, slots: [] });
+  for (const id of ['robotomono', 'blexmono', 'chakra', 'chivo']) {
+    const p = fileURLToPath(new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url));
+    assert.ok(GlobalFonts.registerFromPath(p, hud.VFONTS[id].family), `load ${id}`);
+  }
+  const style = rPrism.prismChassis(hud);
+  const demoDes = rHome.demoDesign(style.design);
+  const textFilter = rFonts.hudTextFilter(Object.values(hud.FONTS));
+  const d = rData.hudData(demoDes, {
+    now: NOW,
+    offsetMinutes: 120,
+    modules: MODULES,
+    ball: 0,
+    active: 0,
+    textFilter,
+    ...rHome.hudDemoInputs(NOW, rData.designMarkets(demoDes)),
+  });
+  d.coding = [
+    { state: 'waiting', ws: 'hud-home', text: 'Approve plan' },
+    { state: 'done', ws: 'markets', text: 'Tests pass' },
+  ];
+
+  const tilesToScreen = tiles => {
+    const px = new Uint8Array(576 * 288);
+    const origins = [[0, 0], [288, 0], [0, 144], [288, 144]];
+    for (let t = 0; t < 4; t++) {
+      const [ox, oy] = origins[t];
+      for (let y = 0; y < 144; y++) {
+        for (let x = 0; x < 288; x++) px[(oy + y) * 576 + (ox + x)] = tiles[t][y * 288 + x];
+      }
+    }
+    return px;
+  };
+
+  for (const [label, data, perspective] of [
+    ['Prism Chassis Demo (full)', d, 'full'],
+    ['Prism Chassis Demo (subtle)', d, 'subtle'],
+    ['Prism Chassis Demo (off)', d, 'off'],
+    ['Prism Chassis no meetings (full)', { ...d, meetings: [] }, 'full'],
+  ]) {
+    const canvas = createCanvas(576, 288);
+    const frame = rRender.renderStyleFrame(style, hud, { ctx: canvas.getContext('2d') }, demoDes, data, {
+      bridge: true,
+      demo: true,
+      perspective,
+      userLevel: 15,
+      now: () => NOW,
+    });
+    assert.deepEqual([...frame.report.warnings], [], `${label} warnings`);
+    assert.equal(frame.report.texts.filter(t => t.clipped).length, 0, `${label} zero clipped Demo text`);
+    const pixels = tilesToScreen(frame.tiles);
+    let clearPx = 0;
+    for (let i = 0; i < pixels.length; i++) if (pixels[i] === 0) clearPx++;
+    assert.ok(clearPx / pixels.length >= 0.64, `${label} clear glass ${(clearPx / pixels.length * 100).toFixed(1)}% >= 64%`);
+    assertTextContrast(pixels, frame.report, { width: 576, height: 288, minContrast: 10, maxFill: 2, label });
   }
 });

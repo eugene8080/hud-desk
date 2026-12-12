@@ -10,6 +10,7 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { DeviceConnectType, DeviceModel, DeviceStatus, formatEvenHubPageContainerValidationError, validateEvenHubPageContainer } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { loadI18n } from './load-i18n.mjs';
 import { hudHomeModules } from './hud-home-modules.mjs';
+import { appLoader } from './app-loader.mjs';
 import { largeCompany } from './fixtures/markets-large-company.mjs';
 import { createMarkets } from '../bridge/markets.mjs';
 import * as synthetic from '../app/src/markets-synthetic.mjs';
@@ -23,6 +24,7 @@ import * as chatLang from '../app/src/chat-lang.mjs';
 // The real dictionary, shared by every module below (one language state).
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
+const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const marketModules = Object.create(null);
 marketModules['./markets-synthetic.mjs'] = synthetic;
 for (const name of ['coding-read', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
@@ -235,6 +237,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   // test can hide and show the page (h.visibility).
   const documentListeners = new Map();
   const pageDocument = { getElementById: element, visibilityState: 'visible', addEventListener(name, fn) { documentListeners.set(name, fn); } };
+  if (options.hudPhone) pageDocument.createElement = () => ({ getContext: () => null });
   const phoneCalls = [];
   const bridgeUpdates = [];
   // apiTrace (2026-12-04): startup-order tests push start/end marks while connect runs.
@@ -300,6 +303,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   }, { get: (target, key) => target[key] ?? Property });
   const imports = {
     ...hudModules,
+    ...(options.hudPhone && { './hud-home/phone-hud': { createPhoneHud: options.hudPhone } }),
     ...marketModules,
     './markets-desk': { ...marketModules['./markets-desk'], createDeskMarkets: (...args) =>
       marketModules['./markets-desk'].createDeskMarkets(...args, options.marketFetch ?? (() => { throw new Error('Unexpected fetch'); })) },
@@ -315,6 +319,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './i18n': { ...i18nExports, applyPage() {} },
     './text': textExports,
     './page-limits': pageLimitsExports,
+    './guard-error': guardError,
     './reader-status': statusExports,
     './footer-hint': hintExports,
     './usage-reset': usageResetExports,
@@ -2450,6 +2455,125 @@ test('HUD home: Tab and Shift+Tab move the rail ball and Enter opens the selecte
   await h.key('Tab', { shiftKey: true });
   await h.key('Enter'); await h.debounce();
   assert.equal(h.storage.get('module'), 'coding', 'Shift+Tab moved the ball left');
+});
+
+test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
+  let phoneStyle, registeredStyles;
+  const h = await moduleHarness({ storage: { 'hud-start': 'on' }, hudPhone: (_doc, { style, styles }) => {
+    registeredStyles = styles;
+    return { render() { phoneStyle = style(); }, async refreshWatchlist() {} };
+  } });
+  const styles = registeredStyles();
+  assert.deepEqual(Array.from(styles, style => style.id), Array.from(hudModules['./hud-home/styles'].HUD_STYLE_FACTORIES, style => style.id));
+  const menuAction = label => h.pages.at(-1).menuObject.menuItems.find(action => action.itemName.startsWith(label)).itemID;
+  const peaks = new Map();
+  for (const id of ['vector-ledger', 'rain-archive']) {
+    const chosen = styles.findIndex(style => style.id === id);
+    await h.menu(menuAction('HUD style'));
+    assert.deepEqual(menuItems(h).slice(1).map(label => label.slice(4)), Array.from(styles, style => style.name));
+    assert.equal(menuItems(h).slice(1).findIndex(label => label.startsWith('[x]')), styles.findIndex(style => style.id === (h.storage.get('hud-style') ?? 'vector-ledger')));
+    await h.pickRow(chosen + 1);
+    assert.ok(isHudPage(h.pages.at(-1)));
+    if (id === 'rain-archive') {
+      assert.equal(h.storage.get('hud-style'), id);
+      assert.equal(phoneStyle, id);
+      assert.ok(h.pages.at(-1).menuObject.menuItems.some(action => /HUD style: Rain Archive/.test(action.itemName)));
+    }
+    const levels = [];
+    for (const [dim, expected] of [[0, 255], [7, 136], [14, 17]]) {
+      await h.menu(menuAction('Extra dimming'));
+      await h.pickRow(dim + 1);
+      assert.ok(isHudPage(h.pages.at(-1)));
+      assert.equal(h.storage.get('reader-ink'), String(15 - dim));
+      const pixels = shownTiles(h).flat().reduce((a, b) => Math.max(a, b), 0);
+      assert.equal(pixels, expected, `${id} at ${dim}`);
+      levels.push(createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex'));
+    }
+    peaks.set(id, levels);
+  }
+  assert.notDeepEqual(peaks.get('vector-ledger'), peaks.get('rain-archive'));
+  await h.menu(menuAction('HUD style'));
+  await h.scroll('up');
+  await h.back();
+  assert.equal(h.storage.get('hud-style'), 'rain-archive');
+  await h.menu(menuAction('HUD style'));
+  await h.scroll('up');
+  await h.key('Escape');
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(h.storage.get('hud-style'), 'rain-archive');
+});
+
+test('Extra dimming reaches native lists and content pages of all six modules, including Markets chart tiles', async () => {
+  const { chat } = chatFixture();
+  const { reader } = readerFixture();
+  const { fixture: mail } = mailFixture();
+  const ai = fakeAi([chatRecord({ item: null, history: [{ role: 'assistant', content: 'Fixture AI answer.' }] })]).api;
+  const markets = demoMarketsSource();
+  const provider = marketModules['./markets-demo'].DEMO_MARKETS_PROVIDER;
+  const modules = ['coding', 'email', 'chat', 'markets', 'ai', 'reader'];
+  const h = await moduleHarness({ chat, reader, mail, ai, markets, capabilities: { modules, ai: ['local'], markets: { providers: [provider] } } });
+  const phone = h.phone();
+  const checkNative = (name, colour) => {
+    const page = h.pages.at(-1);
+    const visible = page.textObject.filter(container => container.content?.trim() && container.textColor !== 0);
+    assert.ok(visible.length, name);
+    for (const { textColor } of visible) assert.equal(textColor, colour, name);
+    for (const { textColor } of h.upgrades.slice(pageMarks.get(page)).filter(write => write.content?.trim() && write.textColor !== 0)) {
+      assert.equal(textColor, colour, name);
+    }
+  };
+  const steps = [[15, 4], [8, 3], [1, 1]];
+  for (const [module, row] of [['coding', 3], ['email', 2], ['chat', 2], ['markets', 4], ['ai', 2], ['reader', 1]]) {
+    await h.key('0', { ctrlKey: true });
+    await phone.setModule(module);
+    await h.flush();
+    for (const [ink, colour] of steps) {
+      await phone.setReaderInk(ink);
+      checkNative(`${module} list`, colour);
+    }
+    await h.pickRow(row);
+    assert.ok(container(h, module === 'markets' ? 'market-draw' : 'hint'), `${module} content page`);
+    let original;
+    for (const [ink, colour] of steps) {
+      const start = h.images.length;
+      await phone.setReaderInk(ink);
+      if (module !== 'markets') { checkNative(`${module} content`, colour); continue; }
+      const tiles = h.images.slice(start).filter(image => /^fine-\d$/.test(image.containerName));
+      assert.equal(tiles.length, 4);
+      const pixels = tiles.flatMap(tile => tile.imageData);
+      if (ink === 15) original = pixels;
+      assert.deepEqual(pixels, original.map(byte => Math.round(byte / 17 * ink / 15) * 17), 'scale finished chart exactly once');
+    }
+  }
+});
+
+test('Extra dimming reaches the module strip, settings and action pages, scrollable native menus and errors', async () => {
+  const workspaces = Array.from({ length: 11 }, (_, i) => ({ id: `fixture-${i}`, name: `Fixture workspace ${i + 1}` }));
+  const h = await moduleHarness({ storage: { 'reader-ink': '1' }, workspaces, capabilities: { modules: ['coding', 'email'] } });
+  assert.ok(h.pages[0].textObject.every(c => c.textColor === 1), 'startup text uses the saved setting');
+  await h.pickRow(0);
+  await h.scroll('down');
+  assert.equal(h.upgrades.findLast(write => write.containerName === 'head')?.textColor, 1, 'module strip');
+  await h.back();
+  await h.key(',', { ctrlKey: true });
+  assert.equal(container(h, 'body').textColor, 1, 'app long-press actions');
+  await h.back();
+  await h.menu(1006);
+  assert.equal(container(h, 'body').textColor, 1, 'dimming settings');
+  assert.equal(h.images.findLast(image => image.containerName === 'dimming-check').imageData.reduce((a, b) => Math.max(a, b)), 17);
+  await h.back();
+  h.api.providers = async () => { throw new Error('Fixture unavailable'); };
+  await h.menu(1002);
+  assert.equal(h.pages.at(-1).listObject, undefined, 'dim firmware list using app-drawn text');
+  assert.equal(container(h, 'head').textColor, 1);
+  assert.match(container(h, 'body').content, /> Fixture workspace 1/);
+  for (let i = 0; i < 10; i++) await h.scroll('down');
+  assert.match(container(h, 'body').content, /> Fixture workspace 11/);
+  assert.equal(h.upgrades.findLast(write => write.containerName === 'body')?.textColor, 1);
+  await h.tap();
+  assert.match(container(h, 'body').content, /Fixture unavailable/);
+  assert.equal(container(h, 'head').textColor, 1, 'error heading');
+  assert.equal(container(h, 'body').textColor, 1, 'error body');
 });
 
 test('missing capability modules fall back to Coding even with Email saved', async () => {
@@ -9325,6 +9449,11 @@ test('images: Chat photos are numbered rows and open from the page; Coding scree
   await h.tap();
   assert.deepEqual(wanted, [{ chatId: 'fixture-0', messageId: 'm1', view: 'fit' }]);
   assert.equal(tilePixel(shownTiles(h), 10, 10), 170);
+  await h.phone().setReaderInk(8);
+  assert.equal(tilePixel(shownTiles(h), 10, 10), 85, 'photo pixels are scaled once and snapped to Gray4');
+  await h.phone().setReaderInk(1);
+  assert.equal(tilePixel(shownTiles(h), 10, 10), 17);
+  assert.equal(wanted.length, 1, 'dimming the open photo reuses the decoded source');
   // Coding: an [Image N] row in the saved history.
   const c = await harness(2);
   const asked = [];

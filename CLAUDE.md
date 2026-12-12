@@ -107,6 +107,47 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC beta 1.0.284 (app only, bridge 1.0.282): all HUD styles at the Vector Ledger / Rain Archive scale,
+  Phosphor's right box, Veil's pattern-faded orb, Smoked Strata removed. Open: his G2 check; pattern fade elsewhere.
+- 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_381356dadbf1`; branch merged
+  `main` `87f2910`, NOT merged back): rescaled **Veil Meridian** (`79.6%` clear, `192 × 120` clear centre, clock
+  `13.5`, date/canopy `4.8`, bars `4.7`, exchange `5.0`, markets/lists `4.5`, rail `5.4–5.8` / `184 px` span) and
+  **Prism Chassis** (`68.0%` clear, `280 × 152` clear centre, clock `13.5`, date/meeting/rail `5.2` / `174 px` dock,
+  weather/exchange/bars/markets/lists `4.5`, blade fills `<= L1`) to match Vector Ledger / Rain Archive with `>= 10`
+  real-canvas contrast (`0` clipped Demo strings) across Off/Subtle/Full (`MIN_FULL_WARP_CAP = 5.0`, S-curve hinting in
+  `text-warp.ts`). Replaced Veil Meridian's bottom orb spotlight with a small, faint `<= 5 px`, fixed-`L3` 8×8 Bayer
+  pattern-faded halo reusing `fine-text.ts`'s exported `dither(k)` / `BAYER8` (kept smooth clock bloom and smooth
+  `L4 -> 1` washes after Telegram A/B). Exported `compare-scale.png` (`03-veil-meridian`, `04-prism-chassis`) and
+  merged 6-style `all-styles-combined.png` to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\` and
+  sent previews to Telegram. Verified `tsc`, app build, Track 1 check, and full suite `1,874/1,876` pass (`2` skipped,
+  `0` fail). Open: coordinator merge, beta, and Eugene's G2 check.
+- 2026-12-12 UTC beta 1.0.283 (app only, bridge 1.0.282): universal Extra dimming, HUD style picker in the HUD's
+  long-press menu, softer Rain Archive glows. Running: HUD scale workers, Smoked Strata deletion. Open: his G2 check.
+- 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_253d313a3223`; branch on `main`
+  `74e061e`, NOT merged back): softened **Rain Archive** (`app/src/hud-home/styles/rain-archive.ts`) glows after G2
+  check on beta 1.0.282 — replaced the stepped `108 × 42 px` clock oval with Veil Meridian's tight `r = 3` stroke
+  bloom (peak L3, `<= 4 px` spread, matching Veil's L3 / `5 px`), removed the flat `146 × 15 px` meeting pill, kept
+  side rain-coordinate dots (L3) and datum threads (capped L4 -> L3), and gave the focal meeting row, side anchor
+  halos, and bottom selected `CODE` + raindrop orb tight monotonic 4×4 Bayer-dithered Veil+1 halos (`<= L4` at 1–2 px,
+  fading to L1 by 6–8 px, `95.0%` L0 clear glass, `100%` clear centre). Exported BEFORE / AFTER / Veil Meridian
+  comparison to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\05-rain-archive\compare-glow.png` and
+  sent previews to Telegram. Verified `tsc`, app build, Track 1 check, `tests/hud-rain-archive.test.mjs` (`5/5`), and
+  full suite `1,869/1,871` pass (`2` skipped, `0` fail). Open: coordinator merge, beta, and Eugene's G2 check.
+- 2026-12-12 UTC worker extra-dimming (OpenAI Codex GPT-6.2 Sol, NOT merged). Extra dimming applies at the shared
+  text and image output for the HUD and all six modules. The HUD long-press menu switches registered HUD styles
+  using the phone's preference. G2 simulator verified Off / 7 / 14 on 31 views. Physical G2 verification is open.
+- 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_db79e12568b9`; branch merged
+  `main` `74e061e`, NOT merged back): deleted **Smoked Strata** (`smoked-strata-hybrid.ts`, test, doc, registry entry,
+  table row) and wired `restoreHudStylePrefs` in `app/src/main.ts` so a retired saved selection falls back to
+  `vector-ledger` and clears its saved overrides (tested in `tests/hud-complications.test.mjs`); rescaled **Smoked
+  Optics** (`78.5%` clear, clock `14.5`, headers/rail `5.5–5.6`, small text `5.0–5.4 px`, rail `178 × 16`, `0` clipped
+  Demo lines, `>= 10` contrast) and **Phosphor Strata** (`82.8%` clear, clock `13.5`, meeting/waiting `6.2`, rail
+  `5.2–5.6`, small text `5.0–5.2 px`, rail `174 × 19`, `0` clipped Demo lines, uniform `134 px` rectangular right-middle
+  markets and coding boxes with bright right edge bars matching the concept art, and `L14–15` / `>= 10` contrast even
+  for `'--'`) into the Vector Ledger / Rain Archive scale range with per-role scale tests in each style's test file;
+  exported `compare-scale.png` and Phosphor Strata `compare-right-box.png` to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\` (`01-smoked-optics`, `02-phosphor-strata`) and
+  sent 4-up previews to Telegram. Open: coordinator merge, beta, and Eugene's G2 check.
 - 2026-12-12 UTC worker settings-printout follow-up (OpenAI Codex GPT-6.2 Sol, NOT merged). Replaced the text
   printouts with the built phone UI in light mode, including 55 native pickers, option lists, margin badges and
   the HUD preview. The proposal includes red and blue markup and an After layout. Open: pen review.
@@ -114,7 +155,7 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   export and compact copy/layout proposal with matching S-markers. Both HTML/PDF pairs sent to Telegram. The original
   has 15 cards and 1,284 marked blocks. Open: pen review and any later app edits.
 - 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): HUD style fixes, News Chrome-tab recovery, Extra dimming
-  everywhere. Open: Eugene reloads the extension in Work Chrome; G2 checks.
+  in Reader. Open: Eugene reloads the extension in Work Chrome; G2 checks.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_db48347ebb8c`; branch on `main`
   `5cbb32f`, NOT merged back): switched **Rain Archive** (`app/src/hud-home/styles/rain-archive.ts`) feeds, meters, and
   secondary text under 7 px from Scientifica bitmap to smooth `Blex Mono` sized by cap height (`4.5 px` cap selected
@@ -794,7 +835,7 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.282. When Even Hub
+  1.0.284. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

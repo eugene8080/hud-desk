@@ -99,7 +99,7 @@ test('Phosphor Strata leaves the sightline and at least 79% of the panel clear',
     assert.ok(pixels.subarray(y * WIDTH + (WIDTH - w) / 2, y * WIDTH + (WIDTH + w) / 2).every(p => p === 0));
   }
   const clear = pixels.filter(p => p === 0).length / pixels.length;
-  assert.ok(clear >= 0.79 && clear < 0.87, `clear share ${clear}`);
+  assert.ok(clear >= 0.82 && clear < 0.90, `clear share ${clear}`);
   assert.ok(pixels.every(p => p % 17 === 0));
 });
 
@@ -148,9 +148,9 @@ test('Phosphor Strata dims unavailable fields and uses the selected rail positio
   const { report, pixels } = phosphorPreview(undefined, live);
   const at = (x, y) => pixels[y * WIDTH + x];
   // Offline meeting-in uses dark level-1 slab (no bright background wash); idle rail is level 1; selected AI pill is level 15.
-  assert.equal(at(400, 22), 1 * 17);
-  assert.equal(at(195, 256), 1 * 17);
-  assert.equal(at(333, 256), 15 * 17);
+  assert.equal(at(425, 22), 1 * 17);
+  assert.equal(at(206, 258), 1 * 17);
+  assert.equal(at(325, 258), 15 * 17);
   assert.equal(report.texts.find(({ slot }) => slot === 'coding-waiting').text, '--');
 });
 
@@ -182,5 +182,78 @@ test('Phosphor Strata represents live count-only Coding data once and honors a l
   const swapped = applyOverrides(style.design, { coding: { field: 'feed.agenda', params: {} } });
   const agenda = phosphorPreview(undefined, { design: swapped, demo: false });
   assert.deepEqual(Array.from(agenda.report.texts.filter(({ slot }) => slot === 'coding'), row => row.text),
-    ['28M Design review', '118M Supplier ca…']);
+    ['28M Design review', '118M Supplier call']);
+});
+
+test('Phosphor Strata role sizes, rail width, and panel footprints stay inside the Vector Ledger / Rain Archive scale range', () => {
+  const { report, pixels } = phosphorPreview(undefined, {
+    inputs: { messages: [{ from: 'Alex', text: 'Still on for lunch tomorrow?' }, { from: 'Priya', text: 'Sent the deck, see page 4' }, { from: 'Ops', text: 'Build 412 passed' }] },
+    data: { coding: [{ state: 'waiting', ws: 'hud-home', text: 'Approve plan' }, { state: 'done', ws: 'markets', text: 'Tests pass' }] },
+  });
+  assert.deepEqual(Array.from(report.texts.filter(t => t.clipped), t => `${t.slot}:${t.text}`), []);
+
+  // Cap heights measured from non-descender text boxes per role (refs: Rain Archive 4.5..19.5, Vector Ledger 6.0..13.0 / rail 8.1).
+  const capOf = slot => {
+    const run = report.texts.find(t => t.slot === slot && !/[gjpqy,;]/u.test(t.text));
+    assert.ok(run, `non-descender text run for ${slot}`);
+    return +(run.y1 - run.y0).toFixed(2);
+  };
+  const clockCap = capOf('clock');
+  const dateCap = capOf('date');
+  const wxCap = capOf('temperature');
+  const mtgCap = capOf('meeting-title');
+  const mtgInCap = capOf('meeting-in');
+  const exCap = capOf('exchange');
+  const mktCap = capOf('index-1');
+  const useCap = capOf('claude-5h');
+  const listCap = capOf('messages');
+  const railRuns = report.texts.filter(t => t.slot === 'rail');
+  const railActiveCap = +(railRuns[0].y1 - railRuns[0].y0).toFixed(2);
+  const railIdleCap = +(railRuns[1].y1 - railRuns[1].y0).toFixed(2);
+
+  assert.ok(clockCap >= 13 && clockCap <= 19.5, `clock cap ${clockCap}px in [13, 19.5]`);
+  for (const [name, cap] of [['date', dateCap], ['meeting-title', mtgCap], ['meeting-in', mtgInCap], ['exchange', exCap]]) {
+    assert.ok(cap >= 4.5 && cap <= 6.5, `${name} cap ${cap}px in [4.5, 6.5]`);
+  }
+  for (const [name, cap] of [['weather', wxCap], ['markets', mktCap], ['usage', useCap], ['lists', listCap]]) {
+    assert.ok(cap >= 4.5 && cap <= 6.5, `${name} small text cap ${cap}px in [4.5, 6.5] (>= Rain Archive 4.5px floor)`);
+  }
+  assert.ok(railActiveCap >= 4.5 && railActiveCap <= 8.1, `active rail cap ${railActiveCap}px in [4.5, 8.1]`);
+  assert.ok(railIdleCap >= 4.5 && railIdleCap <= 8.1, `idle rail cap ${railIdleCap}px in [4.5, 8.1]`);
+
+  // Compact rail footprint (174px vs Rain Archive 170px) and open glass share >= 82%.
+  const railBox = report.slots.find(s => s.id === 'rail').box;
+  const railW = railBox[2] - railBox[0];
+  assert.ok(railW >= 165 && railW <= 190, `rail width ${railW}px compact near Rain Archive (170px)`);
+  const clear = pixels.filter(p => p === 0).length / pixels.length;
+  assert.ok(clear >= 0.82, `clear share ${(clear * 100).toFixed(1)}% >= 82%`);
+});
+
+test('Phosphor Strata right-middle markets and coding boxes share one uniform width and stay bright for -- values', () => {
+  for (const id of ['robotomono', 'blexmono']) {
+    const path = fileURLToPath(new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url));
+    GlobalFonts.registerFromPath(path, hud.VFONTS[id].family);
+  }
+  const demo = phosphorPreview(createCanvas(WIDTH, HEIGHT).getContext('2d'));
+  const boxOf = id => demo.report.slots.find(s => s.id === id).box;
+  const idx1 = boxOf('index-1'), idx2 = boxOf('index-2'), tkr = boxOf('ticker'), tkrMove = boxOf('ticker-move');
+  const coding = boxOf('coding'), waiting = boxOf('coding-waiting');
+  // One uniform rectangular markets box (same x0 and x1 on every row) and same full width for the coding box below.
+  assert.equal(idx1[0], idx2[0]);
+  assert.equal(idx1[0], tkr[0]);
+  assert.equal(idx1[2], idx2[2]);
+  assert.equal(idx1[2], tkrMove[2]);
+  assert.equal(coding[0], idx1[0], 'coding box matches markets box left edge');
+  assert.equal(waiting[2], idx1[2], 'coding + waiting box matches markets box right edge');
+
+  // When markets and coding have missing ('--') data, right-middle text still stays bright (contrast >= 10 on L1 fill).
+  const dashes = phosphorPreview(createCanvas(WIDTH, HEIGHT).getContext('2d'), {
+    design: style.design, demo: false, bridge: true,
+    inputs: { quotes: {}, usage: { claude5h: 12, claudeWeek: 45, codexWeek: 10, cursorPlan: 30, agyGemini5h: 5 } },
+    data: { meetings: [], coding: undefined },
+  });
+  const rightSlots = new Set(['index-1', 'index-2', 'ticker', 'ticker-move', 'coding', 'coding-waiting']);
+  const rightReport = { ...dashes.report, texts: dashes.report.texts.filter(t => rightSlots.has(t.slot)) };
+  assert.ok(rightReport.texts.some(t => t.text.includes('--')), 'missing right-panel runs show --');
+  assertTextContrast(dashes.pixels, rightReport, { width: WIDTH, height: HEIGHT, minContrast: 10, maxFill: 2, label: 'Phosphor Strata right --' });
 });

@@ -40,33 +40,33 @@ const mkSlot = (s: Partial<PrismChassisSlot> & Pick<PrismChassisSlot, 'id' | 'ki
 
 export const PRISM_CHASSIS_SLOTS: PrismChassisSlot[] = [
   // Top-left visor blade: hero clock, date, weather (temp, cond, humidity)
-  mkSlot({ id: 'time', kind: 'readout', field: 'time.clock', role: 'clock', x: 66, y: 32, w: 68, cap: 19, brightness: 15 }),
-  mkSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', x: 146, y: 26, w: 84, cap: 8.2, brightness: 13 }),
-  mkSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'wx', order: 0, x: 116, y: 39, w: 26, cap: 5.6, brightness: 10 }),
-  mkSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'wx', order: 1, x: 144, y: 39, w: 34, cap: 5.6, brightness: 10 }),
-  mkSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'wx', order: 2, x: 174, y: 39, w: 26, cap: 5.6, brightness: 10 }),
+  mkSlot({ id: 'time', kind: 'readout', field: 'time.clock', role: 'clock', x: 46, y: 22, w: 50, cap: 13.5, brightness: 15 }),
+  mkSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', x: 112, y: 19, w: 76, cap: 5.2, brightness: 15 }),
+  mkSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'wx', order: 0, x: 86, y: 30, w: 22, cap: 4.5, brightness: 15 }),
+  mkSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'wx', order: 1, x: 112, y: 30, w: 32, cap: 4.5, brightness: 15 }),
+  mkSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'wx', order: 2, x: 140, y: 30, w: 22, cap: 4.5, brightness: 15 }),
 
   // Top-right visor blade: next meeting countdown + title, exchange open countdown
-  mkSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'mtg-in', x: 425, y: 28, w: 52, cap: 7.0, brightness: 14 }),
-  mkSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'mtg-title', x: 496, y: 28, w: 92, cap: 7.0, brightness: 13 }),
-  mkSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'exchange', x: 506, y: 41, w: 114, cap: 6.0, brightness: 9 }),
+  mkSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'mtg-in', x: 454, y: 19.5, w: 46, cap: 5.2, brightness: 15 }),
+  mkSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'mtg-title', x: 512, y: 19.5, w: 78, cap: 5.2, brightness: 15 }),
+  mkSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'exchange', x: 504, y: 30, w: 94, cap: 4.5, brightness: 15 }),
 
   // Mid-left telemetry rack: 5 slanted 10-cell segmented LLM usage meters
   ...(['claude.5h', 'claude.week', 'codex.week', 'cursor.plan', 'agy.gemini.week'] as const).map((field, i) =>
-    mkSlot({ id: `u${i + 1}`, kind: 'bar', field, role: 'meter', order: i, x: 80, y: 92 + i * 24, w: 88, h: 6, cap: 5.4, brightness: 12 })),
+    mkSlot({ id: `u${i + 1}`, kind: 'bar', field, role: 'meter', order: i, x: 61, y: 86 + i * 16, w: 78, h: 4, cap: 4.5, brightness: 15 })),
 
   // Mid-right markets blade: 2 indices + ticker (price & % change)
-  mkSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'mkt-idx', order: 0, x: 496, y: 96, w: 92, cap: 5.3, brightness: 12 }),
-  mkSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'mkt-idx', order: 1, x: 496, y: 118, w: 92, cap: 5.3, brightness: 12 }),
-  mkSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'mkt-price', order: 2, x: 480, y: 140, w: 60, cap: 5.1, brightness: 12 }),
-  mkSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'mkt-chg', order: 2, x: 526, y: 140, w: 34, cap: 5.1, brightness: 12 }),
+  mkSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'mkt-idx', order: 0, x: 514, y: 96, w: 78, cap: 4.5, brightness: 15 }),
+  mkSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'mkt-idx', order: 1, x: 514, y: 115, w: 78, cap: 4.5, brightness: 15 }),
+  mkSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'mkt-price', order: 2, x: 498, y: 134, w: 50, cap: 4.5, brightness: 15 }),
+  mkSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'mkt-chg', order: 2, x: 538, y: 134, w: 28, cap: 4.5, brightness: 15 }),
 
   // Bottom-left messages drawer (2-3 lines) & bottom-right coding alerts drawer (2 lines)
-  mkSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', x: 90, y: 248, w: 110, cap: 5.2, brightness: 11, lines: 3, style: 'left' }),
-  mkSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', x: 486, y: 248, w: 110, cap: 5.2, brightness: 12, lines: 2, style: 'left' }),
+  mkSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', x: 90, y: 253, w: 136, cap: 4.5, brightness: 15, lines: 3, style: 'left' }),
+  mkSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', x: 486, y: 253, w: 136, cap: 4.5, brightness: 15, lines: 2, style: 'left' }),
 
   // Bottom-centre beveled module dock with recessed channel and faceted prism cursor
-  mkSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 238, w: 192, cap: 6.4, brightness: 14, style: 'rail' }),
+  mkSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 252.5, w: 174, cap: 5.2, brightness: 15, style: 'rail' }),
 ];
 
 export const PRISM_CHASSIS_DESIGN: HudDesign = {
@@ -78,7 +78,7 @@ export const PRISM_CHASSIS_DESIGN: HudDesign = {
     font: 'blexmono', fontSize: 6, weight: 500,
     labelFont: 'robotomono', labelSize: 5.5, labelWeight: 600,
     glow: false, glowSize: 0, safe: 4,
-    keepClear: { w: 260, h: 140 },
+    keepClear: { w: 280, h: 152 },
   },
   slots: PRISM_CHASSIS_SLOTS,
 };
@@ -150,17 +150,17 @@ function getFallbackTable(hud: HudRenderer): ParsedFallback | null {
 type Pt = [number, number];
 const mirrorPts = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [W - x, y]);
 
-const BLADE_TL: Pt[] = [[36, 7], [198, 19], [208, 29], [208, 34], [184, 58], [34, 49], [26, 41], [26, 17]];
+const BLADE_TL: Pt[] = [[22, 6], [172, 15], [180, 23], [180, 27], [162, 45], [20, 38], [14, 32], [14, 14]];
 const BLADE_TR: Pt[] = mirrorPts(BLADE_TL);
 
-const BLADE_ML: Pt[] = [[32, 70], [62, 70], [70, 78], [122, 78], [134, 90], [134, 194], [122, 206], [34, 214], [26, 206], [26, 76]];
+const BLADE_ML: Pt[] = [[20, 70], [44, 70], [50, 76], [96, 76], [106, 86], [106, 162], [96, 172], [22, 178], [14, 170], [14, 76]];
 const BLADE_MR: Pt[] = mirrorPts(BLADE_ML);
 
-const BLADE_BL: Pt[] = [[34, 222], [144, 215], [154, 225], [154, 261], [144, 271], [36, 278], [26, 268], [26, 230]];
+const BLADE_BL: Pt[] = [[22, 232], [156, 224], [166, 234], [166, 264], [156, 274], [24, 281], [14, 271], [14, 240]];
 const BLADE_BR: Pt[] = mirrorPts(BLADE_BL);
 
-const BLADE_DOCK: Pt[] = [[192, 225], [384, 225], [404, 245], [404, 261], [390, 275], [186, 275], [172, 261], [172, 245]];
-const DOCK_TRACK: Pt[] = [[190, 255], [386, 255], [392, 261], [386, 267], [190, 267], [184, 261]];
+const BLADE_DOCK: Pt[] = [[200, 242], [376, 242], [390, 256], [390, 268], [378, 280], [198, 280], [186, 268], [186, 256]];
+const DOCK_TRACK: Pt[] = [[200, 264], [376, 264], [381, 269], [376, 274], [200, 274], [195, 269]];
 
 const METER_LABEL: Record<string, string> = {
   'claude.5h': 'CL 5H', 'claude.week': 'CL 1W', 'claude.fable': 'CL FA',
@@ -343,6 +343,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     yMid: number,
     font: FontCfg,
     fillCss: string,
+    reinforce1x = false,
   ) {
     const base = yMid + font.cap / 2;
     const sc = cjkScale(font.cap);
@@ -358,6 +359,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       target.textAlign = 'left';
       target.fontKerning = 'none';
       target.fillText(run, runX, base);
+      // At 1x compact sizes (cap <= 6.2), a second pass on the exact same coordinates lifts sub-1px AA stems
+      // into crisp L13-15 core strokes without widening the glyph footprint.
+      if (reinforce1x && font.cap <= 6.2) target.fillText(run, runX, base);
       run = '';
     };
     for (const ch of Array.from(s)) {
@@ -411,7 +415,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         renderAt4x: sctx => { paintMixedOn(sctx, s, u0, 0, font, '#ffffff'); },
         fallbackDraw: () => {
           const [fx, fy] = warp.forward(u0, 0);
-          paintMixedOn(ctx, s, fx, fy, font, col(level));
+          paintMixedOn(ctx, s, fx, fy, font, col(level), true);
         },
       });
       R.texts.push({ slot: slotId, text: s, x0: box[0], y0: box[1], x1: box[2], y1: box[3], clipped: fit.clipped });
@@ -419,7 +423,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     }
 
     const base = Math.round(y + font.cap / 2);
-    paintMixedOn(ctx, s, x0, base - font.cap / 2, font, col(level));
+    paintMixedOn(ctx, s, x0, base - font.cap / 2, font, col(level), true);
     R.texts.push({ slot: slotId, text: s, x0, y0: base - font.cap, x1: x0 + width, y1: base + desc, clipped: fit.clipped });
     return width;
   }
@@ -430,11 +434,11 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     opts: { lightSide: 'left' | 'right' | 'top'; glintEdges?: number[]; glintPeak?: number; fillTop?: number; fillBot?: number; meshStep?: number },
   ) {
     const [x0, y0, x1, y1] = polyBounds(pts);
-    const inner = insetPoly(pts, 3.2);
-    const fillTop = opts.fillTop ?? 2.6;
-    const fillBot = opts.fillBot ?? 0.9;
+    const inner = insetPoly(pts, 2.4);
+    const fillTop = opts.fillTop ?? 1.45;
+    const fillBot = opts.fillBot ?? 0.45;
 
-    // 1. Base directional smoked-glass wash (clipped to outer polygon)
+    // 1. Base directional smoked-glass wash (clipped to outer polygon; kept <= L2 so text contrast stays >= 10)
     ctx.save();
     tracePoly(ctx, pts);
     if (c2d.createLinearGradient) {
@@ -456,8 +460,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       tracePoly(ctx, inner);
       c2d.clip();
       const step = opts.meshStep ?? 5;
-      ctx.strokeStyle = col(1.35);
-      ctx.lineWidth = 0.55;
+      ctx.strokeStyle = col(0.9);
+      ctx.lineWidth = 0.5;
       ctx.beginPath();
       const span = (x1 - x0) + (y1 - y0);
       for (let d = -span; d <= span; d += step) {
@@ -466,8 +470,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       }
       ctx.stroke();
       // Subtle cross-etch every 3rd pitch to catch low-level optical sheen
-      ctx.strokeStyle = col(0.95);
-      ctx.lineWidth = 0.45;
+      ctx.strokeStyle = col(0.6);
+      ctx.lineWidth = 0.4;
       ctx.beginPath();
       for (let d = -span; d <= span; d += step * 3) {
         ctx.moveTo(x0 + d, y0);
@@ -553,14 +557,14 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     ctx.restore();
   }
 
-  // ---- Draw all 7 Milled-Glass Chassis Blades ----------------------------------------------------------------------
-  drawGlassBlade(BLADE_TL, { lightSide: 'left', glintEdges: [0, 7], glintPeak: 14, fillTop: 2.1, fillBot: 0.65 });
-  drawGlassBlade(BLADE_TR, { lightSide: 'right', glintEdges: [0, 7], glintPeak: 14, fillTop: 2.1, fillBot: 0.65 });
-  drawGlassBlade(BLADE_ML, { lightSide: 'left', glintEdges: [0, 9], glintPeak: 12.5, fillTop: 1.9, fillBot: 0.6 });
-  drawGlassBlade(BLADE_MR, { lightSide: 'right', glintEdges: [0, 9], glintPeak: 12.5, fillTop: 1.9, fillBot: 0.6 });
-  drawGlassBlade(BLADE_BL, { lightSide: 'left', glintEdges: [0, 7], glintPeak: 11.5, fillTop: 1.8, fillBot: 0.6 });
-  drawGlassBlade(BLADE_BR, { lightSide: 'right', glintEdges: [0, 7], glintPeak: 11.5, fillTop: 1.8, fillBot: 0.6 });
-  drawGlassBlade(BLADE_DOCK, { lightSide: 'top', glintEdges: [0], glintPeak: 13.5, fillTop: 2.0, fillBot: 0.65 });
+  // ---- Draw all 7 Milled-Glass Chassis Blades (compact perimeter frame, dark <= L2 interiors) ----------------------
+  drawGlassBlade(BLADE_TL, { lightSide: 'left', glintEdges: [0, 7], glintPeak: 14, fillTop: 1.45, fillBot: 0.45 });
+  drawGlassBlade(BLADE_TR, { lightSide: 'right', glintEdges: [0, 7], glintPeak: 14, fillTop: 1.45, fillBot: 0.45 });
+  drawGlassBlade(BLADE_ML, { lightSide: 'left', glintEdges: [0, 9], glintPeak: 12.5, fillTop: 1.35, fillBot: 0.45 });
+  drawGlassBlade(BLADE_MR, { lightSide: 'right', glintEdges: [0, 9], glintPeak: 12.5, fillTop: 1.35, fillBot: 0.45 });
+  drawGlassBlade(BLADE_BL, { lightSide: 'left', glintEdges: [0, 7], glintPeak: 11.5, fillTop: 1.35, fillBot: 0.45 });
+  drawGlassBlade(BLADE_BR, { lightSide: 'right', glintEdges: [0, 7], glintPeak: 11.5, fillTop: 1.35, fillBot: 0.45 });
+  drawGlassBlade(BLADE_DOCK, { lightSide: 'top', glintEdges: [0], glintPeak: 13.5, fillTop: 1.45, fillBot: 0.45 });
 
   // ---- Resolve shown slots -----------------------------------------------------------------------------------------
   const shown = f.design.slots.filter(s => s.show) as PrismChassisSlot[];
@@ -568,51 +572,58 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const res = new Map<string, ResolvedSlot>(shown.map(s => [s.id, f.resolve(s)]));
   const isMissing = (s: PrismChassisSlot, r: ResolvedSlot) => r.text === '--' || s.brightness <= 6;
 
+  // Crisp small geometric separator dot (avoids faint 1-char punctuation runs while staying aligned to blade slope).
+  const drawSepDot = (x: number, y: number, level: number, warp?: TextWarpSpec, anchorX = x) => {
+    const [dx, dy] = warp ? warp.forward(x - anchorX, 0) : [x, y];
+    ctx.fillStyle = col(level);
+    ctx.fillRect(Math.round(dx - 0.5), Math.round(dy - 0.5), 1.4, 1.4);
+  };
+
   // ---- 1. Top-Left Blade: Clock, Date, Weather (skewed onto BLADE_TL angled plane) ---------------------------------
-  const tlSlope = 0.072;
+  const tlSlope = 0.066;
   const clockSlot = byRole('clock')[0];
   if (clockSlot) {
     const r = res.get(clockSlot.id)!;
-    const cap = clockSlot.cap ?? 19;
-    const cy = mode === 'off' ? 32 : 29;
-    const wSpec = makeBladeWarp(35, cy, cap, { slope: tlSlope, skewX: 0.025, taperY: -0.00045, uMin: 0, uMax: 66 });
+    const cap = clockSlot.cap ?? 13.5;
+    const cy = mode === 'off' ? 23 : 21;
+    const wSpec = makeBladeWarp(23, cy, cap, { slope: tlSlope, skewX: 0.025, taperY: -0.00045, uMin: 0, uMax: 50 });
     const beforeLen = R.texts.length;
-    const w = drawText(r.full, 35, cy, { kind: 'chakra', cap, wt: 600 }, clockSlot.brightness, 'left', clockSlot.id, 66, wSpec, 35);
+    const w = drawText(r.full, 23, cy, { kind: 'chakra', cap, wt: 600 }, clockSlot.brightness, 'left', clockSlot.id, 50, wSpec, 23);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
-    R.slots.push({ id: clockSlot.id, kind: clockSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [35, cy - cap / 2 - 1, 35 + w, cy + cap / 2 + 2] });
+    R.slots.push({ id: clockSlot.id, kind: clockSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [23, cy - cap / 2 - 1, 23 + w, cy + cap / 2 + 2] });
   }
   const dateSlot = byRole('date')[0];
   if (dateSlot) {
     const r = res.get(dateSlot.id)!;
-    const cap = dateSlot.cap ?? 8.2;
+    const cap = dateSlot.cap ?? 5.2;
     const label = r.full.toUpperCase();
-    const dy = mode === 'off' ? 26 : 27.5;
-    const wSpec = makeBladeWarp(105, dy, cap, { slope: tlSlope, skewX: 0.02, taperY: -0.0002, uMin: 0, uMax: 80 });
+    const dy = mode === 'off' ? 19.5 : 19.5;
+    const wSpec = makeBladeWarp(74, dy, cap, { slope: tlSlope, skewX: 0.02, taperY: -0.0002, uMin: 0, uMax: 76 });
     const beforeLen = R.texts.length;
-    const w = drawText(label, 105, dy, { kind: 'chakra', cap, wt: 600 }, dateSlot.brightness, 'left', dateSlot.id, 84, wSpec, 105);
+    const w = drawText(label, 74, dy, { kind: 'chakra', cap, wt: 600 }, dateSlot.brightness, 'left', dateSlot.id, 76, wSpec, 74);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
-    R.slots.push({ id: dateSlot.id, kind: dateSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [105, dy - cap / 2 - 1, 105 + w, dy + cap / 2 + 2] });
+    R.slots.push({ id: dateSlot.id, kind: dateSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [74, dy - cap / 2 - 1, 74 + w, dy + cap / 2 + 2] });
   }
   const wxSlots = byRole('wx');
   if (wxSlots.length) {
-    const cap = wxSlots[0].cap ?? 5.6;
-    const font: FontCfg = { kind: 'chivo', cap, wt: 400 };
-    const maxW = 84;
-    let pen = 105;
-    const y = mode === 'off' ? 39 : 41.5;
-    const wSpec = makeBladeWarp(105, y, cap, { slope: tlSlope, uMin: 0, uMax: maxW });
+    const cap = wxSlots[0].cap ?? 4.5;
+    const font: FontCfg = { kind: 'chivo', cap, wt: 500 };
+    const maxW = 78;
+    let pen = 74;
+    const y = mode === 'off' ? 30 : 29.5;
+    const wSpec = makeBladeWarp(74, y, cap, { slope: tlSlope, uMin: 0, uMax: maxW });
     wxSlots.forEach((s, i) => {
       const r = res.get(s.id)!;
-      if (i === 1) pen += 3.5;
-      else if (i > 1 && pen < 105 + maxW - 6) {
+      if (i === 1) pen += 3;
+      else if (i > 1 && pen < 74 + maxW - 5) {
         pen += 2.5;
-        pen += drawText('\u00b7', pen, y, { kind: 'chakra', cap, wt: 600 }, lv(s.brightness, -3), 'left', s.id, 6, wSpec, 105);
-        pen += 2.5;
+        drawSepDot(pen, y, lv(s.brightness, -2), wSpec, 74);
+        pen += 3.5;
       }
       const val = r.full.toUpperCase();
-      const rem = Math.max(0, 105 + maxW - pen);
+      const rem = Math.max(0, 74 + maxW - pen);
       const beforeLen = R.texts.length;
-      const w = rem > 4 ? drawText(val, pen, y, font, isMissing(s, r) ? Math.min(s.brightness, 5) : s.brightness, 'left', s.id, rem, wSpec, 105) : 0;
+      const w = rem > 4 ? drawText(val, pen, y, font, isMissing(s, r) ? Math.min(s.brightness, 5) : s.brightness, 'left', s.id, rem, wSpec, 74) : 0;
       const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
       R.slots.push({ id: s.id, kind: s.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [pen, y - cap / 2 - 1, pen + w, y + cap / 2 + 2] });
       pen += w;
@@ -620,43 +631,43 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   }
 
   // ---- 2. Top-Right Blade: Alert Pip, Next Meeting, Exchange Countdown (mirrored blade plane) ---------------------
-  const trSlope = -0.072;
+  const trSlope = -0.066;
   const mtgIn = byRole('mtg-in')[0];
   const mtgTitle = byRole('mtg-title')[0];
   const hasMtg = !!((mtgIn && res.get(mtgIn.id)?.value !== null) || (mtgTitle && res.get(mtgTitle.id)?.text !== '--' && res.get(mtgTitle.id)?.text !== 'No meetings'));
 
   // Glowing alert beacon pip on left side of top-right blade (alpha radial halo so glass underneath is preserved)
   {
-    const px = 394, py = mode === 'off' ? 29 : 32;
+    const px = 409, py = mode === 'off' ? 25 : 26.5;
     const pipLvl = hasMtg && (mtgIn?.brightness ?? 12) > 6 ? 15 : 5;
     if (c2d.createRadialGradient) {
-      const rg = c2d.createRadialGradient(px, py, 0.5, px, py, 9.5);
+      const rg = c2d.createRadialGradient(px, py, 0.4, px, py, 6.8);
       rg.addColorStop(0, gcol(pipLvl, 1));
-      rg.addColorStop(0.32, gcol(pipLvl, 0.58));
+      rg.addColorStop(0.32, gcol(pipLvl, 0.56));
       rg.addColorStop(0.68, gcol(pipLvl, 0.2));
       rg.addColorStop(1, gcol(pipLvl, 0));
       ctx.fillStyle = rg;
       ctx.beginPath();
-      ctx.arc(px, py, 9.5, 0, Math.PI * 2);
+      ctx.arc(px, py, 6.8, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.strokeStyle = col(Math.max(2, Math.round(pipLvl * 0.45)));
-    ctx.lineWidth = 0.8;
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.arc(px, py, 4.8, 0, Math.PI * 2);
+    ctx.arc(px, py, 3.6, 0, Math.PI * 2);
     ctx.stroke();
     ctx.fillStyle = col(pipLvl);
     ctx.beginPath();
-    ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+    ctx.arc(px, py, 1.8, 0, Math.PI * 2);
     ctx.fill();
   }
 
   if (mtgIn || mtgTitle) {
-    const y = mode === 'off' ? 28 : 26.5;
-    const cap = (mtgIn?.cap ?? mtgTitle?.cap ?? 7.0);
+    const y = mode === 'off' ? 20 : 18.5;
+    const cap = (mtgIn?.cap ?? mtgTitle?.cap ?? 5.2);
     const font: FontCfg = { kind: 'chakra', cap, wt: 600 };
-    const rightEdge = 540;
-    const leftEdge = 406;
+    const rightEdge = 550;
+    const leftEdge = 418;
     const avail = rightEdge - leftEdge;
     const wSpec = makeBladeWarp(rightEdge, y, cap, { slope: trSlope, skewX: -0.02, taperY: 0.00025, uMin: -avail, uMax: 0 });
 
@@ -666,10 +677,10 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       ? (mtgIn!.field === 'meeting.in' ? (rIn.value !== null ? `NEXT ${rIn.full}` : 'NEXT --') : `${rIn.short ? rIn.short + ' ' : ''}${rIn.full}`).toUpperCase()
       : '';
     const titleStr = rTitle ? rTitle.full.toUpperCase() : '';
-    const sep = inStr && titleStr ? ' \u00b7 ' : '';
+    const hasSep = Boolean(inStr && titleStr);
+    const sepW = hasSep ? 6 : 0;
 
     const inW = inStr ? measureMixed(inStr, font) : 0;
-    const sepW = sep ? measureMixed(sep, font) : 0;
     const titleBudget = Math.max(24, avail - inW - sepW);
     const fittedTitle = titleStr ? fitMixed(titleStr, font, titleBudget).s : '';
     const titleW = fittedTitle ? measureMixed(fittedTitle, font) : 0;
@@ -683,10 +694,13 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       R.slots.push({ id: mtgIn.id, kind: mtgIn.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [pen, y - cap / 2 - 1, pen + w, y + cap / 2 + 2] });
       pen += w;
     }
-    if (sep) pen += drawText(sep, pen, y, font, lv((mtgIn ?? mtgTitle)!.brightness, -5), 'left', (mtgIn ?? mtgTitle)!.id, 0, wSpec, rightEdge);
+    if (hasSep) {
+      drawSepDot(pen + sepW / 2, y, lv((mtgIn ?? mtgTitle)!.brightness, -2), wSpec, rightEdge);
+      pen += sepW;
+    }
     if (mtgTitle && titleStr) {
       const beforeLen = R.texts.length;
-      const w = drawText(titleStr, pen, y, font, mtgTitle.brightness, 'left', mtgTitle.id, Math.max(12, rightEdge - pen), wSpec, rightEdge);
+      const w = drawText(titleStr, pen, y, font, mtgTitle.brightness, 'left', mtgTitle.id, Math.max(12, rightEdge - pen + 0.5), wSpec, rightEdge);
       const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
       R.slots.push({ id: mtgTitle.id, kind: mtgTitle.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [pen, y - cap / 2 - 1, pen + w, y + cap / 2 + 2] });
     }
@@ -695,45 +709,45 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const mktSlot = byRole('exchange')[0];
   if (mktSlot) {
     const r = res.get(mktSlot.id)!;
-    const cap = mktSlot.cap ?? 6.0;
-    const y = mode === 'off' ? 41 : 39.5;
+    const cap = mktSlot.cap ?? 4.5;
+    const y = mode === 'off' ? 30.5 : 29;
     const label = `${r.short ? r.short.toUpperCase() + ' ' : ''}${r.full.toUpperCase()}`;
-    const wSpec = makeBladeWarp(540, y, cap, { slope: trSlope, uMin: -128, uMax: 0 });
+    const wSpec = makeBladeWarp(550, y, cap, { slope: trSlope, uMin: -116, uMax: 0 });
     const beforeLen = R.texts.length;
-    const w = drawText(label, 540, y, { kind: 'chivo', cap, wt: 400 }, mktSlot.brightness, 'right', mktSlot.id, 128, wSpec, 540);
+    const w = drawText(label, 550, y, { kind: 'chivo', cap, wt: 500 }, mktSlot.brightness, 'right', mktSlot.id, 116, wSpec, 550);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
-    R.slots.push({ id: mktSlot.id, kind: mktSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [540 - w, y - cap / 2 - 1, 540, y + cap / 2 + 2] });
+    R.slots.push({ id: mktSlot.id, kind: mktSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [550 - w, y - cap / 2 - 1, 550, y + cap / 2 + 2] });
   }
 
   // ---- 3. Mid-Left Telemetry Rack: 5 Slanted 10-Cell Segmented Usage Bars ------------------------------------------
   const meters = byRole('meter');
   meters.forEach((s, i) => {
     const r = res.get(s.id)!;
-    const x0 = 36;
-    const rowW = 88;
-    const ty = 87 + i * 24;
-    const cap = s.cap ?? 5.4;
+    const x0 = 22;
+    const rowW = 78;
+    const ty = 86 + i * 16;
+    const cap = s.cap ?? 4.5;
     const font: FontCfg = { kind: 'chivo', cap, wt: 500 };
     const tag = (METER_LABEL[s.field] ?? r.short).toUpperCase();
     const valStr = r.full.toUpperCase();
     const dim = isMissing(s, r);
-    const lblLvl = dim ? Math.min(s.brightness, 5) : lv(s.brightness, -1);
+    const lblLvl = dim ? Math.min(s.brightness, 5) : s.brightness;
     const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 1));
     // Subtle visor-convergence fan across the mid-left blade (top tilts gently down-right, bottom tilts up-right).
     const fanT = (i - 2) / 2;
     const effMeter = effectivePerspective(mode, cap);
-    const rowSlope = effMeter === 'off' ? 0 : -fanT * 0.056 * (effMeter === 'full' ? 1 : SUBTLE_K);
+    const rowSlope = effMeter === 'off' ? 0 : -fanT * 0.048 * (effMeter === 'full' ? 1 : SUBTLE_K);
     const wSpec = rowSlope !== 0 ? bladeWarp(x0, ty, { slope: rowSlope, uMin: 0, uMax: rowW }) : undefined;
 
-    const lw = drawText(tag, x0, ty, font, lblLvl, 'left', s.id, 48, wSpec, x0);
-    drawText(valStr, x0 + lw + 4, ty, font, valLvl, 'left', s.id, rowW - lw - 4, wSpec, x0);
+    const lw = drawText(tag, x0, ty, font, lblLvl, 'left', s.id, 44, wSpec, x0);
+    drawText(valStr, x0 + lw + 3.5, ty, font, valLvl, 'left', s.id, rowW - lw - 3.5, wSpec, x0);
 
     // 10 slanted parallelogram cells directly below label, following the exact same row slope.
-    const by = ty + 7;
-    const bh = 6;
+    const by = ty + 4.8;
+    const bh = 3.8;
     const cells = 10;
-    const gap = 1.9;
-    const slant = 2.1;
+    const gap = 1.6;
+    const slant = 1.6;
     const cw = (rowW - gap * (cells - 1) - slant) / cells;
     const frac = r.value === null ? 0 : clamp((r.value - r.min) / ((r.max - r.min) || 1), 0, 1);
     const exactLit = frac * cells;
@@ -754,7 +768,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       const isPart = r.value !== null && c === fullLit && partial > 0.12;
       const isLeading = (isPart && c === fullLit) || (!isPart && isFull && c === fullLit - 1);
       if (isFull || isPart) {
-        const baseLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 14 : (isLeading ? lv(s.brightness, 2) : s.brightness));
+        const baseLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 14 : (isLeading ? lv(s.brightness, 1) : lv(s.brightness, -1)));
         tracePoly(ctx, cellPts);
         if (c2d.createLinearGradient) {
           const g = c2d.createLinearGradient(cx0, by + yOff0, cx0, by + bh + yOff0);
@@ -768,7 +782,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         ctx.fill();
       } else {
         tracePoly(ctx, cellPts);
-        ctx.fillStyle = col(3.1);
+        ctx.fillStyle = col(3.0);
         ctx.fill();
       }
     }
@@ -778,10 +792,10 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   });
 
   // ---- 4. Mid-Right Markets Blade: 2 Indices + Ticker (Price & Change) ---------------------------------------------
-  const mrLeft = 450, mrRight = 542, mrW = mrRight - mrLeft, mrMid = (mrLeft + mrRight) / 2;
+  const mrLeft = 475, mrRight = 554, mrW = mrRight - mrLeft, mrMid = (mrLeft + mrRight) / 2;
   const drawDivider = (y: number, slope: number) => {
-    ctx.strokeStyle = col(4.4);
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = col(4.0);
+    ctx.lineWidth = 0.8;
     ctx.beginPath();
     ctx.moveTo(mrLeft, y + slope * (mrLeft - mrMid));
     ctx.lineTo(mrRight, y + slope * (mrRight - mrMid));
@@ -791,19 +805,19 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const idxSlots = byRole('mkt-idx');
   idxSlots.forEach((s, i) => {
     const r = res.get(s.id)!;
-    const y = 96 + i * 22;
-    const cap = s.cap ?? 5.3;
+    const y = 96 + i * 19;
+    const cap = s.cap ?? 4.5;
     const font: FontCfg = { kind: 'chivo', cap, wt: 500 };
     const dim = isMissing(s, r);
-    const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 2));
-    const lblLvl = dim ? Math.min(s.brightness, 5) : lv(s.brightness, 0);
+    const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 1));
+    const lblLvl = dim ? Math.min(s.brightness, 5) : s.brightness;
     const effMkt = effectivePerspective(mode, cap);
-    const rowSlope = effMkt === 'off' ? 0 : (i === 0 ? -0.048 : -0.018) * (effMkt === 'full' ? 1 : SUBTLE_K);
+    const rowSlope = effMkt === 'off' ? 0 : (i === 0 ? -0.044 : -0.016) * (effMkt === 'full' ? 1 : SUBTLE_K);
     const wSpec = rowSlope !== 0 ? bladeWarp(mrMid, y, { slope: rowSlope, uMin: -mrW / 2, uMax: mrW / 2 }) : undefined;
 
-    const vw = drawText(r.full.toUpperCase(), mrRight, y, font, valLvl, 'right', s.id, 44, wSpec, mrMid);
-    drawText(r.short.toUpperCase(), mrLeft, y, font, lblLvl, 'left', s.id, Math.max(20, mrW - vw - 4), wSpec, mrMid);
-    drawDivider(y + 11, rowSlope);
+    const vw = drawText(r.full.toUpperCase(), mrRight, y, font, valLvl, 'right', s.id, 36, wSpec, mrMid);
+    drawText(r.short.toUpperCase(), mrLeft, y, font, lblLvl, 'left', s.id, Math.max(20, mrW - vw - 3.5), wSpec, mrMid);
+    drawDivider(y + 9.5, rowSlope);
     const halfY = Math.abs(rowSlope) * (mrW / 2);
     R.slots.push({ id: s.id, kind: s.kind, box: [mrLeft, y - cap / 2 - halfY - 1, mrRight, y + cap / 2 + halfY + 2] });
   });
@@ -811,8 +825,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const tkPrice = byRole('mkt-price')[0];
   const tkChg = byRole('mkt-chg')[0];
   if (tkPrice || tkChg) {
-    const y = 96 + idxSlots.length * 22;
-    const cap = tkPrice?.cap ?? tkChg?.cap ?? 5.1;
+    const y = 96 + idxSlots.length * 19;
+    const cap = tkPrice?.cap ?? tkChg?.cap ?? 4.5;
     const font: FontCfg = { kind: 'chivo', cap, wt: 500 };
     const rP = tkPrice ? res.get(tkPrice.id)! : null;
     const rC = tkChg ? res.get(tkChg.id)! : null;
@@ -824,12 +838,12 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       ? (rP && rC.short === rP.short ? rC.full : `${rC.short} ${rC.full}`).toUpperCase()
       : '';
     const cw = tkChg && chgText
-      ? drawText(chgText, mrRight, y, font, isMissing(tkChg, rC!) ? Math.min(tkChg.brightness, 5) : lv(tkChg.brightness, 2), 'right', tkChg.id, 40, wSpec, mrMid)
+      ? drawText(chgText, mrRight, y, font, isMissing(tkChg, rC!) ? Math.min(tkChg.brightness, 5) : lv(tkChg.brightness, 1), 'right', tkChg.id, 34, wSpec, mrMid)
       : 0;
 
     const halfY = Math.abs(rowSlope) * (mrW / 2);
     if (tkPrice && rP) {
-      const leftAvail = Math.max(24, mrW - cw - 4);
+      const leftAvail = Math.max(24, mrW - cw - 3.5);
       let leftStr = `${rP.short} ${rP.full}`.toUpperCase();
       if (measureMixed(leftStr, font) > leftAvail && rP.short.includes(' ')) {
         const shortBase = rP.short.split(' ')[0];
@@ -842,25 +856,25 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     if (tkChg) {
       R.slots.push({ id: tkChg.id, kind: tkChg.kind, box: [mrRight - cw, y - cap / 2 - halfY - 1, mrRight, y + cap / 2 + halfY + 2] });
     }
-    drawDivider(y + 11, rowSlope);
+    drawDivider(y + 9.5, rowSlope);
   }
 
   // ---- 5. Bottom-Left Messages Drawer & Bottom-Right Coding Drawer (skewed onto angled drawer planes) --------------
   for (const s of byRole('list')) {
     const isRight = s.x > W / 2;
-    const x0 = isRight ? 432 : 34;
-    const maxW = 110;
+    const x0 = isRight ? 418 : 22;
+    const maxW = 136;
     const n = s.lines ?? (s.field === 'feed.coding' ? 2 : 3);
-    const cap = s.cap ?? 5.2;
-    const font: FontCfg = { kind: 'chivo', cap, wt: 400 };
+    const cap = s.cap ?? 4.5;
+    const font: FontCfg = { kind: 'chivo', cap, wt: 500 };
     const items = extractListItems(s.field, f.data).slice(0, n);
-    const step = n <= 2 ? 15 : 12.5;
-    // Matches BLADE_BL (-0.064) and BLADE_BR (+0.064) drawer tilt.
+    const step = n <= 2 ? 13 : 11;
+    // Matches BLADE_BL (-0.059) and BLADE_BR (+0.059) drawer tilt.
     const effList = effectivePerspective(mode, cap);
-    const drawerSlope = effList === 'off' ? 0 : (isRight ? 0.064 : -0.064) * (effList === 'full' ? 1 : 0.8);
+    const drawerSlope = effList === 'off' ? 0 : (isRight ? 0.059 : -0.059) * (effList === 'full' ? 1 : 0.8);
     // Anchor at the drawer's horizontal centre so both left and right ends clear the top & bottom bevel walls cleanly.
     const midX = x0 + maxW / 2;
-    const yStart = n <= 2 ? 240 : 235;
+    const yStart = n <= 2 ? 246 : 242;
     const dim = s.brightness <= 6;
 
     if (!items.length) {
@@ -872,21 +886,21 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         const wSpec = drawerSlope !== 0 ? bladeWarp(midX, y, { slope: drawerSlope, uMin: -maxW / 2, uMax: maxW / 2 }) : undefined;
         let tx = x0;
         if (it.mark) {
-          const iconY = y + drawerSlope * (x0 + 4 - midX);
-          drawAlertIcon(it.mark, x0 + 4, iconY, dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? 15 : lv(s.brightness, 0)));
-          tx = x0 + 12;
+          const iconY = y + drawerSlope * (x0 + 3.5 - midX);
+          drawAlertIcon(it.mark, x0 + 3.5, iconY, dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? 15 : lv(s.brightness, 0)));
+          tx = x0 + 10;
         }
         const avail = x0 + maxW - tx;
         const headRaw = it.head ? `${it.head}:` : '';
         const body = it.body || '';
-        const headLvl = dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? lv(s.brightness, 2) : lv(s.brightness, 1));
-        const bodyLvl = dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? lv(s.brightness, 1) : lv(s.brightness, -1));
+        const headLvl = dim ? Math.min(s.brightness, 5) : 15;
+        const bodyLvl = dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? 15 : s.brightness);
 
         if (headRaw && body) {
           const hw = measureMixed(headRaw, font);
           const headCap = Math.min(avail * 0.46, hw);
           const drawnH = drawText(headRaw, tx, y, font, headLvl, 'left', s.id, headCap, wSpec, midX);
-          const gap = 3.5;
+          const gap = 3;
           const rem = Math.max(0, avail - drawnH - gap);
           if (rem > 8) drawText(body, tx + drawnH + gap, y, font, bodyLvl, 'left', s.id, rem, wSpec, midX);
         } else {
@@ -895,12 +909,12 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       });
     }
     const halfY = Math.abs(drawerSlope) * (maxW / 2);
-    R.slots.push({ id: s.id, kind: s.kind, box: [x0, yStart - cap / 2 - halfY - 2, x0 + maxW, yStart + (n - 1) * step + cap / 2 + halfY + 3] });
+    R.slots.push({ id: s.id, kind: s.kind, box: [x0, yStart - cap / 2 - halfY - 2, x0 + maxW, yStart + (n - 1) * step + cap / 2 + halfY + 2] });
   }
 
   function drawAlertIcon(kind: 'wait' | 'done', cx: number, cy: number, level: number) {
     if (kind === 'wait') {
-      const r = 3.6;
+      const r = 3.0;
       const pts: Pt[] = [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]];
       tracePoly(ctx, pts);
       ctx.fillStyle = col(level);
@@ -911,13 +925,13 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       ctx.fill();
     } else {
       ctx.strokeStyle = col(level);
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.25;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.moveTo(cx - 3.2, cy + 0.2);
-      ctx.lineTo(cx - 0.8, cy + 2.8);
-      ctx.lineTo(cx + 3.6, cy - 2.6);
+      ctx.moveTo(cx - 2.6, cy + 0.2);
+      ctx.lineTo(cx - 0.6, cy + 2.3);
+      ctx.lineTo(cx + 3.0, cy - 2.1);
       ctx.stroke();
     }
   }
@@ -927,41 +941,41 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   if (railSlot) {
     const mods = f.rail.modules.length ? f.rail.modules : ['CODE'];
     const n = mods.length;
-    const dockSpan = railSlot.w ?? 192;
+    const dockSpan = railSlot.w ?? 174;
     const x0 = railSlot.x - dockSpan / 2;
     const sp = dockSpan / n;
     const centerOf = (i: number) => x0 + sp * (i + 0.5);
     const ballIdx = clamp(Math.round(f.rail.ball), 0, n - 1);
     const modIdx = clamp(Math.round(f.rail.module), 0, n - 1);
-    const cap = railSlot.cap ?? 6.4;
+    const cap = railSlot.cap ?? 5.2;
     const font: FontCfg = { kind: 'chakra', cap, wt: 600 };
 
     // Specular glint on the dock's top rim directly above the active module
     const bx = centerOf(ballIdx);
     if (c2d.createLinearGradient) {
-      const gx0 = clamp(bx - 22, 194, 382), gx1 = clamp(bx + 22, 194, 382);
-      const sg = c2d.createLinearGradient(gx0, 225, gx1, 225);
+      const gx0 = clamp(bx - 18, 202, 374), gx1 = clamp(bx + 18, 202, 374);
+      const sg = c2d.createLinearGradient(gx0, 242, gx1, 242);
       sg.addColorStop(0, gcol(15, 0));
       sg.addColorStop(0.5, gcol(15, 0.95));
       sg.addColorStop(1, gcol(15, 0));
       ctx.strokeStyle = sg;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(gx0, 225.3);
-      ctx.lineTo(gx1, 225.3);
+      ctx.moveTo(gx0, 242.3);
+      ctx.lineTo(gx1, 242.3);
       ctx.stroke();
     }
 
     mods.forEach((m, i) => {
       const isBall = i === ballIdx;
       const isOpen = i === modIdx;
-      const level = isBall ? 15 : isOpen ? lv(railSlot.brightness, -3) : lv(railSlot.brightness, -6);
+      const level = isBall ? 15 : isOpen ? lv(railSlot.brightness, -1) : lv(railSlot.brightness, -1);
       const cx = centerOf(i);
-      const tw = drawText(m.toUpperCase(), cx, railSlot.y, font, level, 'center', railSlot.id, sp - 4);
+      const tw = drawText(m.toUpperCase(), cx, railSlot.y, font, level, 'center', railSlot.id, sp - 3);
       if (isBall) {
         // Subtle crisp luminous bar directly under active module name
-        ctx.fillStyle = col(10);
-        ctx.fillRect(Math.round(cx - tw / 2), Math.round(railSlot.y + cap / 2 + 3), Math.round(tw), 1);
+        ctx.fillStyle = col(11);
+        ctx.fillRect(Math.round(cx - tw / 2), Math.round(railSlot.y + cap / 2 + 2.5), Math.round(tw), 1);
       }
     });
 
@@ -969,33 +983,33 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     ctx.save();
     tracePoly(ctx, DOCK_TRACK);
     if (c2d.createLinearGradient) {
-      const tg = c2d.createLinearGradient(0, 255, 0, 267);
-      tg.addColorStop(0, col(0.5));
-      tg.addColorStop(0.55, col(1.0));
-      tg.addColorStop(1, col(2.0));
+      const tg = c2d.createLinearGradient(0, 264, 0, 274);
+      tg.addColorStop(0, col(0.45));
+      tg.addColorStop(0.55, col(0.95));
+      tg.addColorStop(1, col(1.8));
       ctx.fillStyle = tg;
     } else {
       ctx.fillStyle = col(1);
     }
     ctx.fill();
     // Recessed channel outer bevel: top inner shadow L3.2, bottom inner catch-light L7
-    ctx.strokeStyle = col(3.4);
-    ctx.lineWidth = 1.0;
+    ctx.strokeStyle = col(3.2);
+    ctx.lineWidth = 0.95;
     tracePoly(ctx, DOCK_TRACK);
     ctx.stroke();
-    ctx.strokeStyle = col(7.2);
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = col(7.0);
+    ctx.lineWidth = 1.0;
     ctx.beginPath();
-    ctx.moveTo(190, 267);
-    ctx.lineTo(386, 267);
-    ctx.lineTo(392, 261);
+    ctx.moveTo(200, 274);
+    ctx.lineTo(376, 274);
+    ctx.lineTo(381, 269);
     ctx.stroke();
     // Inner track groove line
-    ctx.strokeStyle = col(2.5);
-    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = col(2.4);
+    ctx.lineWidth = 0.75;
     ctx.beginPath();
-    ctx.moveTo(192, 261);
-    ctx.lineTo(384, 261);
+    ctx.moveTo(202, 269);
+    ctx.lineTo(374, 269);
     ctx.stroke();
     ctx.restore();
 
@@ -1003,17 +1017,17 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     for (let i = 0; i < n; i++) {
       const tx = Math.round(centerOf(i));
       ctx.fillStyle = col(i === ballIdx ? 12 : 3.5);
-      ctx.fillRect(tx, 258, 1, 6);
+      ctx.fillRect(tx, 266, 1, 6);
     }
 
     // Faceted glowing crystal prism diamond cursor centered under selected module
-    drawPrismDiamond(bx, 261);
+    drawPrismDiamond(bx, 269);
 
-    R.slots.push({ id: railSlot.id, kind: railSlot.kind, box: [172, 225, 404, 275] });
+    R.slots.push({ id: railSlot.id, kind: railSlot.kind, box: [186, 242, 390, 280] });
   }
 
   function drawPrismDiamond(cx: number, cy: number) {
-    const rx = 9.0, ry = 8.4;
+    const rx = 6.8, ry = 6.2;
     const top: Pt = [cx, cy - ry];
     const right: Pt = [cx + rx, cy];
     const bot: Pt = [cx, cy + ry];
@@ -1026,14 +1040,14 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 
     // Translucent radial crystal halo (alpha fades cleanly to 0, never obscures labels or track)
     if (c2d.createRadialGradient) {
-      const g = c2d.createRadialGradient(cx, cy, 1.5, cx, cy, 15);
+      const g = c2d.createRadialGradient(cx, cy, 1.2, cx, cy, 11.5);
       g.addColorStop(0, gcol(15, 0.72));
       g.addColorStop(0.45, gcol(12, 0.34));
       g.addColorStop(0.8, gcol(8, 0.12));
       g.addColorStop(1, gcol(6, 0));
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(cx, cy, 15, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 11.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1054,11 +1068,11 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 
     // Crisp specular crystal edge ridges
     ctx.strokeStyle = col(15);
-    ctx.lineWidth = 0.85;
+    ctx.lineWidth = 0.8;
     tracePoly(ctx, [top, right, bot, left]);
     ctx.stroke();
     ctx.strokeStyle = col(13.5);
-    ctx.lineWidth = 0.65;
+    ctx.lineWidth = 0.6;
     ctx.beginPath();
     ctx.moveTo(left[0], left[1]); ctx.lineTo(tLeft[0], tLeft[1]); ctx.lineTo(tRight[0], tRight[1]); ctx.lineTo(right[0], right[1]);
     ctx.moveTo(top[0], top[1]); ctx.lineTo(tTop[0], tTop[1]); ctx.lineTo(tBot[0], tBot[1]); ctx.lineTo(bot[0], bot[1]);
@@ -1159,17 +1173,17 @@ function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame) {
   const railSlot = (f.design.slots as PrismChassisSlot[]).find(s => s.role === 'rail' && s.show);
   if (railSlot) {
     const n = Math.max(1, f.rail.modules.length);
-    const wd = railSlot.w ?? 192;
+    const wd = railSlot.w ?? 174;
     const sp = wd / n;
     const bx = Math.round(railSlot.x - wd / 2 + sp * (clamp(Math.round(f.rail.ball), 0, n - 1) + 0.5));
-    const by = 261;
-    localBloom(bx - 16, by - 14, bx + 16, by + 15, 4, 1.0, 0.45);
+    const by = 269;
+    localBloom(bx - 12, by - 10, bx + 12, by + 10, 3, 0.9, 0.45);
   }
 
   // 2. Top-right alert beacon bloom
-  localBloom(382, 17, 406, 41, 3, 0.9, 0.5);
+  localBloom(400, 17, 418, 35, 2, 0.85, 0.5);
 
   // 3. Subtle shoulder glint bloom along top outer bevel corners (high threshold so text stays razor sharp)
-  localBloom(24, 5, 112, 24, 2, 0.55, 0.82);
-  localBloom(464, 5, 552, 24, 2, 0.55, 0.82);
+  localBloom(12, 4, 96, 20, 2, 0.5, 0.82);
+  localBloom(480, 4, 564, 20, 2, 0.5, 0.82);
 }

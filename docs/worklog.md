@@ -16,6 +16,124 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.284 (app only, bridge 1.0.282): from Eugene's G2 check of 1.0.282 ('they all look too
+big except for the original vector ledger and rain archive'; 'delete smoked Strata'; Phosphor Strata's right
+panel 'should be a box'; Veil's module bar orb glow 'too strong ... fading via the pixel pattern'): merged
+3651880 (Smoked Strata removed, a saved selection falls back to Vector Ledger; Smoked Optics and Phosphor Strata
+rescaled; Phosphor's right panel one 134 px box, text L14-15) and 0bc948d (Veil Meridian and Prism Chassis
+rescaled; clock 16.5/19.0 -> 13.5 px cap; clear glass Veil 74.6% -> 79.6%, Prism 57.3% -> 68.0%; Veil orb r=3.2
+pearl with a fixed-L3 8x8 Bayer pattern fade 1/2 -> 1/16 within 5 px, fine-text.ts dither exported unchanged;
+the A/B kept smooth fades for Veil's clock and washes; perspective guard 8 -> 5 px with stem hinting). All by
+Antigravity Gemini 4 Neon. Combined six-style sheet of main 87f2910 sent to his Telegram. NOT done: his G2 check;
+pattern fade for the other styles' glows waits on his pick of the A/B.
+
+2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_381356dadbf1`; branch
+`eugene8080/hud-style-veil-meridian` merged `main` `87f2910`, NOT merged back, no beta, no push): rescaled **Veil
+Meridian** (`app/src/hud-home/styles/veil-meridian.ts`) and **Prism Chassis**
+(`app/src/hud-home/styles/prism-chassis.ts`) to match the compact scale of **Vector Ledger** (v1.2) and **Rain
+Archive**, updated shared `app/src/hud-home/styles/text-warp.ts` (`MIN_FULL_WARP_CAP` `8 -> 5.0 px` with S-curve
+stem-contrast hinting so `4.5–5.4 px` warped glyphs keep open counters and crisp `L13–15` stems), and replaced Veil
+Meridian's large bottom orb spotlight (`86 × 52 px`, `L4.6`) with a small, faint **pattern-faded orb halo** reusing
+`app/src/fine-text.ts`'s exported 8×8 Bayer `dither(k)` and `BAYER8` in absolute screen coordinates (`r = 3.2` pearl +
+`<= 5 px` halo at one fixed `L3` ink level, fill fraction stepping `1/2 -> 5/16 -> 1/4 -> 1/8 -> 1/16 -> 0`, matching
+the `L3 / <= 5 px` clock bloom). Sent early scale 4-ups, pattern-fade A/B boards (brightness vs 8×8 Bayer vs Tube
+scanline for orb, clock, and washes — kept smooth clock bloom and smooth `L4 -> 1` crescent washes after A/B showed
+dots looked busy around `14:32` and `4.7 px` bars; switched orb to Bayer pattern fade at once), and the combined
+6-style merged contact sheet (`Vector Ledger`, `Rain Archive`, `Smoked Optics`, `Phosphor Strata`, `Veil Meridian`,
+`Prism Chassis`) to Eugene's Telegram; exported `compare-scale.png`, `preview.png`, `compare.png`,
+`compare-perspective.png` to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`
+(plus `ab-pattern-full.png`, `ab-pattern-zoom.png`) and `...\04-prism-chassis\` (plus `all-styles-combined.png`).
+Measured results (576×288, 16 levels, Demo): **Veil Meridian** clock `16.5 -> 13.5`, date/canopy `5.5 -> 4.8`, bars
+`5.4 -> 4.7`, exchange `5.6 -> 5.0`, markets/lists `5.2–5.4 -> 4.5`, rail `8.0–8.4 -> 5.4–5.8` (span `236 -> 184`),
+clear glass `74.6% -> 79.6%`, `keepClear` `192 × 120` (0 lit), `0` clipped Demo strings, `minContrast = 12`
+(Full/Subtle) / `11` (Off); **Prism Chassis** clock `19.0 -> 13.5`, date `8.2 -> 5.2`, meeting `7.0 -> 5.2`, rail
+`6.4 -> 5.2` (dock `192 -> 174`), weather/exchange/bars/markets/lists `5.1–6.0 -> 4.5`, blade interior fills `<= L1`,
+clear glass `57.3% -> 68.0%`, `keepClear` `280 × 152` (0 lit), `0` clipped Demo strings, `minContrast = 11`
+(Off/Subtle/Full). Added scale bounds, pattern-fade orb bounds, and real-canvas `assertTextContrast` (`>= 10`) tests in
+`tests/hud-style-veil-meridian.test.mjs` and `tests/hud-style-prism-chassis.test.mjs`, updated
+`tests/hud-text-perspective.test.mjs` (`MIN_FULL_WARP_CAP = 5.0`) and the cross-style orb-peak check in
+`tests/hud-rain-archive.test.mjs`. Verified: `npx --prefix app tsc -p app --noEmit` (0 errors),
+`npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (up to date), and full suite
+`node --test --test-concurrency=8 tests/*.test.mjs` (`1,874` passed, `2` skipped, `0` failed). NOT done: merge to
+`main`, beta upload, push, or physical G2 check.
+
+2026-12-12 UTC beta 1.0.283 (app only, bridge 1.0.282): from Eugene's G2 check of 1.0.282 ('extra dimming is
+supposed to be universal'; Rain Archive glows too strong; 'contextual menu to allow user to change between the
+different huds'): merged 0b25bc6 (Rain Archive clock bloom = Veil Meridian's r=3 stroke bloom, side panels and
+selected module Veil+1 Bayer-dithered halos; Antigravity) and 94dcec0 (one Extra dimming setting at the shared
+text and image output for the HUD home and all six modules, menus, Settings, pictures; G2 simulator Off/7/14:
+native colour 4/3/1, image peaks 15/8/1 on 31 views; HUD style list in the HUD long-press menu from the style
+registry, saved to the phone's preference; Codex). Running: scale of Smoked Optics, Phosphor Strata (and its
+right panel as one box), Veil Meridian, Prism Chassis; Smoked Strata deletion; Settings printout redo (light
+replica). NOT done: his G2 check (the firmware's own pop-up still follows system brightness).
+
+2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_253d313a3223`; branch
+`eugene8080/hud-track2-visdev` fast-forwarded to `main` `74e061e`, NOT merged back, no beta, no push): softened
+**Rain Archive**'s clock, side-panel, and bottom-module glows (`app/src/hud-home/styles/rain-archive.ts`) after
+Eugene's G2 check on beta 1.0.282, calibrating against **Veil Meridian**'s subtle clock bloom measured on real Chromium
+16-level Demo renders (`bloomRect(r=3, gain=0.36, cap=0.22)` -> peak **L3**, max distance **5 px** from strokes,
+`1 px` avg `1.89`, `2 px` avg `1.32`, `3–5 px` L1, `0` beyond `5 px`). Replaced Rain Archive's stepped `108 × 42 px`
+clock oval (`234` lit px above digits alone) with Veil Meridian's exact tight `r = 3` clock stroke bloom in
+`postRainArchive` (measured AFTER: peak **L3**, max distance **4 px**, `1 px` avg `1.58`, `2 px` avg `1.21`, `3 px` avg
+`1.03`, `4 px` L1, `0` lit px in the old oval). Replaced the `146 × 15 px` flat stepped meeting pill (`214` L2 + `274`
+L1 px left of text -> `0` flat pill px) with tight Bayer-dithered Veil+1 stroke bloom (`r = 4`, `gain = 0.42`,
+`cap = 4/15` -> `<= L4` within `4–7 px` of letters). Preserved the side rain-coordinate dots (peak **L3**) and datum
+threads (capped **L4 -> L3**), and switched side anchor halos (`ANCHOR_HALO_PEAK = 3.8`, `r = 8.5`) and the bottom
+raindrop orb halo (`ORB_GLOW_PEAK = 4.2`, core `3.2`, falloff `8.0`, plus matching Veil+1 stroke bloom on active `CODE`)
+to monotonic 4×4 Bayer-dithered falloffs (`<= L4` at `1–2 px` outside core, decaying smoothly to L1 by `6–8 px` and `0`
+beyond `~8 px`; orb avg at `5 / 8 / 12 px` from core: `2.95 / 1.16 / 0.00` hard cliff -> `2.61 / 0.71 / 0.11` dithered
+smoothly to `0` by `13 px`). Clear glass improved `94.4% -> 95.0%` L0 (`100%` clear `180 × 110` centre, `16/16` G2
+levels, `0` warnings); layout, scale, `4.5 px` smooth Blex Mono small text, and `3 × 15` dot-matrix bars unchanged.
+Exported BEFORE / AFTER / Veil Meridian 3-up comparison with 2× details to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\05-rain-archive\compare-glow.png` and sent comparison
+and 2× preview to Eugene's Telegram. Checks: `npx --prefix app tsc -p app --noEmit` (0 errors),
+`npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (Track 1 unchanged), added
+glow-bounds and monotonic-falloff assertions in `tests/hud-rain-archive.test.mjs` (`5/5` pass), and full suite
+`node --test --test-concurrency=8 tests/*.test.mjs` (`1,869` passed, `2` skipped, `0` failed). NOT done: merge to
+`main`, beta upload, push, or physical G2 check.
+
+2026-12-12 UTC worker extra-dimming (OpenAI Codex GPT-6.2 Sol, NOT merged). Fast-forwarded to `main` at
+`74e061e` before the change. The same `reader-ink` setting dims app-owned text, borders, picture tiles and status
+icons across the HUD, six modules, module strip, settings pickers, app-drawn action menus and error pages.
+The output scales finished images once, with no HUD style-file edits. The firmware's own long-press
+popup provides action names and IDs only. The app cannot set its colour.
+The HUD long-press menu opens Extra dimming and the registered HUD style picker. The picker marks the current
+style, shares `hud-style` with the phone, returns to the HUD after selection and keeps each style's own overrides.
+G2 simulator Demo and synthetic AI Chat verified 93 combinations across 31 view and font or style combinations.
+Off / 7 / 14 emitted native colours 4 / 3 / 1 and Gray4 peaks 15 / 8 / 1 on the two HUD styles, Markets
+charts and Terminus module lists and pages. The simulator's phone style picker followed the glasses selection.
+The app build passed. The full suite passed 1,871 tests with two skipped and zero failures.
+Physical G2 check is open. No new beta, push or merge to main.
+
+2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_db79e12568b9`; branch
+`eugene8080/hud-style-smoked-optics` merged `main` `74e061e`, NOT merged back, no beta, no push): removed **Smoked
+Strata** (`app/src/hud-home/styles/smoked-strata-hybrid.ts`, `tests/hud-style-smoked-strata-hybrid.test.mjs`,
+`docs/hud-home/styles/smoked-strata-hybrid.md`, its `styles/index.ts` factory entry and `docs/hud-home/README.md` row;
+verified zero unused fonts or i18n references), added `restoreHudStylePrefs` in `app/src/hud-home/styles/index.ts` and
+wired `app/src/main.ts` so a retired saved `hud-style` selection falls back to `vector-ledger` without error and clears
+its saved `hud-overrides-<id>`, covered by a new fallback test in `tests/hud-complications.test.mjs`. Rescaled **Smoked
+Optics** (`app/src/hud-home/styles/smoked-optics.ts`) and **Phosphor Strata**
+(`app/src/hud-home/styles/phosphor-strata.ts`) at `576 × 288` (16 levels) to match the compact scale of **Vector Ledger**
+(`v1.2`: clock `13.0 px`, labels/values/lists `6.0–6.5 px`, rail `8.1 px`) and **Rain Archive** (clock `19.5 px`,
+date/meeting `5.5 px`, exchange `6.0 px`, weather/rail `5.0 px`, markets/usage/lists `4.5 px`, rail `170 px`):
+**Smoked Optics** moved from clock `17.0` / headers `7.4–7.6` / weather `5.8–6.1` / markets `6.3` / usage `6.0` / lists
+`6.2` / rail `7.4 px` (`200 × 22`, `71.9%` clear, 2 clipped Demo lines) to clock `14.5` / date `5.5` / meeting `5.6` /
+countdown `5.2` / exchange `5.4` / usage `5.2` / weather, markets & lists `5.0` / rail `5.6 px` (`178 × 16`, `78.5%` clear, `264 × 224` clear span, `0` clipped Demo lines, `>= 10` contrast on
+`L1` fill); **Phosphor Strata** moved from clock `13.5` / meeting & waiting `8.5` / body `7.0` / meta & usage `6.4` /
+active rail `7.4 px` (`202 × 25`, `79.3%` clear, 5 clipped Demo lines, stepped-pyramid right rows, dim L5 `'--'`) to
+clock `13.5` (`78 × 22` slab) / meeting & waiting `6.2` / active rail `5.6` / meta, usage, ticker & idle rail `5.2` /
+lists & indices `5.0 px` (`174 × 19` rail, `82.8%` clear, `268 px` horizontal clear span, `0` clipped Demo lines,
+uniform `134 × 36` rectangular right-middle markets box + matching `134 px` coding box below with bright `L7` right
+edge bar matching the original vis-dev art, and `L14–15` right-panel text with `>= 10` contrast even when values are
+`'--'`). Added per-role scale checks (and uniform right-box / bright `'--'` assertions for Phosphor Strata) inside
+`tests/hud-style-smoked-optics.test.mjs` and `tests/hud-style-phosphor-strata.test.mjs` (no new shared helper; Veil
+Meridian, Prism Chassis, and Rain Archive untouched). Exported 4-up `compare-scale.png`, Phosphor Strata
+`compare-right-box.png` (`concept | before | after`), and updated `preview.png` to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\01-smoked-optics\` and `02-phosphor-strata\` and sent
+4-up previews to Eugene's Telegram. Checks: `npm --prefix app run build` (`tsc && vite build`), `node scripts/build-hud-home-app.mjs --check`, and full
+`node --test --test-concurrency=8 tests/*.test.mjs` (`1,866/1,868` pass, `2` skipped, `0` fail). Open: coordinator
+merge, beta, and Eugene's G2 check.
+
 2026-12-12 UTC worker settings-printout follow-up (OpenAI Codex GPT-6.2 Sol, NOT merged).
 `scripts/settings-printout.mjs` now preserves the built phone Settings controls and embeds the light theme CSS,
 font, scenes and Demo HUD preview. It keeps all 55 pickers closed with the selected values visible, adds option

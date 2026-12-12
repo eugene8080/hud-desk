@@ -3,7 +3,7 @@
 // (affine/projective for Prism Chassis's angled blades; arc-following for Veil Meridian's curved
 // aperture), and downsamples with 3x3 stratified bilinear anti-aliasing into crisp 16-level G2 ink.
 //
-// Legibility rule: never apply Full warp to text whose cap height after warping is below 8 px;
+// Legibility rule: never apply Full warp to text whose cap height after warping is below MIN_FULL_WARP_CAP;
 // in that case fall back to Subtle for that run. Pure math/buffer helpers are exported so Node
 // tests verify warping, anti-aliasing and bounds without needing a DOM canvas.
 import type { HudContext } from '../hud-pure.mjs';
@@ -12,9 +12,12 @@ import type { TextPerspective } from './types';
 export type { TextPerspective };
 
 export const SUPERSAMPLE = 4;
-export const MIN_FULL_WARP_CAP = 8;
+// Proportional legibility threshold for the compact HUD scale (matches Vector Ledger / Rain Archive):
+// headlines & rail (>= 5.0 px post-warp cap height) use Full perspective; smaller tabular/feed values
+// (4.5-4.8 px) automatically fall back to Subtle so fine strokes stay sharp on the 576x288 G2 display.
+export const MIN_FULL_WARP_CAP = 5.0;
 
-// Guard small text: runs whose cap height after warping is below 8 px fall back from 'full' to 'subtle'.
+// Guard small text: runs whose cap height after warping is below MIN_FULL_WARP_CAP fall back from 'full' to 'subtle'.
 export function effectivePerspective(requested: TextPerspective, capHeightAfterWarp: number): TextPerspective {
   if (requested === 'off') return 'off';
   if (requested === 'subtle') return 'subtle';
@@ -193,8 +196,14 @@ export function warpAlphaBuffer(
         }
       }
       const raw = acc / 9;
-      // Gentle stem-contrast preservation so thin 1px warped strokes remain crisp after 16-level quantization.
-      out[py * dstW + px] = raw > 0.01 ? clamp(Math.pow(raw, 0.88) * 1.05, 0, 1) : 0;
+      // S-curve stem-contrast hinting: keeps thin glyph counters open (suppressing low-alpha bleed <= 0.14)
+      // while lifting core 1px stems (raw >= 0.50) crisply to L13-15 for >= 10 contrast at compact 4.5-5.5 px caps.
+      if (raw <= 0.14) {
+        out[py * dstW + px] = 0;
+      } else {
+        const t = clamp((raw - 0.14) / 0.38, 0, 1);
+        out[py * dstW + px] = t * t * (3 - 2 * t);
+      }
     }
   }
   return out;

@@ -51,7 +51,7 @@ import { sharePictureNote, SHARE_FOOTER_KEY } from './share';
 import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat-share';
 import { syncPickRows } from './pick-rows';
 import { syncWidgetKey } from './widget-key';
-import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
+import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, INK_MAX, nativeTextColor, parseInk, scaleGlassPixels, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, stepModule, moduleStrip, stripText, stripLabels, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
@@ -78,7 +78,7 @@ import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from '
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
 import { checkOverride, parseOverrides, serializeOverrides, type HudOverrides } from './hud-home/hud-catalog';
-import { HUD_STYLE_KEY, overridesKey, parseHudStyle } from './hud-home/styles';
+import { HUD_STYLE_KEY, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
@@ -184,9 +184,17 @@ function fitOutgoing<T extends PageLike>(kind: string, page: T, upgrade = false)
   if (violations.length) diag(`Page limits (${kind}): ${violations.map(v => `${v.field} ${v.rule} ${v.size}>${v.limit}${v.cuttable ? ' cut' : ''}`).join('; ')}`, true, 'page-limits');
   return fitted;
 }
+function glassText(containers?: TextContainerProperty[]): TextContainerProperty[] | undefined {
+  return containers?.map(container => new TextContainerProperty({
+    ...container,
+    textColor: container.textColor === 0 ? 0 : nativeTextColor(inkLevel),
+    ...(container.borderWidth && { borderColor: Math.round((container.borderColor ?? INK_MAX) * inkLevel / INK_MAX) }),
+  }));
+}
 function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
   const run = pageBuilds.then(async () => {
     const first = new RebuildPageContainer(page as never);
+    first.textObject = glassText(first.textObject);
     const json = first.toJson() as PageLike;
     const fitted = fitOutgoing(`rebuild (${kind})`, json);
     const payload = fitted === json ? first : RebuildPageContainer.fromJson(fitted);
@@ -199,11 +207,7 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
 }
 async function upgradeText(payload: TextContainerUpgrade): Promise<boolean> {
   const kind = pageKind(current);
-  // Keep the same ink on the initial page and on its later body, header and cursor writes.
-  if (payload.textColor === undefined && current
-    && (current.kind === 'list' ? alignedList(current) : current.reader || current.voice || current.comparison === 'fonts' || current.tickerView)) {
-    payload.textColor = textBrightness();
-  }
+  if (payload.textColor !== 0) payload.textColor = nativeTextColor(inkLevel);
   const json = payload.toJson() as { content?: string; containerName?: string };
   const fitted = fitOutgoing(`text upgrade (${kind}, ${json.containerName})`, { textObject: [json] }, true).textObject?.[0] as typeof json;
   const send = fitted === json ? payload : new TextContainerUpgrade({ ...payload, content: fitted.content });
@@ -353,6 +357,9 @@ const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.p
 // A list drawn like a module list (row 0 above aligned rows with right labels): a module's own list, or a
 // picker with its own row 0 (pickHead: Send to a chat's chat list, 2026-12-02), which is not a module.
 const alignedList = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.pickHead);
+const explicitPicker = (s: SessionMenuScreen) => s.workspacePicker || s.agentPicker || s.textPicker;
+const plainList = (s: SessionMenuScreen) => !alignedList(s) && !explicitPicker(s);
+const appListCursor = (s: SessionMenuScreen) => s.compat || alignedList(s) || explicitPicker(s);
 let turnBackground: TurnBackground = DEFAULT_TURN_BACKGROUND;
 // Halo (2026-11-27): background pixels near a letter stay dark; a toggle in the Background menu.
 // On by default (Eugene, 2026-11-27, with the 2 px halo of 1.0.84). Saved under a new key, so a
@@ -382,11 +389,12 @@ function leavePage(page: UpPage, fallback: Up): unknown {
 // their reader shows None.
 const backgroundFor = (s: TextScreen): TurnBackground =>
   turnBackground === 'dimreplies' && (s.reader?.mail || s.reader instanceof DocReader) ? 'none' : turnBackground;
-// Reader ink, panel steps 1..15. 15 is full white. 0 is not offered: it would blank the font and frame. This is not the system brightness.
-let inkLevel = 15;
+// Extra dimming sets the app's visible ink from panel level 1 through 15. 15 is full white.
+let inkLevel = INK_MAX;
 // The optional mail signature (2026-12-01; Settings > Email accounts): off unless saved 'on'.
 let mailSignatureOn = false;
-const textBrightness = () => nativeTextColor(inkLevel);
+const glassPixels = (pixels: number[]) => scaleGlassPixels(pixels, inkLevel);
+const glassTiles = (tiles: number[][]) => tiles.map(glassPixels);
 let usageResetMode: ResetMode = 'computer';
 const workspaceKeys = { orca: 'view-workspaces', hermes: 'view-hermes-workspaces' } as const;
 let viewWorkspaces: WorkspaceSelections = { orca: null, hermes: null };
@@ -821,10 +829,10 @@ function voiceBodyText(s: TextScreen) {
 }
 function voicePage(s: TextScreen, content: string) {
   return { containerTotalNum: 4, textObject: [
-    new TextContainerProperty({ ...VOICE_BODY, content, textColor: textBrightness(), paddingLength: 0, isEventCapture: 1, zOrderIndex: 1 }),
-    new TextContainerProperty({ ...VOICE_HINT, content: s.voiceHint || ' ', textColor: textBrightness(), paddingLength: 0, isEventCapture: 0, zOrderIndex: 3 }),
-    new TextContainerProperty({ ...VOICE_FRAME, content: ' ', textColor: textBrightness(), borderWidth: 1, borderColor: inkLevel, borderRadius: 0, isEventCapture: 0, zOrderIndex: 0 }),
-    new TextContainerProperty({ ...VOICE_DIVIDER, content: ' ', textColor: textBrightness(), borderWidth: 1, borderColor: inkLevel, isEventCapture: 0, zOrderIndex: 2 }),
+    new TextContainerProperty({ ...VOICE_BODY, content, paddingLength: 0, isEventCapture: 1, zOrderIndex: 1 }),
+    new TextContainerProperty({ ...VOICE_HINT, content: s.voiceHint || ' ', paddingLength: 0, isEventCapture: 0, zOrderIndex: 3 }),
+    new TextContainerProperty({ ...VOICE_FRAME, content: ' ', borderWidth: 1, borderColor: INK_MAX, borderRadius: 0, isEventCapture: 0, zOrderIndex: 0 }),
+    new TextContainerProperty({ ...VOICE_DIVIDER, content: ' ', borderWidth: 1, borderColor: INK_MAX, isEventCapture: 0, zOrderIndex: 2 }),
   ] };
 }
 
@@ -1055,7 +1063,7 @@ function writePanel(activity: string, active: () => boolean = () => true) {
     if (owner.reader.coding) {
       try {
         await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: STATUS_ICON.containerID, containerName: STATUS_ICON.containerName,
-          imageData: statusPixels(label[0] !== '/' ? label[0] : '', inkByte(inkLevel)) }));
+          imageData: glassPixels(statusPixels(label[0] !== '/' ? label[0] : '')) }));
       } catch (e) {
         // A missing image renderer must not prevent the status text.
         diag((e as Error).message);
@@ -1063,7 +1071,7 @@ function writePanel(activity: string, active: () => boolean = () => true) {
       }
     }
     if (!active()) return false;
-    return upgradeText(new TextContainerUpgrade({ containerID: VOICE.containerID, containerName: VOICE.containerName, content: visible || ' ', textColor: textBrightness() }));
+    return upgradeText(new TextContainerUpgrade({ containerID: VOICE.containerID, containerName: VOICE.containerName, content: visible || ' ' }));
   });
   panelWrites = write.then(() => {}, () => {});
   return write;
@@ -1095,11 +1103,11 @@ async function inputHint(syncVoice = false) {
       const left = readerStatusLeft(owner);
       owner.activityLabel = left;
       await upgradeText(new TextContainerUpgrade({ containerID: VOICE.containerID, containerName: VOICE.containerName,
-        content: left, textColor: textBrightness() }));
+        content: left }));
       if (current !== owner) return;
     }
     await upgradeText(new TextContainerUpgrade({ containerID: HINT.containerID, containerName: HINT.containerName,
-      content: readerHint(owner, owner.reportedSeconds), textColor: textBrightness() }));
+      content: readerHint(owner, owner.reportedSeconds) }));
   });
   panelWrites = write.then(() => {}, () => {});
   await write;
@@ -1136,6 +1144,8 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   // A list in the menu font is the reader's tile page: one blank swipe container and four tiles.
   if (s.kind === 'list') {
     s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
+    // Firmware list items have no text colour field. At reduced ink the app draws those choices itself.
+    if (plainList(s)) s.compat = inkLevel < INK_MAX;
     snapListCursor(s);
   }
   const previous = current;
@@ -1161,19 +1171,18 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     menuItems: s.menuActions!.map(action => new MenuItemProperty({ itemID: action.id,
       itemName: s.kind === 'text' && s.menuFallback === 'short' ? shortName(action.label) : action.label })),
   }) } : {};
-  const listInk = alignedList(s) ? textBrightness() : undefined;
   let page =
     s.kind === 'list'
       ? {
           containerTotalNum: alignedList(s) ? 6 : 2,
           ...menu,
           textObject: alignedList(s) ? [
-            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, textColor: listInk, content: s.pickHead ?? rowZeroText(s), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
-            new TextContainerProperty({ ...MENU_COUNT, textColor: listInk, content: nativeRight(rightLabel(s), MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
+            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: s.pickHead ?? rowZeroText(s), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
+            new TextContainerProperty({ ...MENU_COUNT, content: nativeRight(rightLabel(s), MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
             new TextContainerProperty({ containerID: 5, containerName: 'menu-input', xPosition: 0, yPosition: 0, width: 576, height: 288, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
-            new TextContainerProperty({ ...MENU_CURSOR, textColor: listInk, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
-            new TextContainerProperty({ ...MENU_LEFT, textColor: listInk, content: s.paintedStatus = menuNativeText(shownColumns(s)), isEventCapture: 0, paddingLength: 0, zOrderIndex: 4 }),
-            new TextContainerProperty({ containerID: 6, containerName: 'menu-right', ...MENU_RIGHT, textColor: listInk, yPosition: 28, height: 260, content: s.columns!.map(r => nativeRight(r.right, MENU_RIGHT.width)).join('\n'), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
+            new TextContainerProperty({ ...MENU_CURSOR, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
+            new TextContainerProperty({ ...MENU_LEFT, content: s.paintedStatus = menuNativeText(shownColumns(s)), isEventCapture: 0, paddingLength: 0, zOrderIndex: 4 }),
+            new TextContainerProperty({ containerID: 6, containerName: 'menu-right', ...MENU_RIGHT, yPosition: 28, height: 260, content: s.columns!.map(r => nativeRight(r.right, MENU_RIGHT.width)).join('\n'), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
           ] : [head],
           ...(alignedList(s) ? {} : { listObject: [
             new ListContainerProperty({
@@ -1189,12 +1198,12 @@ async function show(s: Screen, reloadText = false, repaint = false) {
       : {
           containerTotalNum: s.reader ? 7 : 2,
           ...menu,
-          textObject: [head, new TextContainerProperty({ ...BODY, ...(s.reader ? { xPosition: 8, yPosition: READER_TOP, width: 560, paddingLength: 0, zOrderIndex: 2, height: READER_HEIGHT, textColor: textBrightness() } : {}), content: uploadText ? '' : content, isEventCapture: nativeReader ? 0 : 1 }),
+          textObject: [head, new TextContainerProperty({ ...BODY, ...(s.reader ? { xPosition: 8, yPosition: READER_TOP, width: 560, paddingLength: 0, zOrderIndex: 2, height: READER_HEIGHT } : {}), content: uploadText ? '' : content, isEventCapture: nativeReader ? 0 : 1 }),
             ...(s.reader ? [
-              new TextContainerProperty({ ...HINT, content: readerHint(s, s.reportedSeconds), textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 6 }),
-              new TextContainerProperty({ ...VOICE, content: readerStatusLeft(s), textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
-              new TextContainerProperty({ ...FRAME, content: ' ', textColor: textBrightness(), borderWidth: 1, borderColor: inkLevel, borderRadius: 0, isEventCapture: 0, zOrderIndex: 0 }),
-              new TextContainerProperty({ ...DIVIDER, content: ' ', textColor: textBrightness(), borderWidth: 1, borderColor: inkLevel, isEventCapture: 0, zOrderIndex: 3 }),
+              new TextContainerProperty({ ...HINT, content: readerHint(s, s.reportedSeconds), isEventCapture: 0, paddingLength: 0, zOrderIndex: 6 }),
+              new TextContainerProperty({ ...VOICE, content: readerStatusLeft(s), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
+              new TextContainerProperty({ ...FRAME, content: ' ', borderWidth: 1, borderColor: INK_MAX, borderRadius: 0, isEventCapture: 0, zOrderIndex: 0 }),
+              new TextContainerProperty({ ...DIVIDER, content: ' ', borderWidth: 1, borderColor: INK_MAX, isEventCapture: 0, zOrderIndex: 3 }),
             ] : [])],
           ...(s.reader ? { imageObject: [new ImageContainerProperty({ ...STATUS_ICON, xPosition: statusIconX(s.model), zOrderIndex: 4 })] } : {}),
         };
@@ -1204,11 +1213,11 @@ async function show(s: Screen, reloadText = false, repaint = false) {
       // Compare fonts: Native text in its own container above the tiles. Not the swipe-capturing
       // container: the glasses scroll that one's text on every swipe (G2, 1.0.81).
       ...(s.kind === 'text' && s.comparison === 'fonts' ? [new TextContainerProperty({ ...FINE_NATIVE_ROW, content: nativeCompareRow(s),
-        textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 })] : [])],
+        isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 })] : [])],
     imageObject: FINE_TILE_IDS.map((tile, i) => new ImageContainerProperty({ ...tile, zOrderIndex: i + 1 })),
   } as unknown as typeof page;
   if (s.kind === 'text' && s.tickerView) page.textObject!.push(new TextContainerProperty({ ...MARKET_DRAW_STATUS,
-    content: ' ', textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }));
+    content: ' ', isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }));
   if (s.kind === 'text' && s.voice) page = { ...voicePage(s, content), ...menu } as typeof page;
   try {
     if (!started) {
@@ -1219,7 +1228,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
         new TextContainerProperty({ ...HEAD, content: sessionHeading(), isEventCapture: 0 }),
         new TextContainerProperty({ ...BODY, content: tr('connectingOrca'), isEventCapture: 1 }),
       ] };
-      const payload = new CreateStartUpPageContainer(bootstrap);
+      const payload = new CreateStartUpPageContainer({ ...bootstrap, textObject: glassText(bootstrap.textObject) });
       const result = await bridge.createStartUpPageContainer(payload);
       if (result !== 0) {
         logPageRejection(`startup (bootstrap, result ${result}, needed for the glasses microphone)`, payload.toJson());
@@ -1231,7 +1240,11 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     if (s.kind === 'list' && alignedList(s) && (compactMenuOnly || (repaint && s.compat)) && !fineList) {
       s.compat = true; page = compatibilityMenu(s, menu) as typeof page;
     }
-    if (s.kind === 'list' && !fineList && (s.workspacePicker || s.agentPicker || s.textPicker)) { s.compat = true; page = compatibilityMenu(s, {}) as typeof page; }
+    if (s.kind === 'list' && !fineList && (explicitPicker(s) || (plainList(s) && s.compat))) {
+      s.compat = true;
+      s.paintedSelection = s.selected ?? 0;
+      page = compatibilityMenu(s, menu) as typeof page;
+    }
     // The next page of a pixel-font list (or a picker redrawn after a toggle) keeps the mounted tile page
     // when nothing but the tiles differs: no rebuild, and only the tiles whose pixels changed are sent.
     const inPlace = !repaint && s.kind === 'list' && fineList && sameFineListPage(previous, s);
@@ -1295,12 +1308,12 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     if (s.kind === 'list' && s.module === 'coding' && !s.compat) startMenuSpinner(s);
     else if (s.kind === 'list' && (s.module || s.pickHead)) syncLoadingDots(s);
     if (s.kind === 'list' && s.dimmingSaved !== undefined && current === s) {
-      await bridge.updateImageRawData(new ImageRawDataUpdate({ ...DIMMING_CHECK, imageData: statusPixels('✓') }))
+      await bridge.updateImageRawData(new ImageRawDataUpdate({ ...DIMMING_CHECK, imageData: glassPixels(statusPixels('✓')) }))
         .catch(e => diag((e as Error).message));
     }
     if (s.kind === 'text') {
       if (fine && !s.voice) await paintFine(s, s.offset ?? 0);
-      else if (s.reader?.coding) await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: STATUS_ICON.containerID, containerName: STATUS_ICON.containerName, imageData: statusPixels(s.activityLabel![0] === '/' ? '' : s.activityLabel![0], inkByte(inkLevel)) })).catch(e => diag((e as Error).message));
+      else if (s.reader?.coding) await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: STATUS_ICON.containerID, containerName: STATUS_ICON.containerName, imageData: glassPixels(statusPixels(s.activityLabel![0] === '/' ? '' : s.activityLabel![0])) })).catch(e => diag((e as Error).message));
       if (s.reader) startReaderUpdates(s);
     }
   } catch (e) {
@@ -1316,14 +1329,14 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
   if (s.tickerView) return paintTickerTiles(s, page);
   if (s.hud) return paintHud(s);
   const t0 = Date.now();
-  const tiles = s.keysPage ? renderKeysPage(tr('keysAll').split('\n'), s.fine!, inkLevel)
-    : s.usagePage ? renderUsagePage(s.usagePage, s.fine!, inkLevel)
+  const tiles = glassTiles(s.keysPage ? renderKeysPage(tr('keysAll').split('\n'), s.fine!)
+    : s.usagePage ? renderUsagePage(s.usagePage, s.fine!)
     : s.sharePage ? shareTiles(s, page)
     : s.imageView ? imageViewTiles(s.imageView)
-    : s.comparison === 'fonts' ? renderFontComparison(inkLevel, (s.compareSelected ?? 0) - 1, true, compareSampleX(), compareLabelX(), FINE_NATIVE_ROW.xPosition)
-    : s.comparison === 'backgrounds' ? renderBackgroundComparison(s.fine!, inkLevel, turnHalo, s.compareSelected)
-    : renderFineScreen(readerLayout(snapshot)[page], s.fine!, fineStatus(snapshot, page), inkLevel, backgroundFor(snapshot), turnHalo,
-      pageFindMarks(readerLayout(snapshot)[page]?.text ?? '', snapshot.findMarks));
+    : s.comparison === 'fonts' ? renderFontComparison(INK_MAX, (s.compareSelected ?? 0) - 1, true, compareSampleX(), compareLabelX(), FINE_NATIVE_ROW.xPosition)
+    : s.comparison === 'backgrounds' ? renderBackgroundComparison(s.fine!, INK_MAX, turnHalo, s.compareSelected)
+    : renderFineScreen(readerLayout(snapshot)[page], s.fine!, fineStatus(snapshot, page), INK_MAX, backgroundFor(snapshot), turnHalo,
+      pageFindMarks(readerLayout(snapshot)[page]?.text ?? '', snapshot.findMarks)));
   let sent = 0;
   for (let i = 0; i < tiles.length; i++) {
     if (current !== s) return false;
@@ -1389,6 +1402,7 @@ function requestFineStatus(s: TextScreen) {
 }
 
 const TRANSCRIBE_MENU_ID = 1125;
+const READER_DIMMING_ACTION = 1107;
 
 // Reader long-press menu. The Font list includes the Backgrounds menu and the font comparison;
 // a chat reader adds Transcribe voice notes (when any lack a transcript) and Translate.
@@ -1400,7 +1414,7 @@ function readerMenu(screen: TextScreen) {
     // `up` is set when Ctrl+, or Ctrl+Shift+P opened the page: going back returns to that menu.
     { id: 1101, label: tr('usingFont', name), run: (up?: Up) => openComparison(screen, 'fonts', up) },
     { id: 1109, label: tr('background', turnBackgroundLabel(turnBackground)), run: (up?: Up) => openComparison(screen, 'backgrounds', up) },
-    extraDimmingAction(1107, () => show(screen)),
+    extraDimmingAction(READER_DIMMING_ACTION, () => show(screen)),
     ...(screen.reader instanceof ChatReader && chatFeatures.transcribe && screen.reader.untranscribedIds().length
       ? [{ id: TRANSCRIBE_MENU_ID, label: tr('chatTranscribeMenu'), run: () => transcribeChatMenu(screen, screen.reader as ChatReader) }]
       : []),
@@ -1467,6 +1481,15 @@ function extraDimmingAction(id: number, back: Up) {
   return { id, label: tr('extraDimmingMenu', extraDimmingLabel(inkLevel)), run: (up?: Up) => showExtraDimming(up ?? back) };
 }
 
+async function saveExtraDimming(level: number): Promise<boolean> {
+  const store = prefs;
+  inkLevel = level;
+  await store.set('reader-ink', String(level));
+  if (store !== prefs || inkLevel !== level) return false;
+  phone?.render();
+  return true;
+}
+
 // Keep the choices in swipe order. The native body arranges them into columns for display.
 function showExtraDimming(back: Up, apply = back) {
   const levels = Array.from({ length: 15 }, (_, i) => 15 - i);
@@ -1482,10 +1505,7 @@ function showExtraDimming(back: Up, apply = back) {
       if (level === undefined || choosing) return;
       choosing = true;
       try {
-        inkLevel = level;
-        await prefs.set('reader-ink', String(level));
-        phone?.render();
-        if (current === screen) await apply();
+        if (await saveExtraDimming(level) && current === screen) await apply();
       } catch (error) { diag((error as Error).message); }
       finally { choosing = false; }
     },
@@ -1510,11 +1530,10 @@ function phoneReaderSettings() {
   };
 }
 
-// After a change on the phone: the glasses show it at once. A reader or a comparison page is drawn
-// again (a comparison's '>' moves to the new choice); other screens use it when a reader next opens.
+// Font and background changes redraw readers and comparisons. Extra dimming repaints every screen.
 async function redrawReaderSettings() {
   const s = current;
-  // A list in the menu font takes the new Extra dimming at once (its tiles carry the ink).
+  // A mounted pixel list can repaint in place.
   if (s?.kind === 'list' && s.fine) { if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s); return; }
   if (s?.kind === 'text' && !s.voice && (s.reader || s.comparison)) {
     // The menu font's comparison keeps its '>' on the menu font, the reader's on the reader font.
@@ -1523,6 +1542,18 @@ async function redrawReaderSettings() {
     if (s.comparison === 'backgrounds') s.compareSelected = Math.max(0, TURN_BACKGROUNDS.indexOf(turnBackground)) + 1;
     await show(s);
   }
+}
+
+async function redrawExtraDimming() {
+  const s = current;
+  if (!s) return;
+  // Finish the previous paint before rebuilding containers with the same IDs.
+  await (s.kind === 'list' ? Promise.all([sessionCursorWrites, listTileWrites]) : readerWrites);
+  if (current !== s) return;
+  if (s.kind === 'list' && s.dimmingSaved !== undefined) s.dimmingSaved = INK_MAX + 1 - inkLevel;
+  s.menuActions = s.menuActions?.map(action => action.id === LIST_DIMMING_ACTION || action.id === READER_DIMMING_ACTION
+    ? { ...action, label: tr('extraDimmingMenu', extraDimmingLabel(inkLevel)) } : action);
+  await show(s, false, true);
 }
 
 // Both comparisons use the reader's tiles and return to the same page on a swipe.
@@ -1598,17 +1629,15 @@ function imageViewTiles(view: ImageView): number[][] {
     const { textWidth, rows } = fineLayout(smallFont);
     const pages = readerPages(fitMarkdownTables(view.text, pixelTableFit(smallFont)), fineMeasure(smallFont), textWidth, rows, Infinity);
     const page = pages[Math.min(view.textPage, pages.length - 1)];
-    return captionTiles(renderTextPage(page, smallFont, inkLevel), `${label} ${Math.min(view.textPage, pages.length - 1) + 1}/${pages.length}`, smallFont, inkLevel);
+    return captionTiles(renderTextPage(page, smallFont), `${label} ${Math.min(view.textPage, pages.length - 1) + 1}/${pages.length}`, smallFont);
   }
   if (!view.image || view.note) {
     const { textWidth, rows } = fineLayout(smallFont);
     const note = view.note || tr('imageLoading', view.numbers.indexOf(view.n) + 1, view.count);
     const [page] = readerPages(note, fineMeasure(smallFont), textWidth, rows, Infinity);
-    return captionTiles(renderTextPage(page, smallFont, inkLevel), `${label}${position}`, smallFont, inkLevel);
+    return captionTiles(renderTextPage(page, smallFont), `${label}${position}`, smallFont);
   }
   const bytes = Uint8Array.from(atob(view.image.data), ch => ch.charCodeAt(0));
-  const top = inkByte(inkLevel);
-  const scaled = (level: number) => Math.round(level * top / 15);
   // The bridge draws the negative itself (before finding the edges); bridges before 1.0.84 send
   // no `negative` field, and there the app still inverts a mostly white picture.
   const invert = view.image.negative === undefined && (view.invert ?? view.image.mean > 0.6);
@@ -1616,14 +1645,14 @@ function imageViewTiles(view: ImageView): number[][] {
   for (let i = 0; i < screen.length; i++) {
     const packed = bytes[i >> 1] ?? 0;
     const level = i & 1 ? packed & 15 : packed >> 4;
-    screen[i] = scaled(invert ? 15 - level : level);
+    screen[i] = inkByte(invert ? INK_MAX - level : level);
   }
   if (view.mode === 'labels') {
     // AI Labels: the chart with its words cleared, and the AI's reading drawn back in Scientifica;
     // nothing read: the picture as it is, and the caption says so.
     const labels = view.image.labels ?? [];
-    const tiles = labelTiles(screen, labels, scaled(view.image.ink ?? 15), scaled(view.image.background ?? 0));
-    return captionTiles(tiles, `${labels.length ? label : tr('imageLabelsNone')}${position}`, smallFont, inkLevel);
+    const tiles = labelTiles(screen, labels, inkByte(view.image.ink ?? INK_MAX), inkByte(view.image.background ?? 0));
+    return captionTiles(tiles, `${labels.length ? label : tr('imageLabelsNone')}${position}`, smallFont);
   }
   const tiles = FINE_TILES.map(tile => {
     const out = new Array<number>(tile.width * tile.height);
@@ -1631,7 +1660,7 @@ function imageViewTiles(view: ImageView): number[][] {
     return out;
   });
   const section = view.mode === 'zoom' && view.regions > 1 ? ` ${view.region + 1}/${view.regions}` : '';
-  return captionTiles(tiles, `${label}${section}${position}`, smallFont, inkLevel);
+  return captionTiles(tiles, `${label}${section}${position}`, smallFont);
 }
 
 function pageImage(s: TextScreen, pageIndex = s.offset ?? 0): number | undefined {
@@ -1989,9 +2018,9 @@ function fineListModel(s: SessionMenuScreen): FineList {
 // kept on the screen); a cursor move or a dot step only draws '>' and the dots over a copy of it.
 function fineListScreenTiles(s: SessionMenuScreen): number[][] {
   const model = fineListModel(s);
-  const key = JSON.stringify([s.fine, inkLevel, model]);
-  if (s.fineBase?.key !== key) s.fineBase = { key, pixels: fineListBase(model, s.fine!, inkLevel) };
-  return fineListTiles(model, s.fine!, inkLevel, s.selected ?? 0, s.menuFrame ?? 0, s.fineBase.pixels);
+  const key = JSON.stringify([s.fine, model]);
+  if (s.fineBase?.key !== key) s.fineBase = { key, pixels: fineListBase(model, s.fine!) };
+  return glassTiles(fineListTiles(model, s.fine!, INK_MAX, s.selected ?? 0, s.menuFrame ?? 0, s.fineBase.pixels));
 }
 // Every list tile write goes through this queue, so a write never overtakes an older one of the same
 // tile, and the next list's comparison sees what the glasses will show.
@@ -2050,7 +2079,8 @@ function sameFineListPage(previous: Screen | null, next: SessionMenuScreen): boo
 
 function compatibilityMenu(screen: SessionMenuScreen, menu: object) {
   // Pickers fit ten 27px rows in the body, including any heading.
-  const picker = !!screen.workspacePicker || !!screen.agentPicker || !!screen.textPicker;
+  const picker = explicitPicker(screen);
+  const plain = plainList(screen);
   const saved = screen.dimmingSaved;
   // The native font can omit ✓. Put the bitmap beside the saved label, even as the cursor moves.
   const imageObject = saved === undefined ? undefined : [new ImageContainerProperty({ ...DIMMING_CHECK,
@@ -2059,14 +2089,17 @@ function compatibilityMenu(screen: SessionMenuScreen, menu: object) {
     zOrderIndex: 3,
   })];
   return { containerTotalNum: imageObject ? 4 : 3, ...menu, ...(imageObject ? { imageObject } : {}), textObject: [
-    new TextContainerProperty({ ...HEAD, height: 28, content: ' ', isEventCapture: 0, ...(imageObject ? { zOrderIndex: 1 } : {}) }),
-    new TextContainerProperty({ ...BODY, yPosition: picker ? PICKER_TOP : 0, height: picker ? 280 : 288,
-      textColor: alignedList(screen) ? textBrightness() : undefined, content: compatibilityText(screen), isEventCapture: 0,
+    new TextContainerProperty({ ...HEAD, height: plain ? HEAD.height : 28, content: plain ? clipBytes(screen.title, TEXT_BYTES) : ' ',
+      isEventCapture: 0, ...(imageObject ? { zOrderIndex: 1 } : {}) }),
+    new TextContainerProperty({ ...BODY, ...(picker ? { yPosition: PICKER_TOP, height: 280 } : plain ? {} : { yPosition: 0, height: 288 }),
+      content: compatibilityText(screen), isEventCapture: 0,
       ...(imageObject ? { zOrderIndex: 2 } : {}) }),
     new TextContainerProperty({ containerID: 3, containerName: 'menu-input', xPosition: 0, yPosition: 0,
       width: 576, height: 288, content: ' ', isEventCapture: 1, ...(imageObject ? { zOrderIndex: 0 } : {}) }),
   ] };
 }
+const plainListRows = Math.floor(BODY.height / PICKER_ROW_HEIGHT);
+const plainListStart = (at: number) => Math.floor(Math.max(0, at) / plainListRows) * plainListRows;
 function compatibilityText(screen: SessionMenuScreen, selected = screen.selected || 0) {
   if (screen.dimmingSaved !== undefined) {
     const [title, ...choices] = screen.items;
@@ -2084,6 +2117,11 @@ function compatibilityText(screen: SessionMenuScreen, selected = screen.selected
     return [title, ...rows, tr('extraDimmingNativeHint')].join('\n');
   }
   // Section headings sit flush left without a cursor column.
+  if (plainList(screen)) {
+    const first = plainListStart(selected);
+    return screen.items.slice(first, first + plainListRows).map((item, row) =>
+      clipToWidth(`${row + first === selected ? '>' : ' '} ${clipBytes(item, LIST_ITEM_BYTES).replace(/\s+/g, ' ')}`, BODY.width - 12, glassWidth)).join('\n');
+  }
   return screen.items.map((item, i) => {
     if ((screen.module || screen.pickHead) && i === 0) {
       const left = screen.pickHead ? `  ${screen.pickHead}` : `${i === selected ? '>' : ' '} ${rowZeroText(screen)}`;
@@ -3592,7 +3630,7 @@ const hudHome = createHudHome({
   active: () => activeModule,
   bridge: () => hudBridgeUp,
   demo: () => demoConnection,
-  inkLevel: () => inkLevel,
+  inkLevel: () => INK_MAX, // The finished frame is dimmed at the glasses output, like every image.
   canvas: hudCanvas,
   readers: {
     provider: () => deskMarkets.selectedProvider(),
@@ -3624,6 +3662,34 @@ async function saveHudOverrides(next: HudOverrides) {
   if (current?.kind === 'text' && current.hud) void repaintHud(current);
 }
 const HUD_EDIT_ACTION = 1601;
+const HUD_STYLE_ACTION = 1602;
+
+async function setHudStyle(id: Parameters<typeof hudHome.setStyle>[0]) {
+  if (!hudHome.setStyle(id)) return;
+  await prefs.set(HUD_STYLE_KEY, id).catch(e => diag((e as Error).message));
+  phoneHud?.render();
+  const s = current;
+  if (s?.kind !== 'text' || !s.hud) return;
+  await readerWrites;
+  if (current !== s) return;
+  s.menuActions = hudMenu();
+  await show(s, false, true);
+}
+
+function showHudStyles(owner: Screen, up?: Up) {
+  const styles = hudHome.styles();
+  const selected = styles.findIndex(style => style.id === hudHome.style().id);
+  const labels = styles.map((style, i) => `${i === selected ? '[x]' : '[ ]'} ${style.name}`);
+  let choosing = false;
+  return showTextPicker(owner, labels, selected, i => {
+    const picker = current;
+    if (!styles[i] || choosing) return;
+    choosing = true;
+    void setHudStyle(styles[i].id).then(() => {
+      if (current === picker) return showHud();
+    }).catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
+  }, up ?? showHud, tr('hudStyleLabel'));
+}
 // A symbol typed on the phone: asked of the selected source once (Demo mode: the Demo data). true: it has a price.
 async function hudCheckTicker(symbol: string): Promise<boolean> {
   if (demoConnection) return !!(await api.markets.detail(symbol, 'demo').catch(() => null))?.quote?.last;
@@ -3636,11 +3702,17 @@ function marketProviderName(id: string): string {
   return marketsProviders.find(provider => provider.id === id)?.source
     ?? ({ bloomberg: 'Bloomberg', 'twelve-data': 'Twelve Data', fmp: 'FMP', 'twelve-fmp': 'Twelve Data + FMP' } as Record<string, string>)[id] ?? id;
 }
+function hudMenu(): NonNullable<TextScreen['menuActions']> {
+  const styleLabel = tr('hudStyleMenu', hudHome.style().name);
+  return [
+    { ...extraDimmingAction(LIST_DIMMING_ACTION, showHud), run: (up?: Up) => showExtraDimming(up ?? showHud, showHud) },
+    { id: HUD_STYLE_ACTION, label: new TextEncoder().encode(styleLabel).length <= 32 ? styleLabel : tr('hudStyleLabel'),
+      run: (up?: Up) => current && showHudStyles(current, up) },
+    { id: HUD_EDIT_ACTION, label: tr('hudEditOnPhone'), run: () => { phone?.revealSetting?.('hud-slots'); } },
+  ];
+}
 function hudScreen(): TextScreen {
-  return { kind: 'text', title: 'HUD', text: '', hud: true, fine: 'scientifica',
-    menuActions: [extraDimmingAction(LIST_DIMMING_ACTION, () => showHud()),
-      // The phone's Settings > HUD home card (no editing on the glasses).
-      { id: HUD_EDIT_ACTION, label: tr('hudEditOnPhone'), run: () => { phone?.revealSetting?.('hud-slots'); } }] };
+  return { kind: 'text', title: 'HUD', text: '', hud: true, fine: 'scientifica', menuActions: hudMenu() };
 }
 async function showHud() {
   cancelModuleSwitch();
@@ -3655,13 +3727,14 @@ async function showHud() {
 // Draw the HUD and send the tiles whose pixels changed (none: nothing is sent).
 async function paintHud(s: TextScreen): Promise<boolean> {
   const frame = hudHome.frame();
+  const tiles = glassTiles(frame.tiles);
   let sent = 0;
-  for (const i of changedTiles(s.tiles, frame.tiles)) {
+  for (const i of changedTiles(s.tiles, tiles)) {
     if (current !== s) return false;
     const tile = FINE_TILE_IDS[i];
-    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.containerID, containerName: tile.containerName, imageData: frame.tiles[i] }));
+    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tiles[i] }));
     if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected HUD tile ${i + 1} (${result}).`);
-    (s.tiles ??= [])[i] = frame.tiles[i];
+    (s.tiles ??= [])[i] = tiles[i];
     sent++;
   }
   if (sent) diag(`HUD: drawn in ${frame.ms} ms, ${sent}/4 tile(s) sent`);
@@ -4092,13 +4165,13 @@ function tickerTiles(s: TextScreen, index: number): number[][] {
   const at = Math.max(0, Math.min(index, company.pages.length - 1));
   const page = company.pages[at];
   const footer = page.kind === 'intraday' || page.kind === 'daily' ? page.footer : tickerCompanyFooter(company.pages, at, page.footer ?? company.footer);
-  return renderCompanyPage(page, s.fine!, inkLevel, at, company.pages.length, footer, company.heading, turnBackground, turnHalo, marketsAnrPeriod);
+  return renderCompanyPage(page, s.fine!, INK_MAX, at, company.pages.length, footer, company.heading, turnBackground, turnHalo, marketsAnrPeriod);
 }
 
 async function paintTickerTiles(s: TextScreen, page: number): Promise<boolean> {
   const company = s.tickerView!;
   const wasIncomplete = company.pendingPage !== undefined;
-  const start = Date.now(), tiles = tickerTiles(s, page);
+  const start = Date.now(), tiles = glassTiles(tickerTiles(s, page));
   const renderMs = Date.now() - start;
   const status = (content: string) => current === s
     ? upgradeText(new TextContainerUpgrade({ ...MARKET_DRAW_STATUS, content })).catch(() => false)
@@ -5277,7 +5350,7 @@ function sharePages(s: TextScreen): ReaderPage[] {
 function shareTiles(s: TextScreen, page: number): number[][] {
   const pages = sharePages(s);
   const at = Math.max(0, Math.min(page, pages.length - 1));
-  return renderFineScreen(pages[at], s.fine!, { left: s.sharePage!.hint, right: pages.length > 1 ? tr('pageCounter', at + 1, pages.length) : '' }, inkLevel);
+  return renderFineScreen(pages[at], s.fine!, { left: s.sharePage!.hint, right: pages.length > 1 ? tr('pageCounter', at + 1, pages.length) : '' });
 }
 // A swipe on a review page longer than one page (a long title in a large font).
 function moveSharePage(s: TextScreen, step: number) {
@@ -5310,7 +5383,7 @@ function redrawSharePage(s: TextScreen, text: string, hint: string) {
     Object.assign(s, { text, voiceHint: hint });
     if (before.text !== text && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_BODY.containerID, containerName: VOICE_BODY.containerName, content: voiceBodyText(s) })))
       throw new Error(tr('screenRejected'));
-    if (before.hint !== hint && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ', textColor: textBrightness() })))
+    if (before.hint !== hint && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ' })))
       throw new Error(tr('screenRejected'));
   });
   readerWrites = run.catch(e => diag((e as Error).message));
@@ -6863,7 +6936,7 @@ function renderCompose() {
     if (current !== s) { await show(s); return; }
     if (before.text !== text && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_BODY.containerID, containerName: VOICE_BODY.containerName, content: voiceBodyText(s) })))
       throw new Error(tr('screenRejected'));
-    if (before.hint !== hint && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ', textColor: textBrightness() })))
+    if (before.hint !== hint && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ' })))
       throw new Error(tr('screenRejected'));
   }).catch(e => diag((e as Error).message));
   return c.writes;
@@ -7360,7 +7433,7 @@ function previewTap(s: Screen, at: GlassesPoint): PreviewAnswer {
     if (row.index === 0) { glassEvent(OsEventTypeList.CLICK_EVENT); return { row: band }; }
     closeStrip(s);
   }
-  if (!(s.module || s.pickHead || s.workspacePicker || s.agentPicker || s.textPicker)) {
+  if (!appListCursor(s)) {
     // A firmware list (New Session's steps, a Coding choice menu): the firmware owns its cursor, so the row goes in
     // the click, as the firmware sends it.
     onEvent({ listEvent: { eventType: OsEventTypeList.CLICK_EVENT, currentSelectItemIndex: row.index } } as unknown as EvenHubEvent);
@@ -7403,12 +7476,13 @@ function previewRow(s: SessionMenuScreen, at: GlassesPoint): { index: number; to
     }
   } else if (s.compat) {
     // The compact menu and the native pickers: one text body, rows 27 px from its top (PICKER_TOP for a picker).
-    const first = s.workspacePicker || s.agentPicker || s.textPicker ? PICKER_TOP : 0;
+    const plain = plainList(s);
+    const first = explicitPicker(s) ? PICKER_TOP : plain ? BODY.yPosition : 0;
     const line = Math.floor((at.y - first) / PICKER_ROW_HEIGHT);
-    if (line < 0) return;
+    if (line < 0 || (plain && line >= plainListRows)) return;
     top = first + line * PICKER_ROW_HEIGHT;
     height = PICKER_ROW_HEIGHT;
-    index = line;
+    index = plain ? plainListStart(s.selected ?? 0) + line : line;
     // Extra dimming: the title, then two columns (Off-7 on the left, 8-14 on the right; compatibilityText).
     if (s.dimmingSaved !== undefined && line >= 1) {
       if (line > DIMMING_LEFT_ROWS) return;
@@ -8131,7 +8205,7 @@ function showActionMenu(origin: Screen | null = current, selected = 0) {
   const actions = (s.menuActions ?? []).map(action =>
     action.id === LIST_DIMMING_ACTION && s.kind === 'list' ? extraDimmingAction(LIST_DIMMING_ACTION, redraw ?? showModule) : action);
   if (!actions.length) return;
-  const back = () => redraw ? redraw() : s.kind === 'list' && s.module ? showModule() : show(s);
+  const back = () => redraw ? redraw() : s.kind === 'list' && s.module ? showModule() : s.kind === 'text' && s.hud ? showHud() : show(s);
   if (s.kind === 'text') s.reading = true;
   let picked = false;
   const at = Math.max(0, Math.min(selected, actions.length - 1));
@@ -8772,7 +8846,7 @@ async function record(target: VoiceTarget, hold = false) {
         if (!await upgradeText(new TextContainerUpgrade({ containerID: VOICE_BODY.containerID, containerName: VOICE_BODY.containerName, content: voiceBodyText(voiceScreen) })))
           throw new Error('Glasses rejected the voice text update.');
       }
-      if (before.hint !== hint && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ', textColor: textBrightness() })))
+      if (before.hint !== hint && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ' })))
         throw new Error('Glasses rejected the voice instruction update.');
     });
     voiceWrites = write.catch(() => {});
@@ -9294,7 +9368,7 @@ function onEvent(e: EvenHubEvent) {
     if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) { closeStrip(s); return; }
     if (type === OsEventTypeList.CLICK_EVENT) { pickStrip(s); return; }
   }
-  if (s.kind === 'list' && (s.module || s.pickHead || s.workspacePicker || s.agentPicker || s.textPicker) && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
+  if (s.kind === 'list' && appListCursor(s) && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
     if (s.module && modulePending) return;
     const step = type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1;
     let next = (s.selected || 0) + step;
@@ -9363,7 +9437,7 @@ function onEvent(e: EvenHubEvent) {
   if (type !== OsEventTypeList.CLICK_EVENT) return;
   if (s.kind === 'list') {
     // 先頭項目(0)も既定値として省かれうる
-    if (s.module || s.pickHead || s.workspacePicker || s.agentPicker || s.textPicker) {
+    if (appListCursor(s)) {
       const index = e.listEvent?.currentSelectItemIndex ?? s.selected ?? 0;
       // Row 0 is the module button: a click opens the module strip (2026-12-10; it cycled to the next module before).
       if (s.module && index === 0) { openStrip(s); return; }
@@ -9859,9 +9933,11 @@ async function loadPreferences() {
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
-  // Every style's own overrides, then the style chosen on this phone (Settings > HUD home).
-  for (const style of hudHome.styles()) hudHome.setOverridesFor(style.id, parseOverrides(await prefs.get(overridesKey(style.id)), style.design, hudHome.hud));
-  hudHome.setStyle(parseHudStyle(await prefs.get(HUD_STYLE_KEY), hudHome.styles()));
+  // Every style's own overrides, then the style chosen on this phone (Settings > HUD home); retired styles fall back and drop overrides.
+  await restoreHudStylePrefs(prefs, hudHome.styles(), {
+    setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
+    setStyle: id => { hudHome.setStyle(id); },
+  }, e => diag((e as Error).message));
   await hudWeather.load();
   phoneHud?.render();
   readerTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
@@ -9903,11 +9979,7 @@ async function main() {
     save: saveHudOverrides,
     styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective })),
     style: () => hudHome.style().id,
-    setStyle: async id => {
-      if (!hudHome.setStyle(id)) return;
-      await prefs.set(HUD_STYLE_KEY, id).catch(e => diag((e as Error).message));
-      if (current?.kind === 'text' && current.hud) { current.tiles = undefined; void repaintHud(current); }
-    },
+    setStyle: setHudStyle,
     provider: () => (demoConnection ? 'demo' : deskMarkets.selectedProvider()),
     providerName: () => (demoConnection ? 'Demo data' : marketProviderName(deskMarkets.selectedProvider())),
     watchlist: async () => (await (demoConnection ? api.markets.settings() : deskMarkets.source.settings())).watchlist ?? [],
@@ -10067,16 +10139,8 @@ async function main() {
       await redrawReaderSettings();
     },
     setReaderInk: async level => {
-      if (!Number.isInteger(level) || level < 1 || level > 15) return;
-      inkLevel = level;
-      await prefs.set('reader-ink', String(inkLevel));
-      const list = current;
-      if (list?.kind === 'list' && (list.module || list.listRedraw)) {
-        // Native ink and long-press labels are set on the page, outside text-only upgrades.
-        list.menuActions = list.menuActions?.map(action =>
-          action.id === LIST_DIMMING_ACTION ? extraDimmingAction(LIST_DIMMING_ACTION, list.listRedraw ?? showModule) : action);
-        await show(list, false, true);
-      } else await redrawReaderSettings();
+      if (!Number.isInteger(level) || level < 1 || level > INK_MAX) return;
+      if (await saveExtraDimming(level)) await redrawExtraDimming();
     },
     readerList: page => readerDocs.list(page),
     readerChoices: item => readerDocs.choices(item),
