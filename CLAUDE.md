@@ -111,6 +111,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker ai-phone-merge (Codex, NOT merged). OpenRouter (phone) is integrated with HUD startup,
+  offline Reader and current Settings. The approved privacy text is ready for the first beta.
 - 2026-12-12 UTC beta 1.0.303 (bridge 1.0.303): HUD Watch pinned Beeper chats first.
 - 2026-12-12 UTC worker watch-pins (Codex, NOT merged). HUD Watch uses the completed Beeper chat scan to put
   pinned chats first after network filtering and before the 20-chat cap.
@@ -558,6 +560,7 @@ Updated 2026-12-11 UTC from the newest worklog entries:
 - 2026-12-11 UTC Capital IQ Markets feasibility: user wants dummy-data testing. S&P's public REST guide has
   response examples. No public hosted dummy-data endpoint was identified. Local fixtures can exercise the Markets
   adapter. The Marketplace inquiry was never submitted. See docs/worklog.md.
+- 2026-12-11 UTC worker ai-phone-openrouter (Codex, NOT merged): phone-owned OpenRouter key, direct AI Chat and IndexedDB history without a PC; see docs/ai-chat.md and docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): worker markets-combined (Antigravity) merged: Twelve Data and
   FMP selectable together; the FMP watchlist key bug fixed. Open: his phone/G2 check with both keys.
 - 2026-12-11 UTC beta 1.0.264 (bridge 1.0.264, app unchanged): worker watch-dictation-size (Cursor, via the HUD Watch

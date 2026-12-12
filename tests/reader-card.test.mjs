@@ -58,6 +58,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   modules['./phone-markets'] = load('phone-markets.ts', { document, require: name => name === './i18n' ? i18n : modules[name] });
   // Offline reading (2026-12-07): app/src/phone-offline.ts and the store it reads its constants from.
   modules['./offline-store'] = load('offline-store.ts', { TextEncoder, URL, Intl, require: () => ({}) });
+  modules['./ai-phone'] = load('ai-phone.ts', { require: name => modules[name] });
   modules['./phone-offline'] = load('phone-offline.ts', { document, Intl, require: name => ({ './i18n': i18n, './offline-store': modules['./offline-store'] })[name] });
   // Settings > Calendars and Add to calendar (2026-12-02): app/src/phone-calendar.ts.
   modules['./phone-calendar'] = load('phone-calendar.ts', { document, navigator, require: name => ({ './api': api, './i18n': i18n,
@@ -84,7 +85,7 @@ const doc = extra => ({ id: 'doc', title: 'Doc', kind: 'pdf', source: 'folder', 
 
 // extra: more phone deps (2026-11-30: the 'PDF conversion' setting, the engines a document offers).
 function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), doc({ id: 'doc-journal', title: 'Field journal', kind: 'article', source: 'link', engine: 'readability' })],
-  files = false, uploadError = null, extra = {}, fakeApi = {}, navigator = {} } = {}) {
+  files = false, uploadError = null, extra = {}, fakeApi = {}, navigator = {}, connection = { state: 'connected', ms: 10 } } = {}) {
   const { document } = parseHTML(INDEX);
   const sheet = document.getElementById('reader-folder-sheet');
   sheet.showModal = () => { sheet.open = true; };
@@ -117,6 +118,9 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
     deleteDocument: async item => { calls.delete.push(item.id); items.splice(items.findIndex(entry => entry.id === item.id), 1); },
     openOnGlasses: async item => { calls.open.push(item.id); },
     readerFilesOffered: () => files,
+    aiSettings: existing => existing ?? fakeApi.ai?.settings?.(),
+    aiEngineChoices: () => fakeApi.ai?.engines?.(),
+    aiDetail: id => fakeApi.ai?.detail?.(id),
     uploadToReader: async file => {
       calls.upload.push(file.name);
       if (uploadError) throw new Error(uploadError);
@@ -125,7 +129,7 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
     ...extra,
   }, { get: (target, key) => (key in target ? target[key] : () => undefined) });
   const phone = phoneModule(document, timers, fakeApi, navigator).createPhone(deps);
-  phone.connection({ state: 'connected', ms: 10 });
+  phone.connection(connection);
   const rows = () => [...document.querySelectorAll('#docs-list .doc')];
   const row = title => rows().find(r => r.querySelector('.doc-title')?.textContent === title);
   // A button by its text, or by its accessible name (the trash icon, the short engine pills; 2026-12-01).
@@ -133,6 +137,41 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
   const click = node => node.dispatchEvent(new document.defaultView.Event('click'));
   return { document, phone, timers, calls, items, rows, row, button, click, status: () => document.getElementById('docs-status').textContent };
 }
+
+test('unpaired phone can save and remove its own OpenRouter key without a bridge settings request', async () => {
+  let key = '';
+  let newChats = 0;
+  const id = 'openrouter-phone';
+  const c = card({ connection: { state: 'unpaired' }, extra: {
+    modules: () => ({ offered: key ? ['coding', 'ai'] : ['coding'], selected: 'ai' }),
+    phoneAiSettings: () => true, phoneAiAvailable: () => !!key, phoneAiCanOpen: () => !!key,
+    aiSettings: async () => ({ engines: [{ id, model: 'fixture/text', models: [], available: !!key, web: false }], keySources: {} }),
+    setPhoneAiKey: async value => { key = value ?? ''; },
+    phoneAiCatalog: async () => undefined,
+    aiChats: async () => [],
+    newAiChat: () => { newChats++; },
+  } });
+  await settle();
+  const provider = () => c.document.querySelector(`[data-engine="${id}"]`);
+  assert.equal(provider().querySelector('a').href, 'https://openrouter.ai/keys');
+  const field = provider().querySelector('input[type="password"]');
+  field.value = 'invented-local-fixture';
+  c.click(provider().querySelector('.ai-key-row button'));
+  await settle();
+  c.phone.render();
+  assert.equal(key, 'invented-local-fixture');
+  assert.equal(provider().querySelector('input[type="password"]').value, '');
+  assert.ok(c.document.querySelector('#module-switch [data-module="ai"]'));
+  assert.equal(provider().querySelector('.ai-web-switch'), null);
+  assert.match(provider().textContent, /Calendar and web search are off/);
+  c.click(c.document.getElementById('ai-new-phone'));
+  assert.equal(newChats, 1);
+  c.click(c.button(provider(), i18n.t('aiRemoveKey')));
+  await settle();
+  c.phone.render();
+  assert.equal(key, '');
+  assert.equal(c.document.querySelector('#module-switch [data-module="ai"]'), null);
+});
 
 test('the phone Email filter displays and searches localized category names and toggles the saved ID', async () => {
   const account = { id: 'fixture', short: 'F', address: 'fixture@example.com', ok: true };

@@ -272,6 +272,7 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 ### AI Chat (1.0.134)
 
+- OpenRouter (phone) uses your own key for text and supported voice chats without a PC, with history stored on the phone.
 - 'Ask AI…' in the long-press menu of a Reader document, an Email thread and a Messaging conversation;
   the AI Chat module (fifth on row 0) lists every AI chat (from an item, or standalone via 'New chat').
 - Press Del on a chat row or in an open chat for the Yes/No confirmation. On the phone's Recent
