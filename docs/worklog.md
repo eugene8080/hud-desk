@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.299 (app only, bridge 1.0.298): merged 516dabd (Antigravity: Archival Index rename, id
+rain-archive kept; HUD shots 57-63; clock clipping fix). Portal set portal-1298: Prism Chassis + 1.0.273 shots
+without Email. Candidate build for the HUD home resubmission. NOT done: his G2 check; submission.
+
 2026-12-12 UTC beta 1.0.298 (bridge 1.0.298, extension 1.0.13): merged 4fb9be2 (Codex: extension fetch log
 and redacted support report; Feed swipe-delete regression from fc3abd5 fixed; Fetch again on phone and G2). Bridge
 restarted. NOT done: Eugene reloads the extension; his checks.
