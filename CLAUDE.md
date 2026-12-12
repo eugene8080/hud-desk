@@ -108,6 +108,17 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_c1fbbb2eb388`; branch
+  `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `6ca79c0`, NOT merged back): **Veil Meridian round 5**
+  (`app/src/hud-home/styles/veil-meridian.ts`, `app/src/main.ts`) — expanded bottom-left `msgs` (`feed.messages`)
+  `3 -> 7` rows (`y = 158..236`) and bottom-right `code` (`feed.codingMessages`) `2 -> 6` rows (`y = 158..223`,
+  `x0 = 396`) following the side arcs (`Off/Subtle/Full`) by shifting usage bars (`y = 66..130`) and markets
+  (`y = 82..130`) upward; bumped live `hudMessages()` to `7` unread chats; unified list rows to single warped `5.0 px`
+  Blex Mono 400 runs (`post-warp cap >= 4.5 px`, `minContrast = 10` Subtle/Full, `maxFill = 0`, `0` clipped lines,
+  `93.2%` clear glass, `100%` clear `192 × 120` centre, `0` rail overlap). Sent `compare-r5.png`,
+  `compare-perspective.png`, and refreshed 6-style `all-styles-combined.png` to Telegram and exported to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`. Verified `tsc`, Vite build, Track 1 check, and
+  full suite `1,880` passed / `2` skipped / `0` failed. Open: merge, beta, Eugene's G2 check.
 - 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_65001a7b3efd`; branch fast-forwarded to
   `main` `ac2dd08`, NOT merged back): **Rain Archive round 4** (`app/src/hud-home/styles/rain-archive.ts`) — sent 4-way
   `A/B/C/D` backdrop mockups (`mockups-r4-abcd.png`) to Telegram; Eugene picked **Option D** + circle selector. Removed
