@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC beta 1.0.300 (app only, bridge 1.0.298): 1.0.299 with the public note: submission candidate.
 - 2026-12-12 UTC beta 1.0.299 (app only, bridge 1.0.298): Archival Index rename; submission candidate.
 - 2026-12-12 UTC beta 1.0.298 (bridge 1.0.298): News fetch log, swipe-delete, Fetch again.
 - 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_5e7ce9222823`, NOT merged): renamed
@@ -1053,7 +1054,7 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.299. When Even Hub
+  1.0.300. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

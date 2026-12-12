@@ -16,6 +16,9 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.300 (app only, bridge 1.0.298): 1.0.299 re-uploaded with the public 'new since 1.0.233'
+note: the HUD home resubmission candidate (Eugene: newest build). NOT done: submission (Eugene clicks).
+
 2026-12-12 UTC beta 1.0.299 (app only, bridge 1.0.298): merged 516dabd (Antigravity: Archival Index rename, id
 rain-archive kept; HUD shots 57-63; clock clipping fix). Portal set portal-1298: Prism Chassis + 1.0.273 shots
 without Email. Candidate build for the HUD home resubmission. NOT done: his G2 check; submission.
