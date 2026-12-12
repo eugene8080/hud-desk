@@ -298,8 +298,9 @@ Rules for every style (Eugene, 2026-12-11/12, from his G2 checks):
 - Small-text floor ("Rain Archive recipe", his pick 2026-12-12): Blex Mono (IBM Plex Mono) at weight 400-500, cap
   height at least 4.5 px, level 14-15, black or level <= 1 behind it, no perspective warp below about 6 px cap. A bold
   font at this size plugs the letters' counters (Phosphor Strata's Roboto Mono 700 lists, A/B 2026-12-12).
-- Glows: small and faint, like Veil Meridian's clock bloom. Fade them by pixel pattern (fixed low ink, 8x8 Bayer lit
-  fraction from `app/src/fine-text.ts` `dither`), not by brightness.
+- Glows (Eugene, 2026-12-12): no glow on open glass. With 16 levels a glow over blank background "looks terrible";
+  Rain Archive and Veil Meridian have none. A glow inside a panel's own fill is fine (Smoked Optics, Prism Chassis keep
+  theirs).
 - Slot names in Settings > HUD home are unique within a style (numbered repeats).
 
 A HUD style is a module under `app/src/hud-home/styles/` that implements `HudStyle` (`styles/types.ts`; its header
