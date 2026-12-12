@@ -166,12 +166,25 @@ test('full lists and long text stay inside 576x288 with zero warnings', () => {
       { from: 'Alexandria', text: 'Following up on the very long presentation deck for tomorrow morning review' },
       { from: 'Priya', text: 'Updated every single appendix slide and attached benchmark numbers' },
       { from: 'Operations', text: 'Build pipeline 418 finished cleanly across all regional targets' },
-      { from: 'Extra', text: 'Fourth item should not overflow the 3-line list' },
+      { from: 'Maya', text: 'Notes ready for review across every regional team' },
+      { from: 'Sam', text: 'Flight lands at 18:10 local time at terminal three' },
+      { from: 'Jules', text: 'Added two mockups to the shared review folder' },
+      { from: 'Dana', text: 'Ship build 415 tonight once checks finish' },
+      { from: 'Extra', text: 'Eighth item should not overflow the 7-line list' },
+    ],
+    codingMessages: [
+      { from: 'atlas', text: 'Import skips duplicate entries cleanly across shards' },
+      { from: 'beacon', text: 'Retry harness passed all 48 timeout assertions' },
+      { from: 'tandem', text: 'Tab order fixed across Settings and HUD home cards' },
+      { from: 'quartz', text: 'Chart layout fits narrow mobile viewports cleanly' },
+      { from: 'cobalt', text: 'Cache warmup finishes in under two hundred ms' },
+      { from: 'lumen', text: 'Sync integration tests green across all targets' },
+      { from: 'extra', text: 'Seventh item should not overflow the 6-line list' },
     ],
     coding: [
       { state: 'waiting', ws: 'hud-style-veil-meridian-long-branch', text: 'Approve long multi-module refactor before merge' },
       { state: 'done', ws: 'markets-analytics-pipeline', text: 'All 1800 integration tests passed cleanly' },
-      { state: 'done', ws: 'extra-workspace', text: 'Third item should not overflow the 2-line list' },
+      { state: 'done', ws: 'extra-workspace', text: 'Third item should not overflow' },
     ],
   });
   const frame = buildFrame(hud, demoDes, d);
@@ -375,6 +388,8 @@ test('compact scale matches Vector Ledger / Rain Archive reference range and til
   for (const id of ['u1', 'u2', 'u3', 'u4', 'u5', 'ix1', 'ix2', 'tk1', 'tk2', 'msgs', 'code']) {
     assert.ok(capOf(id) >= 4.5 && capOf(id) <= 5.2, `${id} cap ${capOf(id)} within 4.5-5.2 px`);
   }
+  assert.equal(slots.get('msgs').lines, 7, 'left messages list renders up to 7 rows (Round 5)');
+  assert.equal(slots.get('code').lines, 6, 'right coding messages list renders up to 6 rows (Round 5)');
   assert.equal(veil.crescentSlope(98, 'left', 'off'), 0, 'Off mode is strictly flat');
   assert.ok(veil.crescentSlope(98, 'left', 'full') > veil.crescentSlope(98, 'left', 'subtle') && veil.crescentSlope(98, 'left', 'subtle') > 0, 'upper-left tilts down-right progressively');
   assert.ok(veil.crescentSlope(200, 'left', 'full') < veil.crescentSlope(200, 'left', 'subtle') && veil.crescentSlope(200, 'left', 'subtle') < 0, 'lower-left tilts up-right progressively');
@@ -428,11 +443,41 @@ test('curved canopy, perspective side panels and smooth glows meet contrast >= 1
     return px;
   };
 
+  const dFullLists = rData.hudData(demoDes, {
+    now: NOW,
+    offsetMinutes: OFFSET_MIN,
+    modules: MODULES,
+    ball: 0,
+    active: 0,
+    textFilter,
+    ...rHome.hudDemoInputs(NOW, rData.designMarkets(demoDes)),
+    messages: [
+      { from: 'Alex', text: 'Still on for lunch tomorrow?' },
+      { from: 'Priya', text: 'Sent the deck, see page 4' },
+      { from: 'Ops', text: 'Build 412 passed' },
+      { from: 'Maya', text: 'Notes ready for review' },
+      { from: 'Sam', text: 'Flight lands at 18:10' },
+      { from: 'Jules', text: 'Added two mockups' },
+      { from: 'Dana', text: 'Ship build 415 tonight' },
+    ],
+    codingMessages: [
+      { from: 'atlas', text: 'Import skips dupes.' },
+      { from: 'beacon', text: 'Retries pass.' },
+      { from: 'tandem', text: 'Tab order fixed.' },
+      { from: 'quartz', text: 'Chart fits mobile.' },
+      { from: 'cobalt', text: 'Cache warms fast.' },
+      { from: 'lumen', text: 'Sync tests green.' },
+    ],
+  });
+
   const modePixels = new Map();
   for (const [label, data, perspective, minContrast] of [
     ['Veil Meridian Demo (full)', d, 'full', 10],
     ['Veil Meridian Demo (subtle)', d, 'subtle', 10],
     ['Veil Meridian Demo (off)', d, 'off', 8],
+    ['Veil Meridian 7x6 lists (full)', dFullLists, 'full', 10],
+    ['Veil Meridian 7x6 lists (subtle)', dFullLists, 'subtle', 10],
+    ['Veil Meridian 7x6 lists (off)', dFullLists, 'off', 8],
     ['Veil Meridian no meetings (full)', { ...d, meetings: [] }, 'full', 10],
   ]) {
     const canvas = createCanvas(W, H);
@@ -446,7 +491,22 @@ test('curved canopy, perspective side panels and smooth glows meet contrast >= 1
     assert.deepEqual(plain(frame.report.warnings), [], `${label} warnings`);
     assert.equal(frame.report.texts.filter(t => t.clipped).length, 0, `${label} zero clipped Demo text`);
     const pixels = tilesToScreen(frame.tiles);
-    if (data === d) modePixels.set(perspective, pixels);
+    if (data === dFullLists) {
+      modePixels.set(perspective, pixels);
+      assert.equal(frame.report.texts.filter(t => t.slot === 'msgs').length, 7, `${label} renders 7 message rows`);
+      assert.equal(frame.report.texts.filter(t => t.slot === 'code').length, 6, `${label} renders 6 coding message rows`);
+      const railBox = frame.report.slots.find(s => s.id === 'modules').box;
+      const msgsBox = frame.report.slots.find(s => s.id === 'msgs').box;
+      const codeBox = frame.report.slots.find(s => s.id === 'code').box;
+      assert.equal(hits(msgsBox, railBox), false, `${label} 7-row msgs clears bottom rail`);
+      assert.equal(hits(codeBox, railBox), false, `${label} 6-row code clears bottom rail`);
+      const kc = demoDes.global.keepClear;
+      const kx0 = Math.floor(W / 2 - kc.w / 2), kx1 = Math.ceil(W / 2 + kc.w / 2);
+      const ky0 = Math.floor(H / 2 - kc.h / 2), ky1 = Math.ceil(H / 2 + kc.h / 2);
+      let kcLit = 0;
+      for (let y = ky0; y < ky1; y++) for (let x = kx0; x < kx1; x++) if (pixels[y * W + x] > 0) kcLit++;
+      assert.equal(kcLit, 0, `${label} keeps 192x120 centre 100% clear`);
+    }
     assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast, maxFill: 0, label });
   }
 
@@ -462,10 +522,10 @@ test('curved canopy, perspective side panels and smooth glows meet contrast >= 1
   for (const [name, x0, y0, x1, y1] of [
     ['top-left canopy weather', 140, 4, 250, 26],
     ['top-right canopy meeting', 326, 4, 480, 26],
-    ['left usage bars & labels', 44, 88, 152, 168],
-    ['left messages list', 38, 174, 190, 224],
-    ['right markets & dividers', 416, 94, 536, 164],
-    ['right coding alerts', 416, 176, 534, 218],
+    ['left usage bars & labels', 44, 56, 152, 142],
+    ['left 7-row messages list', 34, 148, 192, 244],
+    ['right markets & dividers', 412, 72, 536, 140],
+    ['right 6-row coding messages', 392, 148, 538, 232],
     ['bottom meridian rail', 192, 240, 384, 266],
   ]) {
     const dOffSub = diffRect(pxOff, pxSub, x0, y0, x1, y1);

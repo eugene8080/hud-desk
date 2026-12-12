@@ -3564,8 +3564,8 @@ function hudCanvas(): HudCanvas | null {
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 async function hudMessages(): Promise<{ items: HudMessage[]; unread: number }> {
   if (!chat || !modules.includes('chat')) return { items: [], unread: 0 };
-  const page = await chat.list(0, 10);
-  const unread = page.items.filter(item => item.unread).sort((a, b) => b.date - a.date).slice(0, 4);
+  const page = await chat.list(0, 15);
+  const unread = page.items.filter(item => item.unread).sort((a, b) => b.date - a.date).slice(0, 7);
   const items: HudMessage[] = [];
   for (const item of unread) {
     const kept = hudMessageCache.get(item.id);

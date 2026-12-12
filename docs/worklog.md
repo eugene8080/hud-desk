@@ -49,6 +49,32 @@ and taller for the purpose of fitting 4 rows of wider text`).
   (up to date), full suite `node --test --test-concurrency=8 tests/*.test.mjs` (`1,881` passed / `2` skipped / `0`
   failed). Not done: merge to `main`, push, beta upload, or real G2 hardware test (left to coordinator).
 
+2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_c1fbbb2eb388`; branch
+`eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `6ca79c0`, NOT merged back, no beta, no push): **Veil
+Meridian round 5** (`app/src/hud-home/styles/veil-meridian.ts`, `app/src/main.ts`) from Eugene's marked screenshot
+(`add 4 rows of text to the bottom right and bottom left elements so we can read more messages`):
+- **Expanded bottom lists (+4 rows each)**: shifted the 5 left usage bars (`u1..u5`, `y = 66..130`, `16 px` pitch) and
+  4 right market rows (`mkt..tk2`, `y = 82..130`, `16 px` pitch, horizontally aligned with `u2..u5`) upward into the
+  open upper aperture, expanding bottom-left `msgs` (`feed.messages`) from `3 -> 7` rows (`y = 158..236`, `13 px` pitch,
+  `x = leftArcX(y)+8..191`) and bottom-right `code` (`feed.codingMessages`) from `2 -> 6` rows (`y = 158..223`, `13 px`
+  pitch, `x = 396..rightArcX(y)-8`, mirroring `msgs` along the lower-right curve). Raised live `hudMessages()` in
+  `app/src/main.ts` from `4` to `7` unread chats (`chat.list(0, 15)` -> `.slice(0, 7)`); `bridge/hud.mjs` already
+  supplies `6` coding messages.
+- **Single-run warped rows & legibility**: unified each list row into one continuous warped `Blex Mono 400` (`5.0 px`)
+  run so head+body share zero warp seam and hold post-warp `cap >= 4.5 px`, `minContrast = 10` (`Subtle`/`Full`) and
+  `minContrast = 8` (`Off`), `maxFill = 0`, `0` clipped lines across 7×6 Demo lists, `93.2%` clear glass (`0` lit pixels
+  inside the `192 × 120` clear centre), `0` glow/bloom pixels (`post()` no-op), and zero overlap with the bottom
+  meridian rail (`CODE..MKTS`) across `Off / Subtle / Full`.
+- **Previews, tests & checks**: rendered and sent `compare-r5.png` (`now R4 | after R5 7×6`), `compare-perspective.png`
+  (`Off | Subtle | Full` with 7×6 rows), and refreshed 6-style `all-styles-combined.png` to Eugene's Telegram; exported
+  to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\` and
+  `...\all-styles-combined.png`. Updated `tests/hud-style-veil-meridian.test.mjs` (asserts `msgs.lines = 7`,
+  `code.lines = 6`, 7×6 NAPI-canvas contrast/clip/keepClear/rail-clearance/tilt checks across `Off/Subtle/Full`) and
+  `docs/hud-home/styles/veil-meridian.md`. Verified: `npx --prefix app tsc -p app --noEmit` (0 errors),
+  `npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (up to date), and full suite
+  `node --test --test-concurrency=8 tests/*.test.mjs` (`1,880` passed, `2` skipped, `0` failed). NOT done: merge to
+  `main`, beta upload, push, or physical G2 check.
+
 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_65001a7b3efd`; branch
 `eugene8080/hud-track2-visdev` fast-forwarded to `main` `ac2dd08`, NOT merged back, no beta, no push): **Rain Archive
 round 4** (`app/src/hud-home/styles/rain-archive.ts`) from Eugene's G2 feedback (`background dot matrix not a nice

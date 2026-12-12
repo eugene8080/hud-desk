@@ -15,7 +15,8 @@ import { arcWarp, bladeWarp, drawWarpedRun, type TextWarpSpec } from './text-war
 
 const W = 576;
 const H = 288;
-const RIGHT_COL_X0 = 420;
+const RIGHT_COL_X0 = 416;
+const RIGHT_LIST_X0 = 396;
 
 // ---- Aperture curve geometry (576 x 288) ------------------------------------------------
 const SIDE_Y0 = 32;
@@ -113,25 +114,25 @@ export const VEIL_MERIDIAN_SLOTS: VeilSlot[] = [
   makeSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'canopy', row: 'topR', order: 0, align: 'left', x: 386, y: 20, w: 54, cap: 5.0, brightness: 15, prefix: 'NEXT ', sep: ' · ' }),
   makeSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'canopy', row: 'topR', order: 1, align: 'left', x: 432, y: 20, w: 94, cap: 5.0, brightness: 15, upper: true, sep: ' · ' }),
 
-  // Left side: 5 compact LLM usage bars (Blex Mono 400 4.8 px, 16 px pitch; follows left curve in Subtle/Full)
-  makeSlot({ id: 'u1', kind: 'bar', field: 'claude.5h', role: 'meter', x: 76, y: 96, w: 72, h: 3, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'u2', kind: 'bar', field: 'claude.week', role: 'meter', x: 73, y: 112, w: 72, h: 3, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'u3', kind: 'bar', field: 'codex.week', role: 'meter', x: 71, y: 128, w: 72, h: 3, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'u4', kind: 'bar', field: 'cursor.plan', role: 'meter', x: 71, y: 144, w: 72, h: 3, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'u5', kind: 'bar', field: 'agy.gemini.week', role: 'meter', x: 73, y: 160, w: 72, h: 3, cap: 4.8, brightness: 15 }),
+  // Left side: 5 compact LLM usage bars (Blex Mono 400 5.0 px, 16 px pitch; follows left curve in Subtle/Full)
+  makeSlot({ id: 'u1', kind: 'bar', field: 'claude.5h', role: 'meter', x: 76, y: 66, w: 72, h: 3, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'u2', kind: 'bar', field: 'claude.week', role: 'meter', x: 73, y: 82, w: 72, h: 3, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'u3', kind: 'bar', field: 'codex.week', role: 'meter', x: 71, y: 98, w: 72, h: 3, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'u4', kind: 'bar', field: 'cursor.plan', role: 'meter', x: 71, y: 114, w: 72, h: 3, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'u5', kind: 'bar', field: 'agy.gemini.week', role: 'meter', x: 73, y: 130, w: 72, h: 3, cap: 5.0, brightness: 15 }),
 
-  // Left side: newest rolling messages (Blex Mono 400 4.75 px, 13 px pitch; follows lower-left curve in Subtle/Full)
-  makeSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', align: 'left', x: 102, y: 186, w: 138, lines: 3, step: 13, cap: 4.75, brightness: 15 }),
+  // Left side: newest rolling messages (7 lines, Blex Mono 400 5.0 px, 13 px pitch; follows lower-left curve in Subtle/Full)
+  makeSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', align: 'left', x: 102, y: 158, w: 148, lines: 7, step: 13, cap: 5.0, brightness: 15 }),
 
-  // Right side: compact markets glance (Blex Mono 400 4.8-5.0 px, 16 px pitch; follows right curve in Subtle/Full)
-  makeSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'market', row: 'm1', align: 'right', x: 486, y: 104, w: 104, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'market', row: 'm2', align: 'right', x: 486, y: 120, w: 104, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'market', row: 'm3', align: 'right', x: 486, y: 136, w: 104, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 0, align: 'right', x: 472, y: 152, w: 60, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 1, align: 'right', x: 514, y: 152, w: 46, cap: 4.8, brightness: 15 }),
+  // Right side: compact markets glance (Blex Mono 400 5.0 px, 16 px pitch; aligned with u2..u5, follows right curve in Subtle/Full)
+  makeSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'market', row: 'm1', align: 'right', x: 486, y: 82, w: 104, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'market', row: 'm2', align: 'right', x: 486, y: 98, w: 104, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'market', row: 'm3', align: 'right', x: 486, y: 114, w: 104, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 0, align: 'right', x: 472, y: 130, w: 60, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 1, align: 'right', x: 514, y: 130, w: 46, cap: 5.0, brightness: 15 }),
 
-  // Right side: newest coding messages (2 lines, Blex Mono 400 4.8 px, 14 px pitch; follows lower-right curve in Subtle/Full)
-  makeSlot({ id: 'code', kind: 'list', field: 'feed.codingMessages', role: 'list', align: 'right', x: 486, y: 186, w: 106, lines: 2, step: 14, cap: 4.8, brightness: 15 }),
+  // Right side: newest coding messages (6 lines, Blex Mono 400 5.0 px, 13 px pitch; mirrors msgs along lower-right curve in Subtle/Full)
+  makeSlot({ id: 'code', kind: 'list', field: 'feed.codingMessages', role: 'list', align: 'right', x: 486, y: 158, w: 140, lines: 6, step: 13, cap: 5.0, brightness: 15 }),
 
   // Bottom meridian rail (compact 5.8 px cap, 6.2 px selected, 184 px span; curves along meridian arc)
   makeSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 254, w: 184, cap: 5.8, brightness: 15 }),
@@ -845,7 +846,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     let maxY = 0;
 
     if (!items.length) {
-      const rowX0 = isRight ? RIGHT_COL_X0 : Math.round(leftArcX(s.y) + 9);
+      const rowX0 = isRight ? RIGHT_LIST_X0 : Math.round(leftArcX(s.y) + 9);
       drawText('--', rowX0, s.y, font, s.brightness <= 6 ? s.brightness : lv(s.brightness, -2), 'left', s.id, 40);
       return [rowX0, s.y - meta.cap / 2 - 1, rowX0 + 100, s.y + meta.cap / 2 + 2];
     }
@@ -855,11 +856,11 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       let x0: number;
       let maxW: number;
       if (isRight) {
-        const edgeR = Math.round(rightArcX(y) - 14);
-        x0 = RIGHT_COL_X0;
+        const edgeR = Math.round(rightArcX(y) - 8);
+        x0 = RIGHT_LIST_X0;
         maxW = Math.max(40, edgeR - x0);
       } else {
-        x0 = Math.round(leftArcX(y) + 10);
+        x0 = Math.round(leftArcX(y) + 8);
         // Generous room for full unclipped Demo sentences while staying cleanly left of keepClear (x=192).
         maxW = Math.max(40, 191 - x0);
       }
@@ -882,15 +883,15 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         px(mx - 1, my, 2, 2, s.brightness <= 6 ? s.brightness : lv(s.brightness, 1));
       }
 
-      const pieces: Piece[] = [];
       const dim = s.brightness <= 6;
-      if (it.head) {
-        pieces.push({ text: it.body ? `${it.head}: ` : it.head, level: dim ? s.brightness : 15 });
-      }
-      if (it.body) {
-        pieces.push({ text: it.body, level: dim ? s.brightness : 15 });
-      }
-      const box = drawPieces(pieces, x0 + markW, y, font, 'left', s.id, maxW - markW, pieces.length - 1, warp, anchorX);
+      const lineLevel = dim ? s.brightness : 15;
+      const fullLine = it.head && it.body ? `${it.head}: ${it.body}` : (it.head || it.body);
+      const beforeLen = R.texts.length;
+      const drawnW = drawText(fullLine, x0 + markW, y, font, lineLevel, 'left', s.id, maxW - markW, warp, anchorX);
+      const t = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
+      const box: [number, number, number, number] = t
+        ? [t.x0, t.y0, t.x1, t.y1]
+        : [x0 + markW, y - meta.cap / 2 - 1, x0 + markW + drawnW, y + meta.cap / 2 + 2];
       minX = Math.min(minX, x0, box[0]);
       maxX = Math.max(maxX, x0 + maxW, box[2]);
       minY = Math.min(minY, box[1]);
