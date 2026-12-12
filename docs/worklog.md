@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.287 (app only, bridge 1.0.282): merged b6cefdc (Codex: phone Settings wording from Eugene's
+pen review, 37 strokes in 13 regions, on top of the compact proposal he accepted; nine languages; small marks ignored
+as taps (his answer); Temperature and unit on one row; shortened Open-Meteo and mail-signature disclosures kept;
+5,179 -> 4,772 words). Running: Veil Meridian side lines, Prism Chassis full perspective (round 3). NOT done: his
+phone check.
+
 2026-12-12 UTC beta 1.0.286 (app only, bridge 1.0.282): merged 4b795ce (Antigravity: Veil Meridian orb, clock and
 crescent glows by 8x8 Bayer pattern fade at fixed L3, Eugene's pick B; Veil and Prism Chassis small text on the Rain
 Archive recipe; Veil clear glass 79.6% -> 92.0%, Prism 68.0% -> 69.6%). HUD style rules written into
