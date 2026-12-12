@@ -13,6 +13,23 @@ const overlap = (boxes, gap = 0) => boxes.some((a, i) => boxes.slice(i + 1).some
   a.left < b.right + gap && b.left < a.right + gap && a.top < b.bottom + gap && b.top < a.bottom + gap));
 const xBoxes = labels => labels.map(label => axes.xRect(label));
 
+test('intraday price ticks light three adjacent pixels on the same row as their gridline', t => {
+  const rules = [];
+  const rect = fine.Surface.prototype.rect;
+  t.mock.method(fine.Surface.prototype, 'rect', function (x, y, w, h, level) {
+    // Record full plot-width gridlines so the check follows the chart when its layout changes.
+    if (x > 10 && w > 400 && h === 1 && level === 85) rules.push({ x, y });
+    return rect.call(this, x, y, w, h, level);
+  });
+  const series = demo.demoIntraday('FBKM US Equity', Date.parse('2026-12-10T21:00:00Z'));
+  const tiles = glasses.renderCompanyPage({ kind: 'intraday', series }, 'terminus', 15, 0, 1, 'Demo data');
+  const pixel = (x, y) => tiles[2 * Math.floor(y / 144) + Math.floor(x / 288)][(y % 144) * 288 + x % 288];
+  assert.ok(rules.length >= 3, 'the fixture draws intermediate prices between the extremes');
+  for (const { x, y } of rules) {
+    assert.deepEqual([3, 2, 1].map(dx => pixel(x - dx, y)), [255, 255, 255], `tick at ${x},${y}`);
+  }
+});
+
 test('nice steps cover the range in three to five labels', () => {
   const prices = axes.niceValueTicks(180, 190);
   assert.ok(prices.values.length >= 3 && prices.values.length <= 5);

@@ -123,6 +123,15 @@ test('every tap target is at least 44 px: buttons, fields, rows, segments, tabs,
   assert.doesNotMatch(css, /min-height: (?:[0-3]?\d|4[0-3])px/);
 });
 
+test('a narrow Markets row reserves eight characters for the ticker and lets the quote time wrap', () => {
+  assert.match(css, /\.mkt-sym\s*\{[^}]*min-width:\s*8ch\b/);
+  assert.match(css, /\.mkt-px\s*\{[^}]*min-width:\s*0\b/);
+});
+
+test('calendar account letters keep their own width in account headings and calendar rows', () => {
+  assert.match(css, /\.cal-head > \.tag,\s*\.cal-row > \.tag\s*\{[^}]*flex:\s*none\b/);
+});
+
 test('chevrons are 20 px and turn with aria-expanded; selects show a 20 px down chevron in the muted colour', () => {
   assert.match(css, /\.chev \{ flex: none; width: 20px; height: 20px;/);
   assert.match(css, /\[aria-expanded="true"\] > \.chev \{ transform: rotate\(90deg\); \}/);

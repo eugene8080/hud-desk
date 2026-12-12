@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC regression audit (NOT merged). Reviewed 284 historical behaviour fixes on main at
+`04fdb9c`. The offline UI reproduces four losses from `dfb1f1e`. Back loses the selected headline,
+paper or PC library root, and a full metered Feed page emits ten rows into nine native body slots.
+Six new tests failed with the old behaviour and passed on current code. They cover the HUD Settings
+picker, phone Markets cache and ticker width, chart tick pixels, calendar badge width and first-run
+bridge pairing. Current counts are 276 guarded, four undone and four unsure. See
+[the regression audit](regression-audit.md) for the test and fixing commit per row.
+All 101 tests in the changed files passed, as did app tsc. An earlier full run passed 1,908 with two skips. The final full run hit host CIM timeouts in the bridge child/pipe and restart dry-run checks. The coordinator confirmed the host failure and will rerun before merge.
+
 2026-12-12 UTC beta 1.0.301 (app only, bridge 1.0.298): merged 30e4f00 (Codex: Coding replies open at their
 first row; 7378413 had made completion redraws follow the tail; regression test). NOT done: his G2 check.
 

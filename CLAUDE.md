@@ -111,6 +111,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC regression audit (NOT merged). [284 fixes](docs/regression-audit.md), 276 guarded,
+  four undone by `dfb1f1e` in Feed and PC library navigation or layout, four unsure. Six new tests.
 - 2026-12-12 UTC beta 1.0.301 (app only, bridge 1.0.298): Coding replies open at the first row.
 - 2026-12-12 UTC worker coding-reply-top (Codex, task `task_54fa16b0b7a4`, NOT merged). The glasses and phone
   preview start newly arrived and finished Coding replies on their first row. Browsing older pages pauses live changes.
