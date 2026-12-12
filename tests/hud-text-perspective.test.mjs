@@ -1,5 +1,5 @@
 // Perspective text for Prism Chassis & Veil Meridian (2026-12-11):
-// - 4x supersampled warp primitives (bladeWarp, arcWarp, warpAlphaBuffer) and the 8 px cap-height guard;
+// - 4x supersampled warp primitives (bladeWarp, arcWarp, warpAlphaBuffer) and the MIN_FULL_WARP_CAP (5.0 px) guard;
 // - per-style 'Text perspective: Off / Subtle / Full' (default Full) stored with style overrides;
 // - Settings > HUD home picker (shown only on perspective styles, localized in all nine languages);
 // - Off / Subtle / Full rendering on both Veil Meridian and Prism Chassis with zero warnings & 100% clear centre.
@@ -49,16 +49,16 @@ function controller(over = {}) {
   return home.createHudHome(deps);
 }
 
-test('effectivePerspective enforces the 8 px post-warp cap-height guard', () => {
-  assert.equal(textWarp.MIN_FULL_WARP_CAP, 8);
-  assert.equal(textWarp.effectivePerspective('off', 19), 'off');
-  assert.equal(textWarp.effectivePerspective('off', 5), 'off');
-  assert.equal(textWarp.effectivePerspective('subtle', 19), 'subtle');
-  assert.equal(textWarp.effectivePerspective('subtle', 5), 'subtle');
-  assert.equal(textWarp.effectivePerspective('full', 19), 'full');
-  assert.equal(textWarp.effectivePerspective('full', 8), 'full');
-  assert.equal(textWarp.effectivePerspective('full', 7.9), 'subtle');
-  assert.equal(textWarp.effectivePerspective('full', 5.4), 'subtle');
+test('effectivePerspective enforces the 5.0 px post-warp cap-height guard', () => {
+  assert.equal(textWarp.MIN_FULL_WARP_CAP, 5);
+  assert.equal(textWarp.effectivePerspective('off', 13.5), 'off');
+  assert.equal(textWarp.effectivePerspective('off', 4.5), 'off');
+  assert.equal(textWarp.effectivePerspective('subtle', 13.5), 'subtle');
+  assert.equal(textWarp.effectivePerspective('subtle', 4.5), 'subtle');
+  assert.equal(textWarp.effectivePerspective('full', 13.5), 'full');
+  assert.equal(textWarp.effectivePerspective('full', 5), 'full');
+  assert.equal(textWarp.effectivePerspective('full', 4.9), 'subtle');
+  assert.equal(textWarp.effectivePerspective('full', 4.5), 'subtle');
 });
 
 test('bladeWarp and arcWarp forward/inverse mappings roundtrip and warpAlphaBuffer anti-aliases smoothly', () => {
@@ -211,37 +211,37 @@ test('Veil Meridian and Prism Chassis render Off, Subtle and Full with zero warn
       results[mode] = plain(frame.report.texts);
     }
 
-    // Verify Off vs Subtle vs Full produce genuinely distinct warped text coordinates for >= 8 px headline/rail runs.
+    // Verify Off vs Subtle vs Full produce genuinely distinct warped text coordinates for >= 5.0 px headline/rail runs.
     const boxSpanY = (texts, slotId) => {
       const hit = texts.filter(t => t.slot === slotId);
       assert.ok(hit.length > 0, `${id} draws ${slotId}`);
       return Math.max(...hit.map(t => t.y1)) - Math.min(...hit.map(t => t.y0));
     };
     if (id === 'prism-chassis') {
-      // Clock (19 px cap) gets stronger skew from off -> subtle -> full
+      // Clock (13.5 px cap) gets stronger skew from off -> subtle -> full
       const offSpan = boxSpanY(results.off, 'time');
       const subSpan = boxSpanY(results.subtle, 'time');
       const fullSpan = boxSpanY(results.full, 'time');
       assert.ok(subSpan > offSpan, `Prism Chassis clock tilts in Subtle (${subSpan.toFixed(1)} > ${offSpan.toFixed(1)})`);
       assert.ok(fullSpan > subSpan, `Prism Chassis clock tilts more in Full (${fullSpan.toFixed(1)} > ${subSpan.toFixed(1)})`);
-      // Small weather run (5.6 px < 8 px) falls back to Subtle in Full mode
+      // Small weather run (4.5 px < 5.0 px) falls back to Subtle in Full mode
       assert.deepEqual(
         results.subtle.filter(t => t.slot === 'wx1'),
         results.full.filter(t => t.slot === 'wx1'),
-        'Prism Chassis small text (<8 px) falls back to Subtle in Full mode',
+        'Prism Chassis small text (<5.0 px) falls back to Subtle in Full mode',
       );
     } else {
-      // Meridian rail (8.0 px cap) curves progressively off -> subtle -> full
+      // Meridian rail (5.4-5.8 px cap) curves progressively off -> subtle -> full
       const offSpan = boxSpanY(results.off, 'modules');
       const subSpan = boxSpanY(results.subtle, 'modules');
       const fullSpan = boxSpanY(results.full, 'modules');
       assert.ok(subSpan > offSpan, `Veil Meridian rail curves in Subtle (${subSpan.toFixed(1)} > ${offSpan.toFixed(1)})`);
       assert.ok(fullSpan > subSpan, `Veil Meridian rail curves more in Full (${fullSpan.toFixed(1)} > ${subSpan.toFixed(1)})`);
-      // Small left crescent meter (5.4 px < 8 px) falls back to Subtle in Full mode
+      // Small left crescent meter (4.7 px < 5.0 px) falls back to Subtle in Full mode
       assert.deepEqual(
         results.subtle.filter(t => t.slot === 'u1'),
         results.full.filter(t => t.slot === 'u1'),
-        'Veil Meridian small text (<8 px) falls back to Subtle in Full mode',
+        'Veil Meridian small text (<5.0 px) falls back to Subtle in Full mode',
       );
     }
   }

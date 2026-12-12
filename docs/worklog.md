@@ -16,6 +16,36 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_381356dadbf1`; branch
+`eugene8080/hud-style-veil-meridian` merged `main` `87f2910`, NOT merged back, no beta, no push): rescaled **Veil
+Meridian** (`app/src/hud-home/styles/veil-meridian.ts`) and **Prism Chassis**
+(`app/src/hud-home/styles/prism-chassis.ts`) to match the compact scale of **Vector Ledger** (v1.2) and **Rain
+Archive**, updated shared `app/src/hud-home/styles/text-warp.ts` (`MIN_FULL_WARP_CAP` `8 -> 5.0 px` with S-curve
+stem-contrast hinting so `4.5–5.4 px` warped glyphs keep open counters and crisp `L13–15` stems), and replaced Veil
+Meridian's large bottom orb spotlight (`86 × 52 px`, `L4.6`) with a small, faint **pattern-faded orb halo** reusing
+`app/src/fine-text.ts`'s exported 8×8 Bayer `dither(k)` and `BAYER8` in absolute screen coordinates (`r = 3.2` pearl +
+`<= 5 px` halo at one fixed `L3` ink level, fill fraction stepping `1/2 -> 5/16 -> 1/4 -> 1/8 -> 1/16 -> 0`, matching
+the `L3 / <= 5 px` clock bloom). Sent early scale 4-ups, pattern-fade A/B boards (brightness vs 8×8 Bayer vs Tube
+scanline for orb, clock, and washes — kept smooth clock bloom and smooth `L4 -> 1` crescent washes after A/B showed
+dots looked busy around `14:32` and `4.7 px` bars; switched orb to Bayer pattern fade at once), and the combined
+6-style merged contact sheet (`Vector Ledger`, `Rain Archive`, `Smoked Optics`, `Phosphor Strata`, `Veil Meridian`,
+`Prism Chassis`) to Eugene's Telegram; exported `compare-scale.png`, `preview.png`, `compare.png`,
+`compare-perspective.png` to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`
+(plus `ab-pattern-full.png`, `ab-pattern-zoom.png`) and `...\04-prism-chassis\` (plus `all-styles-combined.png`).
+Measured results (576×288, 16 levels, Demo): **Veil Meridian** clock `16.5 -> 13.5`, date/canopy `5.5 -> 4.8`, bars
+`5.4 -> 4.7`, exchange `5.6 -> 5.0`, markets/lists `5.2–5.4 -> 4.5`, rail `8.0–8.4 -> 5.4–5.8` (span `236 -> 184`),
+clear glass `74.6% -> 79.6%`, `keepClear` `192 × 120` (0 lit), `0` clipped Demo strings, `minContrast = 12`
+(Full/Subtle) / `11` (Off); **Prism Chassis** clock `19.0 -> 13.5`, date `8.2 -> 5.2`, meeting `7.0 -> 5.2`, rail
+`6.4 -> 5.2` (dock `192 -> 174`), weather/exchange/bars/markets/lists `5.1–6.0 -> 4.5`, blade interior fills `<= L1`,
+clear glass `57.3% -> 68.0%`, `keepClear` `280 × 152` (0 lit), `0` clipped Demo strings, `minContrast = 11`
+(Off/Subtle/Full). Added scale bounds, pattern-fade orb bounds, and real-canvas `assertTextContrast` (`>= 10`) tests in
+`tests/hud-style-veil-meridian.test.mjs` and `tests/hud-style-prism-chassis.test.mjs`, updated
+`tests/hud-text-perspective.test.mjs` (`MIN_FULL_WARP_CAP = 5.0`) and the cross-style orb-peak check in
+`tests/hud-rain-archive.test.mjs`. Verified: `npx --prefix app tsc -p app --noEmit` (0 errors),
+`npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (up to date), and full suite
+`node --test --test-concurrency=8 tests/*.test.mjs` (`1,874` passed, `2` skipped, `0` failed). NOT done: merge to
+`main`, beta upload, push, or physical G2 check.
+
 2026-12-12 UTC beta 1.0.283 (app only, bridge 1.0.282): from Eugene's G2 check of 1.0.282 ('extra dimming is
 supposed to be universal'; Rain Archive glows too strong; 'contextual menu to allow user to change between the
 different huds'): merged 0b25bc6 (Rain Archive clock bloom = Veil Meridian's r=3 stroke bloom, side panels and

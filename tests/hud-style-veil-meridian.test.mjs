@@ -6,9 +6,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { loadI18n } from './load-i18n.mjs';
 import { appLoader } from './app-loader.mjs';
+import { assertTextContrast } from './hud-contrast.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 
 const transpile = path => ts.transpileModule(readFileSync(new URL(`../app/src/${path}`, import.meta.url), 'utf8'), {
@@ -319,10 +322,9 @@ test('standard complication swaps, rail positions and determinism all hold', () 
   assert.equal(Buffer.compare(Buffer.from(r1.rgba), Buffer.from(r2.rgba)), 0);
 });
 
-test('veil washes and bottom rail glow peak around level 4-5, decay monotonically and use at least 4 distinct levels before 0', () => {
-  // 1. Continuous analytical wash profiles (left crescent, right crescent, bottom rail glow)
+test('veil crescent washes stay smooth L4->1 while bottom orb glow is small, faint (<=L3, <=5px) and fades by 8x8 Bayer pattern', () => {
+  // 1. Continuous analytical crescent wash profiles (left and right)
   assert.ok(veil.CRESCENT_WASH_PEAK >= 3.5 && veil.CRESCENT_WASH_PEAK <= 5.5, `crescent peak ${veil.CRESCENT_WASH_PEAK}`);
-  assert.ok(veil.RAIL_GLOW_PEAK >= 3.5 && veil.RAIL_GLOW_PEAK <= 5.5, `rail glow peak ${veil.RAIL_GLOW_PEAK}`);
 
   const checkProfile = (name, samples) => {
     assert.ok(samples[0] >= 3.5 && samples[0] <= 5.5, `${name} starts around L4-5, got ${samples[0].toFixed(2)}`);
@@ -336,23 +338,26 @@ test('veil washes and bottom rail glow peak around level 4-5, decay monotonicall
     assert.ok(levels.size >= 4, `${name} uses at least 4 distinct non-zero levels before 0, got [${[...levels].sort().join(', ')}]`);
   };
 
-  // Left crescent inward from arc at equator (y = 144)
+  // Left crescent inward from arc at equator (y = 144, leftArcX = 28)
   const leftSamples = [];
-  for (let x = 40; x <= 195; x++) leftSamples.push(veil.crescentWashLevel(x, 144, 'left'));
+  for (let x = 29; x <= 185; x++) leftSamples.push(veil.crescentWashLevel(x, 144, 'left'));
   checkProfile('left crescent wash', leftSamples);
 
-  // Right crescent inward from arc at equator (y = 144)
+  // Right crescent inward from arc at equator (y = 144, rightArcX = 548)
   const rightSamples = [];
-  for (let x = 535; x >= 380; x--) rightSamples.push(veil.crescentWashLevel(x, 144, 'right'));
+  for (let x = 547; x >= 390; x--) rightSamples.push(veil.crescentWashLevel(x, 144, 'right'));
   checkProfile('right crescent wash', rightSamples);
 
-  // Bottom meridian pearl glow radially outward along x
-  const bx = 190, by = veil.bottomArcY(bx);
-  const railSamples = [];
-  for (let dx = 0; dx <= 96; dx++) railSamples.push(veil.railGlowLevel(bx + dx, by - 8, bx, by));
-  checkProfile('bottom rail glow', railSamples);
+  // 2. Bottom orb glow parameters within clock bloom bounds (peak <= L3, gone by 5 px past pearl edge)
+  assert.ok(veil.ORB_GLOW_INK >= 1 && veil.ORB_GLOW_INK <= veil.CLOCK_BLOOM_PEAK, `orb glow ink L${veil.ORB_GLOW_INK} <= clock bloom L${veil.CLOCK_BLOOM_PEAK}`);
+  assert.ok(veil.ORB_GLOW_RADIUS <= 5, `orb glow radius ${veil.ORB_GLOW_RADIUS} <= 5 px`);
+  const fillSteps = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map(d => veil.orbGlowFillSixteenths(d));
+  assert.deepEqual(fillSteps, [8, 5, 4, 2, 1, 0], 'orb pattern fill fraction steps down 1/2 -> 5/16 -> 1/4 -> 1/8 -> 1/16 -> 0');
+  for (let i = 1; i < fillSteps.length; i++) {
+    assert.ok(fillSteps[i] <= fillSteps[i - 1], `fill fraction monotonic at ring ${i}`);
+  }
 
-  // 2. Actual 16-level quantized post() pixels on a clean canvas (no text/arc pixels interfering)
+  // 3. Actual 16-level quantized post() pixels on a clean canvas (no text/arc pixels interfering)
   const hud = makeHud();
   const style = veil.veilMeridian(hud);
   const demoDes = home.demoDesign(style.design);
@@ -368,7 +373,7 @@ test('veil washes and bottom rail glow peak around level 4-5, decay monotonicall
   const qLeftLevels = new Set();
   let prevMean = Infinity;
   let maxLeft = 0;
-  for (let x = 42; x <= 188; x += 4) {
+  for (let x = 31; x <= 175; x += 4) {
     let sum = 0;
     for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) {
       const l = lvlAt(x + dx, 142 + dy);
@@ -383,26 +388,111 @@ test('veil washes and bottom rail glow peak around level 4-5, decay monotonicall
   assert.ok(maxLeft >= 4 && maxLeft <= 5, `quantized left wash peak around L4-5, got L${maxLeft}`);
   assert.ok(qLeftLevels.size >= 4, `quantized left wash uses >= 4 non-zero levels: [${[...qLeftLevels].sort().join(', ')}]`);
 
-  // Rail glow quantized scan outward from pearl centre
-  const qRailLevels = new Set();
+  // Bottom orb quantized pattern audit: one fixed low ink level (L3), gone past 5 px from pearl edge, fill fraction falls with distance.
   const railSlot = frame.design.slots.find(s => s.kind === 'modules');
-  const sp = (railSlot.w ?? 236) / MODULES.length;
-  const px0 = Math.round(railSlot.x - (railSlot.w ?? 236) / 2 + sp * 0.5);
-  const py0 = Math.round(veil.bottomArcY(px0) - 8);
-  let prevRail = Infinity;
-  let maxRail = 0;
-  for (let dx = 0; dx <= 92; dx += 4) {
-    let sum = 0;
-    for (let oy = 0; oy < 4; oy++) for (let ox = 0; ox < 4; ox++) {
-      const l = lvlAt(px0 + dx + ox, py0 - 2 + oy);
-      if (l > maxRail) maxRail = l;
-      if (l > 0) qRailLevels.add(l);
-      sum += l;
+  const sp = (railSlot.w ?? 184) / MODULES.length;
+  const bx = railSlot.x - (railSlot.w ?? 184) / 2 + sp * 0.5;
+  const by = veil.bottomArcY(bx);
+  const orbLevels = new Set();
+  let maxOrbEdgeDist = 0;
+  let innerLit = 0, innerTot = 0, outerLit = 0, outerTot = 0;
+  for (let y = Math.floor(by - 18); y <= Math.min(H - 1, Math.ceil(by + 18)); y++) {
+    for (let x = Math.floor(bx - 18); x <= Math.ceil(bx + 18); x++) {
+      const edgeDist = Math.hypot(x - bx, y - by) - veil.ORB_CORE_RADIUS;
+      const l = lvlAt(x, y);
+      if (l > 0) {
+        orbLevels.add(l);
+        if (edgeDist > maxOrbEdgeDist) maxOrbEdgeDist = edgeDist;
+      }
+      if (edgeDist > 0 && edgeDist <= 2) { innerTot++; if (l > 0) innerLit++; }
+      else if (edgeDist > 2 && edgeDist <= 5) { outerTot++; if (l > 0) outerLit++; }
     }
-    const mean = sum / 16;
-    assert.ok(mean <= prevRail + 1e-6, `quantized rail glow monotonic at dx=${dx}: ${mean} > ${prevRail}`);
-    prevRail = mean;
   }
-  assert.ok(maxRail >= 4 && maxRail <= 5, `quantized rail glow peak around L4-5, got L${maxRail}`);
-  assert.ok(qRailLevels.size >= 4, `quantized rail glow uses >= 4 non-zero levels: [${[...qRailLevels].sort().join(', ')}]`);
+  assert.deepEqual([...orbLevels], [veil.ORB_GLOW_INK], `orb glow lights pixels at ONE fixed low ink level L${veil.ORB_GLOW_INK}`);
+  assert.ok(maxOrbEdgeDist <= veil.ORB_GLOW_RADIUS + 1e-6, `orb glow gone past ${veil.ORB_GLOW_RADIUS} px (max=${maxOrbEdgeDist.toFixed(2)})`);
+  const innerFrac = innerLit / Math.max(1, innerTot);
+  const outerFrac = outerLit / Math.max(1, outerTot);
+  assert.ok(innerFrac > outerFrac && outerFrac > 0, `orb pattern fill fraction falls with distance (${innerFrac.toFixed(2)} -> ${outerFrac.toFixed(2)})`);
+});
+
+test('compact scale matches Vector Ledger / Rain Archive reference range across every role', () => {
+  const slots = new Map(veil.VEIL_MERIDIAN_SLOTS.map(s => [s.id, s]));
+  const capOf = id => slots.get(id).cap;
+
+  assert.ok(capOf('time') >= 12 && capOf('time') <= 16, `clock cap ${capOf('time')} within 12-16 px`);
+  for (const id of ['date', 'wx1', 'wx2', 'wx3', 'mtg1', 'mtg2']) {
+    assert.ok(capOf(id) >= 4.5 && capOf(id) <= 5.8, `${id} cap ${capOf(id)} within 4.5-5.8 px`);
+  }
+  for (const id of ['u1', 'u2', 'u3', 'u4', 'u5', 'ix1', 'ix2', 'tk1', 'tk2', 'msgs', 'code']) {
+    assert.ok(capOf(id) >= 4.3 && capOf(id) <= 5.2, `${id} cap ${capOf(id)} within 4.3-5.2 px`);
+  }
+  assert.ok(capOf('mkt') >= 4.5 && capOf('mkt') <= 6.0, `exchange cap ${capOf('mkt')} within 4.5-6.0 px`);
+  assert.ok(capOf('modules') >= 4.8 && capOf('modules') <= 6.2, `rail cap ${capOf('modules')} within 4.8-6.2 px`);
+  assert.ok(slots.get('modules').w <= 200, `rail span ${slots.get('modules').w} <= 200 px`);
+  const kc = veil.VEIL_MERIDIAN_DESIGN.global.keepClear;
+  assert.ok(kc.w >= 180 && kc.h >= 110, `keepClear ${kc.w}x${kc.h} >= 180x110`);
+});
+
+test('every text run meets >= 10 contrast on real canvas across Off, Subtle and Full perspective modes', () => {
+  const realLoad = appLoader({ globals: { document: { createElement: () => createCanvas(1, 1) } } });
+  const rFonts = realLoad('hud-home/hud-fonts.ts');
+  const rData = realLoad('hud-home/hud-data.ts');
+  const rRender = realLoad('hud-home/hud-render.ts');
+  const rHome = realLoad('hud-home/hud-home.ts');
+  const rVeil = realLoad('hud-home/styles/veil-meridian.ts');
+
+  const hud = rRender.hudRenderer({ global: { font: 'blexmono', labelFont: 'blexmono' }, slots: [] });
+  for (const id of ['robotomono', 'blexmono', 'chakra']) {
+    const p = fileURLToPath(new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url));
+    assert.ok(GlobalFonts.registerFromPath(p, hud.VFONTS[id].family), `load ${id}`);
+  }
+  const style = rVeil.veilMeridian(hud);
+  const demoDes = rHome.demoDesign(style.design);
+  const textFilter = rFonts.hudTextFilter(Object.values(hud.FONTS));
+  const d = rData.hudData(demoDes, {
+    now: NOW,
+    offsetMinutes: OFFSET_MIN,
+    modules: MODULES,
+    ball: 0,
+    active: 0,
+    textFilter,
+    ...rHome.hudDemoInputs(NOW, rData.designMarkets(demoDes)),
+  });
+  d.coding = [
+    { state: 'waiting', ws: 'hud-home', text: 'Approve plan' },
+    { state: 'done', ws: 'markets', text: 'Tests pass' },
+  ];
+
+  const tilesToScreen = tiles => {
+    const px = new Uint8Array(W * H);
+    const origins = [[0, 0], [288, 0], [0, 144], [288, 144]];
+    for (let t = 0; t < 4; t++) {
+      const [ox, oy] = origins[t];
+      for (let y = 0; y < 144; y++) {
+        for (let x = 0; x < 288; x++) px[(oy + y) * W + (ox + x)] = tiles[t][y * 288 + x];
+      }
+    }
+    return px;
+  };
+
+  for (const [label, data, perspective] of [
+    ['Veil Meridian Demo (full)', d, 'full'],
+    ['Veil Meridian Demo (subtle)', d, 'subtle'],
+    ['Veil Meridian Demo (off)', d, 'off'],
+    ['Veil Meridian no meetings (full)', { ...d, meetings: [] }, 'full'],
+  ]) {
+    const canvas = createCanvas(W, H);
+    const frame = rRender.renderStyleFrame(style, hud, { ctx: canvas.getContext('2d') }, demoDes, data, {
+      bridge: true,
+      demo: true,
+      perspective,
+      userLevel: 15,
+      now: () => NOW,
+    });
+    assert.deepEqual(plain(frame.report.warnings), [], `${label} warnings`);
+    assert.equal(frame.report.texts.filter(t => t.clipped).length, 0, `${label} zero clipped Demo text`);
+    const pixels = tilesToScreen(frame.tiles);
+    // Veil Meridian preserves soft L1-L4 perimeter washes; every run still achieves >= 10 contrast over <= L3 local fill.
+    assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 10, maxFill: 3, label });
+  }
 });

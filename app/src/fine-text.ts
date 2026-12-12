@@ -157,16 +157,16 @@ export type TurnBackground = typeof TURN_BACKGROUNDS[number];
 export const DEFAULT_TURN_BACKGROUND: TurnBackground = 'dimreplies';
 export const SCAN_PITCH = 3;
 const SCAN_TEXT = 0.62;
-const scanRow = (y: number, pitch = SCAN_PITCH) => y % pitch === pitch - 1;
+export const scanRow = (y: number, pitch = SCAN_PITCH) => y % pitch === pitch - 1;
 // The standard 8x8 ordered-dither (Bayer) matrix, built from the 4x4 one: entry
 // 4 * BAYER4[y & 3][x & 3] + [[0, 2], [3, 1]][(y >> 2) & 1][(x >> 2) & 1]. Because the 2x2 term is
 // below 4, BAYER8 < 4k lights exactly the pixels BAYER4 < k does: whole counts of 16 keep their
 // 4x4 patterns, and half counts (2.5 of 16 = 10 of 64) add every other 4x4 block's next pixel.
 const BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-const BAYER8 = Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) =>
+export const BAYER8 = Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) =>
   4 * BAYER4[y & 3][x & 3] + [[0, 2], [3, 1]][(y >> 2) & 1][(x >> 2) & 1]));
 // k of 16 pixels lit (k a multiple of 1/4), spread as evenly as the grid allows.
-const dither = (k: number) => {
+export const dither = (k: number) => {
   const of64 = Math.round(k * 4);
   return (x: number, y: number) => BAYER8[y & 7][x & 7] < of64;
 };
@@ -200,7 +200,7 @@ export function turnBackgroundLabel(option: TurnBackground): string {
   return t('backgroundInk', option);
 }
 // A tube band: dark on its scanline rows, `fill` of 16 lit elsewhere.
-const tubeLit = ({ pitch, fill }: { pitch: number; fill: number }) => (x: number, y: number) => !scanRow(y, pitch) && dither(fill)(x, y);
+export const tubeLit = ({ pitch, fill }: { pitch: number; fill: number }) => (x: number, y: number) => !scanRow(y, pitch) && dither(fill)(x, y);
 // Which pixels of a band a background lights, in absolute screen coordinates so the pattern
 // stays continuous across rows and fonts with odd line heights.
 // 2026-11-29: each half of its 1.0.112 pattern (comment above TURN_BACKGROUNDS).
