@@ -1,5 +1,5 @@
 # HUD Desk lifestyle video: storyboard and build
-Updated: 2026-12-09 (UTC)
+Updated: 2026-12-10 (UTC)
 
 Eugene's idea (2026-12-08): four everyday situations, 60-90 s. Each is an AI-made WIDE shot of a person wearing smart
 glasses, then a THROUGH-THE-LENS shot: the real HUD Desk display, recorded in the official G2 simulator with the store
@@ -203,6 +203,117 @@ Ways out: dispute the claim with the Pixabay licence (the Short plays again when
 59 s or less (a claim then only takes the ads); or music with no Content ID claim (YouTube Audio Library). The 16:9
 version uploaded as a normal video is not under this rule.
 
+## The Short: 9:16, 58.4 s (2026-12-10 UTC)
+
+Eugene, 2026-12-10: "make the vertical Short 59 s or less". A third cut, `9x16-short`: the 9:16 layout, the same four
+situations and end card, shorter shots. Each scene's `short` in `scripts/make-video.mjs` (and `SHORT_END`) sets its
+lengths, rounded up to whole 16-frame blocks; a POV keeps the 9:16 cut's pacing up to its cut, so everything inside a
+shot happens at the same second as in the 9:16 cut. `scripts/video-compose.py` refuses to join a Short over 59 s and
+deletes the old file. Build: `node scripts/make-video.mjs --lifestyle --cut short` (the other cuts are not touched).
+
+| Shot       | 9:16 (s) | Short (s) | What the Short leaves out |
+|------------|---------:|----------:|---------------------------|
+| cafe wide  |    5.333 |     4.800 | the last 0.53 s |
+| cafe POV   |   10.133 |     7.467 | the end of his hands clip, 2.3 s after the swipe's page turn |
+| plane wide |    5.333 |     4.267 | the last 1.07 s |
+| plane POV  |   14.933 |     8.533 | everything from the hold (`until: 5`): the Contents menu, the list and the chapter ('To Sherlock Holmes she is always *the* woman.'); it ends on the book's printed contents, 2.0 s after the book opens |
+| couch wide |    5.333 |     4.267 | the last 1.07 s |
+| couch POV  |    9.600 |     9.600 | nothing |
+| store wide |    5.333 |     4.267 | the last 1.07 s |
+| store POV  |   13.867 |    13.333 | 0.53 s of the answer's hold (the answer is on screen 3.6 s) |
+| end card   |    4.800 |     4.267 | 0.53 s |
+| joined     |   72.267 |    58.400 | 8 crossfades of 0.3 s in both |
+
+Shot starts in the Short: 0, 4.500, 11.667, 15.633, 23.867, 27.833, 37.133, 41.100 and 54.133 s.
+
+The POV framing stays the centred 9:16 crop (Eugene, 2026-12-10: "no good, go back to the original sub 1 minute
+version"). Tried the same day and rejected, both 9:16 cuts: (1) a crop moved per situation (cafe centred at 66 % of
+the clip's width, plane 35 %, store 42 %) to show the phone swipe and the plane finger: "shows half the keyboard";
+(2) the cafe and plane clips as a wider band at the bottom with black above (cafe 24-86 % of the width, plane 6-77 %):
+"no good". Code reverted (commits 99c5f8d and 57346eb). He chose the original framing over both, knowing the centred
+crop leaves out the cafe phone (67-78 % of the clip's width) and the plane hand (23-37 %).
+
+Sound (script `music/lifestyle_master_short.py` in the lifestyle folder, gitignored like the other mix scripts; the same
+v4 chain: 44.1 kHz, no resampler, float, 24-bit WAV masters `music/master441-short-music.wav` and `-narrated.wav`, muxed
+with `-c:v copy` and Windows `aac_mf` 320k):
+
+- Music-only: Product Launch 0-16.735 s, then the same two-bar loop (joins at 16.74, 23.14 ... 55.14 s), 3 s fade out on
+  the end card; the decoded MP3 at -1.0 dB. -10.0 LUFS, true peak +1.4 dBTP (the source's own overs, as v4).
+- Narrated: Jonas Blakewood from 1.640 s (a bar line in its intro, two bars before v4's 6.089 s; its beat comes in at
+  6.3 s, during the cafe POV) to its own ending with no jump; 0.5 s fade in, 0.6 s fade out with the picture; the cut
+  ends 0.36 s before the track's last decay (below -50 dB). Voice, bed and ducking as v4. -16.2 LUFS (v4 -15.7: more of
+  the Short is under the voice), true peak -1.0 dBTP.
+- Narration: the same nine takes, each at the same offset inside its shot as in the 9:16 cut (the script reads the shot
+  starts of both cuts from the clips and stops if a line would reach the next shot's crossfade): 0.500, 4.987 ('Swipe'
+  at 9.44 s, his swipe 9.70 s), 12.100, 16.133, 24.283, 30.617, 37.567, 42.080 / 49.580 (n8 split as in v4; 'the
+  answer appears' with the answer at 50.8 s) and 54.567 s.
+
+Output in `out/`: `hud-desk-lifestyle-9x16-short-music.mp4` and `hud-desk-lifestyle-9x16-short-narrated.mp4`, 1080x1920,
+picture 58.400 s, AAC 58.421 s (the encoder's last frame). For YouTube: upload one of these as the Short. The 72.3 s
+9:16 joined files (`hud-desk-lifestyle-9x16.mp4`, `-music.mp4`, `-narrated.mp4`) were deleted 2026-12-10 at Eugene's
+request ("delete these three that are over one minute"); their shot clips in `out/9x16/` and the WAV masters remain.
+A build with no `--cut` (or `--cut 9x16`) makes the silent `hud-desk-lifestyle-9x16.mp4` again.
+
+## The Short rendered with HyperFrames (2026-12-10 UTC)
+
+Eugene, 2026-12-10: "render the lifestyle short with hyperframes. start a new folder. don't overright". Made: the same cut
+through HyperFrames (CLI 0.10.28 through the pinned plugin launcher), with no extras: no new titles, captions or
+transitions (those wait on his answer). Nothing in `out/`, `out/9x16-short/` or `music/` changed: the project reads byte
+copies, SHA-1 checked against the sources (`asset-sha1.txt`).
+
+- Folder `hyperframes/` in the lifestyle folder (gitignored): the project `lifestyle-short/` (`index.html` is the whole
+  composition; `assets/shots/` the nine shot clips of `out/9x16-short/`; `assets/sound/` the two WAV masters;
+  `assets/vendor/gsap.min.js` GSAP 3.15.0 from the CLI's own vendored copy, so the render browser fetches no CDN), the
+  renders in `hyperframes/out/`, and two measuring scripts, `compare_with_ffmpeg_cut.py` and `contact_sheet.py`.
+- Composition: the nine shots as `<video>` clips on two alternating lanes at the Short's shot starts (frames 0, 135,
+  350, 469, 716, 835, 1114, 1233, 1624; times rounded down to 4 decimals, so no shot loses its first frame). Each
+  incoming shot's opacity rises linearly over 0.3 s (the same mix as ffmpeg's xfade=fade); the first shot fades in from
+  black over 0.5 s, the end card out over 0.6 s. One `<audio>` carries the master; the variable `soundtrack` (music only
+  by default, or narrated) picks it. `check`: 0 errors, one warning `first_frame_empty` (frame 0 is black, as in the
+  published file).
+- Render: `render --quality delivery --fps 30 -o ../out/hud-desk-lifestyle-9x16-short-hf-music.mp4`, and the same with
+  `--variables '{"soundtrack":"assets/sound/master441-short-narrated.wav"}'` for `-hf-narrated.mp4` (1 min 12 s and
+  1 min 5 s). Telemetry off (`HYPERFRAMES_NO_TELEMETRY=1`); no usage note or feedback sent to HeyGen. The preview
+  (Studio) was not started: it is a long-running server (CLAUDE.md 'Terminal policy') and opens the default browser.
+
+Measured against the published files (`hyperframes/out/compare-music.json`, `compare-narrated.json`,
+`contact-hf-vs-published.png`):
+
+|                     | Published (ffmpeg join)                        | HyperFrames                                        |
+|---------------------|------------------------------------------------|----------------------------------------------------|
+| Picture             | 58.400 s, 1752 frames, H.264 High yuv420p 30 fps | 58.400 s, 1752 frames, H.264 High yuv420p 30 fps |
+| Video bit rate      | 4.8 Mbit/s, a key frame every 1 s, no colour tags | 9.3 Mbit/s, 8 key frames (every 8.3 s), tagged BT.709 |
+| File (music only)   | 37,572,201 B                                   | 69,593,348 B                                       |
+| Sound               | AAC-LC 44.1 kHz 320 kbit/s (Windows aac_mf), 58.421 s | AAC-LC 48 kHz 192 kbit/s (ffmpeg's own AAC), 58.400 s |
+| Music-only level    | -10.1 LUFS, true peak +0.5 dBTP                | -11.4 LUFS, true peak -1.3 dBTP                    |
+| Narrated level      | -16.2 LUFS, true peak -1.0 dBTP                | -16.2 LUFS, true peak -1.1 dBTP                    |
+
+- Timing: the same. Per-frame PSNR, HyperFrames against published: median 39.5 dB, minimum 35.8 dB, no frame under
+  35 dB. In every shot the same frame matches better than the published frame one before or after, so no shot slipped
+  by a frame. Sound against the master: lag 0.0 ms.
+- Picture fidelity: the published file is closer to the shot clips, at half the bit rate. Six mid-shot frames against
+  the source clips: published luma 48.5-55.9 dB, chroma 48.2-58.3 dB; HyperFrames luma 45.7-49.1 dB, chroma 40.7-48.6 dB.
+  In the glasses panel of the four POV shots, HyperFrames chroma is 36.4-40.4 dB (published 44.9-48.7 dB). The
+  difference sits on thin saturated green: the glasses' text and 'HUD Desk' (the contact sheet's |diff| x8 row).
+  HyperFrames decodes each clip to images and composites them in the browser; the published join mixes in yuv420p. The
+  exact lossy step inside HyperFrames is not traced. Whether it shows at normal size: not checked by Eugene.
+- Colour: mean difference under 0.5 of 255 levels (Y +0.2, U and V -0.4): no matrix or range shift.
+- Music-only sound: HyperFrames turns the loud passages down. Of the 0.5 s windows, those whose master peak is above
+  -3 dBFS (111 of 116) lose 0.1-1.75 dB (median 1.2 dB); the quieter ones pass at 0 dB. Sample peak -1.5 dBFS. A hand
+  run of the CLI's own ffmpeg mix (amix normalize=0, float, 48 kHz) and AAC steps keeps the level (-10.1 LUFS,
+  +0.5 dBFS), so the limiting happens in another stage of the render (not traced). Null test after level match: the
+  residual is 23.1 dB below the music and 25.6 dB below the narrated mix, which is ffmpeg's own AAC encoder (the v3
+  notes above measured -23 dB for it). YouTube plays both files at -14 LUFS, so the level difference is not heard
+  there; the limiting still changes the music-only track's peaks.
+- Narrated sound: level unchanged (gain -0.04 dB); the narrated master peaks at -1.0 dBTP and passes.
+- Claude Eyes (narrated render): 58.4 s, nine scenes S1-S9 (15 cuts: the glasses' page changes inside the POV shots
+  count as cuts), all nine narration lines in the transcript, and the glasses text read by OCR (the code, the 1897
+  article, the yogurt answer).
+- The two HyperFrames renders have identical pictures (PSNR inf).
+
+To edit it in Studio: `node %USERPROFILE%\.claude\skills\hyperframes\scripts\plugin-cli.mjs preview` in
+`hyperframes/lifestyle-short/` (an Orca terminal tab).
+
 ## Build
 
 ```
@@ -214,6 +325,7 @@ node scripts/video-assets.mjs --lifestyle
 node scripts/make-video.mjs --lifestyle --capture        # record L1-L4, then build
 node scripts/make-video.mjs --lifestyle                  # build again from the recordings (e.g. when the AI clips arrive)
 node scripts/make-video.mjs --lifestyle --join           # join the order.txt lists again
+node scripts/make-video.mjs --lifestyle --cut short      # build and join only the vertical Short (also: 16x9, 9x16)
 ```
 
 Folder: `VIDEO_LIFESTYLE_DIR`, else the main checkout's `.local/video/lifestyle/` (gitignored). Eugene's clips go in it as
@@ -232,10 +344,11 @@ clip plays once from the start and the last frame holds. The end card sits over 
 
 Output in `<folder>/out/`:
 
-- `16x9/` (1920x1080) and `9x16/` (1080x1920): one clip per shot, `01-cafe-wide`, `02-cafe-pov`, ... `09-end`; the tour's
+- `16x9/` (1920x1080), `9x16/` and `9x16-short/` (1080x1920; the Short, below): one clip per shot, `01-cafe-wide`, `02-cafe-pov`, ... `09-end`; the tour's
   clip format (H.264 High yuv420p, 30 fps, GOP 30 closed, AAC 48 kHz silent track, whole 16-frame blocks), so any subset
   joins with `-c copy`. `order.txt` per folder: delete or add lines; a hand-edited list is kept (it may name a placeholder
   or its real clip: the build finds the other).
-- `hud-desk-lifestyle-16x9.mp4`, `hud-desk-lifestyle-9x16.mp4`: the shots of each order.txt with 0.3 s crossfades, a
-  0.5 s fade in and 0.6 s fade out, silent.
+- `hud-desk-lifestyle-16x9.mp4`, `hud-desk-lifestyle-9x16.mp4`, `hud-desk-lifestyle-9x16-short.mp4`: the shots of each
+  order.txt with 0.3 s crossfades, a 0.5 s fade in and 0.6 s fade out, silent. The Short is refused (and its old file
+  deleted) when its shots would join to more than 59 s.
 - `hud-desk-lifestyle-contact-sheet.png`: one frame per shot, a row per cut. `capture/LN/`: the recordings.

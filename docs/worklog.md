@@ -2856,6 +2856,78 @@ automation app can restart Tailscale on a failed /healthz. Options A (app: class
 retry), B (automation recipe in docs), C (relay failover) wait on Eugene's choice. The 'Cannot reach your PC' text
 still says "bridge and tunnel" (tunnel removed in 1.0.73): not changed here.
 
+2026-12-10 UTC lifestyle Short rendered with HyperFrames (worktree huddesk-vid, Claude; Eugene's request through the
+coordinator: "render the lifestyle short with hyperframes. start a new folder. don't overright"). New gitignored folder
+`.local/video/lifestyle/hyperframes/`: the project `lifestyle-short/` (the nine shot clips of out/9x16-short/ and the
+two WAV masters as SHA-1-checked copies, 0.3 s linear crossfades, 0.5 s fade in, 0.6 s fade out, a `soundtrack`
+variable) and the renders `out/hud-desk-lifestyle-9x16-short-hf-music.mp4` and `-hf-narrated.mp4` (58.400 s, 1752
+frames, 1080x1920). Same cut only, no extras (titles, captions, transitions wait on his answer). Nothing in out/ or
+music/ changed. Checked: HyperFrames `check` 0 errors (warning: frame 0 black, as published); per-frame PSNR against the
+published Short median 39.5 dB, no frame slipped; sound lag 0 ms; Eyes: nine scenes, all nine narration lines, glasses
+text readable. Differences: the HyperFrames picture is further from the shot clips (glasses-panel chroma 36.4-40.4 dB
+against 44.9-48.7 dB published) at twice the bit rate (9.3 vs 4.8 Mbit/s, 69.6 vs 37.6 MB); sound is 48 kHz ffmpeg AAC
+192k (published 44.1 kHz aac_mf 320k); the music-only sound is limited by about 1.2 dB on loud passages (-11.4 vs
+-10.1 LUFS, peak -1.5 dBFS; stage not traced), the narrated sound unchanged (-16.2 LUFS). Not done: the Studio
+preview (long-running server, opens the default browser); no usage note or feedback sent to HeyGen (telemetry off).
+Open: Eugene's choice of extras, if any. Details: docs/video/storyboard-lifestyle.md 'The Short rendered with HyperFrames'.
+
+2026-12-10 UTC lifestyle Short PUBLISHED on YouTube by Eugene: https://www.youtube.com/shorts/MG6FFBWgG-8, the
+music-only file out/hud-desk-lifestyle-9x16-short-music.mp4 (58.4 s, centred POV framing, commit 930850a). Open: the
+claim's track (Studio) is still unread.
+
+2026-12-10 UTC lifestyle: the three 72.3 s 9:16 joined files deleted at Eugene's request ("delete these three that are
+over one minute"): out/hud-desk-lifestyle-9x16.mp4 (72.27 s, 43,491,729 B), -music.mp4 and -narrated.mp4 (72.28 s,
+46,361,283 B each), checked against his screenshot's sizes before deleting. Kept: the Short (three files, 58.4 s), the
+16:9 cut (three files), the 9:16 shot clips in out/9x16/ and the WAV masters. A build with no `--cut` remakes the silent
+9:16 join.
+
+2026-12-10 UTC lifestyle 9:16 framing reverted to the first Short (worktree huddesk-vid, Claude). Eugene on the band
+version (entry below): "no good, go back to the original sub 1 minute version". Commits 99c5f8d (povCropX, note above
+the display) and 57346eb (povSpan) reverted in code; scripts/ and the storyboard's earlier text are identical to
+bc365db, plus a storyboard note of the two rejected framings. Both 9:16 cuts rebuilt with `--cut 9x16,short` (centred
+POV crop, the plane note under the display) and remuxed from the unchanged WAV masters. The 16:9 cut not touched.
+
+2026-12-10 UTC lifestyle 9:16 cafe and plane POV as a band with black above (worktree huddesk-vid, Claude). Eugene on
+the shifted crops (entry below): the cafe "shows half the keyboard, i want to see the whole keyboard and the phone"; the
+plane: "i want to see both feet, the tv and the left hand ... maybe leave a bit of black space at the top?". A 9:16 crop
+is 32 % of the clip's width and cannot hold that. New scene `povSpan` [x0, x1] (LoopClip/StillClip span, band_frame in
+video-compose.py; 9:16 cuts only): that part of the clip's width across the frame, as a band at the bottom, black above
+with a 60 px fade. Cafe [0.24, 0.86] (band 980 px), plane [0.06, 0.77] (856 px), chosen on a mock-up of the source
+frames first; the store keeps povCropX 0.42, the couch the centred crop. Rebuilt `--scene L1,L2 --cut 9x16,short` and
+remuxed (72.28 s and 58.42 s). Checked with Eyes on the Short at 6.5, 9.5, 16.2 and 18.4 s: the whole keyboard, the
+phone and both hands (the right hand on the phone mid-swipe at 9.5 s); the window, the TV, both knees and the left
+hand; the caption and the note on black above. Previews sent. The 16:9 cut not touched.
+
+2026-12-10 UTC lifestyle 9:16 POV window (worktree huddesk-vid, Claude; no app or bridge change). Eugene on the first
+Short: "cannot see the swipe on the phone in the cafe scene", nor the plane's index finger. Checked with Eyes on his
+POV clips (2560x1440): the 9:16 POV shots cut the middle 32 % of the width (34-66 %); the cafe phone is at 67-78 % (tap
+3.3-3.5 s, swipe right to left 4.8-5.2 s), the plane hand at 23-37 % (the finger lifts and swipes 2.25-2.75 s and
+3.0-3.5 s), the store cup at 30-45 %, the couch clip has no hands. The same crop was in the 72.3 s 9:16 cut since
+2026-12-08, not new in the Short. Fix: scene `povCropX` (make-video.mjs; LoopClip/StillClip crop_x in video-compose.py,
+9:16 cuts only): cafe 0.66, plane 0.35, store 0.42; windows previewed on the source frames first. The first rebuild
+showed the plane's raised finger running into the public-domain note (Eyes, 18.45 s of the Short): in 9:16 the note now
+sits under the caption, above the display. Rebuilt with `--cut 9x16,short` (then `--scene L2`); the 16:9 cut not
+touched; sound unchanged (both 9:16 cuts remuxed from their WAV masters; 72.28 s and 58.42 s). Checked with Eyes on the
+final Short: the cafe tap at 8.0 s and the swipe at 9.4-9.6 s with the phone in frame, the plane hand and finger
+(17.9-19.1 s) clear of the note, the store cup whole. Previews sent again.
+
+2026-12-10 UTC lifestyle video: the vertical Short at 58.4 s (worktree huddesk-vid, Claude; no app or bridge change).
+Eugene: "make the vertical Short 59 s or less" (YouTube blocked the 72.3 s 9:16 cut as a Short on 2026-12-09: over one
+minute with a Content ID claim). A third cut, 9x16-short: scripts/make-video.mjs gives each scene `short` lengths
+(SHORT_END for the end card) and `--cut 16x9|9x16|short`; scripts/video-compose.py renders the 9:16 layout with them
+(Retime `tail`; a POV can end before a step, `until`), refuses a Short over 59 s, and keeps every cut's row in the
+contact sheet. Shots: wides 4.8/4.267 s (5.333), cafe POV 7.467 (10.133), plane POV 8.533 (14.933: ends on the book's
+printed contents, before the hold; the Contents menu and the chapter are out), couch POV 9.6 (unchanged), store POV
+13.333 (13.867; the answer 3.6 s on screen), end 4.267 (4.8). `--cut short` rendered in 2 min 31 s; the 16:9 and 9:16
+clips and joined files kept their 2026-12-08 times (not rebuilt). Sound: new music/lifestyle_master_short.py (gitignored,
+beside the v4 script, same chain): music-only Product Launch with the same two-bar loop (-10.0 LUFS, +1.4 dBTP as v4);
+narrated on Jonas Blakewood from 1.640 s to its own ending, no jump (-16.2 LUFS, -1.0 dBTP); each narration line at the
+same offset inside its shot as in the 9:16 cut, checked by the script against the next crossfade. Output:
+out/hud-desk-lifestyle-9x16-short-music.mp4 and -narrated.mp4, picture 58.400 s, AAC 58.421 s. Checked: ffprobe
+durations; eight frames (cafe swipe, plane list and book contents with no hold badge, couch release, store answer,
+end card). NOT done: no listen by ear (the agent cannot hear; levels and placements measured only); the upload and the
+claim's track are Eugene's; no 16:9 change (not under the Shorts rule). Branch eugene8080/huddesk-vid, not merged.
+
 2026-12-10 UTC privacy policy and home page brought up to the current data flows (coordinator; website only, no app or
 bridge change). Eugene, 2026-12-10: "update the public privacy page". The policy (store/privacy-and-terms.md ->
 site/privacy.html, `npm run site:privacy`) dated 3 Dec still said Whisper on the PC transcribes voice and Ollama reads
