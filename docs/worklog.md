@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker regression-guards (Codex, task `task_29796b229bca`, NOT merged). Added golden PNGs
+for all seven registered styles using the glasses frame renderer, a fixed clock and offline Demo data.
+`npm run golden:update` regenerates the references. A one-pixel mismatch failed with the correct count and
+produced both PNGs in `.local/golden-diff/`. The workflow runs on Windows with Node 24.23.0, on every push
+and on pull requests to main, and uploads HUD diffs from failed runs. On main base `4e6d481`, the local
+workflow commands passed both clean installs, typecheck, and app build. The suite passed 1,903 tests with
+2 skips and 0 failures. After merging and pushing main, the coordinator checks the Windows job under
+GitHub Actions > test for the pushed main commit. Beta and push remain with the coordinator.
+
 2026-12-12 UTC beta 1.0.300 (app only, bridge 1.0.298): 1.0.299 re-uploaded with the public 'new since 1.0.233'
 note: the HUD home resubmission candidate (Eugene: newest build). NOT done: submission (Eugene clicks).
 

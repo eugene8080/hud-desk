@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker regression-guards (Codex, task `task_29796b229bca`, NOT merged). Added seven 576 × 288,
+  16-level Demo HUD golden images and `npm run golden:update`. The Windows test workflow uses Node 24.23.0 and
+  runs on every push and on pull requests to main. The first hosted run awaits the coordinator's merge and push.
 - 2026-12-12 UTC beta 1.0.300 (app only, bridge 1.0.298): 1.0.299 with the public note: submission candidate.
 - 2026-12-12 UTC beta 1.0.299 (app only, bridge 1.0.298): Archival Index rename; submission candidate.
 - 2026-12-12 UTC beta 1.0.298 (bridge 1.0.298): News fetch log, swipe-delete, Fetch again.
