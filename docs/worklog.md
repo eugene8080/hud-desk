@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.290 (app only, bridge 1.0.282): merged 959b62d (Antigravity: Advanced slot pickers grouped
+per box or bar group, numbered, no repeated field names, nine languages; the parallel Codex 3e1649a not merged).
+NOT done: his phone check.
+
 2026-12-12 UTC beta 1.0.289 (app only, bridge 1.0.282): merged db94296 (Veil Meridian round 4: concept top canopy
 carries weather and meeting, side-curve perspective on every side element, no glow, 95.0% clear glass) and
 a9cf697 (Rain Archive round 3: clock 19.5 -> 9.75 px cap, no glow, rain veil and threads at L1 and thinned,
