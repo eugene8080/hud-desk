@@ -744,6 +744,8 @@ Your whole desk on your glasses
 
 HUD Desk (formerly Orca Glass) is a super app that puts six apps on G2: Coding, Email, Messaging, Reader, AI Chat and Markets, powered by your own Windows PC or Mac
 
+HUD home: time, weather, markets, messages and AI usage at a glance, in seven styles
+
 Markets: a watchlist, the intraday chart and company pages (valuation, estimates, earnings, segments). Bloomberg blpapi through your PC, or free Twelve Data and FMP keys without a PC
 
 Coding: watch Claude, Codex and agents work live. Answer by voice or keyboard. Support for Orca ADE
@@ -756,7 +758,7 @@ Reader: three tabs: Clipped (share from: phone, desktop Chrome extension, and PD
 
 AI Chat: chat with Claude, Codex, Cursor, Gemini, Qwen and more, or use Ask AI on the email, chat or document you are reading. It can search the web, and check or add events in your Google Calendar
 
-Pictures: view images and zoom in; AI describes them, or redraws their small text sharp so it is readable on G2. Menus in nine languages
+Pictures: zoom in; AI describes them or sharpens small text. Menus in nine languages
 
 Animated menus and pixel fonts optimized for the G2. A Bluetooth keyboard with VSCode, Gmail shortcuts for Desktop experience
 

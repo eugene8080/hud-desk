@@ -1,5 +1,19 @@
 # Even Hub listing — Orca Glass
-Updated: 2026-12-11
+Updated: 2026-12-12
+
+## Draft: resubmission with the HUD home (prepared 2026-12-12; Finance track; build to be chosen, beta 1.0.298 or later; NOT submitted)
+
+Plan (Eugene, 2026-12-11/12): keep 1.0.273 in review as the safety net; submit the HUD home build around 14-15 Dec with 'Add to submission', Finance. If 1.0.273 is published first, write the note as 'new since 1.0.273'.
+
+Build changelog (423 characters):
+
+> 1.0.NNN: new since 1.0.233: HUD home (new): a start screen with time, weather, markets, messages, coding and AI usage, in seven styles (Vector Ledger, Capital Maven, Archival Index and more), every field swappable. Markets (new): watchlist, intraday charts, company pages with estimates, beats, segments and analyst ratings; free Twelve Data and FMP keys on the phone or Bloomberg through your PC. Extra dimming everywhere.
+
+Finance entry text (726 characters; Eugene's 2026-12-11 text plus the HUD home):
+
+> HUD Desk Markets puts financial analysis and market beat on your G2 without ever calling your analyst or broker. The HUD home shows markets at a glance: which exchanges are open, your watchlist prices and moves. A saved watchlist tracks live prices, moves and charts. Track Mkt cap, TEV, forward P/E, EBIT, EPS. Analyst recs, quarterly beats/misses, and segmental revenue. Every page names its data source, the data time and the delay. Data comes from your own free Twelve Data and FMP keys on the phone (no PC needed) or from Bloomberg through your own PC; Demo mode shows invented sample companies for reviewers. Read-only: no trading. New in this release: the HUD home in seven styles, with Capital Maven built for markets.
+
+Description: store/description.txt adds one HUD home paragraph. Screenshots: store/screenshots/portal-1298/ (worker hud-track2-visdev, Demo data). Privacy PDF: store/HUD-Desk-Privacy-and-Terms.pdf (weather paragraph) still to upload in the portal.
 
 ## Draft: next public submission (prepared 2026-12-11; Finance track; build 1.0.273 uploaded with this note: Eugene's choice, after 1.0.272, so that the ANR analyst page is in it; SUBMITTED by Eugene 2026-12-11 16:22 UTC, In review)
 
