@@ -27,7 +27,7 @@ const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const marketModules = Object.create(null);
 marketModules['./markets-synthetic.mjs'] = synthetic;
-for (const name of ['coding-read', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
+for (const name of ['coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -176,7 +176,7 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-s
   { exports: offlineStoreExports, TextEncoder, URL, Intl });
 const aiPhoneExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-phone.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-  { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, require: () => offlineStoreExports });
+  { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : offlineStoreExports });
 const offlineSyncExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-sync.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: offlineSyncExports, setTimeout, require: () => offlineStoreExports });
@@ -452,7 +452,8 @@ test('glasses offer OpenRouter (phone) in New chat before pairing and when the p
     assert.equal(h.phone().modules().offered.includes('reader'), paired, 'paired offline Reader stays available');
     assert.match(container(h, 'body').content, /New chat/);
     await h.pickRow(1);
-    assert.match(container(h, 'body').content, /OpenRouter \(phone\)/);
+    assert.match(container(h, 'body').content, /OpenRouter · your key/);
+    assert.doesNotMatch(container(h, 'body').content, /PC bridge/);
     assert.match(container(h, 'body').content, /Cancel/);
   }
 });
@@ -3143,7 +3144,7 @@ test('Ask AI is available in all three source readers, with direct engine select
       assert.equal(container(h, 'body').content, opening);
       await h.menu(1120); await h.tap();
     }
-    assert.match(container(h, 'body').content, /^> Local \(Ollama\) · free, no web[\s\S]*Claude · cloud, your plan/);
+    assert.match(container(h, 'body').content, /^> Ollama · free, PC bridge[\s\S]*Claude · your plan, PC bridge/);
     assert.doesNotMatch(container(h, 'body').content, /Cursor|OpenRouter/);
     await h.tap();
     assert.equal(container(h, 'body').content.trim(), '');

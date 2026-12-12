@@ -15,9 +15,10 @@ function load(name, require) {
   return exports;
 }
 
-const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, requestPhoneAi, phoneAiCatalog } = load('ai-phone', () => ({}));
+const phoneKeyField = load('phone-key-field', () => ({}));
+const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, requestPhoneAi, phoneAiCatalog } = load('ai-phone', name => (name === './phone-key-field' ? phoneKeyField : {}));
 const { glassTextWidth } = load('text');
-const { aiError, aiPhoneFailure, aiColumns } = load('ai-chat', () => ({ ...i18n, readMarker: () => '-' }));
+const { aiError, aiPhoneFailure, aiTurnFailure, aiTranscript, aiColumns } = load('ai-chat', () => ({ ...i18n, readMarker: () => '-' }));
 const fakeKey = 'invented-test-credential';
 const textModel = 'fixture/text-chat';
 const models = { data: [
@@ -128,6 +129,81 @@ test('maps HTTP, offline, and provider streaming errors to safe words and keeps 
   await assert.rejects(requestPhoneAi(async () => error, fakeKey, PHONE_AI_DEFAULT, ask), /phone ai credits/);
   const cut = new Response('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
   await assert.rejects(requestPhoneAi(async () => cut, fakeKey, PHONE_AI_DEFAULT, ask), /phone ai offline/);
+});
+
+test('OpenRouter errors include HTTP code and scrubbed provider reason on glasses and phone chats', async () => {
+  const errJson = (status, body, headers = {}) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+
+  // 401 with message
+  let err401;
+  await assert.rejects(
+    requestPhoneAi(async () => errJson(401, { error: { code: 401, message: 'User not found.' } }), fakeKey, PHONE_AI_DEFAULT, ask),
+    e => { err401 = e; return e.message === 'phone ai key'; },
+  );
+  assert.equal(aiPhoneFailure(err401), 'Check your OpenRouter key (401: User not found.)');
+
+  // 403 "Key limit exceeded" via full PhoneAi chat turn -> both glasses transcript and phone status see it
+  const backend = storage();
+  const phone = new PhoneAi(prefs(), async () => errJson(403, { error: { code: 403, message: 'Key limit exceeded' } }), async () => backend);
+  await phone.setKey('sk-or-v1-0000111122223333abcd');
+  const chat = await phone.create(choice, null, 'Check key');
+  await phone.send(chat.id, 'Hello');
+  const failedChat = await settled(phone, chat.id);
+  assert.equal(failedChat.error, 'phone ai key');
+  assert.equal(failedChat.errorDetail, '403: Key limit exceeded');
+  assert.equal(aiTurnFailure(failedChat), 'Check your OpenRouter key (403: Key limit exceeded)');
+  assert.match(aiTranscript(failedChat).text, /Check your OpenRouter key \(403: Key limit exceeded\)/);
+
+  // 402 credits and 429 rate limit keep headline and retry-after while adding code + reason
+  let err402;
+  await assert.rejects(
+    requestPhoneAi(async () => errJson(402, { error: { code: 402, message: 'Insufficient credits' } }), fakeKey, PHONE_AI_DEFAULT, ask),
+    e => { err402 = e; return e.message === 'phone ai credits'; },
+  );
+  assert.equal(aiPhoneFailure(err402), 'Add OpenRouter credits (402: Insufficient credits)');
+
+  let err429;
+  await assert.rejects(
+    requestPhoneAi(async () => errJson(429, { error: { code: 429, message: 'Rate limit exceeded' } }, { 'Retry-After': '21' }), fakeKey, PHONE_AI_DEFAULT, ask),
+    e => { err429 = e; return e.message === 'phone ai limit' && e.quota?.retryAfter === 21; },
+  );
+  assert.equal(aiPhoneFailure(err429), 'OpenRouter rate limit reached (429: Rate limit exceeded) retry after 21 s');
+
+  // In-stream SSE payload.error
+  let errStream;
+  const sse = new Response('data: {"error":{"code":403,"message":"Key limit exceeded"}}\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+  await assert.rejects(
+    requestPhoneAi(async () => sse, fakeKey, PHONE_AI_DEFAULT, ask),
+    e => { errStream = e; return e.message === 'phone ai key'; },
+  );
+  assert.equal(aiPhoneFailure(errStream), 'Check your OpenRouter key (403: Key limit exceeded)');
+
+  // Non-JSON / oversized body: bounded read, never throws on bad JSON, keeps HTTP status code only
+  let errHtml;
+  const hugeHtml = '<html>502 Bad Gateway ' + 'x'.repeat(20_000) + '</html>';
+  await assert.rejects(
+    requestPhoneAi(async () => new Response(hugeHtml, { status: 502, headers: { 'Content-Type': 'text/html' } }), fakeKey, PHONE_AI_DEFAULT, ask),
+    e => { errHtml = e; return e.message === 'request rejected'; },
+  );
+  assert.equal(aiPhoneFailure(errHtml), 'Request rejected (502)');
+
+  // Key-like text and Authorization headers are scrubbed; long messages are trimmed to fit glasses limits
+  const secretKey = 'sk-or-v1-0000111122223333abcd';
+  let errScrub;
+  await assert.rejects(
+    requestPhoneAi(async () => errJson(403, {
+      error: {
+        code: 403,
+        message: `Invalid key ${secretKey} in Authorization: Bearer ${secretKey} (also sk-or-v1-9999888877776666wxyz) ` + 'z'.repeat(300),
+      },
+    }), secretKey, PHONE_AI_DEFAULT, ask),
+    e => { errScrub = e; return e.message === 'phone ai key'; },
+  );
+  const shown = aiPhoneFailure(errScrub);
+  assert.doesNotMatch(shown, /sk-or-|00001111|99998888|abcd|wxyz/);
+  assert.match(shown, /\[redacted\]/);
+  assert.ok(new TextEncoder().encode(shown).length < 300, 'trimmed well within glasses page limits');
 });
 
 test('stores chats and local source snapshots, handles a failed turn, merges sorted rows, and deletes', async () => {

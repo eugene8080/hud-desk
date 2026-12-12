@@ -4,6 +4,7 @@ import type { MarketsCache } from './markets-cache';
 import { createTwelveDataReader, TWELVE_DATA, TWELVE_DATA_DELAY, twelveDataSymbol } from './markets-twelve-data';
 import { createFmpReader, FMP, FMP_DEFAULT_WATCHLIST, FMP_DELAY, FMP_NAME, FMP_SOURCE } from './markets-fmp';
 import { COMBINED, COMBINED_MAX, combinedSymbol, createCombinedReader } from './markets-combined';
+import { maskApiKey } from './phone-key-field';
 
 type Storage = { get(key: string): Promise<string>; set(key: string, value: string): Promise<void> };
 const SOURCE = 'markets-source';
@@ -238,6 +239,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     },
     phoneSelected: () => isPhoneMarketsProvider(provider) && !!(twelveKey || fmpKey),
     keySaved: (id = provider) => (id === COMBINED ? bothKeysSaved() : id === FMP ? !!fmpKey : !!twelveKey),
+    keyHint: (id = provider) => maskApiKey(id === FMP ? fmpKey : twelveKey),
     creditsToday: (id = provider) => (id === FMP ? fmpReader.callsToday() : twelveReader.creditsToday()),
     quota(id = provider): MarketQuotaInfo[] {
       if (id === FMP) return fmpKey ? [fmpReader.quotaInfo()] : [];

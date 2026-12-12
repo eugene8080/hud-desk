@@ -31,6 +31,7 @@ import { isPhoneAi, PHONE_AI, PHONE_AI_KEY_URL, PHONE_AI_TRANSCRIBERS, type Phon
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
+import { createKeyField } from './phone-key-field';
 
 export type Connection =
   | { state: 'connected'; ms: number }
@@ -71,6 +72,7 @@ export type PhoneDeps = {
   phoneAiCanOpen(): boolean;
   phoneAiCatalog(): ReturnType<PhoneAi['catalog']>;
   phoneAiTranscriber(): string;
+  phoneAiKeyHint?(): string;
   setPhoneAiPreset(model: string, effort: string | null, transcriber?: string): Promise<void>;
   setPhoneAiKey(key: string | null): Promise<void>;
   newAiChat(): unknown;
@@ -168,6 +170,7 @@ export type PhoneDeps = {
   marketsDiag?(line: string): void;
   marketsChanged?(settings?: MarketsSettings): void;
   marketsKeySaved?(provider?: string): boolean;
+  marketsKeyHint?(provider?: string): string;
   marketsSaveKey?(key: string, provider?: string): Promise<void>;
   marketsCreditsToday?(provider?: string): number;
   marketsQuota?(provider?: string): MarketQuotaInfo[];
@@ -397,6 +400,7 @@ export function createPhone(deps: PhoneDeps) {
   // AI Chat sections open on this phone (null until the settings first arrive: then the last opened one,
   // else the first with a problem).
   let aiOpen: Set<AiEngineId> | null = null;
+  const aiReplacing = new Set<AiEngineId>();
   // Settings > Email accounts (null = not read yet) and Home > AI Chat > Recent chats.
   let mailAccounts: MailAccount[] | null = null;
   let mailAccountsError = '';
@@ -484,7 +488,9 @@ export function createPhone(deps: PhoneDeps) {
     diag: deps.marketsDiag,
     changed: settings => deps.marketsChanged?.(settings),
     keySaved: deps.marketsKeySaved,
+    keyHint: deps.marketsKeyHint,
     saveKey: deps.marketsSaveKey,
+    keepInPlace,
     creditsToday: deps.marketsCreditsToday,
     quota: deps.marketsQuota,
     marker: deps.marketsMark,
@@ -989,6 +995,7 @@ export function createPhone(deps: PhoneDeps) {
     aiSettings = undefined;
     aiRouterCatalog = undefined;
     phoneAiCatalog = undefined;
+    aiReplacing.clear();
     aiRequest = false;
     byId('ai-settings-status').textContent = '';
     calendar.reset();
@@ -1355,6 +1362,7 @@ export function createPhone(deps: PhoneDeps) {
       const section = el('section', 'ai-provider');
       section.dataset.engine = engine.id;
       const name = aiEngineName(engine.id);
+      const cardName = engine.id === PHONE_AI ? 'OpenRouter' : name;
       const open = aiOpen!.has(engine.id);
       const controls = el('div', 'ai-provider-controls prov-b');
       controls.id = 'ai-provider-' + engine.id;
@@ -1364,9 +1372,10 @@ export function createPhone(deps: PhoneDeps) {
       head.setAttribute('aria-expanded', String(open));
       head.setAttribute('aria-controls', controls.id);
       const problem = engineProblem(engine, settings);
-      head.append(el('span', 'prov-n', name), el('span', 'prov-m', engineModelText(engine)),
+      const badge = engine.id === 'local' ? 'aiTagLocal' : engine.id === PHONE_AI ? 'aiPhoneTag' : 'aiTagBridge';
+      head.append(el('span', 'prov-n', cardName), el('span', 'prov-m', engineModelText(engine)),
         ...(problem ? [el('span', 'prov-warn', tr('aiNeedsSetup'))] : []),
-        el('span', 'tag', tr(engine.id === 'local' ? 'aiTagLocal' : 'aiTagCloud')), chevron());
+        el('span', 'tag', tr(badge)), chevron());
       head.addEventListener('click', () => {
         keepInPlace(head, () => {
           if (aiOpen!.has(engine.id)) aiOpen!.delete(engine.id); else aiOpen!.add(engine.id);
@@ -1543,38 +1552,65 @@ export function createPhone(deps: PhoneDeps) {
         controls.append(priceNote, el('p', 'note ai-gemini-grounding', tr('aiGeminiGroundingPrice',
           currency.format(pricing.grounding.perThousand), number.format(1000), number.format(pricing.grounding.monthlyAllowance))));
       }
-      if (engine.id === 'openrouter') controls.append(el('p', 'note', tr('aiOpenRouterWebCost')));
+      if (engine.id === 'openrouter') controls.append(el('p', 'note', tr('aiOpenRouterBridgeNote')), el('p', 'note', tr('aiOpenRouterWebCost')));
       const id = engine.id;
+      const focusKeyInput = (engineId: AiEngineId) => {
+        const input = document.getElementById('ai-key-' + engineId) as HTMLInputElement | null;
+        if (!input) return;
+        try { input.focus({ preventScroll: true }); }
+        catch { input.focus?.(); }
+      };
+      const toggleReplace = (engineId: AiEngineId, replacing: boolean) => {
+        keepInPlace(head, () => {
+          if (replacing) aiReplacing.add(engineId);
+          else aiReplacing.delete(engineId);
+          renderAiSettings();
+        }, () => document.querySelector(`.ai-provider[data-engine="${engineId}"] .prov-h`));
+        if (replacing) focusKeyInput(engineId);
+      };
+      const keyLabels = {
+        saved: tr('keySaved'),
+        savedOnPc: tr('keySavedOnPc'),
+        save: tr('aiSave'),
+        replace: tr('aiReplaceKey'),
+        remove: tr('aiRemoveKey'),
+        cancel: tr('cancel'),
+      };
       if (id === PHONE_AI) {
-        const key = el('input');
-        key.type = 'password';
-        key.maxLength = 512;
-        key.autocomplete = 'new-password';
-        key.spellcheck = false;
-        key.placeholder = engine.available ? '••••••••••••' : tr('aiKey');
-        key.setAttribute('aria-label', tr('aiKey'));
-        key.id = 'ai-key-' + id;
+        if (!engine.available) aiReplacing.delete(id);
         const keyLabel = el('label', 'ai-key-label', tr('aiKeyLabel'));
-        keyLabel.htmlFor = key.id;
-        const keyRow = el('div', 'ai-key-row');
-        keyRow.append(key, button(engine.available ? 'aiReplaceKey' : 'aiSave', () => {
-          const value = key.value.trim();
-          key.value = '';
-          if (!value) return;
-          void changeProvider(async () => {
-            await deps.setPhoneAiKey(value);
-            phoneAiCatalog = await deps.phoneAiCatalog();
-            return deps.aiSettings();
-          });
-        }));
-        if (engine.available) keyRow.append(button('aiRemoveKey', () => {
-          void changeProvider(async () => { await deps.setPhoneAiKey(null); return deps.aiSettings(); });
-        }));
-        const link = el('a', '', tr('aiPhoneGetKey'));
+        keyLabel.htmlFor = 'ai-key-' + id;
+        const keyField = createKeyField(document, {
+          onSave: value => {
+            void changeProvider(async () => {
+              await deps.setPhoneAiKey(value);
+              aiReplacing.delete(id);
+              phoneAiCatalog = await deps.phoneAiCatalog();
+              return deps.aiSettings();
+            });
+          },
+          onRemove: () => {
+            aiReplacing.delete(id);
+            void changeProvider(async () => { await deps.setPhoneAiKey(null); return deps.aiSettings(); });
+          },
+          onReplace: () => toggleReplace(id, true),
+          onCancel: () => toggleReplace(id, false),
+        }, 'ai-key-row');
+        keyField.update({
+          saved: engine.available,
+          replacing: engine.available && aiReplacing.has(id),
+          hint: engine.available ? (deps.phoneAiKeyHint?.() ?? '') : '',
+          canRemove: engine.available,
+          inputId: 'ai-key-' + id,
+          placeholder: tr('aiKey'),
+          ariaLabel: tr('aiKey'),
+          labels: keyLabels,
+        });
+        const link = el('a', 'key-get-link', tr('aiPhoneGetKey'));
         link.href = PHONE_AI_KEY_URL;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        controls.append(el('p', 'note', tr('aiPhoneTools')), keyLabel, keyRow, link);
+        controls.append(el('p', 'note', tr('aiPhoneTools')), keyLabel, keyField.root, link);
         if (engine.available) {
           const voice = el('select');
           const label = el('label', 'row pick-row');
@@ -1592,34 +1628,40 @@ export function createPhone(deps: PhoneDeps) {
       if (id === 'local' || id === 'openrouter' || id === 'gemini') {
         const [field, labelKey] = keyFields[id];
         const source = aiSettings?.keySources[id];
+        if (!source) aiReplacing.delete(id);
         const keyName = tr(labelKey);
-        const key = el('input');
-        key.type = 'password';
-        key.maxLength = 512;
-        key.autocomplete = 'new-password';
-        key.spellcheck = false;
-        // The fixed mask discloses neither the key nor its length.
-        key.placeholder = source ? '••••••••••••' : keyName;
-        key.setAttribute('aria-label', keyName);
-        key.id = 'ai-key-' + id;
         const keyLabel = el('label', 'ai-key-label', tr('aiKeyLabel'));
-        keyLabel.htmlFor = key.id;
-        const keyRow = el('div', 'ai-key-row');
-        keyRow.append(key, button(source ? 'aiReplaceKey' : 'aiSave', () => {
-          const value = key.value.trim();
-          key.value = '';
-          if (value) void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({ [field]: value })));
-        }));
-        if (source === 'phone') {
-          const remove = button('aiRemoveKey', () => { void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({ [field]: null }))); });
-          remove.setAttribute('aria-label', `${tr('aiRemoveKey')} (${keyName})`);
-          keyRow.append(remove);
-        }
+        keyLabel.htmlFor = 'ai-key-' + id;
+        const keyField = createKeyField(document, {
+          onSave: value => {
+            void changeProvider(async () => {
+              const next = await deps.aiSettings(await api.ai.setSettings({ [field]: value }));
+              aiReplacing.delete(id);
+              return next;
+            });
+          },
+          onRemove: () => {
+            aiReplacing.delete(id);
+            void changeProvider(async () => deps.aiSettings(await api.ai.setSettings({ [field]: null })));
+          },
+          onReplace: () => toggleReplace(id, true),
+          onCancel: () => toggleReplace(id, false),
+        }, 'ai-key-row');
+        keyField.update({
+          saved: !!source,
+          replacing: !!source && aiReplacing.has(id),
+          storedOnPc: true,
+          canRemove: source === 'phone',
+          inputId: 'ai-key-' + id,
+          placeholder: keyName,
+          ariaLabel: keyName,
+          labels: { ...keyLabels, removeAria: `${tr('aiRemoveKey')} (${keyName})` },
+        });
         const file = '.local/' + (id === 'local' ? 'ollama' : id) + '-key.txt';
         const sourceNote = source === 'phone' ? tr('aiKeyFromPhone', keyName) :
           source === 'file' ? tr('aiKeyFromFile', keyName, file) : tr('aiKeyMissing', keyName);
         const creditStatus = id === 'local' && source && aiSettings?.ollamaWebNeedsCredits ? ' · ' + tr('aiOllamaNoCredits') : '';
-        controls.append(keyLabel, keyRow, el('p', 'note', sourceNote + creditStatus));
+        controls.append(keyLabel, keyField.root, el('p', 'note', sourceNote + creditStatus));
         if (id === 'local') controls.append(el('p', 'note', tr('aiOllamaWebCost')));
       }
       return section;

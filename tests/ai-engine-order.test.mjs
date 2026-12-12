@@ -23,6 +23,8 @@ const load = (name, context = {}) => { const exports = {}; vm.runInNewContext(tr
 const { exports: i18n } = loadI18n();
 // aiEngineRows uses only the i18n module; the other imports are not called here.
 const ai = load('ai-chat.ts', { require: name => name === './coding-read' ? load('coding-read.ts') : i18n });
+const text = load('text.ts', { TextEncoder });
+const pageLimits = load('page-limits.ts', { TextEncoder, require: () => text });
 
 test('bridge ENGINE_IDS lists the Google engines (Antigravity, Gemini) together at the bottom', () => {
   assert.deepEqual(ENGINE_IDS, EXPECTED);
@@ -47,4 +49,55 @@ test('the app engine ID type keeps bridge order and includes OpenRouter on the p
   assert.deepEqual([...union.matchAll(/'([a-z-]+)'/g)].map(match => match[1]), EXPECTED_APP);
   assert.deepEqual(ai.aiEngineRows([...EXPECTED_APP].reverse().map(id => ({ id, model: 'fixture', models: [], available: true })))
     .map(row => row.id), EXPECTED_APP);
+});
+
+test('glasses engine rows follow consistent name + payment + PC bridge suffix rule across all nine languages', () => {
+  const enc = new TextEncoder();
+  const all = EXPECTED_APP.map(id => ({ id, model: 'fixture', models: [], available: true, web: id === 'local', webEnabled: true }));
+  try {
+    i18n.setLang('en');
+    const enRows = ai.aiEngineRows(all);
+    assert.deepEqual(enRows.map(row => row.label), [
+      'Ollama · free, PC bridge',
+      'Claude · your plan, PC bridge',
+      'Codex · your plan, PC bridge',
+      'Cursor · your plan, PC bridge',
+      'OpenRouter · your key, PC bridge',
+      'OpenRouter · your key',
+      'Antigravity · your plan, PC bridge',
+      'Gemini · your key, PC bridge',
+    ]);
+    // Bridge away: only the phone engine shows, without the PC bridge suffix.
+    const phoneOnly = ai.aiEngineRows([{ id: 'openrouter-phone', model: 'fixture', models: [], available: true }]);
+    assert.deepEqual(phoneOnly.map(row => row.label), ['OpenRouter · your key']);
+
+    for (const lang of i18n.LANGS) {
+      i18n.setLang(lang);
+      const bridgeTag = i18n.t('aiTagBridge').toLowerCase();
+      const rows = ai.aiEngineRows(all);
+      for (const row of rows) {
+        assert.doesNotMatch(row.label, /cloud|ollama\.com|Google/i, `${lang} ${row.id}: ${row.label}`);
+        const hasBridge = row.label.toLowerCase().includes(bridgeTag);
+        assert.equal(hasBridge, row.id !== 'openrouter-phone', `${lang} ${row.id}: ${row.label}`);
+        assert.ok(enc.encode(row.label).length <= pageLimits.PAGE_LIMITS.listItemBytes, `${lang} ${row.id}: ${row.label}`);
+        assert.ok(text.glassTextWidth('  ' + row.label) <= 540, `${lang} ${row.id}: ${row.label}`);
+        // The 24-byte glasses menu name limit always holds after clipping.
+        const menuLabel = text.clipBytes(i18n.t('aiEngineMenu', ai.aiStatusModel({ engine: row.id, model: 'fixture' })), 24);
+        assert.ok(enc.encode(menuLabel).length <= 24, `${lang} ${row.id} menu: ${menuLabel}`);
+      }
+      // OpenRouter PC vs OpenRouter phone remain distinct in the picker AND in chat headers / Continue rows.
+      const pcRow = rows.find(row => row.id === 'openrouter');
+      const phoneRow = rows.find(row => row.id === 'openrouter-phone');
+      assert.notEqual(pcRow.label, phoneRow.label, `${lang}: picker rows distinct`);
+      assert.notEqual(ai.aiEngineName('openrouter'), ai.aiEngineName('openrouter-phone'), `${lang}: header names distinct`);
+      assert.notEqual(
+        ai.aiStatusModel({ engine: 'openrouter', model: 'fixture' }),
+        ai.aiStatusModel({ engine: 'openrouter-phone', model: 'fixture' }),
+        `${lang}: status models distinct`,
+      );
+      assert.ok(i18n.t('aiOpenRouterBridgeNote').trim().length > 0, `${lang}: PC OpenRouter bridge note`);
+    }
+  } finally {
+    i18n.setLang('en');
+  }
 });

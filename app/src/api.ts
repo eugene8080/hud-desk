@@ -132,7 +132,7 @@ export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role:
   webFallbackReason?: 'out of credits'; calendar?: true; event?: AiEvent; eventError?: string;
   documentMode?: 'relevant' | 'map-reduce'; autoModel?: true })[];
   engineChanges?: (AiEngineChoice & { after: number })[];
-  working: boolean; elapsedSeconds: number | null; pending?: string; pendingCalendar?: true; error?: string; quota?: AiQuota;
+  working: boolean; elapsedSeconds: number | null; pending?: string; pendingCalendar?: true; error?: string; errorDetail?: string; quota?: AiQuota;
   size?: { sourceTokens: number; sourceCharacters?: number; unit: 'tokens' | 'characters'; limit: number;
     maxCalls?: number; alternative?: { engine: AiEngineId; model: string } };
   progress?: { done: number; total: number };
