@@ -534,7 +534,7 @@ function selectThread(t: Thread | null) {
 async function sayToThread(thread: Thread, text: string) {
   try {
     if (isAiHandle(thread.handle) && isPhoneAi(thread.handle.slice(3))) {
-      await phoneAi.send(thread.handle.slice(3), text);
+      await phoneAi.send(thread.handle.slice(3), text, undefined, phoneAiSendOptions());
       phone?.refreshAiChats();
     } else await api.say(thread.handle, text);
   }
@@ -4724,7 +4724,7 @@ const AI_CALENDAR_MENU_ID = 1130, AI_EVENT_MENU_ID = 1131;
 async function toggleAiCalendar(screen: TextScreen, chatId: string, on: boolean) {
   let note: string;
   try {
-    noteAiCalendar(chatId, await api.ai.chatCalendar(chatId, on));
+    noteAiCalendar(chatId, await aiDesk.chatCalendar(chatId, on));
     note = tr(on ? 'aiCalendarOn' : 'aiCalendarOff');
   } catch (e) { note = calendarError((e as Error).message); }
   if (current !== screen) return;
@@ -9023,11 +9023,14 @@ async function record(target: VoiceTarget, hold = false) {
   if (!background) return;
   const phoneId = 'thread' in target && isAiHandle(target.thread.handle) && isPhoneAi(target.thread.handle.slice(3))
     ? target.thread.handle.slice(3) : '';
+  // When the PC bridge is reachable with voice, transcribe through the bridge and send text to the phone model so
+  // voice works even in regions where OpenRouter's audio/STT endpoints are blocked; use the phone path only when away.
+  const bridgeVoice = aiConnection === 'connected' && voiceAvailable;
   let phoneVoice: ReturnType<PhoneAi['voice']>;
   if (phoneId) {
     let notice = '';
     if (!phoneAi.keySaved) notice = tr('aiPhoneKeyError');
-    else {
+    else if (!bridgeVoice) {
       try {
         phoneVoice = phoneAi.voice((await phoneAi.detail(phoneId)).model);
         if (!phoneVoice) notice = tr('aiPhoneVoice');
@@ -9154,7 +9157,7 @@ async function record(target: VoiceTarget, hold = false) {
       if (cancelled) return;
       const pcm = snapshot();
       if (phoneVoice === 'audio' && pcm.length) {
-        await phoneAi.send(phoneId, tr('aiPhoneAudio'), pcm);
+        await phoneAi.send(phoneId, tr('aiPhoneAudio'), pcm, phoneAiSendOptions());
         phone?.refreshAiChats();
         cancelCapture = null;
         await closeVoice();
@@ -9215,7 +9218,7 @@ async function record(target: VoiceTarget, hold = false) {
     if (stopped) return;
     const sec = Math.floor((Date.now() - t0) / 1000);
     if (sec >= MAX_REC_SEC) { void stop(true); return; }
-    if (phoneId || pending) return; // Direct audio is sent once, on release.
+    if ((phoneId && !bridgeVoice) || pending) return; // Direct phone audio is sent once, on release.
     const pcm = snapshot();
     if (pcm.length < 16000 || pcm.length === lastBytes) return;
     pending = (async () => {
@@ -9815,7 +9818,11 @@ const pairingStore: PairingStore = {
   set: (key, value) => bridge.setLocalStorage(key, value),
 };
 const phoneAi = new PhoneAi({ get: key => bridge.getLocalStorage(key), set: (key, value) => bridge.setLocalStorage(key, value) });
-const aiDesk = deskAi(api.ai, phoneAi, () => aiConnection);
+const phoneAiSendOptions = () => ({
+  bridgeReachable: aiConnection === 'connected' && aiCalendarOffered,
+  calendarContext: (zone: string) => api.ai.calendarContext(zone),
+});
+const aiDesk = deskAi(api.ai, phoneAi, () => aiConnection, () => aiCalendarOffered);
 const realPrefs = preferenceStore(pairingStore, false);
 const demoPrefs = preferenceStore(pairingStore, true);
 let prefs = realPrefs;
@@ -10289,6 +10296,7 @@ async function main() {
     phoneAiTranscriber: () => phoneAi.transcriber,
     phoneAiKeyHint: () => phoneAi.keyHint,
     setPhoneAiPreset: (model, effort, transcriber) => phoneAi.setPreset(model, effort, transcriber),
+    setPhoneAiWeb: enabled => phoneAi.setWeb(enabled),
     setPhoneAiKey: updatePhoneAiKey,
     newAiChat: () => selectAiEngine(null, () => { void aiHome(); }),
     changeAiChatEngine: saveAiEngine,

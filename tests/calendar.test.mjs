@@ -560,3 +560,26 @@ test('calendar:connect: usage, Gmail API accounts only, granular consent, the si
   await assert.rejects(readFile(calendarTokenFile(root, 'work')), { code: 'ENOENT' });
   assert.equal(await readFile(join(root, '.local/mail/work.json'), 'utf8'), mailBefore);
 });
+
+test('GET /api/ai/calendar/context serves read-only events for phone OpenRouter chats behind token and host', async t => {
+  const root = tempDir(t);
+  const google = fakeGoogle({ events: { 'robin@example.com': [[
+    { id: 'e1', summary: 'Design review', start: at('2026-12-03T14:00:00+08:00'), end: at('2026-12-03T15:00:00+08:00') }]] } });
+  const { get, call } = await bridgeWith(t, root, google, []);
+  assert.equal((await call('/api/ai/calendar/context?zone=Asia/Hong_Kong', { token: '' })).status, 401);
+  assert.equal((await call('/api/ai/calendar/context?zone=Asia/Hong_Kong', { host: 'public.example.test' })).status, 403);
+  assert.equal((await get('/api/ai/calendar/context?zone=Not/AZone')).status, 400);
+  // Nothing connected yet -> 409 calendar not connected.
+  const empty = await get('/api/ai/calendar/context?zone=Asia/Hong_Kong');
+  assert.equal(empty.status, 409);
+  assert.equal(empty.data.error, 'calendar not connected');
+  // Connected -> returns read-only event text + rules (no write targets, no hud-event block instructions).
+  await calendarToken(root, 'work', 'robin@example.com', ALL);
+  const res = await get('/api/ai/calendar/context?zone=Europe/Zurich');
+  assert.equal(res.status, 200);
+  assert.equal(res.data.zone, 'Europe/Zurich');
+  assert.equal(res.data.count, 1);
+  assert.match(res.data.text, /Design review/);
+  assert.match(res.data.text, /none \(adding events is not allowed/);
+  assert.doesNotMatch(res.data.rules, /hud-event/);
+});

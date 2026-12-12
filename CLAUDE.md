@@ -111,6 +111,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker key-saved-state (Antigravity Gemini 4 Neon, task `task_c93bd18cf382`, NOT merged). OpenRouter
+  (phone) follow-up: bridge-first voice transcription (falling back to audio model or default
+  `openai/gpt-4o-mini-transcribe` with explicit `Off` and dynamic provider-labeled `(cloud)` catalog transcribers when
+  away); dedicated audio 403 and HTTP/SSE region 403 headlines with 7-day persisted `· Not in your region` picker marks;
+  default-off `Web search` switch sending `plugins: [{ id: 'web' }]`; and read-only Calendar via new bridge route
+  `GET /api/ai/calendar/context` when connected (one-line `"Calendar off: PC bridge away"` notice when away, zero new
+  write access; needs bridge version bump + restart on merge).
 - 2026-12-12 UTC beta 1.0.305 (app only, bridge 1.0.303): saved keys look saved; engine labels; OpenRouter error reasons.
 - 2026-12-12 UTC worker key-saved-state (Antigravity Gemini 4 Neon, task `task_9aa5ea51f25d`, NOT merged). Shared
   read-only saved API key UI with ASCII-star hints (`sk-or-v1-****abcd` / `Saved on PC`, no `<input>` when saved,

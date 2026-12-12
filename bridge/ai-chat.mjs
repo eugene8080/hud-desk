@@ -644,9 +644,17 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       return pageOf(hits, page, size);
     },
     // Settings > Calendars on the phone (2026-12-02): every Google account, its state and calendars, the switches.
+    // GET /api/ai/calendar/context (2026-12-12): read-only event text + rules for phone OpenRouter chats when the
+    // PC bridge is reachable; no write targets or event insertion here.
     ...(calendar && {
       'GET /api/ai/calendar': () => calendar.status(),
       'POST /api/ai/calendar': (_q, input) => calendar.update(input),
+      'GET /api/ai/calendar/context': async q => {
+        const zone = q.has('zone') ? validZone(q.get('zone')) : pcZone();
+        if (!zone) throw bad();
+        const ctx = await calendar.context({ zone, at: now(), readOnly: true });
+        return { text: ctx.text, rules: ctx.rules, zone: ctx.zone, at: ctx.at, count: ctx.count };
+      },
     }),
   };
   const wrap = route => async (...args) => { await load(); return route(...args); };
