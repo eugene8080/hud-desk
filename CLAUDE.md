@@ -39,7 +39,8 @@ Graphics go to Gemini (Eugene, 2026-12-11, after an A/B of two Rain Archive HUD 
 opus one. And use Gemini for graphics from now on, it's much much better"): visual and art work (HUD styles, concept
 art, screenshots, rendering) goes to Antigravity on Gemini 4 Neon (`worker-start --agent antigravity --model
 gemini-4-neon-xhigh` or `-high`), not Claude or Codex. Graphics workers send image previews to Eugene's Telegram as
-they go, not only at the end (Eugene, 2026-12-11: "keep sending me image previews in telegram so i can steer
+they go, not only at the end; UI design work (phone Settings layout, grouping, labels) goes to Gemini too (Eugene,
+2026-12-12: "you better send ui design type work to Gemini") (Eugene, 2026-12-11: "keep sending me image previews in telegram so i can steer
 earlier"): `python %LOCALAPPDATA%\HudDesk\tg_send_file.py <png> "<caption>"` (bot credential from Windows Credential
 Manager; prints only 'sent'). Bugs and features go to workers, not the coordinator ("send the news regression and
 dimming to workers, don't do it here").
