@@ -350,7 +350,7 @@ test('Settings > Reader > Offline reading: the storage, space, quota, protection
   assert.equal(lines.length, 6);
   // The note says where the documents are.
   const note = p.document.querySelector('#part-offline-fold .note').textContent;
-  assert.match(note, /Even app's storage on this phone/);
+  assert.match(note, /Even app’s storage on this phone/);
   assert.match(note, /sent nowhere/);
   // The limit control: the choices, the current one selected; a change is saved.
   const options = [...p.$('offline-limit').querySelectorAll('option')].map(option => option.getAttribute('value'));

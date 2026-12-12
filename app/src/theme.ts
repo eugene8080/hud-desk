@@ -33,13 +33,10 @@ interface ThemeElement {
   setAttribute(name: string, value: string): void;
   classList?: { toggle(name: string, on: boolean): void };
   dataset?: Record<string, string | undefined>;
-  textContent: string | null;
-  hidden?: boolean;
   addEventListener?(type: 'click', fn: () => void): void;
 }
 export interface ThemeDocument {
   documentElement?: ThemeElement;
-  getElementById(id: string): ThemeElement | null;
   querySelectorAll?(selector: string): ArrayLike<ThemeElement>;
 }
 
@@ -54,8 +51,6 @@ export interface ThemeDeps {
   doc: ThemeDocument | undefined;
   load(): Promise<string | null | undefined>;
   save(pref: ThemePref): Promise<unknown>;
-  // The card's words in the page language: themeLight, themeDark, themeFollowing ('{0}' = Light or Dark).
-  label(key: 'themeLight' | 'themeDark' | 'themeFollowing', arg?: string): string;
 }
 
 export function createTheme(deps: ThemeDeps) {
@@ -68,18 +63,13 @@ export function createTheme(deps: ThemeDeps) {
     try { deps.win?.localStorage?.setItem(THEME_CACHE_KEY, pref); } catch { /* no WebView storage: the next start paints System first */ }
     render();
   }
-  // The Appearance card: the chosen button pressed; under it what System follows now.
+  // The Appearance card marks the chosen button.
   function render() {
     const buttons = deps.doc?.querySelectorAll?.('#theme-switch [data-theme-pref]');
     for (const button of Array.from(buttons ?? [])) {
       const on = button.dataset?.themePref === pref;
       button.classList?.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
-    }
-    const note = deps.doc?.getElementById('theme-note');
-    if (note) {
-      note.textContent = pref === 'system' ? deps.label('themeFollowing', deps.label(current() === 'light' ? 'themeLight' : 'themeDark')) : '';
-      note.hidden = pref !== 'system';
     }
   }
   async function choose(next: ThemePref) {

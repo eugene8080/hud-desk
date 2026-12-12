@@ -9996,7 +9996,6 @@ async function main() {
     doc: document,
     load: () => prefs.get(THEME_KEY),
     save: pref => prefs.set(THEME_KEY, pref),
-    label: (key, arg) => arg === undefined ? tr(key) : tr(key, arg),
   });
   void theme.start().catch(e => diag((e as Error).message));
   strip = createGlassesStrip({

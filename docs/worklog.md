@@ -31,6 +31,17 @@ Archive recipe, Blex Mono 400-500, cap >= 4.5 px, L14-15, black or L<=1 behind, 
 Veil Meridian round 2 (Bayer fades, readable text) and Prism Chassis text floor; Settings wording from his pen
 review (39 ink marks). NOT done: his G2 and phone checks.
 
+2026-12-12 UTC worker Settings pen review (OpenAI Codex GPT-6.2 Sol, NOT merged), after main `e156ff0`.
+Read 39 PDF Ink strokes with PyMuPDF. Applied 37 strokes in 13 regions. Eugene confirmed the two small taps
+beside Local or cloud AI on page 12 were accidental and the temperature label belongs beside its picker.
+Kept the shortened Open-Meteo location disclosure and mail
+signature disclosure. Sent the HTML change list with before/ink/after crops before editing. Applied the accepted
+copy in all nine languages, moved Language into Appearance, grouped Advanced settings, and put Temp beside its
+picker. Sent the final light-mode HTML and 32-page A4 PDF from
+`%OneDrive%\Documents Personal\HUD Desk exports\settings-printout\`. The all-folds-open print count went from
+5,179 to 4,772 words and 1,248 to 1,244 logical rows. Verified the app build, all 1,314 PDF markers, the 32 rendered
+pages, and the 360 px HUD picker regression. Full suite: 1,876 passed, 2 skipped. No beta, push or merge back.
+
 2026-12-12 UTC worker settings-printout HUD picker scroll fix (OpenAI Codex GPT-6.2 Sol, NOT merged).
 Reproduced on beta 1.0.284 at 360 CSS px after merging main `225cafc`. Adding a dependent picker moved the
 field picker down about 18 px. A longer index summary moved its picker down about 14 px. The HUD preview

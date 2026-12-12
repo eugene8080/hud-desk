@@ -157,7 +157,7 @@ test('phone Usage renders Fable and both Cursor rows with the monthly total in e
 
 test('the Settings connection card shows the update notice only for an older connected bridge', () => {
   const p = page();
-  const notice = p.document.querySelector('#conn-card #glasses-device-status + #bridge-update-notice');
+  const notice = p.document.querySelector('#conn-advanced #bridge-update-notice');
   const settings = p.document.getElementById('tab-settings');
   const dot = p.document.getElementById('settings-dot');
   assert.ok(notice.hidden, 'hidden at startup in Demo');
@@ -281,7 +281,9 @@ test('Settings > Bluetooth keyboard: the switch and its notes, no Black screen b
   // The only button is the card's fold toggle (2026-12-07).
   assert.deepEqual([...card.querySelectorAll('button')].map(button => button.id), ['set-keyboard-toggle']);
   assert.equal(document.getElementById('black-screen-settings'), null);
-  assert.deepEqual([...card.querySelectorAll('[data-i18n]')].map(el => el.getAttribute('data-i18n')), ['keyboardTitle', 'keyAwakeLabel', 'keyAwakeNote', 'keyWarnLabel']);
+  assert.deepEqual([...card.querySelectorAll('[data-i18n]')].map(el => el.getAttribute('data-i18n')),
+    ['keyboardTitle', 'keyAwakeLabel', 'keyAwakeNote', 'settingsAdvanced', 'keyWarnLabel']);
+  assert.ok(document.getElementById('key-awake-status').closest('details.settings-advanced'));
   assert.match(INDEX, /id="key-warn"[^>]*checked/);
   assert.ok(document.querySelector('header #black-screen'), 'the header button stays');
 });

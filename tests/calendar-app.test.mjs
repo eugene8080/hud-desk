@@ -215,9 +215,9 @@ test('phone Settings > Calendars: a switch per calendar, the default calendar, n
     await settle();
     assert.deepEqual(plain(page.clipboard), ['npm run calendar:connect -- --account home']);
     assert.match(page.$('calendar-accounts').querySelectorAll('.cal-account')[1].textContent, /Copied|copied/i);
-    assert.match(side.querySelector('.note').textContent, /Google Calendar API is off/);
+    assert.match(side.querySelector('.note').textContent, /^Enable the Google Calendar API/);
     // Read only (the add box unticked): its calendars, the note, and the command to grant adding.
-    assert.match(reads.querySelector('.note').textContent, /^Read only/);
+    assert.match(reads.querySelector('.note').textContent, /^To grant permission to add events/);
     assert.equal(reads.querySelector('code').textContent, 'npm run calendar:connect -- --account reads');
     // The default calendar lists only calendars that take events.
     const select = page.$('calendar-default');
@@ -239,7 +239,7 @@ test('phone Settings > Calendars: a switch per calendar, the default calendar, n
     const page = phoneCards({ status: { ...STATUS, accounts: [], default: null } });
     page.cards.render();
     await settle();
-    assert.equal(page.$('calendar-accounts').textContent, 'No Gmail account in HUD Desk yet. Connect Gmail in Email accounts first.');
+    assert.equal(page.$('calendar-accounts').textContent, 'Connect Gmail in Email accounts first.');
     assert.equal(page.$('calendar-options').children.length, 0);
   });
   // German: the same card in German words.

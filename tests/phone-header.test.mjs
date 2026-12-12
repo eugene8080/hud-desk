@@ -66,7 +66,7 @@ test('the header row: the title, then Black screen and the keyboard button; no H
   assert.equal(i18n.dictionaryFor('en').tabHome, undefined, 'no Home text left in the dictionaries');
   // Between the header and the first page only the D Lens legend (style lab).
   const after = html.slice(html.indexOf('</header>') + '</header>'.length, html.indexOf('<main id="page-home"'));
-  assert.match(after.replace(/<!--[\s\S]*?-->/g, '').trim(), /^<p class="mirror-key">[\s\S]*<\/p>$/, 'only the legend between the header and the module page');
+  assert.equal(after.replace(/<!--[\s\S]*?-->/g, '').trim(), '');
   assert.equal(html.match(/id="key-focus"/g).length, 1, 'one keyboard button');
   // Its word is a dictionary text; the full state text is its aria-label and title.
   assert.match(header, /<span class="key-word" data-i18n="keyFocusShort">/);

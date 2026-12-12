@@ -733,7 +733,7 @@ test('phone Settings: the export folder with Copy and Change; a folder in the Re
   // The mail signature: off by default, shown with Email, the words it adds in the note.
   assert.equal(p.$('mail-signature-row').hidden, false);
   assert.equal(p.$('mail-signature').checked, false);
-  assert.equal(p.$('mail-signature-note').textContent, 'Adds “Sent from my glasses with HUD Desk” at the end of the message. You see it on the review screen before you send.');
+  assert.equal(p.$('mail-signature-note').textContent, 'Adds “Sent from my glasses with HUD Desk”.');
   p.$('mail-signature').checked = true;
   p.$('mail-signature').dispatchEvent(new p.document.defaultView.Event('change'));
   await settle();

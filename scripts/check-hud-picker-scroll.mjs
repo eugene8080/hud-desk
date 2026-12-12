@@ -20,6 +20,8 @@ async function measure() {
   if (!get('#demo-mode').checked || get('#page-settings').hidden) throw new Error('Open Settings in Demo first');
   const fold = get('#set-hud-toggle');
   const wasOpen = fold.getAttribute('aria-expanded') === 'true';
+  const advanced = get('#hud-slots').closest('details');
+  const advancedWasOpen = advanced?.open;
   const savedScroll = scrollY;
   const style = '#hud-style select';
   const originalStyle = get(style).value;
@@ -56,6 +58,7 @@ async function measure() {
     }
   }
   if (!wasOpen) fold.click();
+  if (advanced) advanced.open = true;
   try {
     await document.fonts.ready;
     await change(style, 'vector-ledger');
@@ -72,6 +75,7 @@ async function measure() {
     await check('Weather unit', '#hud-slots .hud-weather select', () => true);
   } finally {
     await change(style, originalStyle);
+    if (advanced) advanced.open = advancedWasOpen;
     if (!wasOpen) fold.click();
     scrollTo(0, savedScroll);
   }

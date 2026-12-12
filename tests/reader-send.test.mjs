@@ -84,6 +84,7 @@ test('the Reader card has the section, its three steps and every string in the d
   for (const id of SEND_IDS) assert.ok(el(id), id);
   // Settings > Reader since the style lab parity pass (2026-12-01): a disclosure row under PDF conversion.
   assert.ok(el('reader-settings-card').contains(el('send-pages')), 'inside Settings > Reader');
+  assert.equal(el('send-pages').parentElement.id, 'reader-advanced');
   assert.equal(el('send-pages').tagName, 'DETAILS');
   assert.equal(el('send-pages').querySelector('summary').getAttribute('data-i18n'), 'readerSendTitle');
   assert.equal(el('send-pages').hidden, true, 'hidden until the bridge offers it');
@@ -101,7 +102,7 @@ test('the Reader card has the section, its three steps and every string in the d
     assert.equal(typeof en[key], 'string', key);
   }
   assert.match(en.readerSendStep2, /HUD Desk/);
-  assert.match(en.readerSendNewKeyNote, /stops every bookmark/);
+  assert.match(en.readerSendNewKeyNote, /disables all older bookmarks/);
   assert.equal(en.readerSendTitle, 'Send to HUD Desk');
   // Every language: the steps name Chrome's own menu items and the commands the user types.
   for (const lang of i18n.LANGS) {
@@ -111,7 +112,6 @@ test('the Reader card has the section, its three steps and every string in the d
     assert.match(d.readerExtStep1, /chrome:\/\/extensions/, lang);
     assert.match(d.readerExtStep2, /extension/, lang);
     assert.match(d.readerExtStep3, /npm run send:code/, lang);
-    assert.match(d.readerExtUpdate, /npm run bridge:update/, lang);
     assert.match(d.readerExtUpdate, /chrome:\/\/extensions/, lang);
   }
 });

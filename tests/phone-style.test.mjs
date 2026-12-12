@@ -264,11 +264,11 @@ test('Appearance: the first Settings card after the connection, Light / Dark / S
   assert.match(firstCard, /<span class="card-tt" id="appearance-title" data-i18n="appearanceTitle">Appearance<\/span>/);
   const buttons = [...firstCard.matchAll(/<button type="button" class="seg-item" data-theme-pref="(\w+)" data-i18n="(\w+)">/g)].map(m => [m[1], m[2]]);
   assert.deepEqual(buttons, [['light', 'themeLight'], ['dark', 'themeDark'], ['system', 'themeSystem']]);
-  assert.match(firstCard, /<p class="note" id="theme-note" role="status"><\/p>/);
+  assert.match(firstCard, /<select id="lang"/);
+  assert.doesNotMatch(firstCard, /id="theme-note"|data-i18n="languageNote"/);
   for (const lang of i18n.LANGS) {
     const d = i18n.dictionaryFor(lang);
-    for (const key of ['appearanceTitle', 'themeLight', 'themeDark', 'themeSystem', 'themeFollowing']) assert.ok(d[key], `${lang}: ${key}`);
-    assert.match(d.themeFollowing, /\{0\}/, `${lang}: themeFollowing has {0}`);
+    for (const key of ['appearanceTitle', 'themeLight', 'themeDark', 'themeSystem']) assert.ok(d[key], `${lang}: ${key}`);
   }
 });
 
@@ -286,13 +286,10 @@ function host({ light = false, saved = null } = {}) {
     classList: { toggle(name, on) { if (name === 'on') button.last = on; } },
     setAttribute(name, value) { this.attrs.set(name, value); }, addEventListener(type, fn) { this.handlers.push(fn); } });
   const buttons = ['light', 'dark', 'system'].map(pref => { const b = button(pref); b.classList = { toggle: (name, on) => { if (name === 'on') b.on = on; } }; return b; });
-  const note = { textContent: '', hidden: false };
-  const doc = { documentElement: root, getElementById: id => (id === 'theme-note' ? note : null), querySelectorAll: () => buttons };
+  const doc = { documentElement: root, querySelectorAll: () => buttons };
   const saves = [];
-  const words = { themeLight: 'Light', themeDark: 'Dark', themeFollowing: 'Following your phone: {0}' };
-  const t = theme.createTheme({ win, doc, load: async () => saved, save: async pref => { saves.push(pref); },
-    label: (key, arg) => words[key].replace('{0}', arg ?? '') });
-  return { t, media, change: () => listeners.forEach(fn => fn()), root, buttons, note, saves, cache };
+  const t = theme.createTheme({ win, doc, load: async () => saved, save: async pref => { saves.push(pref); } });
+  return { t, media, change: () => listeners.forEach(fn => fn()), root, buttons, saves, cache };
 }
 
 test('theme: System by default, follows the phone and its changes; Light and Dark hold; the choice is saved', async () => {
@@ -307,21 +304,18 @@ test('theme: System by default, follows the phone and its changes; Light and Dar
   await h.t.start();
   assert.equal(h.t.pref(), 'system');
   assert.equal(h.root.attrs.get('data-theme'), 'dark');
-  assert.equal(h.note.textContent, 'Following your phone: Dark');
   assert.deepEqual(h.buttons.map(b => b.on), [false, false, true]);
   assert.deepEqual(h.buttons.map(b => b.attrs.get('aria-pressed')), ['false', 'false', 'true']);
   // The phone switches to light while the page is open: System follows.
   h.media.matches = true;
   h.change();
   assert.equal(h.root.attrs.get('data-theme'), 'light');
-  assert.equal(h.note.textContent, 'Following your phone: Light');
   // A tap on Dark: saved, applied, and the phone's changes no longer move it.
   h.buttons[1].handlers[0]();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(h.saves, ['dark']);
   assert.equal(h.cache.get(theme.THEME_CACHE_KEY), 'dark', 'cached for the first paint of the next start');
   assert.equal(h.root.attrs.get('data-theme'), 'dark');
-  assert.equal(h.note.hidden, true);
   h.media.matches = false; h.change(); h.media.matches = true; h.change();
   assert.equal(h.root.attrs.get('data-theme'), 'dark');
   // A saved Light on a phone in dark mode stays light.
@@ -329,7 +323,7 @@ test('theme: System by default, follows the phone and its changes; Light and Dar
   await l.t.start();
   assert.equal(l.root.attrs.get('data-theme'), 'light');
   // A host with no window or document parts (the controller tests' stub page) is left alone.
-  const bare = theme.createTheme({ win: undefined, doc: { getElementById: () => null }, load: async () => null, save: async () => {}, label: k => k });
+  const bare = theme.createTheme({ win: undefined, doc: {}, load: async () => null, save: async () => {} });
   await bare.start();
   assert.equal(bare.theme(), 'dark');
 });
@@ -355,7 +349,7 @@ test('the inline script sets the theme before the first paint: the cached choice
 });
 
 // The style lab is the specification (coordinator, 2026-12-01: "Treat the lab ... as the specification").
-test('the module page and Settings follow the lab: order of the cards, the legend, the Help disclosures, the pairing help', () => {
+test('the module page and Settings follow the lab: order of the cards, the Help disclosures, the pairing help', () => {
   const home = html.slice(html.indexOf('<main id="page-home">'), html.indexOf('</main>', html.indexOf('<main id="page-home">')));
   const order = ids => ids.map(id => home.indexOf(`id="${id}"`));
   // The glasses' list page first in its module (2026-12-01): Sessions, Mail, Chats, then the module's filters.
@@ -373,17 +367,17 @@ test('the module page and Settings follow the lab: order of the cards, the legen
   // phone choice, after the two about the glasses' display and before the AI sections. HUD home (2026-12-11, the glasses'
   // start screen) follows the glasses preview.
   assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'hudHomeTitle', 'keyboardTitle', 'localCloudTitle',
-    'moduleAi', 'calTitle', 'mailAccountsTitle', 'messagingNetworksTitle', 'moduleReader', 'moduleMarkets', 'langLabel', 'helpTitle']);
+    'moduleAi', 'calTitle', 'mailAccountsTitle', 'messagingNetworksTitle', 'moduleReader', 'moduleMarkets', 'helpTitle']);
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.readerSettingsTitle, en.mailAccountsTitle, en.messagingNetworksTitle, en.helpTitle],
     ['Glasses display', 'Email accounts', 'Messaging networks', 'Help']);
   // Help: three disclosure rows, as the lab (Getting started on your PC, Gestures on the glasses, Diagnostics).
   const help = settings.slice(settings.indexOf('id="help-title"'));
-  assert.deepEqual([...help.matchAll(/<summary data-i18n="(\w+)"/g)].map(m => m[1]), ['setupTitle', 'opsTitle', 'diagTitle']);
+  assert.deepEqual([...help.matchAll(/<summary data-i18n="(\w+)"/g)].map(m => m[1]), ['setupTitle', 'opsTitle', 'settingsAdvanced', 'diagTitle']);
   assert.deepEqual([en.setupTitle, en.opsTitle, en.diagTitle], ['Getting started on your PC', 'Gestures on the glasses', 'Diagnostics']);
   assert.match(help, /id="diag"/);
-  // The legend under the header, and the pairing help under the code field with the website's setup guide.
-  assert.match(html, /<\/header>\s*<!--[\s\S]*?-->\s*<p class="mirror-key"><span class="chip" id="mirror-key-chip"/);
+  // Pairing help in Advanced keeps the setup-guide link.
+  assert.doesNotMatch(html, /id="mirror-key-chip"/);
   assert.match(html, /<input id="code"[^>]*>\s*<p id="pair-code-origin"[^>]*><\/p>\s*<!--[^>]*-->\s*<p id="pair-help" class="note" data-i18n="pairHelp"><\/p>/);
   for (const lang of i18n.LANGS) {
     const d = i18n.dictionaryFor(lang);
