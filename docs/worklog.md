@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker settings-printout follow-up (OpenAI Codex GPT-6.2 Sol, NOT merged).
+`scripts/settings-printout.mjs` now preserves the built phone Settings controls and embeds the light theme CSS,
+font, scenes and Demo HUD preview. It keeps all 55 pickers closed with the selected values visible, adds option
+lists below them, and places 1,319 S-badges in the pen margin. The proposal overlays red cuts and blue wording
+on the replica and adds an After layout with Advanced folds. Replaced the original and proposal HTML/PDF pairs
+and JSON sidecar in `%OneDrive%\Documents Personal\HUD Desk exports\settings-printout\`. Telegram confirmed
+both pairs in the requested order.
+Verified 206 in-card controls in the browser, A4 dimensions, and all markers in both PDFs. Rasterized and
+visually reviewed all 32 original pages and 53 proposal pages. Open: Eugene's pen review. No app changes, beta,
+push or merge.
+
 2026-12-12 UTC worker settings-printout (OpenAI Codex GPT-6.2 Sol, NOT merged). Added
 `scripts/settings-printout.mjs` to render the built phone Settings with Demo and synthetic bridge fixtures, expand
 the folds and pickers, and export self-contained English HTML plus a marker-to-source JSON sidecar. Optional PDF

@@ -107,6 +107,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker settings-printout follow-up (OpenAI Codex GPT-6.2 Sol, NOT merged). Replaced the text
+  printouts with the built phone UI in light mode, including 55 native pickers, option lists, margin badges and
+  the HUD preview. The proposal includes red and blue markup and an After layout. Open: pen review.
 - 2026-12-12 UTC worker settings-printout (OpenAI Codex GPT-6.2 Sol, NOT merged). Added a fixture-only phone Settings
   export and compact copy/layout proposal with matching S-markers. Both HTML/PDF pairs sent to Telegram. The original
   has 15 cards and 1,284 marked blocks. Open: pen review and any later app edits.

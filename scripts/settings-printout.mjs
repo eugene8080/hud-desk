@@ -41,7 +41,7 @@ function fixture(method, path, demo, body, presets) {
     case '/api/capabilities': {
       const original = demo();
       return { ...original, ai: engines.map(([id]) => id), aiCalendar: true, aiChatEngine: true,
-        readerLibrary: true, readerNews: 1 };
+        readerLibrary: true, readerNews: 1, readerPdfEngines: ['local', 'text', 'ask', 'claude', 'codex'] };
     }
     case '/api/ai/settings':
       return { keySources: { local: null, openrouter: null, gemini: null },
@@ -78,7 +78,8 @@ function fixture(method, path, demo, body, presets) {
           refreshedAt: 0, items: 0, access: 'metered', allowance: 10, preloadMode: 'open', chrome: false }],
         presets };
     case '/api/reader/settings':
-      return { ...demo(), browserSites: ['news.example.invalid'], cloudProxy: { proxy: 'proxy.example.invalid:8443', from: 'config' } };
+      return { ...demo(), pdfEngine: 'local', browserSites: ['news.example.invalid'],
+        cloudProxy: { proxy: 'proxy.example.invalid:8443', from: 'config' } };
     case '/api/reader/bookmarklet':
       // Deliberately blank the opaque values in the print snapshot, including the synthetic setup.
       return { ...demo(), setup: 'https://example.invalid/share/#key=' + 'x'.repeat(32) };
@@ -377,9 +378,19 @@ async function capture(browser, origin) {
   await browser.evaluate(() => document.querySelector('#tab-settings').click());
   for (const selector of ['#ai-settings .ai-provider', '#calendar-accounts .cal-account',
     '#markets-providers input[value="capital-iq-mock"]', '#library-roots .library-root', '#news-list .library-root',
-    '#send-share:not([hidden])', '#settings-folder .reader-folder', '#hud-style select']) {
+    '#send-share:not([hidden])', '#settings-folder .reader-folder', '#hud-style select', '#pdf-engine option']) {
     await waitFor(browser, selector);
   }
+  await browser.evaluate(async () => {
+    document.querySelector('#theme-switch [data-theme-pref="light"]').click();
+    const picker = document.querySelector('#hud-style select');
+    if ([...picker.options].some(option => option.value === 'prism-chassis')) {
+      picker.value = 'prism-chassis';
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    await document.fonts.ready;
+  });
+  await waitFor(browser, '#glasses-settings-canvas[aria-hidden=false]');
   return browser.evaluate((variants, conditions) => {
     const main = document.querySelector('#page-settings');
     const element = selector => document.querySelector(selector);
@@ -400,12 +411,6 @@ async function capture(browser, origin) {
     }
     for (const id of [...main.querySelectorAll('.prov-h[aria-expanded=false]')].map(button => button.getAttribute('aria-controls'))) {
       click(`.prov-h[aria-controls="${id}"]`);
-    }
-    const hudStyle = element('#hud-style select');
-    const styled = [...hudStyle.options].find(option => option.value === 'prism-chassis');
-    if (styled) {
-      hudStyle.value = styled.value;
-      hudStyle.dispatchEvent(new Event('change', { bubbles: true }));
     }
     const folders = main.querySelectorAll('#hud-slots button[aria-expanded=false], #hud-slots summary');
     for (const button of folders) button.click();
@@ -486,9 +491,16 @@ async function capture(browser, origin) {
     for (const id of ['code', 'bridge-origin', 'send-code', 'send-share-code', 'send-ext-code']) {
       element('#' + id).value = '';
     }
-    for (const select of main.querySelectorAll('select')) {
+    const hudLists = new Map();
+    for (const [index, select] of [...main.querySelectorAll('select')].entries()) {
+      if (select.closest('[hidden]')) continue;
       const list = make('div', 'print-options');
       list.dataset.picker = select.id || select.getAttribute('aria-label') || '';
+      select.dataset.printPicker = String(index);
+      list.dataset.printOptions = String(index);
+      if (select.parentElement.matches('.hud-ctls') && select.parentElement.querySelectorAll('select').length > 1) {
+        list.append(make('strong', 'option-group', select.getAttribute('aria-label')));
+      }
       if (select.dataset.placeholder) list.append(make('span', 'print-option-placeholder', select.dataset.placeholder));
       for (const option of select.querySelectorAll('option, optgroup')) {
         if (option.tagName === 'OPTGROUP') {
@@ -498,6 +510,7 @@ async function capture(browser, origin) {
         const item = make('span', 'print-option', option.textContent);
         if (option.dataset.i18n) item.dataset.i18n = option.dataset.i18n;
         if (option.selected) item.classList.add('selected');
+        option.toggleAttribute('selected', option.selected);
         list.append(item);
         if (option.title) {
           const hint = make('span', 'print-option-hint', option.title);
@@ -505,26 +518,35 @@ async function capture(browser, origin) {
           list.append(hint);
         }
       }
-      if (list.childElementCount) select.replaceWith(list);
-      else if (!select.hidden) select.remove();
+      if (list.childElementCount) {
+        const hud = select.parentElement.closest('.hud-ctls');
+        if (hud) {
+          if (!hudLists.has(hud)) hudLists.set(hud, make('div', 'print-hud-options'));
+          hudLists.get(hud).append(list);
+        } else {
+          const row = select.closest('label, #news-presets');
+          (row || select).after(list);
+        }
+      }
     }
+    for (const [controls, lists] of hudLists) controls.after(lists);
     for (const node of main.querySelectorAll('input:not([type=checkbox],[type=radio]), textarea')) {
-      if (node.type === 'hidden') continue;
-      const field = make('span', 'print-input', node.placeholder || node.value ||
-        (node.tagName === 'TEXTAREA' || node.closest('.hud-type') ? node.getAttribute('aria-label') : ''));
-      field.id = node.id;
-      field.hidden = node.hidden;
-      if (node.dataset.when) field.dataset.when = node.dataset.when;
-      if (node.dataset.i18nAria && !node.placeholder && !node.value) field.dataset.i18n = node.dataset.i18nAria;
-      node.replaceWith(field);
+      const visibleText = node.value || node.placeholder ||
+        (node.tagName === 'TEXTAREA' || node.closest('.hud-type') ? node.getAttribute('aria-label') : '');
+      if (visibleText) node.dataset.printText = visibleText;
+      if (node.tagName === 'TEXTAREA') node.textContent = node.value;
+      else if (node.type !== 'password') node.setAttribute('value', node.value);
+      else node.removeAttribute('value');
     }
     for (const input of main.querySelectorAll('input[type=checkbox], input[type=radio]')) {
       input.toggleAttribute('checked', input.checked);
     }
-    for (const node of main.querySelectorAll('[aria-hidden=true], .chev, [hidden], script, iframe')) node.remove();
+    for (const node of main.querySelectorAll('[hidden], script, iframe')) node.remove();
     for (const canvas of main.querySelectorAll('canvas')) {
       const img = make('img', 'glasses-sample');
       img.src = canvas.toDataURL();
+      img.width = canvas.width;
+      img.height = canvas.height;
       img.alt = canvas.getAttribute('aria-label') || '';
       canvas.replaceWith(img);
     }
@@ -555,75 +577,98 @@ async function capture(browser, origin) {
     // The status can be empty in Demo, with the fixture messages directly below it.
     if (!element('#glasses-device-status').textContent) element('#glasses-device-status').remove();
     main.hidden = false;
-    return { markup: main.outerHTML, translations: [...globalThis.printTranslations.values()],
-      dictionary: globalThis.printDictionary };
+    const header = element('#app-header').cloneNode(true);
+    const nav = element('#module-switch').cloneNode(true);
+    for (const node of [...header.querySelectorAll('[hidden]'), ...nav.querySelectorAll('[hidden]')]) node.remove();
+    for (const root of [header, main, nav]) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
+      const comments = [];
+      while (walker.nextNode()) comments.push(walker.currentNode);
+      for (const comment of comments) comment.remove();
+    }
+    const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]);
+    const css = rules.map(rule => rule.cssText).join('\n');
+    const forAfter = rule => {
+      if (rule.selectorText?.includes('#')) {
+        const selector = rule.selectorText.replace(/#([a-zA-Z][\w-]*)/g, '#after-$1');
+        return selector + '{' + rule.style.cssText + '}';
+      }
+      if (rule.type === CSSRule.MEDIA_RULE) {
+        return '@media ' + rule.conditionText + '{' + [...rule.cssRules].map(forAfter).join('\n') + '}';
+      }
+      return '';
+    };
+    const afterCss = rules.map(forAfter).join('\n');
+    return { markup: main.outerHTML, header: header.outerHTML, legend: element('.mirror-key').outerHTML,
+      nav: nav.outerHTML, css, afterCss, translations: [...globalThis.printTranslations.values()], dictionary: globalThis.printDictionary };
   }, variants, conditions);
 }
 
 const css = `
-@page { size: A4 portrait; margin: 13mm 13mm 13mm 15mm; }
-* { box-sizing: border-box; }
-body { color: #17202a; background: white; font: 10pt/1.38 Arial, "Segoe UI", sans-serif; margin: 0; }
-header, #page-settings { width: 110mm; max-width: 100%; }
-header { margin-bottom: 5mm; }
-h1 { font-size: 19pt; margin: 0 0 1mm; }
-h4, h5, summary { margin: 0 0 2mm; color: #162333; font-weight: 700; }
-h4 { font-size: 13pt; }
-h5, summary { font-size: 10.5pt; }
-p { margin: 1.5mm 0; }
-.card { border: .25mm solid #adb7c3; border-radius: 2mm; padding: 3.5mm; margin: 0 0 4mm; }
-.card, .ai-provider, .cal-account, .library-root, details, .print-sheet { break-inside: avoid-page; }
-.card-t, h4, h5, summary { break-after: avoid-page; }
-p, li, .check, .print-input, .print-option { break-inside: avoid-page; }
-.card-toggle, .status, .prov-h { border: 0; border-radius: 0; padding: 0; background: transparent; font: inherit; text-align: left; }
-.status { font-size: 13pt; font-weight: 700; }
-.prov-h { display: block; width: 100%; font-weight: 700; }
-.prov-h span + span { margin-left: 1.2mm; }
-.prov-warn, .cal-problem { font-weight: 700; }
-.card-tt { color: inherit; }
-details, .reader-folder, .ai-provider, .cal-account, .library-root, .print-sheet {
-  margin: 2mm 0; border: .2mm solid #c7ced6; border-radius: 1.2mm; padding: 2mm;
+@page { size: A4 portrait; margin: 10mm 10mm 10mm 13mm; }
+body { margin: 0; padding: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.print-phone { width: 416px; padding: 12px; background: var(--bg); }
+.print-phone .app-bar { position: static; margin: 0 -12px -12px; }
+.print-phone .pill, .print-phone .tag, .print-phone .row-v, .print-phone .prov-m { overflow: visible; }
+.print-phone .row-v, .print-phone label.pick-row .row-l, .print-phone .prov-m { white-space: normal; overflow-wrap: anywhere; }
+.print-phone input, .print-phone button, .print-phone select, .print-phone textarea, .print-phone summary { pointer-events: none; }
+.print-phone .folder-sheet.print-sheet { position: static; width: auto; max-height: none; overflow: visible; margin: 8px 0; }
+.print-phone .glasses-sample { display: block; width: 100%; height: auto; }
+.print-phone .print-options {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: #535351;
+  margin: 0 0 5px; padding: 3px 0 3px 7px; border-left: 1px solid var(--line);
+  font: 10px/1.35 var(--font-body);
 }
-details > summary::marker { content: ""; }
-.check, .row, .field, .btns, .folder-path-row, .ai-model-row, .ai-key-row, .doc-actions { display: block; margin: 1.5mm 0; }
-.row-l, .field-l, label:not(.check) > span:first-child { font-weight: 600; }
-.note, .muted { color: #394553; }
-button, .print-input, .print-option { font: inherit; color: inherit; }
-button { border: .2mm solid #a9b4c1; background: white; border-radius: 1mm; padding: .7mm 1.3mm; margin: .3mm .5mm .3mm 0; }
-input[type=checkbox], input[type=radio] { accent-color: #30425b; margin: 0 1mm 0 0; vertical-align: middle; }
-.print-input { min-height: 6mm; min-width: 35mm; display: block; padding: .8mm 1.2mm; border: .2mm solid #a9b4c1; border-radius: 1mm; overflow-wrap: anywhere; }
-.print-options { display: block; margin: .7mm 0 1mm; padding-left: 1.5mm; border-left: .3mm solid #c9d0d9; }
-.print-option, .option-group, .print-option-hint, .print-option-placeholder { display: inline-block; margin: 0 2mm .6mm 0; }
-.option-group { display: block; }
-.print-option.selected { font-weight: 700; }
-.print-option-hint { color: #404a56; font-size: 9pt; }
-.print-variant { padding-left: 1.5mm; border-left: .2mm solid #c9d0d9; }
-.marker, .condition, .required, .change-note, .stats { color: #5b6571; font-size: 8pt; font-weight: 400; }
-.marker { display: inline-block; font-family: Consolas, monospace; white-space: nowrap; margin: 0 1mm 0 .6mm; }
-.condition { display: inline; margin-left: 1mm; }
-.card > .condition, div > .condition:first-child, form > .condition:first-child, details > .condition:first-child { display: block; margin-left: 0; }
-.glasses-sample { display: block; width: 100%; max-width: 80mm; border: .2mm solid #a9b4c1; }
-code, pre { font: 8.5pt/1.3 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-a { color: inherit; text-decoration: underline; }
-ol, ul { margin: 1mm 0; padding-left: 5mm; }
-.old { color: #596471; font-size: 8pt; margin-left: 1.5mm; }
-.required { margin-left: 1.5mm; }
-.proposal .advanced { border-style: dashed; }
-.proposal .card { padding: 2.2mm; }
-.proposal .card p { margin: .7mm 0; }
-.proposal .print-options { display: inline; border: 0; margin-left: 2mm; padding: 0; }
-.proposal .compact-choice { display: flex; flex-wrap: wrap; gap: 0 2.5mm; }
-.proposal .compact-choice > .check { margin: .5mm 0; }
-.stats { border-collapse: collapse; width: 100%; }
-.stats td, .stats th { text-align: right; padding: .35mm 1mm; border-bottom: .2mm solid #d9dde2; }
+.print-phone .print-option, .print-phone .print-option-placeholder, .print-phone .print-option-hint {
+  display: inline-block; max-width: 100%; overflow-wrap: anywhere; break-inside: avoid;
+}
+.print-option.selected { font-weight: 650; }
+.print-option-hint { font-style: italic; }
+.print-options > .option-group { width: 100%; }
+.print-phone #hud-slots .hud-single .hud-slot-1 { display: grid; grid-template-columns: 52fr 46fr; gap: 2px 8px; }
+.print-hud-options { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.print-hud-options .print-options { min-width: 0; }
+.print-variant { padding-inline-start: 8px; border-inline-start: 1px solid var(--line); }
+.condition, .required { display: inline; color: #5b5b59; font-size: 10px; font-weight: 400; }
+.condition { margin-inline-start: 5px; }
+.required { margin-inline-start: 5px; }
+.condition-block { display: block; margin: 1px 0 4px; }
+.marker, .change-note {
+  position: absolute; left: 0; z-index: 3; color: #515151;
+  font: 10px/1.2 Arial, sans-serif; pointer-events: none;
+}
+.marker { width: 31px; border-radius: 3px; background: #efefee; text-align: center; white-space: nowrap; }
+.change-note { width: 130px; color: #164885; background: white; padding: 2px 3px; }
+.old { color: #a31c19; text-decoration: line-through; }
+.new { color: #174f9c; margin-inline-start: 4px; }
+.print-phone .prop-review { white-space: normal; overflow-wrap: anywhere; }
+.review-head { margin: 0 0 12px; width: 416px; font: 11px/1.4 Arial, sans-serif; }
+.review-head h1 { font-size: 19px; margin: 0 0 3px; }
+.review-head .stats { border-collapse: collapse; width: 100%; }
+.stats td, .stats th { padding: 2px 3px; border-bottom: 1px solid #dedede; text-align: right; }
 .stats td:first-child, .stats th:first-child { text-align: left; }
-@media screen { body { padding: 12mm; } }
-@media print { .card { orphans: 2; widows: 2; } }
+.after-head { break-before: page; margin: 0 0 8px; }
+.after-head h2 { font-size: 18px; margin: 0 0 4px; }
+.after-head p { margin: 0; }
+.print-phone.after .after-choice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.print-phone.after .after-choice .check { border: 0; }
+.print-phone.after .advanced { margin: 8px 0; border-top: 1px solid var(--line); }
+.print-phone .pick-row, .print-phone button, .print-phone p, .print-phone li,
+.print-phone .print-variant, .print-phone .hud-ctls { break-inside: avoid; }
+.print-phone h4, .print-phone h5, .print-phone summary, .print-phone .pick-row { break-after: avoid; }
+@media screen {
+  body { padding: 18px 0 18px 15px; min-width: 657px; }
+}
+@media print {
+  .print-phone { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .print-phone .card, .print-phone .ai-provider, .print-phone .cal-account { break-inside: avoid-page; }
+  .print-phone #local-cloud-ai-card { break-inside: auto; }
+  .print-phone .app-bar { display: none; }
+}
 `;
-
 // Resolve English keys against the actual rendered strings, including substitutions. A static
 // data-i18n always wins. Retain all plausible keys where identical wording is shared.
-function annotate({ markup, translations, dictionary }, proposal) {
+function annotate({ markup, translations, dictionary }, proposal, afterLayout = false) {
   const doc = new DOMParser().parseFromString(markup, 'text/html');
   const main = doc.querySelector('main');
   const clean = value => value.replace(/\s+/g, ' ').trim();
@@ -671,18 +716,24 @@ function annotate({ markup, translations, dictionary }, proposal) {
       line.append(node);
     }
     marker.dataset.block = id;
-    line.prepend(marker);
+    if (line.matches('input, textarea')) line.before(marker);
+    else line.prepend(marker);
     metadata.push({ marker: id, card, text, words: wordCount(text), i18nKeys: keys, shownWhen: when,
       selector: selector || null, element: owner.tagName.toLowerCase(), className: owner.className || '' });
     nodes.push({ line, marker, entry: metadata.at(-1) });
   };
   function walk(owner) {
+    if (owner.matches('input, textarea')) {
+      if (owner.dataset.printText) mark(owner, clean(owner.dataset.printText), owner);
+      return;
+    }
+    if (owner.matches('svg, img, select, [hidden]')) return;
     const text = clean(owner.textContent || '');
-    if (!text || owner.matches('svg, img, input, select, textarea')) return;
+    if (!text && !owner.querySelector('[data-print-text]')) return;
     const children = [...owner.children];
-    const separate = children.some(child => child.matches('p, div, section, form, details, label, h4, h5, button, li, ol, ul, pre, summary, [data-i18n], [data-when]')) ||
+    const separate = children.some(child => child.matches('p, div, section, form, details, label, h4, h5, button, li, ol, ul, pre, summary, select, [data-i18n], [data-when], [data-print-text]')) ||
       (!owner.closest('[data-i18n]') && children.filter(child => child.matches('span') && clean(child.textContent)).length > 1);
-    if (!owner.matches('main, section, ol, ul, form, details, .print-options') && !separate) {
+    if (text && !owner.matches('main, section, ol, ul, form, details, .print-options') && !separate) {
       mark(owner, text, owner);
       return;
     }
@@ -697,14 +748,21 @@ function annotate({ markup, translations, dictionary }, proposal) {
     const tag = doc.createElement('span');
     tag.className = 'condition';
     tag.textContent = '(shown when ' + node.dataset.when + ')';
-    if (node.matches('section, form, details, div')) node.prepend(tag);
-    else node.append(tag);
+    const row = node.closest('.prov-h');
+    if (row || node.matches('button')) {
+      tag.classList.add('condition-block');
+      (row || node).after(tag);
+    } else if (node.matches('section, form, details, div')) {
+      tag.classList.add('condition-block');
+      node.prepend(tag);
+    } else if (node.matches('input, textarea')) {
+      tag.classList.add('condition-block');
+      node.before(tag);
+    } else node.append(tag);
   }
-  for (const node of main.querySelectorAll('a, button, input, form')) {
-    for (const attr of ['href', 'target', 'action', 'formaction', 'value', 'title']) node.removeAttribute(attr);
-    if (node.matches('button, input')) node.setAttribute('disabled', '');
+  for (const node of main.querySelectorAll('a, button, form')) {
+    for (const attr of ['href', 'target', 'action', 'formaction']) node.removeAttribute(attr);
   }
-  for (const node of main.querySelectorAll('[style]')) node.removeAttribute('style');
   let summary = null;
   if (proposal) {
     const { edits, required, layouts } = proposal;
@@ -727,15 +785,14 @@ function annotate({ markup, translations, dictionary }, proposal) {
       const keep = entry.i18nKeys.some(key => required.includes(key)) ||
         /\b(?:leaves? the PC|Cloud adds a round trip|paid tier|per 1M tokens|out of credits|no .* key|subscription in the PC|provider terms|requires permission)\b/i.test(entry.text);
       const key = entry.i18nKeys.find(key => Object.hasOwn(edits, key));
-      const picker = line.closest('.pick-row, .hud-pick');
-      const duplicateValue = line.matches('.row-v') && [...(picker?.querySelectorAll('.print-option') ?? [])]
-        .some(option => clean([...option.childNodes].filter(node => node.nodeType === 3).map(node => node.textContent).join(' ')) === entry.text);
-      const after = duplicateValue && !keep ? '' : key && (!keep || edits[key]) ? edits[key] : entry.text;
-      if (keep) line.append(create('small', 'required', '(kept: required)'));
-      if (after !== entry.text) {
+      const after = key && (!keep || edits[key]) ? edits[key] : entry.text;
+      if (keep && !afterLayout) line.append(create('small', 'required', '(kept: required)'));
+      if (after !== entry.text && !line.matches('input, textarea')) {
         const previous = create('del', 'old', entry.text);
         const decorations = [...line.children].filter(child => child.matches('.condition, .required'));
-        line.replaceChildren(marker, ...(after ? [doc.createTextNode(after)] : []), previous, ...decorations);
+        line.classList.add('prop-review');
+        if (afterLayout) line.textContent = after;
+        else line.replaceChildren(marker, previous, ...(after ? [create('span', 'new', after)] : []), ...decorations);
       }
       if (after) {
         stats.afterWords += wordCount(after);
@@ -745,29 +802,37 @@ function annotate({ markup, translations, dictionary }, proposal) {
     }
     for (const card of cards) {
       const layout = layouts[card.id];
-      if (layout?.note) card.prepend(create('p', 'change-note', layout.note));
-      if (layout?.advanced) {
-        const elements = [...new Set(layout.advanced.flatMap(selector => [...card.querySelectorAll(selector)]))];
-        if (elements.length) {
-          const details = create('details', 'advanced', '');
-          details.open = true;
-          details.append(create('summary', '', 'Advanced'));
-          const parent = elements[0].parentElement;
-          parent.insertBefore(details, elements[0]);
-          details.append(...elements);
+      if (layout?.note && !afterLayout) card.prepend(create('p', 'change-note', layout.note));
+      if (!afterLayout || !layout?.advanced) continue;
+      const elements = [...new Set(layout.advanced.flatMap(selector => [...card.querySelectorAll(selector)]))];
+      if (!elements.length) continue;
+      const advanced = create('details', 'advanced', '');
+      advanced.open = true;
+      advanced.append(create('summary', '', 'Advanced'));
+      elements[0].before(advanced);
+      advanced.append(...elements);
+    }
+    if (afterLayout) {
+      for (const element of main.querySelectorAll('.print-options, .print-hud-options, .print-variant, .print-alternates, .marker, .condition')) {
+        element.remove();
+      }
+      for (const element of main.querySelectorAll('p.prop-review:empty')) element.remove();
+      const language = main.querySelector('#lang-card');
+      main.querySelector('#appearance-card').append(language.querySelector('#set-language-fold'));
+      language.remove();
+      main.querySelector('#markets-providers > div:has(> label.check)')?.classList.add('after-choice');
+      for (const element of main.querySelectorAll('[id], [for], [aria-controls], [aria-labelledby], [aria-describedby]')) {
+        for (const attribute of ['id', 'for', 'aria-controls', 'aria-labelledby', 'aria-describedby']) {
+          if (element.hasAttribute(attribute)) {
+            element.setAttribute(attribute, element.getAttribute(attribute).split(/\s+/).map(id => 'after-' + id).join(' '));
+          }
         }
       }
+      const after = create('section', '', '');
+      after.id = 'after-page-settings';
+      after.append(...main.childNodes);
+      return after.outerHTML;
     }
-    for (const group of main.querySelectorAll('#markets-providers > div:has(> label.check), #glasses-scene, #theme-switch')) {
-      group.classList.add('compact-choice');
-    }
-    const appearance = main.querySelector('#appearance-card');
-    const language = main.querySelector('#lang-card');
-    const languageTitle = language.querySelector('h4');
-    const h5 = create('h5', '', '');
-    h5.append(...languageTitle.childNodes);
-    appearance.append(h5, ...[...language.children].filter(node => node !== languageTitle));
-    language.remove();
 
     const table = create('table', 'stats', '');
     const headings = ['Card', 'Words before', 'Words after', 'Rows before', 'Rows after'];
@@ -785,7 +850,7 @@ function annotate({ markup, translations, dictionary }, proposal) {
     }
     const last = table.createTFoot().insertRow();
     last.append(...['Total', ...totals].map(text => create('th', '', text)));
-    const intro = create('p', 'stats', 'Struck text shows proposed cuts. Counts cover numbered app copy with all folds open. A compact group counts as one row even if it wraps. Counts exclude review marks and layout notes.');
+    const intro = create('p', 'stats', 'Red strikeouts show proposed cuts. Blue text shows suggested wording. Margin notes describe layout changes. Counts show the effect of the proposal with all folds open.');
     summary = { html: intro.outerHTML + table.outerHTML, byCard,
       wordsBefore: totals[0], wordsAfter: totals[1], rowsBefore: totals[2], rowsAfter: totals[3] };
   }
@@ -848,7 +913,7 @@ const recommendation = {
       advanced: ['#conn', '#bridge-update-notice'] },
     'appearance-card': { note: 'Show theme choices in one row and put Language in this card.' },
     'reader-card': { note: 'Put each short choice beside its label. Group Background and Halo under Advanced.',
-      advanced: ['label:has([data-picker=reader-background])', 'label:has(#reader-halo)'] },
+      advanced: ['label:has(#reader-background)', 'label:has(#reader-halo)'] },
     'glasses-preview-card': { note: 'Put scene choices on one line where they fit.' },
     'hud-card': { note: 'Keep the start switch and style first. Put slot editing and reset in Advanced.',
       advanced: ['#hud-slots', '#hud-reset'] },
@@ -900,23 +965,104 @@ function sourceMap(blocks) {
   });
 }
 
-function page(title, markup, summary = '') {
+function inlineAssets(source) {
+  const types = { '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
+  const encoded = new Map();
+  return source.replace(/url\((?:"([^"]*)"|'([^']*)'|([^\s)]+))\)/g, (full, double, single, bare) => {
+    const url = (double ?? single ?? bare).replace(/^&quot;|&quot;$/g, '');
+    if (url.startsWith('data:')) return full;
+    const file = resolve(buildDir, '.' + new URL(url, 'http://127.0.0.1/').pathname);
+    if (!file.startsWith(buildDir + sep) || !types[extname(file)] || !existsSync(file)) {
+      throw new Error('Cannot embed replica asset ' + url);
+    }
+    if (!encoded.has(file)) encoded.set(file, readFileSync(file).toString('base64'));
+    return `url(data:${types[extname(file)]};base64,${encoded.get(file)})`;
+  });
+}
+
+function page(title, markup, snapshot, route, summary = '', after = '') {
+  const appCss = inlineAssets(snapshot.css + (after ? '\n' + snapshot.afterCss : ''));
+  const phone = inlineAssets(snapshot.header + snapshot.legend + markup + snapshot.nav);
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
-<title>${title}</title><style>${css}</style></head><body${summary ? ' class="proposal"' : ''}>
-<header><h1>${title}</h1>${summary}</header>
-${markup}
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
+<title data-print="${route}">${title}</title><style>${appCss}\n${css}</style></head><body${summary ? ' class="proposal"' : ''}>
+${summary ? '<header class="review-head"><h1>' + title + '</h1>' + summary + '</header>' : ''}
+<div class="print-phone">${phone}</div>
+${after ? '<header class="review-head after-head"><h2>After</h2><p>Compact layout preview with the proposed wording. Advanced folds are open for review.</p></header><div class="print-phone after">' + inlineAssets(after) + '</div>' : ''}
 </body></html>\n`;
 }
 
-async function printPdf(browser, origin, file, route) {
+async function finishReplica(browser, origin, route, html, pdf) {
+  writeFileSync(join(buildDir, route), html);
   await browser.send('Page.navigate', { url: origin + '/' + route });
   await waitFor(browser, `title[data-print="${route}"]`);
-  await waitFor(browser, '#S1');
-  await browser.evaluate(() => document.fonts.ready.then(() => true));
-  const result = await browser.send('Page.printToPDF', { preferCSSPageSize: true, printBackground: true });
-  writeFileSync(file, Buffer.from(result.data, 'base64'));
+  const replica = await browser.evaluate(async () => {
+    await document.fonts.ready;
+    const phone = document.querySelector('.print-phone');
+    const right = phone.getBoundingClientRect().right;
+    const context = document.createElement('canvas').getContext('2d');
+    for (const control of document.querySelectorAll('.print-phone select:not(.pick-row > select), .print-phone input:not([type=checkbox],[type=radio],[type=range])')) {
+      const text = control.selectedOptions?.[0]?.textContent || control.value || control.placeholder;
+      const style = getComputedStyle(control);
+      const budget = control.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 4;
+      if (!text || budget <= 0 || !context) continue;
+      context.font = style.font;
+      const measured = context.measureText(text).width;
+      if (measured > budget) control.style.fontSize = Math.max(8.5, parseFloat(style.fontSize) * budget / measured) + 'px';
+    }
+    const offsetLeft = (node, target) => {
+      const parent = node.offsetParent;
+      const origin = parent ? parent.getBoundingClientRect().left + parent.clientLeft : 0;
+      node.style.left = (target - origin) + 'px';
+    };
+    // Absolute badges keep their static vertical positions as Chrome paginates each card.
+    // The narrow lanes keep badges legible when several options share one line.
+    const markers = [...phone.querySelectorAll('.marker')].map(node => ({ node, top: node.getBoundingClientRect().top }));
+    markers.sort((a, b) => a.top - b.top);
+    const lanes = [];
+    let maxLanes = 0;
+    for (const { node, top } of markers) {
+      let lane = lanes.findIndex(bottom => bottom <= top);
+      if (lane === -1) lane = lanes.length;
+      lanes[lane] = top + 12;
+      maxLanes = Math.max(maxLanes, lane + 1);
+      offsetLeft(node, right + 5 + lane * 33);
+    }
+    for (const note of phone.querySelectorAll('.change-note')) {
+      offsetLeft(note, right + 143);
+    }
+    const main = phone.querySelector('main');
+    const controls = [...main.querySelectorAll('button, input, textarea, select')];
+    const hidden = controls.filter(node => !node.getClientRects().length);
+    const selectRows = controls.filter(node => node.matches('.pick-row > select'));
+    const missingDisplay = selectRows.filter(node => !node.parentElement.querySelector('.chev') ||
+      (!node.parentElement.querySelector('.row-v')?.textContent.trim() && node.options.length));
+    const missingLists = controls.filter(node => node.tagName === 'SELECT' && (!node.options.length ||
+      !main.querySelector(`[data-print-options="${node.dataset.printPicker}"]`)));
+    const describe = list => list.map(node => node.id || node.getAttribute('aria-label') || node.textContent.trim());
+    const outOfPhone = controls.filter(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.width && rect.right > right + 1;
+    });
+    return { html: '<!doctype html>\n' + document.documentElement.outerHTML + '\n',
+      counts: { controls: controls.length, selects: main.querySelectorAll('select').length,
+        toggles: main.querySelectorAll('input[role=switch]').length, markers: markers.length,
+        buttons: main.querySelectorAll('button').length, maxLanes },
+      hidden: describe(hidden), missingDisplay: describe(missingDisplay),
+      missingLists: describe(missingLists), outOfPhone: describe(outOfPhone) };
+  });
+  if (replica.hidden.length || replica.missingDisplay.length || replica.missingLists.length || replica.outOfPhone.length) {
+    const { html: _html, ...problems } = replica;
+    throw new Error('Incomplete replica: ' + JSON.stringify(problems));
+  }
+  if (pdf) {
+    const result = await browser.send('Page.printToPDF', { preferCSSPageSize: true, printBackground: true });
+    writeFileSync(pdf, Buffer.from(result.data, 'base64'));
+  }
+  console.log(JSON.stringify(replica.counts));
+  return replica.html;
 }
 
 let server;
@@ -936,20 +1082,17 @@ try {
     throw new Error('Incomplete Settings printout: ' + JSON.stringify(stats));
   }
   mkdirSync(out, { recursive: true });
-  const html = page('HUD Desk Settings', plain.markup);
+  const html = page('HUD Desk Settings', plain.markup, snapshot, 'print.html');
   const saveOriginal = !flags.includes('--recommended') || !existsSync(filename('json'));
   if (saveOriginal) {
-    writeFileSync(filename('html'), html);
+    const finished = await finishReplica(browser, origin, 'print.html', html, flags.includes('--pdf') ? filename('pdf') : null);
+    writeFileSync(filename('html'), finished);
     writeFileSync(filename('json'), JSON.stringify({ stats, cards: plain.cards, blocks }, null, 2) + '\n');
   } else {
     const original = JSON.parse(readFileSync(filename('json'), 'utf8'));
     if (original.blocks.map(block => block.text).join('\0') !== blocks.map(block => block.text).join('\0')) {
       throw new Error('The saved original came from a different Settings snapshot. Regenerate it before making the proposal.');
     }
-  }
-  if (saveOriginal && flags.includes('--pdf')) {
-    writeFileSync(join(buildDir, 'print.html'), html.replace('<title>', '<title data-print="print.html">'));
-    await printPdf(browser, origin, filename('pdf'), 'print.html');
   }
   console.log(JSON.stringify(stats));
   if (flags.includes('--recommended')) {
@@ -959,12 +1102,10 @@ try {
     }
     const { html: table, ...summary } = proposed.summary;
     const proposalFile = ext => join(out, 'hud-desk-settings-recommended.' + ext);
-    const proposalHtml = page('HUD Desk Settings proposal', proposed.markup, table);
-    writeFileSync(proposalFile('html'), proposalHtml);
-    if (flags.includes('--pdf')) {
-      writeFileSync(join(buildDir, 'proposal.html'), proposalHtml.replace('<title>', '<title data-print="proposal.html">'));
-      await printPdf(browser, origin, proposalFile('pdf'), 'proposal.html');
-    }
+    const after = await browser.evaluate(annotate, snapshot, recommendation, true);
+    const proposalHtml = page('HUD Desk Settings proposal', proposed.markup, snapshot, 'proposal.html', table, after);
+    const finished = await finishReplica(browser, origin, 'proposal.html', proposalHtml, flags.includes('--pdf') ? proposalFile('pdf') : null);
+    writeFileSync(proposalFile('html'), finished);
     console.log(JSON.stringify(summary));
   }
 } finally {
