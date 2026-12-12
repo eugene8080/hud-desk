@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.291 (app only, bridge 1.0.282): merged 5fe8d2f (Antigravity: Prism Chassis planar
+homographies from the concept's vanishing points, near/far edge ratios 1.10-1.18 at Full, far-edge cap >= 4.5 px,
+flush 26 px dock; min contrast 8 on some projected runs, below the floor of 10). NOT done: his G2 check.
+
 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_ef179e973e43`; branch
 `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `ddd9930`, NOT merged back, no beta, no push):
 **Prism Chassis Round 4** from Eugene's G2 check of beta `1.0.290` (replace axonometric parallel-line blades with true

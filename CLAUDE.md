@@ -108,6 +108,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC beta 1.0.291 (app only, bridge 1.0.282): Prism Chassis true perspective.
 - 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_ef179e973e43`; branch
   `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `ddd9930`, NOT merged back): **Prism Chassis Round 4**
   replaced axonometric parallel blades with true `PGL(3)` planar perspective homography (`createPlaneHomography` /
@@ -933,7 +934,7 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.290. When Even Hub
+  1.0.291. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
