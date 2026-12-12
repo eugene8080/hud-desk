@@ -107,6 +107,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC beta 1.0.283 (app only, bridge 1.0.282): universal Extra dimming, HUD style picker in the HUD's
+  long-press menu, softer Rain Archive glows. Running: HUD scale workers, Smoked Strata deletion. Open: his G2 check.
 - 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_253d313a3223`; branch on `main`
   `74e061e`, NOT merged back): softened **Rain Archive** (`app/src/hud-home/styles/rain-archive.ts`) glows after G2
   check on beta 1.0.282 — replaced the stepped `108 × 42 px` clock oval with Veil Meridian's tight `r = 3` stroke
@@ -801,7 +803,7 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.282. When Even Hub
+  1.0.283. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

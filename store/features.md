@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.282**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.283**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -836,5 +836,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.282: Extra dimming now dims every Reader view, News articles included. News works again when the PC's Chrome cannot open its background tab. HUD styles: perspective text for Prism Chassis and Veil Meridian (Off, Subtle or Full), softer Veil glows, darker and easier-to-read Smoked Optics, Smoked Strata and Phosphor Strata, and sharper small text in Rain Archive.
+1.0.283: Extra dimming now dims everything on the glasses: the HUD home, every module's lists and pages, menus, Settings and pictures. Pictures and pixel fonts dim through 16 levels; native text has four steps. Long-press on the HUD to switch the HUD style. Rain Archive's glows are softer, like Veil Meridian's.
 <!-- whatsnew:end -->

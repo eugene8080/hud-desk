@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.283 (app only, bridge 1.0.282): from Eugene's G2 check of 1.0.282 ('extra dimming is
+supposed to be universal'; Rain Archive glows too strong; 'contextual menu to allow user to change between the
+different huds'): merged 0b25bc6 (Rain Archive clock bloom = Veil Meridian's r=3 stroke bloom, side panels and
+selected module Veil+1 Bayer-dithered halos; Antigravity) and 94dcec0 (one Extra dimming setting at the shared
+text and image output for the HUD home and all six modules, menus, Settings, pictures; G2 simulator Off/7/14:
+native colour 4/3/1, image peaks 15/8/1 on 31 views; HUD style list in the HUD long-press menu from the style
+registry, saved to the phone's preference; Codex). Running: scale of Smoked Optics, Phosphor Strata (and its
+right panel as one box), Veil Meridian, Prism Chassis; Smoked Strata deletion; Settings printout redo (light
+replica). NOT done: his G2 check (the firmware's own pop-up still follows system brightness).
+
 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_253d313a3223`; branch
 `eugene8080/hud-track2-visdev` fast-forwarded to `main` `74e061e`, NOT merged back, no beta, no push): softened
 **Rain Archive**'s clock, side-panel, and bottom-module glows (`app/src/hud-home/styles/rain-archive.ts`) after
