@@ -64,6 +64,58 @@ test('News through the routes: the preset, the headline list, an open, and no Ne
   assert.equal((await h.get('/api/reader/news/list?feed=bad')).status, 404);
 });
 
+test('News refetch uses Chrome for the selected headline, then updates the same record from fetching to ready', async t => {
+  const h = await fixture(t, { paths: ['news/articles/a', 'news/articles/b'] });
+  await h.post('/api/reader/news/settings', { preload: 0 });
+  await h.post('/api/reader/settings', { browserSites: ['example.test'] });
+  await h.send('/api/reader/browser-jobs', { action: 'poll-profile', profileId: PROFILE });
+  const { feeds: [source] } = (await h.post('/api/reader/news/settings', {
+    add: { url: FEED_URL, name: 'Wire' },
+  })).data;
+  const feed = source.id;
+  await h.post('/api/reader/news/settings', { preloadMode: { id: feed, value: 'open' } });
+  const list = async () => (await h.get(`/api/reader/news/list?feed=${feed}`)).data.items;
+  const [first, second] = await list();
+  const sendAgain = () => h.post('/api/reader/news/refetch', { feed, item: first.key });
+  const claim = async () => {
+    const { pending } = (await h.send('/api/reader/browser-jobs', { action: 'poll-profile', profileId: PROFILE })).data;
+    assert.equal(pending.length, 1);
+    return (await h.send('/api/reader/browser-jobs', { action: 'claim', jobId: pending[0].id, profileId: PROFILE })).data.job;
+  };
+  const complete = async title => {
+    const job = await claim();
+    assert.equal(job.url, 'https://news.example.test/news/articles/a');
+    const result = await h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: job.url,
+      title, html: ARTICLE_HTML, diagnostics: true });
+    assert.deepEqual([result.data.verdict.outcome, result.data.verdict.code], ['full', 'article-extracted']);
+    await until(async () => (await list())[0]?.state === 'ready');
+  };
+  const added = (await sendAgain()).data;
+  assert.equal(added.state, 'fetching');
+  assert.deepEqual((await list()).map(row => row.state), ['fetching', 'unopened']);
+  assert.equal((await sendAgain()).data.id, added.id, 'a repeat joins the pending fetch');
+  await complete('Synthetic article');
+  assert.equal((await sendAgain()).data.id, added.id, 'a ready article is explicitly queued again in place');
+  assert.equal((await list())[0].state, 'fetching');
+  await complete('Synthetic update');
+  assert.ok(!h.fetched.some(url => url.endsWith('/a') || url.endsWith('/b')), 'the selected article used Chrome both times');
+
+  const body = { feed, item: second.key };
+  assert.equal((await h.post('/api/reader/news/dismiss', body)).data.ok, true);
+  await h.reader.news.refresh(feed);
+  assert.deepEqual((await list()).map(row => row.key), [first.key], 'dismissal survives the same headline returning in RSS');
+  assert.equal((await h.post('/api/reader/news/refetch', body)).status, 404);
+
+  const route = '/api/reader/browser-diagnostics';
+  assert.equal((await h.call(route, { host: 'other.example.test' })).status, 403);
+  assert.equal((await h.call(route, { token: h.token })).status, 401);
+  assert.equal((await h.post(route, {})).status, 404);
+  const { entries } = (await h.get(route)).data;
+  assert.deepEqual(entries.map(row => row.code), ['article-extracted', 'article-extracted']);
+  assert.ok(entries.every(row => row.profile === PROFILE.slice(0, 6) && Number.isInteger(row.parseMs)));
+  assert.doesNotMatch(JSON.stringify(entries), /Synthetic|Tidal|https:\/\/|1111111111111111/);
+});
+
 test('a teaser from the PC\'s Chrome hides the item (subscriber only); the Reader keeps the other articles', async t => {
   const html = await readFile(TEASER, 'utf8');
   let now = 0;

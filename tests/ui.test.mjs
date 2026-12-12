@@ -13013,14 +13013,14 @@ test('News gutter offline: / and - from the phone copy under the News tab and in
 // and row. Synthetic feeds and headlines; no network.
 const LIST_MENU_ROWS = [[1004, 'Font: Native ~10x27'], [1006, 'Extra dimming: Off']];
 
-test('News headline list: long-press has Font and Extra dimming; a font or a dimming level and Back return to the same row', async () => {
+test('News headline list: long-press has Font, Extra dimming and Fetch again; Back returns to the same row', async () => {
   const docs = readerFixture();
   const calls = withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
   const h = await newsHarness(docs);
   await h.pickRow(1); // Saved -> News
   await h.pickRow(2); // the Wire feed: its headline list (a pickHead list)
   assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.deepEqual(menuRows(h), LIST_MENU_ROWS);
+  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, [1115, 'Fetch again']]);
   for (let i = 0; i < 3; i++) await h.scroll('down');
   assert.equal(cursorRow(h), 4, 'the cursor is on the fourth headline');
   // Back out of Compare fonts: the same list, the same row.
@@ -13053,6 +13053,43 @@ test('News headline list: long-press has Font and Extra dimming; a font or a dim
   assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0]);
   await h.tap(); // the cursor was on the fourth headline
   assert.deepEqual(calls.open.at(-1), [NEWS_FEED, '1000000000000004']);
+});
+
+test('G2 Fetch again acts on the selected headline and the open article, then the marker settles', async () => {
+  for (const multiple of [false, true]) {
+    const docs = readerFixture();
+    withNews(docs, multiple ? { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] } : {});
+    const headlines = [
+      { key: '2000000000000001', title: 'First story', state: 'ready', id: 'doc-news-1' },
+      { key: '2000000000000002', title: 'Second story', state: 'ready', id: 'doc-news-1' },
+    ];
+    newsGutterList(docs, headlines);
+    const requests = [];
+    docs.reader.newsRefetch = async (feed, key) => {
+      requests.push([feed, key]);
+      const headline = headlines.find(entry => entry.key === key);
+      headline.state = 'fetching';
+      return { ok: true, id: headline.id, state: headline.state };
+    };
+    const h = await newsHarness(docs);
+    await h.pickRow(1);
+    if (multiple) await h.pickRow(2);
+    // Select the second headline with a scroll, without opening it.
+    await h.scroll('down');
+    if (!multiple) await h.scroll('down');
+    await h.menu(1115);
+    assert.deepEqual(requests, [[NEWS_FEED, headlines[1].key]]);
+    assert.ok(NEWS_DOTS.includes(newsGutter(h)[multiple ? 2 : 3]));
+    headlines[1].state = 'failed';
+    await h.debounce();
+    assert.match(rightColumn(h).join(' '), /\[Failed\]/);
+    await h.pickRow(multiple ? 1 : 2);
+    assert.ok(readerOpen(h), 'the first headline opens as an article');
+    assert.ok(menuRows(h).some(([id, label]) => id === 1115 && label === 'Fetch again'));
+    await h.menu(1115);
+    assert.deepEqual(requests.at(-1), [NEWS_FEED, headlines[0].key]);
+    assert.ok(NEWS_DOTS.includes(newsGutter(h)[multiple ? 1 : 2]));
+  }
 });
 
 test('News native text keeps its ink in aligned and compact lists, article uploads and page turns', async () => {

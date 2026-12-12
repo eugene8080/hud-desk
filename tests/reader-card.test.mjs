@@ -1915,6 +1915,50 @@ const feedRows = picks => [
   { marker: 'o', title: 'Not fetched yet', right: '[4h]', pick: () => picks.push('late') },
 ];
 
+test('Feed swipe dismisses a headline without a document and supports Undo', async () => {
+  const c = card();
+  const actions = [];
+  const rows = feedRows(actions);
+  const id = 'news:fixture:headline';
+  rows[3].headline = { id, dismiss: async () => { actions.push(id); publish(rows.slice(0, 3)); } };
+  const publish = visible => c.phone.setReaderMirror(mirror({ tab: 'news', rows: visible }));
+  await settle();
+  publish(rows);
+  const remove = () => swipe(c, c.row('Not fetched yet').parentElement);
+  remove();
+  assert.equal(c.row('Not fetched yet'), undefined);
+  assert.equal(c.phone.swipeDeleteHides('reader', id), true);
+  assert.equal(undoBar(c).hidden, false);
+  c.click(c.document.getElementById('swipe-undo-button'));
+  assert.ok(c.row('Not fetched yet'));
+  assert.deepEqual(actions, []);
+  remove();
+  undoTimer(c).fn();
+  await settle();
+  assert.deepEqual(actions, [id]);
+  assert.deepEqual(c.calls.delete, []);
+  assert.equal(c.row('Not fetched yet'), undefined);
+  assert.ok(c.row('Oil slips'));
+});
+
+test('each phone Feed refetch action targets its headline and disables while fetching', async () => {
+  const c = card();
+  const calls = [];
+  const rows = feedRows(calls);
+  rows[1].headline = { id: 'news:fixture:rates', dismiss: async () => {}, refetch: async () => { calls.push('rates-refetch'); } };
+  rows[2].headline = { id: 'news:fixture:oil', dismiss: async () => {}, refetch: async () => { calls.push('oil-refetch'); } };
+  rows[2].busy = true;
+  await settle();
+  c.phone.setReaderMirror(mirror({ tab: 'news', rows }));
+  const refetch = title => [...c.row(title).querySelectorAll('button')].find(button => button.textContent === 'Fetch again');
+  assert.equal(refetch('Oil slips').disabled, true);
+  assert.ok(c.row('Oil slips').querySelector('.doc-work'));
+  c.click(refetch('Rates hold steady'));
+  await settle();
+  assert.deepEqual(calls, ['rates-refetch']);
+  assert.equal(refetch('Rates hold steady').disabled, false);
+});
+
 test('mirror: the card is titled by the tab and place and lists the glasses rows in order, with their markers and |P', async () => {
   const c = card();
   await settle();

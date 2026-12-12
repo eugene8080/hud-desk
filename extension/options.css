@@ -14,4 +14,11 @@ input { box-sizing: border-box; width: 100%; font: 14px/1.4 ui-monospace, monosp
 .buttons { display: flex; gap: 8px; margin-top: 12px; }
 button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 0; background: #0b0; color: #000; cursor: pointer; }
 button.secondary { background: #333; color: #eee; }
+a { color: #9ddcff; }
+.fetch-log { max-width: none; }
+.fetch-log nav { margin-bottom: 12px; }
+.fetch-log button[aria-pressed="true"] { outline: 2px solid #eee; outline-offset: 2px; }
+.fetch-log table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.fetch-log caption { text-align: left; margin-bottom: 8px; }
+.fetch-log th, .fetch-log td { text-align: left; vertical-align: top; border-bottom: 1px solid #444; padding: 8px; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }

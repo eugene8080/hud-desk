@@ -621,7 +621,7 @@ export function createNews(deps) {
   }
 
   // Items that left the feed are not listed. A subscriber-only item is hidden while 'Only articles I can read' is on.
-  const listed = (feed, item) => item.inFeed && !(feed.onlyReadable && stateOf(item) === 'subscriber');
+  const listed = (feed, item) => item.inFeed && !item.dismissed && !(feed.onlyReadable && stateOf(item) === 'subscriber');
 
   // No readable article in the feed at all, and at least one item tried and found unreadable (subscriber only, failed, or a
   // teaser): the headline list then shows the headlines with the feed's summary instead of an empty list (2026-12-07).
@@ -630,7 +630,7 @@ export function createNews(deps) {
     let concluded = false;
     for (const key of fs.order) {
       const item = fs.items[key];
-      if (!item?.inFeed) continue;
+      if (!item?.inFeed || item.dismissed) continue;
       const status = stateOf(item);
       if (status === 'ready') return false;
       if (status === 'subscriber' || status === 'failed' || status === 'partial') concluded = true;
@@ -750,7 +750,7 @@ export function createNews(deps) {
       // A subscriber-only item still in the feed after 24 h: once more (a free story can change; the login can too).
       if (feed.onlyReadable) {
         for (const item of Object.values(fs.items)) {
-          if (!item.inFeed || item.retried || stateOf(item) !== 'subscriber' || now() - (item.subscriberAt ?? now()) < SUBSCRIBER_RETRY_MS) continue;
+          if (!item.inFeed || item.dismissed || item.retried || stateOf(item) !== 'subscriber' || now() - (item.subscriberAt ?? now()) < SUBSCRIBER_RETRY_MS) continue;
           await hooks.drop(item.recordId).catch(() => {});
           delete item.recordId;
           delete item.subscriberAt;
@@ -793,7 +793,7 @@ export function createNews(deps) {
 
   const wanted = () => settings().preload;
   const candidate = (fs, item, feedId) => {
-    if (!item.inFeed || item.gone || item.subscriberAt || tried.get(feedId)?.has(item.key)) return false;
+    if (!item.inFeed || item.dismissed || item.gone || item.subscriberAt || tried.get(feedId)?.has(item.key)) return false;
     const status = stateOf(item);
     return status === 'new' || (status === 'failed' && (item.attempts ?? 0) < MAX_ATTEMPTS);
   };
@@ -804,7 +804,7 @@ export function createNews(deps) {
   function pending(feed) {
     if (modeOf(feed) === 'open') return [];
     const fs = feedState(feed.id);
-    const items = fs.order.map(key => fs.items[key]).filter(item => item?.inFeed);
+    const items = fs.order.map(key => fs.items[key]).filter(item => item?.inFeed && !item.dismissed);
     const need = wanted() - items.filter(item => stateOf(item) === 'ready').length;
     return need > 0 ? items.filter(item => candidate(fs, item, feed.id)).slice(0, need) : [];
   }
@@ -817,7 +817,7 @@ export function createNews(deps) {
       if (fs.day !== today) { fs.day = today; fs.fetches = 0; delete fs.capLogged; }
       // The one retry of a subscriber-only item is fetched even when `preload` articles are ready (it is a chance for
       // the item to join the list), still at the pace and inside the cap.
-      const due = Object.values(fs.items).find(item => item.retryDue && item.inFeed && !tried.get(feed.id)?.has(item.key));
+      const due = Object.values(fs.items).find(item => item.retryDue && item.inFeed && !item.dismissed && !tried.get(feed.id)?.has(item.key));
       // Page loads are not wasted on a login that cannot read the feed: stop after SUBSCRIBER_STREAK_STOP subscriber-only
       // results in a row, and try at most COLD_TRIES items per refresh in a feed that has had no readable article for
       // COLD_WINDOW tries. The next refresh goes on with the items not tried yet.
@@ -904,7 +904,7 @@ export function createNews(deps) {
     const counts = { items: 0, ready: 0, unread: 0, subscriber: 0, failed: 0, fetching: 0 };
     for (const key of fs.order) {
       const item = fs.items[key];
-      if (!item?.inFeed) continue;
+      if (!item?.inFeed || item.dismissed) continue;
       counts.items++;
       const status = stateOf(item);
       if (status === 'ready') {
@@ -958,7 +958,7 @@ export function createNews(deps) {
     // fetches it). A subscriber-only one is hidden with 'Only articles I can read' on, marked when off.
     const onOpen = modeOf(feed) === 'open';
     const summaries = !onOpen && summaryMode(fs);
-    const shown = fs.order.map(key => fs.items[key]).filter(item => item && (summaries ? item.inFeed : listed(feed, item)));
+    const shown = fs.order.map(key => fs.items[key]).filter(item => item && !item.dismissed && (summaries ? item.inFeed : listed(feed, item)));
     const rows = shown.slice(page * size, (page + 1) * size).map(item => {
       const status = stateOf(item);
       // 'summary': opening it shows the feed's description (the Preview document), no page load.
@@ -978,16 +978,20 @@ export function createNews(deps) {
 
   // A headline the user opened: its article now, ahead of the preload (the preload waits while it is fetched). An
   // item with a document (ready, fetching, or a kept teaser) is just opened; one with none, or a failed one, is fetched.
-  async function open(feedId, key) {
+  async function open(feedId, key, refetch = false) {
     await load();
     const { feed, item } = find(feedId, key);
+    if (item.dismissed) throw fail('not found', 404);
     tried.get(feed.id)?.add(item.key);
     const status = stateOf(item);
-    if (item.recordId && status !== 'failed' && status !== 'new') return { ok: true, id: item.recordId, state: status };
+    if (item.recordId && (status === 'fetching' || (!refetch && status !== 'failed' && status !== 'new'))) {
+      return { ok: true, id: item.recordId, state: status };
+    }
+    if (inFlight.has(item.key)) throw fail('converting', 409);
     inFlight.add(item.key);
     try {
       item.gone = false;
-      item.recordId = await hooks.fetchArticle({ url: item.link, title: item.title, feed: feed.id });
+      item.recordId = await hooks.fetchArticle({ url: item.link, title: item.title, feed: feed.id, refetch });
     } catch (error) {
       throw fail(error?.code ?? 'address refused: public https sites only', error?.status ?? 400);
     } finally { inFlight.delete(item.key); }
@@ -1003,11 +1007,21 @@ export function createNews(deps) {
     return { ok: true, id: item.recordId, state: stateOf(item) };
   }
 
+  async function dismiss(feedId, key) {
+    await load();
+    const { item } = find(feedId, key);
+    item.dismissed = true;
+    await save();
+    void pump();
+    return { ok: true };
+  }
+
   // The feed's description as a short document, for an article that could not be fetched. `label` is the interface
   // language's word for 'Preview' (the app sends it; the bridge has no translations).
   async function preview(feedId, key, label) {
     await load();
     const { feed, item } = find(feedId, key);
+    if (item.dismissed) throw fail('not found', 404);
     const word = cleanName(label).slice(0, 30) || 'Preview';
     if (item.previewId && hooks.info(item.previewId)) return { ok: true, id: item.previewId };
     const text = [`# ${word}: ${item.title}`, item.author && `${item.author}`, item.desc || item.title, `[${word}] ${new URL(item.link).hostname}`]
@@ -1137,7 +1151,7 @@ export function createNews(deps) {
   }
 
   return {
-    parseFeed, refresh, refreshAll, pump, overview, list, open, preview, change, chromeListChanged,
+    parseFeed, refresh, refreshAll, pump, overview, list, open, dismiss, preview, change, chromeListChanged,
     feedCount: () => settings().feeds.length,
     // Bridge start: read every feed now and then every 30 minutes. No feed, no request.
     start() {

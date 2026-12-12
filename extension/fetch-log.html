@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HUD Desk Fetch log</title>
+<link rel="stylesheet" href="options.css">
+<script type="module" src="fetch-log.js"></script>
+</head>
+<body>
+<main class="fetch-log">
+<nav><a href="options.html">Extension options</a></nav>
+<h1>Fetch log</h1>
+<p class="note">The last 200 fetches handled by this Chrome profile.</p>
+<div class="buttons">
+<button class="secondary" type="button" id="all" aria-pressed="true">All</button>
+<button class="secondary" type="button" id="failed" aria-pressed="false">Failed</button>
+<button type="button" id="copy" disabled>Copy for support</button>
+</div>
+<p id="log-status" role="status">Loading fetches…</p>
+<table hidden>
+<caption class="note">Failed includes incomplete captures and paywalls.</caption>
+<thead>
+<tr><th scope="col">Time (UTC)</th><th scope="col">Site</th><th scope="col">URL</th><th scope="col">Result</th>
+<th scope="col">Profile</th><th scope="col">Timings</th><th scope="col">Bridge verdict</th></tr>
+</thead>
+<tbody id="jobs"></tbody>
+</table>
+</main>
+</body>
+</html>
