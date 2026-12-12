@@ -196,13 +196,13 @@ export function warpAlphaBuffer(
         }
       }
       const raw = acc / 9;
-      // S-curve stem-contrast hinting: keeps thin glyph counters open (suppressing low-alpha bleed <= 0.14)
-      // while lifting core 1px stems (raw >= 0.50) crisply to L13-15 for >= 10 contrast at compact 4.5-5.5 px caps.
-      if (raw <= 0.14) {
+      // Smooth 16-level optical AA lift: suppresses faint sub-6% bleed so thin counters stay open,
+      // while preserving smooth grey-level anti-aliasing across tilted strokes and lifting core stems to L11-15 (>= 10 contrast).
+      if (raw <= 0.06) {
         out[py * dstW + px] = 0;
       } else {
-        const t = clamp((raw - 0.14) / 0.38, 0, 1);
-        out[py * dstW + px] = t * t * (3 - 2 * t);
+        const t = clamp((raw - 0.06) / 0.54, 0, 1);
+        out[py * dstW + px] = Math.pow(t, 0.78);
       }
     }
   }

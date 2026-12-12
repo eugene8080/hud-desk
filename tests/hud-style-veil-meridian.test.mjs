@@ -218,8 +218,8 @@ test('centre keep-clear box is 100% clear and overall clear-glass share matches 
   }
   assert.equal(kcLit, 0, 'centre keep-clear box must have zero lit pixels');
   const clearPct = (clearTotal / (W * H)) * 100;
-  assert.ok(clearPct >= 84 && clearPct <= 98, `clear share ${clearPct.toFixed(1)}% with 8x8 Bayer pattern washes`);
-  assert.ok(mistTotal > 2500, `8x8 Bayer crescent pattern wash should be drawn (${mistTotal} px)`);
+  assert.ok(clearPct >= 90 && clearPct <= 99.8, `clear share ${clearPct.toFixed(1)}% with thin side curves and no side wash`);
+  assert.ok(mistTotal < 900, `side crescent washes removed completely (only dim tracks/curves & tight Bayer glows remain, got ${mistTotal} px)`);
 });
 
 test('CJK text uses bundled CJK fallback with zero boxes and emoji are dropped', () => {
@@ -322,18 +322,17 @@ test('standard complication swaps, rail positions and determinism all hold', () 
   assert.equal(Buffer.compare(Buffer.from(r1.rgba), Buffer.from(r2.rgba)), 0);
 });
 
-test('crescent washes, clock glow and bottom orb all fade via fine-text.ts 8x8 Bayer pattern at fixed L3 ink', () => {
-  // 1. Fixed low ink levels & stepped fill fractions for all three glows
-  assert.equal(veil.CRESCENT_WASH_INK, 3, 'crescent washes use fixed L3 ink');
+test('side crescent washes are removed completely while clock glow and bottom orb fade via 8x8 Bayer pattern at fixed L3 ink', () => {
+  // 1. Side washes removed completely (0); clock glow & bottom orb use fixed L3 ink
+  assert.equal(veil.CRESCENT_WASH_INK, 0, 'side crescent washes removed completely');
+  assert.equal(veil.CRESCENT_WASH_PEAK, 0, 'side crescent wash peak is 0');
+  assert.equal(veil.crescentWashEnvelope(40, 144, 'left'), 0);
+  assert.equal(veil.crescentWashLit(40, 144, 'left'), false);
+  assert.equal(veil.crescentWashLevel(536, 144, 'right'), 0);
   assert.equal(veil.CLOCK_BLOOM_PEAK, 3, 'clock glow uses fixed L3 ink');
   assert.ok(veil.ORB_GLOW_INK >= 1 && veil.ORB_GLOW_INK <= veil.CLOCK_BLOOM_PEAK, `orb glow ink L${veil.ORB_GLOW_INK} <= clock bloom L${veil.CLOCK_BLOOM_PEAK}`);
   assert.ok(veil.ORB_GLOW_RADIUS <= 5, `orb glow radius ${veil.ORB_GLOW_RADIUS} <= 5 px`);
 
-  assert.deepEqual(
-    [0.8, 0.6, 0.45, 0.3, 0.18, 0.1, 0.05, 0.01].map(n => veil.crescentWashFillSixteenths(n)),
-    [8, 5, 4, 2.5, 2, 1, 0.5, 0],
-    'crescent pattern fill fraction steps down monotonically to 0',
-  );
   assert.deepEqual(
     [0.4, 0.28, 0.2, 0.12, 0.06, 0.02].map(v => veil.clockGlowFillSixteenths(v)),
     [8, 5, 4, 2, 1, 0],
@@ -341,17 +340,6 @@ test('crescent washes, clock glow and bottom orb all fade via fine-text.ts 8x8 B
   );
   const orbSteps = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map(d => veil.orbGlowFillSixteenths(d));
   assert.deepEqual(orbSteps, [8, 5, 4, 2, 1, 0], 'orb pattern fill fraction steps down 1/2 -> 5/16 -> 1/4 -> 1/8 -> 1/16 -> 0');
-
-  // Crescent envelope decays monotonically from left/right arcs to 0
-  for (const [name, xs, side] of [
-    ['left crescent envelope', Array.from({ length: 157 }, (_, i) => 29 + i), 'left'],
-    ['right crescent envelope', Array.from({ length: 158 }, (_, i) => 547 - i), 'right'],
-  ]) {
-    const env = xs.map(x => veil.crescentWashEnvelope(x, 144, side));
-    assert.ok(env[0] > 0.9, `${name} starts near 1.0, got ${env[0].toFixed(2)}`);
-    assert.equal(env[env.length - 1], 0, `${name} fades completely to 0`);
-    for (let i = 1; i < env.length; i++) assert.ok(env[i] <= env[i - 1] + 1e-9, `${name} monotonic at ${i}`);
-  }
 
   // 2. Actual 16-level quantized post() pixels on a clean canvas + synthetic L15 clock strokes
   const hud = makeHud();
@@ -372,22 +360,13 @@ test('crescent washes, clock glow and bottom orb all fade via fine-text.ts 8x8 B
   const panel = render.panelPixels(blank, frame.design, 15);
   const lvlAt = (x, y) => Math.round(panel[y * W + x] / 17);
 
-  // Left crescent Bayer pattern audit: ONLY ONE fixed low ink level (L3), and 8x8 block fill fraction falls inward
-  const washLevels = new Set();
-  const blockFracs = [];
-  for (let x = 32; x <= 168; x += 16) {
-    let lit = 0;
-    for (let dy = 0; dy < 8; dy++) for (let dx = 0; dx < 8; dx++) {
-      const l = lvlAt(x + dx, 140 + dy);
-      if (l > 0) { washLevels.add(l); lit++; }
-    }
-    blockFracs.push(lit / 64);
+  // Side crescent bands must have ZERO wash pixels added by post()
+  let sideLit = 0;
+  for (let y = 50; y <= 230; y++) {
+    for (let x = 28; x <= 180; x++) if (lvlAt(x, y) > 0) sideLit++;
+    for (let x = 396; x <= 548; x++) if (lvlAt(x, y) > 0) sideLit++;
   }
-  assert.deepEqual([...washLevels], [veil.CRESCENT_WASH_INK], `crescent wash lights pixels at ONE fixed ink L${veil.CRESCENT_WASH_INK}`);
-  assert.ok(blockFracs[0] >= 0.3 && blockFracs[blockFracs.length - 1] === 0, `crescent fill falls to 0 (${blockFracs.map(v => v.toFixed(2)).join(' -> ')})`);
-  for (let i = 1; i < blockFracs.length; i++) {
-    assert.ok(blockFracs[i] <= blockFracs[i - 1] + 0.05, `crescent fill fraction falls inward at block ${i}`);
-  }
+  assert.equal(sideLit, 0, `side crescent bands must have zero wash pixels, got ${sideLit}`);
 
   // Clock glow Bayer pattern audit: ONLY ONE fixed low ink level (L3) outside strokes, stays tight <= 5 px
   const clockGlowLevels = new Set();

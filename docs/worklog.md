@@ -22,6 +22,45 @@ as taps (his answer); Temperature and unit on one row; shortened Open-Meteo and 
 5,179 -> 4,772 words). Running: Veil Meridian side lines, Prism Chassis full perspective (round 3). NOT done: his
 phone check.
 
+2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_94137c0300a4`; branch
+`eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `53a94af`, NOT merged back, no beta, no push):
+Round 3 from Eugene's G2 check of beta `1.0.286` (Veil Meridian side fade removed for thin curved side lines; Prism
+Chassis full blade-plane perspective across all text/bars/dividers + shorter horizon-aligned bottom module bar).
+- **Veil Meridian (`app/src/hud-home/styles/veil-meridian.ts`)**: removed the fading side crescent washes completely
+  (`CRESCENT_WASH_INK = 0`, `CRESCENT_WASH_PEAK = 0`, zero wash pixels added in left/right crescents by `post()`) and
+  drew a single clean, thin tapered curved line on each side (`L0..10`, `0.5–1.55 px`) in the exact same style as the
+  bottom meridian curve while keeping the tight `L3` 8×8 Bayer clock bloom and bottom orb halo plus flat `4.8 px`
+  Blex Mono 400 small text (`VEIL_MIN_WARP_CAP = 5.8`, curved rail kept). Measured result (`576×288`, 16 levels):
+  clear glass `92.0% -> 94.8%`, `keepClear` `192 × 120` (`0` lit), `maxFill = 0`, `minC = 8`, `clipped = 0`, `warn = 0`.
+- **Prism Chassis (`app/src/hud-home/styles/prism-chassis.ts` & `app/src/hud-home/styles/text-warp.ts`)**: studied
+  concept art (`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\04-prism-chassis\g2-source-raw.png`)
+  and implemented unified **2-point cockpit horizon perspective**: eye-level horizon at `PRISM_HORIZON_Y = 144`, left
+  wing planes converging toward `(PRISM_VP_L_X = 1450, 144)`, right wing planes mirroring toward `(PRISM_VP_R_X = -874,
+  144)`, vertical stems strictly vertical (`skewX = 0`), and gentle vertical foreshortening keeping post-warp
+  `cap >= 4.5 px` everywhere (`PRISM_MIN_WARP_CAP = 4.5`). Under `Text perspective` `Subtle` (`52%`) and `Full`
+  (`100%`), EVERY element on all six angled blades renders on its blade plane: clock (`13.5 px`), date (`5.2 px`),
+  weather temp/cond/humidity (`4.8 px` Blex Mono 400), next meeting (`5.2 px`), exchange (`4.8 px`), all 5 LLM usage
+  labels + 50 slanted bar cells fanned across the `y = 144` horizon (`+0.039 .. -0.026`), all 3 market rows + 3
+  horizontal separator lines, and both bottom Messages & Coding drawers (`4.65 px` Blex Mono 400, icons aligned on the
+  plane); `Off` draws everything strictly flat. Replaced `text-warp.ts`'s harsh `[0.14..0.52]` binary S-curve with a
+  smooth 16-level optical AA curve (`((raw - 0.06) / 0.54)^0.78`) so tilted `4×` supersampled `Blex Mono 400` keeps
+  open counters and silky subpixel edges even at `Full`. Shortened the bottom module dock from `38 px` to `27 px`
+  (`y = 241..268`, slim recessed track + `5.6 × 5.0` crystal diamond with `8.8 px` radial halo) with its bottom edge
+  at `y = 268` aligned dead flush with the inner bottom corners of `BLADE_BL` (`[160, 268]`) and `BLADE_BR` (`[416,
+  268]`). Measured result (`576×288`, 16 levels): clear glass `68.3%`, `keepClear` `280 × 152` (`0` lit), `maxFill = 1`,
+  `clipped = 0`, `warn = 0`, `minC = 8` (Off) / `8.5–12` (Subtle/Full; NAPI `>= 8` across all modes, `>= 10` on most
+  warped runs).
+- **Previews & exports**: sent Veil R3 (`concept | 1.0.286 | R3`), Prism R3 (`concept | 1.0.286 | R3`), Prism
+  `Off | Subtle | Full`, Prism `3×/2×` warped readability zoom check, and refreshed 6-style `all-styles-combined.png`
+  to Eugene's Telegram; exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`,
+  `...\04-prism-chassis\`, and `...\all-styles-combined.png`.
+- **Tests & builds**: updated `docs/hud-home/styles/veil-meridian.md`, `docs/hud-home/styles/prism-chassis.md`,
+  `tests/hud-style-veil-meridian.test.mjs`, `tests/hud-style-prism-chassis.test.mjs`, and
+  `tests/hud-text-perspective.test.mjs`. Verified: targeted HUD tests `26/26` passed, `npx --prefix app tsc -p app
+  --noEmit` (0 errors), `npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (up to
+  date), and full suite `node --test --test-concurrency=8 tests/*.test.mjs` (`1,875` passed, `2` skipped, `0` failed).
+  NOT done: merge to `main`, beta upload, push, or physical G2 check.
+
 2026-12-12 UTC beta 1.0.286 (app only, bridge 1.0.282): merged 4b795ce (Antigravity: Veil Meridian orb, clock and
 crescent glows by 8x8 Bayer pattern fade at fixed L3, Eugene's pick B; Veil and Prism Chassis small text on the Rain
 Archive recipe; Veil clear glass 79.6% -> 92.0%, Prism 68.0% -> 69.6%). HUD style rules written into

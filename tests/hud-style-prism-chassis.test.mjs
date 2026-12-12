@@ -281,7 +281,7 @@ test('compact scale matches Vector Ledger / Rain Archive reference range across 
   assert.ok(kc.w >= 260 && kc.h >= 140, `keepClear ${kc.w}x${kc.h} >= 260x140`);
 });
 
-test('every text run meets Rain Archive font floor (>= 8 contrast over <= L1 fill, no warp < 6px, clock warp kept) across Off, Subtle and Full modes', () => {
+test('all blade elements follow 2-point cockpit perspective in Subtle/Full (flat in Off), meet contrast/floor bounds, and align the shorter dock', () => {
   const realLoad = appLoader({ globals: { document: { createElement: () => createCanvas(1, 1) } } });
   const rFonts = realLoad('hud-home/hud-fonts.ts');
   const rData = realLoad('hud-home/hud-data.ts');
@@ -289,7 +289,12 @@ test('every text run meets Rain Archive font floor (>= 8 contrast over <= L1 fil
   const rHome = realLoad('hud-home/hud-home.ts');
   const rPrism = realLoad('hud-home/styles/prism-chassis.ts');
 
-  assert.equal(rPrism.PRISM_MIN_WARP_CAP, 6.0, 'small text under 6 px cap must stay unwarped');
+  assert.equal(rPrism.PRISM_MIN_WARP_CAP, 4.5, 'post-warp small-text cap floor is 4.5 px');
+  assert.equal(rPrism.PRISM_HORIZON_Y, 144, 'horizon sits at vertical centre');
+  assert.ok(rPrism.prismPlaneSlope('left', 22, 20) > 0, 'top-left tilts down toward horizon VP');
+  assert.ok(rPrism.prismPlaneSlope('left', 22, 250) < 0, 'bottom-left tilts up toward horizon VP');
+  assert.ok(rPrism.prismPlaneSlope('right', 554, 20) < 0, 'top-right mirrors top-left');
+  assert.ok(rPrism.prismPlaneSlope('right', 554, 250) > 0, 'bottom-right mirrors bottom-left');
 
   const hud = rRender.hudRenderer({ global: { font: 'blexmono', labelFont: 'blexmono' }, slots: [] });
   for (const id of ['robotomono', 'blexmono', 'chakra', 'chivo']) {
@@ -342,6 +347,11 @@ test('every text run meets Rain Archive font floor (>= 8 contrast over <= L1 fil
     });
     assert.deepEqual([...frame.report.warnings], [], `${label} warnings`);
     assert.equal(frame.report.texts.filter(t => t.clipped).length, 0, `${label} zero clipped Demo text`);
+    // Shorter module dock (27 px tall, y=241..268) aligns flush with bottom inner edges of BL/BR (y=268)
+    const dockBox = frame.report.slots.find(s => s.id === 'modules').box;
+    assert.equal(dockBox[3] - dockBox[1], 27, `${label} shorter dock height 27 px`);
+    assert.equal(dockBox[3], 268, `${label} dock bottom edge aligns at y=268`);
+
     const pixels = tilesToScreen(frame.tiles);
     if (data === d) modePixels.set(perspective, pixels);
     let clearPx = 0;
@@ -350,23 +360,27 @@ test('every text run meets Rain Archive font floor (>= 8 contrast over <= L1 fil
     assertTextContrast(pixels, frame.report, { width: 576, height: 288, minContrast: 8, maxFill: 1, label });
   }
 
-  // Verify small text regions (messages drawer y=224..270, x=24..152) stay strictly unwarped between Off and Full,
-  // while the 13.5 px hero clock region (y=12..34, x=14..78) still tilts with blade perspective.
+  // Verify ALL blade regions (clock, weather, LLM bars, markets + dividers, messages, coding) tilt from Off -> Subtle -> Full.
   const pxOff = modePixels.get('off');
+  const pxSub = modePixels.get('subtle');
   const pxFull = modePixels.get('full');
-  let msgDiff = 0;
-  for (let y = 224; y <= 270; y++) {
-    for (let x = 24; x <= 152; x++) {
-      if (pxOff[y * 576 + x] !== pxFull[y * 576 + x]) msgDiff++;
-    }
+  const diffRect = (a, b, x0, y0, x1, y1) => {
+    let diff = 0;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (a[y * 576 + x] !== b[y * 576 + x]) diff++;
+    return diff;
+  };
+  for (const [name, x0, y0, x1, y1] of [
+    ['clock', 18, 10, 74, 36],
+    ['date+weather', 74, 16, 162, 42],
+    ['meeting+exchange', 420, 14, 554, 42],
+    ['LLM bars+labels', 20, 82, 102, 194],
+    ['markets+dividers', 472, 92, 556, 174],
+    ['messages', 18, 232, 162, 274],
+    ['coding', 414, 232, 556, 274],
+  ]) {
+    const dOffSub = diffRect(pxOff, pxSub, x0, y0, x1, y1);
+    const dSubFull = diffRect(pxSub, pxFull, x0, y0, x1, y1);
+    assert.ok(dOffSub > 20, `${name} tilts from Off to Subtle (${dOffSub} px)`);
+    assert.ok(dSubFull > 20, `${name} tilts further from Subtle to Full (${dSubFull} px)`);
   }
-  assert.equal(msgDiff, 0, `messages drawer (< 6 px cap) must stay pixel-identical between Off and Full, got ${msgDiff} differing pixels`);
-
-  let clockDiff = 0;
-  for (let y = 12; y <= 34; y++) {
-    for (let x = 14; x <= 78; x++) {
-      if (pxOff[y * 576 + x] !== pxFull[y * 576 + x]) clockDiff++;
-    }
-  }
-  assert.ok(clockDiff > 30, `13.5 px hero clock must warp between Off and Full, got ${clockDiff} differing pixels`);
 });

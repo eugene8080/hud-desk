@@ -109,6 +109,19 @@ facts) and update this section in the same commit.
 Updated 2026-12-12 UTC from the newest worklog entries:
 - 2026-12-12 UTC beta 1.0.287 (app only, bridge 1.0.282): Settings wording from his pen review (nine languages).
   Running: Veil side lines, Prism full perspective.
+- 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_94137c0300a4`; branch
+  `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `53a94af`, NOT merged back): Round 3 from Eugene's G2
+  check of `1.0.286`: removed **Veil Meridian** side crescent washes completely (`CRESCENT_WASH_INK = 0`) leaving thin
+  tapered left/right curved lines matching the bottom meridian curve (`94.8%` clear, `192 × 120` clear centre, tight
+  `L3` Bayer clock & orb glows kept); brought **Prism Chassis** to full 2-point cockpit perspective (`PRISM_HORIZON_Y
+  = 144`, `PRISM_VP_L_X = 1450`, `PRISM_VP_R_X = -874`, `skewX = 0`) so EVERY blade element (clock, date, weather,
+  meeting, exchange, all 5 LLM labels & gauges, all 3 market rows & separator lines, messages & coding drawers) renders
+  on its blade plane in `Subtle`/`Full` and strictly flat in `Off`, tuned `text-warp.ts` to smooth 16-level optical AA
+  (`((raw - 0.06)/0.54)^0.78`, `Blex Mono 400` post-warp `cap >= 4.5 px`, open counters, `0` clipped Demo lines), and
+  shortened the bottom module dock (`38 -> 27 px`, `y = 241..268`) flush with the bottom inner corners of `BLADE_BL` /
+  `BLADE_BR` (`68.3%` clear, `280 × 152` clear centre, `maxFill = 1`). Previews & 6-style sheet sent to Telegram and
+  exported; verified `tsc`, Vite build, Track 1 check, `26/26` targeted HUD tests, and full suite `1,875` passed / `2`
+  skipped / `0` failed. Open: merge, beta, G2 check.
 - 2026-12-12 UTC beta 1.0.286 (app only, bridge 1.0.282): Veil Bayer glows and readable text; Prism text floor.
   Running: Settings wording from his pen review.
 - 2026-12-12 UTC beta 1.0.285 (app only, bridge 1.0.282): Phosphor Strata round 2 (Plex lists, mirrored right side),
