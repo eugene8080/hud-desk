@@ -44,6 +44,9 @@ they go, not only at the end; UI design work (phone Settings layout, grouping, l
 earlier"): `python %LOCALAPPDATA%\HudDesk\tg_send_file.py <png> "<caption>"` (bot credential from Windows Credential
 Manager; prints only 'sent'). Bugs and features go to workers, not the coordinator ("send the news regression and
 dimming to workers, don't do it here").
+Stay in step with main (Eugene, 2026-12-12, "why does our code keep regressing?"): every worker brief says merge main at
+the start and again before worker_done, make previews only from that merged tree, and keep one worker per area (file
+set) at a time; the coordinator merges finished branches at once. Golden HUD images and CI on push guard the rest.
 Task size picks the agent before usage does (Eugene, 2026-12-11, after the Cursor worker on Grok 4.7 256K reached 78%
 context on the Markets settings redesign: "maybe opus would be a better worker ... or maybe a Gemini model with 1M"):
 large, many-file tasks (UI redesigns across the nine i18n files, removals across app and bridge) go to Claude (Opus)
