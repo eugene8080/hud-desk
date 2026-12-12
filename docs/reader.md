@@ -11,9 +11,10 @@ part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
 
 ## Extra dimming
 
-Use **Extra dimming** in the glasses' long-press menu or in phone Settings. It applies to open articles,
-News headlines and the Reader module list. The Reader font controls article text and the Menu font
-controls lists. The Even app still sets the glasses' system brightness.
+Use **Extra dimming** in the HUD home's or Reader's long-press menu, or in phone Settings. The setting dims all
+HUD Desk content on the glasses, including the HUD, module lists, articles, News headlines and pictures.
+The Reader font controls article text and the Menu font controls lists. The Even app sets system brightness.
+The firmware draws its long-press popup at system brightness.
 
 The choices share one saved setting. Native text has four visible brightness levels. **Off–3**, **4–7**,
 **8–11** and **12–14** each produce one native text level, in order from brightest to dimmest.

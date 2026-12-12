@@ -229,6 +229,14 @@ export function inkByte(level = INK_MAX): number {
   const n = Math.max(0, Math.min(INK_MAX, Math.round(level)));
   return n * 17;
 }
+// Scale the finished panel image once. Keep zero clear and snap the result to Gray4 levels.
+const outputInk = Array.from({ length: INK_MAX }, (_, level) =>
+  Array.from({ length: 256 }, (_, byte) => inkByte(Math.round(byte / 17) * level / INK_MAX)));
+export function scaleGlassPixels(pixels: number[], level: number): number[] {
+  if (level === INK_MAX) return pixels;
+  const lookup = outputInk[level];
+  return pixels.map(byte => lookup[byte]);
+}
 // Native text has five steps, 0..4 (SDK textColor). Any visible panel step stays visible.
 export function nativeTextColor(level = INK_MAX): number {
   const n = Math.max(0, Math.min(INK_MAX, Math.round(level)));
