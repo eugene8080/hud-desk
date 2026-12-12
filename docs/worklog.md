@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC Eugene's checks PASSED: 1.0.301 (Coding replies open at the first row) and 1.0.302 (Reader Back keeps
+its place) on the G2; Chrome extension 1.0.13 Fetch log works (one Bloomberg fetch, full, article-extracted). GitHub
+Actions 'test' runs green on every push (#727-#733, 5-9 min). Superseded branches settings-printout and
+hud-style-prism-chassis deleted. Worker ai-phone-merge (Codex) started for the held OpenRouter phone AI branch.
+
 2026-12-12 UTC beta 1.0.303 (bridge 1.0.303): merged 8b72f44 (Codex: Beeper pinned chats first on
 /api/watch/chats, optional pinned:true; phone and glasses unchanged). Bridge restarted. Verified live by the HUD Watch session: both pinned chat IDs
 are the first two rows with and without the WhatsApp filter, pinned:true (349 ms first, 11 ms cached).
