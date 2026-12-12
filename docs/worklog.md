@@ -54,6 +54,10 @@ Ledger list cleanup & expansion + new Track 1 style "Capital Maven"** from Eugen
   tests/*.test.mjs` (`1,887` passed / `2` skipped / `0` failed). Not done: merge to `main`, push, beta upload, or real
   G2 hardware test (left to coordinator).
 
+2026-12-12 UTC beta 1.0.294 (app only, bridge 1.0.292): merged 8fb83ef (Smoked Optics round 3: tighter top-right
+box, rail and coding box joined, 4 wider rows) and 74d97aa (Veil Meridian round 5: 7 message and 6 coding rows);
+Antigravity. Running: Vector Ledger without the Lower right list. NOT done: his G2 check.
+
 2026-12-12 UTC beta 1.0.293 (app only, bridge 1.0.292): merged 39b4f0b (Antigravity: Rain Archive option D,
 Eugene's pick from mockups A-D; 7x7 circle selector; 97.1% clear glass). Running: Smoked Optics round 3, Veil round 5.
 NOT done: his G2 check.
