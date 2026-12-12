@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC beta 1.0.302 (app only, bridge 1.0.298): Reader Back keeps its place (four audit regressions).
 - 2026-12-12 UTC worker reader-back-fixes (Codex, NOT merged). `0d8b970` restores the selected headline, paper and PC folder after Back. A metered Feed fits seven headlines under the tab and budget in nine native body rows. The [regression audit](docs/regression-audit.md) now lists 280 guarded fixes and four unsure.
 - 2026-12-12 UTC worker website-markets (Antigravity Gemini 4 Neon, task `task_8ab55b1ea1fd`, NOT merged). Added HUD home
   (seven-style carousel) and Markets (default open tab, four Demo screens, single FMP sign-up link matching
@@ -1090,7 +1091,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.301. When Even Hub
+  1.0.302. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

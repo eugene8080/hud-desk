@@ -16,6 +16,9 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.302 (app only, bridge 1.0.298): merged 9c7316f (Codex: Reader Back keeps the headline, paper and
+PC folder; full metered Feed pages fit; the four dfb1f1e regressions from the audit). NOT done: his G2 check.
+
 2026-12-12 UTC worker reader-back-fixes (Codex, task `task_dc7dd011eba2`, NOT merged).
 Restored the selected headline, paper and PC library folder after Back. A single metered paper now
 requests seven headlines per native page, leaving two body rows for the tab and budget. Pixel pages
