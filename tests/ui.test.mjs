@@ -174,6 +174,9 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-br
 const offlineStoreExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-store.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: offlineStoreExports, TextEncoder, URL, Intl });
+const aiPhoneExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-phone.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, require: () => offlineStoreExports });
 const offlineSyncExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-sync.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: offlineSyncExports, setTimeout, require: () => offlineStoreExports });
@@ -312,6 +315,12 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './api': { api, isAiHandle: handle => handle.startsWith('ai:'), setDemo: options.setDemo ?? (() => {}), setApiLang() {}, setConnection() {}, currentBase: () => '' },
     './ai-chat': aiExports,
     './ai-calendar': aiCalendarExports,
+    './ai-phone': options.phoneAiBackend ? {
+      ...aiPhoneExports,
+      PhoneAi: class extends aiPhoneExports.PhoneAi {
+        constructor(prefs) { super(prefs, async () => Response.json({ data: [] }), async () => options.phoneAiBackend); }
+      },
+    } : aiPhoneExports,
     // options.paired: run as a paired (non-demo) app; the stored code must then be 'eho1.fixture.code'.
     './pairing': options.pairing ?? (options.paired
       ? { parseCode: code => code === 'eho1.fixture.code' ? { topic: 'fixture', token: 'code' } : null, resolveBase: async () => 'https://bridge.fixture.test' }
@@ -433,6 +442,20 @@ const voiceHint = h => {
 };
 
 const moduleHarness = options => harness(15, false, 'tap', '', 0, false, '', '', '', options);
+
+test('glasses offer OpenRouter (phone) in New chat before pairing and when the paired bridge is away', async () => {
+  for (const paired of [false, true]) {
+    const h = await moduleHarness({ paired, healthError: new Error('Failed to fetch'), phoneAiBackend: new Map(),
+      storage: { code: paired ? 'eho1.fixture.code' : '', module: 'ai', 'ai-openrouter-phone-key': 'invented-test-key' } });
+    assert.equal(lastConnection(h), paired ? 'offline' : 'unpaired');
+    assert.equal(h.phone().modules().selected, 'ai');
+    assert.equal(h.phone().modules().offered.includes('reader'), paired, 'paired offline Reader stays available');
+    assert.match(container(h, 'body').content, /New chat/);
+    await h.pickRow(1);
+    assert.match(container(h, 'body').content, /OpenRouter \(phone\)/);
+    assert.match(container(h, 'body').content, /Cancel/);
+  }
+});
 
 test('HUD Desk opens Twelve Data Markets on glasses with no paired PC or reachable bridge', async () => {
   for (const paired of [false, true]) {

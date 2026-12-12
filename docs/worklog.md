@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker ai-phone-merge (Codex, NOT merged). Integrated the held phone OpenRouter branch
+with main at `51f8662`. HUD home retains startup priority. Reader stays available when the paired bridge
+is away, alongside phone AI Chat and configured phone Markets. The glasses New chat picker offers OpenRouter
+(phone) with a saved key before pairing and with an unreachable bridge. Bridge engine order is unchanged.
+The public manifest retains 1.0.303 and an empty network whitelist. The store policy and generated site page
+contain the approved phone AI paragraph and its two OpenRouter links. Removed the draft.
+At 360 CSS pixels, headless Chromium verified the AI Chat settings card, masked key, model selection and
+Remove key using an invented key and catalog. The engine header kept its vertical position through folding,
+model selection and key removal. Sent one screenshot to Telegram. App TypeScript and the production
+build passed. The full suite passed 1,928 tests with two skipped and zero failures. Coordinator integration,
+first beta and site publication are pending. The real-key Android and G2 checks are in TODOS.md.
+
 2026-12-12 UTC Eugene's checks PASSED: 1.0.301 (Coding replies open at the first row) and 1.0.302 (Reader Back keeps
 its place) on the G2; Chrome extension 1.0.13 Fetch log works (one Bloomberg fetch, full, article-extracted). GitHub
 Actions 'test' runs green on every push (#727-#733, 5-9 min). Superseded branches settings-printout and
@@ -10605,6 +10617,8 @@ Request More Information form. Its [Market Data dataset](https://www.marketplace
 describes end-of-day pricing. Open: trial API credentials and confirmation of watchlist quote delays, five-minute bars
 and phone/glasses display rights. Proposed integration uses the existing PC bridge Markets routes, with credentials
 on the PC. Provider code and live verification await confirmed API access and coverage.
+
+2026-12-11 UTC worker ai-phone-openrouter (Codex, NOT merged): added OpenRouter (phone) with a phone-owned key, public model catalog, Gemini 3.1 Flash Lite default, supported effort, direct SSE/JSON, nine-language errors, and IndexedDB chats listed with bridge chats. Ask AI uses text loaded in the viewer or a Reader copy. G2 hold supports direct audio, optional OpenRouter transcription with review, and a localized fallback. Browser CORS from `https://example.org`: models 200 with 473 entries, completions and transcription 401 with an invented credential, preflights 204 with Authorization and Content-Type allowed. The simulator used fake data and verified Settings, engine and model picks, typed reply, Ask AI on a saved Reader copy, Recent chats after reload, and the voice fallback after a model switch. Six previews in `.local/ai-phone-openrouter/`. App build and type check passed. Full suite: 1,705 passed, 2 skipped, 0 failed. A real Android/G2 check and the privacy draft review remain open. See docs/ai-chat.md and docs/privacy-draft-phone-ai.md.
 
 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): coordinator merged worker markets-combined (Antigravity;
 378713d; merge 5323490). Eugene: "fmp and twelve data seem to be complementary. can we have users enable both" and
