@@ -176,7 +176,7 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-s
   { exports: offlineStoreExports, TextEncoder, URL, Intl });
 const aiPhoneExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-phone.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-  { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : offlineStoreExports });
+  { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, btoa, require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : offlineStoreExports });
 const offlineSyncExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-sync.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: offlineSyncExports, setTimeout, require: () => offlineStoreExports });
@@ -318,7 +318,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './ai-phone': options.phoneAiBackend ? {
       ...aiPhoneExports,
       PhoneAi: class extends aiPhoneExports.PhoneAi {
-        constructor(prefs) { super(prefs, async () => Response.json({ data: [] }), async () => options.phoneAiBackend); }
+        constructor(prefs) { super(prefs, options.phoneAiFetch ?? (async () => Response.json({ data: [] })), async () => options.phoneAiBackend); }
       },
     } : aiPhoneExports,
     // options.paired: run as a paired (non-demo) app; the stored code must then be 'eho1.fixture.code'.
@@ -456,6 +456,68 @@ test('glasses offer OpenRouter (phone) in New chat before pairing and when the p
     assert.doesNotMatch(container(h, 'body').content, /PC bridge/);
     assert.match(container(h, 'body').content, /Cancel/);
   }
+});
+
+test('OpenRouter (phone) voice uses the PC bridge transcriber when reachable and falls back to phone STT when away', async () => {
+  const chatRow = {
+    id: 'phone:voice-chat', item: null, title: 'Voice chat', engine: 'openrouter-phone',
+    model: 'deepseek/v4-flash', modelLabel: 'DeepSeek V4 Flash', updatedAt: 1, history: [], unread: false,
+  };
+  const catalogJson = {
+    data: [{ id: 'deepseek/v4-flash', name: 'DeepSeek V4 Flash', architecture: { input_modalities: ['text'], output_modalities: ['text'] } }],
+  };
+
+  // 1. Bridge reachable with voice -> transcribes via bridge api.transcribe, sends text to OpenRouter (phone).
+  const bridgePhoneCalls = [];
+  const backend1 = new Map([['chats', JSON.stringify([chatRow])]]);
+  const h1 = await moduleHarness({
+    paired: true,
+    capabilities: { modules: ['coding', 'ai'], ai: ['claude'], voice: true },
+    storage: { code: 'eho1.fixture.code', module: 'ai', 'ai-openrouter-phone-key': 'sk-or-v1-0000111122223333abcd' },
+    phoneAiBackend: backend1,
+    phoneAiFetch: async (url, init) => {
+      bridgePhoneCalls.push({ url, body: init?.body ? JSON.parse(init.body) : null });
+      if (url.endsWith('/models')) return Response.json(catalogJson);
+      return Response.json({ choices: [{ message: { content: 'Got it.' } }] });
+    },
+  });
+  await h1.phone().openAiChat(chatRow.id);
+  await h1.flush();
+  h1.press(); await h1.flush();
+  h1.audio();
+  h1.release(); await h1.flush();
+  assert.equal(h1.transcriptions.length, 1, 'transcribed through reachable PC bridge');
+  assert.equal(bridgePhoneCalls.some(c => c.url.endsWith('/audio/transcriptions')), false, 'did not call phone STT when bridge is reachable');
+  await h1.tap(); // confirm reviewed transcript -> sends text to phone model
+  await h1.flush();
+  const completion = bridgePhoneCalls.find(c => c.url.endsWith('/chat/completions'));
+  assert.ok(completion, 'sent transcribed text to phone chat model');
+  assert.equal(completion.body.messages.at(-1).content, 'A voice test.');
+
+  // 2. Bridge away -> falls back to phone default transcriber (openai/gpt-4o-mini-transcribe).
+  const awayPhoneCalls = [];
+  const backend2 = new Map([['chats', JSON.stringify([chatRow])]]);
+  const h2 = await moduleHarness({
+    paired: true,
+    healthError: new Error('Failed to fetch'),
+    storage: { code: 'eho1.fixture.code', module: 'ai', 'ai-openrouter-phone-key': 'sk-or-v1-0000111122223333abcd' },
+    phoneAiBackend: backend2,
+    phoneAiFetch: async (url, init) => {
+      awayPhoneCalls.push({ url, body: init?.body ? JSON.parse(init.body) : null });
+      if (url.endsWith('/models')) return Response.json(catalogJson);
+      if (url.endsWith('/audio/transcriptions')) return Response.json({ text: 'Offline spoken text.' });
+      return Response.json({ choices: [{ message: { content: 'Got it offline.' } }] });
+    },
+  });
+  await h2.phone().openAiChat(chatRow.id);
+  await h2.flush();
+  h2.press(); await h2.flush();
+  h2.audio();
+  h2.release(); await h2.flush();
+  assert.equal(h2.transcriptions.length, 0, 'did not call bridge transcribe when away');
+  const stt = awayPhoneCalls.find(c => c.url.endsWith('/audio/transcriptions'));
+  assert.ok(stt, 'called phone OpenRouter transcription when bridge is away');
+  assert.equal(stt.body.model, 'openai/gpt-4o-mini-transcribe');
 });
 
 test('HUD Desk opens Twelve Data Markets on glasses with no paired PC or reachable bridge', async () => {

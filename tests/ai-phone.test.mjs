@@ -16,7 +16,8 @@ function load(name, require) {
 }
 
 const phoneKeyField = load('phone-key-field', () => ({}));
-const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, requestPhoneAi, phoneAiCatalog } = load('ai-phone', name => (name === './phone-key-field' ? phoneKeyField : {}));
+const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, PHONE_AI_TRANSCRIBERS, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_REGION_TTL_MS, requestPhoneAi, phoneAiCatalog, phoneAiTranscribers } =
+  load('ai-phone', name => (name === './phone-key-field' ? phoneKeyField : {}));
 const { glassTextWidth } = load('text');
 const { aiError, aiPhoneFailure, aiTurnFailure, aiTranscript, aiColumns } = load('ai-chat', () => ({ ...i18n, readMarker: () => '-' }));
 const fakeKey = 'invented-test-credential';
@@ -242,33 +243,190 @@ test('stores chats and local source snapshots, handles a failed turn, merges sor
   assert.equal((await fresh.list()).length, 0);
 });
 
-test('voice uses the selected audio model or configured transcription and otherwise offers the fallback', async () => {
-  let audioCalls = 0;
+test('voice uses audio model directly, defaults text-only models to GPT-4o Mini Transcribe, and honors Off', async () => {
+  const requests = [];
   const phone = new PhoneAi(prefs(), async (url, init) => {
+    if (url.endsWith('/audio/transcriptions/models')) return new Response('', { status: 404 });
     if (url.endsWith('/models')) return Response.json(models);
-    audioCalls++;
     const body = JSON.parse(init.body);
-    const audio = body.input_audio ?? body.messages.at(-1).content[0].input_audio;
+    requests.push({ url, body });
+    const audio = body.input_audio ?? body.messages.at(-1).content.find(p => p.type === 'input_audio')?.input_audio;
+    assert.ok(audio, 'request carries input_audio');
     assert.equal(audio.format, 'wav');
     assert.equal(Buffer.from(audio.data, 'base64').subarray(0, 4).toString(), 'RIFF');
     if (url.endsWith('/audio/transcriptions')) return Response.json({ text: 'Reviewed words' });
+    const textPart = body.messages.at(-1).content.find(p => p.type === 'text');
+    assert.ok(textPart?.text, 'audio chat completion includes a text part alongside input_audio');
     return json('I heard your question.');
   }, async () => storage());
   await phone.setKey(fakeKey);
   await phone.catalog();
-  assert.equal(phone.voice(textModel), undefined);
-  assert.equal(audioCalls, 0);
+  // Text-only model + default transcriber ('') -> automatically uses transcribe path with PHONE_AI_TRANSCRIBERS[0].
+  assert.equal(phone.voice(textModel), 'transcribe');
+  // Audio-capable model + default transcriber ('') -> direct audio path.
   assert.equal(phone.voice(PHONE_AI_DEFAULT), 'audio');
-  const chat = await phone.create(choice, null);
+
   const pcm = Uint8Array.of(1, 2, 3, 4);
+  assert.equal(await phone.transcribe(pcm), 'Reviewed words');
+  assert.equal(requests.at(-1).body.model, PHONE_AI_TRANSCRIBERS[0].id);
+  assert.ok(requests.at(-1).url.endsWith('/audio/transcriptions'));
+
+  const chat = await phone.create(choice, null);
   await phone.send(chat.id, 'Voice message', pcm);
   assert.equal((await settled(phone, chat.id)).history[0].content, 'Voice message');
+  assert.ok(requests.at(-1).url.endsWith('/chat/completions'));
+
   await phone.switchModel(chat.id, { engine: PHONE_AI, model: textModel });
   await assert.rejects(phone.send(chat.id, 'Voice message', pcm), /phone ai voice/);
+
   await phone.setPreset(textModel, null, 'openai/whisper-1');
   assert.equal(phone.voice(textModel), 'transcribe');
   assert.equal(await phone.transcribe(pcm), 'Reviewed words');
-  assert.equal(audioCalls, 2);
+  assert.equal(requests.at(-1).body.model, 'openai/whisper-1');
+
+  // Explicit Off disables voice and surfaces the actionable Settings hint.
+  await phone.setPreset(textModel, null, PHONE_AI_TRANSCRIBER_OFF);
+  assert.equal(phone.voice(textModel), undefined);
+  assert.equal(phone.voice(PHONE_AI_DEFAULT), undefined);
+  await assert.rejects(phone.transcribe(pcm), /phone ai voice/);
+  assert.equal(requests.length, 3);
+});
+
+test('OpenRouter 403 for unsupported audio input maps to a voice error instead of a key error', async () => {
+  const errJson = (status, body) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const pcm = Uint8Array.of(1, 2, 3, 4);
+
+  // Audio-capable chat model getting 403 for unsupported audio input -> voice error, not "Check your OpenRouter key".
+  const phone = new PhoneAi(prefs(), async (url) => {
+    if (url.endsWith('/audio/transcriptions/models')) return new Response('', { status: 404 });
+    if (url.endsWith('/models')) return Response.json(models);
+    return errJson(403, { error: { code: 403, message: 'Audio input format not supported by this provider' } });
+  }, async () => storage());
+  await phone.setKey(fakeKey);
+  await phone.catalog();
+  const chat = await phone.create(choice, null);
+  await phone.send(chat.id, 'Voice message', pcm);
+  const failed = await settled(phone, chat.id);
+  assert.equal(failed.error, 'phone ai voice failed');
+  assert.equal(failed.errorDetail, '403: Audio input format not supported by this provider');
+  assert.equal(aiTurnFailure(failed), 'Voice input not accepted (403: Audio input format not supported by this provider)');
+
+  // A genuine 403 key limit on a voice request still maps to the key error with its reason.
+  const keyLimited = new PhoneAi(prefs(), async () =>
+    errJson(403, { error: { code: 403, message: 'Key limit exceeded' } }), async () => storage());
+  await keyLimited.setKey(fakeKey);
+  await assert.rejects(keyLimited.transcribe(pcm), e =>
+    e.message === 'phone ai key' && aiPhoneFailure(e) === 'Check your OpenRouter key (403: Key limit exceeded)');
+});
+
+test('OpenRouter region 403 maps to region headline (HTTP and SSE), persists for 7 days, and expires', async () => {
+  const errJson = (status, body) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  let clock = Date.UTC(2026, 11, 12, 12, 0, 0);
+  const preferences = prefs();
+  const backend = storage();
+  let mode = 'http';
+  const phone = new PhoneAi(preferences, async (url) => {
+    if (url.endsWith('/audio/transcriptions/models')) return new Response('', { status: 404 });
+    if (url.endsWith('/models')) return Response.json(models);
+    if (mode === 'http') {
+      return errJson(403, { error: { code: 403, message: 'This model is not available in your region.' } });
+    }
+    if (mode === 'sse') {
+      return new Response('data: {"error":{"code":403,"message":"Country not supported for this model."}}\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } });
+    }
+    return json('Works here.');
+  }, async () => backend, () => clock);
+  await phone.setKey(fakeKey);
+  await phone.catalog();
+
+  // 1. HTTP 403 on chat completion -> region headline with model name, never "Check your OpenRouter key".
+  const chat = await phone.create(choice, null);
+  await phone.send(chat.id, 'Hello');
+  const failed = await settled(phone, chat.id);
+  assert.equal(failed.error, 'phone ai region');
+  assert.equal(failed.errorModel, 'Fixture Audio');
+  assert.equal(aiTurnFailure(failed),
+    'Not available in your region: Fixture Audio. Pick another model in Settings (403: This model is not available in your region.)');
+  assert.doesNotMatch(aiTurnFailure(failed), /Check your OpenRouter key/);
+  assert.deepEqual([...phone.engine().regionBlocked], [PHONE_AI_DEFAULT]);
+
+  // 2. HTTP 403 on /audio/transcriptions -> marks transcriber blocked too.
+  const pcm = Uint8Array.of(1, 2, 3, 4);
+  await assert.rejects(phone.transcribe(pcm), e =>
+    e.message === 'phone ai region' &&
+    aiPhoneFailure(e) === 'Not available in your region: OpenAI GPT-4o Mini Transcribe (cloud). Pick another model in Settings (403: This model is not available in your region.)');
+  assert.deepEqual([...phone.engine().regionBlocked].sort(), [PHONE_AI_DEFAULT, PHONE_AI_TRANSCRIBERS[0].id].sort());
+
+  // 3. In-stream SSE 403 with "Country not supported" -> region headline too.
+  mode = 'sse';
+  await phone.switchModel(chat.id, { engine: PHONE_AI, model: textModel });
+  await phone.send(chat.id, 'Hello again');
+  const sseFailed = await settled(phone, chat.id);
+  assert.equal(sseFailed.error, 'phone ai region');
+  assert.equal(sseFailed.errorModel, 'Fixture Text');
+  assert.match(aiTurnFailure(sseFailed), /Not available in your region: Fixture Text\. Pick another model in Settings \(403: Country not supported/);
+
+  // 4. Reload persists blocked list; advancing 7 days clears it automatically.
+  const reloaded = new PhoneAi(preferences, async () => Response.json(models), async () => backend, () => clock);
+  await reloaded.load();
+  assert.ok(reloaded.regionBlockedModels().includes(PHONE_AI_DEFAULT));
+  assert.ok(reloaded.regionBlockedModels().includes(PHONE_AI_TRANSCRIBERS[0].id));
+  clock += PHONE_AI_REGION_TTL_MS + 1000;
+  assert.deepEqual([...reloaded.regionBlockedModels()], []);
+  assert.equal(reloaded.engine().regionBlocked, undefined);
+});
+
+test('transcriber catalog labels cloud providers and offers non-OpenAI audio options only when listed by OpenRouter', async () => {
+  // Without catalog non-OpenAI models, only the two OpenAI cloud fallbacks are offered (no hard-coded Mistral IDs).
+  const emptyCat = phoneAiCatalog(models, null);
+  assert.deepEqual(Array.from(emptyCat.transcribers, t => [t.id, t.name]), [
+    ['openai/gpt-4o-mini-transcribe', 'OpenAI GPT-4o Mini Transcribe (cloud)'],
+    ['openai/whisper-1', 'OpenAI Whisper 1 (cloud)'],
+  ]);
+
+  // When /audio/transcriptions/models lists Mistral Voxtral, it is offered with provider + (cloud) and uses /audio/transcriptions.
+  const sttCalls = [];
+  const phone = new PhoneAi(prefs(), async (url, init) => {
+    if (url.endsWith('/audio/transcriptions/models')) {
+      return Response.json({
+        data: [
+          { id: 'mistralai/voxtral-mini-transcribe-3-0', name: 'Mistral: Voxtral Mini Transcribe 3' },
+          { id: 'openai/whisper-1', name: 'OpenAI: Whisper 1' },
+        ],
+      });
+    }
+    if (url.endsWith('/models')) {
+      return Response.json({
+        data: [
+          ...models.data,
+          { id: 'mistralai/voxtral-small-24b-2507', name: 'Mistral: Voxtral Small 24B 2507', architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] } },
+        ],
+      });
+    }
+    sttCalls.push({ url, body: JSON.parse(init.body) });
+    if (url.endsWith('/audio/transcriptions')) return Response.json({ text: 'Voxtral STT words' });
+    return json('Voxtral chat words');
+  }, async () => storage());
+  await phone.setKey(fakeKey);
+  const catalog = await phone.catalog();
+  assert.deepEqual(Array.from(catalog.transcribers, t => [t.id, t.name, t.mode]), [
+    ['openai/whisper-1', 'OpenAI Whisper 1 (cloud)', 'stt'],
+    ['mistralai/voxtral-mini-transcribe-3-0', 'Mistral Voxtral Mini Transcribe 3 (cloud)', 'stt'],
+    ['mistralai/voxtral-small-24b-2507', 'Mistral Voxtral Small 24B 2507 (cloud)', 'chat'],
+  ]);
+  const pcm = Uint8Array.of(1, 2, 3, 4);
+  await phone.setPreset(textModel, null, 'mistralai/voxtral-mini-transcribe-3-0');
+  assert.equal(await phone.transcribe(pcm), 'Voxtral STT words');
+  assert.ok(sttCalls.at(-1).url.endsWith('/audio/transcriptions'));
+  await phone.setPreset(textModel, null, 'mistralai/voxtral-small-24b-2507');
+  assert.equal(await phone.transcribe(pcm), 'Voxtral chat words');
+  assert.ok(sttCalls.at(-1).url.endsWith('/chat/completions'));
+  await phone.setPreset(textModel, null, PHONE_AI_TRANSCRIBER_BRIDGE);
+  assert.equal(phone.voice(textModel), undefined);
+  await assert.rejects(phone.setPreset(textModel, null, 'mistralai/unlisted-id'), /model unavailable/);
 });
 
 test('nine languages fit the glasses engine, phone marker and voice fallback rows', () => {
@@ -280,7 +438,7 @@ test('nine languages fit the glasses engine, phone marker and voice fallback row
       assert.ok(new TextEncoder().encode(i18n.t('aiPhoneEngine')).length <= 63, lang);
       const marker = aiColumns({ id: 'phone:fixture', title: 'Fixture', engine: PHONE_AI, updatedAt: 0 }).right;
       assert.ok(glassTextWidth(marker) <= 150, lang);
-      for (const error of ['phone ai key', 'phone ai credits', 'phone ai limit', 'phone ai offline', 'phone ai source']) {
+      for (const error of ['phone ai key', 'phone ai credits', 'phone ai limit', 'phone ai offline', 'phone ai source', 'phone ai voice', 'phone ai voice failed']) {
         const message = aiError(error);
         assert.notEqual(message, error, lang);
         assert.ok(glassTextWidth(message) <= 1080, `${lang}: ${message}`);

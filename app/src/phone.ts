@@ -27,7 +27,7 @@ import { sendToChatView } from './phone-chat';
 import { aiMarker, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiEngineModelLabel } from './ai-chat';
 import { createPhoneCalendar } from './phone-calendar';
 import { createPhoneLocalCloudAi } from './phone-local-cloud-ai';
-import { isPhoneAi, PHONE_AI, PHONE_AI_KEY_URL, PHONE_AI_TRANSCRIBERS, type PhoneAi } from './ai-phone';
+import { isPhoneAi, PHONE_AI, PHONE_AI_DEFAULT, PHONE_AI_KEY_URL, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_TRANSCRIBERS, type PhoneAi } from './ai-phone';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
@@ -1404,10 +1404,11 @@ export function createPhone(deps: PhoneDeps) {
       select.dataset.placeholder = tr('aiPickModel');
       for (const id of known) {
         const price = pricing?.models[id];
-        const text = price ? [id, rates(price), ...(price.paidOnly ? [tr('aiGeminiPaidOnly')] : [])].join(' · ') :
+        let text = price ? [id, rates(price), ...(price.paidOnly ? [tr('aiGeminiPaidOnly')] : [])].join(' · ') :
           engine.id === 'codex' && id === 'auto' ? tr('aiCodexAuto') :
             engine.id === 'antigravity' && id === 'auto' ? tr('aiAntigravityAuto') :
             engine.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? aiModelName(engine, id);
+        if (engine.regionBlocked?.includes(id)) text = tr('aiModelRegionBlocked', text);
         select.append(option(id, text));
       }
       if (catalog?.models.length) select.append(option(more, tr('aiMoreModels')));
@@ -1486,7 +1487,10 @@ export function createPhone(deps: PhoneDeps) {
         const query = search.value.toLowerCase().trim();
         const found = (catalog?.models ?? []).filter(model => `${model.name} ${model.id}`.toLowerCase().includes(query));
         const prior = matches.value;
-        matches.replaceChildren(...found.map(model => option(model.id, routerLabels.get(model.id) ?? model.id)));
+        matches.replaceChildren(...found.map(model => {
+          const base = routerLabels.get(model.id) ?? model.id;
+          return option(model.id, engine.regionBlocked?.includes(model.id) ? tr('aiModelRegionBlocked', base) : base);
+        }));
         // Keep the earlier pick when it is still found; else no option is selected ('Choose a model').
         matches.value = found.some(model => model.id === prior) ? prior : '';
         matchRow.hidden = !found.length;
@@ -1615,7 +1619,19 @@ export function createPhone(deps: PhoneDeps) {
           const voice = el('select');
           const label = el('label', 'row pick-row');
           voice.setAttribute('aria-label', tr('aiPhoneTranscriber'));
-          voice.append(option(':default', tr('aiEffortDefault')), ...PHONE_AI_TRANSCRIBERS.map(model => option(model.id, model.name)));
+          const transcribers = phoneAiCatalog?.transcribers?.length ? phoneAiCatalog.transcribers : PHONE_AI_TRANSCRIBERS;
+          const acceptsAudio = phoneAiCatalog?.models.find(model => model.id === engine.model)?.audio ?? (engine.model === PHONE_AI_DEFAULT);
+          const defaultModel = transcribers[0] ?? PHONE_AI_TRANSCRIBERS[0];
+          const defaultBase = acceptsAudio ? tr('aiPhoneTranscriberAudio') : tr('aiPhoneTranscriberDefault', defaultModel.name);
+          const defaultLabel = !acceptsAudio && engine.regionBlocked?.includes(defaultModel.id)
+            ? tr('aiModelRegionBlocked', defaultBase) : defaultBase;
+          voice.append(
+            option(PHONE_AI_TRANSCRIBER_BRIDGE, tr('aiPhoneTranscriberBridge')),
+            option(':default', defaultLabel),
+            ...transcribers.map(model => option(model.id, engine.regionBlocked?.includes(model.id)
+              ? tr('aiModelRegionBlocked', model.name) : model.name)),
+            option(PHONE_AI_TRANSCRIBER_OFF, tr('aiEffortOff')),
+          );
           voice.value = deps.phoneAiTranscriber() || ':default';
           voice.addEventListener('change', () => {
             const value = voice.value === ':default' ? '' : voice.value;
@@ -1676,6 +1692,7 @@ export function createPhone(deps: PhoneDeps) {
     const keyed = engine.id === 'openrouter' || engine.id === 'gemini';
     return !engine.available || (keyed && !settings.keySources[engine.id as 'openrouter' | 'gemini']) ||
       !!engine.unavailableModels?.includes(engine.model) ||
+      !!engine.regionBlocked?.includes(engine.model) ||
       (engine.id === 'local' && !!settings.ollamaWebNeedsCredits && engine.webEnabled !== false);
   }
   function engineModelText(engine: AiEngine) {
