@@ -215,11 +215,29 @@ export function applyOverrides(design: HudDesign, overrides: HudOverrides): HudD
 // Four bands down (the v1 dials sit at y 28 and 81, the boxes at 145, the bars at 182) and three across.
 export type SlotPosition = 'topLeft' | 'top' | 'topRight' | 'upperLeft' | 'upper' | 'upperRight' | 'lowerLeft' | 'lower' | 'lowerRight' |
   'bottomLeft' | 'bottom' | 'bottomRight';
-export function slotPosition(slot: Pick<HudSlot, 'x' | 'y'>, w = 576, h = 288): SlotPosition {
-  const col = slot.x < w / 3 ? 0 : slot.x < 2 * w / 3 ? 1 : 2;
+export function slotPosition(slot: Pick<HudSlot, 'x' | 'y'> & Partial<Pick<HudSlot, 'style'>>, w = 576, h = 288): SlotPosition {
+  const col = slot.style === 'right' && slot.x > w / 2 ? 2 : slot.x < w / 3 ? 0 : slot.x < 2 * w / 3 ? 1 : 2;
   const row = Math.max(0, Math.min(3, Math.floor(slot.y / (h / 4))));
   return (['topLeft', 'top', 'topRight', 'upperLeft', 'upper', 'upperRight', 'lowerLeft', 'lower', 'lowerRight',
     'bottomLeft', 'bottom', 'bottomRight'] as const)[row * 3 + col];
+}
+// Unique 1-based numbers for slots that share a (position, kind) pair within one design (e.g. 'Lower left bar 1'..'5').
+// Singletons get no entry so unique slots stay plain ('Lower left list', 'Top left dial').
+export function slotNumbers(design: HudDesign): Map<string, number> {
+  const groups = new Map<string, HudSlot[]>();
+  for (const s of design.slots) {
+    if (!s.show) continue;
+    const key = `${slotPosition(s, design.canvas.w, design.canvas.h)}:${s.kind}`;
+    const list = groups.get(key) ?? [];
+    list.push(s);
+    groups.set(key, list);
+  }
+  const out = new Map<string, number>();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    list.forEach((s, i) => out.set(s.id, i + 1));
+  }
+  return out;
 }
 // Rows for the phone: mirror partners together (left one first), then the slots without one, in drawing order.
 export function slotPairs(design: HudDesign): HudSlot[][] {

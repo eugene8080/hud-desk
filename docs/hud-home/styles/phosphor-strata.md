@@ -5,57 +5,55 @@ Updated: 2026-12-12 UTC
 Phosphor Strata is a track 2 HUD home renderer at 576 × 288, rescaled to match the
 compact scale of Vector Ledger (`v1.2`) and Rain Archive. Its clock slab and the
 time-to-meeting badge anchor the top corners. Date, temperature, conditions and
-humidity share a strip below the clock. The left edge holds five usage bars and
-up to three message lines. The right edge shows the exchange countdown, two
-indices, a ticker with price and move, and up to two coding alerts. The module
-rail (`174 × 19 px`) inverts the selected label and marks its position on the line
-below.
+humidity share a strip below the clock; the exchange countdown sits below the
+meeting title. The lower half is mirrored identically across the vertical centre:
+five usage bars (`Lower left bar 1..5`) and a four-row messages list (`Lower left
+list`) on the left, mirrored to five right-growing market-move bars (`Lower right
+bar 1..5`, defaulting to `SPX`, `NDX`, `NVDA`, `0700.HK`, `AAPL` — Demo `DEMO500`,
+`DEMOTECH`, `FBKM US`, `CTSO HK`, `NWTR US`, with bar length proportional to
+`|move|` and explicit sign in the value text) and a four-row right-aligned coding
+sessions list (`Lower right list`) on the right. The module rail (`174 × 19 px`)
+inverts the selected label and marks its position on the line below.
 
 ## Type and light
 
-- The bundled Roboto Mono subset (`wt 700`) supplies smooth body text and headers
-  sized inside the Vector Ledger / Rain Archive range (`13.5 px` clock, `6.2 px`
-  meeting / waiting header, `5.6 px` active rail pill, `5.2 px` meta / usage / idle
-  rail / ticker, `5.0 px` messages / indices / coding, all `>= 4.5 px` Rain Archive
-  floor). The renderer draws other supported glyphs, including CJK, with the app's
-  shared bitmap fallback (`12 px` row pitch). It drops unsupported characters
-  before drawing and adds an ellipsis when text exceeds its slot's width.
-- The thin outer brackets (`x = 37, 538`) and datum spines frame dark L1 phosphor
-  bands (never bright L2–3 washes behind text). On the right middle, the three
-  market rows share one uniform `134 × 36 px` rectangular box (`x = 395..529`)
-  with right-aligned text and a continuous bright right edge bar (`x = 535`), and
-  the coding box directly underneath keeps the exact same `134 px` width and edge
-  bar. Spines, separators and unfilled meter tracks sit at L2–7. Body copy,
-  headers, clock numerals, lit meters, and right-panel `'--'` placeholders reach
-  L14–15 (at least `10` levels above the L1 band fill under `tests/hud-contrast.mjs`,
-  including `NO MEETINGS` / `NONE` and live missing `'--'` right-panel states). The
-  big clock slab (`78 × 22 px`) and meeting title use dark L1 fills with bright
-  L14–15 text; inverted L15 knockout pills with crisp L0 bold lettering are
-  reserved strictly for small urgent badges (meeting countdown `30 × 14 px`, coding
-  waiting count `19 × 14 px`, and the active module rail selection).
-- The Demo preview uses all 16 levels, fits all Demo messages and coding alerts
-  with zero clipping, and leaves `82.8%` of the panel at L0 (up from `79.3%`,
-  matching the concept's `82.2%`), including the entire `180 × 110` sightline
-  (`268 px` horizontal clear span). It keeps the concept's brackets, uniform right
-  boxes, small urgent inverted badges and rail detent. The motion sketches and
-  coloured mood-frame effects were omitted from the static monochrome renderer.
+- The top row (`13.5 px` clock, `6.2 px` meeting header, `5.2 px` date/weather/
+  exchange/idle rail, `5.6 px` active rail pill) uses bundled Roboto Mono (`wt 700`)
+  at `>= 10` contrast over dark `L1` fills (inverted `L15` knockout pills with `L0`
+  lettering reserved strictly for small urgent badges: meeting countdown `30 × 14 px`
+  and the active module rail selection).
+- The lower bars (`5.0 px` cap) and four-row lists (`4.8 px` cap) use the Rain
+  Archive recipe: single-pass bundled **Blex Mono** (`wt 400`, `L14–15` on dark `L1`
+  fill). A four-way readability A/B verified that Roboto Mono 700 bold + double-pass
+  plugged 7/8 lowercase/digit counters (`a, o, d, p, 6, 8, 0` solid `L8–11`),
+  whereas single-pass Blex Mono 400 keeps 7/8 counters cleanly open (`>= 8` contrast
+  on `L1` fill, including live `'--'` placeholders on the right panel). CJK glyphs
+  draw through the app's shared bitmap fallback (`12 px` row pitch); unsupported
+  characters and emoji are dropped before drawing.
+- The Demo preview uses all 16 levels, fits all four message rows and all four
+  coding rows with zero clipping, and leaves `78.9%` of the panel at L0, including
+  the entire `180 × 110` sightline (`250 px` horizontal clear span).
 
 ## Data
 
-The default layout names each complication in the shared design-v2 catalogue.
-The renderer reads the resolved field for each slot, so a phone override can
-change the source without moving the slot. Unavailable readings dim. Demo quotes
-and symbols come from the app's existing Demo mapping.
+The default layout names each complication in the shared design-v2 catalogue, with
+`mirror` pairs linking `Lower left bar 1..5` to `Lower right bar 1..5` and `Lower
+left list` to `Lower right list` so Settings > HUD home lists each mirrored pair
+side by side with unique numbered names. Every slot is editable in Settings. Demo
+quotes and symbols come from the app's existing Demo mapping.
 
-Detailed coding rows show the workspace, message and a state marker when the
-frame supplies them. The current bridge path supplies a waiting count. With
-that data the renderer shows a single Waiting row and the count badge. The
-preview uses two invented Coding notifications to show both row states.
+Detailed coding rows show the workspace, message and a state marker on the right
+edge when the frame supplies them. When the bridge path only carries anonymous
+waiting counts, the list folds them cleanly into a single summary row (e.g.
+`3 sessions waiting`).
 
 ## Previews
 
-- Demo render: `.local/hud-styles/scale/final-phosphor-strata.png` and 4-up `.local/hud-styles/scale/compare-phosphor-strata-final.png`
+- Local: `.local/hud-styles/phosphor-r2/` (`ab-readability-2x.png`, `ab-readability-4x.png`,
+  `compare-r2-final.png`, `all-six-styles.png`)
 - Shared review copies:
-  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\02-phosphor-strata\` (`preview.png`, `compare-scale.png`, `compare-right-box.png`, `compare-contrast.png`, `compare.png`)
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\02-phosphor-strata\`
+  (`preview.png`, `compare-r2.png`, `ab-readability-2x.png`, `ab-readability-4x.png`,
+  `compare-scale.png`, `compare-right-box.png`, `compare-contrast.png`, `compare.png`)
 - Original art:
   `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\02-phosphor-strata\`

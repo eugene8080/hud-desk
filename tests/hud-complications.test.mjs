@@ -534,3 +534,34 @@ test('retired Smoked Strata selection on a phone falls back to Vector Ledger wit
   assert.equal(hud.design().slots.find(s => s.id === 'nyse').params.exchange, 'TSE', 'Vector Ledger overrides preserved');
   assert.equal(hud.frame().tiles.length, 4, 'fallback frame renders cleanly');
 });
+
+test('every registered HUD style has unique slot names in Settings > HUD home (repeats numbered 1..N)', () => {
+  const { hud } = controller({ demo: true });
+  for (const style of hud.styles()) {
+    const shown = style.design.slots.filter(s => s.show);
+    const nums = catalog.slotNumbers(style.design);
+    const names = shown.map(s => phoneHudMod.slotName(s, nums.get(s.id)));
+    assert.equal(new Set(names).size, shown.length, `${style.id} has duplicate slot names: ${names.join(', ')}`);
+
+    // Verify rendered Settings > HUD home DOM titles carry those unique slot names too.
+    const { document } = parseHTML('<div id="hud-style"></div><div id="hud-slots"></div><button id="hud-reset"></button>');
+    const card = phoneHudMod.createPhoneHud(document, {
+      design: () => style.design, hud: () => hud.hud, overrides: () => ({}), save: async () => {},
+      styles: () => hud.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective })),
+      style: () => style.id, setStyle: async () => {}, provider: () => 'demo', providerName: () => 'Demo',
+      watchlist: async () => [], checkTicker: async () => true, unavailable: () => new Set(),
+      weather: { place: () => null, error: () => null, unit: () => 'c', useGps: async () => {}, findPlace: async () => {}, setUnit: async () => {} },
+      weatherChanged: () => {},
+    });
+    card.render();
+    const domNames = [...document.querySelectorAll('#hud-slots .hud-slot .hud-slot-t')].map(el => el.textContent.split(':')[0].trim());
+    assert.equal(domNames.length, shown.length, `${style.id} renders every slot row`);
+    assert.equal(new Set(domNames).size, shown.length, `${style.id} DOM slot names are unique: ${domNames.join(', ')}`);
+
+    if (style.id === 'phosphor-strata') {
+      for (const expected of ['Lower left bar 1', 'Lower left bar 5', 'Lower right bar 1', 'Lower right bar 5', 'Lower left list', 'Lower right list']) {
+        assert.ok(domNames.includes(expected), `Phosphor Strata includes "${expected}" (got ${domNames.join(', ')})`);
+      }
+    }
+  }
+});
