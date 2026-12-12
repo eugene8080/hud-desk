@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.285 (app only, bridge 1.0.282): merged c5dd81a (Codex: HUD Settings pickers stay in place;
+dependent pickers and longer titles moved them 14-18 px and the redraw dropped focus; 0 px over 152 changes at
+320/360/390 px; scripts/settings-printout.mjs) and ec26eab (Antigravity: Phosphor Strata lower text in Blex Mono
+400, the Rain Archive recipe, after an A/B: bold Roboto Mono 700 plugged 7 of 8 counters; 4-row lower-left list;
+right side mirrors the left with 5 market-move bars and a 4-row coding list, the right markets and coding boxes
+removed; numbered unique slot names for all six styles). HUD text floor (Eugene's pick 2026-12-12): the Rain
+Archive recipe, Blex Mono 400-500, cap >= 4.5 px, L14-15, black or L<=1 behind, no warp on small text. Running:
+Veil Meridian round 2 (Bayer fades, readable text) and Prism Chassis text floor; Settings wording from his pen
+review (39 ink marks). NOT done: his G2 and phone checks.
+
 2026-12-12 UTC worker settings-printout HUD picker scroll fix (OpenAI Codex GPT-6.2 Sol, NOT merged).
 Reproduced on beta 1.0.284 at 360 CSS px after merging main `225cafc`. Adding a dependent picker moved the
 field picker down about 18 px. A longer index summary moved its picker down about 14 px. The HUD preview
