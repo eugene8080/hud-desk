@@ -16,6 +16,45 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_ef179e973e43`; branch
+`eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `ddd9930`, NOT merged back, no beta, no push):
+**Prism Chassis Round 4** from Eugene's G2 check of beta `1.0.290` (replace axonometric parallel-line blades with true
+3D planar perspective homography for every panel outline, chamfer, bevel, gauge cell, divider, icon, and text glyph).
+- **Concept art study (`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\04-prism-chassis\g2-source-raw.png`)**:
+  measured straight outer-to-inner blade edges (`TL` slopes `+0.0952 / +0.0648` -> `VP (1403, 145)`, `ML` slopes
+  `+0.0651 / -0.0760` -> `VP (1046, 151)`, `BL` slopes `-0.0900 / -0.1316` -> `VP (1159, 125)`), near/far height ratio
+  `~1.10–1.18×`.
+- **Exact `PGL(3)` planar homography (`app/src/hud-home/styles/text-warp.ts` & `app/src/hud-home/styles/prism-chassis.ts`)**:
+  added `createPlaneHomography` and `homographyTextWarp` (closed-form forward & inverse, singularity-free at `invD = 0`
+  for `Off` mode). Defined `LOCAL_BLADE_TL`, `LOCAL_BLADE_ML`, `LOCAL_BLADE_BL` as flat local chamfered rectangles in
+  `(uInward, yWorld)` and projected every outer outline, chamfer, inset bevel wall, diagonal micro-mesh, all 50 slanted
+  LLM gauge cells, all 3 market separator lines, alert icons, and every text run through the exact same `PlaneHomography`
+  with eye-level horizon `PRISM_HORIZON_Y = 144`, `PRISM_FOCAL_D = 980` from outer near edges `x = 14 / 562` ->
+  `PRISM_VP_L_X = 994`, `PRISM_VP_R_X = -418` (`Full` near/far height ratios: `TL/TR` `39 -> 33 px = 1.18×`, `ML/MR`
+  `138 -> 125 px = 1.104×`, `BL/BR` `47 -> 40.6 px = 1.16×`).
+- **Off / Subtle / Full & flush dock alignment**: `Off` (`invD = 0`) draws flat orthogonal chamfered rectangles with
+  the slim `26 px` module dock bottom flush at `y = 282`; `Subtle` (`52%`) projects converging trapezoids with dock
+  flush at `y = 272`; `Full` (`100%`) projects full converging trapezoids with dock flush at `y = 263` meeting the
+  inner bottom corners of `BLADE_BL` and `BLADE_BR`.
+- **Small-text floor after projection (`capForFarFloor`)**: scales each run's local cap height so the **projected cap
+  height at the FAR inner edge stays `>= 4.52 px`** (`>= 4.5 px` floor) in every mode (`Off`, `Subtle`, `Full`), while
+  near-edge glyphs are naturally taller (`~1.10–1.18×`). Measured (`576×288`, 16 levels, Demo): clear glass `69.3%`
+  (`Full`) / `66.9%` (`Subtle`) / `63.6%` (`Off`), `keepClear` `280 × 152` (`0` lit), `maxFill = 1`, `minContrast = 8`
+  (NAPI; `8–12` across projected runs, `0` clipped Demo lines, `0` warnings).
+- **Previews & exports**: sent 3-panel `compare-r4.png` (`concept | 1.0.290 | after R4`), `2×` `debug-vp-guides.png`
+  (amber/cyan converging guide rays to `VP_L / VP_R`, horizon `y = 144`, flush dock `y = 263` guide, near/far ratio
+  callouts), `compare-perspective.png` (`Off | Subtle | Full`), and refreshed 6-style `all-styles-combined.png` to
+  Eugene's Telegram; exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\`
+  and `...\all-styles-combined.png`.
+- **Tests & builds**: updated `docs/hud-home/styles/prism-chassis.md`, `tests/hud-style-prism-chassis.test.mjs`
+  (asserts exact `TL/ML/BL` edge intersection at `VP_L = (994, 144)`, near/far height ratios `>= 1.09–1.15×`, flat
+  rectangles in `Off`, flush `26 px` dock in all 3 modes, `maxFill <= 1`, `minContrast >= 8`, `0` clipped Demo lines),
+  and `tests/hud-text-perspective.test.mjs` (`createPlaneHomography` / `homographyTextWarp` roundtrip). Verified:
+  targeted HUD tests `26/26` passed, `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build`
+  (passed), `node scripts/build-hud-home-app.mjs --check` (up to date), and full suite `node --test --test-concurrency=8
+  tests/*.test.mjs` (`1,876` passed, `2` skipped, `0` failed). NOT done: merge to `main`, beta upload, push, or
+  physical G2 check.
+
 2026-12-12 UTC beta 1.0.290 (app only, bridge 1.0.282): merged 959b62d (Antigravity: Advanced slot pickers grouped
 per box or bar group, numbered, no repeated field names, nine languages; the parallel Codex 3e1649a not merged).
 NOT done: his phone check.

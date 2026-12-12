@@ -71,6 +71,18 @@ test('bladeWarp and arcWarp forward/inverse mappings roundtrip and warpAlphaBuff
     assert.ok(Math.abs(ru - u) < 1e-3 && Math.abs(rv - v) < 1e-3, `blade roundtrip (${u},${v}) -> (${ru},${rv})`);
   }
 
+  // Exact PGL(3) planar homography forward/inverse roundtrip (left & right wings)
+  for (const [xNear, dir, anchorU, uRead] of [[14, 1, 10, 120], [562, -1, 10, -120]]) {
+    const hom = textWarp.createPlaneHomography({ xNear, dir, horizonY: 144, invD: 1 / 980 });
+    const hw = textWarp.homographyTextWarp(hom, anchorU, 240, dir, Math.min(0, uRead), Math.max(0, uRead));
+    assert.ok(hw.minScaleY < 0.92 && hw.minScaleY > 0.8, `expected projective far-edge shrink, got ${hw.minScaleY}`);
+    for (const [u, v] of [[0, -4], [uRead / 2, 3], [uRead, -2]]) {
+      const [dx, dy] = hw.forward(u, v);
+      const [ru, rv] = hw.inverse(dx, dy);
+      assert.ok(Math.abs(ru - u) < 1e-6 && Math.abs(rv - v) < 1e-6, `homography roundtrip (${u},${v}) -> (${ru},${rv})`);
+    }
+  }
+
   // Arc-following warp roundtrip
   const curve = x => 260 + 24 * Math.pow((x - 288) / 210, 2);
   const aw = textWarp.arcWarp(200, curve, { normalTilt: 0.9 });

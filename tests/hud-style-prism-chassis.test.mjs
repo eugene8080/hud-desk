@@ -281,7 +281,7 @@ test('compact scale matches Vector Ledger / Rain Archive reference range across 
   assert.ok(kc.w >= 260 && kc.h >= 140, `keepClear ${kc.w}x${kc.h} >= 260x140`);
 });
 
-test('all blade elements follow 2-point cockpit perspective in Subtle/Full (flat in Off), meet contrast/floor bounds, and align the shorter dock', () => {
+test('all blades, gauges, dividers and text project via true 3D homography (flat in Off, converging in Subtle/Full) with flush dock alignment', () => {
   const realLoad = appLoader({ globals: { document: { createElement: () => createCanvas(1, 1) } } });
   const rFonts = realLoad('hud-home/hud-fonts.ts');
   const rData = realLoad('hud-home/hud-data.ts');
@@ -289,12 +289,38 @@ test('all blade elements follow 2-point cockpit perspective in Subtle/Full (flat
   const rHome = realLoad('hud-home/hud-home.ts');
   const rPrism = realLoad('hud-home/styles/prism-chassis.ts');
 
-  assert.equal(rPrism.PRISM_MIN_WARP_CAP, 4.5, 'post-warp small-text cap floor is 4.5 px');
+  assert.equal(rPrism.PRISM_MIN_WARP_CAP, 4.5, 'post-projection far-edge cap floor is 4.5 px');
   assert.equal(rPrism.PRISM_HORIZON_Y, 144, 'horizon sits at vertical centre');
-  assert.ok(rPrism.prismPlaneSlope('left', 22, 20) > 0, 'top-left tilts down toward horizon VP');
-  assert.ok(rPrism.prismPlaneSlope('left', 22, 250) < 0, 'bottom-left tilts up toward horizon VP');
-  assert.ok(rPrism.prismPlaneSlope('right', 554, 20) < 0, 'top-right mirrors top-left');
-  assert.ok(rPrism.prismPlaneSlope('right', 554, 250) > 0, 'bottom-right mirrors bottom-left');
+
+  // Verify true perspective (NOT parallel axonometric): near edge taller than far edge in Full, flat in Off,
+  // and top/bottom edges of TL, ML, BL all converge strictly to (PRISM_VP_L_X, PRISM_HORIZON_Y).
+  const leftOff = rPrism.prismHomography('left', 'off');
+  const leftFull = rPrism.prismHomography('left', 'full');
+  const intersect = (a, b, c, d) => {
+    const m1 = (b[1] - a[1]) / (b[0] - a[0]);
+    const m2 = (d[1] - c[1]) / (d[0] - c[0]);
+    const vx = (c[1] - a[1] + m1 * a[0] - m2 * c[0]) / (m1 - m2);
+    return [vx, a[1] + m1 * (vx - a[0])];
+  };
+  for (const [name, yTop, yBot, uFar, minRatio] of [
+    ['TL', 5, 44, 176, 1.15],
+    ['ML', 67, 205, 102, 1.09],
+    ['BL', 235, 282, 158, 1.14],
+  ]) {
+    // Off: strictly flat rectangle (near height === far height)
+    const offNearH = leftOff.forward(0, yBot)[1] - leftOff.forward(0, yTop)[1];
+    const offFarH = leftOff.forward(uFar, yBot)[1] - leftOff.forward(uFar, yTop)[1];
+    assert.ok(Math.abs(offNearH - offFarH) < 1e-6, `${name} Off is strictly flat (${offNearH} vs ${offFarH})`);
+
+    // Full: near edge strictly taller than far edge, and top/bottom rays meet at exact VP_L
+    const t0 = leftFull.forward(0, yTop), t1 = leftFull.forward(uFar, yTop);
+    const b0 = leftFull.forward(0, yBot), b1 = leftFull.forward(uFar, yBot);
+    const ratio = (b0[1] - t0[1]) / (b1[1] - t1[1]);
+    assert.ok(ratio >= minRatio, `${name} Full near/far height ratio ${ratio.toFixed(3)} >= ${minRatio}`);
+    const [vx, vy] = intersect(t0, t1, b0, b1);
+    assert.ok(Math.abs(vx - rPrism.PRISM_VP_L_X) < 1e-3 && Math.abs(vy - rPrism.PRISM_HORIZON_Y) < 1e-3,
+      `${name} edges converge to VP_L=(${rPrism.PRISM_VP_L_X}, ${rPrism.PRISM_HORIZON_Y}), got (${vx.toFixed(2)}, ${vy.toFixed(2)})`);
+  }
 
   const hud = rRender.hudRenderer({ global: { font: 'blexmono', labelFont: 'blexmono' }, slots: [] });
   for (const id of ['robotomono', 'blexmono', 'chakra', 'chivo']) {
@@ -331,11 +357,11 @@ test('all blade elements follow 2-point cockpit perspective in Subtle/Full (flat
   };
 
   const modePixels = new Map();
-  for (const [label, data, perspective] of [
-    ['Prism Chassis Demo (full)', d, 'full'],
-    ['Prism Chassis Demo (subtle)', d, 'subtle'],
-    ['Prism Chassis Demo (off)', d, 'off'],
-    ['Prism Chassis no meetings (full)', { ...d, meetings: [] }, 'full'],
+  for (const [label, data, perspective, minClear] of [
+    ['Prism Chassis Demo (full)', d, 'full', 0.67],
+    ['Prism Chassis Demo (subtle)', d, 'subtle', 0.65],
+    ['Prism Chassis Demo (off)', d, 'off', 0.62],
+    ['Prism Chassis no meetings (full)', { ...d, meetings: [] }, 'full', 0.67],
   ]) {
     const canvas = createCanvas(576, 288);
     const frame = rRender.renderStyleFrame(style, hud, { ctx: canvas.getContext('2d') }, demoDes, data, {
@@ -347,20 +373,21 @@ test('all blade elements follow 2-point cockpit perspective in Subtle/Full (flat
     });
     assert.deepEqual([...frame.report.warnings], [], `${label} warnings`);
     assert.equal(frame.report.texts.filter(t => t.clipped).length, 0, `${label} zero clipped Demo text`);
-    // Shorter module dock (27 px tall, y=241..268) aligns flush with bottom inner edges of BL/BR (y=268)
+    // Shorter module dock (26 px tall) aligns flush with projected inner bottom corner of BL/BR in every mode
+    const dockExpected = rPrism.prismDockBounds(perspective);
     const dockBox = frame.report.slots.find(s => s.id === 'modules').box;
-    assert.equal(dockBox[3] - dockBox[1], 27, `${label} shorter dock height 27 px`);
-    assert.equal(dockBox[3], 268, `${label} dock bottom edge aligns at y=268`);
+    assert.equal(dockBox[3] - dockBox[1], 26, `${label} shorter dock height 26 px`);
+    assert.equal(dockBox[3], dockExpected.bot, `${label} dock bottom edge aligns flush at y=${dockExpected.bot}`);
 
     const pixels = tilesToScreen(frame.tiles);
     if (data === d) modePixels.set(perspective, pixels);
     let clearPx = 0;
     for (let i = 0; i < pixels.length; i++) if (pixels[i] === 0) clearPx++;
-    assert.ok(clearPx / pixels.length >= 0.64, `${label} clear glass ${(clearPx / pixels.length * 100).toFixed(1)}% >= 64%`);
+    assert.ok(clearPx / pixels.length >= minClear, `${label} clear glass ${(clearPx / pixels.length * 100).toFixed(1)}% >= ${(minClear * 100).toFixed(0)}%`);
     assertTextContrast(pixels, frame.report, { width: 576, height: 288, minContrast: 8, maxFill: 1, label });
   }
 
-  // Verify ALL blade regions (clock, weather, LLM bars, markets + dividers, messages, coding) tilt from Off -> Subtle -> Full.
+  // Verify ALL blade regions (clock, weather, LLM bars, markets + dividers, messages, coding, dock) update Off -> Subtle -> Full.
   const pxOff = modePixels.get('off');
   const pxSub = modePixels.get('subtle');
   const pxFull = modePixels.get('full');
@@ -370,17 +397,18 @@ test('all blade elements follow 2-point cockpit perspective in Subtle/Full (flat
     return diff;
   };
   for (const [name, x0, y0, x1, y1] of [
-    ['clock', 18, 10, 74, 36],
-    ['date+weather', 74, 16, 162, 42],
-    ['meeting+exchange', 420, 14, 554, 42],
-    ['LLM bars+labels', 20, 82, 102, 194],
-    ['markets+dividers', 472, 92, 556, 174],
-    ['messages', 18, 232, 162, 274],
-    ['coding', 414, 232, 556, 274],
+    ['clock', 16, 10, 74, 42],
+    ['date+weather', 70, 12, 168, 52],
+    ['meeting+exchange', 408, 12, 556, 52],
+    ['LLM bars+labels', 16, 72, 114, 202],
+    ['markets+dividers', 462, 72, 560, 202],
+    ['messages', 16, 224, 174, 282],
+    ['coding', 402, 224, 560, 282],
+    ['dock', 186, 236, 390, 284],
   ]) {
     const dOffSub = diffRect(pxOff, pxSub, x0, y0, x1, y1);
     const dSubFull = diffRect(pxSub, pxFull, x0, y0, x1, y1);
-    assert.ok(dOffSub > 20, `${name} tilts from Off to Subtle (${dOffSub} px)`);
-    assert.ok(dSubFull > 20, `${name} tilts further from Subtle to Full (${dSubFull} px)`);
+    assert.ok(dOffSub > 20, `${name} converges Off -> Subtle (${dOffSub} px)`);
+    assert.ok(dSubFull > 20, `${name} converges further Subtle -> Full (${dSubFull} px)`);
   }
 });

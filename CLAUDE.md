@@ -108,6 +108,18 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_ef179e973e43`; branch
+  `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `ddd9930`, NOT merged back): **Prism Chassis Round 4**
+  replaced axonometric parallel blades with true `PGL(3)` planar perspective homography (`createPlaneHomography` /
+  `homographyTextWarp` in `text-warp.ts`, derived from concept art `04-prism-chassis/g2-source-raw.png`: horizon
+  `y = 144`, `VP_L = (994, 144)`, `VP_R = (-418, 144)`). Every side blade outline, chamfer, bevel, micro-mesh, 50 LLM
+  gauge cells, 3 market dividers, icons and text projects through one exact homography (`Off` = flat orthogonal
+  rectangles + flush `26 px` dock at `y = 282`; `Subtle` = `52%` convergence + dock `y = 272`; `Full` = `100%`
+  convergence `1.10–1.18×` near/far ratio + dock flush at `y = 263`; `capForFarFloor` guarantees far-edge `cap >= 4.52
+  px`, `69.3%` clear glass, `280 × 152` clear centre, `maxFill = 1`, `0` clipped Demo lines). Sent 3-panel
+  (`concept | 1.0.290 | after`), VP converging-guide debug overlay, `Off/Subtle/Full`, and 6-style sheet to Telegram
+  and exported; verified `tsc`, Vite build, Track 1 check, `26/26` targeted HUD tests, and full suite `1,876` passed /
+  `2` skipped / `0` failed. Open: merge, beta, G2 check.
 - 2026-12-12 UTC beta 1.0.290 (app only, bridge 1.0.282): HUD Advanced pickers grouped by box.
 - 2026-12-12 UTC beta 1.0.289 (app only, bridge 1.0.282): no glow on Rain Archive / Veil Meridian; Rain clock half
   size, dimmer rain; Veil concept curves. Running: slot pickers grouped by box.

@@ -79,6 +79,65 @@ export function bladeWarp(
   return { forward, inverse, minScaleY };
 }
 
+// Exact 2D planar perspective homography (PGL(3)): projects a flat local plane (uInward, yWorld)
+// rotated inward from near outer edge `xNear` toward vanishing point (xNear + dir / invD, horizonY).
+// - invD = 0 -> exact identity (flat orthogonal rectangle, Off mode).
+// - invD > 0 -> true 3D perspective: horizontal lines converge strictly to (xNear + dir/invD, horizonY),
+//               near edges are taller than far edges, and both X and Y foreshorten projectively as t = 1/(1 + invD*u).
+export type PlaneHomography = {
+  forward(uInward: number, yWorld: number): WarpPoint;
+  inverse(x: number, y: number): WarpPoint;
+  scaleAt(uInward: number): number;
+  vpX: number | null;
+  horizonY: number;
+};
+
+export function createPlaneHomography(opts: {
+  xNear: number;
+  dir: 1 | -1;
+  horizonY: number;
+  invD: number;
+}): PlaneHomography {
+  const { xNear, dir, horizonY, invD } = opts;
+  const scaleAt = (uInward: number) => 1 / Math.max(0.05, 1 + invD * uInward);
+  const forward = (uInward: number, yWorld: number): WarpPoint => {
+    const t = scaleAt(uInward);
+    return [xNear + dir * uInward * t, horizonY + (yWorld - horizonY) * t];
+  };
+  const inverse = (x: number, y: number): WarpPoint => {
+    const dx = dir * (x - xNear);
+    const t = Math.max(0.05, 1 - invD * dx);
+    return [dx / t, horizonY + (y - horizonY) / t];
+  };
+  const vpX = invD > 1e-9 ? xNear + dir / invD : null;
+  return { forward, inverse, scaleAt, vpX, horizonY };
+}
+
+// Wrap a PlaneHomography as a TextWarpSpec for a text run anchored at local (anchorUInward, yWorld),
+// where local reading coordinate `uRead` increases left-to-right (so uInward = anchorUInward + dir * uRead).
+export function homographyTextWarp(
+  homography: PlaneHomography,
+  anchorUInward: number,
+  yWorld: number,
+  dir: 1 | -1,
+  uReadMin: number,
+  uReadMax: number,
+): TextWarpSpec {
+  const minScaleY = Math.min(
+    homography.scaleAt(anchorUInward + dir * uReadMin),
+    homography.scaleAt(anchorUInward + dir * uReadMax),
+  );
+  return {
+    forward: (uRead: number, v: number): WarpPoint =>
+      homography.forward(anchorUInward + dir * uRead, yWorld + v),
+    inverse: (x: number, y: number): WarpPoint => {
+      const [uIn, yW] = homography.inverse(x, y);
+      return [dir * (uIn - anchorUInward), yW - yWorld];
+    },
+    minScaleY,
+  };
+}
+
 // Arc-following warp: maps a run's baseline along an arbitrary smooth curve y = curveY(x),
 // orienting glyph verticals perpendicular to the local curve tangent.
 export function arcWarp(
