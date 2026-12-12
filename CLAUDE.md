@@ -108,6 +108,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_65001a7b3efd`; branch fast-forwarded to
+  `main` `ac2dd08`, NOT merged back): **Rain Archive round 4** (`app/src/hud-home/styles/rain-archive.ts`) — sent 4-way
+  `A/B/C/D` backdrop mockups (`mockups-r4-abcd.png`) to Telegram; Eugene picked **Option D** + circle selector. Removed
+  the background dot matrix and full-height datum threads completely (`245 -> 0` mid-side px), added broken `1 px` `L1`
+  vertical archival margin hairlines beside active data blocks only (open middle), small `3 px` `L2–L3` section ticks,
+  and four `L1` optical corner L-marks, and replaced the `7 × 9` raindrop cursor with a crisp symmetric `7 × 7` circle
+  orb (`0` glow/halo anywhere, `97.1%` clear glass, `100%` clear centre). Sent `compare-r4.png`, standalone `2×`, and
+  updated 6-style `six-style-r4.png` to Telegram and exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD
+  track 2 builds\`. Verified `tsc`, Vite build, Track 1 check, `tests/hud-rain-archive.test.mjs` (`5/5`), and full
+  suite `1,880` passed / `2` skipped / `0` failed. Open: merge, beta, Eugene's G2 check.
 - 2026-12-12 UTC beta 1.0.292 (bridge 1.0.292): Newest coding messages on the HUD.
 - 2026-12-12 UTC beta 1.0.291 (app only, bridge 1.0.282): Prism Chassis true perspective.
 - 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_ef179e973e43`; branch
