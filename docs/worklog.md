@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker settings-printout (OpenAI Codex GPT-6.2 Sol, NOT merged). Added
+`scripts/settings-printout.mjs` to render the built phone Settings with Demo and synthetic bridge fixtures, expand
+the folds and pickers, and export self-contained English HTML plus a marker-to-source JSON sidecar. Optional PDF
+and compact proposal modes keep the same S-markers. Exported both HTML/PDF pairs and the sidecar to
+`%OneDrive%\Documents Personal\HUD Desk exports\settings-printout\`. Telegram confirmed all four files.
+Verified both PDFs are A4 portrait and contain all 1,284 markers. The original has 15 cards and 5,109 words.
+The proposal has 4,771 words and 468 logical rows, down from 1,234. The app was outside the change scope.
+Open: Eugene's pen review. No beta, push or merge.
+
 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): merged 5cbb32f (perspective text, shared text-warp.ts,
 Veil washes; Antigravity), e236e91 (darker fills <= level 2 and >= 10-level text contrast for Smoked Optics, Smoked
 Strata, Phosphor Strata; Antigravity), 5997812 (Rain Archive small text in smooth Blex Mono by cap height 4.5 px;

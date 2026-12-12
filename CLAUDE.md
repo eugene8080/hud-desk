@@ -106,7 +106,10 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-11 UTC from the newest worklog entries:
+Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker settings-printout (OpenAI Codex GPT-6.2 Sol, NOT merged). Added a fixture-only phone Settings
+  export and compact copy/layout proposal with matching S-markers. Both HTML/PDF pairs sent to Telegram. The original
+  has 15 cards and 1,284 marked blocks. Open: pen review and any later app edits.
 - 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): HUD style fixes, News Chrome-tab recovery, Extra dimming
   everywhere. Open: Eugene reloads the extension in Work Chrome; G2 checks.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_db48347ebb8c`; branch on `main`
