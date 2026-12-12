@@ -64,6 +64,35 @@ charts and Terminus module lists and pages. The simulator's phone style picker f
 The app build passed. The full suite passed 1,871 tests with two skipped and zero failures.
 Physical G2 check is open. No new beta, push or merge to main.
 
+2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_db79e12568b9`; branch
+`eugene8080/hud-style-smoked-optics` merged `main` `74e061e`, NOT merged back, no beta, no push): removed **Smoked
+Strata** (`app/src/hud-home/styles/smoked-strata-hybrid.ts`, `tests/hud-style-smoked-strata-hybrid.test.mjs`,
+`docs/hud-home/styles/smoked-strata-hybrid.md`, its `styles/index.ts` factory entry and `docs/hud-home/README.md` row;
+verified zero unused fonts or i18n references), added `restoreHudStylePrefs` in `app/src/hud-home/styles/index.ts` and
+wired `app/src/main.ts` so a retired saved `hud-style` selection falls back to `vector-ledger` without error and clears
+its saved `hud-overrides-<id>`, covered by a new fallback test in `tests/hud-complications.test.mjs`. Rescaled **Smoked
+Optics** (`app/src/hud-home/styles/smoked-optics.ts`) and **Phosphor Strata**
+(`app/src/hud-home/styles/phosphor-strata.ts`) at `576 × 288` (16 levels) to match the compact scale of **Vector Ledger**
+(`v1.2`: clock `13.0 px`, labels/values/lists `6.0–6.5 px`, rail `8.1 px`) and **Rain Archive** (clock `19.5 px`,
+date/meeting `5.5 px`, exchange `6.0 px`, weather/rail `5.0 px`, markets/usage/lists `4.5 px`, rail `170 px`):
+**Smoked Optics** moved from clock `17.0` / headers `7.4–7.6` / weather `5.8–6.1` / markets `6.3` / usage `6.0` / lists
+`6.2` / rail `7.4 px` (`200 × 22`, `71.9%` clear, 2 clipped Demo lines) to clock `14.5` / date `5.5` / meeting `5.6` /
+countdown `5.2` / exchange `5.4` / usage `5.2` / weather, markets & lists `5.0` / rail `5.6 px` (`178 × 16`, `78.5%` clear, `264 × 224` clear span, `0` clipped Demo lines, `>= 10` contrast on
+`L1` fill); **Phosphor Strata** moved from clock `13.5` / meeting & waiting `8.5` / body `7.0` / meta & usage `6.4` /
+active rail `7.4 px` (`202 × 25`, `79.3%` clear, 5 clipped Demo lines, stepped-pyramid right rows, dim L5 `'--'`) to
+clock `13.5` (`78 × 22` slab) / meeting & waiting `6.2` / active rail `5.6` / meta, usage, ticker & idle rail `5.2` /
+lists & indices `5.0 px` (`174 × 19` rail, `82.8%` clear, `268 px` horizontal clear span, `0` clipped Demo lines,
+uniform `134 × 36` rectangular right-middle markets box + matching `134 px` coding box below with bright `L7` right
+edge bar matching the original vis-dev art, and `L14–15` right-panel text with `>= 10` contrast even when values are
+`'--'`). Added per-role scale checks (and uniform right-box / bright `'--'` assertions for Phosphor Strata) inside
+`tests/hud-style-smoked-optics.test.mjs` and `tests/hud-style-phosphor-strata.test.mjs` (no new shared helper; Veil
+Meridian, Prism Chassis, and Rain Archive untouched). Exported 4-up `compare-scale.png`, Phosphor Strata
+`compare-right-box.png` (`concept | before | after`), and updated `preview.png` to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\01-smoked-optics\` and `02-phosphor-strata\` and sent
+4-up previews to Eugene's Telegram. Checks: `npm --prefix app run build` (`tsc && vite build`), `node scripts/build-hud-home-app.mjs --check`, and full
+`node --test --test-concurrency=8 tests/*.test.mjs` (`1,866/1,868` pass, `2` skipped, `0` fail). Open: coordinator
+merge, beta, and Eugene's G2 check.
+
 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): merged 5cbb32f (perspective text, shared text-warp.ts,
 Veil washes; Antigravity), e236e91 (darker fills <= level 2 and >= 10-level text contrast for Smoked Optics, Smoked
 Strata, Phosphor Strata; Antigravity), 5997812 (Rain Archive small text in smooth Blex Mono by cap height 4.5 px;

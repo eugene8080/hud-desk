@@ -78,7 +78,7 @@ import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from '
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
 import { checkOverride, parseOverrides, serializeOverrides, type HudOverrides } from './hud-home/hud-catalog';
-import { HUD_STYLE_KEY, overridesKey, parseHudStyle } from './hud-home/styles';
+import { HUD_STYLE_KEY, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
@@ -9933,9 +9933,11 @@ async function loadPreferences() {
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
-  // Every style's own overrides, then the style chosen on this phone (Settings > HUD home).
-  for (const style of hudHome.styles()) hudHome.setOverridesFor(style.id, parseOverrides(await prefs.get(overridesKey(style.id)), style.design, hudHome.hud));
-  hudHome.setStyle(parseHudStyle(await prefs.get(HUD_STYLE_KEY), hudHome.styles()));
+  // Every style's own overrides, then the style chosen on this phone (Settings > HUD home); retired styles fall back and drop overrides.
+  await restoreHudStylePrefs(prefs, hudHome.styles(), {
+    setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
+    setStyle: id => { hudHome.setStyle(id); },
+  }, e => diag((e as Error).message));
   await hudWeather.load();
   phoneHud?.render();
   readerTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
