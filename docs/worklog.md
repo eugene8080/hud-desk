@@ -16,6 +16,46 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_8fa5b45fe06e`; branch
+`eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `225cafc`, NOT merged back, no beta, no push):
+addressed Eugene's G2 check of beta `1.0.284` (all three Veil Meridian glows to 8×8 Bayer pattern fade; small-text
+readability root-cause + Rain Archive font floor applied to both **Veil Meridian** and **Prism Chassis**; zero slot
+name, label, layout, or other-style edits).
+- **Small-text readability measurement (576×288, 16-level Chromium, left bars + messages)**: Rain Archive reference
+  (`Blex Mono 400`, `4.5 px` cap, single `fillText`, unwarped, pure `L0` behind) measured `avgFill = 0.00`,
+  `maxFill = 0`, `avgInk = 5.97`, `minC = 5`, `clipped = 0`; Veil Meridian `1.0.284` (`Blex Mono 400`, `4.5–4.7 px`,
+  `bladeWarp` + 4× `fillText` overpaint on solid `L2–3` crescent wash) measured `avgFill = 1.73`, `maxFill = 3`,
+  `avgInk = 14.95`, `minC = 12` with plugged counters and stair-stepped lowercase stems at 4× zoom. Sent 4-way 2× and
+  4× A/B (`(a) now`, `(b) Rain Archive recipe`, `(c) Blex 7 px`, `(d) Scientifica 5×11`) to Eugene's Telegram; applied
+  his confirmed pick `(b)` (`Blex Mono 400`, `cap >= 4.5 px`, `L15`, single crisp `fillText` pass, pure `L0`/`<= L1`
+  behind, NO perspective warp under `~6 px` cap).
+- **Veil Meridian (`app/src/hud-home/styles/veil-meridian.ts`)**: switched ALL THREE glows (**bottom orb**, **clock
+  glow**, and **side crescent washes**) to 8×8 Bayer pattern fade reusing `fine-text.ts`'s `dither(k)` in absolute
+  screen coordinates at one fixed `L3` ink level (`CRESCENT_WASH_INK = 3`, `CLOCK_BLOOM_PEAK = 3`, `ORB_GLOW_INK = 3`)
+  with a `2 px` pure-`L0` dark halo (`HALO_RADIUS`) carved around every text run and usage bar so no Bayer wash dots
+  touch glyphs; removed 4× `fillText` overpainting; raised `VEIL_MIN_WARP_CAP = 5.8` so bars/markets/lists (`4.8 px`,
+  NYSE `5.0 px`, `Blex Mono 400`, `L15`) and canopy (`5.0 px` Chakra) stay strictly flat while curved `5.8–6.2 px`
+  meridian rail keeps arc perspective across `Off / Subtle / Full`. Measured result: clear glass `79.6% -> 92.0%`,
+  `keepClear` `192 × 120` (`0` lit), `maxFill = 0`, `clipped = 0`, `warn = 0`, `minC = 8` (Chromium & NAPI).
+- **Prism Chassis (`app/src/hud-home/styles/prism-chassis.ts`)**: switched all small text (`weather`, `exchange`,
+  `usage bars`, `markets`, `messages`, `coding`) from perspective-warped 2×-overpainted Chivo Mono `500` (`4.5 px`)
+  to unwarped, single-pass `Blex Mono 400` at `4.6 px` cap (`L15`, zero row/drawer skew, `PRISM_MIN_WARP_CAP = 6.0`)
+  on `<= L1` dark blade glass (`fillTop 1.15–1.25`, `fillBot 0.35`), keeping `13.5 px` Chakra Petch SemiBold clock's
+  angled blade warp across `Off / Subtle / Full` and flat `5.2 px` Chakra date/meeting/dock. Measured result: clear
+  glass `68.0% -> 69.6%`, `keepClear` `280 × 152` (`0` lit), `maxFill = 1`, `clipped = 0`, `warn = 0`, `minC = 8`
+  (NAPI; `7.5–9` Chromium).
+- **Previews & exports**: sent Veil readability 4-way A/B (2× & 4×), Veil R2 `compare-r2.png`, Prism R2
+  `compare-r2.png`, and refreshed 6-style `all-styles-combined.png` to Eugene's Telegram; exported refreshed previews
+  and `compare-r2.png` to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`,
+  `...\04-prism-chassis\`, and `...\all-styles-combined.png`.
+- **Tests & builds**: updated `docs/hud-home/styles/veil-meridian.md`, `docs/hud-home/styles/prism-chassis.md`,
+  `tests/hud-style-veil-meridian.test.mjs`, `tests/hud-style-prism-chassis.test.mjs`, and 2 cross-style peak assertions
+  in `tests/hud-rain-archive.test.mjs`. Verified: targeted HUD tests `26/26` passed, `npx --prefix app tsc -p app
+  --noEmit` (0 errors), `npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (up to
+  date), and full suite `node --test --test-concurrency=8 tests/*.test.mjs` (`1,873` passed, `2` skipped, `1` transient
+  Windows `ENOTEMPTY` `rmdir` race in `tests/markets.test.mjs` which passed `29/29` on immediate rerun). NOT done:
+  merge to `main`, beta upload, push, or physical G2 check.
+
 2026-12-12 UTC beta 1.0.284 (app only, bridge 1.0.282): from Eugene's G2 check of 1.0.282 ('they all look too
 big except for the original vector ledger and rain archive'; 'delete smoked Strata'; Phosphor Strata's right
 panel 'should be a box'; Veil's module bar orb glow 'too strong ... fading via the pixel pattern'): merged

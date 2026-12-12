@@ -255,11 +255,11 @@ test('Rain Archive glows stay within Veil Meridian measured bounds (clock exact,
   assert.ok(clockHaloMaxDist <= 5.0, `clock halo must stay tight within <=5 px of strokes, got ${clockHaloMaxDist.toFixed(1)} px`);
 
   // 2. Analytical Veil+1 anchor halo & bottom orb profiles stay bounded and decay monotonically to 0 by 6-8 px outside core.
-  assert.ok(rainArchiveMod.SIDE_VEIL_PEAK <= veilMod.CRESCENT_WASH_PEAK, `side veil dots <= Veil crescent (${veilMod.CRESCENT_WASH_PEAK})`);
+  assert.ok(rainArchiveMod.SIDE_VEIL_PEAK <= veilMod.CLOCK_BLOOM_PEAK + 1.5, `side veil dots <= Veil+1 (${veilMod.CLOCK_BLOOM_PEAK + 1.5})`);
   assert.ok(rainArchiveMod.DATUM_THREAD_PEAK <= 3.5, `datum thread capped at <= L3, got ${rainArchiveMod.DATUM_THREAD_PEAK}`);
   assert.ok(rainArchiveMod.ANCHOR_HALO_PEAK <= 4.0, `anchor halo peak <= L4, got ${rainArchiveMod.ANCHOR_HALO_PEAK}`);
-  assert.ok(rainArchiveMod.ORB_GLOW_PEAK <= 4.5 && rainArchiveMod.ORB_GLOW_PEAK <= veilMod.CRESCENT_WASH_PEAK,
-    `orb glow peak ${rainArchiveMod.ORB_GLOW_PEAK} must stay within Veil+1 (<= L4) and <= Veil wash (${veilMod.CRESCENT_WASH_PEAK})`);
+  assert.ok(rainArchiveMod.ORB_GLOW_PEAK <= 4.5 && rainArchiveMod.ORB_GLOW_PEAK <= veilMod.CLOCK_BLOOM_PEAK + 1.5,
+    `orb glow peak ${rainArchiveMod.ORB_GLOW_PEAK} must stay within Veil+1 (<= L4)`);
 
   let prevAnchor = Infinity;
   for (let d = 1; d <= 9; d++) {

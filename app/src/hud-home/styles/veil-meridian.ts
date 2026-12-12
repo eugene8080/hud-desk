@@ -14,12 +14,12 @@
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import type { HudStyle, HudStyleFrame, ResolvedSlot, TextPerspective } from './types';
 import { CHAKRA_METRICS, chakraCss, chakraEm } from './veil-meridian/font';
-import { arcWarp, bladeWarp, drawWarpedRun, effectivePerspective, type TextWarpSpec } from './text-warp';
-import { BAYER8, dither } from '../../fine-text';
+import { arcWarp, drawWarpedRun, effectivePerspective, type TextWarpSpec } from './text-warp';
+import { dither, HALO_RADIUS } from '../../fine-text';
 
 const W = 576;
 const H = 288;
-const RIGHT_COL_X0 = 424;
+const RIGHT_COL_X0 = 420;
 
 // ---- Aperture curve geometry (576 x 288) ------------------------------------------------
 const SIDE_Y0 = 32;
@@ -52,9 +52,14 @@ export function bottomArcY(x: number): number {
   return 264 + 19 * u * u;
 }
 
-// Radial optical lens slope for crescent rows: upper-left tilts down-right, lower-left tilts up-right (right mirrors).
+// Small text (< 6 px cap, e.g. 4.8 px Blex Mono bars/markets/lists) stays strictly horizontal and unwarped
+// (matching Rain Archive's readability recipe) so 1px stems and lowercase counters stay sharp on G2.
+export const VEIL_MIN_WARP_CAP = 5.8;
+
+// Radial optical lens slope for crescent rows when cap >= VEIL_MIN_WARP_CAP; returns 0 for small text (< 5.8 px).
 const SUBTLE_K = 0.52;
 export function crescentSlope(y: number, side: 'left' | 'right', mode: TextPerspective, cap: number): number {
+  if (cap < VEIL_MIN_WARP_CAP) return 0;
   const eff = effectivePerspective(mode, cap);
   if (eff === 'off') return 0;
   const k = eff === 'full' ? 1 : SUBTLE_K;
@@ -105,36 +110,36 @@ export const VEIL_MERIDIAN_SLOTS: VeilSlot[] = [
   makeSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', x: 288, y: 36, w: 80, cap: 4.8, brightness: 15 }),
 
   // Top-left canopy: weather (temp · cond · humidity)
-  makeSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'canopy', row: 'topL', order: 0, align: 'right', x: 152, y: 15, w: 36, cap: 4.8, brightness: 14, sep: ' · ' }),
-  makeSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'canopy', row: 'topL', order: 1, align: 'right', x: 174, y: 15, w: 46, cap: 4.8, brightness: 14, sep: ' · ' }),
-  makeSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'canopy', row: 'topL', order: 2, align: 'right', x: 194, y: 15, w: 36, cap: 4.8, brightness: 14, sep: ' · ' }),
+  makeSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'canopy', row: 'topL', order: 0, align: 'right', x: 152, y: 15, w: 36, cap: 5.0, brightness: 15, sep: ' · ' }),
+  makeSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'canopy', row: 'topL', order: 1, align: 'right', x: 174, y: 15, w: 46, cap: 5.0, brightness: 15, sep: ' · ' }),
+  makeSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'canopy', row: 'topL', order: 2, align: 'right', x: 194, y: 15, w: 36, cap: 5.0, brightness: 15, sep: ' · ' }),
 
   // Top-right canopy: next meeting countdown & title
-  makeSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'canopy', row: 'topR', order: 0, align: 'left', x: 386, y: 15, w: 54, cap: 4.8, brightness: 15, prefix: 'NEXT ', sep: ' · ' }),
-  makeSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'canopy', row: 'topR', order: 1, align: 'left', x: 432, y: 15, w: 94, cap: 4.8, brightness: 14, upper: true, sep: ' · ' }),
+  makeSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'canopy', row: 'topR', order: 0, align: 'left', x: 386, y: 15, w: 54, cap: 5.0, brightness: 15, prefix: 'NEXT ', sep: ' · ' }),
+  makeSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'canopy', row: 'topR', order: 1, align: 'left', x: 432, y: 15, w: 94, cap: 5.0, brightness: 15, upper: true, sep: ' · ' }),
 
-  // Left crescent: 5 compact LLM usage bars (4.7 px cap, 14 px pitch)
-  makeSlot({ id: 'u1', kind: 'bar', field: 'claude.5h', role: 'meter', x: 76, y: 102, w: 72, h: 3, cap: 4.7, brightness: 15 }),
-  makeSlot({ id: 'u2', kind: 'bar', field: 'claude.week', role: 'meter', x: 73, y: 116, w: 72, h: 3, cap: 4.7, brightness: 15 }),
-  makeSlot({ id: 'u3', kind: 'bar', field: 'codex.week', role: 'meter', x: 71, y: 130, w: 72, h: 3, cap: 4.7, brightness: 15 }),
-  makeSlot({ id: 'u4', kind: 'bar', field: 'cursor.plan', role: 'meter', x: 71, y: 144, w: 72, h: 3, cap: 4.7, brightness: 15 }),
-  makeSlot({ id: 'u5', kind: 'bar', field: 'agy.gemini.week', role: 'meter', x: 73, y: 158, w: 72, h: 3, cap: 4.7, brightness: 15 }),
+  // Left crescent: 5 compact LLM usage bars (flat 4.8 px Blex Mono 400 on L0 black, 14 px pitch)
+  makeSlot({ id: 'u1', kind: 'bar', field: 'claude.5h', role: 'meter', x: 76, y: 102, w: 72, h: 3, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'u2', kind: 'bar', field: 'claude.week', role: 'meter', x: 73, y: 116, w: 72, h: 3, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'u3', kind: 'bar', field: 'codex.week', role: 'meter', x: 71, y: 130, w: 72, h: 3, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'u4', kind: 'bar', field: 'cursor.plan', role: 'meter', x: 71, y: 144, w: 72, h: 3, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'u5', kind: 'bar', field: 'agy.gemini.week', role: 'meter', x: 73, y: 158, w: 72, h: 3, cap: 4.8, brightness: 15 }),
 
-  // Left crescent: newest rolling messages (4.5 px cap, 11.5 px pitch; fits full Demo sentences)
-  makeSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', align: 'left', x: 102, y: 184, w: 128, lines: 3, step: 11.5, cap: 4.5, brightness: 14 }),
+  // Left crescent: newest rolling messages (flat 4.8 px Blex Mono 400, 11.5 px pitch; fits full Demo sentences)
+  makeSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', align: 'left', x: 102, y: 184, w: 134, lines: 3, step: 11.5, cap: 4.8, brightness: 15 }),
 
-  // Right crescent: compact markets glance (5.0 px exchange, 4.5 px rows, 14 px pitch)
-  makeSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'market', row: 'm1', align: 'right', x: 486, y: 108, w: 102, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'market', row: 'm2', align: 'right', x: 486, y: 123, w: 102, cap: 4.5, brightness: 14 }),
-  makeSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'market', row: 'm3', align: 'right', x: 486, y: 138, w: 102, cap: 4.5, brightness: 14 }),
-  makeSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 0, align: 'right', x: 472, y: 153, w: 58, cap: 4.5, brightness: 14 }),
-  makeSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 1, align: 'right', x: 514, y: 153, w: 44, cap: 4.5, brightness: 14 }),
+  // Right crescent: compact markets glance (flat 5.0 px exchange, 4.8 px rows, 15 px pitch)
+  makeSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'market', row: 'm1', align: 'right', x: 486, y: 108, w: 104, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'market', row: 'm2', align: 'right', x: 486, y: 123, w: 104, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'market', row: 'm3', align: 'right', x: 486, y: 138, w: 104, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 0, align: 'right', x: 472, y: 153, w: 60, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 1, align: 'right', x: 514, y: 153, w: 46, cap: 4.8, brightness: 15 }),
 
-  // Right crescent: coding notifications (2 lines, 4.5 px cap)
-  makeSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', align: 'right', x: 486, y: 184, w: 102, lines: 2, step: 12, cap: 4.5, brightness: 14 }),
+  // Right crescent: coding notifications (2 lines, flat 4.8 px Blex Mono 400)
+  makeSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', align: 'right', x: 486, y: 184, w: 106, lines: 2, step: 12, cap: 4.8, brightness: 15 }),
 
-  // Bottom meridian rail (compact 5.4 px cap, 184 px span — matches Rain Archive's whisper rail)
-  makeSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 254, w: 184, cap: 5.4, brightness: 14 }),
+  // Bottom meridian rail (compact 5.8 px cap, 6.2 px selected, 184 px span; curves along meridian arc)
+  makeSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 254, w: 184, cap: 5.8, brightness: 15 }),
 ];
 
 // Fallback slot metadata table keyed by slot id (survives validateDesign stripping custom keys).
@@ -305,8 +310,14 @@ export function veilMeridian(_hud?: HudRenderer): HudStyle {
 
 type Piece = { text: string; level: number };
 
+// Per-frame text/bar clearance boxes recorded during draw() so post() keeps a HALO_RADIUS (2 px) pure-black
+// margin around every text run inside the 8x8 Bayer crescent washes (like fine-text.ts Reader backgrounds).
+const frameHaloBoxes = new WeakMap<HudStyleFrame, [number, number, number, number][]>();
+
 function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const R: HudReport = { slots: [], texts: [], warnings: [] };
+  const haloBoxes: [number, number, number, number][] = [];
+  frameHaloBoxes.set(f, haloBoxes);
   const fallback = pixelFallbackFont(f.hud);
   const mode: TextPerspective = f.perspective ?? 'full';
   const baseInk = parseHexInk(f.design.global.ink);
@@ -321,8 +332,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   };
 
   // Core hybrid outline+CJK run painter targeting any 2D context (either main canvas or 4x scratch canvas).
-  // At 1x compact sizes (cap <= 6.2), a second pass on the exact same coordinates lifts sub-1px AA stems
-  // into crisp L13-15 core strokes without widening the glyph footprint.
+  // Uses a single clean fillText pass (matching Rain Archive's Blex Mono 400 recipe) so thin 1px stems
+  // and lowercase counters stay sharp and open on the 576x288 G2 display.
   const paintHybridRun = (
     target: { fillStyle: unknown; font: string; textBaseline: string; textAlign: string; fontKerning?: string; fillText(t: string, x: number, y: number): void; fillRect(x: number, y: number, w: number, h: number): void },
     s: string,
@@ -330,7 +341,6 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     yMid: number,
     font: LocalFont,
     fillCss: string,
-    reinforce1x = false,
   ): boolean => {
     const base = yMid + font.cap / 2;
     const sc = outlineScale(font.family, font.cap, f.hud);
@@ -350,13 +360,6 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const flushRun = () => {
       if (!run) return;
       target.fillText(run, runX, base);
-      if (reinforce1x && font.cap <= 6.2) {
-        target.fillText(run, runX, base);
-        if (font.cap <= 5.5) {
-          target.fillText(run, runX, base);
-          target.fillText(run, runX, base);
-        }
-      }
       run = '';
     };
 
@@ -432,18 +435,24 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         renderAt4x: sctx => { paintHybridRun(sctx, s, u0, 0, font, '#ffffff'); },
         fallbackDraw: () => {
           const [fx, fy] = warp.forward(u0, 0);
-          paintHybridRun(ctx, s, fx, fy, font, f.ink(level), true);
+          paintHybridRun(ctx, s, fx, fy, font, f.ink(level));
         },
       });
-      if (s.trim()) R.texts.push({ slot: slotId, text: s, x0: box[0], y0: box[1], x1: box[2], y1: box[3], clipped: fitted.clipped });
+      if (s.trim()) {
+        R.texts.push({ slot: slotId, text: s, x0: box[0], y0: box[1], x1: box[2], y1: box[3], clipped: fitted.clipped });
+        if (slotId !== 'time') haloBoxes.push([box[0] - HALO_RADIUS, box[1] - HALO_RADIUS, box[2] + HALO_RADIUS, box[3] + HALO_RADIUS]);
+      }
       return width;
     }
 
     const base = Math.round(y + font.cap / 2);
-    const hasFallback = paintHybridRun(ctx, s, x0, base - font.cap / 2, font, f.ink(level), true);
+    const hasFallback = paintHybridRun(ctx, s, x0, base - font.cap / 2, font, f.ink(level));
     const yTop = hasFallback ? Math.min(base - font.cap, Math.round(y - 6)) : base - font.cap;
     const yBot = hasFallback ? Math.max(base + Math.ceil(font.cap * 0.3), Math.round(y + 6)) : base + Math.ceil(font.cap * 0.3);
-    if (s.trim()) R.texts.push({ slot: slotId, text: s, x0, y0: yTop, x1: x0 + width, y1: yBot, clipped: fitted.clipped });
+    if (s.trim()) {
+      R.texts.push({ slot: slotId, text: s, x0, y0: yTop, x1: x0 + width, y1: yBot, clipped: fitted.clipped });
+      if (slotId !== 'time') haloBoxes.push([x0 - HALO_RADIUS, yTop - HALO_RADIUS, x0 + width + HALO_RADIUS, yBot + HALO_RADIUS]);
+    }
     return width;
   };
 
@@ -641,9 +650,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     });
 
     const anchorX = isLeftWing ? 248 : 328;
-    const maxW = isLeftWing ? 128 : 144;
+    const maxW = isLeftWing ? 136 : 152;
     const shrinkIdx = isLeftWing ? 0 : pieces.length - 1;
-    const eff = effectivePerspective(mode, first.meta.cap);
+    const eff = first.meta.cap >= VEIL_MIN_WARP_CAP ? effectivePerspective(mode, first.meta.cap) : 'off';
     let canopyWarp: TextWarpSpec | undefined;
     let baseY = first.slot.y;
     if (eff !== 'off') {
@@ -662,19 +671,19 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     for (const { slot: c } of entries) R.slots.push({ id: c.id, kind: c.kind, box });
   }
 
-  // ---- 4. Right Crescent Markets Glance (compact, radial lens perspective) --------------
+  // ---- 4. Right Crescent Markets Glance (flat crisp Blex Mono 400 on pure L0 black) -----
   const marketOrder = [...marketRows.entries()].sort((a, b) => a[1][0].slot.y - b[1][0].slot.y);
   marketOrder.forEach(([, entries], rowIdx) => {
     entries.sort((a, b) => (a.meta.order ?? 0) - (b.meta.order ?? 0));
     const first = entries[0];
     const y = first.slot.y;
-    const x1 = Math.round(rightArcX(y) - 20);
+    const x1 = Math.round(rightArcX(y) - 16);
     const x0 = RIGHT_COL_X0;
     const rowW = Math.max(60, x1 - x0);
     const font: LocalFont = { family: 'blexmono', cap: first.meta.cap };
     const slope = crescentSlope(y, 'right', mode, first.meta.cap);
     const rowMidX = (x0 + x1) / 2;
-    const warp = slope !== 0 ? bladeWarp(rowMidX, y, { slope, uMin: -rowW / 2, uMax: rowW / 2 }) : undefined;
+    const warp = undefined;
 
     let rowBox: [number, number, number, number];
     if (entries.length === 1) {
@@ -709,39 +718,30 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       for (const { slot: c } of entries) R.slots.push({ id: c.id, kind: c.kind, box: rowBox });
     }
 
-    // Whisper-thin divider line beneath rows 1..3 following the exact same perspective slope.
+    // Whisper-thin divider line beneath rows 1..3.
     if (rowIdx < marketOrder.length - 1) {
-      const divY = y + 7.5;
+      const divY = Math.round(y + 7.5);
       const avgB = entries.reduce((sum, e) => sum + e.slot.brightness, 0) / entries.length;
       const divLvl = avgB <= 6 ? 1 : 2;
-      if (slope !== 0) {
-        ctx.strokeStyle = f.ink(Math.min(15, divLvl + 1));
-        ctx.lineWidth = 1.05;
-        ctx.beginPath();
-        ctx.moveTo(x0, divY + slope * (x0 - rowMidX));
-        ctx.lineTo(x1, divY + slope * (x1 - rowMidX));
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = f.ink(divLvl);
-        ctx.fillRect(x0, Math.round(divY), rowW, 1);
-      }
+      ctx.fillStyle = f.ink(divLvl);
+      ctx.fillRect(x0, divY, rowW, 1);
     }
   });
 
-  // ---- 5. Left Crescent LLM Usage Bars (compact 4.7 px labels + slim glowing bars) ------
+  // ---- 5. Left Crescent LLM Usage Bars (flat crisp 4.8 px Blex Mono 400 + slim horizontal bars) ---
   function drawMeter(s: HudSlot, meta: VeilSlotMeta, r: ResolvedSlot): [number, number, number, number] {
-    const x0 = Math.round(leftArcX(s.y) + 24);
-    const barW = Math.min(meta.w ?? 70, 154 - x0);
+    const x0 = Math.round(leftArcX(s.y) + 18);
+    const barW = Math.min(meta.w ?? 72, 154 - x0);
     const font: LocalFont = { family: 'blexmono', cap: meta.cap };
     const label = METER_LABEL[s.field] ?? (r.short || s.field).toUpperCase();
     const slope = crescentSlope(s.y, 'left', mode, meta.cap);
-    const textY = Math.round(s.y - 3.5) + (Math.round(meta.cap / 2) - meta.cap / 2);
-    const warp = mode !== 'off' ? bladeWarp(x0, textY, { slope, uMin: 0, uMax: barW }) : undefined;
+    const textY = s.y - 3.5;
 
-    drawText(`${label} ${r.full}`, x0, textY, font, s.brightness <= 6 ? s.brightness : 15, 'left', s.id, Math.max(barW, 84), warp, x0);
+    drawText(`${label} ${r.full}`, x0, textY, font, s.brightness <= 6 ? s.brightness : 15, 'left', s.id, Math.max(barW, 88));
 
-    // Slim track + glowing fill bar tilted along the exact same slope beneath the label.
-    const trackY = s.y + 2.4;
+    // Slim horizontal track + glowing fill bar beneath the label (with 1 px clearance from Bayer wash dots).
+    const trackY = Math.round(s.y + 2.5);
+    haloBoxes.push([x0 - 1, trackY - 2, x0 + barW + 1, trackY + 3]);
     const min = typeof s.min === 'number' ? s.min : r.min;
     const max = typeof s.max === 'number' ? s.max : r.max;
     const span = max > min ? max - min : 1;
@@ -847,17 +847,17 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       let x0: number;
       let maxW: number;
       if (isRight) {
-        const edgeR = Math.round(rightArcX(y) - 16);
+        const edgeR = Math.round(rightArcX(y) - 14);
         x0 = RIGHT_COL_X0;
         maxW = Math.max(40, edgeR - x0);
       } else {
-        x0 = Math.round(leftArcX(y) + 18);
+        x0 = Math.round(leftArcX(y) + 10);
         // Generous room for full unclipped Demo sentences while staying cleanly left of keepClear (x=192).
         maxW = Math.max(40, 191 - x0);
       }
       const slope = crescentSlope(y, isRight ? 'right' : 'left', mode, meta.cap);
       const anchorX = x0;
-      const warp = slope !== 0 ? bladeWarp(anchorX, y, { slope, uMin: 0, uMax: maxW }) : undefined;
+      const warp = undefined;
 
       const markW = it.mark === 'done' ? 9 : it.mark === 'wait' ? 8 : 6;
       if (it.mark === 'wait') {
@@ -873,6 +873,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         ctx.fill();
         px(x0 + 1, by, 2, 2, s.brightness <= 6 ? s.brightness : lv(s.brightness, 1));
       }
+      haloBoxes.push([x0 - HALO_RADIUS, y - Math.ceil(meta.cap / 2) - HALO_RADIUS, x0 + markW, y + Math.ceil(meta.cap / 2) + HALO_RADIUS]);
 
       const pieces: Piece[] = [];
       const dim = s.brightness <= 6;
@@ -1036,25 +1037,27 @@ function listItems(field: string, d: HudData): ListItem[] {
   return [];
 }
 
-// ---- Atmospheric wash & small pattern-faded orb glow (reusing fine-text.ts 8x8 Bayer dither) ---
-const bayerOffset = (x: number, y: number) => (BAYER8[y & 7][x & 7] + 0.5) / 64 - 0.5;
-
-export const CRESCENT_WASH_PEAK = 4.2; // peak ~L4 of 15 right inside the crescent arc (keeps L12-15 text high-contrast)
-export const CLOCK_BLOOM_RADIUS = 2;   // tight r=2 stroke bloom around 14:32 (peak L3, gone by <=5 px)
+// ---- 8x8 Bayer pattern-faded glows & washes (reusing fine-text.ts dither(k) in absolute screen coords) ---
+export const CRESCENT_WASH_INK = 3;    // single fixed low ink level (L3) for Bayer crescent washes
+export const CRESCENT_WASH_PEAK = CRESCENT_WASH_INK;
+export const CLOCK_BLOOM_RADIUS = 3;   // tight r=3 clock glow field (fixed L3 ink, Bayer pattern fade)
 export const CLOCK_BLOOM_PEAK = 3;
 export const ORB_CORE_RADIUS = 3.2;    // compact pearl bead radius
 export const ORB_GLOW_RADIUS = 5;      // faint pattern-faded orb halo gone past 5 px from pearl edge (matches clock bloom)
 export const ORB_GLOW_INK = 3;         // single fixed low ink level (L3, within clock bloom peak)
 export const RAIL_GLOW_PEAK = ORB_GLOW_INK;
 
-// Pre-built fine-text.ts 8x8 Bayer dither predicates for stepped fill fractions (1/2 -> 5/16 -> 1/4 -> 1/8 -> 1/16).
-const ORB_DITHER = new Map<number, (x: number, y: number) => boolean>([
+// Pre-built fine-text.ts 8x8 Bayer dither predicates for stepped fill fractions (1/2 -> 1/32 of 16).
+const BAYER_STEPS = new Map<number, (x: number, y: number) => boolean>([
   [8, dither(8)],
   [5, dither(5)],
   [4, dither(4)],
+  [2.5, dither(2.5)],
   [2, dither(2)],
   [1, dither(1)],
+  [0.5, dither(0.5)],
 ]);
+const bayerLit = (k: number, x: number, y: number) => k > 0 && !!BAYER_STEPS.get(k)?.(x, y);
 
 // Stepped fill fraction (in sixteenths) for the bottom orb halo, falling monotonically with distance from pearl edge.
 export function orbGlowFillSixteenths(edgeDist: number): number {
@@ -1068,11 +1071,21 @@ export function orbGlowFillSixteenths(edgeDist: number): number {
 
 // Screen-space pattern fade for the bottom orb halo: fixed low ink level, continuous absolute (x, y) Bayer pattern.
 export function orbGlowLit(x: number, y: number, bx: number, by: number): boolean {
-  const k = orbGlowFillSixteenths(Math.hypot(x - bx, y - by) - ORB_CORE_RADIUS);
-  return k > 0 && !!ORB_DITHER.get(k)?.(x, y);
+  return bayerLit(orbGlowFillSixteenths(Math.hypot(x - bx, y - by) - ORB_CORE_RADIUS), x, y);
 }
 
-export function crescentWashLevel(x: number, y: number, side: 'left' | 'right'): number {
+// Stepped fill fraction (in sixteenths) for the clock glow field (0..1 box-blur intensity -> 1/2 .. 1/16 -> 0).
+export function clockGlowFillSixteenths(fieldVal: number): number {
+  if (fieldVal <= 0.04) return 0;
+  if (fieldVal >= 0.34) return 8; // 1/2
+  if (fieldVal >= 0.24) return 5; // 5/16
+  if (fieldVal >= 0.16) return 4; // 1/4
+  if (fieldVal >= 0.10) return 2; // 1/8
+  return 1;                       // 1/16
+}
+
+// Normalized [0..1] crescent wash envelope (142 px depth at equator, tapering smoothly to zero at arc tips).
+export function crescentWashEnvelope(x: number, y: number, side: 'left' | 'right'): number {
   if (y < SIDE_Y0 + 2 || y > SIDE_Y1 - 2) return 0;
   const t = (y - SIDE_CY) / (SIDE_HALF - 2);
   const vEnv = Math.max(0, 1 - t * t);
@@ -1080,29 +1093,58 @@ export function crescentWashLevel(x: number, y: number, side: 'left' | 'right'):
   const arcX = side === 'left' ? leftArcX(y) : rightArcX(y);
   const dist = side === 'left' ? x - arcX : arcX - x;
   if (dist < 1) return 0;
-  // Long gradual falloff across ~142 px at the equator, tapering smoothly to zero at the arc tips.
   const depth = 142 * Math.pow(vEnv, 0.72);
   const u = dist / Math.max(1, depth);
   if (u >= 1) return 0;
-  return CRESCENT_WASH_PEAK * Math.pow(vEnv, 1.25) * Math.pow(1 - u, 1.6);
+  return Math.pow(vEnv, 1.25) * Math.pow(1 - u, 1.6);
+}
+
+// Stepped fill fraction (in sixteenths) for the crescent washes (1/2 -> 5/16 -> 1/4 -> 5/32 -> 1/8 -> 1/16 -> 1/32 -> 0).
+export function crescentWashFillSixteenths(norm: number): number {
+  if (norm <= 0.03) return 0;
+  if (norm >= 0.72) return 8;   // 1/2
+  if (norm >= 0.54) return 5;   // 5/16
+  if (norm >= 0.38) return 4;   // 1/4
+  if (norm >= 0.25) return 2.5; // 5/32
+  if (norm >= 0.14) return 2;   // 1/8
+  if (norm >= 0.07) return 1;   // 1/16
+  return 0.5;                   // 1/32
+}
+
+// Screen-space pattern fade for the side crescent washes: fixed L3 ink, continuous absolute (x, y) Bayer pattern.
+export function crescentWashLit(x: number, y: number, side: 'left' | 'right'): boolean {
+  return bayerLit(crescentWashFillSixteenths(crescentWashEnvelope(x, y, side)), x, y);
+}
+
+export function crescentWashLevel(x: number, y: number, side: 'left' | 'right'): number {
+  return crescentWashLit(x, y, side) ? CRESCENT_WASH_INK : 0;
 }
 
 export function railGlowLevel(x: number, y: number, bx: number, by: number): number {
   return orbGlowLit(x, y, bx, by) ? ORB_GLOW_INK : 0;
 }
 
-// ---- Atmospheric Post-Processing (Gradual L4->1 Crescent Wash + Long Soft Pearl Glow) ---
+// ---- Atmospheric Post-Processing (8x8 Bayer Pattern Fade on Crescent Washes, Clock Glow & Bottom Orb) ---
 function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame): void {
   const ink = parseHexInk(f.design.global.ink);
   const ch = ink[1] >= ink[0] && ink[1] >= ink[2] ? 1 : ink[0] >= ink[2] ? 0 : 2;
   const full = Math.max(1, ink[ch]);
 
-  const kc = f.design.global.keepClear ?? { w: 224, h: 136 };
+  const kc = f.design.global.keepClear ?? { w: 192, h: 120 };
   const kcX0 = Math.floor(w / 2 - kc.w / 2);
   const kcX1 = Math.ceil(w / 2 + kc.w / 2);
   const kcY0 = Math.floor(h / 2 - kc.h / 2);
   const kcY1 = Math.ceil(h / 2 + kc.h / 2);
   const inKeepClear = (x: number, y: number) => x >= kcX0 && x < kcX1 && y >= kcY0 && y < kcY1;
+
+  const haloBoxes = frameHaloBoxes.get(f) ?? [];
+  const inTextHalo = (x: number, y: number) => {
+    for (let i = 0; i < haloBoxes.length; i++) {
+      const b = haloBoxes[i];
+      if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) return true;
+    }
+    return false;
+  };
 
   const levelAt = (i: number) => rgba[i * 4 + ch] / full;
   const raise = (x: number, y: number, v: number) => {
@@ -1116,65 +1158,66 @@ function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame): 
     }
   };
 
+  // 1. Side crescent washes: fixed L3 ink, 8x8 Bayer pattern fade in absolute screen coordinates, respecting 2 px text halo.
+  const washV = CRESCENT_WASH_INK / 15;
   for (let y = SIDE_Y0 + 2; y <= SIDE_Y1 - 2; y++) {
-    const arcL = leftArcX(y);
-    const lxStart = Math.ceil(arcL + 1);
+    const lxStart = Math.ceil(leftArcX(y) + 1);
     const lxEnd = Math.min(kcX0 - 2, w - 1);
     for (let x = lxStart; x <= lxEnd; x++) {
-      const baseLvl = crescentWashLevel(x, y, 'left');
-      if (baseLvl <= 0.12) break;
-      const dithered = baseLvl + bayerOffset(x, y) * 0.42;
-      if (dithered >= 0.5) raise(x, y, Math.min(CRESCENT_WASH_PEAK, dithered) / 15);
+      const env = crescentWashEnvelope(x, y, 'left');
+      if (env <= 0.03) break;
+      if (!inTextHalo(x, y) && bayerLit(crescentWashFillSixteenths(env), x, y)) raise(x, y, washV);
     }
 
-    const arcR = rightArcX(y);
-    const rxEnd = Math.floor(arcR - 1);
+    const rxEnd = Math.floor(rightArcX(y) - 1);
     const rxStart = Math.max(kcX1 + 2, 0);
     for (let x = rxEnd; x >= rxStart; x--) {
-      const baseLvl = crescentWashLevel(x, y, 'right');
-      if (baseLvl <= 0.12) break;
-      const dithered = baseLvl + bayerOffset(w - 1 - x, y) * 0.42;
-      if (dithered >= 0.5) raise(x, y, Math.min(CRESCENT_WASH_PEAK, dithered) / 15);
+      const env = crescentWashEnvelope(x, y, 'right');
+      if (env <= 0.03) break;
+      if (!inTextHalo(x, y) && bayerLit(crescentWashFillSixteenths(env), x, y)) raise(x, y, washV);
     }
   }
 
-  const bloomRect = (x0: number, y0: number, x1: number, y1: number, r: number, gain: number, capV = 0.55) => {
-    const ax0 = clamp(Math.floor(x0), 0, w - 1);
-    const ax1 = clamp(Math.ceil(x1), 0, w - 1);
-    const ay0 = clamp(Math.floor(y0), 0, h - 1);
-    const ay1 = clamp(Math.ceil(y1), 0, h - 1);
-    const bw = ax1 - ax0 + 1;
-    const bh = ay1 - ay0 + 1;
-    if (bw <= 1 || bh <= 1) return;
-    const src = new Float32Array(bw * bh);
-    const tmp = new Float32Array(bw * bh);
-    for (let yy = 0; yy < bh; yy++) {
-      for (let xx = 0; xx < bw; xx++) src[yy * bw + xx] = levelAt((ay0 + yy) * w + (ax0 + xx));
-    }
-    const span = 2 * r + 1;
-    for (let yy = 0; yy < bh; yy++) {
-      for (let xx = 0; xx < bw; xx++) {
-        let sum = 0;
-        for (let k = -r; k <= r; k++) sum += src[yy * bw + clamp(xx + k, 0, bw - 1)];
-        tmp[yy * bw + xx] = sum / span;
-      }
-    }
-    for (let yy = 0; yy < bh; yy++) {
-      for (let xx = 0; xx < bw; xx++) {
-        let sum = 0;
-        for (let k = -r; k <= r; k++) sum += tmp[clamp(yy + k, 0, bh - 1) * bw + xx];
-        const v = Math.min(capV, (sum / span) * gain);
-        if (v >= 0.5 / 15) raise(ax0 + xx, ay0 + yy, v);
-      }
-    }
-  };
-
+  // 2. Clock glow: tight r=3 box-blur intensity mapped onto 8x8 Bayer pattern at fixed L3 ink (skipping date halo).
   const clockSlot = f.design.slots.find(s => s.show && ((s as VeilSlot).role === 'clock' || s.id === 'time'));
   if (clockSlot) {
-    bloomRect(clockSlot.x - 32, clockSlot.y - 12, clockSlot.x + 32, clockSlot.y + 12, CLOCK_BLOOM_RADIUS, 0.34, CLOCK_BLOOM_PEAK / 15);
+    const ax0 = clamp(Math.floor(clockSlot.x - 32), 0, w - 1);
+    const ax1 = clamp(Math.ceil(clockSlot.x + 32), 0, w - 1);
+    const ay0 = clamp(Math.floor(clockSlot.y - 12), 0, h - 1);
+    const ay1 = clamp(Math.ceil(clockSlot.y + 12), 0, h - 1);
+    const bw = ax1 - ax0 + 1;
+    const bh = ay1 - ay0 + 1;
+    if (bw > 1 && bh > 1) {
+      const src = new Float32Array(bw * bh);
+      const tmp = new Float32Array(bw * bh);
+      for (let yy = 0; yy < bh; yy++) {
+        for (let xx = 0; xx < bw; xx++) src[yy * bw + xx] = levelAt((ay0 + yy) * w + (ax0 + xx));
+      }
+      const r = CLOCK_BLOOM_RADIUS;
+      const span = 2 * r + 1;
+      for (let yy = 0; yy < bh; yy++) {
+        for (let xx = 0; xx < bw; xx++) {
+          let sum = 0;
+          for (let k = -r; k <= r; k++) sum += src[yy * bw + clamp(xx + k, 0, bw - 1)];
+          tmp[yy * bw + xx] = sum / span;
+        }
+      }
+      const clockV = CLOCK_BLOOM_PEAK / 15;
+      for (let yy = 0; yy < bh; yy++) {
+        for (let xx = 0; xx < bw; xx++) {
+          let sum = 0;
+          for (let k = -r; k <= r; k++) sum += tmp[clamp(yy + k, 0, bh - 1) * bw + xx];
+          const gx = ax0 + xx;
+          const gy = ay0 + yy;
+          if (inTextHalo(gx, gy)) continue;
+          const fk = clockGlowFillSixteenths(sum / span);
+          if (bayerLit(fk, gx, gy)) raise(gx, gy, clockV);
+        }
+      }
+    }
   }
 
-  // Small, faint pattern-faded halo around the selected bottom orb (fixed L3 ink, <= 5 px past pearl edge).
+  // 3. Bottom orb halo: small, faint 8x8 Bayer pattern fade (fixed L3 ink, <= 5 px past pearl edge).
   const railSlot = f.design.slots.find(s => s.show && s.kind === 'modules');
   if (railSlot) {
     const mods = f.rail.modules.length ? f.rail.modules : ['CODE'];
@@ -1193,7 +1236,7 @@ function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame): 
     const orbV = ORB_GLOW_INK / 15;
     for (let y = yStart; y <= yEnd; y++) {
       for (let x = xStart; x <= xEnd; x++) {
-        if (orbGlowLit(x, y, bx, by)) raise(x, y, orbV);
+        if (!inTextHalo(x, y) && orbGlowLit(x, y, bx, by)) raise(x, y, orbV);
       }
     }
   }

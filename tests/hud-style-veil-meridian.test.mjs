@@ -218,8 +218,8 @@ test('centre keep-clear box is 100% clear and overall clear-glass share matches 
   }
   assert.equal(kcLit, 0, 'centre keep-clear box must have zero lit pixels');
   const clearPct = (clearTotal / (W * H)) * 100;
-  assert.ok(clearPct >= 72 && clearPct <= 88, `clear share ${clearPct.toFixed(1)}% should stay near concept (~80%)`);
-  assert.ok(mistTotal > 10000, `feathered L1-4 crescent mist should be drawn (${mistTotal} px)`);
+  assert.ok(clearPct >= 84 && clearPct <= 98, `clear share ${clearPct.toFixed(1)}% with 8x8 Bayer pattern washes`);
+  assert.ok(mistTotal > 2500, `8x8 Bayer crescent pattern wash should be drawn (${mistTotal} px)`);
 });
 
 test('CJK text uses bundled CJK fallback with zero boxes and emoji are dropped', () => {
@@ -322,42 +322,38 @@ test('standard complication swaps, rail positions and determinism all hold', () 
   assert.equal(Buffer.compare(Buffer.from(r1.rgba), Buffer.from(r2.rgba)), 0);
 });
 
-test('veil crescent washes stay smooth L4->1 while bottom orb glow is small, faint (<=L3, <=5px) and fades by 8x8 Bayer pattern', () => {
-  // 1. Continuous analytical crescent wash profiles (left and right)
-  assert.ok(veil.CRESCENT_WASH_PEAK >= 3.5 && veil.CRESCENT_WASH_PEAK <= 5.5, `crescent peak ${veil.CRESCENT_WASH_PEAK}`);
-
-  const checkProfile = (name, samples) => {
-    assert.ok(samples[0] >= 3.5 && samples[0] <= 5.5, `${name} starts around L4-5, got ${samples[0].toFixed(2)}`);
-    assert.equal(samples[samples.length - 1], 0, `${name} fades completely to 0`);
-    const levels = new Set();
-    for (let i = 0; i < samples.length; i++) {
-      if (i > 0) assert.ok(samples[i] <= samples[i - 1] + 1e-9, `${name} monotonic at step ${i}: ${samples[i]} > ${samples[i - 1]}`);
-      const q = Math.round(samples[i]);
-      if (q > 0) levels.add(q);
-    }
-    assert.ok(levels.size >= 4, `${name} uses at least 4 distinct non-zero levels before 0, got [${[...levels].sort().join(', ')}]`);
-  };
-
-  // Left crescent inward from arc at equator (y = 144, leftArcX = 28)
-  const leftSamples = [];
-  for (let x = 29; x <= 185; x++) leftSamples.push(veil.crescentWashLevel(x, 144, 'left'));
-  checkProfile('left crescent wash', leftSamples);
-
-  // Right crescent inward from arc at equator (y = 144, rightArcX = 548)
-  const rightSamples = [];
-  for (let x = 547; x >= 390; x--) rightSamples.push(veil.crescentWashLevel(x, 144, 'right'));
-  checkProfile('right crescent wash', rightSamples);
-
-  // 2. Bottom orb glow parameters within clock bloom bounds (peak <= L3, gone by 5 px past pearl edge)
+test('crescent washes, clock glow and bottom orb all fade via fine-text.ts 8x8 Bayer pattern at fixed L3 ink', () => {
+  // 1. Fixed low ink levels & stepped fill fractions for all three glows
+  assert.equal(veil.CRESCENT_WASH_INK, 3, 'crescent washes use fixed L3 ink');
+  assert.equal(veil.CLOCK_BLOOM_PEAK, 3, 'clock glow uses fixed L3 ink');
   assert.ok(veil.ORB_GLOW_INK >= 1 && veil.ORB_GLOW_INK <= veil.CLOCK_BLOOM_PEAK, `orb glow ink L${veil.ORB_GLOW_INK} <= clock bloom L${veil.CLOCK_BLOOM_PEAK}`);
   assert.ok(veil.ORB_GLOW_RADIUS <= 5, `orb glow radius ${veil.ORB_GLOW_RADIUS} <= 5 px`);
-  const fillSteps = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map(d => veil.orbGlowFillSixteenths(d));
-  assert.deepEqual(fillSteps, [8, 5, 4, 2, 1, 0], 'orb pattern fill fraction steps down 1/2 -> 5/16 -> 1/4 -> 1/8 -> 1/16 -> 0');
-  for (let i = 1; i < fillSteps.length; i++) {
-    assert.ok(fillSteps[i] <= fillSteps[i - 1], `fill fraction monotonic at ring ${i}`);
+
+  assert.deepEqual(
+    [0.8, 0.6, 0.45, 0.3, 0.18, 0.1, 0.05, 0.01].map(n => veil.crescentWashFillSixteenths(n)),
+    [8, 5, 4, 2.5, 2, 1, 0.5, 0],
+    'crescent pattern fill fraction steps down monotonically to 0',
+  );
+  assert.deepEqual(
+    [0.4, 0.28, 0.2, 0.12, 0.06, 0.02].map(v => veil.clockGlowFillSixteenths(v)),
+    [8, 5, 4, 2, 1, 0],
+    'clock glow pattern fill fraction steps down monotonically to 0',
+  );
+  const orbSteps = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map(d => veil.orbGlowFillSixteenths(d));
+  assert.deepEqual(orbSteps, [8, 5, 4, 2, 1, 0], 'orb pattern fill fraction steps down 1/2 -> 5/16 -> 1/4 -> 1/8 -> 1/16 -> 0');
+
+  // Crescent envelope decays monotonically from left/right arcs to 0
+  for (const [name, xs, side] of [
+    ['left crescent envelope', Array.from({ length: 157 }, (_, i) => 29 + i), 'left'],
+    ['right crescent envelope', Array.from({ length: 158 }, (_, i) => 547 - i), 'right'],
+  ]) {
+    const env = xs.map(x => veil.crescentWashEnvelope(x, 144, side));
+    assert.ok(env[0] > 0.9, `${name} starts near 1.0, got ${env[0].toFixed(2)}`);
+    assert.equal(env[env.length - 1], 0, `${name} fades completely to 0`);
+    for (let i = 1; i < env.length; i++) assert.ok(env[i] <= env[i - 1] + 1e-9, `${name} monotonic at ${i}`);
   }
 
-  // 3. Actual 16-level quantized post() pixels on a clean canvas (no text/arc pixels interfering)
+  // 2. Actual 16-level quantized post() pixels on a clean canvas + synthetic L15 clock strokes
   const hud = makeHud();
   const style = veil.veilMeridian(hud);
   const demoDes = home.demoDesign(style.design);
@@ -365,28 +361,51 @@ test('veil crescent washes stay smooth L4->1 while bottom orb glow is small, fai
   const frame = buildFrame(hud, demoDes, d);
   const blank = new Uint8ClampedArray(W * H * 4);
   for (let i = 3; i < blank.length; i += 4) blank[i] = 255;
+  // Synthetic L15 clock strokes around (288, 21) so clock Bayer bloom can be audited independently
+  for (let y = 16; y <= 26; y++) for (const sx of [272, 282, 292, 302]) {
+    for (let dx = 0; dx < 2; dx++) {
+      const idx = (y * W + sx + dx) * 4;
+      blank[idx] = 0x4d; blank[idx + 1] = 0xff; blank[idx + 2] = 0x7a;
+    }
+  }
   style.post(blank, W, H, frame);
   const panel = render.panelPixels(blank, frame.design, 15);
   const lvlAt = (x, y) => Math.round(panel[y * W + x] / 17);
 
-  // Left crescent quantized scan strictly inside the arc (4x4 cell means smooth Bayer dithering to verify monotonic falloff)
-  const qLeftLevels = new Set();
-  let prevMean = Infinity;
-  let maxLeft = 0;
-  for (let x = 31; x <= 175; x += 4) {
-    let sum = 0;
-    for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) {
-      const l = lvlAt(x + dx, 142 + dy);
-      if (l > maxLeft) maxLeft = l;
-      if (l > 0) qLeftLevels.add(l);
-      sum += l;
+  // Left crescent Bayer pattern audit: ONLY ONE fixed low ink level (L3), and 8x8 block fill fraction falls inward
+  const washLevels = new Set();
+  const blockFracs = [];
+  for (let x = 32; x <= 168; x += 16) {
+    let lit = 0;
+    for (let dy = 0; dy < 8; dy++) for (let dx = 0; dx < 8; dx++) {
+      const l = lvlAt(x + dx, 140 + dy);
+      if (l > 0) { washLevels.add(l); lit++; }
     }
-    const mean = sum / 16;
-    assert.ok(mean <= prevMean + 1e-6, `quantized left wash monotonic at x=${x}: ${mean} > ${prevMean}`);
-    prevMean = mean;
+    blockFracs.push(lit / 64);
   }
-  assert.ok(maxLeft >= 4 && maxLeft <= 5, `quantized left wash peak around L4-5, got L${maxLeft}`);
-  assert.ok(qLeftLevels.size >= 4, `quantized left wash uses >= 4 non-zero levels: [${[...qLeftLevels].sort().join(', ')}]`);
+  assert.deepEqual([...washLevels], [veil.CRESCENT_WASH_INK], `crescent wash lights pixels at ONE fixed ink L${veil.CRESCENT_WASH_INK}`);
+  assert.ok(blockFracs[0] >= 0.3 && blockFracs[blockFracs.length - 1] === 0, `crescent fill falls to 0 (${blockFracs.map(v => v.toFixed(2)).join(' -> ')})`);
+  for (let i = 1; i < blockFracs.length; i++) {
+    assert.ok(blockFracs[i] <= blockFracs[i - 1] + 0.05, `crescent fill fraction falls inward at block ${i}`);
+  }
+
+  // Clock glow Bayer pattern audit: ONLY ONE fixed low ink level (L3) outside strokes, stays tight <= 5 px
+  const clockGlowLevels = new Set();
+  let maxClockDist = 0;
+  for (let y = 8; y <= 34; y++) for (let x = 260; x <= 316; x++) {
+    const l = lvlAt(x, y);
+    if (l === 0 || l >= 14) continue;
+    clockGlowLevels.add(l);
+    let minD = 999;
+    for (const sx of [272, 282, 292, 302]) {
+      const dx = x < sx ? sx - x : x > sx + 1 ? x - (sx + 1) : 0;
+      const dy = y < 16 ? 16 - y : y > 26 ? y - 26 : 0;
+      minD = Math.min(minD, Math.hypot(dx, dy));
+    }
+    if (minD > maxClockDist) maxClockDist = minD;
+  }
+  assert.deepEqual([...clockGlowLevels], [veil.CLOCK_BLOOM_PEAK], `clock glow lights pixels at ONE fixed ink L${veil.CLOCK_BLOOM_PEAK}`);
+  assert.ok(maxClockDist <= 5.0, `clock Bayer glow stays within <= 5 px of strokes, got ${maxClockDist.toFixed(1)} px`);
 
   // Bottom orb quantized pattern audit: one fixed low ink level (L3), gone past 5 px from pearl edge, fill fraction falls with distance.
   const railSlot = frame.design.slots.find(s => s.kind === 'modules');
@@ -415,7 +434,7 @@ test('veil crescent washes stay smooth L4->1 while bottom orb glow is small, fai
   assert.ok(innerFrac > outerFrac && outerFrac > 0, `orb pattern fill fraction falls with distance (${innerFrac.toFixed(2)} -> ${outerFrac.toFixed(2)})`);
 });
 
-test('compact scale matches Vector Ledger / Rain Archive reference range across every role', () => {
+test('compact scale matches Vector Ledger / Rain Archive reference range and keeps small text (<5.8 px) unwarped', () => {
   const slots = new Map(veil.VEIL_MERIDIAN_SLOTS.map(s => [s.id, s]));
   const capOf = id => slots.get(id).cap;
 
@@ -424,16 +443,17 @@ test('compact scale matches Vector Ledger / Rain Archive reference range across 
     assert.ok(capOf(id) >= 4.5 && capOf(id) <= 5.8, `${id} cap ${capOf(id)} within 4.5-5.8 px`);
   }
   for (const id of ['u1', 'u2', 'u3', 'u4', 'u5', 'ix1', 'ix2', 'tk1', 'tk2', 'msgs', 'code']) {
-    assert.ok(capOf(id) >= 4.3 && capOf(id) <= 5.2, `${id} cap ${capOf(id)} within 4.3-5.2 px`);
+    assert.ok(capOf(id) >= 4.5 && capOf(id) <= 5.2, `${id} cap ${capOf(id)} within 4.5-5.2 px`);
+    assert.equal(veil.crescentSlope(102, 'left', 'full', capOf(id)), 0, `small text ${id} (${capOf(id)} px) stays unwarped`);
   }
   assert.ok(capOf('mkt') >= 4.5 && capOf('mkt') <= 6.0, `exchange cap ${capOf('mkt')} within 4.5-6.0 px`);
-  assert.ok(capOf('modules') >= 4.8 && capOf('modules') <= 6.2, `rail cap ${capOf('modules')} within 4.8-6.2 px`);
+  assert.ok(capOf('modules') >= 5.0 && capOf('modules') <= 6.2, `rail cap ${capOf('modules')} within 5.0-6.2 px`);
   assert.ok(slots.get('modules').w <= 200, `rail span ${slots.get('modules').w} <= 200 px`);
   const kc = veil.VEIL_MERIDIAN_DESIGN.global.keepClear;
   assert.ok(kc.w >= 180 && kc.h >= 110, `keepClear ${kc.w}x${kc.h} >= 180x110`);
 });
 
-test('every text run meets >= 10 contrast on real canvas across Off, Subtle and Full perspective modes', () => {
+test('every text run sits on pure L0 black (2 px halo) with crisp contrast across Off, Subtle and Full modes', () => {
   const realLoad = appLoader({ globals: { document: { createElement: () => createCanvas(1, 1) } } });
   const rFonts = realLoad('hud-home/hud-fonts.ts');
   const rData = realLoad('hud-home/hud-data.ts');
@@ -492,7 +512,7 @@ test('every text run meets >= 10 contrast on real canvas across Off, Subtle and 
     assert.deepEqual(plain(frame.report.warnings), [], `${label} warnings`);
     assert.equal(frame.report.texts.filter(t => t.clipped).length, 0, `${label} zero clipped Demo text`);
     const pixels = tilesToScreen(frame.tiles);
-    // Veil Meridian preserves soft L1-L4 perimeter washes; every run still achieves >= 10 contrast over <= L3 local fill.
-    assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 10, maxFill: 3, label });
+    // Single-pass Blex Mono 400 (Rain Archive recipe) sits on pure L0 black (<= L1 halo) with zero wash behind text.
+    assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 8, maxFill: 1, label });
   }
 });
