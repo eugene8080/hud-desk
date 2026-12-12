@@ -74,7 +74,7 @@ test('capitalMaven satisfies HudStyle contract, registers in track 1, and groups
   assert.ok(listPair, 'bottom-left and bottom-right lists paired in Settings');
 });
 
-test('Demo mode renders 6 invented stock boxes, 6 LLM bars, 8-exchange 24h market clock, and deterministic tiles', () => {
+test('Demo mode renders top-left clock, compact 24h market clock + status line, 6 compact LLM bars, and 6 narrow stock boxes', () => {
   const { hud, style, textFilter } = makeHud();
   const demoD = homeMod.demoDesign(style.design);
   const d = dataMod.hudData(demoD, {
@@ -93,20 +93,43 @@ test('Demo mode renders 6 invented stock boxes, 6 LLM bars, 8-exchange 24h marke
   assert.equal(f1.report.slots.length, 19);
   assert.deepEqual(plain(f1.tiles), plain(f2.tiles), 'deterministic output');
 
+  // Top-left digital clock, compact LLM bars (<= 115px), and narrower 6 stock boxes (<= 74px).
+  const timeBox = f1.report.slots.find(s => s.id === 'time').box;
+  assert.ok(timeBox[0] <= 12 && timeBox[2] <= 84, `time sits in top-left corner (${timeBox.join(', ')})`);
+  const barBox = f1.report.slots.find(s => s.id === 'use_1').box;
+  assert.ok(barBox[2] - barBox[0] <= 115, `compact LLM bar width (${barBox[2] - barBox[0]}px <= 115px)`);
+  const stkBox = f1.report.slots.find(s => s.id === 'stk_1').box;
+  assert.ok(stkBox[0] >= 492 && stkBox[2] - stkBox[0] <= 74, `narrow stock box (${stkBox.join(', ')})`);
+
   const allText = f1.report.texts.map(t => t.text).join(' | ');
   for (const expected of [
     '14:32', 'CODE', 'MKTS', 'NYSE',
     '24', '06', '12', '18',
-    'ASX', 'TSE', 'HKEX', 'SSE', 'XETRA', 'LSE', 'NSDQ', 'OPEN',
+    'Open: XETRA, LSE · NYSE opens 58m',
     'CL 5H', 'CL 1W', 'CX 1W', 'CR PL', 'AG 5H', 'AG 1W',
     'FBKM US', 'CTSO HK', 'NWTR US', 'RLCD US', 'TLSP US', 'WWIM LN',
     'MSG', 'Alex:', 'atlas:', 'quartz:',
   ]) {
     assert.ok(allText.includes(expected), `expected "${expected}" in drawn texts (${allText})`);
   }
+  // Per-exchange side table is gone.
+  for (const removed of ['ASX', 'TSE', 'HKEX', 'SSE', 'NSDQ']) {
+    assert.ok(!allText.includes(removed), `per-exchange side list label "${removed}" must not be drawn (${allText})`);
+  }
   for (const forbidden of ['NVDA', '0700', 'AAPL', 'MSFT', 'AMZN', 'GOOGL', 'SPX', 'NDX']) {
     assert.ok(!allText.includes(forbidden), `real ticker/index "${forbidden}" must not appear in Demo mode (${allText})`);
   }
+
+  // All-closed instant (Mon 04:00 HKT = Sun 20:00 UTC): "All closed · Sydney opens 3h"
+  const closedAt = Date.parse('2026-12-13T20:00:00Z');
+  const dClosed = dataMod.hudData(demoD, {
+    now: closedAt, offsetMinutes: 480, modules: ['coding', 'email', 'chat', 'reader', 'ai', 'markets'],
+    ball: 0, active: 0, textFilter, ...homeMod.hudDemoInputs(closedAt),
+  });
+  const fClosed = renderMod.renderStyleFrame(style, hud, renderMod.softCanvas(), demoD, dClosed, { bridge: true, demo: true, userLevel: 15, now: () => closedAt });
+  assert.deepEqual(plain(fClosed.report.warnings), []);
+  assert.ok(fClosed.report.texts.some(t => t.slot === 'mkt_clock' && t.text === 'All closed · Sydney opens 3h'),
+    `expected all-closed status line (got ${fClosed.report.texts.filter(t => t.slot === 'mkt_clock').map(t => t.text).join(' | ')})`);
 });
 
 test('keeps 180x110 centre 100% clear across every rail ball position and preserves >= 85% clear glass', () => {
@@ -222,7 +245,7 @@ test('draws full 6-row wide lists with CJK fallback, drops emoji, dims missing d
   }), { bridge: true, demo: true, userLevel: 15, now: () => NOW });
   assert.deepEqual(plain(f1.report.warnings), []);
   const t1 = f1.report.texts.map(t => t.text).join(' | ');
-  assert.ok(t1.includes('SGX') && t1.includes('58%') && t1.includes('21°') && t1.includes('Supplier call'));
+  assert.ok(t1.includes('Open: XETRA, LSE') && t1.includes('58%') && t1.includes('21°') && t1.includes('Supplier call'));
 
   // Numeric fallback dial when user swaps mkt_clock away from market hours.
   const ov2 = catalog.parseOverrides(JSON.stringify({ mkt_clock: { field: 'battery.glasses', params: {} } }), style.design, hud);
@@ -256,7 +279,7 @@ test('primary Capital Maven text runs meet >= 8 contrast over pure black L0 open
   });
   assert.deepEqual(plain(frame.report.warnings), []);
   const pixels = tilesToScreen(frame.tiles);
-  const primary = new Set(['time', 'use_1', 'use_2', 'use_3', 'use_4', 'use_5', 'use_6', 'stk_1', 'stk_2', 'stk_3', 'stk_4', 'stk_5', 'stk_6', 'coding']);
+  const primary = new Set(['time', 'mkt_clock', 'use_1', 'use_2', 'use_3', 'use_4', 'use_5', 'use_6', 'stk_1', 'stk_2', 'stk_3', 'stk_4', 'stk_5', 'stk_6', 'coding']);
   assertTextContrast(pixels, { ...frame.report, texts: frame.report.texts.filter(t => primary.has(t.slot)) }, {
     width: W, height: H, minContrast: 8, maxFill: 0, label: 'Capital Maven primary',
   });

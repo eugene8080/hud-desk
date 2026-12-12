@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_a1e5ed99c4e4`; branch
+`eugene8080/hud-style-smoked-optics` merged with `main` `5eb3179`, NOT merged back, no beta, no push): **Capital Maven
+round 2** (`app/src/hud-home/styles/capital-maven.ts`) from Eugene's marked preview and Market Sessions widget.
+- **Top-left clock & compact market clock + single status line**: moved the digital clock (`time`, `14:32`) to the
+  top-left corner (`x = 6..78`), shrunk the 24-hour market-hours clock (`cx = 58, cy = 72, R = 36`, 8 concentric session
+  arcs), deleted the 8-row per-exchange side list, and added a single concise status line right beneath the dial
+  (`y = 128`, Blex Mono 400 `4.8 px` cap: `"Open: XETRA, LSE · NYSE opens 58m"` when sessions are open, `"All closed ·
+  Sydney opens 3h"` when all are closed).
+- **Compact 6-row LLM bars & narrower 6 stock boxes**: tightened the 6 lower-left single-row LLM usage bars (`x =
+  10..118`, `108 px` wide vs `178 px`, `9 px` row pitch, `10` slanted segments, still grouped `Lower left bars 1..6` in
+  Settings) and narrowed the 6 right-side stacked chamfered stock price boxes (`x = 496..566`, `70 px` wide vs `110 px`,
+  `5.4 px` price + `4.8 px` `%` change + `4.6 px` top-notched ticker, still grouped `Upper right box 1..6`). Clear glass
+  improved `91.8% -> 93.4%` (`100%` clear `180 × 110` centre, `0` glow on open glass, `0` clipped Demo lines).
+- **Previews & checks**: sent `compare-r2.png` (`marks | after`) and refreshed 7-style `all-seven-styles.png` to
+  Eugene's Telegram and exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\07-capital-maven\`
+  and `all-seven-styles.png`. Updated `tests/hud-style-capital-maven.test.mjs` and `docs/hud-home/styles/capital-maven.md`.
+  Verified: `npm --prefix app run build` (`tsc && vite build`, 0 errors), `node scripts/build-hud-home-app.mjs --check`
+  (up to date), `tests/hud-*.test.mjs` (`104/104`), and full suite `node --test --test-concurrency=8 tests/*.test.mjs`
+  (`1,887` passed / `2` skipped / `0` failed). Not done: merge to `main`, push, beta upload, or real G2 hardware test
+  (left to coordinator).
+
 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_3991af2722dc` + `msg_2aecd3954804`;
 branch `eugene8080/hud-style-smoked-optics` merged with `main` `ad434c2`, NOT merged back, no beta, no push): **Vector
 Ledger list cleanup & expansion + new Track 1 style "Capital Maven"** from Eugene's screenshots and blue mockup.

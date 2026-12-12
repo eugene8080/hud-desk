@@ -16,9 +16,20 @@ const KEEP_W = 180;
 const KEEP_H = 110;
 
 // Default 8 exchanges for the 24-hour market-hours clock, ordered outer ring -> inner ring
-// (Asia/Pacific outer, Europe middle, Americas inner) matching the legend top -> bottom.
+// (Asia/Pacific outer, Europe middle, Americas inner).
 const DEFAULT_CLOCK_EXCHANGES: ExchangeId[] = ['ASX', 'TSE', 'HKEX', 'SSE', 'XETRA', 'LSE', 'NYSE', 'NASDAQ'];
 const CLOCK_SHORT: Partial<Record<ExchangeId, string>> = { NASDAQ: 'NSDQ', EURONEXT: 'PARIS' };
+const CLOCK_CITY: Partial<Record<ExchangeId, string>> = {
+  ASX: 'Sydney',
+  TSE: 'Tokyo',
+  HKEX: 'HKEX',
+  SSE: 'Shanghai',
+  XETRA: 'XETRA',
+  LSE: 'LSE',
+  NYSE: 'NYSE',
+  NASDAQ: 'NSDQ',
+  EURONEXT: 'Paris',
+};
 
 const BAR_SHORT: Record<string, string> = {
   'claude.5h': 'CL 5H',
@@ -208,13 +219,15 @@ function drawMixedText(
 }
 
 // ---- Formatting & time helpers -----------------------------------------------------------
-function fmtDur(min: number): string {
-  const m = Math.max(0, Math.round(min));
-  if (m < 60) return `${m}M`;
+function fmtOpenIn(min: number): string {
+  const m = Math.max(1, Math.round(min));
+  if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
-  if (h < 48) return `${h}H${String(m % 60).padStart(2, '0')}`;
-  const d = Math.floor(h / 24);
-  return `${d}D${String(h % 24).padStart(2, '0')}`;
+  if (h < 48) {
+    const rem = m % 60;
+    return rem >= 15 && h < 10 ? `${h}h${String(rem).padStart(2, '0')}m` : `${h}h`;
+  }
+  return `${Math.round(h / 24)}d`;
 }
 
 function fmtPrice(v: number): string {
@@ -281,29 +294,29 @@ function rawCapitalMavenDesign(): unknown {
       keepClear: { w: KEEP_W, h: KEEP_H },
     },
     slots: [
-      // Top bar (exact Vector Ledger header)
+      // Top bar (digital clock tucked into top-left corner, Vector Ledger rail & NYSE countdown)
       { id: 'modules', kind: 'modules', field: 'modules', params: {}, x: 288, y: 10, w: 320, scale: 1.25, line: 0, font: 'robotomono', labelFont: '', weight: 0, mirror: '', brightness: 15, style: 'rail', show: true },
-      { id: 'time', kind: 'readout', field: 'time.clock', params: {}, x: 92, y: 10, w: 84, scale: 2, line: 0, font: 'blexmono', labelFont: '', weight: 0, mirror: '', brightness: 13, style: 'plain', show: true, label: false },
-      { id: 'nyse', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, x: 486, y: 10, w: 110, scale: 1, line: 0, font: '', labelFont: '', weight: 0, mirror: '', brightness: 13, style: 'label-left', show: true, label: true },
+      { id: 'time', kind: 'readout', field: 'time.clock', params: {}, x: 42, y: 10, w: 72, scale: 2, line: 0, font: 'blexmono', labelFont: '', weight: 0, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
+      { id: 'nyse', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, x: 522, y: 10, w: 88, scale: 1, line: 0, font: '', labelFont: '', weight: 0, mirror: '', brightness: 13, style: 'label-left', show: true, label: true },
 
-      // Upper-left: 24-hour stock market opening-hours clock (default 8 global exchanges)
-      { id: 'mkt_clock', kind: 'dial', field: 'market.open', params: { exchange: 'NYSE' }, x: 64, y: 88, r: 44, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      // Upper-left: compact 24-hour stock market opening-hours clock + single status line below it
+      { id: 'mkt_clock', kind: 'dial', field: 'market.open', params: { exchange: 'NYSE' }, x: 58, y: 74, r: 36, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
 
-      // Lower-left: 6 compact single-row LLM usage bars (all in lowerLeft band -> Settings "Lower left bars 1..6")
-      { id: 'use_1', kind: 'bar', field: 'claude.5h', params: {}, x: 99, y: 146, w: 178, h: 4, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
-      { id: 'use_2', kind: 'bar', field: 'claude.week', params: {}, x: 99, y: 156, w: 178, h: 4, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
-      { id: 'use_3', kind: 'bar', field: 'codex.week', params: {}, x: 99, y: 166, w: 178, h: 4, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
-      { id: 'use_4', kind: 'bar', field: 'cursor.plan', params: {}, x: 99, y: 176, w: 178, h: 4, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
-      { id: 'use_5', kind: 'bar', field: 'agy.gemini.5h', params: {}, x: 99, y: 186, w: 178, h: 4, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
-      { id: 'use_6', kind: 'bar', field: 'agy.gemini.week', params: {}, x: 99, y: 196, w: 178, h: 4, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      // Lower-left: compact group of 6 single-row LLM usage bars (all in lowerLeft band -> Settings "Lower left bars 1..6")
+      { id: 'use_1', kind: 'bar', field: 'claude.5h', params: {}, x: 64, y: 144, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'use_2', kind: 'bar', field: 'claude.week', params: {}, x: 64, y: 153, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'use_3', kind: 'bar', field: 'codex.week', params: {}, x: 64, y: 162, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'use_4', kind: 'bar', field: 'cursor.plan', params: {}, x: 64, y: 171, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'use_5', kind: 'bar', field: 'agy.gemini.5h', params: {}, x: 64, y: 180, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
+      { id: 'use_6', kind: 'bar', field: 'agy.gemini.week', params: {}, x: 64, y: 189, w: 108, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'segments', show: true },
 
-      // Right side: 6 stacked chamfered stock price boxes (all in upperRight band -> Settings "Upper right box 1..6")
-      { id: 'stk_1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, x: 511, y: 76, w: 110, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
-      { id: 'stk_2', kind: 'readout', field: 'ticker.price', params: { ticker: '0700.HK' }, x: 511, y: 86, w: 110, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
-      { id: 'stk_3', kind: 'readout', field: 'ticker.price', params: { ticker: 'AAPL' }, x: 511, y: 96, w: 110, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
-      { id: 'stk_4', kind: 'readout', field: 'ticker.price', params: { ticker: 'MSFT' }, x: 511, y: 106, w: 110, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
-      { id: 'stk_5', kind: 'readout', field: 'ticker.price', params: { ticker: 'AMZN' }, x: 511, y: 116, w: 110, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
-      { id: 'stk_6', kind: 'readout', field: 'ticker.price', params: { ticker: 'GOOGL' }, x: 511, y: 126, w: 110, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      // Right side: 6 narrower stacked chamfered stock price boxes (all in upperRight band -> Settings "Upper right box 1..6")
+      { id: 'stk_1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, x: 532, y: 76, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      { id: 'stk_2', kind: 'readout', field: 'ticker.price', params: { ticker: '0700.HK' }, x: 532, y: 86, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      { id: 'stk_3', kind: 'readout', field: 'ticker.price', params: { ticker: 'AAPL' }, x: 532, y: 96, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      { id: 'stk_4', kind: 'readout', field: 'ticker.price', params: { ticker: 'MSFT' }, x: 532, y: 106, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      { id: 'stk_5', kind: 'readout', field: 'ticker.price', params: { ticker: 'AMZN' }, x: 532, y: 116, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
+      { id: 'stk_6', kind: 'readout', field: 'ticker.price', params: { ticker: 'GOOGL' }, x: 532, y: 126, w: 68, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'box', show: true, label: true },
 
       // Bottom-left & bottom-right wide mirrored lists (6 rows x 178 px each)
       { id: 'msgs', kind: 'list', field: 'feed.messages', params: {}, x: 99, y: 246, w: 178, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'coding', brightness: 15, style: 'left', show: true, lines: 6, title: true },
@@ -332,9 +345,9 @@ function drawMarketHoursClock(
   slot: HudSlot,
 ): void {
   const b = clampLevel(slot.brightness);
-  const cx = 62;
-  const cy = 87;
-  const rOuter = 42;
+  const cx = 58;
+  const cy = 72;
+  const rOuter = 36;
   const { nowMs, offsetMin, localMin } = resolveClockTime(frame);
   const exchanges = clockExchangesFor(slot);
   const angleOf = (mins: number) => (mins / 1440) * Math.PI * 2 - Math.PI / 2;
@@ -344,7 +357,7 @@ function drawMarketHoursClock(
   ctx.lineJoin = 'miter';
 
   // Outer 24-hour bezel ring + 24 radial hour ticks (major at 0/6/12/18, medium at 3/9/15/21).
-  ctx.strokeStyle = frame.ink(scaleBright(b, 4));
+  ctx.strokeStyle = frame.ink(scaleBright(b, 5));
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.arc(cx, cy, rOuter, 0, Math.PI * 2);
@@ -354,8 +367,8 @@ function drawMarketHoursClock(
     const a = (h / 24) * Math.PI * 2 - Math.PI / 2;
     const major = h % 6 === 0;
     const mid = h % 3 === 0;
-    const r0 = major ? rOuter - 4 : mid ? rOuter - 2.5 : rOuter - 1.5;
-    const r1 = major ? rOuter + 1.5 : rOuter;
+    const r0 = major ? rOuter - 3.5 : mid ? rOuter - 2.2 : rOuter - 1.4;
+    const r1 = major ? rOuter + 1.4 : rOuter;
     ctx.strokeStyle = frame.ink(scaleBright(b, major ? 10 : mid ? 6 : 4));
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -368,25 +381,23 @@ function drawMarketHoursClock(
   ctx.strokeStyle = frame.ink(scaleBright(b, 2));
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(cx - rOuter + 5, cy);
-  ctx.lineTo(cx + rOuter - 5, cy);
-  ctx.moveTo(cx, cy - rOuter + 5);
-  ctx.lineTo(cx, cy + rOuter - 5);
+  ctx.moveTo(cx - rOuter + 4, cy);
+  ctx.lineTo(cx + rOuter - 4, cy);
+  ctx.moveTo(cx, cy - rOuter + 4);
+  ctx.lineTo(cx, cy + rOuter - 4);
   ctx.stroke();
 
   // Four 24-hour cardinal numerals (24 top, 06 right, 12 bottom, 18 left) outside the bezel.
   const numLvl = scaleBright(b, 14);
-  drawMixedText(ctx, report, frame, cjk, slot.id, '24', cx, cy - rOuter - 7, 4.6, 'center', 14, numLvl);
+  drawMixedText(ctx, report, frame, cjk, slot.id, '24', cx, cy - rOuter - 6.5, 4.6, 'center', 14, numLvl);
   drawMixedText(ctx, report, frame, cjk, slot.id, '06', cx + rOuter + 4, cy, 4.6, 'left', 14, numLvl);
-  drawMixedText(ctx, report, frame, cjk, slot.id, '12', cx, cy + rOuter + 7, 4.6, 'center', 14, numLvl);
+  drawMixedText(ctx, report, frame, cjk, slot.id, '12', cx, cy + rOuter + 6.5, 4.6, 'center', 14, numLvl);
   drawMixedText(ctx, report, frame, cjk, slot.id, '18', cx - rOuter - 4, cy, 4.6, 'right', 14, numLvl);
 
-  // Concentric trading-session arcs for all 8 exchanges (outer -> inner) + aligned right-hand key.
-  const radii = [37, 33.5, 30, 26.5, 23, 19.5, 16, 12.5];
-  const legendX = 125;
-  const legendRight = 188;
-  const legendTop = 41;
-  const legendPitch = 13;
+  // Concentric trading-session arcs for all 8 exchanges (outer -> inner); track open/next for single status line.
+  const radii = [31.5, 28.5, 25.5, 22.5, 19.5, 16.5, 13.5, 10.5];
+  const openNames: string[] = [];
+  let nextClosed: { id: ExchangeId; toOpen: number } | null = null;
 
   for (let i = 0; i < exchanges.length; i++) {
     const id = exchanges[i];
@@ -394,9 +405,14 @@ function drawMarketHoursClock(
     const state = marketState(nowMs, id);
     const r = radii[i];
     const w = wallClock(nowMs, ex.zone);
-    // Use today's sessions (or regular schedule template on weekends/holidays so all 8 arcs remain visible dim).
     const todaySessions = sessionsOn(id, w.y, w.mo, w.d);
     const spans = todaySessions.length ? todaySessions : ex.sessions;
+
+    if (state.open) {
+      openNames.push(CLOCK_SHORT[id] ?? ex.short);
+    } else if (!nextClosed || state.toOpen < nextClosed.toOpen) {
+      nextClosed = { id, toOpen: state.toOpen };
+    }
 
     for (const [openM, closeM] of spans) {
       const startUtc = wallToUtc(w.y, w.mo, w.d, openM, ex.zone);
@@ -408,37 +424,22 @@ function drawMarketHoursClock(
       if (a1 <= a0) a1 += Math.PI * 2;
 
       ctx.strokeStyle = frame.ink(scaleBright(b, state.open ? 15 : 4));
-      ctx.lineWidth = state.open ? 2.1 : 1.1;
+      ctx.lineWidth = state.open ? 2.0 : 1.1;
       ctx.beginPath();
       ctx.arc(cx, cy, r, a0, a1);
       ctx.stroke();
 
-      // Tiny radial end caps on closed arcs so start/end times read cleanly as vector segments.
       if (!state.open) {
         ctx.strokeStyle = frame.ink(scaleBright(b, 6));
         ctx.lineWidth = 1;
         for (const a of [a0, a1]) {
           ctx.beginPath();
-          ctx.moveTo(cx + Math.cos(a) * (r - 1.1), cy + Math.sin(a) * (r - 1.1));
-          ctx.lineTo(cx + Math.cos(a) * (r + 1.1), cy + Math.sin(a) * (r + 1.1));
+          ctx.moveTo(cx + Math.cos(a) * (r - 1.0), cy + Math.sin(a) * (r - 1.0));
+          ctx.lineTo(cx + Math.cos(a) * (r + 1.0), cy + Math.sin(a) * (r + 1.0));
           ctx.stroke();
         }
       }
     }
-
-    // Aligned exchange key row (outer-to-inner ring order): marker + short name + OPEN / countdown.
-    const ly = legendTop + i * legendPitch;
-    if (state.open) {
-      ctx.fillStyle = frame.ink(scaleBright(b, 15));
-      ctx.fillRect(legendX, Math.round(ly - 1.5), 3, 3);
-    } else {
-      ctx.fillStyle = frame.ink(scaleBright(b, 5));
-      ctx.fillRect(legendX, Math.round(ly - 0.5), 3, 1);
-    }
-    const label = CLOCK_SHORT[id] ?? ex.short;
-    const status = state.open ? 'OPEN' : fmtDur(state.toOpen);
-    drawMixedText(ctx, report, frame, cjk, slot.id, label, legendX + 5, ly, 4.6, 'left', 28, scaleBright(b, state.open ? 15 : 11));
-    drawMixedText(ctx, report, frame, cjk, slot.id, status, legendRight, ly, 4.6, 'right', 26, scaleBright(b, state.open ? 15 : 10));
   }
 
   // Current 24-hour local time hand (bright L15 radial pointer from open centre hub to outer bezel).
@@ -446,36 +447,59 @@ function drawMarketHoursClock(
   ctx.strokeStyle = frame.ink(scaleBright(b, 15));
   ctx.lineWidth = 1.3;
   ctx.beginPath();
-  ctx.moveTo(cx + Math.cos(handA) * 3.2, cy + Math.sin(handA) * 3.2);
+  ctx.moveTo(cx + Math.cos(handA) * 3.0, cy + Math.sin(handA) * 3.0);
   ctx.lineTo(cx + Math.cos(handA) * (rOuter + 0.5), cy + Math.sin(handA) * (rOuter + 0.5));
   ctx.stroke();
 
-  // Crisp pointer tip on the outer bezel at the current hour.
-  const tipX = cx + Math.cos(handA) * (rOuter + 1.5);
-  const tipY = cy + Math.sin(handA) * (rOuter + 1.5);
+  const tipX = cx + Math.cos(handA) * (rOuter + 1.4);
+  const tipY = cy + Math.sin(handA) * (rOuter + 1.4);
   const perpX = -Math.sin(handA);
   const perpY = Math.cos(handA);
   ctx.fillStyle = frame.ink(scaleBright(b, 15));
   ctx.beginPath();
   ctx.moveTo(tipX, tipY);
-  ctx.lineTo(tipX - Math.cos(handA) * 4 + perpX * 2, tipY - Math.sin(handA) * 4 + perpY * 2);
-  ctx.lineTo(tipX - Math.cos(handA) * 4 - perpX * 2, tipY - Math.sin(handA) * 4 - perpY * 2);
+  ctx.lineTo(tipX - Math.cos(handA) * 3.8 + perpX * 1.9, tipY - Math.sin(handA) * 3.8 + perpY * 1.9);
+  ctx.lineTo(tipX - Math.cos(handA) * 3.8 - perpX * 1.9, tipY - Math.sin(handA) * 3.8 - perpY * 1.9);
   ctx.closePath();
   ctx.fill();
 
   // Hollow precision centre hub.
   ctx.fillStyle = frame.ink(0);
   ctx.beginPath();
-  ctx.arc(cx, cy, 2.8, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = frame.ink(scaleBright(b, 15));
   ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.arc(cx, cy, 2.8, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 
-  report.slots.push({ id: slot.id, kind: slot.kind, box: [10, 34, legendRight, 138] });
+  // Single concise status line right beneath the dial (e.g. "Open: XETRA, LSE · NYSE opens 58m" or "All closed · Sydney opens 3h").
+  const statusMaxW = 178;
+  const m = blexMetrics(frame);
+  let statusLine: string;
+  if (openNames.length > 0) {
+    const openStr = `Open: ${openNames.join(', ')}`;
+    if (nextClosed) {
+      const nextName = CLOCK_SHORT[nextClosed.id] ?? EXCHANGES[nextClosed.id].short;
+      const dur = fmtOpenIn(nextClosed.toOpen);
+      const verbose = `${openStr} \u00b7 ${nextName} opens ${dur}`;
+      const compact = `${openStr} \u00b7 ${nextName} ${dur}`;
+      statusLine = measureMixed(verbose, m, 4.8, cjk) <= statusMaxW ? verbose : compact;
+    } else {
+      statusLine = openStr;
+    }
+  } else if (nextClosed) {
+    const nextName = CLOCK_CITY[nextClosed.id] ?? EXCHANGES[nextClosed.id].short;
+    statusLine = `All closed \u00b7 ${nextName} opens ${fmtOpenIn(nextClosed.toOpen)}`;
+  } else {
+    statusLine = 'All closed';
+  }
+  const statusY = 128;
+  const sRes = drawMixedText(ctx, report, frame, cjk, slot.id, statusLine, 10, statusY, 4.8, 'left', statusMaxW, scaleBright(b, openNames.length ? 15 : 14));
+
+  report.slots.push({ id: slot.id, kind: slot.kind, box: [10, 27, Math.max(108, sRes.x1), statusY + 4] });
 }
 
 // Fallback single-value vector dial if the user overrides mkt_clock to a non-market field.
@@ -515,18 +539,18 @@ function drawCompactRowBar(
   const f = frame.resolve(slot);
   const b = clampLevel(slot.brightness);
   const x0 = 10;
-  const trackX = 43;
-  const trackW = 114;
-  const trackH = 4;
-  const valRight = 188;
+  const trackX = 36;
+  const trackW = 58;
+  const trackH = 3.5;
+  const valRight = 118;
   const lbl = BAR_SHORT[slot.field] ?? f.short.toUpperCase();
 
-  drawMixedText(ctx, report, frame, cjk, slot.id, lbl, x0, rowY, 4.8, 'left', 31, b);
+  drawMixedText(ctx, report, frame, cjk, slot.id, lbl, x0, rowY, 4.6, 'left', 24, b);
 
-  // Crisp 18-segment Vector Ledger slanted aviation meter.
+  // Crisp 10-segment compact Vector Ledger slanted aviation meter.
   const frac = slotFrac(slot, f);
-  const segs = 18;
-  const gap = 2;
+  const segs = 10;
+  const gap = 1.6;
   const sw = (trackW - (segs - 1) * gap) / segs;
   const yTop = Math.round(rowY - trackH / 2);
   const litN = frac === null ? 0 : Math.round(frac * segs);
@@ -547,26 +571,25 @@ function drawCompactRowBar(
     }
     ctx.fillStyle = frame.ink(scaleBright(b, lit ? (f.warn ? 15 : 14) : 3));
     ctx.beginPath();
-    ctx.moveTo(sx + 1, yTop);
-    ctx.lineTo(sx + sw + 1, yTop);
+    ctx.moveTo(sx + 0.8, yTop);
+    ctx.lineTo(sx + sw + 0.8, yTop);
     ctx.lineTo(sx + sw, yTop + trackH);
     ctx.lineTo(sx, yTop + trackH);
     ctx.closePath();
     ctx.fill();
   }
-  // Warning threshold tick at 80% (or zero tick for bipolar changes).
   const tickX = Math.round(trackX + trackW * (isBipolar ? 0.5 : 0.8));
   ctx.fillStyle = frame.ink(scaleBright(b, 6));
-  ctx.fillRect(tickX, yTop + trackH + 1, 1, 1);
+  ctx.fillRect(tickX, yTop + Math.ceil(trackH) + 1, 1, 1);
   ctx.restore();
 
   const valStr = f.value === null ? '--' : f.full;
   const valLvl = f.value === null ? scaleBright(b, 6) : b;
-  drawMixedText(ctx, report, frame, cjk, slot.id, valStr, valRight, rowY, 4.8, 'right', 27, valLvl);
-  report.slots.push({ id: slot.id, kind: slot.kind, box: [x0, rowY - 4, valRight, rowY + 4] });
+  drawMixedText(ctx, report, frame, cjk, slot.id, valStr, valRight, rowY, 4.6, 'right', 22, valLvl);
+  report.slots.push({ id: slot.id, kind: slot.kind, box: [x0, rowY - 3.5, valRight, rowY + 3.5] });
 }
 
-// ---- Stacked chamfered Vector Ledger stock price box (Right 1..6) ------------------------
+// ---- Narrow stacked chamfered Vector Ledger stock price box (Right 1..6) -----------------
 function drawStockBox(
   ctx: HudContext,
   report: HudReport,
@@ -578,18 +601,18 @@ function drawStockBox(
 ): void {
   const f = frame.resolve(slot);
   const b = clampLevel(slot.brightness);
-  const x0 = 456;
+  const x0 = 496;
   const x1 = 566;
   const y1 = y0 + boxH;
-  const c = 5;
+  const c = 4.5;
   const label = (f.short || slot.params?.ticker || '').toUpperCase();
   const m = blexMetrics(frame);
-  const lblFit = fitMixed(label, m, 4.6, 56, cjk).text;
+  const lblFit = fitMixed(label, m, 4.6, 46, cjk).text;
   const lblW = lblFit ? measureMixed(lblFit, m, 4.6, cjk) : 0;
-  const notchX0 = x0 + 6;
-  const notchX1 = notchX0 + lblW + 4;
+  const notchX0 = x0 + 5;
+  const notchX1 = notchX0 + lblW + 3;
 
-  // Chamfered Vector Ledger readout frame with top-left notched label gap.
+  // Narrow chamfered Vector Ledger readout frame with top-left notched label gap.
   ctx.save();
   ctx.strokeStyle = frame.ink(scaleBright(b, f.value === null ? 4 : 8));
   ctx.lineWidth = 1;
@@ -616,7 +639,7 @@ function drawStockBox(
   ctx.restore();
 
   if (lblFit) {
-    drawMixedText(ctx, report, frame, cjk, slot.id, lblFit, notchX0 + 2, y0 + 0.5, 4.6, 'left', 56, b);
+    drawMixedText(ctx, report, frame, cjk, slot.id, lblFit, notchX0 + 1.5, y0 + 0.5, 4.6, 'left', 46, b);
   }
 
   const tickers = (frame.data.tickers as Record<string, { price?: number; chg?: number }> | undefined) ?? {};
@@ -625,14 +648,14 @@ function drawStockBox(
     const tInfo = tickers[slot.params?.ticker ?? ''] ?? tickers[f.short];
     const chg = typeof tInfo?.chg === 'number' && Number.isFinite(tInfo.chg) ? fmtChg(tInfo.chg) : '';
     const priceStr = fmtPrice(f.value);
-    drawMixedText(ctx, report, frame, cjk, slot.id, priceStr, x0 + 7, valY, 7.2, 'left', chg ? 58 : 96, b);
+    drawMixedText(ctx, report, frame, cjk, slot.id, priceStr, x0 + 4.5, valY, 5.4, 'left', chg ? 35 : 60, b);
     if (chg) {
-      drawMixedText(ctx, report, frame, cjk, slot.id, chg, x1 - 5, valY + 0.5, 4.8, 'right', 38, scaleBright(b, 14));
+      drawMixedText(ctx, report, frame, cjk, slot.id, chg, x1 - 3.5, valY + 0.3, 4.8, 'right', 28, b);
     }
   } else {
     const valStr = f.value === null && f.text === '--' ? '--' : f.full;
     const lvl = f.value === null && f.text === '--' ? scaleBright(b, 6) : b;
-    drawMixedText(ctx, report, frame, cjk, slot.id, valStr, (x0 + x1) / 2, valY, 6.8, 'center', 96, lvl);
+    drawMixedText(ctx, report, frame, cjk, slot.id, valStr, (x0 + x1) / 2, valY, 5.4, 'center', 60, lvl);
   }
 
   report.slots.push({ id: slot.id, kind: slot.kind, box: [x0, y0 - 2.5, x1, y1] });
@@ -797,13 +820,13 @@ function drawCapitalMaven(ctx: HudContext, frame: HudStyleFrame): HudReport {
   }
 
   // 3. Lower-left: 6 compact single-row LLM usage bars.
-  const barYs = [146, 156, 166, 176, 186, 196];
+  const barYs = [144, 153, 162, 171, 180, 189];
   for (let i = 0; i < BAR_IDS.length; i++) {
     const slot = byId.get(BAR_IDS[i]);
     if (slot) drawCompactRowBar(ctx, report, frame, cjk, slot, barYs[i]);
   }
 
-  // 4. Right side: 6 stacked chamfered stock price boxes.
+  // 4. Right side: 6 narrower stacked chamfered stock price boxes.
   const boxH = 23;
   const boxStep = 29;
   for (let i = 0; i < BOX_IDS.length; i++) {
