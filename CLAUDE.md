@@ -724,6 +724,11 @@ Updated 2026-12-11 UTC from the newest worklog entries:
   All agents, Claude, Codex, other agents, Hermes Agent last; All agents includes Hermes; under All agents the
   workspace picker lists Orca sections then Hermes Bots / Sessions / Scheduled jobs, each group on its own saved
   selection. Reverses the 2026-11-05 split at Eugene's request. His G2 and phone check open.
+Updated 2026-12-10 UTC from the newest worklog entries:
+- 2026-12-10 UTC phone Tailscale stuck (Claude, worktree tailscale-reconnect; exploration, no code): the app can tell
+  'Tailscale off on the phone' (fast fail) from 'stuck or PC asleep' (timeout) but cannot reconnect it (no SDK call;
+  Tailscale's connect action is not web-reachable); a phone automation app can. Options A/B/C wait on Eugene.
+  docs/tailscale-reconnect.md.
 - 2026-12-10 UTC privacy policy (coordinator; website only): store/privacy-and-terms.md and site/privacy.html now
   name the cloud choices for voice and pictures, Antigravity in AI Chat, News feeds, library folders, the share sheet,
   the Chrome extension and the phone's offline copies; home page 'Where each part runs' table to match. Published with
