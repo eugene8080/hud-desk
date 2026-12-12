@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.289 (app only, bridge 1.0.282): merged db94296 (Veil Meridian round 4: concept top canopy
+carries weather and meeting, side-curve perspective on every side element, no glow, 95.0% clear glass) and
+a9cf697 (Rain Archive round 3: clock 19.5 -> 9.75 px cap, no glow, rain veil and threads at L1 and thinned,
+97.0% clear glass); both Antigravity Gemini 4 Neon. Running: HUD slot pickers grouped by box (Gemini). NOT done:
+his G2 check.
+
 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_2952ccb7ba7c`; branch
 `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `479be24`, NOT merged back, no beta, no push):
 Veil Meridian Round 4 from Eugene's G2 check of beta `1.0.288` plus his two updates (work from concept art; remove
