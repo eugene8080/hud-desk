@@ -107,6 +107,17 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_2952ccb7ba7c`; branch
+  `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `479be24`, NOT merged back): **Veil Meridian Round 4**
+  matched concept art (`g2-source-raw.png`) and removed **every glow/bloom/halo everywhere** (`post()` adds `0` lit
+  pixels; crisp solid `r = 3.0` `L15` pearl bead; zero clock, date, orb, side, or canopy-sheen glow). Fixed top canopy
+  to concave-up `topCanopyY(u) = 32 - 22*(1-u)^2` with weather & next meeting bending along it, and enabled full
+  side-curve perspective on every side-panel element (5 LLM bars + labels, 4 Markets rows + 3 dividers, Messages &
+  Coding lists + icons in `4×` supersampled `Blex Mono 400`, `VEIL_MIN_WARP_CAP = 4.5`, `Off` = flat). Measured:
+  `95.0%` clear glass, `192 × 120` clear centre, `0` glow pixels, `maxFill = 0`, `minContrast = 10` on every run in
+  `Subtle` and `Full`, `0` clipped Demo lines. Sent 3-panel (`concept | now | after`) previews & 6-style sheet to
+  Telegram and exported; verified `tsc`, Vite build, Track 1 check, `26/26` targeted HUD tests, and full suite `1,876`
+  passed / `2` skipped / `0` failed. Open: merge, beta, G2 check.
 - 2026-12-12 UTC beta 1.0.288 (app only, bridge 1.0.282): Veil side curves; Prism full perspective, aligned dock.
 - 2026-12-12 UTC beta 1.0.287 (app only, bridge 1.0.282): Settings wording from his pen review (nine languages).
   Running: Veil side lines, Prism full perspective.

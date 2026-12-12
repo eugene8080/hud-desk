@@ -16,6 +16,41 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_2952ccb7ba7c`; branch
+`eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `479be24`, NOT merged back, no beta, no push):
+Veil Meridian Round 4 from Eugene's G2 check of beta `1.0.288` plus his two updates (work from concept art; remove
+EVERY glow/bloom/halo everywhere on Veil Meridian).
+- **Concept art study (`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 vis-dev\03-veil-meridian\g2-source-raw.png`)**:
+  the top canopy arcs are **concave-up** (`topCanopyY(u) = 32 - 22 * (1 - u)^2`: lowest beside `14:32` at `y = 32`,
+  sweeping upward to `y = 10` at outer tips `x = 62 / 514`), with weather (`21° · CLOUD · 78%`) and next meeting
+  (`NEXT 28M · DESIGN REVIEW`) bending smoothly `7.5 px` above each arc; left and right side clusters hug the outer
+  curved side lines (`leftArcX(y)`, `rightArcX(y)`) and fan symmetrically across the `y = 144` equator (tilting inward
+  down-right / down-left above equator, near-flat at equator, tilting up-right / up-left below equator); bottom
+  meridian rail curves upward over `bottomArcY(x)`.
+- **Zero glow everywhere (`app/src/hud-home/styles/veil-meridian.ts`)**: removed EVERY glow, bloom, halo, secondary
+  canopy sheen, and soft concentric orb falloff (`post()` is a strict no-op adding `0` lit pixels; `CRESCENT_WASH_INK`,
+  `CLOCK_BLOOM_PEAK`, `ORB_GLOW_INK`, `ORB_GLOW_RADIUS`, `RAIL_GLOW_PEAK` all `0`; crisp solid `r = 3.0` `L15` pearl
+  bead on the bottom rail; crisp elements only).
+- **Full curvature & side-panel perspective (`Off / Subtle / Full`)**: curved top canopy weather & meeting along
+  concave-up `topCanopyY(u)`, tilted every side-panel element (all 5 LLM usage bars + labels, all 4 right Markets rows
+  + 3 divider hairlines, left Messages + bullets, right Coding alerts + icons) via `4×` supersampled `Blex Mono 400`
+  with smooth 16-level optical AA (`VEIL_MIN_WARP_CAP = 4.5`, strictly vertical stems `skewX = 0`), and kept curved
+  meridian rail (`Off` = all strictly flat).
+- **Measured results (`576×288`, 16 levels, Demo)**: clear glass `95.0%`, `keepClear` `192 × 120` (`0` lit), `0` lit
+  pixels from `post()` glow passes, `maxFill = 0` everywhere, `minContrast = 10` on EVERY text run in both `Subtle`
+  and `Full` (`lowC = 0`, `hiFill = 0`, `clipped = 0`, `warn = 0`), `minContrast = 8` on `Off`.
+- **Previews & exports**: sent 3-panel (`concept | now 1.0.288 | after R4`) `compare-r4.png`, 3-panel `2×`
+  `zoom-r4-check.png`, `compare-perspective.png` (`Off | Subtle | Full`), and refreshed 6-style
+  `all-styles-combined.png` to Eugene's Telegram; exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\03-veil-meridian\`
+  and `...\all-styles-combined.png`.
+- **Tests & builds**: updated `docs/hud-home/styles/veil-meridian.md`, `tests/hud-style-veil-meridian.test.mjs` (asserts
+  `0` lit pixels from `post()`, concave-up top canopy, `maxFill = 0`, `minContrast = 10` in Subtle/Full, and all 7
+  regions curving/tilting `Off -> Subtle -> Full`), `tests/hud-text-perspective.test.mjs`, and 2 cross-style peak
+  bounds in `tests/hud-rain-archive.test.mjs`. Verified: targeted HUD tests `26/26` passed, `npx --prefix app tsc -p
+  app --noEmit` (0 errors), `npm --prefix app run build` (passed), `node scripts/build-hud-home-app.mjs --check` (up
+  to date), and full suite `node --test --test-concurrency=8 tests/*.test.mjs` (`1,876` passed, `2` skipped, `0`
+  failed). NOT done: merge to `main`, beta upload, push, or physical G2 check.
+
 2026-12-12 UTC beta 1.0.288 (app only, bridge 1.0.282): merged fc1cce4 (Antigravity: Veil Meridian side washes
 removed for thin curved side lines like the bottom curve, 94.8% clear glass; Prism Chassis 2-point perspective on
 every element under Subtle/Full incl. Blex Mono text, post-warp cap >= 4.5 px; 27 px dock aligned with the lower

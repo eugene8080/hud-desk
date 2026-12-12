@@ -1,21 +1,17 @@
-// Veil Meridian (track 2, concept 03): curved aperture HUD with thin tapering top canopy, opposing thin left/right
-// curved lines matching the bottom meridian curve (no side fade washes), borderless data clusters hugging the curves,
-// and a gently upward-curved bottom meridian rail with a luminous pearl orb and tight Bayer pattern-faded glow.
-//
-// Compact scale tuned to match Vector Ledger (v1.2) and Rain Archive:
-// - Apex clock 13.5 px, date/canopy 4.8 px, usage/markets/feeds 4.5-5.2 px, meridian rail 5.4-5.8 px (182 px span),
-//   wide unobstructed 224x136 central aperture (~78% clear glass), crisp >= 10-level text contrast over the soft washes.
+// Veil Meridian (track 2, concept 03): curved aperture HUD with thin tapering concave-up top canopy arcs,
+// opposing thin left/right curved lines matching the bottom meridian curve, borderless perspective data clusters
+// hugging all four arcs, and a crisp solid pearl bead on the bottom meridian rail. Zero glow/bloom anywhere
+// (Eugene, 2026-12-12: crisp elements only on 16-level G2).
 //
 // Perspective text (per-style setting 'Text perspective: Off / Subtle / Full', default 'full'):
-// - Off: strictly horizontal text baselines, horizontal bars/dividers, and flat rail labels.
-// - Subtle / Full: renders each warped text run at 4x on an offscreen canvas, warps along the veil arcs
-//   (canopy curve, radial crescent lens tilt, bottom meridian arc), and downsamples with 3x3 anti-aliasing into
-//   16 monochrome green levels. Small runs (< MIN_FULL_WARP_CAP after warping) automatically fall back to Subtle.
+// - Off: strictly horizontal text baselines, horizontal bars/dividers, flat canopy, and flat rail labels.
+// - Subtle / Full: renders every curved/tilted run at 4x on an offscreen canvas with smooth 16-level optical AA
+//   (top canopy wings curving along concave-up topCanopyY, side-panel bars/labels/values/lists/dividers following
+//   the curved side lines, bottom meridian rail curving along bottomArcY) while preserving post-warp cap >= 4.5 px.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import type { HudStyle, HudStyleFrame, ResolvedSlot, TextPerspective } from './types';
 import { CHAKRA_METRICS, chakraCss, chakraEm } from './veil-meridian/font';
-import { arcWarp, drawWarpedRun, effectivePerspective, type TextWarpSpec } from './text-warp';
-import { dither, HALO_RADIUS } from '../../fine-text';
+import { arcWarp, bladeWarp, drawWarpedRun, type TextWarpSpec } from './text-warp';
 
 const W = 576;
 const H = 288;
@@ -35,12 +31,13 @@ export function rightArcX(y: number): number {
   return W - leftArcX(y);
 }
 
-// Top canopy arcs cradling the compact centered apex clock.
+// Top canopy arcs cradling the compact centered apex clock (concave-up bowl matching concept art g2-source-raw.png:
+// lowest beside the clock at y=32, curving steadily upward to y=10 at the outer tips).
 const TOP_X_OUTER = 62;
-const TOP_X_INNER = 252;
+const TOP_X_INNER = 250;
 export function topCanopyY(u: number): number {
-  const c = clamp(u, 0, 1);
-  return 9 + 19 * Math.sin(c * Math.PI / 2);
+  const c = 1 - clamp(u, 0, 1);
+  return 32 - 22 * c * c;
 }
 
 // Bottom meridian arc bowing gently upward across the centre.
@@ -52,19 +49,17 @@ export function bottomArcY(x: number): number {
   return 264 + 19 * u * u;
 }
 
-// Small text (< 6 px cap, e.g. 4.8 px Blex Mono bars/markets/lists) stays strictly horizontal and unwarped
-// (matching Rain Archive's readability recipe) so 1px stems and lowercase counters stay sharp on G2.
-export const VEIL_MIN_WARP_CAP = 5.8;
+// Post-warp small-text cap-height floor preserved across all curved/tilted Blex Mono 400 runs.
+export const VEIL_MIN_WARP_CAP = 4.5;
 
-// Radial optical lens slope for crescent rows when cap >= VEIL_MIN_WARP_CAP; returns 0 for small text (< 5.8 px).
+// Radial optical lens slope for side-panel rows following the curved left/right aperture lines:
+// Off = strictly flat (0); Subtle = 52%; Full = 100% curved-lens convergence toward the y=144 equator.
 const SUBTLE_K = 0.52;
-export function crescentSlope(y: number, side: 'left' | 'right', mode: TextPerspective, cap: number): number {
-  if (cap < VEIL_MIN_WARP_CAP) return 0;
-  const eff = effectivePerspective(mode, cap);
-  if (eff === 'off') return 0;
-  const k = eff === 'full' ? 1 : SUBTLE_K;
+export function crescentSlope(y: number, side: 'left' | 'right', mode: TextPerspective, _cap?: number): number {
+  if (mode === 'off') return 0;
+  const k = mode === 'full' ? 1 : SUBTLE_K;
   const t = clamp((y - SIDE_CY) / SIDE_HALF, -1, 1);
-  const fullSlope = (side === 'left' ? -t : t) * 0.135;
+  const fullSlope = (side === 'left' ? -t : t) * 0.14;
   return fullSlope * k;
 }
 
@@ -110,33 +105,33 @@ export const VEIL_MERIDIAN_SLOTS: VeilSlot[] = [
   makeSlot({ id: 'date', kind: 'readout', field: 'date', role: 'date', x: 288, y: 36, w: 80, cap: 4.8, brightness: 15 }),
 
   // Top-left canopy: weather (temp · cond · humidity)
-  makeSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'canopy', row: 'topL', order: 0, align: 'right', x: 152, y: 15, w: 36, cap: 5.0, brightness: 15, sep: ' · ' }),
-  makeSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'canopy', row: 'topL', order: 1, align: 'right', x: 174, y: 15, w: 46, cap: 5.0, brightness: 15, sep: ' · ' }),
-  makeSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'canopy', row: 'topL', order: 2, align: 'right', x: 194, y: 15, w: 36, cap: 5.0, brightness: 15, sep: ' · ' }),
+  makeSlot({ id: 'wx1', kind: 'readout', field: 'weather.temp', role: 'canopy', row: 'topL', order: 0, align: 'right', x: 152, y: 20, w: 36, cap: 5.0, brightness: 15, sep: ' · ' }),
+  makeSlot({ id: 'wx2', kind: 'readout', field: 'weather.cond', role: 'canopy', row: 'topL', order: 1, align: 'right', x: 174, y: 20, w: 46, cap: 5.0, brightness: 15, sep: ' · ' }),
+  makeSlot({ id: 'wx3', kind: 'readout', field: 'weather.humidity', role: 'canopy', row: 'topL', order: 2, align: 'right', x: 194, y: 20, w: 36, cap: 5.0, brightness: 15, sep: ' · ' }),
 
   // Top-right canopy: next meeting countdown & title
-  makeSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'canopy', row: 'topR', order: 0, align: 'left', x: 386, y: 15, w: 54, cap: 5.0, brightness: 15, prefix: 'NEXT ', sep: ' · ' }),
-  makeSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'canopy', row: 'topR', order: 1, align: 'left', x: 432, y: 15, w: 94, cap: 5.0, brightness: 15, upper: true, sep: ' · ' }),
+  makeSlot({ id: 'mtg1', kind: 'readout', field: 'meeting.in', role: 'canopy', row: 'topR', order: 0, align: 'left', x: 386, y: 20, w: 54, cap: 5.0, brightness: 15, prefix: 'NEXT ', sep: ' · ' }),
+  makeSlot({ id: 'mtg2', kind: 'readout', field: 'meeting.title', role: 'canopy', row: 'topR', order: 1, align: 'left', x: 432, y: 20, w: 94, cap: 5.0, brightness: 15, upper: true, sep: ' · ' }),
 
-  // Left crescent: 5 compact LLM usage bars (flat 4.8 px Blex Mono 400 on L0 black, 14 px pitch)
-  makeSlot({ id: 'u1', kind: 'bar', field: 'claude.5h', role: 'meter', x: 76, y: 102, w: 72, h: 3, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'u2', kind: 'bar', field: 'claude.week', role: 'meter', x: 73, y: 116, w: 72, h: 3, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'u3', kind: 'bar', field: 'codex.week', role: 'meter', x: 71, y: 130, w: 72, h: 3, cap: 4.8, brightness: 15 }),
+  // Left side: 5 compact LLM usage bars (Blex Mono 400 4.8 px, 16 px pitch; follows left curve in Subtle/Full)
+  makeSlot({ id: 'u1', kind: 'bar', field: 'claude.5h', role: 'meter', x: 76, y: 96, w: 72, h: 3, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'u2', kind: 'bar', field: 'claude.week', role: 'meter', x: 73, y: 112, w: 72, h: 3, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'u3', kind: 'bar', field: 'codex.week', role: 'meter', x: 71, y: 128, w: 72, h: 3, cap: 4.8, brightness: 15 }),
   makeSlot({ id: 'u4', kind: 'bar', field: 'cursor.plan', role: 'meter', x: 71, y: 144, w: 72, h: 3, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'u5', kind: 'bar', field: 'agy.gemini.week', role: 'meter', x: 73, y: 158, w: 72, h: 3, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'u5', kind: 'bar', field: 'agy.gemini.week', role: 'meter', x: 73, y: 160, w: 72, h: 3, cap: 4.8, brightness: 15 }),
 
-  // Left crescent: newest rolling messages (flat 4.8 px Blex Mono 400, 11.5 px pitch; fits full Demo sentences)
-  makeSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', align: 'left', x: 102, y: 184, w: 134, lines: 3, step: 11.5, cap: 4.8, brightness: 15 }),
+  // Left side: newest rolling messages (Blex Mono 400 4.75 px, 13 px pitch; follows lower-left curve in Subtle/Full)
+  makeSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', align: 'left', x: 102, y: 186, w: 138, lines: 3, step: 13, cap: 4.75, brightness: 15 }),
 
-  // Right crescent: compact markets glance (flat 5.0 px exchange, 4.8 px rows, 15 px pitch)
-  makeSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'market', row: 'm1', align: 'right', x: 486, y: 108, w: 104, cap: 5.0, brightness: 15 }),
-  makeSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'market', row: 'm2', align: 'right', x: 486, y: 123, w: 104, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'market', row: 'm3', align: 'right', x: 486, y: 138, w: 104, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 0, align: 'right', x: 472, y: 153, w: 60, cap: 4.8, brightness: 15 }),
-  makeSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 1, align: 'right', x: 514, y: 153, w: 46, cap: 4.8, brightness: 15 }),
+  // Right side: compact markets glance (Blex Mono 400 4.8-5.0 px, 16 px pitch; follows right curve in Subtle/Full)
+  makeSlot({ id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, role: 'market', row: 'm1', align: 'right', x: 486, y: 104, w: 104, cap: 5.0, brightness: 15 }),
+  makeSlot({ id: 'ix1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, role: 'market', row: 'm2', align: 'right', x: 486, y: 120, w: 104, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'ix2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, role: 'market', row: 'm3', align: 'right', x: 486, y: 136, w: 104, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'tk1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 0, align: 'right', x: 472, y: 152, w: 60, cap: 4.8, brightness: 15 }),
+  makeSlot({ id: 'tk2', kind: 'readout', field: 'ticker.change', params: { ticker: 'NVDA' }, role: 'market', row: 'm4', order: 1, align: 'right', x: 514, y: 152, w: 46, cap: 4.8, brightness: 15 }),
 
-  // Right crescent: coding notifications (2 lines, flat 4.8 px Blex Mono 400)
-  makeSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', align: 'right', x: 486, y: 184, w: 106, lines: 2, step: 12, cap: 4.8, brightness: 15 }),
+  // Right side: coding notifications (2 lines, Blex Mono 400 4.8 px, 14 px pitch; follows lower-right curve in Subtle/Full)
+  makeSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', align: 'right', x: 486, y: 186, w: 106, lines: 2, step: 14, cap: 4.8, brightness: 15 }),
 
   // Bottom meridian rail (compact 5.8 px cap, 6.2 px selected, 184 px span; curves along meridian arc)
   makeSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 254, w: 184, cap: 5.8, brightness: 15 }),
@@ -310,20 +305,30 @@ export function veilMeridian(_hud?: HudRenderer): HudStyle {
 
 type Piece = { text: string; level: number };
 
-// Per-frame text/bar clearance boxes recorded during draw() so post() keeps a HALO_RADIUS (2 px) pure-black
-// margin around every text run inside the 8x8 Bayer crescent washes (like fine-text.ts Reader backgrounds).
-const frameHaloBoxes = new WeakMap<HudStyleFrame, [number, number, number, number][]>();
-
 function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const R: HudReport = { slots: [], texts: [], warnings: [] };
-  const haloBoxes: [number, number, number, number][] = [];
-  frameHaloBoxes.set(f, haloBoxes);
   const fallback = pixelFallbackFont(f.hud);
   const mode: TextPerspective = f.perspective ?? 'full';
+  const perspK = mode === 'off' ? 0 : mode === 'subtle' ? SUBTLE_K : 1;
   const baseInk = parseHexInk(f.design.global.ink);
   const levelRgb = (level: number): [number, number, number] => {
     const k = clamp(Math.round(level), 0, 15) / 15;
     return [Math.round(baseInk[0] * k), Math.round(baseInk[1] * k), Math.round(baseInk[2] * k)];
+  };
+
+  // Build side-curve perspective warp for any left/right side element (bars, labels, markets, lists).
+  // Strictly vertical stems (skewX = 0) and gentle projective taper keeping post-warp cap >= 4.5 px everywhere.
+  const makeSideWarp = (
+    side: 'left' | 'right',
+    ax: number,
+    ay: number,
+    uMin: number,
+    uMax: number,
+  ): TextWarpSpec | undefined => {
+    if (perspK === 0) return undefined;
+    const slope = crescentSlope(ay, side, mode);
+    const taperY = (side === 'left' ? -0.00024 : 0.00024) * perspK;
+    return bladeWarp(ax, ay, { slope, skewX: 0, taperY, uMin, uMax });
   };
 
   const px = (x: number, y: number, w: number, h: number, level: number) => {
@@ -440,7 +445,6 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       });
       if (s.trim()) {
         R.texts.push({ slot: slotId, text: s, x0: box[0], y0: box[1], x1: box[2], y1: box[3], clipped: fitted.clipped });
-        if (slotId !== 'time') haloBoxes.push([box[0] - HALO_RADIUS, box[1] - HALO_RADIUS, box[2] + HALO_RADIUS, box[3] + HALO_RADIUS]);
       }
       return width;
     }
@@ -451,7 +455,6 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const yBot = hasFallback ? Math.max(base + Math.ceil(font.cap * 0.3), Math.round(y + 6)) : base + Math.ceil(font.cap * 0.3);
     if (s.trim()) {
       R.texts.push({ slot: slotId, text: s, x0, y0: yTop, x1: x0 + width, y1: yBot, clipped: fitted.clipped });
-      if (slotId !== 'time') haloBoxes.push([x0 - HALO_RADIUS, yTop - HALO_RADIUS, x0 + width + HALO_RADIUS, yBot + HALO_RADIUS]);
     }
     return width;
   };
@@ -540,18 +543,16 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     }
   };
 
-  // Top canopy arcs (left & right symmetric wings cradling the clock)
+  // Top canopy arcs (left & right crisp symmetric concave-up wings cradling the clock; no secondary glow sheen)
   const canopySpan = TOP_X_INNER - TOP_X_OUTER;
   const canopyLevel = (u: number) => {
     const fadeIn = Math.pow(clamp(u / 0.88, 0, 1), 1.35);
     const tipSoft = u > 0.92 ? 1 - (u - 0.92) / 0.08 * 0.35 : 1;
-    return clamp(9 * fadeIn * tipSoft, 1, 9);
+    return clamp(9.5 * fadeIn * tipSoft, 1, 10);
   };
-  const canopyWidth = (u: number) => 0.5 + 0.95 * Math.pow(clamp(u, 0, 1), 1.1);
-  strokeTaperedCurve(36, u => [TOP_X_OUTER + canopySpan * u, topCanopyY(u)], canopyLevel, canopyWidth);
-  strokeTaperedCurve(18, u => [TOP_X_OUTER + canopySpan * (0.45 + 0.53 * u), topCanopyY(0.45 + 0.53 * u) + 1.5], u => 2.6 * Math.sin(u * Math.PI), () => 0.75);
-  strokeTaperedCurve(36, u => [W - (TOP_X_OUTER + canopySpan * u), topCanopyY(u)], canopyLevel, canopyWidth);
-  strokeTaperedCurve(18, u => [W - (TOP_X_OUTER + canopySpan * (0.45 + 0.53 * u)), topCanopyY(0.45 + 0.53 * u) + 1.5], u => 2.6 * Math.sin(u * Math.PI), () => 0.75);
+  const canopyWidth = (u: number) => 0.5 + 1.0 * Math.pow(clamp(u, 0, 1), 1.1);
+  strokeTaperedCurve(44, u => [TOP_X_OUTER + canopySpan * u, topCanopyY(u)], canopyLevel, canopyWidth);
+  strokeTaperedCurve(44, u => [W - (TOP_X_OUTER + canopySpan * u), topCanopyY(u)], canopyLevel, canopyWidth);
 
   // Left & right thin curved lines (exact same tapered curve style as the bottom meridian curve; no side fade glow)
   const sideLevel = (t: number) => { const s = 2 * t - 1; return clamp(9.5 * Math.pow(Math.max(0, 1 - s * s), 1.25), 0, 10); };
@@ -647,29 +648,29 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       else pieces.push({ text: val, level: r.warn ? 15 : (c.brightness <= 6 ? c.brightness : 15) });
     });
 
-    const anchorX = isLeftWing ? 248 : 328;
+    const anchorX = isLeftWing ? 246 : 330;
     const maxW = isLeftWing ? 136 : 152;
     const shrinkIdx = isLeftWing ? 0 : pieces.length - 1;
-    const eff = first.meta.cap >= VEIL_MIN_WARP_CAP ? effectivePerspective(mode, first.meta.cap) : 'off';
     let canopyWarp: TextWarpSpec | undefined;
     let baseY = first.slot.y;
-    if (eff !== 'off') {
-      const k = eff === 'full' ? 1 : SUBTLE_K;
-      baseY = 19;
-      const anchorArcY = topCanopyY((TOP_X_INNER - TOP_X_OUTER) / canopySpan);
+    if (perspK > 0) {
+      // Curve top-left weather & top-right meeting smoothly along concave-up topCanopyY (7.5 px above the arc, matching concept).
+      const anchorU = clamp((anchorX <= W / 2 ? anchorX - TOP_X_OUTER : W - TOP_X_OUTER - anchorX) / canopySpan, 0, 1);
+      const anchorArcY = topCanopyY(anchorU);
+      baseY = first.slot.y + perspK * (anchorArcY - 7.5 - first.slot.y);
       const wingY = (x: number) => {
         const u = isLeftWing
           ? clamp((x - TOP_X_OUTER) / canopySpan, 0, 1)
           : clamp((W - TOP_X_OUTER - x) / canopySpan, 0, 1);
-        return baseY + k * (topCanopyY(u) - anchorArcY);
+        return baseY + perspK * (topCanopyY(u) - anchorArcY);
       };
-      canopyWarp = arcWarp(anchorX, wingY, { normalTilt: eff === 'full' ? 0.9 : 0.7 });
+      canopyWarp = arcWarp(anchorX, wingY, { normalTilt: mode === 'full' ? 0.85 : 0.48 });
     }
     const box = drawPieces(pieces, anchorX, baseY, font, isLeftWing ? 'right' : 'left', first.slot.id, maxW, shrinkIdx, canopyWarp, anchorX);
     for (const { slot: c } of entries) R.slots.push({ id: c.id, kind: c.kind, box });
   }
 
-  // ---- 4. Right Crescent Markets Glance (flat crisp Blex Mono 400 on pure L0 black) -----
+  // ---- 4. Right Side Markets Glance (follows right curve in Subtle/Full; flat in Off) ---
   const marketOrder = [...marketRows.entries()].sort((a, b) => a[1][0].slot.y - b[1][0].slot.y);
   marketOrder.forEach(([, entries], rowIdx) => {
     entries.sort((a, b) => (a.meta.order ?? 0) - (b.meta.order ?? 0));
@@ -679,9 +680,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const x0 = RIGHT_COL_X0;
     const rowW = Math.max(60, x1 - x0);
     const font: LocalFont = { family: 'blexmono', cap: first.meta.cap };
-    const slope = crescentSlope(y, 'right', mode, first.meta.cap);
-    const rowMidX = (x0 + x1) / 2;
-    const warp = undefined;
+    const slope = crescentSlope(y, 'right', mode);
+    const warp = makeSideWarp('right', x1, y, -rowW, 0);
 
     let rowBox: [number, number, number, number];
     if (entries.length === 1) {
@@ -689,11 +689,11 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       const r = res.get(c.id)!;
       const label = (r.short || c.field).toUpperCase();
       const value = formatMarketVal(r);
-      const labelW = drawText(label, x0, y, font, c.brightness <= 6 ? c.brightness : 15, 'left', c.id, rowW * 0.56, warp, rowMidX);
+      const labelW = drawText(label, x0, y, font, c.brightness <= 6 ? c.brightness : 15, 'left', c.id, rowW * 0.56, warp, x1);
       const valMax = Math.max(24, rowW - labelW - 3);
-      drawText(value, x1, y, font, c.brightness <= 6 ? c.brightness : 15, 'right', c.id, valMax, warp, rowMidX);
-      const halfSpanY = Math.abs(slope) * (rowW / 2);
-      rowBox = [x0, y - first.meta.cap / 2 - halfSpanY - 1, x1, y + first.meta.cap / 2 + halfSpanY + 2];
+      drawText(value, x1, y, font, c.brightness <= 6 ? c.brightness : 15, 'right', c.id, valMax, warp, x1);
+      const dropY = slope * (-rowW);
+      rowBox = [x0, Math.min(y, y + dropY) - first.meta.cap / 2 - 1, x1, Math.max(y, y + dropY) + first.meta.cap / 2 + 2];
       R.slots.push({ id: c.id, kind: c.kind, box: rowBox });
     } else {
       const r0 = res.get(entries[0].slot.id)!;
@@ -703,43 +703,53 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       const b1 = entries[1].slot.brightness;
       if (sameShort) {
         const label = compactTickerLabel(r0.short);
-        const labelW = drawText(label, x0, y, font, Math.max(b0, b1) <= 6 ? Math.max(b0, b1) : 15, 'left', entries[0].slot.id, rowW * 0.44, warp, rowMidX);
+        const labelW = drawText(label, x0, y, font, Math.max(b0, b1) <= 6 ? Math.max(b0, b1) : 15, 'left', entries[0].slot.id, rowW * 0.44, warp, x1);
         const valRoom = Math.max(36, rowW - labelW - 3);
         const combined = `${formatCompactPrice(r0)} ${formatMarketVal(r1)}`;
-        drawText(combined, x1, y, font, Math.max(b0, b1) <= 6 ? Math.max(b0, b1) : 15, 'right', entries[1].slot.id, valRoom, warp, rowMidX);
+        drawText(combined, x1, y, font, Math.max(b0, b1) <= 6 ? Math.max(b0, b1) : 15, 'right', entries[1].slot.id, valRoom, warp, x1);
       } else {
         const combined = `${r0.short} ${formatCompactPrice(r0)} ${r1.short} ${formatMarketVal(r1)}`;
-        drawText(combined, x1, y, font, Math.max(b0, b1) <= 6 ? Math.max(b0, b1) : 15, 'right', entries[0].slot.id, rowW, warp, rowMidX);
+        drawText(combined, x1, y, font, Math.max(b0, b1) <= 6 ? Math.max(b0, b1) : 15, 'right', entries[0].slot.id, rowW, warp, x1);
       }
-      const halfSpanY = Math.abs(slope) * (rowW / 2);
-      rowBox = [x0, y - first.meta.cap / 2 - halfSpanY - 1, x1, y + first.meta.cap / 2 + halfSpanY + 2];
+      const dropY = slope * (-rowW);
+      rowBox = [x0, Math.min(y, y + dropY) - first.meta.cap / 2 - 1, x1, Math.max(y, y + dropY) + first.meta.cap / 2 + 2];
       for (const { slot: c } of entries) R.slots.push({ id: c.id, kind: c.kind, box: rowBox });
     }
 
-    // Whisper-thin divider line beneath rows 1..3.
+    // Whisper-thin divider line beneath rows 1..3 following the exact right-side curve perspective.
     if (rowIdx < marketOrder.length - 1) {
-      const divY = Math.round(y + 7.5);
+      const divY = y + 8;
       const avgB = entries.reduce((sum, e) => sum + e.slot.brightness, 0) / entries.length;
-      const divLvl = avgB <= 6 ? 1 : 2;
-      ctx.fillStyle = f.ink(divLvl);
-      ctx.fillRect(x0, divY, rowW, 1);
+      const divLvl = avgB <= 6 ? 1 : 2.5;
+      if (slope !== 0) {
+        const divSlope = crescentSlope(divY, 'right', mode);
+        ctx.strokeStyle = f.ink(Math.round(divLvl));
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(x0, divY + divSlope * (x0 - x1));
+        ctx.lineTo(x1, divY);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = f.ink(Math.round(divLvl));
+        ctx.fillRect(x0, Math.round(divY), rowW, 1);
+      }
     }
   });
 
-  // ---- 5. Left Crescent LLM Usage Bars (flat crisp 4.8 px Blex Mono 400 + slim horizontal bars) ---
+  // ---- 5. Left Side LLM Usage Bars (Blex Mono 400 + bars following left curve in Subtle/Full; flat in Off) ---
   function drawMeter(s: HudSlot, meta: VeilSlotMeta, r: ResolvedSlot): [number, number, number, number] {
     const x0 = Math.round(leftArcX(s.y) + 18);
     const barW = Math.min(meta.w ?? 72, 154 - x0);
     const font: LocalFont = { family: 'blexmono', cap: meta.cap };
     const label = METER_LABEL[s.field] ?? (r.short || s.field).toUpperCase();
-    const slope = crescentSlope(s.y, 'left', mode, meta.cap);
     const textY = s.y - 3.5;
+    const slope = crescentSlope(s.y, 'left', mode);
+    const warp = makeSideWarp('left', x0, textY, 0, Math.max(barW, 88));
 
-    drawText(`${label} ${r.full}`, x0, textY, font, s.brightness <= 6 ? s.brightness : 15, 'left', s.id, Math.max(barW, 88));
+    drawText(`${label} ${r.full}`, x0, textY, font, s.brightness <= 6 ? s.brightness : 15, 'left', s.id, Math.max(barW, 88), warp, x0);
 
-    // Slim horizontal track + glowing fill bar beneath the label (with 1 px clearance from Bayer wash dots).
-    const trackY = Math.round(s.y + 2.5);
-    haloBoxes.push([x0 - 1, trackY - 2, x0 + barW + 1, trackY + 3]);
+    // Slim track + glowing fill bar directly beneath the label, tilted along the exact same curve slope.
+    const trackY = s.y + 5.0;
     const min = typeof s.min === 'number' ? s.min : r.min;
     const max = typeof s.max === 'number' ? s.max : r.max;
     const span = max > min ? max - min : 1;
@@ -853,25 +863,24 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         // Generous room for full unclipped Demo sentences while staying cleanly left of keepClear (x=192).
         maxW = Math.max(40, 191 - x0);
       }
-      const slope = crescentSlope(y, isRight ? 'right' : 'left', mode, meta.cap);
-      const anchorX = x0;
-      const warp = undefined;
+      const side: 'left' | 'right' = isRight ? 'right' : 'left';
+      const anchorX = isRight ? x0 + maxW : x0;
+      const warp = makeSideWarp(side, anchorX, y, isRight ? -maxW : 0, isRight ? 0 : maxW);
 
       const markW = it.mark === 'done' ? 9 : it.mark === 'wait' ? 8 : 6;
+      const [mx, my] = warp ? warp.forward((x0 + 2) - anchorX, 0) : [x0 + 2, y];
       if (it.mark === 'wait') {
         const dLvl = s.brightness <= 6 ? s.brightness : 15;
-        drawDiamond(x0 + 2, y + slope * 2, dLvl);
+        drawDiamond(mx, my, dLvl);
       } else if (it.mark === 'done') {
-        drawCheck(x0 + 0.5, y + slope * 2, s.brightness <= 6 ? s.brightness : lv(s.brightness, 0));
+        drawCheck(mx - 1.5, my, s.brightness <= 6 ? s.brightness : lv(s.brightness, 0));
       } else {
-        const by = y + slope * 1.5;
         ctx.fillStyle = f.ink(s.brightness <= 6 ? s.brightness : lv(s.brightness, 1));
         ctx.beginPath();
-        ctx.arc(x0 + 1.8, by + 0.3, 1.3, 0, Math.PI * 2);
+        ctx.arc(mx, my + 0.3, 1.3, 0, Math.PI * 2);
         ctx.fill();
-        px(x0 + 1, by, 2, 2, s.brightness <= 6 ? s.brightness : lv(s.brightness, 1));
+        px(mx - 1, my, 2, 2, s.brightness <= 6 ? s.brightness : lv(s.brightness, 1));
       }
-      haloBoxes.push([x0 - HALO_RADIUS, y - Math.ceil(meta.cap / 2) - HALO_RADIUS, x0 + markW, y + Math.ceil(meta.cap / 2) + HALO_RADIUS]);
 
       const pieces: Piece[] = [];
       const dim = s.brightness <= 6;
@@ -921,19 +930,16 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       const isBall = i === ballIdx;
       const isLast = i === activeIdx;
       const cap = isBall ? meta.cap + 0.4 : meta.cap;
-      const eff = effectivePerspective(mode, cap);
-      // Keep unselected rail labels whispering softly (>= 10 contrast even near pearl glow) while active stays peak L15 + larger cap + pearl.
       const level = isBall ? 15 : isLast ? 13 : 13;
 
-      if (eff === 'off') {
+      if (perspK === 0) {
         const flatY = 252;
         drawText(mod, mx, flatY, { family: 'chakra', cap }, level, 'center', s.id, sp - 3);
         minY = Math.min(minY, flatY - cap / 2 - 1);
       } else {
-        const k = eff === 'full' ? 1 : SUBTLE_K;
         const apexY = bottomArcY(W / 2) - 13;
-        const railCurveY = (x: number) => apexY + k * (bottomArcY(x) - bottomArcY(W / 2));
-        const warp = arcWarp(mx, railCurveY, { normalTilt: eff === 'full' ? 0.92 : 0.55 });
+        const railCurveY = (x: number) => apexY + perspK * (bottomArcY(x) - bottomArcY(W / 2));
+        const warp = arcWarp(mx, railCurveY, { normalTilt: mode === 'full' ? 0.92 : 0.55 });
         const beforeLen = R.texts.length;
         drawText(mod, mx, railCurveY(mx), { family: 'chakra', cap }, level, 'center', s.id, sp - 3, warp, mx);
         if (R.texts.length > beforeLen) minY = Math.min(minY, R.texts[R.texts.length - 1].y0);
@@ -941,21 +947,13 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       maxY = Math.max(maxY, arcY + 4);
     });
 
-    // Luminous pearl orb riding the meridian curve beneath the selected module (compact r=3.2 bead).
+    // Crisp solid pearl orb riding the meridian curve beneath the selected module (no glow or soft falloff rings).
     const bx = at(ballIdx);
     const by = bottomArcY(bx);
-    const pearlRings: [number, number][] = [
-      [ORB_CORE_RADIUS, 7],
-      [2.4, 12],
-      [1.6, 14],
-      [1.0, 15],
-    ];
-    for (const [rad, lvl] of pearlRings) {
-      ctx.fillStyle = f.ink(lvl);
-      ctx.beginPath();
-      ctx.arc(bx, by, rad, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.fillStyle = f.ink(15);
+    ctx.beginPath();
+    ctx.arc(bx, by, ORB_CORE_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
     px(bx - 1, by - 1, 3, 3, 15);
 
     return [x0, minY, x0 + totalW, Math.min(H, maxY)];
@@ -1035,168 +1033,37 @@ function listItems(field: string, d: HudData): ListItem[] {
   return [];
 }
 
-// ---- 8x8 Bayer pattern-faded glows (reusing fine-text.ts dither(k) in absolute screen coords; side washes removed) ---
-export const CRESCENT_WASH_INK = 0;    // side fading glow removed completely (Eugene, 2026-12-12); thin side curves only
+// ---- Zero glow/bloom anywhere (Eugene, 2026-12-12: crisp elements only on 16-level G2) ---
+export const CRESCENT_WASH_INK = 0;
 export const CRESCENT_WASH_PEAK = 0;
-export const CLOCK_BLOOM_RADIUS = 3;   // tight r=3 clock glow field (fixed L3 ink, Bayer pattern fade)
-export const CLOCK_BLOOM_PEAK = 3;
-export const ORB_CORE_RADIUS = 3.2;    // compact pearl bead radius
-export const ORB_GLOW_RADIUS = 5;      // faint pattern-faded orb halo gone past 5 px from pearl edge (matches clock bloom)
-export const ORB_GLOW_INK = 3;         // single fixed low ink level (L3, within clock bloom peak)
-export const RAIL_GLOW_PEAK = ORB_GLOW_INK;
+export const CLOCK_BLOOM_RADIUS = 0;
+export const CLOCK_BLOOM_GAIN = 0;
+export const CLOCK_BLOOM_PEAK = 0;
+export const ORB_CORE_RADIUS = 3.0;
+export const ORB_GLOW_RADIUS = 0;
+export const ORB_GLOW_INK = 0;
+export const RAIL_GLOW_PEAK = 0;
 
-// Pre-built fine-text.ts 8x8 Bayer dither predicates for stepped fill fractions (1/2 -> 1/32 of 16).
-const BAYER_STEPS = new Map<number, (x: number, y: number) => boolean>([
-  [8, dither(8)],
-  [5, dither(5)],
-  [4, dither(4)],
-  [2.5, dither(2.5)],
-  [2, dither(2)],
-  [1, dither(1)],
-  [0.5, dither(0.5)],
-]);
-const bayerLit = (k: number, x: number, y: number) => k > 0 && !!BAYER_STEPS.get(k)?.(x, y);
-
-// Stepped fill fraction (in sixteenths) for the bottom orb halo, falling monotonically with distance from pearl edge.
-export function orbGlowFillSixteenths(edgeDist: number): number {
-  if (edgeDist <= 0 || edgeDist > ORB_GLOW_RADIUS) return 0;
-  if (edgeDist <= 1) return 8; // 1/2
-  if (edgeDist <= 2) return 5; // 5/16
-  if (edgeDist <= 3) return 4; // 1/4
-  if (edgeDist <= 4) return 2; // 1/8
-  return 1;                    // 1/16, gone past 5 px
-}
-
-// Screen-space pattern fade for the bottom orb halo: fixed low ink level, continuous absolute (x, y) Bayer pattern.
-export function orbGlowLit(x: number, y: number, bx: number, by: number): boolean {
-  return bayerLit(orbGlowFillSixteenths(Math.hypot(x - bx, y - by) - ORB_CORE_RADIUS), x, y);
-}
-
-// Stepped fill fraction (in sixteenths) for the clock glow field (0..1 box-blur intensity -> 1/2 .. 1/16 -> 0).
-export function clockGlowFillSixteenths(fieldVal: number): number {
-  if (fieldVal <= 0.04) return 0;
-  if (fieldVal >= 0.34) return 8; // 1/2
-  if (fieldVal >= 0.24) return 5; // 5/16
-  if (fieldVal >= 0.16) return 4; // 1/4
-  if (fieldVal >= 0.10) return 2; // 1/8
-  return 1;                       // 1/16
-}
-
-// Side crescent washes removed completely (2026-12-12): always 0 / false.
 export function crescentWashEnvelope(_x: number, _y: number, _side: 'left' | 'right'): number {
   return 0;
 }
-
 export function crescentWashFillSixteenths(_norm: number): number {
   return 0;
 }
-
 export function crescentWashLit(_x: number, _y: number, _side: 'left' | 'right'): boolean {
   return false;
 }
-
 export function crescentWashLevel(_x: number, _y: number, _side: 'left' | 'right'): number {
   return 0;
 }
-
-export function railGlowLevel(x: number, y: number, bx: number, by: number): number {
-  return orbGlowLit(x, y, bx, by) ? ORB_GLOW_INK : 0;
+export function orbGlowLevel(_x: number, _y: number, _bx: number, _by: number): number {
+  return 0;
+}
+export function railGlowLevel(_x: number, _y: number, _bx: number, _by: number): number {
+  return 0;
 }
 
-// ---- Atmospheric Post-Processing (8x8 Bayer Pattern Fade on Clock Glow & Bottom Orb; no side washes) ---
-function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame): void {
-  const ink = parseHexInk(f.design.global.ink);
-  const ch = ink[1] >= ink[0] && ink[1] >= ink[2] ? 1 : ink[0] >= ink[2] ? 0 : 2;
-  const full = Math.max(1, ink[ch]);
-
-  const kc = f.design.global.keepClear ?? { w: 192, h: 120 };
-  const kcX0 = Math.floor(w / 2 - kc.w / 2);
-  const kcX1 = Math.ceil(w / 2 + kc.w / 2);
-  const kcY0 = Math.floor(h / 2 - kc.h / 2);
-  const kcY1 = Math.ceil(h / 2 + kc.h / 2);
-  const inKeepClear = (x: number, y: number) => x >= kcX0 && x < kcX1 && y >= kcY0 && y < kcY1;
-
-  const haloBoxes = frameHaloBoxes.get(f) ?? [];
-  const inTextHalo = (x: number, y: number) => {
-    for (let i = 0; i < haloBoxes.length; i++) {
-      const b = haloBoxes[i];
-      if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) return true;
-    }
-    return false;
-  };
-
-  const levelAt = (i: number) => rgba[i * 4 + ch] / full;
-  const raise = (x: number, y: number, v: number) => {
-    if (x < 0 || x >= w || y < 0 || y >= h || inKeepClear(x, y)) return;
-    const i = y * w + x;
-    if (v > levelAt(i)) {
-      rgba[i * 4] = Math.round(ink[0] * v);
-      rgba[i * 4 + 1] = Math.round(ink[1] * v);
-      rgba[i * 4 + 2] = Math.round(ink[2] * v);
-      rgba[i * 4 + 3] = 255;
-    }
-  };
-
-  // 1. Clock glow: tight r=3 box-blur intensity mapped onto 8x8 Bayer pattern at fixed L3 ink (skipping date halo).
-  const clockSlot = f.design.slots.find(s => s.show && ((s as VeilSlot).role === 'clock' || s.id === 'time'));
-  if (clockSlot) {
-    const ax0 = clamp(Math.floor(clockSlot.x - 32), 0, w - 1);
-    const ax1 = clamp(Math.ceil(clockSlot.x + 32), 0, w - 1);
-    const ay0 = clamp(Math.floor(clockSlot.y - 12), 0, h - 1);
-    const ay1 = clamp(Math.ceil(clockSlot.y + 12), 0, h - 1);
-    const bw = ax1 - ax0 + 1;
-    const bh = ay1 - ay0 + 1;
-    if (bw > 1 && bh > 1) {
-      const src = new Float32Array(bw * bh);
-      const tmp = new Float32Array(bw * bh);
-      for (let yy = 0; yy < bh; yy++) {
-        for (let xx = 0; xx < bw; xx++) src[yy * bw + xx] = levelAt((ay0 + yy) * w + (ax0 + xx));
-      }
-      const r = CLOCK_BLOOM_RADIUS;
-      const span = 2 * r + 1;
-      for (let yy = 0; yy < bh; yy++) {
-        for (let xx = 0; xx < bw; xx++) {
-          let sum = 0;
-          for (let k = -r; k <= r; k++) sum += src[yy * bw + clamp(xx + k, 0, bw - 1)];
-          tmp[yy * bw + xx] = sum / span;
-        }
-      }
-      const clockV = CLOCK_BLOOM_PEAK / 15;
-      for (let yy = 0; yy < bh; yy++) {
-        for (let xx = 0; xx < bw; xx++) {
-          let sum = 0;
-          for (let k = -r; k <= r; k++) sum += tmp[clamp(yy + k, 0, bh - 1) * bw + xx];
-          const gx = ax0 + xx;
-          const gy = ay0 + yy;
-          if (inTextHalo(gx, gy)) continue;
-          const fk = clockGlowFillSixteenths(sum / span);
-          if (bayerLit(fk, gx, gy)) raise(gx, gy, clockV);
-        }
-      }
-    }
-  }
-
-  // 3. Bottom orb halo: small, faint 8x8 Bayer pattern fade (fixed L3 ink, <= 5 px past pearl edge).
-  const railSlot = f.design.slots.find(s => s.show && s.kind === 'modules');
-  if (railSlot) {
-    const mods = f.rail.modules.length ? f.rail.modules : ['CODE'];
-    const n = mods.length;
-    const totalW = Math.min((railSlot.w as number | undefined) ?? 184, 210);
-    const sp = totalW / n;
-    const ballIdx = clamp(Math.round(f.rail.ball), 0, n - 1);
-    const bx = railSlot.x - totalW / 2 + sp * (ballIdx + 0.5);
-    const by = bottomArcY(bx);
-
-    const maxR = Math.ceil(ORB_CORE_RADIUS + ORB_GLOW_RADIUS + 1);
-    const yStart = Math.max(kcY1 + 1, Math.floor(by - maxR));
-    const yEnd = Math.min(h - 1, Math.ceil(by + maxR));
-    const xStart = Math.max(0, Math.floor(bx - maxR));
-    const xEnd = Math.min(w - 1, Math.ceil(bx + maxR));
-    const orbV = ORB_GLOW_INK / 15;
-    for (let y = yStart; y <= yEnd; y++) {
-      for (let x = xStart; x <= xEnd; x++) {
-        if (!inTextHalo(x, y) && orbGlowLit(x, y, bx, by)) raise(x, y, orbV);
-      }
-    }
-  }
+// ---- Post-Processing: strict no-op (0 lit pixels added; zero clock, date, orb, or side glow) ---
+function post(_rgba: Uint8ClampedArray, _w: number, _h: number, _f: HudStyleFrame): void {
+  // Intentionally empty: Veil Meridian draws crisp elements only with zero glow/bloom passes.
 }
