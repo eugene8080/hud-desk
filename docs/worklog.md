@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.295 (app only, bridge 1.0.292): merged bfc803d (Antigravity: Capital Maven style, Vector
+Ledger lists and rail text) and 31c0365 (Rain Archive index selector). Running: Prism Chassis flat fills.
+NOT done: his G2 check.
+
 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_e9664a716902`; branch
 `eugene8080/hud-track2-visdev` fast-forwarded to `main` `5eb3179`, NOT merged back, no beta, no push): **Rain Archive
 round 5 — Archival Index module rail** (`app/src/hud-home/styles/rain-archive.ts`) from Eugene's G2 feedback (`orb and
