@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.286 (app only, bridge 1.0.282): merged 4b795ce (Antigravity: Veil Meridian orb, clock and
+crescent glows by 8x8 Bayer pattern fade at fixed L3, Eugene's pick B; Veil and Prism Chassis small text on the Rain
+Archive recipe; Veil clear glass 79.6% -> 92.0%, Prism 68.0% -> 69.6%). HUD style rules written into
+docs/hud-home/README.md. Running: Settings wording from his pen review. NOT done: his G2 check.
+
 2026-12-12 UTC beta 1.0.285 (app only, bridge 1.0.282): merged c5dd81a (Codex: HUD Settings pickers stay in place;
 dependent pickers and longer titles moved them 14-18 px and the redraw dropped focus; 0 px over 152 changes at
 320/360/390 px; scripts/settings-printout.mjs) and ec26eab (Antigravity: Phosphor Strata lower text in Blex Mono
