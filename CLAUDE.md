@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC beta 1.0.303 (bridge 1.0.303): HUD Watch pinned Beeper chats first.
 - 2026-12-12 UTC worker watch-pins (Codex, NOT merged). HUD Watch uses the completed Beeper chat scan to put
   pinned chats first after network filtering and before the 20-chat cap.
 - 2026-12-12 UTC beta 1.0.302 (app only, bridge 1.0.298): Reader Back keeps its place (four audit regressions).
@@ -1093,7 +1094,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.302. When Even Hub
+  1.0.303. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

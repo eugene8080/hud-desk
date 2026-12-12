@@ -16,6 +16,9 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.303 (bridge 1.0.303): merged 8b72f44 (Codex: Beeper pinned chats first on
+/api/watch/chats, optional pinned:true; phone and glasses unchanged). Bridge restarted. NOT done: watch-side check.
+
 2026-12-12 UTC worker watch-pins (Codex, task `task_0ac81dabfd85`, NOT merged).
 HUD Watch filters by network, then puts Beeper pins first. Both groups keep the unread-first, newest-first order.
 The 20-chat cap follows sorting, and only a pinned row carries `pinned: true`. The route uses the shared
