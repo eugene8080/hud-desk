@@ -201,7 +201,7 @@ test('the standard complications: usage meters, counts, batteries and weather re
   assert.ok(drawn.slots.find(s => s.id === 'spx').brightness < swapped.slots.find(s => s.id === 'spx').brightness);
   assert.ok(drawn.slots.find(s => s.id === 'hsi').brightness < swapped.slots.find(s => s.id === 'hsi').brightness);
   // The design's needs follow the overrides: weather and battery reads only when shown.
-  assert.deepEqual(plain(data.designNeeds(swapped)), { messages: true, codingMessages: true, agenda: true, usage: true, mail: false, coding: false, weather: true, battery: true });
+  assert.deepEqual(plain(data.designNeeds(swapped)), { messages: true, codingMessages: true, agenda: false, usage: true, mail: false, coding: false, weather: true, battery: true });
   assert.equal(data.designNeeds(hud.base).weather, false);
   // Fahrenheit: the temperature slots get a Fahrenheit range.
   assert.deepEqual([data.withTempUnit(swapped, 'f').slots.find(s => s.id === 'hsi').min, data.withTempUnit(swapped, 'f').slots.find(s => s.id === 'hsi').max], [14, 104]);
@@ -369,27 +369,63 @@ test('app.json asks for location (weather) and keeps the network whitelist empty
   assert.deepEqual(app.permissions.find(p => p.name === 'network').whitelist, []);
 });
 
-test('v1.2 is bundled (v1.1 lists, glow off, lists at 15): full 4-line message and agenda lists, CJK and emoji lines included, stay on the screen', () => {
+test('v1.2 is bundled (no Lower right list, glow off, mirrored 7-line bottom lists at 15): full lists with CJK/emoji stay on screen and removed-slot overrides drop quietly', () => {
   assert.equal(design.HUD_DESIGN_FILE, 'v1.2-investor.json');
   assert.equal(design.HUD_DESIGN.global.glow, false);
-  for (const id of ['msgs', 'agenda']) assert.equal(design.HUD_DESIGN.slots.find(s => s.id === id).brightness, 15, id);
+  assert.equal(design.HUD_DESIGN.slots.find(s => s.id === 'coding'), undefined, 'Lower right list slot removed');
+  for (const id of ['msgs', 'agenda']) {
+    const slot = design.HUD_DESIGN.slots.find(s => s.id === id);
+    assert.equal(slot.brightness, 15, id);
+    assert.equal(slot.y, 240, id);
+    assert.equal(slot.lines, 7, id);
+  }
+  assert.equal(design.HUD_DESIGN.slots.find(s => s.id === 'agenda').field, 'feed.codingMessages');
   const { hud } = controller();
-  assert.equal(hud.base.slots.find(s => s.id === 'msgs').y, 257);
+  // Settings rows have no Lower right list; Bottom left and Bottom right lists are paired.
+  const rows = catalog.slotRows(hud.base);
+  assert.equal(rows.some(r => r.layout === 'single' && r.slot.kind === 'list'), false, 'no solo Lower right list in Settings');
+  assert.ok(rows.some(r => r.layout === 'pair' && r.slots.map(s => s.id).join(',') === 'msgs,agenda'), 'bottom lists paired in Settings');
+  // A saved override for the removed coding slot is dropped quietly while valid overrides stay.
+  const parsed = catalog.parseOverrides(JSON.stringify({
+    coding: { field: 'feed.agenda', params: {} },
+    agenda: { field: 'feed.coding', params: {} },
+  }), hud.base, hud.hud);
+  assert.deepEqual(plain(parsed), { agenda: { field: 'feed.coding', params: {} } });
+
   const f = fonts.hudTextFilter(Object.values(hud.hud.FONTS));
   const d = data.hudData(hud.base, { ...hud.inputs(), textFilter: f, unread: 9,
-    messages: [{ from: '陳大文', text: '明天下午三點開會，記得帶文件' }, { from: 'Mina', text: '좋아요 👍 see you 🙂' }, { from: 'Ken', text: '了解しました 🎉🎉' },
-      { from: 'Ops', text: 'A long line that runs past the end of the list width for sure' }],
-    agenda: [0, 1, 2, 3].map(i => ({ title: ['Design review', '季度預算會議', '팀 회의', 'Supplier call'][i], startAt: NOW + (i + 1) * 45 * MIN })) });
-  assert.equal(d.feed.length, 4);
+    messages: [
+      { from: '陳大文', text: '明天下午三點開會，記得帶文件' },
+      { from: 'Mina', text: '좋아요 👍 see you 🙂' },
+      { from: 'Ken', text: '了解しました 🎉🎉' },
+      { from: 'Ops', text: 'A long line that runs past the end of the list width for sure' },
+      { from: 'Sam', text: 'Fifth message line checks vertical clearance' },
+      { from: 'Nora', text: 'Sixth message line stays above bottom edge' },
+      { from: 'Leo', text: 'Seventh message line stays inside safe margin' },
+    ],
+    codingMessages: [
+      { from: 'atlas', text: 'Import skips dupes.' },
+      { from: 'beacon', text: '季度預算會議 🚀' },
+      { from: 'tandem', text: '팀 회의 ✅' },
+      { from: 'quartz', text: 'Chart fits mobile.' },
+      { from: 'harbor', text: 'Cache TTL tuned.' },
+      { from: 'meridian', text: 'Quote tests pass.' },
+      { from: 'solstice', text: 'BLE diff halved.' },
+    ] });
+  assert.equal(d.feed.length, 7);
+  assert.equal(d.codingFeed.length, 7);
   assert.ok(!JSON.stringify(d.feed).match(/[\u{1F300}-\u{1FAFF}]/u), 'emoji dropped');
+  assert.ok(!JSON.stringify(d.codingFeed).match(/[\u{1F300}-\u{1FAFF}]/u), 'emoji dropped from coding messages');
   for (const lang of ['en', 'ja']) {
     i18n.setLang(lang);
     const report = hud.hud.drawHud(render.softCanvas().ctx, d, hud.base);
     assert.deepEqual(report.warnings, []);
     const lines = report.texts.filter(t => t.slot === 'msgs' || t.slot === 'agenda');
-    assert.ok(lines.filter(t => t.slot === 'msgs').length >= 9, 'title, count and four lines of head and text');
+    assert.ok(lines.filter(t => t.slot === 'msgs').length >= 15, 'title, count and seven lines of head and text');
+    assert.ok(lines.filter(t => t.slot === 'agenda').length >= 15, 'title, count and seven coding lines of head and text');
     for (const t of lines) assert.ok(t.y1 <= 288 && t.y0 >= 0, `${t.slot} "${t.text}" ${t.y0}-${t.y1}`);
     assert.ok(lines.some(t => t.text.includes('陳大文')) && lines.some(t => t.text.includes('좋아요')));
+    assert.ok(lines.some(t => t.text.includes('solstice:')));
   }
   i18n.setLang('en');
 });
@@ -429,9 +465,10 @@ const overlaps = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b
 test('styles: the picker switches style; each style keeps its own overrides and its own reset label', () => {
   const { hud } = controller();
   assert.deepEqual(plain(hud.styles().map(s => [s.id, s.name, s.track, s.resetLabel])),
-    [['vector-ledger', 'Vector Ledger', 1, 'v1.2'], ['rain-archive', 'Rain Archive', 2, 'Rain Archive'],
-      ['smoked-optics', 'Smoked Optics', 2, 'Smoked Optics'], ['phosphor-strata', 'Phosphor Strata', 2, 'Phosphor Strata'],
-      ['veil-meridian', 'Veil Meridian', 2, 'Veil Meridian'], ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis']]);
+    [['vector-ledger', 'Vector Ledger', 1, 'v1.2'], ['capital-maven', 'Capital Maven', 1, 'Capital Maven'],
+      ['rain-archive', 'Rain Archive', 2, 'Rain Archive'], ['smoked-optics', 'Smoked Optics', 2, 'Smoked Optics'],
+      ['phosphor-strata', 'Phosphor Strata', 2, 'Phosphor Strata'], ['veil-meridian', 'Veil Meridian', 2, 'Veil Meridian'],
+      ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis']]);
   hud.setOverrides({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
   assert.equal(hud.setStyle('rain-archive'), true);
   assert.equal(hud.base.name, 'Rain Archive');

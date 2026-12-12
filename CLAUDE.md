@@ -118,6 +118,36 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   Telegram and exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`. Verified `tsc`, Vite
   build, Track 1 check, `tests/hud-rain-archive.test.mjs` (`5/5`), and full suite `1,881` passed / `2` skipped / `0`
   failed. Open: merge, beta, Eugene's G2 check.
+- 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_00b7290f931a`; branch
+  `eugene8080/hud-style-smoked-optics`, NOT merged back): **Vector Ledger & Capital Maven compact top module rail** —
+  shrunk the top module rail text from `8.1 px` to `5.5 px` cap (matching Smoked Optics's `5.6 px` rail;
+  `global.fontSize: 5.5`, `modules.scale: 1`, `modules.w: 240` with proportional brackets/ball; `time.scale: 2.25` =
+  `12.4 px`) in both `docs/hud-home/designs/v1.2-investor.json` (regenerated `hud-design.ts`, `--check` passes, `0`
+  safe-edge warnings in `checkChosen`) and `app/src/hud-home/styles/capital-maven.ts` (`95.2%` clear VL / `93.8%` clear
+  Capital Maven). Sent updated `compare-r2.png` and `all-seven-styles.png` to Telegram and exported to OneDrive.
+  Verified `tsc`, Vite build, `--check`, `tests/hud-*.test.mjs` (`104/104`), and full suite `1,887` passed / `2`
+  skipped / `0` failed. Open: merge, beta, Eugene's G2 check.
+- 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_a1e5ed99c4e4`; branch
+  `eugene8080/hud-style-smoked-optics` merged with `main` `5eb3179`, NOT merged back): **Capital Maven round 2**
+  (`app/src/hud-home/styles/capital-maven.ts`) — moved digital clock to top-left corner (`x = 6..78`), removed the
+  per-exchange side list and added one status line under the compact 24h market clock (`R = 36`; `"Open: XETRA, LSE ·
+  NYSE opens 58m"` / `"All closed · Sydney opens 3h"`), made the 6 LLM bars compact (`108 px` wide, `9 px` pitch, `10`
+  segments, `Lower left bars 1..6`), and narrowed the 6 stacked stock boxes (`70 px` wide at `x = 496..566`, `Upper
+  right box 1..6`; `93.4%` clear glass, `0` glow, `0` px in `180 × 110` centre). Sent `compare-r2.png` (`marks | after`)
+  and 7-style sheet to Telegram and exported to OneDrive. Verified `tsc`, Vite build, `--check`, `tests/hud-*.test.mjs`
+  (`104/104`), and full suite `1,887` passed / `2` skipped / `0` failed. Open: merge, beta, Eugene's G2 check.
+- 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_3991af2722dc` + `msg_2aecd3954804`;
+  branch `eugene8080/hud-style-smoked-optics` merged with `main` `ad434c2`, NOT merged back): **Vector Ledger list
+  cleanup & expansion + new Track 1 style "Capital Maven"** — removed Vector Ledger's solo Lower right list (`coding`,
+  saved overrides drop quietly), switched Bottom right list (`agenda`) default to `feed.codingMessages`, and expanded
+  both mirrored bottom lists (`y = 240`, `w = 178`, `lines = 7`, `keepClear = 180 × 110`, regenerated `hud-design.ts`,
+  `--check` passes). Added & registered **Capital Maven** (`app/src/hud-home/styles/capital-maven.ts`, id
+  `capital-maven`, Track `1`, zero glow on open glass): 24-hour 8-exchange vector market-hours clock (`Upper left dial`),
+  6 compact single-row LLM usage bars (`Lower left bars 1..6`), 6 stacked chamfered stock price boxes (`Upper right box
+  1..6`), wide 6-row mirrored `Blex Mono 400` bottom lists (`91.8%` clear, `0` px in `180 × 110` centre). Sent 4-up
+  (`mockup | VL now | VL after | Capital Maven`) and 7-style sheet to Telegram and exported to OneDrive. Verified `tsc`,
+  Vite build, `--check`, `tests/hud-*.test.mjs` (`104/104`), and full suite `1,887` passed / `2` skipped / `0` failed.
+  Open: merge, beta, Eugene's G2 check.
 - 2026-12-12 UTC beta 1.0.294 (app only, bridge 1.0.292): Smoked Optics joined rail and box; Veil more rows.
 - 2026-12-12 UTC beta 1.0.293 (app only, bridge 1.0.292): Rain Archive option D, circle selector.
 - 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_5fd797f124a0`; branch

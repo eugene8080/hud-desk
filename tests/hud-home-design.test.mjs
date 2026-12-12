@@ -187,6 +187,27 @@ test('v1.1 (docs/hud-home/designs/v1.1-investor.json) is v1 with only the two li
   assert.deepEqual(checkChosen(v11), [], 'no errors or warnings, centre clear, inside the safe edge, nothing within 4 px');
 });
 
+test('v1.2 (docs/hud-home/designs/v1.2-investor.json) removes Lower right list and draws wide mirrored 7-row bottom lists cleanly', () => {
+  const v12 = chosen('v1.2-investor.json');
+  assert.equal(v12.slots.find(s => s.id === 'coding'), undefined, 'Lower right list removed');
+  const msgs = v12.slots.find(s => s.id === 'msgs');
+  const br = v12.slots.find(s => s.id === 'agenda');
+  const mod = v12.slots.find(s => s.id === 'modules');
+  assert.equal(v12.global.fontSize, 5.5);
+  assert.equal(mod.scale, 1);
+  assert.equal(mod.w, 240);
+  assert.equal(msgs.y, 240);
+  assert.equal(msgs.w, 178);
+  assert.equal(msgs.lines, 7);
+  assert.equal(br.y, 240);
+  assert.equal(br.w, 178);
+  assert.equal(br.lines, 7);
+  assert.equal(br.field, 'feed.codingMessages');
+  assert.equal(msgs.mirror, 'agenda');
+  assert.equal(br.mirror, 'msgs');
+  assert.deepEqual(checkChosen(v12), [], 'every slot (including shrunk 5.5px rail and wide 7-row lists) stays inside safe edge, centre clear, nothing within 4 px');
+});
+
 test('pixel mode draws with fillRect only (whole pixels, no anti-aliased paths)', () => {
   const D = pixelDesign(designs[0]);
   const { ctx, calls } = recorder();
