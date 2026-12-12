@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.304 (app only, bridge 1.0.303): merged e459c3b (Codex: phone AI Chat with the user's
+own OpenRouter key, held branch f0745a5; privacy paragraph in store/privacy-and-terms.md and site/privacy.html,
+published with this beta per Eugene's 2026-12-11 OK). NOT done: his real-key check on the phone and G2.
+
 2026-12-12 UTC worker ai-phone-merge (Codex, NOT merged). Integrated the held phone OpenRouter branch
 with main at `51f8662`. HUD home retains startup priority. Reader stays available when the paired bridge
 is away, alongside phone AI Chat and configured phone Markets. The glasses New chat picker offers OpenRouter
