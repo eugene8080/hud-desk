@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.287**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.288**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -836,5 +836,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.287: Settings is shorter and clearer: about 400 fewer words, in all nine languages, and Temperature and its unit share one row.
+1.0.288: Veil Meridian swaps its side glows for thin curved lines like the one at the bottom. Prism Chassis draws everything in perspective (Text perspective: Off, Subtle or Full), and its shorter module bar lines up with the lower boxes.
 <!-- whatsnew:end -->

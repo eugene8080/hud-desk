@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.288 (app only, bridge 1.0.282): merged fc1cce4 (Antigravity: Veil Meridian side washes
+removed for thin curved side lines like the bottom curve, 94.8% clear glass; Prism Chassis 2-point perspective on
+every element under Subtle/Full incl. Blex Mono text, post-warp cap >= 4.5 px; 27 px dock aligned with the lower
+boxes, 68.3% clear glass). NOT done: his G2 check.
+
 2026-12-12 UTC beta 1.0.287 (app only, bridge 1.0.282): merged b6cefdc (Codex: phone Settings wording from Eugene's
 pen review, 37 strokes in 13 regions, on top of the compact proposal he accepted; nine languages; small marks ignored
 as taps (his answer); Temperature and unit on one row; shortened Open-Meteo and mail-signature disclosures kept;
