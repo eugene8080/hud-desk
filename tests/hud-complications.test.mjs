@@ -320,9 +320,9 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
   assert.equal(host.querySelectorAll('.hud-slot').length, hud.base.slots.length);
   assert.equal(host.querySelectorAll('.hud-pair').length, 5, 'five mirror pairs side by side');
   const nvda = () => host.querySelector('[data-slot="nvda"]');
-  assert.match(nvda().querySelector('.hud-slot-t').textContent, /^Lower left box$/);
-  assert.match(host.querySelector('[data-slot="spx"] .hud-slot-t').textContent, /^Top left dial$/);
-  assert.match(host.querySelector('[data-slot="ndx"] .hud-slot-t').textContent, /^Upper left dial$/);
+  assert.match(nvda().querySelector('.hud-slot-t').textContent, /^Middle left box$/);
+  assert.match(host.querySelector('[data-slot="spx"] .hud-slot-t').textContent, /^Upper left dial$/);
+  assert.match(host.querySelector('[data-slot="ndx"] .hud-slot-t').textContent, /^Middle left dial$/);
   // Every slot label is distinct and never repeats the field name already shown in the picker.
   const titles = [...host.querySelectorAll('.hud-slot-t')].map(n => n.textContent);
   assert.equal(new Set(titles).size, titles.length, titles.join(' | '));
@@ -577,10 +577,90 @@ test('every registered HUD style groups repeated slots under one heading, number
   const { hud } = controller({ demo: true });
   for (const lang of i18n.LANGS) {
     const dict = i18n.dictionaryFor(lang);
-    for (const k of ['hudKindDials', 'hudKindReadouts', 'hudKindBars', 'hudKindLists', 'hudKindArcs', 'hudSlotGroup']) {
+    for (const k of [
+      'hudKindDials', 'hudKindReadouts', 'hudKindBars', 'hudKindLists', 'hudKindArcs', 'hudSlotGroup',
+      'hudBandUpperLeft', 'hudBandUpperRight', 'hudBandMiddleLeft', 'hudBandMiddleRight',
+      'hudBandLowerLeft', 'hudBandLowerRight', 'hudBandLower', 'hudBandCentre',
+      'hudElBoxes', 'hudElClock', 'hudElReadout', 'hudElBlock', 'hudElHeader', 'hudElModuleBar',
+    ]) {
       assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `${lang}.${k}`);
     }
   }
+  // Exact 1-to-1 map from every Settings heading (group or solo/pair) to one visible drawn element on each style.
+  const EXPECTED_ELEMENTS = {
+    'vector-ledger': [
+      ['Module bar', ['modules']],
+      ['Upper left clock', ['time']],
+      ['Upper right readout', ['nyse']],
+      ['Upper left dial', ['spx']],
+      ['Upper right dial', ['hkex']],
+      ['Middle left dial', ['ndx']],
+      ['Middle right dial', ['hsi']],
+      ['Middle left box', ['nvda']],
+      ['Middle right box', ['tcnt']],
+      ['Middle left bar', ['nvdac']],
+      ['Middle right bar', ['tcntc']],
+      ['Lower left list', ['msgs']],
+      ['Lower right list', ['agenda']],
+      ['Lower arc', ['spxarc']],
+    ],
+    'capital-maven': [
+      ['Module bar', ['modules']],
+      ['Upper left clock', ['time']],
+      ['Upper right readout', ['nyse']],
+      ['Upper left dial', ['mkt_clock']],
+      ['Middle left bars', ['use_1', 'use_2', 'use_3', 'use_4', 'use_5', 'use_6']],
+      ['Middle right boxes', ['stk_1', 'stk_2', 'stk_3', 'stk_4', 'stk_5', 'stk_6']],
+      ['Lower left list', ['msgs']],
+      ['Lower right list', ['coding']],
+      ['Lower arc', ['spxarc']],
+    ],
+    'rain-archive': [
+      ['Upper left clock', ['time', 'date', 'wx_temp', 'wx_cond', 'wx_hum']],
+      ['Upper right block', ['mtg_title', 'mtg_in', 'mkt', 'idx1', 'idx2', 'tkr1']],
+      ['Middle left bars', ['u1', 'u2', 'u3', 'u4', 'u5']],
+      ['Lower left list', ['msgs']],
+      ['Lower right list', ['coding']],
+      ['Module bar', ['modules']],
+    ],
+    'smoked-optics': [
+      ['Upper left box', ['clock', 'date', 'wx_temp', 'wx_cond', 'wx_hum']],
+      ['Upper right box', ['mtg_title', 'mtg_in', 'mkt_ex', 'mkt_idx1', 'mkt_idx2', 'mkt_tkr']],
+      ['Lower left bars', ['use_cl5h', 'use_cl1w', 'use_cx', 'use_cr', 'use_ag']],
+      ['Lower left list', ['msgs']],
+      ['Lower right list', ['coding']],
+      ['Module bar', ['modules']],
+    ],
+    'phosphor-strata': [
+      ['Upper left box', ['clock', 'date', 'temperature', 'conditions', 'humidity']],
+      ['Upper right box', ['meeting-in', 'meeting-title', 'exchange']],
+      ['Middle left bars', ['claude-5h', 'claude-week', 'codex', 'cursor', 'antigravity']],
+      ['Middle right bars', ['market-bar-1', 'market-bar-2', 'market-bar-3', 'market-bar-4', 'market-bar-5']],
+      ['Lower left list', ['messages']],
+      ['Lower right list', ['coding']],
+      ['Module bar', ['rail']],
+    ],
+    'veil-meridian': [
+      ['Centre clock', ['time', 'date']],
+      ['Upper left header', ['wx1', 'wx2', 'wx3']],
+      ['Upper right header', ['mtg1', 'mtg2']],
+      ['Middle left bars', ['u1', 'u2', 'u3', 'u4', 'u5']],
+      ['Lower left list', ['msgs']],
+      ['Middle right block', ['mkt', 'ix1', 'ix2', 'tk1', 'tk2']],
+      ['Lower right list', ['code']],
+      ['Module bar', ['modules']],
+    ],
+    'prism-chassis': [
+      ['Upper left box', ['time', 'date', 'wx1', 'wx2', 'wx3']],
+      ['Upper right box', ['mtg1', 'mtg2', 'mkt']],
+      ['Middle left box', ['u1', 'u2', 'u3', 'u4', 'u5']],
+      ['Middle right box', ['mr1', 'mr2', 'mr3', 'mr4', 'mr5']],
+      ['Lower left box', ['msgs']],
+      ['Lower right box', ['code']],
+      ['Module bar', ['modules']],
+    ],
+  };
+
   for (const style of hud.styles()) {
     const shown = style.design.slots.filter(s => s.show);
     const nums = catalog.slotNumbers(style.design);
@@ -603,9 +683,18 @@ test('every registered HUD style groups repeated slots under one heading, number
     assert.equal(domNames.length, shown.length, `${style.id} renders every slot`);
     assert.equal(new Set(domNames).size, shown.length, `${style.id} DOM slot names are unique: ${domNames.join(', ')}`);
     // No visible heading or label repeats a field name (no ': <field>').
-    for (const el of document.querySelectorAll('#hud-slots .hud-group-h, #hud-slots .hud-slot .hud-slot-t')) {
-      assert.ok(!el.textContent.includes(':'), `${style.id} label must not repeat field name: ${el.textContent}`);
+    const visibleHeadings = [...document.querySelectorAll('#hud-slots .hud-group-h, #hud-slots .hud-slot .hud-slot-t')].map(el => el.textContent);
+    for (const text of visibleHeadings) {
+      assert.ok(!text.includes(':'), `${style.id} label must not repeat field name: ${text}`);
     }
+    // No style ever mixes overlapping vertical words (Top vs Upper, or Lower vs Bottom).
+    const hasTop = visibleHeadings.some(h => /\bTop\b/.test(h));
+    const hasUpper = visibleHeadings.some(h => /\bUpper\b/.test(h));
+    const hasLower = visibleHeadings.some(h => /\bLower\b/.test(h));
+    const hasBottom = visibleHeadings.some(h => /\bBottom\b/.test(h));
+    assert.equal(hasTop && hasUpper, false, `${style.id} must not mix Top and Upper: ${visibleHeadings.join(', ')}`);
+    assert.equal(hasLower && hasBottom, false, `${style.id} must not mix Lower and Bottom: ${visibleHeadings.join(', ')}`);
+
     // Every multi-slot group has one heading and 1..N numbered children (no repeated .hud-slot-t inside).
     for (const grp of document.querySelectorAll('#hud-slots .hud-group')) {
       const heading = grp.querySelector('.hud-group-h');
@@ -615,12 +704,64 @@ test('every registered HUD style groups repeated slots under one heading, number
       assert.equal(grp.querySelectorAll('.hud-slot-t').length, 0, `${style.id} group does not repeat heading on each picker`);
     }
 
-    if (style.id === 'phosphor-strata') {
-      const headings = [...document.querySelectorAll('#hud-slots .hud-group-h')].map(h => h.textContent);
-      assert.deepEqual(headings, ['Top left box', 'Top right box', 'Lower left bars', 'Lower right bars']);
-      for (const expected of ['Lower left bar 1', 'Lower left bar 5', 'Lower right bar 1', 'Lower right bar 5', 'Lower left list', 'Lower right list']) {
-        assert.ok(domNames.includes(expected), `Phosphor Strata includes "${expected}" (got ${domNames.join(', ')})`);
+    // Per-style 1-to-1 check: each Settings heading maps to exactly one visible drawn element and its exact slots.
+    const actualElements = [];
+    for (const child of document.getElementById('hud-slots').children) {
+      if (child.classList.contains('hud-group')) {
+        actualElements.push([
+          child.querySelector('.hud-group-h').textContent,
+          [...child.querySelectorAll('.hud-slot')].map(el => el.dataset.slot),
+        ]);
+      } else if (child.classList.contains('hud-pair') || child.classList.contains('hud-single')) {
+        for (const el of child.querySelectorAll('.hud-slot')) {
+          actualElements.push([el.querySelector('.hud-slot-t').textContent, [el.dataset.slot]]);
+        }
+      }
+    }
+    assert.deepEqual(actualElements, EXPECTED_ELEMENTS[style.id], `${style.id} Settings headings match its visible drawn elements`);
+
+    if (style.id === 'prism-chassis') {
+      const grp = [...document.querySelectorAll('#hud-slots .hud-group')].find(g => g.querySelector('.hud-group-h')?.textContent === 'Middle right box');
+      assert.ok(grp, 'Prism Chassis renders one "Middle right box" Settings group');
+      const rowsInGrp = [...grp.querySelectorAll('.hud-slot')];
+      assert.equal(rowsInGrp.length, 5, 'Middle right box has 5 rows');
+      for (const row of rowsInGrp) {
+        const selects = [...row.querySelectorAll('select')];
+        assert.equal(selects.length, 2, 'each Middle right box row has field picker + ticker picker');
+        assert.equal([...selects[0].options].find(o => o.selected)?.value, 'ticker.quote');
       }
     }
   }
+});
+
+test('combined Price and change (%) field (ticker.quote) works in all styles, maps Demo tickers, fetches quotes, and localizes in all nine languages', () => {
+  const { hud } = controller({ demo: () => false });
+  const H = hud.hud;
+  assert.ok(catalog.FILLABLE_FIELDS.includes('ticker.quote'));
+  assert.ok(catalog.fieldsForKind(H, 'readout').some(f => f.field === 'ticker.quote'), 'offered on readout slots');
+  assert.equal(catalog.fieldsForKind(H, 'bar').some(f => f.field === 'ticker.quote'), false, 'not offered on single-number bars');
+  assert.equal(catalog.fieldsForKind(H, 'dial').some(f => f.field === 'ticker.quote'), false, 'not offered on dials');
+
+  for (const lang of i18n.LANGS) {
+    const dict = i18n.dictionaryFor(lang);
+    assert.ok(typeof dict.hudF_ticker_quote === 'string' && dict.hudF_ticker_quote.trim().length > 0, `${lang}.hudF_ticker_quote`);
+  }
+
+  // Apply ticker.quote to a Vector Ledger readout slot: designMarkets collects it, Demo maps it, missing dims it, draw renders price + % change.
+  const vl = hud.styles().find(s => s.id === 'vector-ledger');
+  const ov = catalog.parseOverrides(JSON.stringify({ nvda: { field: 'ticker.quote', params: { ticker: 'AAPL' } } }), vl.design, H);
+  assert.equal(ov.nvda.field, 'ticker.quote');
+  assert.equal(ov.nvda.params.ticker, 'AAPL');
+  const applied = catalog.applyOverrides(vl.design, ov);
+  assert.ok(data.designMarkets(applied).some(m => !m.index && m.name === 'AAPL'), 'designMarkets collects ticker.quote');
+  const demo = home.demoDesign(applied);
+  const demoSlot = demo.slots.find(s => s.id === 'nvda');
+  assert.notEqual(demoSlot.params.ticker, 'AAPL', 'Demo maps ticker.quote to an invented security');
+  const dDemo = data.hudData(demo, { now: NOW, offsetMinutes: 480, modules: ['coding'], ball: 0, ...home.hudDemoInputs(NOW, data.designMarkets(demo)) });
+  const resolved = H.resolveField('ticker.quote', demoSlot.params, dDemo);
+  assert.match(resolved.full, /^\d+\.\d+\s+[+-]?\d+\.\d+%$/, `combined readout format: ${resolved.full}`);
+  assert.equal(typeof resolved.value, 'number', 'value set so drawnDesign does not dim valid quote');
+  assert.equal(data.drawnDesign(demo, dDemo, H, true).slots.find(s => s.id === 'nvda').brightness, demoSlot.brightness);
+  const dEmpty = data.hudData(demo, { now: NOW, offsetMinutes: 480, modules: ['coding'], ball: 0 });
+  assert.ok(data.drawnDesign(demo, dEmpty, H, true).slots.find(s => s.id === 'nvda').brightness < demoSlot.brightness, 'dims when quote missing');
 });

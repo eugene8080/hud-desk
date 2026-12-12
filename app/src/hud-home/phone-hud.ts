@@ -7,7 +7,7 @@
 // place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
 import { t as tr, type Key } from '../i18n';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
-import { checkOverride, fieldsForKind, indexSymbol, INDICES, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withTextPerspective, type HudOverrides, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
+import { checkOverride, fieldsForKind, indexSymbol, INDICES, isTickerField, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withTextPerspective, type HudOverrides, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
 
@@ -40,6 +40,40 @@ const POSITION_KEY: Record<string, Key> = {
 };
 const KIND_KEY: Record<string, Key> = { dial: 'hudKindDial', readout: 'hudKindReadout', bar: 'hudKindBar', list: 'hudKindList', arc: 'hudKindArc', modules: 'hudKindRail' };
 const GROUP_KIND_KEY: Record<string, Key> = { dial: 'hudKindDials', readout: 'hudKindReadouts', bar: 'hudKindBars', list: 'hudKindLists', arc: 'hudKindArcs', modules: 'hudKindRail' };
+// Composable visible-element Settings headings ('<band>:<element>', e.g. 'middleRight:box', ':rail').
+// Uses strictly non-overlapping spatial bands (Upper / Middle / Lower / Centre) so no style ever mixes Top/Upper or Lower/Bottom.
+const BAND_KEY: Record<string, Key> = {
+  upperLeft: 'hudBandUpperLeft',
+  upperRight: 'hudBandUpperRight',
+  middleLeft: 'hudBandMiddleLeft',
+  middleRight: 'hudBandMiddleRight',
+  lowerLeft: 'hudBandLowerLeft',
+  lowerRight: 'hudBandLowerRight',
+  lower: 'hudBandLower',
+  centre: 'hudBandCentre',
+};
+const ELEMENT_KEY: Record<string, Key> = {
+  box: 'hudKindReadout',
+  boxes: 'hudElBoxes',
+  bars: 'hudKindBars',
+  bar: 'hudKindBar',
+  list: 'hudKindList',
+  dial: 'hudKindDial',
+  clock: 'hudElClock',
+  readout: 'hudElReadout',
+  block: 'hudElBlock',
+  header: 'hudElHeader',
+  arc: 'hudKindArc',
+};
+function formatVisibleGroup(group: string): string | null {
+  if (group === ':rail') return tr('hudElModuleBar');
+  const sep = group.indexOf(':');
+  if (sep <= 0) return null;
+  const band = BAND_KEY[group.slice(0, sep)];
+  const elem = ELEMENT_KEY[group.slice(sep + 1)];
+  if (!band || !elem) return null;
+  return tr('hudSlotGroup', tr(band), tr(elem));
+}
 const WEATHER = /^(weather\.|sun\.next$|day\.rose$)/;
 
 // What a slot shows, in words: the field and its choice ('Index move · S&P 500', 'Price · NVDA').
@@ -51,11 +85,17 @@ export function slotShows(slot: Pick<HudSlot, 'field' | 'params'>): string {
   if (p.ticker) return `${field} · ${p.ticker}`;
   return field;
 }
-// Heading for a multi-slot group ('Top left box', 'Lower left bars', 'Lower right bars').
-export const slotGroupHeading = (position: SlotPosition, kind: string): string =>
-  tr('hudSlotGroup', tr(POSITION_KEY[position]), tr(GROUP_KIND_KEY[kind] ?? KIND_KEY[kind] ?? 'hudKindReadout'));
-// The slot's own unique label without repeating its field ('Lower left bar 1', 'Lower left list', 'Top left dial').
+// Heading for a multi-slot group ('Upper left box', 'Middle right box', 'Lower left bars').
+export const slotGroupHeading = (position: SlotPosition, kind: string, group?: string): string => {
+  const visible = group ? formatVisibleGroup(group) : null;
+  if (visible) return visible;
+  return tr('hudSlotGroup', tr(POSITION_KEY[position]), tr(GROUP_KIND_KEY[kind] ?? KIND_KEY[kind] ?? 'hudKindReadout'));
+};
+// The slot's own unique label without repeating its field ('Middle right box 1', 'Lower left list', 'Module bar').
 export const slotName = (slot: HudSlot, num?: number): string => {
+  const grp = slotGroupOf(slot);
+  const visible = grp ? formatVisibleGroup(grp) : null;
+  if (visible) return num ? `${visible} ${num}` : visible;
   const kind = tr(KIND_KEY[slot.kind] ?? 'hudKindReadout');
   return tr('hudSlotGroup', tr(POSITION_KEY[slotPosition(slot)]), num ? `${kind} ${num}` : kind);
 };
@@ -66,7 +106,7 @@ export const slotTitle = (slot: HudSlot, num?: number) => slotName(slot, num);
 function defaultParams(field: string, before: Record<string, string>, watch: string[], provider: string): Record<string, string> {
   if (field === 'market.open' || field === 'market.close') return { exchange: before.exchange || 'NYSE' };
   if (field === 'index.move') return { index: before.index || 'SPX' };
-  if (field === 'ticker.price' || field === 'ticker.change') {
+  if (isTickerField(field)) {
     if (before.ticker) return { ...before };
     return watch[0] ? { ticker: tickerName(watch[0]), symbol: watch[0], provider } : { ticker: 'NVDA' };
   }
@@ -148,7 +188,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       controls.append(select(tr('hudIndex'), INDICES.map(i => ({ value: i.id,
         text: provider !== 'demo' && !indexSymbol(i.id, provider) ? `${i.name} ${tr('hudNotFromSource', deps.providerName())}` : i.name })), p.index,
         index => { void set(slot, { field: shown.field, params: { index } }); }, false));
-    } else if (shown.field === 'ticker.price' || shown.field === 'ticker.change') {
+    } else if (isTickerField(shown.field)) {
       hasSub = true;
       const current = p.symbol && p.provider === deps.provider() ? p.symbol : '';
       const options = watch.map(sym => ({ value: sym, text: sym }));
@@ -165,7 +205,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     if (hasSub) controls.classList.add('hud-ctls-2');
     else box.classList.add('hud-slot-1');
     box.append(controls);
-    if ((shown.field === 'ticker.price' || shown.field === 'ticker.change') && typing === slot.id) {
+    if (isTickerField(shown.field) && typing === slot.id) {
       const row = el('div', 'row hud-type');
       const input = el('input');
       input.type = 'text'; input.maxLength = 40; input.autocapitalize = 'characters';
@@ -262,7 +302,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     for (const item of slotRows(design)) {
       if (item.layout === 'group') {
         const grp = el('div', 'hud-group');
-        grp.append(el('p', 'hud-group-h', slotGroupHeading(item.position, item.kind)));
+        grp.append(el('p', 'hud-group-h', slotGroupHeading(item.position, item.kind, item.group)));
         const list = el('div', 'hud-group-list');
         for (const slot of item.slots) list.append(slotCard(slot, numbers.get(slot.id), true));
         grp.append(list);

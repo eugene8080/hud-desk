@@ -42,33 +42,33 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
   },
   slots: [
     // Upper-left cluster: compact glow-free clock, date, weather strip
-    { id: 'time', kind: 'readout', field: 'time.clock', params: {}, x: 78, y: 28, w: 68, scale: 1.2, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'plain', show: true, label: false },
-    { id: 'date', kind: 'readout', field: 'date', params: {}, x: 96, y: 41, w: 120, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'plain', show: true, label: false },
-    { id: 'wx_temp', kind: 'readout', field: 'weather.temp', params: {}, x: 60, y: 51, w: 42, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 11, style: 'plain', show: true, label: false },
-    { id: 'wx_cond', kind: 'readout', field: 'weather.cond', params: {}, x: 108, y: 51, w: 50, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 11, style: 'plain', show: true, label: false },
-    { id: 'wx_hum', kind: 'readout', field: 'weather.humidity', params: {}, x: 156, y: 51, w: 42, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 11, style: 'plain', show: true, label: false },
+    { id: 'time', kind: 'readout', field: 'time.clock', params: {}, group: 'upperLeft:clock', x: 78, y: 28, w: 68, scale: 1.2, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 15, style: 'plain', show: true, label: false },
+    { id: 'date', kind: 'readout', field: 'date', params: {}, group: 'upperLeft:clock', x: 96, y: 41, w: 120, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'plain', show: true, label: false },
+    { id: 'wx_temp', kind: 'readout', field: 'weather.temp', params: {}, group: 'upperLeft:clock', x: 60, y: 51, w: 42, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 11, style: 'plain', show: true, label: false },
+    { id: 'wx_cond', kind: 'readout', field: 'weather.cond', params: {}, group: 'upperLeft:clock', x: 108, y: 51, w: 50, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 11, style: 'plain', show: true, label: false },
+    { id: 'wx_hum', kind: 'readout', field: 'weather.humidity', params: {}, group: 'upperLeft:clock', x: 156, y: 51, w: 42, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 11, style: 'plain', show: true, label: false },
 
-    // Upper-right cluster: meeting ribbon + markets glance
-    { id: 'mtg_title', kind: 'readout', field: 'meeting.title', params: {}, x: 444, y: 30, w: 106, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
-    { id: 'mtg_in', kind: 'readout', field: 'meeting.in', params: {}, x: 516, y: 30, w: 36, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
-    { id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, x: 492, y: 56, w: 124, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 14, style: 'label-left', show: true, label: true },
-    { id: 'idx1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, x: 492, y: 74, w: 124, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'label-left', show: true, label: true },
-    { id: 'idx2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, x: 492, y: 88, w: 124, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'label-left', show: true, label: true },
-    { id: 'tkr1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, x: 492, y: 102, w: 144, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'label-left', show: true, label: true },
+    // Upper-right cluster: meeting ribbon + markets glance (one continuous archival block)
+    { id: 'mtg_title', kind: 'readout', field: 'meeting.title', params: {}, group: 'upperRight:block', x: 444, y: 30, w: 106, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
+    { id: 'mtg_in', kind: 'readout', field: 'meeting.in', params: {}, group: 'upperRight:block', x: 516, y: 30, w: 36, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 14, style: 'plain', show: true, label: false },
+    { id: 'mkt', kind: 'readout', field: 'market.open', params: { exchange: 'NYSE' }, group: 'upperRight:block', x: 492, y: 56, w: 124, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 14, style: 'label-left', show: true, label: true },
+    { id: 'idx1', kind: 'readout', field: 'index.move', params: { index: 'SPX' }, group: 'upperRight:block', x: 492, y: 74, w: 124, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'label-left', show: true, label: true },
+    { id: 'idx2', kind: 'readout', field: 'index.move', params: { index: 'NDX' }, group: 'upperRight:block', x: 492, y: 88, w: 124, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'label-left', show: true, label: true },
+    { id: 'tkr1', kind: 'readout', field: 'ticker.price', params: { ticker: 'NVDA' }, group: 'upperRight:block', x: 492, y: 102, w: 144, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 12, style: 'label-left', show: true, label: true },
 
-    // Lower-left cluster: 5 dot-matrix usage bars
-    { id: 'u1', kind: 'bar', field: 'claude.5h', params: {}, x: 116, y: 158, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
-    { id: 'u2', kind: 'bar', field: 'claude.week', params: {}, x: 116, y: 171, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
-    { id: 'u3', kind: 'bar', field: 'codex.week', params: {}, x: 116, y: 184, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
-    { id: 'u4', kind: 'bar', field: 'cursor.plan', params: {}, x: 116, y: 197, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
-    { id: 'u5', kind: 'bar', field: 'agy.gemini.5h', params: {}, x: 116, y: 210, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
+    // Middle-left cluster: 5 dot-matrix usage bars
+    { id: 'u1', kind: 'bar', field: 'claude.5h', params: {}, group: 'middleLeft:bars', x: 116, y: 158, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
+    { id: 'u2', kind: 'bar', field: 'claude.week', params: {}, group: 'middleLeft:bars', x: 116, y: 171, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
+    { id: 'u3', kind: 'bar', field: 'codex.week', params: {}, group: 'middleLeft:bars', x: 116, y: 184, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
+    { id: 'u4', kind: 'bar', field: 'cursor.plan', params: {}, group: 'middleLeft:bars', x: 116, y: 197, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
+    { id: 'u5', kind: 'bar', field: 'agy.gemini.5h', params: {}, group: 'middleLeft:bars', x: 116, y: 210, w: 142, h: 8, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: '', brightness: 13, style: 'cells', show: true },
 
-    // Bottom-left & bottom-right borderless feeds
-    { id: 'msgs', kind: 'list', field: 'feed.messages', params: {}, x: 116, y: 252, w: 142, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'coding', brightness: 13, style: 'left', show: true, lines: 3, title: false },
-    { id: 'coding', kind: 'list', field: 'feed.codingMessages', params: {}, x: 460, y: 252, w: 142, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'msgs', brightness: 14, style: 'right', show: true, lines: 2, title: false },
+    // Lower-left & lower-right borderless feeds
+    { id: 'msgs', kind: 'list', field: 'feed.messages', params: {}, group: 'lowerLeft:list', x: 116, y: 252, w: 142, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'coding', brightness: 13, style: 'left', show: true, lines: 3, title: false },
+    { id: 'coding', kind: 'list', field: 'feed.codingMessages', params: {}, group: 'lowerRight:list', x: 460, y: 252, w: 142, scale: 1, line: 0, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror: 'msgs', brightness: 14, style: 'right', show: true, lines: 2, title: false },
 
-    // Bottom-centre whisper rail
-    { id: 'modules', kind: 'modules', field: 'modules', params: {}, x: 288, y: 266, w: 184, scale: 1, line: 0, font: 'robotomono', labelFont: 'robotomono', weight: 500, mirror: '', brightness: 15, style: 'tube', show: true },
+    // Module bar
+    { id: 'modules', kind: 'modules', field: 'modules', params: {}, group: ':rail', x: 288, y: 266, w: 184, scale: 1, line: 0, font: 'robotomono', labelFont: 'robotomono', weight: 500, mirror: '', brightness: 15, style: 'tube', show: true },
   ],
 };
 

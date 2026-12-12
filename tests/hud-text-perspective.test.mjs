@@ -231,7 +231,7 @@ test('Veil Meridian and Prism Chassis render Off, Subtle and Full with zero warn
     };
     if (id === 'prism-chassis') {
       // Every blade element (clock, weather, bars, markets, lists) gets stronger perspective tilt off -> subtle -> full
-      for (const slotId of ['time', 'wx1', 'u1', 'ix1', 'msgs']) {
+      for (const slotId of ['time', 'wx1', 'u1', 'mr1', 'msgs']) {
         const offSpan = boxSpanY(results.off, slotId);
         const subSpan = boxSpanY(results.subtle, slotId);
         const fullSpan = boxSpanY(results.full, slotId);

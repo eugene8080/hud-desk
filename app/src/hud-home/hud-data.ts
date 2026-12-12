@@ -3,7 +3,7 @@
 // (slots without data dimmed). Pure: no clock, network or DOM; the caller passes the time and the readings.
 import type { HudData, HudDesign, HudRenderer } from './hud-pure.mjs';
 import { EXCHANGES, isExchange, marketState, type ExchangeId, type MarketState } from './exchanges';
-import { indexInfo, tickerExchange } from './hud-catalog';
+import { indexInfo, isTickerField, tickerExchange } from './hud-catalog';
 
 // The rail's labels: one short ASCII code per module (the outline fonts carry ASCII only, and the rail is an
 // instrument label like the fields' short labels, the same in every language).
@@ -65,7 +65,7 @@ export function designMarkets(design: HudDesign): MarketEntry[] {
   const out = new Map<string, MarketEntry>();
   for (const s of design.slots) {
     if (!s.show) continue;
-    if ((s.field === 'ticker.price' || s.field === 'ticker.change') && s.params.ticker) {
+    if (isTickerField(s.field) && s.params.ticker) {
       const name = s.params.ticker;
       if (!out.has(`t:${name}`) || s.params.symbol) out.set(`t:${name}`, { name, index: false, params: s.params, exchange: tickerExchange(name, s.params.symbol) });
     }

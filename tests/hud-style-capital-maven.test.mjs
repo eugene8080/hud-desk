@@ -66,11 +66,11 @@ test('capitalMaven satisfies HudStyle contract, registers in track 1, and groups
   }
 
   const rows = catalog.slotRows(validated);
-  const barGroup = rows.find(r => r.layout === 'group' && r.position === 'lowerLeft' && r.kind === 'bar');
-  const boxGroup = rows.find(r => r.layout === 'group' && r.position === 'upperRight' && r.kind === 'readout');
+  const barGroup = rows.find(r => r.layout === 'group' && r.group === 'middleLeft:bars');
+  const boxGroup = rows.find(r => r.layout === 'group' && r.group === 'middleRight:boxes');
   const listPair = rows.find(r => r.layout === 'pair' && r.slots.map(s => s.id).join(',') === 'msgs,coding');
-  assert.equal(barGroup?.slots.length, 6, '6 lower-left LLM bars grouped 1..6');
-  assert.equal(boxGroup?.slots.length, 6, '6 right-side stock boxes grouped 1..6');
+  assert.equal(barGroup?.slots.length, 6, '6 middle-left LLM bars grouped 1..6');
+  assert.equal(boxGroup?.slots.length, 6, '6 middle-right stock boxes grouped 1..6');
   assert.ok(listPair, 'bottom-left and bottom-right lists paired in Settings');
 });
 

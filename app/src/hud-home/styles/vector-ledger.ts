@@ -4,9 +4,31 @@ import type { HudDesign, HudRenderer } from '../hud-pure.mjs';
 import { HUD_DESIGN, HUD_DESIGN_FILE, HUD_DESIGN_STYLE } from '../hud-design';
 import type { HudStyle } from './types';
 
+// Visible-element Settings headings for Vector Ledger (non-overlapping Upper/Middle/Lower bands).
+const VECTOR_LEDGER_GROUPS: Record<string, string> = {
+  modules: ':rail',
+  time: 'upperLeft:clock',
+  nyse: 'upperRight:readout',
+  spx: 'upperLeft:dial',
+  hkex: 'upperRight:dial',
+  ndx: 'middleLeft:dial',
+  hsi: 'middleRight:dial',
+  nvda: 'middleLeft:box',
+  tcnt: 'middleRight:box',
+  nvdac: 'middleLeft:bar',
+  tcntc: 'middleRight:bar',
+  msgs: 'lowerLeft:list',
+  agenda: 'lowerRight:list',
+  spxarc: 'lower:arc',
+};
+
 // The bundled design, validated by the renderer itself (an invalid file fails at start, not on the glasses).
 export function vectorLedger(hud: HudRenderer): HudStyle {
-  const design: HudDesign = hud.validateDesign(HUD_DESIGN);
+  const base: HudDesign = hud.validateDesign(HUD_DESIGN);
+  const design: HudDesign = {
+    ...base,
+    slots: base.slots.map(s => (VECTOR_LEDGER_GROUPS[s.id] ? { ...s, group: VECTOR_LEDGER_GROUPS[s.id] } : s)),
+  };
   return {
     id: 'vector-ledger',
     name: HUD_DESIGN_STYLE,

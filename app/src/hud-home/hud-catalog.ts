@@ -16,7 +16,7 @@ import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
 // Usage page's data), the counts from the Messaging and Email lists and the Coding session list.
 export const FILLABLE_FIELDS = [
   'time.clock', 'date',
-  'market.open', 'market.close', 'index.move', 'ticker.price', 'ticker.change',
+  'market.open', 'market.close', 'index.move', 'ticker.price', 'ticker.change', 'ticker.quote',
   'claude.5h', 'claude.week', 'claude.fable', 'codex.5h', 'codex.week', 'cursor.plan', 'cursor.auto', 'cursor.api',
   'agy.gemini.5h', 'agy.gemini.week', 'agy.other.week',
   'messages.unread', 'mail.unread', 'coding.waiting', 'coding.done', 'meeting.in', 'meeting.title',
@@ -24,6 +24,7 @@ export const FILLABLE_FIELDS = [
   'weather.temp', 'weather.feels', 'weather.humidity', 'weather.cond', 'weather.wind', 'weather.rain', 'sun.next',
   'battery.glasses', 'battery.phone',
 ] as const;
+export const isTickerField = (field: string) => field === 'ticker.price' || field === 'ticker.change' || field === 'ticker.quote';
 // The standard complications are the same for every design (Eugene, 2026-12-11: "we should always be able to select
 // standard things no matter the style we choose"); only the slot's kind filters them. A field this phone cannot
 // fill (no battery API in its WebView) is passed in `unavailable` and listed greyed.
@@ -163,7 +164,7 @@ export function cleanParams(field: string, params: Record<string, unknown> | und
     const index = str('index').toUpperCase() || 'SPX';
     return indexInfo(index) ? { index: indexInfo(index)!.id } : null;
   }
-  if (field === 'ticker.price' || field === 'ticker.change') {
+  if (isTickerField(field)) {
     const ticker = str('ticker');
     if (!ticker || !PARAM.test(ticker)) return null;
     const out: Record<string, string> = { ticker: ticker.toUpperCase() };
@@ -221,13 +222,17 @@ export function slotPosition(slot: Pick<HudSlot, 'x' | 'y'> & Partial<Pick<HudSl
   return (['topLeft', 'top', 'topRight', 'upperLeft', 'upper', 'upperRight', 'lowerLeft', 'lower', 'lowerRight',
     'bottomLeft', 'bottom', 'bottomRight'] as const)[row * 3 + col];
 }
-// Unique 1-based numbers for slots that share a (position, kind) pair within one design (e.g. 'Lower left bar 1'..'5').
+// Optional explicit Settings group id carried on a style's slot (e.g. Prism Chassis' 'rightMiddlePrism').
+export const slotGroupOf = (slot: Pick<HudSlot, 'x'> & { group?: unknown }): string | undefined =>
+  typeof slot.group === 'string' && slot.group ? slot.group : undefined;
+// Unique 1-based numbers for slots that share a named group or (position, kind) pair within one design (e.g. 'Lower left bar 1'..'5').
 // Singletons get no entry so unique slots stay plain ('Lower left list', 'Top left dial').
 export function slotNumbers(design: HudDesign): Map<string, number> {
   const groups = new Map<string, HudSlot[]>();
   for (const s of design.slots) {
     if (!s.show) continue;
-    const key = `${slotPosition(s, design.canvas.w, design.canvas.h)}:${s.kind}`;
+    const grp = slotGroupOf(s);
+    const key = grp ? `group:${grp}` : `${slotPosition(s, design.canvas.w, design.canvas.h)}:${s.kind}`;
     const list = groups.get(key) ?? [];
     list.push(s);
     groups.set(key, list);
@@ -239,21 +244,24 @@ export function slotNumbers(design: HudDesign): Map<string, number> {
   }
   return out;
 }
-// Grouped rows for Settings > HUD home: slots sharing a (position, kind) collapse under one group heading with
+// Grouped rows for Settings > HUD home: slots sharing a named group or (position, kind) collapse under one heading with
 // compact 1..N numbers; singleton mirror partners sit side by side; remaining singletons sit on their own row.
 export type SlotRow =
-  | { layout: 'group'; position: SlotPosition; kind: string; slots: HudSlot[] }
+  | { layout: 'group'; position: SlotPosition; kind: string; group?: string; slots: HudSlot[] }
   | { layout: 'pair'; slots: [HudSlot, HudSlot] }
   | { layout: 'single'; slot: HudSlot };
 export function slotRows(design: HudDesign): SlotRow[] {
   const shown = design.slots.filter(s => s.show);
-  const keyOf = (s: HudSlot) => `${slotPosition(s, design.canvas.w, design.canvas.h)}:${s.kind}`;
-  const groups = new Map<string, { position: SlotPosition; kind: string; slots: HudSlot[] }>();
+  const keyOf = (s: HudSlot) => {
+    const grp = slotGroupOf(s);
+    return grp ? `group:${grp}` : `${slotPosition(s, design.canvas.w, design.canvas.h)}:${s.kind}`;
+  };
+  const groups = new Map<string, { position: SlotPosition; kind: string; group?: string; slots: HudSlot[] }>();
   for (const s of shown) {
     const key = keyOf(s);
     const g = groups.get(key);
     if (g) g.slots.push(s);
-    else groups.set(key, { position: slotPosition(s, design.canvas.w, design.canvas.h), kind: s.kind, slots: [s] });
+    else groups.set(key, { position: slotPosition(s, design.canvas.w, design.canvas.h), kind: s.kind, group: slotGroupOf(s), slots: [s] });
   }
   const done = new Set<string>();
   const out: SlotRow[] = [];
@@ -263,7 +271,7 @@ export function slotRows(design: HudDesign): SlotRow[] {
     const g = groups.get(key)!;
     if (g.slots.length > 1) {
       done.add(key);
-      out.push({ layout: 'group', position: g.position, kind: g.kind, slots: g.slots });
+      out.push({ layout: 'group', position: g.position, kind: g.kind, ...(g.group && { group: g.group }), slots: g.slots });
       continue;
     }
     done.add(key);

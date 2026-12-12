@@ -19,6 +19,7 @@ type Cell = {
   id: string;
   field: string;
   box: Box;
+  group: string;
   kind?: string;
   params?: Record<string, string>;
   lines?: number;
@@ -26,29 +27,29 @@ type Cell = {
   style?: string;
 };
 const CELLS: Cell[] = [
-  { id: 'clock', field: 'time.clock', box: [47, 16, 78, 22] },
-  { id: 'date', field: 'date', box: [47, 41, 56, 11] },
-  { id: 'temperature', field: 'weather.temp', box: [103, 41, 26, 11] },
-  { id: 'conditions', field: 'weather.cond', box: [129, 41, 34, 11] },
-  { id: 'humidity', field: 'weather.humidity', box: [163, 41, 26, 11] },
-  { id: 'meeting-in', field: 'meeting.in', box: [414, 16, 34, 19] },
-  { id: 'meeting-title', field: 'meeting.title', box: [448, 16, 81, 19] },
-  { id: 'exchange', field: 'market.open', params: { exchange: 'NYSE' }, box: [477, 38, 52, 11] },
-  // Five lower-left usage bars mirrored identically to five lower-right market-move bars across x = 288.
-  { id: 'claude-5h', kind: 'bar', field: 'claude.5h', box: [47, 144, 116, 9], mirror: 'market-bar-1' },
-  { id: 'claude-week', kind: 'bar', field: 'claude.week', box: [47, 155, 116, 9], mirror: 'market-bar-2' },
-  { id: 'codex', kind: 'bar', field: 'codex.week', box: [47, 166, 116, 9], mirror: 'market-bar-3' },
-  { id: 'cursor', kind: 'bar', field: 'cursor.plan', box: [47, 177, 116, 9], mirror: 'market-bar-4' },
-  { id: 'antigravity', kind: 'bar', field: 'agy.gemini.5h', box: [47, 188, 116, 9], mirror: 'market-bar-5' },
-  { id: 'market-bar-1', kind: 'bar', field: 'index.move', params: { index: 'SPX' }, box: [413, 144, 116, 9], mirror: 'claude-5h' },
-  { id: 'market-bar-2', kind: 'bar', field: 'index.move', params: { index: 'NDX' }, box: [413, 155, 116, 9], mirror: 'claude-week' },
-  { id: 'market-bar-3', kind: 'bar', field: 'ticker.change', params: { ticker: 'NVDA' }, box: [413, 166, 116, 9], mirror: 'codex' },
-  { id: 'market-bar-4', kind: 'bar', field: 'ticker.change', params: { ticker: '0700.HK' }, box: [413, 177, 116, 9], mirror: 'cursor' },
-  { id: 'market-bar-5', kind: 'bar', field: 'ticker.change', params: { ticker: 'AAPL' }, box: [413, 188, 116, 9], mirror: 'antigravity' },
+  { id: 'clock', field: 'time.clock', group: 'upperLeft:box', box: [47, 16, 78, 22] },
+  { id: 'date', field: 'date', group: 'upperLeft:box', box: [47, 41, 56, 11] },
+  { id: 'temperature', field: 'weather.temp', group: 'upperLeft:box', box: [103, 41, 26, 11] },
+  { id: 'conditions', field: 'weather.cond', group: 'upperLeft:box', box: [129, 41, 34, 11] },
+  { id: 'humidity', field: 'weather.humidity', group: 'upperLeft:box', box: [163, 41, 26, 11] },
+  { id: 'meeting-in', field: 'meeting.in', group: 'upperRight:box', box: [414, 16, 34, 19] },
+  { id: 'meeting-title', field: 'meeting.title', group: 'upperRight:box', box: [448, 16, 81, 19] },
+  { id: 'exchange', field: 'market.open', group: 'upperRight:box', params: { exchange: 'NYSE' }, box: [477, 38, 52, 11] },
+  // Five middle-left usage bars mirrored identically to five middle-right market-move bars across x = 288.
+  { id: 'claude-5h', kind: 'bar', field: 'claude.5h', group: 'middleLeft:bars', box: [47, 144, 116, 9], mirror: 'market-bar-1' },
+  { id: 'claude-week', kind: 'bar', field: 'claude.week', group: 'middleLeft:bars', box: [47, 155, 116, 9], mirror: 'market-bar-2' },
+  { id: 'codex', kind: 'bar', field: 'codex.week', group: 'middleLeft:bars', box: [47, 166, 116, 9], mirror: 'market-bar-3' },
+  { id: 'cursor', kind: 'bar', field: 'cursor.plan', group: 'middleLeft:bars', box: [47, 177, 116, 9], mirror: 'market-bar-4' },
+  { id: 'antigravity', kind: 'bar', field: 'agy.gemini.5h', group: 'middleLeft:bars', box: [47, 188, 116, 9], mirror: 'market-bar-5' },
+  { id: 'market-bar-1', kind: 'bar', field: 'index.move', group: 'middleRight:bars', params: { index: 'SPX' }, box: [413, 144, 116, 9], mirror: 'claude-5h' },
+  { id: 'market-bar-2', kind: 'bar', field: 'index.move', group: 'middleRight:bars', params: { index: 'NDX' }, box: [413, 155, 116, 9], mirror: 'claude-week' },
+  { id: 'market-bar-3', kind: 'bar', field: 'ticker.change', group: 'middleRight:bars', params: { ticker: 'NVDA' }, box: [413, 166, 116, 9], mirror: 'codex' },
+  { id: 'market-bar-4', kind: 'bar', field: 'ticker.change', group: 'middleRight:bars', params: { ticker: '0700.HK' }, box: [413, 177, 116, 9], mirror: 'cursor' },
+  { id: 'market-bar-5', kind: 'bar', field: 'ticker.change', group: 'middleRight:bars', params: { ticker: 'AAPL' }, box: [413, 188, 116, 9], mirror: 'antigravity' },
   // Four-row lower-left messages list mirrored identically to a four-row lower-right coding sessions list.
-  { id: 'messages', kind: 'list', field: 'feed.messages', box: [47, 201, 150, 50], lines: 4, mirror: 'coding', style: 'left' },
-  { id: 'coding', kind: 'list', field: 'feed.codingMessages', box: [379, 201, 150, 50], lines: 4, mirror: 'messages', style: 'right' },
-  { id: 'rail', kind: 'modules', field: 'modules', box: [201, 256, 174, 19] },
+  { id: 'messages', kind: 'list', field: 'feed.messages', group: 'lowerLeft:list', box: [47, 201, 150, 50], lines: 4, mirror: 'coding', style: 'left' },
+  { id: 'coding', kind: 'list', field: 'feed.codingMessages', group: 'lowerRight:list', box: [379, 201, 150, 50], lines: 4, mirror: 'messages', style: 'right' },
+  { id: 'rail', kind: 'modules', field: 'modules', group: ':rail', box: [201, 256, 174, 19] },
 ];
 
 const design: HudDesign = {
@@ -58,8 +59,8 @@ const design: HudDesign = {
     labelFont: 'blexmono', labelSize: 5, labelWeight: 400, glow: false, glowSize: 0,
     safe: 5, keepClear: { w: 180, h: 110 },
   },
-  slots: CELLS.map(({ id, field, box: [x, y, w, h], kind = 'readout', params = {}, lines, mirror = '', style }): HudSlot => ({
-    id, field, kind, params, x, y, w, h, ...(lines !== undefined && { lines }), show: true,
+  slots: CELLS.map(({ id, field, group, box: [x, y, w, h], kind = 'readout', params = {}, lines, mirror = '', style }): HudSlot => ({
+    id, field, kind, params, group, x, y, w, h, ...(lines !== undefined && { lines }), show: true,
     scale: 1, line: 1, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror,
     brightness: 15,
     style: style ?? (kind === 'bar' ? 'solid' : kind === 'list' ? 'left' : kind === 'modules' ? 'rail' : 'plain'),
