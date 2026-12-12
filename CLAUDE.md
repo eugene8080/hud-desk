@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC beta 1.0.301 (app only, bridge 1.0.298): Coding replies open at the first row.
 - 2026-12-12 UTC worker coding-reply-top (Codex, task `task_54fa16b0b7a4`, NOT merged). The glasses and phone
   preview start newly arrived and finished Coding replies on their first row. Browsing older pages pauses live changes.
 - 2026-12-12 UTC Eugene SUBMITTED 1.0.300 (HUD home + Markets) to the Finance track, 05:54 UTC, In review (entry 22). Open: approval, then he publishes before 20 Dec 16:00 UTC (store/listing.md).
@@ -1060,7 +1061,7 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.300. When Even Hub
+  1.0.301. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

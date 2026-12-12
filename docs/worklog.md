@@ -16,6 +16,9 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.301 (app only, bridge 1.0.298): merged 30e4f00 (Codex: Coding replies open at their
+first row; 7378413 had made completion redraws follow the tail; regression test). NOT done: his G2 check.
+
 2026-12-12 UTC worker coding-reply-top (Codex, task `task_54fa16b0b7a4`, NOT merged). `c8d5dfc` first opened
 Coding at the top of the latest reply when entering a session. `43b0cc2` regressed the first-row behavior for short
 replies by letting them share the last page with earlier text. Live polls still followed the tail from `c8d5dfc`
