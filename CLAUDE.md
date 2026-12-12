@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker reader-back-fixes (Codex, NOT merged). `0d8b970` restores the selected headline, paper and PC folder after Back. A metered Feed fits seven headlines under the tab and budget in nine native body rows. The [regression audit](docs/regression-audit.md) now lists 280 guarded fixes and four unsure.
 - 2026-12-12 UTC worker website-markets (Antigravity Gemini 4 Neon, task `task_8ab55b1ea1fd`, NOT merged). Added HUD home
   (seven-style carousel) and Markets (default open tab, four Demo screens, single FMP sign-up link matching
   `FMP_SIGNUP_URL` with affiliate comment) to `site/index.html`, updated to six modules and the "Where each part runs"

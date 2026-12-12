@@ -2441,7 +2441,7 @@ async function setListText(mode: ReaderText) {
   const chat = moduleStrides.chat;
   if (chat) resize('chat', chat, Math.min(chat.limit, chatPageSize(mode)));
   const reader = moduleStrides.reader;
-  if (reader) resize('reader', reader, Math.min(reader.limit, readerPageSize(mode)));
+  if (reader) resize('reader', reader, Math.min(reader.limit, readerPageSize(mode), listRows(mode) - reader.first));
   const ai = moduleStrides.ai;
   if (ai) resize('ai', ai, Math.min(ai.limit, aiPageSize(mode)));
   const markets = moduleStrides.markets;
@@ -3201,7 +3201,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
           if (i < lead) { cycleReaderTab(1, tabs); return; }
           const feed = shownFeeds[i - lead];
           if (!feed) return;
-          const state: OfflineNewsView = { back: () => readerOfflineHome(page, 1), feedPage: 0, feedCursor: 1, page: 0, cursor: 1, feed: feed.id };
+          const state: OfflineNewsView = { back: () => readerOfflineHome(page, readerFirstRow + i), feedPage: 0, feedCursor: 1, page: 0, cursor: 1, feed: feed.id };
           void showOfflineNewsList(state);
         },
       }, mounted);
@@ -3232,7 +3232,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
         const headline = shownHeadlines[i - lead];
         const info = headline?.id && store?.info(headline.id);
         if (!info) return;
-        const back = () => { void readerOfflineHome(page, 1); };
+        const back = () => { void readerOfflineHome(page, readerFirstRow + i); };
         void openDocument(infoToItem(info), back, false, filtered ? () => refetchNewsOnGlasses(feed.id, headline, back) : undefined);
       },
     }, mounted);
@@ -3318,10 +3318,7 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
       const feed = shown[i - 1];
       if (!feed) return;
       state.feedCursor = i;
-      state.feed = feed.id;
-      state.page = 0;
-      state.cursor = 1;
-      void showOfflineNewsList(state);
+      void showOfflineNewsList({ ...state, feed: feed.id, page: 0, cursor: 1, back: () => showOfflineNewsFeeds(state) });
     } }, row => { const at = repage(state.feedPage, row, size, newsPageSize()); state.feedPage = at.page; state.feedCursor = at.row; return showOfflineNewsFeeds(state); });
   publishReaderMirror('news', '', mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length,
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
@@ -3364,7 +3361,7 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
     count: rangeLabel(first, shown.length, headlines.length), menuActions: offlineNewsLocationMenu(state),
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showOfflineNewsList(state); } : stay,
     onNextPage: first + size < headlines.length ? () => { state.page++; state.cursor = 1; return showOfflineNewsList(state); } : undefined,
-    onBack: () => { if ((offlineStore?.feeds() ?? []).filter(f => f.headlines.length).length > 1) void showOfflineNewsFeeds(state); else leaveOfflineNews(state); },
+    onBack: () => leaveOfflineNews(state),
     onPick: i => {
       const h = shown[i - 1];
       const info = h?.id && store.info(h.id);
@@ -4841,7 +4838,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
             if (i < lead) { cycleReaderTab(1, tabs); return; }
             const feed = shownFeeds[i - lead];
             if (!feed) return;
-            const state: NewsView = { back: () => readerHome(page, 1), multi: true, feeds, feedPage: 0, feedCursor: 1, page: 0, cursor: 1,
+            const state: NewsView = { back: () => readerHome(page, readerFirstRow + i), multi: true, feeds, feedPage: 0, feedCursor: 1, page: 0, cursor: 1,
               feed: { id: feed.id, name: feed.name } };
             newsBrowsing = state;
             void showNewsList(state);
@@ -4853,8 +4850,10 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         return;
       }
       const feed = feeds[0];
+      const budget = feed.access === 'metered';
+      const headlineSize = size - Number(budget);
       let result: Awaited<ReturnType<typeof api.reader.newsList>>;
-      try { result = await api.reader.newsList(feed.id, page, size); }
+      try { result = await api.reader.newsList(feed.id, page, headlineSize); }
       catch (e) {
         if (!mounted && active() && isUnreachable(e) && offlineUsable()) { bridgeAway = true; return readerOfflineHome(page, selected); }
         throw e;
@@ -4862,8 +4861,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       if (!active()) return;
       if (page > 0 && !result.items.length) return readerHome(page - 1, -1, mounted);
       const now = Date.now();
-      const budget = (result.feed.access ?? 'free') === 'metered';
-      const head = budget ? newsListHead({ name: result.feed.name || feed.name, access: result.feed.access, meter: result.feed.meter, allowance: result.feed.allowance }) : null;
+      const head = budget ? newsListHead({ ...result.feed, name: result.feed.name || feed.name, access: feed.access }) : null;
       const body: SessionColumns[] = result.items.length ? result.items.map(item => markRow(headlineColumns(item, now), onPhoneCopy(item.id)))
         : [{ marker: '', title: result.error ? tr('error', result.error) : tr('newsEmpty'), right: '' }];
       const headRow: SessionColumns | null = head ? { marker: '', title: head, right: '', preserveSuffix: false } : null;
@@ -4876,21 +4874,21 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
           return readerHome(page, undefined, screen);
         }
       };
-      const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
+      const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(headlineSize, readerFirstRow + first),
         mirror: { tab: 'news', place: result.feed.name || feed.name, lead, headlines: mirrorNewsHeadlines(feed.id, result.items, redraw) },
-        count: rangeLabel(page * size, result.items.length, result.total), unread: savedUnread, omitUnread: true,
+        count: rangeLabel(page * headlineSize, result.items.length, result.total), unread: savedUnread, omitUnread: true,
         firstItem: first, itemCount: result.items.length, items: columns.map(compactRow),
         headings: [...(headRow ? [1 + lead] : []), ...(result.items.length ? [] : [1 + lead + headOffset])],
         menuActions: [refresh, ...phoneMenu, ...newsRefetchMenu(feed.id, () => result.items[positions.reader.cursor - first - 1],
           () => readerHome(page, positions.reader.cursor))],
         onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
-        onNextPage: result.hasMore ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
+        onNextPage: result.hasMore ? () => readerHome(page + 1, readerFirstRow + first) : undefined,
         onPick: i => {
           if (i < lead) { cycleReaderTab(1, tabs); return; }
           if (headRow && i === lead) return;
           const headline = result.items[i - lead - headOffset];
           if (!headline) return;
-          const state: NewsView = { back: () => readerHome(page, 1), multi: false, feeds, feedPage: 0, feedCursor: 1, page, cursor: i - headOffset,
+          const state: NewsView = { back: () => readerHome(page, readerFirstRow + i), multi: false, feeds, feedPage: 0, feedCursor: 1, page, cursor: i - headOffset,
             feed: { id: feed.id, name: result.feed.name || feed.name } };
           newsBrowsing = state;
           void openNewsItem(state, headline);
@@ -4949,7 +4947,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
           const entry = shownEntries[i - lead];
           if (!entry) return;
           void (async () => {
-            const back = () => readerHome(page, 1);
+            const back = () => readerHome(page, readerFirstRow + i);
             const [last, sort] = await Promise.all([prefs.get(BROWSE_LAST_KEY), prefs.get(BROWSE_SORT_KEY)].map(value => Promise.resolve(value).catch(() => null)));
             browseLast = parseLastFolders(last);
             const state: BrowseState = { back, rootPage: 0, rootCursor: 1, path: '', page: 0, cursor: 2, places: new Map(), sort: parseSort(sort),
@@ -6251,7 +6249,7 @@ function rememberFolder(rootId: string, path: string) {
   void Promise.resolve(store.set(BROWSE_LAST_KEY, JSON.stringify(browseLast))).catch(e => diag((e as Error).message));
 }
 
-async function showLibraryRoots(state: BrowseState, page = state.rootPage, selected = state.rootCursor) {
+async function showLibraryRoots(state: BrowseState, page?: number, selected = state.rootCursor) {
   const owner = current;
   let roots: LibraryRoot[];
   try { roots = (await api.reader.library(false)).roots; }
@@ -6261,7 +6259,13 @@ async function showLibraryRoots(state: BrowseState, page = state.rootPage, selec
   }
   if (browsing !== state || current !== owner) return;
   const size = browsePageSize();
-  page = Math.max(0, Math.min(page, Math.ceil(roots.length / size) - 1));
+  // The PC tab pages Recent once. This picker repeats it on every page, so locate the folder by ID.
+  const rootIndex = page === undefined && state.root ? roots.findIndex(root => root.id === state.root?.id) : -1;
+  if (rootIndex >= 0) {
+    page = Math.floor(rootIndex / size);
+    selected = 2 + rootIndex % size;
+  }
+  page = Math.max(0, Math.min(page ?? state.rootPage, Math.ceil(roots.length / size) - 1));
   const shownRoots = roots.slice(page * size, (page + 1) * size);
   const head = moduleButton(tr('readerBrowseHead'));
   const columns: SessionColumns[] = [{ marker: '*', title: tr('readerRecent'), right: '' },
@@ -6278,6 +6282,7 @@ async function showLibraryRoots(state: BrowseState, page = state.rootPage, selec
     onPick: i => {
       state.rootCursor = i;
       if (i === 1) {
+        state.root = undefined;
         state.recentPage = 0;
         state.recentCursor = 1;
         void showLibraryRecent(state);
