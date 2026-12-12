@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.293 (app only, bridge 1.0.292): merged 39b4f0b (Antigravity: Rain Archive option D,
+Eugene's pick from mockups A-D; 7x7 circle selector; 97.1% clear glass). Running: Smoked Optics round 3, Veil round 5.
+NOT done: his G2 check.
+
 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_65001a7b3efd`; branch
 `eugene8080/hud-track2-visdev` fast-forwarded to `main` `ac2dd08`, NOT merged back, no beta, no push): **Rain Archive
 round 4** (`app/src/hud-home/styles/rain-archive.ts`) from Eugene's G2 feedback (`background dot matrix not a nice
