@@ -111,6 +111,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker watch-pins (Codex, NOT merged). HUD Watch uses the completed Beeper chat scan to put
+  pinned chats first after network filtering and before the 20-chat cap.
 - 2026-12-12 UTC beta 1.0.302 (app only, bridge 1.0.298): Reader Back keeps its place (four audit regressions).
 - 2026-12-12 UTC worker reader-back-fixes (Codex, NOT merged). `0d8b970` restores the selected headline, paper and PC folder after Back. A metered Feed fits seven headlines under the tab and budget in nine native body rows. The [regression audit](docs/regression-audit.md) now lists 280 guarded fixes and four unsure.
 - 2026-12-12 UTC worker website-markets (Antigravity Gemini 4 Neon, task `task_8ab55b1ea1fd`, NOT merged). Added HUD home

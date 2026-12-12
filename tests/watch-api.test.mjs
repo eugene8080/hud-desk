@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { setImmediate } from 'node:timers/promises';
+import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import fs from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
@@ -103,9 +103,9 @@ async function serve(t, options = {}) {
     watchConfig: options.watchConfig,
     beeperConfig: options.beeperConfig ?? {}, mailConfig: null, readerConfig: { enabled: false }, orcaClient: orca,
     localCloudOptions: { dir: folder, ...options.localCloud },
-    beeperOptions: { speech, clientOptions: { readToken: async () => 'fixture-beeper-token', async transport(url, init) {
+    beeperOptions: { speech, coldWaitMs: options.chatColdWaitMs, clientOptions: { readToken: async () => 'fixture-beeper-token', async transport(url, init) {
       if (url.pathname === '/v1/accounts') return Response.json([{ accountID: 'wa', network: 'WhatsApp' }, { accountID: 'signal', network: 'Signal' }]);
-      if (url.pathname === '/v1/chats') return Response.json({ items: chats });
+      if (url.pathname === '/v1/chats') return Response.json(options.chatList ? await options.chatList(url, chats) : { items: chats });
       if (url.pathname === '/v1/chats/chat-2/messages' && init.method === 'GET') return Response.json({ items: [...messages].reverse() });
       if (url.pathname === '/v1/chats/chat-2/messages' && init.method === 'POST') {
         writes.push(['chat', JSON.parse(init.body)]);
@@ -486,6 +486,64 @@ test('watch chat list, message page, transcription and writes use bounded fixtur
   assert(!logs.join('\n').includes('Fixture message'));
   assert(!logs.join('\n').includes('voice note'));
   assert(!logs.join('\n').includes('海'));
+});
+
+test('watch puts pinned chats from all Beeper pages first, after network filtering and before the cap', async t => {
+  const cursors = [];
+  const { get, request } = await serve(t, { chatList: async (url, chats) => {
+    const cursor = url.searchParams.get('cursor');
+    cursors.push(cursor);
+    if (cursor === 'older') {
+      assert.equal(url.searchParams.get('direction'), 'before');
+      // The first page already contains more than 20 unread chats.
+      await delay(40);
+      return { items: [
+        { id: 'older-pin', accountID: 'wa', lastActivity: nowIso(-24_000), unreadCount: 1, isPinned: true },
+        { id: 'signal-pin', accountID: 'signal', lastActivity: nowIso(-25_000), isPinned: true },
+      ], hasMore: false };
+    }
+    assert.equal(cursor, null);
+    return { items: chats.map((row, i) => ({ ...row, accountID: 'wa', unreadCount: i === 0 ? 0 : 1,
+      isMarkedUnread: false, isPinned: i === 0 ? true : i === 1 ? 'true' : false })), hasMore: true, oldestCursor: 'older' };
+  } });
+  const response = await get('chats');
+  assert.equal(response.status, 200);
+  const { items } = response.data;
+  assert.deepEqual(cursors, [null, 'older']);
+  assert.deepEqual(items.map(row => row.id), ['older-pin', 'chat-0', 'signal-pin',
+    ...Array.from({ length: 17 }, (_, i) => 'chat-' + (i + 1))]);
+  assert(items.slice(0, 3).every(row => row.pinned === true));
+  assert(items.slice(3).every(row => !Object.hasOwn(row, 'pinned')));
+
+  const filtered = (await get('chats?net=WhAtSaPp')).data.items;
+  assert.deepEqual(filtered.map(row => row.id), ['older-pin', 'chat-0',
+    ...Array.from({ length: 18 }, (_, i) => 'chat-' + (i + 1))]);
+  assert(filtered.every(row => row.net === 'whatsapp'));
+
+  const app = await request('/api/chat/list?sort=unread&size=20', { bearer: PAIR });
+  assert.equal(app.status, 200);
+  assert.deepEqual(app.data.items.map(row => row.id), Array.from({ length: 20 }, (_, i) => 'chat-' + (i + 1)));
+  assert(app.data.items.every(row => !Object.hasOwn(row, 'pinned')));
+});
+
+test('watch does not serve an unfinished Beeper chat scan when its wait expires', async t => {
+  const older = Promise.withResolvers();
+  t.after(older.resolve);
+  const { get } = await serve(t, { chatColdWaitMs: 100, chatList: async (url, chats) => {
+    if (url.searchParams.get('cursor') === 'older') {
+      await older.promise;
+      return { items: [{ id: 'older-pin', accountID: 'wa', lastActivity: nowIso(-24_000), isPinned: true }], hasMore: false };
+    }
+    return { items: chats, hasMore: true, oldestCursor: 'older' };
+  } });
+  const first = await get('chats');
+  assert.equal(first.status, 503);
+  assert.deepEqual(first.data, error('beeper-stale'));
+  older.resolve();
+  const retry = await get('chats');
+  assert.equal(retry.status, 200);
+  assert.equal(retry.data.items[0].id, 'older-pin');
+  assert.equal(retry.data.items[0].pinned, true);
 });
 
 for (const firstClient of ['watch', 'phone']) {
