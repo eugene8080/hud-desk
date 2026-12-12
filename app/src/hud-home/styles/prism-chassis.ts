@@ -1,12 +1,13 @@
 // Prism Chassis (track 2, concept 04; docs/hud-home/track-2.md): true 3D planar perspective chamfered-glass visor
-// blades, double-walled projected bevel rims, directional glass sheen, perspective micro-mesh etching, specular
-// shoulder glints, projectively foreshortened 10-cell segmented usage gauges, converging market dividers, chamfered
-// Messages and Coding drawers, and a slim symmetrical module dock aligned flush with the bottom edges of BL/BR.
+// blades, double-walled projected bevel rims, uniform flat L1 panel fills (matching Smoked Optics' fill level, zero
+// interior gradient/fade/mesh), specular shoulder glints, projectively foreshortened 10-cell segmented usage gauges,
+// converging market dividers, chamfered Messages and Coding drawers, and a slim symmetrical module dock aligned flush
+// with the bottom edges of BL/BR.
 //
 // True 2-point cockpit perspective (exact PGL(3) planar homographies derived from concept art 04-prism-chassis):
 // - Eye-level horizon at y = 144; left blades converge toward (VP_L_X, 144), right blades mirror toward (VP_R_X, 144).
 // - Every side panel is defined as a flat local chamfered rectangle in (uInward, yWorld) and mapped through one exact
-//   PlaneHomography (text-warp.ts): outlines, chamfers, inner bevels, micro-mesh, gauge cells, dividers, icons and text
+//   PlaneHomography (text-warp.ts): outlines, chamfers, inner bevels, gauge cells, dividers, icons and text
 //   all converge to the exact same vanishing point, with near edges taller than far edges and far-edge cap >= 4.5 px.
 // - Off = flat orthogonal rectangles; Subtle = 52% convergence; Full = 100% convergence.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
@@ -116,6 +117,8 @@ export const PRISM_VP_L_X = PRISM_X_NEAR_L + PRISM_FOCAL_D;
 export const PRISM_VP_R_X = PRISM_X_NEAR_R - PRISM_FOCAL_D;
 export const PRISM_SUBTLE_K = 0.52;
 export const PRISM_MIN_WARP_CAP = 4.5;
+// Flat uniform panel background fill level matching Smoked Optics' measured L1 interior fill (no fade, gradient, or mesh).
+export const PRISM_PANEL_FILL_LEVEL = 1;
 
 export function prismHomography(side: 'left' | 'right', mode: TextPerspective): PlaneHomography {
   const perspK = mode === 'off' ? 0 : mode === 'subtle' ? PRISM_SUBTLE_K : 1;
@@ -424,14 +427,6 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const hom = side === 'left' ? leftH : rightH;
     const dir: 1 | -1 = side === 'left' ? 1 : -1;
 
-    if (isFlat) {
-      const [sx0, sy] = hom.forward(anchorUInward + dir * u0, yWorld);
-      const base = Math.round(sy + font.cap / 2);
-      paintMixedOn(ctx, s, sx0, base - font.cap / 2, font, col(level));
-      R.texts.push({ slot: slotId, text: s, x0: sx0, y0: base - font.cap, x1: sx0 + width, y1: base + desc, clipped: fit.clipped });
-      return width;
-    }
-
     const warp: TextWarpSpec = homographyTextWarp(hom, anchorUInward, yWorld, dir, u0, u1);
     const box = drawWarpedRun({
       ctx,
@@ -453,7 +448,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     return width;
   }
 
-  // Flat screen-space text (used only for the front-facing bottom module dock).
+  // Flat screen-space text (used only for the front-facing bottom module dock), 4x supersampled for >= 10 contrast over L1 fill.
   function drawFlatText(
     str: string, x: number, y: number, font: FontCfg, level: number,
     align: 'left' | 'right' | 'center', slotId: string, maxW = 0,
@@ -462,17 +457,37 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const s = fit.s;
     if (!s) return 0;
     const width = measureMixed(s, font);
-    const x0 = align === 'center' ? x - width / 2 : align === 'right' ? x - width : x;
+    const u0 = align === 'center' ? -width / 2 : align === 'right' ? -width : 0;
+    const u1 = u0 + width;
     const descRatio = font.kind === 'chakra' ? CHAKRA_DESC / CHAKRA_UPM : BLEX_DESC / BLEX_UPM;
     const desc = /[gjpqy,;]/.test(s) ? descRatio * emOfFont(font) : 0;
-    const base = Math.round(y + font.cap / 2);
-    paintMixedOn(ctx, s, x0, base - font.cap / 2, font, col(level));
-    R.texts.push({ slot: slotId, text: s, x0, y0: base - font.cap, x1: x0 + width, y1: base + desc, clipped: fit.clipped });
+    const flatWarp: TextWarpSpec = {
+      forward: (u, v) => [x + u, y + v],
+      inverse: (dx, dy) => [dx - x, dy - y],
+      minScaleY: 1,
+    };
+    const box = drawWarpedRun({
+      ctx,
+      canvasW: W,
+      canvasH: H,
+      u0,
+      u1,
+      v0: -font.cap / 2 - 1,
+      v1: font.cap / 2 + desc + 1,
+      warp: flatWarp,
+      rgb: levelRgb(level),
+      renderAt4x: sctx => { paintMixedOn(sctx, s, u0, 0, font, '#ffffff'); },
+      fallbackDraw: () => {
+        const base = Math.round(y + font.cap / 2);
+        paintMixedOn(ctx, s, x + u0, base - font.cap / 2, font, col(level));
+      },
+    });
+    R.texts.push({ slot: slotId, text: s, x0: box[0], y0: box[1], x1: box[2], y1: box[3], clipped: fit.clipped });
     return width;
   }
 
   // ---- 3D Milled-Glass Projected Blade Renderer --------------------------------------------------------------------
-  // Projects BOTH outer polygon AND inset bevel polygon AND diagonal micro-mesh through the SAME PlaneHomography!
+  // Flat uniform L1 panel fill (matching Smoked Optics; zero gradient, fade, or interior mesh) with projected bevel outlines.
   function drawGlassBlade(
     pts: Pt[],
     inner: Pt[],
@@ -480,75 +495,14 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       lightSide: 'left' | 'right' | 'top';
       glintEdges?: number[];
       glintPeak?: number;
-      fillTop?: number;
-      fillBot?: number;
-      meshStep?: number;
-      meshHom?: { hom: PlaneHomography; localBounds: [number, number, number, number] };
     },
   ) {
-    const [x0, y0, x1, y1] = polyBounds(pts);
-    const fillTop = opts.fillTop ?? 1.2;
-    const fillBot = opts.fillBot ?? 0.35;
-
     ctx.save();
     tracePoly(ctx, pts);
-    if (c2d.createLinearGradient) {
-      const gx0 = opts.lightSide === 'right' ? x1 : opts.lightSide === 'top' ? (x0 + x1) / 2 : x0;
-      const gx1 = opts.lightSide === 'right' ? x0 : opts.lightSide === 'top' ? (x0 + x1) / 2 : x1;
-      const grad = c2d.createLinearGradient(gx0, y0, gx1, y1);
-      grad.addColorStop(0, col(fillTop));
-      grad.addColorStop(0.42, col((fillTop + fillBot) * 0.52));
-      grad.addColorStop(1, col(fillBot));
-      ctx.fillStyle = grad;
-    } else {
-      ctx.fillStyle = col(Math.round((fillTop + fillBot) / 2));
-    }
+    ctx.fillStyle = col(PRISM_PANEL_FILL_LEVEL);
     ctx.fill();
 
-    // 2. Perspective-projected diagonal micro-mesh glass etching clipped to inner pane
-    if (c2d.clip) {
-      ctx.save();
-      tracePoly(ctx, inner);
-      c2d.clip();
-      const step = opts.meshStep ?? 5.5;
-      if (opts.meshHom) {
-        const { hom, localBounds: [lu0, ly0, lu1, ly1] } = opts.meshHom;
-        const span = (lu1 - lu0) + (ly1 - ly0);
-        ctx.strokeStyle = col(0.9);
-        ctx.lineWidth = 0.5;
-        ctx.beginPath();
-        for (let d = -span; d <= span; d += step) {
-          const [ax, ay] = hom.forward(lu0 + d, ly0);
-          const [bx, by] = hom.forward(lu0 + d - (ly1 - ly0), ly1);
-          ctx.moveTo(ax, ay);
-          ctx.lineTo(bx, by);
-        }
-        ctx.stroke();
-        ctx.strokeStyle = col(0.6);
-        ctx.lineWidth = 0.4;
-        ctx.beginPath();
-        for (let d = -span; d <= span; d += step * 3) {
-          const [ax, ay] = hom.forward(lu0 + d, ly0);
-          const [bx, by] = hom.forward(lu0 + d + (ly1 - ly0), ly1);
-          ctx.moveTo(ax, ay);
-          ctx.lineTo(bx, by);
-        }
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = col(0.9);
-        ctx.lineWidth = 0.5;
-        ctx.beginPath();
-        const span = (x1 - x0) + (y1 - y0);
-        for (let d = -span; d <= span; d += step) {
-          ctx.moveTo(x0 + d, y0);
-          ctx.lineTo(x0 + d - (y1 - y0), y1);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 3. Machined 3D bevel ring (between projected outer and projected inner polygon)
+    // Machined 3D bevel ring (between projected outer and projected inner polygon)
     const n = pts.length;
     const lx = opts.lightSide === 'right' ? 0.55 : opts.lightSide === 'top' ? 0 : -0.55;
     const ly = -0.83;
@@ -592,7 +546,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       }
     }
 
-    // 4. Specular shoulder glints
+    // Specular shoulder glints
     const peak = opts.glintPeak ?? 13.5;
     for (const ei of opts.glintEdges ?? [0]) {
       const a = pts[ei % n], b = pts[(ei + 1) % n];
@@ -625,7 +579,6 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     side: 'left' | 'right',
     glintEdges: number[],
     glintPeak: number,
-    fillTop: number,
   ) => {
     const hom = side === 'left' ? leftH : rightH;
     const outer = projectedBlade(localPts, hom);
@@ -635,19 +588,16 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       lightSide: side,
       glintEdges,
       glintPeak,
-      fillTop,
-      fillBot: 0.35,
-      meshHom: { hom, localBounds: polyBounds(localPts) },
     });
   };
 
   // ---- Draw all 7 Milled-Glass Chassis Blades (6 projected true-perspective blades + flush slim centre dock) -------
-  drawProjectedBlade(LOCAL_BLADE_TL, 'left', [0, 7], 14, 1.25);
-  drawProjectedBlade(LOCAL_BLADE_TL, 'right', [0, 7], 14, 1.25);
-  drawProjectedBlade(LOCAL_BLADE_ML, 'left', [0, 9], 12.5, 1.15);
-  drawProjectedBlade(LOCAL_BLADE_ML, 'right', [0, 9], 12.5, 1.15);
-  drawProjectedBlade(LOCAL_BLADE_BL, 'left', [0, 7], 11.5, 1.15);
-  drawProjectedBlade(LOCAL_BLADE_BL, 'right', [0, 7], 11.5, 1.15);
+  drawProjectedBlade(LOCAL_BLADE_TL, 'left', [0, 7], 14);
+  drawProjectedBlade(LOCAL_BLADE_TL, 'right', [0, 7], 14);
+  drawProjectedBlade(LOCAL_BLADE_ML, 'left', [0, 9], 12.5);
+  drawProjectedBlade(LOCAL_BLADE_ML, 'right', [0, 9], 12.5);
+  drawProjectedBlade(LOCAL_BLADE_BL, 'left', [0, 7], 11.5);
+  drawProjectedBlade(LOCAL_BLADE_BL, 'right', [0, 7], 11.5);
 
   const dock = prismDockBounds(mode);
   const dockPts: Pt[] = [
@@ -658,8 +608,6 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     lightSide: 'top',
     glintEdges: [0],
     glintPeak: 13.5,
-    fillTop: 1.2,
-    fillBot: 0.35,
   });
 
   // ---- Resolve shown slots -----------------------------------------------------------------------------------------
@@ -701,8 +649,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const wxSlots = byRole('wx');
   if (wxSlots.length) {
     const maxU = 96;
-    const cap = capForFarFloor(4.65, leftH, 70 + maxU);
-    const font: FontCfg = { kind: 'blex', cap, wt: 400 };
+    const cap = capForFarFloor(4.9, leftH, 70 + maxU);
+    const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
     let pen = 0;
     const yW = 31.5;
     wxSlots.forEach((s, i) => {
@@ -805,10 +753,10 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const r = res.get(mktSlot.id)!;
     const yW = 31.5;
     const anchorU = 10;
-    const cap = capForFarFloor(4.65, rightH, anchorU + 86);
+    const cap = capForFarFloor(4.9, rightH, anchorU + 86);
     const label = `${r.short ? r.short.toUpperCase() + ' ' : ''}${r.full.toUpperCase()}`;
     const beforeLen = R.texts.length;
-    const w = drawPlaneText(label, 'right', anchorU, 0, yW, { kind: 'blex', cap, wt: 400 }, mktSlot.brightness, 'right', mktSlot.id, 128);
+    const w = drawPlaneText(label, 'right', anchorU, 0, yW, { kind: 'chivo', cap, wt: 550 }, mktSlot.brightness, 'right', mktSlot.id, 128);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
     const [fx, fy] = rightH.forward(anchorU, yW);
     R.slots.push({ id: mktSlot.id, kind: mktSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [fx - w, fy - cap / 2 - 1, fx, fy + cap / 2 + 2] });
@@ -821,8 +769,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const u0 = 8;
     const rowU = 84;
     const ty = 88 + i * 23;
-    const cap = capForFarFloor(4.8, leftH, u0 + rowU);
-    const font: FontCfg = { kind: 'blex', cap, wt: 400 };
+    const cap = capForFarFloor(4.9, leftH, u0 + rowU);
+    const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
     const tag = (METER_LABEL[s.field] ?? r.short).toUpperCase();
     const valStr = r.full.toUpperCase();
     const dim = isMissing(s, r);
@@ -901,8 +849,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   idxSlots.forEach((s, i) => {
     const r = res.get(s.id)!;
     const yW = 98 + i * 28;
-    const cap = capForFarFloor(4.8, rightH, mrUFar);
-    const font: FontCfg = { kind: 'blex', cap, wt: 400 };
+    const cap = capForFarFloor(4.9, rightH, mrUFar);
+    const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
     const dim = isMissing(s, r);
     const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 1));
     const lblLvl = dim ? Math.min(s.brightness, 5) : s.brightness;
@@ -923,8 +871,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const tkChg = byRole('mkt-chg')[0];
   if (tkPrice || tkChg) {
     const yW = 98 + idxSlots.length * 28;
-    const cap = capForFarFloor(4.8, rightH, mrUFar);
-    const font: FontCfg = { kind: 'blex', cap, wt: 400 };
+    const cap = capForFarFloor(4.9, rightH, mrUFar);
+    const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
     const rP = tkPrice ? res.get(tkPrice.id)! : null;
     const rC = tkChg ? res.get(tkChg.id)! : null;
 
@@ -969,12 +917,12 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const isRight = s.x > W / 2;
     const side: 'left' | 'right' = isRight ? 'right' : 'left';
     const hom = isRight ? rightH : leftH;
-    const uNear = 7;
-    const maxU = 155;
+    const uNear = 5.5;
+    const maxU = 158;
     const uFar = uNear + maxU;
     const n = s.lines ?? (s.field === 'feed.coding' ? 2 : 3);
-    const cap = capForFarFloor(4.65, hom, uFar);
-    const font: FontCfg = { kind: 'blex', cap, wt: 400 };
+    const cap = capForFarFloor(4.72, hom, uFar);
+    const font: FontCfg = { kind: 'chivo', cap, wt: 600 };
     const items = extractListItems(s.field, f.data).slice(0, n);
     const step = n <= 2 ? 14 : 11.5;
     const yStart = n <= 2 ? 252 : 247;
@@ -1002,15 +950,16 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         const bodyLvl = dim ? Math.min(s.brightness, 5) : (it.mark === 'wait' ? 15 : s.brightness);
 
         const beforeLen = R.texts.length;
-        if (headRaw && body) {
+        if (headRaw && body && headLvl !== bodyLvl) {
           const hw = measureMixed(headRaw, font);
           const headCap = Math.min(avail * 0.46, hw);
           const drawnH = drawPlaneText(headRaw, side, uNear, uStartRead, yW, font, headLvl, 'left', s.id, headCap);
-          const gap = 3;
+          const gap = 2;
           const rem = Math.max(0, avail - drawnH - gap);
           if (rem > 8) drawPlaneText(body, side, uNear, uStartRead + drawnH + gap, yW, font, bodyLvl, 'left', s.id, rem);
         } else {
-          drawPlaneText(headRaw || body, side, uNear, uStartRead, yW, font, headLvl, 'left', s.id, avail);
+          const line = headRaw && body ? `${headRaw} ${body}` : (headRaw || body);
+          drawPlaneText(line, side, uNear, uStartRead, yW, font, headLvl, 'left', s.id, avail);
         }
         for (let ti = beforeLen; ti < R.texts.length; ti++) {
           const t = R.texts[ti];
@@ -1098,15 +1047,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     ];
     ctx.save();
     tracePoly(ctx, trackPoly);
-    if (c2d.createLinearGradient) {
-      const tg = c2d.createLinearGradient(0, trackY - 3, 0, trackY + 3);
-      tg.addColorStop(0, col(0.45));
-      tg.addColorStop(0.55, col(0.95));
-      tg.addColorStop(1, col(1.8));
-      ctx.fillStyle = tg;
-    } else {
-      ctx.fillStyle = col(1);
-    }
+    ctx.fillStyle = col(PRISM_PANEL_FILL_LEVEL);
     ctx.fill();
     ctx.strokeStyle = col(3.2);
     ctx.lineWidth = 0.85;
@@ -1291,7 +1232,4 @@ function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame) {
   const rightH = prismHomography('right', mode);
   const [pipX, pipY] = rightH.forward(170, 24.5);
   localBloom(pipX - 9, pipY - 9, pipX + 9, pipY + 9, 2, 0.85, 0.5);
-
-  localBloom(12, 4, 96, 22, 2, 0.5, 0.82);
-  localBloom(480, 4, 564, 22, 2, 0.5, 0.82);
 }

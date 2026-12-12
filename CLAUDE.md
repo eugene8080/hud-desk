@@ -108,6 +108,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_ead89560513a`; branch
+  `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `068483e`, NOT merged back): **Prism Chassis round 5**
+  (`app/src/hud-home/styles/prism-chassis.ts`) — measured Smoked Optics' quantized interior fill (`L1`) and replaced
+  all 7 Prism Chassis panel gradients, fades, diagonal micro-mesh, and corner bloom haze with one uniform flat `L1`
+  fill (`PRISM_PANEL_FILL_LEVEL = 1`), preserving all machined bevel outlines and `PGL(3)` vanishing-point perspective
+  (`Off / Subtle / Full`). Lifted text contrast to `>= 10` on every run (`Chivo Mono 550–600` + `4×` AA across `Off`,
+  `Subtle`, `Full`, and dock; `maxFill = 1`, `0` below `10`, `0` clipped Demo lines, `100%` clear `280 × 152` centre).
+  Sent `compare-r5.png` (`now | after`) and `compare-perspective.png` to Telegram and exported to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`. Verified `tsc`, Vite build, Track 1 check, and
+  full suite `1,881` passed / `2` skipped / `0` failed. Open: merge, beta, Eugene's G2 check.
 - 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_e9664a716902`; branch fast-forwarded to
   `main` `5eb3179`, NOT merged back): **Rain Archive round 5 — Archival Index rail** (`app/src/hud-home/styles/rain-archive.ts`)
   — sent 5 theme-aligned rail selector concepts (`rail-selector-concepts.png`) to Telegram; Eugene picked **Concept 5**.

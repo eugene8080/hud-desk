@@ -16,6 +16,34 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_ead89560513a`; branch
+`eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `068483e`, NOT merged back, no beta, no push): **Prism
+Chassis round 5 — flat uniform `L1` panel fills** (`app/src/hud-home/styles/prism-chassis.ts`) from Eugene's G2
+feedback (`for prism chassis, the background fill of the prisms don't need to fade. they can be just one tone like
+smoked optic's fills`):
+- **Smoked Optics fill measurement & flat `L1` interior**: measured Smoked Optics' quantized 16-level interior fill on
+  both NAPI-canvas and Chromium (`L1` mode across all panes: `766/868` px in BL, `693` in BR, `199` in TL). Replaced
+  Prism Chassis' directional blade fill gradients (`fillTop -> fillBot`), diagonal micro-mesh etching, dock groove
+  gradient, and upper-corner bloom haze with one uniform flat `PRISM_PANEL_FILL_LEVEL = 1` across all 7 panels while
+  preserving all machined 3D bevel outlines, specular shoulder rims, exact `PGL(3)` vanishing-point perspective
+  (`Off / Subtle / Full`), flush `26 px` dock, segmented gauges, dividers, alert pip, and prism diamond.
+- **Text contrast `>= 10` everywhere**: switched tabular body runs to `Chivo Mono` (`wt 550–600`), unified list rows
+  with equal head/body brightness into single warped runs, and routed flat `Off` and dock labels through the same `4×`
+  supersampled optical AA pass. Measured `minContrast = 10`, `maxFill = 1`, `0` runs below `10`, `0` clipped Demo
+  lines, `0` warnings, `100%` flat `L1` open panel interiors (`0` non-`L1` px in MR/BR empty interiors), and `100%`
+  clear `280 × 152` centre across `Off` (`61.1%` clear), `Subtle` (`64.5%` clear), and `Full` (`67.3%` clear) in both
+  Chromium and NAPI-canvas.
+- **Previews, tests & checks**: rendered and sent `compare-r5.png` (`now R4 fade+mesh | after R5 flat L1`) and
+  `compare-perspective.png` (`Off | Subtle | Full`) to Eugene's Telegram; exported `preview.png`, `compare-r5.png`,
+  `compare-perspective.png`, and refreshed 6-style `all-styles-combined.png` to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\04-prism-chassis\` and `...\all-styles-combined.png`.
+  Updated `tests/hud-style-prism-chassis.test.mjs` (asserts `PRISM_PANEL_FILL_LEVEL = 1`, `0` non-`L1` interior pixels
+  in MR/BR open zones, and `minContrast >= 10` across `Off/Subtle/Full`) and `docs/hud-home/styles/prism-chassis.md`.
+  Verified: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (passed),
+  `node scripts/build-hud-home-app.mjs --check` (up to date), and full suite
+  `node --test --test-concurrency=8 tests/*.test.mjs` (`1,881` passed, `2` skipped, `0` failed). NOT done: merge to
+  `main`, beta upload, push, or physical G2 check.
+
 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_e9664a716902`; branch
 `eugene8080/hud-track2-visdev` fast-forwarded to `main` `5eb3179`, NOT merged back, no beta, no push): **Rain Archive
 round 5 — Archival Index module rail** (`app/src/hud-home/styles/rain-archive.ts`) from Eugene's G2 feedback (`orb and

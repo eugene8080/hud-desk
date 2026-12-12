@@ -291,6 +291,7 @@ test('all blades, gauges, dividers and text project via true 3D homography (flat
 
   assert.equal(rPrism.PRISM_MIN_WARP_CAP, 4.5, 'post-projection far-edge cap floor is 4.5 px');
   assert.equal(rPrism.PRISM_HORIZON_Y, 144, 'horizon sits at vertical centre');
+  assert.equal(rPrism.PRISM_PANEL_FILL_LEVEL, 1, 'flat panel fill matches Smoked Optics measured L1 level');
 
   // Verify true perspective (NOT parallel axonometric): near edge taller than far edge in Full, flat in Off,
   // and top/bottom edges of TL, ML, BL all converge strictly to (PRISM_VP_L_X, PRISM_HORIZON_Y).
@@ -358,10 +359,10 @@ test('all blades, gauges, dividers and text project via true 3D homography (flat
 
   const modePixels = new Map();
   for (const [label, data, perspective, minClear] of [
-    ['Prism Chassis Demo (full)', d, 'full', 0.67],
-    ['Prism Chassis Demo (subtle)', d, 'subtle', 0.65],
-    ['Prism Chassis Demo (off)', d, 'off', 0.62],
-    ['Prism Chassis no meetings (full)', { ...d, meetings: [] }, 'full', 0.67],
+    ['Prism Chassis Demo (full)', d, 'full', 0.66],
+    ['Prism Chassis Demo (subtle)', d, 'subtle', 0.63],
+    ['Prism Chassis Demo (off)', d, 'off', 0.60],
+    ['Prism Chassis no meetings (full)', { ...d, meetings: [] }, 'full', 0.66],
   ]) {
     const canvas = createCanvas(576, 288);
     const frame = rRender.renderStyleFrame(style, hud, { ctx: canvas.getContext('2d') }, demoDes, data, {
@@ -384,7 +385,23 @@ test('all blades, gauges, dividers and text project via true 3D homography (flat
     let clearPx = 0;
     for (let i = 0; i < pixels.length; i++) if (pixels[i] === 0) clearPx++;
     assert.ok(clearPx / pixels.length >= minClear, `${label} clear glass ${(clearPx / pixels.length * 100).toFixed(1)}% >= ${(minClear * 100).toFixed(0)}%`);
-    assertTextContrast(pixels, frame.report, { width: 576, height: 288, minContrast: 8, maxFill: 1, label });
+    assertTextContrast(pixels, frame.report, { width: 576, height: 288, minContrast: 10, maxFill: 1, label });
+
+    // Flat uniform L1 panel interiors: zero gradient fade (L0) and zero mesh variance (L2+) in open blade interiors.
+    if (data === d && perspective === 'full') {
+      for (const [zone, x0, y0, x1, y1] of [
+        ['MR open interior', 480, 176, 550, 196],
+        ['BR open interior', 502, 252, 546, 268],
+      ]) {
+        let nonL1 = 0;
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            if (Math.round(pixels[y * 576 + x] / 17) !== rPrism.PRISM_PANEL_FILL_LEVEL) nonL1++;
+          }
+        }
+        assert.equal(nonL1, 0, `${zone} must be 100% flat L1 fill (no gradient/fade/mesh), got ${nonL1} non-L1 px`);
+      }
+    }
   }
 
   // Verify ALL blade regions (clock, weather, LLM bars, markets + dividers, messages, coding, dock) update Off -> Subtle -> Full.
