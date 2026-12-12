@@ -108,6 +108,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_e9664a716902`; branch fast-forwarded to
+  `main` `5eb3179`, NOT merged back): **Rain Archive round 5 — Archival Index rail** (`app/src/hud-home/styles/rain-archive.ts`)
+  — sent 5 theme-aligned rail selector concepts (`rail-selector-concepts.png`) to Telegram; Eugene picked **Concept 5**.
+  Removed the circle orb, 3 trail dots, and dotted horizon completely (`45 -> 0` old trail-band px), replacing them with
+  faint `1 px` `L1` vertical slot divider ticks, a crisp `1 px` `L15` underline, and `"— 01 —"`..`"— 06 —"` counter
+  (`4.5 px` smooth `Blex Mono`) under the selected module (quiet `L1` dashes under unselected slots; `97.1%` clear glass,
+  `100%` clear centre, `0` glow). Sent `compare-r5-index-rail.png`, standalone `2×`, and 6-style `six-style-r5.png` to
+  Telegram and exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`. Verified `tsc`, Vite
+  build, Track 1 check, `tests/hud-rain-archive.test.mjs` (`5/5`), and full suite `1,881` passed / `2` skipped / `0`
+  failed. Open: merge, beta, Eugene's G2 check.
 - 2026-12-12 UTC beta 1.0.294 (app only, bridge 1.0.292): Smoked Optics joined rail and box; Veil more rows.
 - 2026-12-12 UTC beta 1.0.293 (app only, bridge 1.0.292): Rain Archive option D, circle selector.
 - 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_5fd797f124a0`; branch

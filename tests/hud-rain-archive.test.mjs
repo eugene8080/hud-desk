@@ -77,7 +77,7 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
   }
   const levels = new Set(full);
   for (const v of levels) assert.equal(v % 17, 0, `${v} is a valid G2 level`);
-  assert.ok(levels.size >= 8 && levels.size <= 16, `expected rich multi-level ramp, got ${levels.size}`);
+  assert.ok(levels.size >= 5 && levels.size <= 16, `expected crisp multi-level G2 ramp in softCanvas fillRects, got ${levels.size}`);
   let clearPx = 0;
   for (let i = 0; i < full.length; i++) if (full[i] === 0) clearPx++;
   assert.ok(clearPx / full.length >= 0.90, `expected >= 90% open glass, got ${(100 * clearPx / full.length).toFixed(1)}%`);
@@ -114,10 +114,13 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
   assert.ok(dimFrame.tiles.flat().reduce((m, v) => Math.max(m, v), 0) <= 5 * 17);
   assert.equal(dimFrame.tiles.flat().filter(v => v > 0).length, frame.tiles.flat().filter(v => v > 0).length);
 
-  // Moving the raindrop orb from CODE (tile 2) to MKTS (tile 3) changes only the bottom tiles (2 & 3).
+  // Moving the archival index selector from CODE (01, tile 2) to MKTS (06, tile 3) changes only the bottom tiles (2 & 3).
+  assert.ok(frame.report.texts.some(t => t.slot === 'modules' && t.text === '01'), 'selected slot 1 shows archival index 01');
   for (let i = 0; i < 5; i++) hud.moveBall(1);
   assert.equal(hud.ballModule(), 'markets');
   const moved = hud.frame();
+  assert.ok(moved.report.texts.some(t => t.slot === 'modules' && t.text === '06'), 'selected slot 6 shows archival index 06');
+  assert.ok(!moved.report.texts.some(t => t.slot === 'modules' && t.text === '01'), 'old index 01 cleared when cursor moves');
   assert.deepEqual(plain(render.changedTiles(frame.tiles, moved.tiles)), [2, 3]);
 });
 
@@ -211,12 +214,12 @@ test('Phone HUD card switches style via #hud-style and renders flat compact hair
   assert.equal(new Set(names).size, names.length, names.join(' | '));
 });
 
-test('Rain Archive R4: Option D (dot matrix removed, broken L1 margins + ticks + L1 corners), crisp 7x7 circle orb, 9.75 px clock, and ZERO glow anywhere', () => {
+test('Rain Archive R5: Option D (no dot matrix), Archival Index rail (L1 ticks, underline, 01..06, no orb/trail), 9.75 px clock, and ZERO glow anywhere', () => {
   const hud = makeHud();
   hud.setStyle('rain-archive');
   const style = hud.style();
 
-  // 1. Zero glow pass, zero dot matrix, Option D margin/corner constants, and circular orb.
+  // 1. Zero glow pass, zero dot matrix, Option D margin/corner constants, and archival index selector (no orb/trail).
   assert.equal(style.post, undefined, 'Rain Archive must have no post() glow pass (0 lit pixels from glow passes)');
   assert.equal(rainArchiveMod.RAIN_ARCHIVE_DESIGN.global.glow, false);
   assert.equal(rainArchiveMod.RAIN_ARCHIVE_DESIGN.global.glowSize, 0);
@@ -230,19 +233,20 @@ test('Rain Archive R4: Option D (dot matrix removed, broken L1 margins + ticks +
   assert.equal(rainArchiveMod.ANCHOR_HALO_PEAK, 0);
   assert.equal(rainArchiveMod.ANCHOR_HALO_RADIUS, 0);
   assert.equal(rainArchiveMod.ORB_GLOW_PEAK, 0);
+  assert.equal(rainArchiveMod.ORB_GLOW_CORE_R, 0);
   assert.equal(rainArchiveMod.ORB_GLOW_FALLOFF, 0);
   assert.equal(rainArchiveMod.SIDE_VEIL_PEAK, 0, 'background rain-dot veil removed completely');
   assert.equal(rainArchiveMod.DATUM_THREAD_PEAK, 0, 'full-height dotted datum threads removed completely');
   assert.equal(rainArchiveMod.MARGIN_LINE_LEVEL, 1, 'broken archival vertical margins at L1');
   assert.equal(rainArchiveMod.CORNER_MARK_LEVEL, 1, 'optical corner L-marks at L1');
-  assert.equal(rainArchiveMod.ORB_SHAPE, 'circle');
+  assert.equal(rainArchiveMod.RAIL_SELECTOR, 'archival-index');
 
   for (let d = 0; d <= 10; d++) {
     assert.equal(rainArchiveMod.anchorHaloLevel(38 + d, 28, 38, 28), 0, `anchor halo must be 0 at d=${d}`);
     assert.equal(rainArchiveMod.orbGlowLevel(203 + d, 275, 203, 275), 0, `orb halo must be 0 at d=${d}`);
   }
 
-  // 2. Actual quantized 16-level frame confirms tidy upper-left block, zero dot matrix, Option D lines/ticks/corners, and 7x7 circle orb.
+  // 2. Actual quantized 16-level frame confirms tidy upper-left block, zero dot matrix, Option D lines/ticks/corners, and Concept 5 archival index rail.
   const W = 576, H = 288;
   const frame = hud.frame();
   const timeRec = frame.report.texts.find(t => t.slot === 'time');
@@ -295,27 +299,17 @@ test('Rain Archive R4: Option D (dot matrix removed, broken L1 margins + ticks +
   assert.ok(full[28 * W + 39] >= 2 && full[28 * W + 40] >= 1, 'left clock 3 px section tick present');
   assert.ok(full[29 * W + 537] >= 2 && full[29 * W + 536] >= 1, 'right meeting 3 px section tick present');
 
-  // Module-rail selector is a crisp 7x7 symmetric circle at (203, 275) with zero raindrop tip and zero glow/halo.
-  let oMinX = W, oMaxX = -1, oMinY = H, oMaxY = -1, orbHaloPx = 0;
-  for (let y = 264; y < H; y++) for (let x = 185; x <= 238; x++) {
-    if (y === 275 && Math.abs(x - 203) >= 8) continue; // single-pixel rail dots
-    if ((y === 274 || y === 275) && ((x >= 213 && x <= 214) || (x >= 221 && x <= 222) || (x >= 229 && x <= 230))) continue; // 3 crisp 2x2 trail dots
-    const lv = full[y * W + x];
-    if (Math.abs(x - 203) <= 3 && Math.abs(y - 275) <= 3) {
-      if (lv > 0) {
-        if (x < oMinX) oMinX = x; if (x > oMaxX) oMaxX = x;
-        if (y < oMinY) oMinY = y; if (y > oMaxY) oMaxY = y;
-      }
-    } else if (lv > 0) {
-      orbHaloPx++;
-    }
+  // Concept 5 Archival Index rail: faint L1 slot divider ticks, L6 underline under CODE, L1 dashes under unselected slots,
+  // "— 01 —" index counter at y=274, and ZERO orb / trail-dot / dotted-horizon pixels across x=214..410, y=271..282.
+  for (const mx of [220, 254, 288, 322, 356]) {
+    for (let y = 259; y <= 265; y++) assert.equal(full[y * W + mx], 1, `faint L1 slot divider tick at (${mx},${y})`);
   }
-  assert.equal(orbHaloPx, 0, `circle orb and trail must have 0 glow/halo/raindrop-tip pixels outside 7x7 circle, found ${orbHaloPx}`);
-  assert.equal(oMaxX - oMinX + 1, 7, `circle orb width must be 7 px, got ${oMaxX - oMinX + 1}`);
-  assert.equal(oMaxY - oMinY + 1, 7, `circle orb height must be 7 px (not 9 px raindrop), got ${oMaxY - oMinY + 1}`);
-  for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
-    const v = full[(275 + dy) * W + (203 + dx)];
-    assert.equal(v, full[(275 - dy) * W + (203 + dx)], `circle orb Y-symmetric at (${dx},${dy})`);
-    assert.equal(v, full[(275 + dy) * W + (203 - dx)], `circle orb X-symmetric at (${dx},${dy})`);
+  assert.equal(full[268 * W + 203], 15, 'crisp L15 1 px underline beneath selected CODE');
+  for (const ux of [237, 271, 305, 339, 373]) {
+    assert.equal(full[268 * W + ux], 1, `quiet L1 micro-dash under unselected module at x=${ux}`);
   }
+  assert.ok(frame.report.texts.some(t => t.slot === 'modules' && t.text === '01'), 'archival index 01 emitted under selected CODE');
+  let oldOrbTrailPx = 0;
+  for (let y = 271; y <= 282; y++) for (let x = 214; x <= 410; x++) if (full[y * W + x] > 0) oldOrbTrailPx++;
+  assert.equal(oldOrbTrailPx, 0, `orb, 3 trail dots, and dotted horizon must be completely removed, found ${oldOrbTrailPx} lit px`);
 });

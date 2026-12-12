@@ -4,11 +4,12 @@
 // section index ticks (L2-L3), whisper L1 outer corner L-marks, compact 9.75 px clock tucked neatly above date
 // and weather, ZERO glow/bloom/halo passes anywhere (crisp G2 elements only), 3x15 dot-matrix usage bars, crisp
 // smooth Blex Mono feeds (4.5 px cap height anti-aliased into 16 levels, with bundled CJK pixel fallback), and
-// a dotted bottom whisper rail with a crisp 7x7 circle selector orb + 3 trail dots.
+// an archival index module rail (faint L1 vertical slot ticks, underline, and "— 01 —"..06 counter under the
+// selected module; no orb or trail dots).
 //
 // Concept-art proportions with all small text sized by cap height in smooth Blex Mono / Roboto Mono
-// (4.5 px feeds/meters/market rows, 5.0 px weather/rail, 5.5 px date/meeting, 6.0 px exchange, 9.75 px clock),
-// delicate 2x1 micro-dot bars, and ~97.1% clear glass (100% clear 180x110 centre).
+// (4.5 px feeds/meters/market rows/index counter, 5.0 px weather/rail, 5.5 px date/meeting, 6.0 px exchange,
+// 9.75 px clock), delicate 2x1 micro-dot bars, and ~97.1% clear glass (100% clear 180x110 centre).
 //
 // Pure: no DOM, clock, or network. Every slot is a standard HudSlot from the same complication catalogue so
 // Settings > HUD home can swap any field or parameter on the phone.
@@ -99,14 +100,14 @@ const LAYOUT: LayoutSpec = {
   barCols: 15, barPitchX: 3, barPitchY: 2, barDotW: 2, barDotH: 1,
   msgsY: 236, msgsPitch: 11, msgsMaxRight: 188, msgsCap: 4.5,
   codingY: 242, codingPitch: 13, codingMinLeft: 392, codingCap: 4.5,
-  railY: 261, railCap: 5.0, railSpan: 170, railStep: 34,
+  railY: 262, railCap: 5.0, railSpan: 170, railStep: 34,
 };
 
 // Exported calibration constants (all glow/bloom/halo and dot-matrix values are 0 — crisp elements only):
 // - Clock: compact 9.75 px cap (50% of 19.5 px), zero glow.
 // - Option D structure: dot matrix removed (SIDE_VEIL_PEAK = 0, DATUM_THREAD_PEAK = 0); broken 1 px L1 vertical
 //   archival margin hairlines beside data blocks only (open middle), small 3 px L2-L3 section ticks, and L1 corner L-marks.
-// - Module selector: crisp 7x7 circle orb (no raindrop tip, no glow), with 3 crisp 2x2 trail dots.
+// - Module selector: archival index number (faint L1 slot ticks, crisp L15 1 px underline, and "— 01 —" counter; no orb or trail dots).
 export const CLOCK_CAP_PX = LAYOUT.clockCap;
 export const CLOCK_BLOOM_RADIUS = 0;
 export const CLOCK_BLOOM_GAIN = 0;
@@ -121,9 +122,9 @@ export const CORNER_MARK_LEVEL = 1;      // Whisper 7x7 L1 optical corner L-mark
 export const ANCHOR_HALO_PEAK = 0;
 export const ANCHOR_HALO_RADIUS = 0;
 export const ORB_GLOW_PEAK = 0;
-export const ORB_GLOW_CORE_R = 3.2;
+export const ORB_GLOW_CORE_R = 0;
 export const ORB_GLOW_FALLOFF = 0;
-export const ORB_SHAPE = 'circle' as const;
+export const RAIL_SELECTOR = 'archival-index' as const;
 
 // Exported zero-glow profiles (kept for test compatibility — always 0 everywhere).
 export function orbGlowLevel(_x: number, _y: number, _orbX: number, _orbY: number): number {
@@ -350,12 +351,10 @@ function paintBackdrop(
   ink: (level: number) => string,
   design: HudDesign,
   spec: LayoutSpec,
-  orbX: number,
-  orbTrailDir: 1 | -1,
   opts: {
     hasClock: boolean; hasDate: boolean; hasWx: boolean;
     hasMeeting: boolean; hasMkt: boolean; hasBars: boolean;
-    hasMsgs: boolean; hasCoding: boolean; hasRail: boolean;
+    hasMsgs: boolean; hasCoding: boolean;
   },
 ) {
   const g = createBackdropBuffer();
@@ -393,42 +392,6 @@ function paintBackdrop(
   if (opts.hasCoding) {
     g.vLine(rx, 238, 259, MARGIN_LINE_LEVEL);
     g.hTick(rx, spec.codingY, -1, 3);
-  }
-
-  // 3. Bottom whisper dotted horizon rail + crisp 7x7 circle selector orb + 3 crisp 2x2 trail dots (ZERO glow)
-  if (opts.hasRail) {
-    const ry = 275;
-    for (let x = 166; x <= 410; x += 5) {
-      const rel = (x - orbX) * orbTrailDir;
-      if (Math.abs(x - orbX) <= 7 || (rel > 0 && rel <= 30)) continue;
-      const edge = Math.min(clamp((x - 166) / 34, 0, 1), clamp((410 - x) / 34, 0, 1));
-      const lv = edge >= 0.7 ? 3 : edge >= 0.35 ? 2 : 1;
-      g.putMax(x, ry, lv);
-    }
-    // Crisp 7x7 symmetric circle orb (same ~7 px diameter as prior drop, no pointed tip, zero halo outside r=3.2)
-    const circleRows: [number, [number, number][]][] = [
-      [-3, [[-1, 11], [0, 14], [1, 11]]],
-      [-2, [[-2, 13], [-1, 15], [0, 15], [1, 15], [2, 13]]],
-      [-1, [[-3, 11], [-2, 15], [-1, 15], [0, 15], [1, 15], [2, 15], [3, 11]]],
-      [0, [[-3, 14], [-2, 15], [-1, 15], [0, 15], [1, 15], [2, 15], [3, 14]]],
-      [1, [[-3, 11], [-2, 15], [-1, 15], [0, 15], [1, 15], [2, 15], [3, 11]]],
-      [2, [[-2, 13], [-1, 15], [0, 15], [1, 15], [2, 13]]],
-      [3, [[-1, 11], [0, 14], [1, 11]]],
-    ];
-    for (const [dy, spans] of circleRows) {
-      for (const [dx, lv] of spans) g.putMax(orbX + dx, ry + dy, lv);
-    }
-    // 3 crisp 2x2 pixel trail dots (zero soft ellipse halo)
-    const trail: [number, number][] = [[10, 11], [18, 7], [26, 4]];
-    for (const [offset, lv] of trail) {
-      const tx = orbX + orbTrailDir * offset;
-      if (tx >= 170 && tx <= 406) {
-        g.putMax(tx, ry, lv);
-        g.putMax(tx + 1, ry, lv);
-        g.putMax(tx, ry - 1, Math.max(2, Math.round(lv * 0.85)));
-        g.putMax(tx + 1, ry - 1, Math.max(2, Math.round(lv * 0.85)));
-      }
-    }
   }
 
   g.flush(ctx, ink, design);
@@ -540,14 +503,12 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
   const ball = modules.length ? clamp(Math.round(frame.rail.ball), 0, modules.length - 1) : 0;
   const active = modules.length ? clamp(Math.round(frame.rail.module), 0, modules.length - 1) : 0;
   const xs = railPositions(modules, spec);
-  const orbX = xs[ball] ?? W / 2;
-  const orbTrailDir: 1 | -1 = ball >= modules.length - 1 && modules.length > 1 ? -1 : 1;
 
   const codingSlot = byId.get('coding');
   const codingRows = codingSlot ? resolveListRows(codingSlot.field, data) : [];
 
-  // 1. Crisp Option D backdrop layer (L1 corner L-marks, broken L1 vertical margins + 3 px section ticks, dotted rail + crisp 7x7 circle orb)
-  paintBackdrop(ctx, ink, design, spec, orbX, orbTrailDir, {
+  // 1. Crisp Option D backdrop layer (L1 corner L-marks, broken L1 vertical margins + 3 px section ticks)
+  paintBackdrop(ctx, ink, design, spec, {
     hasClock: byId.has('time'),
     hasDate: byId.has('date'),
     hasWx: byId.has('wx_temp') || byId.has('wx_cond') || byId.has('wx_hum'),
@@ -556,7 +517,6 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     hasBars: byId.has('u1') || byId.has('u2') || byId.has('u3') || byId.has('u4') || byId.has('u5'),
     hasMsgs: byId.has('msgs'),
     hasCoding: !!codingSlot,
-    hasRail: byId.has('modules') && modules.length > 0,
   });
 
   const rec = (s: HudSlot, x0: number, y0: number, x1: number, y1: number) => {
@@ -728,14 +688,36 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     rec(codingSlot, spec.codingMinLeft, spec.codingY - 5, rightX, spec.codingY + (lines - 1) * spec.codingPitch + 5);
   }
 
-  // 7. Bottom-centre: module whisper rail labels above the dotted line and crisp 7x7 circle selector orb
+  // 7. Bottom-centre: Archival Index Number rail (faint L1 slot ticks, underline, and "— 01 —"..06 counter under selected module; no orb or trail dots)
   const modSlot = byId.get('modules');
-  if (modSlot) {
+  if (modSlot && modules.length) {
+    // Faint 1 px L1 vertical divider ticks halfway between adjacent module slots
+    ctx.fillStyle = ink(1);
+    for (let i = 0; i < modules.length - 1; i++) {
+      const mx = Math.round((xs[i] + xs[i + 1]) / 2);
+      ctx.fillRect(mx, spec.railY - 3, 1, 7);
+    }
     for (let i = 0; i < modules.length; i++) {
       const isBall = i === ball;
       const isActive = i === active;
-      const lv = isBall ? 15 : isActive ? 10 : 7;
-      drawMixedText(ctx, hud, ink, report, pxFont, modSlot.id, modules[i], xs[i], spec.railY, spec.railCap, spec.railStep, 'center', lv, 'robotomono', isBall ? 600 : 400);
+      const lv = isBall ? 15 : isActive ? 10 : 6;
+      const tw = drawMixedText(ctx, hud, ink, report, pxFont, modSlot.id, modules[i], xs[i], spec.railY, spec.railCap, spec.railStep, 'center', lv, 'robotomono', isBall ? 600 : 400);
+      if (isBall) {
+        // Crisp 1 px L15 underline + "— 01 —" archival index counter directly beneath the selected module
+        const ux = Math.round(xs[i] - tw / 2);
+        const uw = Math.max(8, Math.round(tw));
+        ctx.fillStyle = ink(15);
+        ctx.fillRect(ux, spec.railY + 6, uw, 1);
+        const idxTxt = String(i + 1).padStart(2, '0');
+        const iw = drawMixedText(ctx, hud, ink, report, pxFont, modSlot.id, idxTxt, xs[i], spec.railY + 12, 4.5, 24, 'center', 11, 'blexmono', 400);
+        ctx.fillStyle = ink(3);
+        ctx.fillRect(Math.round(xs[i] - iw / 2) - 5, spec.railY + 12, 3, 1);
+        ctx.fillRect(Math.round(xs[i] + iw / 2) + 2, spec.railY + 12, 3, 1);
+      } else {
+        // Quiet 3 px L1 micro-dash beneath each unselected module
+        ctx.fillStyle = ink(1);
+        ctx.fillRect(xs[i] - 1, spec.railY + 6, 3, 1);
+      }
     }
     rec(modSlot, Math.max(166, (xs[0] ?? 208) - 16), spec.railY - 6, Math.min(410, (xs[xs.length - 1] ?? 368) + 16), 282);
   }
