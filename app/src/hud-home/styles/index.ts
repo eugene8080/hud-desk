@@ -4,6 +4,7 @@
 import type { HudRenderer } from '../hud-pure.mjs';
 import type { HudStyle, HudStyleId } from './types';
 import { vectorLedger } from './vector-ledger';
+import { capitalMaven } from './capital-maven';
 import { rainArchive } from './rain-archive';
 import { smokedOptics } from './smoked-optics';
 import { phosphorStrata } from './phosphor-strata';
@@ -14,6 +15,7 @@ export type HudStyleFactory = (hud: HudRenderer) => HudStyle;
 
 export const HUD_STYLE_FACTORIES: { id: HudStyleId; factory: HudStyleFactory }[] = [
   { id: 'vector-ledger', factory: vectorLedger },
+  { id: 'capital-maven', factory: capitalMaven },
   { id: 'rain-archive', factory: rainArchive },
   // Track 2, built in parallel by the style workers (2026-12-11; docs/hud-home/track-2.md concepts 01-04).
   // Their outline fonts (Chakra Petch, Chivo Mono) are the shared bundle of hud-fonts-load.ts.

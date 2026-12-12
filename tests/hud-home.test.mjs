@@ -198,7 +198,7 @@ test('v1 draws every slot with invented data: nothing off the canvas, the centre
   const report = hud.hud.drawHud(canvas.ctx, d, base);
   assert.deepEqual(report.warnings, []);
   assert.equal(report.slots.length, base.slots.filter(s => s.show).length);
-  assert.deepEqual(report.slots.map(s => s.id).sort(), ['agenda', 'coding', 'hkex', 'hsi', 'modules', 'msgs', 'ndx', 'nvda', 'nvdac', 'nyse', 'spx', 'spxarc', 'tcnt', 'tcntc', 'time']);
+  assert.deepEqual(report.slots.map(s => s.id).sort(), ['agenda', 'hkex', 'hsi', 'modules', 'msgs', 'ndx', 'nvda', 'nvdac', 'nyse', 'spx', 'spxarc', 'tcnt', 'tcntc', 'time']);
   const kc = base.global.keepClear, keep = [288 - kc.w / 2, 144 - kc.h / 2, 288 + kc.w / 2, 144 + kc.h / 2];
   for (const s of report.slots) assert.equal(hits(s.box, keep), false, `${s.id} enters the keep-clear box`);
   // Each slot's lit pixels (its outline-font texts as their boxes): no two slots share a pixel.
@@ -220,7 +220,7 @@ test('v1 draws every slot with invented data: nothing off the canvas, the centre
   }
   // The values the slots show (the readouts' texts).
   const texts = report.texts.map(t => t.text);
-  for (const value of ['14:32', 'NYSE', '7H58', '1H28', 'DEMO500', '+0.4', 'DEMOTECH', '+0.8', 'DEMOASIA', '-0.5', 'FBKM US', '131.40', '+2.07%', 'CTSO HK', '18.02', '-2.17%', 'Alex:', 'MSG', 'AGENDA', '42%', 'CHAT']) {
+  for (const value of ['14:32', 'NYSE', '7H58', '1H28', 'DEMO500', '+0.4', 'DEMOTECH', '+0.8', 'DEMOASIA', '-0.5', 'FBKM US', '131.40', '+2.07%', 'CTSO HK', '18.02', '-2.17%', 'Alex:', 'MSG', 'CODE', 'atlas:', '42%', 'CHAT']) {
     assert.ok(texts.some(t => t.includes(value)), `"${value}" is drawn (${texts.join(' | ')})`);
   }
 });

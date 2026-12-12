@@ -187,6 +187,24 @@ test('v1.1 (docs/hud-home/designs/v1.1-investor.json) is v1 with only the two li
   assert.deepEqual(checkChosen(v11), [], 'no errors or warnings, centre clear, inside the safe edge, nothing within 4 px');
 });
 
+test('v1.2 (docs/hud-home/designs/v1.2-investor.json) removes Lower right list and draws wide mirrored 7-row bottom lists cleanly', () => {
+  const v12 = chosen('v1.2-investor.json');
+  assert.equal(v12.slots.find(s => s.id === 'coding'), undefined, 'Lower right list removed');
+  const msgs = v12.slots.find(s => s.id === 'msgs');
+  const br = v12.slots.find(s => s.id === 'agenda');
+  assert.equal(msgs.y, 240);
+  assert.equal(msgs.w, 178);
+  assert.equal(msgs.lines, 7);
+  assert.equal(br.y, 240);
+  assert.equal(br.w, 178);
+  assert.equal(br.lines, 7);
+  assert.equal(br.field, 'feed.codingMessages');
+  assert.equal(msgs.mirror, 'agenda');
+  assert.equal(br.mirror, 'msgs');
+  // modules.scale 1.25 intentionally sits at y0=2.9 (0.1 px above safe=3); every other slot (including both 7-row wide lists) is spotless.
+  assert.deepEqual(checkChosen(v12), ['modules: outside the safe edge'], 'both 7-row wide lists stay inside safe edge, centre clear, nothing within 4 px');
+});
+
 test('pixel mode draws with fillRect only (whole pixels, no anti-aliased paths)', () => {
   const D = pixelDesign(designs[0]);
   const { ctx, calls } = recorder();

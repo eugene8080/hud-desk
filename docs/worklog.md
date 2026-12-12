@@ -16,6 +16,44 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_3991af2722dc` + `msg_2aecd3954804`;
+branch `eugene8080/hud-style-smoked-optics` merged with `main` `ad434c2`, NOT merged back, no beta, no push): **Vector
+Ledger list cleanup & expansion + new Track 1 style "Capital Maven"** from Eugene's screenshots and blue mockup.
+- **Vector Ledger (`docs/hud-home/designs/v1.2-investor.json`, regenerated `app/src/hud-home/hud-design.ts`)**: removed
+  the solo `'Lower right list'` (`id: "coding"`) from Vector Ledger and Settings, switched the mirrored `'Bottom right
+  list'` (`id: "agenda"`) default to `feed.codingMessages`, and expanded both mirrored bottom lists (`msgs` & `agenda`)
+  into the freed space (`y: 257 -> 240`, `w: 134 -> 178`, `lines: 4 -> 7`, `x = 99 / 477`, `6 px` below change bars,
+  `8 px` clear of the bottom arc, ending at `y = 285`; `keepClear: 180 × 110`). Saved phone overrides for the removed
+  `coding` slot drop quietly via `parseOverrides()`. Clear glass: `94.2%` Demo (`91.0%` full 7-row lists), `0` px in
+  `180 × 110` centre, `node scripts/build-hud-home-app.mjs --check` up to date.
+- **New registered style "Capital Maven" (`app/src/hud-home/styles/capital-maven.ts`, registered in `styles/index.ts`,
+  id `capital-maven`, Track `1`, 19 standard catalogue slots, zero glow on open glass)**: built from Vector Ledger's
+  vector look, top bar (`time`, `modules`, `nyse`), and bottom arc (`spxarc`), replacing all 4 dials, the lower-left
+  box, and the lower-right bar with:
+  1. **Upper-left 24-hour stock market opening-hours clock** (`mkt_clock`, `Upper left dial`): crisp vector 24h dial
+     (`24 / 06 / 12 / 18`, 24 hour ticks, `L15` local-time pointer hand) with 8 concentric exchange session arcs from
+     `exchanges.ts` (`ASX`, `TSE`, `HKEX`, `SSE`, `XETRA`, `LSE`, `NYSE`, `NASDAQ`; open sessions bright `L15`, closed
+     dim `L4` with lunch breaks) + aligned right-hand status legend (`OPEN` / countdown); swaps cleanly to another
+     exchange or falls back to a vector numeric dial if overridden in Settings.
+  2. **Lower-left compact 6-row LLM usage bars** (`use_1..use_6`, grouped in Settings as `Lower left bars 1..6`):
+     single-row `Blex Mono 400` label + 18-segment slanted vector bar + value (`claude.5h`, `claude.week`, `codex.week`,
+     `cursor.plan`, `agy.gemini.5h`, `agy.gemini.week`).
+  3. **Right-side 6 stacked chamfered stock price boxes** (`stk_1..stk_6`, grouped in Settings as `Upper right box 1..6`):
+     `110 × 23 px` top-notched Vector Ledger frames with ticker, `7.2 px` price, and `%` change (all 6 map to invented
+     `HUD_DEMO_TICKERS` in Demo mode).
+  4. **Wide 6-row mirrored bottom lists** (`msgs` & `coding`, paired in Settings as `Bottom left list | Bottom right
+     list`): `178 px` wide × `6` rows in Rain Archive `Blex Mono 400` (`4.8 px` cap, open counters) with `CJK_12` bitmap
+     fallback and emoji dropped. Clear glass: `91.8%` Demo (`90.2%` full 6-row lists), `0` px in `180 × 110` centre.
+- **Previews & checks**: sent Vector Ledger `now | after`, 4-up (`mockup | Vector Ledger now | Vector Ledger after |
+  Capital Maven`), and 7-style combined sheet (`all-seven-styles.png`) to Eugene's Telegram and exported to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\07-capital-maven\` and `all-seven-styles.png`.
+  Added `tests/hud-style-capital-maven.test.mjs`, updated `tests/hud-complications.test.mjs`, `tests/hud-home.test.mjs`,
+  `tests/hud-home-design.test.mjs`, `docs/hud-home/designs/README.md`, and `docs/hud-home/styles/capital-maven.md`.
+  Verified: `npm --prefix app run build` (`tsc && vite build`, 0 errors), `node scripts/build-hud-home-app.mjs --check`
+  (up to date), `tests/hud-*.test.mjs` (`104/104` passed), and full suite `node --test --test-concurrency=8
+  tests/*.test.mjs` (`1,887` passed / `2` skipped / `0` failed). Not done: merge to `main`, push, beta upload, or real
+  G2 hardware test (left to coordinator).
+
 2026-12-12 UTC beta 1.0.293 (app only, bridge 1.0.292): merged 39b4f0b (Antigravity: Rain Archive option D,
 Eugene's pick from mockups A-D; 7x7 circle selector; 97.1% clear glass). Running: Smoked Optics round 3, Veil round 5.
 NOT done: his G2 check.
