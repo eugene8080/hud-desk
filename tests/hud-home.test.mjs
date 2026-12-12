@@ -6,12 +6,15 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import { appLoader } from './app-loader.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
-import { createHud as createBridgeHud } from '../bridge/hud.mjs';
+import { createHud as createBridgeHud, latestCodingMessage } from '../bridge/hud.mjs';
+import { createBridge } from '../bridge/server.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const transpile = path => ts.transpileModule(readFileSync(new URL(`../app/src/${path}`, import.meta.url), 'utf8'), {
@@ -58,7 +61,7 @@ function controller(over = {}) {
     now: () => NOW, offsetMinutes: () => HK, modules: () => ['coding', 'email', 'chat', 'reader', 'ai', 'markets'], active: () => 'chat',
     bridge: () => true, demo: () => true, inkLevel: () => 15, canvas: () => null,
     readers: { provider: () => 'twelve-data', quotas: () => [], quotesFor: async () => [], readMessages: async () => ({ items: [], unread: 0 }),
-      readAgenda: async () => [], readUsage: async () => ({}), readMailUnread: async () => null, readCoding: async () => null,
+      readCodingMessages: async () => [], readAgenda: async () => [], readUsage: async () => ({}), readMailUnread: async () => null, readCoding: async () => null,
       readWeather: async () => null, readBatteries: async () => ({}) },
     changed: () => calls.push('changed'), setTimer: () => 0, clearTimer: () => {},
     ...over,
@@ -67,14 +70,110 @@ function controller(over = {}) {
 }
 
 // Feed deps with every reader stubbed; a test overrides the ones it watches.
-const ALL_NEEDS = { messages: true, agenda: true, usage: true, mail: true, coding: true, weather: true, battery: true };
+const ALL_NEEDS = { messages: true, codingMessages: true, agenda: true, usage: true, mail: true, coding: true, weather: true, battery: true };
 const feedDeps = over => ({
   now: () => NOW, bridge: () => true, provider: () => 'twelve-data', quotas: () => [], markets: () => [], needs: () => ALL_NEEDS,
-  readQuotes: async () => ({}), readMessages: async () => ({ items: [], unread: 0 }), readAgenda: async () => [], readUsage: async () => ({}),
+  readQuotes: async () => ({}), readMessages: async () => ({ items: [], unread: 0 }), readCodingMessages: async () => [], readAgenda: async () => [], readUsage: async () => ({}),
   readMailUnread: async () => null, readCoding: async () => null, readWeather: async () => null, readBatteries: async () => ({}),
   changed: () => {}, ...over,
 });
 const hits = (a, b, gap = 0) => a[0] < b[2] + gap && a[2] + gap > b[0] && a[1] < b[3] + gap && a[3] + gap > b[1];
+
+test('every style defaults to Coding messages and restores a saved Coding alerts choice', () => {
+  const { hud } = controller();
+  const demo = plain(home.hudDemoInputs(NOW).codingMessages);
+  assert.deepEqual(demo.map(item => item.from), ['atlas', 'beacon', 'tandem', 'quartz']);
+  for (const style of hud.styles()) {
+    hud.setStyle(style.id);
+    const slot = style.design.slots.find(item => item.field === 'feed.codingMessages');
+    assert.ok(slot?.show, style.id);
+    assert.equal(style.design.slots.some(item => item.field === 'feed.coding'), false, style.id);
+    const rendered = () => hud.frame().report.texts.filter(item => item.slot === slot.id).map(item => item.text).join(' ');
+    assert.match(rendered(), /atlas:.*Import skips.*beacon:/, style.id);
+    const saved = JSON.stringify({ [slot.id]: { field: 'feed.coding', params: {} } });
+    const restored = catalog.parseOverrides(saved, style.design, hud.hud);
+    hud.setOverrides(restored);
+    assert.equal(hud.design().slots.find(item => item.id === slot.id).field, 'feed.coding', style.id);
+    assert.equal(data.designNeeds(hud.design()).codingMessages, false);
+    assert.equal(data.designNeeds(hud.design()).coding, true);
+    assert.match(rendered(), /Approve.*Tests pass/, style.id);
+  }
+});
+
+test('Coding preview uses the last assistant message and cleans reader text', () => {
+  assert.equal(latestCodingMessage([
+    '/ Write the parser', '> An obsolete reply.', '> \x1b[32m已修正匯入\x1b[0m',
+    '  <tool_result>private command output', '  more tool noise</tool_result>', '  [Image 2]',
+    '  ', '  All   tests\tpass.', '', '/ What about retrying?',
+    '> <tool_call>run tests</tool_call>', '> Conversation-only text is unavailable for this terminal format.',
+  ].join('\r\n')), '已修正匯入 All tests pass.');
+  assert.equal(latestCodingMessage('/ only a user prompt'), '');
+  assert.equal(latestCodingMessage('> Retries pass.\n> ? Which next?\n  1. Build\n> Hold to answer by voice.', 'hermes-transcript'), 'Retries pass.');
+  assert.equal(latestCodingMessage('> ' + '測'.repeat(300)), '測'.repeat(279) + '…');
+});
+
+test('Coding previews share concurrent refreshes and reread only changed sessions after expiry', async () => {
+  let now = NOW, listings = 0;
+  const reads = [];
+  const rows = [{ handle: 'older', workspaceName: 'Beacon', lastOutputAt: 1 },
+    { handle: 'newer', worktreeName: 'Atlas', lastOutputAt: 2 }];
+  const hud = createBridgeHud({ now: () => now, coding: {
+    listThreads: async () => { listings++; return rows; },
+    readHistory: async handle => { reads.push(handle); return { text: `> Reply from ${handle}` }; },
+  } });
+  const route = hud.routes['GET /api/hud/coding-messages'];
+  const first = { ok: true, items: [{ from: 'Atlas', text: 'Reply from newer' }, { from: 'Beacon', text: 'Reply from older' }] };
+  assert.deepEqual(await Promise.all([route(), route()]), [first, first]);
+  assert.deepEqual(await route(), first);
+  assert.equal(listings, 1);
+  assert.deepEqual(reads, ['newer', 'older']);
+  rows[0].lastOutputAt = 3;
+  now += MIN;
+  assert.deepEqual((await route()).items.map(item => item.from), ['Beacon', 'Atlas']);
+  assert.equal(listings, 2);
+  assert.deepEqual(reads, ['newer', 'older', 'older']);
+});
+
+test('GET /api/hud/coding-messages is private, paired, read-only and returns previews only', async t => {
+  const previews = [];
+  const server = createBridge({
+    token: 'fixture-bearer', mailConfig: null, beeperConfig: null, readerConfig: { enabled: false },
+    localAgentsConfig: { enabled: false }, aiOptions: { calendar: null }, privateHosts: ['device.example.test'],
+    orcaClient: {
+      listThreads: async () => [
+        { handle: 'old', title: 'Beacon', lastOutputAt: 1 },
+        { handle: 'user-only', title: 'Unanswered', lastOutputAt: 4 },
+        { handle: 'new', worktreeName: 'Atlas', title: 'A private title', lastOutputAt: 3 },
+      ],
+      readHistory: async handle => {
+        previews.push(handle);
+        return { text: { old: '> Retries pass.', 'user-only': '/ A draft', new: '/ Import data\n> Import skips dupes.' }[handle] };
+      },
+    },
+  }).listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, 'listening');
+  const get = (host, auth = true, method = 'GET', path = '/api/hud/coding-messages') => new Promise((resolve, reject) => {
+    const req = request({ hostname: '127.0.0.1', port: server.address().port, path, method,
+      headers: { host, ...(auth && { authorization: 'Bearer fixture-bearer' }) } }, async res => {
+      try {
+        const chunks = [];
+        for await (const chunk of res) chunks.push(chunk);
+        resolve({ status: res.statusCode, data: JSON.parse(Buffer.concat(chunks).toString()) });
+      } catch (error) { reject(error); }
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal((await get('public.example.test')).status, 403);
+  assert.equal((await get('device.example.test', false)).status, 401);
+  assert.equal((await get('device.example.test', true, 'POST')).status, 404);
+  assert.deepEqual(previews, []);
+  assert.equal((await get('device.example.test', true, 'GET', '/api/capabilities')).data.hudCodingMessages, true);
+  assert.deepEqual(await get('device.example.test'), { status: 200, data: { ok: true, items: [
+    { from: 'Atlas', text: 'Import skips dupes.' }, { from: 'Beacon', text: 'Retries pass.' },
+  ] } });
+});
 
 test('the app carries the editor renderer, fonts and the v1 design the build script writes', () => {
   execFileSync(process.execPath, ['scripts/build-hud-home-app.mjs', '--check'], { cwd: root, stdio: 'pipe' });
@@ -99,7 +198,7 @@ test('v1 draws every slot with invented data: nothing off the canvas, the centre
   const report = hud.hud.drawHud(canvas.ctx, d, base);
   assert.deepEqual(report.warnings, []);
   assert.equal(report.slots.length, base.slots.filter(s => s.show).length);
-  assert.deepEqual(report.slots.map(s => s.id).sort(), ['agenda', 'hkex', 'hsi', 'modules', 'msgs', 'ndx', 'nvda', 'nvdac', 'nyse', 'spx', 'spxarc', 'tcnt', 'tcntc', 'time']);
+  assert.deepEqual(report.slots.map(s => s.id).sort(), ['agenda', 'coding', 'hkex', 'hsi', 'modules', 'msgs', 'ndx', 'nvda', 'nvdac', 'nyse', 'spx', 'spxarc', 'tcnt', 'tcntc', 'time']);
   const kc = base.global.keepClear, keep = [288 - kc.w / 2, 144 - kc.h / 2, 288 + kc.w / 2, 144 + kc.h / 2];
   for (const s of report.slots) assert.equal(hits(s.box, keep), false, `${s.id} enters the keep-clear box`);
   // Each slot's lit pixels (its outline-font texts as their boxes): no two slots share a pixel.
@@ -251,17 +350,18 @@ test('a day of minute ticks reads each symbol within the limits; no bridge, no b
   assert.deepEqual(other, []);
 });
 
-test('with the bridge, messages every minute, the agenda every 5 minutes, usage every 2; a change redraws', async () => {
+test('with the bridge, chat and coding messages every minute, agenda every 5 minutes, usage every 2', async () => {
   let now = UTC('2026-12-12T03:00:00Z'), changed = 0, n = 0;
-  const counts = { m: 0, a: 0, u: 0 };
+  const counts = { m: 0, c: 0, a: 0, u: 0 };
   const f = feed.createHudFeed(feedDeps({
     now: () => now, bridge: () => true,
     readMessages: async () => { counts.m++; return { items: [{ from: 'Sam', text: `note ${Math.floor(n / 3)}` }], unread: 1 }; },
+    readCodingMessages: async () => { counts.c++; return [{ from: 'atlas', text: 'Import fixed.' }]; },
     readAgenda: async () => { counts.a++; return []; }, readUsage: async () => { counts.u++; return { claude5h: 40 }; },
     changed: () => { changed++; },
   }));
   for (let i = 0; i < 10; i++) { await f.tick(); n++; now += MIN; }
-  assert.deepEqual(counts, { m: 10, a: 2, u: 5 });
+  assert.deepEqual(counts, { m: 10, c: 10, a: 2, u: 5 });
   assert.ok(changed >= 4 && changed <= 6, `${changed} redraws for 4 new message texts and the first reads`);
   assert.deepEqual(plain(f.state.messages), [{ from: 'Sam', text: 'note 3' }]);
 });

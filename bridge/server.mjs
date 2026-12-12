@@ -217,6 +217,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   const readThread = handle => isLocalAgent(handle)
     ? agents.read(handle).then(history => ({ ...history, menu: null, progress: '' }))
     : orca.readThread(handle);
+  const readHistory = handle => isLocalAgent(handle) ? agents.read(handle) : orca.readHistory(handle);
   const sendToThread = (handle, text, enter) => isLocalAgent(handle)
     ? agents.send(handle, text, async () => (await orcaSnapshot(true)).excluded)
     : orca.sendToThread(handle, text, enter);
@@ -258,7 +259,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
         const title = String(listed.get(handle).title ?? '');
         let text = '';
         try {
-          const history = await before(isLocalAgent(handle) ? agents.read(handle) : orca.readHistory(handle), deadline);
+          const history = await before(readHistory(handle), deadline);
           if (!history) continue; // the budget ran out while this one was read: not counted as searched
           text = String(history.text ?? '');
         } catch { /* An unreadable session is searched by its title only. */ }
@@ -301,10 +302,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
       return isLocalAgent(handle) ? agents.activity(handle) : orca.activity(handle);
     },
     'GET /api/thread': (q) => readThread(q.get('handle')),
-    'GET /api/history': (q) => {
-      const handle = q.get('handle');
-      return isLocalAgent(handle) ? agents.read(handle) : orca.readHistory(handle);
-    },
+    'GET /api/history': q => readHistory(q.get('handle')),
     // An image pasted into a Claude or Codex session, by its [Image N] number in the history.
     // Not cached: a /clear restarts the numbering on the same terminal.
     // The app left the picture viewer (2026-11-28): stop the model's background readings
@@ -371,7 +369,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   // orcaRows (2026-12-04, the Dashboard Widget): Orca's session rows from the same 3 s snapshot, or null when Orca
   // did not answer (the Widget then shows '-' and keeps its notices; an empty list would read as 'all closed').
   const orcaRows = async () => { const snapshot = await orcaSnapshot(); return snapshot.available ? snapshot.threads : null; };
-  return { routes, orcaAvailable: async () => (await orcaSnapshot()).available, orcaKnown, orcaRows,
+  return { routes, listThreads, readHistory, orcaAvailable: async () => (await orcaSnapshot()).available, orcaKnown, orcaRows,
     peekOrcaRow: handle => listing?.threads.find(row => row.handle === handle),
     summaryThreads: () => listThreads(true) };
 }
@@ -411,7 +409,8 @@ export function createBridge({
   marketsConfig = null, marketsOptions = null,
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
-  const { routes, orcaAvailable, orcaKnown, orcaRows, peekOrcaRow, summaryThreads } = codingRoutes(agents, orcaClient, orcaSnapshotMs);
+  const { routes, listThreads, readHistory, orcaAvailable, orcaKnown, orcaRows, peekOrcaRow, summaryThreads } =
+    codingRoutes(agents, orcaClient, orcaSnapshotMs);
   const settings = readMailConfig(mailConfig);
   const mail = settings && createMail(settings, { imaging, ...mailOptions });
   const beeperSettings = readBeeperConfig(beeperConfig);
@@ -423,8 +422,7 @@ export function createBridge({
   // Google Calendar for AI Chat (2026-12-02, bridge/calendar.mjs): the calendars of the Gmail API accounts after
   // npm run calendar:connect. Tests pass aiOptions.calendar (a module with stubbed Google, or null for none).
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
-  // The HUD home's agenda (2026-12-11, bridge/hud.mjs): today's next events from the same calendars, read-only.
-  const hud = createHud({ calendar });
+  const hud = createHud({ calendar, coding: { listThreads, readHistory } });
   const ai = aiOptions && createAi({ readerConfig, localAgents: localAgentsConfig,
     queue: imaging.modelQueue, context: createItemContext({ reader, mail, chat }), ...aiOptions, calendar });
   const aiCloudModel = async (engine, modality) => {
@@ -674,7 +672,8 @@ export function createBridge({
       ...(ai?.calendar && { aiCalendar: true }),
       // hudAgenda (2026-12-11): GET /api/hud/agenda (the HUD home's agenda list, bridge/hud.mjs). Bridges before it omit
       // the field, and the HUD dims its agenda list.
-      ...(hud && { hudAgenda: true }),
+      ...(hud.routes['GET /api/hud/agenda'] && { hudAgenda: true }),
+      hudCodingMessages: true,
       orca: orcaOn, localAgents: agents.capabilities(),
       // search (2026-12-02; bridge/search.mjs): the modules whose content Enter on a list's Ctrl+F query can
       // search (GET /api/<module>/search). Bridges before it omit the field; the app then says to update the

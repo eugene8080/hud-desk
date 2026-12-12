@@ -931,6 +931,7 @@ export const en = {
   hudF_mail_unread: 'Unread email',
   hudF_coding_waiting: 'Coding sessions waiting for you',
   hudF_coding_done: 'Coding sessions finished',
+  hudF_feed_codingMessages: 'Newest coding messages',
   hudF_feed_coding: 'Coding alerts',
   hudF_meeting_in: 'Time to next meeting',
   hudF_meeting_title: 'Next meeting',

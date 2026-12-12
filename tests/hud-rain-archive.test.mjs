@@ -31,7 +31,7 @@ function makeHud(over = {}) {
     readers: {
       provider: () => 'twelve-data', quotas: () => [], quotesFor: async () => [],
       readMessages: async () => ({ items: [], unread: 0 }), readAgenda: async () => [], readUsage: async () => ({}),
-      readMailUnread: async () => null, readCoding: async () => [],
+      readCodingMessages: async () => [], readMailUnread: async () => null, readCoding: async () => [],
       readWeather: async () => null, readBatteries: async () => ({}),
     },
     changed: () => {}, setTimer: () => 0, clearTimer: () => {},
@@ -87,7 +87,7 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
 
   // Key compact Rain Archive text elements are emitted, with Demo securities only and full smooth Blex Mono feed lines.
   const texts = frame.report.texts.map(t => t.text);
-  for (const want of ['14:32', 'FRI 11 DEC', '21°', 'CLOUD', '78%', 'DESIGN REVIEW', '28M', 'NYSE 7H58', 'DEMO500', 'DEMOTECH', 'FBKM US', 'CL 5H', '42%', 'Alex:', 'Still on for lunch tomorrow?', 'Sent the deck, see page 4', 'Build 412 passed', 'hud-home:', 'markets: Tests pass', 'CODE', 'MKTS']) {
+  for (const want of ['14:32', 'FRI 11 DEC', '21°', 'CLOUD', '78%', 'DESIGN REVIEW', '28M', 'NYSE 7H58', 'DEMO500', 'DEMOTECH', 'FBKM US', 'CL 5H', '42%', 'Alex:', 'Still on for lunch tomorrow?', 'Sent the deck, see page 4', 'Build 412 passed', 'atlas:', 'beacon: Retries pass.', 'CODE', 'MKTS']) {
     assert.ok(texts.some(t => t.includes(want)), `missing "${want}" in: ${texts.join(' | ')}`);
   }
   for (const t of frame.report.texts.filter(x => x.slot === 'msgs' || x.slot === 'coding')) {
@@ -103,7 +103,7 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
   const feedFill = probe.texts.find(t => t.text.includes('Still on for lunch tomorrow?'));
   assert.ok(feedFill, 'message feed drawn via fillText (smooth Blex Mono)');
   assert.match(feedFill.font, /HUDF-blexmono/, `expected Blex Mono outline font, got ${feedFill.font}`);
-  const codingFill = probe.texts.find(t => t.text.includes('markets: Tests pass'));
+  const codingFill = probe.texts.find(t => t.text.includes('beacon: Retries pass.'));
   assert.ok(codingFill, 'coding feed drawn via fillText (smooth Blex Mono)');
   assert.match(codingFill.font, /HUDF-blexmono/, `expected Blex Mono outline font, got ${codingFill.font}`);
 
@@ -123,8 +123,8 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
 
 test('Rain Archive handles CJK messages, emoji stripping, long workspace names, offline dimming, and complication swaps', async () => {
   const codingFeed = [
-    { state: 'waiting', ws: 'a-very-long-workspace-name', text: 'Approve the plan' },
-    { state: 'done', ws: 'markets', text: 'Tests pass' },
+    { from: 'a-very-long-workspace-name', text: 'Approve the plan' },
+    { from: 'markets', text: 'Tests pass' },
   ];
   const hud = makeHud({
     demo: () => false,
@@ -134,12 +134,12 @@ test('Rain Archive handles CJK messages, emoji stripping, long workspace names, 
       readMessages: async () => ({ items: [{ from: '陳大文', text: '明天下午三點開會 👍' }, { from: 'Maya', text: 'x'.repeat(120) }], unread: 2 }),
       readAgenda: async () => [{ title: 'Very Long Quarterly Architecture Review Meeting', startAt: NOW + 24 * 60_000 }],
       readUsage: async () => ({ claude5h: 85, claudeWeek: 61, codexWeek: 35, cursorPlan: 28, agyGemini5h: 18 }),
-      readMailUnread: async () => 7, readCoding: async () => codingFeed,
+      readCodingMessages: async () => codingFeed, readMailUnread: async () => 7, readCoding: async () => [],
       readWeather: async () => ({ temp: 21, humidity: 68, cond: 'cloud' }), readBatteries: async () => ({ glasses: 82, phone: 64 }),
     },
   });
   hud.setStyle('rain-archive');
-  assert.equal(data.designNeeds(hud.design()).coding, true);
+  assert.equal(data.designNeeds(hud.design()).codingMessages, true);
   assert.equal(data.designNeeds(hud.design()).weather, true);
   await hud.feed.tick();
   const frame = hud.frame();

@@ -40,7 +40,7 @@ function controller(over = {}) {
     readers: {
       provider: () => 'twelve-data', quotas: () => [], quotesFor: async () => [],
       readMessages: async () => ({ items: [], unread: 0 }), readAgenda: async () => [],
-      readUsage: async () => ({}), readMailUnread: async () => null, readCoding: async () => null,
+      readUsage: async () => ({}), readMailUnread: async () => null, readCoding: async () => null, readCodingMessages: async () => [],
       readWeather: async () => null, readBatteries: async () => ({}),
     },
     changed: () => {}, setTimer: () => 0, clearTimer: () => {},

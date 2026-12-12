@@ -108,6 +108,7 @@ follow the Garmin faces' complications where they match (`Claude 5-hour usage` /
 | `battery.phone` | Phone battery | PHONE | pct | 0-100, warn <= 20 | |
 | `bridge.connected` | Bridge connected (`OK` / `LOST`) | PC | bool | | |
 | `feed.messages` | Message feed: newest unread chats, `sender: text` | MSG | list | | |
+| `feed.codingMessages` | Newest coding messages: the latest agent reply per recent session, `workspace: text` | CODE | list | | |
 | `feed.coding` | Coding notifications: waiting (diamond) or finished (tick), workspace, text | CODE | list | | |
 | `feed.agenda` | Agenda: next meetings with start time | AGENDA | list | | |
 | `modules` | Module tape | MOD | modules | | |
@@ -421,6 +422,7 @@ A design that names another outline font draws that slot in the renderer's fallb
 | `nyse` (`market.open` NYSE), `hkex` (`market.close` HKEX) | `app/src/hud-home/exchanges.ts`: regular sessions in the exchange's own IANA zone (daylight saving from the zone), weekends, the HKEX / SSE / TSE lunch breaks (the HKEX morning counts to 12:00), and a 2026-2027 holiday table with half days for NYSE/Nasdaq and HKEX only. The other eight exchanges of the catalogue know weekends and sessions only. No pre-market or auctions. | Drawn every minute |
 | `spx` `ndx` `hsi` (`index.move`), `nvda` `tcnt` (`ticker.price`), `nvdac` `tcntc` (`ticker.change`) | The Markets module's selected source through its own readers and saved-first caches (`markets-desk` `quotesFor`): Bloomberg `SPX Index`, `NDX Index`, `HSI Index`, `NVDA US Equity`, `700 HK Equity` (one detail read each, through the bridge); FMP and Twelve Data + FMP `^GSPC`, `^NDX`, `^HSI`, `NVDA`, `0700.HK`; Twelve Data `SPX`, `NDX`, `HSI`, `NVDA`, `700:HKEX`. Demo mode: invented values. | Per symbol at most every 5 minutes (FMP alone: every 15) and only while its exchange is open, plus one read after each close; none while the source's daily credits are 80 % used or its daily limit is reached. A day of minute ticks reads a US symbol at most 80 times. |
 | `msgs` (`feed.messages`) | The Messaging module's chat list (its network filter), the 4 newest unread chats; for each, the newest message not from you (`sender: text`), fetched again only when that chat's newest message changes. The title count is the list's unread count. | Every 60 s |
+| `feed.codingMessages` | Default Coding list in every style. `GET /api/hud/coding-messages` uses the pairing token and private-host gate (capability `hudCodingMessages`). It returns up to six latest agent-message previews from recent Coding sessions in the Coding list's activity order. The bridge caches the list for 30 s and reuses previews for unchanged sessions. Saved choices of `feed.coding` still show Coding alerts. | Every 60 s when shown |
 | `agenda` (`feed.agenda`) | New bridge route `GET /api/hud/agenda?zone=&count=` (`bridge/hud.mjs`, behind the pairing token and the private-host gate, capability `hudAgenda`): today's next timed events in the phone's zone from the calendars AI Chat reads; title, start and end only. | Every 5 minutes |
 | `spxarc` (`claude.5h`) | `GET /api/usage` (the Coding Usage page's source): `claude.session.usedPercent` | Every 2 minutes |
 | `modules` | The offered modules and the ball | On every change |
@@ -515,8 +517,7 @@ and "we should always be able to select standard things no matter the style we c
 
 ### Not in v1
 
-- The coding feed list (`feed.coding`), world clocks (`time.zone`) and seconds have renderer support but no live
-  source yet and are not offered on the phone (the complications above cover the rest).
+- World clocks (`time.zone`) and seconds have renderer support and are unavailable in the phone's field picker.
 - Phone 'On your glasses' preview: it mirrors the tiles the glasses get (no separate card).
 - A real G2 check (the simulator only so far).
 

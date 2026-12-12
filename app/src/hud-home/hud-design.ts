@@ -292,6 +292,26 @@ export const HUD_DESIGN: unknown = {
       "title": true
     },
     {
+      "id": "coding",
+      "kind": "list",
+      "field": "feed.codingMessages",
+      "params": {},
+      "x": 498,
+      "y": 211,
+      "w": 134,
+      "scale": 1,
+      "line": 0,
+      "font": "scientifica",
+      "labelFont": "scientifica",
+      "weight": 0,
+      "mirror": "",
+      "brightness": 15,
+      "style": "right",
+      "show": true,
+      "lines": 2,
+      "title": true
+    },
+    {
       "id": "spxarc",
       "kind": "arc",
       "field": "claude.5h",

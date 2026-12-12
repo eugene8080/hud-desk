@@ -144,7 +144,7 @@ test('Demo mode renders only invented securities, zero real tickers, determinist
   }
 
   const allText = f1.report.texts.map(t => t.text).join(' | ');
-  for (const expected of ['14:32', 'FRI 11 DEC', '21°', 'CLOUDY', '78%', 'DESIGN REVIEW', 'IN 28M', 'NYSE', 'DEMO500', 'DEMOTECH', 'FBKM US', 'CL 5H', 'CL 1W', 'CX', 'CR', 'AG', 'CODE', 'MKTS', 'hud-home:', 'markets:']) {
+  for (const expected of ['14:32', 'FRI 11 DEC', '21°', 'CLOUDY', '78%', 'DESIGN REVIEW', 'IN 28M', 'NYSE', 'DEMO500', 'DEMOTECH', 'FBKM US', 'CL 5H', 'CL 1W', 'CX', 'CR', 'AG', 'CODE', 'MKTS', 'atlas:', 'beacon:']) {
     assert.ok(allText.includes(expected), `expected "${expected}" in drawn texts (${allText})`);
   }
   for (const forbidden of ['NVDA', 'SPX', 'NDX', 'AAPL', 'TSLA', '0700.HK']) {
@@ -262,9 +262,9 @@ test('renders CJK text via app CJK fallback and drops emoji with zero missing-gl
       { title: '設計評審 🗓️', startAt: NOW + 15 * 60_000 },
     ],
   });
-  d.coding = [
-    { state: 'waiting', ws: 'hud-home', text: '需要確認變更 🔥' },
-    { state: 'done', ws: 'markets', text: 'テスト完了 ✅' },
+  d.codingFeed = [
+    { from: 'atlas', text: '需要確認變更 🔥' },
+    { from: 'beacon', text: 'テスト完了 ✅' },
   ];
 
   const canvas = renderMod.softCanvas();

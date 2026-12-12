@@ -48,7 +48,7 @@ export function demoDesign(design: HudDesign): HudDesign {
 // Demo mode (no bridge, no provider): invented values for every standard complication (public repo: no real prices
 // or people).
 export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<HudInputs, 'quotes' | 'messages' | 'unread' | 'agenda' | 'claude5h' |
-  'usage' | 'mailUnread' | 'coding' | 'weather' | 'batteries'> {
+  'usage' | 'mailUnread' | 'coding' | 'codingMessages' | 'weather' | 'batteries'> {
   const at = (min: number) => now + min * 60_000;
   const quotes: Record<string, HudQuote> = {
   };
@@ -72,6 +72,12 @@ export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<Hu
       agyGemini5h: 15, agyGeminiWeek: 30, agyOtherWeek: 22 },
     mailUnread: 12,
     coding: [{ state: 'waiting', ws: 'hud-home', text: 'Approve' }, { state: 'done', ws: 'markets', text: 'Tests pass' }],
+    codingMessages: [
+      { from: 'atlas', text: 'Import skips dupes.' },
+      { from: 'beacon', text: 'Retries pass.' },
+      { from: 'tandem', text: 'Tab order fixed.' },
+      { from: 'quartz', text: 'Chart fits mobile.' },
+    ],
     weather: { temp: 21, feels: 23, humidity: 78, cond: 'cloud', wind: 14, rain: 30, sunrise: '06:52', sunset: '17:41' },
     batteries: { glasses: 76, phone: 58 },
   };
@@ -83,6 +89,7 @@ export type HudReaders = {
   // The selected source's quotes for provider symbols (markets-desk quotesFor): { symbol, last, changePct, change, error }.
   quotesFor(symbols: string[], provider: string): Promise<{ symbol: string; last?: number; change?: number; changePct?: number; error?: string }[]>;
   readMessages(): Promise<{ items: HudMessage[]; unread: number }>;
+  readCodingMessages(): Promise<HudMessage[]>;
   readAgenda(): Promise<HudEvent[]>;
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
@@ -153,6 +160,7 @@ export function createHudHome(deps: HudHomeDeps) {
       return out;
     },
     readMessages: () => deps.readers.readMessages(),
+    readCodingMessages: () => deps.readers.readCodingMessages(),
     readAgenda: () => deps.readers.readAgenda(),
     readUsage: () => deps.readers.readUsage(),
     readMailUnread: () => deps.readers.readMailUnread(),
@@ -181,7 +189,7 @@ export function createHudHome(deps: HudHomeDeps) {
       return { ...baseInputs, ...demo };
     }
     const s = feed.state;
-    return { ...baseInputs, quotes: s.quotes, messages: s.messages, unread: s.unread, agenda: s.agenda, usage: s.usage,
+    return { ...baseInputs, quotes: s.quotes, messages: s.messages, codingMessages: s.codingMessages, unread: s.unread, agenda: s.agenda, usage: s.usage,
       mailUnread: s.mailUnread ?? undefined, coding: s.coding ?? undefined, weather: s.weather, batteries: s.batteries };
   }
 

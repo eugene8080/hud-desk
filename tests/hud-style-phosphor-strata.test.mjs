@@ -67,7 +67,7 @@ export function phosphorPreview(ctx = softCanvas().ctx, changes = {}) {
   return { report, pixels, design };
 }
 
-test('Phosphor Strata bounds all rows and ellipsizes long messages and alerts', () => {
+test('Phosphor Strata bounds all rows and ellipsizes long chat and coding messages', () => {
   const stress = 'A very long message from a project with a very long name. '.repeat(100);
   const canvas = softCanvas();
   const fill = canvas.ctx.fillRect.bind(canvas.ctx);
@@ -78,7 +78,7 @@ test('Phosphor Strata bounds all rows and ellipsizes long messages and alerts', 
   const { report, design } = phosphorPreview(canvas.ctx, { data: {
     feed: Array.from({ length: 12 }, (_, i) => ({ from: `Sender ${i}`, text: stress })),
     meetings: [{ title: stress, inMin: 24 }],
-    coding: Array.from({ length: 12 }, (_, i) => ({ state: i ? 'done' : 'waiting', ws: `Desk ${i}`, text: stress })),
+    codingFeed: Array.from({ length: 12 }, (_, i) => ({ from: `Desk ${i}`, text: stress })),
   } });
   assert.equal(report.slots.length, design.slots.length);
   assert.equal(report.warnings.length, 0);
@@ -178,7 +178,8 @@ test('Phosphor Strata meets contrast over dark level 1-2 fills (Demo and NO MEET
 
 test('Phosphor Strata folds count-only Coding data cleanly and honors a list swap', () => {
   const coding = Array.from({ length: 3 }, () => ({ state: 'waiting', ws: '', text: '' }));
-  const { report } = phosphorPreview(undefined, { demo: false, data: { coding } });
+  const alerts = applyOverrides(style.design, { coding: { field: 'feed.coding', params: {} } });
+  const { report } = phosphorPreview(undefined, { design: alerts, demo: false, data: { coding } });
   const displayed = id => Array.from(report.texts.filter(({ slot }) => slot === id), row => row.text);
   assert.deepEqual(displayed('coding'), ['3 sessions waiting']);
 

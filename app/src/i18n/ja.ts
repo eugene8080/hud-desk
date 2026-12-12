@@ -901,6 +901,7 @@ export const ja: Record<Key, string> = {
   hudF_mail_unread: '未読メール',
   hudF_coding_waiting: 'あなたを待つ Coding セッション',
   hudF_coding_done: '完了した Coding セッション',
+  hudF_feed_codingMessages: 'Coding の最新メッセージ',
   hudF_feed_coding: 'Coding の通知',
   hudF_meeting_in: '次の予定まで',
   hudF_meeting_title: '次の予定',

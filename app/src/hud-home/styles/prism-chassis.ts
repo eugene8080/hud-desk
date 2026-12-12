@@ -63,7 +63,7 @@ export const PRISM_CHASSIS_SLOTS: PrismChassisSlot[] = [
 
   // Bottom-left messages drawer (2-3 lines) & bottom-right coding alerts drawer (2 lines)
   mkSlot({ id: 'msgs', kind: 'list', field: 'feed.messages', role: 'list', x: 90, y: 253, w: 140, cap: 4.65, brightness: 15, lines: 3, style: 'left' }),
-  mkSlot({ id: 'code', kind: 'list', field: 'feed.coding', role: 'list', x: 486, y: 253, w: 140, cap: 4.65, brightness: 15, lines: 2, style: 'left' }),
+  mkSlot({ id: 'code', kind: 'list', field: 'feed.codingMessages', role: 'list', x: 486, y: 253, w: 140, cap: 4.65, brightness: 15, lines: 2, style: 'left' }),
 
   // Bottom-centre slim beveled module dock aligned flush with bottom edges of BL/BR drawers
   mkSlot({ id: 'modules', kind: 'modules', field: 'modules', role: 'rail', x: 288, y: 249.5, w: 174, cap: 5.0, brightness: 15, style: 'rail' }),
@@ -1121,8 +1121,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 // ---- List data extraction ------------------------------------------------------------------------------------------
 type ListItem = { head: string; body: string; mark?: 'wait' | 'done' };
 function extractListItems(field: string, d: HudData): ListItem[] {
-  if (field === 'feed.messages') {
-    return ((d.feed as { from?: string; text?: string }[]) ?? []).map(m => ({
+  if (field === 'feed.messages' || field === 'feed.codingMessages') {
+    const feed = (field === 'feed.messages' ? d.feed : d.codingFeed) as { from?: string; text?: string }[] | undefined;
+    return (feed ?? []).map(m => ({
       head: String(m.from ?? ''),
       body: String(m.text ?? ''),
     }));

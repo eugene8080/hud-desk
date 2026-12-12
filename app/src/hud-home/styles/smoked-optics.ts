@@ -560,8 +560,8 @@ function rawSmokedOpticsDesign(): unknown {
       { id: 'use_ag',   kind: 'bar',  field: 'agy.gemini.week', params: {}, x: 74, y: 224, w: 84, h: 3, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'solid', show: true },
       { id: 'msgs',     kind: 'list', field: 'feed.messages',   params: {}, x: 103, y: 250, w: 140, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'left', show: true, lines: 3, title: false },
 
-      // Bottom-right glass wing: coding notifications (2 lines)
-      { id: 'coding',   kind: 'list', field: 'feed.coding',     params: {}, x: 488, y: 254, w: 110, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'left', show: true, lines: 2, title: false },
+      // Bottom-right glass wing: newest coding messages (2 lines)
+      { id: 'coding',   kind: 'list', field: 'feed.codingMessages',     params: {}, x: 488, y: 254, w: 110, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 500, mirror: '', brightness: 15, style: 'left', show: true, lines: 2, title: false },
 
       // Bottom-centre frosted module rail pill with optical orb
       { id: 'modules',  kind: 'modules', field: 'modules',      params: {}, x: 288, y: 264, w: 178, scale: 1, line: 0, font: 'blexmono', labelFont: '', weight: 600, mirror: '', brightness: 15, style: 'rail', show: true },
@@ -573,8 +573,8 @@ function rawSmokedOpticsDesign(): unknown {
 type ListItem = { mark?: 'wait' | 'done'; head: string; body: string };
 
 function extractListItems(field: string, data: HudData): ListItem[] {
-  if (field === 'feed.messages') {
-    const feed = Array.isArray(data.feed) ? (data.feed as { from?: string; text?: string }[]) : [];
+  if (field === 'feed.messages' || field === 'feed.codingMessages') {
+    const feed = ((field === 'feed.messages' ? data.feed : data.codingFeed) as { from?: string; text?: string }[] | undefined) ?? [];
     return feed.map(m => ({ head: m.from ? `${String(m.from)}:` : '', body: String(m.text ?? '') }));
   }
   if (field === 'feed.coding') {

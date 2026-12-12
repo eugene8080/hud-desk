@@ -3547,6 +3547,7 @@ let hudStart = true;
 let hudBridgeUp = false;
 // capabilities.hudAgenda (bridge/hud.mjs): GET /api/hud/agenda. An older bridge: the agenda list dims.
 let hudAgendaOffered = false;
+let hudCodingMessagesOffered = false;
 let hudCanvasContext: HudCanvas | null | undefined;
 // The newest message of each unread chat the HUD shows, kept while that chat's newest message is unchanged.
 const hudMessageCache = new Map<string, { date: number; message: HudMessage }>();
@@ -3582,6 +3583,12 @@ async function hudAgenda(): Promise<HudEvent[]> {
   if (!hudAgendaOffered) return [];
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   return (await api.hud.agenda(zone, 4)).events;
+}
+async function hudCodingMessages(): Promise<HudMessage[]> {
+  if (!hudCodingMessagesOffered) return [];
+  const result = await api.hud.codingMessages();
+  if (!result.ok) throw new Error(result.error);
+  return result.items;
 }
 async function hudUsage(): Promise<Record<string, number>> {
   return usageMeters(await api.usage() as unknown as Parameters<typeof usageMeters>[0]);
@@ -3637,6 +3644,7 @@ const hudHome = createHudHome({
     quotas: () => deskMarkets.quota(),
     quotesFor: (symbols, provider) => deskMarkets.quotesFor(symbols, provider),
     readMessages: hudMessages,
+    readCodingMessages: hudCodingMessages,
     readAgenda: hudAgenda,
     readUsage: hudUsage,
     readMailUnread: hudMailUnread,
@@ -9813,6 +9821,7 @@ async function openSavedOrHome(connection: Connection, known?: Thread[], knownCa
   // The HUD home first (Eugene's choice, 2026-12-11), unless Settings > HUD home starts on the module list.
   hudBridgeUp = connection.state === 'connected';
   hudAgendaOffered = capabilities?.hudAgenda === true;
+  hudCodingMessagesOffered = capabilities?.hudCodingMessages === true;
   hudHome.feed.reset();
   if (hudStart) return showHud();
   if (activeModule === 'ai') {

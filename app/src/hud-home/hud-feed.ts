@@ -7,7 +7,7 @@
 //   counters). A symbol is read at most every 5 minutes (FMP alone: every 15 minutes, its free plan has 250 calls a
 //   day), only while its exchange is open, plus once after each close; never while the source's daily credits are
 //   80 % used or more (the rest stays for the Markets module) or its daily limit is reached.
-// - Messages, unread mail and Coding sessions waiting: every 60 s (message text only for a chat whose newest message
+// - Messages, unread mail and Coding messages and alerts: every 60 s (chat text only for a chat whose newest message
 //   changed). Agenda: every 5 minutes. Usage meters: every 2 minutes. These need the PC bridge.
 // - Weather: every 30 minutes from the phone (Open-Meteo; hud-weather.ts). Batteries: every minute, on the phone.
 // A failed read keeps the last value; a source that has nothing draws a dim dash.
@@ -48,7 +48,7 @@ export function marketDue(exchange: ExchangeId, now: number, lastRead: number | 
   return closed !== null && lastRead < closed && now - lastRead >= minMarketInterval(provider);
 }
 
-export type HudNeeds = { messages: boolean; agenda: boolean; usage: boolean; mail: boolean; coding: boolean; weather: boolean; battery: boolean };
+export type HudNeeds = { messages: boolean; codingMessages: boolean; agenda: boolean; usage: boolean; mail: boolean; coding: boolean; weather: boolean; battery: boolean };
 export type HudBatteries = { glasses?: number | null; phone?: number | null };
 export type HudFeedDeps = {
   now(): number;
@@ -63,6 +63,7 @@ export type HudFeedDeps = {
   // Reads the HUD markets through the selected source; one it cannot give is left out of the answer.
   readQuotes(entries: MarketEntry[]): Promise<Record<string, HudQuote>>;
   readMessages(): Promise<{ items: HudMessage[]; unread: number }>;
+  readCodingMessages(): Promise<HudMessage[]>;
   readAgenda(): Promise<HudEvent[]>;
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
@@ -79,6 +80,7 @@ export type HudFeedDeps = {
 export type HudFeedState = {
   quotes: Record<string, HudQuote>;
   messages?: HudMessage[];
+  codingMessages?: HudMessage[];
   unread?: number;
   agenda?: HudEvent[];
   usage?: Record<string, number>;
@@ -136,6 +138,7 @@ export function createHudFeed(deps: HudFeedDeps) {
             return change;
           }, () => false));
         }
+        if (needs.codingMessages && every('codingMessages', MESSAGES_EVERY_MS)) reads.push(deps.readCodingMessages().then(keep('codingMessages'), () => false));
         if (needs.agenda && every('agenda', AGENDA_EVERY_MS)) reads.push(deps.readAgenda().then(keep('agenda'), () => false));
         if (needs.usage && every('usage', USAGE_EVERY_MS)) reads.push(deps.readUsage().then(keep('usage'), () => false));
         if (needs.mail && every('mail', COUNTS_EVERY_MS)) reads.push(deps.readMailUnread().then(keep('mailUnread'), () => false));
