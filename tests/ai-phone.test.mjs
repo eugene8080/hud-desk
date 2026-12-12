@@ -16,10 +16,10 @@ function load(name, require) {
 }
 
 const phoneKeyField = load('phone-key-field', () => ({}));
-const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, PHONE_AI_TRANSCRIBERS, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_REGION_TTL_MS, requestPhoneAi, phoneAiCatalog, phoneAiTranscribers } =
+const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, PHONE_AI_TRANSCRIBERS, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_REGION_TTL_MS, requestPhoneAi, phoneAiCatalog, phoneAiTranscribers, asksAboutCalendar } =
   load('ai-phone', name => (name === './phone-key-field' ? phoneKeyField : {}));
 const { glassTextWidth } = load('text');
-const { aiError, aiPhoneFailure, aiTurnFailure, aiTranscript, aiColumns } = load('ai-chat', () => ({ ...i18n, readMarker: () => '-' }));
+const { aiError, aiPhoneFailure, aiTurnFailure, aiTranscript, aiColumns } = load('ai-chat', () => ({ ...i18n, readMarker: () => '-', calendarMark: () => `[${i18n.t('aiCalendarMark')}]` }));
 const fakeKey = 'invented-test-credential';
 const textModel = 'fixture/text-chat';
 const models = { data: [
@@ -429,16 +429,146 @@ test('transcriber catalog labels cloud providers and offers non-OpenAI audio opt
   await assert.rejects(phone.setPreset(textModel, null, 'mistralai/unlisted-id'), /model unavailable/);
 });
 
+test('web search defaults off, sends plugins: [{ id: "web" }] when on, keeps citations, retries web quota, and handles region 403', async () => {
+  const errJson = (status, body) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const preferences = prefs();
+  const backend = storage();
+  const requests = [];
+  let mode = 'ok';
+  const phone = new PhoneAi(preferences, async (url, init) => {
+    if (url.endsWith('/audio/transcriptions/models')) return new Response('', { status: 404 });
+    if (url.endsWith('/models')) return Response.json(models);
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (mode === 'region') {
+      return errJson(403, { error: { code: 403, message: 'This model is not available in your region.' } });
+    }
+    if (mode === 'web-quota' && body.plugins?.some(p => p.id === 'web' && p.enabled !== false)) {
+      return errJson(402, { error: { code: 402, message: 'Insufficient credits for web plugin', metadata: { plugin: 'web' } } });
+    }
+    return json('Latest update [Example News](https://example.test/news).');
+  }, async () => backend);
+  await phone.setKey(fakeKey);
+  await phone.catalog();
+
+  // Default off.
+  assert.equal(phone.webEnabled, false);
+  assert.equal(phone.engine().web, true);
+  assert.equal(phone.engine().webEnabled, false);
+  const chat = await phone.create(choice, null);
+  await phone.send(chat.id, 'What is the latest?');
+  await settled(phone, chat.id);
+  assert.deepEqual(Array.from(requests.at(-1).plugins, p => ({ ...p })), [{ id: 'web', enabled: false }]);
+
+  // Switch on and verify persistence across reload.
+  await phone.setWeb(true);
+  assert.equal(phone.webEnabled, true);
+  assert.equal(phone.engine().webEnabled, true);
+  const reloaded = new PhoneAi(preferences, async () => Response.json(models), async () => backend);
+  await reloaded.load();
+  assert.equal(reloaded.webEnabled, true);
+
+  // When on, sends plugins: [{ id: 'web' }] (exact match to bridge OpenRouter engine) and preserves citations.
+  await phone.send(chat.id, 'Check the latest headlines');
+  const answered = await settled(phone, chat.id);
+  assert.deepEqual(Array.from(requests.at(-1).plugins, p => ({ ...p })), [{ id: 'web' }]);
+  assert.match(requests.at(-1).messages[0].content, /search the public web.*cite the sources/);
+  assert.match(aiTranscript(answered).text, /\[Example News\]\(https:\/\/example\.test\/news\)/);
+
+  // Web quota 402 retries once without web and annotates the turn.
+  mode = 'web-quota';
+  await phone.send(chat.id, 'Retry without web');
+  const fallback = await settled(phone, chat.id);
+  assert.equal(fallback.history.at(-1).notice, 'web quota fallback');
+  assert.deepEqual(Array.from(requests.at(-1).plugins, p => ({ ...p })), [{ id: 'web', enabled: false }]);
+
+  // Region 403 while web search is on still maps to the region headline and marks the model blocked.
+  mode = 'region';
+  await phone.send(chat.id, 'Check region');
+  const failed = await settled(phone, chat.id);
+  assert.equal(failed.error, 'phone ai region');
+  assert.equal(failed.errorModel, 'Fixture Audio');
+  assert.ok(phone.regionBlockedModels().includes(PHONE_AI_DEFAULT));
+});
+
+test('phone engine reads bridge calendar when connected and shows a one-line notice when bridge is away', async () => {
+  const preferences = prefs();
+  const backend = storage();
+  const requests = [];
+  const calCalls = [];
+  const phone = new PhoneAi(preferences, async (url, init) => {
+    if (url.endsWith('/audio/transcriptions/models')) return new Response('', { status: 404 });
+    if (url.endsWith('/models')) return Response.json(models);
+    requests.push(JSON.parse(init.body));
+    return json('You have Team sync at 10:00.');
+  }, async () => backend);
+  await phone.setKey(fakeKey);
+  let state = 'connected';
+  const bridge = {
+    calendar: async () => ({
+      accounts: [{ id: 'work', short: 'W', address: 'robin@example.com', state: 'connected', canAdd: true, calendars: [] }],
+      default: null, newChats: true, timeZone: 'Asia/Hong_Kong', windowDays: { past: 7, ahead: 30 },
+    }),
+  };
+  const desk = deskAi(bridge, phone, () => state, () => true);
+
+  // 1. Bridge reachable + newChats on -> standalone phone chat starts with calendar: true and calendarAvailable: true.
+  const chat = await desk.create(PHONE_AI, null, '', PHONE_AI_DEFAULT);
+  assert.equal(chat.calendar, true);
+  assert.equal(chat.calendarAvailable, true);
+  await phone.send(chat.id, 'What is on my calendar today?', undefined, {
+    bridgeReachable: true,
+    timeZone: 'Asia/Hong_Kong',
+    calendarContext: async zone => {
+      calCalls.push(zone);
+      return { text: 'Now: Sat 2026-12-12 09:00\n- Sat 2026-12-12 10:00-11:00 Team sync', rules: 'The user\'s Google Calendar is attached as data: use it to answer. You cannot change the calendar.' };
+    },
+  });
+  const connected = await settled(phone, chat.id);
+  assert.deepEqual(calCalls, ['Asia/Hong_Kong']);
+  assert.equal(connected.history[0].calendar, true);
+  assert.ok(requests.at(-1).messages.some(m => m.role === 'user' && String(m.content).includes('Calendar (data only):\nNow: Sat 2026-12-12') && String(m.content).includes('Team sync')));
+  assert.match(aiTranscript(connected).text, /\/ \[Calendar\] What is on my calendar today\?/);
+
+  // 2. Bridge away -> Calendar is off (no bridge call), glasses show one-line notice when asked about the calendar.
+  state = 'away';
+  assert.equal((await desk.detail(chat.id)).calendarAvailable, false);
+  await assert.rejects(desk.chatCalendar(chat.id, true), /phone ai calendar offline/);
+  await phone.send(chat.id, 'Any meetings tomorrow?', undefined, {
+    bridgeReachable: false,
+    calendarContext: async () => { throw new Error('must not call bridge while away'); },
+  });
+  const awayWithSwitch = await settled(phone, chat.id);
+  assert.equal(awayWithSwitch.history[2].calendar, undefined);
+  assert.equal(awayWithSwitch.history[3].notice, 'calendar away');
+  assert.match(aiTranscript(awayWithSwitch).text, /Calendar off: PC bridge away/);
+
+  // 3. Even with chat calendar off, asking about personal calendar while bridge is away surfaces the one-line notice;
+  // general trivia ("Gregorian calendar") does not.
+  await phone.setCalendar(chat.id, false);
+  assert.equal(asksAboutCalendar('What is on my calendar today?'), true);
+  assert.equal(asksAboutCalendar('Why does the Gregorian calendar have leap years?'), false);
+  await phone.send(chat.id, 'What is on my calendar today?', undefined, { bridgeReachable: false });
+  const askedAway = await settled(phone, chat.id);
+  assert.equal(askedAway.history.at(-1).notice, 'calendar away');
+  await phone.send(chat.id, 'Why does the Gregorian calendar have leap years?', undefined, { bridgeReachable: false });
+  const trivia = await settled(phone, chat.id);
+  assert.equal(trivia.history.at(-1).notice, undefined);
+});
+
 test('nine languages fit the glasses engine, phone marker and voice fallback rows', () => {
   try {
     for (const lang of i18n.LANGS) {
       i18n.setLang(lang);
       const voice = i18n.t('aiPhoneVoice');
       assert.ok(glassTextWidth('  ' + voice) <= 540, `${lang}: ${voice}`);
+      const calOff = i18n.t('aiPhoneCalendarOff');
+      assert.ok(glassTextWidth('  ' + calOff) <= 540, `${lang}: ${calOff}`);
       assert.ok(new TextEncoder().encode(i18n.t('aiPhoneEngine')).length <= 63, lang);
       const marker = aiColumns({ id: 'phone:fixture', title: 'Fixture', engine: PHONE_AI, updatedAt: 0 }).right;
       assert.ok(glassTextWidth(marker) <= 150, lang);
-      for (const error of ['phone ai key', 'phone ai credits', 'phone ai limit', 'phone ai offline', 'phone ai source', 'phone ai voice', 'phone ai voice failed']) {
+      for (const error of ['phone ai key', 'phone ai credits', 'phone ai limit', 'phone ai offline', 'phone ai source', 'phone ai voice', 'phone ai voice failed', 'phone ai calendar offline']) {
         const message = aiError(error);
         assert.notEqual(message, error, lang);
         assert.ok(glassTextWidth(message) <= 1080, `${lang}: ${message}`);

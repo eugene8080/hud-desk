@@ -119,6 +119,7 @@ export type AiCalendarAccount = { id: string; short: string; address: string; st
   canAdd: boolean; calendars: AiCalendarEntry[]; command?: string };
 export type AiCalendarStatus = { accounts: AiCalendarAccount[]; default: { account: string; calendar: string } | null; newChats: boolean;
   timeZone: string; windowDays: { past: number; ahead: number } };
+export type AiCalendarContext = { text: string; rules: string; zone: string; at: number; count: number };
 export type AiCalendarUpdate = { shown?: Record<string, Record<string, boolean>>; default?: { account: string; calendar: string } | null; newChats?: boolean };
 export type AiQuota = {
   tier?: 'free' | 'paid';
@@ -128,7 +129,7 @@ export type AiQuota = {
 // history[].calendar: that question carried the calendar; event / eventError: the answer proposed an event (or one
 // the bridge refused, with its reason). pendingCalendar: the question being answered carries it.
 // calendarAvailable: a calendar is connected (bridges with capabilities.aiCalendar).
-export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role: 'user' | 'assistant'; content: string; notice?: 'web quota fallback';
+export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role: 'user' | 'assistant'; content: string; notice?: 'web quota fallback' | 'calendar away';
   webFallbackReason?: 'out of credits'; calendar?: true; event?: AiEvent; eventError?: string;
   documentMode?: 'relevant' | 'map-reduce'; autoModel?: true })[];
   engineChanges?: (AiEngineChoice & { after: number })[];
@@ -459,6 +460,7 @@ export const api = {
     // Google Calendar (2026-12-02; capabilities.aiCalendar): Settings > Calendars, a chat's Calendar switch, and the
     // event review's Add (once per send ID) and Cancel.
     calendar: () => call<AiCalendarStatus>('GET', '/api/ai/calendar', undefined, 20_000),
+    calendarContext: (zone: string) => call<AiCalendarContext>('GET', `/api/ai/calendar/context?${new URLSearchParams({ zone })}`, undefined, 20_000),
     setCalendar: (patch: AiCalendarUpdate) => call<AiCalendarStatus>('POST', '/api/ai/calendar', patch, 20_000),
     chatCalendar: (id: string, on: boolean) => call<AiDetail>('POST', aiPath(id) + '/calendar', { on }),
     addEvent: (id: string, event: string, sendId: string) => call<{ ok: true; event: AiEvent }>('POST', aiPath(id) + '/event', { event, action: 'add', sendId }, 30_000),

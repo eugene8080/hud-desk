@@ -141,6 +141,7 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
 
 test('unpaired phone can save and remove its own OpenRouter key without a bridge settings request', async () => {
   let key = '';
+  let webEnabled = false;
   let newChats = 0;
   const id = 'openrouter-phone';
   const maskKey = load('phone-key-field.ts', {}).maskApiKey;
@@ -148,8 +149,9 @@ test('unpaired phone can save and remove its own OpenRouter key without a bridge
     modules: () => ({ offered: key ? ['coding', 'ai'] : ['coding'], selected: 'ai' }),
     phoneAiSettings: () => true, phoneAiAvailable: () => !!key, phoneAiCanOpen: () => !!key,
     phoneAiKeyHint: () => maskKey(key),
-    aiSettings: async () => ({ engines: [{ id, model: 'fixture/text', models: [], available: !!key, web: false }], keySources: {} }),
+    aiSettings: async () => ({ engines: [{ id, model: 'fixture/text', models: [], available: !!key, web: true, webEnabled }], keySources: {} }),
     setPhoneAiKey: async value => { key = value ?? ''; },
+    setPhoneAiWeb: async value => { webEnabled = value; },
     phoneAiCatalog: async () => undefined,
     aiChats: async () => [],
     newAiChat: () => { newChats++; },
@@ -168,8 +170,16 @@ test('unpaired phone can save and remove its own OpenRouter key without a bridge
   assert.equal(provider().querySelector('.key-saved-hint').textContent, 'sk-or-v1-****abcd');
   assert.doesNotMatch(provider().outerHTML, /0000111122223333/);
   assert.ok(c.document.querySelector('#module-switch [data-module="ai"]'));
-  assert.equal(provider().querySelector('.ai-web-switch'), null);
-  assert.match(provider().textContent, /Calendar and web search are off/);
+  const webToggle = provider().querySelector('.ai-web-switch input');
+  assert.ok(webToggle, 'phone card offers Web search switch');
+  assert.equal(webToggle.checked, false, 'phone Web search defaults off');
+  assert.match(provider().textContent, /OpenRouter web search costs extra\./);
+  assert.match(provider().textContent, /Web search optional; Calendar needs the PC bridge\./);
+  webToggle.checked = true;
+  webToggle.dispatchEvent(new c.document.defaultView.Event('change'));
+  await settle();
+  assert.equal(webEnabled, true, 'toggling Web search saves phone setting');
+  assert.equal(provider().querySelector('.ai-web-switch input').checked, true);
   // Text-only chat model + default transcriber shows PC bridge first, effective model, cloud labels, and Off.
   const voiceSelect = () => provider().querySelector('select[aria-label="Transcription model"]');
   assert.deepEqual([...voiceSelect().options].map(o => [o.value, o.textContent]), [

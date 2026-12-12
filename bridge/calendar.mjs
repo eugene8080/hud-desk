@@ -516,9 +516,9 @@ export function createCalendar({
   // The calendar text for one AI turn, in `zone` (the user's: the phone's zone the app sends, else the PC's).
   // Throws 'calendar not connected' when no account can be read. `keys` maps C1, C2 ... to the calendars an
   // event may go to, for the proposal check after the answer.
-  async function context({ zone = zoneOf(), at = now() } = {}) {
+  async function context({ zone = zoneOf(), at = now(), readOnly = false } = {}) {
     const { states, connected, shown, today, from, to, read } = await windowEvents(zone, at);
-    const writable = connected.flatMap(account => account.calendars.filter(entry => entry.writable).map(entry => ({ account, entry })));
+    const writable = readOnly ? [] : connected.flatMap(account => account.calendars.filter(entry => entry.writable).map(entry => ({ account, entry })));
     const chosen = defaultCalendar(states);
     const targets = writable.map(({ account, entry }, i) => ({ key: `C${i + 1}`, account: account.id, accountShort: account.short,
       calendar: entry.id, name: entry.name, timeZone: entry.timeZone,

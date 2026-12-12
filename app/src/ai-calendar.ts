@@ -115,6 +115,7 @@ const ERRORS: Record<string, Key> = {
   'calendar api off': 'aiCalendarApiOff', 'calendar unavailable': 'aiCalendarUnavailable', 'calendar busy': 'aiCalendarBusy',
   'calendar refused': 'aiCalendarRefused', 'calendar read-only': 'aiEventReadOnly', 'unknown calendar': 'aiEventUnknownCalendar',
   'already added': 'aiEventAlreadyAdded', 'event cancelled': 'aiEventCancelled', adding: 'aiEventAdding',
+  'phone ai calendar offline': 'aiPhoneCalendarOff',
 };
 export const calendarErrorKey = (code: string): Key | undefined => ERRORS[code];
 export const calendarError = (code: string) => t(ERRORS[code] ?? (/^Delivery uncertain/.test(code) ? 'aiCalendarUncertain' : 'aiCalendarUnavailable'));

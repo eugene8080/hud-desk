@@ -70,7 +70,7 @@ const errors = new Map<string, Key>([
   ['phone ai key', 'aiPhoneKeyError'], ['phone ai credits', 'aiPhoneCredits'], ['phone ai limit', 'aiPhoneLimit'],
   ['phone ai offline', 'aiPhoneOffline'], ['phone ai source', 'aiPhoneNeedsPc'],
   ['phone ai voice', 'aiPhoneVoice'], ['phone ai voice failed', 'aiPhoneVoiceFailed'],
-  ['phone ai region', 'aiPhoneRegionGeneric'],
+  ['phone ai region', 'aiPhoneRegionGeneric'], ['phone ai calendar offline', 'aiPhoneCalendarOff'],
   ['phone ai storage', 'aiPhoneStorage'], ['phone ai full', 'aiPhoneFull'], ['phone ai missing', 'aiPhoneMissing'],
   ['context too large', 'aiTooLarge'], ['source unavailable', 'aiSourceUnavailable'],
   ['proxy unavailable', 'aiProxyUnavailable'], ['proxy connection failed', 'aiProxyUnavailable'],
@@ -167,6 +167,9 @@ export function aiTranscript(chat: AiDetail) {
       note += (answerEngine === 'local'
         ? t(webFallbackReason === 'out of credits' ? 'aiOllamaNoWebCredits' : 'aiOllamaNoWeb')
         : t('aiNoWebQuota', aiEngineName(answerEngine))) + '\n';
+    }
+    if (role === 'assistant' && notice === 'calendar away') {
+      note += t('aiPhoneCalendarOff') + '\n';
     }
     if (role === 'assistant' && documentMode) {
       const mode = t(documentMode === 'relevant' ? 'aiDocumentRelevant' : 'aiDocumentWhole');

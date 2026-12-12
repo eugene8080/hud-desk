@@ -534,7 +534,7 @@ function selectThread(t: Thread | null) {
 async function sayToThread(thread: Thread, text: string) {
   try {
     if (isAiHandle(thread.handle) && isPhoneAi(thread.handle.slice(3))) {
-      await phoneAi.send(thread.handle.slice(3), text);
+      await phoneAi.send(thread.handle.slice(3), text, undefined, phoneAiSendOptions());
       phone?.refreshAiChats();
     } else await api.say(thread.handle, text);
   }
@@ -4724,7 +4724,7 @@ const AI_CALENDAR_MENU_ID = 1130, AI_EVENT_MENU_ID = 1131;
 async function toggleAiCalendar(screen: TextScreen, chatId: string, on: boolean) {
   let note: string;
   try {
-    noteAiCalendar(chatId, await api.ai.chatCalendar(chatId, on));
+    noteAiCalendar(chatId, await aiDesk.chatCalendar(chatId, on));
     note = tr(on ? 'aiCalendarOn' : 'aiCalendarOff');
   } catch (e) { note = calendarError((e as Error).message); }
   if (current !== screen) return;
@@ -9157,7 +9157,7 @@ async function record(target: VoiceTarget, hold = false) {
       if (cancelled) return;
       const pcm = snapshot();
       if (phoneVoice === 'audio' && pcm.length) {
-        await phoneAi.send(phoneId, tr('aiPhoneAudio'), pcm);
+        await phoneAi.send(phoneId, tr('aiPhoneAudio'), pcm, phoneAiSendOptions());
         phone?.refreshAiChats();
         cancelCapture = null;
         await closeVoice();
@@ -9818,7 +9818,11 @@ const pairingStore: PairingStore = {
   set: (key, value) => bridge.setLocalStorage(key, value),
 };
 const phoneAi = new PhoneAi({ get: key => bridge.getLocalStorage(key), set: (key, value) => bridge.setLocalStorage(key, value) });
-const aiDesk = deskAi(api.ai, phoneAi, () => aiConnection);
+const phoneAiSendOptions = () => ({
+  bridgeReachable: aiConnection === 'connected' && aiCalendarOffered,
+  calendarContext: (zone: string) => api.ai.calendarContext(zone),
+});
+const aiDesk = deskAi(api.ai, phoneAi, () => aiConnection, () => aiCalendarOffered);
 const realPrefs = preferenceStore(pairingStore, false);
 const demoPrefs = preferenceStore(pairingStore, true);
 let prefs = realPrefs;
@@ -10292,6 +10296,7 @@ async function main() {
     phoneAiTranscriber: () => phoneAi.transcriber,
     phoneAiKeyHint: () => phoneAi.keyHint,
     setPhoneAiPreset: (model, effort, transcriber) => phoneAi.setPreset(model, effort, transcriber),
+    setPhoneAiWeb: enabled => phoneAi.setWeb(enabled),
     setPhoneAiKey: updatePhoneAiKey,
     newAiChat: () => selectAiEngine(null, () => { void aiHome(); }),
     changeAiChatEngine: saveAiEngine,

@@ -16,6 +16,46 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker key-saved-state (Antigravity Gemini 4 Neon, task `task_c93bd18cf382`, NOT merged). Follow-up on
+`eugene8080/key-saved-state` (rebased/merged with `main` `85c5d49`, two commits) for OpenRouter (phone) voice, region
+403 handling, web search, and read-only bridge Calendar:
+1. **Voice, cloud transcriber catalog & bridge-first STT** (`app/src/ai-phone.ts`, `app/src/main.ts`, `app/src/phone.ts`,
+   nine `app/src/i18n/*.ts`): when the PC bridge is reachable with voice, OpenRouter (phone) voice transcribes through
+   the PC bridge (`api.transcribe`) and sends text to the phone chat model; when the bridge is away, audio-capable chat
+   models send WAV `input_audio` paired with a text part, while text-only models default automatically to
+   `openai/gpt-4o-mini-transcribe` (`PHONE_AI_TRANSCRIBERS[0]`) with an explicit `Off` option. Settings > AI Chat >
+   OpenRouter (phone) > Transcription model lists `PC bridge (local Whisper)` first, then the effective default
+   (`Default: OpenAI GPT-4o Mini Transcribe (cloud)` or `Not needed: model takes audio`), then provider-labeled
+   `(cloud)` transcribers populated dynamically from OpenRouter's `/audio/transcriptions/models` and audio-capable
+   `/models` catalog (no hard-coded unlisted non-OpenAI IDs), then `Off`.
+2. **Audio 403 & region 403 handling** (`app/src/ai-phone.ts`, `app/src/ai-chat.ts`, `app/src/api.ts`, `app/src/phone.ts`):
+   HTTP 403 audio-input rejections map to a voice error (`Voice input not accepted (403: ...)`) instead of the key
+   headline. HTTP and in-stream SSE 403s mentioning region/country/location map to a dedicated region headline
+   (`Not available in your region: <model>. Pick another model in Settings`) rather than `"Check your OpenRouter key"`;
+   region-blocked chat models and transcribers persist on the phone for 7 days (`PHONE_AI_REGION_TTL_MS`, cleared on
+   expiry or later success) and show `· Not in your region` in Settings pickers.
+3. **Web search on OpenRouter (phone)** (`app/src/ai-phone.ts`, `app/src/phone.ts`, `app/src/main.ts`, nine
+   `app/src/i18n/*.ts`): added a `Web search` switch (default off) and `"OpenRouter web search costs extra."` note to
+   the phone card; when on, requests send `plugins: [{ id: 'web' }]` (matching `bridge/ai-engines.mjs`), keep markdown
+   citations in the transcript, retry once without web on 402/429 web-plugin quota errors, and preserve region 403
+   handling.
+4. **Read-only Calendar when PC bridge is reachable** (`bridge/calendar.mjs`, `bridge/ai-chat.mjs`, `app/src/api.ts`,
+   `app/src/ai-phone.ts`, `app/src/ai-calendar.ts`, `app/src/ai-chat.ts`, `app/src/main.ts`, nine `app/src/i18n/*.ts`):
+   added one minimal read-only bridge route `GET /api/ai/calendar/context?zone=<IANA>` (behind the existing `/api/ai/`
+   token + private-host gate; `calendar.context({ readOnly: true })`, zero new write access). When the bridge is
+   reachable, phone chats expose the glasses Calendar toggle, inherit `newChats`, and attach read-only calendar context
+   with `/ [Calendar]` turn marks. When the bridge is away, Calendar is off (no bridge call) and asking about the
+   calendar surfaces a one-line localized notice (`Calendar off: PC bridge away`, verified `<= 540 px` across all nine
+   languages). Updated the phone card note to `"Uses your phone and your key. Web search optional; Calendar needs the PC
+   bridge."`
+5. **Verification**: `npx --prefix app tsc -p app --noEmit` (0 errors), `npm --prefix app run build` (built in 1.50 s),
+   `tests/ai-phone.test.mjs`, `tests/calendar.test.mjs`, `tests/calendar-app.test.mjs`, `tests/reader-card.test.mjs`,
+   `tests/phone-style.test.mjs`, `tests/ui-languages.test.mjs` (`157` passed, `1` skipped, `0` failed), targeted
+   `tests/ui.test.mjs` bridge/away voice test passed, full `npm test` ran `1,945` (`1,942` passed, `2` skipped, `1`
+   parallel-load flake in `tests/reader-delete.test.mjs` which passed `8/8` standalone). NOT done: beta upload, push,
+   merge, or bridge version bump/restart (coordinator will bump bridge version for `GET /api/ai/calendar/context`,
+   restart bridge, merge, and ship beta).
+
 2026-12-12 UTC beta 1.0.305 (app only, bridge 1.0.303): merged 9ebfbea (Gemini: saved-key display with prefix +
 last 4 in stars or 'Saved on PC'; engine labels 'your plan/key, PC bridge' and PC bridge / Phone badges; OpenRouter
 (phone) error code and reason, keys scrubbed). Eugene's first phone key got 'Check your OpenRouter key' (401/403)

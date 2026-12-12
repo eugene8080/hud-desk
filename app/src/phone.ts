@@ -74,6 +74,7 @@ export type PhoneDeps = {
   phoneAiTranscriber(): string;
   phoneAiKeyHint?(): string;
   setPhoneAiPreset(model: string, effort: string | null, transcriber?: string): Promise<void>;
+  setPhoneAiWeb?(enabled: boolean): Promise<void>;
   setPhoneAiKey(key: string | null): Promise<void>;
   newAiChat(): unknown;
   changeAiChatEngine(id: string, choice: AiEngineChoice): Promise<AiSummary>;
@@ -1539,7 +1540,11 @@ export function createPhone(deps: PhoneDeps) {
           if (aiRequest) { toggle.checked = engine.webEnabled !== false; return; }
           const enabled = toggle.checked;
           toggle.disabled = true;
-          void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({ webSearch: { [engine.id]: enabled } })));
+          if (engine.id === PHONE_AI) {
+            void changeProvider(async () => { await deps.setPhoneAiWeb?.(enabled); return deps.aiSettings(); });
+          } else {
+            void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({ webSearch: { [engine.id]: enabled } })));
+          }
         });
         webLabel.append(toggle, el('span', '', tr('aiWebSearch')));
         controls.append(webLabel);
@@ -1557,6 +1562,7 @@ export function createPhone(deps: PhoneDeps) {
           currency.format(pricing.grounding.perThousand), number.format(1000), number.format(pricing.grounding.monthlyAllowance))));
       }
       if (engine.id === 'openrouter') controls.append(el('p', 'note', tr('aiOpenRouterBridgeNote')), el('p', 'note', tr('aiOpenRouterWebCost')));
+      if (engine.id === PHONE_AI) controls.append(el('p', 'note', tr('aiOpenRouterWebCost')));
       const id = engine.id;
       const focusKeyInput = (engineId: AiEngineId) => {
         const input = document.getElementById('ai-key-' + engineId) as HTMLInputElement | null;
