@@ -1,15 +1,16 @@
 # HUD Desk website
 
-Updated: 2026-12-03
+Updated: 2026-12-12
 
 A one-page site for HUD Desk in `site/`, deployed to GitHub Pages by `.github/workflows/pages.yml`.
 Nothing in it is built: plain HTML, CSS, a little JavaScript, images and one font.
 
 ## Files
 
-- `site/index.html`: the page (hero with rotating G2 screens, the click-to-load 4-minute tour after
-  the hero, the five modules, Pictures with one picture in all four views, Keyboard, Display, the
-  phone page, what leaves your PC, set up with links to the issue forms, footer).
+- `site/index.html`: the page (hero with rotating G2 screens, HUD home with all seven styles, the
+  click-to-load 4-minute tour, the six modules with Markets first in the tab list, Pictures with one
+  picture in all four views, Keyboard, Display, the phone page, what leaves your PC, set up with
+  links to the issue forms, footer).
 - `site/privacy.html`: generated from `store/privacy-and-terms.md` by
   `scripts/build-site-privacy.mjs`. After you change the Markdown, run `npm run site:privacy`.
   `tests/site.test.mjs` fails while the two differ.
@@ -113,9 +114,25 @@ phone-ai-chat    360x760  Settings: AI Chat (Ollama open) and Calendars card
   show 'Reader unavailable' until the module is entered again).
 - Phone Reader card: `ORCA_GLASS_SIMULATOR_PORT=9899 node scripts/site-capture-1232.mjs` writes `site/img/phone/phone-reader.png`
   and `store/screenshots/phone-reader.png`.
-- `site/index.html` has module tabs (Reader, Coding, Email, Messaging, AI Chat, Set up). `site/site.js` `setupTabs()` builds
-  the tab list (WAI-ARIA tabs, arrow keys, Home/End, URL hash such as `#reader`); with JavaScript off every panel stays open,
+- `site/index.html` has module tabs (Markets, Reader, Coding, Email, Messaging, AI Chat, Set up). `site/site.js` `setupTabs()` builds
+  the tab list (WAI-ARIA tabs, arrow keys, Home/End, URL hash such as `#markets` or `#reader`); with JavaScript off every panel stays open,
   in order. Checked in the simulator's WebView: hash opens the tab, ArrowRight moves it.
+
+## HUD home and Markets (2026-12-12)
+
+- **HUD home (`#hud-home`)**: placed right after the hero as the start screen overview, with a 7-style
+  carousel copied byte-identical from `store/screenshots/57-hud-vector-ledger.png` through
+  `63-hud-prism-chassis.png` (Demo data only; display names match `app/src/hud-home/styles/index.ts`:
+  Vector Ledger, Capital Maven, Archival Index, Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis).
+- **Markets (`#markets`)**: first tab in `#modules`, with four Demo-data captures copied byte-identical from
+  `store/screenshots/49-markets-watchlist.png` through `52-markets-beats.png` (watchlist, company overview,
+  quarterly EPS beats, analyst recommendations). Names Twelve Data, Financial Modeling Prep (FMP) and
+  Bloomberg only.
+- **FMP sign-up link**: the Markets section has one "Get a free FMP key" link pointing at the same URL as
+  `FMP_SIGNUP_URL` in `app/src/markets-fmp.ts` (`https://site.financialmodelingprep.com/register`). Once FMP
+  approves the affiliate application, replace both `FMP_SIGNUP_URL` in `app/src/markets-fmp.ts` and this link in
+  `site/index.html` with the affiliate URL, and add a one-line affiliate disclosure at the HTML comment beside
+  the link in `site/index.html`.
 
 ## Preview
 

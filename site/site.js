@@ -169,7 +169,7 @@
     window.matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', crispScanlines, { once: true });
   }
 
-  // Module tabs: Reader, Coding, Email, Messaging, AI Chat and Set up, one panel at a time. The tab list is built here, so
+  // Module tabs: Markets, Reader, Coding, Email, Messaging, AI Chat and Set up, one panel at a time. The tab list is built here, so
   // without JavaScript there are no tabs and every panel stays open, in reading order. WAI-ARIA tabs pattern: role=tablist,
   // roving tabindex, Left/Right/Home/End move and select, and the URL hash (#reader, #coding ...) opens a tab.
   function setupTabs() {
