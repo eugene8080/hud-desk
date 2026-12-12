@@ -143,6 +143,7 @@ type Screen = (
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
       strip?: GlassModule }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
+      codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
       // The HUD home (2026-12-11): this text screen is the HUD picture (app/src/hud-home/hud-home.ts).
@@ -782,19 +783,16 @@ function readerLayout(s: TextScreen) {
     s.pages = [...before, ...paginate(transform(s.text.slice(start)), startLine)];
     s.responsePage = before.length;
   } else {
-    // Start the latest response on a fresh page if it spans more than the last page.
-    const text = transform(s.text);
-    const start = aiScreen ? -1 : latestResponseStart(text);
-    const whole = paginate(text);
+    // Coding replies start a page even when short. Look for the boundary in the conversation,
+    // where an Ask dialog's cursor marker can't be mistaken for an assistant turn.
+    const start = aiScreen ? -1 : latestResponseStart(s.conversationText ?? s.text);
     if (start < 0) {
-      s.pages = whole;
+      s.pages = paginate(transform(s.text));
       s.responsePage = undefined;
-    } else if (readerChars(text.slice(0, start)) >= whole.slice(0, -1).reduce((count, page) => count + readerChars(page.text), 0)) {
-      s.pages = whole;
-      s.responsePage = whole.length - 1;
     } else {
-      const before = start > 0 ? paginate(text.slice(0, start - 1)) : [];
-      s.pages = [...before, ...paginate(text.slice(start))];
+      const before = start > 0 ? paginate(transform(s.text.slice(0, start - 1))) : [];
+      const startLine = s.text.slice(0, start).split('\n').length - 1;
+      s.pages = [...before, ...paginate(transform(s.text.slice(start)), startLine)];
       s.responsePage = before.length;
     }
   }
@@ -814,8 +812,7 @@ function bodyText(s: TextScreen) {
     s.offset = pageForPosition(s.text, s.shownText ?? s.text, sections, s.openAtPosition);
     s.openAtPosition = undefined;
   }
-  // Opening a session shows the top of the latest response once; later live
-  // updates and refreshes follow the newest page.
+  // Opening a session or following a new reply can select its first page.
   const tail = s.openAtResponse && s.responsePage !== undefined ? s.responsePage : sections.length - 1;
   s.openAtResponse = false;
   s.offset = Math.max(0, Math.min(s.offset ?? (s.tail ? tail : 0), sections.length - 1));
@@ -1005,6 +1002,10 @@ function flipReader(s: TextScreen, delta: number, refreshAtEnd = true): boolean 
       else if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }))) throw new Error(tr('pageRejected'));
       if (current !== s) return;
       s.offset = target;
+      // Returning to the live end of a Coding conversation can receive the next reply.
+      // A raw terminal snapshot still needs the explicit swipe past the end to refresh.
+      if (s.pageTarget === target && target === pages.length - 1 && s.responsePage !== undefined &&
+        s.reader?.coding && !isAiHandle(s.reader.coding.handle)) s.reading = false;
       savePlace(s);
       await inputHint(true);
       if (current !== s) return;
@@ -1887,16 +1888,17 @@ function keepReaderLine(before: TextScreen, after: TextScreen) {
   after.offset = Math.max(first, Math.min(offset, past < 0 ? pages.length - 1 : past - 1));
 }
 
-async function updateText(title: string, text: string, openingOffset?: number, position: 'live' | 'page' | 'line' | 'response' = 'live') {
+async function updateText(title: string, text: string, openingOffset?: number, position: 'live' | 'page' | 'line' | 'response' = 'live',
+  coding?: { conversationText: string; codingReplyPending: boolean }) {
   if (current?.kind !== 'text') return;
   const screen = current;
   const write = async () => {
-    const active = () => current === screen && (position !== 'live' || !screen.reader || !screen.reading);
+    const active = () => current === screen && ((position !== 'live' && !coding) || !screen.reader || !screen.reading);
     if (!active()) return;
-    const next = { ...screen, title, text, openingOffset: openingOffset ?? screen.openingOffset,
+    const next = { ...screen, title, text, openingOffset: openingOffset ?? screen.openingOffset, ...coding,
       ...(screen.reader instanceof ChatReader && screen.reader.content()),
     };
-    if (next.openingOffset !== screen.openingOffset) next.pageText = undefined;
+    if (next.openingOffset !== screen.openingOffset || next.conversationText !== screen.conversationText) next.pageText = undefined;
     if (screen.reader && (position === 'live' || position === 'response')) {
       next.offset = undefined;
       next.openAtResponse = position === 'response';
@@ -1910,7 +1912,7 @@ async function updateText(title: string, text: string, openingOffset?: number, p
     if (screen.fine) { if (!await paintFine(screen, next.offset ?? 0, next)) return; }
     else if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }))) throw new Error('Glasses rejected the live text update. Retrying.');
     if (active()) {
-      Object.assign(screen, { title, text: next.text, openingOffset: next.openingOffset, offset: next.offset,
+      Object.assign(screen, { title, text: next.text, openingOffset: next.openingOffset, offset: next.offset, ...coding,
         pages: next.pages, pageText: next.pageText, responsePage: next.responsePage,
         voiceLines: 'voiceLines' in next ? next.voiceLines : undefined,
         messageLines: 'messageLines' in next ? next.messageLines : undefined });
@@ -6821,14 +6823,16 @@ function workspaceOptions(page = 0, selected = WORKSPACE_DONE_ROW) {
   }, () => { void leavePage('workspaces', home); });
 }
 
+const codingHistorySources = new Set(['codex-transcript', 'claude-transcript', 'cursor-transcript', 'opencode-transcript', 'pi-transcript', 'hermes-transcript', 'orca-chat']);
+
 // back (2026-12-02): where Back goes (the Coding list; a search's results list).
 function thread(t: Thread, note = '', back: () => unknown = home) {
   visit({ key: `coding:${t.handle}`, label: t.title, module: 'coding', open: () => thread(t) }, true);
   const load = async () => {
     const snapshot = await api.thread(t.handle);
     const saved = await api.history(t.handle).catch(() => null);
-    const useSaved = ['codex-transcript', 'claude-transcript', 'cursor-transcript', 'opencode-transcript', 'pi-transcript', 'hermes-transcript', 'orca-chat'].includes(saved?.source || '');
-    const conversationText = useSaved ? saved!.text : snapshot.text;
+    const useSaved = codingHistorySources.has(saved?.source || '');
+    const conversationText = (useSaved ? saved!.text : snapshot.text).trim();
     const state = await api.activity(t.handle).catch(e => {
       diag(`Activity request failed: ${(e as Error).message}`);
       return { state: 'unknown', elapsedSeconds: null };
@@ -6837,7 +6841,8 @@ function thread(t: Thread, note = '', back: () => unknown = home) {
     const text = [readerContent(conversationText, snapshot.menu, snapshot.progress, t.agent === 'claude' && state.state === 'working', tr('askTypeSomething')),
       snapshot.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
     if ('readOnly' in state && typeof state.readOnly === 'boolean') t.readOnly = state.readOnly;
-    return { text, conversationText, choiceMenu: snapshot.menu, model: (useSaved ? saved!.model : undefined) || snapshot.model || t.model, activityState: state.state, reportedSeconds: state.state === 'working' ? state.elapsedSeconds ?? null : null, activityLabel: activityLabel(state.state), savedHistory: useSaved };
+    const codingReplyPending = state.state === 'working' && latestResponseStart(conversationText) >= 0;
+    return { text, conversationText, codingReplyPending, choiceMenu: snapshot.menu, model: (useSaved ? saved!.model : undefined) || snapshot.model || t.model, activityState: state.state, reportedSeconds: state.state === 'working' ? state.elapsedSeconds ?? null : null, activityLabel: activityLabel(state.state), savedHistory: useSaved };
   };
   const source = { title: `${t.title}${note ? `  ${note}` : ''}`, load, coding: t,
     hold: () => { if (!t.readOnly) void record({ thread: t }, true); },
@@ -8811,15 +8816,13 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     } else if (snapshot?.menu) screen.choiceMenu = snapshot.menu; // same question: the PC's cursor and ticks may have moved
     if (screen.reading) { reading = false; return; }
     let r = await (screen.savedHistory ? api.history(t.handle) : Promise.resolve(snapshot)).catch(() => null);
-    if (screen.savedHistory && (!r || !('source' in r) || !['codex-transcript', 'claude-transcript', 'cursor-transcript', 'opencode-transcript', 'pi-transcript', 'hermes-transcript'].includes(r.source || ''))) {
+    if (screen.savedHistory && (!r || !('source' in r) || !codingHistorySources.has(r.source || ''))) {
       r = snapshot;
       // Stay on live output after losing the verified saved-history association.
       if (r && current === screen) screen.savedHistory = false;
     }
     // A pending old-session read must never overwrite another screen or draft.
     if (r && current === screen && !screen.reading) {
-      // An empty live tool frame must not erase the last public reply.
-      if (r.text.trim()) screen.conversationText = r.text;
       // A model switch mid-session updates the status row in place.
       const model = ('model' in r ? r.model : undefined) || snapshot?.model;
       if (model && model !== screen.model) {
@@ -8829,10 +8832,21 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
         if (!screen.fine) { reading = false; await show(screen).catch(e => diag((e as Error).message)); return; }
         requestFineStatus(screen);
       }
-      const text = [readerContent(screen.conversationText || '', screen.choiceMenu, snapshot?.progress, t.agent === 'claude' && screen.activityState === 'working', tr('askTypeSomething')),
+      // An empty live tool frame must not erase the last public reply. Commit the conversation and
+      // its pending reply together with the accepted draw so a rejected completion can be retried.
+      const previous = screen.conversationText ?? '';
+      const conversationText = r.text.trim() || previous;
+      const start = latestResponseStart(conversationText);
+      const changed = conversationText !== previous;
+      const newReply = changed && (start !== latestResponseStart(previous) || !conversationText.startsWith(previous.slice(0, start)));
+      const working = activity.state === 'working';
+      const codingReplyPending = working && start >= 0 && (changed || !!screen.codingReplyPending);
+      const showReply = start >= 0 && !screen.choiceMenu && !snapshot?.dialog &&
+        (newReply || (!working && (changed || screen.codingReplyPending)));
+      const text = [readerContent(conversationText, screen.choiceMenu, snapshot?.progress, t.agent === 'claude' && working, tr('askTypeSomething')),
         snapshot?.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
-      if (text.trim() && text !== screen.text) {
-        try { await updateText(screen.title, text); }
+      if (text && (text !== screen.text || changed || showReply)) {
+        try { await updateText(screen.title, text, undefined, showReply ? 'response' : 'live', { conversationText, codingReplyPending }); }
         catch (e) { diag((e as Error).message); }
       }
     }

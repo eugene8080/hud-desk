@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker coding-reply-top (Codex, task `task_54fa16b0b7a4`, NOT merged). `c8d5dfc` first opened
+Coding at the top of the latest reply when entering a session. `43b0cc2` regressed the first-row behavior for short
+replies by letting them share the last page with earlier text. Live polls still followed the tail from `c8d5dfc`
+onward. `7378413` also made the disappearance of Claude's progress row at completion trigger that tail jump
+even when the reply itself was unchanged. The fix starts every marked reply on a fresh page and selects that page
+when the reply arrives or finishes. Earlier pages stay frozen while browsing. Returning to the latest Coding page
+resumes following a marked conversation. The phone preview mirrors the same glasses updates.
+
+Three new `tests/ui.test.mjs` regressions failed against the beta 1.0.300 code and pass with the fix. They exercise
+short replies, completion without a transcript change, new replies, browsing older pages and the phone canvas.
+The app build and full suite passed (1,906 passed, 2 skipped). Physical G2 verification, integration and beta
+remain open with the coordinator.
+
 2026-12-12 UTC worker regression-guards (Codex, task `task_29796b229bca`, NOT merged). Added golden PNGs
 for all seven registered styles using the glasses frame renderer, a fixed clock and offline Demo data.
 `npm run golden:update` regenerates the references. A one-pixel mismatch failed with the correct count and

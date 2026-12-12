@@ -204,6 +204,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const element = id => {
     if (!elements.has(id)) elements.set(id, { id, value: '', hidden: false, textContent: '', listeners: {},
       ...(id.startsWith('glasses-') && { style: { setProperty() {} }, dataset: {}, classList: { toggle() {} }, setAttribute() {} }),
+      ...(id === 'glasses-canvas' && options.previewContext && { getContext: () => options.previewContext }),
       addEventListener(name, fn) { this.listeners[name] = fn; },
       focus() { if (focus.id === id) return; focus.id = id; this.listeners.focus?.({ type: 'focus' }); },
       blur() { if (focus.id !== id) return; focus.id = null; this.listeners.blur?.({ type: 'blur' }); },
@@ -348,7 +349,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './black-cover': blackCoverExports,
     './glasses-mirror': mirrorExports,
     './glasses-strip': { ...stripExports, createGlassesStrip: deps => stripExports.createGlassesStrip({ ...deps,
-      timers: { setTimeout() {} }, // The gesture fixture has no 2D canvas to redraw.
+      timers: { setTimeout: options.previewContext ? setImmediate : () => {} },
     }) },
     './glasses-shot': shotExports,
     './share': shareExports,
@@ -7910,6 +7911,77 @@ test('opening a session shows the page that starts the latest response', async (
   assert.equal(textExports.latestResponseStart('plain terminal text'), -1);
 });
 
+test('Coding opens a short reply on its own first row', async () => {
+  const h = await harness();
+  h.api.history = async () => ({ text: '/ First question\n> First reply\n/ Next question\n> Short reply', source: 'codex-transcript' });
+  await h.pick(2);
+  assert.equal(container(h, 'body').content, '> Short reply');
+  await h.scroll('up');
+  assert.match(container(h, 'body').content, /First reply/);
+});
+
+test('Coding returns to the first row when an already visible reply finishes, on glasses and the phone preview', async () => {
+  const drawn = [];
+  const previewContext = {
+    clearRect() { drawn.length = 0; }, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, strokeRect() {},
+    measureText: text => ({ width: text.length * 9 }), fillText: (text, x, y) => drawn.push({ text, x, y }),
+  };
+  const h = await harness(2, false, 'tap', '', 0, false, '', '', '', { previewContext });
+  let text = '/ Please review the changes';
+  let state = 'working';
+  h.api.history = async () => ({ text, source: 'codex-transcript' });
+  h.api.activity = async () => ({ state });
+  await h.pick(2);
+  const mounted = h.pages.at(-1);
+  const poll = async () => { await [...h.timers.values()][0](); await h.flush(); };
+  const firstRows = () => {
+    const body = container(h, 'body');
+    return [body.content.split('\n')[0], drawn.find(row => row.x === body.xPosition && row.y === body.yPosition + 5)?.text];
+  };
+  const reply = intro => [`> ${intro}`, ...Array.from({ length: 20 }, (_, i) => `  Review detail ${i + 1}`)].join('\n');
+  text += '\n> Review starts here';
+  await poll();
+  assert.deepEqual(firstRows(), ['> Review starts here', '> Review starts here']);
+  text = `/ Please review the changes\n${reply('Review starts here')}`;
+  await poll();
+  assert.match(statusHint(h), /Pg(\d+)\/\1$/);
+  state = 'waiting'; // The transcript already contained the full reply on the previous poll.
+  await poll();
+  assert.deepEqual(firstRows(), ['> Review starts here', '> Review starts here']);
+  assert.equal(h.pages.at(-1), mounted, 'the completion updates the mounted reader');
+
+  const phone = previewGestures(h);
+  await phone.drag([[65, 80]]);
+  assert.match(firstRows()[0], /Review detail/);
+  assert.equal(firstRows()[1]?.trim(), firstRows()[0].trim());
+});
+
+test('Coding opens a newly arrived idle reply at the first row and leaves a paused reader in place', async () => {
+  const h = await harness();
+  const reply = intro => [`> ${intro}`, ...Array.from({ length: 20 }, (_, i) => `  Detail ${i + 1}`)].join('\n');
+  let text = '/ First question\n> First reply';
+  h.api.activity = async () => ({ state: 'waiting' });
+  h.api.thread = async () => ({ text });
+  await h.pick(2);
+  const poll = async () => { await [...h.timers.values()][0](); await h.flush(); };
+  text += `\n/ Next question\n${reply('New reply begins here')}`;
+  await poll();
+  assert.match(container(h, 'body').content, /^> New reply begins here\n/);
+  await h.scroll('up');
+  const earlier = container(h, 'body').content;
+  const hint = statusHint(h);
+  assert.doesNotMatch(earlier, /New reply begins here/);
+  text += `\n/ Last question\n${reply('Latest reply begins here')}`;
+  await poll();
+  assert.equal(container(h, 'body').content, earlier);
+  assert.equal(statusHint(h), hint);
+  await h.key('End', { ctrlKey: true });
+  assert.match(statusHint(h), /Pg(\d+)\/\1$/);
+  await poll();
+  assert.match(container(h, 'body').content, /^> Latest reply begins here\n/);
+});
+
 test('status row shows the model and shrinks the hint to fit one row', async () => {
   const h = await harness();
   h.api.history = async () => ({ text: '/ question\n> answer', source: 'claude-transcript', model: 'Opus5.5' });
@@ -7919,7 +7991,7 @@ test('status row shows the model and shrinks the hint to fit one row', async () 
   assert.equal(page.textObject.find(c => c.containerName === 'voice').content, 'Opus5.5 /Waiting');
   // The spinner image sits right after the model name.
   assert.equal(page.imageObject[0].xPosition, 16 + listExports.glassWidth('Opus5.5 '));
-  assert.equal(page.textObject.find(c => c.containerName === 'hint').content.trim(), '[Tap&Hold for Input] Pg1/1');
+  assert.equal(page.textObject.find(c => c.containerName === 'hint').content.trim(), '[Tap&Hold for Input] Pg2/2');
   // A model switch rebuilds the page so the spinner image moves with the name.
   h.api.history = async () => ({ text: '/ question\n> answer', source: 'claude-transcript', model: 'Sonnet5.5' });
   await [...h.timers.values()][0]();
@@ -7932,7 +8004,7 @@ test('status row shows the model and shrinks the hint to fit one row', async () 
   await [...h.timers.values()][0]();
   // The model change rebuilt the page; its hint is the current one.
   const right = h.pages.at(-1).textObject.find(c => c.containerName === 'hint').content.trim();
-  assert.match(right, /^13m32s (?:\[T&H\] )?Pg1\/1$/);
+  assert.match(right, /^13m32s (?:\[T&H\] )?Pg2\/2$/);
   const left = Math.max(...statusExports.WORKING_LABELS.map(word => w(`GPT-6-Astra med     ${word}...`)));
   assert.ok(left + 10 + w(right) <= 538, `${left} + ${w(right)}`);
 });
@@ -8574,13 +8646,15 @@ test('user turn background follows wrapped and indented rows across pages withou
   ].join('\n');
   h.api.thread = async () => ({ text });
   await h.pick(2);
-  const tiles = sentFineTiles(h);
+  await h.scroll('up'); // The reply opens on page 3, after the two pages containing the prompt.
+  const tiles = shownTiles(h);
   const right = textX + textWidth - 1;
   const dot = (x, y) => x % 2 === 0 && y % 2 === 0 ? 17 : 0;
   for (let y = 4; y < 4 + line * 2; y++) assert.equal(tilePixel(tiles, right, y), dot(right, y));
-  const secondPage = textExports.readerPages(text, fineExports.fineMeasure('terminus'), textWidth, rows, Infinity)[1];
+  const promptText = text.slice(0, textExports.latestResponseStart(text) - 1);
+  const secondPage = textExports.readerPages(promptText, fineExports.fineMeasure('terminus'), textWidth, rows, Infinity)[1];
   const plain = fineExports.renderFineScreen(secondPage, 'terminus',
-    { left: '/Status unknown', right: '[Tap&Hold for Input] Pg2/2' }, 15, 'none');
+    { left: '/Status unknown', right: '[Tap&Hold for Input] Pg2/3' }, 15, 'none');
   for (let y = 0; y < 288; y++) {
     for (let x = 0; x < 576; x++) {
       const old = tilePixel(plain, x, y);
@@ -8705,7 +8779,8 @@ test('Backgrounds menu: Compare backgrounds draws each band in its row, Dim repl
   await h.pick(2);
   const reader = sentFineTiles(h);
   assert.equal(JSON.stringify(reader.map(tile => tile.includes(17))), JSON.stringify([false, false, false, false]), 'no band');
-  assert.ok(reader[0].includes(136) && reader[0].includes(255), 'the reply dimmed, your row at full ink');
+  assert.ok(reader[0].includes(136), 'the reply is dimmed');
+  await h.scroll('up'); // Choose the background while viewing the prompt that uses it.
   // Background opens Compare backgrounds directly: row 0 the Halo switch, then one row per option.
   await h.menu(1109);
   const comparison = sentFineTiles(h);
@@ -8747,7 +8822,8 @@ test('Backgrounds menu: Compare backgrounds draws each band in its row, Dim repl
   const dim = await moduleHarness({ storage: { 'reader-text': 'terminus', 'reader-ink': '1', 'reader-turn-bg': 'ink58' } });
   dim.api.thread = async () => ({ text });
   await dim.pick(2);
-  for (const y of [4, 5]) for (const x of columns) assert.equal(tilePixel(sentFineTiles(dim), x, y), 0);
+  await dim.scroll('up');
+  for (const y of [4, 5]) for (const x of columns) assert.equal(tilePixel(shownTiles(dim), x, y), 0);
 });
 
 test('terminal-style backgrounds: left bar, underline and dim replies light nothing behind the letters', () => {
@@ -8828,7 +8904,8 @@ test('Halo keeps the background dark within 2 px of every letter, is on by defau
   const h = await moduleHarness({ storage: { 'reader-text': 'terminus', 'reader-turn-bg': 'lines3', 'reader-turn-halo': 'off' } });
   h.api.thread = async () => ({ text: '/ Check this.\n> Checked.' });
   await h.pick(2);
-  const reader = sentFineTiles(h);
+  await h.scroll('up');
+  const reader = shownTiles(h);
   assert.ok(near(reader, 1) === 0 && near(reader, 2) === 0, 'the reader opens with Halo on');
   assert.ok(reader.flat().includes(17), 'the Lines 1/6 band is still drawn');
   // Row 0 of Compare backgrounds: a click toggles Halo (here off), saves it and redraws the page in place.
@@ -9460,6 +9537,7 @@ test('images: Chat photos are numbered rows and open from the page; Coding scree
   c.api.history = async () => ({ text: '/ See this\n[Image 1]\n> Done.', source: 'claude-transcript' });
   c.api.historyImage = async (handle, n, request) => { asked.push({ handle, n, view: request.view }); return glassImage(3); };
   await c.pick(2);
+  await c.scroll('up'); // The screenshot is on the preceding question's page.
   await c.tap();
   assert.deepEqual(asked, [{ handle: 'terminal-0', n: 1, view: 'fit' }]);
 });
