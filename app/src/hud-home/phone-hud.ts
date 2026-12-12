@@ -7,7 +7,7 @@
 // place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
 import { t as tr, type Key } from '../i18n';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
-import { checkOverride, fieldsForKind, indexSymbol, INDICES, slotOverrideOf, slotPairs, slotPosition, textPerspectiveOf, tickerName, withTextPerspective, type HudOverrides, type SlotOverride, type TextPerspective } from './hud-catalog';
+import { checkOverride, fieldsForKind, indexSymbol, INDICES, slotNumbers, slotOverrideOf, slotPairs, slotPosition, textPerspectiveOf, tickerName, withTextPerspective, type HudOverrides, type SlotOverride, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
 
@@ -49,9 +49,17 @@ export function slotShows(slot: Pick<HudSlot, 'field' | 'params'>): string {
   if (p.ticker) return `${field} · ${p.ticker}`;
   return field;
 }
-// The row title: 'Top left dial: Index move · S&P 500'.
-export const slotTitle = (slot: HudSlot) =>
-  tr('hudSlotRow', tr(POSITION_KEY[slotPosition(slot)]), tr(KIND_KEY[slot.kind] ?? 'hudKindReadout'), slotShows(slot));
+// The slot's own unique label without its field ('Lower left bar 1', 'Lower left list').
+export const slotName = (slot: HudSlot, num?: number): string => {
+  const kind = tr(KIND_KEY[slot.kind] ?? 'hudKindReadout');
+  const numbered = num ? `${kind} ${num}` : kind;
+  return tr('hudSlotRow', tr(POSITION_KEY[slotPosition(slot)]), numbered, '').replace(/[:：]\s*$/u, '').trim();
+};
+// The row title: 'Top left dial: Index move · S&P 500', or 'Lower left bar 1: Claude 5-hour usage'.
+export const slotTitle = (slot: HudSlot, num?: number) => {
+  const kind = tr(KIND_KEY[slot.kind] ?? 'hudKindReadout');
+  return tr('hudSlotRow', tr(POSITION_KEY[slotPosition(slot)]), num ? `${kind} ${num}` : kind, slotShows(slot));
+};
 
 // The default choice when a field is picked: the slot's own (design or override) if it suits, else the first.
 function defaultParams(field: string, before: Record<string, string>, watch: string[], provider: string): Record<string, string> {
@@ -111,11 +119,11 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     return row;
   }
 
-  function slotCard(slot: HudSlot): HTMLElement {
+  function slotCard(slot: HudSlot, num?: number): HTMLElement {
     const shown = effective(slot);
     const box = el('div', 'hud-slot');
     box.dataset.slot = slot.id;
-    box.append(el('p', 'hud-slot-t', slotTitle(shown)));
+    box.append(el('p', 'hud-slot-t', slotTitle(shown, num)));
     if (slot.kind === 'modules') return box;
     const controls = el('div', 'hud-ctls');
     const fields = fieldsForKind(deps.hud(), slot.kind, deps.unavailable());
@@ -242,9 +250,11 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     const host = byId('hud-slots');
     if (!host) return;
     const parts: HTMLElement[] = [];
-    for (const pair of slotPairs(deps.design())) {
+    const design = deps.design();
+    const numbers = slotNumbers(design);
+    for (const pair of slotPairs(design)) {
       const row = el('div', pair.length > 1 ? 'hud-pair' : 'hud-single');
-      for (const slot of pair) row.append(slotCard(slot));
+      for (const slot of pair) row.append(slotCard(slot, numbers.get(slot.id)));
       parts.push(row);
     }
     parts.push(weatherPart());

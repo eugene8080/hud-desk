@@ -107,6 +107,19 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_1f045da334c3`; branch
+  fast-forwarded to `main` `225cafc`, NOT merged back): **Phosphor Strata round 2 + unique slot names** across all 6
+  registered styles. Readability A/B sent to Telegram confirmed prior Roboto Mono 700 2-pass plugged 7/8 counters
+  (`1/8` open) while Rain Archive's single-pass Blex Mono 400 opens `7/8` (`8/8` for Blex 7 px and Scientifica 5×11).
+  Applied Blex Mono 400 (`5.0 px` bars / `4.8 px` 4-row lists, `L14–15`), expanded lower-left messages to 4 rows,
+  deleted the old right-middle markets and coding boxes, and mirrored the 5 bars (defaults: `SPX`, `NDX`, `NVDA`,
+  `0700.HK`, `AAPL` `%` moves growing right-to-left) and 4-row list (`feed.coding`) across `x = 288` (`78.9%` clear,
+  `0` clipped Demo rows). Added shared `slotNumbers` (`hud-catalog.ts`) + numbered `slotName`/`slotTitle`
+  (`phone-hud.ts`) so every registered style has unique Settings > HUD home slot names (`Lower left bar 1..5`,
+  `Lower right bar 1..5`, `Lower left list`, `Lower right list`) with a 6-style uniqueness test; exported
+  `compare-r2.png` to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\02-phosphor-strata\` and sent
+  the 6-style combined sheet to Telegram. Verified `tsc`, app build, Track 1 check, and full suite `1,875/1,877` pass
+  (`2` skipped, `0` fail). Open: coordinator merge, beta, and Eugene's G2 check.
 - 2026-12-12 UTC beta 1.0.284 (app only, bridge 1.0.282): all HUD styles at the Vector Ledger / Rain Archive scale,
   Phosphor's right box, Veil's pattern-faded orb, Smoked Strata removed. Open: his G2 check; pattern fade elsewhere.
 - 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_381356dadbf1`; branch merged

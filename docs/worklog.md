@@ -16,6 +16,35 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_1f045da334c3`; branch
+`eugene8080/hud-style-smoked-optics` fast-forwarded to `main` `225cafc`, NOT merged back, no beta, no push):
+**Phosphor Strata round 2 + unique slot names** across every registered HUD style after Eugene's G2 check of beta
+1.0.284. First ran and sent a 4-way 2×/4× readability A/B to Eugene's Telegram (`ab-readability-2x.png`,
+`ab-readability-4x.png`) measuring cap height, stroke contrast, and counter openness across `e, a, o, d, p, 6, 8, 0`:
+**(a) prior Roboto Mono 700 bold 2-pass** (`5.0 px` cap, actual `5 px`) gave `min 12.5 / med 13` contrast but plugged
+7/8 counters (`1/8` open; `a, o, d, p, 6, 8, 0` solid `L8–11`), explaining why lower lists were unreadable on G2;
+**(b) Rain Archive recipe Blex Mono 400 1-pass** (`4.8 px` cap, actual `5 px`) opened `7/8` counters (`min 7 / med 9`
+at `4.8 px`, `min 8` with `5.0 px` bars and `4.8 px` lists); **(c) Blex Mono 400 7.0 px cap** opened `8/8` (`min 8 /
+med 10`, `1/4` clipped); **(d) Scientifica 5×11 bitmap** (`7 px` cap) opened `8/8` (`contrast 14`, `0/4` clipped).
+Applied **(b)** (`Blex Mono 400` 1-pass, `5.0 px` bars / `4.8 px` lists, `L14–15` on `L1` fill) in
+`app/src/hud-home/styles/phosphor-strata.ts`, expanded the lower-left messages list to **4 rows**, deleted the old
+lower-right coding box and right-middle markets box, and **mirrored** the 5 lower-left bars (`47..163`) and 4-row list
+(`47..197`) identically to the right side (`413..529` and `379..529`, bars growing right-to-left, text right-aligned,
+`78.9%` clear glass, `180 × 110` centre 100% clear, `0` clipped Demo lines, `minContrast >= 8` lower / `>= 10` top,
+bright `L14–15` even for `'--'`). Defaults for the new mirrored right slots (since `bar` accepts `chg` in
+`hud-pure.mjs`): 5 market-move bars (`SPX`, `NDX`, `NVDA`, `0700.HK`, `AAPL` -> Demo `DEMO500`, `DEMOTECH`, `FBKM US`,
+`CTSO HK`, `NWTR US`, bar length = `|move| / max`, sign in value text) and a 4-row `feed.coding` list, all paired via
+`mirror` in `design.slots`. Implemented shared unique slot numbering (`slotNumbers` in `app/src/hud-home/hud-catalog.ts`
+and numbered `slotName`/`slotTitle` in `app/src/hud-home/phone-hud.ts`) so repeated `(position, kind)` slots number
+`1..N` across all 9 locales without editing other style files (Veil Meridian untouched; Phosphor Strata reads
+`Lower left bar 1..5`, `Lower right bar 1..5`, `Lower left list`, `Lower right list`), covered by a new 6-style
+uniqueness test in `tests/hud-complications.test.mjs` and updated mirror/scale/contrast tests in
+`tests/hud-style-phosphor-strata.test.mjs`. Exported `compare-r2.png`, `preview.png`, and A/B boards to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\02-phosphor-strata\` and sent early/final `compare-r2`
+and the 6-style combined sheet to Telegram. Checks: `npm --prefix app run build` (`tsc && vite build`), `node scripts/build-hud-home-app.mjs --check`, and full
+`node --test --test-concurrency=8 tests/*.test.mjs` (`1,875/1,877` pass, `2` skipped, `0` fail). Open: coordinator
+merge, beta, and Eugene's G2 check (Eugene confirmed `(b)` Rain Archive recipe as the small-text floor).
+
 2026-12-12 UTC beta 1.0.284 (app only, bridge 1.0.282): from Eugene's G2 check of 1.0.282 ('they all look too
 big except for the original vector ledger and rain archive'; 'delete smoked Strata'; Phosphor Strata's right
 panel 'should be a box'; Veil's module bar orb glow 'too strong ... fading via the pixel pattern'): merged

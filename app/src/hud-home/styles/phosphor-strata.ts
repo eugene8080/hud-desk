@@ -5,14 +5,26 @@ import type { HudFontSpec, HudStyle, HudStyleFrame, ResolvedSlot } from './types
 const WIDTH = 576;
 const HEIGHT = 288;
 const NAME = 'Phosphor Strata';
-const BODY: HudFontSpec = { id: 'robotomono', cap: 5.0, wt: 700 };
+// Lower bars and 4-row lists use the Rain Archive recipe (Blex Mono 400, 1-pass, 4.8 px cap, L14-15)
+// so lowercase and digit counters stay open on the G2 waveguide; top headers keep crisp Roboto Mono 700.
+const BODY: HudFontSpec = { id: 'blexmono', cap: 4.8, wt: 400 };
+const BAR_FONT: HudFontSpec = { id: 'blexmono', cap: 5.0, wt: 400 };
 const META: HudFontSpec = { id: 'robotomono', cap: 5.2, wt: 700 };
 const PILL: HudFontSpec = { id: 'robotomono', cap: 5.6, wt: 700 };
 const HEADER: HudFontSpec = { id: 'robotomono', cap: 6.2, wt: 700 };
 const CLOCK: HudFontSpec = { ...HEADER, cap: 13.5 };
 
 type Box = [number, number, number, number]; // x, y, width, height
-type Cell = { id: string; field: string; box: Box; kind?: string; params?: Record<string, string>; lines?: number };
+type Cell = {
+  id: string;
+  field: string;
+  box: Box;
+  kind?: string;
+  params?: Record<string, string>;
+  lines?: number;
+  mirror?: string;
+  style?: string;
+};
 const CELLS: Cell[] = [
   { id: 'clock', field: 'time.clock', box: [47, 16, 78, 22] },
   { id: 'date', field: 'date', box: [47, 41, 56, 11] },
@@ -22,33 +34,35 @@ const CELLS: Cell[] = [
   { id: 'meeting-in', field: 'meeting.in', box: [414, 16, 34, 19] },
   { id: 'meeting-title', field: 'meeting.title', box: [448, 16, 81, 19] },
   { id: 'exchange', field: 'market.open', params: { exchange: 'NYSE' }, box: [477, 38, 52, 11] },
-  { id: 'claude-5h', kind: 'bar', field: 'claude.5h', box: [47, 138, 96, 10] },
-  { id: 'claude-week', kind: 'bar', field: 'claude.week', box: [47, 150, 96, 10] },
-  { id: 'codex', kind: 'bar', field: 'codex.week', box: [47, 162, 96, 10] },
-  { id: 'cursor', kind: 'bar', field: 'cursor.plan', box: [47, 174, 96, 10] },
-  { id: 'antigravity', kind: 'bar', field: 'agy.gemini.5h', box: [47, 186, 96, 10] },
-  { id: 'messages', kind: 'list', field: 'feed.messages', box: [47, 204, 156, 38], lines: 3 },
-  { id: 'index-1', field: 'index.move', params: { index: 'SPX' }, box: [395, 138, 134, 12] },
-  { id: 'index-2', field: 'index.move', params: { index: 'NDX' }, box: [395, 150, 134, 12] },
-  { id: 'ticker', field: 'ticker.price', params: { ticker: 'NVDA' }, box: [395, 162, 99, 12] },
-  { id: 'ticker-move', field: 'ticker.change', params: { ticker: 'NVDA' }, box: [494, 162, 35, 12] },
-  { id: 'coding', kind: 'list', field: 'feed.coding', box: [395, 180, 115, 27], lines: 2 },
-  { id: 'coding-waiting', field: 'coding.waiting', box: [510, 180, 19, 14] },
+  // Five lower-left usage bars mirrored identically to five lower-right market-move bars across x = 288.
+  { id: 'claude-5h', kind: 'bar', field: 'claude.5h', box: [47, 144, 116, 9], mirror: 'market-bar-1' },
+  { id: 'claude-week', kind: 'bar', field: 'claude.week', box: [47, 155, 116, 9], mirror: 'market-bar-2' },
+  { id: 'codex', kind: 'bar', field: 'codex.week', box: [47, 166, 116, 9], mirror: 'market-bar-3' },
+  { id: 'cursor', kind: 'bar', field: 'cursor.plan', box: [47, 177, 116, 9], mirror: 'market-bar-4' },
+  { id: 'antigravity', kind: 'bar', field: 'agy.gemini.5h', box: [47, 188, 116, 9], mirror: 'market-bar-5' },
+  { id: 'market-bar-1', kind: 'bar', field: 'index.move', params: { index: 'SPX' }, box: [413, 144, 116, 9], mirror: 'claude-5h' },
+  { id: 'market-bar-2', kind: 'bar', field: 'index.move', params: { index: 'NDX' }, box: [413, 155, 116, 9], mirror: 'claude-week' },
+  { id: 'market-bar-3', kind: 'bar', field: 'ticker.change', params: { ticker: 'NVDA' }, box: [413, 166, 116, 9], mirror: 'codex' },
+  { id: 'market-bar-4', kind: 'bar', field: 'ticker.change', params: { ticker: '0700.HK' }, box: [413, 177, 116, 9], mirror: 'cursor' },
+  { id: 'market-bar-5', kind: 'bar', field: 'ticker.change', params: { ticker: 'AAPL' }, box: [413, 188, 116, 9], mirror: 'antigravity' },
+  // Four-row lower-left messages list mirrored identically to a four-row lower-right coding sessions list.
+  { id: 'messages', kind: 'list', field: 'feed.messages', box: [47, 201, 150, 50], lines: 4, mirror: 'coding', style: 'left' },
+  { id: 'coding', kind: 'list', field: 'feed.coding', box: [379, 201, 150, 50], lines: 4, mirror: 'messages', style: 'right' },
   { id: 'rail', kind: 'modules', field: 'modules', box: [201, 256, 174, 19] },
 ];
 
 const design: HudDesign = {
   version: 2, name: NAME, canvas: { w: WIDTH, h: HEIGHT },
   global: {
-    ink: '#00ff00', render: 'smooth', line: 1, font: 'robotomono', fontSize: 5, weight: 700,
-    labelFont: 'robotomono', labelSize: 5, labelWeight: 700, glow: false, glowSize: 0,
+    ink: '#00ff00', render: 'smooth', line: 1, font: 'blexmono', fontSize: 5, weight: 400,
+    labelFont: 'blexmono', labelSize: 5, labelWeight: 400, glow: false, glowSize: 0,
     safe: 5, keepClear: { w: 180, h: 110 },
   },
-  slots: CELLS.map(({ id, field, box: [x, y, w, h], kind = 'readout', params = {}, lines }): HudSlot => ({
+  slots: CELLS.map(({ id, field, box: [x, y, w, h], kind = 'readout', params = {}, lines, mirror = '', style }): HudSlot => ({
     id, field, kind, params, x, y, w, h, ...(lines !== undefined && { lines }), show: true,
-    scale: 1, line: 1, font: 'robotomono', labelFont: 'robotomono', weight: 600, mirror: '',
+    scale: 1, line: 1, font: 'blexmono', labelFont: 'blexmono', weight: 400, mirror,
     brightness: 15,
-    style: kind === 'bar' ? 'solid' : kind === 'list' ? 'left' : kind === 'modules' ? 'rail' : 'plain',
+    style: style ?? (kind === 'bar' ? 'solid' : kind === 'list' ? 'left' : kind === 'modules' ? 'rail' : 'plain'),
   })),
 };
 
@@ -92,15 +106,19 @@ function listRows(data: HudStyleFrame['data'], field: string, lines: number): Fe
     const coding = data.coding as { ws: string; text: string; state: string }[] | undefined;
     if (!coding) return undefined;
     const rows: FeedRow[] = [];
-    // The live waiting count can arrive as several entries with no workspace or message. The badge
-    // carries their count, so show one generic row per state when the feed only knows the state.
-    const anonymous = new Set<string>();
-    for (const { ws, text, state } of coding) {
+    // When the live waiting feed only carries anonymous state placeholders, fold them into one readable count line.
+    const named = coding.filter(c => (c.ws && c.ws.trim()) || (c.text && c.text.trim()));
+    if (!named.length && coding.length > 0) {
+      const nWait = coding.filter(c => c.state === 'waiting').length;
+      const nDone = coding.length - nWait;
+      if (nWait > 0) rows.push({ mark: 'waiting', text: `${nWait} ${nWait === 1 ? 'session' : 'sessions'} waiting` });
+      if (nDone > 0 && rows.length < lines) rows.push({ mark: 'done', text: `${nDone} ${nDone === 1 ? 'session' : 'sessions'} finished` });
+      return rows;
+    }
+    for (const { ws, text, state } of named) {
       const mark = state === 'waiting' ? 'waiting' : 'done';
       const message = [ws, text].filter(Boolean).join(': ');
-      if (!message && anonymous.has(mark)) continue;
-      if (!message) anonymous.add(mark);
-      rows.push({ mark, text: message || (mark === 'waiting' ? 'Waiting' : 'Finished') });
+      rows.push({ mark, text: message });
       if (rows.length >= lines) break;
     }
     return rows;
@@ -109,8 +127,10 @@ function listRows(data: HudStyleFrame['data'], field: string, lines: number): Fe
 }
 
 const USAGE_LABELS: Record<string, string> = {
-  'claude.5h': 'CL 5H', 'claude.week': 'CL 1W', 'codex.week': 'CX 1W',
-  'cursor.plan': 'CR', 'agy.gemini.5h': 'AG 5H',
+  'claude.5h': 'CL 5H', 'claude.week': 'CL 1W', 'claude.fable': 'CL FA',
+  'codex.5h': 'CX 5H', 'codex.week': 'CX 1W',
+  'cursor.plan': 'CR', 'cursor.auto': 'CR AU', 'cursor.api': 'CR AP',
+  'agy.gemini.5h': 'AG 5H', 'agy.gemini.week': 'AG 1W', 'agy.other.week': 'AG CG',
 };
 const fieldText = (field: ResolvedSlot) => field.type === 'chg' && field.value !== null ? `${field.text}%` : field.full;
 
@@ -156,13 +176,14 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const hasBitmap = glyphs.some(g => g.bitmap);
     const baseline = Math.round(y + (h + (hasBitmap ? 8 : font.cap)) / 2);
     const ink = frame.ink(level);
+    const isBlex = font.id === 'blexmono';
     ctx.font = frame.css(font);
     let pen = left;
     let run = '';
     let runStart = left;
     for (const { ch, width, bitmap } of glyphs) {
       if (bitmap) {
-        if (run) { ctx.fillStyle = ink; ctx.fillText(run, Math.round(runStart), baseline); run = ''; }
+        if (run) { ctx.fillStyle = ink; ctx.fillText(run, isBlex ? runStart : Math.round(runStart), baseline); run = ''; }
         paintGlyph(ctx, ink, bitmap, pen, baseline);
       } else {
         if (!run) runStart = pen;
@@ -172,11 +193,16 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     }
     if (run) {
       ctx.fillStyle = ink;
-      const rx = Math.round(runStart);
+      const rx = isBlex ? runStart : Math.round(runStart);
       ctx.fillText(run, rx, baseline);
-      // Small bright strokes and knocked-out dark lettering inside bright pills get a crisp reinforcing pass so thin edges resist G2 bloom.
-      if (level === 0 || (level >= 14 && font.cap <= 5.8)) ctx.fillText(run, rx, baseline);
-      if (level === 0 && font.cap <= 6.2) ctx.fillText(run, rx, baseline);
+      // Knocked-out dark lettering inside bright pills gets extra passes so thin edges resist G2 bloom.
+      // Single-pass Blex Mono 400 (Rain Archive recipe) keeps lowercase & digit counters open without double-pass thickening.
+      if (level === 0) {
+        ctx.fillText(run, rx, baseline);
+        if (font.cap <= 6.2) ctx.fillText(run, rx, baseline);
+      } else if (!isBlex && level >= 14 && font.cap <= 5.8) {
+        ctx.fillText(run, rx, baseline);
+      }
     }
     const drawnText = glyphs.map(g => g.ch).join('');
     const hasDesc = /[gjpqy,;]/u.test(drawnText);
@@ -192,7 +218,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
   }
 
   function rail(slot: HudSlot, [x, y, w, h]: Box) {
-    const { modules, ball, module } = frame.rail;
+    const { modules, ball } = frame.rail;
     if (!modules.length) return;
     const selected = Math.max(0, Math.min(modules.length - 1, ball));
     const step = w / modules.length;
@@ -226,7 +252,6 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
   }
 
   const visible = frame.design.slots.filter(slot => slot.show);
-  const ticker = visible.find(slot => slot.id === 'ticker');
   for (const slot of visible) {
     const { id, x, y, brightness } = slot;
     const w = Number(slot.w), h = Number(slot.h);
@@ -237,54 +262,87 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const field = frame.resolve(slot);
     const offline = !frame.bridge && !frame.demo && isBridgeField(slot.field);
     const meetingNow = slot.field === 'meeting.in' && field.value !== null && field.value < 0;
-    const noCodingCount = slot.field === 'coding.waiting' && frame.data.coding === undefined;
     const emptyCalendar = !offline && (
       (slot.field === 'meeting.in' && field.value === null)
       || (slot.field === 'meeting.title' && !(frame.data.meetings as unknown[] | undefined)?.length)
     );
-    const missing = offline || (!meetingNow && field.full === '--') || noCodingCount;
-    const rightPanel = id.startsWith('index') || id.startsWith('ticker') || id === 'coding' || id === 'coding-waiting';
-    // Right-middle markets/coding boxes stay as bright as the left panel (L14-15 on dark L1 fill), even for '--'.
-    // Empty calendar ('NO MEETINGS' / 'NONE') is live status and stays clearly readable; other missing slots dim.
-    const light = rightPanel
+    const missing = offline || (!meetingNow && field.full === '--');
+    const rightSide = x >= WIDTH / 2;
+    const rightLower = rightSide && (slot.kind === 'bar' || slot.kind === 'list');
+    // Lower-right mirrored bars & list stay as bright as the left side (L14-15 on dark L1 fill), even for '--'.
+    const light = rightLower
       ? (missing ? 14 : 15)
       : missing ? Math.min(brightness, dimLevel(12)) : emptyCalendar ? Math.max(13, brightness - 1) : Math.max(14, brightness);
-    const value = offline || noCodingCount ? '--' : meetingNow ? 'NOW' : fieldText(field);
+    const value = offline ? '--' : meetingNow ? 'NOW' : fieldText(field);
     const pad: Box = [x + 5, y, w - 10, h - 1];
 
     if (slot.kind === 'list') {
-      const rows = offline ? undefined : listRows(frame.data, field.id, Number(slot.lines));
-      const bandHeight = Math.min(h, 2 + 12 * (rows?.length || 1));
-      const isCoding = id === 'coding';
-      // Coding box matches the full width of the rectangular markets box above it (including the waiting badge column).
-      const boxW = isCoding ? (529 - x) : w;
-      fill(x, y, boxW, bandHeight, 1);
-      fill(id === 'messages' ? 37 : 535, y, 3, bandHeight, isCoding ? 7 : rows?.length ? 6 : 3);
+      const maxLines = Math.max(1, Number(slot.lines) || 4);
+      const rows = offline ? undefined : listRows(frame.data, field.id, maxLines);
+      const bandHeight = h;
+      const align: Align = rightSide ? 'right' : 'left';
+      fill(x, y, w, bandHeight, 1);
+      fill(rightSide ? 535 : 37, y, 3, bandHeight, rightSide ? 7 : rows?.length ? 6 : 3);
       if (!rows?.length) {
-        text(slot, `${field.short} --`, [x + 5, y, w - 10, 12], isCoding ? 14 : Math.min(brightness, 5));
+        text(slot, `${field.short} --`, [x + 4, y + 1, w - 8, 12], rightSide ? 14 : Math.min(brightness, 5), BODY, align);
         continue;
       }
       rows.forEach(({ text: row, mark }, index) => {
         const rowY = y + index * 12 + 1;
-        if (mark) fill(x + 5, rowY + 5, 2, 2, mark === 'waiting' ? 15 : 13);
-        text(slot, row, [x + (mark ? 10 : 5), rowY, w - (mark ? 15 : 10), 12], 15);
+        if (mark) {
+          const mx = rightSide ? (x + w - 6) : (x + 4);
+          fill(mx, rowY + 5, 2, 2, mark === 'waiting' ? 15 : 11);
+        }
+        const tx = mark ? (rightSide ? x + 4 : x + 9) : x + 4;
+        const tw = mark ? w - 13 : w - 8;
+        text(slot, row, [tx, rowY, tw, 12], 15, BODY, align);
       });
       continue;
     }
 
     if (slot.kind === 'bar') {
+      const label = USAGE_LABELS[field.id] ?? field.short;
       fill(x, y, w, h, 1);
-      fill(x, y, 1, h, Math.min(light, 6));
-      fill(37, y, 3, h, Math.min(light, 6));
-      text(slot, USAGE_LABELS[field.id] ?? field.short, [x + 4, y, 26, h - 1], light, META);
-      const barX = x + 32, barWidth = w - 56;
-      fill(barX, y + 3, barWidth, 3, missing ? 2 : 3);
-      if (field.value !== null && !offline && field.max > field.min) {
-        const fraction = (field.value - field.min) / (field.max - field.min);
-        const length = Math.round(barWidth * Math.max(0, Math.min(1, fraction)));
-        if (length) fill(barX, y + 3, length, 3, light);
+      fill(rightSide ? x + w - 1 : x, y, 1, h, rightSide ? 7 : Math.min(light, 6));
+      fill(rightSide ? 535 : 37, y, 3, h, rightSide ? 7 : Math.min(light, 6));
+
+      // Compute fill fraction: signed % changes ('chg') map magnitude |v| / max (sign stays in value text).
+      let fraction: number | null = null;
+      if (field.value !== null && !offline) {
+        if (field.type === 'chg') {
+          const span = Math.max(0.01, Math.abs(field.max || 3));
+          fraction = Math.max(0, Math.min(1, Math.abs(field.value) / span));
+        } else if (field.max > field.min) {
+          fraction = Math.max(0, Math.min(1, (field.value - field.min) / (field.max - field.min)));
+        }
       }
-      text(slot, value, [x + w - 22, y, 19, h - 1], light, META, 'right');
+
+      if (rightSide) {
+        // Mirrored right bar: signed value on left, bar grows right-to-left from right side, right-aligned label on right.
+        const valW = 27;
+        const lblW = 38;
+        const barX = x + valW + 5;
+        const barWidth = w - valW - lblW - 12;
+        text(slot, value, [x + 3, y, valW, h - 1], light, BAR_FONT, 'right');
+        fill(barX, y + 3, barWidth, 3, missing ? 2 : 3);
+        if (fraction !== null && fraction > 0) {
+          const length = Math.max(2, Math.round(barWidth * fraction));
+          fill(barX + barWidth - length, y + 3, length, 3, light);
+        }
+        text(slot, label, [x + w - lblW - 3, y, lblW, h - 1], light, BAR_FONT, 'right');
+      } else {
+        const lblW = 35;
+        const valW = 25;
+        const barX = x + lblW + 5;
+        const barWidth = w - lblW - valW - 12;
+        text(slot, label, [x + 3, y, lblW, h - 1], light, BAR_FONT, 'left');
+        fill(barX, y + 3, barWidth, 3, missing ? 2 : 3);
+        if (fraction !== null && fraction > 0) {
+          const length = Math.max(2, Math.round(barWidth * fraction));
+          fill(barX, y + 3, length, 3, light);
+        }
+        text(slot, value, [x + w - valW - 3, y, valW, h - 1], light, BAR_FONT, 'right');
+      }
       continue;
     }
 
@@ -311,32 +369,17 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
       fill(x, y, w, 1, 3);
       fill(x + w - 1, y, 1, h, 5);
       text(slot, field.id === 'meeting.title' ? value.toUpperCase() : value, [x + 4, y, w - 8, h - 1], light, HEADER);
-    } else if (id === 'coding-waiting') {
-      const urgent = !missing && field.warn;
-      if (urgent) {
-        pill([x, y, w, h], 15);
-        text(slot, value, [x + 2, y, w - 4, h - 1], 0, HEADER, 'center');
-      } else {
-        fill(x, y, w, h, 1);
-        text(slot, value, [x + 2, y, w - 4, h - 1], light, META, 'center');
-      }
     } else {
       fill(x, y, w, h, 1);
       if (id === 'exchange') fill(x + w - 1, y, 1, h, Math.min(light, 6));
-      if (id.startsWith('index') || id === 'ticker' || id === 'ticker-move') fill(535, y, 3, h, 7);
-      const sameTicker = id === 'ticker-move' && field.id === 'ticker.change' && ticker?.field === 'ticker.price'
-        && ticker.params.ticker === slot.params.ticker && ticker.params.symbol === slot.params.symbol;
-      const market = id === 'exchange' || id.startsWith('index') || id.startsWith('ticker');
-      const showLabel = market && !sameTicker && field.type !== 'text';
-      const font = market && id !== 'exchange' && id !== 'ticker' && id !== 'ticker-move' ? BODY : META;
+      const market = id === 'exchange';
+      const showLabel = market && field.type !== 'text';
       if (showLabel) {
-        const contentWidth = id === 'ticker' ? w - 6 : pad[2];
-        const inset = id === 'ticker' ? 3 : 5;
-        const valueWidth = Math.min(contentWidth, frame.measure(value, font));
-        text(slot, field.short, [x + inset, y, contentWidth - valueWidth - 4, h - 1], light, font, 'right');
-        text(slot, value, [x + inset, y, contentWidth, h - 1], light, font, 'right');
+        const valueWidth = Math.min(pad[2], frame.measure(value, META));
+        text(slot, field.short, [x + 5, y, pad[2] - valueWidth - 4, h - 1], light, META, 'right');
+        text(slot, value, [x + 5, y, pad[2], h - 1], light, META, 'right');
       } else {
-        text(slot, value, pad, light, font, market ? 'right' : 'left');
+        text(slot, value, pad, light, META, market ? 'right' : 'left');
       }
     }
   }
