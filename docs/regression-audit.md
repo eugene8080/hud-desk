@@ -1,25 +1,25 @@
 # Behaviour regression audit
 
-**284 historical fixes on main at `04fdb9c`.** Four regressions are reproducible in the offline UI. All four date to `dfb1f1e`, which introduced the Reader’s Clipped, Feed and PC tabs.
+**284 historical fixes audited, 280 guarded and four unsure.** The audit of main at `04fdb9c` found four regressions from `dfb1f1e`, which introduced the Reader’s Clipped, Feed and PC tabs. The Reader guards below failed on `2a063ca` and pass with the fix in `0d8b970`.
 
-| Current regression | How to reproduce on main | Previous fix |
+| Reader behaviour | Reproduction on main before the fix and current guard | Previous fix |
 | --- | --- | --- |
-| Back from a Feed article loses the headline | With one paper, open the headline at row 2, then go Back. The cursor lands on the Feed tab at row 1. The [article-return test](../tests/ui.test.mjs#L12229) lost its cursor assertion in `dfb1f1e`. | `d2011a3` |
-| Back from a headline list loses the paper | With two papers, open the paper at row 3, then go Back. The page is correct, but the Feed tab has the cursor. The [paging test](../tests/ui.test.mjs#L12821) explicitly reselects a paper before checking it. | `a649230` |
-| A full native Feed page has one headline too many | Load eight headlines for one metered paper. The native list sends the Feed tab, a budget line and eight headlines into nine available body rows. The fixture measures the emitted rows. The last row’s appearance on the G2 still needs a hardware check. | `03ece3c`, `40467dd` |
-| Back from a PC folder loses the library root | Open Books at row 3 of the PC tab, then go Back. Recently opened is selected because the folder picker was initialized with root cursor 1. The [PC tab test](../tests/ui.test.mjs#L12073) checks the folder and listing. | `28e3a45` |
+| Back selects the headline that opened the article | With one paper, opening headline row 2 and pressing Back selected the tab at row 1. The guard reads row 2 and its title after Back. [Article-return test](../tests/ui.test.mjs#L12231) | `d2011a3` |
+| Back selects the paper on its Feed page | Opening paper row 3 and pressing Back selected the tab at row 1. The guard opens a paper on page two and reads the native or pixel cursor immediately after Back. [Feed paging test](../tests/ui.test.mjs#L12829) | `a649230` |
+| A metered Feed fits the body | Eight headlines produced ten native rows. The guard measures the nine emitted rows on page one, checks that the eighth headline is on page two, and compares the phone mirror. [Metered paging test](../tests/ui.test.mjs#L12875) | `03ece3c`, `40467dd` |
+| Back selects the folder at the library root | Opening Books at PC tab row 3 and pressing Back selected Recently opened. The guard checks Books at library root row 2. A second guard opens folder nine across a page boundary. [PC tab test](../tests/ui.test.mjs#L12073), [folder paging test](../tests/ui.test.mjs#L12911) | `28e3a45` |
 
-| Status | At audit entry | After adding tests |
-| --- | ---: | ---: |
-| GUARDED | 270 | 276 |
-| UNGUARDED · HOLDS | 6 | 0 |
-| UNGUARDED · UNDONE | 4 | 4 |
-| UNSURE | 4 | 4 |
-| **Total** | **284** | **284** |
+| Status | At audit entry | After audit tests | After Reader fixes |
+| --- | ---: | ---: | ---: |
+| GUARDED | 270 | 276 | 280 |
+| UNGUARDED · HOLDS | 6 | 0 | 0 |
+| UNGUARDED · UNDONE | 4 | 4 | 0 |
+| UNSURE | 4 | 4 | 4 |
+| **Total** | **284** | **284** | **284** |
 
 ### What the suite missed
 
-Both Feed Back callbacks in `app/src/main.ts` reopen the correct page with cursor 1. A test can establish that the Feed tab or paper is visible without ever reading the selected row. The PC root picker loses the same piece of state through a fresh browse-state object. The Feed overflow needs a full set of headlines **and** a metered paper in the same fixture.
+Both Feed Back callbacks in `app/src/main.ts` reopened the correct page with cursor 1. The tests checked the visible page and one test explicitly reselected the expected paper. The PC root picker also discarded the selected folder. The Feed overflow required a full set of headlines and a metered paper in the same fixture.
 
 The Coding regression already has guards. In ancestry order, `7378413` added a redraw when progress vanished, `c8d5dfc` positioned entry at the newest response, and `43b0cc2` allowed short replies to share a page. `30e4f00` covers entry, delivery while following, and completion without new transcript text. A separate Feed swipe regression from `fc3abd5` was repaired in `4fb9be2`.
 
@@ -38,14 +38,16 @@ The separate simulator script `scripts/check-hud-picker-scroll.mjs` still looks 
 
 ### Verification
 
-All 101 tests in the five changed test files passed together. App TypeScript checking passed. An earlier full run on this worktree passed 1,908 tests, with two platform skips. Four of the six new tests were added after that run.
+During the original audit, all 101 tests in the five changed test files passed together. App TypeScript checking passed. An earlier full run on the audit worktree passed 1,908 tests, with two platform skips. Four of the six new tests were added after that run.
 
-The final full run hit Windows process-query timeouts. An independent single-PID CIM query timed out on both the worker and coordinator. The affected existing cases were:
+The audit’s final full run hit Windows process-query timeouts. An independent single-PID CIM query timed out on both the worker and coordinator. The affected existing cases were:
 
 - [Starting a bridge without holding the caller’s output pipe](../tests/bridge-restart-fallback.test.mjs#L181). The test uses Windows process discovery to check the child.
 - [Bridge restart dry runs](../tests/restart-bridge.test.mjs). The two no-bridge cases (Windows PowerShell and PowerShell 7), foreign listener refusal, and supervisor/server recognition each timed out.
 
-A full run on the final commit remains pending on a healthy Windows runner before merge.
+With the Reader fixes applied, all seven focused tests passed. Reversing only the production changes restored `app/src/main.ts` to main at `2a063ca` and made all seven fail.
+
+After incorporating main at `42924bb`, the full Windows suite passed 1,916 tests with two platform skips. The app TypeScript check and Vite build also passed.
 
 ### Inventory
 
@@ -55,15 +57,15 @@ GUARDED names a current test and links to its declaration. The inventory include
 
 | Date (UTC) | Fix | Fixing commit | Area | Status | Test | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-07 | Return from a paper’s headlines to the selected paper. | `a649230` | News | UNGUARDED · UNDONE | — | dfb1f1e reopens the right page at row 1. With two papers, opening row 3 and pressing Back selected the tab. The paging test explicitly picks row 2 again, masking the lost selection. |
-| 2026-12-07 | Reserve room for every leading row on a full native Reader list. | `03ece3c` | News | UNGUARDED · UNDONE | — | dfb1f1e moved the single metered paper’s budget from the header into the body. Its tab and budget plus eight headlines now occupy ten slots below the module header. The former nine-row limit was reproduced with a full fixture page. |
-| 2026-12-07 | Return from a single paper’s article to the headline that opened it. | `d2011a3` | News | UNGUARDED · UNDONE | — | dfb1f1e hard-codes row 1 in the Feed tab’s Back callback. Scratch UI fixture opened headline row 2, pressed Back and read cursor row 1. The revised article-return test checks only the tab. |
-| 2026-12-05 | Return from a PC library root with the same root selected. | `28e3a45` | Reader | UNGUARDED · UNDONE | — | dfb1f1e creates the PC tab’s browse state at root cursor 1. In the fixture, opening Books from the PC tab and pressing Back selected Recently opened. The older root picker saved the selected index before opening the folder. |
+| 2026-12-07 | Return from a paper’s headlines to the selected paper. | `0d8b970` | News | GUARDED | [Feed paging test](../tests/ui.test.mjs#L12829) | Restores `a649230`. The native and pixel cursors return to row 3 on page two. |
+| 2026-12-07 | Reserve room for every leading row on a full native Reader list. | `0d8b970` | News | GUARDED | [Metered paging test](../tests/ui.test.mjs#L12875) | Restores `03ece3c`. The native tab, budget and seven headlines fill nine body rows. Paging reaches every title. |
+| 2026-12-07 | Return from a single paper’s article to the headline that opened it. | `0d8b970` | News | GUARDED | [Article-return test](../tests/ui.test.mjs#L12231) | Restores `d2011a3`. Back selects the original headline at row 2. |
+| 2026-12-05 | Return from a PC library root with the same root selected. | `0d8b970` | Reader | GUARDED | [PC tab test](../tests/ui.test.mjs#L12073), [folder paging test](../tests/ui.test.mjs#L12911) | Restores `28e3a45`. Back selects the opened folder on the correct library page. |
 | 2026-12-12 | Follow a newly arrived reply from its first row while keeping an older page still. | `30e4f00` | Coding | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L7960) · Coding opens a newly arrived idle reply at the first row and leaves a paused reader in place | — |
 | 2026-12-12 | Give a short reply its own first row on entry. | `30e4f00` | Coding | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L7914) · Coding opens a short reply on its own first row | c8d5dfc first positioned entry at the newest response. 43b0cc2 let a short reply share the preceding page. |
 | 2026-12-12 | Show the first row when a reply finishes without a transcript change. | `30e4f00` | Coding | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L7923) · Coding returns to the first row when an already visible reply finishes, on glasses and the phone preview | 7378413 introduced the progress-row redraw before c8d5dfc. Entry positioning did not cover the completion redraw. |
 | 2026-12-12 | Keep wide midnight digits visible in every HUD style. | `516dabd` | HUD | GUARDED | [hud-complications.test.mjs](../tests/hud-complications.test.mjs#L522) · every registered style: Demo frame with full lists draws every slot, no warnings, the centre clear; overrides and reset per style | — |
-| 2026-12-12 | Fetch again from the selected G2 headline or its open article. | `4fb9be2` | News | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13136) · G2 Fetch again acts on the selected headline and the open article, then the marker settles | — |
+| 2026-12-12 | Fetch again from the selected G2 headline or its open article. | `4fb9be2` | News | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13201) · G2 Fetch again acts on the selected headline and the open article, then the marker settles | — |
 | 2026-12-12 | Fetch the chosen headline again from the phone and disable its action while busy. | `4fb9be2` | News | GUARDED | [reader-card.test.mjs](../tests/reader-card.test.mjs#L1989) · each phone Feed refetch action targets its headline and disables while fetching | — |
 | 2026-12-12 | Remove a dismissed headline’s cached feed association without losing other feeds. | `4fb9be2` | News | GUARDED | [reader-offline.test.mjs](../tests/reader-offline.test.mjs#L86) · dismissing a cached headline removes just that feed association after reopening the store | — |
 | 2026-12-12 | Swipe an unfetched Feed headline and undo its removal. | `4fb9be2` | News | GUARDED | [reader-card.test.mjs](../tests/reader-card.test.mjs#L1963) · Feed swipe dismisses a headline without a document and supports Undo | fc3abd5 replaced the swipe-enabled row when the Documents card began mirroring the glasses. |
@@ -76,8 +78,8 @@ GUARDED names a current test and links to its declaration. The inventory include
 | 2026-12-12 | Carry Extra dimming into module content, including Markets charts. | `94dcec0` | HUD | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L2507) · Extra dimming reaches native lists and content pages of all six modules, including Markets chart tiles | — |
 | 2026-12-12 | Honor Extra dimming on the strip, Settings, menus and error pages. | `94dcec0` | HUD | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L2551) · Extra dimming reaches the module strip, settings and action pages, scrollable native menus and errors | — |
 | 2026-12-12 | Make HUD style and Extra dimming reachable from the HUD menu and repaint the tiles. | `94dcec0` | HUD | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L2461) · HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level | — |
-| 2026-12-11 | Retain native text ink on list updates, article upload and page turns. | `0d8ee75` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13173) · News native text keeps its ink in aligned and compact lists, article uploads and page turns | — |
-| 2026-12-11 | Scale article, headline and module-list pixels in every small font. | `0d8ee75` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13212) · News article, headline and Reader module tiles carry Off, 7 and 14 in every pixel font | — |
+| 2026-12-11 | Retain native text ink on list updates, article upload and page turns. | `0d8ee75` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13238) · News native text keeps its ink in aligned and compact lists, article uploads and page turns | — |
+| 2026-12-11 | Scale article, headline and module-list pixels in every small font. | `0d8ee75` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13277) · News article, headline and Reader module tiles carry Off, 7 and 14 in every pixel font | — |
 | 2026-12-11 | Capture an article using a regular Chrome window when there is no current window. | `5cc362c` | extension | GUARDED | [extension.test.mjs](../tests/extension.test.mjs#L278) · poller recovers from a missing current window using an existing regular window | — |
 | 2026-12-11 | Expose a Chrome tab-opening failure for a listed front page. | `5cc362c` | News | GUARDED | [reader-browser.test.mjs](../tests/reader-browser.test.mjs#L297) · News front-page refresh exposes the Chrome tab failure without falling back to a direct fetch | — |
 | 2026-12-11 | Retry capture when Chrome’s tab strip is busy. | `5cc362c` | extension | GUARDED | [extension.test.mjs](../tests/extension.test.mjs#L296) · poller retries a busy tab strip and reports only fixed codes if opening still fails | — |
@@ -105,8 +107,8 @@ GUARDED names a current test and links to its declaration. The inventory include
 | 2026-12-11 | Open a free-plan index on a daily chart when actual intraday bars are unavailable. | `5d67656` | Markets | GUARDED | [markets-index-charts.test.mjs](../tests/markets-index-charts.test.mjs#L253) · index on free plans (Combined FMP + Twelve Data): page 1 daily 3-month chart + page 2 ETF stand-in + clean quote page | — |
 | 2026-12-11 | Activate a Claude question-dialog option without typing a bare digit. | `6582f3e` | Coding | GUARDED | [coding-ask-dialog.test.mjs](../tests/coding-ask-dialog.test.mjs#L182) · regression: no click ever sends a bare digit to this dialog (every option, every cursor) | — |
 | 2026-12-11 | Retain the reason for unexpected dictation failures. | `3960b07` | watch API | GUARDED | [watch-parts.test.mjs](../tests/watch-parts.test.mjs#L172) · watch logs the reason for an unexpected dictation failure | dcdddbf suppressed the reason while adding multipart uploads. |
-| 2026-12-11 | Offer the offline Reader on a cold start from another module. | `d69db8f` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L12941) · airplane mode, cold start from Coding: the Reader is offered, the Coding page is a module list, the strip opens the phone copy | — |
-| 2026-12-11 | Open phone copies after losing the bridge mid-session. | `d69db8f` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L12985) · losing the bridge mid-session: the Reader opens on the phone copy, also an empty one, instead of Reader unavailable | — |
+| 2026-12-11 | Offer the offline Reader on a cold start from another module. | `d69db8f` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13006) · airplane mode, cold start from Coding: the Reader is offered, the Coding page is a module list, the strip opens the phone copy | — |
+| 2026-12-11 | Open phone copies after losing the bridge mid-session. | `d69db8f` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13050) · losing the bridge mid-session: the Reader opens on the phone copy, also an empty one, instead of Reader unavailable | — |
 | 2026-12-11 | Refresh stale missing-key watchlist rows after saving an FMP key. | `378713d` | Markets | GUARDED | [markets-combined.test.mjs](../tests/markets-combined.test.mjs#L519) · regression: saving FMP key clears stale fmp-key-required watchlist rows and refreshes quotes immediately | — |
 | 2026-12-11 | Keep the translation action on a transcribed note after page reflow. | `de41511` | Messaging | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L2201) · Chat transcription reflow: &#91;Tap to translate&#93; follows the newly transcribed foreign voice note even when reflow pushes it to the next page | — |
 | 2026-12-11 | Move between tap actions without paging or leaving the chat. | `de41511` | Messaging | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L2096) · Chat 4-action choice bar: swipe moves without turning pages, double-tap cancels without leaving chat, hold closes choice and dictates, fallback list when bar does not fit | — |
@@ -147,24 +149,24 @@ GUARDED names a current test and links to its declaration. The inventory include
 | 2026-12-09 | Make watch chat photos reachable on the watch via the public HTTPS listener. | `4644ab5` | bridge | UNSURE | — | The operational fix moved the external listener from port 10000 to 443. Local loopback tests cannot establish reachability from a watch or verify the deployment. |
 | 2026-12-09 | Bound rate-cap accounting for refused image requests. | `68dfc6b` | watch API | GUARDED | [watch-api.test.mjs](../tests/watch-api.test.mjs#L1313) · public image rate cap keeps at most 60 counted hits under a flood | — |
 | 2026-12-09 | Report the actual number of suppressed refusals. | `68dfc6b` | watch API | GUARDED | [watch-api.test.mjs](../tests/watch-api.test.mjs#L1343) · public image suppressed refusals log the real count when the window drains | — |
-| 2026-12-08 | Recover from a rejected chat page with shorter menu labels, then without a menu. | `f527ee4` | AI Chat | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13578) · page limits: a chat page the glasses reject with its menu opens with short names, then with no menu; each try is reported | — |
+| 2026-12-08 | Recover from a rejected chat page with shorter menu labels, then without a menu. | `f527ee4` | AI Chat | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13643) · page limits: a chat page the glasses reject with its menu opens with short names, then with no menu; each try is reported | — |
 | 2026-12-08 | Fit translated AI menu labels within the firmware byte limit. | `fec8c25` | AI Chat | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L2854) · AI Chat Antigravity new-chat flow with effort reaches send | f527ee4 subsequently tightened the AI menu label limit to 24 UTF-8 bytes. |
 | 2026-12-08 | Keep Antigravity available during slow or failed catalog refreshes. | `720874f` | AI Chat | GUARDED | [antigravity.test.mjs](../tests/antigravity.test.mjs#L197) · Antigravity availability does not flip while the model list refreshes slowly or fails | — |
-| 2026-12-08 | Offer Location when a paper opens from the filtered Feed tab. | `720874f` | News | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L12630) · Location row: a paper opened from the filtered Feed tab has the row and switches back | — |
+| 2026-12-08 | Offer Location when a paper opens from the filtered Feed tab. | `720874f` | News | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L12634) · Location row: a paper opened from the filtered Feed tab has the row and switches back | — |
 | 2026-12-08 | Show a failed new-chat reason and return to the engine list. | `720874f` | AI Chat | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L3133) · AI Chat: a new chat that fails shows the reason, then the engine list again (never the bare title) | — |
-| 2026-12-08 | Refresh a converting or downloading library row and stop when ready. | `0492a3a` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13393) · Reader busy: a PC Library file converting or downloading shows the dots, re-reads, and stops when done (folder page and Recent) | — |
+| 2026-12-08 | Refresh a converting or downloading library row and stop when ready. | `0492a3a` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13458) · Reader busy: a PC Library file converting or downloading shows the dots, re-reads, and stops when done (folder page and Recent) | — |
 | 2026-12-08 | Keep a tapped Settings fold at its current viewport offset. | `02451e7` | Settings | GUARDED | [reader-card.test.mjs](../tests/reader-card.test.mjs#L1836) · Settings fold: a tap corrects scroll when the tapped row would move | — |
 | 2026-12-08 | Keep the active AI provider in position when its card is rebuilt. | `02451e7` | Settings | GUARDED | [reader-card.test.mjs](../tests/reader-card.test.mjs#L1865) · AI Chat engine: opening a lower provider keeps its offset across the re-render that rebuilds the list | — |
-| 2026-12-08 | Offer Location on cold start before opening the phone-copy store. | `ab14a2a` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L12670) · Location row: cold start (capabilities first) offers Location: All in Clipped, Feed, PC Library and a paper list; Demo has none | — |
+| 2026-12-08 | Offer Location on cold start before opening the phone-copy store. | `ab14a2a` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L12678) · Location row: cold start (capabilities first) offers Location: All in Clipped, Feed, PC Library and a paper list; Demo has none | — |
 | 2026-12-07 | Classify an archived subscription prompt as a teaser. | `95820e8` | Reader | GUARDED | [reader-paywall.test.mjs](../tests/reader-paywall.test.mjs#L485) · an archive snapshot of a paywall page (Subscribe to unlock) is a teaser; a full archive article stays ready | — |
 | 2026-12-07 | Reclassify previously saved archive paywall copies. | `95820e8` | Reader | GUARDED | [reader-paywall.test.mjs](../tests/reader-paywall.test.mjs#L511) · recheck: a saved ready archive paywall copy becomes a teaser; Chrome and bridge copies stay | — |
 | 2026-12-07 | Keep the last feed when Chrome finds no matching article links. | `fead0ee` | News | GUARDED | [reader-news.test.mjs](../tests/reader-news.test.mjs#L440) · a page feed whose Chrome HTML has links but 0 article matches keeps its last list and logs no article links | — |
 | 2026-12-07 | Wait for lazy links after reaching the bottom of a front page. | `fead0ee` | extension | GUARDED | [extension.test.mjs](../tests/extension.test.mjs#L425) · a list that appears 3 s after reaching the bottom is captured | — |
-| 2026-12-07 | Keep News articles out of the offline Clipped list. | `1222bee` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13315) · Offline Saved tab lists shared links only; News articles show under the News tab (Eugene, 2026-12-07) | — |
-| 2026-12-07 | Return to the same library row after changing its font or dimming. | `1222bee` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13240) · Library folder list: long-press has Font and Extra dimming; the choice returns to the same folder and row | — |
+| 2026-12-07 | Keep News articles out of the offline Clipped list. | `1222bee` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13380) · Offline Saved tab lists shared links only; News articles show under the News tab (Eugene, 2026-12-07) | — |
+| 2026-12-07 | Return to the same library row after changing its font or dimming. | `1222bee` | Reader | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13305) · Library folder list: long-press has Font and Extra dimming; the choice returns to the same folder and row | — |
 | 2026-12-07 | Keep New chat reachable after a list failure. | `bbcb758` | AI Chat | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L2843) · AI Chat list: a dead list fetch shows the reason and keeps New chat | — |
 | 2026-12-07 | Render effort rows on WebViews without Object.hasOwn. | `bbcb758` | AI Chat | GUARDED | [ai-list-fail.test.mjs](../tests/ai-list-fail.test.mjs#L58) · aiColumns and aiEffortName work when Object.hasOwn is missing | — |
-| 2026-12-07 | Show unread, read, fetching and unfetched markers in the Feed list. | `8a1dbc9` | News | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13012) · News gutter: the Reader News tab marks / unopened, - opened, the dots while fetching (they step), o not fetched | — |
+| 2026-12-07 | Show unread, read, fetching and unfetched markers in the Feed list. | `8a1dbc9` | News | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L13077) · News gutter: the Reader News tab marks / unopened, - opened, the dots while fetching (they step), o not fetched | — |
 | 2026-12-07 | Collect links from a front page that adds stories during scrolling. | `560d435` | extension | GUARDED | [extension.test.mjs](../tests/extension.test.mjs#L411) · scrolling a links job adds lazily loaded same-site links | — |
 | 2026-12-07 | Read an interactive front page before all of its resources finish loading. | `560d435` | extension | GUARDED | [extension.test.mjs](../tests/extension.test.mjs#L381) · a links job copies an interactive front page before readyState complete | — |
 | 2026-12-07 | Distinguish newsletter invitations from paywall prompts in saved links. | `20108b8` | News | GUARDED | [reader-paywall.test.mjs](../tests/reader-paywall.test.mjs#L402) · a link added by hand (no news feed): its saved partial text is re-checked at the next start; a newsletter box ends it, a sign-in prompt does not | — |
@@ -174,7 +176,7 @@ GUARDED names a current test and links to its declaration. The inventory include
 | 2026-12-07 | Promote a complete saved partial on restart without fetching it again. | `7d0f5b3` | News | GUARDED | [reader-paywall.test.mjs](../tests/reader-paywall.test.mjs#L434) · a saved partial whose text is whole becomes ready at the next start, with no page load | — |
 | 2026-12-07 | Show every selected filter name that fits on Email and Messaging rows. | `7b16314` | Email | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L4975) · mail list dates use the local day, and filter summaries list every name that fits | — |
 | 2026-12-07 | Strip kickers and reject short non-headlines on front pages. | `40467dd` | News | GUARDED | [reader-news.test.mjs](../tests/reader-news.test.mjs#L724) · parsePage titles: best anchor wins, kickers stripped, short non-heading dropped; WSJ hex rule | — |
-| 2026-12-07 | Skip nonselectable headings when swiping a list. | `1aa50b9` | gestures | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L12720) · list cursor: a heading row is never selected; swipe up from the first selectable row stays | — |
+| 2026-12-07 | Skip nonselectable headings when swiping a list. | `1aa50b9` | gestures | GUARDED | [ui.test.mjs](../tests/ui.test.mjs#L12728) · list cursor: a heading row is never selected; swipe up from the first selectable row stays | — |
 | 2026-12-07 | Continue an existing chat on the engine’s current model after its model disappears. | `050a221` | AI Chat | GUARDED | [ai-missing-model.test.mjs](../tests/ai-missing-model.test.mjs#L48) · a chat whose model is gone answers on the engine's current model and says so | — |
 | 2026-12-07 | Keep an engine available when its saved model is missing. | `050a221` | AI Chat | GUARDED | [ai-missing-model.test.mjs](../tests/ai-missing-model.test.mjs#L20) · a saved Ollama model that is not installed keeps local available on the default model | — |
 | 2026-12-07 | Expose “Only articles I can read” as a switch alongside the other News settings. | `03ece3c` | News | GUARDED | [reader-news-app.test.mjs](../tests/reader-news-app.test.mjs#L162) · phone Settings &gt; Reader &gt; News feeds: presets with one tap, the status line, the switch, remove, an address, the preload | — |

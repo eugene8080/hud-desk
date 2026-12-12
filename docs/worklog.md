@@ -23,8 +23,8 @@ reserve the same two rows. The phone mirror uses the same titles and ranges.
 Seven focused UI tests failed with the production edits reversed to main `2a063ca` and passed after
 restoration. They read the cursor after Back, check a folder across a page boundary, exercise the
 phone filter and offline copies, and follow all headlines across a metered page break.
-App TypeScript and the Vite build passed. Before incorporating the website update, the full suite
-passed 1,914 tests with two platform skips. Integration and release remain with the coordinator.
+The fix is `0d8b970`. After incorporating main `42924bb`, app TypeScript and the Vite build passed.
+The full suite passed 1,916 tests with two platform skips. Integration and release remain with the coordinator.
 
 2026-12-12 UTC worker website-markets (Antigravity Gemini 4 Neon, task `task_8ab55b1ea1fd`, NOT merged): updated the
 static website (`site/`) for HUD home and Markets ahead of the public Finance release and FMP affiliate review.
