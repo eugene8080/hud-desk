@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.284 (app only, bridge 1.0.282): from Eugene's G2 check of 1.0.282 ('they all look too
+big except for the original vector ledger and rain archive'; 'delete smoked Strata'; Phosphor Strata's right
+panel 'should be a box'; Veil's module bar orb glow 'too strong ... fading via the pixel pattern'): merged
+3651880 (Smoked Strata removed, a saved selection falls back to Vector Ledger; Smoked Optics and Phosphor Strata
+rescaled; Phosphor's right panel one 134 px box, text L14-15) and 0bc948d (Veil Meridian and Prism Chassis
+rescaled; clock 16.5/19.0 -> 13.5 px cap; clear glass Veil 74.6% -> 79.6%, Prism 57.3% -> 68.0%; Veil orb r=3.2
+pearl with a fixed-L3 8x8 Bayer pattern fade 1/2 -> 1/16 within 5 px, fine-text.ts dither exported unchanged;
+the A/B kept smooth fades for Veil's clock and washes; perspective guard 8 -> 5 px with stem hinting). All by
+Antigravity Gemini 4 Neon. Combined six-style sheet of main 87f2910 sent to his Telegram. NOT done: his G2 check;
+pattern fade for the other styles' glows waits on his pick of the A/B.
+
 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_381356dadbf1`; branch
 `eugene8080/hud-style-veil-meridian` merged `main` `87f2910`, NOT merged back, no beta, no push): rescaled **Veil
 Meridian** (`app/src/hud-home/styles/veil-meridian.ts`) and **Prism Chassis**
