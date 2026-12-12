@@ -59,8 +59,11 @@ export function aiEngineRows(engines: AiEngine[]) {
   const available = engines.filter(engine => engine.available);
   const order = Object.keys(names);
   return available.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map(engine => ({
-    ...engine, label: engine.id === 'local' ? t(engine.web && engine.webEnabled !== false ? 'aiLocalWeb' : 'aiLocal') : engine.id === 'gemini' ? t('aiCloudGemini') :
-      engine.id === 'openrouter-phone' ? t('aiPhoneEngine') : engine.id === 'openrouter' ? t('aiCloudKey', names[engine.id]) : t('aiCloudPlan', names[engine.id]),
+    ...engine,
+    label: engine.id === 'local' ? t('aiLocal')
+      : engine.id === 'openrouter-phone' ? t('aiPhoneKey', names[engine.id])
+      : engine.id === 'openrouter' || engine.id === 'gemini' ? t('aiCloudKey', names[engine.id])
+      : t('aiCloudPlan', names[engine.id]),
   }));
 }
 const errors = new Map<string, Key>([
@@ -92,9 +95,11 @@ export function aiError(code: string) {
   const reason = String(code ?? '').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   return reason ? `${t('aiUnavailable')}: ${reason}` : t('aiUnavailable');
 }
-export function aiPhoneFailure(error: Error & { quota?: AiQuota }) {
+export function aiPhoneFailure(error: Error & { quota?: AiQuota; detail?: string }) {
+  const base = aiError(error.message);
+  const head = error.detail ? `${base} (${error.detail})` : base;
   const retry = error.quota?.retryAfter;
-  return [aiError(error.message), retry === undefined ? '' : t('aiQuotaRetry', String(retry))].filter(Boolean).join(' ');
+  return [head, retry === undefined ? '' : t('aiQuotaRetry', String(retry))].filter(Boolean).join(' ');
 }
 const quotaScopes: Record<NonNullable<AiQuota['scope']>, Key> = {
   webSearch: 'aiQuotaWeb', requestsDay: 'aiQuotaRequestsDay', requestsMinute: 'aiQuotaRequestsMinute',
@@ -114,7 +119,8 @@ export function aiTurnFailure(chat: AiDetail) {
   }
   const message = chat.engine === 'antigravity' && chat.error === 'authentication failed'
     ? `${aiError(chat.error)}. ${t('aiAntigravitySignIn')}` : aiError(chat.error);
-  const reason = chat.engine === 'openrouter-phone' ? message : `${aiEngineName(chat.engine)}: ${message}`;
+  const base = chat.engine === 'openrouter-phone' ? message : `${aiEngineName(chat.engine)}: ${message}`;
+  const reason = chat.errorDetail ? `${base} (${chat.errorDetail})` : base;
   const quota = chat.quota;
   if (!quota) return reason;
   const scope = quota.scope && t(quotaScopes[quota.scope]);

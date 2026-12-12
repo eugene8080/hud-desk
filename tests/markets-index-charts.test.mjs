@@ -30,6 +30,7 @@ const loadDesk = () => {
     './markets-twelve-data': twelve,
     './markets-fmp': fmp,
     './markets-combined': combined,
+    './phone-key-field': mods.imports['./phone-key-field'],
   };
   vm.runInNewContext(transpile('markets-desk.ts'), {
     exports, Intl, URL, AbortSignal, require: name => {
@@ -50,6 +51,7 @@ const loadPhoneMarkets = () => {
     './markets-fmp': fmp,
     './markets-combined': combined,
     './phone-company': phoneCompany,
+    './phone-key-field': mods.imports['./phone-key-field'],
     './markets-read': mods.imports['./markets-read'],
   };
   vm.runInNewContext(transpile('phone-markets.ts'), {

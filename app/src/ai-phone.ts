@@ -1,5 +1,6 @@
 import type { AiCatalog, AiDetail, AiEngine, AiEngineChoice, AiItem, AiQuota, AiSettings, AiSummary, api } from './api';
 import { createIndexedDbBackend, type OfflineBackend } from './offline-store';
+import { maskApiKey } from './phone-key-field';
 
 export const PHONE_AI = 'openrouter-phone';
 export const PHONE_AI_KEY_URL = 'https://openrouter.ai/keys';
@@ -32,17 +33,86 @@ type Running = { pending: string; started: number; partial?: string };
 type Prefs = { get(key: string): Promise<string | null | undefined>; set(key: string, value: string): Promise<boolean> };
 
 export class PhoneAiError extends Error {
-  constructor(code: string, readonly quota?: AiQuota) { super(code); }
+  constructor(code: string, readonly quota?: AiQuota, readonly detail?: string) { super(code); }
 }
 
-function responseError(status: number, retry: string | null = null, now = Date.now()) {
-  if (status === 401 || status === 403) return new PhoneAiError('phone ai key');
-  if (status === 402) return new PhoneAiError('phone ai credits');
+const ERROR_BODY_BYTES = 8 * 1024;
+const ERROR_DETAIL_CHARS = 160;
+
+async function readErrorBody(response: Response): Promise<unknown> {
+  try {
+    let text = '';
+    if (response.body?.getReader) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let seen = 0;
+      try {
+        while (seen < ERROR_BODY_BYTES) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (!value?.byteLength) continue;
+          const room = ERROR_BODY_BYTES - seen;
+          const slice = value.byteLength > room ? value.subarray(0, room) : value;
+          text += decoder.decode(slice, { stream: true });
+          seen += slice.byteLength;
+        }
+        text += decoder.decode();
+      } finally { void reader.cancel().catch(() => {}); }
+    } else if (typeof response.text === 'function') {
+      text = (await response.text()).slice(0, ERROR_BODY_BYTES);
+    }
+    return text.trim() ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+}
+
+function scrubErrorText(raw: string, key?: string): string {
+  let clean = raw.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (key && key.length >= 6) clean = clean.split(key).join('[redacted]');
+  clean = clean
+    .replace(/\bAuthorization\s*:\s*Bearer\s+\S+/gi, 'Authorization: [redacted]')
+    .replace(/\bAuthorization\s*:\s*\S+/gi, 'Authorization: [redacted]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+    .replace(/\b(?:sk-or-[^\s"'`,;)}\]]*|sk-[A-Za-z0-9_-]{6,}|AIza[A-Za-z0-9_-]{8,})/g, '[redacted]');
+  return clean.length > ERROR_DETAIL_CHARS ? clean.slice(0, ERROR_DETAIL_CHARS - 1).trimEnd() + '…' : clean;
+}
+
+function providerErrorDetail(status: number, payload?: unknown, key?: string): string | undefined {
+  const err = (payload as { error?: { code?: unknown; message?: unknown; metadata?: { raw?: unknown } } } | null)?.error;
+  const payloadCode = Number(err?.code);
+  const code = Number.isInteger(status) && status >= 100 && status <= 599
+    ? status
+    : Number.isInteger(payloadCode) && payloadCode >= 100 && payloadCode <= 599 ? payloadCode : 0;
+  let message = typeof err?.message === 'string' ? err.message.trim() : '';
+  const rawMeta = typeof err?.metadata?.raw === 'string' ? err.metadata.raw.trim() : '';
+  if (rawMeta && (!message || /^provider returned error$/i.test(message))) {
+    try {
+      const parsed = JSON.parse(rawMeta) as { error?: { message?: unknown }; message?: unknown };
+      const inner = typeof parsed?.error?.message === 'string' ? parsed.error.message
+        : typeof parsed?.message === 'string' ? parsed.message : '';
+      if (inner.trim()) message = inner;
+      else if (!message) message = rawMeta;
+    } catch {
+      if (!message) message = rawMeta;
+    }
+  }
+  const clean = scrubErrorText(message, key);
+  if (code && clean) return `${code}: ${clean}`;
+  if (code) return String(code);
+  return clean || undefined;
+}
+
+function responseError(status: number, retry: string | null = null, now = Date.now(), payload?: unknown, key?: string) {
+  const detail = providerErrorDetail(status, payload, key);
+  if (status === 401 || status === 403) return new PhoneAiError('phone ai key', undefined, detail);
+  if (status === 402) return new PhoneAiError('phone ai credits', undefined, detail);
   if (status === 429) {
     const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : Math.ceil((Date.parse(retry ?? '') - now) / 1000);
-    return new PhoneAiError('phone ai limit', Number.isSafeInteger(seconds) && seconds >= 0 ? { retryAfter: seconds } : undefined);
+    return new PhoneAiError('phone ai limit', Number.isSafeInteger(seconds) && seconds >= 0 ? { retryAfter: seconds } : undefined, detail);
   }
-  return new PhoneAiError('request rejected');
+  return new PhoneAiError('request rejected', undefined, detail);
 }
 
 function price(value: unknown) {
@@ -85,14 +155,17 @@ async function authorizedPost(fetcher: typeof fetch, path: '/chat/completions' |
     signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(120_000) : undefined,
     body: JSON.stringify(payload),
   });
-  if (!response.ok) throw responseError(response.status, response.headers.get('Retry-After'));
+  if (!response.ok) {
+    const body = await readErrorBody(response);
+    throw responseError(response.status, response.headers.get('Retry-After'), Date.now(), body, key);
+  }
   return response;
 }
 
 function completionPart(payload: {
-  error?: { code?: unknown }; choices?: { delta?: { content?: unknown }; message?: { content?: unknown }; finish_reason?: string }[];
-}) {
-  if (payload?.error) throw responseError(Number(payload.error.code));
+  error?: { code?: unknown; message?: unknown; metadata?: { raw?: unknown } }; choices?: { delta?: { content?: unknown }; message?: { content?: unknown }; finish_reason?: string }[];
+}, key?: string) {
+  if (payload?.error) throw responseError(Number(payload.error.code), null, Date.now(), payload, key);
   const choice = payload?.choices?.[0];
   if (choice?.finish_reason === 'error') throw new PhoneAiError('request rejected');
   const content = choice?.delta?.content ?? choice?.message?.content;
@@ -126,7 +199,7 @@ export async function requestPhoneAi(fetcher: typeof fetch, key: string, model: 
         if (!data) return;
         if (data === '[DONE]') { doneMarker = true; return; }
         const event = JSON.parse(data);
-        append(completionPart(event));
+        append(completionPart(event, key));
         if (event.choices?.[0]?.finish_reason) finished = true;
       };
       try {
@@ -141,9 +214,9 @@ export async function requestPhoneAi(fetcher: typeof fetch, key: string, model: 
         }
         if (!doneMarker && !finished) throw new PhoneAiError('phone ai offline');
       } finally { void reader.cancel().catch(() => {}); }
-    } else append(completionPart(await response.json()));
+    } else append(completionPart(await response.json(), key));
   } catch (error) {
-    // Never show provider-supplied error text. It may contain request data.
+    // Only show scrubbed OpenRouter error details attached to PhoneAiError; never raw exceptions.
     if (error instanceof PhoneAiError) throw error;
     throw new PhoneAiError(error instanceof SyntaxError ? 'request rejected' : 'phone ai offline');
   }
@@ -195,6 +268,7 @@ export class PhoneAi {
   }
 
   get keySaved() { return !!this.key; }
+  get keyHint() { return maskApiKey(this.key); }
   get transcriber() { return this.preset.transcriber ?? ''; }
 
   setKey(key: string | null) {
@@ -250,9 +324,10 @@ export class PhoneAi {
   async transcribe(pcm: Uint8Array) {
     const model = this.transcriber;
     if (!PHONE_AI_TRANSCRIBERS.some(row => row.id === model)) throw new PhoneAiError('model unavailable');
-    const result = await authorizedPost(this.fetcher, '/audio/transcriptions', this.requireKey(), { model, input_audio: wavAudio(pcm).input_audio });
+    const key = this.requireKey();
+    const result = await authorizedPost(this.fetcher, '/audio/transcriptions', key, { model, input_audio: wavAudio(pcm).input_audio });
     const payload = await result.json().catch(() => null);
-    if (payload?.error) throw responseError(Number(payload.error.code));
+    if (payload?.error) throw responseError(Number(payload.error.code), null, Date.now(), payload, key);
     if (typeof payload?.text !== 'string') throw new PhoneAiError('request rejected');
     return payload.text.trim().slice(0, ANSWER_CHARS);
   }
@@ -313,8 +388,8 @@ export class PhoneAi {
     const history = run?.partial ? [...detail.history, { role: 'user', content: run.pending } as const,
       { role: 'assistant', content: run.partial } as const] : detail.history;
     return { ...detail, history, working: !!run, elapsedSeconds: run ? Math.floor((Date.now() - run.started) / 1000) : null,
-      ...(failure && { error: failure.message, quota: failure.quota }),
-      ...(run && !run.partial && { pending: run.pending }), ...(run && { error: undefined, quota: undefined }) };
+      ...(failure && { error: failure.message, errorDetail: failure.detail, quota: failure.quota }),
+      ...(run && !run.partial && { pending: run.pending }), ...(run && { error: undefined, errorDetail: undefined, quota: undefined }) };
   }
 
   async list(item?: AiItem) {
@@ -348,7 +423,7 @@ export class PhoneAi {
       if (this.running.has(id)) throw new PhoneAiError('already thinking');
       const row = this.find(rows, id);
       const model = this.choice(choice.model, choice.effort);
-      Object.assign(row, model, { error: undefined, quota: undefined });
+      Object.assign(row, model, { error: undefined, errorDetail: undefined, quota: undefined });
       row.engineChanges = [...(row.engineChanges ?? []).filter(change => change.after !== row.history.length), { ...model, after: row.history.length }];
       return this.snapshot(row);
     });
@@ -408,14 +483,14 @@ export class PhoneAi {
         const live = this.find(rows, row.id);
         const history: History = [{ role: 'user', content: text }, { role: 'assistant', content: result, ...this.choice(row.model, null), effort: row.effort }];
         live.history.push(...history);
-        Object.assign(live, { error: undefined, quota: undefined });
+        Object.assign(live, { error: undefined, errorDetail: undefined, quota: undefined });
         finish(live);
       });
     } catch (error) {
       const failure = error instanceof PhoneAiError ? error : new PhoneAiError('request rejected');
       await this.change(rows => {
         const live = this.find(rows, row.id);
-        Object.assign(live, { error: failure.message, quota: failure.quota });
+        Object.assign(live, { error: failure.message, errorDetail: failure.detail, quota: failure.quota });
         finish(live);
       }).catch(() => { this.unwrittenErrors.set(row.id, failure); });
     } finally { this.running.delete(row.id); }

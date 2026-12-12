@@ -42,6 +42,7 @@ imports['./markets-combined'] = load('markets-combined.ts', { require: name => i
 imports['./coding-read'] = load('coding-read.ts');
 imports['./markets-read'] = load('markets-read.ts', { require: name => imports[name] });
 const markets = imports['./markets'] = load('markets.ts', { require: name => imports[name] });
+imports['./phone-key-field'] = load('phone-key-field.ts', {});
 const desk = load('markets-desk.ts', { require: name => imports[name] });
 const companyMod = imports['./markets-company'] = load('markets-company.ts', { require: name => imports[name] });
 imports['./phone-company'] = load('phone-company.ts', { require: name => imports[name] });

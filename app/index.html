@@ -266,8 +266,7 @@
       .prov-warn { flex: none; color: var(--warn-text); font-size: var(--s1); }
       .prov-b { padding-bottom: 12px; }
       .prov-b > * + * { margin-top: 8px; }
-      #ai-settings .ai-model-row, #ai-settings .ai-key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-      #ai-settings .ai-key-row > input { flex: 1 1 100%; min-width: 0; margin: 0; }
+      #ai-settings .ai-model-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
       #ai-settings .ai-model-row > .pick-row { flex: 1 1 100%; }
       #ai-settings .ai-provider .pick { flex: none; max-width: 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; }
       #ai-settings .ai-model-detail { flex: 0 0 100%; min-width: 0; }
@@ -275,6 +274,37 @@
       #ai-settings .ai-web-switch { padding: 0; }
       #ai-settings .ai-key-label { margin-top: 4px; }
       #ai-settings .note { overflow-wrap: anywhere; }
+      /* Saved / empty / replacing API key fields (2026-12-12; app/src/phone-key-field.ts, AI Chat & Markets).
+         Saved state is a read-only status line (never an <input>) with the same 44 px height as the input
+         and a 44 px button row underneath so toggling saved <-> replace causes no layout jump. */
+      .key-field { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+      .key-field > input { margin-top: 0; }
+      .key-saved {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
+        width: 100%; min-height: var(--tap); padding: 8px 12px;
+        background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+        border: 1px solid var(--chip-line); border-radius: var(--r-ctl);
+      }
+      html[data-theme="light"] .key-saved { background: var(--chip-bg); }
+      .key-saved-status {
+        display: inline-flex; align-items: center; gap: 6px;
+        color: var(--accent); font-size: var(--s2); font-weight: 600;
+      }
+      .key-saved-status svg { flex: none; width: 16px; height: 16px; }
+      .key-saved-hint {
+        font-family: var(--font-value); font-size: var(--s1); color: var(--text);
+        overflow-wrap: anywhere;
+      }
+      .key-field-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .key-field-actions > button { margin: 0; }
+      html[data-theme="light"] #ai-settings .ai-provider .key-field-actions > button.sec {
+        background: var(--surface); border: 1px solid var(--ctl-line);
+      }
+      .key-get-link {
+        display: inline-flex; align-items: center; min-height: var(--tap);
+        color: var(--accent); font-size: var(--s2); font-weight: 600;
+        text-decoration: underline; text-underline-offset: 3px;
+      }
       #mail-label-search { margin: 8px 0; }
       #mail-label-list .section { margin-bottom: 0; }
 
@@ -380,7 +410,7 @@
       #markets-change { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
       #markets-change-settings, #markets-key-needed-settings, .mkt-key-links a { margin: 0; padding: 0 2px; min-width: 0; color: var(--accent); background: none; font-weight: 600;
         text-decoration: underline; text-underline-offset: 3px; }
-      .mkt-key-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; }
+      .mkt-key-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 4px; }
       .mkt-key-links button { margin: 0; }
       .mkt-provider-group { border-top: 1px solid var(--line); }
       .mkt-provider-group:first-child { border-top: 0; }

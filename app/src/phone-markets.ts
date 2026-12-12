@@ -16,6 +16,7 @@ import { FMP, FMP_HOME_URL, FMP_SIGNUP_URL, FMP_SOURCE, FMP_TERMS_URL } from './
 import { COMBINED, COMBINED_NAME, COMBINED_SOURCE } from './markets-combined';
 import { renderCompanyPanel, renderDailyPanel, renderIntradayPanel } from './phone-company';
 import { DEFAULT_MARKET_THRESHOLD, MARKET_THRESHOLDS, marketMarker, type MarketThreshold } from './markets-read';
+import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 
 // Twelve Data's terms (Eugene, 2026-12-10): the key is the user's own account, under the provider's terms.
 export const TWELVE_DATA_TERMS = 'https://twelvedata.com/terms';
@@ -32,7 +33,9 @@ export type MarketsDeps = {
   diag?(line: string): void;
   changed(settings?: MarketsSettings): void;
   keySaved?(provider?: string): boolean;
+  keyHint?(provider?: string): string;
   saveKey?(key: string, provider?: string): Promise<void>;
+  keepInPlace?(anchor: Element, change: () => void, again?: () => Element | null | undefined): void;
   creditsToday?(provider?: string): number;
   quota?(provider?: string): MarketQuotaInfo[];
   marker?(provider: string, quote: MarketQuote, reading: boolean, failed: boolean): string;
@@ -61,10 +64,9 @@ type KeyPanel = {
   missingNote: HTMLParagraphElement;
   form: HTMLFormElement;
   keyLabel: HTMLLabelElement;
-  keyInput: HTMLInputElement;
-  saveBtn: HTMLButtonElement;
-  removeBtn: HTMLButtonElement;
+  keyField: KeyFieldHandle;
   getKeyLink: HTMLAnchorElement;
+  replacing: boolean;
 };
 
 export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) {
@@ -96,6 +98,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
 
   function createKeyPanel(providerId: typeof TWELVE_DATA | typeof FMP): KeyPanel {
     const isFmp = providerId === FMP;
+    const inputId = isFmp ? 'markets-fmp-key' : 'markets-key';
     const group = el(doc, 'div', 'mkt-provider-group');
     group.dataset.provider = providerId;
     const missingNote = el(doc, 'p', 'note');
@@ -104,36 +107,42 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     const keyForm = el(doc, 'form', 'mkt-provider-form');
     keyForm.id = isFmp ? 'markets-fmp-form' : 'markets-twelve-form';
     const keyLabel = el(doc, 'label');
-    const keyInput = el(doc, 'input');
-    keyInput.id = isFmp ? 'markets-fmp-key' : 'markets-key';
-    keyInput.type = 'password';
-    keyInput.autocomplete = 'off';
-    keyInput.spellcheck = false;
-    keyInput.setAttribute('autocapitalize', 'off');
-    keyLabel.htmlFor = keyInput.id;
-    const saveBtn = el(doc, 'button');
-    saveBtn.type = 'submit';
-    const removeBtn = el(doc, 'button', 'sec');
-    removeBtn.type = 'button';
-    const getKeyLink = el(doc, 'a');
+    keyLabel.htmlFor = inputId;
+    const getKeyLink = el(doc, 'a', 'key-get-link');
     getKeyLink.href = isFmp ? FMP_SIGNUP_URL : TWELVE_DATA_SIGNUP_URL;
     getKeyLink.target = '_blank';
     getKeyLink.rel = 'noreferrer';
-    // The key field keeps the row's width; 'Get a free key' (and Remove key once one is saved) sit on the row under it.
-    const keyActions = el(doc, 'div', 'mkt-add');
-    keyActions.append(keyInput, saveBtn);
     const keyLinks = el(doc, 'div', 'mkt-key-links');
-    keyLinks.append(getKeyLink, removeBtn);
-    keyForm.append(keyLabel, missingNote, keyActions, keyLinks);
+    keyLinks.append(getKeyLink);
+
+    const panel: KeyPanel = {
+      group, missingNote, form: keyForm, keyLabel, keyField: null as unknown as KeyFieldHandle, getKeyLink, replacing: false,
+    };
+    const toggleReplace = (replacing: boolean) => {
+      const changeMode = () => {
+        panel.replacing = replacing;
+        updateKeyPanel(panel, providerId, true);
+      };
+      if (deps.keepInPlace) deps.keepInPlace(keyLabel, changeMode);
+      else changeMode();
+      if (replacing) panel.keyField.focusInput();
+    };
+    panel.keyField = createKeyField(doc, {
+      onSave: value => setKey(value, providerId, panel),
+      onRemove: () => setKey('', providerId, panel),
+      onReplace: () => toggleReplace(true),
+      onCancel: () => toggleReplace(false),
+    });
+
+    keyForm.append(keyLabel, missingNote, panel.keyField.root, keyLinks);
     group.append(keyForm);
 
     keyForm.addEventListener('submit', event => {
       event.preventDefault();
-      if (keyInput.value.trim()) setKey(keyInput.value, providerId, keyInput);
+      panel.keyField.submit();
     });
-    removeBtn.addEventListener('click', () => setKey('', providerId, keyInput));
 
-    return { group, missingNote, form: keyForm, keyLabel, keyInput, saveBtn, removeBtn, getKeyLink };
+    return panel;
   }
 
   const twelvePanel = createKeyPanel(TWELVE_DATA);
@@ -250,12 +259,13 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   const change = (body: MarketsChange, done?: string, where?: 'list' | 'settings') =>
     update(() => choiceApi().saveSettings(body), done, where);
 
-  function setKey(value: string, target: string, inputEl: HTMLInputElement) {
+  function setKey(value: string, target: string, panel: KeyPanel) {
     if (!deps.saveKey) return;
     const save = deps.saveKey;
     void update(async () => {
       await save(value, target);
-      inputEl.value = '';
+      panel.replacing = false;
+      panel.keyField.clear();
       // Refresh cached settings in case removing one key stepped down from combined -> single phone source.
       const refreshed = await choiceApi().settings().catch(() => undefined);
       if (refreshed) settings = refreshed;
@@ -439,19 +449,40 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   function updateKeyPanel(panel: KeyPanel, providerId: typeof TWELVE_DATA | typeof FMP, shown: boolean) {
     const isFmp = providerId === FMP;
     panel.group.hidden = !shown;
-    if (!shown) return;
-    const hasKey = !deps.keySaved || !!deps.keySaved(providerId);
+    if (!shown) {
+      panel.replacing = false;
+      panel.keyField.clear();
+      return;
+    }
+    const saved = !!deps.keySaved?.(providerId);
+    const hasKey = !deps.keySaved || saved;
+    if (!saved) panel.replacing = false;
     panel.missingNote.hidden = hasKey;
     // Inside Settings the note only says the field is empty; 'in Settings' wording is for the Markets page.
     panel.missingNote.textContent = hasKey ? '' : tr('marketsNoKeySaved');
     panel.form.hidden = !deps.saveKey;
-    panel.keyInput.disabled = panel.saveBtn.disabled = busy;
-    panel.keyLabel.textContent = tr(isFmp ? 'marketsFmpApiKey' : 'marketsApiKey');
-    panel.keyInput.placeholder = deps.keySaved?.(providerId) ? tr('marketsKeySaved') : '';
-    panel.saveBtn.textContent = tr('marketsSaveKey');
-    panel.removeBtn.hidden = !deps.keySaved?.(providerId);
-    panel.removeBtn.textContent = tr('marketsRemoveKey');
-    panel.removeBtn.disabled = busy || !deps.keySaved?.(providerId);
+    const labelText = tr(isFmp ? 'marketsFmpApiKey' : 'marketsApiKey');
+    panel.keyLabel.textContent = labelText;
+    panel.keyField.update({
+      saved,
+      replacing: saved && panel.replacing,
+      hint: saved ? (deps.keyHint?.(providerId) ?? '') : '',
+      canRemove: saved,
+      disabled: busy,
+      inputId: isFmp ? 'markets-fmp-key' : 'markets-key',
+      placeholder: labelText,
+      ariaLabel: labelText,
+      submitButton: true,
+      autocomplete: 'off',
+      labels: {
+        saved: tr('keySaved'),
+        savedOnPc: tr('keySavedOnPc'),
+        save: tr('marketsSaveKey'),
+        replace: tr('aiReplaceKey'),
+        remove: tr('marketsRemoveKey'),
+        cancel: tr('cancel'),
+      },
+    });
     panel.getKeyLink.href = isFmp ? FMP_SIGNUP_URL : TWELVE_DATA_SIGNUP_URL;
     panel.getKeyLink.textContent = tr(isFmp ? 'marketsFmpGetKey' : 'marketsGetKey');
   }
@@ -661,7 +692,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     showQuotes,
     refreshWatchlist() { if (moduleOn) void load(true); },
     reload() { quotes = null; loadError = ''; reading = false; failed = false; companies.clear(); openSymbol = null; settings = null; if (moduleOn || settingsOn) void load(moduleOn && !deps.readWatchlist); },
-    reset() { settings = null; quotes = null; loadError = ''; reading = false; failed = false; twelvePanel.keyInput.value = ''; fmpPanel.keyInput.value = ''; generation++; watchlistLoad++; companies.clear(); openSymbol = null; },
+    reset() { settings = null; quotes = null; loadError = ''; reading = false; failed = false; twelvePanel.replacing = false; fmpPanel.replacing = false; twelvePanel.keyField.clear(); fmpPanel.keyField.clear(); generation++; watchlistLoad++; companies.clear(); openSymbol = null; },
     // The glasses opened a security (their own click): the phone opens the same one under its row.
     showSecurity(symbol: string, request?: Promise<MarketSecurity>) {
       openSymbol = symbol;

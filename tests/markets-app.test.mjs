@@ -35,6 +35,7 @@ imports['./coding-read'] = load('coding-read.ts');
 const marks = imports['./markets-read'] = load('markets-read.ts', { require: name => imports[name] });
 const markets = load('markets.ts', { require: name => imports[name] });
 imports['./markets'] = markets;
+imports['./phone-key-field'] = load('phone-key-field.ts', {});
 const desk = load('markets-desk.ts', { require: name => imports[name] });
 // The company view (2026-12-10): the phone card imports its models and the panel.
 imports['./markets-company'] = load('markets-company.ts', { require: name => imports[name] });
@@ -615,14 +616,15 @@ test('the Settings Markets card offers the source radios, the keys they need, an
   password.value = 'invented-key';
   password.closest('form').dispatchEvent(new document.defaultView.Event('submit'));
   await settle();
-  assert.equal(password.value, '');
+  assert.equal(document.getElementById('markets-key'), null, 'saved state renders no password input');
+  assert.match(document.getElementById('markets-twelve-form').textContent, /Key saved/);
   document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
   await settle();
   assert.match(document.querySelector('#markets-list').textContent, /42\.50.*Quote time/);
   const attribution = document.querySelector('#markets-source a');
   assert.equal(attribution.href, 'https://twelvedata.com/');
   assert.match(attribution.parentElement.textContent, /^Source: Twelve Data.*delay depends on the exchange and your plan/);
-  const remove = [...password.closest('form').querySelectorAll('button')].find(button => button.textContent === 'Remove key');
+  const remove = [...document.querySelectorAll('#markets-twelve-form button')].find(button => button.textContent === 'Remove key');
   remove.dispatchEvent(new document.defaultView.Event('click'));
   await settle();
   document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));

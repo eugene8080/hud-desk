@@ -55,6 +55,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   modules['./markets-fmp'] = load('markets-fmp.ts', { require: name => modules[name] });
   modules['./markets-combined'] = load('markets-combined.ts', { require: name => modules[name] });
   modules['./markets'] = load('markets.ts', { Intl, require: name => name === './i18n' ? i18n : modules[name] });
+  modules['./phone-key-field'] = load('phone-key-field.ts', {});
   modules['./phone-markets'] = load('phone-markets.ts', { document, require: name => name === './i18n' ? i18n : modules[name] });
   // Offline reading (2026-12-07): app/src/phone-offline.ts and the store it reads its constants from.
   modules['./offline-store'] = load('offline-store.ts', { TextEncoder, URL, Intl, require: () => ({}) });
@@ -142,9 +143,11 @@ test('unpaired phone can save and remove its own OpenRouter key without a bridge
   let key = '';
   let newChats = 0;
   const id = 'openrouter-phone';
+  const maskKey = load('phone-key-field.ts', {}).maskApiKey;
   const c = card({ connection: { state: 'unpaired' }, extra: {
     modules: () => ({ offered: key ? ['coding', 'ai'] : ['coding'], selected: 'ai' }),
     phoneAiSettings: () => true, phoneAiAvailable: () => !!key, phoneAiCanOpen: () => !!key,
+    phoneAiKeyHint: () => maskKey(key),
     aiSettings: async () => ({ engines: [{ id, model: 'fixture/text', models: [], available: !!key, web: false }], keySources: {} }),
     setPhoneAiKey: async value => { key = value ?? ''; },
     phoneAiCatalog: async () => undefined,
@@ -155,21 +158,34 @@ test('unpaired phone can save and remove its own OpenRouter key without a bridge
   const provider = () => c.document.querySelector(`[data-engine="${id}"]`);
   assert.equal(provider().querySelector('a').href, 'https://openrouter.ai/keys');
   const field = provider().querySelector('input[type="password"]');
-  field.value = 'invented-local-fixture';
+  field.value = 'sk-or-v1-0000111122223333abcd';
   c.click(provider().querySelector('.ai-key-row button'));
   await settle();
   c.phone.render();
-  assert.equal(key, 'invented-local-fixture');
-  assert.equal(provider().querySelector('input[type="password"]').value, '');
+  assert.equal(key, 'sk-or-v1-0000111122223333abcd');
+  assert.equal(provider().querySelector('input[type="password"]'), null, 'saved state renders no password input');
+  assert.match(provider().querySelector('.key-saved').textContent, /Key saved/);
+  assert.equal(provider().querySelector('.key-saved-hint').textContent, 'sk-or-v1-****abcd');
+  assert.doesNotMatch(provider().outerHTML, /0000111122223333/);
   assert.ok(c.document.querySelector('#module-switch [data-module="ai"]'));
   assert.equal(provider().querySelector('.ai-web-switch'), null);
   assert.match(provider().textContent, /Calendar and web search are off/);
   c.click(c.document.getElementById('ai-new-phone'));
   assert.equal(newChats, 1);
+  // Replace opens an empty password input with Save and Cancel; Cancel returns to saved state.
+  c.click(c.button(provider(), i18n.t('aiReplaceKey')));
+  const replaceField = provider().querySelector('input[type="password"]');
+  assert.ok(replaceField);
+  assert.equal(replaceField.value, '');
+  assert.ok(c.button(provider(), i18n.t('aiSave')));
+  c.click(c.button(provider(), i18n.t('cancel')));
+  assert.equal(provider().querySelector('input[type="password"]'), null);
+  assert.equal(provider().querySelector('.key-saved-hint').textContent, 'sk-or-v1-****abcd');
   c.click(c.button(provider(), i18n.t('aiRemoveKey')));
   await settle();
   c.phone.render();
   assert.equal(key, '');
+  assert.ok(provider().querySelector('input[type="password"]'), 'removing returns to empty input');
   assert.equal(c.document.querySelector('#module-switch [data-module="ai"]'), null);
 });
 
@@ -361,27 +377,28 @@ test('AI Chat Settings offers selects, honors saved and custom models, and masks
   assert.equal(byEngine('openrouter').value, ':other');
   assert.equal(customField('openrouter').value, 'fixture/model');
   const keyField = name => panel.querySelector(`input[type=password][aria-label="${name}"]`);
+  const engineSection = id => panel.querySelector(`.ai-provider[data-engine="${id}"]`);
+  const keyArea = id => engineSection(id).querySelector('.ai-key-row');
   let key = keyField('OpenRouter API key');
-  const mask = '••••••••••••';
   assert.equal(key.placeholder, 'OpenRouter API key');
   assert.match(panel.textContent, /OpenRouter API key · no key/);
   assert.match(panel.textContent, /OpenRouter web search costs extra/);
-  const gemini = keyField('Gemini API key');
-  assert.equal(gemini.placeholder, mask);
-  assert.equal(gemini.value, '');
-  assert.ok(c.button(gemini.parentElement, 'Replace'));
+  // Gemini starts stored on PC as a key file: read-only 'Saved on PC', no input, Replace only.
+  assert.equal(keyField('Gemini API key'), null);
+  assert.equal(keyArea('gemini').querySelector('.key-saved').textContent, 'Saved on PC');
+  assert.ok(c.button(keyArea('gemini'), 'Replace'));
+  assert.equal(c.button(keyArea('gemini'), 'Remove key'), undefined);
   assert.match(panel.textContent, /stored on PC as a key file.*delete \.local\/gemini-key\.txt on the PC/);
   key.value = 'fixture-secret';
-  c.click(c.button(key.parentElement, 'Save'));
+  c.click(c.button(keyArea('openrouter'), 'Save'));
   assert.equal(key.value, '');
   await settle();
-  key = keyField('OpenRouter API key');
+  assert.equal(keyField('OpenRouter API key'), null);
+  assert.equal(keyArea('openrouter').querySelector('.key-saved').textContent, 'Saved on PC');
   assert.match(panel.textContent, /OpenRouter API key · saved from phone/);
-  assert.equal(key.value, '');
-  assert.equal(key.placeholder, mask);
   assert.doesNotMatch(panel.outerHTML, /fixture-secret/);
   assert.deepEqual(available.at(-1), ['local', 'claude', 'codex', 'cursor', 'openrouter', 'gemini']);
-  c.click(c.button(panel, 'Remove key'));
+  c.click(c.button(keyArea('openrouter'), 'Remove key'));
   await settle();
   assert.equal(c.button(panel, 'Remove key'), undefined);
   assert.match(panel.textContent, /Gemini API key · stored on PC as a key file/);
@@ -391,24 +408,37 @@ test('AI Chat Settings offers selects, honors saved and custom models, and masks
   byEngine('gemini').value = 'gemini-fixture';
   emit(byEngine('gemini'), 'change');
   await settle();
+  c.click(c.button(keyArea('gemini'), 'Replace'));
+  key = keyField('Gemini API key');
+  assert.ok(key);
+  assert.equal(key.value, '');
+  // Cancel returns to Saved on PC without calling the bridge.
+  c.click(c.button(keyArea('gemini'), 'Cancel'));
+  assert.equal(keyField('Gemini API key'), null);
+  assert.equal(keyArea('gemini').querySelector('.key-saved').textContent, 'Saved on PC');
+  c.click(c.button(keyArea('gemini'), 'Replace'));
   key = keyField('Gemini API key');
   key.value = 'fixture-gemini-secret';
-  c.click(c.button(key.parentElement, 'Replace'));
+  c.click(c.button(keyArea('gemini'), 'Save'));
   await settle();
+  assert.equal(keyField('Gemini API key'), null);
+  assert.equal(keyArea('gemini').querySelector('.key-saved').textContent, 'Saved on PC');
   assert.match(panel.textContent, /Gemini API key · saved from phone/);
   assert.doesNotMatch(panel.outerHTML, /fixture-gemini-secret/);
-  c.click(c.button(panel, 'Remove key'));
+  c.click(c.button(keyArea('gemini'), 'Remove key'));
   await settle();
   assert.match(panel.textContent, /Gemini API key · stored on PC as a key file/);
-  assert.equal(keyField('Gemini API key').placeholder, mask);
+  assert.equal(keyField('Gemini API key'), null);
+  assert.equal(keyArea('gemini').querySelector('.key-saved').textContent, 'Saved on PC');
   key = keyField('Ollama web API key');
   assert.equal(key.placeholder, 'Ollama web API key');
   key.value = 'fixture-ollama-secret';
-  c.click(c.button(key.parentElement, 'Save'));
+  c.click(c.button(keyArea('local'), 'Save'));
   await settle();
-  assert.equal(keyField('Ollama web API key').placeholder, mask);
+  assert.equal(keyField('Ollama web API key'), null);
+  assert.equal(keyArea('local').querySelector('.key-saved').textContent, 'Saved on PC');
   assert.doesNotMatch(panel.outerHTML, /fixture-ollama-secret/);
-  c.click(c.button(panel, 'Remove key'));
+  c.click(c.button(keyArea('local'), 'Remove key'));
   await settle();
   assert.equal(keyField('Ollama web API key').placeholder, 'Ollama web API key');
   assert.deepEqual(calls, [{ models: { local: 'fixture:64k' } }, { models: { openrouter: 'mistral/other' } }, { models: { openrouter: 'fixture/model' } },
@@ -513,13 +543,14 @@ test('AI Chat groups controls, keys and pricing under their provider and keeps a
     const controls = provider.children[1];
     assert.ok(controls.querySelector(`#ai-model-${id}`));
     assert.ok(controls.querySelector('.ai-web-switch input[role=switch]'));
-    assert.equal(Boolean(controls.querySelector('input[type=password]')), ['local', 'openrouter', 'gemini'].includes(id));
+    assert.equal(controls.querySelector('input[type=password]'), null);
+    assert.equal(Boolean(controls.querySelector('.key-saved')), ['local', 'openrouter', 'gemini'].includes(id));
   }
   assert.ok(c.button(section('cursor'), 'Load Cursor models'));
   assert.ok(c.button(section('gemini'), 'Load Gemini models'));
   assert.ok(c.button(section('local'), 'Remove key'));
   assert.ok(c.button(section('gemini'), 'Remove key'));
-  assert.match(section('openrouter').textContent, /web search costs extra.*stored on PC as a key file/s);
+  assert.match(section('openrouter').textContent, /Web search and Calendar; needs the PC bridge.*web search costs extra.*stored on PC as a key file/s);
   assert.match(section('local').textContent, /Ollama web API key · saved from phone · No usage credits/);
   assert.match(section('local').textContent, /uses ollama\.com usage credits \(pay per use\)/);
   const gemini = section('gemini');
@@ -546,12 +577,20 @@ test('AI Chat sections fold (style lab): name, model, local or cloud, a chevron;
   const inner = 360 - 2 * 12 - 2 * 12;
   for (const lang of i18n.LANGS) {
     const d = i18n.dictionaryFor(lang);
-    for (const name of ['Ollama', 'Claude', 'Codex', 'Cursor', 'OpenRouter', 'Gemini']) {
-      const tag = name === 'Ollama' ? d.aiTagLocal : d.aiTagCloud;
-      // Name, the warning, the tag (8 px padding, 1 px border each side), the chevron, three 8 px gaps;
+    for (const [name, tag] of [
+      ['Ollama', d.aiTagLocal],
+      ['Claude', d.aiTagBridge],
+      ['Codex', d.aiTagBridge],
+      ['Cursor', d.aiTagBridge],
+      ['OpenRouter', d.aiTagBridge],
+      ['OpenRouter', d.aiPhoneTag],
+      ['Antigravity', d.aiTagBridge],
+      ['Gemini', d.aiTagBridge],
+    ]) {
+      // Name, the warning, the tag (8 px padding, 1 px border each side), the chevron, four 8 px gaps;
       // the model text takes what is left (and shortens with an ellipsis).
       const fixed = width(name, 14.5) + width(d.aiNeedsSetup, 12) + width(tag, 12) + 18 + 20 + 4 * 8;
-      assert.ok(fixed <= inner, `${lang} ${name}: ${fixed.toFixed(1)} of ${inner}`);
+      assert.ok(fixed <= inner, `${lang} ${name} (${tag}): ${fixed.toFixed(1)} of ${inner}`);
     }
   }
 });
@@ -575,7 +614,7 @@ test('AI Chat sections: closed but the last opened (remembered on the phone), el
   assert.deepEqual(open(c), ['openrouter']);
   const head = id => c.document.querySelector(`.ai-provider[data-engine="${id}"] .prov-h`);
   assert.equal(head('openrouter').getAttribute('aria-expanded'), 'true');
-  assert.match(head('openrouter').textContent, /^OpenRouter.*Needs setup.*cloud$/);
+  assert.match(head('openrouter').textContent, /^OpenRouter.*Needs setup.*PC bridge$/);
   assert.match(head('local').textContent, /^Ollamafixture:32k.*local$/);
   // Opening Claude remembers it; closing it forgets it.
   c.click(head('claude'));

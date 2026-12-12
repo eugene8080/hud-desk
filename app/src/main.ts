@@ -10287,6 +10287,7 @@ async function main() {
     phoneAiCanOpen,
     phoneAiCatalog: () => phoneAi.catalog(),
     phoneAiTranscriber: () => phoneAi.transcriber,
+    phoneAiKeyHint: () => phoneAi.keyHint,
     setPhoneAiPreset: (model, effort, transcriber) => phoneAi.setPreset(model, effort, transcriber),
     setPhoneAiKey: updatePhoneAiKey,
     newAiChat: () => selectAiEngine(null, () => { void aiHome(); }),
@@ -10451,6 +10452,7 @@ async function main() {
     // In Demo mode Settings > Markets edits the saved choice, not the invented data on screen: re-read the demo source.
     marketsChanged: settings => { void marketsChanged(demoConnection ? undefined : settings); },
     marketsKeySaved: provider => deskMarkets.keySaved(provider),
+    marketsKeyHint: provider => deskMarkets.keyHint(provider),
     marketsSaveKey: (key, provider) => deskMarkets.saveKey(key, provider),
     marketsCreditsToday: provider => deskMarkets.creditsToday(provider),
     marketsQuota: provider => demoConnection ? [] : deskMarkets.quota(provider),

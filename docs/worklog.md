@@ -16,6 +16,36 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker key-saved-state (Antigravity Gemini 4 Neon, task `task_9aa5ea51f25d`, NOT merged). Completed all
+three phone/glasses AI Chat and Markets key UX updates on `main`:
+1. **Saved API key state** (`app/src/phone-key-field.ts`, `app/src/phone.ts`, `app/src/phone-markets.ts`,
+   `app/src/ai-phone.ts`, `app/src/markets-desk.ts`, `app/src/main.ts`, `app/index.html`): replaced the dot-filled
+   password input in saved state across all six phone Settings key fields (AI Chat OpenRouter phone, PC OpenRouter,
+   PC Gemini, PC Ollama web, Markets Twelve Data, Markets FMP) with one shared read-only status line (no `<input>` in
+   the DOM when saved) showing a check mark + `Key saved` + an on-demand ASCII-star masked hint (`sk-or-v1-****abcd` /
+   `********wxyz`, known prefix + last 4 only, never storing or logging middle characters) for phone-held keys or
+   `Saved on PC` for bridge-held keys, plus `Replace` / `Remove key` (`44 px` targets, dark & light themes, `0 px`
+   height delta and `keepInPlace` anchoring on `Replace` <-> `Cancel`). Empty state keeps the password input,
+   placeholder, `Save`, `'Get a key'` link and `Needs setup` / `No key saved` indicators.
+2. **Consistent AI Chat engine labels** (`app/src/ai-chat.ts`, `app/src/phone.ts`, nine `app/src/i18n/*.ts`): updated
+   glasses engine picker rows to `<name> · <payment>, PC bridge` for all seven bridge engines (removing `cloud`,
+   `web via ollama.com`, and `Google`) and `OpenRouter · your key` (no bridge suffix) for the phone engine while keeping
+   engine order and keeping `OpenRouter (phone)` distinct in chat headers / Continue rows; replaced Settings > AI Chat
+   `cloud` badges with `PC bridge` / `Phone` and added `"Web search and Calendar; needs the PC bridge"` to the PC
+   OpenRouter card. Verified `<= 48 B` picker byte limits, `24 B` glasses menu clipping, and `360 px` Settings header
+   fit across all nine languages.
+3. **OpenRouter (phone) error reasons** (`app/src/ai-phone.ts`, `app/src/ai-chat.ts`, `app/src/api.ts`): non-OK HTTP
+   responses and in-stream `payload.error` frames now perform a bounded (`8 KB`) safe JSON read, scrub key-like tokens
+   (`sk-or-...`, `Authorization: Bearer ...`, and the active key) and trim to `160` chars, surfacing the HTTP code and
+   provider reason on both the glasses chat page and phone chat (e.g. `"Check your OpenRouter key (403: Key limit
+   exceeded)"`) while keeping `402` credits and `429` retry-after behavior intact.
+Verified in headless Edge at `360 px` (`0` overflow, `>= 44 px` targets, `0.0 px` saved <-> replacing height/anchor
+jump) and sent three dark/light + glasses preview sheets from `.local/key-saved-preview/` to Eugene's Telegram (`sent`
+× 3). `npx --prefix app tsc -p app --noEmit`, `npm --prefix app run build`, and `npm test` (`1,935` passed, `2`
+skipped, `0` failed, including new `tests/phone-key-field.test.mjs` and expanded `tests/ai-engine-order.test.mjs`,
+`tests/ai-phone.test.mjs`, and `tests/reader-card.test.mjs`) all passed. NOT done: no beta, push or merge; awaits
+coordinator review and Eugene's device check.
+
 2026-12-12 UTC beta 1.0.304 (app only, bridge 1.0.303): merged e459c3b (Codex: phone AI Chat with the user's
 own OpenRouter key, held branch f0745a5; privacy paragraph in store/privacy-and-terms.md and site/privacy.html,
 published with this beta per Eugene's 2026-12-11 OK). NOT done: his real-key check on the phone and G2.

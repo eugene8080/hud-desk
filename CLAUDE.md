@@ -111,6 +111,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker key-saved-state (Antigravity Gemini 4 Neon, task `task_9aa5ea51f25d`, NOT merged). Shared
+  read-only saved API key UI with ASCII-star hints (`sk-or-v1-****abcd` / `Saved on PC`, no `<input>` when saved,
+  `Replace` / `Cancel` / `Remove key`, `0 px` layout jump) across all AI Chat & Markets Settings fields; consistent
+  glasses/phone AI engine labels (`PC bridge` suffix & badges, `"Web search and Calendar; needs the PC bridge"`); and
+  scrubbed OpenRouter (phone) HTTP/in-stream error reasons (`1,935` passed, `2` skipped, `0` failed; three Telegram
+  previews sent).
 - 2026-12-12 UTC beta 1.0.304 (app only, bridge 1.0.303): phone AI Chat with OpenRouter (own key).
 - 2026-12-12 UTC worker ai-phone-merge (Codex, NOT merged). OpenRouter (phone) is integrated with HUD startup,
   offline Reader and current Settings. The approved privacy text is ready for the first beta.
