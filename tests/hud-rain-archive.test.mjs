@@ -202,12 +202,14 @@ test('Phone HUD card switches style via #hud-style and renders flat compact hair
   const slotSelects = [...document.querySelectorAll('#hud-slots .hud-slot select')];
   assert.ok(slotSelects.length >= 18);
   for (const s of slotSelects) assert.ok(s.getAttribute('aria-label'), 'select keeps accessible aria-label');
-  assert.ok(document.querySelector('#hud-slots .hud-single .hud-slot-1'), 'single-select slots use compact 1-row layout');
-  assert.ok(document.querySelector('#hud-slots .hud-single .hud-ctls-2'), 'dual-select slots have a second control');
+  assert.ok(document.querySelector('#hud-slots .hud-group .hud-slot-1'), 'grouped single-select slots use compact layout');
+  assert.ok(document.querySelector('#hud-slots .hud-group .hud-ctls-2'), 'dual-select slots have a second control');
+  assert.deepEqual([...document.querySelectorAll('#hud-slots .hud-group-h')].map(n => n.textContent),
+    ['Top left box', 'Top right box', 'Upper right box', 'Lower left bars']);
 
-  // Every Rain Archive slot row title in Settings > HUD home is unique.
-  const titles = [...document.querySelectorAll('#hud-slots .hud-slot-t')].map(n => n.textContent);
-  assert.equal(new Set(titles).size, titles.length, titles.join(' | '));
+  // Every Rain Archive slot name in Settings > HUD home is unique.
+  const names = [...document.querySelectorAll('#hud-slots .hud-slot')].map(n => n.dataset.slotName);
+  assert.equal(new Set(names).size, names.length, names.join(' | '));
 });
 
 test('Rain Archive glows stay within Veil Meridian measured bounds (clock exact, side/orb Veil+1 tight dithered halos)', () => {

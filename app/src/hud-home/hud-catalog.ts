@@ -239,6 +239,46 @@ export function slotNumbers(design: HudDesign): Map<string, number> {
   }
   return out;
 }
+// Grouped rows for Settings > HUD home: slots sharing a (position, kind) collapse under one group heading with
+// compact 1..N numbers; singleton mirror partners sit side by side; remaining singletons sit on their own row.
+export type SlotRow =
+  | { layout: 'group'; position: SlotPosition; kind: string; slots: HudSlot[] }
+  | { layout: 'pair'; slots: [HudSlot, HudSlot] }
+  | { layout: 'single'; slot: HudSlot };
+export function slotRows(design: HudDesign): SlotRow[] {
+  const shown = design.slots.filter(s => s.show);
+  const keyOf = (s: HudSlot) => `${slotPosition(s, design.canvas.w, design.canvas.h)}:${s.kind}`;
+  const groups = new Map<string, { position: SlotPosition; kind: string; slots: HudSlot[] }>();
+  for (const s of shown) {
+    const key = keyOf(s);
+    const g = groups.get(key);
+    if (g) g.slots.push(s);
+    else groups.set(key, { position: slotPosition(s, design.canvas.w, design.canvas.h), kind: s.kind, slots: [s] });
+  }
+  const done = new Set<string>();
+  const out: SlotRow[] = [];
+  for (const s of shown) {
+    const key = keyOf(s);
+    if (done.has(key)) continue;
+    const g = groups.get(key)!;
+    if (g.slots.length > 1) {
+      done.add(key);
+      out.push({ layout: 'group', position: g.position, kind: g.kind, slots: g.slots });
+      continue;
+    }
+    done.add(key);
+    const mate = s.mirror ? shown.find(m => m.id === s.mirror) : undefined;
+    const mateKey = mate ? keyOf(mate) : '';
+    const mateGroup = mateKey ? groups.get(mateKey) : undefined;
+    if (mate && mateGroup && mateGroup.slots.length === 1 && !done.has(mateKey)) {
+      done.add(mateKey);
+      out.push({ layout: 'pair', slots: s.x <= mate.x ? [s, mate] : [mate, s] });
+    } else {
+      out.push({ layout: 'single', slot: s });
+    }
+  }
+  return out;
+}
 // Rows for the phone: mirror partners together (left one first), then the slots without one, in drawing order.
 export function slotPairs(design: HudDesign): HudSlot[][] {
   const done = new Set<string>(), out: HudSlot[][] = [];
