@@ -541,6 +541,10 @@ Updated 2026-12-12 UTC from the newest worklog entries:
 - 2026-12-11 UTC worker reader-airplane (Claude; merged, beta 1.0.266): the Reader is offered in airplane mode from any module
   (glasses list, strip, Tab/Ctrl+4, phone bar); cause: offline start offered it only when the saved module was 'reader'
   (13f1e27f), exposed by 1.0.244's offline module list (1ab5a784). Open: his airplane test (TODOS.md). See docs/worklog.md.
+Updated 2026-12-11 UTC from the newest worklog entries:
+- 2026-12-11 UTC Capital IQ Markets feasibility: user wants dummy-data testing. S&P's public REST guide has
+  response examples. No public hosted dummy-data endpoint was identified. Local fixtures can exercise the Markets
+  adapter. The Marketplace inquiry was never submitted. See docs/worklog.md.
 - 2026-12-11 UTC beta 1.0.265 (app only, bridge 1.0.264): worker markets-combined (Antigravity) merged: Twelve Data and
   FMP selectable together; the FMP watchlist key bug fixed. Open: his phone/G2 check with both keys.
 - 2026-12-11 UTC beta 1.0.264 (bridge 1.0.264, app unchanged): worker watch-dictation-size (Cursor, via the HUD Watch
