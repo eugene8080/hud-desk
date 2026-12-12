@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.292 (bridge 1.0.292): merged 65155dd (Codex: Newest coding messages list, private cached
+bridge route in bridge/hud.mjs, default in all six styles, saved Coding alerts kept). Bridge restarted. NOT done:
+his G2 check; Rain Archive background pick (mockups A-D sent).
+
 2026-12-12 UTC beta 1.0.291 (app only, bridge 1.0.282): merged 5fe8d2f (Antigravity: Prism Chassis planar
 homographies from the concept's vanishing points, near/far edge ratios 1.10-1.18 at Full, far-edge cap >= 4.5 px,
 flush 26 px dock; min contrast 8 on some projected runs, below the floor of 10). NOT done: his G2 check.
