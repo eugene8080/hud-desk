@@ -1347,7 +1347,7 @@ test('Demo mode on keeps the pairing; off restores code and address byte for byt
   assert.equal(h.elements.get('code').value, 'eho1.old.code');
   assert.equal(h.elements.get('bridge-origin').value, origin);
   assert.equal(h.elements.get('demo-note').hidden, false);
-  assert.match(h.elements.get('demo-note').textContent, /pairing is kept/);
+  assert.match(h.elements.get('demo-note').textContent, /restore your pairing/);
   assert.equal(health, 0, 'no bridge call in demo mode');
 
   await flipDemo(h, false);
@@ -1403,7 +1403,7 @@ test('demo from an older version (no saved slot): Off shows the unpaired form; n
   assert.equal(lastConnection(h), 'demo');
   assert.equal(h.elements.get('demo-mode').checked, true);
   assert.equal(h.elements.get('code').value, '');
-  assert.match(h.elements.get('demo-note').textContent, /No earlier pairing/);
+  assert.match(h.elements.get('demo-note').textContent, /Turn off Demo mode to pair this phone/);
   await flipDemo(h, false);
   assert.equal(h.storage.get('code'), '');
   assert.equal(h.storage.get('bridge-origin'), 'https://kept.fixture.test', 'an older demo never cleared the address');

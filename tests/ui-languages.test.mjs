@@ -99,7 +99,11 @@ test('every language has every English key, the same {N} placeholders, HTML tags
       assert.equal(tags(d[key]), tags(en[key]), `${where} HTML tags`);
       for (const name of NAMES) if (en[key].includes(name)) assert.ok(d[key].includes(name), `${where} keeps '${name}'`);
       // The keys page writes arrows for the arrow keys in some languages ('↓ ↑' for 'Down Up').
-      if (key !== 'keysAll') assert.equal(keyNames(d[key]), keyNames(en[key]), `${where} key names`);
+      // The browser-site hint uses “Enter” as a verb.
+      if (key !== 'keysAll') {
+        const keyCopy = value => key === 'readerBrowserHelp' ? value.replace(/^Enter one domain /, 'One domain ') : value;
+        assert.equal(keyNames(keyCopy(d[key])), keyNames(keyCopy(en[key])), `${where} key names`);
+      }
     }
     // The status row logic depends on these shapes.
     assert.equal(d.workingWords.split('|').length, en.workingWords.split('|').length, `${lang} working words`);
@@ -113,6 +117,23 @@ test('every language has every English key, the same {N} placeholders, HTML tags
       assert.equal(row.startsWith('# '), enRows[i].startsWith('# '), `${lang} keys row ${i}: ${row}`);
       if (!row.startsWith('# ')) assert.equal(row.split('\t').length, 2, `${lang} keys row ${i}: ${row}`);
     });
+  }
+});
+
+test('the Settings pen-review edits have copy in all nine languages', () => {
+  const revised = ['settingsAdvanced', 'demoNoSlot', 'demoKept', 'pairHelp', 'extraDimmingNote', 'readerSettingsNote',
+    'hudWeatherUnit', 'hudWeatherNote', 'keyAwakeNote', 'localCloudIntro', 'calIntro', 'calApiOff', 'calReadOnly',
+    'calNoAccounts', 'mailSignatureNote', 'mailAddRun', 'libraryFoldersNote', 'newsFeedsNote', 'newsModeNote',
+    'phoneCopyNote', 'readerSendIntro', 'readerSendStep2', 'readerSendStep3', 'readerSendNewKeyNote',
+    'readerSendKeyNote', 'readerShareIntro', 'readerShareStep3', 'readerExtIntro', 'readerExtUpdate', 'readerBrowserHelp'];
+  const removed = ['themeFollowing', 'mirrorKey', 'glassesPreviewNote', 'hudStartNote', 'hudSlotsNote',
+    'mailAccountsNote', 'languageNote', 'settingsVoiceNote'];
+  for (const lang of LANGS) {
+    const words = i18n.dictionaryFor(lang);
+    for (const key of revised) assert.ok(Object.hasOwn(words, key) && words[key].trim(), lang + ' ' + key);
+    for (const key of removed) assert.ok(!Object.hasOwn(words, key), lang + ' removed ' + key);
+    assert.ok(words.hudWeatherNote.includes('Open-Meteo'), lang + ' weather disclosure');
+    assert.ok(words.mailSignatureNote.includes('{0}'), lang + ' signature disclosure');
   }
 });
 

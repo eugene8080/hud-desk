@@ -1291,7 +1291,7 @@ test('Settings > Messaging networks shows the same networks and Translate select
   assert.deepEqual(toggled, ['WhatsApp']);
 });
 
-test('Glasses display: values as lens chips in rows and the reader font in the legend', async () => {
+test('Glasses display: values as lens chips in rows', async () => {
   const c = card({ extra: { ...codingDeps, reader: () => ({ font: 'terminus', menuFont: 'native', fonts: [{ id: 'native', label: 'Native ~10x27' }, { id: 'terminus', label: 'Terminus 6x12' }],
     background: 'dim', backgrounds: [{ id: 'none', label: 'None' }, { id: 'dim', label: 'Dim replies' }], halo: true, ink: 14, inks: [15, 14, 13] }),
     setReaderBackground: async () => {} }, fakeApi: listApi });
@@ -1302,7 +1302,6 @@ test('Glasses display: values as lens chips in rows and the reader font in the l
   assert.equal(value('reader-font').textContent, 'Terminus 6x12');
   assert.equal(value('reader-background').textContent, 'Dim replies');
   assert.ok(value('reader-font').classList.contains('mirror'), 'a green chip: the glasses show it');
-  assert.equal(c.document.getElementById('mirror-key-chip').textContent, 'Terminus 6x12');
   // A change on the phone shows in the chip at once.
   const select = c.document.getElementById('reader-background');
   select.value = 'none';
@@ -1348,7 +1347,7 @@ test('Glasses display: Extra dimming increases with + and stops at Off and 14', 
   assert.deepEqual(saved, [14, 15, 1]);
 });
 
-test('Glasses display: Extra dimming, its font guidance and the settings note are localized in every language', () => {
+test('Glasses display: Extra dimming and the settings note are localized in every language', () => {
   try {
     for (const lang of i18n.LANGS) {
       const { document } = parseHTML(INDEX);
@@ -1365,11 +1364,9 @@ test('Glasses display: Extra dimming, its font guidance and the settings note ar
       const words = i18n.dictionaryFor(lang);
       const row = document.getElementById('reader-ink-label');
       const note = document.querySelector('#reader-card [data-i18n="extraDimmingNote"]');
-      const guidance = note.nextElementSibling;
+      assert.equal(display.querySelector('[data-i18n="extraDimmingNativeHint"]'), null, lang);
       const settingsNote = note.parentElement.nextElementSibling;
       assert.equal(row.parentElement, note.parentElement.previousElementSibling, lang);
-      assert.equal(guidance.getAttribute('data-i18n'), 'extraDimmingNativeHint', lang);
-      assert.equal(guidance.textContent, words.extraDimmingNativeHint, lang);
       assert.equal(settingsNote.getAttribute('data-i18n'), 'readerSettingsNote', lang);
       assert.equal(settingsNote.textContent, words.readerSettingsNote, lang);
       assert.ok(words.extraDimmingNote.includes('Even') && words.extraDimmingNote.includes('HUD Desk'), lang);
@@ -1430,7 +1427,6 @@ test('Menu font picker: Native is the fastest in nine languages; the closed row 
         assert.equal(menuFont, id, `${lang}: saved ${id}`);
         assert.equal(value('menu-font'), shown, `${lang}: the closed Menu font row after saving ${id}`);
       }
-      assert.equal(c.document.getElementById('mirror-key-chip').textContent, plain, `${lang}: the legend names the reader font plainly`);
     }
   } finally { i18n.setLang('en'); }
 });
@@ -1664,7 +1660,7 @@ test('phone list cards and AI delete: the words in all nine languages', () => {
 const SETTINGS_CARDS = { 'set-appearance': 'appearance-card', 'set-display': 'reader-card', 'set-preview': 'glasses-preview-card',
   'set-hud': 'hud-card', 'set-keyboard': 'keyboard-card', 'set-localcloud': 'local-cloud-ai-card', 'set-ai': 'ai-card', 'set-calendar': 'calendar-card',
   'set-mailaccounts': 'mail-accounts-card', 'set-chatnets': 'chat-settings-card', 'set-reader': 'reader-settings-card',
-  'set-markets': 'markets-settings-card', 'set-language': 'lang-card', 'set-help': 'help-card' };
+  'set-markets': 'markets-settings-card', 'set-help': 'help-card' };
 const SETTINGS_PARTS = ['part-library', 'part-news', 'part-offline', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'];
 
 function settingsCard(pref = '') {
@@ -1717,6 +1713,9 @@ test('Settings: every card folds with the card-toggle pattern, folded by default
   assert.equal(ld.getElementById('set-help-toggle').getAttribute('aria-expanded'), 'true');
   assert.equal(ld.getElementById('part-news-fold').hidden, false);
   assert.equal(ld.getElementById('set-appearance-fold').hidden, true);
+  const migrated = settingsCard('set-language');
+  await settle();
+  assert.equal(migrated.document.getElementById('lang').closest('#set-appearance-fold').hidden, false);
 });
 
 test('Settings: the connection card is open while the phone is not paired or connected, and folded once connected', async () => {
@@ -1727,15 +1726,15 @@ test('Settings: the connection card is open while the phone is not paired or con
   c.phone.connection({ state: 'unpaired' });
   assert.equal(doc.getElementById('conn-body').hidden, false, 'not paired: open');
   assert.equal(doc.getElementById('conn-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(doc.getElementById('conn-advanced').open, true);
   c.phone.connection({ state: 'offline' });
   assert.equal(doc.getElementById('conn-body').hidden, false, 'not connected: open');
   c.phone.connection({ state: 'connected', ms: 5 });
   assert.equal(doc.getElementById('conn-body').hidden, true);
-  // The bridge-update notice sits in the connection card outside any fold: nothing hides it.
+  // Pairing is discoverable on first use. The bridge notice shares its Advanced section.
   const notice = doc.getElementById('bridge-update-notice');
-  for (let node = notice; node && node.id !== 'page-settings'; node = node.parentElement) {
-    assert.ok(!/-fold$/.test(node.id), `not inside ${node.id}`);
-  }
+  assert.equal(notice.closest('details').id, 'conn-advanced');
+  assert.equal(doc.getElementById('conn-advanced').open, false);
   c.phone.setBridgeUpdate(true);
   assert.equal(notice.hidden, false);
   assert.equal(notice.closest('section').id, 'conn-card');

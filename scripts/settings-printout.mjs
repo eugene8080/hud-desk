@@ -1,4 +1,4 @@
-// Usage: node scripts/settings-printout.mjs <output-directory> [--pdf] [--recommended]
+// Usage: node scripts/settings-printout.mjs <output-directory> [--pdf] [--recommended | --after]
 // Requires the repo and app npm dependencies and Chromium (override with CHROME_PATH).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -10,13 +10,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PRESETS } from '../bridge/reader-news.mjs';
 
 const [directory, ...flags] = process.argv.slice(2);
-if (!directory || flags.some(flag => !['--pdf', '--recommended'].includes(flag))) {
-  throw new Error('Usage: node scripts/settings-printout.mjs <output-directory> [--pdf] [--recommended]');
+if (!directory || flags.some(flag => !['--pdf', '--recommended', '--after'].includes(flag)) ||
+    (flags.includes('--after') && flags.includes('--recommended'))) {
+  throw new Error('Usage: node scripts/settings-printout.mjs <output-directory> [--pdf] [--recommended | --after]');
 }
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const app = join(repo, 'app');
 const out = resolve(directory);
-const basename = 'hud-desk-settings-printout';
+const afterReview = flags.includes('--after');
+const basename = afterReview ? 'hud-desk-settings-after' : 'hud-desk-settings-printout';
 const scratch = mkdtempSync(join(tmpdir(), 'hud-settings-'));
 const buildDir = join(scratch, 'app');
 const read = file => readFileSync(join(repo, file), 'utf8');
@@ -246,7 +248,6 @@ const variants = [
   ['#conn-text', 'the bridge is offline', ['connOffline', 'Connection unavailable']],
   ['#glasses-device-status', 'the glasses report their connection state', ['glassesDeviceStatus', 'connected · 80%']],
   ['#glasses-device-status', 'the glasses are disconnected', ['glassesDeviceStatus', 'disconnected']],
-  ['#theme-note', 'System follows the phone’s dark appearance', ['themeFollowing', 'Dark']],
   ['#demo-note', 'an earlier pairing is saved', 'demoKept'],
   ['#demo-note', 'switching Demo mode fails', ['demoFailed', 'Sample error']],
   ['#key-awake-status', 'wake lock is active', 'keyAwakeWakeLock'],
@@ -321,7 +322,6 @@ const conditions = {
   '#bridge-update-notice': 'the bridge offers an update',
   '#glasses-device-status': 'glasses report their connection state',
   '#demo-note': 'Demo mode is on',
-  '#theme-note': 'System appearance is selected',
   '#key-awake-status': 'the keyboard awake state changes',
   '#local-cloud-ai-card': 'the bridge offers local or cloud AI',
   '#local-cloud-gpu': 'there is no supported GPU',
@@ -391,7 +391,7 @@ async function capture(browser, origin) {
     await document.fonts.ready;
   });
   await waitFor(browser, '#glasses-settings-canvas[aria-hidden=false]');
-  return browser.evaluate((variants, conditions) => {
+  return browser.evaluate((variants, conditions, afterReview) => {
     const main = document.querySelector('#page-settings');
     const element = selector => document.querySelector(selector);
     const make = (tag, className, text) => {
@@ -494,6 +494,10 @@ async function capture(browser, origin) {
     const hudLists = new Map();
     for (const [index, select] of [...main.querySelectorAll('select')].entries()) {
       if (select.closest('[hidden]')) continue;
+      if (afterReview && select.closest('.hud-unit')) {
+        select.dataset.printOptionsOmitted = '';
+        continue;
+      }
       const list = make('div', 'print-options');
       list.dataset.picker = select.id || select.getAttribute('aria-label') || '';
       select.dataset.printPicker = String(index);
@@ -599,9 +603,9 @@ async function capture(browser, origin) {
       return '';
     };
     const afterCss = rules.map(forAfter).join('\n');
-    return { markup: main.outerHTML, header: header.outerHTML, legend: element('.mirror-key').outerHTML,
+    return { markup: main.outerHTML, header: header.outerHTML, legend: element('.mirror-key')?.outerHTML ?? '',
       nav: nav.outerHTML, css, afterCss, translations: [...globalThis.printTranslations.values()], dictionary: globalThis.printDictionary };
-  }, variants, conditions);
+  }, variants, conditions, afterReview);
 }
 
 const css = `
@@ -743,6 +747,9 @@ function annotate({ markup, translations, dictionary }, proposal, afterLayout = 
     }
   }
   walk(main);
+  const row = line => line.closest('.print-option, .print-option-placeholder, .print-option-hint, p, li, label, h4, h5, summary, button, pre, code, .print-input')
+    || line.closest('.folder-meta, .row, [data-when]') || line;
+  const logicalRows = new Set(nodes.map(({ line }) => row(line))).size;
   for (const node of main.querySelectorAll('[data-when]')) {
     if (!clean(node.textContent) && !node.querySelector('input, img')) continue;
     const tag = doc.createElement('span');
@@ -775,8 +782,6 @@ function annotate({ markup, translations, dictionary }, proposal, afterLayout = 
       el.textContent = text;
       return el;
     };
-    const row = line => line.closest('.print-option, .print-option-placeholder, .print-option-hint, p, li, label, h4, h5, summary, button, pre, code, .print-input')
-      || line.closest('.folder-meta, .row, [data-when]') || line;
     for (const { line, marker, entry } of nodes) {
       const stats = perCard[entry.card];
       const before = row(line);
@@ -803,7 +808,7 @@ function annotate({ markup, translations, dictionary }, proposal, afterLayout = 
     for (const card of cards) {
       const layout = layouts[card.id];
       if (layout?.note && !afterLayout) card.prepend(create('p', 'change-note', layout.note));
-      if (!afterLayout || !layout?.advanced) continue;
+      if (!afterLayout || !layout?.advanced || card.querySelector('.settings-advanced')) continue;
       const elements = [...new Set(layout.advanced.flatMap(selector => [...card.querySelectorAll(selector)]))];
       if (!elements.length) continue;
       const advanced = create('details', 'advanced', '');
@@ -818,8 +823,10 @@ function annotate({ markup, translations, dictionary }, proposal, afterLayout = 
       }
       for (const element of main.querySelectorAll('p.prop-review:empty')) element.remove();
       const language = main.querySelector('#lang-card');
-      main.querySelector('#appearance-card').append(language.querySelector('#set-language-fold'));
-      language.remove();
+      if (language) {
+        main.querySelector('#appearance-card').append(language.querySelector('#set-language-fold'));
+        language.remove();
+      }
       main.querySelector('#markets-providers > div:has(> label.check)')?.classList.add('after-choice');
       for (const element of main.querySelectorAll('[id], [for], [aria-controls], [aria-labelledby], [aria-describedby]')) {
         for (const attribute of ['id', 'for', 'aria-controls', 'aria-labelledby', 'aria-describedby']) {
@@ -854,7 +861,7 @@ function annotate({ markup, translations, dictionary }, proposal, afterLayout = 
     summary = { html: intro.outerHTML + table.outerHTML, byCard,
       wordsBefore: totals[0], wordsAfter: totals[1], rowsBefore: totals[2], rowsAfter: totals[3] };
   }
-  return { markup: main.outerHTML, blocks: metadata, cards: cardNames, summary };
+  return { markup: main.outerHTML, blocks: metadata, cards: cardNames, logicalRows, summary };
 }
 
 const recommendation = {
@@ -1040,7 +1047,8 @@ async function finishReplica(browser, origin, route, html, pdf) {
     const missingDisplay = selectRows.filter(node => !node.parentElement.querySelector('.chev') ||
       (!node.parentElement.querySelector('.row-v')?.textContent.trim() && node.options.length));
     const missingLists = controls.filter(node => node.tagName === 'SELECT' && (!node.options.length ||
-      !main.querySelector(`[data-print-options="${node.dataset.printPicker}"]`)));
+      (!node.hasAttribute('data-print-options-omitted') &&
+       !main.querySelector(`[data-print-options="${node.dataset.printPicker}"]`))));
     const describe = list => list.map(node => node.id || node.getAttribute('aria-label') || node.textContent.trim());
     const outOfPhone = controls.filter(node => {
       const rect = node.getBoundingClientRect();
@@ -1075,19 +1083,19 @@ try {
   const snapshot = await capture(browser, origin);
   const plain = await browser.evaluate(annotate, snapshot, null);
   const blocks = sourceMap(plain.blocks);
-  const stats = { cards: Object.keys(plain.cards).length, blocks: blocks.length,
+  const stats = { cards: Object.keys(plain.cards).length, blocks: blocks.length, rows: plain.logicalRows,
     words: blocks.reduce((sum, block) => sum + block.words, 0),
     longest: [...blocks].sort((a, b) => b.words - a.words).slice(0, 10).map(({ marker, words }) => ({ marker, words })) };
-  if (stats.cards < 15 || stats.blocks < 250 || blocks.some(block => !block.source)) {
+  if (stats.cards < 14 || stats.blocks < 250 || blocks.some(block => !block.source)) {
     throw new Error('Incomplete Settings printout: ' + JSON.stringify(stats));
   }
   mkdirSync(out, { recursive: true });
-  const html = page('HUD Desk Settings', plain.markup, snapshot, 'print.html');
+  const html = page(afterReview ? 'HUD Desk Settings after pen review' : 'HUD Desk Settings', plain.markup, snapshot, 'print.html');
   const saveOriginal = !flags.includes('--recommended') || !existsSync(filename('json'));
   if (saveOriginal) {
     const finished = await finishReplica(browser, origin, 'print.html', html, flags.includes('--pdf') ? filename('pdf') : null);
     writeFileSync(filename('html'), finished);
-    writeFileSync(filename('json'), JSON.stringify({ stats, cards: plain.cards, blocks }, null, 2) + '\n');
+    if (!afterReview) writeFileSync(filename('json'), JSON.stringify({ stats, cards: plain.cards, blocks }, null, 2) + '\n');
   } else {
     const original = JSON.parse(readFileSync(filename('json'), 'utf8'));
     if (original.blocks.map(block => block.text).join('\0') !== blocks.map(block => block.text).join('\0')) {

@@ -138,7 +138,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
 
   const twelvePanel = createKeyPanel(TWELVE_DATA);
   const fmpPanel = createKeyPanel(FMP);
-  const singleRows = el(doc, 'div');
+  const singleRows = el(doc, 'div', 'market-source-choices');
   const thresholdBox = el(doc, 'div');
   const thresholdLabel = el(doc, 'label');
   const thresholdSelect = el(doc, 'select');

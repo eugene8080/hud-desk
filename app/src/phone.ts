@@ -290,11 +290,13 @@ export const parseOpenFolds = (value: string | null | undefined) =>
 // phone ('phone-settings-open'). Toggle '<name>-toggle' over '<name>-fold'. The connection card is not in the list: its
 // own status button opens while the phone is not paired or connected.
 export const SETTINGS_FOLDS = ['set-appearance', 'set-display', 'set-preview', 'set-hud', 'set-keyboard', 'set-localcloud', 'set-ai', 'set-calendar',
-  'set-mailaccounts', 'set-chatnets', 'set-reader', 'set-markets', 'set-language', 'set-help',
+  'set-mailaccounts', 'set-chatnets', 'set-reader', 'set-markets', 'set-help',
   'part-library', 'part-news', 'part-offline', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'] as const;
 export type SettingsFold = typeof SETTINGS_FOLDS[number];
 export const parseSettingsFolds = (value: string | null | undefined) =>
-  new Set(String(value ?? '').split(',').filter((name): name is SettingsFold => (SETTINGS_FOLDS as readonly string[]).includes(name)));
+  new Set(String(value ?? '').split(',')
+    .map(name => name === 'set-language' ? 'set-appearance' : name)
+    .filter((name): name is SettingsFold => (SETTINGS_FOLDS as readonly string[]).includes(name)));
 // Keep the tapped fold / drop-down row at the same place on the screen while its body (or another body above it)
 // opens or closes (Eugene, 2026-12-08: expanding AI Chat providers and Settings folds shifted the page). Measure
 // the row's top, run the change, then scroll by the difference. `again` finds the row after a re-render that
@@ -990,8 +992,15 @@ export function createPhone(deps: PhoneDeps) {
     exportIssue = '';
     closeShot();
     if (!usable) sendPages.reset();
-    if (c.state === 'unpaired' || c.state === 'offline') setConnOpen(true);
-    if (usable) { setConnOpen(false); if (deps.modules().selected === 'coding') void load(); }
+    if (c.state === 'unpaired' || c.state === 'offline') {
+      setConnOpen(true);
+      byId<HTMLDetailsElement>('conn-advanced').open = true;
+    }
+    if (usable) {
+      setConnOpen(false);
+      byId<HTMLDetailsElement>('conn-advanced').open = false;
+      if (deps.modules().selected === 'coding') void load();
+    }
     // Not paired: the app shows Settings, where the pairing form is (coordinator's default, 2026-12-03).
     if (c.state === 'unpaired' && setPage('settings')) toTop();
     render();
@@ -1119,8 +1128,6 @@ export function createPhone(deps: PhoneDeps) {
     byId<HTMLButtonElement>('reader-ink-down').disabled = !r.inks.includes(r.ink + 1);
     byId<HTMLButtonElement>('reader-ink-up').disabled = !r.inks.includes(r.ink - 1);
     byId<HTMLInputElement>('reader-halo').checked = r.halo;
-    // The legend's sample chip: the reader font now chosen.
-    byId('mirror-key-chip').textContent = r.fonts.find(f => f.id === r.font)?.label ?? '';
     syncPickRows();
   }
 
@@ -1594,7 +1601,6 @@ export function createPhone(deps: PhoneDeps) {
     // The setup instructions also need to be discoverable before the first mailbox is connected.
     byId('mail-accounts-card').hidden = !usable;
     const emailOffered = offered.includes('email');
-    byId('mail-accounts-note').hidden = !emailOffered;
     byId('mail-signature-row').hidden = byId('mail-signature-note').hidden = !emailOffered;
     byId<HTMLInputElement>('mail-signature').checked = deps.mailSignature();
     byId('mail-signature-note').textContent = tr('mailSignatureNote', tr('mailSignature'));

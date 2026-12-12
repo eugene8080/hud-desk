@@ -220,8 +220,10 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     row.append(input, find);
     part.append(gps, row);
     if (status && statusSlot === '*weather*') part.append(el('p', 'note', status));
-    part.append(select(tr('hudWeatherUnit'), [{ value: 'c', text: tr('hudWeatherC') }, { value: 'f', text: tr('hudWeatherF') }], deps.weather.unit(),
-      unit => { void deps.weather.setUnit(unit as WeatherUnit).then(() => { deps.weatherChanged(); render(); }); }));
+    const unit = select(tr('hudWeatherUnit'), [{ value: 'c', text: tr('hudWeatherC') }, { value: 'f', text: tr('hudWeatherF') }], deps.weather.unit(),
+      next => { void deps.weather.setUnit(next as WeatherUnit).then(() => { deps.weatherChanged(); render(); }); });
+    unit.classList.add('hud-unit');
+    part.append(unit);
     part.append(el('p', 'note', tr('hudWeatherNote')));
     return part;
   }

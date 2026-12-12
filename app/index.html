@@ -531,9 +531,13 @@
       }
 
       /* ---- D Lens parity with the style lab (2026-12-01) ------------------------------------------------ */
-      /* The legend under the header: a green chip is a value the glasses show too. */
-      .mirror-key { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--gap); font-size: var(--s1); line-height: 1.35; color: var(--muted); }
-      .mirror-key .chip { flex: none; white-space: nowrap; }
+      /* Settings disclosures and the short choices that fit side by side. */
+      .settings-advanced { border-top: 1px solid var(--line); }
+      #reader-advanced:not(:has(> :is(#offline-copy, #export-folder, #send-pages):not([hidden]))) { display: none; }
+      #markets-providers .market-source-choices { display: flex; flex-wrap: wrap; gap: 0 12px; }
+      #markets-providers .market-source-choices .check { border-top: 0; width: auto; }
+      #hud-slots .hud-unit { gap: 8px; }
+      #hud-slots .hud-unit select { width: auto; }
       .row-v.mirror { font-family: var(--font-value); font-size: var(--s1); line-height: 1.4; color: var(--chip-ink); background: var(--chip-bg);
         border: 1px solid var(--chip-line); padding: 4px 8px; border-radius: 6px; }
       /* Value rows: label, value, chevron; the row's <select> lies over the whole row (pick-rows.ts). */
@@ -778,9 +782,6 @@
       </div>
       <p id="key-hint" class="key-hint" role="status" hidden></p>
     </header>
-    <!-- D Lens legend (style lab): a green chip is a value the glasses show too. The chip shows the
-         reader font now chosen (phone.ts). -->
-    <p class="mirror-key"><span class="chip" id="mirror-key-chip" aria-hidden="true">Terminus 6x12</span><span data-i18n="mirrorKey">A green chip: your glasses show this value too.</span></p>
     <main id="page-home">
       <!-- What the glasses show now, as see-through green over a scene (style lab 'On your glasses'; live
            since 2026-12-01: glasses-mirror.ts copies every page the glasses accept, glasses-strip.ts draws it).
@@ -990,12 +991,14 @@
       <section class="card" id="conn-card">
         <button type="button" id="conn-toggle" class="status" aria-expanded="false"><span id="conn-dot" class="dot"></span><span id="conn-text" data-i18n="connConnecting">Connecting…</span><span id="conn-meta" class="meta"></span><span id="conn-chevron" class="chev" aria-hidden="true"></span></button>
         <p id="glasses-device-status" class="note" hidden></p>
-        <p id="bridge-update-notice" class="note" data-i18n="bridgeUpdateAvailable" hidden>Bridge update available. Run npm run bridge:update in the HUD Desk folder on your computer.</p>
         <div id="conn-body" hidden>
           <!-- Demo mode is a switch that keeps the pairing (Eugene, 2026-12-01: the old 'Try the demo'
                button overwrote the pairing code). app/src/demo-mode.ts. -->
           <label class="check" id="demo-row"><input type="checkbox" role="switch" id="demo-mode"><span data-i18n="demoMode">Demo mode (sample data, no PC needed)</span></label>
           <p id="demo-note" class="note" role="status" hidden></p>
+          <details class="settings-advanced" id="conn-advanced">
+            <summary data-i18n="settingsAdvanced">Advanced</summary>
+          <p id="bridge-update-notice" class="note" data-i18n="bridgeUpdateAvailable" hidden>Bridge update available. Run npm run bridge:update in the HUD Desk folder on your computer.</p>
           <form id="conn">
             <label data-i18n="codeLabel"></label>
             <input id="code" placeholder="Paste the code" autocomplete="off" aria-describedby="pair-code-origin pair-help" />
@@ -1006,6 +1009,7 @@
             <input id="bridge-origin" placeholder="https://your-pc.your-tailnet.ts.net:8443" autocomplete="off" inputmode="url" />
             <button type="submit" data-i18n="save"></button>
           </form>
+          </details>
         </div>
       </section>
       <!-- Appearance (Eugene, 2026-12-01: "i want the light/dark/system choice in the app so the user can
@@ -1019,7 +1023,18 @@
           <button type="button" class="seg-item" data-theme-pref="dark" data-i18n="themeDark">Dark</button>
           <button type="button" class="seg-item" data-theme-pref="system" data-i18n="themeSystem">System</button>
         </div>
-        <p class="note" id="theme-note" role="status"></p>
+        <label class="row pick-row"><span class="row-l" data-i18n="langLabel">Language</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="lang" aria-label="Language" data-i18n-aria="langLabel">
+          <option value="auto" data-i18n="langAuto">Automatic</option>
+          <option value="en">English</option>
+          <option value="zh-Hans">简体中文</option>
+          <option value="zh-Hant">繁體中文</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="it">Italiano</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+          <option value="es">Español</option>
+        </select></label>
       </div>
       </section>
       <!-- The glasses' display (Eugene, 2026-11-29): the same Font, Background (with Halo) and Extra
@@ -1030,16 +1045,18 @@
         <div id="set-display-fold" hidden>
         <label class="row pick-row"><span class="row-l" data-i18n="menuFontLabel">Menu font</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="menu-font" aria-label="Menu font" data-i18n-aria="menuFontLabel"></select></label>
         <label class="row pick-row"><span class="row-l" data-i18n="readerFontLabel">Reader font</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="reader-font" aria-label="Reader font" data-i18n-aria="readerFontLabel"></select></label>
-        <label class="row pick-row"><span class="row-l" data-i18n="readerBackgroundLabel">Background</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="reader-background" aria-label="Background" data-i18n-aria="readerBackgroundLabel"></select></label>
-        <label class="check"><input type="checkbox" role="switch" id="reader-halo"><span data-i18n="readerHaloLabel">Halo around letters</span></label>
         <div class="row"><span class="row-l" id="reader-ink-label" data-i18n="extraDimming">Extra dimming</span>
           <div class="stepper" role="group" aria-labelledby="reader-ink-label">
             <button type="button" id="reader-ink-down" aria-label="Less dimming" data-i18n-aria="extraDimmingLess">−</button><output id="reader-ink" aria-live="polite">Off</output><button type="button" id="reader-ink-up" aria-label="More dimming" data-i18n-aria="extraDimmingMore">+</button>
           </div>
         </div>
-        <p class="note"><span data-i18n="extraDimmingNote">The glasses' brightness is set in the Even app. Extra dimming darkens the HUD Desk display further.</span>
-          <span data-i18n="extraDimmingNativeHint">Native has 4 levels. Pixel fonts dim further.</span></p>
-        <p class="note" data-i18n="readerSettingsNote">The same choices as the long-press menus on the glasses. Background and Halo apply to the pixel fonts.</p>
+        <p class="note"><span data-i18n="extraDimmingNote">Darkens HUD Desk text beyond the Even app’s brightness setting.</span></p>
+        <p class="note" data-i18n="readerSettingsNote">Background and Halo apply to pixel fonts.</p>
+        <details class="settings-advanced">
+          <summary data-i18n="settingsAdvanced">Advanced</summary>
+        <label class="row pick-row"><span class="row-l" data-i18n="readerBackgroundLabel">Background</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="reader-background" aria-label="Background" data-i18n-aria="readerBackgroundLabel"></select></label>
+        <label class="check"><input type="checkbox" role="switch" id="reader-halo"><span data-i18n="readerHaloLabel">Halo around letters</span></label>
+        </details>
       </div>
       </section>
       <!-- The 'On your glasses' strip on the module page (glasses-strip.ts): on or off, and the scene behind it. -->
@@ -1047,8 +1064,8 @@
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-preview-toggle" aria-expanded="false" aria-controls="set-preview-fold"><span class="card-tt" id="glasses-preview-title" data-i18n="glassesPreviewTitle">Glasses preview</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-preview-fold" hidden>
         <label class="check"><input type="checkbox" role="switch" id="glasses-preview-on" checked><span data-i18n="glassesPreviewShow">Show the glasses on the module pages</span></label>
-        <div class="field"><span class="field-l" id="glasses-scene-label" data-i18n="glassesPreviewScene">Scene</span>
-          <div id="glasses-scene" role="group" aria-labelledby="glasses-scene-label">
+        <div class="field">
+          <div id="glasses-scene" role="group" aria-label="Scene" data-i18n-aria="glassesPreviewScene">
             <button type="button" class="scene-choice" data-scene="office" aria-pressed="false">
               <span class="lens-view scene-sample" aria-hidden="true"></span><span data-i18n="sceneOffice">Office</span>
             </button>
@@ -1067,7 +1084,7 @@
           <canvas id="glasses-settings-canvas" width="576" height="288" role="img" aria-label="What the glasses show now"></canvas>
           <span class="lens-swipe-cue" aria-hidden="true"></span>
         </div>
-        <p class="note" data-i18n="glassesPreviewNote">Pixel fonts and pictures are drawn exactly as the glasses get them; native text is drawn in a similar font (approximate). The long-press menu and the list cursor are not shown.</p>
+
       </div>
       </section>
       <!-- Bluetooth keyboard (Eugene, 2026-12-02: the keys stopped when the phone's screen went off): keep the
@@ -1082,30 +1099,35 @@
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-hud-toggle" aria-expanded="false" aria-controls="set-hud-fold"><span class="card-tt" id="hud-title" data-i18n="hudHomeTitle">HUD home</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-hud-fold" hidden>
         <label class="check"><input type="checkbox" role="switch" id="hud-start" checked><span data-i18n="hudStartLabel">Open HUD Desk on the HUD</span></label>
-        <p class="note" data-i18n="hudStartNote">On: a double-click in a module returns to the HUD; a double-click on the HUD closes HUD Desk. Off: HUD Desk opens on the module list, where a double-click closes it. Esc or Ctrl+0 shows the HUD.</p>
+
         <!-- Complications (2026-12-11, app/src/hud-home/phone-hud.ts): style switcher + one row per slot, mirror partners side by side, the
              weather place and unit; filled at start. -->
         <!-- The bundled design's style name (a proper name, not translated; app/src/hud-home/hud-design.ts). -->
         <div class="hud-style" id="hud-style"></div>
-        <p class="note" data-i18n="hudSlotsNote">What each place on the HUD shows. Changes reach the glasses at once and stay on this phone; the layout stays the design's.</p>
+        <details class="settings-advanced">
+          <summary data-i18n="settingsAdvanced">Advanced</summary>
         <div id="hud-slots"></div>
         <button type="button" class="btn" id="hud-reset">Reset to v1.2</button>
+        </details>
         </div>
       </section>
       <section class="card" id="keyboard-card" aria-labelledby="keyboard-title">
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-keyboard-toggle" aria-expanded="false" aria-controls="set-keyboard-fold"><span class="card-tt" id="keyboard-title" data-i18n="keyboardTitle">Bluetooth keyboard</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-keyboard-fold" hidden>
         <label class="check"><input type="checkbox" role="switch" id="key-awake" checked><span data-i18n="keyAwakeLabel">Keep the phone awake for the keyboard</span></label>
+        <p class="note" data-i18n="keyAwakeNote">Screen on for 10 minutes. Locking stops the keys.</p>
+        <details class="settings-advanced">
+          <summary data-i18n="settingsAdvanced">Advanced</summary>
         <p id="key-awake-status" class="muted" role="status"></p>
-        <p class="note" data-i18n="keyAwakeNote">While keys arrive, the screen stays on until 10 minutes after the last key.</p>
         <label class="check"><input type="checkbox" role="switch" id="key-warn" checked><span data-i18n="keyWarnLabel">Red keyboard button when keys stop</span></label>
+        </details>
       </div>
       </section>
       <!-- Local or cloud AI (2026-12-05): where voice, PDF, picture reading and Messaging Cantonese run. -->
       <section class="card" id="local-cloud-ai-card" aria-labelledby="local-cloud-title" hidden>
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-localcloud-toggle" aria-expanded="false" aria-controls="set-localcloud-fold"><span class="card-tt" id="local-cloud-title" data-i18n="localCloudTitle">Local or cloud AI</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-localcloud-fold" hidden>
-        <p class="note" data-i18n="localCloudIntro">Choose whether each task runs on this PC or through a cloud engine you already set up. A cloud choice that fails shows an error; it does not switch by itself.</p>
+        <p class="note" data-i18n="localCloudIntro">Choose where each task runs. Cloud errors do not switch the task to another engine.</p>
         <label class="row pick-row"><span class="row-l" data-i18n="localCloudPrefer">Prefer</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="local-cloud-prefer" aria-label="Prefer" data-i18n-aria="localCloudPrefer"></select></label>
         <p id="local-cloud-gpu" class="note" role="status"></p>
         <p id="local-cloud-gpu-warn" class="note" hidden></p>
@@ -1126,10 +1148,13 @@
       <section class="card" id="calendar-card" aria-labelledby="calendar-title" hidden>
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-calendar-toggle" aria-expanded="false" aria-controls="set-calendar-fold"><span class="card-tt" id="calendar-title" data-i18n="calTitle">Calendars</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-calendar-fold" hidden>
-        <p class="note" data-i18n="calIntro">AI Chat reads the calendars switched on here.</p>
+        <p class="note" data-i18n="calIntro">AI Chat reads enabled calendars for the last 7 and next 30 days, only when Calendar is on in that chat. A cloud engine receives calendar data only when you select it for that chat.</p>
         <div id="calendar-accounts"></div>
         <div id="calendar-options"></div>
+        <details class="settings-advanced">
+          <summary data-i18n="settingsAdvanced">Advanced</summary>
         <p class="note" id="calendar-zones"></p>
+        </details>
         <p id="calendar-status" class="muted" role="status"></p>
       </div>
       </section>
@@ -1139,11 +1164,12 @@
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-mailaccounts-toggle" aria-expanded="false" aria-controls="set-mailaccounts-fold"><span class="card-tt" id="mail-accounts-title" data-i18n="mailAccountsTitle">Email accounts</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-mailaccounts-fold" hidden>
         <div id="mail-accounts-list"></div>
-        <p class="note" id="mail-accounts-note" data-i18n="mailAccountsNote">The glasses show the chosen mailbox; switch it here or on the glasses.</p>
         <!-- Optional signature (Eugene, 2026-12-01): off by default; put into the draft at review, so it shows
              on the glasses' review screen before sending (main.ts composeReview). -->
         <label class="check" id="mail-signature-row"><input type="checkbox" role="switch" id="mail-signature"><span data-i18n="mailSignatureLabel">Sign mail written on the glasses</span></label>
         <p class="note" id="mail-signature-note"></p>
+        <details class="settings-advanced">
+          <summary data-i18n="settingsAdvanced">Advanced</summary>
         <details>
           <summary class="row" data-i18n="mailAddTitle">Add a mailbox</summary>
           <label class="row">
@@ -1158,12 +1184,13 @@
             </select>
           </label>
           <p class="note" id="mail-add-provider-note"></p>
-          <p class="note" data-i18n="mailAddRun">Run this command in the HUD Desk folder on your PC. Use a unique account name.</p>
+          <p class="note" data-i18n="mailAddRun">Run on your PC in the HUD Desk folder. Use a unique account name.</p>
           <div class="folder-path-row">
             <code class="chip folder-path" id="mail-add-command" dir="ltr"></code>
             <button type="button" class="sec" id="mail-add-copy" data-i18n="readerFolderCopy">Copy</button>
           </div>
           <p class="note" id="mail-add-status" role="status"></p>
+        </details>
         </details>
       </div>
       </section>
@@ -1185,7 +1212,7 @@
         <div id="library-folders" class="reader-folder" hidden>
           <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-library-toggle" aria-expanded="false" aria-controls="part-library-fold"><span class="card-tt" data-i18n="libraryFoldersTitle">Library folders</span><span class="chev" aria-hidden="true"></span></button></h5>
           <div id="part-library-fold" hidden>
-          <p class="note" data-i18n="libraryFoldersNote">Folders on this PC, or in OneDrive, Dropbox or Google Drive, to browse from the glasses.</p>
+          <p class="note" data-i18n="libraryFoldersNote">On the glasses, go to Reader → Browse PC folders. Files convert only when you open them. HUD Desk does not change files in these folders.</p>
           <!-- The file types a library folder lists, as the Reader folder's line says them (EPUB since 1.0.195). -->
           <p class="note" data-i18n="readerFolderTypes">PDF, TXT, Markdown, EPUB</p>
           <div id="library-roots"></div>
@@ -1210,7 +1237,7 @@
         <div id="news-feeds" class="reader-folder" hidden>
           <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-news-toggle" aria-expanded="false" aria-controls="part-news-fold"><span class="card-tt" data-i18n="newsFeedsTitle">News feeds</span><span class="chev" aria-hidden="true"></span></button></h5>
           <div id="part-news-fold" hidden>
-          <p class="note" data-i18n="newsFeedsNote">Full articles from a news feed, kept ready on the PC.</p>
+          <p class="note" data-i18n="newsFeedsNote">Read feed articles in Reader → News. Each article fetch loads one page in the PC’s Chrome using your login.</p>
           <div id="news-list"></div>
           <div id="news-presets">
             <select id="news-preset" aria-label="Add a news source" data-i18n-aria="newsAddSource"></select>
@@ -1239,11 +1266,19 @@
           <p class="note" id="news-status" role="status"></p>
           </div>
         </div>
+        <div id="pdf-card" hidden>
+          <label class="row pick-row"><span class="row-l" data-i18n="readerPdfSetting">PDF conversion</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="pdf-engine" aria-label="PDF conversion" data-i18n-aria="readerPdfSetting"></select></label>
+          <p id="pdf-engine-note" class="note"></p>
+          <p id="pdf-engine-route" class="note" hidden></p>
+          <p id="pdf-engine-status" class="muted" role="status"></p>
+        </div>
+        <details class="settings-advanced" id="reader-advanced">
+          <summary data-i18n="settingsAdvanced">Advanced</summary>
         <!-- Offline reading (2026-12-07; app/src/phone-offline.ts): documents and News articles saved on this phone, to read with no PC. -->
         <div id="offline-copy" class="reader-folder" hidden>
           <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-offline-toggle" aria-expanded="false" aria-controls="part-offline-fold"><span class="card-tt" data-i18n="phoneCopyTitle">Offline reading</span><span class="chev" aria-hidden="true"></span></button></h5>
           <div id="part-offline-fold" hidden>
-          <p class="note" data-i18n="phoneCopyNote">Documents and News articles are saved on this phone, so you can read them with no PC and no internet. They stay in the Even app's storage on this phone and are sent nowhere.</p>
+          <p class="note" data-i18n="phoneCopyNote">Offline documents and news stay in the Even app’s storage on this phone. They are sent nowhere.</p>
           <div id="offline-lines"></div>
           <label for="offline-limit" data-i18n="phoneCopyLimit">Size limit</label>
           <select id="offline-limit"></select>
@@ -1257,12 +1292,6 @@
           </div>
           <p class="note" id="offline-status" role="status"></p>
           </div>
-        </div>
-        <div id="pdf-card" hidden>
-          <label class="row pick-row"><span class="row-l" data-i18n="readerPdfSetting">PDF conversion</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="pdf-engine" aria-label="PDF conversion" data-i18n-aria="readerPdfSetting"></select></label>
-          <p id="pdf-engine-note" class="note"></p>
-          <p id="pdf-engine-route" class="note" hidden></p>
-          <p id="pdf-engine-status" class="muted" role="status"></p>
         </div>
         <!-- Save on the PC (2026-12-01; bridge/reader-export.mjs): where shared documents and glasses pictures go.
              Never inside the Reader folder (the Reader would import them). -->
@@ -1293,11 +1322,11 @@
           <summary data-i18n="readerSendTitle">Send to HUD Desk</summary>
           <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-bookmark-toggle" aria-expanded="false" aria-controls="part-bookmark-fold"><span class="card-tt" data-i18n="readerSendBookmarkTitle">Bookmark in Chrome</span><span class="chev" aria-hidden="true"></span></button></h5>
           <div id="part-bookmark-fold" hidden>
-          <p class="note" data-i18n="readerSendIntro">A bookmark in Chrome sends the page you are reading to the Reader.</p>
+          <p class="note" data-i18n="readerSendIntro">A Chrome bookmark sends the current page to Reader. HUD Desk sends what Chrome shows and never completes a verification check for you.</p>
           <ol class="note" id="send-steps">
             <li data-i18n="readerSendStep1">Bookmark any page in Chrome, then edit the bookmark.</li>
-            <li data-i18n="readerSendStep2">Paste the code below as its URL and name it HUD Desk.</li>
-            <li data-i18n="readerSendStep3">On a page, type HUD Desk in the address bar and tap the bookmark.</li>
+            <li data-i18n="readerSendStep2">Set its URL to the code below. Name it HUD Desk.</li>
+            <li data-i18n="readerSendStep3">On the page, type HUD Desk in Chrome’s address bar and choose the bookmark.</li>
           </ol>
           <textarea id="send-code" rows="3" readonly spellcheck="false" aria-label="Bookmark code" data-i18n-aria="readerSendCodeLabel"></textarea>
           <div class="doc-actions">
@@ -1305,24 +1334,24 @@
             <button type="button" id="send-new" data-i18n="readerSendNewKey">New key</button>
           </div>
           <div id="send-confirm" hidden>
-            <p class="muted" data-i18n="readerSendNewKeyNote">A new key stops every older bookmark.</p>
+            <p class="muted" data-i18n="readerSendNewKeyNote">Replacing the key disables all older bookmarks, the Android share app and the Chrome extension. Set them up again with the new code.</p>
             <div class="doc-actions">
               <button type="button" id="send-confirm-yes" class="doc-confirm" data-i18n="readerSendNewKey">New key</button>
               <button type="button" id="send-confirm-no" data-i18n="cancel">Cancel</button>
             </div>
           </div>
           <p id="send-status" class="muted" role="status"></p>
-          <p class="note" data-i18n="readerSendKeyNote">The code holds a key that can only add pages to your Reader.</p>
+          <p class="note" data-i18n="readerSendKeyNote">The key can add pages and links and list, claim or report Chrome jobs. It cannot read Reader. Chrome may sync bookmarks to your Google account. If sending is blocked, copy and paste the page text.</p>
           </div>
           <!-- Share from other apps (2026-12-04, app/src/reader-send.ts): shown when the bridge sends a setup address. -->
           <div id="send-share" hidden>
             <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-share-toggle" aria-expanded="false" aria-controls="part-share-fold"><span class="card-tt" data-i18n="readerShareTitle">Share from other apps (Android)</span><span class="chev" aria-hidden="true"></span></button></h5>
           <div id="part-share-fold" hidden>
-            <p class="note" data-i18n="readerShareIntro">Adds HUD Desk to Android's share sheet.</p>
+            <p class="note" data-i18n="readerShareIntro">Adds HUD Desk to Android’s share sheet. Your PC fetches shared links.</p>
             <ol class="note" id="send-share-steps">
               <li data-i18n="readerShareStep1">Copy the setup address and open it in Chrome on this phone.</li>
               <li data-i18n="readerShareStep2">In Chrome's menu, tap Add to home screen, then Install.</li>
-              <li data-i18n="readerShareStep3">In any app, tap Share and choose HUD Desk.</li>
+              <li data-i18n="readerShareStep3">Choose Share → HUD Desk in any app.</li>
             </ol>
             <textarea id="send-share-code" rows="2" readonly spellcheck="false" aria-label="Setup address" data-i18n-aria="readerShareCodeLabel"></textarea>
             <div class="doc-actions">
@@ -1335,7 +1364,7 @@
           <div id="send-ext" hidden>
             <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-ext-toggle" aria-expanded="false" aria-controls="part-ext-fold"><span class="card-tt" data-i18n="readerExtTitle">Desktop Chrome extension</span><span class="chev" aria-hidden="true"></span></button></h5>
           <div id="part-ext-fold" hidden>
-            <p class="note" data-i18n="readerExtIntro">A button in Chrome on your computer sends the page or a link.</p>
+            <p class="note" data-i18n="readerExtIntro">Send a page or link from Chrome on your PC, including pages the bookmark cannot send.</p>
             <ol class="note" id="send-ext-steps">
               <li data-i18n="readerExtStep1">In Chrome on the computer, open chrome://extensions and turn on Developer mode.</li>
               <li data-i18n="readerExtStep2">Click Load unpacked and choose the extension folder inside your HUD Desk folder.</li>
@@ -1346,19 +1375,20 @@
               <button type="button" id="send-ext-copy" data-i18n="readerExtCopy">Copy setup code</button>
             </div>
             <p id="send-ext-status" class="muted" role="status"></p>
-            <p class="note" data-i18n="readerExtUpdate">After npm run bridge:update, click Reload on the extension in chrome://extensions.</p>
+            <p class="note" data-i18n="readerExtUpdate">After updating the bridge, reload the extension in chrome://extensions.</p>
             </div>
           </div>
           <!-- Fetch through the PC's Chrome (2026-12-07): its own part, so the site list is easy to find. Shown when the bridge lists the sites. -->
           <div id="send-browser" hidden>
             <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-browser-toggle" aria-expanded="false" aria-controls="part-browser-fold"><span class="card-tt" data-i18n="readerBrowserTitle">Fetch through the PC's Chrome</span><span class="chev" aria-hidden="true"></span></button></h5>
             <div id="part-browser-fold" hidden>
-              <p class="note" id="send-browser-help" data-i18n="readerBrowserHelp">List one domain per line. A parent domain includes its subdomains. Allow each site in the desktop extension's options. An empty list uses the bridge for all links.</p>
+              <p class="note" id="send-browser-help" data-i18n="readerBrowserHelp">Enter one domain per line. Parent domains include subdomains. Allow each site in the extension. Leave blank to use the bridge for every link.</p>
               <textarea id="send-browser-sites" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Fetch through the PC's Chrome" data-i18n-aria="readerBrowserTitle" aria-describedby="send-browser-help"></textarea>
               <div class="buttons"><button type="button" id="send-browser-save" data-i18n="readerBrowserSave">Save sites</button></div>
               <p id="send-browser-status" class="muted" role="status"></p>
             </div>
           </div>
+        </details>
         </details>
       </div>
       </section>
@@ -1375,24 +1405,6 @@
           <p id="markets-settings-status" class="muted" role="status"></p>
         </div>
       </section>
-      <section class="card" id="lang-card" aria-labelledby="lang-title">
-        <h4 class="card-t"><button type="button" class="card-toggle" id="set-language-toggle" aria-expanded="false" aria-controls="set-language-fold"><span class="card-tt" id="lang-title" data-i18n="langLabel">Language</span><span class="chev" aria-hidden="true"></span></button></h4>
-        <div id="set-language-fold" hidden>
-        <label class="row pick-row"><span class="row-l" data-i18n="langLabel">Language</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="lang" aria-label="Language" data-i18n-aria="langLabel">
-          <option value="auto" data-i18n="langAuto">Automatic</option>
-          <option value="en">English</option>
-          <option value="zh-Hans">简体中文</option>
-          <option value="zh-Hant">繁體中文</option>
-          <option value="fr">Français</option>
-          <option value="de">Deutsch</option>
-          <option value="it">Italiano</option>
-          <option value="ja">日本語</option>
-          <option value="ko">한국어</option>
-          <option value="es">Español</option>
-        </select></label>
-        <p class="note" data-i18n="languageNote">The glasses’ menus follow this too.</p>
-      </div>
-      </section>
       <section class="card" id="help-card" aria-labelledby="help-title">
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-help-toggle" aria-expanded="false" aria-controls="set-help-fold"><span class="card-tt" id="help-title" data-i18n="helpTitle">Help</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-help-fold" hidden>
@@ -1403,15 +1415,18 @@
         </details>
         <details>
           <summary data-i18n="opsTitle">Gestures on the glasses</summary>
-          <p data-i18n="settingsVoiceNote">In a conversation, hold to talk and release to review. Click to send or double-click to cancel. Double-click while recording to cancel.</p>
+
           <ul data-i18n="opsList"></ul>
         </details>
+        <details class="settings-advanced">
+          <summary data-i18n="settingsAdvanced">Advanced</summary>
         <details>
           <summary data-i18n="diagTitle">Diagnostics</summary>
           <p id="menu-layout" aria-live="polite"></p>
           <p id="share-diag" class="note"></p>
           <label data-i18n="diagLabel"></label>
           <pre id="diag">…</pre>
+        </details>
         </details>
       </div>
       </section>

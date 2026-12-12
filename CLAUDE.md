@@ -107,6 +107,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker Settings pen review (OpenAI Codex GPT-6.2 Sol, NOT merged). Applied 37 strokes and accepted
+  proposal edits, localized the compact Settings copy in all nine languages, and sent the change list and light-mode
+  after replica to Telegram. Eugene confirmed the two small page-12 taps were accidental and Temp belongs beside its picker.
 - 2026-12-12 UTC worker settings-printout HUD picker scroll fix (OpenAI Codex GPT-6.2 Sol, NOT merged). HUD selects
   stay in place and regain focus after a redraw. Verified 152 changes across all six styles at phone width.
   Open: Android device check.

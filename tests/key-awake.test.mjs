@@ -305,7 +305,7 @@ test('the status lines: one dictionary key per status, in all nine languages', (
   assert.deepEqual([en.keyAwakeWakeLock, en.keyAwakeVideo, en.keyAwakeNone], ['Screen on: wake lock', 'Screen on: video', 'Screen on: not available']);
   assert.equal(en.keyAwakeLabel, 'Keep the phone awake for the keyboard');
   assert.match(en.keyAwakeNote, /10 minutes/);
-  assert.match(en.keyAwakeNote, /power button still locks the phone and stops the keys/);
+  assert.match(en.keyAwakeNote, /Locking stops the keys/);
   assert.match(en.blackScreenHint, /Hold 1 s/);
   for (const lang of i18n.LANGS) {
     const d = i18n.dictionaryFor(lang);
