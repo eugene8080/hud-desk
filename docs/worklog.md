@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.305 (app only, bridge 1.0.303): merged 9ebfbea (Gemini: saved-key display with prefix +
+last 4 in stars or 'Saved on PC'; engine labels 'your plan/key, PC bridge' and PC bridge / Phone badges; OpenRouter
+(phone) error code and reason, keys scrubbed). Eugene's first phone key got 'Check your OpenRouter key' (401/403)
+on 1.0.304. NOT done: his recheck with the reason shown.
+
 2026-12-12 UTC worker key-saved-state (Antigravity Gemini 4 Neon, task `task_9aa5ea51f25d`, NOT merged). Completed all
 three phone/glasses AI Chat and Markets key UX updates on `main`:
 1. **Saved API key state** (`app/src/phone-key-field.ts`, `app/src/phone.ts`, `app/src/phone-markets.ts`,
