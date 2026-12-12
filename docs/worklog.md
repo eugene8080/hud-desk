@@ -16,6 +16,9 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC beta 1.0.296 (app only, bridge 1.0.292): merged 256fdd5 (Antigravity: Prism Chassis flat L1 fills;
+small text Chivo Mono 550-600 to reach contrast 10, an exception to the Blex Mono 400-500 floor). NOT done: G2 check.
+
 2026-12-12 UTC beta 1.0.295 (app only, bridge 1.0.292): merged bfc803d (Antigravity: Capital Maven style, Vector
 Ledger lists and rail text) and 31c0365 (Rain Archive index selector). Running: Prism Chassis flat fills.
 NOT done: his G2 check.
