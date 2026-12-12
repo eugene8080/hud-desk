@@ -132,6 +132,16 @@ Updated 2026-12-12 UTC from the newest worklog entries:
   Telegram and exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD track 2 builds\`. Verified `tsc`, Vite
   build, Track 1 check, `tests/hud-rain-archive.test.mjs` (`5/5`), and full suite `1,876` passed / `2` skipped / `0`
   failed. Open: merge, beta, Eugene's G2 check.
+- 2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_d7193246d5f0`; branch
+  fast-forwarded to `main` `ecc8dd3`, NOT merged back): cleaned up **Settings > HUD home > Advanced** across all 6
+  registered styles and all 9 languages: `slotRows()` (`hud-catalog.ts`) + `phone-hud.ts` + `app/index.html` collapse
+  repeated `(position, kind)` slots under one group heading (`Top left box`, `Top right box`, `Upper left bars`,
+  `Lower left bars`, `Lower right bars`) with compact `1..N` numbers and full-width pickers, never repeat the field name
+  in any label, nest dependent pickers directly under their primary picker, keep unique numbered `data-slot-name` /
+  `data-slot` IDs, and preserve 0 px picker-stays-in-place scroll stability (verified in headless Edge across Phosphor
+  Strata, Prism Chassis, and Vector Ledger; before/after phone screenshots sent to Telegram). Verified `tsc`, app build,
+  Track 1 check, and full suite `1,876/1,878` pass (`2` skipped, `0` fail). Open: coordinator merge, beta, and Eugene's
+  phone check.
 - 2026-12-12 UTC beta 1.0.288 (app only, bridge 1.0.282): Veil side curves; Prism full perspective, aligned dock.
 - 2026-12-12 UTC beta 1.0.287 (app only, bridge 1.0.282): Settings wording from his pen review (nine languages).
   Running: Veil side lines, Prism full perspective.

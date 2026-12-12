@@ -89,6 +89,27 @@ bloom, and halo everywhere on Rain Archive — crisp elements only).
   `tests/hud-rain-archive.test.mjs` (`5/5` pass), and full suite `node --test --test-concurrency=8 tests/*.test.mjs`
   (`1,876` passed, `2` skipped, `0` failed). NOT done: merge to `main`, beta upload, push, or physical G2 check.
 
+2026-12-12 UTC worker hud-style-smoked-optics (Antigravity Gemini 4 Neon; task `task_d7193246d5f0`; branch
+`eugene8080/hud-style-smoked-optics` fast-forwarded to `main` `ecc8dd3`, NOT merged back, no beta, no push):
+**Settings > HUD home > Advanced grouped slot list** across all 6 registered styles and all 9 languages (Eugene's
+marked-up screenshot on 2026-12-12 striking repeated field names and repeated `"Top left box 2..5"` labels). Added
+`slotRows()` in `app/src/hud-home/hud-catalog.ts` so slots sharing a `(position, kind)` collapse under one group
+heading (`Top left box`, `Top right box`, `Upper left bars`, `Lower left bars`, `Lower right bars`, etc.) with compact
+tabular `1..N` numbers in a 20 px left gutter and full-width pickers (eliminating `"Time to market o..."` / `"NYSE ·
+New York ..."` truncation), singleton mirror partners sit cleanly side by side with headings above pickers, and single
+slots sit on one compact row; never repeats the field name in any label while keeping unique numbered `data-slot-name`
+and `data-slot` IDs plus dependent pickers (exchange, index, ticker) nested directly beneath their primary picker. Added
+the 6 plural/group heading keys (`hudKindDials`, `hudKindReadouts`, `hudKindBars`, `hudKindLists`, `hudKindArcs`,
+`hudSlotGroup`) across all 9 `app/src/i18n/*.ts` files, updated `app/src/hud-home/phone-hud.ts` and `app/index.html`
+CSS (44 px tap targets, D Lens tokens, WCAG AA contrast), and updated `tests/hud-complications.test.mjs` and
+`tests/hud-rain-archive.test.mjs` (verifying 6-style grouped headings, 1..N numbering, no repeated field names, unique
+slot names, and all 9 locales). Captured real headless-Edge 412 px dark-mode before/after phone screenshots for
+Phosphor Strata, Prism Chassis, and Vector Ledger, verified picker-stays-in-place (`dy = 0, dx = 0, dScroll = 0,
+focused = true` across `clock -> market.open`, `time -> market.open`, and `spx -> TSX`), and sent all 3 before/after
+screenshots to Eugene's Telegram. Checks: `npm --prefix app run build` (`tsc && vite build`), `node scripts/build-hud-home-app.mjs --check`, and full
+`node --test --test-concurrency=8 tests/*.test.mjs` (`1,876/1,878` pass, `2` skipped, `0` fail). Open: coordinator
+merge, beta, and Eugene's phone check.
+
 2026-12-12 UTC beta 1.0.288 (app only, bridge 1.0.282): merged fc1cce4 (Antigravity: Veil Meridian side washes
 removed for thin curved side lines like the bottom curve, 94.8% clear glass; Prism Chassis 2-point perspective on
 every element under Subtle/Full incl. Blex Mono text, post-warp cap >= 4.5 px; 27 px dock aligned with the lower

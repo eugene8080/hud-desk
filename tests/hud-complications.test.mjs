@@ -320,12 +320,13 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
   assert.equal(host.querySelectorAll('.hud-slot').length, hud.base.slots.length);
   assert.equal(host.querySelectorAll('.hud-pair').length, 5, 'five mirror pairs side by side');
   const nvda = () => host.querySelector('[data-slot="nvda"]');
-  assert.match(nvda().querySelector('.hud-slot-t').textContent, /^Lower left box: Price · NVDA$/);
-  assert.match(host.querySelector('[data-slot="spx"] .hud-slot-t').textContent, /^Top left dial: Index move · S&P 500$/);
-  assert.match(host.querySelector('[data-slot="ndx"] .hud-slot-t').textContent, /^Upper left dial: Index move · Nasdaq 100$/);
-  // Every row title is distinct.
+  assert.match(nvda().querySelector('.hud-slot-t').textContent, /^Lower left box$/);
+  assert.match(host.querySelector('[data-slot="spx"] .hud-slot-t').textContent, /^Top left dial$/);
+  assert.match(host.querySelector('[data-slot="ndx"] .hud-slot-t').textContent, /^Upper left dial$/);
+  // Every slot label is distinct and never repeats the field name already shown in the picker.
   const titles = [...host.querySelectorAll('.hud-slot-t')].map(n => n.textContent);
   assert.equal(new Set(titles).size, titles.length, titles.join(' | '));
+  for (const t of titles) assert.ok(!t.includes(':'), `slot label does not repeat field name: ${t}`);
   // The battery of a phone without the API is listed but cannot be picked.
   const phoneOpt = [...host.querySelector('[data-slot="spx"] select').options].find(o => o.value === 'battery.phone');
   assert.equal(phoneOpt.disabled, true);
@@ -535,15 +536,21 @@ test('retired Smoked Strata selection on a phone falls back to Vector Ledger wit
   assert.equal(hud.frame().tiles.length, 4, 'fallback frame renders cleanly');
 });
 
-test('every registered HUD style has unique slot names in Settings > HUD home (repeats numbered 1..N)', () => {
+test('every registered HUD style groups repeated slots under one heading, numbers 1..N, never repeats field names, and keeps unique slot names', () => {
   const { hud } = controller({ demo: true });
+  for (const lang of i18n.LANGS) {
+    const dict = i18n.dictionaryFor(lang);
+    for (const k of ['hudKindDials', 'hudKindReadouts', 'hudKindBars', 'hudKindLists', 'hudKindArcs', 'hudSlotGroup']) {
+      assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `${lang}.${k}`);
+    }
+  }
   for (const style of hud.styles()) {
     const shown = style.design.slots.filter(s => s.show);
     const nums = catalog.slotNumbers(style.design);
     const names = shown.map(s => phoneHudMod.slotName(s, nums.get(s.id)));
     assert.equal(new Set(names).size, shown.length, `${style.id} has duplicate slot names: ${names.join(', ')}`);
 
-    // Verify rendered Settings > HUD home DOM titles carry those unique slot names too.
+    // Verify rendered Settings > HUD home DOM carries unique [data-slot-name], grouped 1..N numbers, and no repeated field names.
     const { document } = parseHTML('<div id="hud-style"></div><div id="hud-slots"></div><button id="hud-reset"></button>');
     const card = phoneHudMod.createPhoneHud(document, {
       design: () => style.design, hud: () => hud.hud, overrides: () => ({}), save: async () => {},
@@ -554,11 +561,26 @@ test('every registered HUD style has unique slot names in Settings > HUD home (r
       weatherChanged: () => {},
     });
     card.render();
-    const domNames = [...document.querySelectorAll('#hud-slots .hud-slot .hud-slot-t')].map(el => el.textContent.split(':')[0].trim());
-    assert.equal(domNames.length, shown.length, `${style.id} renders every slot row`);
+    const slotEls = [...document.querySelectorAll('#hud-slots .hud-slot')];
+    const domNames = slotEls.map(el => el.dataset.slotName);
+    assert.equal(domNames.length, shown.length, `${style.id} renders every slot`);
     assert.equal(new Set(domNames).size, shown.length, `${style.id} DOM slot names are unique: ${domNames.join(', ')}`);
+    // No visible heading or label repeats a field name (no ': <field>').
+    for (const el of document.querySelectorAll('#hud-slots .hud-group-h, #hud-slots .hud-slot .hud-slot-t')) {
+      assert.ok(!el.textContent.includes(':'), `${style.id} label must not repeat field name: ${el.textContent}`);
+    }
+    // Every multi-slot group has one heading and 1..N numbered children (no repeated .hud-slot-t inside).
+    for (const grp of document.querySelectorAll('#hud-slots .hud-group')) {
+      const heading = grp.querySelector('.hud-group-h');
+      assert.ok(heading && heading.textContent.trim().length > 0, `${style.id} group has heading`);
+      const numsInGrp = [...grp.querySelectorAll('.hud-slot-n')].map(n => n.textContent);
+      assert.deepEqual(numsInGrp, numsInGrp.map((_, i) => String(i + 1)), `${style.id} "${heading.textContent}" numbers 1..N`);
+      assert.equal(grp.querySelectorAll('.hud-slot-t').length, 0, `${style.id} group does not repeat heading on each picker`);
+    }
 
     if (style.id === 'phosphor-strata') {
+      const headings = [...document.querySelectorAll('#hud-slots .hud-group-h')].map(h => h.textContent);
+      assert.deepEqual(headings, ['Top left box', 'Top right box', 'Lower left bars', 'Lower right bars']);
       for (const expected of ['Lower left bar 1', 'Lower left bar 5', 'Lower right bar 1', 'Lower right bar 5', 'Lower left list', 'Lower right list']) {
         assert.ok(domNames.includes(expected), `Phosphor Strata includes "${expected}" (got ${domNames.join(', ')})`);
       }
