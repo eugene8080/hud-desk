@@ -106,9 +106,12 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-11 UTC from the newest worklog entries:
+Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker extra-dimming (OpenAI Codex GPT-6.2 Sol, NOT merged). Extra dimming applies at the shared
+  text and image output for the HUD and all six modules. The HUD long-press menu switches registered HUD styles
+  using the phone's preference. G2 simulator verified Off / 7 / 14 on 31 views. Physical G2 verification is open.
 - 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): HUD style fixes, News Chrome-tab recovery, Extra dimming
-  everywhere. Open: Eugene reloads the extension in Work Chrome; G2 checks.
+  in Reader. Open: Eugene reloads the extension in Work Chrome; G2 checks.
 - 2026-12-11 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_db48347ebb8c`; branch on `main`
   `5cbb32f`, NOT merged back): switched **Rain Archive** (`app/src/hud-home/styles/rain-archive.ts`) feeds, meters, and
   secondary text under 7 px from Scientifica bitmap to smooth `Blex Mono` sized by cap height (`4.5 px` cap selected

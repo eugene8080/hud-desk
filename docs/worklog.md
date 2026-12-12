@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker extra-dimming (OpenAI Codex GPT-6.2 Sol, NOT merged). Fast-forwarded to `main` at
+`74e061e` before the change. The same `reader-ink` setting dims app-owned text, borders, picture tiles and status
+icons across the HUD, six modules, module strip, settings pickers, app-drawn action menus and error pages.
+The output scales finished images once, with no HUD style-file edits. The firmware's own long-press
+popup provides action names and IDs only. The app cannot set its colour.
+The HUD long-press menu opens Extra dimming and the registered HUD style picker. The picker marks the current
+style, shares `hud-style` with the phone, returns to the HUD after selection and keeps each style's own overrides.
+G2 simulator Demo and synthetic AI Chat verified 93 combinations across 31 view and font or style combinations.
+Off / 7 / 14 emitted native colours 4 / 3 / 1 and Gray4 peaks 15 / 8 / 1 on the two HUD styles, Markets
+charts and Terminus module lists and pages. The simulator's phone style picker followed the glasses selection.
+The app build passed. The full suite passed 1,871 tests with two skipped and zero failures.
+Physical G2 check is open. No new beta, push or merge to main.
+
 2026-12-11 UTC beta 1.0.282 (bridge 1.0.282, extension 1.0.12): merged 5cbb32f (perspective text, shared text-warp.ts,
 Veil washes; Antigravity), e236e91 (darker fills <= level 2 and >= 10-level text contrast for Smoked Optics, Smoked
 Strata, Phosphor Strata; Antigravity), 5997812 (Rain Archive small text in smooth Blex Mono by cap height 4.5 px;
