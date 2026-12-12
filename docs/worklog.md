@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker reader-back-fixes (Codex, task `task_dc7dd011eba2`, NOT merged).
+Restored the selected headline, paper and PC library folder after Back. A single metered paper now
+requests seven headlines per native page, leaving two body rows for the tab and budget. Pixel pages
+reserve the same two rows. The phone mirror uses the same titles and ranges.
+Seven focused UI tests failed with the production edits reversed to main `2a063ca` and passed after
+restoration. They read the cursor after Back, check a folder across a page boundary, exercise the
+phone filter and offline copies, and follow all headlines across a metered page break.
+App TypeScript and the Vite build passed. Before incorporating the website update, the full suite
+passed 1,914 tests with two platform skips. Integration and release remain with the coordinator.
+
 2026-12-12 UTC worker website-markets (Antigravity Gemini 4 Neon, task `task_8ab55b1ea1fd`, NOT merged): updated the
 static website (`site/`) for HUD home and Markets ahead of the public Finance release and FMP affiliate review.
 - Added the **HUD home** section (`#hud-home`) right after the hero, describing the start screen (time, weather via

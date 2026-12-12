@@ -5421,7 +5421,7 @@ test('working words last five seconds and Braille patterns are distinct', () => 
   assert.equal(new Set(statusExports.SPINNER.map(s => JSON.stringify(statusExports.statusPixels(s)))).size, 10);
 });
 
-const cursorRow = h => (h.upgrades.findLast(u => u.containerName === 'menu-cursor') ?? container(h, 'menu-cursor')).content.split('\n').findIndex(row => row.startsWith('>'));
+const cursorRow = h => (container(h, 'menu-cursor') ?? h.upgrades.findLast(u => u.containerName === 'menu-cursor')).content.split('\n').findIndex(row => row.startsWith('>'));
 const typeInto = (h, id, value) => { const el = h.elements.get(id); el.value = value; el.listeners.input?.(); return h.flush(); };
 const inField = id => ({ target: { tagName: id === 'compose-body' || id === 'reply-text' ? 'TEXTAREA' : 'INPUT', id, blur() {} } });
 
@@ -12114,6 +12114,8 @@ test('Library: the PC tab shows roots; a folder page with its rows; Back goes up
   // Back to the library page, Recently opened, then back to the Reader list on the PC tab.
   await h.back();
   assert.match(container(h, 'head').content, /^\[Library\]/);
+  assert.equal(cursorRow(h), 2, 'Back selects Books at the library root');
+  assert.equal(readerRows(h)[cursorRow(h) - 1], 'Books');
   await h.pickRow(1);
   assert.deepEqual(calls.recent, [0]);
   assert.match(container(h, 'head').content, /^\[Recently opened\]/);
@@ -12245,6 +12247,8 @@ test('News: a click opens the article; a double-click returns to the News tab; L
   await h.back();
   assert.match(container(h, 'head').content, /^\[Reader\]/);
   assert.match(readerRows(h)[0], /\[Feed/);
+  assert.equal(cursorRow(h), 2, 'Back selects the headline that opened the article');
+  assert.equal(readerRows(h)[cursorRow(h) - 1], 'Markets open higher');
 });
 
 test('News: several feeds show under the News tab; a failed fetch shows its reason and a click reads the feed\'s preview', async () => {
@@ -12655,6 +12659,10 @@ test('Location row: a paper opened from the filtered Feed tab has the row and sw
   assert.deepEqual(state(), ['news']);
   expectRow('Location: Phone', 'paper, filtered');
   await h.back(); // the Feed tab, filtered
+  await h.pickRow(3);
+  await h.back();
+  assert.match(readerRows(h)[0], /\[Feed/);
+  assert.equal(cursorRow(h), 3, 'Back from the phone copies selects their paper on the filtered tab');
   await h.pickRow(2); // the same paper again, from the filtered Feed tab
   expectRow('Location: Phone', 'paper opened from the filtered Feed tab');
   await h.menu(1133);
@@ -12842,24 +12850,79 @@ test('News: the list of feeds pages under the News tab (10 and 30 feeds, native 
       await h.scroll('down');
       if (native) assert.equal(container(h, 'menu-count').content.trim(), `${size + 1}-${Math.min(count, 2 * size)} of ${count}`, 'the second page');
       if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1}`);
-      await h.pickRow(2);
-      assert.equal(calls.list.at(-1)[0], feeds[size].id, `${font} ${count}: the first feed of page two`);
+      await h.pickRow(3);
+      assert.equal(calls.list.at(-1)[0], feeds[size + 1].id, `${font} ${count}: the second feed of page two`);
       await h.back();
       if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1}`, 'back on page two');
-      await h.pickRow(2);
-      assert.equal(calls.list.at(-1)[0], feeds[size].id, 'the cursor is on the feed it came from');
-      await h.back();
+      if (native) assert.equal(cursorRow(h), 3, 'Back selects the second paper on page two');
+      else assert.deepEqual(cursorRows(listScreen(h), font), [3], 'Back paints the cursor on the second paper');
       if (native) {
         assert.match(container(h, 'head').content, /^\[Reader\]/);
         assert.equal(readerRows(h)[1], `Feed number ${size + 1}`, 'still on page two after back');
-        // From the first feed, keep swiping up through the tab onto page one.
+        // Keep swiping up through the tab onto page one.
         for (let i = 0; i < size + 2; i++) await h.scroll('up');
         assert.equal(container(h, 'menu-count').content.trim(), `1-${size} of ${count}`, 'swipes up reach page one');
       }
     } else {
       await h.pickRow(2);
       assert.equal(calls.list.at(-1)[0], feeds[0].id, `${font} ${count}: opens the first feed`);
+      await h.back();
+      assert.deepEqual(cursorRows(listScreen(h), font), [2]);
     }
+  }
+});
+
+test('News: a full metered Feed page fits the body and paging reaches every headline', async () => {
+  for (const font of ['native', 'terminus']) {
+    const bodyRows = font === 'native' ? 9 : fineExports.fineListLayout(font).rows - 1;
+    const docs = readerFixture();
+    const paper = { id: NEWS_FEED, name: 'Wire', access: 'metered', allowance: 5 };
+    withNews(docs, { feeds: [paper] });
+    const headlines = Array.from({ length: bodyRows - 1 }, (_, i) => ({ key: String(i), title: `Story ${i + 1}`, state: 'ready' }));
+    docs.reader.newsList = async (_id, page, size) => ({ feed: paper, total: headlines.length,
+      items: headlines.slice(page * size, (page + 1) * size), hasMore: (page + 1) * size < headlines.length });
+    const h = await moduleHarness({ paired: true, capabilities: { modules: ['reader'], readerNews: 1 },
+      storage: { code: 'eho1.fixture.code', module: 'reader', 'list-text': font }, reader: docs.reader });
+    await h.pickRow(1);
+    const rows = () => [...h.phoneState.mirror.rows].map(row => row.title);
+    if (font === 'native') {
+      assert.equal(readerRows(h).length, bodyRows, 'tab, budget and headlines fill nine body rows');
+      assert.match(readerRows(h)[0], /\[Feed/);
+      assert.deepEqual(readerRows(h).slice(1), rows());
+    }
+    assert.match(rows()[0], /0 of 5 used/);
+    assert.equal(rows().length + 1, bodyRows, 'the phone shows the same budget and headline page');
+    const firstPage = rows().slice(1);
+    assert.equal(h.phoneState.mirror.count, `1-${bodyRows - 2} of ${headlines.length}`);
+    await h.key('PageDown');
+    assert.deepEqual([...firstPage, ...rows().slice(1)], headlines.map(item => item.title));
+    if (font === 'native') assert.deepEqual(readerRows(h).slice(1), rows());
+    await h.pickRow(3);
+    await h.back();
+    if (font === 'native') assert.equal(cursorRow(h), 3);
+    // The budget heading is flush left and also puts ink in the cursor column at row 2.
+    else assert.deepEqual(cursorRows(listScreen(h), font).filter(row => row !== 2), [3]);
+    assert.equal(rows()[1], headlines.at(-1).title);
+    await h.key('PageUp');
+    assert.deepEqual(rows().slice(1), firstPage);
+  }
+});
+
+test('Library: Back selects the same folder when the PC tab and root picker paginate differently', async () => {
+  for (const font of ['native', 'terminus']) {
+    const docs = readerFixture();
+    const calls = withLibrary(docs);
+    const roots = Array.from({ length: 10 }, (_, i) => ({ id: String(i), label: `Folder ${i + 1}`, available: true }));
+    docs.reader.library = async () => ({ roots });
+    const h = await libraryHarness(docs, { 'reader-tab': 'pc', 'list-text': font });
+    if (font === 'native') await h.key('PageDown');
+    await h.pickRow(font === 'native' ? 3 : 11); // Ninth folder in both fonts.
+    assert.equal(calls.browse.at(-1)[0], roots[8].id);
+    await h.back();
+    if (font === 'native') {
+      assert.equal(cursorRow(h), 2);
+      assert.equal(readerRows(h)[cursorRow(h) - 1], 'Folder 9');
+    } else assert.deepEqual(cursorRows(listScreen(h), font), [10]);
   }
 });
 
@@ -12916,6 +12979,8 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
   assert.ok(!calls.includes('news') && !calls.includes('newsList'));
   await h.pickRow(2);
   assert.ok(readerOpen(h), 'the saved article is open');
+  await h.back();
+  assert.equal(cursorRow(h), 2, 'Back selects the saved headline offline');
 });
 
 test('offline: nothing saved shows an empty list; Demo mode and other modules keep today\'s offline page', async () => {
