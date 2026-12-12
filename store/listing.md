@@ -1,7 +1,9 @@
 # Even Hub listing — Orca Glass
 Updated: 2026-12-12
 
-## Draft: resubmission with the HUD home (prepared 2026-12-12; Finance track; build to be chosen, beta 1.0.298 or later; NOT submitted)
+## Resubmission with the HUD home: 1.0.300 SUBMITTED by Eugene 2026-12-12 05:54 UTC (Finance, entry ID 22, In review)
+
+Checked in the portal after submit (coordinator, 2026-12-12): description = store/description.txt (HUD home line); screenshots = portal-1298 with Capital Maven first (transparent); privacy PDF updated by Eugene; build note = the public 'new since 1.0.233' note. 1.0.273's entry had shown 'Changes requested' (reason not seen) before this. NOT as intended: the entry text kept the 1.0.273 wording (no HUD home sentence; the portal offers only Withdraw, left as is); the listing's Permissions list shows Network and G2-microphone only (likely the live 1.0.233; 1.0.300 adds location for weather; recheck after approval). Publish before 20 Dec 16:00 UTC.
 
 Plan (Eugene, 2026-12-11/12): keep 1.0.273 in review as the safety net; submit the HUD home build around 14-15 Dec with 'Add to submission', Finance. If 1.0.273 is published first, write the note as 'new since 1.0.273'.
 

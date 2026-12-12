@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC Eugene SUBMITTED 1.0.300 (HUD home + Markets) to the Finance track, 05:54 UTC, In review (entry 22). Open: approval, then he publishes before 20 Dec 16:00 UTC (store/listing.md).
 - 2026-12-12 UTC worker regression-guards (Codex, task `task_29796b229bca`, NOT merged). Added seven 576 × 288,
   16-level Demo HUD golden images and `npm run golden:update`. The Windows test workflow uses Node 24.23.0 and
   runs on every push and on pull requests to main. The first hosted run awaits the coordinator's merge and push.
