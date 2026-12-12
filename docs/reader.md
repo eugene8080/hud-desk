@@ -956,6 +956,25 @@ the site's grant. For `navigation-failed:tabs-busy`, finish any tab drag and try
 If `navigation-failed:open-tab` persists with a regular window open, quit and reopen that Chrome
 profile, then try the article again. In each case, the extension opens an inactive capture tab.
 
+##### Fetch log (extension 1.0.13)
+
+In the Chrome profile that fetches your articles, open `chrome://extensions`, enable **Developer mode**,
+and click **Reload** on **Send to HUD Desk** after updating the checkout. Open **Details → Extension options →
+Fetch log**. The page shows the latest 200 completed attempts in that profile, newest first. Each row has its
+UTC time, site, article URL, result, fixed code, anonymous profile tag, timings, and the bridge's answer.
+**Failed** includes partial captures and paywalls. **Copy for support** copies the selected view as text.
+Reports include the URL path and omit query strings, fragments, credentials, and article text.
+
+The bridge verdict describes the submitted Chrome capture. A partial or paywalled capture can still be
+followed by another profile's full capture or a successful fallback. With a normal bridge token on a private
+host, `GET /api/reader/browser-diagnostics` returns the last 200 such bridge verdicts in memory. It adds the
+wake source and validated counts and timings without exposing URLs, page content, or claim tokens.
+
+From the phone's **Feed**, swipe left on a headline to remove it from that feed. **Undo** is available for
+five seconds. The phone headline has **Fetch again**. On G2, long-press the headline row or the open article
+and choose **Fetch again**. The Feed shows the fetching marker until the attempt settles. Listed sites use
+the PC's Chrome when its profile is available.
+
 The private bridge's `/api/reader/browser-jobs/wake` WebSocket takes the add-only key in its first message.
 It sends only a `job available` notice. Chrome sends a keepalive every 20 seconds, within the 30-second
 service-worker activity window supported since Chrome 116. The extension requires Chrome 120 and retries
@@ -970,6 +989,7 @@ The extension generates the profile ID and keeps it in Chrome's local extension 
 `{ action: 'fail', jobId, claim, reason }`. A successful capture is posted to `/api/reader/page` with
 `jobId` and `claim` beside `url`, `title` and `html`. The bridge accepts one report for a live claim and
 uses the original link's Reader record for the result. These routes expose no stored Reader documents.
+Chrome 1.0.13 sends `diagnostics: true` on capture reports to receive the bridge verdict and timings.
 Each completed or expired job writes a URL-free `browser timing` line with milliseconds from queue to claim
 and from claim to page submission for the latest attempt. A missing stage is `-`. The optional claim field
 `wake` records `push` or `alarm`. Claims that omit it log `unknown`.

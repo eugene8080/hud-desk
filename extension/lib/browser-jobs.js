@@ -3,6 +3,7 @@ import { copyPage, MAX_PAGE_HTML_BYTES, PAGE_DROP } from './send-core.js';
 import { bridgePost, hasAccess, readSetup } from './extension-store.js';
 import { BROWSER_ROUTE, wireBrowserWake } from './browser-wake.js';
 import { pageAccess, partMissing } from './page-access.js';
+import { appendFetchLog } from './fetch-log.js';
 
 export { BROWSER_ROUTE };
 export const BROWSER_ALARM = 'hud-desk-browser-jobs';
@@ -437,25 +438,39 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
       const taken = await jobRequest({ action: 'claim', jobId, profileId, wake });
       if (!taken.ok || taken.data.job?.id !== jobId || typeof taken.data.job.claim !== 'string') continue;
       attempted.add(jobId);
-      await captureClaim(setup, jobRequest, taken.data, permitted);
+      await captureClaim(setup, jobRequest, taken.data, permitted, profileId);
       return true;
     }
   }
 
-  async function captureClaim(setup, jobRequest, { job, sites }, permitted) {
+  async function captureClaim(setup, jobRequest, { job, sites }, permitted, profileId) {
     const jobId = job.id;
-    const fail = async (reason, status) => {
+    const at = now();
+    let captureMs;
+    let postMs;
+    let waited;
+    const save = ({ outcome, code, verdict, httpStatus } = {}) => {
+      const data = verdict && typeof verdict === 'object' ? verdict : {};
+      return appendFetchLog(chrome.storage.local, { at, url: job.url, profile: profileId.slice(0, 6),
+        result: outcome ?? data.outcome, code: code ?? data.code, verdict: data.code,
+        queueMs: data.queueMs, receiveMs: data.receiveMs, parseMs: data.parseMs,
+        captureMs: captureMs ?? now() - at, postMs, httpStatus,
+        paywall: waited?.paywall, paywallWaitMs: waited?.paywallWaitMs,
+        placeholder: waited?.placeholder, placeholderWaitMs: waited?.placeholderWaitMs }).catch(() => {});
+    };
+    const fail = async (reason, status, httpStatus = status) => {
       const details = status === undefined ? { reason } : { reason, status };
       await chrome.storage.local.set({ [BROWSER_FAILURE_STORE]: { ...details, at: Date.now() } }).catch(() => {});
-      const report = { action: 'fail', jobId, claim: job.claim, ...details };
-      const result = await jobRequest(report);
+      const report = { action: 'fail', jobId, claim: job.claim, diagnostics: true, ...details };
+      let result = await jobRequest(report);
       // An older bridge only accepts its original reason strings.
       if (result.status === 400) {
         const legacy = { 'no-host-access': 'no access', 'login-or-challenge': 'login or challenge',
           'load-timeout': 'timeout', 'navigation-blocked': 'refused' };
         const base = reason.split(':', 1)[0];
-        await jobRequest({ ...report, reason: legacy[base] ?? 'capture failed', status: undefined });
+        result = await jobRequest({ ...report, reason: legacy[base] ?? 'capture failed', status: undefined });
       }
+      await save({ outcome: 'failed', code: reason, verdict: result.data.verdict, httpStatus: httpStatus ?? result.status });
     };
     // A settings edit can remove a site between polling and claiming. Intersect with the new list.
     const stillListed = browserSites(sites) ?? [];
@@ -466,19 +481,23 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
     const budgetMs = Math.min(CAPTURE_MS, job.remainingMs);
     const signal = timeout(budgetMs);
     const links = job.links === true;
-    const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs, links });
+    const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs, links }).catch(() => ({ error: 'script-failed' }));
+    captureMs = now() - at;
     if (copied.error) return await fail(copied.error);
     if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('navigation-blocked');
-    const waited = {
+    waited = {
       ...(copied.paywall ? { paywall: copied.paywall, paywallWaitMs: copied.paywallWaitMs } : {}),
       ...(copied.placeholder ? { placeholder: copied.placeholder, placeholderWaitMs: copied.placeholderWaitMs } : {}),
       ...(links && Number.isSafeInteger(copied.linkCount) ? { linkCount: copied.linkCount,
         linksGrew: copied.linksGrew === true } : {}),
     };
     const sent = await bridgePost(fetch, setup, '/api/reader/page',
-      { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html, ...waited }, signal);
-    if (sent.status === 413) await fail('page-too-large');
+      { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html, diagnostics: true, ...waited }, signal);
+    postMs = now() - at - captureMs;
+    if (sent.status === 413) await fail('page-too-large', undefined, 413);
     else if (!sent.ok) await fail('post-failed', sent.status || undefined);
+    else await save({ httpStatus: sent.status, verdict: sent.data.verdict ?? (sent.data.teaser
+      ? { outcome: 'partial', code: 'teaser-legacy' } : { outcome: 'full', code: 'accepted-legacy' }) });
   }
 
   return { poll };

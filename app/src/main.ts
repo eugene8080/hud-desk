@@ -66,7 +66,7 @@ import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle,
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
 import { feedColumns, headlineColumns, newsListHead } from './reader-news';
-import { mirrorRows, mirrorTabs, type ReaderMirror } from './reader-mirror';
+import { mirrorRows, mirrorTabs, type MirrorHeadline, type ReaderMirror } from './reader-mirror';
 import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, serializePhoneOnly, type PhoneOnly, type ReaderTab } from './reader-tabs';
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
@@ -1943,7 +1943,7 @@ type SessionMenuScreen = Extract<Screen, { kind: 'list' }>;
 type ListStride = { size: number; limit: number; first: number };
 // mirror (phone-mirror-reader, 2026-12-07): a Reader list publishes what it shows to the phone's Documents card: its tab,
 // the place in the tab (a paper's name), the tab row's lead (columns the card skips) and the documents behind the rows.
-type ReaderMirrorSpec = { tab: ReaderTab; place: string; lead: number; items?: readonly (ReaderItem | undefined)[] };
+type ReaderMirrorSpec = { tab: ReaderTab; place: string; lead: number; items?: readonly (ReaderItem | undefined)[]; headlines?: readonly MirrorHeadline[] };
 type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'> & { stride?: ListStride; mirror?: ReaderMirrorSpec };
 const moduleCache = new Map<GlassModule, { page: number; content: ModuleListContent }>();
 const moduleStrides: Partial<Record<GlassModule, ListStride>> = {};
@@ -2453,7 +2453,8 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   if (module === 'reader' && screen.mirror) {
     const spec = screen.mirror;
     publishReaderMirror(spec.tab, spec.place, mirrorRows(screen.columns ?? [], { skip: spec.lead, firstItem: screen.firstItem ?? 0,
-      itemCount: screen.itemCount ?? 0, items: spec.items, pick: index => pickFromPhone(() => screen.onPick(index)) }), screen.count ?? '', spec.lead > 0);
+      itemCount: screen.itemCount ?? 0, items: spec.items, headlines: spec.headlines,
+      pick: index => pickFromPhone(() => screen.onPick(index)) }), screen.count ?? '', spec.lead > 0);
   }
   const items = [rowZeroButton(module, screen as SessionMenuScreen), ...screen.items];
   // keepRow: a refresh that moved the row under the cursor (the Reader: a new document on top).
@@ -3209,24 +3210,28 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
     const headlines = feed.headlines.filter(h => store?.has(h.id)).sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
     const pageCount = Math.max(1, Math.ceil(Math.max(1, headlines.length) / size));
     page = Math.max(0, Math.min(page, pageCount - 1));
-    const shownHeadlines = headlines.slice(page * size, (page + 1) * size);
+    const shownHeadlines = headlines.slice(page * size, (page + 1) * size).map(h => phoneNewsHeadline(feed.id, h, store));
     const now = Date.now();
     const body: SessionColumns[] = shownHeadlines.length
-      ? shownHeadlines.map(h => markRow(headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id, opened: !!store?.info(h.id)?.opened }, now), filtered))
+      ? shownHeadlines.map(h => markRow(headlineColumns(h, now), filtered))
       : [{ marker: '', title: tr('offlineNewsEmpty'), right: '' }];
     const columns = [tabRow!, ...body];
     const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-      mirror: { tab: 'news', place: feed.name, lead }, count: rangeLabel(page * size, shownHeadlines.length, headlines.length), unread: savedUnread, omitUnread: true,
+      mirror: { tab: 'news', place: feed.name, lead, headlines: filtered ? mirrorNewsHeadlines(feed.id, shownHeadlines, refreshVisibleNews) : undefined },
+      count: rangeLabel(page * size, shownHeadlines.length, headlines.length), unread: savedUnread, omitUnread: true,
       firstItem: lead, itemCount: shownHeadlines.length, items: columns.map(compactRow),
-      headings: shownHeadlines.length ? undefined : [1 + lead], menuActions: [refresh, ...phoneMenu],
+      headings: shownHeadlines.length ? undefined : [1 + lead], menuActions: [refresh, ...phoneMenu,
+        ...(filtered ? newsRefetchMenu(feed.id, () => shownHeadlines[positions.reader.cursor - lead - 1],
+          () => readerOfflineHome(page, positions.reader.cursor)) : [])],
       onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
       onNextPage: (page + 1) * size < headlines.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
       onPick: i => {
         if (i < lead) { cycleReaderTab(1, tabs); return; }
         const headline = shownHeadlines[i - lead];
-        if (!headline || !store) return;
-        const item = infoToItem(store.info(headline.id)!);
-        void openDocument(item, () => { void readerOfflineHome(page, 1); });
+        const info = headline?.id && store?.info(headline.id);
+        if (!info) return;
+        const back = () => { void readerOfflineHome(page, 1); };
+        void openDocument(infoToItem(info), back, false, filtered ? () => refetchNewsOnGlasses(feed.id, headline, back) : undefined);
       },
     }, mounted);
     probeAfter(shown);
@@ -3344,28 +3349,32 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   const pages = Math.max(1, Math.ceil(headlines.length / size));
   state.page = Math.max(0, Math.min(state.page, pages - 1));
   const first = state.page * size;
-  const shown = headlines.slice(first, first + size);
+  const shown = headlines.slice(first, first + size).map(h => phoneNewsHeadline(feed.id, h, store));
   const now = Date.now();
   const head = moduleButton(feed.name);
-  const columns: SessionColumns[] = shown.map(h => markRow(headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id, opened: !!store?.info(h.id)?.opened }, now), !bridgeAway));
+  const columns: SessionColumns[] = shown.map(h => markRow(headlineColumns(h, now), !bridgeAway));
   const items = [head, ...columns.map(compactRow)];
   const cursor = state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
   state.cursor = cursor;
   const stay = async () => {};
   const backToList = () => { void showOfflineNewsList(state); };
-  const screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
+  const screen: Extract<Screen, { kind: 'list' }> = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
     count: rangeLabel(first, shown.length, headlines.length), menuActions: offlineNewsLocationMenu(state),
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showOfflineNewsList(state); } : stay,
     onNextPage: first + size < headlines.length ? () => { state.page++; state.cursor = 1; return showOfflineNewsList(state); } : undefined,
     onBack: () => { if ((offlineStore?.feeds() ?? []).filter(f => f.headlines.length).length > 1) void showOfflineNewsFeeds(state); else leaveOfflineNews(state); },
     onPick: i => {
       const h = shown[i - 1];
-      const info = h && store.info(h.id);
+      const info = h?.id && store.info(h.id);
       if (!info) return;
       state.cursor = i;
-      void openDocument(infoToItem(info), backToList);
-    } }, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showOfflineNewsList(state); });
+      void openDocument(infoToItem(info), backToList, false, bridgeAway ? undefined : () => refetchNewsOnGlasses(feed.id, h, backToList));
+    } };
+  const refresh = () => { state.cursor = screen.selected ?? 1; return showOfflineNewsList(state); };
+  if (!bridgeAway) screen.menuActions?.push(...newsRefetchMenu(feed.id, () => shown[(screen.selected ?? 0) - 1], refresh));
+  withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showOfflineNewsList(state); });
   publishReaderMirror('news', feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length,
+    headlines: bridgeAway ? undefined : mirrorNewsHeadlines(feed.id, shown, () => current === screen ? refresh() : undefined),
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
 }
@@ -4858,11 +4867,20 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       const headRow: SessionColumns | null = head ? { marker: '', title: head, right: '', preserveSuffix: false } : null;
       const columns = [tabRow, ...(headRow ? [headRow] : []), ...body];
       const headOffset = headRow ? 1 : 0;
+      const first = lead + headOffset;
+      const redraw = () => {
+        const screen = current;
+        if (screen?.kind === 'list' && screen.module === 'reader' && readerTab === 'news' && positions.reader.page === page && !modulePending) {
+          return readerHome(page, undefined, screen);
+        }
+      };
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-        mirror: { tab: 'news', place: result.feed.name || feed.name, lead }, count: rangeLabel(page * size, result.items.length, result.total), unread: savedUnread, omitUnread: true,
-        firstItem: lead + headOffset, itemCount: result.items.length, items: columns.map(compactRow),
+        mirror: { tab: 'news', place: result.feed.name || feed.name, lead, headlines: mirrorNewsHeadlines(feed.id, result.items, redraw) },
+        count: rangeLabel(page * size, result.items.length, result.total), unread: savedUnread, omitUnread: true,
+        firstItem: first, itemCount: result.items.length, items: columns.map(compactRow),
         headings: [...(headRow ? [1 + lead] : []), ...(result.items.length ? [] : [1 + lead + headOffset])],
-        menuActions: [refresh, ...phoneMenu],
+        menuActions: [refresh, ...phoneMenu, ...newsRefetchMenu(feed.id, () => result.items[positions.reader.cursor - first - 1],
+          () => readerHome(page, positions.reader.cursor))],
         onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
         onNextPage: result.hasMore ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
         onPick: i => {
@@ -5015,7 +5033,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
 // returnTo: where a double-click goes instead of the Reader list (a library folder page; the Chat or Email page a PDF or
 // link was added from, 2026-12-06), also from the failed-link page and the engine choice page. remember: put it in the
 // Recent places (a document opened from a chat is; one opened from a library list is not).
-async function openDocument(item: ReaderItem, returnTo?: () => void, remember = !returnTo) {
+async function openDocument(item: ReaderItem, returnTo?: () => void, remember = !returnTo, refetchNews?: () => unknown) {
   if (remember) visit({ key: `reader:${item.id}`, label: readerTitle(item), module: 'reader', open: () => openDocument(item) }, true);
   // A failed link with no text: its reason and Fetch again / Save to Wayback…, not an empty page.
   if (readerDocs.opensOnActions(item)) return showFailedLink(item, 0, returnTo);
@@ -5028,6 +5046,7 @@ async function openDocument(item: ReaderItem, returnTo?: () => void, remember = 
   const owner = current;
   const revision = moduleRevision;
   const doc = openDoc = new DocReader(item, offlineLink);
+  if (refetchNews) newsDocumentRefetch.set(doc, refetchNews);
   // Delete from inside the document (Eugene, 2026-11-30: 'tap and hold ... from the article itself'):
   // a hold opens the Yes/No screen; No goes back to this page. A hold is free in a Reader document (in
   // Coding and Chat it starts voice input; the long-press menu is the firmware's other gesture).
@@ -5244,6 +5263,7 @@ const PDF_SETTING_MENU_ID = 1119;
 const DELETE_LIST_MENU_ID = 1117;
 // A link document (2026-11-30): Fetch again, and for a failed one Save to Wayback… (it asks first).
 const LINK_MENU_ID: Record<LinkAction, number> = { refetch: 1115, archive: 1116 };
+const newsDocumentRefetch = new WeakMap<DocReader, () => unknown>();
 function documentMenu(screen: TextScreen, doc: DocReader) {
   // 'Keep on phone' / 'Remove from phone' (2026-12-07): the label follows the document's state on the phone.
   const kept = offlineStore?.info(doc.item.id)?.pinned === true;
@@ -5260,10 +5280,12 @@ function documentMenu(screen: TextScreen, doc: DocReader) {
       { id: DELETE_MENU_ID, label: tr('readerDelete'), run: pc(tr('readerDelete')) },
     ];
   }
+  const refetchNews = newsDocumentRefetch.get(doc);
   return [
     ...documentNavigationMenu(screen, doc),
     ...keepRows,
-    ...readerDocs.linkActions(doc.item).map(action => ({ id: LINK_MENU_ID[action], label: linkActionLabel(action),
+    ...(refetchNews ? [{ id: LINK_MENU_ID.refetch, label: linkActionLabel('refetch'), run: refetchNews }] : []),
+    ...readerDocs.linkActions(doc.item).filter(action => action !== 'refetch' || !refetchNews).map(action => ({ id: LINK_MENU_ID[action], label: linkActionLabel(action),
       run: (up?: Up) => runLinkAction(doc.item, action, screen, up) })),
     ...(readerDocs.choices(doc.item).length
       ? [{ id: CONVERT_MENU_ID, label: tr('readerConvertMenu'), run: (up?: Up) => showConvertChoice(doc.item, up ?? (() => show(screen))) }] : []),
@@ -5859,6 +5881,104 @@ function newsNotice(text: string, back: () => unknown) {
   return show({ kind: 'text', title: tr('newsHead'), text, onBack: goBack, onClick: goBack });
 }
 
+async function refetchNewsOnGlasses(feed: string, headline: NewsHeadline, back: () => unknown) {
+  const owner = current;
+  try {
+    await requestNewsRefetch(feed, headline);
+    if (current === owner) await back();
+  } catch (error) {
+    if (current === owner) await newsNotice(tr('error', (error as Error).message), back);
+  }
+}
+
+function newsRefetchMenu(feed: string, selected: () => NewsHeadline | undefined, back: () => unknown) {
+  return [{ id: LINK_MENU_ID.refetch, label: tr('readerFetchAgain'), run: () => {
+    const headline = selected();
+    if (headline && headline.state !== 'fetching') return refetchNewsOnGlasses(feed, headline, back);
+  } }];
+}
+
+const newsHeadlineId = (feed: string, key: string) => `news:${feed}:${key}`;
+const newsFetches = new Map<string, number>();
+
+function refreshVisibleNews() {
+  const screen = current;
+  if (activeModule !== 'reader' || screen?.kind !== 'list') return;
+  if (screen.module === 'reader' && readerTab === 'news' && !modulePending) return readerHome(positions.reader.page, undefined, screen);
+  if (screen.pickHead && readerMirror?.tab === 'news') return screen.listRedraw?.();
+}
+
+function changeNewsMirror(id: string, columns?: SessionColumns) {
+  const snapshot = readerMirror;
+  if (!snapshot?.rows.some(row => row.headline?.id === id)) return;
+  const rows = snapshot.rows.flatMap(row => row.headline?.id !== id ? [row] : columns
+    ? [{ ...row, ...columns, busy: columns.busy === true }] : []);
+  readerMirror = { ...snapshot, rows };
+  phone?.setReaderMirror(readerMirror);
+}
+
+async function requestNewsRefetch(feed: string, headline: NewsHeadline) {
+  const id = newsHeadlineId(feed, headline.key);
+  const revision = connectionRevision;
+  if (newsFetches.get(id) === revision) return;
+  newsFetches.set(id, revision);
+  const setState = (state: NewsHeadline['state']) =>
+    changeNewsMirror(id, markRow(headlineColumns({ ...headline, state }, Date.now()), onPhoneCopy(headline.id)));
+  const finish = (state: NewsHeadline['state']) => {
+    if (newsFetches.get(id) === revision) newsFetches.delete(id);
+    if (revision === connectionRevision) setState(state);
+  };
+  setState('fetching');
+  let result: Awaited<ReturnType<typeof api.reader.newsRefetch>>;
+  try { result = await api.reader.newsRefetch(feed, headline.key); }
+  catch (error) { finish(headline.state); throw error; }
+  if (revision === connectionRevision) moduleCache.delete('reader');
+  if (revision !== connectionRevision || result.state !== 'fetching') { finish(result.state); return; }
+
+  // The phone card can remain visible while the glasses leave the list. Follow this one document
+  // and stop when it settles or the app changes connections.
+  void (async () => {
+    while (revision === connectionRevision) {
+      await new Promise(resolve => setTimeout(resolve, NEWS_POLL_MS));
+      if (revision !== connectionRevision) break;
+      const item = await api.reader.item(result.id).then(answer => answer.item, () => null);
+      if (item?.status === 'converting') continue;
+      finish(!item ? 'failed' : item.status === 'failed' ? item.partial ? 'partial' : 'failed' : 'ready');
+      if (revision === connectionRevision && readerMirror?.rows.some(row => row.headline?.id === id)) await refreshVisibleNews();
+      return;
+    }
+    finish(headline.state);
+  })().catch(error => diag((error as Error).message));
+}
+
+function mirrorNewsHeadlines(feed: string, headlines: readonly NewsHeadline[], redraw: () => unknown): MirrorHeadline[] {
+  return headlines.map(headline => {
+    const id = newsHeadlineId(feed, headline.key);
+    const dismiss = async () => {
+      const revision = connectionRevision;
+      await api.reader.newsDismiss(feed, headline.key);
+      if (revision !== connectionRevision) return;
+      changeNewsMirror(id);
+      await offlineStore?.dismissHeadline(feed, headline.key).catch(error => diag((error as Error).message));
+      if (revision !== connectionRevision) return;
+      moduleCache.delete('reader');
+      await redraw();
+    };
+    const refetch = async () => {
+      const owner = current;
+      await requestNewsRefetch(feed, headline);
+      if (current !== owner) return;
+      await redraw();
+    };
+    return { id, dismiss, refetch };
+  });
+}
+
+function phoneNewsHeadline(feed: string, headline: { key: string; title: string; id: string; publishedAt?: number }, store?: OfflineStore | null): NewsHeadline {
+  const busy = newsFetches.get(newsHeadlineId(feed, headline.key)) === connectionRevision;
+  return { ...headline, state: busy ? 'fetching' : 'ready', opened: !!store?.info(headline.id)?.opened };
+}
+
 async function openNews(back: () => unknown) {
   let feeds: NewsFeed[];
   try { feeds = (await api.reader.news()).feeds; }
@@ -5957,10 +6077,12 @@ async function showNewsList(state: NewsView): Promise<void> {
       state.cursor = i;
       void openNewsItem(state, headline);
     } };
-  // Long-press: Only on phone, Using font, Extra dimming (2026-12-07); the same page and row again, in the new font.
+  const refreshHeadlines = () => { state.cursor = screen.selected ?? 1; return showNewsList(state); };
   screen.menuActions = newsPhoneMenu(state);
   withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showNewsList(state); });
+  screen.menuActions?.push(...newsRefetchMenu(feed.id, () => result.items[(screen.selected ?? 0) - 1], refreshHeadlines));
   publishReaderMirror('news', result.feed.name || feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: result.items.length,
+    headlines: mirrorNewsHeadlines(feed.id, result.items, () => current === screen ? refreshHeadlines() : undefined),
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
   // Articles being fetched change state on the bridge: read again in place while this list is on screen.
@@ -5989,12 +6111,12 @@ async function showNewsListOnPhone(state: NewsView, feed: { id: string; name: st
   const size = newsPageSize();
   state.page = Math.max(0, Math.min(state.page, Math.max(1, Math.ceil(headlines.length / size)) - 1));
   const first = state.page * size;
-  const shown = headlines.slice(first, first + size);
+  const shown = headlines.slice(first, first + size).map(h => phoneNewsHeadline(feed.id, h, store));
   const now = Date.now();
   // The paper's own head (budget included) is not known here; the name is, and the mark must fit beside it.
   const head = markHead(moduleButton(feed.name), true);
   const columns: SessionColumns[] = shown.length
-    ? shown.map(h => markRow(headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id, opened: !!store?.info(h.id)?.opened }, now), true))
+    ? shown.map(h => markRow(headlineColumns(h, now), true))
     : [{ marker: '', title: tr('offlineNewsEmpty'), right: '' }];
   const items = [head, ...columns.map(compactRow)];
   const cursor = !shown.length ? -1 : state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
@@ -6007,15 +6129,19 @@ async function showNewsListOnPhone(state: NewsView, feed: { id: string; name: st
     onNextPage: first + size < headlines.length ? () => { state.page++; state.cursor = 1; return showNewsList(state); } : shown.length ? undefined : stay,
     onBack: () => leaveNews(state),
     onPick: i => {
-      const info = shown[i - 1] && store?.info(shown[i - 1].id);
+      const headline = shown[i - 1];
+      const info = headline?.id && store?.info(headline.id);
       if (!info) return;
       state.cursor = i;
-      void openDocument(infoToItem(info), backToList);
+      void openDocument(infoToItem(info), backToList, false, () => refetchNewsOnGlasses(feed.id, headline, backToList));
     },
     menuActions: newsPhoneMenu(state) };
+  const refresh = () => { state.cursor = screen.selected ?? 1; return showNewsList(state); };
+  screen.menuActions?.push(...newsRefetchMenu(feed.id, () => shown[(screen.selected ?? 0) - 1], refresh));
   withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showNewsList(state); });
   if (newsBrowsing !== state || current !== owner) return;
   publishReaderMirror('news', feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: shown.length,
+    headlines: mirrorNewsHeadlines(feed.id, shown, () => current === screen ? refresh() : undefined),
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
 }
@@ -6030,6 +6156,7 @@ async function openNewsItem(state: NewsView, headline: NewsHeadline) {
     if (state.multi) { newsBrowsing = state; void showNewsList(state); }
     else leaveNews(state);
   };
+  const refetch = () => refetchNewsOnGlasses(feed.id, headline, backToList);
   // A feed with no readable article (2026-12-07): the row is its summary, opened as the Preview document, no page load.
   if (headline.state === 'summary') {
     state.opening = true;
@@ -6037,7 +6164,7 @@ async function openNewsItem(state: NewsView, headline: NewsHeadline) {
       const { id } = await api.reader.newsPreview(feed.id, headline.key, tr('newsPreviewLabel'));
       const { item } = await api.reader.item(id);
       if (newsBrowsing !== state || current !== owner) return;
-      await openDocument(item, backToList);
+      await openDocument(item, backToList, false, refetch);
     } catch (e) {
       if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), backToList);
     } finally { state.opening = false; }
@@ -6051,7 +6178,7 @@ async function openNewsItem(state: NewsView, headline: NewsHeadline) {
     return;
   } finally { state.opening = false; }
   if (newsBrowsing !== state || current !== owner) return;
-  await openWhenOpened(id, backToList, undefined, item => showNewsFailed(state, headline, item.error ?? '', backToList));
+  await openWhenOpened(id, backToList, undefined, item => showNewsFailed(state, headline, item.error ?? '', backToList), refetch);
 }
 
 // The fetch ended with no text: its reason, and a click reads the feed's description as a short document marked 'Preview'.
@@ -6062,10 +6189,11 @@ async function showNewsFailed(state: NewsView, headline: NewsHeadline, reason: s
     try {
       const { id } = await api.reader.newsPreview(feed.id, headline.key, tr('newsPreviewLabel'));
       const { item } = await api.reader.item(id);
-      await openDocument(item, back);
+      await openDocument(item, back, false, () => refetchNewsOnGlasses(feed.id, headline, back));
     } catch (e) { await newsNotice(tr('error', (e as Error).message), back); }
   };
-  await show({ kind: 'text', title: headline.title, text: tr('newsFailedPage', reason || tr('readerFailedShort')), onBack: back, onClick: () => { void preview(); } });
+  await show({ kind: 'text', title: headline.title, text: tr('newsFailedPage', reason || tr('readerFailedShort')), onBack: back,
+    menuActions: newsRefetchMenu(feed.id, () => ({ ...headline, state: 'failed' }), back), onClick: () => { void preview(); } });
 }
 
 // ---- Library folders (2026-12-05; app/src/reader-browse.ts, bridge/reader-library.mjs) ----
@@ -6309,7 +6437,8 @@ async function openLibraryFile(state: BrowseState, path: string) {
 // OneDrive…' while an online-only file comes down, then 'Converting…'), which opens it when ready. A double-click on
 // the waiting page goes back (the bridge goes on).
 // failed (2026-12-07, News): a fetch that ended with no text goes to this instead of the failed-link page.
-async function openWhenOpened(id: string, back: () => void, progress?: (note: string) => void, failed?: (item: ReaderItem) => unknown) {
+async function openWhenOpened(id: string, back: () => void, progress?: (note: string) => void, failed?: (item: ReaderItem) => unknown,
+  refetchNews?: () => unknown) {
   let waiting: Screen | null = null;
   for (;;) {
     let item: ReaderItem;
@@ -6320,7 +6449,7 @@ async function openWhenOpened(id: string, back: () => void, progress?: (note: st
     }
     if (waiting && current !== waiting) return;
     if (failed && item.status === 'failed' && !item.partial && !(item.length > 0)) { await failed(item); return; }
-    if (item.status !== 'converting') { await openDocument(item, back); return; }
+    if (item.status !== 'converting') { await openDocument(item, back, false, refetchNews); return; }
     const download = item.downloading === undefined ? '' : item.downloading
       ? tr('readerDownloading', item.downloading) : tr('readerDownloadingAny');
     const text = download || convertingText(item.convertingWith, item.processing);

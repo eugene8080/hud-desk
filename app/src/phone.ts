@@ -2110,6 +2110,24 @@ export function createPhone(deps: PhoneDeps) {
     box.append(head);
     const meta = [row.marker, row.right].filter(Boolean).join(' ');
     if (meta) box.append(el('div', 'muted doc-mirror-meta', meta));
+    const refetch = row.headline?.refetch;
+    if (refetch) {
+      const button = el('button', 'sec', tr('readerFetchAgain'));
+      button.type = 'button';
+      button.disabled = !!row.busy;
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        const status = byId('docs-status');
+        status.textContent = '';
+        try { await refetch(); }
+        catch (e) { status.textContent = (e as Error).message || tr('readerNotDone'); }
+        finally { button.disabled = false; }
+      });
+      const actions = el('div', 'doc-actions');
+      actions.append(button);
+      box.append(actions);
+    }
+    if (row.headline) return swipeRow(box, 'reader', row.headline.id, row.title, row.headline.dismiss);
     return box;
   }
 
@@ -2117,7 +2135,10 @@ export function createPhone(deps: PhoneDeps) {
     renderDocsHead();
     const list = byId('docs-list');
     if (mirror) {
-      const rows = mirror.rows.filter(row => !(row.item && deletions.hides('reader', row.item.id)));
+      const rows = mirror.rows.filter(row => {
+        const id = row.headline?.id ?? row.item?.id;
+        return !id || !deletions.hides('reader', id);
+      });
       if (!rows.length) { list.replaceChildren(el('p', 'muted', tr('readerEmpty'))); return; }
       list.replaceChildren(...rows.map(row => row.item ? docRow(row.item, row) : mirrorPlainRow(row)));
       return;

@@ -13,6 +13,8 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { COMMAND, LINK_MENU, PAGE_MENU, createSender, wire } from '../extension/background.js';
 import { runOptions } from '../extension/options.js';
+import { showFetchLog } from '../extension/fetch-log.js';
+import { FETCH_LOG_STORE, appendFetchLog, readFetchLog } from '../extension/lib/fetch-log.js';
 import { STORE, checkBridge, readSetup } from '../extension/lib/extension-store.js';
 import { BROWSER_ALARM, BROWSER_FAILURE_STORE, BROWSER_ROUTE, createBrowserPoller, linksProbe, linksStep,
   wireBrowserPoller } from '../extension/lib/browser-jobs.js';
@@ -45,7 +47,7 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
   // Every file it names exists; icons have their sizes.
   for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js',
     'lib/browser-jobs.js', 'lib/browser-sites.js', 'lib/browser-wake.js', 'lib/page-access.js']) assert.ok(existsSync(new URL(file, EXT)), file);
-  assert.equal(manifest.version, '1.0.12');
+  assert.equal(manifest.version, '1.0.13');
   for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
     const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
     assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);
@@ -57,11 +59,65 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
   assert.ok(manifest.commands[COMMAND]);
   // Manifest V3 extension pages run no inline script and load no remote code.
   const options = readFileSync(new URL('options.html', EXT), 'utf8');
+  assert.match(options, /href="fetch-log\.html"/);
   assert.doesNotMatch(options, /<script(?![^>]*\bsrc=)/i);
   assert.match(options, /<script type="module" src="options\.js"><\/script>/);
   for (const file of ['background.js', 'options.js', 'options.html', 'lib/extension-store.js']) {
     assert.doesNotMatch(readFileSync(new URL(file, EXT), 'utf8'), /import\s[^;]*['"]https?:/, file);
   }
+});
+
+test('the fetch log keeps 200 newest attempts and copies only sanitized fields from the selected filter', async () => {
+  const fake = fakeChrome();
+  const storage = fake.chrome.storage.local;
+  for (let at = 1; at <= 202; at++) {
+    await appendFetchLog(storage, { at, url: PAGE, result: at === 201 ? 'paywall' : 'full', profile: '012abc',
+      code: at === 201 ? 'paywall-part-missing' : 'article-extracted', title: 'PRIVATE-TITLE', article: 'PRIVATE-TEXT',
+      claim: 'PRIVATE-CLAIM', cookies: 'PRIVATE-COOKIE', queueMs: 13 });
+  }
+  const entries = await readFetchLog(storage);
+  assert.equal(entries.length, 200);
+  assert.deepEqual([entries[0].at, entries.at(-1).at], [202, 3]);
+  assert.doesNotMatch(JSON.stringify(await storage.get(FETCH_LOG_STORE)), /PRIVATE-|GIFT123/);
+  const { document } = parseHTML(readFileSync(new URL('fetch-log.html', EXT), 'utf8'));
+  let report;
+  fake.chrome.runtime.getManifest = () => manifest;
+  await showFetchLog({ document, chrome: fake.chrome, clipboard: { async writeText(value) { report = value; } } });
+  const click = id => document.getElementById(id).dispatchEvent(new document.defaultView.Event('click'));
+  assert.equal(document.querySelectorAll('#jobs tr').length, 200);
+  click('failed');
+  assert.equal(document.getElementById('failed').getAttribute('aria-pressed'), 'true');
+  assert.equal(document.querySelectorAll('#jobs tr').length, 1);
+  click('copy');
+  assert.match(report, /1970-01-01T00:00:00\.201Z.*news\.example\.test.*paywall \(paywall-part-missing\).*profile 012abc.*Queue 13 ms/);
+  assert.doesNotMatch(report, /PRIVATE-|GIFT123|article-extracted/);
+  click('all');
+  assert.equal(document.querySelectorAll('#jobs tr').length, 200);
+});
+
+test('Chrome records both the bridge verdict and a fixed local capture failure', async () => {
+  const successful = browserFake({ request: (path, input) => {
+    if (input.action === 'poll-profile') return answer(200, {
+      ok: true, pending: [{ id: 'job', host: 'news.example.test' }], sites: ['example.test'],
+    })();
+    if (input.action === 'claim') return answer(200, { ok: true, job: {
+      id: 'job', claim: 'PRIVATE-CLAIM', url: PAGE, remainingMs: 90_000,
+    }, sites: ['example.test'] })();
+    assert.equal(path, '/api/reader/page');
+    return answer(200, { ok: true, verdict: { outcome: 'partial', code: 'declared-word-count', queueMs: 400, parseMs: 85 } })();
+  } });
+  await successful.run();
+  const [partial] = await readFetchLog(successful.chrome.storage.local);
+  assert.equal(partial.result, 'partial');
+  assert.equal(partial.verdict, 'declared-word-count');
+  assert.deepEqual([partial.queueMs, partial.parseMs], [400, 85]);
+  assert.match(partial.profile, /^[a-f0-9]{6}$/);
+  assert.doesNotMatch(JSON.stringify(partial), /GIFT123|PRIVATE-CLAIM/);
+  const bad = browserFake({ scriptError: 'PRIVATE-CHROME-ERROR' });
+  await bad.run();
+  const [failure] = await readFetchLog(bad.chrome.storage.local);
+  assert.deepEqual([failure.result, failure.code, failure.verdict], ['failed', 'script-failed', 'unavailable']);
+  assert.doesNotMatch(JSON.stringify(failure), /PRIVATE-CHROME-ERROR/);
 });
 
 test('options lists configured domains and asks for each grant only on a click', async () => {
@@ -263,7 +319,7 @@ test('poller retries a busy tab strip and reports only fixed codes if opening st
     assert.equal(failedAttempts, tries);
     assert.equal(failed.kept.get(BROWSER_FAILURE_STORE).reason, reason);
     assert.deepEqual(failed.calls.find(([, data]) => data.action === 'fail')[1],
-      { action: 'fail', jobId: 'job', claim: 'claim', reason });
+      { action: 'fail', jobId: 'job', claim: 'claim', diagnostics: true, reason });
     assert.deepEqual(failed.tabs, []);
   }
 });
@@ -771,7 +827,7 @@ test('poller reports fixed capture codes and optional HTTP status, closing each 
     await fake.run();
     assert.deepEqual(fake.tabs.at(-1), ['close', 27]);
     const details = status === undefined ? { reason } : { reason, status };
-    assert.deepEqual(fake.calls.at(-2), [BROWSER_ROUTE, { action: 'fail', jobId: 'job', claim: 'claim', ...details }]);
+    assert.deepEqual(fake.calls.at(-2), [BROWSER_ROUTE, { action: 'fail', jobId: 'job', claim: 'claim', diagnostics: true, ...details }]);
     const { at, ...stored } = fake.kept.get(BROWSER_FAILURE_STORE);
     assert.ok(Number.isSafeInteger(at) && at <= Date.now());
     assert.deepEqual(stored, details);

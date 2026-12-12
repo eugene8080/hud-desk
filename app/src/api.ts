@@ -491,6 +491,8 @@ export const api = {
     newsList: (feed: string, page: number, size?: number) => call<NewsList>('GET',
       `/api/reader/news/list?${new URLSearchParams({ feed, page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`, undefined, 20000),
     newsOpen: (feed: string, item: string) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/open', { feed, item }, 30000),
+    newsRefetch: (feed: string, item: string) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/refetch', { feed, item }, 30000),
+    newsDismiss: (feed: string, item: string) => call<{ ok: boolean }>('POST', '/api/reader/news/dismiss', { feed, item }),
     newsPreview: (feed: string, item: string, label: string) => call<{ ok: boolean; id: string }>('POST', '/api/reader/news/preview', { feed, item, label }, 15000),
     recent: (page: number, size?: number) => call<LibraryRecent>('GET', `/api/reader/recent?${new URLSearchParams({ page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),
     // id (2026-11-30): the document converting: a NEW version when the PDF had text (the old one keeps

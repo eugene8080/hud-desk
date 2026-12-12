@@ -483,6 +483,19 @@ export class OfflineStore {
       await this.writeIndex();
     });
   }
+  // Remove the association with this feed while keeping the cached article available to any other feed.
+  dismissHeadline(feed: string, key: string): Promise<void> {
+    return this.lock(async () => {
+      const entry = this.meta.feeds.find(item => item.id === feed);
+      const headline = entry?.headlines.find(item => item.key === key);
+      if (!entry || !headline) return;
+      entry.headlines = entry.headlines.filter(item => item.key !== key);
+      const info = this.infos.find(item => item.id === headline.id);
+      if (info) info.inFeed = this.meta.feeds.some(item => item.headlines.some(row => row.id === headline.id));
+      await this.writeMeta();
+      await this.writeIndex();
+    });
+  }
   // A News article opened from a feed (also in 'When I open it' mode): remember which feed and headline it is.
   attachNews(feed: { id: string; name: string }, headline: { key: string; title: string; publishedAt?: number }, id: string): Promise<void> {
     return this.lock(async () => {

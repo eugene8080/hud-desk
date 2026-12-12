@@ -108,6 +108,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
+- 2026-12-12 UTC worker news-log (Codex, task `task_077022fe076b`, NOT merged): Chrome 1.0.13 Fetch log and support
+  report, phone Feed swipe-delete with Undo, and Fetch again from the phone and G2 headlines and articles.
+  Bridge version 1.0.297. Chrome reload and log navigation are in docs/reader.md.
 - 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_746474eccfa1`; branch
   `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `ad8189f`, NOT merged back): **Combined `Price and change
   (%)` (`ticker.quote`) field, Prism Chassis 5-row Middle right box (R6), and visible-element Settings groups across all

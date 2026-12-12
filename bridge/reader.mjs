@@ -1285,7 +1285,7 @@ export function createReader(input, options = {}) {
   // checkPublic (assertPublicUrl: every address the name resolves to is public) before anything is added, so
   // the answer carries the refusal at once; the fetch checks it again at connect time (fetchPublic).
   // -> { ok, id, title, existing? }
-  async function linkIn(value, { title = '', publicOnly = false, news = null } = {}) {
+  async function linkIn(value, { title = '', publicOnly = false, news = null, refetch = false } = {}) {
     await load();
     let url;
     try { url = new URL(String(value).trim()); } catch { throw bad('not a URL'); }
@@ -1306,7 +1306,10 @@ export function createReader(input, options = {}) {
         existing.addedAt = now();
         save();
       }
-      if (!jobs.has(existing.id) && !starting.has(existing.id) && (existing.removed || existing.status === 'failed')) {
+      const busy = jobs.has(existing.id) || starting.has(existing.id) || existing.status === 'converting';
+      if (refetch && !busy && !existing.removed) {
+        scheduleRefetch(existing, browserAllowed);
+      } else if (!jobs.has(existing.id) && !starting.has(existing.id) && (existing.removed || existing.status === 'failed')) {
         // Added again: back at the top, fetched again (through the PC's Chrome when a profile is eligible). A paywall
         // preview (2026-12-05) keeps its text until the new fetch gives something: a full article replaces it, a new
         // preview replaces it, a plain failure leaves it (before 'failed', as Fetch again). Anything else starts empty.
@@ -1339,6 +1342,13 @@ export function createReader(input, options = {}) {
     save();
     log(`add link id=${record.id}`);
     return { ok: true, id: record.id, title: record.title };
+  }
+
+  function scheduleRefetch(record, chrome) {
+    log(`refetch id=${record.id}`);
+    if (chrome) scheduleIncomingLink(record, { before: record.status, label: 'refetch', tag: 'refetch' });
+    else scheduleLink(record, { before: record.status, label: 'refetch', away: awayNow() });
+    save();
   }
 
   // What a link document came to, for its sender (2026-12-04): 'ready' (the article, or a PDF stored and waiting
@@ -1456,6 +1466,21 @@ export function createReader(input, options = {}) {
     return job;
   }
 
+  const browserDiagnostics = [];
+  function browserVerdict(job, outcome, code, input = {}, failure) {
+    const at = now();
+    const verdict = {
+      outcome, code,
+      queueMs: Math.max(0, job.claimedAt - job.queuedAt),
+      ...(job.pageAt !== undefined && { receiveMs: Math.max(0, job.pageAt - job.claimedAt),
+        parseMs: Math.max(0, at - job.pageAt) }),
+    };
+    browserDiagnostics.unshift({ at, profile: job.profile, ...verdict, wake: job.wake ?? 'unknown',
+      ...(failure && { failure }), detail: browserNote(job, input) });
+    if (browserDiagnostics.length > 200) browserDiagnostics.pop();
+    return verdict;
+  }
+
   async function browserRequest(input) {
     await load();
     switch (input?.action) {
@@ -1478,10 +1503,12 @@ export function createReader(input, options = {}) {
         const failure = legacy ? input.reason : browserFailure(input.reason, input.status);
         if (!failure) throw bad('bad browser failure');
         job.failure = failure;
-        if (job.teaser || ['no access', 'login or challenge', 'no-host-access', 'login-or-challenge'].includes(input.reason)) browser.retry(job);
+        const retry = !!job.teaser || ['no access', 'login or challenge', 'no-host-access', 'login-or-challenge'].includes(input.reason);
+        const verdict = browserVerdict(job, 'failed', retry ? 'try-another-profile' : 'capture-rejected', {}, failure);
+        if (retry) browser.retry(job);
         else browser.finish(job);
         log(`browser job id=${job.recordId} (${failure}) ${browserNote(job)}`);
-        return { ok: true };
+        return { ok: true, ...(input.diagnostics === true && { verdict }) };
       }
       default: throw bad('bad browser action');
     }
@@ -1506,7 +1533,8 @@ export function createReader(input, options = {}) {
         if (!allowedBrowserUrl(pageUrl, prefs.browserSites)) throw bad('browser page not allowed');
         browser.finish(job, { html: input.html, url: pageUrl, links: true });
         log(`browser job id=${job.recordId} links ${browserNote(job, input)}`);
-        return { ok: true };
+        const verdict = browserVerdict(job, 'full', 'feed-captured', input);
+        return { ok: true, ...(input.diagnostics === true && { verdict }) };
       }
       const { pageUrl, found } = await readPage(input);
       claimedBrowserJob(input); // Parsing ran in a worker. Expiry or a settings edit may have won the race.
@@ -1519,11 +1547,17 @@ export function createReader(input, options = {}) {
       const teaser = teaserOf(found);
       if (!teaser && declaredFull(found)) log(`browser job id=${job.recordId} paywall=declared-full (${found.words} words)`);
       if (teaser) {
+        const code = { short: 'extraction-short', 'word count': 'declared-word-count',
+          'part missing': 'paywall-part-missing', 'not free': 'paywall-declared' }[teaser];
+        const verdict = browserVerdict(job, ['part missing', 'not free'].includes(teaser) || found.access?.notFree
+          ? 'paywall' : 'partial', code, input);
         browser.retry(job, { ...page, teaser, length: found.length });
         log(`browser job id=${job.recordId} teaser (${teaser}, ${found.length} chars) ${note}`);
-        return { ok: true, teaser: true };
+        return { ok: true, teaser: true, ...(input.diagnostics === true && { verdict }) };
       }
       browser.finish(job, page);
+      const verdict = browserVerdict(job, 'full', 'article-extracted', input);
+      return { ok: true, ...(input.diagnostics === true && { verdict }) };
     } catch (error) {
       // A duplicate report can finish parsing after another profile has taken the released job.
       if (browser.claimed(input.jobId, input.claim)) {
@@ -1532,11 +1566,11 @@ export function createReader(input, options = {}) {
         // A refused page can consume the claim before Chrome has a chance to report the HTTP failure.
         const status = error instanceof ReaderError ? error.status ?? 500 : 500;
         const failure = status === 413 ? 'page-too-large' : browserFailure('post-failed', status);
+        browserVerdict(job, 'failed', status === 413 ? 'page-too-large' : 'capture-rejected', input, failure);
         log(`browser job id=${job.recordId} (${failure ?? 'post-failed'}) ${browserNote(job)}`);
       }
       throw error;
     }
-    return { ok: true };
   }
 
   async function addPage(input) {
@@ -1936,7 +1970,7 @@ export function createReader(input, options = {}) {
       prefs = merged;
     }),
     hooks: {
-      fetchArticle: async ({ url, title, feed }) => (await linkIn(url, { title, publicOnly: true, news: feed })).id,
+      fetchArticle: async ({ url, title, feed, refetch }) => (await linkIn(url, { title, publicOnly: true, news: feed, refetch })).id,
       settle: (id, ms) => settle(id, ms),
       recheck: async () => { await load(); return recheckPartials(); },
       info: id => {
@@ -2000,6 +2034,7 @@ export function createReader(input, options = {}) {
     return { page, size };
   };
   const routes = {
+    'GET /api/reader/browser-diagnostics': async () => ({ ok: true, entries: browserDiagnostics.slice() }),
     // News feeds (2026-12-07): GET /api/reader/news (feeds, status, presets), POST /api/reader/news/settings
     // ({ add: { preset } | { url, name?, kind? } } | { remove } | { preload } | { onlyReadable: { id, value } }),
     // GET /api/reader/news/list?feed=&page=&size=, POST /api/reader/news/open { feed, item }, POST /api/reader/news/preview.
@@ -2011,6 +2046,8 @@ export function createReader(input, options = {}) {
       return news.list(q.get('feed'), page, size);
     },
     'POST /api/reader/news/open': async (_q, body) => { await load(); return news.open(body?.feed, body?.item); },
+    'POST /api/reader/news/refetch': async (_q, body) => { await load(); return news.open(body?.feed, body?.item, true); },
+    'POST /api/reader/news/dismiss': async (_q, body) => { await load(); return news.dismiss(body?.feed, body?.item); },
     'POST /api/reader/news/preview': async (_q, body) => { await load(); return news.preview(body?.feed, body?.item, body?.label); },
     'GET /api/reader/search': async q => {
       await load();
@@ -2188,14 +2225,11 @@ export function createReader(input, options = {}) {
     'POST /api/reader/refetch': async (_q, body) => {
       await load();
       const record = linkRecord(body?.id);
-      log(`refetch id=${record.id}`);
       // Held while the address is checked, so a second tap answers 'converting' (linkRecord).
       starting.add(record.id);
       try {
         const chrome = browser.eligible(record.url) && await checkPublic(record.url).then(() => true, () => false);
-        if (chrome) scheduleIncomingLink(record, { before: record.status, label: 'refetch', tag: 'refetch' });
-        else scheduleLink(record, { before: record.status, label: 'refetch', away: awayNow() });
-        save();
+        scheduleRefetch(record, chrome);
       } finally { starting.delete(record.id); }
       return { ok: true, status: 'converting' };
     },

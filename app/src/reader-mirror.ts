@@ -12,7 +12,8 @@ import type { SessionColumns } from './session-list';
 // actions (share, delete, Keep on phone, conversions). pick: what a click on the row does on the glasses; absent on a
 // heading or a message row.
 // busy: the row's document is in progress (converting, downloading, being fetched): the card shows its working sign.
-export type MirrorRow = { marker: string; title: string; right: string; busy?: boolean; item?: ReaderItem; pick?: () => void };
+export type MirrorHeadline = { id: string; dismiss: () => Promise<void>; refetch?: () => Promise<void> };
+export type MirrorRow = { marker: string; title: string; right: string; busy?: boolean; item?: ReaderItem; pick?: () => void; headline?: MirrorHeadline };
 export type MirrorTab = { tab: ReaderTab; count: number | null; phoneOnly: boolean };
 export type ReaderMirror = {
   tab: ReaderTab;
@@ -35,6 +36,7 @@ export type MirrorRowOptions = {
   itemCount: number;
   // Documents behind the clickable rows, in order (index 0 = column firstItem).
   items?: readonly (ReaderItem | undefined)[];
+  headlines?: readonly MirrorHeadline[];
   // The glasses list's click on column `index` (an index into `columns`).
   pick(index: number): void;
 };
@@ -45,12 +47,14 @@ export function mirrorRows(columns: readonly SessionColumns[], options: MirrorRo
     const column = columns[i];
     const pickable = i >= options.firstItem && i < options.firstItem + options.itemCount;
     const item = pickable ? options.items?.[i - options.firstItem] : undefined;
+    const headline = pickable ? options.headlines?.[i - options.firstItem] : undefined;
     rows.push({
       marker: column.marker ?? '',
       title: column.title ?? '',
       right: column.right ?? '',
       ...(column.busy && { busy: true }),
       ...(item && { item }),
+      ...(headline && { headline }),
       ...(pickable && { pick: () => options.pick(i) }),
     });
   }

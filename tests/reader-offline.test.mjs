@@ -83,6 +83,23 @@ async function openStore({ limitMb, manager } = {}) {
   return { store, sdk, backend };
 }
 
+test('dismissing a cached headline removes just that feed association after reopening the store', async () => {
+  const { store, backend } = await openStore();
+  await store.saveDoc({ item: item('copy'), doc: docOf('A cached story.'), newsFeed: 'wire', inFeed: true });
+  const copy = { key: 'story', id: 'copy', title: 'Cached story' };
+  await store.setFeeds([
+    { id: 'wire', name: 'Wire', refreshedAt: 1, headlines: [copy] },
+    { id: 'other', name: 'Other', refreshedAt: 1, headlines: [copy] },
+  ], new Set(['copy']));
+  await store.dismissHeadline('wire', copy.key);
+  const reopened = await offline.OfflineStore.open(backend, { now });
+  assert.deepEqual(plain(reopened.feeds().map(feed => feed.headlines.length)), [0, 1]);
+  assert.equal(reopened.info('copy').inFeed, true);
+  await reopened.dismissHeadline('other', copy.key);
+  assert.equal(reopened.info('copy').inFeed, false);
+  assert.equal((await reopened.getDoc('copy')).text, 'A cached story.');
+});
+
 // ---- Backends ----
 test('IndexedDB backend: set, get, remove, keys; selectBackend uses it after its write/read check', async () => {
   const idb = fakeIndexedDB();

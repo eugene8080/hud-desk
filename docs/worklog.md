@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-12 UTC worker news-log (Codex, task `task_077022fe076b`, NOT merged): Chrome extension 1.0.13 keeps the last
+200 completed background captures per profile. Fetch log shows results, fixed codes, timings, and bridge verdicts.
+The support report strips URL query strings and fragments and exports no page content or credentials. The bridge
+retains a shape-only in-memory diagnostic log under the private Reader gate and offers verdicts to updated extensions
+on their capture reports. Bridge and app bridge-version constants are 1.0.297.
+
+The phone Reader mirror introduced in `fc3abd5` rendered Feed headlines as plain rows, bypassing the swipe wrapper
+used for document rows. Headlines now carry feed actions, and swipe-left uses the existing five-second Undo.
+Dismissal survives feed refresh and removes that headline's association on the phone and bridge. Fetch again uses
+the existing Chrome-first route for listed sites, preserves a previously saved article on failure, and marks the
+headline while its request runs. The label uses the existing translations in all nine languages.
+
+After updating the checkout, open `chrome://extensions` in the fetching profile, enable Developer mode, and click
+Reload for Send to HUD Desk. Open Details → Extension options → Fetch log and choose Copy for support.
+The app build passed. `npm test`: 1,896 passed, 2 skipped, 0 failed. No beta, push, merge or bridge restart.
+Physical phone, Chrome and G2 verification remain open.
+
 2026-12-12 UTC worker hud-style-veil-meridian (Antigravity Gemini 4 Neon; task `task_746474eccfa1`; branch
 `eugene8080/hud-style-veil-meridian` fast-forwarded to `main` `ad8189f`, NOT merged back, no beta, no push): **Combined
 `Price and change (%)` catalog field, Prism Chassis 5-row middle-right box (R6), and visible-element Settings grouping

@@ -303,3 +303,15 @@ test('phone News feeds: access type select, allowance field, and the used-this-m
   await settle();
   assert.deepEqual(p.calls.change.at(-1), { access: { id: FEED.id, value: 'free' } });
 });
+
+test('News Fetch again has a firmware-sized label in all nine languages and is wired to both G2 lists and article views', () => {
+  for (const lang of LANGS) inLang(lang, () => {
+    const label = i18n.t('readerFetchAgain');
+    assert.ok(label && Buffer.byteLength(label, 'utf8') <= 32, lang);
+  });
+  const main = readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8');
+  assert.match(main, /newsRefetchMenu\(feed\.id, \(\) => result\.items\[positions\.reader\.cursor - first - 1\]/);
+  assert.match(main, /newsRefetchMenu\(feed\.id, \(\) => result\.items\[\(screen\.selected \?\? 0\) - 1\]/);
+  assert.match(main, /refetchNews \? \[\{ id: LINK_MENU_ID\.refetch/);
+  assert.match(main, /openDocument\(item, backToList, false, refetch\)/);
+});
