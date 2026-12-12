@@ -3,7 +3,7 @@
 Updated: 2026-12-12 UTC
 
 Phosphor Strata is a track 2 HUD home renderer at 576 × 288, rescaled to match the
-compact scale of Vector Ledger (`v1.2`) and Rain Archive. Its clock slab and the
+compact scale of Vector Ledger (`v1.2`) and Archival Index. Its clock slab and the
 time-to-meeting badge anchor the top corners. Date, temperature, conditions and
 humidity share a strip below the clock; the exchange countdown sits below the
 meeting title. The lower half is mirrored identically across the vertical centre:
@@ -22,8 +22,8 @@ inverts the selected label and marks its position on the line below.
   at `>= 10` contrast over dark `L1` fills (inverted `L15` knockout pills with `L0`
   lettering reserved strictly for small urgent badges: meeting countdown `30 × 14 px`
   and the active module rail selection).
-- The lower bars (`5.0 px` cap) and four-row lists (`4.8 px` cap) use the Rain
-  Archive recipe: single-pass bundled **Blex Mono** (`wt 400`, `L14–15` on dark `L1`
+- The lower bars (`5.0 px` cap) and four-row lists (`4.8 px` cap) use the Archival
+  Index recipe: single-pass bundled **Blex Mono** (`wt 400`, `L14–15` on dark `L1`
   fill). A four-way readability A/B verified that Roboto Mono 700 bold + double-pass
   plugged 7/8 lowercase/digit counters (`a, o, d, p, 6, 8, 0` solid `L8–11`),
   whereas single-pass Blex Mono 400 keeps 7/8 counters cleanly open (`>= 8` contrast

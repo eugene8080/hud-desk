@@ -1,4 +1,4 @@
-// Track 2 Direction 05 — Rain Archive (2026-12-11, docs/hud-home/track-2.md):
+// Track 2 Direction 05 — Archival Index (formerly Rain Archive; 2026-12-11, docs/hud-home/track-2.md):
 // Borderless archival monospace HUD on clear glass (background dot matrix removed): broken 1 px L1 vertical
 // archival margin hairlines strictly beside the data blocks (wide open middle sightline), small crisp 3 px
 // section index ticks (L2-L3), whisper L1 outer corner L-marks, compact 9.75 px clock tucked neatly above date
@@ -19,11 +19,11 @@ import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
 const W = 576;
 const H = 288;
 
-// Default Rain Archive design (version 2): 19 standard editable slots arranged along the left, right, and
-// bottom perimeter with a wide 100%-clear centre window (keepClear 180x110).
+// Default Archival Index design (version 2; style id kept as 'rain-archive' so saved choices keep working):
+// 19 standard editable slots arranged along the left, right, and bottom perimeter with a wide 100%-clear centre window (keepClear 180x110).
 export const RAIN_ARCHIVE_DESIGN: HudDesign = {
   version: 2,
-  name: 'Rain Archive',
+  name: 'Archival Index',
   canvas: { w: W, h: H },
   global: {
     ink: '#4dff7a',
@@ -35,7 +35,7 @@ export const RAIN_ARCHIVE_DESIGN: HudDesign = {
     labelFont: 'blexmono',
     labelSize: 4.5,
     labelWeight: 400,
-    glow: false,       // Zero glow/bloom/halo anywhere on Rain Archive — crisp elements only on 16-level G2.
+    glow: false,       // Zero glow/bloom/halo anywhere on Archival Index — crisp elements only on 16-level G2.
     glowSize: 0,
     safe: 4,
     keepClear: { w: 180, h: 110 },
@@ -737,14 +737,15 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
   return report;
 }
 
-// Rain Archive has NO post() glow/bloom pass (0 lit pixels from glow passes; crisp elements only).
+// Archival Index has NO post() glow/bloom pass (0 lit pixels from glow passes; crisp elements only).
+// Style id stays 'rain-archive' so saved user choices and per-style overrides carry over seamlessly.
 export function rainArchive(_hud?: HudRenderer): HudStyle {
   return {
     id: 'rain-archive',
-    name: 'Rain Archive',
+    name: 'Archival Index',
     track: 2,
     design: RAIN_ARCHIVE_DESIGN,
-    resetLabel: 'Rain Archive',
+    resetLabel: 'Archival Index',
     draw: drawRainArchive,
   };
 }

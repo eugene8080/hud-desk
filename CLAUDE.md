@@ -109,6 +109,13 @@ facts) and update this section in the same commit.
 
 Updated 2026-12-12 UTC from the newest worklog entries:
 - 2026-12-12 UTC beta 1.0.298 (bridge 1.0.298): News fetch log, swipe-delete, Fetch again.
+- 2026-12-12 UTC worker hud-track2-visdev (Antigravity Gemini 4 Neon; task `task_5e7ce9222823`, NOT merged): renamed
+  display name `"Rain Archive"` to `"Archival Index"` everywhere user-facing while keeping style id `'rain-archive'` and
+  its overrides key; fixed wide-digit (`00:00`/`05:09`) clock truncation in Smoked Optics and Prism Chassis; captured the
+  8-file Even Hub portal set `store/screenshots/portal-1298/` (all 7 HUD styles + `08-markets-watchlist.png`, Demo data
+  only, `576x288` RGBA), documented the upload order, 8-image portal limit and dropped `1.0.273` shots in
+  `store/listing.md` and `store/gallery.html`, and sent the contact sheet to Eugene's Telegram. Full suite: `1,896
+  passed, 2 skipped, 0 failed`; `tsc`, Vite build, Track 1 check and store tests pass. No beta, push or merge.
 - 2026-12-12 UTC beta 1.0.297 (app only, bridge 1.0.292): Prism 5 stocks; Settings names follow the boxes.
 - 2026-12-12 UTC worker news-log (Codex, task `task_077022fe076b`, NOT merged): Chrome 1.0.13 Fetch log and support
   report, phone Feed swipe-delete with Undo, and Fetch again from the phone and G2 headlines and articles.

@@ -2477,7 +2477,7 @@ test('HUD style and Extra dimming are reachable from the HUD menu and redraw the
     if (id === 'rain-archive') {
       assert.equal(h.storage.get('hud-style'), id);
       assert.equal(phoneStyle, id);
-      assert.ok(h.pages.at(-1).menuObject.menuItems.some(action => /HUD style: Rain Archive/.test(action.itemName)));
+      assert.ok(h.pages.at(-1).menuObject.menuItems.some(action => /HUD style: Archival Index/.test(action.itemName)));
     }
     const levels = [];
     for (const [dim, expected] of [[0, 255], [7, 136], [14, 17]]) {

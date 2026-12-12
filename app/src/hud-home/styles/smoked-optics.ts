@@ -23,7 +23,7 @@ type Pane = { id: string; x0: number; y0: number; x1: number; y1: number; r: num
 
 const JOIN_BEVEL = 4;
 const PANES: Record<'tl' | 'tr' | 'bl' | 'br' | 'rail', Pane> = {
-  tl:   { id: 'tl',   x0: 26,  y0: 10,  x1: 174, y1: 46,  r: 6, cutCorner: 'br',   cut: 11 },
+  tl:   { id: 'tl',   x0: 26,  y0: 10,  x1: 181, y1: 46,  r: 6, cutCorner: 'br',   cut: 11 },
   tr:   { id: 'tr',   x0: 440, y0: 10,  x1: 550, y1: 74,  r: 6, cutCorner: 'bl',   cut: 18 },
   bl:   { id: 'bl',   x0: 26,  y0: 176, x1: 184, y1: 272, r: 6, cutCorner: 'tr',   cut: 52 },
   br:   { id: 'br',   x0: 378, y0: 206, x1: 550, y1: 272, r: 6, cutCorner: 'tl',   cut: 11 },
@@ -733,21 +733,21 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const dim = f.value === null && f.text === '--';
     const lvl = dim ? scaleBright(clockSlot.brightness, 5, 15) : clampLevel(clockSlot.brightness);
     const val = f.type === 'clock' ? f.text : f.full;
-    drawMixedText(ctx, report, frame, cjk, clockSlot.id, val, 33, 28, { id: 'chakra', cap: 14.5, wt: 600 }, 'left', 54, lvl);
-    report.slots.push({ id: clockSlot.id, kind: clockSlot.kind, box: [32, 19, 86, 37] });
+    drawMixedText(ctx, report, frame, cjk, clockSlot.id, val, 32, 28, { id: 'chakra', cap: 14.5, wt: 600 }, 'left', 60, lvl);
+    report.slots.push({ id: clockSlot.id, kind: clockSlot.kind, box: [31, 19, 92, 37] });
   }
 
   const dateSlot = byId.get('date');
   if (dateSlot) {
     const f = frame.resolve(dateSlot);
     const val = f.type === 'text' ? f.text.toUpperCase() : (f.type === 'clock' ? f.text : `${f.short.toUpperCase()} ${f.full}`);
-    drawMixedText(ctx, report, frame, cjk, dateSlot.id, val, 89, 21, { id: 'chakra', cap: 5.5, wt: 600 }, 'left', 72, clampLevel(dateSlot.brightness));
-    report.slots.push({ id: dateSlot.id, kind: dateSlot.kind, box: [88, 17, 161, 25] });
+    drawMixedText(ctx, report, frame, cjk, dateSlot.id, val, 95, 21, { id: 'chakra', cap: 5.5, wt: 600 }, 'left', 72, clampLevel(dateSlot.brightness));
+    report.slots.push({ id: dateSlot.id, kind: dateSlot.kind, box: [94, 17, 167, 25] });
   }
 
   // Weather strip (three standard slots sharing y = 33; adapts cleanly if any slot is swapped)
-  let wxPen = 89;
-  const wxRight = 164;
+  let wxPen = 95;
+  const wxRight = 170;
   const wxTempSlot = byId.get('wx_temp');
   if (wxTempSlot) {
     const f = frame.resolve(wxTempSlot);
@@ -1178,7 +1178,7 @@ function postSmokedOptics(rgba: Uint8ClampedArray, width: number, height: number
     }
   };
 
-  if (shown.has('clock')) bloomBox(30, 14, 88, 42, (x, y) => paneSdf(x, y, PANES.tl), 2, 0.20, 11);
+  if (shown.has('clock')) bloomBox(30, 14, 94, 42, (x, y) => paneSdf(x, y, PANES.tl), 2, 0.20, 11);
   if (['use_cl5h', 'use_cl1w', 'use_cx', 'use_cr', 'use_ag'].some(id => shown.has(id))) {
     bloomBox(54, 184, 98, 228, (x, y) => paneSdf(x, y, PANES.bl), 2, 0.30, 11);
   }
