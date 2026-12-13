@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker news-teaser-stop (Codex GPT-6, task `task_5a7615c61f4c`, NOT merged). Reader News pauses a feed
+after three consecutive Chrome subscriber teasers or paywalls without an archive copy. The streak and pause survive
+refresh and restart. Headlines continue to refresh. A full manual fetch, phone Retry or a single probe after 24 hours
+can resume preload. The previous 20-attempt cold-feed limit remains. Added Los Angeles Times (metered, fetch on open),
+The Hockey News (free, preload), and Add free papers for BBC, CBC, The Guardian and CNN. The Reader tabs now show Feed,
+Metered, Clipped and PC Library on G2 and the phone, with a per-tab phone-copy filter. A phone access change moves a
+paper immediately. Metered papers fetch articles when opened. Native and Terminus G2 simulator captures and the phone
+paused-feed screenshot went to Telegram. The pause regression failed on main `91887af` and passed on the worker branch.
+TypeScript, the app build and the full suite passed with 1,997 tests and 2 skips. Physical G2 and live publisher accounts
+are unchecked. Merge and release are with the coordinator. See [docs/reader.md](reader.md).
+
 2026-12-13 UTC beta 1.0.314 (app only, bridge 1.0.313): worker hud-text-size (Antigravity Gemini 4 Neon; 92f73b4 text size, 2cfaa87 Night mode) merged. HUD text size Normal / Large (+15%) / Larger (+30%), one phone setting for all seven styles, small text only (clock and date unchanged), Vector Ledger pixel text switches to Blex Mono; HUD Night mode Off / On / Automatic after dark (Open-Meteo sunrise/sunset from the weather location, else 19:00-07:00), fills, washes, grain and glows off with 1 px outlines; lit pixels Smoked Optics 24.3% -> 4.7%, Prism Chassis 32.7% -> 7.8%, Phosphor Strata 21.1% -> 7.1%. Both in the HUD long-press menu and Settings > HUD home, nine languages. Normal/Off goldens byte-identical. Eugene, 2026-12-13. Full suite on merged main 1,991 passed, 2 skipped, 0 failed. Open: his G2 check.
 
 2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged). Added phone-wide

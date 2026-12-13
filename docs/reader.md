@@ -159,32 +159,29 @@ one folder's names and their sizes and times when you open that folder, and conv
 - **Not checked live:** a real OneDrive, Dropbox or Google Drive download, the Google Drive online-only flag, macOS,
   the phone card in the Even app's WebView, and the glasses screens on a G2 (tests use temporary folders and stubs).
 
-## Reader list tabs (2026-12-07)
+## Reader list tabs (updated 2026-12-13)
 
 Eugene: "on the reader menu page I'm thinking we can have the second row show 'Saved News PC' … square bracket around
 the one that is selected … click on that row to cycle … the unread article {} indicator will move from after reader at
 the top to after each one of saved, News, PC".
 
-Row 1 of the Reader list is a **tab row**, for example `[Clipped {2}]  Feed {5}  PC Library`. It replaces the old lead rows
-*Browse PC folders* and *News*. Tab names (2026-12-07, worker reader-tabs-2; were Saved / News / PC): **Clipped** = what he
-sent (Android share page, Chrome extension, links added in the app), **Feed** = the News feeds, **PC Library** = the PC's
-library folders. Short forms in the other languages: zh-Hans 剪藏/资讯/PC 文库, zh-Hant 剪藏/動態/PC 文庫, fr Clips/Flux/Biblio PC,
-de Clips/Feed/PC-Bibl., it Ritagli/Feed/Libreria PC, ja クリップ/フィード/PCライブラリ, ko 클립/피드/PC 라이브러리, es
-Recortes/Feed/Bibl. PC. Square brackets mark the selected tab only. Counts use curly braces: **Clipped** =
-documents never opened (the old row-0 count); **Feed** = ready articles not yet opened across feeds (`unread` on
-`GET /api/reader/news`; older bridges omit it and the Feed tab shows no braces); **PC Library** has no count. A tab at 0 shows
-no braces. Only tabs that exist appear: Feed when `capabilities.readerNews > 0` (or offline, feeds saved on the phone);
-PC Library when `readerLibrary`. With only Clipped there is no tab row, and row 0 still shows `[Reader {n}]`. When the tab row is
-present, row 0 is `[Reader]` without `{n}`; the module switch (Ctrl+1–5) still shows the Clipped unread count.
+Row 1 of the Reader list shows `[Feed {5}]  Metered 3/10  Clipped {2}  PC Library`. **Feed** holds subscription, free-stories
+and open-access papers. **Metered** holds papers with monthly allowances. Its fraction is the remaining allowance over
+the total. If several papers have a known allowance, it shows the one with the fewest articles remaining. Each paper
+also shows its own usage. **Clipped** holds what the user sent (Android share page, Chrome extension or links added in
+the app), and **PC Library** shows the PC's library folders.
 
-A click or Enter on row 1 cycles Clipped → Feed → PC Library → Clipped; Left/Right on row 1 switch tabs (Left back); elsewhere
-Left/Right still page. The rows below switch in place; the cursor stays on the tab. **Clipped** = the document list
-(offline: the phone copy, without News articles). **Feed** = feeds or (one feed) headlines under the tab. **PC Library** =
-Recently opened and library roots (offline: *This needs your PC*). A double-click from an article or a folder returns to the
-Reader list with that tab selected. The selection is kept on the phone as `reader-tab` (a shared demo-mode key; the ids stay
-`saved`/`news`/`pc`). Native keeps eight content rows under the tab (the ninth row that was free); the widest case
-`[Clipped {99}|P]  Feed {99}|P  PC Library|P` fits Native and every pixel font in every language (labels shorten before
-counts; tests/ui.test.mjs 'Reader tabs 2'). Code: `app/src/reader-tabs.ts`, `app/src/main.ts` `readerHome` / `readerOfflineHome`.
+Square brackets mark the selected tab. Curly braces count documents never opened in Clipped and ready, unopened articles
+in Feed or Metered. A zero count has no braces. The two news tabs appear when they have feeds (offline, when they have
+saved articles). PC Library appears when the bridge offers library folders. With only Clipped, there is no row 1 and
+row 0 shows `[Reader {n}]`. With a tab row, row 0 shows `[Reader]` and the module switch keeps the Clipped unread count.
+
+A click or Enter on row 1 cycles Feed → Metered → Clipped → PC Library, skipping any absent tabs. Left and Right switch
+tabs on row 1 and change pages elsewhere. A news tab shows its papers or, with one paper, its headlines. A double-click
+from an article or folder returns to the selected tab. Feed is the first-open default when present. The phone keeps the
+selected `reader-tab` (`news`, `metered`, `saved` or `pc`). An older `news` preference still selects Feed when available.
+If the saved tab is absent, the first available tab opens. The row fits Native and every pixel font in all nine languages.
+The labels shorten as needed to keep the counts and allowance visible.
 
 **Phone mark** (online only). A row whose document has a copy on the phone (the offline store, see *Reading without the PC*)
 ends its right column with `|P` inside the brackets: `[Web|20:04|P]`, `[PDF|35%|P]`, a Feed headline `[…|P]`, a library
@@ -196,7 +193,7 @@ store is on the phone. Offline every listed row is on the phone, so no mark is d
 tab, kept on the phone as `reader-tab-phone` (a JSON list of tab ids, for example `["saved","news"]`) until switched
 off, and shown on the tab as `|P` (`[Clipped {2}|P]`). A filtered tab is drawn from the phone's copy (the same view as
 offline, with the mark and the online menu): paging, the range count and the tab's unread count follow the filter.
-Clipped lists the copies that are not News articles; Feed lists the saved feeds or a feed's saved headlines; PC Library lists
+Clipped lists the copies that are not News articles. Feed and Metered list their saved papers or headlines. PC Library lists
 the library documents that have a copy (its roots and Recently opened need the PC). Delete and Keep work as online.
 With only Clipped (no tab row) the filter is not offered, because nothing would show it is on.
 
@@ -213,7 +210,7 @@ screen." The phone's Reader page Documents card shows the list the glasses' Read
   The card shows the glasses' page only; the glasses' page turns move it.
 - **Tap**: a document row opens on the glasses (as before). Any other row runs the click the glasses run (open a paper, a
   folder, a headline, a library file). The glasses go to the Reader module first when they are elsewhere.
-- **Tabs**: a segmented control with the glasses' tabs and counts (`Clipped 2`, `Feed 5`, `PC Library`); tabs the glasses
+- **Tabs**: a segmented control with the glasses' order, counts and allowance (`Feed 5`, `Metered 3/10`, `Clipped 2`, `PC Library`); tabs the glasses
   hide (no feeds, no library, only Clipped) are not here. A tap moves the glasses' Reader to that tab.
 - **Update**: every time the glasses draw a Reader list (tab, paper, folder or page change; a row going from fetching to
   ready on the Reader's poll) main.ts publishes it (`publishReaderMirror`, `app/src/main.ts`; row model in
@@ -223,12 +220,12 @@ screen." The phone's Reader page Documents card shows the list the glasses' Read
 - **Offline** (no PC): the glasses list the phone copies, and so does the card.
 
 **Only on phone in a paper's headline list** (2026-12-07, worker phone-filter-feeds). Each paper's online headline list has
-the same long-press row (`Location: All` / `Location: Phone`, menu id 1133). There is ONE setting, the Feed tab's (`news` in
-`reader-tab-phone`): switching it on in any paper switches it on for the Feed tab and every paper, and switching it off
+the same long-press row (`Location: All` / `Location: Phone`, menu id 1133). Each paper shares its tab's setting (`news` or
+`metered` in `reader-tab-phone`). Switching it on in a paper switches it on for its tab and the other papers in that tab. Switching it off
 anywhere switches it off everywhere, so no per-paper switch can hide headlines. On, the list shows only the headlines
 whose article has a phone copy, newest first, paged and counted on the phone; rows end `|P]`, row 0 reads `[Paper|P]`, a
-click opens the copy and a double-click returns to the list. A metered paper's budget text ('2 of 5 used') is not shown
-while filtered (it comes from the bridge's list). Offline nothing changes: everything listed is on the phone, no row, no
+click opens the copy and a double-click returns to the list. Metered papers keep the last saved allowance while filtered
+or offline. Offline everything listed is on the phone, with no Location row or
 mark. The paper list of feeds (before a paper is opened) has no filter row.
 
 **A paper opened from the filtered Feed tab** (2026-12-08, worker ai-flap). With the filter on, the Feed tab lists papers from the phone
@@ -245,7 +242,9 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
 (rows), `app/src/main.ts` (glasses screens), `app/src/phone-news.ts` (phone).
 
 - **Sources.** No feed by default: with none, the bridge makes no feed request and nothing changes. Settings > Reader >
-  *News feeds* (phone): one select *Add a news source* and *Add* for a preset not already added, or an address. Two kinds:
+  *News feeds* (phone): *Add free papers* adds BBC, CBC, The Guardian and CNN, skips existing addresses and stops at the
+  feed limit. It appears as a button on an empty list and a smaller link when feeds are already present. Add other feeds
+  with the preset picker or by address. Two kinds:
   **RSS/Atom** (the default; `kind` absent or `'rss'`) and **front page** (`kind: 'page'`). A page feed's URL is a site's
   home page. At most 30 feeds (10 until 2026-12-07), stored in the Reader's `settings.json` as `news: { feeds: [{ id, name, url, addedAt,
   preset?, kind?, onlyReadable, access?, allowance? }], preload }`, validated like the library folders (https only, unique ids). An RSS feed
@@ -268,6 +267,8 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   | South China Morning Post news | RSS | `https://www.scmp.com/rss/91/feed` | `/presented/`, `/video/` | scmp.com (paywalled) |
   | The Province | RSS | `https://theprovince.com/feed` | none | not required for the public articles |
   | CNN front page | page | `https://edition.cnn.com/` | dated path `/YYYY/MM/DD/…` | edition.cnn.com (the page, and the articles) |
+  | Los Angeles Times | RSS | `https://www.latimes.com/index.rss` | none | latimes.com (metered) |
+  | The Hockey News | RSS | `https://thehockeynews.com/rss/THNHOME/full` | none | public articles |
   | Washington Post front page | page | `https://www.washingtonpost.com/` | dated path | washingtonpost.com |
   | WSJ World / Markets / U.S. Business / Technology / Politics | RSS | `https://feeds.content.dowjones.io/public/rss/` + `RSSWorldNews` / `RSSMarketsMain` / `WSJcomUSBusiness` / `RSSWSJD` / `socialpoliticsfeed` | `/video/`, `/podcasts/` | wsj.com (paywalled) |
   | WSJ front page | page | `https://www.wsj.com/` | last path segment ends with `-` and 8 lowercase hex (query stripped); live check 2026-12-07 | wsj.com |
@@ -284,17 +285,15 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   described below. *When I open it* (`'open'`) fetches nothing in the background: the headline list shows **every** headline
   (an unknown one marked *Summary*, a click fetches it through Chrome as usual); a story once known to be subscriber only
   is hidden with *Only articles I can read* on and marked *Subscriber* when off; if its fetch fails, the failure page still
-  offers the feed's description as the Preview document. Defaults: *When I open it* for the metered Washington Post, SCMP and The
-  Economist presets (and a URL feed with the same address: it takes the default when no choice is
-  saved); *Ready in advance* for Bloomberg, NYT, FT, WSJ (free-stories papers: no monthly allowance to protect; 2026-12-07 UTC, both WSJ feeds showed nothing ready as *When I open it*), BBC, CBC, The Guardian, The Province, CNN and custom feeds. The phone shows
-  the mode per feed (a select) with a one-line note on metered sites; `POST /api/reader/news/settings` `{ preloadMode: { id,
-  value: 'ahead'|'open' } }`. The no-subscription rules below apply to *Ready in advance* feeds.
+  offers the feed's description as the Preview document. Metered access always uses *When I open it*, including older feeds
+  with a saved *Ready in advance* setting. Other feeds still use their saved preload choice. Their preset default is
+  *Ready in advance*. The phone's Access setting moves a paper between Feed and Metered as soon as it saves.
 
   **Access type and monthly allowance (2026-12-07; per feed).** Eugene: the glasses' feed list should show which papers have a
   monthly allowance and how many are used, and which only have the site's free stories. Each feed has `access`:
   `subscription` | `metered` | `free-stories` | `free`. Preset defaults (unverified; change them on the phone): Bloomberg
-  `subscription`; Washington Post, SCMP, The Economist `metered`; NYT, FT, WSJ `free-stories`; BBC, CBC, The Guardian, The
-  Province, CNN `free`. A custom feed starts as `free`. Metered feeds also have optional `allowance` (1–100), the monthly
+  `subscription`; Washington Post, SCMP, The Economist, Los Angeles Times `metered`; NYT, FT, WSJ `free-stories`; BBC, CBC,
+  The Guardian, The Province, CNN and The Hockey News `free`. A custom feed starts as `free`. Metered feeds also have optional `allowance` (1–100), the monthly
   total the user typed. **Used** is counted **per site per UTC calendar month**: each full article HUD Desk loaded from that
   site that was not declared free (`schema.org` `isAccessibleForFree` true does not count). When a captured page shows the
   site's own meter (patterns such as "N of M free articles", "N free articles left", "You have N articles remaining"), that
@@ -350,10 +349,17 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   **every headline** with the marker *Summary*; opening one shows the feed's description as the *Preview* document, with
   no page load. The moment one article is readable, the list shows only its readable articles (subscriber-only items stay
   hidden with *Only articles I can read* on), as before. The phone's status line then says *No full articles with this
-  login: headlines and summaries*. **Page-load limits**: per feed and refresh the preload stops after **3 subscriber-only
-  results in a row**; a feed whose **last 20 tries** gave no readable article tries **at most 2 new items per refresh**.
-  Every item still gets its one try over a few refreshes, and any free story comes in full. State: `recent` (the last 20
-  results) in `news.json`.
+  login: headlines and summaries*.
+- **Subscriber-only pause (2026-12-13).** Three consecutive preloads ending in a Chrome subscriber teaser or a paywall
+  without an archive copy pause the paper. Ordinary failures and successful preloads break the streak. The pause and streak
+  survive refreshes and bridge restarts. Headlines keep refreshing and a user can still open one to try for full text.
+  On the glasses, the paper is marked *Paused*. On the phone the paper shows *Subscriber-only: sign in to &lt;site&gt; in the
+  PC’s Chrome* and a **Retry** button. Preload resumes when the user opens a headline and the fetch returns the full article,
+  or when the user taps Retry. After 24 hours,
+  the next preload pass makes one probe. Another paywall starts a new 24-hour pause. While paused, the feed skips its
+  automatic per-item teaser retries. The prior per-refresh three-teaser limit is now this persistent pause. The separate
+  limit of **two new tries per refresh** after **20 attempts without a full article** still applies to cold feeds. The bridge
+  stores the pause and recent outcomes in `news.json` and logs each pause or resume with the feed ID and reason.
 - **Refresh.** When the bridge starts with feeds, every 30 minutes, and when the glasses or the phone open a News list
   whose last try is older than 5 minutes (the first list of a feed waits up to 8 s for its first read). One refresh at a
   time per feed. The log line: `news feed=<id> http=200 items=N new=N queued=N expired=N`.
@@ -363,8 +369,8 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   until that many are ready or the items run out. A teaser does not count. A failed item is not tried again in the same
   refresh (and at most 3 times in all). **At most 100 fetches per feed per UTC day.** A link the user shares, or a
   headline the user opens, is fetched at once, and the preload waits while a link job runs. Chrome is never asked for
-  ten tabs at once. When an article fails with a reason only the PC's Chrome can fix (a paywall teaser, `site refused
-  the fetch, no archive copy`, `fetch failed, no archive copy`) and that site is **not** on *Fetch through the PC's
+  ten tabs at once. When an article fails with a reason only the PC's Chrome can fix (`site refused the fetch, no archive
+  copy` or `fetch failed, no archive copy`) and that site is **not** on *Fetch through the PC's
   Chrome*, the preload for that feed **pauses until the next refresh**: one probe per refresh, not one per item. That
   failure is not counted toward the three tries. Items left untried stay *new* and are fetched when opened. The log
   line, once per refresh: `news feed=<id> paused (site not on the Chrome list)`. Adding the site to the Chrome list
@@ -387,8 +393,7 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   documents, folder files and library files never are. A link the user shares or adds that is a News article takes it
   into the main list (the flag goes). **Not built: 'Keep in Reader'** in the article's long-press menu (that menu is at
   its row limit); sharing the article's link does the same.
-- **Glasses.** The Reader list's **News** tab (2026-12-07; was a lead row after *Browse PC folders*), when at least one
-  feed is set (the bridge sends `capabilities.readerNews`, the number of feeds; offline: feeds saved on the phone).
+- **Glasses.** The Reader list's **Feed** and **Metered** tabs show papers by access type when present.
   One feed lists its headlines under the tab; several, a list of feeds
   (`[Subscribed]` / `[Free stories]` / `[Free]` / metered `2/5` or `2 used` or `[Used up]`) first, paged under the tab
   (native eight rows; a count label such as `1-8 of 10`; checked with 10 and 30 feeds, native and Terminus). A click on
@@ -409,8 +414,7 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
 - **Phone.** Settings > Reader > *News feeds*: the compact add select, an address with a name and *Feed (RSS/Atom)* or
   *Front page*, Remove, the switch, *Articles kept ready per feed*, per feed the access type (and for metered the monthly
   allowance and *Used this month* line), and a status line (when it was read, items, ready, subscriber only, failed, the
-  last error, and that the site is not on the Chrome list). **Not built:** a Home > Reader list of headlines (the glasses
-  have it).
+  last error, and whether the site is on the Chrome list). The phone's Reader card follows the glasses' current list.
 - **Privacy.** The feed address goes to the publisher; so does each article address that is fetched. The PC's Chrome
   uses your own login and sends the page's cleaned text to your bridge, as for a shared link. Logs carry feed ids,
   record ids, counts, statuses and times, never a title, a link or a feed address.
@@ -1840,11 +1844,11 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - News feeds (2026-12-07; `capabilities.readerNews`: the number of feeds set, a number whenever the routes exist;
   `bridge/reader-news.mjs`):
   - `GET /api/reader/news` -> `{ ok: true, preload, feeds: [{ id, name, url, kind, preset?, onlyReadable, refreshedAt, items,
-    ready, subscriber, failed, fetching, error, chrome?, summary, preloadMode, access, allowance?, meter? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }] }`.
+    ready, subscriber, failed, fetching, error, chrome?, summary, preloadMode, access, allowance?, meter?, teaserPaused?, site? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }], canAddFreePapers }`.
     `access`: `subscription`|`metered`|`free-stories`|`free`. `meter` (metered only): `{ used, total?, source: 'site'|'count', seenAt?, exhausted? }`.
     `summary: true`: no readable article in the feed (the list shows summary rows). `kind` is `rss` or `page`. `chrome: false`:
     the articles' site is not on the Chrome list.
-  - `POST /api/reader/news/settings` `{ add: { preset } }` (any preset id above) | `{ add: { url, name?, kind?: 'rss'|'page' } }` | `{ remove: id }` |
+  - `POST /api/reader/news/settings` `{ add: { preset } }` (any preset id above) | `{ add: { url, name?, kind?: 'rss'|'page' } }` | `{ addFreePapers: true }` | `{ retry: id }` | `{ remove: id }` |
     `{ preload: 0..20 }` | `{ onlyReadable: { id, value } }` | `{ preloadMode: { id, value } }` | `{ access: { id, value } }` |
     `{ allowance: { id, value: 1..100|null } }` -> the same answer. 400 `https feed address only`, `unknown
     preset`, `address refused: public https sites only`, `at most 30 feeds`, `preload 0 to 20`, `allowance 1 to 100`, `unknown setting`; 404

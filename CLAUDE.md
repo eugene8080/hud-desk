@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker news-teaser-stop (Codex GPT-6, task `task_5a7615c61f4c`, NOT merged): Reader now shows Feed,
+  Metered, Clipped, PC Library. Subscriber-only preloads pause across refreshes, with a phone Retry and a 24-hour probe.
+  Added Los Angeles Times, The Hockey News and the free-paper starter. See [docs/reader.md](docs/reader.md).
 - 2026-12-13 UTC beta 1.0.314 (app only, bridge 1.0.313): HUD text size (small text only) and Night mode (no fills).
 - 2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged): phone-wide
   **HUD Night mode** (`Off` / `On` / `Automatic after dark`, Open-Meteo sunrise/sunset or `19:00–07:00` phone fallback

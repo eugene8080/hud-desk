@@ -14,7 +14,7 @@ import type { SessionColumns } from './session-list';
 // busy: the row's document is in progress (converting, downloading, being fetched): the card shows its working sign.
 export type MirrorHeadline = { id: string; dismiss: () => Promise<void>; refetch?: () => Promise<void> };
 export type MirrorRow = { marker: string; title: string; right: string; busy?: boolean; item?: ReaderItem; pick?: () => void; headline?: MirrorHeadline };
-export type MirrorTab = { tab: ReaderTab; count: number | null; phoneOnly: boolean };
+export type MirrorTab = { tab: ReaderTab; count: number | null; phoneOnly: boolean; allowance?: string };
 export type ReaderMirror = {
   tab: ReaderTab;
   // The place inside the tab: '' (the tab's top), a paper's name, a library folder.
@@ -67,6 +67,6 @@ export function mirrorTitle(tabLabel: string, place: string, phoneOnly: boolean)
 }
 
 // The tabs the glasses show, with the counts their tab row carries (null: no count).
-export function mirrorTabs(tabs: readonly ReaderTab[], counts: Partial<Record<ReaderTab, number | null | undefined>>, flags: Partial<Record<ReaderTab, boolean>>): MirrorTab[] {
-  return tabs.map(tab => ({ tab, count: counts[tab] ?? null, phoneOnly: !!flags[tab] }));
+export function mirrorTabs(tabs: readonly ReaderTab[], counts: Partial<Record<ReaderTab, number | null | undefined>>, flags: Partial<Record<ReaderTab, boolean>>, allowance?: string): MirrorTab[] {
+  return tabs.map(tab => ({ tab, count: counts[tab] ?? null, phoneOnly: !!flags[tab], ...(tab === 'metered' && allowance && { allowance }) }));
 }

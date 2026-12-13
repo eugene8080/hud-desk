@@ -28,7 +28,7 @@ import { aiMarker, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError,
 import { createPhoneCalendar } from './phone-calendar';
 import { createPhoneLocalCloudAi } from './phone-local-cloud-ai';
 import { applyRegionMark, defaultPhoneAiTranscriber, isPhoneAi, PHONE_AI, PHONE_AI_KEY_URL, PHONE_AI_TRANSCRIBER_AUDIO, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_TRANSCRIBERS, type PhoneAi, type PhoneAiTranscriber, type PhoneAiTranscriberPricing } from './ai-phone';
-import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
+import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, NewsOverview, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
 import { createKeyField } from './phone-key-field';
@@ -162,7 +162,7 @@ export type PhoneDeps = {
   // News feeds (2026-12-07; capabilities.readerNews; app/src/phone-news.ts): offered, and the feeds changed (the app reads the
   // capabilities again: the glasses' News row).
   newsOffered?(): boolean;
-  newsChanged?(): void;
+  newsChanged?(overview: NewsOverview): void;
   // Markets (app/src/phone-markets.ts): the phone card shares the watchlist and ticker reads with the glasses.
   marketsOffered?(): boolean;
   marketsNeedsPhoneKey?(): boolean;
@@ -478,7 +478,7 @@ export function createPhone(deps: PhoneDeps) {
   // News feeds (2026-12-07): Settings > Reader > News feeds.
   const news = createPhoneNews({
     offered: () => (lastConnection.state === 'connected' || lastConnection.state === 'demo') && !!deps.newsOffered?.(),
-    changed: () => deps.newsChanged?.(),
+    changed: overview => deps.newsChanged?.(overview),
     // The News status line's button: opens the part that holds the site list.
     reveal: id => { revealSetting(id); },
   });
@@ -2519,7 +2519,7 @@ export function createPhone(deps: PhoneDeps) {
   function renderDocsHead() {
     const tabs = byId('docs-tabs');
     const range = byId('docs-range');
-    const TAB_KEY: Record<ReaderTab, Key> = { saved: 'readerTabSaved', news: 'readerTabNews', pc: 'readerTabPc' };
+    const TAB_KEY: Record<ReaderTab, Key> = { saved: 'readerTabSaved', news: 'readerTabNews', metered: 'readerTabMetered', pc: 'readerTabPc' };
     byId('docs-title').textContent = mirror
       ? `${tr(TAB_KEY[mirror.tab])}${mirror.place ? ` · ${mirror.place}` : ''}`
       : tr('readerListTitle');
@@ -2531,11 +2531,11 @@ export function createPhone(deps: PhoneDeps) {
     tabs.replaceChildren(...offered.map(entry => {
       const name = tr(TAB_KEY[entry.tab]);
       const button = el('button', `seg-item${entry.tab === mirror!.tab ? ' on' : ''}`,
-        `${name}${entry.count ? ` ${entry.count}` : ''}${entry.phoneOnly ? ' |P' : ''}`);
+        `${name}${entry.allowance ? ` ${entry.allowance}` : ''}${entry.count ? ` ${entry.count}` : ''}${entry.phoneOnly ? ' |P' : ''}`);
       button.type = 'button';
       button.setAttribute('role', 'tab');
       button.setAttribute('aria-selected', String(entry.tab === mirror!.tab));
-      button.setAttribute('aria-label', name);
+      button.setAttribute('aria-label', entry.allowance ? `${name} ${entry.allowance}` : name);
       button.addEventListener('click', () => { void selectTab(entry.tab); });
       return button;
     }));
