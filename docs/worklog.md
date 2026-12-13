@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.310 (app only, bridge 1.0.306): worker ai-reply-top (Codex GPT-6.2 Sol, f004b0b) merged: new and reopened AI Chat answers open at their first row on the glasses and phone preview, streaming keeps the page (Eugene, 2026-12-13). Full suite 1,967 passed, 2 skipped, 0 failed. Open: his G2 check.
+
 2026-12-13 UTC worker ai-reply-top (Codex GPT-6, task `task_ea8cc16407c9`, NOT merged). AI Chat selects the first row
 when a new answer arrives, keeps the current page through streaming and completion, and opens the newest answer
 when a chat is reopened. Earlier pages stay fixed while browsing. The engine picker still shows its switch
