@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.313 (bridge 1.0.313): worker watch-photo-inline (Codex GPT-6.2 Sol, e11813d) merged at the HUD Watch coordinator's request: POST /api/watch/chat/photo with png: 454|320 answers an indexed palette PNG as base64 (binary <= 24,576 bytes; colours then size stepped down; never upscaled; crop and 5-min kept picture shared); jpeg field 400; legacy URL answer unchanged; route-only answer cap. Cause: Garmin's image servers never fetched the photo link (no GET logged), and the fenix simulator's DynamicResource decodes PNG, not baseline JPEG. Eugene confirmed 2026-12-13 on 1.0.312 that a module double-click reaches the HUD (switch on). Full suite 1,978 passed, 2 skipped, 0 failed (worker). Open: watch build by the HUD Watch session, his watch check.
+
 2026-12-13 UTC worker watch-photo-inline (Codex GPT-6, task `task_373c84414569`, NOT merged). The authenticated
 `POST /api/watch/chat/photo` accepts `png: 454` or `png: 320` and returns an indexed PNG of at most 24,576 bytes
 as base64. FFmpeg reduces the palette before shrinking the image. Crop and the five-minute source cache are
