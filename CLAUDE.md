@@ -114,6 +114,7 @@ Updated 2026-12-13 UTC from the newest worklog entries:
 - 2026-12-13 UTC worker feed-order (Codex GPT-6, task `task_572b5b049e5a`, NOT merged): Glasses preview and HUD home
   lead Settings. Feed, Metered and News settings share the paper order with the glasses. A fresh News configuration starts
   with BBC, CBC, The Guardian and CNN. See [docs/reader.md](docs/reader.md).
+- 2026-12-13 UTC beta 1.0.321 (bridge 1.0.321): Hey Jarvis red pause reasons, reconnect fix, bridge log lines; bridge restarted.
 - 2026-12-13 UTC worker jarvis-2 reconnect fix (Codex GPT-6.2 Sol, task `task_e570b30793db`, NOT merged): the reported
   1.0.320 pause coincided with disconnected glasses. The live bridge detected fixture audio. Settings shows the pause
   reason in red, the app clears stale wear status on reconnect, and bridge lifecycle logs cover start, wake and stop.
@@ -1218,7 +1219,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.320. When Even Hub
+  1.0.321. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
