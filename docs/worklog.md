@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker ai-reply-top (Codex GPT-6, task `task_ea8cc16407c9`, NOT merged). AI Chat selects the first row
+when a new answer arrives, keeps the current page through streaming and completion, and opens the newest answer
+when a chat is reopened. Earlier pages stay fixed while browsing. The engine picker still shows its switch
+confirmation when used inside a chat. [docs/ai-chat.md](ai-chat.md) describes paging and the phone preview.
+The OpenRouter (phone) SSE regression and the PC whole-reply browsing regression failed against beta 1.0.309
+and passed with the fix. The full suite passed (1,967 passed, 2 skipped, 0 failed), as did TypeScript and the app
+build. In the G2 simulator with synthetic data, the Native stream jumped to page 5 of 5 before the fix and held
+page 2 of 5 after it. A swipe advanced to page 3 after completion. Terminus and the phone preview showed the same
+reply position. Sent the Native before and after screenshots to Telegram. Physical G2 and live provider checks
+are open. The coordinator owns integration, beta and push.
+
 2026-12-13 UTC beta 1.0.309 (app only, bridge 1.0.306): worker no-pc-gaps (Codex GPT-6.2 Sol, 8ed31d9) and ai-quick-start (Antigravity Gemini 4 Neon, dab1919/fa31e3f: G2 AI Chat rows Select models / New chat, 1 click instead of 3-4 plus swipes; phone default for new chats; transcription prices; regional-block marks) merged: the six gaps of docs/no-pc.md fixed; Markets with no usable source shows labelled Demo data and switches to the phone keys the user saves (Twelve Data, FMP, or both), a saved Bloomberg choice returns with the PC (Eugene, 2026-12-13). Full suite 1,960 passed, 2 skipped, 0 failed; seven Demo goldens unchanged. Open: his No-PC check on the phone and G2.
 
 2026-12-13 UTC worker ai-quick-start (Antigravity Gemini 4 Neon, task `task_0dad8eb58ebb`, NOT merged). Implemented AI Chat one-click quick start, a shared phone default, and OpenRouter (phone) pricing and regional block marks across all 9 languages:

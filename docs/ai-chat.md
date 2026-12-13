@@ -14,6 +14,8 @@ AI Chat appears when the bridge reports an available engine or the phone has its
 
 Model selection lives at the module level (glasses **Select models** and the phone's **New chats use** / Settings cards); launching an individual chat never adds an engine/model/effort step. If the saved default engine is unavailable (PC away, key removed, or engine offline), the app falls back to the first available engine in canonical order and shows a one-line notice on both the glasses and phone.
 
+New replies from any engine open at their first row. As a streamed reply grows, the visible page stays in place and the page counter includes the new pages. Swipe down to read on. Earlier pages stay in place while you browse them. Reopen a chat to read its newest answer from the first row again. The phone's **On your glasses** preview follows the same page in Native and pixel fonts.
+
 ### G2 click path: before and after
 
 Measured from opening the AI Chat module on the G2 to reaching the empty chat page ready for the first spoken (hold) or typed question:
