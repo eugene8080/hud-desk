@@ -2,12 +2,13 @@ import { aad, concat, MAX_PACKET, NONCE_BYTES, pack, RPC_TIMEOUT_MS, unpack } fr
 
 export type RelayPairing = { routeId: string; key: string };
 
-export function createRelayTransport(origin: string, { routeId, key }: RelayPairing) {
+export function createRelayTransport(origin: string, { routeId, key }: RelayPairing, disconnected?: AbortSignal) {
   const endpoint = `${origin}/r/${routeId}/`;
   let cryptoKey: Promise<CryptoKey> | undefined;
   let session: Promise<string> | undefined;
 
-  async function exchange(meta: object, body: Uint8Array | undefined, signal: AbortSignal, keepalive = false) {
+  async function exchange(meta: object, body: Uint8Array | undefined, timeout: AbortSignal, keepalive = false) {
+    disconnected?.throwIfAborted();
     if (!globalThis.crypto?.subtle) throw new Error('Relay pairing requires WebCrypto in the Even WebView');
     cryptoKey ??= crypto.subtle.importKey('raw',
       Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)),
@@ -19,6 +20,9 @@ export function createRelayTransport(origin: string, { routeId, key }: RelayPair
       { name: 'AES-GCM', iv: nonce, additionalData: aad(routeId) },
       secret, pack({ ...meta, sentAt: Date.now() }, body),
     );
+    // Crypto and the relay handshake can finish after the phone has disconnected.
+    disconnected?.throwIfAborted();
+    const signal = disconnected && typeof AbortSignal.any === 'function' ? AbortSignal.any([timeout, disconnected]) : timeout;
     const res = await fetch(endpoint, {
       method: 'POST', headers: { 'content-type': 'application/octet-stream' },
       body: concat(nonce, new Uint8Array(ciphertext)), signal, cache: 'no-store',

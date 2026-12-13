@@ -24,13 +24,18 @@ export function setDemo(on: boolean) {
 
 let resolveBase: (() => Promise<string | null>) | null = null;
 let relay: ReturnType<typeof createRelayTransport> | null = null;
+let disconnected: AbortController | undefined;
 
-export function setConnection(c: { base: string } &
-  ({ token: string; resolve?: () => Promise<string | null> } | { relay: RelayPairing })) {
-  base = c.base.replace(/\/+$/, '');
-  token = 'token' in c ? c.token : '';
-  resolveBase = 'token' in c ? c.resolve ?? null : null;
-  relay = 'relay' in c ? createRelayTransport(base, c.relay) : null;
+export function setConnection(c: ({ base: string } &
+  ({ token: string; resolve?: () => Promise<string | null> } | { relay: RelayPairing })) | null) {
+  if (!c) {
+    disconnected?.abort();
+    disconnected = undefined;
+  } else if (!disconnected && typeof AbortController !== 'undefined') disconnected = new AbortController();
+  base = c?.base.replace(/\/+$/, '') ?? '';
+  token = c && 'token' in c ? c.token : '';
+  resolveBase = c && 'token' in c ? c.resolve ?? null : null;
+  relay = c && 'relay' in c ? createRelayTransport(base, c.relay, disconnected?.signal) : null;
 }
 
 export const currentBase = () => base;
@@ -42,10 +47,13 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
   const urlPath = `${path}${path.includes('?') ? '&' : '?'}lang=${lang}`;
   const contentType = binary ? 'application/octet-stream' : 'application/json';
   const relayRequest = relay;
-  const req = () =>
-    relayRequest ? relayRequest(method, urlPath,
-      binary ? body : body ? new TextEncoder().encode(JSON.stringify(body)) : undefined, contentType, timeoutMs, keepalive) :
-    fetch(`${base}${urlPath}`, {
+  const connectionSignal = disconnected?.signal;
+  const req = () => {
+    connectionSignal?.throwIfAborted();
+    if (relayRequest) return relayRequest(method, urlPath,
+      binary ? body : body ? new TextEncoder().encode(JSON.stringify(body)) : undefined, contentType, timeoutMs, keepalive);
+    const timeout = timeoutMs && typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
+    return fetch(`${base}${urlPath}`, {
       method,
       keepalive,
       headers: {
@@ -54,21 +62,26 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
       },
       body: binary ? (body as BodyInit) : body ? JSON.stringify(body) : undefined,
       // A read stalled by the phone radio must not pin the glasses poll until the screen is on.
-      signal: timeoutMs && typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined,
+      signal: timeout && connectionSignal && typeof AbortSignal.any === 'function'
+        ? AbortSignal.any([timeout, connectionSignal]) : timeout ?? connectionSignal,
     });
+  };
   let res: Response;
   try {
     res = await req();
   } catch (e) {
     // A disconnected POST may already have delivered input. Never replay it.
     if (method === 'POST') throw new Error('Delivery uncertain. Reopen the thread before sending again.');
+    connectionSignal?.throwIfAborted();
     // つながらない = トンネルの URL が変わった可能性。連絡板で最新を引き直して1回だけやり直す
     const next = resolveBase && (await resolveBase().catch(() => null));
+    connectionSignal?.throwIfAborted();
     if (!next || next === base) throw e;
     base = next;
     res = await req();
   }
   const data = await res.json();
+  connectionSignal?.throwIfAborted();
   if (!res.ok) {
     const error = new Error(data.error || res.statusText);
     if (typeof data.folderIssue === 'string') Object.assign(error, { folderIssue: data.folderIssue });

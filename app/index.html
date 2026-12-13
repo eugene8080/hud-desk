@@ -171,6 +171,7 @@
         font-size: var(--s1); line-height: 1.4; color: var(--chip-ink); background: var(--chip-bg); border: 1px solid var(--chip-line);
       }
       .status #conn-text.chip { flex: 0 1 auto; margin-right: auto; }
+      #no-pc-test-marker { white-space: nowrap; border-radius: 999px; }
       /* The Demo mode switch above the pairing form, a rule between them. */
       #conn { margin-top: 8px; border-top: 1px solid var(--line); }
       .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ctl-line); flex: none; }
@@ -811,6 +812,7 @@
     <header class="top" id="app-header" data-word="on" data-black-word="on">
       <h3 id="app-heading">HUD Desk</h3>
       <div class="tabs">
+        <span class="chip" id="no-pc-test-marker" data-i18n="noPcTestMarker" role="status" hidden>No-PC test</span>
         <!-- Black screen (2026-12-02; in the header since 2026-12-03, when Home / Settings left it): shown while the
              keyboard is in use (main.ts showKeyFocus), left of the keyboard button so that one keeps its place. -->
         <button type="button" id="black-screen" class="tab tool" hidden aria-label="Black screen" data-i18n-aria="blackScreen"><svg viewBox="0 0 12 20" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="10.5" height="18.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2.5" y="3" width="7" height="12.5" fill="currentColor"/></svg><span class="black-word" data-i18n="blackScreen">Black screen</span></button>
@@ -1037,6 +1039,8 @@
                button overwrote the pairing code). app/src/demo-mode.ts. -->
           <label class="check" id="demo-row"><input type="checkbox" role="switch" id="demo-mode"><span data-i18n="demoMode">Demo mode (sample data, no PC needed)</span></label>
           <p id="demo-note" class="note" role="status" hidden></p>
+          <label class="check"><input type="checkbox" role="switch" id="no-pc-test" aria-describedby="no-pc-test-note"><span data-i18n="noPcTest">Act as if there is no PC bridge</span></label>
+          <p id="no-pc-test-note" class="note" data-i18n="noPcTestNote">For testing: HUD Desk ignores your paired PC until you turn this off.</p>
           <details class="settings-advanced" id="conn-advanced">
             <summary data-i18n="settingsAdvanced">Advanced</summary>
           <p id="bridge-update-notice" class="note" data-i18n="bridgeUpdateAvailable" hidden>Bridge update available. Run npm run bridge:update in the HUD Desk folder on your computer.</p>

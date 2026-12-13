@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker no-bridge-mode (Codex GPT-6.2 Sol, task `task_722aa021e80c`, NOT merged). Settings > Connection
+has a phone-persisted No-PC test switch in nine languages. It clears the bridge transport and uses the unpaired startup
+state, with a phone header pill and a note in glasses module list row 0. Turning it off reconnects with the retained
+pairing. Verified TypeScript, app build and the full suite (1,946 passed, 2 skipped, 0 failed). The official G2 simulator
+and phone preview confirmed the unpaired layout, reconnect, native and Terminus markers, phone Reader copy, phone
+Markets quotes, an OpenRouter (phone) reply and direct Open-Meteo weather using synthetic data. Sent four phone and G2
+screenshots to Telegram. [docs/no-pc.md](no-pc.md) records coverage and six gaps. Physical hardware and live provider
+accounts are unchecked. The coordinator owns the merge, beta and push.
+
 2026-12-13 UTC beta 1.0.307 (app only, bridge 1.0.306): workers phone-stt-region (Codex GPT-6.2 Sol, 6984a2f) and cloud-plan (Antigravity Gemini 4 Neon, bac3269, docs only) merged. OpenRouter (phone) voice defaults to Whisper Large V3 Turbo, then Voxtral Mini Transcribe 3 and Qwen3 ASR 1.7B; OpenAI/Google-only transcribers last; one retry on a region 403; transcription requests ignore the OpenAI and Google hosts; Transcription model row under Model. Eugene confirmed 2026-12-12 that Whisper Large V3 Turbo works from Hong Kong on 1.0.306. Full suite 1,945 passed, 2 skipped, 0 failed. Open: his phone check of the default and the picker order; his decision on docs/cloud-plan.md (Stage 0 waitlist).
 
 2026-12-13 UTC worker cloud-plan (Antigravity Gemini 4 Neon, task `task_cf746beda899`, NOT merged). Wrote the hosted

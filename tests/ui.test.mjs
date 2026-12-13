@@ -248,7 +248,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const apiTrace = options.apiTrace;
   const trace = name => { apiTrace?.push(name); };
   const diagPages = [];
-  const api = {
+  const stubApi = {
     diagPage: async line => { diagPages.push(line); return { ok: true }; },
     activity: async () => ({ state: 'unknown' }),
     threads: async () => { trace('threads'); return threads; },
@@ -275,6 +275,15 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       choices.push(text === undefined ? { handle, menuId, value } : { handle, menuId, value, text }); return { sent: text ?? value };
     },
   };
+  const bridgeClient = options.bridgeFetch ? {} :
+    { api: stubApi, isAiHandle: handle => handle.startsWith('ai:'), setDemo: options.setDemo ?? (() => {}), setApiLang() {}, setConnection() {}, currentBase: () => '' };
+  if (options.bridgeFetch) {
+    const source = ts.transpileModule(readFileSync(new URL('../app/src/api.ts', import.meta.url), 'utf8'),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+    vm.runInNewContext(source, { exports: bridgeClient, require: key => marketModules[key] ?? {}, TextEncoder,
+      Uint8Array, URLSearchParams, AbortController, AbortSignal, fetch: options.bridgeFetch });
+  }
+  const { api } = bridgeClient;
   const bridge = {
     updateImageRawData: async value => { images.push(value); return 'success'; },
     getLocalStorage: async key => {
@@ -312,7 +321,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './markets-desk': { ...marketModules['./markets-desk'], createDeskMarkets: (...args) =>
       marketModules['./markets-desk'].createDeskMarkets(...args, options.marketFetch ?? (() => { throw new Error('Unexpected fetch'); })) },
     '@evenrealities/even_hub_sdk': sdk,
-    './api': { api, isAiHandle: handle => handle.startsWith('ai:'), setDemo: options.setDemo ?? (() => {}), setApiLang() {}, setConnection() {}, currentBase: () => '' },
+    './api': bridgeClient,
     './ai-chat': aiExports,
     './ai-calendar': aiCalendarExports,
     './ai-phone': options.phoneAiBackend ? {
@@ -442,6 +451,67 @@ const voiceHint = h => {
 };
 
 const moduleHarness = options => harness(15, false, 'tap', '', 0, false, '', '', '', options);
+
+test('No-PC test matches unpaired startup, keeps the saved pairing and reconnects when turned off', async () => {
+  const requests = [];
+  const bridgeFetch = async url => {
+    const path = new URL(url).pathname;
+    requests.push(path);
+    const answers = {
+      '/healthz': { ok: true },
+      '/api/capabilities': { modules: ['coding', 'email', 'chat', 'reader', 'ai'], ai: ['openrouter'],
+        aiCalendar: true, localCloudAi: true, readerFiles: true, readerLibrary: true, readerNews: 2 },
+    };
+    return Response.json(answers[path] ?? []);
+  };
+  const code = 'eho1.fixture.code';
+  const storage = { code, module: 'ai', 'ai-openrouter-phone-key': 'invented-test-key' };
+  const start = overrides => moduleHarness({ paired: true, bridgeFetch, phoneAiBackend: new Map(), storage: { ...storage, ...overrides } });
+  const baseline = await start({ code: '' });
+  assert.equal(requests.length, 0);
+  const h = await start({});
+  assert.equal(lastConnection(h), 'connected');
+  assert.equal(h.elements.get('no-pc-test').checked, false);
+  assert.equal(h.elements.get('no-pc-test-marker').hidden, true);
+  assert.doesNotMatch(container(h, 'head').content, /No-PC test/);
+  assert.ok(h.phone().modules().offered.includes('email'));
+  assert.equal(h.phone().aiSupported(), true);
+
+  const before = requests.length;
+  const toggle = async (app, checked) => {
+    const target = app.elements.get('no-pc-test');
+    target.checked = checked;
+    target.listeners.change({ target });
+    await app.flush();
+  };
+  await toggle(h, true);
+  assert.equal(lastConnection(h), 'unpaired');
+  assert.equal(h.storage.get('no-pc-test'), 'on');
+  assert.equal(h.storage.get('code'), code);
+  assert.equal(h.elements.get('no-pc-test-marker').hidden, false);
+  assert.match(container(h, 'head').content, /No-PC test/);
+  assert.equal(h.phone().modules().offered.join(','), baseline.phone().modules().offered.join(','));
+  assert.equal(h.phone().aiSupported(), baseline.phone().aiSupported());
+  assert.equal(container(h, 'body').content, container(baseline, 'body').content);
+  await assert.rejects(h.api.health(), /Bridge is not connected/);
+  await assert.rejects(h.api.reader.list(0), /Bridge is not connected/);
+  await assert.rejects(h.api.say('fixture', 'Forced bridge call'), /Bridge is not connected/);
+  await h.debounce();
+  await h.elements.get('conn').listeners.submit({ preventDefault() {} });
+  assert.equal(requests.length, before, 'zero bridge requests while on, including reconnect and direct client calls');
+
+  const restored = await start(Object.fromEntries(h.storage));
+  assert.equal(restored.elements.get('no-pc-test').checked, true);
+  assert.equal(restored.elements.get('no-pc-test-marker').hidden, false);
+  assert.match(container(restored, 'head').content, /No-PC test/);
+  assert.equal(requests.length, before, 'zero bridge requests on reload with the switch on');
+  await toggle(restored, false);
+  assert.equal(restored.storage.get('no-pc-test'), 'off');
+  assert.equal(lastConnection(restored), 'connected');
+  assert.ok(requests.slice(before).includes('/healthz'));
+  assert.equal(restored.elements.get('no-pc-test-marker').hidden, true);
+  assert.doesNotMatch(container(restored, 'head').content, /No-PC test/);
+});
 
 test('glasses offer OpenRouter (phone) in New chat before pairing and when the paired bridge is away', async () => {
   for (const paired of [false, true]) {
