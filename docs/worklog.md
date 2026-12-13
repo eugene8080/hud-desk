@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.323 (bridge 1.0.323): worker jarvis-2 round 3 (Codex GPT-6.2 Sol, a854570) merged: live and final captions over the numbered targets; short commands (next, previous, coding, email, ...; old long forms still accepted); `page N` jumps up to 9,999 on paged screens (out of range: last page); `N percent` jumps where a percentage shows (Reader). Median post-capture wait 468 -> 303 ms. 34 simulator commands. Same day the coordinator published the website privacy text for the four starter papers (Eugene's OK; 66f6f94) and then regenerated site/privacy.html from store/privacy-and-terms.md (12af2ac): the hand edit had broken tests/site.test.mjs. Bridge restarted. Open: his G2 check.
+
 2026-12-13 UTC worker jarvis-2 live transcript (Codex GPT-6.2 Sol, task `task_c0d4624e030a`, NOT merged). Hey Jarvis
 shows interim words over numbered targets and confirms the final transcript and action for about a second. Settings lists
 short voice commands and the parser still accepts the original forms. `Page N` goes directly to a numbered page and clamps
