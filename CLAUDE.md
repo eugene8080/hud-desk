@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker no-bridge-mode (Codex GPT-6.2 Sol, task `task_722aa021e80c`, NOT merged): persistent phone
+  No-PC test, unpaired state and zero bridge requests while on, immediate reconnect when off, markers on the phone and
+  G2. Simulator and phone preview coverage and six gaps in [docs/no-pc.md](docs/no-pc.md). TypeScript, build and full
+  suite passed. Physical hardware and live provider accounts are unchecked.
 - 2026-12-13 UTC beta 1.0.307 (app only, bridge 1.0.306): phone voice defaults to Whisper Large V3 Turbo (works in Hong Kong); picker under Model. docs/cloud-plan.md merged.
 - 2026-12-13 UTC worker cloud-plan (Antigravity Gemini 4 Neon, task `task_cf746beda899`, NOT merged). Added
   [docs/cloud-plan.md](docs/cloud-plan.md): hosted "HUD Desk Cloud" plan with live 2026-12-13 pricing/terms checks,

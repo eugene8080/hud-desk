@@ -252,6 +252,8 @@ let positions = realPositions;
 let moduleTimer: ReturnType<typeof setTimeout> | undefined;
 let moduleRevision = 0;
 let connectionRevision = 0;
+const NO_PC_TEST_KEY = 'no-pc-test';
+let noPcTest = false;
 let modulePending = false;
 let mail: Mail;
 let chat: Chat;
@@ -1974,8 +1976,9 @@ const moduleUnread: Partial<Record<GlassModule, number>> = {};
 // omitUnread: the Reader list with a tab row hides {n} on row 0 (counts move into the tabs); the module switch keeps it.
 const rowZeroButton = (module: GlassModule = activeModule, s?: SessionMenuScreen) =>
   moduleButton(moduleLabel(module), s?.omitUnread ? 0 : moduleUnread[module]);
+const rowZeroTitle = () => noPcTest ? tr('noPcTestMarker') : sessionHeading();
 const rowZeroHeading = (right = '', s?: SessionMenuScreen) =>
-  moduleHeading(moduleLabel(activeModule), undefined, s?.omitUnread ? 0 : moduleUnread[activeModule], right);
+  moduleHeading(moduleLabel(activeModule), rowZeroTitle(), s?.omitUnread ? 0 : moduleUnread[activeModule], right);
 // Row 0's right label: the Find query while Ctrl+F is on in the list (2026-12-02), else the page's range. Nothing
 // while the module strip is open: the strip takes the whole row (Eugene, 2026-12-10: "the entire top row clears").
 const rightLabel = (s: SessionMenuScreen) => s.strip !== undefined ? '' : s.find ?? s.count ?? '';
@@ -2020,7 +2023,7 @@ function fineListModel(s: SessionMenuScreen): FineList {
   if (s.module || s.pickHead) return {
     // The module strip in the button's place, alone on row 0 (no version, no count, no toast).
     head: s.strip !== undefined && !s.pickHead ? { button: fineStripText(s, s.fine!), title: '', count: '' }
-      : { button: s.pickHead ?? rowZeroButton(activeModule, s), title: s.pickHead || s.find !== undefined ? '' : sessionHeading(), count: s.toast ?? rightLabel(s) },
+      : { button: s.pickHead ?? rowZeroButton(activeModule, s), title: s.pickHead || s.find !== undefined ? '' : rowZeroTitle(), count: s.toast ?? rightLabel(s) },
     // columns[i] is screen row i + 1 (row 0 is the head); headings index screen rows.
     rows: shownColumns(s).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1) })),
   };
@@ -2250,7 +2253,9 @@ function showModule(mounted?: SessionMenuScreen, opening = false) {
 // the Reader without a keyboard. Row 1 is 'Cannot reach your PC' (a click reconnects, as the text page's click did), row
 // 2 says the Reader works from the phone. Not paired (no Reader offered): the text page as before.
 function showDisconnected(page: TextScreen) {
-  if (!modules.includes('reader') || modules.length < 2) return show(page);
+  if (!modules.includes('reader') || modules.length < 2) {
+    return show(noPcTest ? { ...page, title: `${page.title} · ${tr('noPcTestMarker')}` } : page);
+  }
   const reconnect = () => { void connect(); };
   const rows: SessionColumns[] = [{ marker: '', title: page.title ?? tr('offlineTitle'), right: '' },
     { marker: '', title: tr('offlineReaderHint'), right: '' }];
@@ -3146,13 +3151,15 @@ const offlineColumns = (info: OfflineDocInfo): SessionColumns =>
 
 // The bridge answers again: pointed at the saved pairing and healthy.
 async function bridgeBack(): Promise<boolean> {
+  if (noPcTest) return false;
+  const revision = connectionRevision;
   try {
     const code = await pairingStore.get('code');
     const pairing = parseCode(code);
     if (!pairing || isDemoCode(code)) return false;
-    await pointBridge(pairing, await pairingStore.get('bridge-origin'));
+    if (!await pointBridge(pairing, await pairingStore.get('bridge-origin'), revision)) return false;
     await api.health();
-    return true;
+    return revision === connectionRevision;
   } catch { return false; }
 }
 
@@ -3188,7 +3195,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   const size = readerPageSize();
   const refresh = { id: 1001, label: tr('refresh'), run: () => { if (filtered) { void readerHome(); return; } void bridgeBack().then(back => back ? connect() : readerOfflineHome()); } };
   const probeAfter = (shown: SessionMenuScreen) => {
-    if (filtered) return;
+    if (filtered || noPcTest) return;
     const probe = () => {
       offlineRetryTimer = setTimeout(() => {
         if (!bridgeAway || activeModule !== 'reader' || current !== shown) return;
@@ -9843,7 +9850,7 @@ let demoNote: 'demoKept' | 'demoNoSlot' | null = null;
 // is kept to come back to.
 function showDemoMode(on: boolean, kept: boolean) {
   const toggle = document.getElementById('demo-mode') as HTMLInputElement | null;
-  if (toggle) { toggle.checked = on; toggle.disabled = demoBusy; }
+  if (toggle) { toggle.checked = on; toggle.disabled = demoBusy || noPcTest; }
   demoNote = on ? (kept ? 'demoKept' : 'demoNoSlot') : null;
   showDemoNote();
 }
@@ -9854,10 +9861,42 @@ function showDemoNote() {
   note.hidden = !demoNote;
 }
 
+function showNoPcTest() {
+  const toggle = document.getElementById('no-pc-test') as HTMLInputElement | null;
+  if (toggle) toggle.checked = noPcTest;
+  const marker = document.getElementById('no-pc-test-marker');
+  if (marker) marker.hidden = !noPcTest;
+  layoutHeader();
+}
+
+async function setNoPcTest(toggle: HTMLInputElement) {
+  const on = toggle.checked;
+  toggle.disabled = true;
+  // Cut the transport before waiting for the phone SDK's storage write.
+  if (on) {
+    noPcTest = true;
+    connectionRevision++;
+    setConnection(null);
+    showNoPcTest();
+  }
+  try {
+    if (!await pairingStore.set(NO_PC_TEST_KEY, on ? 'on' : 'off')) throw new Error('Storage write rejected');
+    noPcTest = on;
+  } catch (e) {
+    noPcTest = !on;
+    diag((e as Error).message);
+  }
+  try {
+    await connect();
+  } finally {
+    toggle.disabled = false;
+  }
+}
+
 // The switch (or 'demo' typed as the code). On: the pairing goes to the slot first. Off: the slot comes
 // back, then the app reconnects with it. A failure leaves the stored pairing as it was.
 async function setDemoMode(on: boolean, fromMarkets = false) {
-  if (demoBusy) return;
+  if (demoBusy || noPcTest) return;
   demoBusy = true;
   const toggle = document.getElementById('demo-mode') as HTMLInputElement | null;
   if (toggle) toggle.disabled = true;
@@ -9881,12 +9920,14 @@ async function setDemoMode(on: boolean, fromMarkets = false) {
 }
 
 // The address of the bridge for a pairing, and the API pointed at it.
-async function pointBridge(pairing: Pairing, typedOrigin: string) {
+async function pointBridge(pairing: Pairing, typedOrigin: string, revision = connectionRevision) {
   const base = await resolveBase(pairing, typedOrigin);
+  if (noPcTest || revision !== connectionRevision) return false;
   if (!base) throw new Error(tr('noRelay'));
   setConnection('routeId' in pairing
     ? { base, relay: pairing }
     : { base, token: pairing.token, resolve: () => resolveBase(pairing, typedOrigin) });
+  return true;
 }
 
 async function awayStartModule(): Promise<GlassModule> {
@@ -9908,7 +9949,8 @@ async function openAwayModule() {
 
 async function connect() {
   phone?.commitSwipeDelete();
-  connectionRevision++;
+  const revision = ++connectionRevision;
+  const active = () => revision === connectionRevision;
   resetMarketsReads();
   marketsProviders = [];
   cancelModuleSwitch();
@@ -9917,13 +9959,16 @@ async function connect() {
   for (const module of Object.keys(lastLists) as GlassModule[]) delete lastLists[module];
   const code = await pairingStore.get('code');
   const typedOrigin = await pairingStore.get('bridge-origin');
-  const pairing = parseCode(code);
+  if (!active()) return;
+  const pairing = noPcTest ? null : parseCode(code);
   aiConnection = 'away';
   bridgeAiAvailable = false;
   await phoneAi.load().catch(() => {});
+  if (!active()) return;
   // In demo mode the form shows the kept pairing, never the word 'demo': Save and reconnect then leaves
   // the demo with it (or with what the user typed instead).
-  const demoOn = isDemoCode(code);
+  const savedDemo = isDemoCode(code);
+  const demoOn = !noPcTest && savedDemo;
   const nextPrefs = demoOn ? demoPrefs : realPrefs;
   if (nextPrefs !== prefs) {
     // Stop callbacks from the old screen before changing the API's transport or preference store.
@@ -9957,11 +10002,13 @@ async function connect() {
     await loadPreferences();
     await strip?.load();
   }
-  const kept = demoOn ? await readSlot(pairingStore) : null;
-  const shown = demoOn ? kept?.code ?? '' : code;
+  const kept = savedDemo ? await readSlot(pairingStore) : null;
+  if (!active()) return;
+  const shown = savedDemo ? kept?.code ?? '' : code;
   $('code').value = shown;
-  showCodeOrigin(demoOn ? parseCode(shown) : pairing);
+  showCodeOrigin(parseCode(shown));
   showDemoMode(demoOn, kept !== null);
+  showNoPcTest();
   const originInput = document.getElementById('bridge-origin') as HTMLInputElement | null;
   if (originInput) originInput.value = typedOrigin;
   const t0 = Date.now();
@@ -9973,14 +10020,52 @@ async function connect() {
     return openSavedOrHome({ state: 'demo' });
   }
   await phoneAi.list().catch(() => []);
+  if (!active()) return;
   if (!pairing) {
+    setConnection(null);
+    current = null;
+    cancelCapture?.(false);
+    holding = false;
+    hudHome.stop();
+    stopPoll();
+    clearInterval(menuPoll);
+    clearInterval(menuAnimation);
+    clearInterval(statusAnimation);
+    clearTimeout(offlineRetryTimer);
+    clearTimeout(offlineSyncTimer);
+    clearTimeout(mailPreloadTimer);
+    clearTimeout(mailRetryTimer);
+    clearTimeout(chatRetryTimer);
+    clearTimeout(readerRetryTimer);
+    clearTimeout(aiRetryTimer);
+    for (const key of Object.keys(pageUp) as UpPage[]) delete pageUp[key];
+    for (const module of Object.keys(moduleUnread) as GlassModule[]) delete moduleUnread[module];
+    visited.length = recentPlaces.length = 0;
+    visitedAt = -1;
+    selectedThread = null;
+    setReplyTarget(null);
+    readerMirror = null;
+    readerTabsShown = [];
+    phone?.setReaderMirror(null);
+    bridgeAway = true;
+    await openDoc?.flush();
+    openDoc = undefined;
+    await closeCompose();
+    if (!active()) return;
     diag(tr('notPairedDiag'));
+    voiceAvailable = false;
+    hudAgendaOffered = hudCodingMessagesOffered = false;
+    hudHome.feed.reset();
+    readerDocs.cloudProxy = undefined;
+    applyCapabilities({ chatFeatures: { transcribe: true, translate: true } });
     marketsBridgeOffered = false;
     marketsDisconnected = { kind: 'text', title: 'HUD Desk', text: tr('notPaired') };
-    bridgeAway = true;
-    modules = withPhoneAiModule(phoneMarketsModules(offeredModules(phoneAiAvailable() && await offlineHasContent() ? ['reader'] : undefined),
+    const hasReader = phoneAiAvailable() && await offlineHasContent();
+    if (!active()) return;
+    modules = withPhoneAiModule(phoneMarketsModules(offeredModules(hasReader ? ['reader'] : undefined),
       deskMarkets.phoneSelected()), false);
     activeModule = await awayStartModule();
+    if (!active()) return;
     phone?.connection({ state: 'unpaired' });
     return openAwayModule();
   }
@@ -9988,7 +10073,7 @@ async function connect() {
   try {
     // Airplane mode (2026-12-07): no network at all, so no waiting for the bridge to answer.
     if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline');
-    await pointBridge(pairing, typedOrigin);
+    if (!await pointBridge(pairing, typedOrigin, revision)) return;
     // Capabilities starts with health (2026-12-04): no wait for threads first. Threads stay on the
     // critical path only when the saved start module is Coding (or unset → Coding); other modules draw
     // without the Orca list, and openSavedOrHome fetches later if it falls back to Coding.
@@ -10000,8 +10085,10 @@ async function connect() {
     });
     const healthStarted = Date.now();
     await api.health();
+    if (!active()) return;
     const healthMs = Date.now() - healthStarted;
     const startModule = await prefs.get('module') as GlassModule | '';
+    if (!active()) return;
     const needThreads = !hudStart && (!startModule || startModule === 'coding');
     let threads: Thread[] | undefined;
     let threadsMs = 0;
@@ -10011,13 +10098,16 @@ async function connect() {
       threadsMs = Date.now() - threadsStarted;
     }
     const capabilities = await capsPromise;
+    if (!active()) return;
     const drawStarted = Date.now();
     await openSavedOrHome({ state: 'connected', ms: Date.now() - t0 }, threads, capabilities);
+    if (!active()) return;
     const drawMs = Date.now() - drawStarted;
     // Retained so a later ephemeral diag (page rejection, widget key) keeps the step times on Diagnostics.
     diag(tr('diagOk', Date.now() - t0, tr('viaCode'), currentBase(), threads?.length ?? 0,
       healthMs, threadsMs, capsMs, drawMs), true);
   } catch (e) {
+    if (!active()) return;
     diag(tr('diagNg', (e as Error).message, tr('viaCode'), currentBase()));
     marketsBridgeOffered = false;
     marketsDisconnected = { kind: 'text', title: tr('offlineTitle'), text: tr('offline', (e as Error).message), onClick: () => connect() };
@@ -10032,6 +10122,7 @@ async function connect() {
     bridgeAway = true;
     modules = withPhoneAiModule(phoneMarketsModules(offeredModules(['reader']), deskMarkets.phoneSelected()), false);
     activeModule = await awayStartModule();
+    if (!active()) return;
     phone?.connection({ state: 'offline', error: (e as Error).message });
     return openAwayModule();
   }
@@ -10040,7 +10131,10 @@ async function connect() {
 // Workout Glass keeps its countdown across screen-off by restoring the saved run
 // when Even recreates the page. Do the same for the chat that was open.
 async function openSavedOrHome(connection: Connection, known?: Thread[], knownCapabilities?: Awaited<ReturnType<typeof api.capabilities>> | null) {
+  const revision = connectionRevision;
+  const active = () => revision === connectionRevision;
   const capabilities = knownCapabilities !== undefined ? knownCapabilities : await api.capabilities().catch(() => null);
+  if (!active()) return;
   aiConnection = connection.state === 'demo' ? 'demo' : 'connected';
   voiceAvailable = capabilities?.voice === true;
   marketsDisconnected = null;
@@ -10056,6 +10150,7 @@ async function openSavedOrHome(connection: Connection, known?: Thread[], knownCa
   // (2026-12-07: Location row missing online while offlineStore was still null).
   if (!demoConnection && modules.includes('reader')) {
     await openOffline();
+    if (!active()) return;
     scheduleOfflineSync(OFFLINE_SYNC_FIRST_MS);
   }
   // HUD Desk Personal (2026-12-04; app/src/widget-key.ts): the Dashboard Widget's key and the phone's zone, into
@@ -10076,6 +10171,7 @@ async function openSavedOrHome(connection: Connection, known?: Thread[], knownCa
   chat.setSortOffered(chatSortBridge);
   if (modules.includes('email') && !demoConnection) scheduleMailPreload(MAIL_PRELOAD_FIRST_MS);
   chatTranslate = parseChatTranslate(await prefs.get(CHAT_TRANSLATE_KEY));
+  if (!active()) return;
   phone?.connection(connection);
   // The HUD home first (Eugene's choice, 2026-12-11), unless Settings > HUD home starts on the module list.
   hudBridgeUp = connection.state === 'connected';
@@ -10236,7 +10332,8 @@ async function main() {
     const v = q.get(k) ?? q.get(`amp;${k}`);
     if (v != null) await pairingStore.set(k, v);
   }
-  prefs = isDemoCode(await pairingStore.get('code')) ? demoPrefs : realPrefs;
+  noPcTest = await pairingStore.get(NO_PC_TEST_KEY) === 'on';
+  prefs = !noPcTest && isDemoCode(await pairingStore.get('code')) ? demoPrefs : realPrefs;
   positions = prefs === demoPrefs ? demoPositions : realPositions;
   drafts = prefs === demoPrefs ? demoDrafts : realDrafts;
   // Settings > HUD home's slot rows (app/src/hud-home/phone-hud.ts); a stub page without DOM building has none.
@@ -10800,6 +10897,9 @@ async function main() {
   });
   document.getElementById('demo-mode')?.addEventListener('change', () => {
     void setDemoMode((document.getElementById('demo-mode') as HTMLInputElement).checked);
+  });
+  document.getElementById('no-pc-test')?.addEventListener('change', event => {
+    void setNoPcTest(event.target as HTMLInputElement).catch(e => diag((e as Error).message));
   });
   bridge.onEvenHubEvent(onEvent);
   ensureKeyFocus();
