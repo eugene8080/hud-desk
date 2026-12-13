@@ -18,7 +18,7 @@ import { createWatch, handleWatch } from '../bridge/watch.mjs';
 import { BRIDGE_VERSION } from '../bridge/version.mjs';
 import { WatchError } from '../bridge/watch-audio.mjs';
 import { watchKey } from '../bridge/watch-key.mjs';
-import { clampCrop, PHOTO_BYTES, PHOTO_PATH, SOURCE_CACHE_MS } from '../bridge/watch-photo.mjs';
+import { clampCrop, PHOTO_BYTES, PHOTO_LINKS, PHOTO_PATH, SOURCE_CACHE_MS, watchPng } from '../bridge/watch-photo.mjs';
 import { PUBLIC_IMAGE_RATE, readPublicImagesConfig } from '../bridge/watch-public-img.mjs';
 import { pcmWav, whisperStartupEngine } from '../bridge/whisper.mjs';
 
@@ -147,8 +147,10 @@ async function serve(t, options = {}) {
           const bytes = Buffer.concat(parts);
           const image = res.headers['content-type'] === 'image/jpeg';
           const head = method === 'HEAD';
-          if (!head) assert(bytes.length <= (path === '/api/watch/summary' ? 160 : image ? PHOTO_BYTES : 8192));
-          resolve({ status: res.statusCode, data: !head && !image && bytes.length ? JSON.parse(bytes) : null, body: bytes,
+          const response = !head && !image && bytes.length ? JSON.parse(bytes) : null;
+          const inline = method === 'POST' && path === '/api/watch/chat/photo' && typeof response?.png === 'string';
+          if (!head) assert(bytes.length <= (path === '/api/watch/summary' ? 160 : image ? PHOTO_BYTES : inline ? 33_024 : 8192));
+          resolve({ status: res.statusCode, data: response, body: bytes,
             bytes: bytes.length, headers: res.headers });
         } catch (error) { reject(error); }
       });
@@ -859,6 +861,7 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
   assert.match(first.data.url, LINK);
   assert.deepEqual([first.data.w, first.data.h], [300, 200]);
   assert.deepEqual(first.data.src, { w: 3000, h: 2000 });
+  assert.equal(first.body.toString(), `{"url":"${first.data.url}","w":300,"h":200,"src":{"w":3000,"h":2000}}`);
   assert.deepEqual(converted, [['fixture-ffmpeg', 'photo fourteen']]);
   assert.equal((await post('chat/photo', { id: 'chat-2', msg: 'msg-14' }, { bearer: PAIR })).status, 200);
 
@@ -924,6 +927,74 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
   assert(linkLines.some(line => line.includes(' 200 bytes=' + FAKE_JPEG.length + ' ')));
   assert(logs.some(line => /^\[watch\] \/api\/watch\/chat\/photo 200 count=1 \d+ms$/.test(line)));
   assert(!log.includes('photo fourteen'));
+});
+
+test('inline watch photos use the kept source, never mint links, and log only size and status', async t => {
+  const png = Buffer.alloc(24_576, 0xff);
+  const src = { w: 4000, h: 3000 };
+  const input = { id: 'chat-2', msg: 'msg-10' };
+  const { post, request, logs, assets } = await serve(t, {
+    photos: { 'msg-10': Buffer.from('photo ten') },
+    watch: { ffmpeg: () => 'fixture-ffmpeg', async photoConvert(_ffmpegPath, _bytes, options) {
+      if (!options.format) return { jpeg: FAKE_JPEG, w: 454, h: 341, src };
+      assert.equal(options.format, 'png');
+      assert.deepEqual(options.src, src);
+      assert.equal(options.maxBytes, 24_576);
+      if (!options.crop) {
+        const failure = new WatchError('image-failed', 502);
+        failure.message = `fixture decoder error for ${input.id}/${input.msg}`;
+        throw failure;
+      }
+      const crop = clampCrop(options.crop, src);
+      assert.equal(options.side, 320);
+      return { png, w: crop.w, h: crop.h, src, crop, colours: 32 };
+    } },
+  });
+  const invalidFields = [0, 321, '454', null, true, [], {}].map(png => ({ png }));
+  invalidFields.push({ jpeg: 454 }, { png: 320, jpeg: 320 });
+  for (const invalid of invalidFields) {
+    const rejected = await post('chat/photo', { ...input, ...invalid });
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(rejected.data, error('bad-request'));
+  }
+  assert.equal((await post('chat/photo', { ...input, png: 320 }, { bearer: '' })).status, 401);
+  assert.deepEqual(assets, []);
+  const legacy = await post('chat/photo', input);
+  assert.equal(legacy.status, 200);
+  const base64 = png.toString('base64');
+  const crop = { x: 0, y: 2950, w: 80, h: 50 };
+  // Enough inline calls to evict the first link if any of them issued one.
+  for (let i = 0; i < PHOTO_LINKS; i++) {
+    const answer = await post('chat/photo', { ...input, png: 320, crop: { x: -20, y: 2950, w: 100, h: 100 } });
+    assert.equal(answer.status, 200);
+    assert.equal(answer.headers['cache-control'], 'no-store');
+    assert.deepEqual(answer.data, { png: base64, w: 80, h: 50, src, crop });
+    assert.equal(answer.data.png.length, 32_768);
+  }
+  assert.deepEqual(assets, ['msg-10']);
+  assert.deepEqual((await request(legacy.data.url, { bearer: '' })).body, FAKE_JPEG);
+  const failed = await post('chat/photo', { ...input, png: 320 });
+  assert.equal(failed.status, 502);
+  assert.deepEqual(failed.data, error('image-failed'));
+  assert(logs.some(line => /\/chat\/photo 200 count=1 \d+ms png=320 bytes=24576 colours=32$/.test(line)));
+  for (const secret of [input.id, input.msg, base64.slice(0, 32), legacy.data.url.slice(PHOTO_PATH.length)]) {
+    assert(!logs.join('\n').includes(secret));
+  }
+});
+
+test('non-photo watch JSON responses still enforce the 8,192-byte limit', async () => {
+  for (const bytes of [8192, 8193]) {
+    const response = { setHeader() {} };
+    await handleWatch({ method: 'GET', headers: {} }, response,
+      new URL('http://watch.example.test/api/watch/hello'),
+      async () => ({ text: 'a'.repeat(bytes - Buffer.byteLength('{"text":""}')) }),
+      {
+        authorized: async () => true, privateHostAllowed: () => true, log: () => {},
+        send(res, status, data) { Object.assign(res, { status, data }); },
+      });
+    assert.equal(response.status, bytes === 8192 ? 200 : 502);
+    if (bytes === 8193) assert.deepEqual(response.data, error('response-too-large'));
+  }
 });
 
 for (const [voice, engine, startupLines] of [
@@ -1176,7 +1247,24 @@ function jpegInfo(jpeg) {
   return { markers, width, height };
 }
 
-test('watch photo link serves a JPEG within 454 x 454 and 60 KB, aspect kept, metadata removed, over black',
+function pngSize(base64) {
+  const png = Buffer.from(base64, 'base64');
+  assert.equal(png.toString('base64'), base64);
+  assert(png.length <= 24_576);
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.equal(png.toString('ascii', 12, 16), 'IHDR');
+  assert.equal(png[25], 3, 'palette-indexed PNG');
+  return { w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
+}
+
+test('watchPng refuses an image if 32 colours at the minimum side still cannot fit',
+  { skip: !ffmpeg && 'ffmpeg unavailable' }, async () => {
+    const source = picture('testsrc2=s=180x160', ['-frames:v', '1', '-f', 'mjpeg']);
+    await assert.rejects(watchPng(ffmpeg, source, { maxBytes: 200 }),
+      { code: 'image-failed', status: 502 });
+  });
+
+test('watch photo serves a bounded JPEG link or inline PNG at either requested size',
   { skip: !ffmpeg && 'ffmpeg unavailable' }, async t => {
     const secret = 'fixture-private-place';
     // 3000 x 2000 blocky colour noise: about 2.4 MB, and over 60 KB at the best quality once scaled to 454 x 303.
@@ -1212,6 +1300,16 @@ test('watch photo link serves a JPEG within 454 x 454 and 60 KB, aspect kept, me
     const photo = await open('msg-10');
     assert.deepEqual([photo.w, photo.h], [454, 303]);
     assert(Math.abs(photo.w / photo.h - 3000 / 2000) < 0.01);
+    for (const side of [454, 320]) {
+      const answer = await post('chat/photo', { id: 'chat-2', msg: 'msg-10', png: side });
+      assert.equal(answer.status, 200);
+      const { png, w, h, src } = answer.data;
+      assert.deepEqual(Object.keys(answer.data), ['png', 'w', 'h', 'src']);
+      assert.deepEqual(pngSize(png), { w, h });
+      assert(w < side, 'detailed fixture needs a smaller frame to fit the cap');
+      assert(Math.abs(w / h - 3000 / 2000) < 0.01);
+      assert.deepEqual(src, { w: 3000, h: 2000 });
+    }
     const small = await open('msg-9');
     assert.deepEqual([small.w, small.h], [200, 100]); // never enlarged
     // The translucent blue (#3366cc at 2/3) drawn over black: about (34, 68, 136) in the middle of the JPEG.
@@ -1240,6 +1338,12 @@ test('watch photo crop with ffmpeg: the link serves the region asked for, from t
     assert.equal(answer.status, 200, JSON.stringify(answer.data));
     assert.deepEqual(answer.data.crop, { x: 150, y: 100, w: 250, h: 200 });
     assert.deepEqual([answer.data.w, answer.data.h, answer.data.src], [250, 200, { w: 400, h: 300 }]);
+    const inline = await post('chat/photo', { id: 'chat-2', msg: 'msg-10', png: 320, crop: { x: 150, y: 100, w: 400, h: 400 } });
+    assert.equal(inline.status, 200);
+    assert.deepEqual(inline.data.src, plain.data.src);
+    assert.deepEqual(inline.data.crop, answer.data.crop);
+    assert.deepEqual([inline.data.w, inline.data.h], [250, 200]);
+    assert.deepEqual(pngSize(inline.data.png), { w: 250, h: 200 });
     assert.deepEqual(assets, ['msg-10']);
     const image = await request(answer.data.url, { bearer: '' });
     assert.equal(image.status, 200);

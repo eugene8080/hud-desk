@@ -30,6 +30,16 @@ byte-identical, and full suite (`1,981 passed, 2 skipped, 0 failed`, including n
 G2/phone sync in `tests/ui.test.mjs`). Physical G2 verification is open; merge, beta and push are with the coordinator.
 See [docs/hud-home/README.md](hud-home/README.md).
 
+2026-12-13 UTC beta 1.0.313 (bridge 1.0.313): worker watch-photo-inline (Codex GPT-6.2 Sol, e11813d) merged at the HUD Watch coordinator's request: POST /api/watch/chat/photo with png: 454|320 answers an indexed palette PNG as base64 (binary <= 24,576 bytes; colours then size stepped down; never upscaled; crop and 5-min kept picture shared); jpeg field 400; legacy URL answer unchanged; route-only answer cap. Cause: Garmin's image servers never fetched the photo link (no GET logged), and the fenix simulator's DynamicResource decodes PNG, not baseline JPEG. Eugene confirmed 2026-12-13 on 1.0.312 that a module double-click reaches the HUD (switch on). Full suite 1,978 passed, 2 skipped, 0 failed (worker). Open: watch build by the HUD Watch session, his watch check.
+
+2026-12-13 UTC worker watch-photo-inline (Codex GPT-6, task `task_373c84414569`, NOT merged). The authenticated
+`POST /api/watch/chat/photo` accepts `png: 454` or `png: 320` and returns an indexed PNG of at most 24,576 bytes
+as base64. FFmpeg reduces the palette before shrinking the image. Crop and the five-minute source cache are
+shared with the JPEG link mode. Fixture tests checked both sizes, PNG headers and dimensions, cropped output,
+the byte limit, invalid values, legacy response bytes and other routes' 8,192-byte cap. TypeScript and the app
+build passed. The full suite passed with 1,978 tests and 2 skips. The physical watch check and release remain with the coordinator.
+See [docs/watch-api.md](docs/watch-api.md).
+
 2026-12-13 UTC beta 1.0.312 (app only, bridge 1.0.306): worker hud-start-only (Codex GPT-6.2 Sol, 80f413b) merged: Settings > HUD home `Start on the HUD` (was `Open HUD Desk on the HUD`) only chooses the cold-open screen; with it off a module-list double-click, the preview double-tap, Esc and Ctrl+0 still reach the HUD (before: the double-click closed the app, so the HUD was unreachable from the ring). Nine languages. Eugene, 2026-12-13: the switch turned the HUD off completely. Full suite 1,975 passed, 2 skipped, 0 failed (worker). Open: his G2 check.
 
 2026-12-13 UTC worker hud-start-only (Codex GPT-6, task `task_2eb238a01af8`, NOT merged). Settings > HUD home >

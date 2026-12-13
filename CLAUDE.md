@@ -119,12 +119,16 @@ Updated 2026-12-13 UTC from the newest worklog entries:
   byte-identical; Telegram 2-style and all-7 previews sent; TypeScript, app build, HUD bundle check, and full suite
   (1,981 passed, 2 skipped, 0 failed) passed on `main` `4e2826f`. Physical G2 check open. See
   [docs/hud-home/README.md](docs/hud-home/README.md).
-- 2026-12-13 UTC beta 1.0.312 (app only, bridge 1.0.306): AI Chat answers open at their first row.
+- 2026-12-13 UTC beta 1.0.313 (bridge 1.0.313): HUD Watch chat photos as inline PNG (png: 454|320). Bridge restarted.
+- 2026-12-13 UTC worker watch-photo-inline (Codex GPT-6, task `task_373c84414569`, NOT merged). HUD Watch can
+  request an indexed PNG at 454 or 320 pixels through the authenticated chat photo route. The JPEG link remains
+  available for existing clients. See [docs/watch-api.md](docs/watch-api.md).
+- 2026-12-13 UTC beta 1.0.312 (app only, bridge 1.0.306): Start on the HUD only picks the opening screen (Eugene confirmed the double-click to the HUD).
 - 2026-12-13 UTC worker hud-start-only (Codex GPT-6, task `task_2eb238a01af8`, NOT merged). **Start on the HUD**
   only chooses the cold-open screen. A ring double-click or phone-preview double-tap from the module list
   reaches the HUD with the switch off. The G2 simulator verified this in Demo, and a screenshot went to Telegram.
   Physical G2 verification is open. See [docs/hud-home/README.md](docs/hud-home/README.md).
-- 2026-12-13 UTC beta 1.0.311 (app only, bridge 1.0.306): AI Chat answers open at their first row.
+- 2026-12-13 UTC beta 1.0.311 (app only, bridge 1.0.306): HUD rail swipes wrap around.
 - 2026-12-13 UTC worker hud-rail-wrap (Codex GPT-6, task `task_11391cc61502`, NOT merged). Ring swipes wrap
   through the offered modules in both directions, including in No-PC mode. All seven HUD styles passed the
   rendering check. The G2 simulator confirmed both directions in Demo and No-PC mode, and a screenshot went to
@@ -1156,7 +1160,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.312. When Even Hub
+  1.0.313. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
