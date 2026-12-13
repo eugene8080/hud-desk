@@ -775,3 +775,55 @@ test('combined Price and change (%) field (ticker.quote) works in all styles, ma
   const dEmpty = data.hudData(demo, { now: NOW, offsetMinutes: 480, modules: ['coding'], ball: 0 });
   assert.ok(data.drawnDesign(demo, dEmpty, H, true).slots.find(s => s.id === 'nvda').brightness < demoSlot.brightness, 'dims when quote missing');
 });
+
+test('Settings > HUD home card order puts HUD style first and compact Start on the HUD select after Text perspective (or end of style rows) before Advanced', () => {
+  const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  const { document } = parseHTML(html);
+  const { hud } = controller();
+  let activeId = 'veil-meridian';
+  const card = phoneHudMod.createPhoneHud(document, {
+    design: () => hud.styles().find(s => s.id === activeId).design,
+    hud: () => hud.hud,
+    overrides: () => ({}),
+    save: async () => {},
+    styles: () => hud.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective })),
+    style: () => activeId,
+    setStyle: async id => { activeId = id; card.render(); },
+    provider: () => 'demo', providerName: () => 'Demo', watchlist: async () => [],
+    checkTicker: async () => true, unavailable: () => new Set(),
+    weather: { place: () => null, error: () => null, unit: () => 'c', useGps: async () => {}, findPlace: async () => {}, setUnit: async () => {} },
+    weatherChanged: () => {},
+  });
+
+  // Style with Text perspective (Veil Meridian): HUD style first, Start on the HUD directly below Text perspective, before Advanced.
+  card.render();
+  const fold = document.getElementById('set-hud-fold');
+  assert.equal(fold.children[0].id, 'hud-style', 'HUD style container is the first child under HUD home title');
+  assert.equal(fold.children[1].id, 'hud-start-row', 'Start on the HUD row sits directly below HUD style rows');
+  assert.equal(fold.children[2].tagName, 'DETAILS', 'Advanced disclosure sits directly after Start on the HUD');
+  assert.equal(document.getElementById('hud-start-hint'), null, 'Start on the HUD hint text is removed');
+
+  const topSelects = () => [...fold.querySelectorAll('#hud-style select, #hud-start')].map(s => s.getAttribute('aria-label'));
+  assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Text perspective', 'Start on the HUD']);
+
+  const startSelect = document.getElementById('hud-start');
+  assert.equal(startSelect.tagName, 'SELECT');
+  assert.deepEqual([...startSelect.options].map(o => o.value), ['on', 'off']);
+  assert.equal(startSelect.closest('label')?.className, 'row hud-pick', 'uses the same compact select row class');
+
+  // Style without Text perspective (Vector Ledger): Start on the HUD sits at the end of the style rows, before Advanced.
+  activeId = 'vector-ledger';
+  card.render();
+  assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Start on the HUD']);
+  assert.equal(fold.children[1].id, 'hud-start-row');
+  assert.equal(fold.children[2].tagName, 'DETAILS');
+
+  // All 9 languages translate Start on the HUD label and On/Off choices, and drop hudStartHint.
+  for (const lang of i18n.LANGS) {
+    const dict = i18n.dictionaryFor(lang);
+    assert.ok(dict.hudStartLabel?.trim(), `${lang}.hudStartLabel`);
+    assert.ok(dict.hudStartOn?.trim(), `${lang}.hudStartOn`);
+    assert.ok(dict.hudStartOff?.trim(), `${lang}.hudStartOff`);
+    assert.equal(Object.hasOwn(dict, 'hudStartHint'), false, `${lang}.hudStartHint removed`);
+  }
+});

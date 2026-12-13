@@ -546,20 +546,20 @@ test('Settings AI Chat: each engine is a separate card, visible in both themes',
   }
 });
 
-// The phone's preview as the ring (Eugene, 2026-12-10; app/src/preview-gestures.ts): the module page's preview canvas
-// takes every touch (no page scroll, zoom, selection or long-press menu on it), so tap, double-tap, hold and swipes
-// reach the glasses. Everywhere else the page scrolls as before: only the canvas and the black cover take touches, the
-// Settings sample keeps vertical page scrolling, and the feedback layer takes none. The hint under the preview: two
-// lines at most at 360 and 412 px in all nine languages (--s1 12 px; the lens padding 8 px and the hint's 4 px indent
-// inside the page's 12 px sides). Widths at HD Mono advances.
-test('the preview takes the touches on its canvas only, and its control hint fits two lines at 360 and 412 px in all nine languages', () => {
-  assert.match(css, /#glasses-canvas \{ touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;/);
-  assert.match(css, /\.lens-view canvas \{[^}]*touch-action: pan-y pinch-zoom;/, 'the Settings sample lets the page scroll');
+// The phone's preview as the ring (Eugene, 2026-12-10; Settings preview too, 2026-12-13; app/src/preview-gestures.ts):
+// both preview canvases take every touch (no page scroll, zoom, selection or long-press menu on them), so tap,
+// double-tap, hold and swipes reach the glasses. Everywhere else the page scrolls as before: only the preview canvases
+// and the black cover take touches, and the feedback layers take none. The hint under the module preview: two lines at
+// most at 360 and 412 px in all nine languages (--s1 12 px; the lens padding 8 px and the hint's 4 px indent inside the
+// page's 12 px sides). Widths at HD Mono advances.
+test('the previews take the touches on their canvases only, and the control hint fits two lines at 360 and 412 px in all nine languages', () => {
+  assert.match(css, /#glasses-canvas, #glasses-settings-canvas \{ touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;/);
   assert.match(css, /\.lens-touch \{[^}]*pointer-events: none;/, 'the feedback layer takes no touch');
   const takers = [...css.matchAll(/([^{}]+)\{[^}]*touch-action: none/g)].map(m => m[1].trim().split('\n').pop().trim());
-  assert.deepEqual(takers, ['.black-cover', '#glasses-canvas']);
-  // The swipe arrow is the canvas's next element (glasses-strip.ts); the touch layer comes after it.
+  assert.deepEqual(takers, ['.black-cover', '#glasses-canvas, #glasses-settings-canvas']);
+  // The swipe arrow is each canvas's next element (glasses-strip.ts); the touch layer comes after it.
   assert.match(body, /<canvas id="glasses-canvas"[^>]*><\/canvas><span class="lens-swipe-cue" aria-hidden="true"><\/span><span class="lens-touch" id="glasses-touch" aria-hidden="true"><\/span><\/div>/);
+  assert.match(body, /<canvas id="glasses-settings-canvas"[^>]*><\/canvas>\s*<span class="lens-swipe-cue" aria-hidden="true"><\/span>\s*<span class="lens-touch" id="glasses-settings-touch" aria-hidden="true"><\/span>\s*<\/div>/);
   assert.match(body, /data-i18n="glassesControlHint">Tap, double-tap, hold or swipe here to control your glasses</);
   assert.match(css, /\.lens-swipe-hint \{ margin: 6px 0 0 4px; color: var\(--muted\); font-size: var\(--s1\); \}/);
   const roboto = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));

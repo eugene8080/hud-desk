@@ -18,6 +18,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 2026-12-13 UTC beta 1.0.318 (app only, bridge 1.0.316): worker reader-tab-strip (Codex GPT-6.2 Sol, c75a808) merged: the Reader tab row (Feed / Metered / Clipped / PC Library) works like the module strip: click to choose, swipe or arrows to move, click to open; no click-to-cycle. Add free papers moved above the feed list and hidden when nothing is left to add (Eugene could not find it: all four free papers were already added, so it showed disabled at the bottom of a folded part). Same day: the first 1.0.317 upload failed with fetch failed after its commit; Even Hub listed no 1.0.317; the retry uploaded it. Full suite 2,007 passed, 2 skipped, 0 failed (worker). Open: his G2 check.
 
+2026-12-13 UTC worker settings-hud-preview (Antigravity Gemini 4 Neon, task `task_26ee19da89b0`, NOT merged). Reordered
+Settings → **HUD home** so `HUD style` is the first control directly under the card title (bringing it right under the
+Glasses preview screen above; gap reduced from `342 px` to `80 px` at `390 px` width) and moved **Start on the HUD** to
+directly below `Text perspective` (or the end of the style rows when a style has no perspective picker, before
+`Advanced`), converting it from a switch with hint text to a compact `On` / `Off` `<select id="hud-start">` using the
+same `hud-start` pref key (`'on'` / `'off'`), removing `hudStartHint` and adding `hudStartOn` / `hudStartOff` across
+all nine languages (`app/index.html`, `app/src/main.ts`, `app/src/i18n/*.ts`). Wired Settings → **Glasses preview**
+(`#glasses-settings-canvas` + `#glasses-settings-touch`) through the module preview's shared `bindPreviewGestures` and
+`touchFeedback` in `app/src/glasses-strip.ts` (no second implementation), added horizontal HUD rail swipes in
+`previewSwipe` (`app/src/main.ts`) so all four swipe directions move the HUD rail ball, and set `touch-action: none` on
+both `#glasses-canvas` and `#glasses-settings-canvas` while keeping normal page scroll everywhere outside the canvas
+(updated `docs/session-list.md`). Left the wake-word elements untouched for sibling worker `jarvis-2` and touched no
+files in `app/src/hud-home/styles/`. Verified in headless Edge at `390 × 844` (Demo, `overflowX = 0`, 51 px uniform row
+pitch, canvas swipe does not scroll page while swipe outside canvas scrolls `292 -> 412 px`, swipe/hold/double-tap/tap
+all drive the live HUD screen), sent before/after comparison PNGs from merged `main` `2c72284` (fast-forwarded cleanly
+to `55c296f`, release notes/version bump only) to Telegram, and passed `npx --prefix app tsc -p app --noEmit`,
+`npm --prefix app run build`, and the full suite (`2,009 passed, 2 skipped, 0 failed`, including new card-order,
+pref-mapping, and one-test-per-gesture Settings preview tests in `tests/hud-complications.test.mjs`,
+`tests/ui.test.mjs`, `tests/phone-style.test.mjs`, and `tests/ui-languages.test.mjs`). Physical Android WebView and G2
+check is open; merge, beta and push remain with the coordinator. See [docs/session-list.md](session-list.md).
+
 2026-12-13 UTC beta 1.0.317 (app only, bridge 1.0.316): worker hud-text-fixed-boxes (Antigravity Gemini 4 Neon, 47dfb31) merged: HUD text size Large / Larger grow only the font; every non-text element and the clear centre match Normal pixel-for-pixel in all seven styles, Day and Night; lists drop rows, lines end in an ellipsis; shared Track 1 renderer track1-scaled.ts for Vector Ledger and Capital Maven. Eugene, 2026-12-13, after trying 1.0.314: bars and boxes got wider. Full suite 2,004 passed, 2 skipped, 0 failed (worker). Open: his G2 check.
 
 2026-12-13 UTC worker reader-tab-strip (Codex GPT-6, task `task_ea50c41846d5`, NOT merged). Reader row 1 opens a chooser

@@ -112,6 +112,14 @@ facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
 - 2026-12-13 UTC beta 1.0.318 (app only, bridge 1.0.316): Reader tab row click / swipe / click; Add free papers on top.
+- 2026-12-13 UTC worker settings-hud-preview (Antigravity Gemini 4 Neon, task `task_26ee19da89b0`, NOT merged): moved
+  `HUD style` to the first control in Settings > HUD home (right under the Glasses preview screen, gap `342 -> 80 px`),
+  moved `Start on the HUD` below `Text perspective` (before `Advanced`) as a compact `On`/`Off` select with hint text
+  removed (same `hud-start` pref, 9 languages), and wired Settings > Glasses preview (`#glasses-settings-canvas`) to
+  the shared module-preview gestures (tap, double-tap, hold, 4-way HUD/list swipes, `touch-action: none` on the screen
+  only). Headless `390 px` check & before/after comparison sent to Telegram from merged `main` `2c72284` (fast-forwarded
+  to `55c296f`); TypeScript, app build, and full suite (`2,009 passed, 2 skipped, 0 failed`) passed. Physical Android/G2
+  check open. See [docs/session-list.md](docs/session-list.md).
 - 2026-12-13 UTC beta 1.0.317 (app only, bridge 1.0.316): HUD Large/Larger grow only the font; elements keep their size.
 - 2026-12-13 UTC worker reader-tab-strip (Codex GPT-6, task `task_ea50c41846d5`, NOT merged): click row 1 to choose a
   Reader tab, swipe or use arrows to move the bracket, then click to select. The phone preview follows the ring gestures.

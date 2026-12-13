@@ -224,20 +224,30 @@ export function createGlassesStrip(deps: StripDeps) {
   async function start() {
     const turnPage = deps.turnPage;
     const gesture = deps.gesture;
-    // The module page's preview: the ring's gestures (2026-12-10). The Settings sample (Settings > Glasses preview)
-    // keeps the page-turn swipe only: a tap there chooses nothing on the glasses while a scene is being picked.
-    const preview = byId('glasses-canvas');
-    if (preview && gesture) {
-      bindPreviewGestures(preview, {
-        handle: gesture,
-        timers: deps.gestureTimers ?? { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id as ReturnType<typeof setTimeout>) },
-        feedback: touchFeedback(preview, byId('glasses-touch'), doc),
-        report: deps.report,
-      });
-    }
-    if (turnPage) {
-      for (const id of gesture ? ['glasses-settings-canvas'] : ['glasses-canvas', 'glasses-settings-canvas']) {
-        const canvas = byId(id);
+    // Both the module page's preview and Settings > Glasses preview take the ring's gestures (tap, double-tap, hold,
+    // swipes) through the same bindPreviewGestures handler and touch feedback.
+    const previews: readonly [string, string][] = [
+      ['glasses-canvas', 'glasses-touch'],
+      ['glasses-settings-canvas', 'glasses-settings-touch'],
+    ];
+    if (gesture) {
+      const gestureTimers = deps.gestureTimers ?? {
+        setTimeout: (fn, ms) => setTimeout(fn, ms),
+        clearTimeout: id => clearTimeout(id as ReturnType<typeof setTimeout>),
+      };
+      for (const [canvasId, touchId] of previews) {
+        const canvas = byId(canvasId);
+        if (!canvas) continue;
+        bindPreviewGestures(canvas, {
+          handle: gesture,
+          timers: gestureTimers,
+          feedback: touchFeedback(canvas, byId(touchId), doc),
+          report: deps.report,
+        });
+      }
+    } else if (turnPage) {
+      for (const [canvasId] of previews) {
+        const canvas = byId(canvasId);
         if (canvas) bindSwipe(canvas, step => !isBlank(deps.state) && turnPage(step));
       }
     }
