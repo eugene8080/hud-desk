@@ -11,7 +11,7 @@ import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { hudTextFilter } from './hud-fonts';
-import { applyOverrides, DEFAULT_HUD_TEXT_SIZE, isTickerField, parseHudTextSize, textPerspectiveOf, type HudOverrides, type HudTextSize } from './hud-catalog';
+import { applyOverrides, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
 import { HUD_DESIGN } from './hud-design';
 
 // The start-screen preference: 'off' starts on the module list; anything else (unset included) on the HUD.
@@ -136,6 +136,7 @@ export function createHudHome(deps: HudHomeDeps) {
   let current: HudStyle = styles.find(s => s.id === DEFAULT_HUD_STYLE) ?? styles[0];
   let design = current.design;
   let textSize: HudTextSize = DEFAULT_HUD_TEXT_SIZE;
+  let nightMode: HudNightMode = DEFAULT_HUD_NIGHT_MODE;
   let ball = 0;
   let fallback: HudCanvas | null = null;
 
@@ -147,7 +148,10 @@ export function createHudHome(deps: HudHomeDeps) {
     provider: () => deps.readers.provider(),
     quotas: () => deps.readers.quotas(),
     markets: () => designMarkets(design),
-    needs: () => designNeeds(design),
+    needs: () => {
+      const n = designNeeds(design);
+      return nightMode === 'auto' ? { ...n, weather: true } : n;
+    },
     async readQuotes(entries) {
       const provider = deps.readers.provider();
       const asked = entries.map(m => ({ ...m, symbol: providerSymbol(m.name, provider, m.index, m.params) })).filter(m => m.symbol);
@@ -177,6 +181,15 @@ export function createHudHome(deps: HudHomeDeps) {
   // The design as drawn now: Demo mode's invented securities in place of the real ones.
   const shown = () => (deps.demo() ? demoDesign(design) : design);
   const clampBall = () => { const n = deps.modules().length; ball = n ? Math.max(0, Math.min(n - 1, ball)) : 0; };
+  const nightState = (inp?: HudInputs) => {
+    const w = inp ? inp.weather : (deps.demo() ? hudDemoInputs(deps.now()).weather : feed.state.weather);
+    return isHudNightAt({
+      mode: nightMode,
+      nowMin: localMinutesOf(deps.now(), deps.offsetMinutes()),
+      sunrise: w?.sunrise,
+      sunset: w?.sunset,
+    });
+  };
 
   function inputs(): HudInputs {
     const now = deps.now(), modules = deps.modules();
@@ -208,6 +221,15 @@ export function createHudHome(deps: HudHomeDeps) {
       textSize = clean;
       return true;
     },
+    nightMode: () => nightMode,
+    setNightMode(next: HudNightMode) {
+      const clean = parseHudNightMode(next);
+      if (clean === nightMode) return false;
+      nightMode = clean;
+      if (clean === 'auto' && feed.running()) void feed.tick();
+      return true;
+    },
+    isNight: () => nightState().night,
     // Switch the style on the glasses: its own overrides apply; the caller saves the choice and redraws.
     setStyle(id: HudStyleId) {
       const next = styles.find(s => s.id === id);
@@ -246,11 +268,13 @@ export function createHudHome(deps: HudHomeDeps) {
       let canvas = deps.canvas();
       if (!canvas) canvas = fallback ??= softCanvas();
       // Demo mode draws its invented data as if a bridge answered (the Demo bridge has every module).
+      const inp = inputs();
       const drawn = withTempUnit(shown(), deps.tempUnit?.() ?? 'c');
-      return renderStyleFrame(current, hud, canvas, drawn, hudData(drawn, inputs()), {
+      return renderStyleFrame(current, hud, canvas, drawn, hudData(drawn, inp), {
         bridge: deps.demo() || deps.bridge(), demo: deps.demo(), userLevel: deps.inkLevel(), now: deps.now,
         perspective: textPerspectiveOf(overridesOf.get(current.id)),
         textSize,
+        night: nightState(inp).night,
       });
     },
     // The minute clock and the reads run only while the HUD is on screen (Demo mode: the clock only).

@@ -112,6 +112,15 @@ facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
 - 2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged): phone-wide
+  **HUD Night mode** (`Off` / `On` / `Automatic after dark`, Open-Meteo sunrise/sunset or `19:00–07:00` phone fallback
+  with one-line note, minute-tick switch without reopen) across all 7 HUD styles, stripping all panel fills, washes,
+  grain, bevels and glows to `L0` with crisp `1 px` outlines & outlined badges (Smoked Optics `24.34% -> 4.65%`,
+  Prism Chassis `32.69% -> 7.84%`, Phosphor Strata `21.08% -> 7.07%` lit pixels), G2 HUD menu `Night mode` (9 languages,
+  `<= 24` UTF-8 bytes) and phone Settings next to `HUD text size`. All 7 `Off` Demo goldens byte-identical; Telegram
+  3-style and all-7 Day vs Night previews sent; TypeScript, app build, HUD bundle check, and full suite (`1,991 passed,
+  2 skipped, 0 failed`) passed on merged `main` `b9fb153`. Physical G2 check open. See
+  [docs/hud-home/README.md](docs/hud-home/README.md).
+- 2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged): phone-wide
   **HUD text size** (`Normal` / `Large` +15% / `Larger` +30%) across all 7 HUD styles (clock/date fixed, small text
   grows; Vector Ledger switches pixel `scientifica` to smooth `Blex Mono 400` + CJK fallback at `Large`/`Larger`;
   Veil/Prism keep `>= 4.5 px` perspective far-edge floor; `keepClear` 100% clear), G2 HUD long-press menu `Text size`

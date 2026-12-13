@@ -174,13 +174,13 @@ test('Text perspective setting persists with style overrides, defaults to Full, 
     checkTicker: async () => false, unavailable: () => new Set(), weather: w, weatherChanged: () => {},
   });
   card.render();
-  assert.equal(document.querySelectorAll('#hud-style select').length, 2, 'flat style shows HUD style + HUD text size and hides Text perspective picker');
+  assert.equal(document.querySelectorAll('#hud-style select').length, 3, 'flat style shows HUD style + HUD text size + Night mode and hides Text perspective picker');
 
   activeId = 'veil-meridian';
   card.render();
   const selects = [...document.querySelectorAll('#hud-style select')];
-  assert.equal(selects.length, 3, 'Veil Meridian shows HUD style, HUD text size and Text perspective pickers');
-  const perspSelect = selects[2];
+  assert.equal(selects.length, 4, 'Veil Meridian shows HUD style, HUD text size, Night mode and Text perspective pickers');
+  const perspSelect = selects[3];
   assert.deepEqual([...perspSelect.options].map(o => o.value), ['off', 'subtle', 'full']);
   assert.equal([...perspSelect.options].find(o => o.selected).value, 'full', 'defaults to Full');
 

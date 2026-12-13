@@ -520,7 +520,33 @@ and "we should always be able to select standard things no matter the style we c
   | Phosphor Strata | `clock` (13.5 px), `date` (5.2 px) | `temperature`/`conditions`/`humidity`, `meeting-in`/`meeting-title`, `exchange`, 5 usage bars, 5 market bars, `messages`/`coding` lists (3 rows), `rail` |
   | Veil Meridian | `time` (13.5 px), `date` (4.8 px) | Top canopy wings (`wx1..3`, `mtg1..2`), 5 side usage bars, right market stack (`mkt`, `ix1`, `ix2`, `tk1`/`tk2`), `msgs`/`code` lists (3 / 4→3 rows), curved `modules` rail |
   | Prism Chassis | `time` (13.5/14.5 px), `date` (5.2 px) | `wx1..3`, `mtg1`/`mtg2`, `mkt` exchange, 5 projected usage meters, 5 projected market rows, `msgs`/`code` drawers, `modules` dock |
-- **Checks:** `tests/hud-complications.test.mjs`; `tests/hud-text-size.test.mjs`; `scripts/check-hud-complications-simulator.mjs` (pictures
+- **Night mode** (2026-12-13): one phone-wide preference (`hud-night-mode`: `Off` / `On` / `Automatic after dark`,
+  default `Off`) applying across all seven HUD styles, reachable from phone `Settings > HUD home > Night mode` (next to
+  `HUD text size`) and from the G2 HUD long-press menu (`Night mode`, `<= 24` UTF-8 bytes in all 9 languages, current
+  choice marked `[x]`, returns to HUD). Composes cleanly with `HUD text size` and `Extra dimming`, and the phone HUD
+  preview follows it automatically.
+  - **Automatic after dark**: activates between local sunset and sunrise using the Open-Meteo daily `sunrise`/`sunset`
+    already returned for the saved weather place (no new permission or host; also fetched when `Night mode` is
+    `Automatic` even on styles without a weather slot). Without a saved weather place, falls back to `19:00–07:00` phone
+    local time and displays a one-line note under the phone setting. Minute ticks flip between Day and Night within a
+    minute of sunset/sunrise without reopening the HUD.
+  - **Night rendering**: strips every panel/box/blade/slab background fill, frosted wash, optical film grain, bevel
+    fill, radial haze, and bloom/glow to `L0` (black = see-through on G2), draws crisp thin `1 px` dim (`L3–L5`)
+    outlines along any former filled silhouette (including chamfers, Smoked Optics's joined Rail+BR console, and Prism
+    Chassis's projected perspective blades & wireframe crystal diamond), and replaces Phosphor Strata's inverted
+    knockout pills (`meeting-in` and selected module) with bright text inside bright outlined boxes (`L0` interior).
+    `Off` renders byte-identical to all seven Demo goldens.
+
+  | Style | Day lit pixels | Night lit pixels | Reduction | Night changes |
+  | --- | --- | --- | --- | --- |
+  | Vector Ledger | 3.58% | 3.58% | 0.00% | Already `L0` wireframe; post-pass glow disabled in Night |
+  | Capital Maven | 6.08% | 6.08% | 0.00% | Already `L0` wireframe, zero glow |
+  | Archival Index | 2.71% | 2.71% | 0.00% | Already `L0` open glass, zero glow |
+  | Smoked Optics | 24.34% | 4.65% | −19.69% (−81%) | Pane fills, wash, optical grain, countdown pill fill & blooms → `L0`; 1 px chamfered & joined Rail+BR outlines kept |
+  | Phosphor Strata | 21.08% | 7.07% | −14.01% (−66%) | All `L1` slabs → `L0` with 1 px dim outlines (unified date/weather strip); knockout `meeting-in` & selected rail pills → bright outlined boxes |
+  | Veil Meridian | 5.43% | 5.43% | 0.00% | Already `L0` open glass, zero glow |
+  | Prism Chassis | 32.69% | 7.84% | −24.85% (−76%) | Blade/dock/track fills, bevel fills, glints, pip halo & diamond bloom → `L0`; crisp 1 px perspective blade/dock outlines & wireframe diamond |
+- **Checks:** `tests/hud-complications.test.mjs`; `tests/hud-text-size.test.mjs`; `tests/hud-night-mode.test.mjs`; `scripts/check-hud-complications-simulator.mjs` (pictures
   `.local/hud-home-v1/11-14-*.png`: v1, a changed ticker and exchange, weather and battery slots, reset).
 
 ### Checks

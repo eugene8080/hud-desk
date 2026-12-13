@@ -119,7 +119,7 @@ test('Phone Settings > HUD home shows HUD text size directly under HUD style and
   card.render();
 
   const selects = [...document.querySelectorAll('#hud-style select')];
-  assert.equal(selects.length, 2, 'HUD style + HUD text size');
+  assert.equal(selects.length, 3, 'HUD style + HUD text size + Night mode');
   assert.equal(selects[0].getAttribute('aria-label'), 'HUD style');
   assert.equal(selects[1].getAttribute('aria-label'), 'HUD text size');
   assert.deepEqual([...selects[1].options].map(o => o.value), ['normal', 'large', 'larger']);
@@ -135,7 +135,7 @@ test('Phone Settings > HUD home shows HUD text size directly under HUD style and
   home.setStyle('veil-meridian');
   card.render();
   const after = [...document.querySelectorAll('#hud-style select')];
-  assert.equal(after.length, 3, 'HUD style + HUD text size + Text perspective on Veil Meridian');
+  assert.equal(after.length, 4, 'HUD style + HUD text size + Night mode + Text perspective on Veil Meridian');
   assert.equal(after[1].getAttribute('aria-label'), 'HUD text size');
   assert.equal([...after[1].options].find(o => o.selected).value, 'larger');
 });

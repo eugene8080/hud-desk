@@ -17,6 +17,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 ---
 
 2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged). Added phone-wide
+**HUD Night mode** (`Off` / `On` / `Automatic after dark`, saved under `hud-night-mode`, default `Off`) across all
+seven HUD styles, with phone `Settings > HUD home > Night mode` next to `HUD text size` (including a one-line
+`19:00–07:00` fallback note when `Automatic` has no weather location) and G2 HUD long-press menu `Night mode` (`<= 24`
+UTF-8 bytes in all 9 languages, `[x]` current mark, returns to HUD). `Automatic after dark` uses Open-Meteo daily
+`sunrise`/`sunset` from the saved weather place (fetched on `Automatic` even on styles without a weather slot, no new
+permission or host) or `19:00–07:00` phone time without a place, flipping within a minute of sunset/sunrise on the
+minute tick without reopening the HUD. Night rendering strips every panel fill, frosted wash, optical grain, bevel fill,
+radial haze and glow to `L0` (see-through on G2), draws crisp `1 px` dim outlines along every former filled silhouette
+(including chamfers, Smoked Optics's joined Rail+BR console, and Prism Chassis's perspective blades & wireframe
+diamond), and converts Phosphor Strata's knockout `meeting-in` and selected rail pills into bright outlined boxes.
+Lit-pixel share drops on the filled styles: Smoked Optics `24.34% -> 4.65%` (−81%), Prism Chassis `32.69% -> 7.84%`
+(−76%), Phosphor Strata `21.08% -> 7.07%` (−66%); open-glass styles stay `L0` (Vector Ledger `3.58%`, Capital Maven
+`6.08%`, Archival Index `2.71%`, Veil Meridian `5.43%`). Composes with `HUD text size` (`Large`/`Larger`) and
+`Extra dimming`, and the phone HUD preview follows it. Sent 3-style (Phosphor Strata, Prism Chassis, Smoked Optics)
+and all-7 Day vs Night sheets to Telegram. Verified on merged `main` `b9fb153`: `npx --prefix app tsc -p app --noEmit`,
+`npm --prefix app run build`, `node scripts/build-hud-home-app.mjs --check`, all 7 `Off` Demo goldens byte-identical,
+and full suite (`1,991 passed, 2 skipped, 0 failed`, including new `tests/hud-night-mode.test.mjs` and G2/phone sync in
+`tests/ui.test.mjs`). Physical G2 verification is open; merge, beta and push are with the coordinator. See
+[docs/hud-home/README.md](hud-home/README.md).
+
+2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged). Added phone-wide
 **HUD text size** (`Normal` / `Large` +15% / `Larger` +30%, saved under `hud-text-size`, default `Normal`) across all
 seven HUD styles, with G2 HUD long-press menu entry `Text size` next to `HUD style` (<= 24 UTF-8 bytes in all 9
 languages, `[x]` current mark, returns to HUD) and phone `Settings > HUD home > HUD text size` select. Large display

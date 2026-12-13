@@ -247,6 +247,6 @@ export function vectorLedger(hud: HudRenderer): HudStyle {
       const scaled = scaledVectorLedgerDesign(frame.design, size, frame.hud);
       return frame.hud.drawHud(cjkAwareContext(ctx, frame.hud), frame.data, scaled);
     },
-    post: (rgba, w, h, frame) => frame.hud.applyGlow(rgba, w, h, frame.design),
+    post: (rgba, w, h, frame) => { if (!frame.night) frame.hud.applyGlow(rgba, w, h, frame.design); },
   };
 }

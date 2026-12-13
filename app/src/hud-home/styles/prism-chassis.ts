@@ -337,6 +337,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   };
   const mode: TextPerspective = f.perspective ?? 'full';
   const size: HudTextSize = f.textSize ?? 'normal';
+  const night = !!f.night;
   const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
   const isLarger = size === 'larger';
   const blades = bladesFor(size, mode);
@@ -543,6 +544,17 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     },
   ) {
     ctx.save();
+    if (night) {
+      // Night mode: pure L0 see-through interior (no fill, no bevel quads, no specular glints), clean 1 px dim outline.
+      ctx.strokeStyle = col(4.5);
+      ctx.lineWidth = 1.0;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      tracePoly(ctx, pts);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     tracePoly(ctx, pts);
     ctx.fillStyle = col(PRISM_PANEL_FILL_LEVEL);
     ctx.fill();
@@ -645,10 +657,15 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   drawProjectedBlade(blades.bl, 'right', [0, 7], 11.5);
 
   const dock = prismDockBounds(mode, size);
-  const dockPts: Pt[] = [
-    [198, dock.top], [378, dock.top], [388, dock.top + 10], [388, dock.bot - 10],
-    [378, dock.bot], [198, dock.bot], [188, dock.bot - 10], [188, dock.top + 10],
-  ];
+  const dockPts: Pt[] = night
+    ? [
+      [198.5, dock.top + 0.5], [377.5, dock.top + 0.5], [387.5, dock.top + 10.5], [387.5, dock.bot - 10.5],
+      [377.5, dock.bot - 0.5], [198.5, dock.bot - 0.5], [188.5, dock.bot - 10.5], [188.5, dock.top + 10.5],
+    ]
+    : [
+      [198, dock.top], [378, dock.top], [388, dock.top + 10], [388, dock.bot - 10],
+      [378, dock.bot], [198, dock.bot], [188, dock.bot - 10], [188, dock.top + 10],
+    ];
   drawGlassBlade(dockPts, insetPoly(dockPts, 2.2), {
     lightSide: 'top',
     glintEdges: [0],
@@ -728,7 +745,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const [px, py] = rightH.forward(pipU, 24.5);
     const sc = rightH.scaleAt(pipU);
     const pipLvl = hasMtg && (mtgIn?.brightness ?? 12) > 6 ? 15 : 5;
-    if (c2d.createRadialGradient) {
+    if (!night && c2d.createRadialGradient) {
       const rg = c2d.createRadialGradient(px, py, 0.4, px, py, 6.4 * sc);
       rg.addColorStop(0, gcol(pipLvl, 1));
       rg.addColorStop(0.32, gcol(pipLvl, 0.56));
@@ -1038,7 +1055,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const font: FontCfg = { kind: 'chakra', cap, wt: 600 };
 
     const bx = centerOf(ballIdx);
-    if (c2d.createLinearGradient) {
+    if (!night && c2d.createLinearGradient) {
       const gx0 = clamp(bx - 18, 200, 376), gx1 = clamp(bx + 18, 200, 376);
       const sg = c2d.createLinearGradient(gx0, dock.top, gx1, dock.top);
       sg.addColorStop(0, gcol(15, 0));
@@ -1071,20 +1088,24 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       [376, trackY + 3], [200, trackY + 3], [196, trackY],
     ];
     ctx.save();
-    tracePoly(ctx, trackPoly);
-    ctx.fillStyle = col(PRISM_PANEL_FILL_LEVEL);
-    ctx.fill();
-    ctx.strokeStyle = col(3.2);
+    if (!night) {
+      tracePoly(ctx, trackPoly);
+      ctx.fillStyle = col(PRISM_PANEL_FILL_LEVEL);
+      ctx.fill();
+    }
+    ctx.strokeStyle = col(night ? 4.0 : 3.2);
     ctx.lineWidth = 0.85;
     tracePoly(ctx, trackPoly);
     ctx.stroke();
-    ctx.strokeStyle = col(7.0);
-    ctx.lineWidth = 0.95;
-    ctx.beginPath();
-    ctx.moveTo(200, trackY + 3);
-    ctx.lineTo(376, trackY + 3);
-    ctx.lineTo(380, trackY);
-    ctx.stroke();
+    if (!night) {
+      ctx.strokeStyle = col(7.0);
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(200, trackY + 3);
+      ctx.lineTo(376, trackY + 3);
+      ctx.lineTo(380, trackY);
+      ctx.stroke();
+    }
     ctx.strokeStyle = col(2.4);
     ctx.lineWidth = 0.7;
     ctx.beginPath();
@@ -1115,7 +1136,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const tBot: Pt = [cx, cy + ry * 0.42];
     const tLeft: Pt = [cx - rx * 0.46, cy - ry * 0.04];
 
-    if (c2d.createRadialGradient) {
+    if (!night && c2d.createRadialGradient) {
       const g = c2d.createRadialGradient(cx, cy, 1.0, cx, cy, 7.2);
       g.addColorStop(0, gcol(15, 0.72));
       g.addColorStop(0.45, gcol(12, 0.3));
@@ -1127,25 +1148,27 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       ctx.fill();
     }
 
-    const facets: [Pt[], number][] = [
-      [[top, tTop, tLeft, left], 15],
-      [[top, right, tRight, tTop], 11.5],
-      [[left, tLeft, tBot, bot], 9.5],
-      [[right, bot, tBot, tRight], 6.5],
-      [[tTop, tRight, tLeft], 14.5],
-      [[tLeft, tRight, tBot], 12],
-    ];
-    for (const [pts, level] of facets) {
-      tracePoly(ctx, pts);
-      ctx.fillStyle = col(level);
-      ctx.fill();
+    if (!night) {
+      const facets: [Pt[], number][] = [
+        [[top, tTop, tLeft, left], 15],
+        [[top, right, tRight, tTop], 11.5],
+        [[left, tLeft, tBot, bot], 9.5],
+        [[right, bot, tBot, tRight], 6.5],
+        [[tTop, tRight, tLeft], 14.5],
+        [[tLeft, tRight, tBot], 12],
+      ];
+      for (const [pts, level] of facets) {
+        tracePoly(ctx, pts);
+        ctx.fillStyle = col(level);
+        ctx.fill();
+      }
     }
 
     ctx.strokeStyle = col(15);
-    ctx.lineWidth = 0.8;
+    ctx.lineWidth = night ? 1.0 : 0.8;
     tracePoly(ctx, [top, right, bot, left]);
     ctx.stroke();
-    ctx.strokeStyle = col(13.5);
+    ctx.strokeStyle = col(night ? 10.5 : 13.5);
     ctx.lineWidth = 0.6;
     ctx.beginPath();
     ctx.moveTo(left[0], left[1]); ctx.lineTo(tLeft[0], tLeft[1]); ctx.lineTo(tRight[0], tRight[1]); ctx.lineTo(right[0], right[1]);
@@ -1200,6 +1223,7 @@ function extractListItems(field: string, d: HudData): ListItem[] {
 
 // ---- Localized optical post-pass (prism bloom & alert pip halo; keeps body text crisp and centre 100% clear) ------
 function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame) {
+  if (f.night) return;
   const rgb = rgbInk(f.design.global.ink);
   const kc = f.design.global.keepClear;
   const kx0 = Math.floor((w - kc.w) / 2), kx1 = Math.ceil((w + kc.w) / 2);

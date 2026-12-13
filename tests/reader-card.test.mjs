@@ -2135,7 +2135,7 @@ test('changing HUD style keeps the redrawn picker focused at the same viewport p
     const before = original.getBoundingClientRect().top;
     Object.defineProperty(original, 'value', { value: 'prism-chassis' });
     original.dispatchEvent(new view.Event('change'));
-    assert.equal(document.querySelectorAll('select').length, 3, 'perspective is now available');
+    assert.equal(document.querySelectorAll('select').length, 4, 'perspective is now available');
     assert.ok(focused === document.querySelector('select'), 'the replacement style picker owns focus');
     assert.equal(focused.getBoundingClientRect().top, before);
   } finally {

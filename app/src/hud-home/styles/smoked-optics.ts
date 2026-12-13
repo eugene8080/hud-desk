@@ -342,24 +342,27 @@ type Canvas2DLike = HudContext & {
 
 function drawFrostedPane(ctx: HudContext, frame: HudStyleFrame, p: Pane): void {
   const c2d = ctx as Canvas2DLike;
-  // Dark translucent smoked-glass tint (L1.35 along top rim fading smoothly to L1.0 downward).
+  const night = !!frame.night;
   ctx.save();
-  if (typeof c2d.createLinearGradient === 'function') {
-    const grad = c2d.createLinearGradient(p.x0, p.y0, p.x0, p.y1);
-    const [r, g, b] = inkRgb(frame.design.global.ink);
-    const rgbaAt = (lvl: number) => `rgb(${Math.round(r * lvl / 15)},${Math.round(g * lvl / 15)},${Math.round(b * lvl / 15)})`;
-    grad.addColorStop(0, rgbaAt(1.35));
-    grad.addColorStop(0.35, rgbaAt(1.12));
-    grad.addColorStop(1, rgbaAt(0.95));
-    ctx.fillStyle = grad;
-  } else {
-    ctx.fillStyle = frame.ink(1);
+  if (!night) {
+    // Dark translucent smoked-glass tint (L1.35 along top rim fading smoothly to L1.0 downward).
+    if (typeof c2d.createLinearGradient === 'function') {
+      const grad = c2d.createLinearGradient(p.x0, p.y0, p.x0, p.y1);
+      const [r, g, b] = inkRgb(frame.design.global.ink);
+      const rgbaAt = (lvl: number) => `rgb(${Math.round(r * lvl / 15)},${Math.round(g * lvl / 15)},${Math.round(b * lvl / 15)})`;
+      grad.addColorStop(0, rgbaAt(1.35));
+      grad.addColorStop(0.35, rgbaAt(1.12));
+      grad.addColorStop(1, rgbaAt(0.95));
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = frame.ink(1);
+    }
+    tracePane(ctx, p, 0.5);
+    ctx.fill();
   }
-  tracePane(ctx, p, 0.5);
-  ctx.fill();
 
-  // Outer chamfered glass rim bevel: subtle crisp mineral edge (L5 -> L3).
-  if (typeof c2d.createLinearGradient === 'function') {
+  // Outer chamfered glass rim bevel: subtle crisp mineral edge (L5 -> L3; flat dim L4 at night).
+  if (!night && typeof c2d.createLinearGradient === 'function') {
     const rim = c2d.createLinearGradient(p.x0, p.y0, p.x0, p.y1);
     rim.addColorStop(0, frame.ink(5));
     rim.addColorStop(0.5, frame.ink(4));
@@ -374,16 +377,18 @@ function drawFrostedPane(ctx: HudContext, frame: HudStyleFrame, p: Pane): void {
   tracePane(ctx, p, 0.5);
   ctx.stroke();
 
-  // Subtle inner upper specular line for smoked mineral-glass depth.
-  const topLeft = p.cutCorner === 'tl' ? p.x0 + p.cut + 2 : p.x0 + p.r;
-  const topRight = p.cutCorner === 'tr' ? p.x1 - p.cut - 2 : p.x1 - p.r;
-  if (topRight - topLeft > 8) {
-    ctx.strokeStyle = frame.ink(2);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(topLeft, p.y0 + 1.5);
-    ctx.lineTo(topRight, p.y0 + 1.5);
-    ctx.stroke();
+  if (!night) {
+    // Subtle inner upper specular line for smoked mineral-glass depth.
+    const topLeft = p.cutCorner === 'tl' ? p.x0 + p.cut + 2 : p.x0 + p.r;
+    const topRight = p.cutCorner === 'tr' ? p.x1 - p.cut - 2 : p.x1 - p.r;
+    if (topRight - topLeft > 8) {
+      ctx.strokeStyle = frame.ink(2);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(topLeft, p.y0 + 1.5);
+      ctx.lineTo(topRight, p.y0 + 1.5);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -428,22 +433,25 @@ function traceJoinedRailBr(ctx: HudContext, panes: PaneSet, inset = 0): void {
 
 function drawJoinedRailBr(ctx: HudContext, frame: HudStyleFrame, panes: PaneSet): void {
   const c2d = ctx as Canvas2DLike;
+  const night = !!frame.night;
   ctx.save();
-  if (typeof c2d.createLinearGradient === 'function') {
-    const grad = c2d.createLinearGradient(panes.br.x0, panes.br.y0, panes.br.x0, panes.br.y1);
-    const [r, g, b] = inkRgb(frame.design.global.ink);
-    const rgbaAt = (lvl: number) => `rgb(${Math.round(r * lvl / 15)},${Math.round(g * lvl / 15)},${Math.round(b * lvl / 15)})`;
-    grad.addColorStop(0, rgbaAt(1.35));
-    grad.addColorStop(0.45, rgbaAt(1.12));
-    grad.addColorStop(1, rgbaAt(0.95));
-    ctx.fillStyle = grad;
-  } else {
-    ctx.fillStyle = frame.ink(1);
+  if (!night) {
+    if (typeof c2d.createLinearGradient === 'function') {
+      const grad = c2d.createLinearGradient(panes.br.x0, panes.br.y0, panes.br.x0, panes.br.y1);
+      const [r, g, b] = inkRgb(frame.design.global.ink);
+      const rgbaAt = (lvl: number) => `rgb(${Math.round(r * lvl / 15)},${Math.round(g * lvl / 15)},${Math.round(b * lvl / 15)})`;
+      grad.addColorStop(0, rgbaAt(1.35));
+      grad.addColorStop(0.45, rgbaAt(1.12));
+      grad.addColorStop(1, rgbaAt(0.95));
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = frame.ink(1);
+    }
+    traceJoinedRailBr(ctx, panes, 0.5);
+    ctx.fill();
   }
-  traceJoinedRailBr(ctx, panes, 0.5);
-  ctx.fill();
 
-  if (typeof c2d.createLinearGradient === 'function') {
+  if (!night && typeof c2d.createLinearGradient === 'function') {
     const rim = c2d.createLinearGradient(panes.br.x0, panes.br.y0, panes.br.x0, panes.br.y1);
     rim.addColorStop(0, frame.ink(5));
     rim.addColorStop(0.55, frame.ink(4));
@@ -458,15 +466,17 @@ function drawJoinedRailBr(ctx: HudContext, frame: HudStyleFrame, panes: PaneSet)
   traceJoinedRailBr(ctx, panes, 0.5);
   ctx.stroke();
 
-  // Subtle inner upper specular lines along both upper horizontal edges (BR top and rail top).
-  ctx.strokeStyle = frame.ink(2);
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(panes.br.x0 + panes.br.cut + 2, panes.br.y0 + 1.5);
-  ctx.lineTo(panes.br.x1 - panes.br.r, panes.br.y0 + 1.5);
-  ctx.moveTo(panes.rail.x0 + panes.rail.r, panes.rail.y0 + 1.5);
-  ctx.lineTo(panes.br.x0 - JOIN_BEVEL - 1, panes.rail.y0 + 1.5);
-  ctx.stroke();
+  if (!night) {
+    // Subtle inner upper specular lines along both upper horizontal edges (BR top and rail top).
+    ctx.strokeStyle = frame.ink(2);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(panes.br.x0 + panes.br.cut + 2, panes.br.y0 + 1.5);
+    ctx.lineTo(panes.br.x1 - panes.br.r, panes.br.y0 + 1.5);
+    ctx.moveTo(panes.rail.x0 + panes.rail.r, panes.rail.y0 + 1.5);
+    ctx.lineTo(panes.br.x0 - JOIN_BEVEL - 1, panes.rail.y0 + 1.5);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -834,13 +844,15 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const py0 = Math.round(mtgY - pillH / 2);
     badgeLeft = px0;
 
-    // Dark frosted countdown badge pill (L1 fill, L6 rim, bright L15 text -> contrast >= 10)
+    // Dark frosted countdown badge pill (L1 fill in day, pure L0 interior at night; L6 rim, bright L15 text -> contrast >= 10)
     const borderLvl = scaleBright(mtgInSlot.brightness, 6, 15);
     const fillLvl = scaleBright(mtgInSlot.brightness, 1, 15);
     ctx.save();
-    ctx.fillStyle = frame.ink(fillLvl);
-    traceRoundedRect(ctx, px0 + 0.5, py0 + 0.5, pillW - 1, pillH - 1, 2.5);
-    ctx.fill();
+    if (!frame.night) {
+      ctx.fillStyle = frame.ink(fillLvl);
+      traceRoundedRect(ctx, px0 + 0.5, py0 + 0.5, pillW - 1, pillH - 1, 2.5);
+      ctx.fill();
+    }
     ctx.strokeStyle = frame.ink(borderLvl);
     ctx.lineWidth = 1;
     traceRoundedRect(ctx, px0 + 0.5, py0 + 0.5, pillW - 1, pillH - 1, 2.5);
@@ -1161,6 +1173,8 @@ function drawWingList(
 // 2. Soft localized radial optical bloom around the active module rail orb, subtle glow around
 //    the hero clock strokes and lit usage pills, and a micro-halo on waiting coding diamonds.
 function postSmokedOptics(rgba: Uint8ClampedArray, width: number, height: number, frame: HudStyleFrame): void {
+  // Night mode: zero pane wash, zero optical grain, zero bloom/glow — pure L0 see-through interiors.
+  if (frame.night) return;
   const [ir, ig, ib] = inkRgb(frame.design.global.ink);
   const ch = ig >= ir && ig >= ib ? 1 : ir >= ib ? 0 : 2;
   const full = Math.max(1, ch === 1 ? ig : ch === 0 ? ir : ib);

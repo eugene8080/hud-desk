@@ -2863,6 +2863,57 @@ test('HUD text size is reachable from the HUD long-press menu next to HUD style,
   assert.ok(h2.pages.at(-1).menuObject.menuItems.some(action => action.itemName === 'Text size: Larger'));
 });
 
+test('HUD Night mode is reachable from the HUD long-press menu, persists, syncs phone UI, and redraws', async () => {
+  let phoneNight = '';
+  let phoneSetNight;
+  const h = await moduleHarness({ storage: { 'hud-start': 'on', 'hud-style': 'phosphor-strata' }, hudPhone: (_doc, { nightMode, setNightMode }) => {
+    phoneSetNight = setNightMode;
+    return { render() { phoneNight = nightMode(); }, async refreshWatchlist() {} };
+  } });
+  const menuItemsOf = () => h.pages.at(-1).menuObject.menuItems;
+  const sizeIdx = menuItemsOf().findIndex(action => action.itemName.startsWith('Text size'));
+  const nightIdx = menuItemsOf().findIndex(action => action.itemName.startsWith('Night mode'));
+  assert.ok(sizeIdx >= 0 && nightIdx === sizeIdx + 1, 'Night mode sits right after Text size');
+  assert.equal(menuItemsOf()[nightIdx].itemName, 'Night mode: Off');
+  assert.equal(phoneNight, 'off');
+
+  const dayHash = createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+
+  // Open Night mode picker from HUD long-press menu: Off is marked [x]
+  await h.menu(menuItemsOf()[nightIdx].itemID);
+  assert.deepEqual(menuItems(h).slice(1), ['[x] Off', '[ ] On', '[ ] Automatic after dark']);
+  await h.pickRow(2); // On
+  assert.ok(isHudPage(h.pages.at(-1)), 'returns to the HUD');
+  assert.equal(h.storage.get('hud-night-mode'), 'on');
+  assert.equal(phoneNight, 'on');
+  assert.ok(menuItemsOf().some(action => action.itemName === 'Night mode: On'));
+  const nightHash = createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  assert.notEqual(nightHash, dayHash, 'Phosphor Strata redraws when switching to Night mode On');
+
+  // Cancel without picking leaves On unchanged
+  const nightIdNow = menuItemsOf().find(action => action.itemName.startsWith('Night mode')).itemID;
+  await h.menu(nightIdNow);
+  assert.deepEqual(menuItems(h).slice(1), ['[ ] Off', '[x] On', '[ ] Automatic after dark']);
+  await h.scroll('down');
+  await h.back();
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(h.storage.get('hud-night-mode'), 'on');
+
+  // Phone Settings change applies to the HUD and updates the menu label too
+  await phoneSetNight('auto');
+  assert.equal(h.storage.get('hud-night-mode'), 'auto');
+  assert.equal(phoneNight, 'auto');
+  assert.ok(menuItemsOf().some(action => action.itemName === 'Night mode: Auto'));
+
+  // Fresh startup restores the saved HUD Night mode preference
+  let restoredNight = '';
+  const h2 = await moduleHarness({ storage: { 'hud-start': 'on', 'hud-night-mode': 'auto' }, hudPhone: (_doc, { nightMode }) => ({
+    render() { restoredNight = nightMode(); }, async refreshWatchlist() {},
+  }) });
+  assert.equal(restoredNight, 'auto');
+  assert.ok(h2.pages.at(-1).menuObject.menuItems.some(action => action.itemName === 'Night mode: Auto'));
+});
+
 test('Extra dimming reaches native lists and content pages of all six modules, including Markets chart tiles', async () => {
   const { chat } = chatFixture();
   const { reader } = readerFixture();

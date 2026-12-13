@@ -190,6 +190,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
   const report: HudReport = { slots: [], texts: [], warnings: [] };
   const pixels = pixelTable(frame.hud.FONTS.terminus);
   const size = frame.textSize ?? 'normal';
+  const night = !!frame.night;
   const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
   const scaleFont = (f: HudFontSpec): HudFontSpec => (k === 1 ? f : { ...f, cap: +(f.cap * k).toFixed(2) });
   const bodyFont = scaleFont(BODY);
@@ -201,6 +202,15 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
   const fill = (x: number, y: number, w: number, h: number, level: number) => {
     ctx.fillStyle = frame.ink(level);
     ctx.fillRect(x, y, w, h);
+  };
+  const outline = (x: number, y: number, w: number, h: number, level: number) => {
+    if (w <= 0 || h <= 0) return;
+    fill(x, y, w, 1, level);
+    if (h > 1) fill(x, y + h - 1, w, 1, level);
+    if (h > 2) {
+      fill(x, y + 1, 1, h - 2, level);
+      if (w > 1) fill(x + w - 1, y + 1, 1, h - 2, level);
+    }
   };
 
   function text(slot: HudSlot, value: string, box: Box, level: number, font = BODY, align: Align = 'left') {
@@ -285,19 +295,25 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const step = w / modules.length;
     const bandH = size === 'normal' ? 13 : h - 6;
     fill(x, y + h - 3, w, 1, 5);
-    // Dark level-1 rail band with a small solid inverted pill on the active selection only.
-    fill(x, y + 1, w, bandH, 1);
     const sx = Math.round(x + step * selected), sw = Math.round(x + step * (selected + 1)) - sx;
-    pill([sx, y + 1, sw, bandH], Math.min(15, Math.max(14, slot.brightness)));
+    if (night) {
+      // Night mode: transparent L0 rail with thin dim border and bright outlined active module box (no knockout fill).
+      outline(x, y + 1, w, bandH, 4);
+      outline(sx, y + 1, sw, bandH, 13);
+    } else {
+      // Dark level-1 rail band with a small solid inverted pill on the active selection only.
+      fill(x, y + 1, w, bandH, 1);
+      pill([sx, y + 1, sw, bandH], Math.min(15, Math.max(14, slot.brightness)));
+    }
     modules.forEach((label, i) => {
       const left = Math.round(x + step * i), right = Math.round(x + step * (i + 1));
       const isSelected = i === selected;
+      const lvl = isSelected && !night ? 0 : Math.min(15, Math.max(15, slot.brightness));
       text(slot, label, [left + 1, y + 1, Math.max(0, right - left - 2), bandH - 1],
-        isSelected ? 0 : Math.min(15, Math.max(15, slot.brightness)),
-        isSelected ? pillFont : railMetaFont, 'center');
+        lvl, isSelected ? pillFont : railMetaFont, 'center');
     });
     const marker = Math.round(sx + sw / 2) - 1;
-    fill(marker - 1, y + h - 4, 5, 4, 2);
+    if (!night) fill(marker - 1, y + h - 4, 5, 4, 2);
     fill(marker, y + h - 4, 3, 3, Math.min(15, slot.brightness));
   }
 
@@ -314,6 +330,19 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
   }
 
   const visible = frame.design.slots.filter(slot => slot.show);
+  // In Night mode, draw one clean unified outer outline around the contiguous upper-left date/weather strip
+  // (matching its Day unified slab silhouette without double vertical seams between adjacent cells).
+  const wxStripIds = new Set(['date', 'temperature', 'conditions', 'humidity']);
+  if (night) {
+    const stripBoxes = visible.filter(s => wxStripIds.has(s.id)).map(s => boxFor(s, size));
+    if (stripBoxes.length) {
+      const sx0 = Math.min(...stripBoxes.map(b => b[0]));
+      const sy0 = Math.min(...stripBoxes.map(b => b[1]));
+      const sx1 = Math.max(...stripBoxes.map(b => b[0] + b[2]));
+      const sy1 = Math.max(...stripBoxes.map(b => b[1] + b[3]));
+      outline(sx0, sy0, sx1 - sx0, sy1 - sy0, 4);
+    }
+  }
   for (const slot of visible) {
     const { id, brightness } = slot;
     const box: Box = boxFor(slot, size);
@@ -345,8 +374,13 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
       const rows = offline ? undefined : listRows(frame.data, field.id, maxLines);
       const bandHeight = h;
       const align: Align = rightSide ? 'right' : 'left';
-      fill(x, y, w, bandHeight, 1);
-      fill(rightSide ? 535 : 37, y, 3, bandHeight, rightSide ? 7 : rows?.length ? 6 : 3);
+      if (night) {
+        outline(x, y, w, bandHeight, 4);
+        fill(rightSide ? 538 : 37, y, 1, bandHeight, rightSide ? 7 : rows?.length ? 6 : 3);
+      } else {
+        fill(x, y, w, bandHeight, 1);
+        fill(rightSide ? 535 : 37, y, 3, bandHeight, rightSide ? 7 : rows?.length ? 6 : 3);
+      }
       if (!rows?.length) {
         const blank = emptyListText(slot.field, frame.data);
         text(slot, `${field.short} ${blank}`, [x + 4, y + 1, w - 8, rowPitch], rightSide ? 14 : Math.min(brightness, 5), bodyFont, align);
@@ -367,9 +401,15 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
 
     if (slot.kind === 'bar') {
       const label = USAGE_LABELS[field.id] ?? field.short;
-      fill(x, y, w, h, 1);
-      fill(rightSide ? x + w - 1 : x, y, 1, h, rightSide ? 7 : Math.min(light, 6));
-      fill(rightSide ? 535 : 37, y, 3, h, rightSide ? 7 : Math.min(light, 6));
+      if (night) {
+        outline(x, y, w, h, 3);
+        fill(rightSide ? x + w - 1 : x, y, 1, h, rightSide ? 7 : Math.min(light, 6));
+        fill(rightSide ? 538 : 37, y, 1, h, rightSide ? 7 : Math.min(light, 6));
+      } else {
+        fill(x, y, w, h, 1);
+        fill(rightSide ? x + w - 1 : x, y, 1, h, rightSide ? 7 : Math.min(light, 6));
+        fill(rightSide ? 535 : 37, y, 3, h, rightSide ? 7 : Math.min(light, 6));
+      }
 
       // Compute fill fraction: signed % changes ('chg') map magnitude |v| / max (sign stays in value text).
       let fraction: number | null = null;
@@ -414,32 +454,55 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
 
     if (id === 'clock') {
       // Big clock header stays unchanged across all HUD text sizes.
-      fill(x, y, w, h, 1);
-      fill(x, y, 3, h, 7);
-      fill(x, y, w, 1, 4);
-      fill(x, y + h - 1, w, 1, 3);
-      text(slot, value, [x + 8, y, w - 12, h - 1], missing ? light : 15, CLOCK, 'left');
-    } else if (id === 'meeting-in') {
-      // Small urgent countdown pill: inverted knockout only when a real meeting countdown is active.
-      if (!missing && !emptyCalendar && field.id === 'meeting.in' && field.value !== null) {
-        const pillH = size === 'normal' ? 14 : h - 4;
-        fill(x, y, w, h, 1);
-        pill([x + 1, y + 2, w - 2, pillH], 15);
-        text(slot, value, [x + 2, y + 2, w - 4, pillH - 1], 0, headerFont, 'center');
+      if (night) {
+        outline(x, y, w, h, 4);
+        fill(x, y, 2, h, 7);
       } else {
         fill(x, y, w, h, 1);
-        fill(x, y, w, 1, 3);
+        fill(x, y, 3, h, 7);
+        fill(x, y, w, 1, 4);
+        fill(x, y + h - 1, w, 1, 3);
+      }
+      text(slot, value, [x + 8, y, w - 12, h - 1], missing ? light : 15, CLOCK, 'left');
+    } else if (id === 'meeting-in') {
+      // Small urgent countdown pill: inverted knockout in day, bright outlined box with bright text at night.
+      if (!missing && !emptyCalendar && field.id === 'meeting.in' && field.value !== null) {
+        const pillH = size === 'normal' ? 14 : h - 4;
+        if (night) {
+          outline(x + 1, y + 2, w - 2, pillH, 13);
+          text(slot, value, [x + 2, y + 2, w - 4, pillH - 1], 15, headerFont, 'center');
+        } else {
+          fill(x, y, w, h, 1);
+          pill([x + 1, y + 2, w - 2, pillH], 15);
+          text(slot, value, [x + 2, y + 2, w - 4, pillH - 1], 0, headerFont, 'center');
+        }
+      } else {
+        if (night) {
+          outline(x, y, w, h, 4);
+        } else {
+          fill(x, y, w, h, 1);
+          fill(x, y, w, 1, 3);
+        }
         text(slot, value, pad, light, metaFont, 'center');
       }
     } else if (id === 'meeting-title') {
-      fill(x, y, w, h, 1);
-      fill(x, y, w, 1, 3);
-      fill(x + w - 1, y, 1, h, 5);
+      if (night) {
+        outline(x, y, w, h, 4);
+        fill(x + w - 1, y, 1, h, 6);
+      } else {
+        fill(x, y, w, h, 1);
+        fill(x, y, w, 1, 3);
+        fill(x + w - 1, y, 1, h, 5);
+      }
       text(slot, field.id === 'meeting.title' ? value.toUpperCase() : value, [x + 4, y, w - 8, h - 1], light, headerFont);
     } else {
       // Date stays at Normal size; weather and exchange grow with HUD text size.
       const cellFont = id === 'date' ? META : metaFont;
-      fill(x, y, w, h, 1);
+      if (night) {
+        if (!wxStripIds.has(id)) outline(x, y, w, h, 4);
+      } else {
+        fill(x, y, w, h, 1);
+      }
       if (id === 'exchange') fill(x + w - 1, y, 1, h, Math.min(light, 6));
       const market = id === 'exchange';
       const showLabel = market && field.type !== 'text';

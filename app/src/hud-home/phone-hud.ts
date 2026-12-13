@@ -7,7 +7,7 @@
 // place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
 import { t as tr, type Key } from '../i18n';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
-import { checkOverride, DEFAULT_HUD_TEXT_SIZE, fieldsForKind, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withTextPerspective, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
+import { checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForKind, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withTextPerspective, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
 
@@ -22,6 +22,8 @@ export type PhoneHudDeps = {
   setStyle(id: string): Promise<void>; // the same shared save-and-redraw path as the glasses picker
   textSize?(): HudTextSize;
   setTextSize?(size: HudTextSize): Promise<void>; // shared phone-wide HUD small-text size path
+  nightMode?(): HudNightMode;
+  setNightMode?(mode: HudNightMode): Promise<void>; // shared phone-wide HUD night mode path
   provider(): string;             // the selected Markets source ('demo' in Demo mode)
   providerName(): string;
   watchlist(): Promise<string[]>; // the selected source's watchlist, in its own symbol form
@@ -279,6 +281,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     if (style) {
       const styles = deps.styles();
       const active = styles.find(s => s.id === deps.style());
+      const nightMode = deps.nightMode?.() ?? DEFAULT_HUD_NIGHT_MODE;
       const rows: HTMLElement[] = [
         select(tr('hudStyleLabel'), styles.map(s => ({ value: s.id, text: s.name })), deps.style(), id => {
           typing = ''; status = '';
@@ -290,7 +293,16 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
         })), deps.textSize?.() ?? DEFAULT_HUD_TEXT_SIZE, next => {
           void deps.setTextSize?.(parseHudTextSize(next));
         }),
+        select(tr('hudNightModeLabel'), HUD_NIGHT_MODES.map(mode => ({
+          value: mode,
+          text: tr(mode === 'on' ? 'hudNightModeOn' : mode === 'auto' ? 'hudNightModeAuto' : 'hudNightModeOff'),
+        })), nightMode, next => {
+          void deps.setNightMode?.(parseHudNightMode(next));
+        }),
       ];
+      if (nightMode === 'auto' && !deps.weather?.place()) {
+        rows.push(el('p', 'note hud-night-note', tr('hudNightModeFallbackNote')));
+      }
       if (active?.perspective) {
         rows.push(select(tr('hudPerspectiveLabel'), [
           { value: 'off', text: tr('hudPerspectiveOff') },
