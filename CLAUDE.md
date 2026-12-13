@@ -111,6 +111,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker hud-text-fixed-boxes (Antigravity Gemini 4 Neon, task `task_c992be211b1f`, NOT merged): enforced
+  fixed Normal element geometry for **HUD text size** (`Large` / `Larger`) across all 7 styles (Day & Night, plus
+  Off/Subtle/Full perspective on Veil/Prism); removed all 1.0.314 box/blade/bar/rail expansions (`0` non-text chrome
+  pixel diffs vs Normal, `100%` clear centre, `>= 10` contrast on all 7 styles Day & Night, lists drop rows & single
+  lines ellipsize inside fixed frames, Normal goldens byte-identical). Sent Veil+Prism and all-7 Day/Night previews to
+  Telegram from merged `main` `d5dcd69`; TypeScript, Vite build, HUD bundle check, and full suite (`2,004 passed,
+  2 skipped, 0 failed`) passed. Physical G2 check open. See [docs/hud-home/README.md](docs/hud-home/README.md).
 - 2026-12-13 UTC beta 1.0.316 (bridge 1.0.316): Reader tabs Feed / Metered / Clipped / PC Library; teaser-only feeds pause.
 - 2026-12-13 UTC beta 1.0.315 (bridge 1.0.315): Hey Jarvis test (off by default) on the PC bridge; bridge restarted.
 - 2026-12-13 UTC worker news-teaser-stop (Codex GPT-6, task `task_5a7615c61f4c`, NOT merged): Reader now shows Feed,

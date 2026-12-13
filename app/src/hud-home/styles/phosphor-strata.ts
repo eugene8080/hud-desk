@@ -1,6 +1,6 @@
 import { dimLevel, emptyListText, hasCalendar, isBridgeField } from '../hud-data';
 import type { HudContext, HudDesign, HudPixelFont, HudReport, HudSlot } from '../hud-pure.mjs';
-import type { HudFontSpec, HudStyle, HudStyleFrame, HudTextSize, ResolvedSlot } from './types';
+import type { HudFontSpec, HudStyle, HudStyleFrame, ResolvedSlot } from './types';
 
 const WIDTH = 576;
 const HEIGHT = 288;
@@ -13,55 +13,6 @@ const META: HudFontSpec = { id: 'robotomono', cap: 5.2, wt: 700 };
 const PILL: HudFontSpec = { id: 'robotomono', cap: 5.6, wt: 700 };
 const HEADER: HudFontSpec = { id: 'robotomono', cap: 6.2, wt: 700 };
 const CLOCK: HudFontSpec = { ...HEADER, cap: 13.5 };
-
-const LARGE_BOXES: Record<string, Box> = {
-  temperature: [103, 41, 30, 12],
-  conditions: [133, 41, 40, 12],
-  humidity: [173, 41, 30, 12],
-  'meeting-in': [398, 16, 38, 20],
-  'meeting-title': [436, 16, 93, 20],
-  exchange: [465, 39, 64, 12],
-  'claude-5h': [47, 136, 136, 10],
-  'claude-week': [47, 148, 136, 10],
-  codex: [47, 160, 136, 10],
-  cursor: [47, 172, 136, 10],
-  antigravity: [47, 184, 136, 10],
-  'market-bar-1': [393, 136, 136, 10],
-  'market-bar-2': [393, 148, 136, 10],
-  'market-bar-3': [393, 160, 136, 10],
-  'market-bar-4': [393, 172, 136, 10],
-  'market-bar-5': [393, 184, 136, 10],
-  messages: [47, 201, 176, 50],
-  coding: [353, 201, 176, 50],
-  rail: [195, 255, 186, 20],
-};
-
-const LARGER_BOXES: Record<string, Box> = {
-  temperature: [103, 41, 34, 13],
-  conditions: [137, 41, 46, 13],
-  humidity: [183, 41, 34, 13],
-  'meeting-in': [382, 16, 42, 22],
-  'meeting-title': [424, 16, 105, 22],
-  exchange: [455, 41, 74, 13],
-  'claude-5h': [47, 128, 148, 11],
-  'claude-week': [47, 141, 148, 11],
-  codex: [47, 154, 148, 11],
-  cursor: [47, 167, 148, 11],
-  antigravity: [47, 180, 148, 11],
-  'market-bar-1': [381, 128, 148, 11],
-  'market-bar-2': [381, 141, 148, 11],
-  'market-bar-3': [381, 154, 148, 11],
-  'market-bar-4': [381, 167, 148, 11],
-  'market-bar-5': [381, 180, 148, 11],
-  messages: [47, 201, 198, 50],
-  coding: [331, 201, 198, 50],
-  rail: [189, 254, 198, 21],
-};
-
-function boxFor(slot: HudSlot, size: HudTextSize): Box {
-  const override = size === 'larger' ? LARGER_BOXES[slot.id] : size === 'large' ? LARGE_BOXES[slot.id] : undefined;
-  return override ?? [slot.x, slot.y, Number(slot.w), Number(slot.h)];
-}
 
 type Box = [number, number, number, number]; // x, y, width, height
 type Cell = {
@@ -264,13 +215,24 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     }
     if (run) {
       ctx.fillStyle = ink;
-      const rx = isBlex ? runStart : Math.round(runStart);
+      const rx = isBlex && size === 'normal' ? runStart : Math.round(runStart);
       ctx.fillText(run, rx, baseline);
       // Knocked-out dark lettering inside bright pills gets extra passes so thin edges resist G2 bloom.
-      // Single-pass Blex Mono 400 (Rain Archive recipe) keeps lowercase & digit counters open without double-pass thickening.
+      // Single-pass Blex Mono 400 at Normal keeps golden byte-identical; at Large/Larger a subtle 0.55 alpha
+      // core reinforcement lifts thin stems to >= 10 contrast while leaving interior counters 100% open.
       if (level === 0) {
         ctx.fillText(run, rx, baseline);
         if (font.cap <= (size === 'normal' ? 6.2 : 8.2)) ctx.fillText(run, rx, baseline);
+      } else if (isBlex && size !== 'normal' && level >= 14) {
+        const hex = /^#?([0-9a-f]{6})$/i.exec(frame.design.global.ink || '');
+        const n = hex ? parseInt(hex[1], 16) : 0x00ff00;
+        const rk = Math.min(15, Math.max(0, Math.round(level))) / 15;
+        ctx.fillStyle = `rgba(${Math.round(((n >> 16) & 255) * rk)},${Math.round(((n >> 8) & 255) * rk)},${Math.round((n & 255) * rk)},${night ? 1 : 0.75})`;
+        ctx.fillText(run, rx, baseline);
+        if (night && font.cap <= 6.0) {
+          ctx.fillStyle = `rgba(${Math.round(((n >> 16) & 255) * rk)},${Math.round(((n >> 8) & 255) * rk)},${Math.round((n & 255) * rk)},0.6)`;
+          ctx.fillText(run, rx, baseline);
+        }
       } else if (!isBlex && level >= 14 && font.cap <= (size === 'normal' ? 5.8 : 7.0)) {
         ctx.fillText(run, rx, baseline);
       }
@@ -293,7 +255,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     if (!modules.length) return;
     const selected = Math.max(0, Math.min(modules.length - 1, ball));
     const step = w / modules.length;
-    const bandH = size === 'normal' ? 13 : h - 6;
+    const bandH = 13;
     fill(x, y + h - 3, w, 1, 5);
     const sx = Math.round(x + step * selected), sw = Math.round(x + step * (selected + 1)) - sx;
     if (night) {
@@ -334,7 +296,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
   // (matching its Day unified slab silhouette without double vertical seams between adjacent cells).
   const wxStripIds = new Set(['date', 'temperature', 'conditions', 'humidity']);
   if (night) {
-    const stripBoxes = visible.filter(s => wxStripIds.has(s.id)).map(s => boxFor(s, size));
+    const stripBoxes = visible.filter(s => wxStripIds.has(s.id)).map(s => [s.x, s.y, Number(s.w), Number(s.h)] as Box);
     if (stripBoxes.length) {
       const sx0 = Math.min(...stripBoxes.map(b => b[0]));
       const sy0 = Math.min(...stripBoxes.map(b => b[1]));
@@ -345,7 +307,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
   }
   for (const slot of visible) {
     const { id, brightness } = slot;
-    const box: Box = boxFor(slot, size);
+    const box: Box = [slot.x, slot.y, Number(slot.w), Number(slot.h)];
     const [x, y, w, h] = box;
     report.slots.push({ id, kind: slot.kind, box: [x, y, x + w, y + h] });
     if (slot.kind === 'modules') { rail(slot, box); continue; }
@@ -368,7 +330,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const pad: Box = [x + 5, y, w - 10, h - 1];
 
     if (slot.kind === 'list') {
-      const rowPitch = size === 'larger' ? 16 : size === 'large' ? 14 : 12;
+      const rowPitch = size === 'larger' ? 16 : size === 'large' ? 15 : 12;
       const capLines = size === 'normal' ? 4 : Math.max(1, Math.floor((h - 2) / rowPitch));
       const maxLines = Math.max(1, Math.min(capLines, Number(slot.lines) || 4));
       const rows = offline ? undefined : listRows(frame.data, field.id, maxLines);
@@ -425,29 +387,51 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
       const barY = y + Math.round((h - 3) / 2);
       if (rightSide) {
         // Mirrored right bar: signed value on left, bar grows right-to-left from right side, right-aligned label on right.
-        const valW = size === 'normal' ? 27 : Math.ceil(27 * k);
-        const lblW = size === 'normal' ? 38 : Math.ceil(38 * k);
+        const valW = 27;
+        const lblW = 38;
         const barX = x + valW + 5;
         const barWidth = Math.max(12, w - valW - lblW - 12);
-        text(slot, value, [x + 3, y, valW, h - 1], light, barFont, 'right');
+        const valBoxW = size === 'normal' ? valW : barX - (x + 2) - 2;
+        const lblBoxX = size === 'normal' ? x + w - lblW - 3 : barX + barWidth + 2;
+        const lblBoxW = size === 'normal' ? lblW : (x + w - 2) - lblBoxX;
+        let rVal = value;
+        if (size !== 'normal' && rVal.endsWith('%') && frame.measure(rVal, barFont) > valBoxW) {
+          rVal = rVal.slice(0, -1);
+        }
+        let rLbl = label;
+        if (size !== 'normal' && rLbl.includes(' ') && frame.measure(rLbl, barFont) > lblBoxW) {
+          rLbl = rLbl.split(' ')[0];
+        }
+        text(slot, rVal, [size === 'normal' ? x + 3 : x + 2, y, valBoxW, h - 1], light, barFont, 'right');
         fill(barX, barY, barWidth, 3, missing ? 2 : 3);
         if (fraction !== null && fraction > 0) {
           const length = Math.max(2, Math.round(barWidth * fraction));
           fill(barX + barWidth - length, barY, length, 3, light);
         }
-        text(slot, label, [x + w - lblW - 3, y, lblW, h - 1], light, barFont, 'right');
+        text(slot, rLbl, [lblBoxX, y, lblBoxW, h - 1], light, barFont, 'right');
       } else {
-        const lblW = size === 'normal' ? 35 : Math.ceil(35 * k);
-        const valW = size === 'normal' ? 25 : Math.ceil(25 * k);
+        const lblW = 35;
+        const valW = 25;
         const barX = x + lblW + 5;
         const barWidth = Math.max(12, w - lblW - valW - 12);
-        text(slot, label, [x + 3, y, lblW, h - 1], light, barFont, 'left');
+        const lblBoxW = size === 'normal' ? lblW : barX - (x + 2) - 2;
+        const valBoxX = size === 'normal' ? x + w - valW - 3 : barX + barWidth + 2;
+        const valBoxW = size === 'normal' ? valW : (x + w - 2) - valBoxX;
+        let lLbl = label;
+        if (size !== 'normal' && frame.measure(lLbl, barFont) > lblBoxW) {
+          lLbl = lLbl.replace(/\s+/g, '');
+        }
+        let lVal = value;
+        if (size !== 'normal' && lVal.endsWith('%') && frame.measure(lVal, barFont) > valBoxW) {
+          lVal = lVal.slice(0, -1);
+        }
+        text(slot, lLbl, [size === 'normal' ? x + 3 : x + 2, y, lblBoxW, h - 1], light, barFont, 'left');
         fill(barX, barY, barWidth, 3, missing ? 2 : 3);
         if (fraction !== null && fraction > 0) {
           const length = Math.max(2, Math.round(barWidth * fraction));
           fill(barX, barY, length, 3, light);
         }
-        text(slot, value, [x + w - valW - 3, y, valW, h - 1], light, barFont, 'right');
+        text(slot, lVal, [valBoxX, y, valBoxW, h - 1], light, barFont, 'right');
       }
       continue;
     }
@@ -467,7 +451,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     } else if (id === 'meeting-in') {
       // Small urgent countdown pill: inverted knockout in day, bright outlined box with bright text at night.
       if (!missing && !emptyCalendar && field.id === 'meeting.in' && field.value !== null) {
-        const pillH = size === 'normal' ? 14 : h - 4;
+        const pillH = 14;
         if (night) {
           outline(x + 1, y + 2, w - 2, pillH, 13);
           text(slot, value, [x + 2, y + 2, w - 4, pillH - 1], 15, headerFont, 'center');
@@ -506,12 +490,14 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
       if (id === 'exchange') fill(x + w - 1, y, 1, h, Math.min(light, 6));
       const market = id === 'exchange';
       const showLabel = market && field.type !== 'text';
+      const cellPad: Box = size === 'normal' || id === 'date' ? pad : [x + 2, y, w - 4, h - 1];
       if (showLabel) {
-        const valueWidth = Math.min(pad[2], frame.measure(value, cellFont));
-        text(slot, field.short, [x + 5, y, pad[2] - valueWidth - 4, h - 1], light, cellFont, 'right');
-        text(slot, value, [x + 5, y, pad[2], h - 1], light, cellFont, 'right');
+        const gap = size === 'normal' ? 4 : 2;
+        const valueWidth = Math.min(cellPad[2], frame.measure(value, cellFont));
+        text(slot, field.short, [cellPad[0], y, cellPad[2] - valueWidth - gap, h - 1], light, cellFont, 'right');
+        text(slot, value, [cellPad[0], y, cellPad[2], h - 1], light, cellFont, 'right');
       } else {
-        text(slot, value, pad, light, cellFont, market ? 'right' : 'left');
+        text(slot, value, cellPad, light, cellFont, market ? 'right' : 'left');
       }
     }
   }

@@ -35,7 +35,8 @@ const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-cat
 const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
-const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
+const track1Scaled = load('hud-home/styles/track1-scaled.ts');
+const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design, './track1-scaled': track1Scaled });
 const rainArchiveMod = load('hud-home/styles/rain-archive.ts', { '../hud-data': data });
 // The style registry with every registered style, through the shared loader (tests/app-loader.mjs).
 const stylesMod = appLoader()('hud-home/styles/index.ts');

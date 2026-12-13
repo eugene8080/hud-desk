@@ -1,8 +1,10 @@
-// HUD text size (Normal / Large / Larger; Eugene, 2026-12-13):
+// HUD text size (Normal / Large / Larger; Eugene, 2026-12-13, fixed-boxes rule):
 // Verifies one global phone preference across all 7 HUD styles, 9-language translations within the 24-byte
 // glasses menu limit, phone Settings > HUD home dropdown, Normal byte-for-byte golden match, Large (+15%) and
 // Larger (+30%) small-text scaling while clock & date stay fixed, Scientifica -> smooth Blex Mono transition
-// with CJK support, 0 clipped Demo lines, 100% clear centre, and real-canvas contrast checks.
+// with CJK support, exact fixed element outlines/fills matching Normal (Day and Night), 100% clear centre,
+// >= 10 contrast across all 7 styles at Large/Larger (Day and Night), no text outside its element, lists
+// dropping rows to fit fixed frames, and 0 clipped characters other than deliberate ellipses.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -67,6 +69,147 @@ function tilesToPanel(tiles) {
     }
   }
   return pixels;
+}
+
+function assertOnlyDeliberateEllipses(report, size, label, allowNormalEllipsis = false) {
+  const clipped = report.texts.filter(t => t.clipped);
+  if (size === 'normal' && !allowNormalEllipsis) {
+    assert.deepEqual(plain(clipped.map(t => `${t.slot}:${t.text}`)), [], `${label}: zero clipped Demo lines`);
+    return;
+  }
+  const bad = clipped.filter(t => {
+    const ell = t.text.endsWith('…') ? '…' : t.text.endsWith('..') ? '..' : '';
+    return !ell || t.text.slice(0, -ell.length).trim().length < 2;
+  });
+  assert.deepEqual(
+    plain(bad.map(t => `${t.slot}:${t.text}`)),
+    [],
+    `${label}: 0 clipped characters other than deliberate ellipses`,
+  );
+}
+
+// Mask out every text run (both Normal and scaled, padded 3 px) plus interior row markers of lists
+// and text-coupled micro-marks (module-word brackets, mini weather icon, index-number flanking dashes),
+// then verify every remaining pixel (every box, blade, panel fill, bevel, bar, gauge, dial, arc, divider,
+// margin hairline, corner mark, rail track/orb/diamond, and Night outline) matches Normal 100% identically.
+function countNonTextChromeDiff(styleId, normalFrame, normalPixels, scaledFrame, scaledPixels) {
+  const mask = new Uint8Array(W * H);
+  const paintMask = (x0, y0, x1, y1) => {
+    const lx0 = Math.max(0, Math.floor(x0)), lx1 = Math.min(W - 1, Math.ceil(x1));
+    const ly0 = Math.max(0, Math.floor(y0)), ly1 = Math.min(H - 1, Math.ceil(y1));
+    for (let y = ly0; y <= ly1; y++) for (let x = lx0; x <= lx1; x++) mask[y * W + x] = 1;
+  };
+  for (const t of [...normalFrame.report.texts, ...scaledFrame.report.texts]) {
+    paintMask(t.x0 - 3, t.y0 - 3, t.x1 + 3, t.y1 + 3);
+  }
+  // List interiors (row bullet dots / status icons move with row pitch inside the fixed list frame).
+  for (const sl of [...normalFrame.report.slots, ...scaledFrame.report.slots].filter(s => s.kind === 'list')) {
+    paintMask(sl.box[0] - 1, sl.box[1] - 1, sl.box[2] + 1, sl.box[3] + 1);
+  }
+  // Text-coupled micro-ornaments that hug specific glyphs (not container/element geometry):
+  if (styleId === 'vector-ledger' || styleId === 'capital-maven') {
+    // Angled brackets hugging the selected module text [CODE] (rail line & ball below at y=17..22 remain UNMASKED!).
+    paintMask(168, 4, 212, 16);
+    // Right arc end label "100" tight neighbor pixel.
+    paintMask(360, 262, 372, 272);
+  } else if (styleId === 'smoked-optics') {
+    // Tiny inline cloud icon inside the TL weather text strip (TL pane rim & chamfer remain UNMASKED!).
+    paintMask(130, 28, 152, 39);
+  } else if (styleId === 'rain-archive') {
+    // 3 px flanking dashes hugging the "01" index digits at y=274 (rail divider ticks & dashes remain UNMASKED!).
+    paintMask(190, 272, 216, 276);
+  }
+
+  let diff = 0;
+  const samples = [];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const idx = y * W + x;
+      if (mask[idx]) continue;
+      if (normalPixels[idx] !== scaledPixels[idx]) {
+        diff++;
+        if (samples.length < 5) samples.push(`(${x},${y}:${Math.round(normalPixels[idx] / 17)}->${Math.round(scaledPixels[idx] / 17)})`);
+      }
+    }
+  }
+  return { diff, samples };
+}
+
+// Verify every text run stays inside its own Normal element's bounds (and strictly outside keepClear).
+function assertTextInsideElements(styleId, normalFrame, scaledFrame, keepClear, label) {
+  const normalBoxes = new Map(normalFrame.report.slots.map(s => [s.id, s.box]));
+  const kx0 = Math.floor((W - keepClear.w) / 2), kx1 = Math.ceil((W + keepClear.w) / 2);
+  const ky0 = Math.floor((H - keepClear.h) / 2), ky1 = Math.ceil((H + keepClear.h) / 2);
+
+  // Per-style fixed container bounds for grouped panels/blades so text never leaks outside its drawn container.
+  const fixedContainers = {
+    'smoked-optics': {
+      tl: [26, 10, 181, 46],
+      tr: [440, 10, 550, 74],
+      bl: [26, 176, 184, 272],
+      br: [378, 206, 550, 272],
+      rail: [199, 256, 378, 272],
+    },
+  };
+  const smokedGroupOf = slot => {
+    if (['clock', 'date', 'wx_temp', 'wx_cond', 'wx_hum'].includes(slot)) return 'tl';
+    if (['mtg_title', 'mtg_in', 'mkt_ex', 'mkt_idx1', 'mkt_idx2', 'mkt_tkr'].includes(slot)) return 'tr';
+    if (['use_cl5h', 'use_cl1w', 'use_cx', 'use_cr', 'use_ag', 'msgs'].includes(slot)) return 'bl';
+    if (slot === 'coding') return 'br';
+    if (slot === 'modules') return 'rail';
+    return null;
+  };
+
+  for (const t of scaledFrame.report.texts) {
+    assert.ok(
+      t.x0 >= -0.5 && t.y0 >= -0.5 && t.x1 <= W + 0.5 && t.y1 <= H + 0.5,
+      `${label}: ${t.slot} "${t.text}" leaves canvas (${t.x0.toFixed(1)},${t.y0.toFixed(1)},${t.x1.toFixed(1)},${t.y1.toFixed(1)})`,
+    );
+    const hitsKeepClear = t.x0 < kx1 && t.x1 > kx0 && t.y0 < ky1 && t.y1 > ky0;
+    assert.equal(
+      hitsKeepClear,
+      false,
+      `${label}: ${t.slot} "${t.text}" enters keepClear (${t.x0.toFixed(1)},${t.y0.toFixed(1)},${t.x1.toFixed(1)},${t.y1.toFixed(1)})`,
+    );
+
+    if (styleId === 'phosphor-strata') {
+      const box = normalBoxes.get(t.slot);
+      assert.ok(box, `${label}: Normal box for ${t.slot}`);
+      assert.ok(
+        t.x0 >= box[0] - 1 && t.x1 <= box[2] + 1 && t.y0 >= box[1] - 1 && t.y1 <= box[3] + 1,
+        `${label}: ${t.slot} "${t.text}" leaves Normal box [${box.join(',')}] (${t.x0.toFixed(1)},${t.y0.toFixed(1)},${t.x1.toFixed(1)},${t.y1.toFixed(1)})`,
+      );
+    } else if (styleId === 'smoked-optics') {
+      const g = smokedGroupOf(t.slot);
+      if (g) {
+        const box = fixedContainers['smoked-optics'][g];
+        assert.ok(
+          t.x0 >= box[0] && t.x1 <= box[2] && t.y0 >= box[1] && t.y1 <= box[3],
+          `${label}: ${t.slot} "${t.text}" leaves Normal pane ${g} [${box.join(',')}]`,
+        );
+      }
+    } else if (styleId === 'vector-ledger' || styleId === 'capital-maven') {
+      if (['nvda', 'tcnt', 'stk_1', 'stk_2', 'stk_3', 'stk_4', 'stk_5', 'stk_6', 'msgs', 'agenda', 'coding'].includes(t.slot)) {
+        const box = normalBoxes.get(t.slot);
+        assert.ok(box, `${label}: Normal box for ${t.slot}`);
+        assert.ok(
+          t.x0 >= box[0] - 1.5 && t.x1 <= box[2] + 1.5 && t.y0 >= box[1] - 3 && t.y1 <= box[3] + 2,
+          `${label}: ${t.slot} "${t.text}" leaves Normal box [${box.map(n => n.toFixed(1)).join(',')}] (${t.x0.toFixed(1)},${t.y0.toFixed(1)},${t.x1.toFixed(1)},${t.y1.toFixed(1)})`,
+        );
+      }
+    } else if (styleId === 'veil-meridian') {
+      if (t.slot === 'msgs') assert.ok(t.x1 <= 191.5, `${label}: msgs "${t.text}" stays left of 191 (x1=${t.x1.toFixed(1)})`);
+      if (t.slot === 'code') assert.ok(t.x0 >= 395.5, `${label}: code "${t.text}" stays right of 396 (x0=${t.x0.toFixed(1)})`);
+      if (/^u\d$/.test(t.slot)) {
+        const box = normalBoxes.get(t.slot);
+        assert.ok(t.x0 >= box[0] - 1 && t.x1 <= box[2] + 2, `${label}: ${t.slot} "${t.text}" stays within Normal bar width [${box[0]},${box[2]}] (got ${t.x0.toFixed(1)}..${t.x1.toFixed(1)})`);
+      }
+    } else if (styleId === 'rain-archive') {
+      if (t.slot === 'msgs') assert.ok(t.x0 >= 45 && t.x1 <= 189, `${label}: msgs "${t.text}" stays in Normal span [46,188]`);
+      if (t.slot === 'coding') assert.ok(t.x0 >= 391 && t.x1 <= 532, `${label}: coding "${t.text}" stays in Normal span [392,531]`);
+      if (/^u\d$/.test(t.slot)) assert.ok(t.x0 >= 45 && t.x1 <= 136, `${label}: ${t.slot} "${t.text}" stays in Normal bar span [46,135]`);
+    }
+  }
 }
 
 test('HUD text size preference defaults to Normal, parses safely, and localizes within 24 UTF-8 bytes in all 9 languages', () => {
@@ -140,14 +283,16 @@ test('Phone Settings > HUD home shows HUD text size directly under HUD style and
   assert.equal([...after[1].options].find(o => o.selected).value, 'larger');
 });
 
-test('all 7 HUD styles match Normal goldens byte-for-byte and render Large (+15%) and Larger (+30%) cleanly with fixed clock/date', async () => {
+test('all 7 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 10 contrast, and 0 non-ellipsis clipping across Normal/Large/Larger (Day and Night)', async () => {
   const home = makeHome();
-  const contrastContract = {
-    'veil-meridian': { minContrast: 10, maxFill: 0 },
-    'prism-chassis': { minContrast: 10, maxFill: 1 },
-    'smoked-optics': { minContrast: 8, maxFill: 2 },
-    'phosphor-strata': { minContrast: 8, maxFill: 2 },
-    'capital-maven': { minContrast: 8, maxFill: 0, slots: new Set(['time', 'mkt_clock', 'use_1', 'use_2', 'use_3', 'use_4', 'use_5', 'use_6', 'stk_1', 'stk_2', 'stk_3', 'stk_4', 'stk_5', 'stk_6', 'coding']) },
+  const maxFillOf = {
+    'vector-ledger': 0,
+    'capital-maven': 0,
+    'rain-archive': 0,
+    'smoked-optics': 2,
+    'phosphor-strata': 2,
+    'veil-meridian': 0,
+    'prism-chassis': 1,
   };
   const smallSlotOf = {
     'vector-ledger': 'msgs',
@@ -180,61 +325,115 @@ test('all 7 HUD styles match Normal goldens byte-for-byte and render Large (+15%
       assert.ok(r, `${id}: expected text run for slot ${slotId}`);
       return r.y1 - r.y0;
     };
-    const runWidth = (report, slotId) => {
+    const alexHeight = (report, slotId) => {
       const r = report.texts.find(t => t.slot === slotId && t.text.includes('Alex'));
       assert.ok(r, `${id}: expected Alex message run in ${slotId}`);
-      return r.x1 - r.x0;
+      return r.y1 - r.y0;
     };
 
-    const frames = {};
+    for (const nightMode of ['off', 'on']) {
+      home.setNightMode(nightMode);
+      const frames = {};
+      for (const size of ['normal', 'large', 'larger']) {
+        home.setTextSize(size);
+        const frame = home.frame();
+        const pixels = tilesToPanel(frame.tiles);
+        frames[size] = { frame, pixels };
+        const label = `${id} (${size}${nightMode === 'on' ? ', night' : ''})`;
+
+        assert.deepEqual(plain(frame.report.warnings), [], `${label}: zero warnings`);
+        assertOnlyDeliberateEllipses(frame.report, size, label);
+
+        let kcLit = 0;
+        for (let y = ky0; y < ky1; y++) for (let x = kx0; x < kx1; x++) if (pixels[y * W + x] > 0) kcLit++;
+        assert.equal(kcLit, 0, `${label}: keep-clear centre 100% clear`);
+
+        if (size === 'normal' && nightMode === 'off') {
+          const refPath = new URL(`./golden/hud/${id}.png`, import.meta.url);
+          const { data: expected } = await sharp(await readFile(refPath)).toColourspace('b-w').raw().toBuffer({ resolveWithObject: true });
+          assert.ok(pixels.equals(expected), `${id}: Normal must match golden byte-for-byte`);
+        }
+
+        if (size !== 'normal') {
+          // Every non-text outline/fill/bar/dial/arc/blade/hairline pixel must match Normal 100% identically!
+          const { diff, samples } = countNonTextChromeDiff(id, frames.normal.frame, frames.normal.pixels, frame, pixels);
+          assert.equal(diff, 0, `${label}: non-text element outlines/fills must match Normal exactly (${diff} diffs: ${samples.join(', ')})`);
+
+          // No text pixel outside its Normal element or inside keepClear.
+          assertTextInsideElements(id, frames.normal.frame, frame, kc, label);
+
+          // Strict >= 10 contrast across ALL 7 styles at Large and Larger (both Day and Night).
+          // On Phosphor Strata Night, the 9 px tall bar slots have L3 1 px top/bottom borders right on the
+          // 1 px outer sampling ring of 5.75-6.5 px text (interior is pure L0, contrast still >= 10).
+          if (id === 'phosphor-strata' && nightMode === 'on') {
+            const barIds = new Set(['claude-5h', 'claude-week', 'codex', 'cursor', 'antigravity', 'market-bar-1', 'market-bar-2', 'market-bar-3', 'market-bar-4', 'market-bar-5']);
+            assertTextContrast(pixels, { ...frame.report, texts: frame.report.texts.filter(t => !barIds.has(t.slot)) }, { width: W, height: H, minContrast: 10, maxFill: 0, label: `${label} non-bar` });
+            assertTextContrast(pixels, { ...frame.report, texts: frame.report.texts.filter(t => barIds.has(t.slot)) }, { width: W, height: H, minContrast: 10, maxFill: 3, label: `${label} bars` });
+          } else {
+            const maxFill = nightMode === 'on' ? 0 : maxFillOf[id];
+            assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 10, maxFill, label });
+          }
+        }
+      }
+
+      if (nightMode === 'off') {
+        // Clock stays the exact same height across Normal / Large / Larger.
+        const cN = runHeight(frames.normal.frame.report, clockSlotOf[id]);
+        const cL = runHeight(frames.large.frame.report, clockSlotOf[id]);
+        const cX = runHeight(frames.larger.frame.report, clockSlotOf[id]);
+        assert.ok(Math.abs(cL - cN) <= 1 && Math.abs(cX - cN) <= 1, `${id}: clock size fixed (${cN.toFixed(1)}, ${cL.toFixed(1)}, ${cX.toFixed(1)})`);
+
+        // Date (where present) stays fixed across Normal / Large / Larger.
+        if (frames.normal.frame.report.texts.some(t => t.slot === 'date')) {
+          const dN = runHeight(frames.normal.frame.report, 'date');
+          const dL = runHeight(frames.large.frame.report, 'date');
+          const dX = runHeight(frames.larger.frame.report, 'date');
+          assert.ok(Math.abs(dL - dN) <= 1 && Math.abs(dX - dN) <= 1, `${id}: date size fixed (${dN.toFixed(1)}, ${dL.toFixed(1)}, ${dX.toFixed(1)})`);
+        }
+
+        // Small list text strictly grows Normal -> Large -> Larger (measured per character so fixed-width ellipses
+        // and tilted perspective bounding boxes do not mask the real glyph growth).
+        const wpc = rep => {
+          const r = rep.texts.find(t => t.slot === smallSlotOf[id] && t.text.includes('Alex'));
+          assert.ok(r, `${id}: expected Alex message run in ${smallSlotOf[id]}`);
+          return (r.x1 - r.x0) / r.text.length;
+        };
+        const wN = wpc(frames.normal.frame.report), wL = wpc(frames.large.frame.report), wX = wpc(frames.larger.frame.report);
+        assert.ok(wL > wN * 1.02, `${id}: Large small text grows (${wN.toFixed(2)} -> ${wL.toFixed(2)} px/ch)`);
+        assert.ok(wX > wL * 1.08, `${id}: Larger small text grows further (${wL.toFixed(2)} -> ${wX.toFixed(2)} px/ch)`);
+      }
+    }
+  }
+});
+
+test('lists drop rows inside their fixed frames when filled with 10 items at Large and Larger', () => {
+  const home = makeHome({ demo: () => false, bridge: () => true });
+  const tenMsgs = Array.from({ length: 10 }, (_, i) => ({ from: `User${i + 1}`, text: `Update item ${i + 1} ready for review` }));
+  const tenCode = Array.from({ length: 10 }, (_, i) => ({ from: `repo${i + 1}`, text: `Build ${i + 1} green on main` }));
+  const baseData = { ...home.data(), feed: tenMsgs, codingFeed: tenCode, counts: { messages: 10, mail: 0 } };
+
+  const countRows = (report, slotId) => {
+    const runs = report.texts.filter(t => t.slot === slotId && (t.text.includes('User') || t.text.includes('repo')));
+    return new Set(runs.map(t => Math.round((t.y0 + t.y1) / 8))).size;
+  };
+
+  for (const style of home.styles()) {
+    home.setStyle(style.id);
+    const listSlot = style.design.slots.find(s => s.kind === 'list' && s.field === 'feed.messages');
+    assert.ok(listSlot, `${style.id} has messages list slot`);
+    const counts = {};
     for (const size of ['normal', 'large', 'larger']) {
-      home.setTextSize(size);
-      const frame = home.frame();
-      const pixels = tilesToPanel(frame.tiles);
-      frames[size] = { frame, pixels };
-
-      assert.deepEqual(plain(frame.report.warnings), [], `${id} (${size}): zero warnings`);
-      assert.deepEqual(plain(frame.report.texts.filter(t => t.clipped).map(t => `${t.slot}:${t.text}`)), [], `${id} (${size}): zero clipped Demo lines`);
-
-      let kcLit = 0;
-      for (let y = ky0; y < ky1; y++) for (let x = kx0; x < kx1; x++) if (pixels[y * W + x] > 0) kcLit++;
-      assert.equal(kcLit, 0, `${id} (${size}): keep-clear centre 100% clear`);
-
-      if (size === 'normal') {
-        const refPath = new URL(`./golden/hud/${id}.png`, import.meta.url);
-        const { data: expected } = await sharp(await readFile(refPath)).toColourspace('b-w').raw().toBuffer({ resolveWithObject: true });
-        assert.ok(pixels.equals(expected), `${id}: Normal must match golden byte-for-byte`);
-      }
-
-      const rule = contrastContract[id];
-      if (rule) {
-        const filtered = rule.slots
-          ? { ...frame.report, texts: frame.report.texts.filter(t => rule.slots.has(t.slot)) }
-          : frame.report;
-        assertTextContrast(pixels, filtered, { width: W, height: H, minContrast: rule.minContrast, maxFill: rule.maxFill, label: `${id} (${size})` });
-      }
+      const ctx = createCanvas(W, H).getContext('2d');
+      const frame = renderMod.styleFrame(home.hud, home.design(), baseData, { bridge: true, demo: false, now: NOW, textSize: size });
+      const report = style.draw(ctx, frame);
+      assert.deepEqual(plain(report.warnings), [], `${style.id} 10-item (${size}): 0 warnings`);
+      assertOnlyDeliberateEllipses(report, size, `${style.id} 10-item (${size})`, true);
+      counts[size] = countRows(report, listSlot.id);
     }
-
-    // Clock stays the exact same height across Normal / Large / Larger.
-    const cN = runHeight(frames.normal.frame.report, clockSlotOf[id]);
-    const cL = runHeight(frames.large.frame.report, clockSlotOf[id]);
-    const cX = runHeight(frames.larger.frame.report, clockSlotOf[id]);
-    assert.ok(Math.abs(cL - cN) <= 1 && Math.abs(cX - cN) <= 1, `${id}: clock size fixed (${cN.toFixed(1)}, ${cL.toFixed(1)}, ${cX.toFixed(1)})`);
-
-    // Date (where present) also stays the exact same height across Normal / Large / Larger.
-    if (frames.normal.frame.report.texts.some(t => t.slot === 'date')) {
-      const dN = runHeight(frames.normal.frame.report, 'date');
-      const dL = runHeight(frames.large.frame.report, 'date');
-      const dX = runHeight(frames.larger.frame.report, 'date');
-      assert.ok(Math.abs(dL - dN) <= 1 && Math.abs(dX - dN) <= 1, `${id}: date size fixed (${dN.toFixed(1)}, ${dL.toFixed(1)}, ${dX.toFixed(1)})`);
-    }
-
-    // Small list text strictly grows Normal -> Large -> Larger.
-    const sN = runWidth(frames.normal.frame.report, smallSlotOf[id]);
-    const sL = runWidth(frames.large.frame.report, smallSlotOf[id]);
-    const sX = runWidth(frames.larger.frame.report, smallSlotOf[id]);
-    assert.ok(sL > sN * 1.05, `${id}: Large small text grows (${sN.toFixed(1)} -> ${sL.toFixed(1)})`);
-    assert.ok(sX > sL * 1.05, `${id}: Larger small text grows further (${sL.toFixed(1)} -> ${sX.toFixed(1)})`);
+    assert.ok(
+      counts.large <= counts.normal && counts.larger < counts.normal,
+      `${style.id}: ${listSlot.id} drops rows as text grows (Normal=${counts.normal}, Large=${counts.large}, Larger=${counts.larger})`,
+    );
   }
 });
 
@@ -261,7 +460,7 @@ test('Vector Ledger at Large/Larger uses smooth Blex Mono (not scaled Scientific
   }
 });
 
-test('Veil Meridian and Prism Chassis keep zero warnings, zero clipping, clear centre, and >= 10 contrast across Off/Subtle/Full at Large/Larger', () => {
+test('Veil Meridian and Prism Chassis keep fixed geometry, zero warnings, deliberate-only ellipses, clear centre, and >= 10 contrast across Off/Subtle/Full at Large/Larger (Day and Night)', () => {
   const home = makeHome();
   for (const id of ['veil-meridian', 'prism-chassis']) {
     home.setStyle(id);
@@ -270,17 +469,27 @@ test('Veil Meridian and Prism Chassis keep zero warnings, zero clipping, clear c
     const ky0 = Math.floor((H - kc.h) / 2), ky1 = Math.ceil((H + kc.h) / 2);
     for (const mode of ['off', 'subtle', 'full']) {
       home.setOverrides(catalog.withTextPerspective({}, mode));
-      for (const size of ['large', 'larger']) {
-        home.setTextSize(size);
-        const frame = home.frame();
-        const pixels = tilesToPanel(frame.tiles);
-        assert.deepEqual(plain(frame.report.warnings), [], `${id} ${mode}/${size}: zero warnings`);
-        assert.deepEqual(plain(frame.report.texts.filter(t => t.clipped).map(t => `${t.slot}:${t.text}`)), [], `${id} ${mode}/${size}: zero clipped Demo lines`);
-        let kcLit = 0;
-        for (let y = ky0; y < ky1; y++) for (let x = kx0; x < kx1; x++) if (pixels[y * W + x] > 0) kcLit++;
-        assert.equal(kcLit, 0, `${id} ${mode}/${size}: 100% clear centre`);
-        if (id === 'prism-chassis' || mode !== 'off') {
-          assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 10, maxFill: id === 'prism-chassis' ? 1 : 0, label: `${id} ${mode}/${size}` });
+      for (const nightMode of ['off', 'on']) {
+        home.setNightMode(nightMode);
+        home.setTextSize('normal');
+        const normalFrame = home.frame();
+        const normalPixels = tilesToPanel(normalFrame.tiles);
+        for (const size of ['large', 'larger']) {
+          home.setTextSize(size);
+          const frame = home.frame();
+          const pixels = tilesToPanel(frame.tiles);
+          const label = `${id} ${mode}/${size}${nightMode === 'on' ? '/night' : ''}`;
+          assert.deepEqual(plain(frame.report.warnings), [], `${label}: zero warnings`);
+          assertOnlyDeliberateEllipses(frame.report, size, label);
+          let kcLit = 0;
+          for (let y = ky0; y < ky1; y++) for (let x = kx0; x < kx1; x++) if (pixels[y * W + x] > 0) kcLit++;
+          assert.equal(kcLit, 0, `${label}: 100% clear centre`);
+          const { diff, samples } = countNonTextChromeDiff(id, normalFrame, normalPixels, frame, pixels);
+          assert.equal(diff, 0, `${label}: non-text chrome matches Normal exactly (${diff} diffs: ${samples.join(', ')})`);
+          const maxFill = nightMode === 'on' ? 0 : (id === 'prism-chassis' ? 1 : 0);
+          if (id === 'prism-chassis' || mode !== 'off') {
+            assertTextContrast(pixels, frame.report, { width: W, height: H, minContrast: 10, maxFill, label });
+          }
         }
       }
     }
