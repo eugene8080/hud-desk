@@ -1,12 +1,13 @@
 export type WakeAction = 'start' | 'score' | 'capture' | 'stop';
 export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'transcribing' | 'unavailable';
-export type WakePacket = { detected: boolean; capture?: boolean; endBytes?: number; speechBytes?: number; wakeSilenceMs?: number };
+export type WakePacket = { detected: boolean; capture?: boolean; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number };
 
 const FRAME_BYTES = 2560; // 80 ms of mono 16 kHz PCM16.
 const PACKET_BYTES = 2 * FRAME_BYTES;
 const BUFFER_BYTES = 32 * FRAME_BYTES;
 const PCM_BYTES_PER_MS = 32;
 const COMMAND_MS = 4000;
+const CAPTION_MS = 1500;
 export const WAKE_AUDIO_TIMEOUT_MS = 3000;
 const EMPTY = new Uint8Array(0);
 
@@ -14,9 +15,10 @@ type Timings = Partial<Record<'wakeDelay' | 'wakePacket' | 'cue' | 'capture' | '
 type WakeDeps = {
   mic: (open: boolean) => Promise<boolean>;
   packet: (id: string, action: WakeAction, pcm: Uint8Array) => Promise<WakePacket>;
-  transcribe: (pcm: Uint8Array) => Promise<string>;
+  transcribe: (pcm: Uint8Array, preview?: boolean) => Promise<string>;
   phaseChanged: (phase: WakePhase) => void | Promise<void>;
-  command: (command: WakeCommand | undefined, active: () => boolean, failed: boolean) => Promise<void>;
+  command: (command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string) => Promise<void>;
+  caption?: (text: string) => void;
   error: (error: unknown) => void;
   watchdog?: () => void;
   timing?: (command: WakeCommand | undefined, stages: Timings) => void;
@@ -34,6 +36,8 @@ type Session = {
   commandAudio?: Uint8Array;
   capturedSent: number;
   captureOnBridge?: boolean;
+  preview?: { size: number; pending: boolean; text: Promise<string | undefined> };
+  nextCaption?: number;
   wokeAt: number;
   stages: Timings;
 };
@@ -148,7 +152,14 @@ export function createWakeWord(deps: WakeDeps) {
     let failed = false;
     try {
       let text = '';
-      try { if (pcm.length) text = await deps.transcribe(pcm); }
+      try {
+        // Whisper serializes inference. If a quiet preview already includes the
+        // exact final samples, use its result without a second request.
+        const preview = owner.preview;
+        const heard = await preview?.text;
+        if (!active()) return;
+        if (pcm.length) text = (preview?.size === pcm.length ? heard : undefined) ?? await deps.transcribe(pcm);
+      }
       catch (error) {
         if (active()) deps.error(error);
         failed = true;
@@ -158,7 +169,7 @@ export function createWakeWord(deps: WakeDeps) {
       command = matchWakeCommand(text);
       const pageStart = performance.now();
       stages.match = pageStart - matchStart;
-      try { await deps.command(command, active, failed); }
+      try { await deps.command(command, active, failed, text); }
       finally { stages.page = performance.now() - pageStart; }
     } catch (error) {
       if (active()) deps.error(error);
@@ -170,6 +181,18 @@ export function createWakeWord(deps: WakeDeps) {
         resume();
       }
     }
+  }
+
+  function previewCommand(owner: Session, bytes: number) {
+    if (!deps.caption || !owner.commandAudio || bytes < 8000 || owner.preview?.pending || owner.preview?.size === bytes) return;
+    const pcm = owner.commandAudio.subarray(0, Math.min(bytes, owner.filled) & ~1);
+    const preview = { size: pcm.length, pending: true, text: Promise.resolve<string | undefined>(undefined) };
+    owner.preview = preview;
+    owner.nextCaption = owner.filled + CAPTION_MS * PCM_BYTES_PER_MS;
+    preview.text = deps.transcribe(pcm, true).then(text => {
+      if (session === owner && phase === 'command' && text) deps.caption?.(text);
+      return text;
+    }).catch(() => undefined).finally(() => { preview.pending = false; });
   }
 
   async function capture(owner: Session) {
@@ -187,6 +210,8 @@ export function createWakeWord(deps: WakeDeps) {
         void finishCommand(owner, result);
         return;
       }
+      if (result.previewBytes !== undefined) previewCommand(owner, result.previewBytes);
+      else if (owner.capturedSent >= (owner.nextCaption ?? Infinity)) previewCommand(owner, owner.capturedSent);
       owner.pending = false;
       void capture(owner);
     } catch (error) {
@@ -215,6 +240,7 @@ export function createWakeWord(deps: WakeDeps) {
         if (result.wakeSilenceMs !== undefined) owner.stages.wakeDelay = result.wakeSilenceMs + owner.stages.wakePacket;
         clearTimeout(owner.audioTimer);
         owner.commandAudio = new Uint8Array(COMMAND_MS * PCM_BYTES_PER_MS);
+        owner.nextCaption = CAPTION_MS * PCM_BYTES_PER_MS;
         // Preserve command onset that arrived during the detection request.
         owner.commandAudio.set(buffer.subarray(0, owner.filled));
         owner.captureOnBridge = result.capture;
@@ -256,7 +282,10 @@ export function createWakeWord(deps: WakeDeps) {
         owner.commandAudio.set(pcm.subarray(0, bytes), owner.filled);
         owner.filled += bytes;
         if (owner.filled === owner.commandAudio.length) void finishCommand(owner);
-        else void capture(owner);
+        else {
+          if (!owner.captureOnBridge && owner.filled >= (owner.nextCaption ?? Infinity)) previewCommand(owner, owner.filled);
+          void capture(owner);
+        }
       } else if (phase === 'listening') {
         owner.lastAudio = performance.now();
         if (owner.filled + pcm.length > buffer.length) {
@@ -272,29 +301,53 @@ export function createWakeWord(deps: WakeDeps) {
 }
 
 const COMMANDS = {
-  coding: ['open coding', 'open code'], email: ['open email', 'open e mail'],
-  chat: ['open messaging', 'open messages'], reader: ['open reader'],
-  ai: ['open ai chat', 'open a i chat'], markets: ['open markets'],
-  hud: ['back to hud', 'back to h u d'], next: ['next page'],
-  previous: ['previous page', 'last page'], newChat: ['new chat'],
+  coding: ['coding', 'code', 'open coding', 'open code'], email: ['email', 'e mail', 'open email', 'open e mail'],
+  chat: ['messaging', 'messages', 'open messaging', 'open messages'], reader: ['reader', 'open reader'],
+  ai: ['ai chat', 'a i chat', 'open ai chat', 'open a i chat'], markets: ['markets', 'open markets'],
+  hud: ['back to hud', 'hud', 'h u d', 'back to h u d'], next: ['next', 'next page'],
+  previous: ['previous', 'previous page', 'last page'], newChat: ['new chat'],
   refresh: ['refresh'],
 } as const;
-export type WakeCommand = keyof typeof COMMANDS | { select: number };
+export type WakeCommand = keyof typeof COMMANDS | { select: number } | { page: number } | { percent: number };
 export const WAKE_COMMAND_PHRASES = Object.values(COMMANDS).map(([phrase]) => phrase);
-const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 const NUMBER_ALIASES = new Map([['won', 1], ['to', 2], ['too', 2], ['tree', 3], ['for', 4], ['fore', 4], ['ate', 8]]);
 const NUMBER_TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 
-function wakeNumber(text: string) {
-  if (/^\d{1,2}$/.test(text)) return Number(text);
-  const exact = NUMBER_ALIASES.get(text) ?? NUMBER_WORDS.indexOf(text) + 1;
-  if (exact) return exact;
+function smallNumber(text: string): number | undefined {
+  const exact = NUMBER_ALIASES.get(text) ?? NUMBER_WORDS.indexOf(text);
+  if (exact >= 0) return exact;
   const [tens, units, rest] = text.split(' ');
-  if (rest) return 0;
+  if (rest) return;
   const index = NUMBER_TENS.indexOf(tens);
-  const digit = units ? NUMBER_ALIASES.get(units) ?? NUMBER_WORDS.indexOf(units) + 1 : 0;
-  return index >= 0 && (!units || digit >= 1 && digit <= 9) ? (index + 2) * 10 + digit : 0;
+  const digit = units ? NUMBER_ALIASES.get(units) ?? NUMBER_WORDS.indexOf(units) : 0;
+  if (index >= 0 && (!units || digit >= 1 && digit <= 9)) return (index + 2) * 10 + digit;
+}
+
+function wakeNumber(text: string, max: number): number | undefined {
+  if (/^\d{1,4}$/.test(text)) {
+    const value = Number(text);
+    return value <= max ? value : undefined;
+  }
+  let remaining = text, result = 0;
+  for (const [unit, multiplier] of [['thousand', 1000], ['hundred', 100]] as const) {
+    const match = new RegExp(`^(.*?) ${unit}(?: |$)`).exec(remaining);
+    if (!match) continue;
+    const digit = smallNumber(match[1]);
+    if (digit === undefined || digit < 1 || digit > 9) return;
+    result += digit * multiplier;
+    remaining = remaining.slice(match[0].length).replace(/^and /, '');
+  }
+  const rest = remaining ? smallNumber(remaining) : result ? 0 : undefined;
+  if (rest !== undefined && result + rest <= max) return result + rest;
+}
+
+export function wakeCommandLabel(command: WakeCommand): string {
+  if (typeof command === 'string') return COMMANDS[command][0];
+  if ('select' in command) return `select ${command.select}`;
+  if ('page' in command) return `page ${command.page}`;
+  return `${command.percent}%`;
 }
 
 function oneEdit(a: string, b: string) {
@@ -308,10 +361,20 @@ function oneEdit(a: string, b: string) {
 }
 
 export function matchWakeCommand(text: string): WakeCommand | undefined {
-  const phrase = text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+  const phrase = text.normalize('NFKC').toLowerCase().replace(/(?<=\d),(?=\d)/g, '')
+    .replace(/[^a-z0-9% ]/g, ' ').replace(/\s+/g, ' ').trim()
     .replace(/^(?:hey jarvis |please )+/, '').replace(/ please$/, '');
   if (!phrase) return;
-  const target = wakeNumber(phrase.replace(/^(?:select|number) /, ''));
+  if (phrase.startsWith('page ')) {
+    const page = wakeNumber(phrase.slice(5), 9999);
+    return page === undefined || page === 0 ? undefined : { page };
+  }
+  const percentPhrase = /^(.+?)(?:\s*%| percent)$/.exec(phrase);
+  if (percentPhrase) {
+    const percent = wakeNumber(percentPhrase[1], 100);
+    return percent === undefined ? undefined : { percent };
+  }
+  const target = wakeNumber(phrase.replace(/^(?:select|number) /, ''), 99);
   if (target) return { select: target };
   const words = phrase.split(' ');
   let approximate: keyof typeof COMMANDS | undefined;

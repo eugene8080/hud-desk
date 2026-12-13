@@ -1437,6 +1437,7 @@ export const de: Record<Key, string> = {
   wakeSpeak: "Sprich einen Befehl",
   wakeUnknown: "Befehl nicht erkannt",
   wakeFailed: "Befehl fehlgeschlagen",
+  wakeLastPage: "Seite {0} (letzte Seite)",
   wakeUnavailable: "Aktivierungswort nicht verfügbar. Prüfe die direkte PC-Bridge, die Modelle und die Transkription.",
   wakePaused: "Zuhören pausiert",
   wakePausedBackground: "Zuhören pausiert: HUD Desk ist im Hintergrund",

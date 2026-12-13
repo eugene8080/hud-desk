@@ -1431,6 +1431,7 @@ export const ja: Record<Key, string> = {
   wakeSpeak: "コマンドを話してください",
   wakeUnknown: "コマンドを認識できません",
   wakeFailed: "コマンドを実行できません",
+  wakeLastPage: "{0} ページ（最終ページ）",
   wakeUnavailable: "ウェイクワードを利用できません。PC ブリッジへの直接接続、モデル、音声認識を確認してください。",
   wakePaused: "聞き取りを一時停止中",
   wakePausedBackground: "聞き取りを一時停止中：HUD Desk がバックグラウンドにあります",

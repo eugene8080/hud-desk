@@ -22,6 +22,7 @@ const timingLog = process.env.ORCA_GLASS_SIM_TIMING === '1';
 const wakeScenario = process.env.ORCA_GLASS_SIM_SCENARIO === 'wake-word';
 let wakeNext = false;
 let wakeText = 'Open Coding.', captureLength = 0, captureEnd = 5120;
+let wakePreview;
 const limit = (usedPercent, minutes) => {
   const resetsAt = Date.now() + minutes * 60000;
   return { usedPercent, resetsAt, resetDescription: '', computerResetDescription: new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Hong_Kong', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(resetsAt).replace(',', '') };
@@ -97,7 +98,7 @@ export const api={
     if(result.detected)console.log('Jarvis fixture wake '+performance.now());
     return result;
   },
-  transcribe:async pcm=>${wakeScenario ? `privateRequest('/__fixture/transcribe',null,{}).then(result=>{
+  transcribe:async (pcm,lang,timeout)=>${wakeScenario ? `privateRequest('/__fixture/transcribe',null,{preview:timeout===1600}).then(result=>{
     console.log('Jarvis fixture transcript '+JSON.stringify({at:performance.now(), ...result})); return result;
   })` : '{text:(await request()).transcript}'},
   choice:async(handle,menuId,value)=>{const r=await fetch('/__fixture/choice',{method:'POST',body:JSON.stringify({handle,menuId,value})});const data=await r.json();if(!r.ok)throw new Error(data.error);return data;},
@@ -158,14 +159,17 @@ const server = await createServer({
           if (wakeScenario && req.method === 'POST' && url.pathname === '/__fixture/wake') {
             wakeNext = true;
             wakeText = url.searchParams.get('command') ?? 'Open Coding.';
-            captureEnd = url.searchParams.has('long') ? 64000 : 5120;
+            wakePreview = url.searchParams.get('preview');
+            captureEnd = wakePreview ? 81920 : url.searchParams.has('long') ? 64000 : 5120;
             captureLength = 0;
             res.writeHead(204);
             return res.end();
           }
           if (wakeScenario && req.method === 'POST' && url.pathname === '/__fixture/transcribe') {
+            let raw = ''; for await (const part of req) raw += part;
+            const { preview } = JSON.parse(raw);
             res.setHeader('content-type', 'application/json');
-            res.end(JSON.stringify({ text: wakeText }));
+            res.end(JSON.stringify({ text: preview && wakePreview ? wakePreview : wakeText, preview }));
             return;
           }
           if (moduleDelay > 0 && (['/api/mail/threads', '/api/chat/list'].includes(url.pathname) || url.searchParams.get('module') === 'coding')) {
@@ -184,6 +188,8 @@ const server = await createServer({
               if (body.action === 'capture' && (captureLength += body.length) >= captureEnd) {
                 result.speechBytes = captureEnd - 1280;
                 result.endBytes = captureEnd;
+              } else if (body.action === 'capture' && wakePreview && captureLength === 30720) {
+                result.previewBytes = 29440;
               }
             } else if (url.pathname.startsWith('/api/chat/')) {
               const route = beeper.routes[`${req.method} ${url.pathname}`];

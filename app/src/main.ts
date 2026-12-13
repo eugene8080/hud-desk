@@ -27,9 +27,9 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContinue, aiDefaultFallbackLine, ai
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { createWakeWord, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { createWakeWord, wakeCommandLabel, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
-import { markWakeTiles } from './wake-targets';
+import { markWakeTiles, wakeCaptionTile } from './wake-targets';
 import { guardErrorScreen } from './guard-error';
 import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
@@ -146,7 +146,7 @@ type Screen = (
       // The module strip (2026-12-10): while set, row 0 shows every offered module with this one bracketed under the
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
-      strip?: GlassModule; readerTabChoice?: ReaderTab }
+      strip?: GlassModule; readerTabChoice?: ReaderTab; pageJump?: ListPageJump }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
@@ -202,15 +202,18 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
     const first = new RebuildPageContainer(page as never);
     first.textObject = glassText(first.textObject);
     const json = first.toJson() as PageLike;
-    // The status line is blank until Jarvis needs to label a text-page action or report a failure.
-    if (wakeReady && (first.textObject?.length ?? 0) < 8 && (first.containerTotalNum ?? 0) < 12) {
+    // Reserve blank containers for Jarvis so wake cues can update a mounted page in place.
+    const available = Math.min(8 - (first.textObject?.length ?? 0), 12 - (first.containerTotalNum ?? 0));
+    if (wakeReady && available > 0) {
       const reserved = first.toJson() as PageLike;
       const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
       const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
       let z = highest + 1;
       for (const layer of layers) if (layer.zOrderIndex === undefined) layer.zOrderIndex = z++;
-      reserved.textObject = [...reserved.textObject ?? [], new TextContainerProperty({ ...WAKE_HINT, zOrderIndex: z }).toJson()];
-      reserved.containerTotalNum = layers.length + 1;
+      const overlays = (available > 1 ? [WAKE_HINT, WAKE_CAPTION] : [WAKE_HINT]).map((item, i) =>
+        new TextContainerProperty({ ...item, zOrderIndex: z + i }).toJson());
+      reserved.textObject = [...reserved.textObject ?? [], ...overlays];
+      reserved.containerTotalNum = layers.length + overlays.length;
       const overlayPage = RebuildPageContainer.fromJson(fitOutgoing(`rebuild (${kind})`, reserved));
       if (await bridge.rebuildPageContainer(overlayPage)) return true;
     }
@@ -1007,12 +1010,17 @@ function readerHint(s: TextScreen, seconds: number | null | undefined) {
   return nativeRight(statusRight(seconds, !!s.choiceMenu, page, text => glassWidth(text) <= room, !!s.reader.coding.readOnly), HINT.width);
 }
 
-function flipReader(s: TextScreen, delta: number, refreshAtEnd = true, remount?: () => Promise<void>): boolean | Promise<boolean> {
+function flipReader(s: TextScreen, delta: number, refreshAtEnd = true, remount?: () => Promise<void>, rawPosition?: number): boolean | Promise<boolean> {
   const pages = readerLayout(s);
   const from = s.pageTarget ?? s.offset ?? 0;
   const target = Math.max(0, Math.min(pages.length - 1, from + delta));
+  const remember = () => {
+    if (rawPosition !== undefined && s.reader instanceof DocReader) s.reader.turned(rawPosition);
+    else savePlace(s);
+  };
   // Swiping down past the last page resumes live updates and fetches now.
   if (target === from) {
+    if (rawPosition !== undefined) { remember(); return inputHint(true).then(() => true); }
     if (refreshAtEnd && delta > 0 && !s.pageWriting && (s.reader?.coding || s.reader?.refreshOnEnd)) void refreshReader(s);
     // The glasses and keyboard can also pause live output while already on the first page.
     if (refreshAtEnd && delta < 0) s.reading = true;
@@ -1028,7 +1036,7 @@ function flipReader(s: TextScreen, delta: number, refreshAtEnd = true, remount?:
   if (remount) {
     s.offset = target;
     if (target === pages.length - 1 && s.responsePage !== undefined && s.reader?.coding) s.reading = false;
-    savePlace(s);
+    remember();
     return remount().then(() => true);
   }
   s.pageTarget = target;
@@ -1048,7 +1056,7 @@ function flipReader(s: TextScreen, delta: number, refreshAtEnd = true, remount?:
       // A raw terminal snapshot still needs the explicit swipe past the end to refresh.
       if (s.pageTarget === target && target === pages.length - 1 && s.responsePage !== undefined &&
         s.reader?.coding) s.reading = false;
-      savePlace(s);
+      remember();
       await inputHint(true);
       if (current !== s) return;
     }
@@ -1676,14 +1684,18 @@ const compareLabelX = () => FINE_NATIVE_ROW.xPosition + nativeMeasure()('>');
 // ---- Images (2026-11-27): [Image N], [Photo N], [Sticker N] rows open full screen ----
 // A click on a reader page opens the first picture on that page; a swipe goes to the next or
 // previous picture of the conversation, a click shows it in negative, a double-click returns.
+function imageTextPages(text: string) {
+  const { textWidth, rows } = fineLayout(smallFont);
+  return readerPages(fitMarkdownTables(text, pixelTableFit(smallFont)), fineMeasure(smallFont), textWidth, rows, Infinity);
+}
+
 function imageViewTiles(view: ImageView): number[][] {
   const position = view.count > 1 ? ` · ${view.numbers.indexOf(view.n) + 1}/${view.count}` : '';
   const label = tr(IMAGE_VIEW_LABEL[view.mode]);
   if (view.mode === 'read' && view.text !== undefined && !view.note) {
     // The AI's reading, in the pixel font, a page at a time: no divider, and "AI Readout 1/2"
     // in the same bottom-right caption box as a picture's.
-    const { textWidth, rows } = fineLayout(smallFont);
-    const pages = readerPages(fitMarkdownTables(view.text, pixelTableFit(smallFont)), fineMeasure(smallFont), textWidth, rows, Infinity);
+    const pages = imageTextPages(view.text);
     const page = pages[Math.min(view.textPage, pages.length - 1)];
     return captionTiles(renderTextPage(page, smallFont), `${label} ${Math.min(view.textPage, pages.length - 1) + 1}/${pages.length}`, smallFont);
   }
@@ -1859,8 +1871,7 @@ function moveImage(s: TextScreen, step: number, remount?: () => Promise<void>): 
     return true;
   }
   if (view.mode === 'read' && view.text !== undefined) {
-    const { textWidth, rows } = fineLayout(smallFont);
-    const pages = readerPages(fitMarkdownTables(view.text, pixelTableFit(smallFont)), fineMeasure(smallFont), textWidth, rows, Infinity).length;
+    const pages = imageTextPages(view.text).length;
     if (view.textPage + step >= 0 && view.textPage + step < pages) {
       view.textPage += step;
       if (remount) return remount().then(() => true);
@@ -2006,6 +2017,13 @@ async function guard(title: string, f: () => Promise<void>, back: () => void) {
 
 
 type SessionMenuScreen = Extract<Screen, { kind: 'list' }>;
+type ListPageJump = { index: number; last?: number; open: (page: number) => unknown;
+  exists?: (page: number) => Promise<boolean> };
+function listPageJump(index: number, size: number, total: number | undefined, open: ListPageJump['open'],
+  exists?: ListPageJump['exists']): ListPageJump {
+  const last = total === undefined ? undefined : Math.max(index, Math.ceil(total / size) - 1);
+  return { index, last, open, exists };
+}
 type ListColumns = SessionColumns & { readerTabs?: readonly ReaderTab[] };
 // count: row 0's right label, the page's range ('1-8 of 56', session-list.ts rangeLabel); unread:
 // the number on row 0's button ('[Email {388}]'). A list without a count (Email's loading screen, an
@@ -2720,6 +2738,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
     // page's sessions of the list. Both count only the sessions the list shows: the Sessions setting
     // (All, Orca Panes, Unattached), then the agent and workspace filters (codingThreads).
     const content: ModuleListContent = { columns, count: rangeLabel(start, visible.length, threads.length),
+      pageJump: listPageJump(page, pageSize, threads.length, target => home(target, 1)),
       unread: codingUnread(threads), firstItem: 2, itemCount: visible.length, rowKeys: [undefined, undefined, ...visible.map(t => t.handle)],
       onPreviousPage: page > 0 ? () => home(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => home(page + 1, 1) : undefined,
@@ -2805,6 +2824,11 @@ function mailListContent(result: MailListResult, page: number, loadingRow: boole
   // move along these rows. Row 0 (2026-11-30): '[Email {388}]' and '1-8 of 56', the threads of the
   // last mail.windowDays days the filter holds (the bridge's total; '56+' while it still loads).
   return { columns, count: rangeLabel(page * result.size, result.items.length, result.total, result.totalExact ?? true),
+    pageJump: listPageJump(page, result.size, result.totalExact === false ? undefined : result.total,
+      target => mailHome(target, 1), async target => {
+        const candidate = await mail.list(target, listRows() - 1);
+        return !!(candidate.items.length || candidate.hasMore || candidate.loading);
+      }),
     stride: { size: result.size, limit: result.sizeLimit, first: 1 + lead.length },
     unread: result.unread, firstItem: lead.length, itemCount: result.items.length, mailItems: result.items,
     rowKeys: [...lead.map(() => undefined), ...result.items.map(item => `${item.account}:${item.id}`)],
@@ -2969,6 +2993,11 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
     // Row 0 (2026-11-30): '[Messaging {3}]' and '1-8 of 56', the chats of the network filter ('56+' while the
     // bridge is still reading Beeper's chat list).
     const shown = await showModuleList('chat', page, selected, { columns, stride, count: rangeLabel(page * stride.size, result.items.length, result.total, result.totalExact ?? true),
+      pageJump: listPageJump(page, stride.size, result.totalExact === false ? undefined : result.total,
+        target => chatHome(target, 1), async target => {
+          const candidate = await chat.list(target, size);
+          return !!(candidate.items.length || candidate.hasMore);
+        }),
       unread: result.unread, firstItem: 1, itemCount: result.items.length, rowKeys: [undefined, ...result.items.map(item => item.id)],
       // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
       items: columns.map(compactRow),
@@ -3340,6 +3369,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
       const columns = [tabRow!, ...body];
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
         mirror: { tab, place: '', lead }, count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
+        pageJump: listPageJump(page, size, offlineFeeds.length, target => readerOfflineHome(target, readerFirstRow + lead)),
         firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
         onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
         onNextPage: (page + 1) * size < offlineFeeds.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
@@ -3371,6 +3401,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
     const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(headlineSize, readerFirstRow + first),
       mirror: { tab, place: feed.name, lead, headlines: filtered ? mirrorNewsHeadlines(feed.id, shownHeadlines, refreshVisibleNews) : undefined },
       count: rangeLabel(page * headlineSize, shownHeadlines.length, headlines.length), unread: savedUnread, omitUnread: true,
+      pageJump: listPageJump(page, headlineSize, headlines.length, target => readerOfflineHome(target, readerFirstRow + first)),
       firstItem: first, itemCount: shownHeadlines.length, items: columns.map(compactRow),
       headings: [...(hasHeading ? [1 + lead] : []), ...(shownHeadlines.length ? [] : [1 + first])], menuActions: [refresh, ...phoneMenu,
         ...(filtered ? newsRefetchMenu(feed.id, () => shownHeadlines[positions.reader.cursor - first - 1],
@@ -3411,6 +3442,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   const columns: SessionColumns[] = [...(tabRow ? [tabRow] : []), ...rows];
   const stride = bridgeStride(size, readerFirstRow + lead);
   const shown = await showModuleList('reader', page, selected, { columns, stride, mirror: { tab: readerTab, place: '', lead, items }, count: rangeLabel(page * size, items.length, infos.length),
+    pageJump: listPageJump(page, size, infos.length, target => readerOfflineHome(target, readerFirstRow + lead)),
     unread: savedUnread, omitUnread: lead > 0, firstItem: lead, itemCount: items.length,
     items: columns.map(compactRow), headings: items.length ? undefined : rows.map((_, i) => 1 + lead + i),
     onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
@@ -3462,6 +3494,9 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
   const stay = async () => {};
   const screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
     count: rangeLabel(first, shown.length, feeds.length), onBack: () => leaveOfflineNews(state),
+    pageJump: listPageJump(state.feedPage, size, feeds.length, target => {
+      state.feedPage = target; state.feedCursor = 1; return showOfflineNewsFeeds(state);
+    }),
     onPreviousPage: state.feedPage > 0 ? () => { state.feedPage--; state.feedCursor = size; return showOfflineNewsFeeds(state); } : stay,
     onNextPage: first + size < feeds.length ? () => { state.feedPage++; state.feedCursor = 1; return showOfflineNewsFeeds(state); } : undefined,
     onPick: i => {
@@ -3509,6 +3544,9 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   const backToList = () => { void showOfflineNewsList(state); };
   const screen: Extract<Screen, { kind: 'list' }> = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
     count: rangeLabel(first, shown.length, headlines.length), menuActions: offlineNewsLocationMenu(state),
+    pageJump: listPageJump(state.page, size, headlines.length, target => {
+      state.page = target; state.cursor = 1; return showOfflineNewsList(state);
+    }),
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showOfflineNewsList(state); } : stay,
     onNextPage: first + size < headlines.length ? () => { state.page++; state.cursor = 1; return showOfflineNewsList(state); } : undefined,
     onBack: () => leaveOfflineNews(state),
@@ -3706,6 +3744,7 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
     const shown = await showModuleList('ai', page, selected, {
       items: columns.map(compactRow), columns, stride, unread: result.unread,
       count: rangeLabel(page * stride.size, rows.length, result.total), firstItem: aiFirstRow - 1, itemCount: rows.length,
+      pageJump: listPageJump(page, stride.size, result.total, target => aiHome(target, aiFirstRow)),
       onPreviousPage: page > 0 ? () => aiHome(page - 1, -1) : undefined,
       onNextPage: result.hasMore ? () => aiHome(page + 1, aiFirstRow) : undefined,
       menuActions: [refresh,
@@ -4320,6 +4359,7 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
     items: columns.map(compactRow), columns, stride: { size, limit: Infinity, first: marketsFirstRow },
     headings,
     count: marketsHead(answer, page, pages), firstItem: 0, itemCount: rows.length,
+    pageJump: { index: page, last: pages - 1, open: target => marketsHome(target, marketsFirstRow) },
     onPreviousPage: page > 0 ? () => marketsHome(page - 1, -1) : undefined,
     onNextPage: page + 1 < pages ? () => marketsHome(page + 1, marketsFirstRow) : undefined,
     menuActions: [refresh, providerRow],
@@ -5290,6 +5330,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         const columns = [tabRow, ...body];
         const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
           mirror: { tab, place: '', lead, papers }, count: rangeLabel(first, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
+          pageJump: listPageJump(page, size, feeds.length, target => readerHome(target, readerFirstRow + lead)),
           firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
           onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
           onNextPage: (page + 1) * size < feeds.length ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
@@ -5336,6 +5377,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(headlineSize, readerFirstRow + first),
         mirror: { tab, place: result.feed.name || feed.name, lead, headlines: mirrorNewsHeadlines(feed.id, result.items, redraw) },
         count: rangeLabel(page * headlineSize, result.items.length, result.total), unread: savedUnread, omitUnread: true,
+        pageJump: listPageJump(page, headlineSize, result.total, target => readerHome(target, readerFirstRow + first)),
         firstItem: first, itemCount: result.items.length, items: columns.map(compactRow),
         headings: [...(headRow ? [1 + lead] : []), ...(result.items.length ? [] : [1 + lead + headOffset])],
         menuActions: [refresh, ...phoneMenu, ...newsRefetchMenu(feed.id, () => result.items[positions.reader.cursor - first - 1],
@@ -5390,6 +5432,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       const columns = [tabRow, ...body];
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
         mirror: { tab: 'pc', place: '', lead }, count: rangeLabel(page * size, shownEntries.length, entries.length), unread: savedUnread, omitUnread: true,
+        pageJump: listPageJump(page, size, entries.length, target => readerHome(target, readerFirstRow + lead)),
         firstItem: lead, itemCount: shownEntries.length, items: columns.map(compactRow),
         headings: shownEntries.length ? undefined : [1 + lead], menuActions: [refresh, ...phoneMenu],
         onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
@@ -5440,6 +5483,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     const columns = [...(tabRow ? [tabRow] : []), ...(items.length ? items.map(item => markRow(readerColumns(item, { native: listText === 'native' }), onPhoneCopy(item.id))) : [{ marker: '', title: tr('readerEmpty'), right: '' }])];
     const stride = bridgeStride(result.size, readerFirstRow + lead);
     const shown = await showModuleList('reader', page, selected, { columns, stride, mirror: { tab: readerTab, place: '', lead, items }, count: rangeLabel(page * stride.size, items.length, result.total),
+      pageJump: listPageJump(page, stride.size, result.total, target => readerHome(target, readerFirstRow + lead)),
       unread: result.unread, omitUnread: lead > 0, firstItem: lead, itemCount: items.length,
       items: columns.map(compactRow), headings: items.length ? undefined : [1 + lead],
       onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
@@ -5543,8 +5587,14 @@ function documentLocation(screen: TextScreen, page: number, fits: (text: string)
   return label && fits(`${label} · ${percent}`) ? `${label} · ${percent}` : label && fits(label) ? label : percent;
 }
 
-async function jumpDocument(screen: TextScreen, doc: DocReader, target: number, remember = true) {
+async function jumpDocument(screen: TextScreen, doc: DocReader, target: number, remember = true, inPlace = false) {
   const offset = remember ? (doc.navigation ??= new ReaderNavigation()).jump(doc.position, target) : target;
+  if (inPlace) {
+    const page = pageForPosition(screen.text, screen.shownText ?? screen.text, readerLayout(screen), offset);
+    await flipReader(screen, page - (screen.pageTarget ?? screen.offset ?? 0), false, undefined, offset);
+    await readerWrites;
+    return;
+  }
   screen.openAtPosition = offset;
   doc.turned(offset);
   await show(screen);
@@ -5790,6 +5840,11 @@ async function chatSharePicker(state: ChatShare, page = state.page, selected = s
   const scanning = result.size !== undefined && result.totalExact === false;
   await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
     count: rangeLabel(page * stride.size, result.items.length, result.total, result.totalExact ?? true),
+    pageJump: listPageJump(page, stride.size, result.totalExact === false ? undefined : result.total,
+      target => chatSharePicker(state, target, 2), async target => {
+        const candidate = await chat.list(target, size);
+        return !!(candidate.items.length || candidate.hasMore);
+      }),
     // Page 0 has nothing before it: a swipe up from the Filter row stays there (row 0 is not a row to pick).
     onPreviousPage: page > 0 ? () => chatSharePicker(state, page - 1, -1) : async () => {},
     onNextPage: result.hasMore && (!scanning || result.items.length === stride.size) ? () => chatSharePicker(state, page + 1, 2) : undefined,
@@ -6506,6 +6561,9 @@ async function showNewsFeeds(state: NewsView) {
   const hasMore = first + size < state.feeds.length;
   await show(withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
     count: rangeLabel(first, shown.length, state.feeds.length), onBack: () => leaveNews(state),
+    pageJump: listPageJump(state.feedPage, size, state.feeds.length, target => {
+      state.feedPage = target; state.feedCursor = 1; return showNewsFeeds(state);
+    }),
     onPreviousPage: state.feedPage > 0 ? () => { state.feedPage--; state.feedCursor = size; return showNewsFeeds(state); } : stay,
     onNextPage: hasMore ? () => { state.feedPage++; state.feedCursor = 1; return showNewsFeeds(state); } : undefined,
     onPick: i => {
@@ -6555,6 +6613,9 @@ async function showNewsList(state: NewsView): Promise<void> {
   const stay = async () => {};
   const screen: Screen = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 1],
     selected: cursor, paintedSelection: cursor, count: rangeLabel(state.page * size, result.items.length, result.total),
+    pageJump: listPageJump(state.page, size, result.total, target => {
+      state.page = target; state.cursor = 1; return showNewsList(state);
+    }),
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showNewsList(state); } : stay,
     onNextPage: result.hasMore ? () => { state.page++; state.cursor = 1; return showNewsList(state); } : result.items.length ? undefined : stay,
     // Multi: back to the Reader list's News tab (feeds are shown there), not a separate feed list screen.
@@ -6613,6 +6674,9 @@ async function showNewsListOnPhone(state: NewsView, feed: OfflineFeedDetails): P
   const backToList = () => { newsBrowsing = state; void showNewsList(state); };
   const screen: Screen = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: shown.length ? [0] : [0, 1],
     selected: cursor, paintedSelection: cursor, count: rangeLabel(first, shown.length, headlines.length),
+    pageJump: listPageJump(state.page, size, headlines.length, target => {
+      state.page = target; state.cursor = 1; return showNewsListOnPhone(state, feed);
+    }),
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showNewsList(state); } : stay,
     onNextPage: first + size < headlines.length ? () => { state.page++; state.cursor = 1; return showNewsList(state); } : shown.length ? undefined : stay,
     onBack: () => leaveNews(state),
@@ -6764,6 +6828,7 @@ async function showLibraryRoots(state: BrowseState, page?: number, selected = st
   state.rootCursor = cursor;
   await show(withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: shownRoots.length ? [0] : [0, 2],
     selected: cursor, paintedSelection: cursor, count: rangeLabel(page * size, shownRoots.length, roots.length),
+    pageJump: listPageJump(page, size, roots.length, target => showLibraryRoots(state, target, 2)),
     onPreviousPage: page > 0 ? () => showLibraryRoots(state, page - 1, -1) : async () => {},
     onNextPage: (page + 1) * size < roots.length ? () => showLibraryRoots(state, page + 1, 2) : undefined,
     onBack: () => leaveBrowse(state),
@@ -6826,6 +6891,12 @@ async function showFolder(state: BrowseState, fromLast = false): Promise<void> {
   state.cursor = cursor;
   const screen: Screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 2],
     selected: cursor, paintedSelection: cursor, count,
+    pageJump: listPageJump(state.page, size, result.truncated ? undefined : result.total, target => {
+      state.page = target; state.cursor = 2; return showFolder(state);
+    }, async target => {
+      const candidate = await api.reader.browse(root.id, state.path, target, state.sort, size);
+      return !!(candidate.items.length || candidate.hasMore);
+    }),
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showFolder(state); } : async () => {},
     onNextPage: result.hasMore ? () => { state.page++; state.cursor = 2; return showFolder(state); } : undefined,
     onBack: () => {
@@ -6893,6 +6964,9 @@ async function showLibraryRecent(state: BrowseState): Promise<void> {
   const stay = async () => {};
   const screen: Screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 1],
     selected: cursor, paintedSelection: cursor, count: rangeLabel(state.recentPage * size, result.items.length, result.total),
+    pageJump: listPageJump(state.recentPage, size, result.total, target => {
+      state.recentPage = target; state.recentCursor = 1; return showLibraryRecent(state);
+    }),
     onPreviousPage: state.recentPage > 0 ? () => { state.recentPage--; state.recentCursor = -1; return showLibraryRecent(state); } : stay,
     onNextPage: result.hasMore ? () => { state.recentPage++; state.recentCursor = 1; return showLibraryRecent(state); } : result.items.length ? undefined : stay,
     onBack: () => { void showLibraryRoots(state); },
@@ -7673,6 +7747,7 @@ function slashScreen(c: Composing): SessionMenuScreen {
   return {
     kind: 'list', title: ' ', pickHead: head, items, columns, headings: loading ? [0, 1] : [0], selected, paintedSelection: selected,
     count: loading ? '' : rangeLabel(s.page * size, shown.length, hits.length),
+    pageJump: loading ? undefined : listPageJump(s.page, size, hits.length, page => turn(page, 1)()),
     onPreviousPage: !loading && s.page > 0 ? turn(s.page - 1, size) : stay,
     onNextPage: !loading && (s.page + 1) * size < hits.length ? turn(s.page + 1, 1) : stay,
     onPick: i => { const command = shown[i - 1]; if (command) fillSlashCommand(c, command); },
@@ -8728,6 +8803,12 @@ function searchScreen(state: SearchState, cursor: number): SessionMenuScreen {
     // No results: no cursor at all (-1); a swipe stays, a click picks nothing.
     headings, selected: rows.length ? cursor : -1, paintedSelection: rows.length ? cursor : -1,
     count: rows.length ? rangeLabel(state.page * size, rows.length, state.total, state.exact) : '',
+    pageJump: rows.length ? listPageJump(state.page, size, state.exact ? state.total : undefined,
+      target => showSearch(state, target, 1), async target => {
+        const candidate = { ...state };
+        await loadSearchPage(candidate, target);
+        return !!(candidate.rows.length || candidate.hasMore);
+      }) : undefined,
     statusRow: i => rows[i - 1]?.snippet ?? '',
     onPreviousPage: rows.length && state.page > 0 ? () => showSearch(state, state.page - 1, -1) : stay,
     onNextPage: rows.length && state.hasMore ? () => showSearch(state, state.page + 1, 1) : stay,
@@ -9457,6 +9538,12 @@ type WakeTarget = () => unknown;
 type WakeListNumbers = { rows: Map<number, number>; tabs: Map<ReaderTab, number>; strip?: string };
 const WAKE_HINT = { containerID: 8, containerName: 'jarvis-hint', xPosition: 0, yPosition: 230,
   width: 576, height: 58, content: ' ', paddingLength: 2, isEventCapture: 0 };
+const WAKE_CAPTION = { containerID: 9, containerName: 'jarvis-caption', xPosition: 150, yPosition: 0,
+  width: 426, height: 27, content: ' ', paddingLength: 2, isEventCapture: 0 };
+type WakeCaption = { page: typeof glassesState.items; edits: WakeText[]; tile?: WakeTile };
+let wakeCaption: WakeCaption | undefined;
+let wakeCaptionWrites = Promise.resolve();
+let wakeCaptionTimer: ReturnType<typeof setTimeout> | undefined;
 const wakeReaderRows = new WeakMap<SessionColumns, { tabs: ReaderTab[]; selected: ReaderTab; counts: TabRowCounts; flags: Partial<PhoneOnly> }>();
 let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.items; tiles: WakeTile[]; texts: WakeText[]; targets: WakeTarget[];
   writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
@@ -9502,7 +9589,13 @@ function closeManualMic() {
 const wakeWord = createWakeWord({
   mic: wakeMic,
   packet: (...args) => api.wakeWord(...args),
-  transcribe: async pcm => (await api.transcribe(pcm, 'en', 25_000)).text.trim(),
+  transcribe: async (pcm, preview) => (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000)).text.trim(),
+  caption: text => {
+    const ready = wakeCue;
+    void ready?.then(() => {
+      if (ready === wakeCue && wakePrompt && wakeWord.phase() === 'command') void showWakeCaption(text);
+    }).catch(() => {});
+  },
   phaseChanged: wakePhaseChanged,
   command: runWakeCommand,
   error: error => diag(`Wake word: ${(error as Error).message}`, true, 'wake-word'),
@@ -9512,7 +9605,7 @@ const wakeWord = createWakeWord({
     console.info(line);
   },
   timing: (command, stages) => {
-    const line = `Hey Jarvis ${typeof command === 'object' ? `select-${command.select}` : command ?? 'unmatched'} ${Object.entries(stages)
+    const line = `Hey Jarvis ${command ? wakeCommandLabel(command).replaceAll(' ', '-') : 'unmatched'} ${Object.entries(stages)
       .map(([stage, ms]) => `${stage}=${ms.toFixed(1)}ms`).join(' ')}`;
     diag(line, true, 'wake-word-timing');
     console.info(line);
@@ -9698,13 +9791,12 @@ function sameWakePixels(a: ArrayLike<number>, b: ArrayLike<number>) {
   return true;
 }
 
-async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>, note?: string) {
+async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>) {
   const add = (run: WakeTarget) => { prompt.targets.push(run); return prompt.targets.length; };
   const owner = prompt.owner;
   let texts: [string, string][] = [];
   let tiles: number[][] | undefined;
-  if (note !== undefined) texts = [[WAKE_HINT.containerName, note]];
-  else if (owner.kind === 'list') {
+  if (owner.kind === 'list') {
     const numbered = wakeListNumbers(owner, add);
     if (owner.fine) {
       const model = fineListModel(owner, numbered);
@@ -9734,12 +9826,96 @@ async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>, note?: s
   }
 }
 
+function queueWakeCaption(write: () => Promise<void>) {
+  const pending = wakeCaptionWrites.then(write);
+  wakeCaptionWrites = pending.catch(error => diag((error as Error).message));
+  return wakeCaptionWrites;
+}
+
+function clearWakeCaption() {
+  clearTimeout(wakeCaptionTimer);
+  return queueWakeCaption(async () => {
+    const caption = wakeCaption;
+    wakeCaption = undefined;
+    if (!caption || glassesState.items !== caption.page) return;
+    for (const edit of caption.edits.reverse()) {
+      if (glassesState.items !== caption.page) return;
+      const item = caption.page.find(item => item.name === edit.name);
+      if (item?.kind === 'text' && item.content === edit.painted) {
+        await upgradeText(new TextContainerUpgrade({ containerID: edit.id, containerName: edit.name, content: edit.before || ' ' }));
+      }
+    }
+    const tile = caption.tile;
+    if (tile?.painted && glassesState.items === caption.page) {
+      const item = caption.page.find(item => item.name === tile.name);
+      if (item?.kind === 'image' && item.data && sameWakePixels(item.data, tile.painted)) {
+        await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id, containerName: tile.name, imageData: tile.base }));
+      }
+    }
+  });
+}
+
+function showWakeCaption(heard: string, result?: string, expires = false) {
+  clearTimeout(wakeCaptionTimer);
+  const owner = current, page = glassesState.items;
+  const label = '[Jarvis] ';
+  const suffix = heard && result ? ` · ${result}` : '';
+  const room = WAKE_CAPTION.width - glassWidth(label + suffix) - 12;
+  const message = heard.trim().replace(/\s+/g, ' ');
+  const content = label + (message ? clipToWidth(message, room, glassWidth) + suffix : result ?? tr('wakeSpeak'));
+  return queueWakeCaption(async () => {
+    if (current !== owner || glassesState.items !== page) return;
+    const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+    // A single right-side tile carries the box on a pixel page. On the HUD
+    // the upper-middle placement leaves both top and bottom rail variants intact.
+    const index = owner?.kind === 'text' && owner.hud ? 1 : 3;
+    const image = page.find(item => item.name === `fine-${index}`);
+    if (image?.kind === 'image' && image.data) {
+      const old = caption.tile;
+      const base = old?.painted && sameWakePixels(image.data, old.painted) ? old.base! : Array.from(image.data);
+      const painted = wakeCaptionTile(base, index, message, result ?? (message ? '' : tr('wakeSpeak')), inkByte(inkLevel));
+      if (!sameWakePixels(image.data, painted)) {
+        const outcome = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: image.id,
+          containerName: image.name, imageData: painted }));
+        if (outcome === ImageRawDataUpdateResult.success) caption.tile = { ...image, base, painted };
+      }
+      if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, 1100);
+      return;
+    }
+    if (!page.some(item => item.name === WAKE_CAPTION.containerName)) return;
+    // Native containers are transparent. Make room in the top row by trimming
+    // only overlapping text, keeping the cursor, numbered rows and page intact.
+    const layer = page.filter(item => item.kind === 'text' && item.y < WAKE_CAPTION.height &&
+      ['head', 'body', 'menu-count'].includes(item.name));
+    for (const item of layer) {
+      if (current !== owner || glassesState.items !== page || item.kind !== 'text') return;
+      const [first, ...rest] = item.content.split('\n');
+      const room = WAKE_CAPTION.xPosition - item.x - 8;
+      const trimmed = room > 0 && item.name !== 'menu-count' ? clipToWidth(first, room, glassWidth) : '';
+      if (trimmed === first) continue;
+      const painted = [trimmed || ' ', ...rest].join('\n');
+      const before = item.content;
+      if (await upgradeText(new TextContainerUpgrade({ containerID: item.id, containerName: item.name, content: painted }))) {
+        caption.edits.push({ id: item.id, name: item.name, before, painted });
+      }
+    }
+    const item = page.find(item => item.name === WAKE_CAPTION.containerName);
+    if (current !== owner || glassesState.items !== page || item?.kind !== 'text') return;
+    const before = item.content;
+    if (content !== before && await upgradeText(new TextContainerUpgrade({ containerID: item.id, containerName: item.name, content }))) {
+      caption.edits.push({ id: item.id, name: item.name, before, painted: content });
+    }
+    if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, 1100);
+  });
+}
+
 async function closeWakePrompt(prompt: NonNullable<typeof wakePrompt>) {
   if (prompt.closing) return;
   prompt.closing = true;
   await prompt.writes.catch(() => {});
   if (wakePrompt !== prompt) return;
   wakePrompt = undefined;
+  await clearWakeCaption();
   await clearWakeMarks(prompt);
 }
 
@@ -9773,6 +9949,7 @@ function wakePhaseChanged(phase: WakePhase) {
     const pending = Promise.allSettled([...wakePageLoads, pageBuilds, sessionCursorWrites, readerWrites, listTileWrites]);
     const revision = ++wakeCueRevision;
     const opening = (async () => {
+      if (wakeCaption) await clearWakeCaption();
       await wakeDeadline(pending, 12_000, 'Previous page load timed out');
       if (revision !== wakeCueRevision || !current) return;
       const owner = current;
@@ -9789,6 +9966,7 @@ function wakePhaseChanged(phase: WakePhase) {
       wakePrompt = prompt;
       prompt.writes = paintWakeTargets(prompt);
       await prompt.writes;
+      if (wakePrompt === prompt && wakeWord.phase() === 'command') void showWakeCaption('');
     })();
     return wakeCue = opening;
   } else if (phase === 'idle' || phase === 'unavailable') {
@@ -9807,18 +9985,22 @@ function wakeOwnsTargets(screen: Screen) {
   return wakePrompt?.owner === screen && !wakePrompt.dispatching && !wakePrompt.closing;
 }
 
-async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean) {
+async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string) {
   await wakeCue;
   const prompt = wakePrompt;
   if (!prompt || !active() || prompt.closing || current !== prompt.owner) return;
-  if (command && (typeof command !== 'object' || prompt.targets[command.select - 1])) {
+  if (command && (typeof command !== 'object' || !('select' in command) || prompt.targets[command.select - 1])) {
     prompt.dispatching = true;
     try {
       await prompt.writes;
       if (!active() || prompt.closing || current !== prompt.owner) return;
-      const changed = await wakeDeadline(dispatchWakeCommand(command, prompt), 15_000, 'Command page load timed out');
+      const changed = await wakeDeadline(dispatchWakeCommand(command, prompt, active), 15_000, 'Command page load timed out');
       if (!active() || wakePrompt !== prompt) return;
-      if (changed) { await closeWakePrompt(prompt); return; }
+      if (changed) {
+        await closeWakePrompt(prompt);
+        if (active()) void showWakeCaption(heard, typeof changed === 'string' ? changed : wakeCommandLabel(command), true);
+        return;
+      }
       failed = true;
     } catch (error) {
       cancelModuleSwitch();
@@ -9835,21 +10017,102 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   if (!active() || wakePrompt !== prompt || current !== prompt.owner) return;
   if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
   const note = tr(failed ? 'wakeFailed' : 'wakeUnknown');
+  await clearWakeCaption();
   await clearWakeMarks(prompt);
-  await paintWakeTargets(prompt, note);
-  await new Promise(resolve => setTimeout(resolve, 1200));
   await closeWakePrompt(prompt);
+  await showWakeCaption(heard, note, true);
 }
 
-async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>): Promise<boolean> {
+async function resolveListPage(pages: ListPageJump, target: number, active: () => boolean) {
+  if (pages.last !== undefined) return Math.min(target, pages.last);
+  if (target <= pages.index) return target;
+  if (!pages.exists) return pages.index;
+  if (await pages.exists(target)) return target;
+  // Live lists can expose only "of many" until the bridge finishes counting.
+  // Probe halfway between the mounted page and the empty one without drawing intermediate pages.
+  let first = pages.index, end = target;
+  while (active() && end - first > 1) {
+    const middle = Math.floor((first + end) / 2);
+    if (await pages.exists(middle)) first = middle;
+    else end = middle;
+  }
+  return first;
+}
+
+async function jumpWakePage(screen: Screen, requested: number, active: () => boolean): Promise<boolean | string> {
+  const clampNote = (at: number) => at < requested ? tr('wakeLastPage', at) : true;
+  const index = requested - 1;
+  if (screen.kind === 'list') {
+    const pages = screen.pageJump;
+    if (!pages || screen.paging || modulePending) return false;
+    screen.paging = true;
+    try {
+      const target = await resolveListPage(pages, index, active);
+      if (!active() || current !== screen || !wakeDispatching()) return false;
+      if (target !== pages.index) await pages.open(target);
+      const actual = current?.kind === 'list' ? current.pageJump?.index : undefined;
+      return actual === undefined ? false : clampNote(actual + 1);
+    } finally { screen.paging = false; }
+  }
+  const before = screen.pageTarget ?? screen.offset ?? 0;
+  if (screen.imageView) {
+    const view = screen.imageView;
+    if (view.mode === 'read' && view.text !== undefined && !view.note) {
+      const target = Math.min(index, imageTextPages(view.text).length - 1);
+      if (target !== view.textPage) await moveImage(screen, target - view.textPage);
+      await readerWrites;
+      return clampNote(target + 1);
+    }
+    const regions = view.mode === 'zoom' && view.image && view.regions > 1;
+    const target = Math.min(index, (regions ? view.regions : view.count) - 1);
+    const step = target - (regions ? view.region : view.numbers.indexOf(view.n));
+    if (!regions && view.mode === 'zoom' && step) view.image = undefined;
+    if (step) await moveImage(screen, step);
+    return clampNote(target + 1);
+  }
+  if (screen.tickerView || screen.sharePage) {
+    const count = screen.tickerView?.pages.length ?? sharePages(screen).length;
+    if (!count) return false;
+    const target = Math.min(index, count - 1);
+    if (target !== before) {
+      const moved = screen.tickerView ? await moveTickerPage(screen, target - before) : await moveSharePage(screen, target - before);
+      if (!moved) return false;
+    }
+    return clampNote(target + 1);
+  }
+  if (!screen.reader || screen.voice) return false;
+  if (screen.reader instanceof DocReader && screen.reader.structure?.pages.length) {
+    const pages = screen.reader.structure.pages;
+    const target = Math.min(index, pages.length - 1);
+    await jumpDocument(screen, screen.reader, pages[target], true, true);
+    return screen.reader.position === pages[target] && clampNote(target + 1);
+  }
+  const target = Math.min(index, readerLayout(screen).length - 1);
+  if (target !== before) {
+    await flipReader(screen, target - before, false);
+    await readerWrites;
+    if (screen.offset !== target) return false;
+  }
+  return clampNote(target + 1);
+}
+
+async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>, active: () => boolean): Promise<boolean | string> {
   const s = prompt.owner;
   const changed = () => current !== s || glassesState.items !== prompt.page;
   const remount = async () => {
     if (wakeDispatching() && wakePrompt === prompt) await show(s, false, true);
   };
   if (typeof command === 'object') {
-    await prompt.targets[command.select - 1]();
-    return true;
+    if ('select' in command) {
+      await prompt.targets[command.select - 1]();
+      return true;
+    }
+    if ('page' in command) return jumpWakePage(s, command.page, active);
+    if (s.kind !== 'text' || !(s.reader instanceof DocReader) || !s.reader.real || !s.reader.structure) return false;
+    const offset = goToOffset(String(command.percent), s.text.length, []);
+    if (offset === null) return false;
+    await jumpDocument(s, s.reader, offset, true, true);
+    return s.reader.position === offset;
   }
   switch (command) {
     case 'hud': await showHud(); return true;
@@ -11287,7 +11550,7 @@ async function main() {
   // (glasses-mirror.ts, 2026-12-01).
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
   const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = ['select 1–20', ...WAKE_COMMAND_PHRASES].join(' · ');
+  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, 'select N / N', 'page N', 'N percent'].join(' · ');
   $('wake-word-enabled')?.addEventListener('change', () => {
     wakeEnabled = $('wake-word-enabled').checked;
     if (wakeBattery.mode()) wakeBattery.interrupt();

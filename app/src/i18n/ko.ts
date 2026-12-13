@@ -1438,6 +1438,7 @@ export const ko: Record<Key, string> = {
   wakeSpeak: "명령을 말하세요",
   wakeUnknown: "명령을 인식하지 못했습니다",
   wakeFailed: "명령을 실행할 수 없습니다",
+  wakeLastPage: "{0}페이지 (마지막 페이지)",
   wakeUnavailable: "호출어를 사용할 수 없습니다. PC 브리지 직접 연결, 모델 및 음성 인식을 확인하세요.",
   wakePaused: "듣기 일시 중지",
   wakePausedBackground: "듣기 일시 중지: HUD Desk가 백그라운드에 있습니다",

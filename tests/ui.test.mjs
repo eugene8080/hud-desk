@@ -6022,7 +6022,7 @@ test('Jarvis numbers visible native rows and selects the exact row without repai
   h.audio(10240);
   await h.flush();
   assert.equal(h.pages.length, pages, 'native row labels need no page change');
-  assert.match(h.upgrades.at(-1).content, /3\. Session 0[\s\S]+4\. Session 1/);
+  assert.match(container(h, 'body').content, /3\. Session 0[\s\S]+4\. Session 1/);
   assert.equal(h.transcriptions.length, 0);
   const cue = h.pages.length;
   h.audio(128000);
@@ -6032,6 +6032,174 @@ test('Jarvis numbers visible native rows and selects the exact row without repai
   assert.match(h.pages.at(-1).textObject[1].content, /Content terminal-1/);
   assert.equal(h.mic.at(-1), false);
   assert.deepEqual(h.sends, []);
+});
+
+const wakePaging = {
+  storage: { 'wake-word-enabled': 'on' },
+  wakeWord: async (_id, action) => action === 'score' ? { detected: true, capture: true }
+    : { detected: false, ...(action === 'capture' && { endBytes: 5120 }) },
+};
+
+async function sayWake(h, text) {
+  h.api.transcribe = async () => ({ text });
+  h.audio(5120); await h.flush();
+  h.audio(5120); await h.flush();
+  const restart = [...h.timeouts].find(([, timer]) => timer.delay === 0);
+  assert.ok(restart, 'wake listener can resume');
+  h.timeouts.delete(restart[0]);
+  restart[1].fn();
+  await h.flush();
+}
+
+test('Jarvis updates live words on top of numbered rows and confirms the exact quiet snapshot once', async () => {
+  let frames = 0;
+  const h = await harness(15, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true },
+    wakeWord: async (_id, action) => {
+      if (action === 'score') return { detected: true, capture: true };
+      if (action !== 'capture' || ++frames === 1) return { detected: false };
+      return frames === 2 ? { detected: false, previewBytes: 8320 } : { detected: false, endBytes: 8320 };
+    },
+  });
+  const requests = [];
+  h.api.transcribe = async (pcm, _lang, timeout) => { requests.push([pcm.length, timeout]); return { text: 'Page ninety-nine.' }; };
+  const cursor = container(h, 'menu-cursor').content;
+  const builds = h.pages.length;
+  h.audio(5120); await h.flush();
+  h.audio(5120); await h.flush();
+  h.audio(5120); await h.flush();
+  assert.equal(container(h, 'jarvis-caption').content, '[Jarvis] Page ninety-nine.');
+  assert.match(container(h, 'body').content, /3\. Session 0/);
+  assert.equal(container(h, 'menu-cursor').content, cursor);
+  assert.equal(h.pages.length, builds);
+  h.audio(5120); await h.flush();
+  assert.deepEqual(requests, [[8320, 1600]], 'identical audio is only decoded once');
+  assert.equal(h.pages.length, builds + 1);
+  assert.equal(container(h, 'jarvis-caption').content, '[Jarvis] Page ninety-nine. · Page 3 (last page)');
+  assert.match(container(h, 'body').content, /Session 14/);
+});
+
+test('Jarvis jumps to Coding reply pages in place', async () => {
+  const h = await harness(5, true, 'tap', '', 0, false, '', '', '', { ...wakePaging, capabilities: { wakeWord: true } });
+  const text = Array.from({ length: 45 }, (_, i) => `Reply row ${i + 1}`).join('\n');
+  h.api.thread = async () => ({ text });
+  await h.pick(2);
+  const builds = h.pages.length;
+  const last = container(h, 'hint').content.match(/\/(\d+)/)?.[1];
+  assert.ok(Number(last) > 2);
+  await sayWake(h, 'Page two');
+  assert.match(container(h, 'hint').content, new RegExp(`2/${last}`));
+  assert.equal(h.pages.length, builds);
+  await sayWake(h, 'Page one hundred sixty five');
+  assert.match(container(h, 'hint').content, new RegExp(`${last}/${last}`));
+  assert.match(container(h, 'jarvis-caption').content, new RegExp(`Page ${last} \\(last page\\)`));
+});
+
+test('Jarvis jumps to physical and rendered Reader pages, or to an exact percent offset', async () => {
+  for (const physical of [true, false]) {
+    const docs = readerFixture();
+    const id = 'doc-handbook', text = docs.texts[id];
+    const sourcePage = text.indexOf('## Section 22\n');
+    const doc = docs.reader.doc;
+    docs.reader.doc = async id => ({ ...await doc(id), structure: { pages: physical ? [0, sourcePage] : [], contents: [], links: [] } });
+    const h = await readerHarness(docs, { storage: wakePaging.storage, options: {
+      wakeWord: wakePaging.wakeWord, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, voice: true, wakeWord: true },
+    } });
+    await h.pickRow(2);
+    const builds = h.pages.length;
+    const first = container(h, 'body').content;
+    const savePlace = async () => {
+      const entry = [...h.timeouts].find(([, timer]) => timer.delay === 1500);
+      assert.ok(entry, 'the document schedules its new position');
+      h.timeouts.delete(entry[0]);
+      entry[1].fn();
+      await h.flush();
+    };
+    await sayWake(h, 'Page 2');
+    assert.notEqual(container(h, 'body').content, first);
+    if (physical) {
+      await savePlace();
+      assert.match(container(h, 'hint').content, /2\/2/);
+      assert.deepEqual(docs.calls.position.at(-1), [id, sourcePage]);
+    }
+    await sayWake(h, 'Eighty-five percent');
+    assert.match(container(h, 'jarvis-caption').content, /· 85%/);
+    await savePlace();
+    assert.deepEqual(docs.calls.position.at(-1), [id, Math.round(text.length * 0.85)]);
+    await sayWake(h, '99%');
+    await savePlace();
+    assert.deepEqual(docs.calls.position.at(-1), [id, Math.round(text.length * 0.99)]);
+    assert.equal(h.pages.length, builds);
+  }
+});
+
+test('Jarvis jumps directly within Email, Messaging and AI Chat replies', async () => {
+  const { fixture: mail } = mailFixture();
+  const { chat } = chatFixture();
+  const ai = fakeAi([chatRecord({ history: [{ role: 'user', content: 'Question' }, { role: 'assistant',
+    content: Array.from({ length: 40 }, (_, i) => `Reply line ${i + 1}`).join('\n') }] })]).api;
+  for (const module of ['email', 'chat', 'ai']) {
+    const h = await moduleHarness({ ...wakePaging, capabilities: { ...aiCaps, modules: ['coding', module], voice: true, wakeWord: true },
+      storage: { ...wakePaging.storage, module }, mail, chat, ai });
+    await h.pickRow(module === 'ai' ? 3 : 2);
+    const builds = h.pages.length;
+    await sayWake(h, 'Page one');
+    assert.match(container(h, 'hint').content, /1\/[2-9]/, module);
+    await sayWake(h, 'Page ninety');
+    const last = container(h, 'hint').content.match(/\/(\d+)/)?.[1];
+    assert.match(container(h, 'hint').content, new RegExp(`${last}/${last}`), module);
+    assert.match(container(h, 'jarvis-caption').content, /last page/, module);
+    assert.equal(h.pages.length, builds, module);
+  }
+});
+
+test('Jarvis jumps directly to Markets company pages', async () => {
+  const provider = marketModules['./markets-demo'].DEMO_MARKETS_PROVIDER;
+  const markets = demoMarketsSource();
+  const h = await moduleHarness({ ...wakePaging, markets,
+    capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] }, voice: true, wakeWord: true } });
+  await h.phone().setModule('markets');
+  await h.pickRow(4);
+  const builds = h.pages.length;
+  await sayWake(h, 'Page four');
+  assert.equal(h.pages.length, builds);
+  await h.scroll('up');
+  assert.match(h.elements.get('diag').textContent, /Markets page 3: rendered/);
+  assert.deepEqual(markets.calls, [['quotes'], ['company', 'FBKM US Equity']]);
+});
+
+test('Jarvis uses saved page sizes for list jumps and finds the last page of an approximate list', async () => {
+  for (const module of ['email', 'chat', 'ai', 'reader']) {
+    const { fixture: mail } = mailFixture();
+    const { chat } = chatFixture(), { reader } = readerFixture();
+    const requests = [];
+    const list = (page, size) => {
+      requests.push(page);
+      const total = 29, start = page * size;
+      const items = Array.from({ length: Math.min(size, Math.max(0, total - start)) }, (_, i) => {
+        const n = start + i + 1, title = `Fixture ${n}`;
+        return { id: `id-${n}`, title, subject: title, from: 'Desk', account: 'work', network: 'Signal', date: n,
+          kind: 'pdf', status: 'ready', engine: 'local', updatedAt: n, addedAt: n, opened: true };
+      });
+      return { items, size, total, totalExact: module !== 'chat', unread: 0, hasMore: start + size < total };
+    };
+    mail.threads = chat.list = async (_filter, page, size) => list(page, size);
+    reader.list = async (page, size) => list(page, size);
+    const ai = { chats: async (page, _item, size) => list(page, size) };
+    const h = await moduleHarness({ ...wakePaging, storage: { ...wakePaging.storage, module }, mail, chat, reader, ai,
+      capabilities: { ...aiCaps, modules: ['coding', module], voice: true, wakeWord: true } });
+    const builds = h.pages.length;
+    requests.length = 0;
+    await sayWake(h, 'Page three');
+    assert.equal(requests.at(-1), 2, module);
+    assert.ok(requests.every(page => page === 2), 'no intermediate list page is needed');
+    assert.equal(h.pages.length, builds + 1, module);
+    requests.length = 0;
+    await sayWake(h, 'Page 9999');
+    assert.match(container(h, 'jarvis-caption').content, /last page/, module);
+    assert.equal(h.pages.length, builds + 2, module);
+    if (module === 'chat') assert.ok(requests.length <= 17, 'probe the approximate total without walking every page');
+  }
 });
 
 test('Hey Jarvis resumes after 30 mixed commands, including a wake during a loading list page', async () => {
@@ -6101,8 +6269,8 @@ test('Hey Jarvis resumes after 30 mixed commands, including a wake during a load
     await cue();
     h.audio(5120);
     await h.flush();
-    assert.equal(h.upgrades.at(-1).content, note);
-    await runTimer(1200);
+    assert.equal(container(h, 'jarvis-caption').content, `[Jarvis] ${phrase} · ${note}`);
+    await runTimer(1100);
     assert.equal(pageText(), owner, 'failure returns to the source page');
     await runTimer(0);
     listening();
@@ -6147,7 +6315,7 @@ test('Jarvis numbers the Action Menu and selects its first command', async () =>
   const menuNames = h.pages.at(-1).textObject.find(item => item.containerName === 'body').content;
   assert.match(menuNames, /Refresh sessions/);
   h.audio(5120); await h.flush();
-  assert.match(h.upgrades.at(-1).content, /1\. Refresh sessions/);
+  assert.match(container(h, 'body').content, /1\. Refresh se/);
   assert.equal(h.pages.length, pages);
   h.audio(128000); await h.flush();
   assert.equal(h.pages.length, pages + 1);
@@ -13189,7 +13357,7 @@ test('Jarvis numbers the Reader tabs individually and opens the requested tab', 
   });
   const pages = h.pages.length;
   h.audio(5120); await h.flush();
-  assert.match(h.upgrades.at(-1).content, /2 Feed.*3 Metered.*4 \[Clipped.*5 PC Library/);
+  assert.ok(h.upgrades.some(update => /2 Feed.*3 Metered.*4 \[Clipped.*5 PC Library/.test(update.content)));
   assert.equal(h.pages.length, pages);
   h.audio(128000); await h.flush();
   assert.equal(h.storage.get('reader-tab'), 'metered');

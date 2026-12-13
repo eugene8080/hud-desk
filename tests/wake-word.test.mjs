@@ -9,7 +9,7 @@ import { createWakeWord } from '../bridge/wake-word.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader();
-const { matchWakeCommand } = load('wake-word');
+const { matchWakeCommand, wakeCommandLabel, WAKE_COMMAND_PHRASES } = load('wake-word');
 const { batteryRate } = load('wake-word-battery');
 
 test('wake matching accepts all commands, handles punctuation and small errors, and rejects sentences', () => {
@@ -26,6 +26,28 @@ test('wake matching accepts all commands, handles punctuation and small errors, 
     assert.equal(matchWakeCommand(phrase)?.select, select);
   }
   for (const phrase of ['select 100', '0', 'send to Alice', 'last 2', 'select 4 and then refresh']) {
+    assert.equal(matchWakeCommand(phrase), undefined, phrase);
+  }
+});
+
+test('Jarvis lists short aliases and distinguishes page, percentage and row numbers', () => {
+  assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES), ['coding', 'email', 'messaging', 'reader', 'ai chat', 'markets',
+    'back to hud', 'next', 'previous', 'new chat', 'refresh']);
+  assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES, matchWakeCommand),
+    ['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'next', 'previous', 'newChat', 'refresh']);
+  assert.equal(matchWakeCommand('HUD'), 'hud');
+  assert.equal(matchWakeCommand('chat'), undefined);
+  for (const [phrase, page] of [['Page 165.', 165], ['Page one hundred and sixty-five', 165], ['page 9,999', 9999],
+    ['page nine thousand nine hundred ninety-nine', 9999], ['page two thousand and one', 2001]]) {
+    assert.equal(matchWakeCommand(phrase)?.page, page);
+    assert.equal(wakeCommandLabel(matchWakeCommand(phrase)), `page ${page}`);
+  }
+  for (const [phrase, percent] of [['85%', 85], ['Eighty-five percent.', 85], ['one hundred percent', 100], ['0 percent', 0]]) {
+    assert.equal(matchWakeCommand(phrase)?.percent, percent);
+    assert.equal(wakeCommandLabel(matchWakeCommand(phrase)), `${percent}%`);
+  }
+  assert.equal(matchWakeCommand('eighty-five')?.select, 85);
+  for (const phrase of ['page zero', 'page 10000', 'page one thousand hundred', 'page 33%', 'one hundred one percent', '5 % remaining']) {
     assert.equal(matchWakeCommand(phrase), undefined, phrase);
   }
 });
@@ -72,7 +94,8 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
     const speech = Buffer.alloc(2560);
     for (let i = 0; i < speech.length; i += 2) speech.writeInt16LE(1500, i);
     await detector.request(id, 'capture', speech);
-    assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(5 * 2560)), { detected: false });
+    assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(3 * 2560)), { detected: false, previewBytes: 10240 });
+    assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(2 * 2560)), { detected: false });
     assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(2560)), {
       detected: false, speechBytes: 5120, endBytes: 10240,
     });
