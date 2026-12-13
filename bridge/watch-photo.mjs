@@ -2,14 +2,14 @@
 // shows 'Photo - Select to view' and opens the picture; HUD Watch showed '[photo]' and nothing more.
 // Connect IQ's Communications.makeImageRequest (SDK 9.3) cannot send an Authorization header. So the watch first
 // asks POST /api/watch/chat/photo with its key; the bridge prepares the JPEG there and answers a one-time link,
-// /api/watch/img/<token>, which the phone then fetches with no header.
+// /api/watch/img/<token>, for a header-free fetch. Clients that decode locally can ask for a PNG inline.
 //
 // - Conversion: ffmpeg as bridge/image.mjs uses it: stdin only (the pipe protocol), the image demuxer whitelist
 //   (plus webp_anim, so an animated WebP sticker gives its first frame where ffmpeg has that demuxer), one frame,
 //   a pixel limit, a time limit per process and a limit on what it writes. A first pass measures the picture
 //   (measure(): its size after EXIF rotation, read from ffmpeg's own output). The untrusted bytes are then decoded
 //   once more, cropped and scaled INSIDE ffmpeg, to RGBA at most 454 x 454, so a full-size frame never leaves the
-//   process; every JPEG attempt after that encodes those raw pixels (format whitelist rawvideo).
+//   process; every JPEG or PNG attempt after that encodes those raw pixels (format whitelist rawvideo).
 // - Crop (2026-12-10, zoom on the watch): an optional rectangle in source pixels after EXIF rotation, clamped to the
 //   picture (clampCrop). It reaches ffmpeg only as integers the bridge computed, never as text from the request.
 // - Output: a baseline JPEG that fits in 454 x 454, aspect kept, never enlarged, at most PHOTO_BYTES. The JPEG
@@ -17,6 +17,7 @@
 //   background. Every APPn and COM segment is removed and one plain JFIF APP0 is written, so no EXIF, GPS or
 //   encoder comment leaves the bridge. ffmpeg applies a JPEG's EXIF orientation while decoding where it supports
 //   it (FFmpeg 9.1 does), so the picture arrives upright and nothing in the output can rotate it again.
+// - Inline PNG: encode an indexed PNG from the same pixels. Try smaller palettes first, then shrink at 32 colours.
 // - Links: 128 random bits (base64url), bound to one prepared JPEG, valid 60 s, at most 3 fetches, kept in memory
 //   only (gone after a bridge restart), at most 8 live (the oldest is dropped).
 // - Sources (2026-12-10): the downloaded picture of a message stays in memory for 5 minutes after its last use (at
@@ -29,6 +30,7 @@ import { WatchError } from './watch-audio.mjs';
 
 export const PHOTO_SIDE = 454;
 export const PHOTO_BYTES = 60 * 1024;
+export const INLINE_PNG_BYTES = 24 * 1024;
 export const PHOTO_PATH = '/api/watch/img/';
 export const PHOTO_LINK_MS = 60_000;
 export const PHOTO_LINK_USES = 3;
@@ -46,10 +48,12 @@ const DECODE_FORMATS = `${IMAGE_FORMATS},webp_anim`;
 // noise needs about 23. Sizes are tried only when the worst quality is still too large.
 const QUALITIES = [2, 4, 7, 11, 16, 23, 31];
 const SCALES = [1, 0.75, 0.5, 0.35];
+const PNG_COLOURS = [256, 128, 64, 32];
+const PNG_MIN_SIDE = 160;
 const DECODE_MS = 20_000;
 const ENCODE_MS = 10_000;
 // The most a 454 x 454 encode can write is far below this; past it the process is stopped.
-const MAX_JPEG_OUTPUT = 2 * 1024 * 1024;
+const MAX_ENCODE_OUTPUT = 2 * 1024 * 1024;
 // The measure pass writes one grey row of width + height pixels. 1 M pixels is far above any real picture's
 // width + height (a 100 MP picture is about 11,500 x 8,700); past it the process is stopped and the picture refused.
 const MAX_MEASURE_ROW = 1024 * 1024;
@@ -225,25 +229,38 @@ export function cleanJpeg(jpeg) {
   throw failed();
 }
 
+const rawInput = picture => [
+  '-protocol_whitelist', 'pipe', '-format_whitelist', 'rawvideo',
+  '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-video_size', `${picture.width}x${picture.height}`, '-i', 'pipe:0',
+];
+const areaScale = (w, h) => `scale=${filterInt(w, 1)}:${filterInt(h, 1)}:flags=area`;
+
 // One JPEG of the decoded picture at width x height (area scaling when smaller) and ffmpeg quality q.
-async function encode(ffmpeg, picture, width, height, quality) {
-  const scale = width === picture.width && height === picture.height ? [] : ['-vf', `scale=${width}:${height}:flags=area`];
+async function encodeJpeg(ffmpeg, picture, width, height, quality) {
+  const scale = width === picture.width && height === picture.height ? [] : ['-vf', areaScale(width, height)];
   const jpeg = await run(ffmpeg, [
-    '-protocol_whitelist', 'pipe', '-format_whitelist', 'rawvideo',
-    '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-video_size', `${picture.width}x${picture.height}`, '-i', 'pipe:0',
-    '-frames:v', '1', ...scale,
+    ...rawInput(picture), '-frames:v', '1', ...scale,
     // yuvj420p: full-range 4:2:0, the usual baseline photo JPEG. bitexact: no encoder version comment.
     '-pix_fmt', 'yuvj420p', '-q:v', String(quality), '-map_metadata', '-1', '-flags', '+bitexact',
     '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1',
-  ], picture.rgb, MAX_JPEG_OUTPUT, ENCODE_MS);
+  ], picture.rgb, MAX_ENCODE_OUTPUT, ENCODE_MS);
   return cleanJpeg(jpeg);
 }
 
-// A picture's bytes (any format the decoder takes) -> { jpeg, w, h, src[, crop] } within side x side and maxBytes.
-// src: the picture's size after EXIF rotation; pass the size an earlier call answered for the same bytes to skip the
-// measure pass. crop: { x, y, w, h } in src pixels (parseCrop's rules), or null for the whole picture; the answer's
-// crop is the clamped rectangle used. -frames:v 1: a GIF or an animated WebP gives its first frame.
-export async function watchJpeg(ffmpeg, bytes, { side = PHOTO_SIDE, maxBytes = PHOTO_BYTES, crop = null, src = null } = {}) {
+async function encodePng(ffmpeg, picture, w, h, colours) {
+  // Generate the palette from the scaled frame. Ordered dithering keeps patterns compressible in PNG.
+  const scale = w === picture.width && h === picture.height ? '' : `${areaScale(w, h)},`;
+  const graph = `[0:v]${scale}split[frame][palette];` +
+    `[palette]palettegen=stats_mode=single:max_colors=${colours}:reserve_transparent=0[colors];` +
+    '[frame][colors]paletteuse=dither=bayer:bayer_scale=3[out]';
+  return run(ffmpeg, [
+    ...rawInput(picture), '-filter_complex', graph, '-map', '[out]', '-frames:v', '1',
+    '-pix_fmt', 'pal8', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1',
+  ], picture.rgb, MAX_ENCODE_OUTPUT, ENCODE_MS);
+}
+
+// Measure once per source, then decode and clamp/scale before pixels leave FFmpeg. Animated images give their first frame.
+async function decodePicture(ffmpeg, bytes, { side, crop = null, src = null }) {
   if (!ffmpeg) throw unavailable();
   if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > MAX_IMAGE_BYTES) throw failed();
   // A malformed crop is refused before ffmpeg runs; clamping needs the size, so an empty one is refused after.
@@ -266,14 +283,39 @@ export async function watchJpeg(ffmpeg, bytes, { side = PHOTO_SIDE, maxBytes = P
   ], bytes, side * side * 4 + 256, DECODE_MS), side);
   // The frame must be the size computed above; a mismatch means the decode differs from the measure pass.
   if (decoded.width !== out.w || decoded.height !== out.h) throw failed();
-  const picture = { width: decoded.width, height: decoded.height, rgb: overBlack(decoded.pixels) };
-  const answer = (jpeg, w, h) => ({ jpeg, w, h, src: size, ...(crop !== null && { crop: rect }) });
+  return {
+    picture: { width: decoded.width, height: decoded.height, rgb: overBlack(decoded.pixels) },
+    src: size, ...(crop !== null && { crop: rect }),
+  };
+}
+
+export async function watchJpeg(ffmpeg, bytes, { side = PHOTO_SIDE, maxBytes = PHOTO_BYTES, crop, src } = {}) {
+  const { picture, ...details } = await decodePicture(ffmpeg, bytes, { side, crop, src });
   for (const scale of SCALES) {
     const w = Math.max(1, Math.round(picture.width * scale)), h = Math.max(1, Math.round(picture.height * scale));
     for (const quality of QUALITIES) {
-      const jpeg = await encode(ffmpeg, picture, w, h, quality);
-      if (jpeg.length <= maxBytes) return answer(jpeg, w, h);
+      const jpeg = await encodeJpeg(ffmpeg, picture, w, h, quality);
+      if (jpeg.length <= maxBytes) return { jpeg, w, h, ...details };
     }
+  }
+  throw failed();
+}
+
+export async function watchPng(ffmpeg, bytes, { side = PHOTO_SIDE, maxBytes = INLINE_PNG_BYTES, crop, src } = {}) {
+  const { picture, ...details } = await decodePicture(ffmpeg, bytes, { side, crop, src });
+  const longSide = Math.max(picture.width, picture.height);
+  const minSide = Math.min(PNG_MIN_SIDE, longSide);
+  for (const colours of PNG_COLOURS) {
+    const png = await encodePng(ffmpeg, picture, picture.width, picture.height, colours);
+    if (png.length <= maxBytes) return { png, w: picture.width, h: picture.height, colours, ...details };
+  }
+  // At smaller sizes keep the 32-colour palette and include an attempt at exactly the minimum side.
+  const colours = PNG_COLOURS.at(-1);
+  for (let target = longSide; target > minSide;) {
+    target = Math.max(minSide, Math.floor(target * 0.9));
+    const { w, h } = fitSize(picture.width, picture.height, target);
+    const png = await encodePng(ffmpeg, picture, w, h, colours);
+    if (png.length <= maxBytes) return { png, w, h, colours, ...details };
   }
   throw failed();
 }
@@ -337,9 +379,9 @@ export function createSourceCache({
 }
 
 // The prepared photos, their one-time links and the downloaded sources. ffmpeg: () => its path or null (read per
-// request, as the watch's dictation does). convert(ffmpegPath, bytes, { crop, src }) replaces watchJpeg in tests.
+// request, as the watch's dictation does). convert replaces watchJpeg in tests.
 // now: the watch's clock (link lifetime and source cache).
-export function createWatchPhotos({ ffmpeg = () => null, now = Date.now, convert = watchJpeg, random = () => randomBytes(16) } = {}) {
+export function createWatchPhotos({ ffmpeg = () => null, now = Date.now, convert, random = () => randomBytes(16) } = {}) {
   const live = new Map(); // token -> { jpeg, at, left }, oldest first
   const sources = createSourceCache({ now });
   let queue = Promise.resolve();
@@ -354,11 +396,12 @@ export function createWatchPhotos({ ffmpeg = () => null, now = Date.now, convert
     sources,
     // One conversion at a time: several photo requests at once must not start a set of ffmpeg processes each.
     // source: a sources entry (its measured size is kept on it) or plain bytes; crop: parseCrop's shape or null.
-    prepare(source, crop = null) {
+    prepare(source, crop = null, options = {}) {
       const entry = Buffer.isBuffer(source) ? { bytes: source, src: null } : source;
       const job = queue.then(async () => {
         // entry.src is read when the job runs, so a job queued behind the first one reuses its measurement.
-        const photo = await convert(ffmpeg(), entry.bytes, { crop, src: entry.src });
+        const encode = convert ?? (options.format === 'png' ? watchPng : watchJpeg);
+        const photo = await encode(ffmpeg(), entry.bytes, { ...options, crop, src: entry.src });
         if (validSize(photo?.src)) entry.src = { w: photo.src.w, h: photo.src.h };
         return photo;
       });

@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker watch-photo-inline (Codex GPT-6, task `task_373c84414569`, NOT merged). HUD Watch can
+  request an indexed PNG at 454 or 320 pixels through the authenticated chat photo route. The JPEG link remains
+  available for existing clients. See [docs/watch-api.md](docs/watch-api.md).
 - 2026-12-13 UTC beta 1.0.312 (app only, bridge 1.0.306): AI Chat answers open at their first row.
 - 2026-12-13 UTC worker hud-start-only (Codex GPT-6, task `task_2eb238a01af8`, NOT merged). **Start on the HUD**
   only chooses the cold-open screen. A ring double-click or phone-preview double-tap from the module list
