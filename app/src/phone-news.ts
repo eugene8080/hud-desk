@@ -3,11 +3,11 @@
 //   the last error, and that its site is not on 'Fetch through the PC's Chrome'), the switch 'Only articles I can read', Remove.
 // - Add: one select of presets not yet added, then Add; or an address (RSS/Atom, or a front page).
 // - 'Articles kept ready per feed' (0 to 20).
-// Every value from the PC or from a feed is textContent. The Home > Reader list of headlines is not on the phone (the glasses'
-// Reader list has it): not built (worklog 2026-12-07).
+// The paper order is shared with the phone and glasses Reader lists. Every value from the PC or a feed is textContent.
 import { api, type NewsAccess, type NewsChange, type NewsFeed, type NewsOverview } from './api';
 import { t as tr } from './i18n';
-import { feedStatus } from './reader-news';
+import { feedStatus, newsTabOf } from './reader-news';
+import type { MirrorPaper } from './reader-mirror';
 
 const ACCESS_OPTIONS: [NewsAccess, string][] = [
   ['subscription', 'newsAccessSubscription'],
@@ -52,6 +52,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   let overview: NewsOverview | null = null;
   let loading = false, loadError = '', busy = false, shown = false;
   let generation = 0;
+  let session = 0;
   let presetPick = '';
 
   async function load() {
@@ -72,23 +73,57 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   // One change; the answer is the new overview. A refusal shows the bridge's reason.
   async function change(body: NewsChange, feedback = status): Promise<void> {
     if (busy) return;
+    const owner = session;
     busy = true;
     status.textContent = '';
     addFreeStatus.textContent = '';
     draw();
     try {
-      overview = await api.reader.changeNews(body);
+      const answer = await api.reader.changeNews(body);
+      if (owner !== session) return;
+      // A GET issued before the write may finish after it with the old order.
+      generation++;
+      loading = false;
+      loadError = '';
+      overview = answer;
       feedback.textContent = tr('newsSaved');
       deps.changed(overview);
       // The new feed's first read takes a moment: its status line is read again after it.
       if ('add' in body || 'addFreePapers' in body || 'retry' in body) setTimeout(() => { if (shown) void load(); }, 4000);
-    } finally { busy = false; draw(); }
+    } finally {
+      if (owner === session) { busy = false; draw(); }
+    }
   }
   const run = (body: NewsChange, target: HTMLElement = status) => change(body, target).catch(e => { target.textContent = (e as Error).message || tr('readerNotDone'); });
 
+  function moveControls(paper: MirrorPaper, feedback = status, redraw = () => {}) {
+    const actions = el(doc, 'div', 'mkt-actions');
+    for (const direction of ['up', 'down'] as const) {
+      const button = el(doc, 'button', 'sec mkt-btn', direction === 'up' ? '↑' : '↓');
+      button.type = 'button';
+      button.setAttribute('aria-label', tr(direction === 'up' ? 'newsMoveUp' : 'newsMoveDown', paper.name));
+      button.disabled = busy || (direction === 'up' ? paper.first : paper.last);
+      button.addEventListener('click', async () => {
+        if (busy || button.disabled) return;
+        const moving = run({ move: { id: paper.id, direction } }, feedback);
+        redraw();
+        await moving;
+        redraw();
+      });
+      actions.append(button);
+    }
+    return actions;
+  }
+
   function drawFeed(feed: NewsFeed) {
     const item = el(doc, 'div', 'library-root');
-    item.append(el(doc, 'strong', '', feed.name));
+    const head = el(doc, 'div', 'news-paper-head');
+    head.append(el(doc, 'strong', '', feed.name));
+    if (overview?.canMoveFeeds === true) {
+      const siblings = overview.feeds.filter(other => newsTabOf(other) === newsTabOf(feed));
+      head.append(moveControls({ id: feed.id, name: feed.name, first: siblings[0]?.id === feed.id, last: siblings.at(-1)?.id === feed.id }));
+    }
+    item.append(head);
     const url = el(doc, 'span', 'muted folder-path', feed.url);
     url.dir = 'ltr';
     item.append(url);
@@ -279,6 +314,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
 
   return {
     offered: () => deps.offered(),
+    moveControls,
     // settingsShown: the Settings page is on screen. Reads the feeds once when it first shows.
     render(settingsShown: boolean) {
       const offered = deps.offered();
@@ -291,6 +327,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     },
     // A new connection or a lost one: read again when shown.
     reset() {
+      session++;
       generation++;
       overview = null;
       loading = busy = false;

@@ -244,17 +244,21 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
 `bridge/reader-news.mjs` (feeds, preload, state), `bridge/reader.mjs` (the link path, the routes), `app/src/reader-news.ts`
 (rows), `app/src/main.ts` (glasses screens), `app/src/phone-news.ts` (phone).
 
-- **Sources.** No feed by default: with none, the bridge makes no feed request and nothing changes. Settings > Reader >
-  *News feeds* (phone): *Add free papers* adds BBC, CBC, The Guardian and CNN, skips existing addresses and stops at the
+- **Sources.** The first time the bridge has no News settings, it saves BBC, CBC, The Guardian and CNN as starter papers.
+  Remove them in Settings > Reader > *News feeds*. An existing News configuration, including an empty feed list, is kept.
+  With no feeds, the bridge makes no feed requests. *Add free papers* adds any missing starters and stops at the
   feed limit. It sits above the fold and appears as a button with no feeds or a smaller link with existing feeds.
   It is hidden when no starter feed can be added. Add other feeds
   with the preset picker or by address. Two kinds:
   **RSS/Atom** (the default; `kind` absent or `'rss'`) and **front page** (`kind: 'page'`). A page feed's URL is a site's
   home page. At most 30 feeds (10 until 2026-12-07), stored in the Reader's `settings.json` as `news: { feeds: [{ id, name, url, addedAt,
-  preset?, kind?, onlyReadable, access?, allowance? }], preload }`, validated like the library folders (https only, unique ids). An RSS feed
+  preset?, kind?, onlyReadable, access?, allowance? }], preload, starterSeeded? }`, validated like the library folders (https only, unique ids). An RSS feed
   is read with the bridge's public fetch: https only, 2 MB, 15 s idle and 40 s in all, 5 redirects, a feed that declares
   XML entities refused. **The feed's order is kept** (a front page is not in time order); title, link, plain-text
   description, author and date are kept; an item with no https link is dropped.
+
+  Use the up and down arrows next to a paper on the phone's Feed or Metered list, or in Settings > Reader > *News feeds*.
+  Each move swaps the paper with its neighbor in the same tab. The bridge saves one order for both phone surfaces and the glasses.
 
   | Preset | Kind | Address | Skip / article rule | Chrome list |
   |---|---|---|---|---|
@@ -1848,11 +1852,11 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - News feeds (2026-12-07; `capabilities.readerNews`: the number of feeds set, a number whenever the routes exist;
   `bridge/reader-news.mjs`):
   - `GET /api/reader/news` -> `{ ok: true, preload, feeds: [{ id, name, url, kind, preset?, onlyReadable, refreshedAt, items,
-    ready, subscriber, failed, fetching, error, chrome?, summary, preloadMode, access, allowance?, meter?, teaserPaused?, site? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }], canAddFreePapers }`.
+    ready, subscriber, failed, fetching, error, chrome?, summary, preloadMode, access, allowance?, meter?, teaserPaused?, site? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }], canAddFreePapers, canMoveFeeds }`.
     `access`: `subscription`|`metered`|`free-stories`|`free`. `meter` (metered only): `{ used, total?, source: 'site'|'count', seenAt?, exhausted? }`.
     `summary: true`: no readable article in the feed (the list shows summary rows). `kind` is `rss` or `page`. `chrome: false`:
     the articles' site is not on the Chrome list.
-  - `POST /api/reader/news/settings` `{ add: { preset } }` (any preset id above) | `{ add: { url, name?, kind?: 'rss'|'page' } }` | `{ addFreePapers: true }` | `{ retry: id }` | `{ remove: id }` |
+  - `POST /api/reader/news/settings` `{ add: { preset } }` (any preset id above) | `{ add: { url, name?, kind?: 'rss'|'page' } }` | `{ addFreePapers: true }` | `{ retry: id }` | `{ remove: id }` | `{ move: { id, direction: 'up'|'down' } }` |
     `{ preload: 0..20 }` | `{ onlyReadable: { id, value } }` | `{ preloadMode: { id, value } }` | `{ access: { id, value } }` |
     `{ allowance: { id, value: 1..100|null } }` -> the same answer. 400 `https feed address only`, `unknown
     preset`, `address refused: public https sites only`, `at most 30 feeds`, `preload 0 to 20`, `allowance 1 to 100`, `unknown setting`; 404

@@ -650,13 +650,14 @@ export function createBridge({
   const keptChatFeatures = chat?.features ? keptValue(() => chat.features(), 60_000) : null;
   const keptCloudProxy = reader ? keptValue(() => reader.cloudProxy(), 30_000) : null;
   const capabilities = async () => {
-    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo] = await Promise.all([
+    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo, readerNews] = await Promise.all([
       keptImageRead(),
       ai ? ai.available().catch(() => []) : Promise.resolve([]),
       orcaKnown(),
       keptChatFeatures ? keptChatFeatures() : Promise.resolve(undefined),
       keptCloudProxy ? keptCloudProxy() : Promise.resolve(undefined),
       markets ? markets.capabilities().catch(() => null) : Promise.resolve(null),
+      reader?.newsFeeds().catch(() => 0),
     ]);
     return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
       // localCloudAi (2026-12-05): GET/POST /api/local-cloud-ai (Local or cloud AI in phone Settings).
@@ -720,7 +721,7 @@ export function createBridge({
         readerPdfEngines: reader.pdfOptions(), readerCloudProxy, readerExport: true, readerLibrary: true,
         // readerNews (2026-12-07): News feeds: the number of feeds set (0: no News row); GET /api/reader/news and the rest
         // of bridge/reader-news.mjs. Bridges before it omit the field.
-        readerNews: reader.newsFeeds() }) };
+        readerNews }) };
   };
   // Warm the Orca snapshot, the local-agents process table and AI engine list at listen (2026-12-04):
   // cheap for Orca (one listThreads); the process SWR then serves GET /api/threads without a cold

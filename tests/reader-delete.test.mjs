@@ -9,14 +9,14 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkS
 import { join } from 'node:path';
 import { createReader } from '../bridge/reader.mjs';
 import { moveToTrash, recycleWindows, TrashError } from '../bridge/reader-folder.mjs';
-import { ARTICLE_HTML, noEngines, serve, tempDir } from './reader-helpers.mjs';
+import { existingReaderDir, ARTICLE_HTML, noEngines, serve, tempDir } from './reader-helpers.mjs';
 
 const q = text => new URLSearchParams(text);
 const page = (html, url) => ({ bytes: Buffer.from(html), contentType: 'text/html; charset=utf-8', url, status: 200 });
 
 // A library with a PC folder (`folder`) and a stub Recycle Bin that moves the file into `bin`.
 function library(t, { folder, trash, fetch } = {}) {
-  const dir = tempDir(t);
+  const dir = existingReaderDir(t);
   const reader = createReader({ folder: false }, { dir, log: () => {}, engines: noEngines, folder,
     fetch: fetch ?? (async url => page(ARTICLE_HTML, url)), trash });
   t.after(() => reader.close());

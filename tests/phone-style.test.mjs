@@ -263,18 +263,14 @@ test('the bottom bar: fixed to the foot on every page, above the gesture bar, th
   assert.match(rule('.key-reconnect'), /bottom: calc\(var\(--bar-h\) \+ env\(safe-area-inset-bottom, 0px\) \+ 8px\); z-index: 15;/);
 });
 
-test('Appearance: the first Settings card after the connection, Light / Dark / System as a segmented control, words in all nine languages', () => {
+test('Appearance: Light / Dark / System as a segmented control, words in all nine languages', () => {
   const settings = html.slice(html.indexOf('<main id="page-settings"'));
-  // The connection card comes first (2026-12-03), then Appearance.
-  assert.match(settings.slice(0, settings.indexOf('</section>')), /<section class="card" id="conn-card">/);
-  const rest = settings.slice(settings.indexOf('</section>') + '</section>'.length);
-  const firstCard = rest.slice(rest.indexOf('<section'), rest.indexOf('</section>') + '</section>'.length);
-  assert.match(firstCard, /id="appearance-card"/);
-  assert.match(firstCard, /<span class="card-tt" id="appearance-title" data-i18n="appearanceTitle">Appearance<\/span>/);
-  const buttons = [...firstCard.matchAll(/<button type="button" class="seg-item" data-theme-pref="(\w+)" data-i18n="(\w+)">/g)].map(m => [m[1], m[2]]);
+  const appearance = settings.match(/<section class="card" id="appearance-card"[\s\S]*?<\/section>/)[0];
+  assert.match(appearance, /<span class="card-tt" id="appearance-title" data-i18n="appearanceTitle">Appearance<\/span>/);
+  const buttons = [...appearance.matchAll(/<button type="button" class="seg-item" data-theme-pref="(\w+)" data-i18n="(\w+)">/g)].map(m => [m[1], m[2]]);
   assert.deepEqual(buttons, [['light', 'themeLight'], ['dark', 'themeDark'], ['system', 'themeSystem']]);
-  assert.match(firstCard, /<select id="lang"/);
-  assert.doesNotMatch(firstCard, /id="theme-note"|data-i18n="languageNote"/);
+  assert.match(appearance, /<select id="lang"/);
+  assert.doesNotMatch(appearance, /id="theme-note"|data-i18n="languageNote"/);
   for (const lang of i18n.LANGS) {
     const d = i18n.dictionaryFor(lang);
     for (const key of ['appearanceTitle', 'themeLight', 'themeDark', 'themeSystem']) assert.ok(d[key], `${lang}: ${key}`);
@@ -370,12 +366,12 @@ test('the module page and Settings follow the lab: order of the cards, the Help 
   assert.deepEqual(order(homeIds), [...order(homeIds)].sort((a, b) => a - b), 'glasses, then the module cards');
   assert.doesNotMatch(home, /id="conn-card"|id="module-switch"/, 'no connection card or module tabs on the module page');
   const settings = html.slice(html.indexOf('<main id="page-settings"'), html.indexOf('</main>', html.indexOf('<main id="page-settings"')));
-  assert.ok(settings.indexOf('id="conn-card"') >= 0 && settings.indexOf('id="conn-card"') < settings.indexOf('id="appearance-card"'), 'the connection card first on Settings');
+  assert.deepEqual([...settings.matchAll(/<section class="card" id="([^"]+)"/g)].slice(0, 5).map(match => match[1]),
+    ['glasses-preview-card', 'hud-card', 'conn-card', 'appearance-card', 'reader-card']);
   const titles = [...settings.matchAll(/<h4[^>]*>(?:<button[^>]*>)?<span[^>]*data-i18n="(\w+)"/g)].map(m => m[1]);
   // Local or cloud AI (2026-12-05) sits before AI Chat. Calendars follows AI Chat. Bluetooth keyboard is a
-  // phone choice, after the two about the glasses' display and before the AI sections. HUD home (2026-12-11, the glasses'
-  // start screen) follows the glasses preview.
-  assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'hudHomeTitle', 'keyboardTitle', 'localCloudTitle',
+  // phone choice, after the display sections and before the AI sections.
+  assert.deepEqual(titles, ['glassesPreviewTitle', 'hudHomeTitle', 'appearanceTitle', 'readerSettingsTitle', 'keyboardTitle', 'localCloudTitle',
     'moduleAi', 'calTitle', 'mailAccountsTitle', 'messagingNetworksTitle', 'moduleReader', 'moduleMarkets', 'helpTitle']);
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.readerSettingsTitle, en.mailAccountsTitle, en.messagingNetworksTitle, en.helpTitle],

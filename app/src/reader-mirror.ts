@@ -13,7 +13,8 @@ import type { SessionColumns } from './session-list';
 // heading or a message row.
 // busy: the row's document is in progress (converting, downloading, being fetched): the card shows its working sign.
 export type MirrorHeadline = { id: string; dismiss: () => Promise<void>; refetch?: () => Promise<void> };
-export type MirrorRow = { marker: string; title: string; right: string; busy?: boolean; item?: ReaderItem; pick?: () => void; headline?: MirrorHeadline };
+export type MirrorPaper = { id: string; name: string; first: boolean; last: boolean };
+export type MirrorRow = { marker: string; title: string; right: string; busy?: boolean; item?: ReaderItem; pick?: () => void; headline?: MirrorHeadline; paper?: MirrorPaper };
 export type MirrorTab = { tab: ReaderTab; count: number | null; phoneOnly: boolean; allowance?: string };
 export type ReaderMirror = {
   tab: ReaderTab;
@@ -37,6 +38,7 @@ export type MirrorRowOptions = {
   // Documents behind the clickable rows, in order (index 0 = column firstItem).
   items?: readonly (ReaderItem | undefined)[];
   headlines?: readonly MirrorHeadline[];
+  papers?: readonly MirrorPaper[];
   // The glasses list's click on column `index` (an index into `columns`).
   pick(index: number): void;
 };
@@ -48,6 +50,7 @@ export function mirrorRows(columns: readonly SessionColumns[], options: MirrorRo
     const pickable = i >= options.firstItem && i < options.firstItem + options.itemCount;
     const item = pickable ? options.items?.[i - options.firstItem] : undefined;
     const headline = pickable ? options.headlines?.[i - options.firstItem] : undefined;
+    const paper = pickable ? options.papers?.[i - options.firstItem] : undefined;
     rows.push({
       marker: column.marker ?? '',
       title: column.title ?? '',
@@ -55,6 +58,7 @@ export function mirrorRows(columns: readonly SessionColumns[], options: MirrorRo
       ...(column.busy && { busy: true }),
       ...(item && { item }),
       ...(headline && { headline }),
+      ...(paper && { paper }),
       ...(pickable && { pick: () => options.pick(i) }),
     });
   }

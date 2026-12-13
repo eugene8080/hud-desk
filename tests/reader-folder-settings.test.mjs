@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createReader } from '../bridge/reader.mjs';
 import { validateReaderFolder } from '../bridge/reader-folder-settings.mjs';
-import { PRIVATE_HOST, noEngines, serve, tempDir } from './reader-helpers.mjs';
+import { existingReaderDir, PRIVATE_HOST, noEngines, serve, tempDir } from './reader-helpers.mjs';
 
 const settingsUrl = '/api/reader/settings';
 
@@ -78,7 +78,7 @@ test('authenticated folder change persists, closes the old watcher and keeps leg
     await mkdir(folder);
     await writeFile(join(folder, 'Shared name.txt'), text);
   }
-  const dir = tempDir(t);
+  const dir = existingReaderDir(t);
   const index = join(dir, 'index.json');
   const config = { folder: a, scanSeconds: 3600 };
   const old = createReader(config, { dir, engines: noEngines, log: () => {} });

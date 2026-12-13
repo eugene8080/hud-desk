@@ -29,7 +29,7 @@ import { createBrowserWake } from './reader-browser-wake.mjs';
 // Library folders (2026-12-05): browsed, and a file opened on demand (bridge/reader-library.mjs).
 import { createLibrary, libraryRel, readLibraryRoots } from './reader-library.mjs';
 // News feeds (2026-12-07): bridge/reader-news.mjs.
-import { createNews, DEFAULT_PRELOAD, parseMeter, parsePage, readNews } from './reader-news.mjs';
+import { createNews, DEFAULT_PRELOAD, parseMeter, parsePage, readNews, starterNews } from './reader-news.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -214,7 +214,7 @@ function readPrefs(value) {
     ...(typeof value?.folder === 'string' && isAbsolute(value.folder) && { folder: value.folder }),
     // Library folders (2026-12-05): [{ id, label, path, addedAt, client? }].
     ...(Array.isArray(value?.library) && { library: readLibraryRoots(value.library) }),
-    // News feeds (2026-12-07): { feeds, preload }, validated by readNews; absent until a feed or the preload is set.
+    // Keep an existing News block even if all its feeds were removed.
     ...(value?.news !== undefined && { news: readNews(value.news) }) };
 }
 
@@ -515,10 +515,22 @@ export function createReader(input, options = {}) {
         }
       }
       // The 'PDF conversion' setting (2026-11-30); missing or unreadable: the default (local).
+      let settingsReadable = true;
       try {
         prefs = readPrefs(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')));
       } catch (error) {
-        if (error?.code !== 'ENOENT') log('settings unreadable, using the default');
+        if (error?.code !== 'ENOENT') {
+          settingsReadable = false;
+          log('settings unreadable, using the default');
+        }
+      }
+      if (settingsReadable && !prefs.news) {
+        const next = { ...prefs, news: starterNews(newFeedId, now) };
+        try {
+          // Persist the starter configuration before it can be used or edited.
+          await savePrefs(next);
+          prefs = next;
+        } catch (error) { log(`starter feeds not saved (${error?.code ?? 'error'})`); }
       }
       const stored = Array.isArray(data?.items) ? data.items : [];
       const legacy = !prefs.folder || stored.some(record => record?.source === 'folder' && record.folderPath === undefined)
@@ -1955,9 +1967,10 @@ export function createReader(input, options = {}) {
   // ---- News feeds (2026-12-07; bridge/reader-news.mjs) ---------------------------------------------------------
   // The articles are link records flagged `news: <feed id>`, fetched by linkIn (the PC's Chrome for a listed site, the
   // bridge's own fetch, the Wayback copy, the paywall rules). They stay out of the main list, search and unread count.
+  const newFeedId = () => randomBytes(8).toString('hex');
   const news = createNews({
     dir, now, log, sleep, fetch: (url, fetchOptions) => fetchFn(url, fetchOptions), checkPublic: url => checkPublic(url),
-    feedsOf: () => prefs.news ?? { feeds: [], preload: DEFAULT_PRELOAD }, newId: () => randomBytes(8).toString('hex'),
+    feedsOf: () => prefs.news ?? { feeds: [], preload: DEFAULT_PRELOAD }, newId: newFeedId,
     fail: (code, status) => new ReaderError(code, status),
     paceMs: options.news?.paceMs, refreshEveryMs: options.news?.refreshEveryMs, staleMs: options.news?.staleMs,
     keepMs: options.news?.keepMs, capPerDay: options.news?.capPerDay, busyMs: options.news?.busyMs,
@@ -2372,7 +2385,10 @@ export function createReader(input, options = {}) {
     },
     // News feeds (2026-12-07): how many feeds are set (capabilities.readerNews; 0 = the News row is not offered), and
     // the service itself for tests.
-    newsFeeds: () => prefs.news?.feeds.length ?? 0,
+    async newsFeeds() {
+      await load();
+      return prefs.news?.feeds.length ?? 0;
+    },
     news,
     folder: () => folderRoot,
     async close() {

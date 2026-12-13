@@ -6,7 +6,7 @@
 // which asks the PC's Chrome first for a listed site, then the bridge's own fetch, the Wayback copy and the paywall
 // rules; this module only decides WHICH links to fetch, WHEN, and keeps the list):
 // - settings.json `news`: { feeds: [{ id, name, url, addedAt, preset?, kind?, onlyReadable, access?, allowance? }], preload }.
-//   No feed by default; with no feed this module makes no request at all. `kind` is 'rss' or 'page' (absent = 'rss'): a
+//   A fresh News configuration starts with four free papers. With no feeds this module makes no requests. `kind` is 'rss' or 'page' (absent = 'rss'): a
 //   page feed's URL is a site's home page; its article links are taken in document order (at most 40).
 // - Access type (2026-12-07): 'subscription' | 'metered' | 'free-stories' | 'free'. Presets carry a default (unverified);
 //   the user can change it on the phone. Metered: used/total per site per UTC month (a site meter on the page wins).
@@ -125,6 +125,18 @@ export const PRESETS = Object.freeze({
   wsj: preset('wsj', 'WSJ front page', 'https://www.wsj.com/', { ...WSJ, kind: 'page', rule: 'wsj' }),
 });
 const FREE_PAPERS = ['bbc', 'cbc', 'guardian', 'cnn'];
+
+function newFeed({ url, name, preset, kind, mode, access }, id, addedAt) {
+  return { id, name, url, addedAt, ...(preset && { preset }), ...(kind === 'page' && { kind }), preloadMode: mode, access, onlyReadable: true };
+}
+
+export function starterNews(newId, now) {
+  return {
+    feeds: FREE_PAPERS.map(preset => newFeed({ ...PRESETS[preset], preset }, newId(), now())),
+    preload: DEFAULT_PRELOAD,
+    starterSeeded: true,
+  };
+}
 // Preload mode of a feed (2026-12-07; Eugene: on metered sites such as the Washington Post the background preload may use up the
 // monthly free articles instead of finding free stories). 'ahead' = the preload of today; 'open' = no background fetch: every
 // headline is listed and an article is fetched when the user opens it. Default: the preset's, else 'ahead'.
@@ -192,7 +204,7 @@ export function readNews(value) {
     }
   }
   const preload = Number.isInteger(input.preload) && input.preload >= 0 && input.preload <= MAX_PRELOAD ? input.preload : DEFAULT_PRELOAD;
-  return { feeds, preload };
+  return { feeds, preload, ...(input.starterSeeded === true && { starterSeeded: true }) };
 }
 
 // ---- Reading a feed -----------------------------------------------------------------------------------------------
@@ -972,7 +984,7 @@ export function createNews(deps) {
     // Total ready-unopened across feeds (older apps ignore unread; older bridges omit it).
     const unread = answered.reduce((n, feed) => n + (feed.unread || 0), 0);
     const canAddFreePapers = feeds.length < MAX_FEEDS && FREE_PAPERS.some(id => !feeds.some(feed => feed.url === PRESETS[id].url));
-    return { ok: true, preload, feeds: answered, unread, canAddFreePapers,
+    return { ok: true, preload, feeds: answered, unread, canAddFreePapers, canMoveFeeds: true,
       presets: Object.values(PRESETS).map(({ id, name, site, kind, paper, paywall, mode, access }) => ({ id, name, site, kind, paper, paywall, mode, access })) };
   }
 
@@ -1090,7 +1102,7 @@ export function createNews(deps) {
   async function applyChange(body) {
     await load();
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail('bad request', 400);
-    const keys = ['add', 'addFreePapers', 'retry', 'remove', 'preload', 'onlyReadable', 'preloadMode', 'access', 'allowance'].filter(name => Object.hasOwn(body, name));
+    const keys = ['add', 'addFreePapers', 'retry', 'remove', 'move', 'preload', 'onlyReadable', 'preloadMode', 'access', 'allowance'].filter(name => Object.hasOwn(body, name));
     if (keys.length !== 1) throw fail('unknown setting', 400);
     if (keys[0] === 'retry') {
       const id = body.retry;
@@ -1107,11 +1119,11 @@ export function createNews(deps) {
       return overview();
     }
     const current = settings();
-    const next = { feeds: current.feeds.map(feed => ({ ...feed })), preload: current.preload };
+    const next = { ...current, feeds: current.feeds.map(feed => ({ ...feed })) };
     const added = [];
     let removed = null;
-    const append = ({ url, name, preset, kind, mode, access }) => {
-      const feed = { id: deps.newId(), name, url, addedAt: now(), ...(preset && { preset }), ...(kind === 'page' && { kind }), preloadMode: mode, access, onlyReadable: true };
+    const append = fields => {
+      const feed = newFeed(fields, deps.newId(), now());
       next.feeds.push(feed);
       added.push(feed.id);
     };
@@ -1162,6 +1174,18 @@ export function createNews(deps) {
       if (typeof body.remove !== 'string' || !ID.test(body.remove) || !next.feeds.some(feed => feed.id === body.remove)) throw fail('not found', 404);
       removed = body.remove;
       next.feeds = next.feeds.filter(feed => feed.id !== removed);
+    } else if (keys[0] === 'move') {
+      const { id, direction } = body.move ?? {};
+      if (typeof id !== 'string' || !ID.test(id) || !['up', 'down'].includes(direction)) throw fail('bad request', 400);
+      const at = next.feeds.findIndex(feed => feed.id === id);
+      if (at < 0) throw fail('not found', 404);
+      const step = direction === 'up' ? -1 : 1;
+      const metered = accessOf(next.feeds[at]) === 'metered';
+      // Swap only matching tab slots, even when the other tab has feeds between them.
+      let to = at + step;
+      while (to >= 0 && to < next.feeds.length && (accessOf(next.feeds[to]) === 'metered') !== metered) to += step;
+      if (to < 0 || to >= next.feeds.length) return overview();
+      [next.feeds[at], next.feeds[to]] = [next.feeds[to], next.feeds[at]];
     } else if (keys[0] === 'preload') {
       if (!Number.isInteger(body.preload) || body.preload < 0 || body.preload > MAX_PRELOAD) throw fail(`preload 0 to ${MAX_PRELOAD}`, 400);
       next.preload = body.preload;

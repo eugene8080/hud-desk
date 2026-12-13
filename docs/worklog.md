@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker feed-order (Codex GPT-6, task `task_572b5b049e5a`, NOT merged). Moved Glasses preview
+and HUD home to the first two positions in Settings. The phone's Feed and Metered paper lists and Settings > Reader >
+News feeds use the same up/down controls and the bridge's saved order. Each move swaps neighboring papers within its tab.
+The glasses read the same order. Old bridges omit the controls. The bridge saves BBC, CBC, The Guardian and CNN the first
+time it starts without News settings. An existing News block, including an empty feed list, is kept. Sent a 390 px phone
+preview to Telegram and checked that moving CBC in Feed also updated the Settings order. TypeScript, the app build and the
+full suite passed (2,022 passed, 2 skipped, 0 failed).
+Updated `docs/reader.md` and `store/privacy-and-terms.md`. The same disclosure is pending in `site/privacy.html` until
+website approval. Physical phone and G2 checks, merge and beta remain open.
+
 2026-12-13 UTC beta 1.0.320 (bridge 1.0.320): worker jarvis-2 (Codex GPT-6.2 Sol, 474d86d) merged, from Eugene's first live use of 1.0.315: own Settings card; after the wake word numbers appear on every clickable target (select N / number N / N) and the named commands still work; a command goes straight to its page; mic recovery watchdog for the hang. Median per command over 110 named + 10 numbered bridge fixtures: capture 4,000 -> 1,760 ms, post-speech wait 2,795 -> 555 ms, wake 69 -> 52 ms, Whisper 696 -> 688 ms. 34 simulator commands. Full suite 2,018 passed, 2 skipped, 0 failed (worker). Bridge restarted. Open: his G2 and battery runs.
 
 2026-12-13 UTC worker jarvis-2 (Codex GPT-6, task `task_8aa12c6cd5d6`, NOT merged). Moved the wake switch,

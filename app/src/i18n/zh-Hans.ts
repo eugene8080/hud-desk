@@ -1135,6 +1135,8 @@ export const zhHans: Record<Key, string> = {
   newsPausedSignIn: "仅限订户：请在电脑的 Chrome 中登录 {0}",
   newsRetry: "重试",
   newsAddFreePapers: "添加免费报刊",
+  newsMoveUp: "上移 {0}",
+  newsMoveDown: "下移 {0}",
   newsMeteredOnOpen: "有限额的报刊会在打开文章时获取全文。",
   readerTabPc: 'PC 文库',
   readerLocationAll: '位置: 全部',

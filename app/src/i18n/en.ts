@@ -1160,6 +1160,8 @@ export const en = {
   newsPausedSignIn: "Subscriber-only: sign in to {0} in the PC’s Chrome",
   newsRetry: "Retry",
   newsAddFreePapers: "Add free papers",
+  newsMoveUp: "Move {0} up",
+  newsMoveDown: "Move {0} down",
   newsMeteredOnOpen: "Metered papers fetch articles when you open them.",
   readerTabPc: 'PC Library',
   readerLocationAll: 'Location: All',

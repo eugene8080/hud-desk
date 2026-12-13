@@ -8,13 +8,13 @@ import { join } from 'node:path';
 import { createReader } from '../bridge/reader.mjs';
 import { documentsFolder, expandWindowsVariables, registryValue, scanFolder } from '../bridge/reader-folder.mjs';
 import { articlePdf, scannedPdf } from './pdf-fixture.mjs';
-import { noEngines, tempDir } from './reader-helpers.mjs';
+import { existingReaderDir, noEngines, tempDir } from './reader-helpers.mjs';
 
 const q = text => new URLSearchParams(text);
 
 function setup(t, options = {}) {
   const folder = join(tempDir(t), 'HUD Desk Reader');
-  const dir = tempDir(t);
+  const dir = existingReaderDir(t);
   const reader = createReader({ scanSeconds: 3600 }, { dir, folder, engines: noEngines, log: () => {}, ...options });
   t.after(() => reader.close());
   const list = async () => (await reader.routes['GET /api/reader/list'](q('page=0'))).items;

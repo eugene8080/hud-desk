@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker feed-order (Codex GPT-6, task `task_572b5b049e5a`, NOT merged): Glasses preview and HUD home
+  lead Settings. Feed, Metered and News settings share the paper order with the glasses. A fresh News configuration starts
+  with BBC, CBC, The Guardian and CNN. See [docs/reader.md](docs/reader.md).
 - 2026-12-13 UTC beta 1.0.320 (bridge 1.0.320): Hey Jarvis numbered targets, own Settings card, faster; bridge restarted.
 - 2026-12-13 UTC worker jarvis-2 (Codex GPT-6, task `task_8aa12c6cd5d6`, NOT merged): **Hey Jarvis** has its own
   Settings card, numbers visible G2 targets in place, and opens the selected destination directly. The bridge ends

@@ -486,10 +486,13 @@ export class OfflineStore {
   }
   updateFeedDetails(feeds: readonly OfflineFeedDetails[]): Promise<void> {
     return this.lock(async () => {
+      const order = new Map(feeds.map((feed, index) => [feed.id, index]));
       for (const entry of this.meta.feeds) {
         const feed = feeds.find(feed => feed.id === entry.id);
         if (feed) Object.assign(entry, { name: feed.name, access: feed.access, allowance: feed.allowance, meter: feed.meter, teaserPaused: feed.teaserPaused });
       }
+      // Retain cached papers absent from this overview, after the configured papers.
+      this.meta.feeds.sort((a, b) => (order.get(a.id) ?? feeds.length) - (order.get(b.id) ?? feeds.length));
       await this.writeMeta();
     });
   }
