@@ -27,6 +27,8 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContinue, aiDefaultFallbackLine, ai
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Lang, type LangPref } from './i18n';
+import { canListenForWakeWord, createWakeWord, matchWakeCommand, WAKE_COMMAND_PHRASES, type WakePhase } from './wake-word';
+import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { guardErrorScreen } from './guard-error';
 import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
@@ -1137,6 +1139,11 @@ async function inputHint(syncVoice = false) {
 }
 
 async function show(s: Screen, reloadText = false, repaint = false) {
+  if (wakePrompt && current === wakePrompt.cue && s !== wakePrompt.cue) {
+    // A phone action can navigate directly away from the wake prompt.
+    wakePrompt = undefined;
+    wakeWord.interrupt();
+  }
   // The module strip lives only while its page stays on screen: a list shown again after another page (back from an
   // opened item, a phone pick) starts with row 0 as usual. A repaint of the page on screen keeps it.
   if (s.kind === 'list' && s.strip !== undefined && current !== s) s.strip = undefined;
@@ -1343,6 +1350,8 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     if (current === s) current = previous;
     diag((e as Error).message);
     throw e;
+  } finally {
+    reconcileWakeWord();
   }
 }
 
@@ -3944,7 +3953,8 @@ async function showHud() {
 // Draw the HUD and send the tiles whose pixels changed (none: nothing is sent).
 async function paintHud(s: TextScreen): Promise<boolean> {
   const frame = hudHome.frame();
-  const tiles = glassTiles(frame.tiles);
+  const tiles = glassTiles(wakeWord.phase() === 'listening'
+    ? captionTiles(frame.tiles, tr('wakeListening'), 'scientifica') : frame.tiles);
   let sent = 0;
   for (const i of changedTiles(s.tiles, tiles)) {
     if (current !== s) return false;
@@ -9306,6 +9316,190 @@ let cancelCapture: ((restorePage?: boolean) => void | Promise<void>) | null = nu
 let voiceClosing: Promise<void> | undefined;
 const MAX_REC_SEC = 60;
 
+const WAKE_WORD_KEY = 'wake-word-enabled';
+let wakeEnabled = false;
+let wakeReady = false;
+let wakeWearing: boolean | undefined;
+let wakeGlassesForeground = true;
+let wakePageActive = true;
+let wakePrompt: { owner: Screen; cue: TextScreen; mounted: Promise<void>; restoring?: Promise<void> } | undefined;
+let wakeHoldPending = false;
+let wakeDictationRequests = 0;
+let manualMicClosing = 0;
+let micWrites = Promise.resolve<boolean>(true);
+
+// Finish an in-flight wake open before closing its lease. Manual dictation
+// waits for this queue before opening, then keeps its existing stop behavior.
+function wakeMic(open: boolean) {
+  const write = micWrites.then(() => open
+    ? bridge.audioControl(true, AudioInputSource.Glasses) : bridge.audioControl(false)).catch(() => false);
+  micWrites = write;
+  return write;
+}
+
+function closeManualMic() {
+  manualMicClosing++;
+  return bridge.audioControl(false).catch(() => {}).finally(() => {
+    manualMicClosing--;
+    reconcileWakeWord();
+  });
+}
+
+const wakeWord = createWakeWord({
+  mic: wakeMic,
+  packet: (...args) => api.wakeWord(...args),
+  transcribe: async pcm => (await api.transcribe(pcm, 'en', 25_000)).text.trim(),
+  phaseChanged: wakePhaseChanged,
+  command: runWakeCommand,
+  error: error => diag(`Wake word: ${(error as Error).message}`, true, 'wake-word'),
+});
+const wakeBattery = createWakeBattery(async () => {
+  const before = glassesStatus;
+  const [info, levels] = await Promise.all([bridge.getDeviceInfo?.().catch(() => undefined), hudBatteries()]);
+  const level = info?.status?.batteryLevel;
+  // A newer status event takes precedence over a slow response to the poll.
+  const glasses = before === glassesStatus && info?.model !== DeviceModel.Ring1
+    && typeof level === 'number' && level >= 0 && level <= 100 ? level : glassesStatus?.batteryLevel ?? levels.glasses;
+  return { glasses, phone: levels.phone };
+}, renderWakeBattery);
+
+function wakeForeground() {
+  return wakeGlassesForeground && wakePageActive && document.visibilityState !== 'hidden';
+}
+function reconcileWakeWord() {
+  const foreground = wakeForeground();
+  const allowed = canListenForWakeWord({
+    enabled: wakeEnabled, ready: wakeReady && !!current && !glassesAway(),
+    foreground, wearing: wakeWearing,
+    busy: !!(holding || wakeHoldPending || wakeDictationRequests || manualMicClosing || recording || cancelCapture || composing
+      || (current?.kind === 'text' && current.voice)),
+  });
+  wakeWord.update(allowed);
+  const mode = wakeBattery.mode();
+  if ((mode === 'on' && !allowed) || (mode === 'off' && (wakeEnabled || !foreground || wakeWearing === false || glassesAway()))) {
+    wakeBattery.interrupt();
+  }
+  renderWakeStatus();
+}
+
+function renderWakeStatus() {
+  const phase = wakeWord.phase();
+  const badge = $('wake-indicator');
+  if (badge) {
+    badge.hidden = phase !== 'listening' && phase !== 'command' && phase !== 'transcribing';
+    badge.textContent = phase === 'listening' ? tr('wakeListening')
+      : tr(phase === 'command' ? 'wakeSpeak' : 'transcribing');
+  }
+  const note = $('wake-status');
+  if (note) {
+    note.hidden = !wakeEnabled;
+    note.textContent = tr(!wakeReady || phase === 'unavailable' ? 'wakeUnavailable'
+      : phase === 'listening' ? 'wakeListening' : phase === 'command' ? 'wakeSpeak'
+      : phase === 'transcribing' ? 'transcribing' : phase === 'starting' ? 'connConnecting' : 'wakePaused');
+  }
+  renderWakeBattery();
+}
+
+function renderWakeBattery() {
+  const button = $('wake-battery-toggle');
+  if (!button) return;
+  const running = wakeBattery.mode();
+  button.textContent = tr(running ? 'wakeBatteryStop' : 'wakeBatteryStart');
+  button.disabled = !running && (!wakeForeground() || wakeWearing === false || glassesAway()
+    || (wakeEnabled && wakeWord.phase() !== 'listening'));
+  if (!wakeBattery.results.size) return;
+  const fmt = new Intl.NumberFormat(getLang(), { maximumFractionDigits: 2 });
+  const lines: string[] = [];
+  const samples: string[] = [];
+  for (const [mode, run] of wakeBattery.results) {
+    const label = tr(mode === 'on' ? 'hudNightModeOn' : 'hudNightModeOff');
+    const rate = (device: 'glasses' | 'phone') => {
+      const value = batteryRate(run.samples, device);
+      return value === null ? '—' : `${fmt.format(value)}%/h`;
+    };
+    lines.push(tr('wakeBatteryResult', label, rate('glasses'), rate('phone'))
+      + (run.interrupted ? ` · ${tr('wakeBatteryInterrupted')}` : ''));
+    for (const sample of run.samples) {
+      samples.push(tr('wakeBatteryResult', `${new Date(sample.time).toISOString()} · ${label}`,
+        sample.glasses === null ? '—' : `${sample.glasses}%`, sample.phone === null ? '—' : `${sample.phone}%`));
+    }
+  }
+  const summary = $('wake-battery-summary');
+  const log = $('wake-battery-log');
+  summary.textContent = lines.join(' • ');
+  log.hidden = !samples.length;
+  log.textContent = samples.join('\n');
+}
+
+function restoreWakePrompt(prompt: NonNullable<typeof wakePrompt>) {
+  return prompt.restoring ??= (async () => {
+    await prompt.mounted;
+    if (wakePrompt !== prompt) return;
+    wakePrompt = undefined;
+    if (current !== prompt.cue) return;
+    await show(prompt.owner, false, true);
+    if (prompt.owner.kind === 'text' && prompt.owner.hud && current === prompt.owner) hudHome.start();
+  })();
+}
+
+function wakePhaseChanged(phase: WakePhase) {
+  renderWakeStatus();
+  if (current?.kind === 'text' && current.hud) void repaintHud(current);
+  if (phase === 'command' && current) {
+    const owner = current;
+    const dismiss = () => {
+      wakeBattery.interrupt();
+      wakeWord.interrupt();
+    };
+    const cue: TextScreen = { kind: 'text', title: 'Hey Jarvis', text: tr('wakeSpeak'), onClick: dismiss, onBack: dismiss };
+    const prompt = { owner, cue, mounted: Promise.resolve() };
+    wakePrompt = prompt;
+    prompt.mounted = show(cue).catch(error => {
+      if (wakePrompt === prompt) { wakePrompt = undefined; wakeWord.interrupt(); }
+      diag((error as Error).message);
+    });
+    wakeBattery.interrupt();
+  } else if ((phase === 'idle' || phase === 'unavailable') && wakePrompt) {
+    void restoreWakePrompt(wakePrompt).catch(error => diag((error as Error).message));
+  }
+  if (phase === 'unavailable') wakeBattery.interrupt();
+}
+
+async function runWakeCommand(text: string, active: () => boolean) {
+  const prompt = wakePrompt;
+  if (!prompt) return;
+  await prompt.mounted;
+  if (!active() || current !== prompt.cue || wakePrompt !== prompt) return;
+  const command = matchWakeCommand(text);
+  if (!command) {
+    prompt.cue.text = tr('wakeUnknown');
+    await show(prompt.cue);
+    await new Promise(resolve => setTimeout(resolve, 1700));
+  }
+  if (!active() || wakePrompt !== prompt) return;
+  await restoreWakePrompt(prompt);
+  if (!active() || current !== prompt.owner) return;
+  const s = current;
+  switch (command) {
+    case 'hud': await showHud(); break;
+    case 'next': case 'previous': await turnGlassPage(s, command === 'next' ? 1 : -1, false); break;
+    case 'refresh':
+      if (s.kind === 'text' && s.hud) await hudHome.feed.tick();
+      else if (s.kind === 'text' && s.reader) await refreshReader(s);
+      else await s.menuActions?.find(action => action.id === 1001)?.run();
+      break;
+    case 'newChat':
+      if (!modules.includes('ai')) break;
+      await choosePhoneModule('ai');
+      if (activeModule === 'ai' && active()) await startDefaultAiChat(() => { void aiHome(); });
+      break;
+    case 'coding': case 'email': case 'chat': case 'reader': case 'ai': case 'markets':
+      if (activeModule === command && !(s.kind === 'text' && s.hud)) await showModule();
+      else await choosePhoneModule(command);
+      break;
+  }
+}
+
 function resetGlassHold() {
   // Drop a pending or active Space hold with the glasses hold (no leftover recording / timer).
   if (spaceDown) {
@@ -9317,6 +9511,7 @@ function resetGlassHold() {
   releaseCapture = null;
   const closing = cancelCapture?.(true);
   if (closing) voiceClosing = closing.finally(() => { voiceClosing = undefined; });
+  reconcileWakeWord();
 }
 
 // Voice hints on the full-screen voice page's instruction row.
@@ -9327,6 +9522,16 @@ type VoiceTarget = { thread: Thread } | { search: (text: string) => Promise<void
   { reply: (text: string) => Promise<boolean>; onResult: (sent: boolean) => void };
 async function record(target: VoiceTarget, hold = false) {
   if ((hold && !holding) || recording !== null || cancelCapture || voiceClosing) return;
+  wakeDictationRequests++;
+  reconcileWakeWord();
+  try { await recordVoice(target, hold); }
+  finally {
+    wakeDictationRequests--;
+    reconcileWakeWord();
+  }
+}
+
+async function recordVoice(target: VoiceTarget, hold: boolean) {
   const revision = holdRevision;
   diag('Hold received. Opening voice screen…');
   const background = current;
@@ -9433,7 +9638,7 @@ async function record(target: VoiceTarget, hold = false) {
     stopped = true;
     cleanup();
     cancelCapture = null;
-    const micOff = bridge.audioControl(false).catch(() => {});
+    const micOff = closeManualMic();
     if (restorePage) return Promise.all([closeVoice(), micOff, micStart]).then(() => {});
   };
   cancelCapture = cancel;
@@ -9464,7 +9669,7 @@ async function record(target: VoiceTarget, hold = false) {
     if (!finish) { back(); return; }
     stopped = true;
     cleanup();
-    await bridge.audioControl(false).catch(() => {});
+    await closeManualMic();
     try {
       await voiceShow(caption || tr('finishingTranscription'), tr('transcribing'), { onBack: back }, true);
       await pending;
@@ -9511,13 +9716,16 @@ async function record(target: VoiceTarget, hold = false) {
     overlayActive = false;
     current = background;
     if (background.kind === 'text') { background.reading = false; startReaderUpdates(background); }
+    reconcileWakeWord();
     diag((e as Error).message);
     return;
   }
   if (stopped) return;
   micStart = (async () => {
+    await micWrites;
+    if (stopped) return false;
     const ok = await bridge.audioControl(true, AudioInputSource.Glasses).catch(() => false);
-    if (stopped) await bridge.audioControl(false).catch(() => {});
+    if (stopped) await closeManualMic();
     return ok;
   })();
   const ok = await micStart;
@@ -9839,11 +10047,16 @@ function ensureKeyFocus() {
 function onEvent(e: EvenHubEvent) {
   const systemType = e.sysEvent?.eventType;
   if (systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
+    wakeGlassesForeground = false;
+    wakeHoldPending = false;
+    reconcileWakeWord();
     resetGlassHold();
     return;
   }
   if (!e.audioEvent) ensureKeyFocus();
   if (systemType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
+    wakeGlassesForeground = true;
+    reconcileWakeWord();
     // A cancelled recording is already returning to and repainting its underlying page.
     if (voiceClosing) return;
     const screen = current;
@@ -9866,6 +10079,8 @@ function onEvent(e: EvenHubEvent) {
     return;
   }
   if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
+    wakeGlassesForeground = false;
+    wakeHoldPending = false;
     if (current?.kind === 'text' && current.reader instanceof DocReader) void current.reader.flush();
     cancelModuleSwitch();
     stopPoll();
@@ -9873,11 +10088,13 @@ function onEvent(e: EvenHubEvent) {
     clearInterval(menuAnimation);
     clearInterval(menuPoll);
     current = null;
+    reconcileWakeWord();
     cancelCapture?.();
     return;
   }
   if (e.audioEvent) {
-    recording?.push(e.audioEvent.audioPcm);
+    if (recording) recording.push(e.audioEvent.audioPcm);
+    else wakeWord.audio(e.audioEvent.audioPcm);
     return;
   }
   // Press/release are system events even when another envelope accompanies them.
@@ -9888,12 +10105,25 @@ function onEvent(e: EvenHubEvent) {
   // CLICK_EVENT(0) は既定値のため JSON から省かれて届くことがある
   const type = ev.eventType ?? OsEventTypeList.CLICK_EVENT;
   if (type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) {
+    wakeHoldPending = false;
     holding = false;
     releaseCapture?.();
+    reconcileWakeWord();
     return;
   }
   const s = current;
   if (!s) return;
+  const prompt = wakePrompt;
+  if (prompt?.cue === s && type === OsEventTypeList.LONG_PRESS_EVENT) {
+    wakeHoldPending = true;
+    reconcileWakeWord();
+    void restoreWakePrompt(prompt).then(() => {
+      const replay = wakeHoldPending && current === prompt.owner && wakeForeground();
+      wakeHoldPending = false;
+      if (replay) onEvent(e);
+    }).catch(error => diag((error as Error).message)).finally(reconcileWakeWord);
+    return;
+  }
   // Finish old-page cursor writes before reusing the same native containers.
   // Ignore repeated swipes/clicks during a fetch so one edge gesture changes
   // exactly one page and cannot activate a row from the page being replaced.
@@ -9906,7 +10136,13 @@ function onEvent(e: EvenHubEvent) {
     if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
       if (hudHome.cycleBall(type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1)) void repaintHud(s);
     } else if (type === OsEventTypeList.CLICK_EVENT) void openFromHud();
-    else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) { hudHome.stop(); cancelModuleSwitch(); bridge.shutDownPageContainer(1); }
+    else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
+      wakeGlassesForeground = false;
+      reconcileWakeWord();
+      hudHome.stop();
+      cancelModuleSwitch();
+      bridge.shutDownPageContainer(1);
+    }
     return;
   }
   // The module strip (2026-12-10): swipes move along it, not the list's cursor; a click picks, a double-click closes.
@@ -9951,6 +10187,7 @@ function onEvent(e: EvenHubEvent) {
     diag(holding ? 'Hold received; waiting for button release.' : 'Hold event received.');
     if (!holding) {
       holding = true;
+      reconcileWakeWord();
       const revision = ++holdRevision;
       const startHold = () => {
         if (!holding || holdRevision !== revision) return;
@@ -10073,6 +10310,7 @@ function updateGlassesStatus(status: DeviceStatus) {
   // Some hosts may always report false without a working wear sensor. Trust the
   // negative reading only after this session has received a positive reading.
   if (status.isWearing === true) hasReportedWorn = true;
+  if (typeof status.isWearing === 'boolean') wakeWearing = status.isWearing;
   const next: GlassesStatus = {
     connectType: status.connectType ?? DeviceConnectType.None,
     isWearing: hasReportedWorn ? status.isWearing : undefined,
@@ -10081,9 +10319,13 @@ function updateGlassesStatus(status: DeviceStatus) {
   };
   const previous = glassesStatus;
   if (previous?.connectType === next.connectType && previous.isWearing === next.isWearing
-    && previous.isInCase === next.isInCase && previous.batteryLevel === next.batteryLevel) return;
+    && previous.isInCase === next.isInCase && previous.batteryLevel === next.batteryLevel) {
+    reconcileWakeWord();
+    return;
+  }
   const wasAway = glassesAway();
   glassesStatus = next;
+  reconcileWakeWord();
   renderGlassesStatus();
   diag(`Glasses status: ${next.connectType}, battery=${next.batteryLevel ?? '?'}, worn=${next.isWearing ?? '?'}, in case=${next.isInCase ?? '?'}`, true);
   const away = glassesAway();
@@ -10261,6 +10503,8 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   if (current?.kind === 'text') reconnectScreen = current.hud ? 'hud' : 'resume';
   phone?.commitSwipeDelete();
   const revision = ++connectionRevision;
+  wakeReady = false;
+  reconcileWakeWord();
   const active = () => revision === connectionRevision;
   resetMarketsReads();
   marketsProviders = [];
@@ -10428,6 +10672,8 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     // the offline start shows a module list and a phone bar with Markets in them, where the Reader was simply missing.
     // Any connect failure counts (not only isUnreachable): the copies are on the phone, whatever the bridge answered.
     aiConnection = 'away';
+    wakeReady = false;
+    reconcileWakeWord();
     bridgeAiAvailable = false;
     bridgeAway = true;
     modules = awayModules();
@@ -10447,6 +10693,7 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   if (!active()) return;
   aiConnection = connection.state === 'demo' ? 'demo' : 'connected';
   voiceAvailable = capabilities?.voice === true;
+  wakeReady = voiceAvailable && capabilities?.wakeWord === true;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
   marketsProviders = capabilities?.markets?.providers ?? [];
   modules = withPhoneAiModule(phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection),
@@ -10519,6 +10766,7 @@ function useLang(saved: string | null | undefined) {
   setApiLang(l);
   applyPage();
   renderGlassesStatus();
+  renderWakeStatus();
   showCodeOrigin(parseCode($('code').value));
   $('code').placeholder = tr('pairPlaceholder');
   showDemoNote();
@@ -10607,6 +10855,9 @@ async function loadPreferences() {
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
   aiDefaultEngine = parseAiDefaultEngine(await prefs.get(AI_DEFAULT_ENGINE_KEY));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
+  wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
+  const wakeSwitch = $('wake-word-enabled');
+  if (wakeSwitch) wakeSwitch.checked = wakeEnabled;
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
   // Every style's own overrides, then the style chosen on this phone (Settings > HUD home); retired styles fall back and drop overrides.
   await restoreHudStylePrefs(prefs, hudHome.styles(), {
@@ -10633,6 +10884,18 @@ async function main() {
   // Every page, text and image the glasses accept is copied for the phone's 'On your glasses' strip
   // (glasses-mirror.ts, 2026-12-01).
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
+  const wakeCommands = $('wake-command-list');
+  if (wakeCommands) wakeCommands.textContent = WAKE_COMMAND_PHRASES.join(' · ');
+  $('wake-word-enabled')?.addEventListener('change', () => {
+    wakeEnabled = $('wake-word-enabled').checked;
+    if (wakeBattery.mode()) wakeBattery.interrupt();
+    reconcileWakeWord();
+    void prefs.set(WAKE_WORD_KEY, wakeEnabled ? 'on' : 'off').catch(error => diag((error as Error).message));
+  });
+  $('wake-battery-toggle')?.addEventListener('click', () => {
+    if (wakeBattery.mode()) wakeBattery.stop();
+    else if (!$('wake-battery-toggle').disabled) wakeBattery.start(wakeEnabled ? 'on' : 'off');
+  });
   await Promise.all([
     marketsCache.init(() => selectMarketsCacheBackend({ indexedDB: typeof indexedDB !== 'undefined' ? indexedDB : null })),
     deskMarkets.init(marketsCache),
@@ -11272,6 +11535,8 @@ async function main() {
   document.addEventListener?.('click', reconnectTap, true);
   document.addEventListener?.('visibilitychange', () => {
     const visible = document.visibilityState === 'visible';
+    if (!visible) wakeHoldPending = false;
+    reconcileWakeWord();
     // Shown again (the phone unlocked): the page takes the focus (ensureKeyFocus) and asks for the screen
     // again. Keys come back only if the Even app gives the WebView the focus; when they were in use, the banner
     // asks for a tap anywhere (a touch gives the focus back). A key that arrives first hides it.
@@ -11285,6 +11550,8 @@ async function main() {
     }
     awake.visibilityChanged(visible);
   });
+  window.addEventListener('pagehide', () => { wakePageActive = false; reconcileWakeWord(); });
+  window.addEventListener('pageshow', () => { wakePageActive = true; reconcileWakeWord(); });
   // Settings > Bluetooth keyboard: keep the screen on (saved on the phone, on unless switched off). Read after
   // the listeners above, so no key waits for the phone's storage.
   awake.setEnabled(await prefs.get(KEY_AWAKE_KEY) !== 'off');

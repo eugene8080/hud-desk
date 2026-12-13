@@ -114,6 +114,16 @@ Updated 2026-12-13 UTC from the newest worklog entries:
 - 2026-12-13 UTC worker news-teaser-stop (Codex GPT-6, task `task_5a7615c61f4c`, NOT merged): Reader now shows Feed,
   Metered, Clipped, PC Library. Subscriber-only preloads pause across refreshes, with a phone Retry and a 24-hour probe.
   Added Los Angeles Times, The Hockey News and the free-paper starter. See [docs/reader.md](docs/reader.md).
+- 2026-12-13 UTC worker wake-word follow-up (Codex GPT-6.2 Sol, task `task_581aa5a0fd46`, NOT merged).
+  The bridge discovers the three SHA-256-pinned ONNX files in its checkout's ignored `.local/wake-word/` folder.
+  An explicit model directory takes precedence. The bridge opened the detector with both environment variables
+  unset. See [docs/wake-word.md](docs/wake-word.md).
+- 2026-12-13 UTC worker wake-word (Codex GPT-6.2 Sol, task `task_5342b3595b70`, NOT merged). Off-by-default **Hey Jarvis**
+  on a directly paired PC bridge, with 11 English commands, nine-language listening status and a five-minute battery
+  harness in Diagnostics. At threshold 0.95, 24/24 generated positives, 0 wakes in 80.08 min of ordinary speech and
+  39.54/h on the deliberate near-match set. The CC BY-NC-SA 4.0 pretrained assets require separate local setup.
+  The simulator opened Coding and its preview went to Telegram. Physical glasses and phone battery figures await
+  Eugene's run. See [docs/wake-word.md](docs/wake-word.md).
 - 2026-12-13 UTC beta 1.0.314 (app only, bridge 1.0.313): HUD text size (small text only) and Night mode (no fills).
 - 2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged): phone-wide
   **HUD Night mode** (`Off` / `On` / `Automatic after dark`, Open-Meteo sunrise/sunset or `19:00–07:00` phone fallback

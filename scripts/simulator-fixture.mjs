@@ -15,6 +15,8 @@ const moduleDelay = Number(process.env.ORCA_GLASS_SIM_MODULE_DELAY || 0);
 // when each native call returns, both in performance.now() ms, for swipe-to-accepted timings
 // (scripts/check-list-fonts-simulator.mjs).
 const timingLog = process.env.ORCA_GLASS_SIM_TIMING === '1';
+const wakeScenario = process.env.ORCA_GLASS_SIM_SCENARIO === 'wake-word';
+let wakeNext = false;
 const limit = (usedPercent, minutes) => {
   const resetsAt = Date.now() + minutes * 60000;
   return { usedPercent, resetsAt, resetDescription: '', computerResetDescription: new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Hong_Kong', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(resetsAt).replace(',', '') };
@@ -56,6 +58,7 @@ export const api={
   thread:read,history:read,
   activity:async(handle)=>{const r=await fetch('/__fixture/activity?handle='+encodeURIComponent(handle));return r.json();},
   health:async()=>({ok:true}),capabilities:()=>privateRequest('/api/capabilities', new URLSearchParams(location.search).has('legacyModules')?{legacyModules:'1'}:undefined),
+  diagPage:async()=>({ok:true}),
   chat:{
    networks:()=>privateRequest('/api/chat/networks'),
    // sort (2026-12-02): ?sort=unread to the bridge's own route, as app/src/api.ts sends it.
@@ -81,11 +84,14 @@ export const api={
    detail:(symbol,provider)=>privateRequest('/api/markets/detail',{symbol,...(provider?{provider}:{})}),
   },
   usage:async()=>(await request()).usage,
-  transcribe:async()=>({text:(await request()).transcript}),
+  wakeWord:async(id,action,pcm)=>privateRequest('/api/wake-word',null,{id,action,length:pcm.length}),
+  transcribe:async()=>({text:${wakeScenario ? "'Open Coding.'" : '(await request()).transcript'}}),
   choice:async(handle,menuId,value)=>{const r=await fetch('/__fixture/choice',{method:'POST',body:JSON.stringify({handle,menuId,value})});const data=await r.json();if(!r.ok)throw new Error(data.error);return data;},
   say:async(handle,text)=>{const r=await fetch('/__fixture/send',{method:'POST',body:JSON.stringify({handle,text})});const data=await r.json();if(!r.ok)throw new Error(data.error);return {sent:text};}
 };`;
 const shim = `<script>
+let wakeAudio, wakeSwitched=false;
+const sendAudio=size=>window.dispatchEvent(new CustomEvent('evenHubEvent',{detail:{audioEvent:{audioPcm:Array(size).fill(0)}}}));
 const timer=setInterval(()=>{
  const host=window.flutter_inappwebview;if(!host?.callHandler)return;clearInterval(timer);
  const original=host.callHandler.bind(host);
@@ -95,7 +101,9 @@ const timer=setInterval(()=>{
   if(p?.method)console.log('Native call',${timingLog}?JSON.stringify(p,(k,v)=>k==='imageData'&&v?.length>64?'['+v.length+' values]':v):JSON.stringify(p));
   if(new URLSearchParams(location.search).has('rejectAligned') && p?.method==='rebuildPageContainer' && p.data?.textObject?.some(c=>c.containerName==='menu-right'))return false;
   if(p?.method==='audioControl'){
-   if(JSON.stringify(p.data).includes('true'))setTimeout(()=>window.dispatchEvent(new CustomEvent('evenHubEvent',{detail:{audioEvent:{audioPcm:Array(32000).fill(0)}}})),100);
+   const enabled=JSON.stringify(p.data).includes('true');
+   if(${wakeScenario}){clearInterval(wakeAudio);if(enabled)wakeAudio=setInterval(()=>sendAudio(5120),160);}
+   else if(enabled)setTimeout(()=>sendAudio(32000),100);
    return true;
   }
   const content=p?.method==='rebuildPageContainer'?p.data.textObject?.find(c=>c.containerName==='head')?.content:p?.data?.containerName==='head'?p.data.content:'';
@@ -105,6 +113,10 @@ const timer=setInterval(()=>{
   timing(p?.method==='rebuildPageContainer'?'render start':'head');
   const started=performance.now();
   const result=await original(name,...args);
+  if(${wakeScenario}&&!wakeSwitched&&p?.method==='rebuildPageContainer'&&p.data?.imageObject?.length===4){
+   wakeSwitched=true;
+   setTimeout(()=>{const toggle=document.getElementById('wake-word-enabled');toggle.checked=true;toggle.dispatchEvent(new Event('change'));},500);
+  }
   if(p?.method==='rebuildPageContainer')timing('render end');
   if(${timingLog}&&p?.method)console.log('Native done '+JSON.stringify({method:p.method,name:p.data?.containerName,start:started,at:performance.now(),result:typeof result==='object'?null:result}));
   return result;
@@ -126,6 +138,11 @@ const server = await createServer({
         if (!req.url?.startsWith('/__fixture') && !req.url?.startsWith('/api/')) return next();
         try {
           const url = new URL(req.url, 'http://127.0.0.1');
+          if (wakeScenario && req.method === 'POST' && url.pathname === '/__fixture/wake') {
+            wakeNext = true;
+            res.writeHead(204);
+            return res.end();
+          }
           if (moduleDelay > 0 && (['/api/mail/threads', '/api/chat/list'].includes(url.pathname) || url.searchParams.get('module') === 'coding')) {
             await new Promise(resolve => setTimeout(resolve, moduleDelay));
           }
@@ -136,13 +153,17 @@ const server = await createServer({
               body = JSON.parse(raw);
             }
             let result;
-            if (url.pathname.startsWith('/api/chat/')) {
+            if (wakeScenario && url.pathname === '/api/wake-word') {
+              result = { detected: body.action === 'score' && wakeNext };
+              if (result.detected) wakeNext = false;
+            } else if (url.pathname.startsWith('/api/chat/')) {
               const route = beeper.routes[`${req.method} ${url.pathname}`];
               if (!route) { res.writeHead(404); res.end(); return; }
               result = await route(url.searchParams, body);
             } else {
               const { demoCall } = await vite.ssrLoadModule('/src/demo.ts');
               result = url.pathname === '/api/capabilities' && url.searchParams.has('legacyModules') ? { voice: true } : demoCall('en', req.method, req.url, body);
+              if (wakeScenario && url.pathname === '/api/capabilities') result = { ...result, voice: true, wakeWord: true };
             }
             res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(result)); return;
           }
