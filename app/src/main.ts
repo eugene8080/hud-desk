@@ -24,7 +24,7 @@ import {
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngine, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContinue, aiDefaultFallbackLine, aiEffortName, aiEfforts, aiEngineIdsInOrder, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiNewColumns, aiPhoneFailure, aiSelectModelsColumns, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure, parseAiDefaultEngine, resolveAiDefault } from './ai-chat';
-import type { AiEngineChoice, PictureEngine, ProcessingModel } from './api';
+import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Lang, type LangPref } from './i18n';
 import { canListenForWakeWord, createWakeWord, matchWakeCommand, WAKE_COMMAND_PHRASES, type WakePhase } from './wake-word';
@@ -67,10 +67,10 @@ import { SETUP_ADDRESS } from './reader-send';
 import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle, nextSort as nextBrowseSort, parentPath, parseLastFolders, parseSort, recentColumns, rootColumns, shortenLeft, sortRowLabel } from './reader-browse';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
-import { feedColumns, headlineColumns, newsListHead } from './reader-news';
+import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf } from './reader-news';
 import { mirrorRows, mirrorTabs, type MirrorHeadline, type ReaderMirror } from './reader-mirror';
-import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, serializePhoneOnly, type PhoneOnly, type ReaderTab } from './reader-tabs';
-import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
+import { buildReaderTabRow, isNewsTab, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, selectedReaderTab, serializePhoneOnly, type NewsTab, type PhoneOnly, type ReaderTab, type TabRowCounts } from './reader-tabs';
+import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeedDetails } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 import { detailLines, displaySymbol, marketChoiceLabel, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
@@ -592,15 +592,21 @@ let readerNewsFeeds = 0;
 let readerNewsApi = false;
 // Reader list tabs (2026-12-07): '[Saved {n}]  News {n}  PC' on row 1 when more than Saved exists; saved on the phone.
 let readerTab: ReaderTab = 'saved';
+let preferredReaderTab: ReaderTab | null = null;
 // 'Only on phone' per tab (reader-tabs-2, 2026-12-07): kept on the phone until switched off. It works online only; with the
 // bridge away everything listed is on the phone already.
 let readerPhoneOnly: PhoneOnly = { ...NO_PHONE_ONLY };
 // A document has a copy in the phone's offline store (the phone mark). No mark with the bridge away: all rows are copies.
 const onPhoneCopy = (id: string | undefined) => !!id && !bridgeAway && !!offlineStore?.has(id);
 const phoneFilterOn = (tab: ReaderTab = readerTab) => readerPhoneOnly[tab] && !bridgeAway && offlineUsable();
-// News unread for the tab count (ready, not opened); undefined when the bridge omits it (older bridges).
-let newsUnreadCount: number | undefined;
-const readerTabsNow = (offlineNews = false) => readerAvailableTabs({ news: readerNewsFeeds > 0 || offlineNews, library: readerLibrary });
+let readerNewsOverview: NewsOverview | null = null;
+let readerNewsRevision = 0;
+const readerTabsFor = (feeds: readonly Pick<NewsFeed, 'access'>[]) => readerAvailableTabs({
+  news: feeds.some(feed => newsTabOf(feed) === 'news'), metered: feeds.some(feed => newsTabOf(feed) === 'metered'), library: readerLibrary,
+});
+const readerTabsNow = () => bridgeAway
+  ? readerTabsFor(offlineStore?.feeds().filter(feed => feed.headlines.length) ?? [])
+  : readerNewsOverview ? readerTabsFor(readerNewsOverview.feeds) : readerAvailableTabs({ news: readerNewsFeeds > 0, library: readerLibrary });
 // The phone's Documents card follows the glasses' Reader list (phone-mirror-reader, 2026-12-07): the tabs of the last tab row
 // drawn, and the last list published. A phone tap on a row without a document behind it runs the glasses' click.
 let readerTabsShown: ReturnType<typeof mirrorTabs> = [];
@@ -629,7 +635,7 @@ async function enterReaderFromPhone() {
 async function selectReaderTabFromPhone(tab: ReaderTab) {
   if (!modules.includes('reader')) throw new Error(tr('readerUnavailable'));
   await enterReaderFromPhone();
-  const tabs = readerTabsNow(readerTabsShown.some(entry => entry.tab === 'news'));
+  const tabs = readerTabsNow();
   if (tabs.length < 2 || !tabs.includes(tab) || tab === readerTab) return;
   saveReaderTab(tab);
   positions.reader.page = 0;
@@ -691,7 +697,7 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
     if ((typeof capabilities.readerNews === 'number') !== readerNewsApi) { readerNewsApi = typeof capabilities.readerNews === 'number'; phone?.render(); }
     if ((newsFeeds > 0) !== (readerNewsFeeds > 0)) {
       readerNewsFeeds = newsFeeds;
-      if (!(newsFeeds > 0) && readerTab === 'news') readerTab = 'saved';
+      if (!(newsFeeds > 0)) readerNewsOverview = null;
       moduleCache.delete('reader');
       phone?.render();
     } else readerNewsFeeds = newsFeeds;
@@ -3015,7 +3021,7 @@ let offlineSyncing = false;
 let offlineSyncTimer: ReturnType<typeof setTimeout> | undefined;
 let offlineRetryTimer: ReturnType<typeof setTimeout> | undefined;
 // The feed and headline of a News article opened from the glasses, so its saved copy belongs to that feed.
-const newsOrigin = new Map<string, { feed: { id: string; name: string }; headline: { key: string; title: string; publishedAt?: number } }>();
+const newsOrigin = new Map<string, { feed: OfflineFeedDetails; headline: { key: string; title: string; publishedAt?: number } }>();
 
 // Opens the store once (never in Demo mode: demo data is not kept). null: no storage works.
 function openOffline(): Promise<OfflineStore | null> {
@@ -3190,11 +3196,10 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   // Saved holds what he sent (share sheet, Chrome extension, links added in the app), never News articles: those are copies
   // with newsFeed set and show under the News tab only (Eugene, 2026-12-07; online the bridge's main list drops them too).
   const allInfos = (store?.list() ?? []).filter(info => !info.newsFeed);
-  const offlineFeeds = store?.feeds().filter(feed => feed.headlines.length > 0) ?? [];
-  const hasNews = offlineFeeds.length > 0;
-  const tabs = readerTabsNow(hasNews);
-  if (tabs.length < 2 && readerTab !== 'saved') readerTab = 'saved';
-  else if (!tabs.includes(readerTab)) readerTab = 'saved';
+  const copies = store?.feeds().filter(feed => feed.headlines.length > 0) ?? [];
+  const tabs = bridgeAway ? readerTabsFor(copies) : readerTabsNow();
+  readerTab = selectedReaderTab(tabs, preferredReaderTab);
+  const offlineFeeds = copies.filter(feed => newsTabOf(feed) === readerTab);
   const lead = tabs.length > 1 ? 1 : 0;
   // 'Only on phone' online (called from readerHome): rows get the phone mark, the long-press menu can switch it off, the PC
   // Library tab lists the library documents that have a copy, and Refresh/delete behave as online.
@@ -3202,10 +3207,9 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   const infos = filtered && readerTab === 'pc' ? allInfos.filter(info => info.source === 'library') : allInfos;
   const phoneMenu = filtered ? phoneOnlyMenu(lead) : [];
   const savedUnread = allInfos.filter(info => !info.opened).length;
-  const newsUnread = hasNews
-    ? offlineFeeds.reduce((n, feed) => n + feed.headlines.filter(h => store?.info(h.id) && !store.info(h.id)!.opened).length, 0)
-    : undefined;
-  const tabRow = lead ? readerTabColumns(tabs, savedUnread, newsUnread) : null;
+  const counts = bridgeAway ? { saved: savedUnread, ...offlineNewsCounts(copies), meteredAllowance: meteredTabAllowance(copies) }
+    : onlineReaderCounts(savedUnread);
+  const tabRow = lead ? readerTabColumns(tabs, counts) : null;
   const size = readerPageSize();
   const refresh = { id: 1001, label: tr('refresh'), run: () => { if (filtered) { void readerHome(); return; } void bridgeBack().then(back => back ? connect() : readerOfflineHome()); } };
   const probeAfter = (shown: SessionMenuScreen) => {
@@ -3220,15 +3224,25 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   };
 
   // News tab: saved feeds, or one feed's saved headlines (same rules as online).
-  if (lead && readerTab === 'news' && hasNews) {
+  if (lead && isNewsTab(readerTab)) {
+    const tab = readerTab;
+    if (!offlineFeeds.length) {
+      const columns = [tabRow!, { marker: '', title: tr('offlineNewsEmpty'), right: '' }];
+      const shown = await showModuleList('reader', 0, selected, { columns, mirror: { tab, place: '', lead },
+        count: '', unread: savedUnread, omitUnread: true, firstItem: lead, itemCount: 0, items: columns.map(compactRow),
+        headings: [1 + lead], menuActions: [refresh, ...phoneMenu], onPick: i => { if (i < lead) cycleReaderTab(1, tabs); } }, mounted);
+      probeAfter(shown);
+      return;
+    }
     if (offlineFeeds.length > 1) {
       const pageCount = Math.max(1, Math.ceil(offlineFeeds.length / size));
       page = Math.max(0, Math.min(page, pageCount - 1));
       const shownFeeds = offlineFeeds.slice(page * size, (page + 1) * size);
-      const body: SessionColumns[] = shownFeeds.map(feed => ({ marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false }));
+      const body: SessionColumns[] = shownFeeds.map(feed => tab === 'metered' || feed.teaserPaused ? feedColumns(feed)
+        : { marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false });
       const columns = [tabRow!, ...body];
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-        mirror: { tab: 'news', place: '', lead }, count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
+        mirror: { tab, place: '', lead }, count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
         firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
         onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
         onNextPage: (page + 1) * size < offlineFeeds.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
@@ -3236,7 +3250,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
           if (i < lead) { cycleReaderTab(1, tabs); return; }
           const feed = shownFeeds[i - lead];
           if (!feed) return;
-          const state: OfflineNewsView = { back: () => readerOfflineHome(page, readerFirstRow + i), feedPage: 0, feedCursor: 1, page: 0, cursor: 1, feed: feed.id };
+          const state: OfflineNewsView = { back: () => readerOfflineHome(page, readerFirstRow + i), feedPage: 0, feedCursor: 1, page: 0, cursor: 1, feed: feed.id, tab };
           void showOfflineNewsList(state);
         },
       }, mounted);
@@ -3244,27 +3258,31 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
       return;
     }
     const feed = offlineFeeds[0];
+    const hasHeading = tab === 'metered' || feed.teaserPaused === true;
+    const first = lead + Number(hasHeading);
+    const headlineSize = size - Number(hasHeading);
     const headlines = feed.headlines.filter(h => store?.has(h.id)).sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
-    const pageCount = Math.max(1, Math.ceil(Math.max(1, headlines.length) / size));
+    const pageCount = Math.max(1, Math.ceil(headlines.length / headlineSize));
     page = Math.max(0, Math.min(page, pageCount - 1));
-    const shownHeadlines = headlines.slice(page * size, (page + 1) * size).map(h => phoneNewsHeadline(feed.id, h, store));
+    const shownHeadlines = headlines.slice(page * headlineSize, (page + 1) * headlineSize).map(h => phoneNewsHeadline(feed.id, h, store));
     const now = Date.now();
     const body: SessionColumns[] = shownHeadlines.length
       ? shownHeadlines.map(h => markRow(headlineColumns(h, now), filtered))
       : [{ marker: '', title: tr('offlineNewsEmpty'), right: '' }];
-    const columns = [tabRow!, ...body];
-    const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-      mirror: { tab: 'news', place: feed.name, lead, headlines: filtered ? mirrorNewsHeadlines(feed.id, shownHeadlines, refreshVisibleNews) : undefined },
-      count: rangeLabel(page * size, shownHeadlines.length, headlines.length), unread: savedUnread, omitUnread: true,
-      firstItem: lead, itemCount: shownHeadlines.length, items: columns.map(compactRow),
-      headings: shownHeadlines.length ? undefined : [1 + lead], menuActions: [refresh, ...phoneMenu,
-        ...(filtered ? newsRefetchMenu(feed.id, () => shownHeadlines[positions.reader.cursor - lead - 1],
+    const heading = { marker: '', title: newsListHead(feed), right: '', preserveSuffix: false };
+    const columns = [tabRow!, ...(hasHeading ? [heading] : []), ...body];
+    const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(headlineSize, readerFirstRow + first),
+      mirror: { tab, place: feed.name, lead, headlines: filtered ? mirrorNewsHeadlines(feed.id, shownHeadlines, refreshVisibleNews) : undefined },
+      count: rangeLabel(page * headlineSize, shownHeadlines.length, headlines.length), unread: savedUnread, omitUnread: true,
+      firstItem: first, itemCount: shownHeadlines.length, items: columns.map(compactRow),
+      headings: [...(hasHeading ? [1 + lead] : []), ...(shownHeadlines.length ? [] : [1 + first])], menuActions: [refresh, ...phoneMenu,
+        ...(filtered ? newsRefetchMenu(feed.id, () => shownHeadlines[positions.reader.cursor - first - 1],
           () => readerOfflineHome(page, positions.reader.cursor)) : [])],
       onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
-      onNextPage: (page + 1) * size < headlines.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
+      onNextPage: (page + 1) * headlineSize < headlines.length ? () => readerOfflineHome(page + 1, readerFirstRow + first) : undefined,
       onPick: i => {
         if (i < lead) { cycleReaderTab(1, tabs); return; }
-        const headline = shownHeadlines[i - lead];
+        const headline = shownHeadlines[i - first];
         const info = headline?.id && store?.info(headline.id);
         if (!info) return;
         const back = () => { void readerOfflineHome(page, readerFirstRow + i); };
@@ -3317,18 +3335,18 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
 }
 
 // News on the phone's copy: the saved feeds, then a feed's saved articles (newest first). Nothing is fetched.
-type OfflineNewsView = { back: () => unknown; feedPage: number; feedCursor: number; page: number; cursor: number; feed?: string };
-async function openNewsOffline(back: () => unknown) {
+type OfflineNewsView = { back: () => unknown; feedPage: number; feedCursor: number; page: number; cursor: number; feed?: string; tab: NewsTab };
+async function openNewsOffline(back: () => unknown, tab: NewsTab = 'news') {
   const store = await openOffline();
-  const feeds = store?.feeds().filter(feed => feed.headlines.length) ?? [];
+  const feeds = store?.feeds().filter(feed => feed.headlines.length && newsTabOf(feed) === tab) ?? [];
   if (!feeds.length) return newsNotice(tr('offlineNewsEmpty'), back);
-  const state: OfflineNewsView = { back, feedPage: 0, feedCursor: 1, page: 0, cursor: 1, ...(feeds.length === 1 && { feed: feeds[0].id }) };
+  const state: OfflineNewsView = { back, tab, feedPage: 0, feedCursor: 1, page: 0, cursor: 1, ...(feeds.length === 1 && { feed: feeds[0].id }) };
   return state.feed ? showOfflineNewsList(state) : showOfflineNewsFeeds(state);
 }
 const leaveOfflineNews = (state: OfflineNewsView) => { void Promise.resolve(state.back()).catch(e => diag((e as Error).message)); };
 
 async function showOfflineNewsFeeds(state: OfflineNewsView) {
-  const feeds = (offlineStore?.feeds() ?? []).filter(feed => feed.headlines.length);
+  const feeds = (offlineStore?.feeds() ?? []).filter(feed => feed.headlines.length && newsTabOf(feed) === state.tab);
   if (!feeds.length) return newsNotice(tr('offlineNewsEmpty'), state.back);
   const size = newsPageSize();
   const pages = Math.max(1, Math.ceil(feeds.length / size));
@@ -3338,7 +3356,8 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
   const head = moduleButton(tr('newsFeedsHead'));
   // Offline (merge with news-allowance, 2026-12-07): the phone copy has no access type; the right column shows how many
   // headlines are saved on the phone.
-  const columns: SessionColumns[] = shown.map(feed => ({ marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false }));
+  const columns: SessionColumns[] = shown.map(feed => state.tab === 'metered' || feed.teaserPaused ? feedColumns(feed)
+    : { marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false });
   const items = [head, ...columns.map(compactRow)];
   const cursor = Math.max(1, Math.min(state.feedCursor, items.length - 1));
   state.feedCursor = cursor;
@@ -3354,7 +3373,7 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
       state.feedCursor = i;
       void showOfflineNewsList({ ...state, feed: feed.id, page: 0, cursor: 1, back: () => showOfflineNewsFeeds(state) });
     } }, row => { const at = repage(state.feedPage, row, size, newsPageSize()); state.feedPage = at.page; state.feedCursor = at.row; return showOfflineNewsFeeds(state); });
-  publishReaderMirror('news', '', mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length,
+  publishReaderMirror(state.tab, '', mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length,
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
 }
@@ -3363,12 +3382,12 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
 // It had none (2026-12-08: 'a one-way street'). 'Location: Phone' -> All leaves for the online list (showNewsList), whose own
 // row switches back to the phone copy list. Never with the bridge away: the filter has no meaning there.
 const offlineNewsLocationMenu = (state: OfflineNewsView) => !bridgeAway && offlineUsable() && state.feed
-  ? [{ id: PHONE_ONLY_MENU_ID, label: tr(readerPhoneOnly.news ? 'readerLocationPhone' : 'readerLocationAll'), run: () => {
-      readerPhoneOnly = { ...readerPhoneOnly, news: !readerPhoneOnly.news };
+  ? [{ id: PHONE_ONLY_MENU_ID, label: tr(readerPhoneOnly[state.tab] ? 'readerLocationPhone' : 'readerLocationAll'), run: () => {
+      readerPhoneOnly = { ...readerPhoneOnly, [state.tab]: !readerPhoneOnly[state.tab] };
       void prefs.set(PHONE_ONLY_KEY, serializePhoneOnly(readerPhoneOnly)).catch(e => diag((e as Error).message));
-      const feeds = offlineStore?.feeds().filter(entry => entry.headlines.length > 0) ?? [];
-      const view: NewsView = { back: state.back, multi: feeds.length > 1, feeds: [], feedPage: 0, feedCursor: 1, page: 0, cursor: 1,
-        feed: { id: state.feed!, name: feeds.find(entry => entry.id === state.feed)?.name ?? '' } };
+      const feeds = offlineStore?.feeds().filter(entry => entry.headlines.length > 0 && newsTabOf(entry) === state.tab) ?? [];
+      const view: NewsView = { back: state.back, multi: feeds.length > 1, feeds: [], feedPage: 0, feedCursor: 1, page: 0, cursor: 1, tab: state.tab,
+        feed: feeds.find(entry => entry.id === state.feed) };
       newsBrowsing = view;
       void showNewsList(view);
     } }] : [];
@@ -3384,7 +3403,7 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   const first = state.page * size;
   const shown = headlines.slice(first, first + size).map(h => phoneNewsHeadline(feed.id, h, store));
   const now = Date.now();
-  const head = moduleButton(feed.name);
+  const head = newsListHead(feed);
   const columns: SessionColumns[] = shown.map(h => markRow(headlineColumns(h, now), !bridgeAway));
   const items = [head, ...columns.map(compactRow)];
   const cursor = state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
@@ -3406,7 +3425,7 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   const refresh = () => { state.cursor = screen.selected ?? 1; return showOfflineNewsList(state); };
   if (!bridgeAway) screen.menuActions?.push(...newsRefetchMenu(feed.id, () => shown[(screen.selected ?? 0) - 1], refresh));
   withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showOfflineNewsList(state); });
-  publishReaderMirror('news', feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length,
+  publishReaderMirror(state.tab, feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length,
     headlines: bridgeAway ? undefined : mirrorNewsHeadlines(feed.id, shown, () => current === screen ? refresh() : undefined),
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
@@ -3420,8 +3439,10 @@ async function runOfflineSync(): Promise<void> {
   offlineSyncing = true;
   phone?.refreshOffline?.();
   const revision = connectionRevision;
+  const newsRevision = readerNewsRevision;
   try {
-    const result = await syncOffline(store, api.reader, { news: readerNewsApi, cancelled: () => revision !== connectionRevision });
+    const result = await syncOffline(store, api.reader, { news: readerNewsApi,
+      cancelled: () => revision !== connectionRevision || newsRevision !== readerNewsRevision });
     if (result.error) diag(result.error);
   } catch (e) { diag((e as Error).message); }
   finally { offlineSyncing = false; phone?.refreshOffline?.(); }
@@ -5100,7 +5121,6 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   const owner = current;
   const revision = moduleRevision;
   const fontRevision = listFontRevision;
-  const size = readerPageSize();
   const active = () => current === owner && revision === moduleRevision && fontRevision === listFontRevision;
   const refresh = { id: 1001, label: tr('refresh'), run: () => readerHome() };
   // The engines can change while the app runs (Marker installed, a CLI signed in): read them again
@@ -5108,9 +5128,20 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   if (!mounted) void api.capabilities().then(applyCapabilities, () => {});
   // The 'PDF conversion' setting for the list's menu row (2026-11-30), read beside the list.
   const setting = !mounted && readerDocs.pdfOptions ? readerDocs.readPdfSetting() : null;
+  let newsError: unknown;
+  if (readerNewsFeeds > 0) {
+    const newsRevision = readerNewsRevision;
+    try {
+      const answer = await api.reader.news();
+      if (!active()) return;
+      if (newsRevision === readerNewsRevision) readerNewsOverview = answer;
+    } catch (e) { if (newsRevision === readerNewsRevision) newsError = e; }
+    if (!active()) return;
+  }
   const tabs = readerTabsNow();
-  if (tabs.length < 2) readerTab = 'saved';
-  else if (!tabs.includes(readerTab)) readerTab = 'saved';
+  const tab = selectedReaderTab(tabs, preferredReaderTab);
+  if (tab !== readerTab) { page = 0; readerTab = tab; }
+  const size = readerPageSize();
   const lead = tabs.length > 1 ? 1 : 0;
   // 'Only on phone' (online): the tab lists the phone's copies, paged here; the offline view draws it with the phone mark.
   if (lead) {
@@ -5123,18 +5154,11 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     if (setting) void setting.then(ok => { if (ok) phone?.render(); });
 
     // ---- News tab: feeds or (one feed) headlines under the tab row ----
-    if (lead && readerTab === 'news') {
-      let overview: Awaited<ReturnType<typeof api.reader.news>>;
-      try { overview = await api.reader.news(); }
-      catch (e) {
-        if (!mounted && active() && isUnreachable(e) && offlineUsable()) { markReaderBridgeAway(e); return readerOfflineHome(page, selected); }
-        throw e;
-      }
-      if (!active()) return;
-      if (typeof overview.unread === 'number') newsUnreadCount = overview.unread;
-      const feeds = overview.feeds;
+    if (lead && isNewsTab(tab)) {
+      if (newsError) throw newsError;
+      const feeds = readerNewsOverview?.feeds.filter(feed => newsTabOf(feed) === tab) ?? [];
       if (!feeds.length) {
-        saveReaderTab('saved');
+        readerNewsFeeds = 0;
         return readerHome(page, selected, mounted, snapshot);
       }
       // Saved unread still comes from the document list (module button / Saved tab count).
@@ -5144,7 +5168,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         savedUnread = peek.unread;
         if (!active()) return;
       } catch { /* keep the last module unread */ }
-      const tabRow = readerTabColumns(tabs, savedUnread, newsUnreadCount);
+      const tabRow = readerTabColumns(tabs, onlineReaderCounts(savedUnread));
       if (feeds.length > 1) {
         const pageCount = Math.max(1, Math.ceil(feeds.length / size));
         page = Math.max(0, Math.min(page, pageCount - 1));
@@ -5152,7 +5176,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         const body = shownFeeds.map(feedColumns);
         const columns = [tabRow, ...body];
         const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-          mirror: { tab: 'news', place: '', lead }, count: rangeLabel(page * size, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
+          mirror: { tab, place: '', lead }, count: rangeLabel(page * size, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
           firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
           onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
           onNextPage: (page + 1) * size < feeds.length ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
@@ -5161,7 +5185,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
             const feed = shownFeeds[i - lead];
             if (!feed) return;
             const state: NewsView = { back: () => readerHome(page, readerFirstRow + i), multi: true, feeds, feedPage: 0, feedCursor: 1, page: 0, cursor: 1,
-              feed: { id: feed.id, name: feed.name } };
+              feed: newsFeedDetails(feed), tab };
             newsBrowsing = state;
             void showNewsList(state);
           },
@@ -5172,7 +5196,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         return;
       }
       const feed = feeds[0];
-      const budget = feed.access === 'metered';
+      const budget = feed.access === 'metered' || feed.teaserPaused === true;
       const headlineSize = size - Number(budget);
       let result: Awaited<ReturnType<typeof api.reader.newsList>>;
       try { result = await api.reader.newsList(feed.id, page, headlineSize); }
@@ -5183,7 +5207,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       if (!active()) return;
       if (page > 0 && !result.items.length) return readerHome(page - 1, -1, mounted);
       const now = Date.now();
-      const head = budget ? newsListHead({ ...result.feed, name: result.feed.name || feed.name, access: feed.access }) : null;
+      const head = budget ? newsListHead({ ...feed, ...result.feed, name: result.feed.name || feed.name }) : null;
       const body: SessionColumns[] = result.items.length ? result.items.map(item => markRow(headlineColumns(item, now), onPhoneCopy(item.id)))
         : [{ marker: '', title: result.error ? tr('error', result.error) : tr('newsEmpty'), right: '' }];
       const headRow: SessionColumns | null = head ? { marker: '', title: head, right: '', preserveSuffix: false } : null;
@@ -5192,12 +5216,12 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       const first = lead + headOffset;
       const redraw = () => {
         const screen = current;
-        if (screen?.kind === 'list' && screen.module === 'reader' && readerTab === 'news' && positions.reader.page === page && !modulePending) {
+        if (screen?.kind === 'list' && screen.module === 'reader' && readerTab === tab && positions.reader.page === page && !modulePending) {
           return readerHome(page, undefined, screen);
         }
       };
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(headlineSize, readerFirstRow + first),
-        mirror: { tab: 'news', place: result.feed.name || feed.name, lead, headlines: mirrorNewsHeadlines(feed.id, result.items, redraw) },
+        mirror: { tab, place: result.feed.name || feed.name, lead, headlines: mirrorNewsHeadlines(feed.id, result.items, redraw) },
         count: rangeLabel(page * headlineSize, result.items.length, result.total), unread: savedUnread, omitUnread: true,
         firstItem: first, itemCount: result.items.length, items: columns.map(compactRow),
         headings: [...(headRow ? [1 + lead] : []), ...(result.items.length ? [] : [1 + lead + headOffset])],
@@ -5211,7 +5235,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
           const headline = result.items[i - lead - headOffset];
           if (!headline) return;
           const state: NewsView = { back: () => readerHome(page, readerFirstRow + i), multi: false, feeds, feedPage: 0, feedCursor: 1, page, cursor: i - headOffset,
-            feed: { id: feed.id, name: result.feed.name || feed.name } };
+            feed: newsFeedDetails({ ...feed, ...result.feed }), tab };
           newsBrowsing = state;
           void openNewsItem(state, headline);
         },
@@ -5232,14 +5256,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         savedUnread = peek.unread;
         if (!active()) return;
       } catch { /* keep */ }
-      if (readerNewsFeeds > 0 && newsUnreadCount === undefined) {
-        try {
-          const overview = await api.reader.news();
-          if (typeof overview.unread === 'number') newsUnreadCount = overview.unread;
-        } catch { /* older bridge or away */ }
-      }
-      if (!active()) return;
-      const tabRow = readerTabColumns(tabs, savedUnread, newsUnreadCount);
+      const tabRow = readerTabColumns(tabs, onlineReaderCounts(savedUnread));
       let roots: Awaited<ReturnType<typeof api.reader.library>>['roots'];
       try { roots = (await api.reader.library(false)).roots; }
       catch (e) {
@@ -5301,15 +5318,8 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     // A removed document can empty the last page.
     while (page > 0 && !result.items.length && !result.hasMore && active()) result = await readerDocs.list(--page, size);
     if (!active()) return;
-    if (readerNewsFeeds > 0) {
-      try {
-        const overview = await api.reader.news();
-        if (typeof overview.unread === 'number') newsUnreadCount = overview.unread;
-      } catch { /* older bridge */ }
-      if (!active()) return;
-    }
     const items = result.items.filter(item => !phone?.swipeDeleteHides('reader', item.id));
-    const tabRow = lead ? readerTabColumns(tabs, result.unread, newsUnreadCount) : null;
+    const tabRow = lead ? readerTabColumns(tabs, onlineReaderCounts(result.unread)) : null;
     // A refresh in place keeps the cursor on the same document when the rows moved (2026-11-30).
     const before = mounted ? readerShownItems[(mounted.selected ?? 0) - 1 - lead]?.id : undefined;
     const moved = before ? items.findIndex(item => item.id === before) : -1;
@@ -6024,7 +6034,7 @@ const phoneOnlyMenu = (lead: number) => lead > 0 && offlineUsable()
   ? [{ id: PHONE_ONLY_MENU_ID, label: tr(readerPhoneOnly[readerTab] ? 'readerLocationPhone' : 'readerLocationAll'), run: () => togglePhoneOnly() }] : [];
 
 function saveReaderTab(tab: ReaderTab) {
-  readerTab = tab;
+  preferredReaderTab = readerTab = tab;
   void prefs.set(READER_TAB_KEY, tab).catch(e => diag((e as Error).message));
 }
 function cycleReaderTab(step: 1 | -1, tabs = readerTabsNow()) {
@@ -6036,15 +6046,37 @@ function cycleReaderTab(step: 1 | -1, tabs = readerTabsNow()) {
   positions.reader.page = 0;
   void readerHome(0, 1);
 }
-function readerTabColumns(tabs: ReaderTab[], savedCount: number, newsCount?: number | null): SessionColumns {
+function offlineNewsCounts(feeds: ReturnType<OfflineStore['feeds']>): Pick<TabRowCounts, 'news' | 'metered'> {
+  const counts = { news: 0, metered: 0 };
+  for (const feed of feeds) counts[newsTabOf(feed)] += feed.headlines.filter(headline => {
+    const copy = offlineStore?.info(headline.id);
+    return copy && !copy.opened;
+  }).length;
+  return counts;
+}
+
+function onlineReaderCounts(saved: number): TabRowCounts {
+  const feeds = readerNewsOverview?.feeds ?? [];
+  const counts = { saved, news: 0, metered: 0, meteredAllowance: meteredTabAllowance(feeds) };
+  for (const feed of feeds) counts[newsTabOf(feed)] += feed.unread ?? 0;
+  // Older bridges can report a total without per-feed counts.
+  if (feeds.every(feed => feed.unread === undefined)) counts.news = readerNewsOverview?.unread ?? 0;
+  return counts;
+}
+
+function readerTabColumns(tabs: ReaderTab[], counts: TabRowCounts): SessionColumns {
   const font = listText === 'native' ? 'native' : listText;
   // A filtered tab counts the unread documents that have a phone copy.
   const copies = offlineStore && !bridgeAway ? offlineStore.list() : [];
   const flags: Partial<PhoneOnly> = bridgeAway ? {} : readerPhoneOnly;
-  if (flags.saved && offlineStore) savedCount = copies.filter(i => !i.newsFeed && !i.opened).length;
-  if (flags.news && offlineStore) newsCount = copies.filter(i => i.newsFeed && i.inFeed !== false && !i.opened).length;
-  readerTabsShown = mirrorTabs(tabs, { saved: savedCount, news: newsCount }, flags);
-  return { marker: '', title: buildReaderTabRow(tabs, readerTab, { saved: savedCount, news: newsCount }, font, flags), right: '', preserveSuffix: false };
+  if (flags.saved && offlineStore) counts.saved = copies.filter(i => !i.newsFeed && !i.opened).length;
+  if (offlineStore && (flags.news || flags.metered)) {
+    const offline = offlineNewsCounts(offlineStore.feeds());
+    if (flags.news) counts.news = offline.news;
+    if (flags.metered) counts.metered = offline.metered;
+  }
+  readerTabsShown = mirrorTabs(tabs, counts, flags, counts.meteredAllowance);
+  return { marker: '', title: buildReaderTabRow(tabs, readerTab, counts, font, flags), right: '', preserveSuffix: false };
 }
 
 // Delete on the bridge (glasses and phone): POST /api/reader/delete, or on a bridge before it the old
@@ -6202,8 +6234,10 @@ async function openWhenReady(id: string, returnTo?: () => void) {
 // page shows the progress; a fetch that ends with no text shows its reason, and a click then reads the feed's short
 // description as a document marked 'Preview'). A double-click from the document returns to the headline list on the same row;
 // from the list, to the list of feeds (or the Reader list). The list is read again every 5 s while an article is being fetched.
-type NewsView = { back: () => unknown; multi: boolean; feeds: NewsFeed[]; feedPage: number; feedCursor: number; feed?: { id: string; name: string };
+type NewsView = { back: () => unknown; multi: boolean; feeds: NewsFeed[]; feedPage: number; feedCursor: number; feed?: OfflineFeedDetails; tab: NewsTab;
   page: number; cursor: number; opening?: boolean };
+const newsFeedDetails = ({ id, name, access, allowance, meter, teaserPaused }: OfflineFeedDetails): OfflineFeedDetails =>
+  ({ id, name, access, allowance, meter, teaserPaused });
 let newsBrowsing: NewsView | null = null;
 const NEWS_POLL_MS = 5000;
 const newsPageSize = () => listRows() - 1;
@@ -6240,8 +6274,8 @@ const newsFetches = new Map<string, number>();
 function refreshVisibleNews() {
   const screen = current;
   if (activeModule !== 'reader' || screen?.kind !== 'list') return;
-  if (screen.module === 'reader' && readerTab === 'news' && !modulePending) return readerHome(positions.reader.page, undefined, screen);
-  if (screen.pickHead && readerMirror?.tab === 'news') return screen.listRedraw?.();
+  if (screen.module === 'reader' && isNewsTab(readerTab) && !modulePending) return readerHome(positions.reader.page, undefined, screen);
+  if (screen.pickHead && readerMirror && isNewsTab(readerMirror.tab)) return screen.listRedraw?.();
 }
 
 function changeNewsMirror(id: string, columns?: SessionColumns) {
@@ -6315,19 +6349,19 @@ function phoneNewsHeadline(feed: string, headline: { key: string; title: string;
   return { ...headline, state: busy ? 'fetching' : 'ready', opened: !!store?.info(headline.id)?.opened };
 }
 
-async function openNews(back: () => unknown) {
+async function openNews(back: () => unknown, tab: NewsTab = 'news') {
   let feeds: NewsFeed[];
-  try { feeds = (await api.reader.news()).feeds; }
+  try { feeds = (await api.reader.news()).feeds.filter(feed => newsTabOf(feed) === tab); }
   catch (e) {
     // No bridge: the feeds and articles saved on the phone (2026-12-07).
-    if (isUnreachable(e) && await offlineHasNews()) { markReaderBridgeAway(e); return openNewsOffline(back); }
+    if (isUnreachable(e) && await offlineHasNews()) { markReaderBridgeAway(e); return openNewsOffline(back, tab); }
     return newsNotice(tr('error', (e as Error).message), back);
   }
   if (!feeds.length) return newsNotice(tr('newsUnavailable'), back);
-  const state: NewsView = { back, multi: feeds.length > 1, feeds, feedPage: 0, feedCursor: 1, page: 0, cursor: 1 };
+  const state: NewsView = { back, multi: feeds.length > 1, feeds, feedPage: 0, feedCursor: 1, page: 0, cursor: 1, tab };
   newsBrowsing = state;
   if (feeds.length === 1) {
-    state.feed = { id: feeds[0].id, name: feeds[0].name };
+    state.feed = newsFeedDetails(feeds[0]);
     return showNewsList(state);
   }
   return showNewsFeeds(state);
@@ -6337,7 +6371,7 @@ async function openNews(back: () => unknown) {
 // screen with a scroll bar; Eugene: "it's okay if you have a second page"). Row 0 is never the cursor.
 async function showNewsFeeds(state: NewsView) {
   const owner = current;
-  try { state.feeds = (await api.reader.news()).feeds; } catch { /* the last list stays */ }
+  try { state.feeds = (await api.reader.news()).feeds.filter(feed => newsTabOf(feed) === state.tab); } catch { /* the last list stays */ }
   if (newsBrowsing !== state || current !== owner) return;
   const size = newsPageSize();
   const pages = Math.max(1, Math.ceil(state.feeds.length / size));
@@ -6361,7 +6395,7 @@ async function showNewsFeeds(state: NewsView) {
       const feed = shown[i - 1];
       if (!feed) return;
       state.feedCursor = i;
-      state.feed = { id: feed.id, name: feed.name };
+      state.feed = newsFeedDetails(feed);
       state.page = 0;
       state.cursor = 1;
       void showNewsList(state);
@@ -6377,7 +6411,7 @@ async function showNewsList(state: NewsView): Promise<void> {
   if (!bridgeAway) {
     await openOffline();
     if (newsBrowsing !== state || current !== owner) return;
-    if (phoneFilterOn('news')) return showNewsListOnPhone(state, feed);
+    if (phoneFilterOn(state.tab)) return showNewsListOnPhone(state, feed);
   }
   let result: NewsList;
   try { result = await api.reader.newsList(feed.id, state.page, size); }
@@ -6394,7 +6428,8 @@ async function showNewsList(state: NewsView): Promise<void> {
   }
   const now = Date.now();
   // Metered feeds put the budget in row 0 ('Paper · 2 of 5 used'); others keep the paper name.
-  const head = newsListHead({ name: result.feed.name || feed.name, access: result.feed.access, meter: result.feed.meter, allowance: result.feed.allowance });
+  state.feed = newsFeedDetails({ ...feed, ...result.feed });
+  const head = newsListHead(state.feed);
   const columns: SessionColumns[] = result.items.length ? result.items.map(item => markRow(headlineColumns(item, now), onPhoneCopy(item.id)))
     : [{ marker: '', title: result.error ? tr('error', result.error) : tr('newsEmpty'), right: '' }];
   const items = [head, ...columns.map(compactRow)];
@@ -6417,7 +6452,7 @@ async function showNewsList(state: NewsView): Promise<void> {
   screen.menuActions = newsPhoneMenu(state);
   withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showNewsList(state); });
   screen.menuActions?.push(...newsRefetchMenu(feed.id, () => result.items[(screen.selected ?? 0) - 1], refreshHeadlines));
-  publishReaderMirror('news', result.feed.name || feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: result.items.length,
+  publishReaderMirror(state.tab, result.feed.name || feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: result.items.length,
     headlines: mirrorNewsHeadlines(feed.id, result.items, () => current === screen ? refreshHeadlines() : undefined),
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
@@ -6429,8 +6464,8 @@ async function showNewsList(state: NewsView): Promise<void> {
 
 // The long-press row of a paper's headline list: the Feed tab's 'Only on phone' state, switched here too (online with an offline store).
 const newsPhoneMenu = (state: NewsView) => !bridgeAway && offlineUsable()
-  ? [{ id: PHONE_ONLY_MENU_ID, label: tr(readerPhoneOnly.news ? 'readerLocationPhone' : 'readerLocationAll'), run: () => {
-      readerPhoneOnly = { ...readerPhoneOnly, news: !readerPhoneOnly.news };
+  ? [{ id: PHONE_ONLY_MENU_ID, label: tr(readerPhoneOnly[state.tab] ? 'readerLocationPhone' : 'readerLocationAll'), run: () => {
+      readerPhoneOnly = { ...readerPhoneOnly, [state.tab]: !readerPhoneOnly[state.tab] };
       void prefs.set(PHONE_ONLY_KEY, serializePhoneOnly(readerPhoneOnly)).catch(e => diag((e as Error).message));
       state.page = 0;
       state.cursor = 1;
@@ -6439,7 +6474,7 @@ const newsPhoneMenu = (state: NewsView) => !bridgeAway && offlineUsable()
 
 // A paper's headline list under 'Only on phone': the headlines whose article has a phone copy (newest first), paged and
 // counted here. The head shows '|P'; a click opens the copy; a double-click from it returns to this list.
-async function showNewsListOnPhone(state: NewsView, feed: { id: string; name: string }): Promise<void> {
+async function showNewsListOnPhone(state: NewsView, feed: OfflineFeedDetails): Promise<void> {
   const owner = current;
   const store = offlineStore;
   const stored = store?.feeds().find(entry => entry.id === feed.id);
@@ -6450,7 +6485,7 @@ async function showNewsListOnPhone(state: NewsView, feed: { id: string; name: st
   const shown = headlines.slice(first, first + size).map(h => phoneNewsHeadline(feed.id, h, store));
   const now = Date.now();
   // The paper's own head (budget included) is not known here; the name is, and the mark must fit beside it.
-  const head = markHead(moduleButton(feed.name), true);
+  const head = markHead(newsListHead(feed), true);
   const columns: SessionColumns[] = shown.length
     ? shown.map(h => markRow(headlineColumns(h, now), true))
     : [{ marker: '', title: tr('offlineNewsEmpty'), right: '' }];
@@ -6476,7 +6511,7 @@ async function showNewsListOnPhone(state: NewsView, feed: { id: string; name: st
   screen.menuActions?.push(...newsRefetchMenu(feed.id, () => shown[(screen.selected ?? 0) - 1], refresh));
   withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showNewsList(state); });
   if (newsBrowsing !== state || current !== owner) return;
-  publishReaderMirror('news', feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: shown.length,
+  publishReaderMirror(state.tab, feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: shown.length,
     headlines: mirrorNewsHeadlines(feed.id, shown, () => current === screen ? refresh() : undefined),
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
@@ -10833,7 +10868,8 @@ async function loadPreferences() {
   hudHome.setNightMode(parseHudNightMode(await prefs.get(HUD_NIGHT_MODE_KEY)));
   await hudWeather.load();
   phoneHud?.render();
-  readerTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
+  preferredReaderTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
+  readerTab = preferredReaderTab ?? 'saved';
   readerPhoneOnly = parsePhoneOnly(await prefs.get(PHONE_ONLY_KEY));
   useLang(pref);
   $('lang').value = langPref;
@@ -11096,7 +11132,15 @@ async function main() {
     readerSelectTab: tab => selectReaderTabFromPhone(tab),
     libraryOffered: () => readerLibrary && modules.includes('reader'),
     newsOffered: () => readerNewsApi && modules.includes('reader'),
-    newsChanged: () => { void api.capabilities().then(applyCapabilities, () => {}); },
+    newsChanged: overview => {
+      readerNewsRevision++;
+      readerNewsFeeds = overview.feeds.length;
+      readerNewsOverview = overview;
+      void offlineStore?.updateFeedDetails(overview.feeds).catch(e => diag((e as Error).message));
+      if (activeModule === 'reader' && current?.kind === 'list' && !modulePending) {
+        void readerHome(0, 1, current.module === 'reader' ? current : undefined);
+      }
+    },
     // Markets (2026-12-10; app/src/phone-markets.ts): the phone's Markets card edits the watchlist the glasses show.
     marketsOffered: () => demoConnection ? modules.includes('markets') : true,
     marketsNeedsPhoneKey,

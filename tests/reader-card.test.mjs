@@ -2259,22 +2259,23 @@ test('mirror: the tab control has the glasses tabs and counts; a tap moves the g
   const selected = [];
   const c = card({ extra: { readerSelectTab: async tab => { selected.push(tab); } } });
   await settle();
-  c.phone.setReaderMirror(mirror({ tabs: [{ tab: 'saved', count: 2, phoneOnly: false }, { tab: 'news', count: 5, phoneOnly: true }, { tab: 'pc', count: null, phoneOnly: false }] }));
+  const entries = [{ tab: 'news', count: 5, phoneOnly: true }, { tab: 'metered', count: null, allowance: '3/10', phoneOnly: false },
+    { tab: 'saved', count: 2, phoneOnly: false }, { tab: 'pc', count: null, phoneOnly: false }];
+  c.phone.setReaderMirror(mirror({ tabs: entries }));
   const tabs = c.document.getElementById('docs-tabs');
   assert.equal(tabs.hidden, false);
   const labels = [...tabs.querySelectorAll('button')].map(b => b.textContent);
-  assert.deepEqual(labels, ['Clipped 2', 'Feed 5 |P', 'PC Library']);
-  assert.deepEqual([...tabs.querySelectorAll('button')].map(b => b.getAttribute('aria-selected')), ['true', 'false', 'false']);
-  c.click(tabs.querySelectorAll('button')[2]);
+  assert.deepEqual(labels, ['Feed 5 |P', 'Metered 3/10', 'Clipped 2', 'PC Library']);
+  assert.deepEqual([...tabs.querySelectorAll('button')].map(b => b.getAttribute('aria-selected')), ['false', 'false', 'true', 'false']);
+  c.click(tabs.querySelectorAll('button')[1]);
   await settle();
-  assert.deepEqual(selected, ['pc']);
-  // The glasses then publish the PC Library list; the selected segment follows.
-  c.phone.setReaderMirror(mirror({ tab: 'pc', tabs: [{ tab: 'saved', count: 2, phoneOnly: false }, { tab: 'news', count: 5, phoneOnly: true }, { tab: 'pc', count: null, phoneOnly: false }] }));
-  assert.deepEqual([...tabs.querySelectorAll('button')].map(b => b.getAttribute('aria-selected')), ['false', 'false', 'true']);
+  assert.deepEqual(selected, ['metered']);
+  c.phone.setReaderMirror(mirror({ tab: 'metered', tabs: entries }));
+  assert.deepEqual([...tabs.querySelectorAll('button')].map(b => b.getAttribute('aria-selected')), ['false', 'true', 'false', 'false']);
   // The tab already shown does nothing.
-  c.click(tabs.querySelectorAll('button')[2]);
+  c.click(tabs.querySelectorAll('button')[1]);
   await settle();
-  assert.deepEqual(selected, ['pc']);
+  assert.deepEqual(selected, ['metered']);
   // No tab row on the glasses (only Clipped): no control here.
   c.phone.setReaderMirror(mirror({ tabs: [] }));
   assert.equal(tabs.hidden, true);
@@ -2314,7 +2315,7 @@ test('mirror: main.ts publishes from every Reader list the glasses can show', ()
   assert.ok(content.length >= 8, `reader lists with columns: ${content.length}`);
   assert.equal(content.filter(part => !/mirror:/.test(part)).length, 0);
   // The glasses' own list screens (paper headlines, library folders, Recently opened, offline feeds) publish too.
-  assert.ok((main.match(/publishReaderMirror\('/g) ?? []).length >= 5);
+  assert.ok((main.match(/publishReaderMirror\((?:'|state\.tab)/g) ?? []).length >= 5);
   assert.match(main, /readerSelectTab: tab => selectReaderTabFromPhone\(tab\)/);
 });
 

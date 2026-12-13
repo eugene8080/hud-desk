@@ -10,12 +10,28 @@
 //                '                         [Summary]'    the feed has no readable article: a click shows the feed's description
 //   a feed       'Wire                    [Subscribed]'  access type, or for metered '2/5' / '2 used' / 'Used up'
 import type { NewsAccess, NewsFeed, NewsHeadline, NewsMeter } from './api';
+import type { NewsTab } from './reader-tabs';
 import { t } from './i18n';
 import { glassWidth, moduleButton, type SessionColumns } from './session-list';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 // Same as session-list MENU_HEAD.width: the glasses' native row-0 head (imported width can be undefined in the UI test VM).
 const HEAD_WIDTH = 548;
+
+export const newsTabOf = (feed: Pick<NewsFeed, 'access'>): NewsTab => feed.access === 'metered' ? 'metered' : 'news';
+
+// A single allowance, or the lowest known remaining allowance across papers.
+export function meteredTabAllowance(feeds: readonly Pick<NewsFeed, 'access' | 'allowance' | 'meter'>[]): string | undefined {
+  let lowest: { remaining: number; total: number } | undefined;
+  for (const feed of feeds) {
+    if (feed.access !== 'metered') continue;
+    const total = feed.meter?.total ?? feed.allowance;
+    if (total === undefined || !Number.isInteger(total) || total < 1) continue;
+    const remaining = Math.max(0, total - (feed.meter?.used ?? 0));
+    if (!lowest || remaining < lowest.remaining) lowest = { remaining, total };
+  }
+  return lowest && `${lowest.remaining}/${lowest.total}`;
+}
 
 // 'now' under a minute is '0m'; then minutes, hours (up to 47 h), days. No date: ''.
 export function newsAge(publishedAt: number | undefined, now = Date.now()): string {
@@ -63,17 +79,17 @@ export function feedAccessRight(feed: Pick<NewsFeed, 'access' | 'meter' | 'allow
   return t('newsAccessUsed', String(used));
 }
 
-export const feedColumns = (feed: Pick<NewsFeed, 'name' | 'access' | 'meter' | 'allowance'>): SessionColumns =>
-  ({ marker: '', title: feed.name, right: `[${feedAccessRight(feed)}]`, preserveSuffix: false });
+export const feedColumns = (feed: Pick<NewsFeed, 'name' | 'access' | 'meter' | 'allowance' | 'teaserPaused'>): SessionColumns =>
+  ({ marker: '', title: feed.name, right: `[${feed.teaserPaused ? t('newsPausedShort') : feedAccessRight(feed)}]`, preserveSuffix: false });
 
 // Row 0 of a metered feed's headline list: '[Paper · 2 of 5 used]'. Cut the paper name first to fit.
-export function newsListHead(feed: Pick<NewsFeed, 'name' | 'access' | 'meter' | 'allowance'>, width = HEAD_WIDTH): string {
+export function newsListHead(feed: Pick<NewsFeed, 'name' | 'access' | 'meter' | 'allowance' | 'teaserPaused'>, width = HEAD_WIDTH): string {
   const name = feed.name || '';
-  if ((feed.access ?? 'free') !== 'metered') return moduleButton(name);
+  if (feed.access !== 'metered' && !feed.teaserPaused) return moduleButton(name);
   const meter = feed.meter;
   const used = meter?.used ?? 0;
   const total = meter?.total ?? feed.allowance;
-  const budget = Number.isInteger(total) && (total as number) > 0
+  const budget = feed.teaserPaused ? t('newsPausedShort') : Number.isInteger(total) && (total as number) > 0
     ? t('newsBudgetOf', String(used), String(total))
     : t('newsBudgetUsed', String(used));
   const wrap = (paper: string) => moduleButton(paper ? `${paper} · ${budget}` : budget);
@@ -110,6 +126,7 @@ export function feedStatus(feed: NewsFeed, now = Date.now()): string[] {
   const lines: string[] = [];
   if (!feed.refreshedAt) lines.push(t('newsNeverRead'));
   else lines.push(t('newsStatus', newsAge(feed.refreshedAt, now), String(feed.items), String(feed.ready), String(feed.subscriber), String(feed.failed)));
+  if (feed.teaserPaused) lines.push(t('newsPausedSignIn', feed.site || new URL(feed.url).hostname));
   if (feed.summary) lines.push(t('newsSummaryStatus'));
   if ((feed.access ?? 'free') === 'metered') {
     lines.push(meterStatus(feed, now));

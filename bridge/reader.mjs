@@ -1978,7 +1978,8 @@ export function createReader(input, options = {}) {
         if (!record || record.removed) return null;
         const busy = jobs.has(id) || starting.has(id) || browser.pending(id);
         return { status: busy || record.status === 'converting' ? 'converting' : record.status === 'failed' ? 'failed' : 'ready',
-          partial: isPartial(record), chromeTeaser: record.chromeTeaser === true, error: record.error ?? '', length: record.length,
+          partial: isPartial(record), chromeTeaser: record.chromeTeaser === true, paywalled: record.error === PAYWALLED,
+          error: record.error ?? '', length: record.length,
           opened: !!record.opened, free: record.accessibleForFree === true, ...(record.meter && { meter: record.meter }) };
       },
       // Only a News record is ever removed here; the user's own documents and folder files are never touched.
@@ -2036,7 +2037,7 @@ export function createReader(input, options = {}) {
   const routes = {
     'GET /api/reader/browser-diagnostics': async () => ({ ok: true, entries: browserDiagnostics.slice() }),
     // News feeds (2026-12-07): GET /api/reader/news (feeds, status, presets), POST /api/reader/news/settings
-    // ({ add: { preset } | { url, name?, kind? } } | { remove } | { preload } | { onlyReadable: { id, value } }),
+    // ({ add: { preset } | { url, name?, kind? } } | { addFreePapers: true } | { retry: feedId } | other News settings),
     // GET /api/reader/news/list?feed=&page=&size=, POST /api/reader/news/open { feed, item }, POST /api/reader/news/preview.
     'GET /api/reader/news': async () => { await load(); return news.overview(); },
     'POST /api/reader/news/settings': async (_q, body) => { await load(); return news.change(body); },

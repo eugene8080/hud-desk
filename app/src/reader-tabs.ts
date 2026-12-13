@@ -1,4 +1,4 @@
-// Reader list tab row (2026-12-07): '[Clipped {2}]  Feed {5}  PC Library' replaces the Browse and News lead rows.
+// Reader list tab row: '[Feed {5}]  Metered 3/10  Clipped {2}  PC Library'.
 // Brackets mark the selected tab; counts use curly braces (Clipped = never-opened documents; Feed = ready
 // articles not yet opened; PC Library has no count). Only tabs that exist are shown; with only Clipped there is no row.
 // Tab names (reader-tabs-2, 2026-12-07): Saved -> Clipped, News -> Feed, PC -> PC Library; the ids stay 'saved'/'news'/'pc'
@@ -10,20 +10,23 @@ import { t, type Key } from './i18n';
 import { fineListLayout, fineMeasure, type FineFont } from './fine-text';
 import { formatCount, glassWidth, unreadBraces } from './session-list';
 
-export type ReaderTab = 'saved' | 'news' | 'pc';
+export type ReaderTab = 'saved' | 'news' | 'metered' | 'pc';
+export type NewsTab = Extract<ReaderTab, 'news' | 'metered'>;
+export const isNewsTab = (tab: ReaderTab): tab is NewsTab => tab === 'news' || tab === 'metered';
 export const READER_TAB_KEY = 'reader-tab';
-export const READER_TABS: readonly ReaderTab[] = ['saved', 'news', 'pc'];
+export const READER_TABS: readonly ReaderTab[] = ['news', 'metered', 'saved', 'pc'];
 
 const TAB_LABEL: Readonly<Record<ReaderTab, Key>> = {
   saved: 'readerTabSaved',
   news: 'readerTabNews',
+  metered: 'readerTabMetered',
   pc: 'readerTabPc',
 };
 
 export const PHONE_MARK = 'P';
 export const PHONE_ONLY_KEY = 'reader-tab-phone';
 export type PhoneOnly = Record<ReaderTab, boolean>;
-export const NO_PHONE_ONLY: Readonly<PhoneOnly> = { saved: false, news: false, pc: false };
+export const NO_PHONE_ONLY: Readonly<PhoneOnly> = { saved: false, news: false, metered: false, pc: false };
 
 // The stored filter: a JSON list of the tab ids it is on for. Anything else (missing, broken, other types) is all off.
 export function parsePhoneOnly(value: unknown): PhoneOnly {
@@ -50,20 +53,20 @@ export function pagePhoneRows<T>(rows: readonly T[], page: number, size: number)
   return { items: rows.slice(at * per, (at + 1) * per), page: at, pages, hasMore: (at + 1) * per < rows.length };
 }
 
-export function parseReaderTab(value: unknown): ReaderTab {
-  return value === 'news' || value === 'pc' || value === 'saved' ? value : 'saved';
+export function parseReaderTab(value: unknown): ReaderTab | null {
+  return READER_TABS.find(tab => tab === value) ?? null;
 }
 
+export function selectedReaderTab(tabs: readonly ReaderTab[], preferred: ReaderTab | null): ReaderTab {
+  return preferred && tabs.includes(preferred) ? preferred : tabs[0] ?? 'saved';
+}
 export function readerTabLabel(tab: ReaderTab): string {
   return t(TAB_LABEL[tab]);
 }
 
 // Tabs that exist on this phone: Saved always; News with at least one feed; PC with library folders.
-export function readerAvailableTabs(opts: { news?: boolean; library?: boolean }): ReaderTab[] {
-  const tabs: ReaderTab[] = ['saved'];
-  if (opts.news) tabs.push('news');
-  if (opts.library) tabs.push('pc');
-  return tabs;
+export function readerAvailableTabs(opts: { news?: boolean; metered?: boolean; library?: boolean }): ReaderTab[] {
+  return READER_TABS.filter(tab => tab === 'saved' || (tab === 'pc' ? opts.library : opts[tab]));
 }
 
 // One segment: selected gets square brackets; a positive count gets curly braces; zero hides the braces.
@@ -74,7 +77,7 @@ export function readerTabSegment(tab: ReaderTab, selected: ReaderTab, count: num
   return tab === selected ? `[${body}]` : body;
 }
 
-export type TabRowCounts = { saved: number; news?: number | null };
+export type TabRowCounts = { saved: number; news?: number | null; metered?: number | null; meteredAllowance?: string };
 
 // Build the row and shorten labels (from the end) until it fits the glasses' row width.
 export function readerTabRow(
@@ -87,13 +90,11 @@ export function readerTabRow(
 ): string {
   if (tabs.length < 2) return '';
   const pick = tabs.includes(selected) ? selected : tabs[0];
-  const countOf = (tab: ReaderTab): number | null | undefined => {
-    if (tab === 'saved') return counts.saved;
-    if (tab === 'news') return counts.news;
-    return null;
-  };
   const labels = Object.fromEntries(tabs.map(tab => [tab, readerTabLabel(tab)])) as Record<ReaderTab, string>;
-  const build = () => tabs.map(tab => readerTabSegment(tab, pick, countOf(tab), labels[tab], !!phoneOnly[tab])).join('  ');
+  const build = () => tabs.map(tab => {
+    const label = tab === 'metered' && counts.meteredAllowance ? `${labels[tab]} ${counts.meteredAllowance}` : labels[tab];
+    return readerTabSegment(tab, pick, tab === 'pc' ? null : counts[tab], label, !!phoneOnly[tab]);
+  }).join('  ');
   let text = build();
   if (measure(text) <= max) return text;
   // Shorten the longest label first, then the next, until it fits or every label is one character.

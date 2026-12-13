@@ -16,7 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.316 (bridge 1.0.316): worker news-teaser-stop (Codex GPT-6.2 Sol, f60212e) merged: a feed pauses preloading after 3 subscriber-only teasers in a row (resume on a full open, Retry, or a 24 h probe; phone line `Subscriber-only: sign in to <site> in the PC's Chrome`); presets Los Angeles Times (metered) and The Hockey News (free); `Add free papers` (BBC, CBC, Guardian, CNN); Reader tabs Feed / Metered / Clipped / PC Library (Eugene's choice, 2026-12-13). Coordinator the same day, on Eugene's request, through the bridge API: removed WSJ World, WSJ front page and FT home (3-day review: 0 full articles, all teasers); added The Hockey News, Bloomberg Opinion and Bloomberg Explainers (page feeds, subscription) after Bloomberg front page (order set in .local/reader/settings.json, bridge restarted). Full suite 2,003 passed, 2 skipped, 0 failed (worker). Bridge restarted. Open: his G2 check.
+
 2026-12-13 UTC beta 1.0.315 (bridge 1.0.315): worker wake-word (Codex GPT-6.2 Sol, d476c8d + 6346222) merged: off-by-default Hey Jarvis on the PC bridge (openWakeWord, threshold 0.95), ten commands, Listening marker, pauses for hold/dictation/not worn/background, Diagnostics wake-word battery test. Measured: 24/24 wakes, 0 false wakes in 80 min ordinary speech, 39.5/h on deliberate near-matches, 10.3 ms CPU per audio second, 69 MiB, +6.6 KB package. Model licence CC BY-NC-SA: models stay out of git; coordinator copied the three SHA-256-pinned files into the bridge PC .local/wake-word/. Bridge restarted. Open: his on/off battery run and live commands.
+
+2026-12-13 UTC worker news-teaser-stop (Codex GPT-6, task `task_5a7615c61f4c`, NOT merged). Reader News pauses a feed
+after three consecutive Chrome subscriber teasers or paywalls without an archive copy. The streak and pause survive
+refresh and restart. Headlines continue to refresh. A full manual fetch, phone Retry or a single probe after 24 hours
+can resume preload. The previous 20-attempt cold-feed limit remains. Added Los Angeles Times (metered, fetch on open),
+The Hockey News (free, preload), and Add free papers for BBC, CBC, The Guardian and CNN. The Reader tabs now show Feed,
+Metered, Clipped and PC Library on G2 and the phone, with a per-tab phone-copy filter. A phone access change moves a
+paper immediately. Metered papers fetch articles when opened. Native and Terminus G2 simulator captures and the phone
+paused-feed screenshot went to Telegram. The pause regression failed on main `91887af` and passed on the worker branch.
+TypeScript, the app build and the full suite passed with 1,997 tests and 2 skips. Physical G2 and live publisher accounts
+are unchecked. Merge and release are with the coordinator. See [docs/reader.md](reader.md).
 
 2026-12-13 UTC worker wake-word follow-up (Codex GPT-6.2 Sol, task `task_581aa5a0fd46`, NOT merged). The bridge resolves
 its checkout's ignored `.local/wake-word/` folder from the module path and verifies all three pinned SHA-256s.

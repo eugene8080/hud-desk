@@ -99,7 +99,7 @@ test('presets: skip rules of the new RSS sources, page presets, validation', () 
   assert.equal(PRESETS.wapo.kind, 'page');
   assert.equal(PRESETS.provincePage.kind, 'page');
   assert.equal(PRESETS.bbc.site, 'bbc.co.uk');
-  assert.equal(Object.keys(PRESETS).length, 21);
+  assert.equal(Object.keys(PRESETS).length, 23);
   const xml = RSS(
     '<item><title>Ok</title><link>https://www.bbc.co.uk/news/articles/ok</link></item>' +
     '<item><title>Vid</title><link>https://www.bbc.co.uk/news/videos/clip</link></item>' +
@@ -145,12 +145,12 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
         fetches.push(url);
         const id = `rec${fetches.length}`.padEnd(16, '0');
         const outcome = behaviour(url);
-        const error = outcome === 'failed' ? 'site refused the fetch, no archive copy'
-          : outcome === 'partial' || outcome === 'chrome-teaser' ? 'paywalled, no archive copy' : '';
+        const paywalled = ['partial', 'chrome-teaser', 'paywalled'].includes(outcome);
+        const error = outcome === 'failed' ? 'site refused the fetch, no archive copy' : paywalled ? 'paywalled, no archive copy' : '';
         const extra = typeof outcome === 'object' && outcome ? outcome : { status: outcome };
         const status = extra.status ?? 'ready';
         records.set(id, { url, news: feedId, outcome: status, status: status === 'ready' ? 'ready' : 'failed',
-          partial: status !== 'ready' && status !== 'failed', chromeTeaser: status === 'chrome-teaser', error,
+          partial: status === 'partial' || status === 'chrome-teaser', chromeTeaser: status === 'chrome-teaser', paywalled, error,
           free: extra.free === true, ...(extra.meter && { meter: extra.meter }) });
         return id;
       },
@@ -174,6 +174,7 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
   const news = createNews(deps);
   t.after(() => news.close());
   return { news, log, clock, records, requests, sleeps, fetches, pageJobs, setFeed: body => { feedBody = body; }, setChrome: html => { chromeNow = html; }, setBusy: value => { userBusy = value; }, setRefuse: status => { refuseStatus = status; },
+    restart: async () => { await news.close(); const reopened = createNews(deps); t.after(() => reopened.close()); return reopened; },
     saved: () => saved, FEED: 'aaaaaaaaaaaaaaaa', listed, setListed: sites => { listed.clear(); for (const site of sites) listed.add(site); } };
 }
 
@@ -565,40 +566,57 @@ test('a preset with the address of a feed added by hand attaches to it, on load 
 
 const manyItems = count => RSS(Array.from({ length: count }, (_, i) => item(i + 1)).join(''));
 
-test('no readable article: the list shows headlines as summaries, a refresh stops after 3 subscriber-only results in a row, the next refresh goes on', async t => {
-  const h = harness(t, { feed: manyItems(12), settings: { preload: 10 }, behaviour: () => 'chrome-teaser' });
+test('three consecutive paywall results pause across refresh and restart, then a single teaser probe pauses again', async t => {
+  const h = harness(t, { feed: manyItems(2), settings: { preload: 10 }, behaviour: url => url.endsWith('story-1') ? 'chrome-teaser' : url.endsWith('story-2') ? 'partial' : 'paywalled' });
   await h.news.refresh(h.FEED);
   await h.news.idle();
-  assert.equal(h.fetches.length, 3, 'three page loads, then the feed waits for its next refresh');
-  let list = await h.news.list(h.FEED, 0, 40);
-  assert.equal(list.total, 12, 'every headline is listed');
-  assert.ok(list.items.every(entry => entry.state === 'summary'));
-  assert.equal((await h.news.overview()).feeds[0].summary, true);
-  const preview = await h.news.preview(h.FEED, list.items[0].key, 'Summary');
-  assert.equal(preview.ok, true);
+  assert.equal(h.fetches.length, 2);
+  assert.equal((await h.news.overview()).feeds[0].teaserPaused, undefined);
+  h.setFeed(manyItems(3));
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.length, 3);
+  assert.equal((await h.news.overview()).feeds[0].teaserPaused, true);
+  const pausedAt = h.news.peek().feeds[h.FEED].teaserPausedAt;
+  const news = await h.restart();
+  h.setFeed(manyItems(12));
   h.clock.now += 31 * 60_000;
-  await h.news.refresh(h.FEED);
-  await h.news.idle();
-  assert.deepEqual(h.fetches.slice(3).map(url => url.split('/').pop()), ['story-4', 'story-5', 'story-6'], 'the untried items, in feed order');
+  await news.refresh(h.FEED);
+  await news.idle();
+  const list = await news.list(h.FEED, 0, 40);
+  assert.equal(list.total, 12, 'new headlines still arrive');
+  assert.equal(list.items[3].state, 'unopened');
+  assert.equal(h.fetches.length, 3, 'the pause survives reload and refresh');
+  h.clock.now = pausedAt + 24 * 60 * 60_000;
+  await news.refresh(h.FEED);
+  await news.idle();
+  assert.equal(h.fetches.length, 4, 'exactly one probe after 24 hours');
+  assert.equal((await news.overview()).feeds[0].teaserPaused, true);
+  assert.deepEqual(h.log.filter(line => / (paused|resumed) \(subscriber-only/.test(line)), [
+    `news feed=${h.FEED} paused (subscriber-only)`, `news feed=${h.FEED} resumed (subscriber-only: 24-hour probe)`,
+    `news feed=${h.FEED} paused (subscriber-only)`,
+  ]);
 });
 
 test('one free story among subscriber-only ones: the list shows only the readable articles, no summary rows', async t => {
   const h = harness(t, { feed: manyItems(12), settings: { preload: 1 }, behaviour: url => (url.endsWith('story-4') ? 'ready' : 'chrome-teaser') });
   await h.news.refresh(h.FEED);
   await h.news.idle();
-  assert.equal((await h.news.list(h.FEED, 0, 40)).items.every(entry => entry.state === 'summary'), true, 'three teasers: summaries so far');
-  h.clock.now += 31 * 60_000;
-  await h.news.refresh(h.FEED);
+  const paused = await h.news.list(h.FEED, 0, 40);
+  const fourth = paused.items.find(entry => /^Story 4\b/.test(entry.title));
+  assert.equal(fourth.state, 'unopened');
+  await h.news.open(h.FEED, fourth.key);
   await h.news.idle();
   const list = await h.news.list(h.FEED, 0, 40);
   assert.equal(list.items[0].state, 'ready', 'the readable article comes first');
   assert.equal(list.items.some(entry => entry.state === 'summary'), false);
   assert.equal(list.items.some(entry => /Story [123]\b/.test(entry.title)), false, 'subscriber-only items stay hidden');
   assert.equal((await h.news.overview()).feeds[0].summary, false);
+  assert.equal((await h.news.overview()).feeds[0].teaserPaused, undefined);
 });
 
 test('a feed whose last 20 tries gave no readable article tries at most 2 new items per refresh', async t => {
-  const h = harness(t, { feed: manyItems(40), settings: { preload: 20 }, behaviour: () => 'chrome-teaser' });
+  const h = harness(t, { feed: manyItems(100), settings: { preload: 20 }, behaviour: () => 'failed' });
   const perRefresh = [];
   for (let round = 0; round < 9; round++) {
     const before = h.fetches.length;
@@ -607,7 +625,7 @@ test('a feed whose last 20 tries gave no readable article tries at most 2 new it
     await h.news.idle();
     perRefresh.push(h.fetches.length - before);
   }
-  assert.deepEqual(perRefresh, [3, 3, 3, 3, 3, 3, COLD_TRIES, COLD_TRIES, COLD_TRIES], 'six refreshes of 3 make 18 tries; the 7th reaches 20 after two, then 2 per refresh');
+  assert.deepEqual(perRefresh, [20, ...Array(8).fill(COLD_TRIES)]);
   // One free story ends the cold spell.
   const free = harness(t, { feed: manyItems(40), settings: { preload: 20 }, behaviour: url => (url.endsWith('story-2') ? 'ready' : 'chrome-teaser') });
   for (let round = 0; round < 3; round++) { free.clock.now += 31 * 60_000; await free.news.refresh(free.FEED); await free.news.idle(); }
@@ -615,7 +633,7 @@ test('a feed whose last 20 tries gave no readable article tries at most 2 new it
 });
 
 test('preload mode: only the metered presets (Washington Post, SCMP, The Economist) default to "When I open it"; free-stories papers (FT, WSJ) and the others to "Ready in advance"; a matched URL feed takes the preset\'s', () => {
-  const open = ['wapoWorld', 'wapoPolitics', 'wapoUs', 'wapo', 'scmp', 'economist'];
+  const open = ['wapoWorld', 'wapoPolitics', 'wapoUs', 'wapo', 'scmp', 'economist', 'latimes'];
   for (const id of Object.keys(PRESETS)) assert.equal(PRESETS[id].mode, open.includes(id) ? 'open' : 'ahead', id);
   const feeds = readNews({ feeds: [
     { id: '0000000000000001', name: 'x', url: PRESETS.wapoWorld.url, addedAt: 1 },
@@ -693,6 +711,8 @@ test('metered: HUD Desk counts full loads per site per UTC month; free schema.or
   });
   await h.news.refresh(h.FEED);
   await h.news.idle();
+  assert.equal(h.fetches.length, 0, 'a metered feed always fetches on open, even with preload enabled');
+  for (const entry of (await h.news.list(h.FEED, 0, 40)).items.slice(0, 4)) await h.news.open(h.FEED, entry.key);
   const overview = (await h.news.overview()).feeds[0];
   // story-2 declared free (not used); story-3's site banner (2 of 5 left) wins: used=3, total=5.
   assert.equal(overview.meter.source, 'site');
@@ -711,6 +731,7 @@ test('metered: HUD Desk counts full loads per site per UTC month; free schema.or
   });
   await e.news.refresh(e.FEED);
   await e.news.idle();
+  for (const entry of (await e.news.list(e.FEED, 0, 40)).items.slice(0, 2)) await e.news.open(e.FEED, entry.key);
   const done = (await e.news.overview()).feeds[0];
   assert.equal(done.meter.exhausted, true);
   assert.equal(done.meter.used, 2);
@@ -719,6 +740,46 @@ test('metered: HUD Desk counts full loads per site per UTC month; free schema.or
   assert.equal(freeList.feed.access, 'metered');
   assert.equal(freeList.items.find(entry => entry.title.startsWith('Story 2'))?.free, true);
   assert.equal(freeList.items.find(entry => entry.title.startsWith('Story 1'))?.free, undefined);
+});
+
+test('manual retry resumes immediately, and ordinary failures break the paywall streak', async t => {
+  let paywall = true;
+  const h = harness(t, { feed: manyItems(12), settings: { preload: 1 }, behaviour: url =>
+    url.endsWith('story-2') ? 'failed' : paywall ? 'paywalled' : 'ready' });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.length, 5);
+  assert.equal((await h.news.overview()).feeds[0].teaserPaused, true);
+  paywall = false;
+  assert.equal((await h.news.change({ retry: h.FEED })).feeds[0].teaserPaused, undefined);
+  await h.news.idle();
+  assert.equal(h.fetches.length, 6);
+  assert.equal((await h.news.overview()).feeds[0].ready, 1);
+});
+
+test('free papers add together, skip matching URLs, and respect capacity in preset order', async t => {
+  const existing = { id: 'aaaaaaaaaaaaaaaa', name: 'My BBC', url: PRESETS.bbc.url, addedAt: 1 };
+  const h = harness(t, { settings: { feeds: [existing], preload: 0 } });
+  const result = await h.news.change({ addFreePapers: true });
+  assert.deepEqual(result.feeds.map(feed => feed.url), ['bbc', 'cbc', 'guardian', 'cnn'].map(id => PRESETS[id].url));
+  assert.equal(result.feeds[0].name, 'My BBC');
+  assert.equal(result.canAddFreePapers, false);
+  assert.equal((await h.news.change({ addFreePapers: true })).feeds.length, 4);
+  const full = harness(t, { settings: { preload: 0, feeds: Array.from({ length: MAX_FEEDS - 1 }, (_, i) => ({
+    ...existing, id: (100 + i).toString(16).padStart(16, '0'), url: `https://example.org/${i}.xml`,
+  })) } });
+  const capped = await full.news.change({ addFreePapers: true });
+  assert.equal(capped.feeds.length, MAX_FEEDS);
+  assert.equal(capped.feeds.at(-1).preset, 'bbc');
+  await Promise.all([h.news.idle(), full.news.idle()]);
+});
+
+test('Los Angeles Times and The Hockey News attach to hand-added feed URLs with existing names and access defaults', () => {
+  const urls = ['https://www.latimes.com/index.rss', 'https://thehockeynews.com/rss/THNHOME/full'];
+  const feeds = readNews({ feeds: urls.map((url, i) => ({ id: String(i + 1).repeat(16), name: 'My paper', url })) }).feeds;
+  assert.deepEqual(feeds.map(({ preset, name, access, preloadMode }) => [preset, name, access, preloadMode]), [
+    ['latimes', 'My paper', 'metered', 'open'], ['hockeyNews', 'My paper', 'free', 'ahead'],
+  ]);
 });
 
 test('parsePage titles: best anchor wins, kickers stripped, short non-heading dropped; WSJ hex rule', () => {

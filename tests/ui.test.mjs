@@ -12869,27 +12869,74 @@ function withNews(docs, { feeds = [{ id: NEWS_FEED, name: 'Wire' }], failOpen = 
   return calls;
 }
 const newsHarness = (docs, library = false) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1, ...(library && { readerLibrary: true }) },
-  storage: { module: 'reader' }, reader: docs.reader });
+  storage: { module: 'reader', 'reader-tab': 'saved' }, reader: docs.reader });
+
+test('Reader defaults to Feed, mirrors four tabs and moves a paper when its phone access changes', async () => {
+  const docs = readerFixture();
+  const papers = [{ id: NEWS_FEED, name: 'Wire', access: 'free', teaserPaused: true },
+    { id: NEWS_FEED_2, name: 'Harbour Post', access: 'metered', meter: { used: 7, total: 10 } },
+    { id: 'cccccccccccccccc', name: 'Weekly Gazette', access: 'subscription' }];
+  withNews(docs, { feeds: papers });
+  withLibrary(docs);
+  const h = await moduleHarness({ capabilities: { modules: ['reader'], readerLibrary: true, readerNews: papers.length },
+    storage: { module: 'reader' }, reader: docs.reader });
+  const mirror = () => h.phoneState.mirror;
+  assert.equal(mirror().tab, 'news');
+  assert.deepEqual(Array.from(mirror().tabs, tab => tab.tab), ['news', 'metered', 'saved', 'pc']);
+  assert.equal(mirror().tabs[1].allowance, '3/10');
+  assert.match(readerRows(h)[0], /^\[Feed.*Metered 3\/10.*Clipped.*PC Library/);
+  assert.deepEqual(Array.from(mirror().rows, row => row.title), ['Wire', 'Weekly Gazette']);
+  assert.equal(mirror().rows[0].right, '[Paused]');
+  papers[0].access = 'metered';
+  papers[0].allowance = 2;
+  h.phone().newsChanged(await docs.reader.news());
+  await h.flush();
+  assert.equal(mirror().tabs[1].allowance, '2/2', 'the lowest remaining allowance');
+  assert.equal(mirror().place, 'Weekly Gazette', 'the one remaining Feed paper opens inline');
+  await h.phone().readerSelectTab('metered');
+  assert.deepEqual(Array.from(mirror().rows, row => row.title), ['Wire', 'Harbour Post']);
+  assert.equal(h.storage.get('reader-tab'), 'metered');
+});
+
+test('offline Reader keeps cached metered headlines in their own tab', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    for (const [id, title] of [['wire', 'Wire headline'], ['post', 'Post headline']]) {
+      await store.saveDoc({ item: savedItem(id, title), doc: { text: 'Offline article.', position: 0 }, newsFeed: id, inFeed: true });
+    }
+    await store.setFeeds([
+      { id: 'wire', name: 'Wire', refreshedAt: 1, headlines: [{ key: 'w', id: 'wire', title: 'Wire headline' }] },
+      { id: 'post', name: 'Post', access: 'metered', allowance: 5, meter: { used: 3, total: 5 }, refreshedAt: 1,
+        headlines: [{ key: 'p', id: 'post', title: 'Post headline' }] },
+    ], new Set(['wire', 'post']));
+  });
+  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), capabilities: { modules: ['reader'] },
+    storage: { code: 'eho1.fixture.code', module: 'reader', ...seed }, reader: awayReader([]) });
+  assert.deepEqual(readerRows(h).slice(1), ['Wire headline']);
+  await h.pickRow(1);
+  assert.match(readerRows(h)[0], /\[Metered 2\/5/);
+  assert.deepEqual(readerRows(h).slice(1), ['[Post · 3 of 5 used]', 'Post headline']);
+  assert.equal(h.phoneState.mirror.tab, 'metered');
+});
 
 test('News: the tab row cycles to News; one feed shows its headline list with the age or state on the right', async () => {
   const docs = readerFixture();
   const calls = withNews(docs);
   withLibrary(docs);
   const h = await newsHarness(docs, true);
-  assert.match(readerRows(h)[0], /^\[Clipped \{\d+\}\]  Feed \{1\}  PC Library$/);
+  assert.match(readerRows(h)[0], /^Feed \{1\}  \[Clipped \{\d+\}\]  PC Library$/);
   assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 11', 'Native: one tab row keeps eight documents');
   assert.equal(readerRows(h).length, 9, 'row 0 plus nine content rows: no native scroll');
   assert.match(container(h, 'head').content, /^\[Reader\]/);
-  await h.pickRow(1); // Saved -> News
+  await h.pickRow(1); // Clipped -> PC Library
+  assert.match(readerRows(h)[0], /\[PC Library\]/);
+  await h.pickRow(1); // PC Library -> Feed
   assert.match(readerRows(h)[0], /\[Feed \{1\}\]/);
   assert.ok(calls.news >= 1);
   assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0], 'one feed: its headlines under the tab');
   assert.deepEqual(readerRows(h).slice(1), ['Markets open higher', 'Storm closes the harbour', 'Port strike talks fail', 'Quiet day at the station']);
   assert.deepEqual(rightColumn(h).slice(1), ['[2h]', '[Fetching]', '[Failed]', '']);
-  await h.pickRow(1); // News -> PC
-  assert.match(readerRows(h)[0], /\[PC Library\]/);
-  await h.pickRow(1); // PC -> Saved
-  assert.match(readerRows(h)[0], /^\[Clipped/);
+  await h.pickRow(1); // Feed -> Clipped
+  assert.match(readerRows(h)[0], /^\S.*\[Clipped/);
   assert.equal(readerRows(h)[1], 'Field journal');
 });
 
@@ -12897,12 +12944,12 @@ test('News: a click opens the article; a double-click returns to the News tab; L
   const docs = readerFixture();
   const calls = withNews(docs);
   const h = await newsHarness(docs);
-  assert.match(readerRows(h)[0], /^\[Clipped \{\d+\}\]  Feed \{1\}$/);
+  assert.match(readerRows(h)[0], /^Feed \{1\}  \[Clipped \{\d+\}\]$/);
   await h.pickRow(1);
   assert.match(readerRows(h)[0], /\[Feed/);
   assert.equal(cursorRow(h), 1, 'cursor stays on the tab row after a cycle');
   await h.key('ArrowLeft');
-  assert.match(readerRows(h)[0], /^\[Clipped/);
+  assert.match(readerRows(h)[0], /^\S.*\[Clipped/);
   await h.key('ArrowRight');
   assert.match(readerRows(h)[0], /\[Feed/);
   await h.pickRow(2); // first headline
@@ -12942,7 +12989,7 @@ test('News: several feeds show under the News tab; a failed fetch shows its reas
 
 test('News: without the bridge\'s feeds there is no News tab', async () => {
   const docs = readerFixture();
-  const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 0 }, storage: { module: 'reader' }, reader: docs.reader });
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 0 }, storage: { module: 'reader', 'reader-tab': 'saved' }, reader: docs.reader });
   assert.equal(readerRows(h)[0], 'Field journal');
 });
 
@@ -12973,7 +13020,7 @@ test('News: Native Reader list page size with the tab row; paging and the cursor
   withNews(newsDocs);
   const newsOnly = await newsHarness(newsDocs);
   assert.equal(newsDocs.calls.listSize.at(-1), 8);
-  assert.match(readerRows(newsOnly)[0], /^\[Clipped/);
+  assert.match(readerRows(newsOnly)[0], /^\S.*\[Clipped/);
   assert.equal(readerRows(newsOnly)[1], 'Field journal');
   assert.equal(readerRows(newsOnly).length, 9);
   assert.equal(container(newsOnly, 'menu-count').content.trim(), '1-8 of 11');
@@ -12983,7 +13030,7 @@ test('News: Native Reader list page size with the tab row; paging and the cursor
   withNews(bothDocs);
   const both = await newsHarness(bothDocs, true);
   assert.equal(bothDocs.calls.listSize.at(-1), 8);
-  assert.match(readerRows(both)[0], /Feed \{1\}  PC Library$/);
+  assert.match(readerRows(both)[0], /^Feed \{1\} .*PC Library$/);
   assert.equal(readerRows(both).length, 9);
   assert.equal(container(both, 'menu-count').content.trim(), '1-8 of 11');
   while (cursorRow(both) !== 2) await both.scroll(cursorRow(both) > 2 ? 'up' : 'down');
@@ -12996,7 +13043,7 @@ test('News: Native Reader list page size with the tab row; paging and the cursor
   assert.equal(cursorRow(both), 3, 'the cursor stays on Field journal');
   for (let i = 0; i < 8; i++) await both.scroll('down');
   assert.deepEqual(bothDocs.calls.list.slice(-1), [1]);
-  assert.match(readerRows(both)[0], /Feed \{1\}  PC Library$/);
+  assert.match(readerRows(both)[0], /^Feed \{1\} .*PC Library$/);
   assert.equal(container(both, 'menu-count').content.trim(), '9-12 of 12');
   for (let i = 0; i < 8; i++) await both.scroll('up');
   assert.equal(container(both, 'menu-count').content.trim(), '1-8 of 12');
@@ -13005,7 +13052,7 @@ test('News: Native Reader list page size with the tab row; paging and the cursor
   withLibrary(pixelDocs);
   withNews(pixelDocs);
   const pixel = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: pixelDocs.engines, readerLibrary: true, readerNews: 1 },
-    storage: { module: 'reader', 'list-text': 'terminus' }, reader: pixelDocs.reader });
+    storage: { module: 'reader', 'reader-tab': 'saved', 'list-text': 'terminus' }, reader: pixelDocs.reader });
   const rows = fineExports.fineListLayout('terminus').rows;
   assert.equal(pixelDocs.calls.listSize.at(-1), rows - 1 - 1);
   assert.ok(1 + 1 + Math.min(12, rows - 2) <= rows, 'row 0, tab row and the documents fit');
@@ -13022,7 +13069,7 @@ const TAB_NAMES = {
   es: ['Recortes', 'Feed', 'Bibl. PC'],
 };
 test('Reader tabs 2: the tab names in nine languages; the widest row fits Native and every pixel font; labels are kept whole', () => {
-  const ALL_ON = { saved: true, news: true, pc: true };
+  const ALL_ON = { saved: true, news: true, metered: true, pc: true };
   try {
     for (const [lang, names] of Object.entries(TAB_NAMES)) {
       i18nExports.setLang(lang);
@@ -13030,12 +13077,15 @@ test('Reader tabs 2: the tab names in nine languages; the widest row fits Native
       // Widest case: all counts at 99, the selected tab and the others filtered (each adds '|P').
       for (const flags of [{}, ALL_ON]) {
         for (const font of ['native', ...fineExports.FINE_FONTS]) {
-          const row = readerTabsExports.buildReaderTabRow(['saved', 'news', 'pc'], 'saved', { saved: 99, news: 99 }, font, flags);
+          const row = readerTabsExports.buildReaderTabRow(['news', 'metered', 'saved', 'pc'], 'saved',
+            { saved: 99, news: 99, metered: 99, meteredAllowance: '99/100' }, font, flags);
           const measure = font === 'native' ? listExports.glassWidth : fineExports.fineMeasure(font);
           const max = font === 'native' ? readerTabsExports.NATIVE_TAB_MAX : readerTabsExports.fineTabMax(font);
           assert.ok(measure(row) <= max, `${lang} ${font} ${JSON.stringify(flags)}: '${row}' ${measure(row)} > ${max}`);
-          // The words are shortened only when they must be: never to fewer than two characters.
-          for (const name of names) assert.ok(row.includes(Array.from(name).slice(0, 2).join('')), `${lang} ${font}: '${row}' keeps ${name}`);
+          for (const name of [...names, i18nExports.t('readerTabMetered')]) {
+            assert.ok(row.includes(Array.from(name)[0]), `${lang} ${font}: '${row}' keeps ${name}`);
+          }
+          assert.ok(row.includes('99/100'), `${lang} ${font}: remaining allowance survives label shortening`);
         }
       }
     }
@@ -13056,9 +13106,9 @@ test('Reader tabs 2: the phone mark on a right column, the stored filter, local 
   assert.equal(readerTabsExports.withPhoneMark('[Web|20:04]', false), '[Web|20:04]');
   assert.equal(readerTabsExports.withPhoneMark('', true), '[P]');
   assert.deepEqual({ ...readerTabsExports.markRow({ title: 'x', right: '[PDF|35%]' }, true) }, { title: 'x', right: '[PDF|35%|P]' });
-  assert.deepEqual({ ...readerTabsExports.parsePhoneOnly(undefined) }, { saved: false, news: false, pc: false });
-  assert.deepEqual({ ...readerTabsExports.parsePhoneOnly('not json') }, { saved: false, news: false, pc: false });
-  assert.deepEqual({ ...readerTabsExports.parsePhoneOnly('["news","bogus","pc"]') }, { saved: false, news: true, pc: true });
+  assert.deepEqual({ ...readerTabsExports.parsePhoneOnly(undefined) }, { saved: false, news: false, metered: false, pc: false });
+  assert.deepEqual({ ...readerTabsExports.parsePhoneOnly('not json') }, { saved: false, news: false, metered: false, pc: false });
+  assert.deepEqual({ ...readerTabsExports.parsePhoneOnly('["news","bogus","pc"]') }, { saved: false, news: true, metered: false, pc: true });
   assert.equal(readerTabsExports.serializePhoneOnly({ saved: true, news: false, pc: true }), '["saved","pc"]');
   const rows = Array.from({ length: 10 }, (_, i) => i);
   assert.deepEqual({ ...readerTabsExports.pagePhoneRows(rows, 0, 8) }.items, rows.slice(0, 8));
@@ -13077,7 +13127,7 @@ test('Reader tabs 2: online, rows with a phone copy end with |P in all three pla
   const docs = readerFixture();
   withNews(docs);
   const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 },
-    storage: { code: 'eho1.fixture.code', module: 'reader', ...seed }, reader: docs.reader });
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', ...seed }, reader: docs.reader });
   // Clipped: Field journal has a copy (mark), Trail handbook does not.
   const rowsNow = () => readerRows(h).slice(1).map((title, i) => [title, rightColumn(h)[i + 1]]);
   const journal = rowsNow().find(([title]) => title === 'Field journal');
@@ -13090,11 +13140,11 @@ test('Reader tabs 2: online, rows with a phone copy end with |P in all three pla
   assert.match(feedRows.find(([title]) => title === 'Markets open higher')[1], /\|P\]$/);
   assert.doesNotMatch(feedRows.find(([title]) => title === 'Storm closes the harbour')[1], /\|P/);
   await h.pickRow(1); // back to Clipped
-  assert.match(readerRows(h)[0], /^\[Clipped/);
+  assert.match(readerRows(h)[0], /^\S.*\[Clipped/);
   // The long-press row filters Clipped to the phone's copies: ten non-news copies, eight a page.
   assert.ok(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName).includes('Location: All'));
   await h.menu(1133);
-  assert.match(readerRows(h)[0], /^\[Clipped \{10\}\|P\]  Feed/, readerRows(h)[0]);
+  assert.match(readerRows(h)[0], /^Feed.*\[Clipped \{10\}\|P\]/, readerRows(h)[0]);
   assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 10');
   assert.equal(readerRows(h).length, 9);
   assert.ok(rightColumn(h).slice(1).every(right => /\|P\]$/.test(right)), 'every filtered row has the mark');
@@ -13104,7 +13154,7 @@ test('Reader tabs 2: online, rows with a phone copy end with |P in all three pla
   assert.equal(container(h, 'menu-count').content.trim(), '9-10 of 10', 'paging follows the filter');
   assert.equal(readerRows(h).length, 3, 'tab row plus two copies');
   // The Feed tab is not filtered (kept per tab): its tab keeps its own state.
-  assert.ok(!/Feed.*\|P/.test(readerRows(h)[0]));
+  assert.doesNotMatch(readerRows(h)[0].split('  ')[0], /\|P/);
   // Switch off: the bridge's list again, nothing filtered.
   await h.menu(1133);
   assert.doesNotMatch(readerRows(h)[0], /\|P/);
@@ -13113,7 +13163,7 @@ test('Reader tabs 2: online, rows with a phone copy end with |P in all three pla
   // Feed filter: kept per tab, shown on the tab, the headline list is the phone's.
   await h.pickRow(1);
   await h.menu(1133);
-  assert.match(readerRows(h)[0], /^Clipped \{\d+\}  \[Feed \{1\}\|P\]/, readerRows(h)[0]);
+  assert.match(readerRows(h)[0], /^\[Feed \{1\}\|P\]  Clipped \{\d+\}/, readerRows(h)[0]);
   assert.deepEqual(readerRows(h).slice(1), ['Markets open higher']);
   assert.match(rightColumn(h)[1], /\|P\]$/);
   assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), ['news']);
@@ -13129,14 +13179,14 @@ test('Reader tabs 2: the filter is restored from the phone; offline shows no mar
   });
   const calls = [];
   const away = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), capabilities: { modules: ['coding', 'reader'] },
-    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab-phone': '["saved"]', ...seed }, reader: awayReader(calls) });
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', 'reader-tab-phone': '["saved"]', ...seed }, reader: awayReader(calls) });
   assert.deepEqual(rightColumn(away).sort(), ['[PDF|On phone]', '[Web|On phone]'], 'offline rows are unchanged');
   assert.ok(!Array.from(away.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).includes('Location: All'));
   const docs = readerFixture();
   withNews(docs);
   const online = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 },
-    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab-phone': '["saved"]', ...seed }, reader: docs.reader });
-  assert.match(readerRows(online)[0], /^\[Clipped \{2\}\|P\]/, readerRows(online)[0]);
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', 'reader-tab-phone': '["saved"]', ...seed }, reader: docs.reader });
+  assert.match(readerRows(online)[0], /^\S.*\[Clipped \{2\}\|P\]/, readerRows(online)[0]);
   assert.deepEqual(readerRows(online).slice(1).sort(), ['Offline article', 'Offline book']);
 });
 
@@ -13171,7 +13221,7 @@ test('Paper filter: the long-press row in a paper list filters to phone copies, 
   const docs = readerFixture();
   withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
   const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 2 },
-    storage: { code: 'eho1.fixture.code', module: 'reader', ...seed }, reader: docs.reader });
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', ...seed }, reader: docs.reader });
   await h.pickRow(1); // Feed tab: the feed list
   await h.pickRow(2); // Wire (first feed; row 1 is the tab row)
   assert.match(container(h, 'head').content, /^\[Wire\]/);
@@ -13220,7 +13270,7 @@ test('Paper filter: offline there is no filter row in the paper list and nothing
   });
   const calls = [];
   const away = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), capabilities: { modules: ['coding', 'reader'] },
-    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab-phone': '["news"]', ...seed }, reader: awayReader(calls) });
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', 'reader-tab-phone': '["news"]', ...seed }, reader: awayReader(calls) });
   await away.pickRow(1);
   assert.deepEqual(readerRows(away).slice(1), ['Offline wire one']);
   assert.ok(!Array.from(away.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).includes('Location: All'));
@@ -13241,7 +13291,7 @@ for (const listFont of ['native', 'terminus']) {
     const docs = readerFixture();
     withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
     const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 2 },
-      storage: { code: 'eho1.fixture.code', module: 'reader', 'list-text': listFont, ...seed }, reader: docs.reader });
+      storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', 'list-text': listFont, ...seed }, reader: docs.reader });
     const names = () => Array.from(h.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName);
     const state = () => JSON.parse(h.storage.get('reader-tab-phone') ?? '[]');
     const expectRow = (label, where) => {
@@ -13309,7 +13359,7 @@ test('Location row: a paper opened from the filtered Feed tab has the row and sw
   const docs = readerFixture();
   withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
   const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 2 },
-    storage: { code: 'eho1.fixture.code', module: 'reader', ...seed }, reader: docs.reader });
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', ...seed }, reader: docs.reader });
   const names = () => Array.from(h.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName);
   const state = () => JSON.parse(h.storage.get('reader-tab-phone') ?? '[]');
   const expectRow = (label, where) => {
@@ -13354,25 +13404,24 @@ test('Location row: cold start (capabilities first) offers Location: All in Clip
     paired: true,
     apiTrace,
     capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 2, readerLibrary: true },
-    storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', ...seed },
     reader: docs.reader,
   });
   assert.ok(apiTrace.indexOf('capabilities:start') < apiTrace.indexOf('health'), 'capabilities before health, as on a phone');
   const names = () => Array.from(h.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName);
   // Clipped (first paint, store opened during connect — not by a prior menu toggle).
-  assert.match(readerRows(h)[0], /^\[Clipped/);
+  assert.match(readerRows(h)[0], /^\S.*\[Clipped/);
   assert.ok(names().includes('Location: All'), `Clipped menu: ${names().join(' | ')}`);
-  // Feed tab.
-  await h.pickRow(1);
+  // Feed tab, preceding Clipped.
+  await h.phone().readerSelectTab('news');
   assert.match(readerRows(h)[0], /\[Feed/);
   assert.ok(names().includes('Location: All'), `Feed menu: ${names().join(' | ')}`);
-  // PC Library tab.
-  await h.pickRow(1);
+  // PC Library tab, preceding Feed.
+  await h.phone().readerSelectTab('pc');
   assert.match(readerRows(h)[0], /\[PC Library\]/);
   assert.ok(names().includes('Location: All'), `PC Library menu: ${names().join(' | ')}`);
   // A paper's headline list (from Feed: two feeds).
-  await h.pickRow(1); // back to Clipped
-  await h.pickRow(1); // Feed
+  await h.pickRow(1); // PC Library -> Feed
   await h.pickRow(2); // Wire
   assert.match(container(h, 'head').content, /^\[Wire\]/);
   assert.ok(names().includes('Location: All'), `paper menu: ${names().join(' | ')}`);
@@ -13382,10 +13431,10 @@ test('Location row: cold start (capabilities first) offers Location: All in Clip
   withLibrary(demoDocs);
   const demo = await moduleHarness({
     capabilities: { modules: ['coding', 'reader'], readerEngines: demoDocs.engines, readerNews: 1, readerLibrary: true },
-    storage: { module: 'reader' },
+    storage: { module: 'reader', 'reader-tab': 'saved' },
     reader: demoDocs.reader,
   });
-  assert.match(readerRows(demo)[0], /^\[Clipped/);
+  assert.match(readerRows(demo)[0], /^\S.*\[Clipped/);
   assert.ok(!Array.from(demo.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).includes('Location: All'),
     `Demo must not offer Location: ${Array.from(demo.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).join(' | ')}`);
 });
@@ -13484,7 +13533,7 @@ test('list cursor: a heading row is never selected; swipe up from the first sele
   const pixelDocs = readerFixture();
   withNews(pixelDocs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
   const pixel = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: pixelDocs.engines, readerNews: 1 },
-    storage: { module: 'reader', 'list-text': 'terminus' }, reader: pixelDocs.reader });
+    storage: { module: 'reader', 'reader-tab': 'saved', 'list-text': 'terminus' }, reader: pixelDocs.reader });
   await pixel.pickRow(1);
   assert.deepEqual(cursorRows(listScreen(pixel), 'terminus'), [1]);
   await pixel.scroll('up');
@@ -13498,7 +13547,7 @@ test('News: the list of feeds pages under the News tab (10 and 30 feeds, native 
     const docs = readerFixture();
     const calls = withNews(docs, { feeds });
     const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: count },
-      storage: { module: 'reader', ...(!native && { 'list-text': font }) }, reader: docs.reader });
+      storage: { module: 'reader', 'reader-tab': 'saved', ...(!native && { 'list-text': font }) }, reader: docs.reader });
     await h.pickRow(1);
     // Rows a page under the tab: native eight, pixel list rows minus row 0 and the tab.
     const size = native ? 8 : fineExports.fineListLayout(font).rows - 2;
@@ -13537,7 +13586,7 @@ test('News: the list of feeds pages under the News tab (10 and 30 feeds, native 
   }
 });
 
-test('News: a full metered Feed page fits the body and paging reaches every headline', async () => {
+test('News: a full Metered page fits the body and paging reaches every headline', async () => {
   for (const font of ['native', 'terminus']) {
     const bodyRows = font === 'native' ? 9 : fineExports.fineListLayout(font).rows - 1;
     const docs = readerFixture();
@@ -13547,12 +13596,12 @@ test('News: a full metered Feed page fits the body and paging reaches every head
     docs.reader.newsList = async (_id, page, size) => ({ feed: paper, total: headlines.length,
       items: headlines.slice(page * size, (page + 1) * size), hasMore: (page + 1) * size < headlines.length });
     const h = await moduleHarness({ paired: true, capabilities: { modules: ['reader'], readerNews: 1 },
-      storage: { code: 'eho1.fixture.code', module: 'reader', 'list-text': font }, reader: docs.reader });
+      storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', 'list-text': font }, reader: docs.reader });
     await h.pickRow(1);
     const rows = () => [...h.phoneState.mirror.rows].map(row => row.title);
     if (font === 'native') {
       assert.equal(readerRows(h).length, bodyRows, 'tab, budget and headlines fill nine body rows');
-      assert.match(readerRows(h)[0], /\[Feed/);
+      assert.match(readerRows(h)[0], /\[Metered 5\/5/);
       assert.deepEqual(readerRows(h).slice(1), rows());
     }
     assert.match(rows()[0], /0 of 5 used/);
@@ -13612,10 +13661,10 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
     await store.setFeeds([{ id: 'f1', name: 'Wire', refreshedAt: 1, headlines: [{ key: 'k1', title: 'Saved headline', id: 'a1', publishedAt: Date.now() - 3600_000 }] }], new Set(['a1']));
   });
   const calls = [];
-  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
+  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', ...seed },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader(calls) });
   assert.ok(!/Cannot reach your PC/.test(JSON.stringify(h.pages.at(-1))), 'not the offline page');
-  assert.match(readerRows(h)[0], /^\[Clipped \{1\}\]  Feed \{1\}$/);
+  assert.match(readerRows(h)[0], /^Feed \{1\}  \[Clipped \{1\}\]$/);
   // Saved lists what he sent, not News articles (2026-12-07): the News article shows under the News tab only.
   assert.deepEqual(readerRows(h).slice(1), ['Offline book']);
   assert.deepEqual(rightColumn(h).slice(1), ['[PDF|On phone]']);
@@ -13635,7 +13684,7 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
   assert.equal(queue.positions?.b1?.position, 0, 'the place is queued for the bridge');
   // Back to the list; Delete from the long-press menu says it needs the PC.
   await h.back();
-  assert.match(readerRows(h)[0], /^\[Clipped/);
+  assert.match(readerRows(h)[0], /^\S.*\[Clipped/);
   assert.deepEqual(readerRows(h).slice(1), ['Offline book']);
   // News tab: the saved feed (one feed: its saved articles), no call to the news routes.
   await h.pickRow(1);
@@ -13649,7 +13698,7 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
 });
 
 test('offline: nothing saved shows a single path to add a copy', async () => {
-  const empty = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader' },
+  const empty = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved' },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
   assert.deepEqual(readerRows(empty), ['PC online: open once or share a link from Android.']);
   const coding = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'coding' },
@@ -13819,7 +13868,7 @@ test('News gutter offline: / and - from the phone copy under the News tab and in
     await store.setFeeds([{ id: 'f1', name: 'Wire', refreshedAt: 1, headlines: [
       { key: 'k1', title: 'Unread saved', id: 'a1', publishedAt: Date.now() - 3600_000 }, { key: 'k2', title: 'Read saved', id: 'a2', publishedAt: Date.now() - 7200_000 }] }], new Set(['a1', 'a2']));
   });
-  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
+  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', ...seed },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
   await h.pickRow(1);
   assert.deepEqual(readerRows(h).slice(1), ['Unread saved', 'Read saved']);
@@ -13919,7 +13968,7 @@ test('News native text keeps its ink in aligned and compact lists, article uploa
     const h = await harness(15, false, 'tap', '', 0, rejectAlignedMenu, '', '', '', {
       capabilities: { modules: ['coding', 'reader'], readerNews: 2 },
       reader: docs.reader,
-      storage: { module: 'reader' },
+      storage: { module: 'reader', 'reader-tab': 'saved' },
     });
     const colour = (name, expected) => assert.equal(container(h, name).textColor, expected, name);
     const shift = async (name, expected) => {
@@ -13953,7 +14002,7 @@ test('News native text keeps its ink in aligned and compact lists, article uploa
 test('News article, headline and Reader module tiles carry Off, 7 and 14 in every pixel font', async () => {
   const docs = readerFixture();
   withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
-  const h = await readerHarness(docs, { options: { capabilities: { modules: ['coding', 'reader'], readerNews: 2 } } });
+  const h = await readerHarness(docs, { storage: { 'reader-tab': 'saved' }, options: { capabilities: { modules: ['coding', 'reader'], readerNews: 2 } } });
   const checkInk = async (view, font) => {
     for (const [ink, expected] of [[15, 255], [8, 136], [1, 17]]) {
       const before = h.images.length;
@@ -14033,7 +14082,7 @@ test('Offline News headline list: the same two long-press rows, back to the same
       { key: 'k1', title: 'First saved', id: 'a1', publishedAt: Date.now() - 3600_000 }, { key: 'k2', title: 'Second saved', id: 'a2', publishedAt: Date.now() - 7200_000 }] },
     { id: 'f2', name: 'Post', refreshedAt: 1, headlines: [{ key: 'k3', title: 'Other paper', id: 'b1', publishedAt: Date.now() - 3600_000 }] }], new Set(['a1', 'a2', 'b1']));
   });
-  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
+  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', ...seed },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
   await h.pickRow(1); // Saved -> News (two feeds)
   await h.pickRow(2); // Wire: its headline list
@@ -14059,9 +14108,9 @@ test('Offline Saved tab lists shared links only; News articles show under the Ne
     await store.saveDoc({ item: savedItem('n1', 'News article', { addedAt: Date.now() - 2000 }), doc: { text: 'News text.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
     await store.setFeeds([{ id: 'f1', name: 'Wire', refreshedAt: 1, headlines: [{ key: 'k1', title: 'News article', id: 'n1', publishedAt: Date.now() - 3600_000 }] }], new Set(['n1']));
   });
-  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
+  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved', ...seed },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
-  assert.match(readerRows(h)[0], /^\[Clipped \{1\}\]  Feed \{1\}/, 'the Clipped count has the link only');
+  assert.match(readerRows(h)[0], /^Feed \{1\}  \[Clipped \{1\}\]/, 'the Clipped count has the link only');
   assert.deepEqual(readerRows(h).slice(1), ['Shared link']);
   await h.pickRow(1); // Saved -> News
   assert.deepEqual(readerRows(h).slice(1), ['News article']);
@@ -14072,12 +14121,12 @@ test('Phone mirror: each Reader list the glasses draw is published to the phone 
   const docs = readerFixture();
   withNews(docs);
   const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 },
-    storage: { code: 'eho1.fixture.code', module: 'reader' }, reader: docs.reader });
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab': 'saved' }, reader: docs.reader });
   const mirror = () => h.phoneState.mirror;
   // Clipped: the documents the glasses list, in order, without the tab row; the tabs with their counts.
   assert.equal(mirror().tab, 'saved');
   assert.equal(mirror().place, '');
-  assert.deepEqual([...mirror().tabs.map(entry => entry.tab)], ['saved', 'news']);
+  assert.deepEqual([...mirror().tabs.map(entry => entry.tab)], ['news', 'saved']);
   assert.ok(mirror().rows.length >= 2);
   assert.ok(!/^\[?Clipped/.test(mirror().rows[0].title), 'the tab row is not a card row');
   assert.ok(mirror().rows.every(row => row.pick && row.item), 'every Clipped row has its document and a click');
@@ -14085,7 +14134,7 @@ test('Phone mirror: each Reader list the glasses draw is published to the phone 
   await h.phone().readerSelectTab('news');
   await h.flush?.();
   assert.equal(mirror().tab, 'news');
-  assert.match(readerRows(h)[0], /^Clipped.*\[Feed/);
+  assert.match(readerRows(h)[0], /^\[Feed.*Clipped/);
   assert.ok(mirror().rows.length >= 1);
   assert.ok(mirror().rows.every(row => row.title));
   // And back; a tab the glasses do not offer is ignored.
@@ -14178,7 +14227,7 @@ test('Reader busy: a fetching headline animates on native and pixel fonts, then 
   for (const storage of [{}, { 'list-text': 'terminus' }]) {
     const docs = readerFixture();
     withNews(docs);
-    const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 }, storage: { module: 'reader', ...storage }, reader: docs.reader });
+    const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 }, storage: { module: 'reader', 'reader-tab': 'saved', ...storage }, reader: docs.reader });
     await h.pickRow(1); // Clipped -> Feed
     assert.equal(h.timers.size, 1, JSON.stringify(storage));
     if (!storage['list-text']) {

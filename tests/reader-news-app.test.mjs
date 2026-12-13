@@ -123,11 +123,12 @@ test('every language: the News labels fit the native right column (242 px) and t
 const INDEX = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
 
-function phoneNews({ feeds = [], fail = null } = {}) {
+function phoneNews({ feeds = [], fail = null, starter = false } = {}) {
   const { document } = parseHTML(INDEX);
   const calls = { news: 0, change: [], changed: 0, reveal: [] };
   const state = { feeds: feeds.map(feed => ({ ...feed })), preload: 10 };
   const answer = () => ({ ok: true, preload: state.preload, feeds: state.feeds.map(feed => ({ ...feed })),
+    ...(starter && { canAddFreePapers: !state.feeds.some(feed => feed.preset === 'bbc') }),
     presets: [{ id: 'bloomberg', name: 'Bloomberg front page', kind: 'rss', paper: 'Bloomberg', paywall: true }, { id: 'nyt', name: 'New York Times top stories', kind: 'rss', paper: 'The New York Times', paywall: true },
       { id: 'cnn', name: 'CNN front page', kind: 'page', paper: 'CNN', paywall: false }] });
   const api = {
@@ -139,6 +140,8 @@ function phoneNews({ feeds = [], fail = null } = {}) {
         kind: change.add.kind ?? (change.add.preset === 'cnn' ? 'page' : 'rss'),
         onlyReadable: true, refreshedAt: 0, items: 0, ready: 0, subscriber: 0, failed: 0, fetching: 0, error: '' });
       if (change.remove) state.feeds = state.feeds.filter(feed => feed.id !== change.remove);
+      if (change.addFreePapers) state.feeds.push({ ...FEED, id: 'bbbbbbbbbbbbbbbb', name: 'BBC', preset: 'bbc' });
+      if (change.retry) state.feeds = state.feeds.map(feed => feed.id === change.retry ? { ...feed, teaserPaused: false } : feed);
       if (change.preload !== undefined) state.preload = change.preload;
       if (change.preloadMode) state.feeds = state.feeds.map(feed => (feed.id === change.preloadMode.id ? { ...feed, preloadMode: change.preloadMode.value } : feed));
       if (change.onlyReadable) state.feeds = state.feeds.map(feed => (feed.id === change.onlyReadable.id ? { ...feed, onlyReadable: change.onlyReadable.value } : feed));
@@ -158,6 +161,28 @@ function phoneNews({ feeds = [], fail = null } = {}) {
   return { document, phone, calls, $, click, buttons, press };
 }
 const FEED = { id: 'aaaaaaaaaaaaaaaa', name: 'Wire', url: 'https://example.com/feed.xml', onlyReadable: true, refreshedAt: Date.now() - 600_000, items: 20, ready: 10, subscriber: 3, failed: 1, fetching: 0, error: '', chrome: false };
+
+test('phone News offers the starter action and a per-paper retry with localized pause text', async () => {
+  i18n.setLang('en');
+  for (const feeds of [[], [{ ...FEED, teaserPaused: true, site: 'example.com' }]]) {
+    const p = phoneNews({ feeds, starter: true });
+    p.phone.render(true);
+    await settle();
+    assert.equal(p.$('news-add-free').hidden, false);
+    assert.equal(p.$('news-add-free').classList.contains('link'), feeds.length > 0);
+    if (feeds.length) {
+      assert.match(p.$('news-list').textContent, /Subscriber-only: sign in to example\.com in the PC’s Chrome/);
+      p.press('Retry');
+      await settle();
+      assert.deepEqual(p.calls.change.at(-1), { retry: FEED.id });
+      assert.equal(p.document.querySelector('.news-retry'), null);
+    }
+    p.click(p.$('news-add-free'));
+    await settle();
+    assert.deepEqual(p.calls.change.at(-1), { addFreePapers: true });
+    assert.equal(p.$('news-add-free').disabled, true);
+  }
+});
 
 test('phone Settings > Reader > News feeds: presets with one tap, the status line, the switch, remove, an address, the preload', async () => {
   i18n.setLang('en');

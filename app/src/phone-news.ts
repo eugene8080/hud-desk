@@ -21,7 +21,7 @@ export type NewsDeps = {
   // The bridge has News feeds, the Reader is a module and the phone is connected.
   offered(): boolean;
   // The feeds changed: the app reads the bridge's capabilities again (the glasses' News row).
-  changed(): void;
+  changed(overview: NewsOverview): void;
   // Opens the Settings folds that hold an element, and scrolls to it (phone.ts revealSetting).
   reveal?(id: string): void;
 };
@@ -41,6 +41,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => doc.getElementById(id) as T;
   const section = $('news-feeds'), list = $('news-list'), presets = $('news-presets'), presetNote = $('news-preset-note');
   const addButton = $<HTMLButtonElement>('news-add'), form = $<HTMLFormElement>('news-form');
+  const addFree = $<HTMLButtonElement>('news-add-free');
   const urlInput = $<HTMLInputElement>('news-url'), nameInput = $<HTMLInputElement>('news-name');
   const kindSelect = $<HTMLSelectElement>('news-kind'), urlLabel = $('news-url-label');
   const presetSelect = $<HTMLSelectElement>('news-preset'), presetAdd = $<HTMLButtonElement>('news-preset-add');
@@ -76,9 +77,9 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     try {
       overview = await api.reader.changeNews(body);
       status.textContent = tr('newsSaved');
-      deps.changed();
+      deps.changed(overview);
       // The new feed's first read takes a moment: its status line is read again after it.
-      if ('add' in body) setTimeout(() => { if (shown) void load(); }, 4000);
+      if ('add' in body || 'addFreePapers' in body || 'retry' in body) setTimeout(() => { if (shown) void load(); }, 4000);
     } finally { busy = false; draw(); }
   }
   const run = (body: NewsChange, target: HTMLElement = status) => change(body).catch(e => { target.textContent = (e as Error).message || tr('readerNotDone'); });
@@ -90,6 +91,13 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     url.dir = 'ltr';
     item.append(url);
     for (const line of feedStatus(feed)) item.append(el(doc, 'p', 'note', line));
+    if (feed.teaserPaused) {
+      const retry = el(doc, 'button', 'sec news-retry', tr('newsRetry'));
+      retry.type = 'button';
+      retry.disabled = busy;
+      retry.addEventListener('click', () => { void run({ retry: feed.id }); });
+      item.append(retry);
+    }
     // A feed whose site is not on 'Fetch through the PC's Chrome': the button opens that part.
     if (feed.chrome === false && deps.reveal) {
       const open = el(doc, 'button', 'sec news-open-chrome', tr('newsOpenChromeList'));
@@ -139,16 +147,17 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     for (const [value, text] of [['ahead', tr('newsModeAhead')], ['open', tr('newsModeOpen')]] as const) {
       const option = el(doc, 'option', '', text);
       option.setAttribute('value', value);
-      option.selected = (feed.preloadMode ?? 'ahead') === value;
+      option.selected = (currentAccess === 'metered' ? 'open' : feed.preloadMode ?? 'ahead') === value;
       mode.append(option);
     }
-    mode.disabled = busy;
+    mode.disabled = busy || currentAccess === 'metered';
     mode.addEventListener('change', () => {
       const value = optionsOf(mode).find(option => option.selected)?.getAttribute('value') === 'open' ? 'open' : 'ahead';
       void run({ preloadMode: { id: feed.id, value } });
     });
     modeLabel.append(el(doc, 'span', '', `${tr('newsModeLabel')} `), mode);
-    item.append(modeLabel, el(doc, 'p', 'note', tr('newsModeNote')));
+    item.append(modeLabel);
+    if (currentAccess === 'metered') item.append(el(doc, 'p', 'note', tr('newsMeteredOnOpen')));
     const label = el(doc, 'label', 'check');
     const box = el(doc, 'input');
     box.type = 'checkbox';
@@ -182,6 +191,9 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     if (loadError && !overview) list.append(el(doc, 'p', 'note', loadError));
     // The presets not added yet, as one select + Add; the address form for anything else.
     const full = feeds.length >= MAX_FEEDS;
+    addFree.hidden = overview?.canAddFreePapers === undefined;
+    addFree.className = feeds.length ? 'link' : '';
+    addFree.disabled = busy || full || !overview?.canAddFreePapers;
     const unused = (overview?.presets ?? []).filter(preset => !feeds.some(feed => feed.preset === preset.id));
     const picked = optionsOf(presetSelect).find(option => option.selected)?.getAttribute('value')
       ?? presetSelect.querySelector('option')?.getAttribute('value') ?? '';
@@ -225,6 +237,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     status.textContent = '';
     draw();
   });
+  addFree.addEventListener('click', () => { void run({ addFreePapers: true }); });
   presetAdd.addEventListener('click', () => {
     const id = presetPick || optionsOf(presetSelect).find(option => option.selected)?.getAttribute('value') || '';
     if (!id) return;

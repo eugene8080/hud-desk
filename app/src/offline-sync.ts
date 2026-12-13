@@ -114,9 +114,11 @@ export async function syncOffline(store: OfflineStore, api: SyncApi, options: Sy
     const wanted: { feed: { id: string; name: string }; headline: { key: string; title: string; publishedAt?: number; id: string } }[] = [];
     for (const feed of overview.feeds) {
       const before = saved.find(f => f.id === feed.id);
+      const details = { id: feed.id, name: feed.name, access: feed.access, allowance: feed.allowance, meter: feed.meter, teaserPaused: feed.teaserPaused };
       // 'When I open it' feeds fetch nothing in the background: they keep the articles that were opened.
-      if (feed.preloadMode === 'open') {
-        feeds.push({ id: feed.id, name: feed.name, refreshedAt: before?.refreshedAt ?? 0, headlines: (before?.headlines ?? []).filter(h => store.has(h.id)) });
+      if (feed.preloadMode === 'open' || feed.access === 'metered') {
+        const headlines = (before?.headlines ?? []).filter(h => store.has(h.id));
+        feeds.push({ ...details, refreshedAt: before?.refreshedAt ?? 0, headlines });
         continue;
       }
       const ready: { key: string; title: string; publishedAt?: number; id: string }[] = [];
@@ -127,7 +129,7 @@ export async function syncOffline(store: OfflineStore, api: SyncApi, options: Sy
         if (!list.hasMore || !list.items.length) break;
       }
       for (const h of ready.slice(0, maxPerFeed)) { inFeed.add(h.id); wanted.push({ feed: { id: feed.id, name: feed.name }, headline: h }); }
-      feeds.push({ id: feed.id, name: feed.name, refreshedAt: feed.refreshedAt, headlines: ready.slice(0, maxPerFeed) });
+      feeds.push({ ...details, refreshedAt: feed.refreshedAt, headlines: ready.slice(0, maxPerFeed) });
     }
     // A few at a time. The batch's own articles are never evicted to make room for each other: when the phone copy is full of
     // pinned documents and this feed's articles, the rest are skipped (Settings says the copy is over its limit).
@@ -149,6 +151,7 @@ export async function syncOffline(store: OfflineStore, api: SyncApi, options: Sy
     }
     if (full) result.skipped += Math.max(0, missing.length - done);
     // The snapshot lists only what is on the phone.
+    if (cancelled()) throw new Stop();
     await store.setFeeds(feeds.map(f => ({ ...f, headlines: f.headlines.filter(h => store.has(h.id)) })), inFeed);
   }
 
