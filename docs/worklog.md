@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.311 (app only, bridge 1.0.306): worker hud-rail-wrap (Codex GPT-6.2 Sol, c139df6) merged: a ring swipe on the HUD wraps through the offered modules both ways, also with the No-PC test switch on; one module does not repaint (Eugene, 2026-12-13). Full suite 1,971 passed, 2 skipped, 0 failed (worker). Open: his G2 check.
+
 2026-12-13 UTC worker hud-rail-wrap (Codex GPT-6, task `task_11391cc61502`, NOT merged). HUD ring swipes wrap
 between the first and last offered modules in either direction. A swipe with one offered module sends no image
 updates. The ring regressions reproduced the clamp on beta 1.0.310 with both the full and No-PC module lists.
