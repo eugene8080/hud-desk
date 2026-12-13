@@ -173,15 +173,15 @@ function aiDocumentProgress(chat: AiDetail) {
   const { done, total } = chat.progress;
   return done === total ? t('aiDocumentCombining') : t('aiDocumentProgress', String(done), String(total));
 }
-export function aiTranscript(chat: AiDetail) {
+export function aiTranscript(chat: AiDetail, showEngineChange = false) {
   let text = '';
-  let openingOffset: number | undefined;
+  let answerOffset: number | undefined, engineChangeOffset: number | undefined, aiAnswerIndex: number | undefined;
   const changes = chat.engineChanges ?? [];
   let changeIndex = 0;
   const addChanges = (after: number) => {
     while (changes[changeIndex]?.after === after) {
       if (text) text += '\n\n';
-      openingOffset = text.length;
+      engineChangeOffset = text.length;
       text += t('aiEngineNow', aiStatusModel(changes[changeIndex++]));
     }
   };
@@ -189,7 +189,10 @@ export function aiTranscript(chat: AiDetail) {
     addChanges(index);
     if (text) text += '\n\n';
     // Use the stored role so Markdown quotes inside a question or answer never become reply anchors.
-    if (role === 'assistant') openingOffset = text.length;
+    if (role === 'assistant') {
+      answerOffset = text.length;
+      aiAnswerIndex = index;
+    }
     let note = '';
     const answerEngine = engine ?? chat.engine;
     if (role === 'assistant' && notice === 'web quota fallback') {
@@ -218,5 +221,7 @@ export function aiTranscript(chat: AiDetail) {
       chat.pending + (progress ? '\n' + progress : '');
   }
   if (chat.error) text += (text ? '\n\n' : '') + aiTurnFailure(chat);
-  return { text, openingOffset };
+  // A model switch can show its confirmation immediately. Reopening from the list starts at the latest reply.
+  const openingOffset = showEngineChange ? engineChangeOffset ?? answerOffset : answerOffset ?? engineChangeOffset;
+  return { text, openingOffset, aiAnswerIndex };
 }

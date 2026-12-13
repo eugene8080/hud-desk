@@ -144,7 +144,7 @@ type Screen = (
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
       strip?: GlassModule }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
@@ -1018,10 +1018,10 @@ function flipReader(s: TextScreen, delta: number, refreshAtEnd = true): boolean 
       else if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }))) throw new Error(tr('pageRejected'));
       if (current !== s) return;
       s.offset = target;
-      // Returning to the live end of a Coding conversation can receive the next reply.
+      // Returning to the live end of a Coding or AI Chat conversation can receive the next reply.
       // A raw terminal snapshot still needs the explicit swipe past the end to refresh.
       if (s.pageTarget === target && target === pages.length - 1 && s.responsePage !== undefined &&
-        s.reader?.coding && !isAiHandle(s.reader.coding.handle)) s.reading = false;
+        s.reader?.coding) s.reading = false;
       savePlace(s);
       await inputHint(true);
       if (current !== s) return;
@@ -1877,12 +1877,13 @@ async function setReaderText(mode: ReaderText, screen: Screen | null = current) 
     return;
   }
   const atEnd = (s.offset ?? 0) >= pages.length - 1;
+  const atAiAnswer = s.aiAnswerIndex !== undefined && s.offset === s.responsePage;
   const before = pages.slice(0, s.offset ?? 0).reduce((count, page) => count + readerChars(page.text), 0);
   s.fine = mode === 'native' ? undefined : mode;
   const next = readerLayout(s);
   let index = 0, seen = 0;
   while (index < next.length - 1 && seen + readerChars(next[index].text) <= before) seen += readerChars(next[index++].text);
-  s.offset = atEnd ? next.length - 1 : index;
+  s.offset = atAiAnswer ? s.responsePage : atEnd ? next.length - 1 : index;
   s.openAtResponse = false;
   await show(s);
 }
@@ -1906,13 +1907,15 @@ function keepReaderLine(before: TextScreen, after: TextScreen) {
 }
 
 async function updateText(title: string, text: string, openingOffset?: number, position: 'live' | 'page' | 'line' | 'response' = 'live',
-  coding?: { conversationText: string; codingReplyPending: boolean }) {
+  liveReply?: { conversationText: string; codingReplyPending: boolean } | { aiAnswerIndex: number | undefined }) {
   if (current?.kind !== 'text') return;
   const screen = current;
   const write = async () => {
-    const active = () => current === screen && ((position !== 'live' && !coding) || !screen.reader || !screen.reading);
+    const active = () => current === screen && ((position !== 'live' && !liveReply) || !screen.reader || !screen.reading);
     if (!active()) return;
-    const next = { ...screen, title, text, openingOffset: openingOffset ?? screen.openingOffset, ...coding,
+    const next = { ...screen, title, text,
+      openingOffset: liveReply && 'aiAnswerIndex' in liveReply ? openingOffset : openingOffset ?? screen.openingOffset,
+      ...liveReply,
       ...(screen.reader instanceof ChatReader && screen.reader.content()),
     };
     if (next.openingOffset !== screen.openingOffset || next.conversationText !== screen.conversationText) next.pageText = undefined;
@@ -1929,7 +1932,7 @@ async function updateText(title: string, text: string, openingOffset?: number, p
     if (screen.fine) { if (!await paintFine(screen, next.offset ?? 0, next)) return; }
     else if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }))) throw new Error('Glasses rejected the live text update. Retrying.');
     if (active()) {
-      Object.assign(screen, { title, text: next.text, openingOffset: next.openingOffset, offset: next.offset, ...coding,
+      Object.assign(screen, { title, text: next.text, openingOffset: next.openingOffset, offset: next.offset, ...liveReply,
         pages: next.pages, pageText: next.pageText, responsePage: next.responsePage,
         voiceLines: 'voiceLines' in next ? next.voiceLines : undefined,
         messageLines: 'messageLines' in next ? next.messageLines : undefined });
@@ -4664,7 +4667,7 @@ async function pickAiEngine(selected: AiSummary | null, cancel: Up,
         .then(async chat => {
           if (created && isPhoneAi(chat.id)) phone?.refreshAiChats();
           if (current !== picker) return;
-          const result = await openAi(chat.id, back, chat);
+          const result = await openAi(chat.id, back, chat, undefined, !created);
           // A new chat whose speak/reader page failed leaves no empty row: delete the just-created
           // chat. Safer than creating only on first send (the bridge already made the chat). Do not
           // delete when the user left mid-open (result 'left').
@@ -4761,7 +4764,7 @@ function aiPanelModel(model: string) {
   return label;
 }
 
-async function openAi(id: string, back: () => void, known?: AiDetail, notice?: string): Promise<'opened' | 'failed' | 'left'> {
+async function openAi(id: string, back: () => void, known?: AiDetail, notice?: string, showEngineChange = false): Promise<'opened' | 'failed' | 'left'> {
   const owner = current;
   const goBack = () => { selectThread(null); back(); };
   try {
@@ -4778,8 +4781,8 @@ async function openAi(id: string, back: () => void, known?: AiDetail, notice?: s
       noteAiCalendar(id, snapshot);
       if (snapshot !== chat) t.model = aiPanelModel(aiStatusModel(snapshot));
       const activityState = snapshot.working ? 'working' : 'waiting';
-      const transcript = aiTranscript(snapshot);
-      return { ...transcript, conversationText: transcript.text, model: t.model, aiModelLabel: aiStatusModel(snapshot), activityState, reportedSeconds: snapshot.elapsedSeconds,
+      const transcript = aiTranscript(snapshot, showEngineChange);
+      return { ...transcript, model: t.model, aiModelLabel: aiStatusModel(snapshot), activityState, reportedSeconds: snapshot.elapsedSeconds,
         activityLabel: readerStatus(activityState, 0, 0, true) };
     };
     const source = { title: t.title, coding: t, load,
@@ -9048,10 +9051,14 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
               if (current !== screen) return;
             }
           }
-          const { text, openingOffset } = aiTranscript(chat);
-          const newAnswer = openingOffset !== undefined && openingOffset !== screen.openingOffset;
-          if (newAnswer || (!screen.reading && text !== screen.text)) {
-            await updateText(screen.title, text, openingOffset, newAnswer ? 'response' : 'live');
+          const { text, openingOffset, aiAnswerIndex } = aiTranscript(chat);
+          if (!screen.reading && text !== screen.text) {
+            // The phone shows a streamed turn in history at the same index as its final answer.
+            // Select its first page once and keep the current page as it grows.
+            const newAnswer = aiAnswerIndex !== undefined && aiAnswerIndex > (screen.aiAnswerIndex ?? -1);
+            const sameAnswer = aiAnswerIndex !== undefined && aiAnswerIndex === screen.aiAnswerIndex;
+            const position = newAnswer ? 'response' : sameAnswer && !chat.pending && !chat.error ? 'page' : 'live';
+            await updateText(screen.title, text, openingOffset, position, { aiAnswerIndex });
           }
           if (current === screen) noteAiCalendar(t.handle.slice(3), chat);
         }

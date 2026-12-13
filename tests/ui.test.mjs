@@ -3278,9 +3278,91 @@ test('AI Chat opens on the first line of the latest answer in Native, including 
   assert.equal(container(h, 'body').content.trim(), '> Latest answer');
 });
 
+test('AI Chat keeps an OpenRouter phone stream at the first row through completion, including the phone preview', async () => {
+  const drawn = [];
+  const previewContext = {
+    clearRect() { drawn.length = 0; }, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, strokeRect() {},
+    measureText: text => ({ width: text.length * 9 }), fillText: (text, x, y) => drawn.push({ text, x, y }),
+  };
+  const chat = chatRecord({ id: 'phone:survey', item: null, engine: 'openrouter-phone', model: 'fixture/model' });
+  const backend = new Map([['chats', JSON.stringify([chat])]]);
+  let stream;
+  const h = await moduleHarness({ paired: false, healthError: new Error('Failed to fetch'), previewContext, phoneAiBackend: backend,
+    storage: { code: '', module: 'ai', 'ai-openrouter-phone-key': 'invented-test-key' },
+    phoneAiFetch: async url => url.endsWith('/chat/completions')
+      ? new Response(new ReadableStream({ start(controller) { stream = controller; } }), { headers: { 'Content-Type': 'text/event-stream' } })
+      : Response.json({ data: [{ id: 'fixture/model', name: 'Fixture model' }] }),
+  });
+  const push = content => stream.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\n'));
+  const poll = async () => { await Promise.all([...h.timers.values()].map(fn => fn())); await h.flush(); };
+  const firstRows = () => {
+    const body = container(h, 'body');
+    return [body.content.split('\n')[0], drawn.find(row => row.x === body.xPosition && row.y === body.yPosition + 5)?.text];
+  };
+  const top = '> Start of the survey answer.';
+  await h.phone().openAiChat(chat.id);
+  h.elements.get('reply-text').value = 'Summarize the survey.';
+  h.elements.get('reply-form').listeners.submit({ preventDefault() {} });
+  h.elements.get('send-reply').listeners.click();
+  await h.flush();
+  assert.ok(stream, h.elements.get('reply-status').textContent || container(h, 'body').content);
+  push(top.slice(2));
+  await h.flush();
+  await poll();
+  assert.deepEqual(firstRows(), [top, top]);
+  push('\n' + Array.from({ length: 27 }, (_, i) => 'Survey finding ' + (i + 1)).join('\n'));
+  await h.flush();
+  await poll();
+  assert.deepEqual(firstRows(), [top, top], 'new chunks append below the visible first page');
+  assert.match(statusHint(h), /Pg2\/5$/);
+  stream.enqueue(new TextEncoder().encode('data: [DONE]\n\n'));
+  stream.close();
+  await h.flush();
+  await poll();
+  assert.deepEqual(firstRows(), [top, top], 'completion preserves the page');
+  await h.scroll('down');
+  await h.flush();
+  assert.deepEqual(firstRows(), ['Survey finding 9', 'Survey finding 9']);
+  assert.match(statusHint(h), /Pg3\/5$/);
+  await h.back();
+  await h.pickRow(3);
+  await h.flush();
+  assert.deepEqual(firstRows(), [top, top], 'reopening from the list starts the answer again');
+});
+
+test('AI Chat opens a whole reply at its first row and freezes earlier pages while browsing', async () => {
+  const record = chatRecord({ history: [
+    { role: 'user', content: 'Earlier question' },
+    { role: 'assistant', content: 'Earlier answer' },
+  ] });
+  const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: fakeAi([record]).api });
+  const reply = first => [{ role: 'user', content: 'Next question' }, { role: 'assistant', content:
+    [first, ...Array.from({ length: 21 }, (_, i) => 'Detail ' + (i + 1))].join('\n') }];
+  const poll = async () => { await Promise.all([...h.timers.values()].map(fn => fn())); await h.flush(); };
+  await h.pickRow(3);
+  record.history.push(...reply('Latest answer starts here'));
+  await poll();
+  assert.match(container(h, 'body').content, /^> Latest answer starts here\n/);
+  await h.scroll('up');
+  const earlier = container(h, 'body').content;
+  const counter = statusHint(h);
+  record.history.push(...reply('New answer while browsing'));
+  await poll();
+  assert.equal(container(h, 'body').content, earlier);
+  assert.equal(statusHint(h), counter);
+  record.engineChanges = [{ after: record.history.length, engine: 'local', model: 'fixture' }];
+  await h.back();
+  await h.pickRow(3);
+  assert.match(container(h, 'body').content, /^> New answer while browsing\n/);
+});
+
 test('AI Chat Continue in Terminus opens at the start of a long reply with Markdown quotes', async () => {
   const reply = ['First line of this answer', '> Quoted material', ...Array.from({ length: 36 }, (_, i) => `Reply line ${i + 1}`)].join('\n');
-  const fake = fakeAi([chatRecord({ history: [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: reply }] })]);
+  const first = 'First line of this answer';
+  const entry = { role: 'assistant', content: first };
+  const record = chatRecord({ working: true, history: [{ role: 'user', content: 'Earlier question' }, entry] });
+  const fake = fakeAi([record]);
   const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'email', 'reader-text': 'terminus', 'reader-turn-bg': 'none' },
     mail: mailFixture().fixture, ai: fake.api });
   await h.pickRow(2);
@@ -3292,7 +3374,13 @@ test('AI Chat Continue in Terminus opens at the start of a long reply with Markd
   const expected = page => tile(fineExports.renderFineScreen(page, 'terminus', { left: '', right: '' }, 15, 'none', true)[0]);
   const visible = () => tile(h.images.findLast(image => image.containerName === 'fine-0').imageData);
   assert.ok(pages.length > 1);
-  assert.equal(visible(), expected(pages[0]), 'the first tile shows the start of the answer');
+  assert.equal(visible(), expected({ ...pages[0], text: '> ' + first, userTurns: [0] }), 'Continue opens the partial answer');
+  entry.content = reply;
+  await Promise.all([...h.timers.values()].map(fn => fn())); await h.flush();
+  assert.equal(visible(), expected(pages[0]), 'additional chunks fill the page from the start of the answer');
+  record.working = false;
+  await Promise.all([...h.timers.values()].map(fn => fn())); await h.flush();
+  assert.equal(visible(), expected(pages[0]), 'completion preserves the first tile');
   await h.scroll('down');
   assert.equal(visible(), expected(pages[1]), 'a swipe continues to the next page of the answer');
 });
