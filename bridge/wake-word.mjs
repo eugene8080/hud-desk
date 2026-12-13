@@ -16,6 +16,7 @@ const IDLE_MS = 8000;
 const FRAME_BYTES = 2560;
 const VAD_FRAME_BYTES = 640; // 20 ms.
 const END_SILENCE_FRAMES = 24;
+const PREVIEW_SILENCE_FRAMES = 12;
 const START_SPEECH_FRAMES = 3;
 const POSTROLL_FRAMES = 8;
 const MAX_CAPTURE_FRAMES = 200;
@@ -48,7 +49,7 @@ function frameRms(pcm, offset) {
 }
 
 function createEndpoint() {
-  let frames = 0, consecutive = 0, lastSpeech = 0, noise = 25;
+  let frames = 0, consecutive = 0, lastSpeech = 0, lastPreview = 0, noise = 25;
   return pcm => {
     for (let offset = 0; offset < pcm.length && frames < MAX_CAPTURE_FRAMES; offset += VAD_FRAME_BYTES) {
       frames++;
@@ -63,6 +64,12 @@ function createEndpoint() {
       if (lastSpeech && frames - lastSpeech >= END_SILENCE_FRAMES) {
         return { speechBytes: lastSpeech * VAD_FRAME_BYTES, endBytes: (lastSpeech + POSTROLL_FRAMES) * VAD_FRAME_BYTES };
       }
+    }
+    // Give the same snapshot to Whisper early, without ending capture. If the
+    // speaker continues, the final endpoint gets a new snapshot instead.
+    if (lastSpeech > lastPreview && frames - lastSpeech >= PREVIEW_SILENCE_FRAMES) {
+      lastPreview = lastSpeech;
+      return { previewBytes: (lastSpeech + POSTROLL_FRAMES) * VAD_FRAME_BYTES };
     }
   };
 }

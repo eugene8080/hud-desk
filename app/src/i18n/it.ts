@@ -1438,6 +1438,7 @@ export const it: Record<Key, string> = {
   wakeSpeak: "Pronuncia un comando",
   wakeUnknown: "Comando non riconosciuto",
   wakeFailed: "Impossibile eseguire il comando",
+  wakeLastPage: "Pagina {0} (ultima pagina)",
   wakeUnavailable: "Parola di attivazione non disponibile. Controlla la connessione diretta al PC, i modelli e la trascrizione.",
   wakePaused: "Ascolto in pausa",
   wakePausedBackground: "Ascolto in pausa: HUD Desk è in background",

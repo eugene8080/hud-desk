@@ -2,17 +2,19 @@
 
 Updated: 2026-12-13 UTC
 
-The **Hey Jarvis wake word** switch is off by default in **Settings → Hey Jarvis**. The card also shows the listening status, command examples and battery test. With the switch on, a directly paired PC bridge and the glasses in use, the phone and HUD display **Listening**. Say **Hey Jarvis**. Numbers appear beside the available targets on the current view. Say **Select four**, **Number four**, or **Four** to activate target 4. The app accepts the displayed number in English, including common speech-to-text variants such as **to**, **too** and **for**.
+The **Hey Jarvis wake word** switch is off by default in **Settings → Hey Jarvis**. The card also shows the listening status, command examples and battery test. With the switch on, a directly paired PC bridge and the glasses in use, the phone and HUD display **Listening**. Say **Hey Jarvis**. Numbers appear beside the available targets and the **Jarvis** strip displays words as they are recognised. Say **Select four**, **Number four**, or **Four** to activate target 4. The app accepts the displayed number in English, including common speech-to-text variants such as **to**, **too** and **for**.
 
 The Settings status shows the reason in red when listening pauses. A disconnected or reconnecting pair of glasses pauses listening until the phone reports a connection. Background activity, dictation and a confirmed not-worn reading can also pause it. The app trusts a negative wear reading after the sensor has reported that the glasses were worn. When the SDK omits the wear reading on reconnect, the app clears the earlier reading and uses the current connection state.
 
 | Navigation | Actions on the current view |
 | --- | --- |
-| Open Coding, Open Email, Open Messaging, Open Reader, Open AI Chat, Open Markets, Back to HUD | Next page, Previous page, New chat, Refresh |
+| Coding, Email, Messaging, Reader, AI Chat, Markets, Back to HUD or HUD | Next, Previous, New chat, Refresh, Select N or N, Page N, N percent |
 
-New chat opens a new AI Chat with the configured default. Paging and refresh use the existing page controls where available. Commands can tolerate one small spelling error in a longer word. The app matches the whole phrase and accepts no dictated messages or arbitrary actions as wake commands.
+New chat opens a new AI Chat with the configured default. Say **AI Chat** for that module and **Messaging** for messages. Earlier forms such as **Open Coding** and **Next page** still work. Commands can tolerate one small spelling error in a longer word. The app matches the whole phrase and accepts no dictated messages or arbitrary actions as wake commands.
 
-Numbers follow the visible rows, including the individual Reader tabs, the in-app Action Menu and HUD rail. Reader actions such as a chat's image and link are available from the action line when that page offers them. The firmware owns the long-press menu. Open the equivalent in-app Action Menu with `Ctrl+,` or a phone-preview hold on a page with a menu. Native app lists patch their text and pixel pages patch their tiles, so the phone preview follows the numbered page. A firmware-rendered plain list already on screen when Jarvis is enabled uses the app's compact text layout on its first wake. Double-click clears the numbers. An unmatched or unavailable command briefly shows a one-line note on the source screen.
+**Page 165** jumps directly to that numbered page in a reply, thread, document, Markets view or paged list. Say digits or a number such as **one hundred sixty-five**, through 9,999. Reader uses physical PDF pages when available and rendered pages otherwise. A request beyond the end goes to the last page and shows its number. **85 percent** or **85%** jumps to the corresponding text position in a structured Reader document.
+
+Numbers follow the visible rows, including the individual Reader tabs, the in-app Action Menu and HUD rail. Reader actions such as a chat's image and link are available from the action line when that page offers them. The firmware owns the long-press menu. Open the equivalent in-app Action Menu with `Ctrl+,` or a phone-preview hold on a page with a menu. Native app lists patch their text and pixel pages patch their tiles, so the phone preview follows the numbered page. A firmware-rendered plain list already on screen when Jarvis is enabled uses the app's compact text layout on its first wake. Double-click clears the numbers. The final strip shows what Jarvis heard and the matched command or **Not a command** for about a second.
 
 ## Licence and runtime
 
@@ -25,7 +27,7 @@ OpenWakeWord's implementation is Apache-2.0. The upstream project licenses its b
 
 The installed CLI accepted the 1.05 MB candidate package. Even Hub's published CLI upload limit is 100 MB. Both runtime placements fit on size alone. The bridge keeps inference off the phone and lets this prototype reuse the existing transcription route. The phone still keeps the glasses audio stream and the private network connection active, so the PC CPU figure cannot predict battery drain. [Even Hub upload validation](https://hub.evenrealities.com/docs/cli/scripting) · [Even G2 microphone format](https://hub.evenrealities.com/docs/enterprise/evenhub#microphone-audio) · [ONNX Runtime Web deployment](https://onnxruntime.ai/docs/tutorials/web/deploy.html) · [Pinned WASM assets](https://unpkg.com/onnxruntime-web@1.23.2/dist/?meta)
 
-While listening, the phone sends 16 kHz mono PCM packets to the paired PC's authenticated, private wake-word endpoint. The detector resets its audio context for each lease and can reuse the loaded ONNX models. After a wake, the bridge checks 20 ms energy frames for speech and returns an endpoint after 480 ms of quiet. The app retains a four-second cap and sends the captured command once to the configured transcription engine. The bridge warms local Whisper on first listen. Cloud transcription uses the configured provider. A hold or active dictation has microphone priority. Listening also pauses on a reported not-worn, in-case or disconnected state, or when the glasses page or phone WebView leaves the foreground. The app waits for the previous detector stop acknowledgement before taking a new lease. When listening receives no PCM for three seconds, it logs the interruption and cycles the microphone. The app also tries one reopen after 700 ms without PCM after the numbers appear. A bridge lease expires after eight seconds without packets.
+While listening, the phone sends 16 kHz mono PCM packets to the paired PC's authenticated, private wake-word endpoint. The detector resets its audio context for each lease and can reuse the loaded ONNX models. After a wake, the bridge checks 20 ms energy frames for speech and returns an endpoint after 480 ms of quiet. It offers a transcription snapshot after 240 ms of quiet. The app also sends snapshots during longer commands and uses the same transcription path as dictation. If a snapshot contains the final audio, it reuses the transcript. The four-second capture cap still applies. The bridge warms local Whisper on first listen. Cloud transcription uses the configured provider. A hold or active dictation has microphone priority. Listening also pauses on a reported not-worn, in-case or disconnected state, or when the glasses page or phone WebView leaves the foreground. The app waits for the previous detector stop acknowledgement before taking a new lease. When listening receives no PCM for three seconds, it logs the interruption and cycles the microphone. The app also tries one reopen after 700 ms without PCM after the numbers appear. A bridge lease expires after eight seconds without packets.
 
 The bridge logs a numbered `start`, `wake` and `stop` event as each happens. A stop includes its reason, such as an explicit stop, an idle timeout or a detector failure. The event records contain only the process-local session number, event type and lifecycle details.
 
@@ -111,6 +113,21 @@ To repeat the HTTP comparison, generate the command clips, configure the local W
 pwsh -NoProfile -File scripts/wake-word-samples.ps1 -Commands
 node scripts/benchmark-wake-word-round2.mjs
 ```
+
+### Round 3 latency
+
+Run `node scripts/benchmark-wake-word-round2.mjs --captions` with the same generated fixtures and voice setup. This mode replays the command capture in real time through the private HTTP routes. It compares beta 1.0.321 with the caption build at the same 160 ms packet size, using six clips each of **Refresh**, **Open Coding** and **Open AI Chat**. Both builds matched 18/18 clips. The timing after capture measures the wait for text, including any part of the interim transcription still running.
+
+| Stage, median milliseconds | 1.0.321 | Round 3 |
+| --- | ---: | ---: |
+| Listening lease setup | 1.0 | 0.8 |
+| Wake after the phrase ends | 24.7 | 25.1 |
+| Command capture | 1,760 | 1,760 |
+| Silence after speech before capture closes | 564 | 564 |
+| Wait for text after capture closes | 468 | 303 |
+| Command matching | 0.1 | 0.1 |
+
+In the official G2 simulator, a live **page nine** caption appeared over the numbered Coding rows with no page rebuild. The final **Page 9000** command produced one destination rebuild and the caption confirmed **Page 5 (last page)**. Both captures were sent to Telegram. Both builds completed a separate 34-command replay with an 800 ms fixture delay for list loads. In back-to-back commands, the native numbering cue took about 5–6 ms before and 13–14 ms with captions. Numbering on the HUD took 29 and 50 ms. Transcript to destination took about 3–5 ms for cached HUD transitions and 818–823 ms for delayed Coding list turns in both builds. Physical G2 timing and battery measurements remain open.
 
 ## Battery test on glasses and phone
 

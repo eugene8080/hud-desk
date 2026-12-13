@@ -1474,6 +1474,7 @@ export const en = {
   wakeSpeak: "Say a command",
   wakeUnknown: "Not a command",
   wakeFailed: "Could not run command",
+  wakeLastPage: "Page {0} (last page)",
   wakeUnavailable: "Wake word unavailable. Check the direct PC bridge, its wake-word models, and transcription.",
   wakePaused: "Listening paused",
   wakePausedBackground: "Listening paused: HUD Desk is in the background",

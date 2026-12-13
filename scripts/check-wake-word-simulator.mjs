@@ -8,6 +8,7 @@ const fixture = `http://127.0.0.1:${process.env.ORCA_GLASS_SIM_PORT ?? 8797}`;
 const cdp = process.env.ORCA_GLASS_CDP_PORT ?? 9336;
 const output = '.local/wake-word/simulator';
 const baseline = process.env.ORCA_GLASS_WAKE_BASELINE === '1';
+const captions = process.env.ORCA_GLASS_WAKE_CAPTIONS === '1';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const targets = await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json();
@@ -62,9 +63,10 @@ function native(entries, prefix, method) {
   });
 }
 
-async function trigger(command, longer) {
+async function trigger(command, longer, preview) {
   const params = new URLSearchParams({ command });
   if (longer) params.set('long', '1');
+  if (preview) params.set('preview', preview);
   const response = await fetch(`${fixture}/__fixture/wake?${params}`, { method: 'POST' });
   assert.equal(response.status, 204);
 }
@@ -103,7 +105,8 @@ async function command(phrase, { surface = 'native', screenshot, duringLoad, rec
     await until(async () => (await logs(cue.id)).some(entry => entry.message.includes('no microphone audio, reopening')), 'silent microphone watchdog');
   }
   if (screenshot) await shot(screenshot);
-  const final = await until(async () => (await logs(wake.id)).find(entry => entry.message.includes('Jarvis fixture transcript ')), 'final transcript');
+  const final = await until(async () => (await logs(wake.id)).find(entry => entry.message.startsWith('Jarvis fixture transcript ') &&
+    !JSON.parse(entry.message.slice('Jarvis fixture transcript '.length)).preview), 'final transcript');
   const finalAt = JSON.parse(final.message.slice('Jarvis fixture transcript '.length)).at;
   await until(listening, 'listening again');
   const changes = await logs(final.id);
@@ -121,6 +124,27 @@ try {
       await command('Open Coding.');
       await command('Back to HUD.');
     }
+  } else if (captions) {
+    await command('Coding.', { surface: 'hud' });
+    const since = await mark();
+    await trigger('Page 9000.', false, 'page nine');
+    const caption = async content => native(await logs(since), 'Native call ', 'textContainerUpgrade').find(entry =>
+      entry.data.containerName === 'jarvis-caption' && entry.data.content.includes(content));
+    const live = await until(() => caption('[Jarvis] page nine'), 'live Jarvis caption');
+    const liveChanges = await logs(since);
+    assert.ok(native(liveChanges, 'Native call ', 'textContainerUpgrade').some(entry =>
+      entry.data.containerName === 'body' && /^ \d+\. /m.test(entry.data.content)), 'live caption shares the numbered page');
+    assert.equal(native(liveChanges, 'Native call ', 'rebuildPageContainer').length, 0, 'interim text preserves the page');
+    await until(async () => native(await logs(live.id), 'Native done ', 'textContainerUpgrade').some(entry =>
+      entry.name === 'jarvis-caption'), 'painted interim caption');
+    await shot('jarvis-live-transcript');
+    const final = await until(() => caption('[Jarvis] Page 9000. · Page 5 (last page)'), 'clamped page confirmation');
+    await until(async () => native(await logs(final.id), 'Native done ', 'textContainerUpgrade').some(entry =>
+      entry.name === 'jarvis-caption'), 'painted final caption');
+    await shot('jarvis-final-transcript');
+    await until(listening, 'listening after page jump');
+    assert.equal(native(await logs(since), 'Native call ', 'rebuildPageContainer').length, 1, 'direct jump only renders the destination');
+    console.log('Verified live transcript, numbered rows and clamped page confirmation in the simulator.');
   } else {
     await command('Select one.', { surface: 'hud', screenshot: 'jarvis-numbered-hud', recover: true });
     await command('Next page.', { screenshot: 'jarvis-numbered-list' });
@@ -146,6 +170,6 @@ try {
     const { data } = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     await writeFile(`${output}/jarvis-settings.png`, Buffer.from(data, 'base64'));
   }
-  await writeFile(`${output}/timing-${baseline ? 'before' : 'after'}.json`, JSON.stringify(measurements, null, 2));
+  await writeFile(`${output}/timing-${captions ? 'captions' : baseline ? 'before' : 'after'}.json`, JSON.stringify(measurements, null, 2));
   console.log(`Verified ${measurements.length} commands through the simulator.`);
 } finally { socket.close(); }
