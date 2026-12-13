@@ -1,6 +1,6 @@
 # HUD Watch bridge API v1
 
-Updated: 2026-12-11 UTC
+Updated: 2026-12-13 UTC
 
 The HUD Desk bridge serves smaller JSON responses for the Garmin Connect IQ app at `https://<pc>.<tailnet>.ts.net:8443`. On the watch, Garmin Connect sends requests from the phone over Tailscale. The simulator sends them from the PC. Every `/api/watch/*` request on the main bridge, including CORS preflight, must pass the bridge's configured private-host gate. The public relay does not serve these routes. A request that carries `Tailscale-Funnel-Request` (any value) is outside the gate (`403 private-route`), like `cf-ray` today, so a misconfigured Funnel on the private port cannot open mail, chat, coding or the watch routes.
 
@@ -10,13 +10,13 @@ Run `npm run watch:key -- new` from the bridge checkout and copy the printed key
 
 The watch key authorizes only `/api/watch/*`. Other authenticated endpoints handle it like an invalid credential. The bridge pairing token also authorizes watch requests. A private-host request with a missing or invalid credential gets HTTP 401 `unauthorized`. A request outside the private-host gate gets HTTP 403 `private-route`. Private-host CORS preflight returns HTTP 204 without a bearer.
 
-One route takes no bearer: `GET` / `HEAD` `/api/watch/img/<token>`, the photo link. Connect IQ's `Communications.makeImageRequest` cannot send an `Authorization` header, so the watch first gets a one-time link with its key (`POST /api/watch/chat/photo`) and then fetches the link. The token in the path is the credential. On the main bridge the private-host gate applies to the link as to every other watch route. When the optional public image listener is on, Garmin's internet image servers fetch an absolute HTTPS URL on that listener instead (see Chat photos below); that listener has no private-host gate, no bearer check and no other routes.
+One route takes no bearer: `GET` / `HEAD` `/api/watch/img/<token>`, the photo link. A client using Connect IQ's `Communications.makeImageRequest` first gets a one-time link with its key (`POST /api/watch/chat/photo`). The token in that link authenticates the image fetch. On the main bridge the private-host gate applies to the link as to every other watch route. When the optional public image listener is on, Garmin's internet image servers fetch an absolute HTTPS URL on that listener instead (see Chat photos below); that listener has no private-host gate, no bearer check and no other routes.
 
 ## Transport and limits
 
 Responses are UTF-8 `application/json`. Errors use the HTTP status and `{ "ok": false, "error": "<code>" }`. JSON POST bodies are UTF-8 objects up to 8,192 bytes. Oversize uploads get 413 `too-large`. Malformed JSON and invalid fields get 400 `bad-request`. Unknown method and path combinations get 404 `not-found`.
 
-Summary JSON is at most 160 bytes. The photo link answers a JPEG of at most 61,440 bytes. Every other answer is at most 8,192 bytes. Display text has its terminal escapes, controls and Markdown formatting removed, and whitespace runs collapse. Field limits count Unicode code points and include a trailing `…` when clipped. The byte budget can shorten display text further or reduce the number of rows. Keep handles, IDs and choice values verbatim when sending them back to the bridge.
+Summary JSON is at most 160 bytes. An inline PNG answer from `POST /api/watch/chat/photo` is at most 33,024 bytes, including JSON fields. The photo link answers a JPEG of at most 61,440 bytes. Every other JSON answer is at most 8,192 bytes. Display text has its terminal escapes, controls and Markdown formatting removed, and whitespace runs collapse. Field limits count Unicode code points and include a trailing `…` when clipped. The byte budget can shorten display text further or reduce the number of rows. Keep handles, IDs and choice values verbatim when sending them back to the bridge.
 
 ## Status
 
@@ -135,7 +135,17 @@ or, when the public image listener is configured and started:
 { "url": "https://<pc>.<tailnet>.ts.net/api/watch/img/<token>", "w": 454, "h": 303, "src": { "w": 3000, "h": 2000 } }
 ```
 
-The bridge reads the image from Beeper (read only) and prepares the JPEG before it answers, so the fetch is quick. `w` and `h` are the size in pixels of the JPEG behind the link. `src` is the size in pixels of the source picture after EXIF rotation, as FFmpeg decodes it (the bridge measures it with FFmpeg, not with a parser of its own); every answer has it, with or without `crop`. `url` is a path on the same origin as the request when the public listener is off (prefix it with the bridge origin the watch uses for its other requests). When the public listener is on, `url` is an absolute HTTPS URL on that listener's configured origin.
+The bridge reads the image from Beeper (read only) and prepares the image before answering. `w` and `h` are the dimensions of the encoded image in pixels. `src` gives the source dimensions after EXIF rotation, as measured by FFmpeg. `url` is a path on the same origin as the request when the public listener is off (prefix it with the bridge origin the watch uses for its other requests). When the public listener is on, `url` is an absolute HTTPS URL on that listener's configured origin.
+
+#### Inline PNG
+
+To decode the PNG on the watch, send `{ "id": "<chat id>", "msg": "<message id>", "png": 454 }`. The `png` field accepts the numbers `454` and `320`. The authenticated response has this shape:
+
+```json
+{ "png": "<base64 PNG>", "w": 454, "h": 303, "src": { "w": 3000, "h": 2000 } }
+```
+
+The PNG fits within the requested square, keeps its aspect ratio, and never enlarges. The bridge tries palettes of 256, 128, 64 and 32 colours with ordered dithering. If the PNG is still over 24,576 bytes, the bridge keeps the 32-colour palette and shrinks the longer side by about 10% per attempt down to 160 pixels. If the smallest attempt still exceeds the cap, the route returns `502 image-failed`. The `png` string uses standard base64 without line breaks and is at most 32,768 characters. This mode delivers the image in the POST response and issues no link.
 
 #### Crop (zoom and pan, 2026-12-10)
 
@@ -145,7 +155,7 @@ To show part of the picture sharply, add `crop`, a rectangle in source pixels af
 { "id": "<chat id>", "msg": "<message id>", "crop": { "x": 1000, "y": 500, "w": 800, "h": 600 } }
 ```
 
-The answer is then `{ url, w, h, src, crop }`:
+The answer adds `crop` to either response shape. For a link request:
 
 ```json
 { "url": "/api/watch/img/<token>", "w": 454, "h": 341, "src": { "w": 4000, "h": 3000 }, "crop": { "x": 1000, "y": 500, "w": 800, "h": 600 } }
@@ -153,23 +163,23 @@ The answer is then `{ url, w, h, src, crop }`:
 
 - `x`, `y`, `w` and `h` are integers. `crop` present but not a plain object (including `null`), any of the four missing or not a finite integer (`1.5`, `"10"`, a number JSON reads as infinite such as `1e400`), or `w` or `h` below 1: 400 `bad-request`, before the bridge reads anything from Beeper.
 - The bridge clamps the rectangle to the picture: a negative `x` or `y` moves that edge to 0, and a rectangle past the right or bottom edge stops there. The `crop` in the answer is the clamped rectangle the bridge used. Example: `{ "x": -100, "y": 2900, "w": 300, "h": 300 }` on a 4000 x 3000 picture answers `"crop": { "x": 0, "y": 2900, "w": 200, "h": 100 }`. Nothing left after clamping (for example `x` at or past `src.w`, or `x + w` at or below 0): 400 `bad-request`; the message keeps its `photo` flag.
-- The JPEG is that region, fitted in 454 x 454 with its aspect ratio kept and never enlarged: a 200 x 200 crop answers a 200 x 200 JPEG (enlarging it for the screen is the watch's job). The 61,440-byte limit and the steps to meet it (quality first, then size) are the same as for the whole picture, so `w` x `h` can be smaller than the fitted size for a very detailed region.
+- The image is that region, fitted to the requested inline size or to 454 x 454 for a link, with its aspect ratio kept. A 200 x 200 crop stays at 200 x 200 if it fits the byte limit for the chosen mode. The PNG reduces its palette first, and the link JPEG reduces its compression quality first. Both can then reduce dimensions.
 - Typical use: open the photo without `crop`, read `src`, then ask for the rectangle in view at each zoom or pan step.
-- The other rules are unchanged: the watch key, the one-time link (60 seconds, 3 fetches, at most 8 live), and `502 image-failed` (a crop the decoder refuses, or one that no size fits, removes the message's `photo` flag like any other).
+- Both modes use the watch key. A crop the decoder refuses, or one that cannot fit the byte limit, returns `502 image-failed` and removes the message's `photo` flag.
 - Without `crop` the answer has no `crop` field.
 
 The bridge keeps each downloaded picture in memory, keyed by chat and message, until 5 minutes after its last use (a request with or without `crop` is a use). At most 4 pictures and 64 MB in total are kept; the least recently used goes first. Another request for a kept picture does not read Beeper. A failed download is not kept, and a picture whose conversion fails with `image-failed` is dropped. The pictures are never written to disk and are gone after a bridge restart.
 
 Why absolute: Connect IQ's `Communications.makeImageRequest` is not fetched by the phone. Garmin's image servers on the internet fetch the URL, convert it and forward it through Garmin Connect. A tailnet-only bridge (`tailscale serve` to the main port) is unreachable to them, so every opened photo needs a public entry point for this route only.
 
-- 400 `bad-request`: a missing or invalid `id` or `msg`, a malformed `crop`, or a `crop` with nothing left after clamping (see Crop above).
+- 400 `bad-request`: a missing or invalid `id` or `msg`, a `png` value other than the numbers `454` and `320`, any `jpeg` field, a malformed `crop`, or a `crop` with nothing left after clamping (see Crop above).
 - 404 `photo-unavailable`: the message has no image, or the chat has no message with that ID.
 - 503 `images-unavailable`: the bridge has no FFmpeg. The bridge checks this before it downloads anything.
 - 502 `image-failed`: the decoder refused the picture (for example, a format it does not support or corrupt data), or no size fits the byte limit.
 - 503 `chat-unavailable`: Beeper is not configured.
 - Beeper errors while reading the image (for example `502 beeper-response` for an asset over 25 MB) keep their status and code.
 
-Each call prepares a new JPEG and issues a new link. The bridge converts one photo at a time. Each conversion decodes the whole source picture again (decoded pixels are not kept): measured 2026-12-10 with FFmpeg 9.1, a 4000 x 3000 JPEG kept in memory answered in about 180-240 ms with or without `crop` (6.2 MB source) and 125-135 ms (1.1 MB source); the first request for a picture also downloads it and measures its size once.
+The bridge prepares a new image on each call and converts one photo at a time. Each conversion decodes the source picture again. The first request for a picture also downloads it and measures its size. In link mode, FFmpeg 9.1 measurements on 2026-12-10 with kept 4000 x 3000 JPEGs were about 180–240 ms for a 6.2 MB source and 125–135 ms for a 1.1 MB source, with or without `crop`.
 
 ### `GET` / `HEAD` `/api/watch/img/<token>`
 
@@ -317,3 +327,4 @@ The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtu
 - Photo zoom (2026-12-10): `src` in every `POST /api/watch/chat/photo` answer; optional `crop` (source pixels after EXIF rotation, clamped, 400 when malformed or empty, never enlarged) answered with the clamped `crop`; downloaded pictures kept in memory 5 minutes after the last use (at most 4 and 64 MB).
 - Explicit Coding write/read error codes and >= 500 reason logging (2026-12-11, additive v1): `409 terminal-closed`, `409 read-only`, `502 send-uncertain` (must not auto-resend), `503 orca-unavailable`. Watch reason logs use the `/api/diag/page` character allowlist and a 200-character cap.
 - Dictation uploads (2026-12-11, additive v1) add the part route, the final upload query fields and `bytes` on transcribe responses where the recording length is known.
+- Inline chat photos (2026-12-13, additive v1) accept `png: 454` or `png: 320` to deliver an indexed PNG in the authenticated POST response.

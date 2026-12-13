@@ -4,9 +4,12 @@ import { articlePlainText } from '../app/src/chat-article.mjs';
 import { BeeperError } from './beeper.mjs';
 import { BRIDGE_VERSION } from './version.mjs';
 import { WatchError, WATCH_AUDIO_BYTES } from './watch-audio.mjs';
-import { parseCrop, PHOTO_PATH } from './watch-photo.mjs';
+import { INLINE_PNG_BYTES, parseCrop, PHOTO_PATH } from './watch-photo.mjs';
 
 const JSON_BYTES = 8 * 1024;
+// Base64 plus room for the JSON fields (dimensions and optional clamped crop).
+const INLINE_PNG_JSON_BYTES = Math.ceil(INLINE_PNG_BYTES / 3) * 4 + 256;
+const CHAT_PHOTO_PATH = '/api/watch/chat/photo';
 const SUMMARY_BYTES = 160;
 const SUMMARY_AGE = 30_000;
 const SUMMARY_WAIT = 2700;
@@ -510,12 +513,14 @@ export function createWatch({
         { chatId: id(input.id), messageId: id(input.msg) }, { watch: true });
       return { text: display(text, 1000), ...(engine && { engine: display(engine, 24) }) };
     },
-    // The photo of one message for the watch: prepared before the answer (so the fetch is quick and w x h are the
-    // JPEG's real size), then a one-time link the phone fetches without Authorization (bridge/watch-photo.mjs).
+    // Prepare a PNG for inline decoding or a JPEG behind a one-time link.
     // Optional crop (2026-12-10, zoom and pan): { x, y, w, h } in source pixels after EXIF rotation, the space of
     // the answer's src. The answer then also carries the clamped rectangle actually used.
-    'POST /api/watch/chat/photo': async (_params, input) => {
+    [`POST ${CHAT_PHOTO_PATH}`]: async (_params, input, timing) => {
       const chatId = id(input.id), messageId = id(input.msg);
+      const inline = Object.hasOwn(input, 'png');
+      const side = input.png;
+      if (Object.hasOwn(input, 'jpeg') || (inline && side !== 454 && side !== 320)) throw badRequest();
       // A malformed crop is 400 before any Beeper read; an empty one after clamping is 400 from the conversion.
       const crop = Object.hasOwn(input, 'crop') ? parseCrop(input.crop) : null;
       if (!chat) throw new WatchError('chat-unavailable', 503);
@@ -531,7 +536,8 @@ export function createWatch({
         source = photos.sources.set(key, bytes);
       }
       let photo;
-      try { photo = await photos.prepare(source, crop); }
+      const options = inline ? { format: 'png', side, maxBytes: INLINE_PNG_BYTES } : undefined;
+      try { photo = await photos.prepare(source, crop, options); }
       catch (error) {
         if (error?.code === 'image-failed') {
           failedPhotos.delete(key);
@@ -543,13 +549,22 @@ export function createWatch({
         throw error;
       }
       failedPhotos.delete(key);
+      const dimensions = {
+        w: photo.w, h: photo.h, src: { w: photo.src.w, h: photo.src.h },
+        ...(crop && { crop: { x: photo.crop.x, y: photo.crop.y, w: photo.crop.w, h: photo.crop.h } }),
+      };
+      if (inline) {
+        if (timing) {
+          timing.pngSide = side;
+          timing.pngBytes = photo.png.length;
+          timing.pngColours = photo.colours;
+        }
+        return { png: photo.png.toString('base64'), ...dimensions };
+      }
       // Absolute URL when the public image listener is up (Garmin's servers fetch makeImageRequest); else a path.
       const token = photos.issue(photo.jpeg);
       const base = photos.publicOrigin || '';
-      return {
-        url: base + PHOTO_PATH + token, w: photo.w, h: photo.h, src: { w: photo.src.w, h: photo.src.h },
-        ...(crop && { crop: { x: photo.crop.x, y: photo.crop.y, w: photo.crop.w, h: photo.crop.h } }),
-      };
+      return { url: base + PHOTO_PATH + token, ...dimensions };
     },
     'POST /api/watch/chat/send': (_params, input) =>
       chatCall('POST /api/chat/send', null, { chatId: id(input.id), text: messageText(input.text) }),
@@ -649,9 +664,10 @@ export async function handleWatch(req, res, url, route, {
   const started = Date.now();
   const dictation = Boolean(route && req.method === 'POST' && url.pathname === TRANSCRIBE_PATH);
   const audioPart = Boolean(route && req.method === 'POST' && url.pathname === AUDIO_PART_PATH);
+  const chatPhoto = Boolean(route && req.method === 'POST' && url.pathname === CHAT_PHOTO_PATH);
   const announced = dictation || audioPart ? declaredLength(req.headers['content-length']) : undefined;
   const timing = dictation ? { decode: 0, workerStart: 0, inference: 0 } :
-    audioPart ? { part: -1, total: 0, audioBytes: announced } :
+    audioPart ? { part: -1, total: 0, audioBytes: announced } : chatPhoto ? {} :
     route && req.method === 'GET' && url.pathname === codingThreadPath
     ? { list: 0, thread: 0, history: 0, build: 0, revision: 0, cache: 0 } : undefined;
   if (dictation && !hasUploadFields(url.searchParams)) timing.audioBytes = announced;
@@ -730,10 +746,13 @@ export async function handleWatch(req, res, url, route, {
       if (input === null || typeof input !== 'object' || Array.isArray(input)) return answer(400, 'bad-request');
     }
     const result = await route(url.searchParams, input, timing);
-    if (sizeOf(result) > (url.pathname === '/api/watch/summary' ? SUMMARY_BYTES : JSON_BYTES)) {
+    const inlinePng = chatPhoto && timing.pngSide;
+    const limit = url.pathname === '/api/watch/summary' ? SUMMARY_BYTES : inlinePng ? INLINE_PNG_JSON_BYTES : JSON_BYTES;
+    if (sizeOf(result) > limit) {
       return answer(502, 'response-too-large');
     }
-    count = result.items?.length ?? result.msgs?.length ?? result.lines?.length ?? Number(Boolean(result.text || result.sent || result.url));
+    count = result.items?.length ?? result.msgs?.length ?? result.lines?.length ??
+      Number(Boolean(result.text || result.sent || result.url || inlinePng));
     return send(res, 200, result);
   } catch (error) {
     const reason = String(error?.message ?? '').trim() || (error instanceof Error ? error.name : error ? String(error) : '');
@@ -762,11 +781,15 @@ export async function handleWatch(req, res, url, route, {
           stages += ` seconds=${(timing.pcmBytes / 32_000).toFixed(1)}`;
         }
         if (engine) stages += ` engine=${engine}`;
+      } else if (chatPhoto) {
+        if (timing.pngSide) stages = ` png=${timing.pngSide} bytes=${timing.pngBytes} colours=${timing.pngColours}`;
       } else if (timing) stages = ` list=${timing.list}ms thread=${timing.thread}ms history=${timing.history}ms build=${timing.build}ms revision=${timing.revision}ms cache=${timing.cache}`;
       log(`[watch] ${path} ${res.statusCode} count=${count} ${ms}ms${stages}`);
     }
     if (res.statusCode >= 500 && !audioPart) {
-      log(`[watch] ${path} ${res.statusCode} error=${errorCode || 'internal'} reason=${safeReason(errorReason || 'internal')}`);
+      // Photo errors can contain asset details or chat and message identifiers.
+      const reason = chatPhoto ? '' : ` reason=${safeReason(errorReason || 'internal')}`;
+      log(`[watch] ${path} ${res.statusCode} error=${errorCode || 'internal'}${reason}`);
     }
   }
 }
