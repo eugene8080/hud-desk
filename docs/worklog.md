@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.312 (app only, bridge 1.0.306): worker hud-start-only (Codex GPT-6.2 Sol, 80f413b) merged: Settings > HUD home `Start on the HUD` (was `Open HUD Desk on the HUD`) only chooses the cold-open screen; with it off a module-list double-click, the preview double-tap, Esc and Ctrl+0 still reach the HUD (before: the double-click closed the app, so the HUD was unreachable from the ring). Nine languages. Eugene, 2026-12-13: the switch turned the HUD off completely. Full suite 1,975 passed, 2 skipped, 0 failed (worker). Open: his G2 check.
+
 2026-12-13 UTC worker hud-start-only (Codex GPT-6, task `task_2eb238a01af8`, NOT merged). Settings > HUD home >
 **Start on the HUD** picks the first screen on a cold open, including with a saved chat or when the PC bridge is
 away. Reconnects follow the open HUD or module view. A ring double-click or phone-preview double-tap returns
