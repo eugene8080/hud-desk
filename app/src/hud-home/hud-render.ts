@@ -6,7 +6,7 @@ import { FINE_TILES, inkByte, INK_MAX, SCREEN } from '../fine-text';
 import { createHud, type HudContext, type HudData, type HudDesign, type HudRenderer, type HudReport } from './hud-pure.mjs';
 import { designFontIds, hudPixelFontsFor, hudVectorFonts } from './hud-fonts';
 import { drawnDesign, useRealMarketHours } from './hud-data';
-import type { TextPerspective } from './hud-catalog';
+import type { HudTextSize, TextPerspective } from './hud-catalog';
 import type { HudFontSpec, HudRail, HudStyle, HudStyleFrame } from './styles/types';
 
 export type HudCanvas = { ctx: HudContext & { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } };
@@ -65,16 +65,21 @@ export function renderHudFrame(hud: HudRenderer, canvas: HudCanvas, design: HudD
 }
 
 // The frame a style draws from (styles/types.ts HudStyleFrame).
-export function styleFrame(hud: HudRenderer, design: HudDesign, data: HudData, opts: { bridge: boolean; demo?: boolean; now?: number; perspective?: TextPerspective }): HudStyleFrame {
+export function styleFrame(hud: HudRenderer, design: HudDesign, data: HudData, opts: { bridge: boolean; demo?: boolean; now?: number; perspective?: TextPerspective; textSize?: HudTextSize; night?: boolean }): HudStyleFrame {
   const rail: HudRail = {
     modules: Array.isArray(data.modules) ? (data.modules as string[]) : [],
     module: typeof data.module === 'number' ? data.module : 0,
     ball: typeof data.ball === 'number' ? data.ball : 0,
   };
+  const textSize: HudTextSize = opts.textSize === 'large' || opts.textSize === 'larger' ? opts.textSize : 'normal';
+  const textScale = textSize === 'large' ? 1.15 : textSize === 'larger' ? 1.3 : 1;
   const emOf = (f: HudFontSpec) => { const v = hud.VFONTS[f.id]; return v ? f.cap * v.upm / v.cap : f.cap * 1.4; };
   return {
     design, data, rail, hud, bridge: opts.bridge, demo: !!opts.demo, now: opts.now ?? 0,
     perspective: opts.perspective ?? 'full',
+    textSize,
+    textScale,
+    night: !!opts.night,
     resolve: slot => hud.resolveField(slot.field, slot.params, data) as unknown as ReturnType<HudStyleFrame['resolve']>,
     ink: level => hud.inkAt(design, level),
     measure: (text, f) => hud.textW(text, { id: f.id, v: true, cap: f.cap, wt: f.wt ?? 400 }),
@@ -85,11 +90,11 @@ export function styleFrame(hud: HudRenderer, design: HudDesign, data: HudData, o
 
 // One frame of any style: dim missing slots, draw, the style's pixel pass, the 16-level snap, the four tiles.
 export function renderStyleFrame(style: HudStyle, hud: HudRenderer, canvas: HudCanvas, design: HudDesign, data: HudData,
-  opts: { bridge: boolean; demo?: boolean; userLevel?: number; now?: () => number; perspective?: TextPerspective }): HudFrame {
+  opts: { bridge: boolean; demo?: boolean; userLevel?: number; now?: () => number; perspective?: TextPerspective; textSize?: HudTextSize; night?: boolean }): HudFrame {
   const now = opts.now ?? Date.now;
   const start = now();
   const drawn = drawnDesign(design, data, hud, opts.bridge);
-  const frame = styleFrame(hud, drawn, data, { bridge: opts.bridge, demo: opts.demo, now: start, perspective: opts.perspective });
+  const frame = styleFrame(hud, drawn, data, { bridge: opts.bridge, demo: opts.demo, now: start, perspective: opts.perspective, textSize: opts.textSize, night: opts.night });
   canvas.ctx.save();
   canvas.ctx.fillStyle = '#000';
   canvas.ctx.fillRect(0, 0, SCREEN.width, SCREEN.height);

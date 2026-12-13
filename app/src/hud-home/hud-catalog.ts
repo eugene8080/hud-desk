@@ -132,6 +132,64 @@ export function parseTextPerspective(value: unknown): TextPerspective | null {
   return value === 'off' || value === 'subtle' || value === 'full' ? value : null;
 }
 
+// One phone-wide HUD small-text size preference applying across every HUD style (Eugene, 2026-12-13).
+// Normal (1.0) preserves every style's exact baseline pixels; Large (1.15) and Larger (1.30) enlarge small text only.
+export type HudTextSize = 'normal' | 'large' | 'larger';
+export const HUD_TEXT_SIZES: readonly HudTextSize[] = ['normal', 'large', 'larger'];
+export const DEFAULT_HUD_TEXT_SIZE: HudTextSize = 'normal';
+export const HUD_TEXT_SIZE_KEY = 'hud-text-size';
+export const HUD_TEXT_SIZE_SCALE: Record<HudTextSize, number> = { normal: 1, large: 1.15, larger: 1.3 };
+export function parseHudTextSize(value: unknown): HudTextSize {
+  return value === 'large' || value === 'larger' ? value : DEFAULT_HUD_TEXT_SIZE;
+}
+export function hudTextSizeScale(size?: HudTextSize): number {
+  return size === 'large' ? HUD_TEXT_SIZE_SCALE.large : size === 'larger' ? HUD_TEXT_SIZE_SCALE.larger : 1;
+}
+
+// One phone-wide HUD night mode preference applying across every HUD style (Eugene, 2026-12-13).
+// 'off' keeps day fills/glows (default); 'on' strips panel fills/washes/grain/glows to L0 and draws thin outlines;
+// 'auto' activates between local sunset and sunrise (from Open-Meteo weather place) or 19:00-07:00 phone time.
+export type HudNightMode = 'off' | 'on' | 'auto';
+export const HUD_NIGHT_MODES: readonly HudNightMode[] = ['off', 'on', 'auto'];
+export const DEFAULT_HUD_NIGHT_MODE: HudNightMode = 'off';
+export const HUD_NIGHT_MODE_KEY = 'hud-night-mode';
+export const HUD_NIGHT_FALLBACK_START_MIN = 19 * 60;
+export const HUD_NIGHT_FALLBACK_END_MIN = 7 * 60;
+
+export function parseHudNightMode(value: unknown): HudNightMode {
+  return value === 'on' || value === 'auto' ? value : DEFAULT_HUD_NIGHT_MODE;
+}
+export function parseHmMinutes(hm: string | null | undefined): number | null {
+  if (typeof hm !== 'string') return null;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hm.trim());
+  if (!m) return null;
+  const h = Number(m[1]), min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+export function localMinutesOf(nowMs: number, offsetMinutes: number): number {
+  const total = Math.floor(nowMs / 60_000) + offsetMinutes;
+  return ((total % 1440) + 1440) % 1440;
+}
+export function isHudNightAt(opts: {
+  mode: HudNightMode;
+  nowMin: number;
+  sunrise?: string | null;
+  sunset?: string | null;
+}): { night: boolean; source: 'off' | 'on' | 'sun' | 'clock' } {
+  if (opts.mode === 'off') return { night: false, source: 'off' };
+  if (opts.mode === 'on') return { night: true, source: 'on' };
+  const min = ((Math.floor(opts.nowMin) % 1440) + 1440) % 1440;
+  const sr = parseHmMinutes(opts.sunrise);
+  const ss = parseHmMinutes(opts.sunset);
+  if (sr !== null && ss !== null && sr !== ss) {
+    const night = sr < ss ? (min < sr || min >= ss) : (min >= ss && min < sr);
+    return { night, source: 'sun' };
+  }
+  const night = min >= HUD_NIGHT_FALLBACK_START_MIN || min < HUD_NIGHT_FALLBACK_END_MIN;
+  return { night, source: 'clock' };
+}
+
 export type SlotOverride = { field: string; params: Record<string, string> };
 export type HudOverrides = { [id: string]: SlotOverride | TextPerspective | undefined; _perspective?: TextPerspective };
 export const HUD_OVERRIDES_KEY = 'hud-overrides';

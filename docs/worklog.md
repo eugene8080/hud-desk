@@ -16,6 +16,41 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged). Added phone-wide
+**HUD Night mode** (`Off` / `On` / `Automatic after dark`, saved under `hud-night-mode`, default `Off`) across all
+seven HUD styles, with phone `Settings > HUD home > Night mode` next to `HUD text size` (including a one-line
+`19:00–07:00` fallback note when `Automatic` has no weather location) and G2 HUD long-press menu `Night mode` (`<= 24`
+UTF-8 bytes in all 9 languages, `[x]` current mark, returns to HUD). `Automatic after dark` uses Open-Meteo daily
+`sunrise`/`sunset` from the saved weather place (fetched on `Automatic` even on styles without a weather slot, no new
+permission or host) or `19:00–07:00` phone time without a place, flipping within a minute of sunset/sunrise on the
+minute tick without reopening the HUD. Night rendering strips every panel fill, frosted wash, optical grain, bevel fill,
+radial haze and glow to `L0` (see-through on G2), draws crisp `1 px` dim outlines along every former filled silhouette
+(including chamfers, Smoked Optics's joined Rail+BR console, and Prism Chassis's perspective blades & wireframe
+diamond), and converts Phosphor Strata's knockout `meeting-in` and selected rail pills into bright outlined boxes.
+Lit-pixel share drops on the filled styles: Smoked Optics `24.34% -> 4.65%` (−81%), Prism Chassis `32.69% -> 7.84%`
+(−76%), Phosphor Strata `21.08% -> 7.07%` (−66%); open-glass styles stay `L0` (Vector Ledger `3.58%`, Capital Maven
+`6.08%`, Archival Index `2.71%`, Veil Meridian `5.43%`). Composes with `HUD text size` (`Large`/`Larger`) and
+`Extra dimming`, and the phone HUD preview follows it. Sent 3-style (Phosphor Strata, Prism Chassis, Smoked Optics)
+and all-7 Day vs Night sheets to Telegram. Verified on merged `main` `b9fb153`: `npx --prefix app tsc -p app --noEmit`,
+`npm --prefix app run build`, `node scripts/build-hud-home-app.mjs --check`, all 7 `Off` Demo goldens byte-identical,
+and full suite (`1,991 passed, 2 skipped, 0 failed`, including new `tests/hud-night-mode.test.mjs` and G2/phone sync in
+`tests/ui.test.mjs`). Physical G2 verification is open; merge, beta and push are with the coordinator. See
+[docs/hud-home/README.md](hud-home/README.md).
+
+2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged). Added phone-wide
+**HUD text size** (`Normal` / `Large` +15% / `Larger` +30%, saved under `hud-text-size`, default `Normal`) across all
+seven HUD styles, with G2 HUD long-press menu entry `Text size` next to `HUD style` (<= 24 UTF-8 bytes in all 9
+languages, `[x]` current mark, returns to HUD) and phone `Settings > HUD home > HUD text size` select. Large display
+clock and date stay fixed while small body/label text grows (`< ~7 px` cap), Vector Ledger switches pixel `scientifica`
+to smooth `Blex Mono 400` with CJK bitmap fallback at `Large`/`Larger`, Veil Meridian and Prism Chassis keep the
+`>= 4.5 px` perspective far-edge floor across `Off`/`Subtle`/`Full`, boxes grow inward while keeping each style's
+`keepClear` centre 100% clear, and lists drop/shorten rows before overlapping. Sent 2-style (Vector Ledger, Archival
+Index) and all-7 comparison sheets to Telegram. Verified on merged `main` `4e2826f`: `npx --prefix app tsc -p app
+--noEmit`, `npm --prefix app run build`, `node scripts/build-hud-home-app.mjs --check`, all 7 Normal Demo goldens
+byte-identical, and full suite (`1,981 passed, 2 skipped, 0 failed`, including new `tests/hud-text-size.test.mjs` and
+G2/phone sync in `tests/ui.test.mjs`). Physical G2 verification is open; merge, beta and push are with the coordinator.
+See [docs/hud-home/README.md](hud-home/README.md).
+
 2026-12-13 UTC beta 1.0.313 (bridge 1.0.313): worker watch-photo-inline (Codex GPT-6.2 Sol, e11813d) merged at the HUD Watch coordinator's request: POST /api/watch/chat/photo with png: 454|320 answers an indexed palette PNG as base64 (binary <= 24,576 bytes; colours then size stepped down; never upscaled; crop and 5-min kept picture shared); jpeg field 400; legacy URL answer unchanged; route-only answer cap. Cause: Garmin's image servers never fetched the photo link (no GET logged), and the fenix simulator's DynamicResource decodes PNG, not baseline JPEG. Eugene confirmed 2026-12-13 on 1.0.312 that a module double-click reaches the HUD (switch on). Full suite 1,978 passed, 2 skipped, 0 failed (worker). Open: watch build by the HUD Watch session, his watch check.
 
 2026-12-13 UTC worker watch-photo-inline (Codex GPT-6, task `task_373c84414569`, NOT merged). The authenticated

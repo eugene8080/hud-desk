@@ -78,7 +78,7 @@ import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from '
 import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
-import { checkOverride, parseOverrides, serializeOverrides, type HudOverrides } from './hud-home/hud-catalog';
+import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
 import { HUD_STYLE_KEY, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
@@ -3784,10 +3784,48 @@ async function saveHudOverrides(next: HudOverrides) {
 }
 const HUD_EDIT_ACTION = 1601;
 const HUD_STYLE_ACTION = 1602;
+const HUD_TEXT_SIZE_ACTION = 1603;
+const HUD_NIGHT_MODE_ACTION = 1604;
+
+function hudTextSizeName(size: HudTextSize): string {
+  return tr(size === 'large' ? 'hudTextSizeLarge' : size === 'larger' ? 'hudTextSizeLarger' : 'hudTextSizeNormal');
+}
+function hudNightModeName(mode: HudNightMode): string {
+  return tr(mode === 'on' ? 'hudNightModeOn' : mode === 'auto' ? 'hudNightModeAuto' : 'hudNightModeOff');
+}
+function hudNightModeShort(mode: HudNightMode): string {
+  return tr(mode === 'on' ? 'hudNightModeOn' : mode === 'auto' ? 'hudNightModeAutoShort' : 'hudNightModeOff');
+}
 
 async function setHudStyle(id: Parameters<typeof hudHome.setStyle>[0]) {
   if (!hudHome.setStyle(id)) return;
   await prefs.set(HUD_STYLE_KEY, id).catch(e => diag((e as Error).message));
+  phoneHud?.render();
+  const s = current;
+  if (s?.kind !== 'text' || !s.hud) return;
+  await readerWrites;
+  if (current !== s) return;
+  s.menuActions = hudMenu();
+  await show(s, false, true);
+}
+
+async function setHudTextSize(size: HudTextSize) {
+  const next = parseHudTextSize(size);
+  if (!hudHome.setTextSize(next)) return;
+  await prefs.set(HUD_TEXT_SIZE_KEY, next).catch(e => diag((e as Error).message));
+  phoneHud?.render();
+  const s = current;
+  if (s?.kind !== 'text' || !s.hud) return;
+  await readerWrites;
+  if (current !== s) return;
+  s.menuActions = hudMenu();
+  await show(s, false, true);
+}
+
+async function setHudNightMode(mode: HudNightMode) {
+  const next = parseHudNightMode(mode);
+  if (!hudHome.setNightMode(next)) return;
+  await prefs.set(HUD_NIGHT_MODE_KEY, next).catch(e => diag((e as Error).message));
   phoneHud?.render();
   const s = current;
   if (s?.kind !== 'text' || !s.hud) return;
@@ -3811,6 +3849,36 @@ function showHudStyles(owner: Screen, up?: Up) {
     }).catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
   }, up ?? showHud, tr('hudStyleLabel'));
 }
+
+function showHudTextSizes(owner: Screen, up?: Up) {
+  const selected = HUD_TEXT_SIZES.indexOf(hudHome.textSize());
+  const labels = HUD_TEXT_SIZES.map((size, i) => `${i === selected ? '[x]' : '[ ]'} ${hudTextSizeName(size)}`);
+  let choosing = false;
+  return showTextPicker(owner, labels, selected >= 0 ? selected : 0, i => {
+    const picker = current;
+    const picked = HUD_TEXT_SIZES[i];
+    if (!picked || choosing) return;
+    choosing = true;
+    void setHudTextSize(picked).then(() => {
+      if (current === picker) return showHud();
+    }).catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
+  }, up ?? showHud, tr('hudTextSizeTitle'));
+}
+
+function showHudNightModes(owner: Screen, up?: Up) {
+  const selected = HUD_NIGHT_MODES.indexOf(hudHome.nightMode());
+  const labels = HUD_NIGHT_MODES.map((mode, i) => `${i === selected ? '[x]' : '[ ]'} ${hudNightModeName(mode)}`);
+  let choosing = false;
+  return showTextPicker(owner, labels, selected >= 0 ? selected : 0, i => {
+    const picker = current;
+    const picked = HUD_NIGHT_MODES[i];
+    if (!picked || choosing) return;
+    choosing = true;
+    void setHudNightMode(picked).then(() => {
+      if (current === picker) return showHud();
+    }).catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
+  }, up ?? showHud, tr('hudNightModeTitle'));
+}
 // A symbol typed on the phone: asked of the selected source once (Demo mode: the Demo data). true: it has a price.
 async function hudCheckTicker(symbol: string): Promise<boolean> {
   if (demoConnection) return !!(await api.markets.detail(symbol, 'demo').catch(() => null))?.quote?.last;
@@ -3825,10 +3893,17 @@ function marketProviderName(id: string): string {
 }
 function hudMenu(): NonNullable<TextScreen['menuActions']> {
   const styleLabel = tr('hudStyleMenu', hudHome.style().name);
+  const sizeLabel = tr('hudTextSizeMenu', hudTextSizeName(hudHome.textSize()));
+  const nightLabel = tr('hudNightModeMenu', hudNightModeShort(hudHome.nightMode()));
+  const enc = new TextEncoder();
   return [
     { ...extraDimmingAction(LIST_DIMMING_ACTION, showHud), run: (up?: Up) => showExtraDimming(up ?? showHud, showHud) },
-    { id: HUD_STYLE_ACTION, label: new TextEncoder().encode(styleLabel).length <= 32 ? styleLabel : tr('hudStyleLabel'),
+    { id: HUD_STYLE_ACTION, label: enc.encode(styleLabel).length <= 32 ? styleLabel : tr('hudStyleLabel'),
       run: (up?: Up) => current && showHudStyles(current, up) },
+    { id: HUD_TEXT_SIZE_ACTION, label: enc.encode(sizeLabel).length <= 24 ? sizeLabel : tr('hudTextSizeTitle'),
+      run: (up?: Up) => current && showHudTextSizes(current, up) },
+    { id: HUD_NIGHT_MODE_ACTION, label: enc.encode(nightLabel).length <= 24 ? nightLabel : tr('hudNightModeTitle'),
+      run: (up?: Up) => current && showHudNightModes(current, up) },
     { id: HUD_EDIT_ACTION, label: tr('hudEditOnPhone'), run: () => { phone?.revealSetting?.('hud-slots'); } },
   ];
 }
@@ -10503,6 +10578,8 @@ async function loadPreferences() {
     setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
     setStyle: id => { hudHome.setStyle(id); },
   }, e => diag((e as Error).message));
+  hudHome.setTextSize(parseHudTextSize(await prefs.get(HUD_TEXT_SIZE_KEY)));
+  hudHome.setNightMode(parseHudNightMode(await prefs.get(HUD_NIGHT_MODE_KEY)));
   await hudWeather.load();
   phoneHud?.render();
   readerTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
@@ -10546,6 +10623,10 @@ async function main() {
     styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective })),
     style: () => hudHome.style().id,
     setStyle: setHudStyle,
+    textSize: () => hudHome.textSize(),
+    setTextSize: setHudTextSize,
+    nightMode: () => hudHome.nightMode(),
+    setNightMode: setHudNightMode,
     provider: () => (demoConnection ? 'demo' : deskMarkets.selectedProvider()),
     providerName: () => (demoConnection ? 'Demo data' : marketProviderName(deskMarkets.selectedProvider())),
     watchlist: async () => (await (demoConnection ? api.markets.settings() : deskMarkets.source.settings())).watchlist ?? [],

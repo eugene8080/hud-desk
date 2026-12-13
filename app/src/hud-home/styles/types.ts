@@ -27,9 +27,9 @@
 // - keep the centre clear: nothing inside `frame.design.global.keepClear` (centred), and nothing past the screen edge;
 // - return a report (slot boxes, text boxes, warnings) so tests can check edges, overlap and the clear centre.
 import type { HudContext, HudData, HudDesign, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
-import type { TextPerspective } from '../hud-catalog';
+import type { HudNightMode, HudTextSize, TextPerspective } from '../hud-catalog';
 
-export type { TextPerspective };
+export type { HudNightMode, HudTextSize, TextPerspective };
 export type HudStyleId = string;
 
 // A slot's field resolved through the standard catalogue (the renderer's resolveField).
@@ -56,6 +56,9 @@ export type HudStyleFrame = {
   demo: boolean;
   bridge: boolean;                         // the PC answers (bridge-only slots are already dimmed when it does not)
   perspective?: TextPerspective;           // per-style text perspective ('off' | 'subtle' | 'full', default 'full')
+  textSize?: HudTextSize;                  // phone-wide HUD small-text size ('normal' | 'large' | 'larger', default 'normal')
+  textScale?: number;                      // scale factor for small text (1 | 1.15 | 1.3, default 1)
+  night?: boolean;                         // true when Night mode is active (L0 panel interiors, thin outlines, no glow/haze)
   hud: HudRenderer;                        // the editor's renderer: field catalogue, pixel fonts, drawHud
   ink(level: number): string;              // the CSS colour of a G2 level 0-15
   measure(text: string, font: HudFontSpec): number;   // width in px of an outline-font text
