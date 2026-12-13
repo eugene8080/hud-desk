@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.314 (app only, bridge 1.0.313): worker hud-text-size (Antigravity Gemini 4 Neon; 92f73b4 text size, 2cfaa87 Night mode) merged. HUD text size Normal / Large (+15%) / Larger (+30%), one phone setting for all seven styles, small text only (clock and date unchanged), Vector Ledger pixel text switches to Blex Mono; HUD Night mode Off / On / Automatic after dark (Open-Meteo sunrise/sunset from the weather location, else 19:00-07:00), fills, washes, grain and glows off with 1 px outlines; lit pixels Smoked Optics 24.3% -> 4.7%, Prism Chassis 32.7% -> 7.8%, Phosphor Strata 21.1% -> 7.1%. Both in the HUD long-press menu and Settings > HUD home, nine languages. Normal/Off goldens byte-identical. Eugene, 2026-12-13. Full suite on merged main 1,991 passed, 2 skipped, 0 failed. Open: his G2 check.
+
 2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged). Added phone-wide
 **HUD Night mode** (`Off` / `On` / `Automatic after dark`, saved under `hud-night-mode`, default `Off`) across all
 seven HUD styles, with phone `Settings > HUD home > Night mode` next to `HUD text size` (including a one-line
