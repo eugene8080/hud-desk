@@ -74,6 +74,7 @@ export function createWakeWord({
   python = process.env.HUD_DESK_WAKE_WORD_PYTHON || 'python',
   launch = spawn,
   warmVoice = () => {},
+  log = console.info,
 } = {}) {
   const modelsFolder = folder || DEFAULT_MODELS_FOLDER;
   const available = () => folder
@@ -81,9 +82,16 @@ export function createWakeWord({
     : hasPinnedModels(modelsFolder);
   let active;
   let worker;
-  function close() {
-    const process = worker;
+  let sessionNumber = 0;
+  function release(reason) {
+    const session = active;
     active = undefined;
+    if (session) log(`[wake-word] stop session=${session.number} reason=${reason}`);
+  }
+
+  function close(reason = 'shutdown') {
+    const process = worker;
+    release(reason);
     worker = undefined;
     if (!process) return;
     clearTimeout(process.idle);
@@ -93,14 +101,14 @@ export function createWakeWord({
 
   function reply(process, expected, bytes) {
     return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => { if (worker === process) close(); }, 7000);
+      const timeout = setTimeout(() => { if (worker === process) close('detector-timeout'); }, 7000);
       process.reject = error => { clearTimeout(timeout); reject(error); };
       process.reply = line => {
         clearTimeout(timeout);
         process.reject = undefined;
         process.reply = undefined;
         if (expected.includes(line)) resolve(line);
-        else { reject(new WakeWordError(503, 'Wake-word detector failed')); close(); }
+        else { reject(new WakeWordError(503, 'Wake-word detector failed')); close('detector-reply'); }
       };
       if (bytes) {
         const header = Buffer.alloc(4);
@@ -112,7 +120,7 @@ export function createWakeWord({
 
   function waitForAudio(process) {
     clearTimeout(process.idle);
-    process.idle = setTimeout(() => { if (worker === process) close(); }, IDLE_MS);
+    process.idle = setTimeout(() => { if (worker === process) close('idle'); }, IDLE_MS);
     process.idle.unref();
   }
 
@@ -125,9 +133,9 @@ export function createWakeWord({
     }
     if (action === 'stop') {
       if (active?.id === id) {
-        if (worker.reply) close();
+        if (worker.reply) close('requested');
         else {
-          active = undefined;
+          release('requested');
           waitForAudio(worker);
         }
       }
@@ -142,15 +150,16 @@ export function createWakeWord({
           windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
         });
         const process = worker = { child };
-        const failed = () => { if (worker === process) close(); };
+        const failed = () => { if (worker === process) close('detector-exit'); };
         child.once('error', failed);
         child.once('exit', failed);
         child.stdin.on('error', failed);
         createInterface({ input: child.stdout }).on('line', line => process.reply?.(line));
       }
       const process = worker;
-      const session = { id, wakeSilenceMs: 0 };
+      const session = { id, wakeSilenceMs: 0, number: ++sessionNumber };
       active = session;
+      log(`[wake-word] start session=${session.number} warm=${Boolean(reuse)}`);
       clearTimeout(process.idle);
       // An empty frame resets all speech context in the warm Python worker.
       await reply(process, ['ready'], reuse ? Buffer.alloc(0) : undefined);
@@ -173,9 +182,11 @@ export function createWakeWord({
     }
     clearTimeout(process.idle);
     const result = await reply(process, ['hit', 'quiet'], pcm);
-    if (active === session) waitForAudio(process);
+    if (active !== session) throw new WakeWordError(409, 'Wake-word session is inactive');
+    waitForAudio(process);
     if (result === 'quiet') return { detected: false };
     session.endpoint = createEndpoint();
+    log(`[wake-word] wake session=${session.number}`);
     return { detected: true, capture: true, wakeSilenceMs: session.wakeSilenceMs };
   }
 

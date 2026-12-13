@@ -10,12 +10,6 @@ const COMMAND_MS = 4000;
 export const WAKE_AUDIO_TIMEOUT_MS = 3000;
 const EMPTY = new Uint8Array(0);
 
-export function canListenForWakeWord(state: {
-  enabled: boolean; ready: boolean; foreground: boolean; busy: boolean; wearing?: boolean;
-}) {
-  return state.enabled && state.ready && state.foreground && !state.busy && state.wearing !== false;
-}
-
 type Timings = Partial<Record<'wakeDelay' | 'wakePacket' | 'cue' | 'capture' | 'speechEnd' | 'endpoint' | 'transcribe' | 'match' | 'page', number>>;
 type WakeDeps = {
   mic: (open: boolean) => Promise<boolean>;
