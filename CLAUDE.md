@@ -110,7 +110,11 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-12 UTC from the newest worklog entries:
+Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker phone-stt-region (Codex, task `task_db356f62db72`, NOT merged). OpenRouter (phone) uses the
+  PC bridge first, with Whisper Large V3 Turbo, Mistral Voxtral Mini Transcribe 3 and Qwen3 ASR 1.7B preferred for
+  cloud transcription. A region 403 marks the model for seven days and retries once with an unmarked recommendation.
+  The transcriber picker is under Model. An explicit cloud choice handles the final recording after PC live captions.
 - 2026-12-12 UTC beta 1.0.306 (bridge 1.0.306): phone OpenRouter voice via PC, region messages, web search, Calendar.
 - 2026-12-12 UTC worker key-saved-state (Antigravity Gemini 4 Neon, task `task_c93bd18cf382`, NOT merged). OpenRouter
   (phone) follow-up: bridge-first voice transcription (falling back to audio model or default

@@ -159,7 +159,7 @@ export const zhHant: Record<Key, string> = {
   aiPhoneTranscriber: "轉錄模型",
   aiPhoneTranscriberBridge: "電腦橋接（本機 Whisper）",
   aiPhoneTranscriberDefault: "預設：{0}",
-  aiPhoneTranscriberAudio: "無需設定：模型支援音訊",
+  aiPhoneTranscriberAudio: "傳送音訊至對話模型（支援時）",
   aiPhoneKeyError: "請檢查 OpenRouter 金鑰",
   aiPhoneCredits: "請為 OpenRouter 加值",
   aiPhoneLimit: "已達 OpenRouter 速率限制",

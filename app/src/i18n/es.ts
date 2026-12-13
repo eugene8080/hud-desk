@@ -157,7 +157,7 @@ export const es: Record<Key, string> = {
   aiPhoneTranscriber: "Modelo de transcripción",
   aiPhoneTranscriberBridge: "Puente PC (Whisper local)",
   aiPhoneTranscriberDefault: "Predeterminado: {0}",
-  aiPhoneTranscriberAudio: "No hace falta: el modelo admite audio",
+  aiPhoneTranscriberAudio: "Audio al modelo de chat (si es compatible)",
   aiPhoneKeyError: "Comprueba tu clave de OpenRouter",
   aiPhoneCredits: "Añade créditos de OpenRouter",
   aiPhoneLimit: "Límite de OpenRouter alcanzado",

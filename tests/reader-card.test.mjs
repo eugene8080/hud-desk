@@ -180,13 +180,16 @@ test('unpaired phone can save and remove its own OpenRouter key without a bridge
   await settle();
   assert.equal(webEnabled, true, 'toggling Web search saves phone setting');
   assert.equal(provider().querySelector('.ai-web-switch input').checked, true);
-  // Text-only chat model + default transcriber shows PC bridge first, effective model, cloud labels, and Off.
   const voiceSelect = () => provider().querySelector('select[aria-label="Transcription model"]');
+  const modelRow = provider().querySelector(`#ai-model-${id}`).closest('.pick-row');
+  assert.equal(modelRow.nextElementSibling, voiceSelect().closest('.pick-row'));
   assert.deepEqual([...voiceSelect().options].map(o => [o.value, o.textContent]), [
     ['bridge', 'PC bridge (local Whisper)'],
-    [':default', 'Default: OpenAI GPT-4o Mini Transcribe (cloud)'],
-    ['openai/gpt-4o-mini-transcribe', 'OpenAI GPT-4o Mini Transcribe (cloud)'],
-    ['openai/whisper-1', 'OpenAI Whisper 1 (cloud)'],
+    [':default', 'Default: Whisper Large V3 Turbo (cloud)'],
+    ['openai/whisper-large-v3-turbo', 'Whisper Large V3 Turbo (cloud)'],
+    ['mistralai/voxtral-mini-transcribe-3-0', 'Mistral Voxtral Mini Transcribe 3 (cloud)'],
+    ['qwen/qwen3-asr-1.7b', 'Qwen3 ASR 1.7B (cloud)'],
+    ['audio', 'Chat model audio (when supported)'],
     ['off', 'Off'],
   ]);
   c.click(c.document.getElementById('ai-new-phone'));
@@ -208,7 +211,7 @@ test('unpaired phone can save and remove its own OpenRouter key without a bridge
   assert.equal(c.document.querySelector('#module-switch [data-module="ai"]'), null);
 });
 
-test('OpenRouter (phone) Settings labels effective transcriber for audio models and marks region-blocked models', async () => {
+test('OpenRouter (phone) Settings shows the default transcriber for audio chat models and skips marked defaults', async () => {
   const id = 'openrouter-phone';
   const catalog = {
     recommended: ['google/gemini-3.1-flash-lite', 'deepseek/v4-flash'],
@@ -217,9 +220,10 @@ test('OpenRouter (phone) Settings labels effective transcriber for audio models 
       { id: 'deepseek/v4-flash', name: 'DeepSeek V4 Flash', audio: false },
     ],
     transcribers: [
+      { id: 'openai/whisper-large-v3-turbo', name: 'Whisper Large V3 Turbo (cloud)', mode: 'stt' },
+      { id: 'mistralai/voxtral-mini-transcribe-3-0', name: 'Mistral Voxtral Mini Transcribe 3 (cloud)', mode: 'stt' },
       { id: 'openai/gpt-4o-mini-transcribe', name: 'OpenAI GPT-4o Mini Transcribe (cloud)', mode: 'stt' },
       { id: 'openai/whisper-1', name: 'OpenAI Whisper 1 (cloud)', mode: 'stt' },
-      { id: 'mistralai/voxtral-mini-transcribe-3-0', name: 'Mistral Voxtral Mini Transcribe 3 (cloud)', mode: 'stt' },
     ],
   };
   let activeModel = 'google/gemini-3.1-flash-lite';
@@ -244,21 +248,19 @@ test('OpenRouter (phone) Settings labels effective transcriber for audio models 
   const voiceOptions = () => [...provider().querySelector('select[aria-label="Transcription model"]').options].map(o => [o.value, o.textContent]);
   const modelOptions = () => [...provider().querySelector(`#ai-model-${id}`).options].map(o => [o.value, o.textContent]);
 
-  // First choice is PC bridge (local Whisper); audio-capable chat model shows "Not needed: model takes audio" for Default.
   assert.deepEqual(voiceOptions()[0], ['bridge', 'PC bridge (local Whisper)']);
-  assert.deepEqual(voiceOptions()[1], [':default', 'Not needed: model takes audio']);
-  assert.deepEqual(voiceOptions()[4], ['mistralai/voxtral-mini-transcribe-3-0', 'Mistral Voxtral Mini Transcribe 3 (cloud)']);
+  assert.deepEqual(voiceOptions()[1], [':default', 'Default: Whisper Large V3 Turbo (cloud)']);
+  assert.deepEqual(voiceOptions()[6], ['audio', 'Chat model audio (when supported)']);
 
-  // Switch to text-only model with region-blocked chat model + default transcriber -> both marked "Not in your region".
   activeModel = 'deepseek/v4-flash';
-  regionBlocked = ['google/gemini-3.1-flash-lite', 'openai/gpt-4o-mini-transcribe'];
+  regionBlocked = ['google/gemini-3.1-flash-lite', 'openai/whisper-large-v3-turbo'];
   c.phone.connection({ state: 'unpaired' });
   await settle();
   assert.match(modelOptions().find(([v]) => v === 'google/gemini-3.1-flash-lite')[1], /Gemini 3\.1 Flash Lite · Not in your region/);
-  assert.equal(voiceOptions()[1][1], 'Default: OpenAI GPT-4o Mini Transcribe (cloud) · Not in your region');
-  assert.equal(voiceOptions()[2][1], 'OpenAI GPT-4o Mini Transcribe (cloud) · Not in your region');
-  assert.equal(voiceOptions()[3][1], 'OpenAI Whisper 1 (cloud)');
-  assert.equal(voiceOptions()[4][1], 'Mistral Voxtral Mini Transcribe 3 (cloud)');
+  assert.equal(voiceOptions()[1][1], 'Default: Mistral Voxtral Mini Transcribe 3 (cloud)');
+  assert.equal(voiceOptions()[2][1], 'Whisper Large V3 Turbo (cloud) · Not in your region');
+  assert.equal(voiceOptions()[3][1], 'Mistral Voxtral Mini Transcribe 3 (cloud)');
+  assert.equal(voiceOptions()[4][1], 'OpenAI GPT-4o Mini Transcribe (cloud)');
 });
 
 test('the phone Email filter displays and searches localized category names and toggles the saved ID', async () => {

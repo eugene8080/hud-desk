@@ -9023,17 +9023,17 @@ async function record(target: VoiceTarget, hold = false) {
   if (!background) return;
   const phoneId = 'thread' in target && isAiHandle(target.thread.handle) && isPhoneAi(target.thread.handle.slice(3))
     ? target.thread.handle.slice(3) : '';
-  // When the PC bridge is reachable with voice, transcribe through the bridge and send text to the phone model so
-  // voice works even in regions where OpenRouter's audio/STT endpoints are blocked; use the phone path only when away.
+  // The bridge supplies live captions and handles the final transcript by default when reachable.
+  // A selected phone voice mode uses the whole recording on release.
   const bridgeVoice = aiConnection === 'connected' && voiceAvailable;
   let phoneVoice: ReturnType<PhoneAi['voice']>;
   if (phoneId) {
     let notice = '';
     if (!phoneAi.keySaved) notice = tr('aiPhoneKeyError');
-    else if (!bridgeVoice) {
+    else if (!bridgeVoice || phoneAi.transcriber) {
       try {
         phoneVoice = phoneAi.voice((await phoneAi.detail(phoneId)).model);
-        if (!phoneVoice) notice = tr('aiPhoneVoice');
+        if (!bridgeVoice && !phoneVoice) notice = tr('aiPhoneVoice');
       } catch (error) { notice = aiError((error as Error).message); }
     }
     if (current !== background || revision !== holdRevision || (hold && !holding)) return;
@@ -9218,7 +9218,7 @@ async function record(target: VoiceTarget, hold = false) {
     if (stopped) return;
     const sec = Math.floor((Date.now() - t0) / 1000);
     if (sec >= MAX_REC_SEC) { void stop(true); return; }
-    if ((phoneId && !bridgeVoice) || pending) return; // Direct phone audio is sent once, on release.
+    if ((phoneId && !bridgeVoice) || pending) return; // Phone audio is sent on release, never for live captions.
     const pcm = snapshot();
     if (pcm.length < 16000 || pcm.length === lastBytes) return;
     pending = (async () => {

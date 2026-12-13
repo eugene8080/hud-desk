@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker phone-stt-region (Codex, task `task_db356f62db72`, NOT merged). OpenRouter (phone) defaults to
+Whisper Large V3 Turbo, Mistral Voxtral Mini Transcribe 3 and Qwen3 ASR 1.7B in that order when the PC bridge is away.
+The order also serves as the fixed catalog fallback. The picker shows open-weight Whisper names and puts models
+hosted only by OpenAI or Google at the end of the cloud list. Cloud transcription retries a region 403 once with an
+unmarked recommendation, uses the existing seven-day marks and region message, and surfaces key or quota errors
+on the first attempt. The transcriber picker sits directly below Model. The PC bridge supplies live captions when
+reachable, and an explicit cloud selection transcribes the full recording on release. The direct chat audio option
+is explicit and localized in all nine languages. OpenRouter's public catalog confirmed the three models and their
+hosts. Its [current API schema](https://openrouter.ai/docs/openapi/openapi.yaml) and TypeScript SDK 1.5.218 support
+`provider.ignore` for transcription, superseding its older guide. STT requests exclude `openai`, `google-ai-studio`
+and `google-vertex` when the model has other hosts. The provider directory lists Google under `google-vertex`.
+Models hosted only by OpenAI or Google keep their route when selected.
+The Markets test fixture now uses the suite's existing bounded cleanup retries after two parallel runs hit Windows
+`ENOTEMPTY` while removing the synthetic intraday cache directory. The affected test passed in isolation.
+TypeScript, the app build, and the full suite passed (`1,945` passed, `2` skipped, `0` failed). The sharing test's
+clock assertion failed at local midnight and passed in isolation and on the full rerun.
+The coordinator confirmed the Hong Kong phone test of Whisper Large V3 Turbo on beta 1.0.306. The new default and
+fallback await the beta. The coordinator owns the merge, push and release.
+
 2026-12-12 UTC beta 1.0.306 (bridge 1.0.306): merged 06c0238 (Gemini: phone OpenRouter voice transcribed by the
 PC bridge first, default transcriber, region 403 headline and 7-day marks (Hong Kong blocks OpenAI/Google models),
 Web search switch, read-only Calendar via new GET /api/ai/calendar/context). Bridge restarted. NOT done: his checks.
