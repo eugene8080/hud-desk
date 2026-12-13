@@ -414,7 +414,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   };
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
-    exports: {}, require: name => imports[name], document: pageDocument, Event,
+    exports: {}, require: name => imports[name], document: pageDocument, Event, performance,
     location: { search: '' }, window: { addEventListener(name, fn) { windowListeners.set(name, fn); } }, URLSearchParams, Uint8Array, TextEncoder, atob,
     navigator: options.navigator,
     setInterval: (fn, delay) => { (delay === 200 ? animations : timers).set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
@@ -6077,6 +6077,47 @@ test('Jarvis idle overlays fit a native line on native and pixel pages, and long
   assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')));
   await h.phone().setMenuFont('native');
   assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')));
+});
+
+test('Jarvis restores the follow-up setting and double-click ends the window on the same screen', async () => {
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, storage: { ...wakePaging.storage, 'wake-follow-up': '5' },
+    capabilities: { wakeWord: true, wakeFollowUp: true },
+    wakeWord: async (_id, action) => action === 'follow' ? { detected: false, capture: true } : wakePaging.wakeWord(_id, action),
+  });
+  const select = h.elements.get('wake-follow-up');
+  assert.equal(select.value, '5');
+  h.api.transcribe = async () => ({ text: 'Next.' });
+  h.audio(5120); await h.flush();
+  h.audio(5120); await h.flush();
+  assert.equal(h.elements.get('wake-status').textContent, 'Listening · 5s');
+  assert.deepEqual(h.mic, [true]);
+  const pages = h.pages.length;
+  await h.back();
+  assert.equal(h.pages.length, pages);
+  assert.deepEqual(h.mic, [true, false]);
+  for (const value of ['off', '8', '15']) {
+    select.value = value;
+    select.dispatchEvent({ type: 'change' });
+    await h.flush();
+    assert.equal(h.storage.get('wake-follow-up'), value);
+  }
+});
+
+test('Jarvis ends follow-up when a hold opens dictation', async () => {
+  const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true, wakeFollowUp: true },
+    wakeWord: async (id, action) => action === 'follow' ? { detected: false, capture: true } : wakePaging.wakeWord(id, action),
+  });
+  await h.pick(2);
+  h.api.transcribe = async () => ({ text: 'Page one.' });
+  h.audio(5120); await h.flush();
+  h.audio(5120); await h.flush();
+  assert.equal(h.elements.get('wake-status').textContent, 'Listening · 8s');
+  h.press(); await h.flush();
+  assert.equal(h.elements.get('wake-status').textContent, 'Listening paused: another action is in progress');
+  assert.deepEqual(h.mic, [true, false, true]);
+  assert.ok(h.pages.at(-1).textObject.some(box => box.containerName === 'voice-body'));
 });
 
 test('Jarvis updates live words on top of numbered rows and confirms the exact quiet snapshot once', async () => {

@@ -747,7 +747,7 @@ export function createBridge({
   } });
   const direct = (req, res) => handle(req, res, token, routes, async () => ({
     ...await capabilities(),
-    ...(privateHostAllowed(req.headers) && wakeWord.available() && { wakeWord: true }),
+    ...(privateHostAllowed(req.headers) && wakeWord.available() && { wakeWord: true, wakeFollowUp: true }),
   }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord);
   const server = createServer(direct);
   server.once('close', wakeWord.close);

@@ -1455,6 +1455,7 @@ export const zhHant: Record<Key, string> = {
   wakeSpeak: "請說出指令",
   wakeUnknown: "無法辨識指令",
   wakeFailed: "無法執行指令",
+  wakeFollowUp: "後續指令時限",
   wakeLastPage: "第 {0} 頁（最後一頁）",
   wakeUnavailable: "喚醒詞無法使用。請檢查 PC 橋接的直接連線、喚醒詞模型和語音轉錄。",
   wakePaused: "暫停聆聽",
