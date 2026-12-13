@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.322 (bridge 1.0.322): worker feed-order (Codex GPT-6.2 Sol, 468137f) merged: one saved paper order (bridge settings) with up/down arrows on the phone Reader Feed / Metered lists and in Settings > Reader > News, moves within a tab, the glasses follow; a fresh News setup (no news block yet) seeds BBC, CBC, The Guardian and CNN once; Settings starts with Glasses preview then HUD home. store/privacy-and-terms.md says so; site/privacy.html NOT changed (website publish waits on Eugene). Full suite 2,024 passed, 2 skipped (worker). Bridge restarted. Open: his phone/G2 check; his OK for the website privacy text.
+
 2026-12-13 UTC worker feed-order (Codex GPT-6, task `task_572b5b049e5a`, NOT merged). Moved Glasses preview
 and HUD home to the first two positions in Settings. The phone's Feed and Metered paper lists and Settings > Reader >
 News feeds use the same up/down controls and the bridge's saved order. Each move swaps neighboring papers within its tab.
