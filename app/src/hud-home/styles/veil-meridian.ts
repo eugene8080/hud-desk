@@ -10,7 +10,7 @@
 //   the curved side lines, bottom meridian rail curving along bottomArcY) while preserving post-warp cap >= 4.5 px.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import { emptyListText } from '../hud-data';
-import type { HudStyle, HudStyleFrame, ResolvedSlot, TextPerspective } from './types';
+import type { HudStyle, HudStyleFrame, HudTextSize, ResolvedSlot, TextPerspective } from './types';
 import { CHAKRA_METRICS, chakraCss, chakraEm } from './veil-meridian/font';
 import { arcWarp, bladeWarp, drawWarpedRun, type TextWarpSpec } from './text-warp';
 
@@ -311,6 +311,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const R: HudReport = { slots: [], texts: [], warnings: [] };
   const fallback = pixelFallbackFont(f.hud);
   const mode: TextPerspective = f.perspective ?? 'full';
+  const size: HudTextSize = f.textSize ?? 'normal';
+  const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
+  const isLarger = size === 'larger';
   const perspK = mode === 'off' ? 0 : mode === 'subtle' ? SUBTLE_K : 1;
   const baseInk = parseHexInk(f.design.global.ink);
   const levelRgb = (level: number): [number, number, number] => {
@@ -594,6 +597,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 
   const canopyRows = new Map<string, { slot: HudSlot; meta: VeilSlotMeta }[]>();
   const marketRows = new Map<string, { slot: HudSlot; meta: VeilSlotMeta }[]>();
+  let meterIdx = 0;
 
   for (const s of shown) {
     const meta = metaOf(s);
@@ -618,7 +622,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       const tw = drawText(r.full.toUpperCase(), s.x, s.y, font, r.warn ? 15 : s.brightness, 'center', s.id, 96);
       R.slots.push({ id: s.id, kind: s.kind, box: [s.x - tw / 2, s.y - meta.cap / 2 - 1, s.x + tw / 2, s.y + meta.cap / 2 + 2] });
     } else if (meta.role === 'meter') {
-      R.slots.push({ id: s.id, kind: s.kind, box: drawMeter(s, meta, res.get(s.id)!) });
+      R.slots.push({ id: s.id, kind: s.kind, box: drawMeter(s, meta, res.get(s.id)!, meterIdx++) });
     } else if (meta.role === 'list') {
       R.slots.push({ id: s.id, kind: s.kind, box: drawList(s, meta) });
     } else if (meta.role === 'rail') {
@@ -631,7 +635,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     entries.sort((a, b) => (a.meta.order ?? 0) - (b.meta.order ?? 0));
     const first = entries[0];
     const isLeftWing = rowKey === 'topL' || first.meta.align === 'right';
-    const font: LocalFont = { family: 'chakra', cap: first.meta.cap };
+    const canopyCap = +(first.meta.cap * k).toFixed(2);
+    const font: LocalFont = { family: 'chakra', cap: canopyCap };
     const pieces: Piece[] = [];
 
     entries.forEach(({ slot: c, meta }, idx) => {
@@ -651,7 +656,11 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     });
 
     const anchorX = isLeftWing ? 246 : 330;
-    const maxW = isLeftWing ? 136 : 152;
+    const maxW = size === 'normal'
+      ? (isLeftWing ? 136 : 152)
+      : isLarger
+      ? (isLeftWing ? 186 : 196)
+      : (isLeftWing ? 162 : 176);
     const shrinkIdx = isLeftWing ? 0 : pieces.length - 1;
     let canopyWarp: TextWarpSpec | undefined;
     let baseY = first.slot.y;
@@ -659,7 +668,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       // Curve top-left weather & top-right meeting smoothly along concave-up topCanopyY (7.5 px above the arc, matching concept).
       const anchorU = clamp((anchorX <= W / 2 ? anchorX - TOP_X_OUTER : W - TOP_X_OUTER - anchorX) / canopySpan, 0, 1);
       const anchorArcY = topCanopyY(anchorU);
-      baseY = first.slot.y + perspK * (anchorArcY - 7.5 - first.slot.y);
+      const lift = size === 'normal' ? 7.5 : isLarger ? 9.0 : 8.2;
+      baseY = first.slot.y + perspK * (anchorArcY - lift - first.slot.y);
       const wingY = (x: number) => {
         const u = isLeftWing
           ? clamp((x - TOP_X_OUTER) / canopySpan, 0, 1)
@@ -677,11 +687,12 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   marketOrder.forEach(([, entries], rowIdx) => {
     entries.sort((a, b) => (a.meta.order ?? 0) - (b.meta.order ?? 0));
     const first = entries[0];
-    const y = first.slot.y;
-    const x1 = Math.round(rightArcX(y) - 16);
-    const x0 = RIGHT_COL_X0;
+    const y = size === 'normal' ? first.slot.y : (isLarger ? 78 + rowIdx * 22 : 80 + rowIdx * 20);
+    const x1 = Math.round(rightArcX(y) - (size === 'normal' ? 16 : 10));
+    const x0 = size === 'normal' ? RIGHT_COL_X0 : isLarger ? 386 : 398;
     const rowW = Math.max(60, x1 - x0);
-    const font: LocalFont = { family: 'blexmono', cap: first.meta.cap };
+    const mktCap = +(first.meta.cap * k).toFixed(2);
+    const font: LocalFont = { family: 'blexmono', cap: mktCap };
     const slope = crescentSlope(y, 'right', mode);
     const warp = makeSideWarp('right', x1, y, -rowW, 0);
 
@@ -695,7 +706,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       const valMax = Math.max(24, rowW - labelW - 3);
       drawText(value, x1, y, font, c.brightness <= 6 ? c.brightness : 15, 'right', c.id, valMax, warp, x1);
       const dropY = slope * (-rowW);
-      rowBox = [x0, Math.min(y, y + dropY) - first.meta.cap / 2 - 1, x1, Math.max(y, y + dropY) + first.meta.cap / 2 + 2];
+      rowBox = [x0, Math.min(y, y + dropY) - mktCap / 2 - 1, x1, Math.max(y, y + dropY) + mktCap / 2 + 2];
       R.slots.push({ id: c.id, kind: c.kind, box: rowBox });
     } else {
       const r0 = res.get(entries[0].slot.id)!;
@@ -714,13 +725,13 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
         drawText(combined, x1, y, font, Math.max(b0, b1) <= 6 ? Math.max(b0, b1) : 15, 'right', entries[0].slot.id, rowW, warp, x1);
       }
       const dropY = slope * (-rowW);
-      rowBox = [x0, Math.min(y, y + dropY) - first.meta.cap / 2 - 1, x1, Math.max(y, y + dropY) + first.meta.cap / 2 + 2];
+      rowBox = [x0, Math.min(y, y + dropY) - mktCap / 2 - 1, x1, Math.max(y, y + dropY) + mktCap / 2 + 2];
       for (const { slot: c } of entries) R.slots.push({ id: c.id, kind: c.kind, box: rowBox });
     }
 
     // Whisper-thin divider line beneath rows 1..3 following the exact right-side curve perspective.
     if (rowIdx < marketOrder.length - 1) {
-      const divY = y + 8;
+      const divY = y + (size === 'normal' ? 8 : isLarger ? 11 : 10);
       const avgB = entries.reduce((sum, e) => sum + e.slot.brightness, 0) / entries.length;
       const divLvl = avgB <= 6 ? 1 : 2.5;
       if (slope !== 0) {
@@ -739,19 +750,22 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   });
 
   // ---- 5. Left Side LLM Usage Bars (Blex Mono 400 + bars following left curve in Subtle/Full; flat in Off) ---
-  function drawMeter(s: HudSlot, meta: VeilSlotMeta, r: ResolvedSlot): [number, number, number, number] {
-    const x0 = Math.round(leftArcX(s.y) + 18);
-    const barW = Math.min(meta.w ?? 72, 154 - x0);
-    const font: LocalFont = { family: 'blexmono', cap: meta.cap };
+  function drawMeter(s: HudSlot, meta: VeilSlotMeta, r: ResolvedSlot, idx: number): [number, number, number, number] {
+    const sy = size === 'normal' ? s.y : (isLarger ? 64 + idx * 22 : 66 + idx * 19);
+    const x0 = Math.round(leftArcX(sy) + (size === 'normal' ? 18 : 12));
+    const barW = size === 'normal' ? Math.min(meta.w ?? 72, 154 - x0) : Math.min(isLarger ? 98 : 88, 186 - x0);
+    const meterCap = +(meta.cap * k).toFixed(2);
+    const font: LocalFont = { family: 'blexmono', cap: meterCap };
     const label = METER_LABEL[s.field] ?? (r.short || s.field).toUpperCase();
-    const textY = s.y - 3.5;
-    const slope = crescentSlope(s.y, 'left', mode);
-    const warp = makeSideWarp('left', x0, textY, 0, Math.max(barW, 88));
+    const textY = sy - (size === 'normal' ? 3.5 : isLarger ? 4.8 : 4.2);
+    const slope = crescentSlope(sy, 'left', mode);
+    const textMaxW = size === 'normal' ? Math.max(barW, 88) : Math.min(188 - x0, Math.max(barW, isLarger ? 124 : 108));
+    const warp = makeSideWarp('left', x0, textY, 0, textMaxW);
 
-    drawText(`${label} ${r.full}`, x0, textY, font, s.brightness <= 6 ? s.brightness : 15, 'left', s.id, Math.max(barW, 88), warp, x0);
+    drawText(`${label} ${r.full}`, x0, textY, font, s.brightness <= 6 ? s.brightness : 15, 'left', s.id, textMaxW, warp, x0);
 
     // Slim track + glowing fill bar directly beneath the label, tilted along the exact same curve slope.
-    const trackY = s.y + 5.0;
+    const trackY = sy + (size === 'normal' ? 5.0 : isLarger ? 6.0 : 5.5);
     const min = typeof s.min === 'number' ? s.min : r.min;
     const max = typeof s.max === 'number' ? s.max : r.max;
     const span = max > min ? max - min : 1;
@@ -827,7 +841,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const endDrop = slope * barW;
     return [
       x0,
-      Math.min(textY, textY + endDrop) - meta.cap / 2 - 1,
+      Math.min(textY, textY + endDrop) - meterCap / 2 - 1,
       x0 + barW,
       Math.max(trackY, trackY + endDrop) + 2.5,
     ];
@@ -835,11 +849,21 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 
   // ---- 6. Borderless lists (Messages left, Coding messages right) ---------
   function drawList(s: HudSlot, meta: VeilSlotMeta): [number, number, number, number] {
-    const font: LocalFont = { family: 'blexmono', cap: meta.cap };
+    const listCap = +(meta.cap * k).toFixed(2);
+    const font: LocalFont = { family: 'blexmono', cap: listCap };
     const items = listItems(s.field, f.data);
-    const maxLines = meta.lines ?? 3;
-    const step = meta.step ?? 11.5;
     const isRight = meta.align === 'right';
+    const baseY = size === 'normal' ? s.y : (isRight ? (isLarger ? 172 : 176) : (isLarger ? 229 : 225));
+    const maxLines = size === 'normal'
+      ? (meta.lines ?? 3)
+      : isRight
+      ? Math.min(meta.lines ?? 6, isLarger ? 3 : 4)
+      : Math.min(meta.lines ?? 7, 3);
+    const step = size === 'normal'
+      ? (meta.step ?? 11.5)
+      : isRight
+      ? (isLarger ? 16 : 15)
+      : (isLarger ? 12.5 : 12);
 
     let minX = W;
     let maxX = 0;
@@ -847,23 +871,24 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     let maxY = 0;
 
     if (!items.length) {
-      const rowX0 = isRight ? RIGHT_LIST_X0 : Math.round(leftArcX(s.y) + 9);
-      drawText(emptyListText(s.field, f.data), rowX0, s.y, font, s.brightness <= 6 ? s.brightness : lv(s.brightness, -2), 'left', s.id, 100);
-      return [rowX0, s.y - meta.cap / 2 - 1, rowX0 + 100, s.y + meta.cap / 2 + 2];
+      const rowX0 = isRight ? (size === 'normal' ? RIGHT_LIST_X0 : 388) : Math.round(leftArcX(baseY) + 9);
+      drawText(emptyListText(s.field, f.data), rowX0, baseY, font, s.brightness <= 6 ? s.brightness : lv(s.brightness, -2), 'left', s.id, 120);
+      return [rowX0, baseY - listCap / 2 - 1, rowX0 + 120, baseY + listCap / 2 + 2];
     }
 
     items.slice(0, maxLines).forEach((it, idx) => {
-      const y = Math.round(s.y + idx * step);
+      const y = Math.round(baseY + idx * step);
       let x0: number;
       let maxW: number;
       if (isRight) {
-        const edgeR = Math.round(rightArcX(y) - 8);
-        x0 = RIGHT_LIST_X0;
+        const edgeR = Math.round(rightArcX(y) - (size === 'normal' ? 8 : 6));
+        x0 = size === 'normal' ? RIGHT_LIST_X0 : 388;
         maxW = Math.max(40, edgeR - x0);
       } else {
-        x0 = Math.round(leftArcX(y) + 8);
-        // Generous room for full unclipped Demo sentences while staying cleanly left of keepClear (x=192).
-        maxW = Math.max(40, 191 - x0);
+        x0 = Math.round(leftArcX(y) + (size === 'normal' ? 8 : 6));
+        // Below keepClear (y > 204) and clear of the curved rail, Large/Larger expand gently inward for 0 Demo clipping.
+        const rightLimit = size === 'normal' ? 191 : isLarger ? 256 : 232;
+        maxW = Math.max(40, rightLimit - x0);
       }
       const side: 'left' | 'right' = isRight ? 'right' : 'left';
       const anchorX = isRight ? x0 + maxW : x0;
@@ -892,14 +917,14 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       const t = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
       const box: [number, number, number, number] = t
         ? [t.x0, t.y0, t.x1, t.y1]
-        : [x0 + markW, y - meta.cap / 2 - 1, x0 + markW + drawnW, y + meta.cap / 2 + 2];
+        : [x0 + markW, y - listCap / 2 - 1, x0 + markW + drawnW, y + listCap / 2 + 2];
       minX = Math.min(minX, x0, box[0]);
       maxX = Math.max(maxX, x0 + maxW, box[2]);
       minY = Math.min(minY, box[1]);
       maxY = Math.max(maxY, box[3]);
     });
 
-    return [minX, Math.min(minY, s.y - meta.cap / 2 - 1), maxX, Math.max(maxY, s.y + meta.cap / 2 + 2)];
+    return [minX, Math.min(minY, baseY - listCap / 2 - 1), maxX, Math.max(maxY, baseY + listCap / 2 + 2)];
   }
 
   function drawDiamond(cx: number, cy: number, level: number) {
@@ -916,12 +941,14 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   function drawRail(s: HudSlot, meta: VeilSlotMeta): [number, number, number, number] {
     const mods = f.rail.modules.length ? f.rail.modules : ['CODE'];
     const n = mods.length;
-    const totalW = Math.min(meta.w ?? 184, 210);
+    const baseW = size === 'normal' ? (meta.w ?? 184) : isLarger ? 206 : 196;
+    const totalW = Math.min(baseW, 210);
     const sp = totalW / n;
     const x0 = s.x - totalW / 2;
     const at = (i: number) => x0 + sp * (i + 0.5);
     const ballIdx = clamp(Math.round(f.rail.ball), 0, n - 1);
     const activeIdx = clamp(Math.round(f.rail.module), 0, n - 1);
+    const baseRailCap = size === 'normal' ? meta.cap : isLarger ? 6.8 : 6.3;
 
     let minY = H;
     let maxY = 0;
@@ -931,7 +958,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       const arcY = bottomArcY(mx);
       const isBall = i === ballIdx;
       const isLast = i === activeIdx;
-      const cap = isBall ? meta.cap + 0.4 : meta.cap;
+      const cap = isBall ? baseRailCap + 0.4 : baseRailCap;
       const level = isBall ? 15 : isLast ? 13 : 13;
 
       if (perspK === 0) {

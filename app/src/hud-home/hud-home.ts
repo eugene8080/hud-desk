@@ -11,7 +11,7 @@ import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { hudTextFilter } from './hud-fonts';
-import { applyOverrides, isTickerField, textPerspectiveOf, type HudOverrides } from './hud-catalog';
+import { applyOverrides, DEFAULT_HUD_TEXT_SIZE, isTickerField, parseHudTextSize, textPerspectiveOf, type HudOverrides, type HudTextSize } from './hud-catalog';
 import { HUD_DESIGN } from './hud-design';
 
 // The start-screen preference: 'off' starts on the module list; anything else (unset included) on the HUD.
@@ -135,6 +135,7 @@ export function createHudHome(deps: HudHomeDeps) {
   const overridesOf = new Map<HudStyleId, HudOverrides>(styles.map(s => [s.id, {}]));
   let current: HudStyle = styles.find(s => s.id === DEFAULT_HUD_STYLE) ?? styles[0];
   let design = current.design;
+  let textSize: HudTextSize = DEFAULT_HUD_TEXT_SIZE;
   let ball = 0;
   let fallback: HudCanvas | null = null;
 
@@ -200,6 +201,13 @@ export function createHudHome(deps: HudHomeDeps) {
     design: () => design,
     styles: () => styles,
     style: () => current,
+    textSize: () => textSize,
+    setTextSize(next: HudTextSize) {
+      const clean = parseHudTextSize(next);
+      if (clean === textSize) return false;
+      textSize = clean;
+      return true;
+    },
     // Switch the style on the glasses: its own overrides apply; the caller saves the choice and redraws.
     setStyle(id: HudStyleId) {
       const next = styles.find(s => s.id === id);
@@ -242,6 +250,7 @@ export function createHudHome(deps: HudHomeDeps) {
       return renderStyleFrame(current, hud, canvas, drawn, hudData(drawn, inputs()), {
         bridge: deps.demo() || deps.bridge(), demo: deps.demo(), userLevel: deps.inkLevel(), now: deps.now,
         perspective: textPerspectiveOf(overridesOf.get(current.id)),
+        textSize,
       });
     },
     // The minute clock and the reads run only while the HUD is on screen (Demo mode: the clock only).

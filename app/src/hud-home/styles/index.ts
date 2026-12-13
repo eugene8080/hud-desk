@@ -61,4 +61,4 @@ export async function restoreHudStylePrefs(
   }
   return chosen;
 }
-export type { HudStyle, HudStyleId, HudStyleFrame, ResolvedSlot, HudRail, HudFontSpec } from './types';
+export type { HudStyle, HudStyleId, HudStyleFrame, ResolvedSlot, HudRail, HudFontSpec, HudTextSize } from './types';

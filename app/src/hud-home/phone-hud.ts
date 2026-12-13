@@ -7,7 +7,7 @@
 // place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
 import { t as tr, type Key } from '../i18n';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
-import { checkOverride, fieldsForKind, indexSymbol, INDICES, isTickerField, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withTextPerspective, type HudOverrides, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
+import { checkOverride, DEFAULT_HUD_TEXT_SIZE, fieldsForKind, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withTextPerspective, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
 
@@ -20,6 +20,8 @@ export type PhoneHudDeps = {
   styles(): { id: string; name: string; resetLabel: string; perspective?: boolean }[];
   style(): string;
   setStyle(id: string): Promise<void>; // the same shared save-and-redraw path as the glasses picker
+  textSize?(): HudTextSize;
+  setTextSize?(size: HudTextSize): Promise<void>; // shared phone-wide HUD small-text size path
   provider(): string;             // the selected Markets source ('demo' in Demo mode)
   providerName(): string;
   watchlist(): Promise<string[]>; // the selected source's watchlist, in its own symbol form
@@ -281,6 +283,12 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
         select(tr('hudStyleLabel'), styles.map(s => ({ value: s.id, text: s.name })), deps.style(), id => {
           typing = ''; status = '';
           void deps.setStyle(id);
+        }),
+        select(tr('hudTextSizeLabel'), HUD_TEXT_SIZES.map(size => ({
+          value: size,
+          text: tr(size === 'large' ? 'hudTextSizeLarge' : size === 'larger' ? 'hudTextSizeLarger' : 'hudTextSizeNormal'),
+        })), deps.textSize?.() ?? DEFAULT_HUD_TEXT_SIZE, next => {
+          void deps.setTextSize?.(parseHudTextSize(next));
         }),
       ];
       if (active?.perspective) {

@@ -2812,6 +2812,57 @@ test('HUD style and Extra dimming are reachable from the HUD menu and redraw the
   assert.equal(h.storage.get('hud-style'), 'rain-archive');
 });
 
+test('HUD text size is reachable from the HUD long-press menu next to HUD style, persists, syncs phone UI, and redraws', async () => {
+  let phoneSize = '';
+  let phoneSetSize;
+  const h = await moduleHarness({ storage: { 'hud-start': 'on' }, hudPhone: (_doc, { textSize, setTextSize }) => {
+    phoneSetSize = setTextSize;
+    return { render() { phoneSize = textSize(); }, async refreshWatchlist() {} };
+  } });
+  const menuItemsOf = () => h.pages.at(-1).menuObject.menuItems;
+  const styleIdx = menuItemsOf().findIndex(action => action.itemName.startsWith('HUD style'));
+  const sizeIdx = menuItemsOf().findIndex(action => action.itemName.startsWith('Text size'));
+  assert.ok(styleIdx >= 0 && sizeIdx === styleIdx + 1, 'Text size sits right next to HUD style');
+  assert.equal(menuItemsOf()[sizeIdx].itemName, 'Text size: Normal');
+  assert.equal(phoneSize, 'normal');
+
+  const normalHash = createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+
+  // Open Text size picker from HUD long-press menu: Normal is marked [x]
+  await h.menu(menuItemsOf()[sizeIdx].itemID);
+  assert.deepEqual(menuItems(h).slice(1), ['[x] Normal', '[ ] Large', '[ ] Larger']);
+  await h.pickRow(2); // Large
+  assert.ok(isHudPage(h.pages.at(-1)), 'returns to the HUD');
+  assert.equal(h.storage.get('hud-text-size'), 'large');
+  assert.equal(phoneSize, 'large');
+  assert.ok(menuItemsOf().some(action => action.itemName === 'Text size: Large'));
+  const largeHash = createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  assert.notEqual(largeHash, normalHash, 'HUD tiles redraw when switching to Large');
+
+  // Cancel without picking leaves Large unchanged
+  const sizeIdNow = menuItemsOf().find(action => action.itemName.startsWith('Text size')).itemID;
+  await h.menu(sizeIdNow);
+  assert.deepEqual(menuItems(h).slice(1), ['[ ] Normal', '[x] Large', '[ ] Larger']);
+  await h.scroll('down');
+  await h.back();
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(h.storage.get('hud-text-size'), 'large');
+
+  // Phone Settings change applies to the HUD and updates the menu label too
+  await phoneSetSize('larger');
+  assert.equal(h.storage.get('hud-text-size'), 'larger');
+  assert.equal(phoneSize, 'larger');
+  assert.ok(menuItemsOf().some(action => action.itemName === 'Text size: Larger'));
+
+  // Fresh startup restores the saved HUD text size preference
+  let restoredSize = '';
+  const h2 = await moduleHarness({ storage: { 'hud-start': 'on', 'hud-text-size': 'larger' }, hudPhone: (_doc, { textSize }) => ({
+    render() { restoredSize = textSize(); }, async refreshWatchlist() {},
+  }) });
+  assert.equal(restoredSize, 'larger');
+  assert.ok(h2.pages.at(-1).menuObject.menuItems.some(action => action.itemName === 'Text size: Larger'));
+});
+
 test('Extra dimming reaches native lists and content pages of all six modules, including Markets chart tiles', async () => {
   const { chat } = chatFixture();
   const { reader } = readerFixture();

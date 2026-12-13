@@ -12,7 +12,7 @@
 // - Off = flat orthogonal rectangles; Subtle = 52% convergence; Full = 100% convergence.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import { emptyListText } from '../hud-data';
-import type { HudStyle, HudStyleFrame, ResolvedSlot, TextPerspective } from './types';
+import type { HudStyle, HudStyleFrame, HudTextSize, ResolvedSlot, TextPerspective } from './types';
 import { createPlaneHomography, drawWarpedRun, homographyTextWarp, type PlaneHomography, type TextWarpSpec } from './text-warp';
 
 const W = 576, H = 288;
@@ -157,15 +157,43 @@ export const LOCAL_BLADE_TL: Pt[] = [[8, 5], [176, 5], [186, 15], [186, 28], [17
 export const LOCAL_BLADE_ML: Pt[] = [[6, 67], [30, 67], [36, 73], [92, 73], [102, 83], [102, 195], [92, 205], [8, 205], [0, 197], [0, 73]];
 export const LOCAL_BLADE_BL: Pt[] = [[8, 235], [158, 235], [168, 245], [168, 272], [158, 282], [8, 282], [0, 274], [0, 243]];
 
+const LOCAL_BLADE_TL_LARGE: Pt[] = [[8, 4], [194, 4], [204, 14], [204, 30], [188, 46], [6, 46], [0, 40], [0, 12]];
+const LOCAL_BLADE_ML_LARGE: Pt[] = [[6, 65], [30, 65], [36, 71], [108, 71], [118, 81], [118, 201], [108, 211], [8, 211], [0, 203], [0, 71]];
+const LOCAL_BLADE_BL_LARGE: Pt[] = [[2, 235], [160, 235], [170, 245], [170, 273], [160, 283], [2, 283], [-6, 275], [-6, 243]];
+
+const LOCAL_BLADE_TL_LARGER: Pt[] = [[8, 4], [210, 4], [220, 14], [220, 32], [204, 48], [6, 48], [0, 42], [0, 12]];
+const LOCAL_BLADE_ML_LARGER: Pt[] = [[6, 62], [30, 62], [36, 68], [120, 68], [130, 78], [130, 207], [120, 217], [8, 217], [0, 209], [0, 68]];
+const LOCAL_BLADE_BL_LARGER: Pt[] = [[-1, 235], [164, 235], [174, 245], [174, 274], [164, 284], [-1, 284], [-9, 276], [-9, 243]];
+
+function bladesFor(size: HudTextSize | undefined, mode: TextPerspective): { tl: Pt[]; ml: Pt[]; bl: Pt[] } {
+  if (size === 'larger') {
+    const blR = mode === 'off' ? 172 : mode === 'subtle' ? 186 : 200;
+    const bl: Pt[] = [[-1, 237], [blR - 10, 237], [blR, 247], [blR, 274], [blR - 10, 284], [-1, 284], [-9, 276], [-9, 245]];
+    return { tl: LOCAL_BLADE_TL_LARGER, ml: LOCAL_BLADE_ML_LARGER, bl };
+  }
+  if (size === 'large') {
+    const blR = mode === 'off' ? 170 : mode === 'subtle' ? 180 : 190;
+    const bl: Pt[] = [[2, 236], [blR - 10, 236], [blR, 246], [blR, 273], [blR - 10, 283], [2, 283], [-6, 275], [-6, 244]];
+    return { tl: LOCAL_BLADE_TL_LARGE, ml: LOCAL_BLADE_ML_LARGE, bl };
+  }
+  return { tl: LOCAL_BLADE_TL, ml: LOCAL_BLADE_ML, bl: LOCAL_BLADE_BL };
+}
+
 export function projectedBlade(localPts: Pt[], hom: PlaneHomography): Pt[] {
   return localPts.map(([u, y]) => hom.forward(u, y));
 }
 
-export function prismDockBounds(mode: TextPerspective): { top: number; bot: number; height: number } {
+export function prismDockBounds(mode: TextPerspective, size: HudTextSize = 'normal'): { top: number; bot: number; height: number } {
   const leftH = prismHomography('left', mode);
-  // Align dock bottom dead flush with the projected inner bottom corner [158, 282] of BLADE_BL & BLADE_BR.
-  const bot = Math.round(leftH.forward(158, 282)[1]);
-  const height = 26;
+  const cornerU = size === 'larger'
+    ? (mode === 'off' ? 162 : mode === 'subtle' ? 176 : 190)
+    : size === 'large'
+    ? (mode === 'off' ? 160 : mode === 'subtle' ? 170 : 180)
+    : 158;
+  const cornerY = size === 'larger' ? 284 : size === 'large' ? 283 : 282;
+  // Align dock bottom dead flush with the projected inner bottom corner of BLADE_BL & BLADE_BR.
+  const bot = Math.round(leftH.forward(cornerU, cornerY)[1]);
+  const height = size === 'larger' ? 28 : size === 'large' ? 27 : 26;
   return { top: bot - height, bot, height };
 }
 
@@ -308,6 +336,10 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     return [Math.round(rgb[0] * k), Math.round(rgb[1] * k), Math.round(rgb[2] * k)];
   };
   const mode: TextPerspective = f.perspective ?? 'full';
+  const size: HudTextSize = f.textSize ?? 'normal';
+  const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
+  const isLarger = size === 'larger';
+  const blades = bladesFor(size, mode);
   const leftH = prismHomography('left', mode);
   const rightH = prismHomography('right', mode);
   const isFlat = mode === 'off';
@@ -605,14 +637,14 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   };
 
   // ---- Draw all 7 Milled-Glass Chassis Blades (6 projected true-perspective blades + flush slim centre dock) -------
-  drawProjectedBlade(LOCAL_BLADE_TL, 'left', [0, 7], 14);
-  drawProjectedBlade(LOCAL_BLADE_TL, 'right', [0, 7], 14);
-  drawProjectedBlade(LOCAL_BLADE_ML, 'left', [0, 9], 12.5);
-  drawProjectedBlade(LOCAL_BLADE_ML, 'right', [0, 9], 12.5);
-  drawProjectedBlade(LOCAL_BLADE_BL, 'left', [0, 7], 11.5);
-  drawProjectedBlade(LOCAL_BLADE_BL, 'right', [0, 7], 11.5);
+  drawProjectedBlade(blades.tl, 'left', [0, 7], 14);
+  drawProjectedBlade(blades.tl, 'right', [0, 7], 14);
+  drawProjectedBlade(blades.ml, 'left', [0, 9], 12.5);
+  drawProjectedBlade(blades.ml, 'right', [0, 9], 12.5);
+  drawProjectedBlade(blades.bl, 'left', [0, 7], 11.5);
+  drawProjectedBlade(blades.bl, 'right', [0, 7], 11.5);
 
-  const dock = prismDockBounds(mode);
+  const dock = prismDockBounds(mode, size);
   const dockPts: Pt[] = [
     [198, dock.top], [378, dock.top], [388, dock.top + 10], [388, dock.bot - 10],
     [378, dock.bot], [198, dock.bot], [188, dock.bot - 10], [188, dock.top + 10],
@@ -661,11 +693,11 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   }
   const wxSlots = byRole('wx');
   if (wxSlots.length) {
-    const maxU = 94;
-    const cap = capForFarFloor(4.9, leftH, 74 + maxU);
+    const maxU = size === 'normal' ? 94 : isLarger ? 128 : 112;
+    const cap = capForFarFloor(+(4.9 * k).toFixed(2), leftH, 74 + maxU);
     const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
     let pen = 0;
-    const yW = 31.5;
+    const yW = size === 'normal' ? 31.5 : isLarger ? 34.5 : 33.0;
     wxSlots.forEach((s, i) => {
       const r = res.get(s.id)!;
       if (i === 1) pen += 3;
@@ -692,8 +724,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 
   // Glowing alert beacon pip projected onto inner-left pocket of BLADE_TR
   {
-    const [px, py] = rightH.forward(170, 24.5);
-    const sc = rightH.scaleAt(170);
+    const pipU = size === 'normal' ? 170 : isLarger ? 204 : 188;
+    const [px, py] = rightH.forward(pipU, 24.5);
+    const sc = rightH.scaleAt(pipU);
     const pipLvl = hasMtg && (mtgIn?.brightness ?? 12) > 6 ? 15 : 5;
     if (c2d.createRadialGradient) {
       const rg = c2d.createRadialGradient(px, py, 0.4, px, py, 6.4 * sc);
@@ -720,8 +753,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   if (mtgIn || mtgTitle) {
     const yW = 18.5;
     const anchorU = 10;
-    const avail = 148;
-    const cap = capForFarFloor(mtgIn?.cap ?? mtgTitle?.cap ?? 5.2, rightH, anchorU + avail);
+    const avail = size === 'normal' ? 148 : isLarger ? 182 : 166;
+    const cap = capForFarFloor(+((mtgIn?.cap ?? mtgTitle?.cap ?? 5.2) * k).toFixed(2), rightH, anchorU + avail);
     const font: FontCfg = { kind: 'chakra', cap, wt: 600 };
 
     const rIn = mtgIn ? res.get(mtgIn.id)! : null;
@@ -764,12 +797,12 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const mktSlot = byRole('exchange')[0];
   if (mktSlot) {
     const r = res.get(mktSlot.id)!;
-    const yW = 31.5;
+    const yW = size === 'normal' ? 31.5 : isLarger ? 34.5 : 33.0;
     const anchorU = 10;
-    const cap = capForFarFloor(4.9, rightH, anchorU + 86);
+    const cap = capForFarFloor(+(4.9 * k).toFixed(2), rightH, anchorU + 86);
     const label = `${r.short ? r.short.toUpperCase() + ' ' : ''}${r.full.toUpperCase()}`;
     const beforeLen = R.texts.length;
-    const w = drawPlaneText(label, 'right', anchorU, 0, yW, { kind: 'chivo', cap, wt: 550 }, mktSlot.brightness, 'right', mktSlot.id, 128);
+    const w = drawPlaneText(label, 'right', anchorU, 0, yW, { kind: 'chivo', cap, wt: 550 }, mktSlot.brightness, 'right', mktSlot.id, size === 'normal' ? 128 : 168);
     const tb = R.texts.length > beforeLen ? R.texts[R.texts.length - 1] : null;
     const [fx, fy] = rightH.forward(anchorU, yW);
     R.slots.push({ id: mktSlot.id, kind: mktSlot.kind, box: tb ? [tb.x0, tb.y0, tb.x1, tb.y1] : [fx - w, fy - cap / 2 - 1, fx, fy + cap / 2 + 2] });
@@ -780,9 +813,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   meters.forEach((s, i) => {
     const r = res.get(s.id)!;
     const u0 = 8;
-    const rowU = 84;
-    const ty = 88 + i * 23;
-    const cap = capForFarFloor(4.9, leftH, u0 + rowU);
+    const rowU = size === 'normal' ? 84 : isLarger ? 112 : 98;
+    const ty = size === 'normal' ? (88 + i * 23) : isLarger ? (86 + i * 25.5) : (87 + i * 24.5);
+    const cap = capForFarFloor(+(4.9 * k).toFixed(2), leftH, u0 + rowU);
     const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
     const tag = (METER_LABEL[s.field] ?? r.short).toUpperCase();
     const valStr = r.full.toUpperCase();
@@ -790,11 +823,11 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const lblLvl = dim ? Math.min(s.brightness, 5) : s.brightness;
     const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 1));
 
-    const lw = drawPlaneText(tag, 'left', u0, 0, ty, font, lblLvl, 'left', s.id, 46);
+    const lw = drawPlaneText(tag, 'left', u0, 0, ty, font, lblLvl, 'left', s.id, Math.round(46 * k));
     drawPlaneText(valStr, 'left', u0, lw + 3.5, ty, font, valLvl, 'left', s.id, rowU - lw - 3.5);
 
     // 10 slanted parallelogram cells defined in flat local (u, Y) and projected through leftH -> true 3D foreshortening!
-    const by = ty + 6.4;
+    const by = ty + (size === 'normal' ? 6.4 : isLarger ? 8.2 : 7.3);
     const bh = 4.5;
     const cells = 10;
     const gap = 1.6;
@@ -846,7 +879,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   });
 
   // ---- 4. Mid-Right Markets Blade: 5 Rows Mirroring Left Bars + Exact Converging Dividers (via rightH) ------------
-  const mrUNear = 6, mrUFar = 96, mrU = mrUFar - mrUNear;
+  const mrUNear = 6, mrUFar = size === 'normal' ? 96 : isLarger ? 124 : 110, mrU = mrUFar - mrUNear;
   const drawPlaneDivider = (yWorld: number) => {
     const [xA, yA] = rightH.forward(mrUFar, yWorld);
     const [xB, yB] = rightH.forward(mrUNear, yWorld);
@@ -859,17 +892,19 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   };
 
   const mrSlots = byRole('mkt-row');
+  const mrPitch = size === 'normal' ? 23 : isLarger ? 26 : 24.5;
+  const mrStartY = size === 'normal' ? 92 : isLarger ? 88 : 90;
   mrSlots.forEach((s, i) => {
     const r = res.get(s.id)!;
-    const yW = 92 + i * 23;
-    const cap = capForFarFloor(4.8, rightH, mrUFar);
+    const yW = mrStartY + i * mrPitch;
+    const cap = capForFarFloor(+(4.8 * k).toFixed(2), rightH, mrUFar);
     const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
     const dim = isMissing(s, r);
     const valLvl = dim ? Math.min(s.brightness, 5) : (r.warn ? 15 : lv(s.brightness, 1));
     const lblLvl = dim ? Math.min(s.brightness, 5) : s.brightness;
 
     const valText = r.full.toUpperCase();
-    const vw = drawPlaneText(valText, 'right', mrUNear, 0, yW, font, valLvl, 'right', s.id, 60);
+    const vw = drawPlaneText(valText, 'right', mrUNear, 0, yW, font, valLvl, 'right', s.id, Math.round(60 * k));
     const leftAvail = Math.max(18, mrU - vw - 4.5);
     let label = r.short.toUpperCase();
     if (measureMixed(label, font) > leftAvail && label.includes(' ')) {
@@ -877,7 +912,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       if (measureMixed(compact, font) <= leftAvail) label = compact;
     }
     drawPlaneText(label, 'right', mrUNear, -mrU, yW, font, lblLvl, 'left', s.id, leftAvail);
-    if (i < mrSlots.length - 1) drawPlaneDivider(yW + 11.5);
+    if (i < mrSlots.length - 1) drawPlaneDivider(yW + mrPitch / 2);
     const bPts = [
       rightH.forward(mrUFar, yW - cap / 2 - 1),
       rightH.forward(mrUNear, yW - cap / 2 - 1),
@@ -892,15 +927,30 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const isRight = s.x > W / 2;
     const side: 'left' | 'right' = isRight ? 'right' : 'left';
     const hom = isRight ? rightH : leftH;
-    const uNear = 5.5;
-    const maxU = 158;
+    const uNear = size === 'normal' ? 5.5 : isLarger ? -5.5 : -2.5;
+    const maxU = size === 'normal'
+      ? 158
+      : isLarger
+      ? (mode === 'off' ? 176 : mode === 'subtle' ? 190 : 204)
+      : (mode === 'off' ? 170 : mode === 'subtle' ? 180 : 190);
     const uFar = uNear + maxU;
     const n = s.lines ?? (s.field === 'feed.coding' ? 2 : 3);
-    const cap = capForFarFloor(4.72, hom, uFar);
-    const font: FontCfg = { kind: 'chivo', cap, wt: 600 };
+    const normalCap = capForFarFloor(4.72, hom, 5.5 + 158);
+    const cap = size === 'normal'
+      ? normalCap
+      : capForFarFloor(+(normalCap * (isLarger ? (mode === 'off' ? 1.22 : 1.24) : 1.12)).toFixed(2), hom, uFar);
+    const font: FontCfg = { kind: 'chivo', cap, wt: size === 'normal' ? 600 : 800 };
     const items = extractListItems(s.field, f.data).slice(0, n);
-    const step = n <= 2 ? 14 : 11.5;
-    const yStart = n <= 2 ? 252 : 247;
+    const step = size === 'normal'
+      ? (n <= 2 ? 14 : 11.5)
+      : isLarger
+      ? (n <= 2 ? 15.5 : 13)
+      : (n <= 2 ? 15 : 12.5);
+    const yStart = size === 'normal'
+      ? (n <= 2 ? 252 : 247)
+      : isLarger
+      ? (n <= 2 ? 252 : 247)
+      : (n <= 2 ? 251 : 246.5);
     const dim = s.brightness <= 6;
     let minX = W, minY = H, maxX = 0, maxY = 0;
 
@@ -984,7 +1034,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const centerOf = (i: number) => x0 + sp * (i + 0.5);
     const ballIdx = clamp(Math.round(f.rail.ball), 0, n - 1);
     const modIdx = clamp(Math.round(f.rail.module), 0, n - 1);
-    const cap = railSlot.cap ?? 5.0;
+    const cap = +((railSlot.cap ?? 5.0) * k).toFixed(2);
     const font: FontCfg = { kind: 'chakra', cap, wt: 600 };
 
     const bx = centerOf(ballIdx);
@@ -1193,7 +1243,7 @@ function post(rgba: Uint8ClampedArray, w: number, h: number, f: HudStyleFrame) {
   };
 
   const mode: TextPerspective = f.perspective ?? 'full';
-  const dock = prismDockBounds(mode);
+  const dock = prismDockBounds(mode, f.textSize ?? 'normal');
   const railSlot = (f.design.slots as PrismChassisSlot[]).find(s => s.role === 'rail' && s.show);
   if (railSlot) {
     const n = Math.max(1, f.rail.modules.length);

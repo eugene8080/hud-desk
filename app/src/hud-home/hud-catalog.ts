@@ -132,6 +132,20 @@ export function parseTextPerspective(value: unknown): TextPerspective | null {
   return value === 'off' || value === 'subtle' || value === 'full' ? value : null;
 }
 
+// One phone-wide HUD small-text size preference applying across every HUD style (Eugene, 2026-12-13).
+// Normal (1.0) preserves every style's exact baseline pixels; Large (1.15) and Larger (1.30) enlarge small text only.
+export type HudTextSize = 'normal' | 'large' | 'larger';
+export const HUD_TEXT_SIZES: readonly HudTextSize[] = ['normal', 'large', 'larger'];
+export const DEFAULT_HUD_TEXT_SIZE: HudTextSize = 'normal';
+export const HUD_TEXT_SIZE_KEY = 'hud-text-size';
+export const HUD_TEXT_SIZE_SCALE: Record<HudTextSize, number> = { normal: 1, large: 1.15, larger: 1.3 };
+export function parseHudTextSize(value: unknown): HudTextSize {
+  return value === 'large' || value === 'larger' ? value : DEFAULT_HUD_TEXT_SIZE;
+}
+export function hudTextSizeScale(size?: HudTextSize): number {
+  return size === 'large' ? HUD_TEXT_SIZE_SCALE.large : size === 'larger' ? HUD_TEXT_SIZE_SCALE.larger : 1;
+}
+
 export type SlotOverride = { field: string; params: Record<string, string> };
 export type HudOverrides = { [id: string]: SlotOverride | TextPerspective | undefined; _perspective?: TextPerspective };
 export const HUD_OVERRIDES_KEY = 'hud-overrides';

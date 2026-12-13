@@ -6,7 +6,7 @@
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import { emptyListText, hasCalendar } from '../hud-data';
 import { EXCHANGES, isExchange, marketState, sessionsOn, wallClock, wallToUtc, type ExchangeId } from '../exchanges';
-import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
+import type { HudStyle, HudStyleFrame, HudTextSize, ResolvedSlot } from './types';
 
 export const CAPITAL_MAVEN_ID = 'capital-maven';
 export const CAPITAL_MAVEN_NAME = 'Capital Maven';
@@ -346,6 +346,8 @@ function drawMarketHoursClock(
   slot: HudSlot,
 ): void {
   const b = clampLevel(slot.brightness);
+  const size = frame.textSize ?? 'normal';
+  const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
   const cx = 58;
   const cy = 72;
   const rOuter = 36;
@@ -390,10 +392,14 @@ function drawMarketHoursClock(
 
   // Four 24-hour cardinal numerals (24 top, 06 right, 12 bottom, 18 left) outside the bezel.
   const numLvl = scaleBright(b, 14);
-  drawMixedText(ctx, report, frame, cjk, slot.id, '24', cx, cy - rOuter - 6.5, 4.6, 'center', 14, numLvl);
-  drawMixedText(ctx, report, frame, cjk, slot.id, '06', cx + rOuter + 4, cy, 4.6, 'left', 14, numLvl);
-  drawMixedText(ctx, report, frame, cjk, slot.id, '12', cx, cy + rOuter + 6.5, 4.6, 'center', 14, numLvl);
-  drawMixedText(ctx, report, frame, cjk, slot.id, '18', cx - rOuter - 4, cy, 4.6, 'right', 14, numLvl);
+  const numCap = +(4.6 * k).toFixed(2);
+  const numOffY = size === 'normal' ? 6.5 : size === 'large' ? 7.2 : 7.8;
+  const numOffX = size === 'normal' ? 4 : 4.5;
+  const numMaxW = size === 'normal' ? 14 : 20;
+  drawMixedText(ctx, report, frame, cjk, slot.id, '24', cx, cy - rOuter - numOffY, numCap, 'center', numMaxW, numLvl);
+  drawMixedText(ctx, report, frame, cjk, slot.id, '06', cx + rOuter + numOffX, cy, numCap, 'left', numMaxW, numLvl);
+  drawMixedText(ctx, report, frame, cjk, slot.id, '12', cx, cy + rOuter + numOffY, numCap, 'center', numMaxW, numLvl);
+  drawMixedText(ctx, report, frame, cjk, slot.id, '18', cx - rOuter - numOffX, cy, numCap, 'right', numMaxW, numLvl);
 
   // Concentric trading-session arcs for all 8 exchanges (outer -> inner); track open/next for single status line.
   const radii = [31.5, 28.5, 25.5, 22.5, 19.5, 16.5, 13.5, 10.5];
@@ -477,7 +483,9 @@ function drawMarketHoursClock(
   ctx.restore();
 
   // Single concise status line right beneath the dial (e.g. "Open: XETRA, LSE · NYSE opens 58m" or "All closed · Sydney opens 3h").
-  const statusMaxW = 178;
+  const statusCap = +(4.8 * k).toFixed(2);
+  const statusMaxW = size === 'normal' ? 178 : 186;
+  const statusX = size === 'normal' ? 10 : 8;
   const m = blexMetrics(frame);
   let statusLine: string;
   if (openNames.length > 0) {
@@ -487,7 +495,7 @@ function drawMarketHoursClock(
       const dur = fmtOpenIn(nextClosed.toOpen);
       const verbose = `${openStr} \u00b7 ${nextName} opens ${dur}`;
       const compact = `${openStr} \u00b7 ${nextName} ${dur}`;
-      statusLine = measureMixed(verbose, m, 4.8, cjk) <= statusMaxW ? verbose : compact;
+      statusLine = measureMixed(verbose, m, statusCap, cjk) <= statusMaxW ? verbose : compact;
     } else {
       statusLine = openStr;
     }
@@ -497,10 +505,10 @@ function drawMarketHoursClock(
   } else {
     statusLine = 'All closed';
   }
-  const statusY = 128;
-  const sRes = drawMixedText(ctx, report, frame, cjk, slot.id, statusLine, 10, statusY, 4.8, 'left', statusMaxW, scaleBright(b, openNames.length ? 15 : 14));
+  const statusY = size === 'larger' ? 127 : 128;
+  const sRes = drawMixedText(ctx, report, frame, cjk, slot.id, statusLine, statusX, statusY, statusCap, 'left', statusMaxW, scaleBright(b, openNames.length ? 15 : 14));
 
-  report.slots.push({ id: slot.id, kind: slot.kind, box: [10, 27, Math.max(108, sRes.x1), statusY + 4] });
+  report.slots.push({ id: slot.id, kind: slot.kind, box: [statusX, 27, Math.max(108, sRes.x1), statusY + 4] });
 }
 
 // Fallback single-value vector dial if the user overrides mkt_clock to a non-market field.
@@ -539,14 +547,17 @@ function drawCompactRowBar(
 ): void {
   const f = frame.resolve(slot);
   const b = clampLevel(slot.brightness);
-  const x0 = 10;
-  const trackX = 36;
-  const trackW = 58;
+  const size = frame.textSize ?? 'normal';
+  const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
+  const cap = +(4.6 * k).toFixed(2);
+  const x0 = size === 'larger' ? 6 : size === 'large' ? 8 : 10;
+  const trackX = size === 'larger' ? 42 : size === 'large' ? 38 : 36;
+  const trackW = size === 'larger' ? 52 : size === 'large' ? 55 : 58;
   const trackH = 3.5;
-  const valRight = 118;
+  const valRight = size === 'larger' ? 128 : size === 'large' ? 124 : 118;
   const lbl = BAR_SHORT[slot.field] ?? f.short.toUpperCase();
 
-  drawMixedText(ctx, report, frame, cjk, slot.id, lbl, x0, rowY, 4.6, 'left', 24, b);
+  drawMixedText(ctx, report, frame, cjk, slot.id, lbl, x0, rowY, cap, 'left', trackX - x0 - 2, b);
 
   // Crisp 10-segment compact Vector Ledger slanted aviation meter.
   const frac = slotFrac(slot, f);
@@ -586,7 +597,7 @@ function drawCompactRowBar(
 
   const valStr = f.value === null ? '--' : f.full;
   const valLvl = f.value === null ? scaleBright(b, 6) : b;
-  drawMixedText(ctx, report, frame, cjk, slot.id, valStr, valRight, rowY, 4.6, 'right', 22, valLvl);
+  drawMixedText(ctx, report, frame, cjk, slot.id, valStr, valRight, rowY, cap, 'right', Math.max(22, valRight - (trackX + trackW) - 2), valLvl);
   report.slots.push({ id: slot.id, kind: slot.kind, box: [x0, rowY - 3.5, valRight, rowY + 3.5] });
 }
 
@@ -602,14 +613,21 @@ function drawStockBox(
 ): void {
   const f = frame.resolve(slot);
   const b = clampLevel(slot.brightness);
-  const x0 = 496;
-  const x1 = 566;
+  const size = frame.textSize ?? 'normal';
+  const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
+  const lblCap = +(4.6 * k).toFixed(2);
+  const priceCap = +(5.4 * k).toFixed(2);
+  const chgCap = +(4.8 * k).toFixed(2);
+  const x0 = size === 'larger' ? 464 : size === 'large' ? 480 : 496;
+  const x1 = size === 'larger' ? 569 : size === 'large' ? 567 : 566;
   const y1 = y0 + boxH;
   const c = 4.5;
+  const boxW = x1 - x0;
+  const lblMaxW = size === 'normal' ? 46 : boxW - 16;
   const label = (f.short || slot.params?.ticker || '').toUpperCase();
   const m = blexMetrics(frame);
-  const lblFit = fitMixed(label, m, 4.6, 46, cjk).text;
-  const lblW = lblFit ? measureMixed(lblFit, m, 4.6, cjk) : 0;
+  const lblFit = fitMixed(label, m, lblCap, lblMaxW, cjk).text;
+  const lblW = lblFit ? measureMixed(lblFit, m, lblCap, cjk) : 0;
   const notchX0 = x0 + 5;
   const notchX1 = notchX0 + lblW + 3;
 
@@ -640,7 +658,7 @@ function drawStockBox(
   ctx.restore();
 
   if (lblFit) {
-    drawMixedText(ctx, report, frame, cjk, slot.id, lblFit, notchX0 + 1.5, y0 + 0.5, 4.6, 'left', 46, b);
+    drawMixedText(ctx, report, frame, cjk, slot.id, lblFit, notchX0 + 1.5, y0 + 0.5, lblCap, 'left', lblMaxW, b);
   }
 
   const tickers = (frame.data.tickers as Record<string, { price?: number; chg?: number }> | undefined) ?? {};
@@ -649,14 +667,16 @@ function drawStockBox(
     const tInfo = tickers[slot.params?.ticker ?? ''] ?? tickers[f.short];
     const chg = typeof tInfo?.chg === 'number' && Number.isFinite(tInfo.chg) ? fmtChg(tInfo.chg) : '';
     const priceStr = fmtPrice(f.value);
-    drawMixedText(ctx, report, frame, cjk, slot.id, priceStr, x0 + 4.5, valY, 5.4, 'left', chg ? 35 : 60, b);
+    const priceMax = size === 'normal' ? (chg ? 35 : 60) : (chg ? Math.round(boxW * 0.52) : boxW - 10);
+    const chgMax = size === 'normal' ? 28 : Math.round(boxW * 0.42);
+    drawMixedText(ctx, report, frame, cjk, slot.id, priceStr, x0 + 4.5, valY, priceCap, 'left', priceMax, b);
     if (chg) {
-      drawMixedText(ctx, report, frame, cjk, slot.id, chg, x1 - 3.5, valY + 0.3, 4.8, 'right', 28, b);
+      drawMixedText(ctx, report, frame, cjk, slot.id, chg, x1 - 3.5, valY + 0.3, chgCap, 'right', chgMax, b);
     }
   } else {
     const valStr = f.value === null && f.text === '--' ? '--' : f.full;
     const lvl = f.value === null && f.text === '--' ? scaleBright(b, 6) : b;
-    drawMixedText(ctx, report, frame, cjk, slot.id, valStr, (x0 + x1) / 2, valY, 5.4, 'center', 60, lvl);
+    drawMixedText(ctx, report, frame, cjk, slot.id, valStr, (x0 + x1) / 2, valY, priceCap, 'center', boxW - 10, lvl);
   }
 
   report.slots.push({ id: slot.id, kind: slot.kind, box: [x0, y0 - 2.5, x1, y1] });
@@ -715,10 +735,13 @@ function drawExpandedList(
   const f = frame.resolve(slot);
   const b = clampLevel(slot.brightness);
   const m = blexMetrics(frame);
-  const cap = 4.8;
-  const titleH = 11;
-  const rowH = 11;
-  const maxLines = clamp(Math.round(typeof slot.lines === 'number' ? slot.lines : 6), 1, 6);
+  const size = frame.textSize ?? 'normal';
+  const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
+  const cap = +(4.8 * k).toFixed(2);
+  const titleH = size === 'larger' ? 13 : size === 'large' ? 12 : 11;
+  const rowH = size === 'larger' ? 14 : size === 'large' ? 12.5 : 11;
+  const capLines = size === 'larger' ? 4 : size === 'large' ? 5 : 6;
+  const maxLines = clamp(Math.round(typeof slot.lines === 'number' ? slot.lines : 6), 1, capLines);
   const all = extractListItems(slot.field, frame.data);
   const items = all.slice(0, maxLines);
 
@@ -726,8 +749,8 @@ function drawExpandedList(
   const titleY = yTop + 3.5;
   const label = f.short.toUpperCase();
   const cnt = slot.field === 'feed.agenda' && !hasCalendar(frame.data) ? '--' : String(listCount(slot.field, frame.data, all));
-  const tRes = drawMixedText(ctx, report, frame, cjk, slot.id, label, rightAlign ? x0 + w : x0, titleY, 4.8, rightAlign ? 'right' : 'left', w * 0.55, b);
-  const cRes = drawMixedText(ctx, report, frame, cjk, slot.id, cnt, rightAlign ? x0 : x0 + w, titleY, 4.8, rightAlign ? 'left' : 'right', w * 0.25, scaleBright(b, 14));
+  const tRes = drawMixedText(ctx, report, frame, cjk, slot.id, label, rightAlign ? x0 + w : x0, titleY, cap, rightAlign ? 'right' : 'left', w * 0.55, b);
+  const cRes = drawMixedText(ctx, report, frame, cjk, slot.id, cnt, rightAlign ? x0 : x0 + w, titleY, cap, rightAlign ? 'left' : 'right', w * 0.25, scaleBright(b, 14));
   ctx.save();
   ctx.strokeStyle = frame.ink(scaleBright(b, 5));
   ctx.lineWidth = 1;
@@ -798,16 +821,61 @@ function drawExpandedList(
 }
 
 // ---- Main draw() pass --------------------------------------------------------------------
+function scaledHeaderDesign(design: HudDesign, headerSlots: HudSlot[], size: HudTextSize): HudDesign {
+  if (size === 'normal') return { ...design, slots: headerSlots };
+  const isLarger = size === 'larger';
+  const k = isLarger ? 1.3 : 1.15;
+  const valCap = isLarger ? 6.6 : 5.9;
+  const lblCap = isLarger ? 6.0 : 5.5;
+  const baseFontSize = design.global.fontSize || 5.5;
+  const clockCap = baseFontSize * 2.25;
+  return {
+    ...design,
+    global: { ...design.global, font: 'blexmono', fontSize: valCap, weight: 400, labelFont: 'blexmono', labelSize: lblCap, labelWeight: 400 },
+    slots: headerSlots.map(s => {
+      const next: HudSlot = { ...s };
+      if (s.id === 'time') {
+        next.font = s.font || 'blexmono';
+        next.scale = clockCap / valCap;
+        next.weight = s.weight || design.global.weight;
+        return next;
+      }
+      if (s.id === 'modules') {
+        next.font = s.font || 'robotomono';
+        next.scale = (baseFontSize * s.scale * k) / valCap;
+        next.weight = s.weight || design.global.weight;
+        next.y = isLarger ? 11 : 10;
+        return next;
+      }
+      if (s.id === 'nyse') {
+        next.font = 'blexmono';
+        next.labelFont = 'blexmono';
+        next.w = isLarger ? 124 : 108;
+        next.x = isLarger ? 506 : 514;
+        next.brightness = s.brightness <= 6 ? s.brightness : 14;
+        return next;
+      }
+      if (s.id === 'spxarc') {
+        next.font = 'blexmono';
+        next.labelFont = 'blexmono';
+        next.y = isLarger ? 257 : 258;
+        next.brightness = s.brightness <= 6 ? s.brightness : 14;
+        if (isLarger && typeof s.span === 'number') next.span = Math.min(s.span, 34);
+        return next;
+      }
+      return next;
+    }),
+  };
+}
+
 function drawCapitalMaven(ctx: HudContext, frame: HudStyleFrame): HudReport {
   const cjk = getCjkTable(frame.hud);
+  const size = frame.textSize ?? 'normal';
   const shown = frame.design.slots.filter(s => s.show);
   const byId = new Map<string, HudSlot>(shown.map(s => [s.id, s]));
 
   // 1. Delegate top bar (modules, time, nyse) and bottom arc (spxarc) to Vector Ledger's exact drawHud().
-  const headerDesign: HudDesign = {
-    ...frame.design,
-    slots: shown.filter(s => HEADER_IDS.has(s.id)),
-  };
+  const headerDesign = scaledHeaderDesign(frame.design, shown.filter(s => HEADER_IDS.has(s.id)), size);
   const report: HudReport = frame.hud.drawHud(ctx, frame.data, headerDesign);
 
   // 2. Upper-left: 24-hour stock market opening-hours clock (or vector dial if swapped to a numeric field).
@@ -821,25 +889,34 @@ function drawCapitalMaven(ctx: HudContext, frame: HudStyleFrame): HudReport {
   }
 
   // 3. Lower-left: 6 compact single-row LLM usage bars.
-  const barYs = [144, 153, 162, 171, 180, 189];
+  const barYs = size === 'larger'
+    ? [140, 151, 162, 173, 184, 195]
+    : size === 'large'
+    ? [141, 151, 161, 171, 181, 191]
+    : [144, 153, 162, 171, 180, 189];
   for (let i = 0; i < BAR_IDS.length; i++) {
     const slot = byId.get(BAR_IDS[i]);
     if (slot) drawCompactRowBar(ctx, report, frame, cjk, slot, barYs[i]);
   }
 
   // 4. Right side: 6 narrower stacked chamfered stock price boxes.
-  const boxH = 23;
+  const boxH = size === 'larger' ? 25 : size === 'large' ? 24 : 23;
   const boxStep = 29;
+  const boxStartY = size === 'larger' ? 27 : size === 'large' ? 28 : 29;
   for (let i = 0; i < BOX_IDS.length; i++) {
     const slot = byId.get(BOX_IDS[i]);
-    if (slot) drawStockBox(ctx, report, frame, cjk, slot, 29 + i * boxStep, boxH);
+    if (slot) drawStockBox(ctx, report, frame, cjk, slot, boxStartY + i * boxStep, boxH);
   }
 
-  // 5. Bottom-left & bottom-right wide 6-row mirrored lists.
+  // 5. Bottom-left & bottom-right wide mirrored lists.
+  const listW = size === 'larger' ? 192 : size === 'large' ? 190 : 178;
+  const listLeftX = size === 'larger' ? 4 : size === 'large' ? 6 : 10;
+  const listRightX = size === 'normal' ? 388 : (576 - listLeftX - listW);
+  const listY = size === 'larger' ? 207 : 208;
   const msgsSlot = byId.get('msgs');
-  if (msgsSlot) drawExpandedList(ctx, report, frame, cjk, msgsSlot, 10, 208, 178, false);
+  if (msgsSlot) drawExpandedList(ctx, report, frame, cjk, msgsSlot, listLeftX, listY, listW, false);
   const codingSlot = byId.get('coding');
-  if (codingSlot) drawExpandedList(ctx, report, frame, cjk, codingSlot, 388, 208, 178, true);
+  if (codingSlot) drawExpandedList(ctx, report, frame, cjk, codingSlot, listRightX, listY, listW, true);
 
   // Boundary checks (preserve any warnings from headerDesign too).
   for (const t of report.texts) {

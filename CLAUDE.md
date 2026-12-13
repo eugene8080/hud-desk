@@ -111,6 +111,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged): phone-wide
+  **HUD text size** (`Normal` / `Large` +15% / `Larger` +30%) across all 7 HUD styles (clock/date fixed, small text
+  grows; Vector Ledger switches pixel `scientifica` to smooth `Blex Mono 400` + CJK fallback at `Large`/`Larger`;
+  Veil/Prism keep `>= 4.5 px` perspective far-edge floor; `keepClear` 100% clear), G2 HUD long-press menu `Text size`
+  (9 languages, <= 24 UTF-8 bytes) and phone `Settings > HUD home > HUD text size`. All 7 Normal Demo goldens
+  byte-identical; Telegram 2-style and all-7 previews sent; TypeScript, app build, HUD bundle check, and full suite
+  (1,981 passed, 2 skipped, 0 failed) passed on `main` `4e2826f`. Physical G2 check open. See
+  [docs/hud-home/README.md](docs/hud-home/README.md).
 - 2026-12-13 UTC beta 1.0.312 (app only, bridge 1.0.306): AI Chat answers open at their first row.
 - 2026-12-13 UTC worker hud-start-only (Codex GPT-6, task `task_2eb238a01af8`, NOT merged). **Start on the HUD**
   only chooses the cold-open screen. A ring double-click or phone-preview double-tap from the module list

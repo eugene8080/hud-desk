@@ -15,7 +15,7 @@
 // Settings > HUD home can swap any field or parameter on the phone.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import { emptyListText } from '../hud-data';
-import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
+import type { HudStyle, HudStyleFrame, HudTextSize, ResolvedSlot } from './types';
 
 const W = 576;
 const H = 288;
@@ -88,7 +88,7 @@ type LayoutSpec = {
   barCols: number; barPitchX: number; barPitchY: number; barDotW: number; barDotH: number;
   msgsY: number; msgsPitch: number; msgsMaxRight: number; msgsCap: number;
   codingY: number; codingPitch: number; codingMinLeft: number; codingCap: number;
-  railY: number; railCap: number; railSpan: number; railStep: number;
+  railY: number; railCap: number; railIdxCap: number; railSpan: number; railStep: number;
 };
 
 const LAYOUT: LayoutSpec = {
@@ -101,8 +101,45 @@ const LAYOUT: LayoutSpec = {
   barCols: 15, barPitchX: 3, barPitchY: 2, barDotW: 2, barDotH: 1,
   msgsY: 236, msgsPitch: 11, msgsMaxRight: 188, msgsCap: 4.5,
   codingY: 242, codingPitch: 13, codingMinLeft: 392, codingCap: 4.5,
-  railY: 262, railCap: 5.0, railSpan: 170, railStep: 34,
+  railY: 262, railCap: 5.0, railIdxCap: 4.5, railSpan: 170, railStep: 34,
 };
+
+// Scaled layout for Large (+15%) and Larger (+30%): clock (9.75 px) and date (5.5 px) stay fixed;
+// all small text grows smoothly while keeping the 180x110 centre 100% clear and 0 Demo lines clipped.
+function layoutFor(size: HudTextSize | undefined): LayoutSpec {
+  if (!size || size === 'normal') return LAYOUT;
+  const k = size === 'larger' ? 1.3 : 1.15;
+  const isLarger = size === 'larger';
+  return {
+    ...LAYOUT,
+    wxCap: +(LAYOUT.wxCap * k).toFixed(2),
+    wxY: isLarger ? 53 : 52,
+    wxMaxRight: isLarger ? 220 : 202,
+    mtgCap: +(LAYOUT.mtgCap * k).toFixed(2),
+    mtgMaxW: isLarger ? 182 : 154,
+    mktOpenCap: +(LAYOUT.mktOpenCap * k).toFixed(2),
+    mktOpenY: isLarger ? 52 : 51,
+    mktRowCap: +(LAYOUT.mktRowCap * k).toFixed(2),
+    mktRowsY: isLarger ? [66, 79, 92] : [63, 74, 85],
+    barYs: isLarger ? [138, 152, 166, 180, 194] : [152, 164, 176, 188, 200],
+    barCap: +(LAYOUT.barCap * k).toFixed(2),
+    barX: isLarger ? 82 : 76,
+    barValX: isLarger ? 152 : 144,
+    msgsY: isLarger ? 216 : 224,
+    msgsPitch: isLarger ? 15 : 13,
+    msgsMaxRight: isLarger ? 228 : 208,
+    msgsCap: +(LAYOUT.msgsCap * k).toFixed(2),
+    codingY: isLarger ? 226 : 234,
+    codingPitch: isLarger ? 17 : 15,
+    codingMinLeft: isLarger ? 360 : 378,
+    codingCap: +(LAYOUT.codingCap * k).toFixed(2),
+    railY: isLarger ? 261 : 262,
+    railCap: +(LAYOUT.railCap * k).toFixed(2),
+    railIdxCap: +(LAYOUT.railIdxCap * k).toFixed(2),
+    railSpan: isLarger ? 188 : 178,
+    railStep: isLarger ? 37 : 35,
+  };
+}
 
 // Exported calibration constants (all glow/bloom/halo and dot-matrix values are 0 — crisp elements only):
 // - Clock: compact 9.75 px cap (50% of 19.5 px), zero glow.
@@ -370,28 +407,28 @@ function paintBackdrop(
   // 2. Broken 1 px L1 vertical archival margin hairlines ONLY beside the data blocks (open middle sightline)
   //    plus small crisp 3 px horizontal section index ticks (L2-L3). Zero background dot matrix, zero glow.
   if (opts.hasClock || opts.hasDate || opts.hasWx) {
-    const y0 = opts.hasClock ? 22 : opts.hasDate ? 37 : 47;
-    const y1 = opts.hasWx ? 55 : opts.hasDate ? 45 : 34;
+    const y0 = opts.hasClock ? 22 : opts.hasDate ? 37 : Math.round(spec.wxY - 4);
+    const y1 = opts.hasWx ? Math.round(spec.wxY + 4) : opts.hasDate ? 45 : 34;
     g.vLine(lx, y0, y1, MARGIN_LINE_LEVEL);
     if (opts.hasClock) g.hTick(lx, spec.clockY, 1, 3);
   }
   if (opts.hasBars) {
-    g.vLine(lx, 165, 211, MARGIN_LINE_LEVEL);
+    g.vLine(lx, spec.barYs[0] - 3, spec.barYs[4] + 3, MARGIN_LINE_LEVEL);
     g.hTick(lx, spec.barYs[0], 1, 2);
   }
   if (opts.hasMsgs) {
-    g.vLine(lx, 232, 261, MARGIN_LINE_LEVEL);
+    g.vLine(lx, spec.msgsY - 4, spec.msgsY + spec.msgsPitch * 2 + 3, MARGIN_LINE_LEVEL);
     g.hTick(lx, spec.msgsY, 1, 2);
   }
   if (opts.hasMeeting || opts.hasMkt) {
-    const y0 = opts.hasMeeting ? 25 : 46;
-    const y1 = opts.hasMkt ? 83 : 33;
+    const y0 = opts.hasMeeting ? 25 : spec.mktOpenY - 4;
+    const y1 = opts.hasMkt ? spec.mktRowsY[2] + 4 : 33;
     g.vLine(rx, y0, y1, MARGIN_LINE_LEVEL);
     if (opts.hasMeeting) g.hTick(rx, spec.mtgY, -1, 3);
     if (opts.hasMkt) g.hTick(rx, spec.mktOpenY, -1, 2);
   }
   if (opts.hasCoding) {
-    g.vLine(rx, 238, 259, MARGIN_LINE_LEVEL);
+    g.vLine(rx, spec.codingY - 4, spec.codingY + spec.codingPitch + 4, MARGIN_LINE_LEVEL);
     g.hTick(rx, spec.codingY, -1, 3);
   }
 
@@ -492,7 +529,7 @@ function railPositions(modules: string[], spec: LayoutSpec): number[] {
 // Main Track 2 Rain Archive renderer implementing HudStyle#draw.
 export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudReport {
   const { design, data, hud, ink } = frame;
-  const spec = LAYOUT;
+  const spec = layoutFor(frame.textSize);
   const report: HudReport = { slots: [], texts: [], warnings: [] };
   const byId = new Map(design.slots.filter(s => s.show).map(s => [s.id, s]));
   const pxFont = hud.FONTS.scientifica ? parsePixel(hud.FONTS.scientifica) : null;
@@ -553,7 +590,8 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
       const f = showVal(s);
       const val = f.type === 'pct' ? (f.full || f.text) : f.text;
       const txt = (s.field.startsWith('weather.') ? (val || '--') : (f.full || f.text || '--')).toUpperCase();
-      const w = drawMixedText(ctx, hud, ink, report, pxFont, s.id, txt, pen, spec.wxY, spec.wxCap, Math.max(12, spec.wxMaxRight - pen), 'left', s.brightness, 'blexmono', 400);
+      const wxLvl = spec === LAYOUT ? s.brightness : (s.brightness <= 6 ? s.brightness : Math.max(12, s.brightness));
+      const w = drawMixedText(ctx, hud, ink, report, pxFont, s.id, txt, pen, spec.wxY, spec.wxCap, Math.max(12, spec.wxMaxRight - pen), 'left', wxLvl, 'blexmono', 400);
       rec(s, pen, spec.wxY - 4, pen + Math.max(12, w), spec.wxY + 5);
       pen += w;
     }
@@ -607,10 +645,12 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     } else if (s.field === 'index.move' && f.value !== null) {
       valTxt = fmtSignedPct(f.value);
     }
-    const valW = drawMixedText(ctx, hud, ink, report, pxFont, s.id, valTxt, rightX, y, spec.mktRowCap, 98, 'right', s.brightness, 'blexmono', 400);
+    const mktMaxW = spec === LAYOUT ? 140 : 180;
+    const valW = drawMixedText(ctx, hud, ink, report, pxFont, s.id, valTxt, rightX, y, spec.mktRowCap, spec === LAYOUT ? 98 : 118, 'right', s.brightness, 'blexmono', 400);
     const lbl = (f.short || '').toUpperCase();
-    const lblMax = Math.max(18, 140 - valW - 4);
-    const lblW = drawMixedText(ctx, hud, ink, report, pxFont, s.id, lbl, rightX - valW - 4, y, spec.mktRowCap, lblMax, 'right', Math.max(2, s.brightness - 2), 'blexmono', 400);
+    const lblMax = Math.max(18, mktMaxW - valW - 4);
+    const lblLvl = spec === LAYOUT ? Math.max(2, s.brightness - 2) : (s.brightness <= 6 ? Math.max(2, s.brightness - 2) : Math.max(11, s.brightness - 1));
+    const lblW = drawMixedText(ctx, hud, ink, report, pxFont, s.id, lbl, rightX - valW - 4, y, spec.mktRowCap, lblMax, 'right', lblLvl, 'blexmono', 400);
     rec(s, rightX - valW - 4 - lblW, y - 4, rightX, y + 4);
   }
 
@@ -626,9 +666,10 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     const lbl = (USAGE_SHORT[s.field] ?? f.short ?? '').toUpperCase();
     const lv = warn ? 15 : s.brightness;
     const valTxt = f.type === 'pct' ? (f.full || f.text) : f.text;
-    drawMixedText(ctx, hud, ink, report, pxFont, s.id, lbl, spec.textLeft, y, spec.barCap, spec.barX - spec.textLeft - 3, 'left', Math.max(2, lv - 2), 'blexmono', 400);
+    const barLblLvl = spec === LAYOUT ? Math.max(2, lv - 2) : (lv <= 6 ? Math.max(2, lv - 2) : Math.max(12, lv - 1));
+    drawMixedText(ctx, hud, ink, report, pxFont, s.id, lbl, spec.textLeft, y, spec.barCap, spec.barX - spec.textLeft - 3, 'left', barLblLvl, 'blexmono', 400);
     drawDotMatrixBar(ctx, ink, spec, spec.barX, y, ratio, lv);
-    drawMixedText(ctx, hud, ink, report, pxFont, s.id, valTxt, spec.barValX, y, spec.barCap, 36, 'right', lv, 'blexmono', 400);
+    drawMixedText(ctx, hud, ink, report, pxFont, s.id, valTxt, spec.barValX, y, spec.barCap, 42, 'right', lv, 'blexmono', 400);
     rec(s, spec.textLeft, y - 4, spec.barValX, y + 4);
   }
 
@@ -653,7 +694,8 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
           x += hw + 3;
         }
         if (row.body && x < spec.msgsMaxRight - 8) {
-          drawMixedText(ctx, hud, ink, report, pxFont, msgsSlot.id, row.body, x, y, spec.msgsCap, spec.msgsMaxRight - x, 'left', Math.max(2, msgsSlot.brightness - 3), 'blexmono', 400);
+          const bodyLvl = spec === LAYOUT ? Math.max(2, msgsSlot.brightness - 3) : (msgsSlot.brightness <= 6 ? Math.max(2, msgsSlot.brightness - 3) : Math.max(11, msgsSlot.brightness - 2));
+          drawMixedText(ctx, hud, ink, report, pxFont, msgsSlot.id, row.body, x, y, spec.msgsCap, spec.msgsMaxRight - x, 'left', bodyLvl, 'blexmono', 400);
         }
       }
     }
@@ -710,10 +752,11 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
         ctx.fillStyle = ink(15);
         ctx.fillRect(ux, spec.railY + 6, uw, 1);
         const idxTxt = String(i + 1).padStart(2, '0');
-        const iw = drawMixedText(ctx, hud, ink, report, pxFont, modSlot.id, idxTxt, xs[i], spec.railY + 12, 4.5, 24, 'center', 11, 'blexmono', 400);
+        const idxY = spec.railY + Math.round(spec.railCap / 2 + 9.5);
+        const iw = drawMixedText(ctx, hud, ink, report, pxFont, modSlot.id, idxTxt, xs[i], idxY, spec.railIdxCap, 28, 'center', 11, 'blexmono', 400);
         ctx.fillStyle = ink(3);
-        ctx.fillRect(Math.round(xs[i] - iw / 2) - 5, spec.railY + 12, 3, 1);
-        ctx.fillRect(Math.round(xs[i] + iw / 2) + 2, spec.railY + 12, 3, 1);
+        ctx.fillRect(Math.round(xs[i] - iw / 2) - 5, idxY, 3, 1);
+        ctx.fillRect(Math.round(xs[i] + iw / 2) + 2, idxY, 3, 1);
       } else {
         // Quiet 3 px L1 micro-dash beneath each unselected module
         ctx.fillStyle = ink(1);

@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged). Added phone-wide
+**HUD text size** (`Normal` / `Large` +15% / `Larger` +30%, saved under `hud-text-size`, default `Normal`) across all
+seven HUD styles, with G2 HUD long-press menu entry `Text size` next to `HUD style` (<= 24 UTF-8 bytes in all 9
+languages, `[x]` current mark, returns to HUD) and phone `Settings > HUD home > HUD text size` select. Large display
+clock and date stay fixed while small body/label text grows (`< ~7 px` cap), Vector Ledger switches pixel `scientifica`
+to smooth `Blex Mono 400` with CJK bitmap fallback at `Large`/`Larger`, Veil Meridian and Prism Chassis keep the
+`>= 4.5 px` perspective far-edge floor across `Off`/`Subtle`/`Full`, boxes grow inward while keeping each style's
+`keepClear` centre 100% clear, and lists drop/shorten rows before overlapping. Sent 2-style (Vector Ledger, Archival
+Index) and all-7 comparison sheets to Telegram. Verified on merged `main` `4e2826f`: `npx --prefix app tsc -p app
+--noEmit`, `npm --prefix app run build`, `node scripts/build-hud-home-app.mjs --check`, all 7 Normal Demo goldens
+byte-identical, and full suite (`1,981 passed, 2 skipped, 0 failed`, including new `tests/hud-text-size.test.mjs` and
+G2/phone sync in `tests/ui.test.mjs`). Physical G2 verification is open; merge, beta and push are with the coordinator.
+See [docs/hud-home/README.md](hud-home/README.md).
+
 2026-12-13 UTC beta 1.0.312 (app only, bridge 1.0.306): worker hud-start-only (Codex GPT-6.2 Sol, 80f413b) merged: Settings > HUD home `Start on the HUD` (was `Open HUD Desk on the HUD`) only chooses the cold-open screen; with it off a module-list double-click, the preview double-tap, Esc and Ctrl+0 still reach the HUD (before: the double-click closed the app, so the HUD was unreachable from the ring). Nine languages. Eugene, 2026-12-13: the switch turned the HUD off completely. Full suite 1,975 passed, 2 skipped, 0 failed (worker). Open: his G2 check.
 
 2026-12-13 UTC worker hud-start-only (Codex GPT-6, task `task_2eb238a01af8`, NOT merged). Settings > HUD home >
