@@ -209,8 +209,11 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   // listener, as the page does; dispatchEvent runs the listener of the event's type).
   const focus = { id: null };
   const element = id => {
+    const classes = new Set();
     if (!elements.has(id)) elements.set(id, { id, value: '', hidden: false, textContent: '', listeners: {},
       ...(id.startsWith('glasses-') && { style: { setProperty() {} }, dataset: {}, classList: { toggle() {} }, setAttribute() {} }),
+      ...(id === 'wake-status' && { classList: { contains: name => classes.has(name),
+        toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } }),
       ...(id === 'glasses-canvas' && options.previewContext && { getContext: () => options.previewContext }),
       addEventListener(name, fn) { this.listeners[name] = fn; },
       focus() { if (focus.id === id) return; focus.id = id; this.listeners.focus?.({ type: 'focus' }); },
@@ -5926,7 +5929,9 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
     wakeWord: async (id, action, pcm) => { packets.push({ id, action, bytes: pcm.length }); return { detected: false }; },
   });
   const toggle = h.elements.get('wake-word-enabled');
+  const status = h.elements.get('wake-status');
   assert.equal(toggle.checked, false);
+  assert.equal(status.hidden, true);
   h.audio();
   await h.flush();
   assert.deepEqual(packets, []);
@@ -5936,7 +5941,9 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   toggle.checked = true;
   toggle.dispatchEvent({ type: 'change' });
   await h.flush();
-  assert.deepEqual(h.mic, [], 'even the first reported not-worn reading blocks the wake mic');
+  assert.deepEqual(h.mic, [true], 'an unverified negative wear reading must not strand an enabled microphone');
+  assert.equal(status.textContent, 'Listening');
+  assert.equal(status.classList.contains('wake-alert'), false);
   await h.deviceStatus({ connectType: 'connected', isWearing: true });
   assert.deepEqual(h.mic, [true]);
   assert.equal(h.elements.get('wake-indicator').textContent, 'Listening');
@@ -5948,6 +5955,8 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   h.press();
   await h.flush();
   assert.deepEqual(h.mic, [true, false, true], 'wake capture closes before the regular dictation opens');
+  assert.equal(status.textContent, 'Listening paused: another action is in progress');
+  assert.equal(status.classList.contains('wake-alert'), true);
   h.audio();
   h.release();
   await h.flush();
@@ -5958,14 +5967,48 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   await h.deviceStatus({ connectType: 'connected', isWearing: false });
   assert.equal(h.mic.at(-1), false);
   assert.equal(h.elements.get('wake-indicator').hidden, true);
-  await h.deviceStatus({ connectType: 'connected', isWearing: true });
+  assert.equal(status.textContent, 'Listening paused: glasses are not being worn');
+  await h.deviceStatus({ connectType: 'disconnected' });
+  assert.equal(status.textContent, 'Listening paused: glasses not connected');
+  assert.equal(status.classList.contains('wake-alert'), true);
+  await h.deviceStatus({ connectType: 'connecting' });
+  assert.equal(status.textContent, 'Listening paused: glasses not connected');
+  assert.equal(h.mic.at(-1), false);
+  await h.deviceStatus({ connectType: 'connected' });
+  assert.equal(status.textContent, 'Listening', 'a connection report without wear data clears the stale negative');
+  assert.equal(status.classList.contains('wake-alert'), false);
   assert.equal(h.mic.at(-1), true);
   await h.system(5);
   assert.equal(h.mic.at(-1), false);
+  assert.equal(status.textContent, 'Listening paused: HUD Desk is in the background');
+  assert.equal(status.classList.contains('wake-alert'), true);
   await h.system(4);
   assert.equal(h.mic.at(-1), true);
   await h.visibility('hidden');
   assert.equal(h.mic.at(-1), false);
+});
+
+test('Hey Jarvis stays armed until the glasses actually exit the HUD', async () => {
+  const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on', 'hud-start': 'on' },
+    wakeWord: async () => ({ detected: false }),
+  });
+  const status = h.elements.get('wake-status');
+  await h.back();
+  assert.equal(h.exited(), 1, 'double-click opens the host confirmation');
+  assert.equal(status.textContent, 'Listening', 'confirmation alone does not mean the glasses left the HUD');
+  await h.system(5);
+  assert.equal(status.classList.contains('wake-alert'), true);
+  assert.equal(h.mic.at(-1), false);
+});
+
+test('Hey Jarvis shows an unavailable detector in the same red as the device alerts', async () => {
+  const h = await harness(2, true, 'tap', '', 0, false, '', '', '', { storage: { 'wake-word-enabled': 'on' } });
+  const status = h.elements.get('wake-status');
+  assert.match(status.textContent, /^Wake word unavailable/);
+  assert.equal(status.classList.contains('wake-alert'), true);
+  assert.match(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'),
+    /#wake-status\.wake-alert\s*\{\s*color:\s*var\(--bad-text\)/);
 });
 
 test('Jarvis numbers visible native rows and selects the exact row without repainting the list', async () => {

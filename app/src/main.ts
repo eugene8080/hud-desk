@@ -26,8 +26,8 @@ import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContinue, aiDefaultFallbackLine, aiEffortName, aiEfforts, aiEngineIdsInOrder, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiNewColumns, aiPhoneFailure, aiSelectModelsColumns, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure, parseAiDefaultEngine, resolveAiDefault } from './ai-chat';
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
-import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Lang, type LangPref } from './i18n';
-import { canListenForWakeWord, createWakeWord, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
+import { createWakeWord, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { markWakeTiles } from './wake-targets';
 import { guardErrorScreen } from './guard-error';
@@ -9445,7 +9445,6 @@ const MAX_REC_SEC = 60;
 const WAKE_WORD_KEY = 'wake-word-enabled';
 let wakeEnabled = false;
 let wakeReady = false;
-let wakeWearing: boolean | undefined;
 let wakeGlassesForeground = true;
 let wakePageActive = true;
 type WakeTile = { id: number; name: string; x: number; y: number; w: number; h: number; base?: number[]; painted?: number[] };
@@ -9528,17 +9527,23 @@ const wakeBattery = createWakeBattery(async () => {
 function wakeForeground() {
   return wakeGlassesForeground && wakePageActive && document.visibilityState !== 'hidden';
 }
+function wakeGlassesDisconnected() {
+  return glassesStatus?.connectType === DeviceConnectType.Connecting || glassesStatus?.connectType === DeviceConnectType.Disconnected
+    || glassesStatus?.connectType === DeviceConnectType.ConnectionFailed;
+}
+function wakePauseReason(): Key | undefined {
+  if (wakeGlassesDisconnected()) return 'wakePausedDisconnected';
+  if (!wakeForeground()) return 'wakePausedBackground';
+  if (glassesStatus?.isWearing === false) return 'wakePausedNotWorn';
+  if (!current || glassesAway()) return 'wakePausedGlasses';
+  if (holding || wakeHoldPending || wakeDictationRequests || manualMicClosing || recording || cancelCapture || composing
+    || (current.kind === 'text' && current.voice)) return 'wakePausedBusy';
+}
 function reconcileWakeWord() {
-  const foreground = wakeForeground();
-  const allowed = canListenForWakeWord({
-    enabled: wakeEnabled, ready: wakeReady && !!current && !glassesAway(),
-    foreground, wearing: wakeWearing,
-    busy: !!(holding || wakeHoldPending || wakeDictationRequests || manualMicClosing || recording || cancelCapture || composing
-      || (current?.kind === 'text' && current.voice)),
-  });
+  const allowed = wakeEnabled && wakeReady && !wakePauseReason();
   wakeWord.update(allowed);
   const mode = wakeBattery.mode();
-  if ((mode === 'on' && !allowed) || (mode === 'off' && (wakeEnabled || !foreground || wakeWearing === false || glassesAway()))) {
+  if ((mode === 'on' && !allowed) || (mode === 'off' && (wakeEnabled || !wakeForeground() || wakeGlassesDisconnected() || glassesAway()))) {
     wakeBattery.interrupt();
   }
   renderWakeStatus();
@@ -9555,9 +9560,10 @@ function renderWakeStatus() {
   const note = $('wake-status');
   if (note) {
     note.hidden = !wakeEnabled;
+    note.classList.toggle('wake-alert', wakeEnabled && (!wakeReady || phase === 'unavailable' || phase === 'idle'));
     note.textContent = tr(!wakeReady || phase === 'unavailable' ? 'wakeUnavailable'
       : phase === 'listening' ? 'wakeListening' : phase === 'command' ? 'wakeSpeak'
-      : phase === 'transcribing' ? 'transcribing' : phase === 'starting' ? 'connConnecting' : 'wakePaused');
+      : phase === 'transcribing' ? 'transcribing' : phase === 'starting' ? 'connConnecting' : wakePauseReason() ?? 'wakePaused');
   }
   renderWakeBattery();
 }
@@ -9567,7 +9573,7 @@ function renderWakeBattery() {
   if (!button) return;
   const running = wakeBattery.mode();
   button.textContent = tr(running ? 'wakeBatteryStop' : 'wakeBatteryStart');
-  button.disabled = !running && (!wakeForeground() || wakeWearing === false || glassesAway()
+  button.disabled = !running && (!wakeForeground() || wakeGlassesDisconnected() || glassesAway()
     || (wakeEnabled && wakeWord.phase() !== 'listening'));
   if (!wakeBattery.results.size) return;
   const fmt = new Intl.NumberFormat(getLang(), { maximumFractionDigits: 2 });
@@ -10524,8 +10530,8 @@ function onEvent(e: EvenHubEvent) {
       if (hudHome.cycleBall(type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1)) void repaintHud(s);
     } else if (type === OsEventTypeList.CLICK_EVENT) void openFromHud();
     else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
-      wakeGlassesForeground = false;
-      reconcileWakeWord();
+      // Exit mode 1 opens a confirmation. Only a host exit event can tell us
+      // the user actually left the glasses page.
       hudHome.stop();
       cancelModuleSwitch();
       bridge.shutDownPageContainer(1);
@@ -10702,7 +10708,6 @@ function updateGlassesStatus(status: DeviceStatus) {
   // Some hosts may always report false without a working wear sensor. Trust the
   // negative reading only after this session has received a positive reading.
   if (status.isWearing === true) hasReportedWorn = true;
-  if (typeof status.isWearing === 'boolean') wakeWearing = status.isWearing;
   const next: GlassesStatus = {
     connectType: status.connectType ?? DeviceConnectType.None,
     isWearing: hasReportedWorn ? status.isWearing : undefined,

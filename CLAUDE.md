@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker jarvis-2 reconnect fix (Codex GPT-6.2 Sol, task `task_e570b30793db`, NOT merged): the reported
+  1.0.320 pause coincided with disconnected glasses. The live bridge detected fixture audio. Settings shows the pause
+  reason in red, the app clears stale wear status on reconnect, and bridge lifecycle logs cover start, wake and stop.
+  A numbered command succeeded after reconnect in the G2 simulator. See [docs/wake-word.md](docs/wake-word.md).
 - 2026-12-13 UTC beta 1.0.320 (bridge 1.0.320): Hey Jarvis numbered targets, own Settings card, faster; bridge restarted.
 - 2026-12-13 UTC worker jarvis-2 (Codex GPT-6, task `task_8aa12c6cd5d6`, NOT merged): **Hey Jarvis** has its own
   Settings card, numbers visible G2 targets in place, and opens the selected destination directly. The bridge ends

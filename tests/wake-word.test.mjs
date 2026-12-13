@@ -44,8 +44,9 @@ test('battery rates use real sample times and preserve unreadable devices', () =
 test('the bridge detector checks packet sizes and ownership and closes a lease', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'hud-wake-test-'));
   let launches = 0;
+  const log = [];
   const detector = createWakeWord({
-    folder,
+    folder, log: line => log.push(line),
     // Test the subprocess contract without a model download or Python environment.
     launch: () => {
       launches++;
@@ -80,6 +81,11 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
     assert.deepEqual(await detector.request(other, 'start', empty), { detected: false });
     assert.equal(launches, 1, 'new lease resets the existing worker');
     await assert.rejects(detector.request(other, 'capture', speech), { status: 409 });
+    detector.close();
+    assert.deepEqual(log, [
+      '[wake-word] start session=1 warm=false', '[wake-word] wake session=1', '[wake-word] stop session=1 reason=requested',
+      '[wake-word] start session=2 warm=true', '[wake-word] stop session=2 reason=shutdown',
+    ]);
   } finally {
     detector.close();
     await rm(folder, { recursive: true, force: true });
