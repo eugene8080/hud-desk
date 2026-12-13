@@ -90,7 +90,7 @@ export type HudReaders = {
   quotesFor(symbols: string[], provider: string): Promise<{ symbol: string; last?: number; change?: number; changePct?: number; error?: string }[]>;
   readMessages(): Promise<{ items: HudMessage[]; unread: number }>;
   readCodingMessages(): Promise<HudMessage[]>;
-  readAgenda(): Promise<HudEvent[]>;
+  readAgenda(): Promise<HudEvent[] | undefined>;
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
   readCoding(): Promise<HudCoding[] | null>;
@@ -189,8 +189,9 @@ export function createHudHome(deps: HudHomeDeps) {
       return { ...baseInputs, ...demo };
     }
     const s = feed.state;
-    return { ...baseInputs, quotes: s.quotes, messages: s.messages, codingMessages: s.codingMessages, unread: s.unread, agenda: s.agenda, usage: s.usage,
-      mailUnread: s.mailUnread ?? undefined, coding: s.coding ?? undefined, weather: s.weather, batteries: s.batteries };
+    return { ...baseInputs, quotes: s.quotes, weather: s.weather, batteries: s.batteries,
+      ...(deps.bridge() && { messages: s.messages, codingMessages: s.codingMessages, unread: s.unread, agenda: s.agenda, usage: s.usage,
+        mailUnread: s.mailUnread ?? undefined, coding: s.coding ?? undefined }) };
   }
 
   return {

@@ -1,4 +1,4 @@
-import { dimLevel, isBridgeField } from '../hud-data';
+import { dimLevel, emptyListText, hasCalendar, isBridgeField } from '../hud-data';
 import type { HudContext, HudDesign, HudPixelFont, HudReport, HudSlot } from '../hud-pure.mjs';
 import type { HudFontSpec, HudStyle, HudStyleFrame, ResolvedSlot } from './types';
 
@@ -265,7 +265,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const field = frame.resolve(slot);
     const offline = !frame.bridge && !frame.demo && isBridgeField(slot.field);
     const meetingNow = slot.field === 'meeting.in' && field.value !== null && field.value < 0;
-    const emptyCalendar = !offline && (
+    const emptyCalendar = hasCalendar(frame.data) && (
       (slot.field === 'meeting.in' && field.value === null)
       || (slot.field === 'meeting.title' && !(frame.data.meetings as unknown[] | undefined)?.length)
     );
@@ -287,7 +287,8 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
       fill(x, y, w, bandHeight, 1);
       fill(rightSide ? 535 : 37, y, 3, bandHeight, rightSide ? 7 : rows?.length ? 6 : 3);
       if (!rows?.length) {
-        text(slot, `${field.short} --`, [x + 4, y + 1, w - 8, 12], rightSide ? 14 : Math.min(brightness, 5), BODY, align);
+        const blank = emptyListText(slot.field, frame.data);
+        text(slot, `${field.short} ${blank}`, [x + 4, y + 1, w - 8, 12], rightSide ? 14 : Math.min(brightness, 5), BODY, align);
         continue;
       }
       rows.forEach(({ text: row, mark }, index) => {

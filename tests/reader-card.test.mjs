@@ -977,6 +977,34 @@ test('swiping one version of a Reader document deletes that ID only', async () =
   assert.deepEqual(items.map(item => item.id), ['doc-v1']);
 });
 
+test('offline Reader swipes remove only the phone copy and support Undo', async () => {
+  const item = doc({ id: 'cached', title: 'Saved timetable' });
+  const removed = [];
+  const c = card({ extra: {
+    copyAvailable: () => true,
+    removePhoneCopy: async doc => { removed.push(doc.id); c.phone.setReaderMirror(mirror({ rows: [] })); },
+  } });
+  c.phone.connection({ state: 'unpaired', test: true });
+  c.phone.setReaderMirror(mirror({ rows: [{ item, title: item.title, marker: '', right: '' }] }));
+  const hint = c.document.getElementById('docs-swipe-hint');
+  assert.equal(hint.textContent, 'Swipe left to remove from phone.');
+  const row = () => c.row(item.title).parentElement;
+  assert.equal(row().querySelector('.swipe-reveal').textContent, 'Remove from phone');
+  swipe(c, row());
+  c.click(c.document.getElementById('swipe-undo-button'));
+  assert.deepEqual(removed, []);
+  swipe(c, row());
+  undoTimer(c).fn();
+  await settle();
+  assert.deepEqual(removed, ['cached']);
+  assert.deepEqual(c.calls.delete, []);
+  assert.match(c.document.getElementById('docs-list').textContent, /PC online: open once or share a link from Android/);
+  assert.equal(c.document.getElementById('docs-gestures').hidden, true);
+  c.phone.connection({ state: 'connected', ms: 1 });
+  c.phone.setReaderMirror(null);
+  assert.equal(hint.textContent, 'Swipe left to delete.');
+});
+
 test('Settings: the PDF conversion card says how Claude and Codex connect: through the proxy, directly, or not at all', async () => {
   let setting = { value: 'local', options: ['local', 'text', 'ask', 'claude'], choices: ['local', 'text', 'ask', 'claude'],
     proxy: { proxy: '127.0.0.1:18889', from: 'claude-settings' } };
@@ -1143,6 +1171,19 @@ test('bottom bar: modules turned off stay hidden; while not connected only Setti
   assert.equal(dot.hidden, true);
   assert.deepEqual(c.bar().map(button => button.title), ['Coding', 'Reader', 'Settings']);
   assert.equal(c.named('Settings').getAttribute('aria-label'), 'Settings');
+});
+
+test('the test switch shows PC bridge off without a Settings warning; unpaired still shows pairing', async () => {
+  const c = barCard({ offered: ['reader', 'markets'], selected: 'reader' });
+  const text = () => c.document.getElementById('conn-text').textContent;
+  const dot = c.document.getElementById('settings-dot');
+  c.phone.connection({ state: 'unpaired', test: true });
+  assert.equal(text(), 'PC bridge off (test)');
+  assert.equal(dot.hidden, true);
+  assert.equal(c.named('Settings').getAttribute('aria-label'), 'Settings');
+  c.phone.connection({ state: 'unpaired' });
+  assert.equal(text(), 'Not connected · tap to pair');
+  assert.equal(dot.hidden, false);
 });
 
 test('Connected to your PC is the first card on Settings; the app opens on Settings while the phone is not paired', async () => {

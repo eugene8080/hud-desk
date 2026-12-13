@@ -4,6 +4,7 @@
 // 6-row mirrored bottom message and coding lists around the bottom arc and clear 180x110 centre.
 // Zero glow on open glass; Rain Archive Blex Mono 400 small-text floor (>= 4.5 px cap, open counters).
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
+import { emptyListText, hasCalendar } from '../hud-data';
 import { EXCHANGES, isExchange, marketState, sessionsOn, wallClock, wallToUtc, type ExchangeId } from '../exchanges';
 import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
 
@@ -724,7 +725,7 @@ function drawExpandedList(
   // Title rule (exact Vector Ledger layout: "MSG ─────── 5" on left, "4 ─────── CODE" on right).
   const titleY = yTop + 3.5;
   const label = f.short.toUpperCase();
-  const cnt = String(listCount(slot.field, frame.data, all));
+  const cnt = slot.field === 'feed.agenda' && !hasCalendar(frame.data) ? '--' : String(listCount(slot.field, frame.data, all));
   const tRes = drawMixedText(ctx, report, frame, cjk, slot.id, label, rightAlign ? x0 + w : x0, titleY, 4.8, rightAlign ? 'right' : 'left', w * 0.55, b);
   const cRes = drawMixedText(ctx, report, frame, cjk, slot.id, cnt, rightAlign ? x0 : x0 + w, titleY, 4.8, rightAlign ? 'left' : 'right', w * 0.25, scaleBright(b, 14));
   ctx.save();
@@ -744,7 +745,7 @@ function drawExpandedList(
 
   const firstY = yTop + titleH + 3.5;
   if (!items.length) {
-    drawMixedText(ctx, report, frame, cjk, slot.id, '--', rightAlign ? x0 + w : x0, firstY, cap, rightAlign ? 'right' : 'left', w, scaleBright(b, 6));
+    drawMixedText(ctx, report, frame, cjk, slot.id, emptyListText(slot.field, frame.data), rightAlign ? x0 + w : x0, firstY, cap, rightAlign ? 'right' : 'left', w, scaleBright(b, 6));
   } else {
     const sp = measureMixed(' ', m, cap, cjk);
     for (let i = 0; i < items.length; i++) {

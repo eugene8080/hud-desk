@@ -40,7 +40,7 @@ const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pur
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
 const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design });
-const rainArchiveMod = load('hud-home/styles/rain-archive.ts', {});
+const rainArchiveMod = load('hud-home/styles/rain-archive.ts', { '../hud-data': data });
 // The style registry with every registered style, through the shared loader (tests/app-loader.mjs).
 const stylesMod = appLoader()('hud-home/styles/index.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
