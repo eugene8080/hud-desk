@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createWakeWord } from '../bridge/wake-word.mjs';
 import { appLoader } from './app-loader.mjs';
 
@@ -59,5 +60,27 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
   } finally {
     detector.close();
     await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('automatic model discovery rejects incorrect hashes and respects an explicit folder', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hud-wake-default-'));
+  const modulePath = join(root, 'bridge', 'wake-word.mjs');
+  const models = join(root, '.local', 'wake-word');
+  try {
+    await mkdir(join(root, 'bridge'));
+    await copyFile(new URL('../bridge/wake-word.mjs', import.meta.url), modulePath);
+    const { createWakeWord: createLocal } = await import(pathToFileURL(modulePath).href);
+    const automatic = createLocal({ folder: '', launch: () => assert.fail('Invalid default models opened a detector') });
+    assert.equal(automatic.available(), false, 'no default folder yet');
+    await mkdir(models, { recursive: true });
+    for (const [name, bytes] of [
+      ['melspectrogram.onnx', 1087958], ['embedding_model.onnx', 1326578], ['hey_jarvis_v0.1.onnx', 1271370],
+    ]) await writeFile(join(models, name), Buffer.alloc(bytes));
+    assert.equal(automatic.available(), false, 'the expected names and sizes are insufficient');
+    await assert.rejects(automatic.request('a'.repeat(32), 'start', Buffer.alloc(0)), { status: 503 });
+    assert.equal(createLocal({ folder: models }).available(), true, 'an explicit folder keeps its existing behavior');
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

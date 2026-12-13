@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker wake-word follow-up (Codex GPT-6.2 Sol, task `task_581aa5a0fd46`, NOT merged). The bridge resolves
+its checkout's ignored `.local/wake-word/` folder from the module path and verifies all three pinned SHA-256s.
+An explicit `HUD_DESK_WAKE_WORD_MODELS` path takes precedence. The test rejects files with the correct names
+and byte counts but incorrect hashes. With both environment variables unset and a different working directory,
+the real models loaded and detected the fixture phrase over the bridge's HTTP route. All 52 wake-word, relay and
+Watch API tests passed. Model placement in the main checkout remains with the coordinator. [docs/wake-word.md](wake-word.md)
+
 2026-12-13 UTC worker wake-word (Codex GPT-6.2 Sol, task `task_5342b3595b70`, NOT merged). Added Settings → HUD home →
 **Hey Jarvis wake word**, off by default, with an authenticated direct PC bridge detector, 11 English commands,
 nine-language Listening indicators and a five-minute on/off battery test in Diagnostics. Existing dictation claims

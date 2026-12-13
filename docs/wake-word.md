@@ -25,9 +25,9 @@ While listening, the phone sends short PCM packets to the paired PC's authentica
 
 ## Set up the PC for non-commercial evaluation
 
-1. Use a Windows Python environment with NumPy and CPU ONNX Runtime. The measured environment used Python 3.14.10, NumPy 2.5.1 and ONNX Runtime 1.31.0. In a fresh virtual environment, install `numpy onnxruntime` with that environment's `python -m pip`.
-2. Download the three files below into an absolute directory outside the source tree or in the ignored `.local/wake-word/` folder. The files total 3,685,906 bytes.
-3. Set `HUD_DESK_WAKE_WORD_MODELS` to that directory and `HUD_DESK_WAKE_WORD_PYTHON` to the Python executable in that environment. Both variables must be present in the bridge process's environment when it starts. If the bridge already starts with a Python that has both dependencies installed, its default is `python` on PATH. A scheduled bridge start uses its own environment.
+1. Use a Windows Python environment with NumPy and CPU ONNX Runtime. The bridge uses `python` on its PATH by default. The measured environment used Python 3.14.10, NumPy 2.5.1 and ONNX Runtime 1.31.0. In a fresh virtual environment, install `numpy onnxruntime` with that environment's `python -m pip`.
+2. Download the three files below into the ignored `.local/wake-word/` folder in the checkout that runs the bridge. The bridge resolves the folder from its own module and checks all three SHA-256 hashes. The files total 3,685,906 bytes.
+3. For a custom installation, optionally set `HUD_DESK_WAKE_WORD_MODELS` to an absolute model directory or `HUD_DESK_WAKE_WORD_PYTHON` to a Python executable. An explicit model directory takes precedence. The default paths work with the scheduled bridge when its PATH already includes Python with both dependencies.
 4. Start the prototype bridge using the existing private-host configuration and a working speech transcription engine. Connect the phone directly to an allowed bridge host and turn on the switch. **Listening** indicates the bridge detector and glasses microphone are ready.
 
 | Asset | SHA-256 |
