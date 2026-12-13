@@ -34,9 +34,9 @@ export const sessionHeading = () => `HUD Desk ${__APP_VERSION__}`;
 // after Coding only when the bridge offers it. A click on row 0 opens the module strip (moduleStrip below).
 export type GlassModule = 'coding' | 'email' | 'chat' | 'reader' | 'ai' | 'markets';
 export type ModulePosition = { page: number; cursor: number };
-export function offeredModules(modules?: string[]): GlassModule[] {
+export function offeredModules(modules?: string[], coding = true): GlassModule[] {
   const optional = (['email', 'chat', 'reader', 'ai', 'markets'] as const).filter(id => modules?.includes(id));
-  return ['coding', ...optional];
+  return coding ? ['coding', ...optional] : optional;
 }
 export const nextModule = (modules: GlassModule[], current: GlassModule) => modules[(modules.indexOf(current) + 1) % modules.length];
 // One step along the strip, wrapping at both ends (also used for Shift+Tab). A module that is no longer

@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker no-pc-gaps (Codex GPT-6.2 Sol, task `task_e5c269109d67`, NOT merged). Fixed the six
+  [No-PC gaps](docs/no-pc.md), added labelled Demo Markets with automatic phone sources, and verified the
+  native and Terminus module strip in the G2 simulator and phone preview. All seven Demo HUD goldens matched.
 - 2026-12-13 UTC beta 1.0.308 (app only, bridge 1.0.306): No-PC test switch; docs/no-pc.md (six gaps open).
 - 2026-12-13 UTC worker no-bridge-mode (Codex GPT-6.2 Sol, task `task_722aa021e80c`, NOT merged): persistent phone
   No-PC test, unpaired state and zero bridge requests while on, immediate reconnect when off, markers on the phone and

@@ -11,6 +11,8 @@ const load = appLoader({
   globals: { document: { createElement: () => createCanvas(1, 1) } },
 });
 const { createHudHome } = load('hud-home/hud-home');
+const { renderStyleFrame } = load('hud-home/hud-render');
+const { hudData } = load('hud-home/hud-data');
 const { SCREEN, FINE_TILES, INK_MAX } = load('fine-text');
 const { width, height } = SCREEN;
 const now = Date.parse('2026-12-11T13:32:00Z');
@@ -55,7 +57,26 @@ function panelPng(pixels) {
   return sharp(pixels, { raw: { width, height, channels: 1 } }).toColourspace('b-w').png();
 }
 
-for (const { id } of home.styles()) {
+for (const style of home.styles()) {
+  const { id } = style;
+  test(`Unavailable and empty calendars are distinct in ${id}`, () => {
+    const design = { ...style.design, slots: style.design.slots.map(slot => slot.kind === 'list'
+      ? { ...slot, field: 'feed.agenda' } : slot) };
+    const base = { now, offsetMinutes: 60, modules: ['reader'], ball: 0 };
+    const draw = (agenda, bridge) => {
+      const data = hudData(design, { ...base, agenda });
+      const ctx = createCanvas(width, height).getContext('2d');
+      return renderStyleFrame(style, home.hud, { ctx }, design, data, { bridge, now: () => now }).report.texts;
+    };
+    const empty = draw([], true);
+    assert.ok(empty.some(run => /NO MEETINGS/i.test(run.text)), id);
+    for (const bridge of [false, true]) {
+      const unavailable = draw(undefined, bridge);
+      assert.ok(unavailable.some(run => /--$/.test(run.text)), id);
+      assert.ok(!unavailable.some(run => /NO MEETINGS|^NONE$/i.test(run.text)), id);
+    }
+  });
+
   test(`Demo HUD golden image: ${id}`, async () => {
     const actual = renderPixels(id);
     const reference = new URL(`${id}.png`, target);

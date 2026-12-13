@@ -158,6 +158,9 @@ export function useRealMarketHours(hud: HudRenderer) {
 // Fields whose data only the PC bridge has: offline (phone only) their slots dim.
 const BRIDGE_FIELDS = /^(claude|codex|cursor|agy)\.|^(feed\.|meeting\.|messages\.|mail\.|coding\.)/;
 export const isBridgeField = (field: string) => BRIDGE_FIELDS.test(field);
+export const hasCalendar = (data: HudData) => Array.isArray(data.meetings);
+export const emptyListText = (field: string, data: HudData) =>
+  field === 'feed.agenda' && hasCalendar(data) ? 'NO MEETINGS' : '--';
 export const dimLevel = (b: number) => Math.max(1, Math.round(b * 0.4));
 
 // The design as drawn: a slot whose data is missing (no bridge for a bridge field, a symbol the source cannot give)
@@ -166,6 +169,7 @@ export function drawnDesign(design: HudDesign, data: HudData, hud: HudRenderer, 
   const slots = design.slots.map(s => {
     if (!s.show || s.kind === 'modules') return s;
     let missing = !bridge && isBridgeField(s.field);
+    if (/^(feed\.agenda|meeting\.)/.test(s.field)) missing = !hasCalendar(data);
     // A market, weather or battery value the source does not have: dim (a text or icon field, never).
     if (!missing && /^(ticker\.|index\.|weather\.(temp|feels|humidity|wind|rain)$|battery\.|sun\.next$)/.test(s.field)) missing = hud.resolveField(s.field, s.params, data).value === null;
     if (!missing && s.field === 'weather.cond') missing = !(data.weather as { cond?: string } | undefined)?.cond;

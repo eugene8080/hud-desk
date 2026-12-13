@@ -934,8 +934,8 @@
         <!-- phone-mirror-reader (2026-12-07): the glasses' Reader tabs (Clipped / Feed / PC Library) and the page range; phone.ts fills both. -->
         <div id="docs-tabs" class="seg" role="tablist" hidden></div>
         <p id="docs-range" class="note" hidden></p>
-        <p class="note"><span data-i18n="readerOpenNote">Tap a title to read it on the glasses.</span>
-          <span data-i18n="swipeHint">Swipe left to delete.</span></p>
+        <p class="note" id="docs-gestures"><span data-i18n="readerOpenNote">Tap a title to read it on the glasses.</span>
+          <span id="docs-swipe-hint">Swipe left to delete.</span></p>
         <div id="docs-list"></div>
         <!-- One status line for the Reader (open, convert, delete, add, upload): in the Documents card, so a closed
              Add to Reader card hides none of it, right above that card. -->
@@ -1052,7 +1052,7 @@
             <p id="pair-help" class="note" data-i18n="pairHelp"></p>
             <label data-i18n="addressLabel"></label>
             <input id="bridge-origin" placeholder="https://your-pc.your-tailnet.ts.net:8443" autocomplete="off" inputmode="url" />
-            <button type="submit" data-i18n="save"></button>
+            <button id="conn-save" type="submit" data-i18n="save"></button>
           </form>
           </details>
         </div>

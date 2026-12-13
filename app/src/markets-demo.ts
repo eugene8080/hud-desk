@@ -435,3 +435,13 @@ export function demoMarkets(method: string, pathname: string, query: URLSearchPa
       return undefined;
   }
 }
+
+// The real Markets module uses the fixed sample list until a usable source is available.
+export const sampleMarkets = {
+  watchlist: () => [...DEFAULT_LIST],
+  quotes: (): MarketQuotes => ({ ...envelope(), items: DEFAULT_LIST.map(quote) }),
+  detail: (symbol: string) => demoMarkets('GET', '/api/markets/detail', new URLSearchParams({ symbol }), {}) as MarketDetail,
+  company: (symbol: string) => demoCompany(symbol) ?? undefined,
+  intraday: demoIntraday,
+  daily: demoDaily,
+};

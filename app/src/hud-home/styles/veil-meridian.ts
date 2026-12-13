@@ -9,6 +9,7 @@
 //   (top canopy wings curving along concave-up topCanopyY, side-panel bars/labels/values/lists/dividers following
 //   the curved side lines, bottom meridian rail curving along bottomArcY) while preserving post-warp cap >= 4.5 px.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
+import { emptyListText } from '../hud-data';
 import type { HudStyle, HudStyleFrame, ResolvedSlot, TextPerspective } from './types';
 import { CHAKRA_METRICS, chakraCss, chakraEm } from './veil-meridian/font';
 import { arcWarp, bladeWarp, drawWarpedRun, type TextWarpSpec } from './text-warp';
@@ -847,7 +848,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 
     if (!items.length) {
       const rowX0 = isRight ? RIGHT_LIST_X0 : Math.round(leftArcX(s.y) + 9);
-      drawText('--', rowX0, s.y, font, s.brightness <= 6 ? s.brightness : lv(s.brightness, -2), 'left', s.id, 40);
+      drawText(emptyListText(s.field, f.data), rowX0, s.y, font, s.brightness <= 6 ? s.brightness : lv(s.brightness, -2), 'left', s.id, 100);
       return [rowX0, s.y - meta.cap / 2 - 1, rowX0 + 100, s.y + meta.cap / 2 + 2];
     }
 

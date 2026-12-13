@@ -64,7 +64,7 @@ export type HudFeedDeps = {
   readQuotes(entries: MarketEntry[]): Promise<Record<string, HudQuote>>;
   readMessages(): Promise<{ items: HudMessage[]; unread: number }>;
   readCodingMessages(): Promise<HudMessage[]>;
-  readAgenda(): Promise<HudEvent[]>;
+  readAgenda(): Promise<HudEvent[] | undefined>;
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
   // The Coding sessions waiting for you, then the ones finished recently (null: no answer).
@@ -98,6 +98,7 @@ export function createHudFeed(deps: HudFeedDeps) {
   const lastMarket = new Map<string, number>();
   const last: Record<string, number | undefined> = {};
   let timer: unknown, running = false, busy = false;
+  let revision = 0;
   const setTimer = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = deps.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -106,6 +107,7 @@ export function createHudFeed(deps: HudFeedDeps) {
   async function tick(): Promise<string[]> {
     if (busy) return [];
     busy = true;
+    const connection = revision;
     const now = deps.now(), made: string[] = [];
     try {
       if (deps.demo?.()) return made;
@@ -139,7 +141,10 @@ export function createHudFeed(deps: HudFeedDeps) {
           }, () => false));
         }
         if (needs.codingMessages && every('codingMessages', MESSAGES_EVERY_MS)) reads.push(deps.readCodingMessages().then(keep('codingMessages'), () => false));
-        if (needs.agenda && every('agenda', AGENDA_EVERY_MS)) reads.push(deps.readAgenda().then(keep('agenda'), () => false));
+        if (needs.agenda && every('agenda', AGENDA_EVERY_MS)) {
+          const update = (agenda?: HudEvent[]) => connection === revision && keep('agenda')(agenda);
+          reads.push(deps.readAgenda().then(update, () => update()));
+        }
         if (needs.usage && every('usage', USAGE_EVERY_MS)) reads.push(deps.readUsage().then(keep('usage'), () => false));
         if (needs.mail && every('mail', COUNTS_EVERY_MS)) reads.push(deps.readMailUnread().then(keep('mailUnread'), () => false));
         if (needs.coding && every('coding', COUNTS_EVERY_MS)) reads.push(deps.readCoding().then(keep('coding'), () => false));
@@ -175,7 +180,13 @@ export function createHudFeed(deps: HudFeedDeps) {
     stop() { running = false; if (timer !== undefined) clearTimer(timer); timer = undefined; },
     running: () => running,
     // A new source or a reconnect: forget the read times so the next tick reads again (still within the limits).
-    reset() { lastMarket.clear(); for (const k of Object.keys(last)) delete last[k]; state.quotes = {}; },
+    reset() {
+      revision++;
+      lastMarket.clear();
+      for (const k of Object.keys(last)) delete last[k];
+      state.quotes = {};
+      delete state.agenda;
+    },
     // The phone changed a slot: read what it needs now (the limits still apply per symbol).
     forget(name: 'weather' | 'battery' | 'messages' | 'agenda' | 'usage' | 'mail' | 'coding') { delete last[name]; },
   };
