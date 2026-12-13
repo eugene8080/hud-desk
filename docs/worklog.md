@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.321 (bridge 1.0.321): worker jarvis-2 follow-up (Codex GPT-6.2 Sol, 0ad586b) merged. Eugene reported Hey Jarvis not working on 1.0.320 (status `Listening paused`); his Even app screenshot showed the glasses disconnected (ring connected), so the pause was correct. Live bridge check with fixture audio: start 475 ms, triggering packet round trip 5 ms, detection 172 ms after speech, stop 13 ms. Fix: red localized pause reasons (e.g. glasses not connected, not worn, busy, background), stale wear state cleared on reconnect, bridge log lines per wake-word start / wake / stop (no audio or text). Eugene confirmed 1.0.317, 1.0.318 and 1.0.319 work (2026-12-13). Bridge restarted. Open: his connected check and battery run.
+
 2026-12-13 UTC worker jarvis-2 (Codex GPT-6.2 Sol, task `task_e570b30793db`, NOT merged). The Even app showed
 the glasses disconnected during the reported 1.0.320 pause. The live bridge accepted the paced fixture (`start`
 475 ms, wake 172 ms after phrase end, triggering packet round trip 5 ms, `stop` 13 ms). Settings now names the pause
