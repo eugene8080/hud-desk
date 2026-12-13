@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker reader-tab-strip (Codex GPT-6, task `task_ea50c41846d5`, NOT merged). Reader row 1 opens a chooser
+with the current tab bracketed. Ring swipes and the keyboard move the bracket with wraparound while the list and cursor stay
+in place. Click or Enter selects. Picking the current tab, double-click or Esc cancels. Direct Left/Right switching stays
+available on row 1 with the chooser closed. The phone's live glasses preview uses the same gestures. **Add free papers**
+sits above the News feeds fold, uses a smaller link when feeds exist, and hides when no starter can be added. Its save and
+error messages stay visible with the feed list folded. Native and Terminus 6x12 official simulator captures went to
+Telegram. TypeScript, the app build and the full suite passed with 2,007 tests and 2 skips after merging main
+`2c72284`. Physical glasses verification and beta release remain open.
+See [docs/reader.md](reader.md).
+
 2026-12-13 UTC worker hud-text-fixed-boxes (Antigravity Gemini 4 Neon, task `task_c992be211b1f`, NOT merged). Enforced
 Eugene's fixed-boxes rule for **HUD text size** (`Large` +15% / `Larger` +30%) across all seven HUD styles (Day and
 Night): removed every element-geometry expansion added in beta 1.0.314 (`92f73b4`), added shared fixed-chrome Track 1

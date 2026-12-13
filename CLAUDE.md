@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker reader-tab-strip (Codex GPT-6, task `task_ea50c41846d5`, NOT merged): click row 1 to choose a
+  Reader tab, swipe or use arrows to move the bracket, then click to select. The phone preview follows the ring gestures.
+  **Add free papers** sits above the News feeds fold and hides when unavailable. See [docs/reader.md](docs/reader.md).
 - 2026-12-13 UTC worker hud-text-fixed-boxes (Antigravity Gemini 4 Neon, task `task_c992be211b1f`, NOT merged): enforced
   fixed Normal element geometry for **HUD text size** (`Large` / `Larger`) across all 7 styles (Day & Night, plus
   Off/Subtle/Full perspective on Veil/Prism); removed all 1.0.314 box/blade/bar/rail expansions (`0` non-text chrome

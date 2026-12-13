@@ -176,8 +176,11 @@ in Feed or Metered. A zero count has no braces. The two news tabs appear when th
 saved articles). PC Library appears when the bridge offers library folders. With only Clipped, there is no row 1 and
 row 0 shows `[Reader {n}]`. With a tab row, row 0 shows `[Reader]` and the module switch keeps the Clipped unread count.
 
-A click or Enter on row 1 cycles Feed → Metered → Clipped → PC Library, skipping any absent tabs. Left and Right switch
-tabs on row 1 and change pages elsewhere. A news tab shows its papers or, with one paper, its headlines. A double-click
+A click or Enter on row 1 opens the tab chooser with the current tab bracketed. Ring swipes and Left/Right move the
+brackets through the available tabs, wrapping at the ends. The list and its cursor stay in place. Click or press Enter
+to select the bracketed tab. Select the current tab, double-click or press Esc to close the chooser with the same tab
+open. The live phone preview supports the same tap and swipe gestures. With the chooser closed, Left and Right on row 1
+switch tabs directly. Elsewhere they change pages. A news tab shows its papers or, with one paper, its headlines. A double-click
 from an article or folder returns to the selected tab. Feed is the first-open default when present. The phone keeps the
 selected `reader-tab` (`news`, `metered`, `saved` or `pc`). An older `news` preference still selects Feed when available.
 If the saved tab is absent, the first available tab opens. The row fits Native and every pixel font in all nine languages.
@@ -243,7 +246,8 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
 
 - **Sources.** No feed by default: with none, the bridge makes no feed request and nothing changes. Settings > Reader >
   *News feeds* (phone): *Add free papers* adds BBC, CBC, The Guardian and CNN, skips existing addresses and stops at the
-  feed limit. It appears as a button on an empty list and a smaller link when feeds are already present. Add other feeds
+  feed limit. It sits above the fold and appears as a button with no feeds or a smaller link with existing feeds.
+  It is hidden when no starter feed can be added. Add other feeds
   with the preset picker or by address. Two kinds:
   **RSS/Atom** (the default; `kind` absent or `'rss'`) and **front page** (`kind: 'page'`). A page feed's URL is a site's
   home page. At most 30 feeds (10 until 2026-12-07), stored in the Reader's `settings.json` as `news: { feeds: [{ id, name, url, addedAt,

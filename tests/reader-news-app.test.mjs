@@ -168,8 +168,12 @@ test('phone News offers the starter action and a per-paper retry with localized 
     const p = phoneNews({ feeds, starter: true });
     p.phone.render(true);
     await settle();
-    assert.equal(p.$('news-add-free').hidden, false);
-    assert.equal(p.$('news-add-free').classList.contains('link'), feeds.length > 0);
+    const starter = p.$('news-add-free');
+    assert.equal(starter.hidden, false);
+    assert.equal(starter.classList.contains('link'), feeds.length > 0);
+    assert.equal(p.$('part-news-fold').hidden, true);
+    assert.equal(starter.nextElementSibling, p.$('news-add-free-status'));
+    assert.equal(starter.nextElementSibling.nextElementSibling, p.$('part-news-fold'), 'the starter sits above the folded feed list');
     if (feeds.length) {
       assert.match(p.$('news-list').textContent, /Subscriber-only: sign in to example\.com in the PC’s Chrome/);
       p.press('Retry');
@@ -177,10 +181,31 @@ test('phone News offers the starter action and a per-paper retry with localized 
       assert.deepEqual(p.calls.change.at(-1), { retry: FEED.id });
       assert.equal(p.document.querySelector('.news-retry'), null);
     }
-    p.click(p.$('news-add-free'));
+    p.click(starter);
     await settle();
     assert.deepEqual(p.calls.change.at(-1), { addFreePapers: true });
-    assert.equal(p.$('news-add-free').disabled, true);
+    assert.equal(starter.hidden, true);
+    assert.equal(p.$('news-add-free-status').textContent, i18n.t('newsSaved'));
+  }
+  const refused = phoneNews({ starter: true, fail: 'Could not add these feeds' });
+  refused.phone.render(true);
+  await settle();
+  refused.click(refused.$('news-add-free'));
+  await settle();
+  assert.equal(refused.$('news-add-free').hidden, false);
+  assert.equal(refused.$('news-add-free-status').textContent, 'Could not add these feeds');
+});
+
+test('phone News hides Add free papers with all starters present, at the feed limit or on an older bridge', async () => {
+  for (const options of [
+    { feeds: [{ ...FEED, preset: 'bbc' }], starter: true },
+    { feeds: Array.from({ length: 30 }, (_, i) => ({ ...FEED, id: String(i) })), starter: true },
+    { feeds: [] },
+  ]) {
+    const p = phoneNews(options);
+    p.phone.render(true);
+    await settle();
+    assert.equal(p.$('news-add-free').hidden, true);
   }
 });
 
