@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.307 (app only, bridge 1.0.306): workers phone-stt-region (Codex GPT-6.2 Sol, 6984a2f) and cloud-plan (Antigravity Gemini 4 Neon, bac3269, docs only) merged. OpenRouter (phone) voice defaults to Whisper Large V3 Turbo, then Voxtral Mini Transcribe 3 and Qwen3 ASR 1.7B; OpenAI/Google-only transcribers last; one retry on a region 403; transcription requests ignore the OpenAI and Google hosts; Transcription model row under Model. Eugene confirmed 2026-12-12 that Whisper Large V3 Turbo works from Hong Kong on 1.0.306. Full suite 1,945 passed, 2 skipped, 0 failed. Open: his phone check of the default and the picker order; his decision on docs/cloud-plan.md (Stage 0 waitlist).
+
 2026-12-13 UTC worker cloud-plan (Antigravity Gemini 4 Neon, task `task_cf746beda899`, NOT merged). Wrote the hosted
 "HUD Desk Cloud" plan in `docs/cloud-plan.md` (docs only; no code, app, bridge, account, or website changes):
 - Re-checked live 2026-12-13 facts for Even Hub ("No paid distribution yet"), IRIS ($14.99/mo or $149.99/yr, 3-day
