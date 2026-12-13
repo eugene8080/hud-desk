@@ -155,7 +155,7 @@ export const ja: Record<Key, string> = {
   aiPhoneTranscriber: "文字起こしモデル",
   aiPhoneTranscriberBridge: "PCブリッジ (ローカルWhisper)",
   aiPhoneTranscriberDefault: "デフォルト: {0}",
-  aiPhoneTranscriberAudio: "不要: モデルが音声対応",
+  aiPhoneTranscriberAudio: "チャットモデルに音声を送信（対応時）",
   aiPhoneKeyError: "OpenRouter のキーを確認してください",
   aiPhoneCredits: "OpenRouter にクレジットを追加してください",
   aiPhoneLimit: "OpenRouter のリクエスト上限に達しました",

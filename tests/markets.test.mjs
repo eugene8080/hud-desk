@@ -73,7 +73,10 @@ async function bridgeWith(t, options = {}) {
   const server = createBridge({ token: TOKEN, mailConfig: null, beeperConfig: {}, privateHosts: ['127.0.0.1'],
     marketsConfig: options.config ?? {}, marketsOptions: { ...(options.realProviders ? {} : { providers: [fake.provider] }),
       dir, now: () => clock.now, log: () => {} } }).listen(0, '127.0.0.1');
-  t.after(async () => { await new Promise(resolve => server.close(resolve)); await rm(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
   await once(server, 'listening');
   return { port: server.address().port, clock, fake, dir };
 }

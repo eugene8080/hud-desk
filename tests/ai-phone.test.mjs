@@ -16,7 +16,7 @@ function load(name, require) {
 }
 
 const phoneKeyField = load('phone-key-field', () => ({}));
-const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, PHONE_AI_TRANSCRIBERS, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_REGION_TTL_MS, requestPhoneAi, phoneAiCatalog, phoneAiTranscribers, asksAboutCalendar } =
+const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, PHONE_AI_TRANSCRIBERS, PHONE_AI_TRANSCRIBER_AUDIO, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_REGION_TTL_MS, requestPhoneAi, phoneAiCatalog, asksAboutCalendar } =
   load('ai-phone', name => (name === './phone-key-field' ? phoneKeyField : {}));
 const { glassTextWidth } = load('text');
 const { aiError, aiPhoneFailure, aiTurnFailure, aiTranscript, aiColumns } = load('ai-chat', () => ({ ...i18n, readMarker: () => '-', calendarMark: () => `[${i18n.t('aiCalendarMark')}]` }));
@@ -243,7 +243,7 @@ test('stores chats and local source snapshots, handles a failed turn, merges sor
   assert.equal((await fresh.list()).length, 0);
 });
 
-test('voice uses audio model directly, defaults text-only models to GPT-4o Mini Transcribe, and honors Off', async () => {
+test('voice defaults to Whisper with a failed STT catalog, supports direct audio by choice, and honors Off', async () => {
   const requests = [];
   const phone = new PhoneAi(prefs(), async (url, init) => {
     if (url.endsWith('/audio/transcriptions/models')) return new Response('', { status: 404 });
@@ -261,16 +261,17 @@ test('voice uses audio model directly, defaults text-only models to GPT-4o Mini 
   }, async () => storage());
   await phone.setKey(fakeKey);
   await phone.catalog();
-  // Text-only model + default transcriber ('') -> automatically uses transcribe path with PHONE_AI_TRANSCRIBERS[0].
   assert.equal(phone.voice(textModel), 'transcribe');
-  // Audio-capable model + default transcriber ('') -> direct audio path.
-  assert.equal(phone.voice(PHONE_AI_DEFAULT), 'audio');
+  assert.equal(phone.voice(PHONE_AI_DEFAULT), 'transcribe');
 
   const pcm = Uint8Array.of(1, 2, 3, 4);
   assert.equal(await phone.transcribe(pcm), 'Reviewed words');
-  assert.equal(requests.at(-1).body.model, PHONE_AI_TRANSCRIBERS[0].id);
+  assert.equal(requests.at(-1).body.model, 'openai/whisper-large-v3-turbo');
   assert.ok(requests.at(-1).url.endsWith('/audio/transcriptions'));
 
+  await phone.setPreset(PHONE_AI_DEFAULT, null, PHONE_AI_TRANSCRIBER_AUDIO);
+  assert.equal(phone.voice(PHONE_AI_DEFAULT), 'audio');
+  assert.equal(phone.voice(textModel), 'transcribe');
   const chat = await phone.create(choice, null);
   await phone.send(chat.id, 'Voice message', pcm);
   assert.equal((await settled(phone, chat.id)).history[0].content, 'Voice message');
@@ -279,10 +280,10 @@ test('voice uses audio model directly, defaults text-only models to GPT-4o Mini 
   await phone.switchModel(chat.id, { engine: PHONE_AI, model: textModel });
   await assert.rejects(phone.send(chat.id, 'Voice message', pcm), /phone ai voice/);
 
-  await phone.setPreset(textModel, null, 'openai/whisper-1');
+  await phone.setPreset(textModel, null, 'qwen/qwen3-asr-1.7b');
   assert.equal(phone.voice(textModel), 'transcribe');
   assert.equal(await phone.transcribe(pcm), 'Reviewed words');
-  assert.equal(requests.at(-1).body.model, 'openai/whisper-1');
+  assert.equal(requests.at(-1).body.model, 'qwen/qwen3-asr-1.7b');
 
   // Explicit Off disables voice and surfaces the actionable Settings hint.
   await phone.setPreset(textModel, null, PHONE_AI_TRANSCRIBER_OFF);
@@ -305,6 +306,7 @@ test('OpenRouter 403 for unsupported audio input maps to a voice error instead o
   }, async () => storage());
   await phone.setKey(fakeKey);
   await phone.catalog();
+  await phone.setPreset(PHONE_AI_DEFAULT, null, PHONE_AI_TRANSCRIBER_AUDIO);
   const chat = await phone.create(choice, null);
   await phone.send(chat.id, 'Voice message', pcm);
   const failed = await settled(phone, chat.id);
@@ -327,9 +329,11 @@ test('OpenRouter region 403 maps to region headline (HTTP and SSE), persists for
   const preferences = prefs();
   const backend = storage();
   let mode = 'http';
-  const phone = new PhoneAi(preferences, async (url) => {
+  const attempts = [];
+  const phone = new PhoneAi(preferences, async (url, init) => {
     if (url.endsWith('/audio/transcriptions/models')) return new Response('', { status: 404 });
     if (url.endsWith('/models')) return Response.json(models);
+    if (url.endsWith('/audio/transcriptions')) attempts.push(JSON.parse(init.body).model);
     if (mode === 'http') {
       return errJson(403, { error: { code: 403, message: 'This model is not available in your region.' } });
     }
@@ -353,12 +357,13 @@ test('OpenRouter region 403 maps to region headline (HTTP and SSE), persists for
   assert.doesNotMatch(aiTurnFailure(failed), /Check your OpenRouter key/);
   assert.deepEqual([...phone.engine().regionBlocked], [PHONE_AI_DEFAULT]);
 
-  // 2. HTTP 403 on /audio/transcriptions -> marks transcriber blocked too.
+  // 2. Two region failures mark both transcribers and surface the second failure without a third attempt.
   const pcm = Uint8Array.of(1, 2, 3, 4);
   await assert.rejects(phone.transcribe(pcm), e =>
     e.message === 'phone ai region' &&
-    aiPhoneFailure(e) === 'Not available in your region: OpenAI GPT-4o Mini Transcribe (cloud). Pick another model in Settings (403: This model is not available in your region.)');
-  assert.deepEqual([...phone.engine().regionBlocked].sort(), [PHONE_AI_DEFAULT, PHONE_AI_TRANSCRIBERS[0].id].sort());
+    aiPhoneFailure(e) === 'Not available in your region: Mistral Voxtral Mini Transcribe 3 (cloud). Pick another model in Settings (403: This model is not available in your region.)');
+  assert.deepEqual(attempts, ['openai/whisper-large-v3-turbo', 'mistralai/voxtral-mini-transcribe-3-0']);
+  assert.deepEqual([...phone.engine().regionBlocked], [PHONE_AI_DEFAULT, ...attempts]);
 
   // 3. In-stream SSE 403 with "Country not supported" -> region headline too.
   mode = 'sse';
@@ -373,18 +378,18 @@ test('OpenRouter region 403 maps to region headline (HTTP and SSE), persists for
   const reloaded = new PhoneAi(preferences, async () => Response.json(models), async () => backend, () => clock);
   await reloaded.load();
   assert.ok(reloaded.regionBlockedModels().includes(PHONE_AI_DEFAULT));
-  assert.ok(reloaded.regionBlockedModels().includes(PHONE_AI_TRANSCRIBERS[0].id));
+  assert.deepEqual([...reloaded.regionBlockedModels()], [PHONE_AI_DEFAULT, ...attempts, textModel]);
   clock += PHONE_AI_REGION_TTL_MS + 1000;
   assert.deepEqual([...reloaded.regionBlockedModels()], []);
   assert.equal(reloaded.engine().regionBlocked, undefined);
 });
 
-test('transcriber catalog labels cloud providers and offers non-OpenAI audio options only when listed by OpenRouter', async () => {
-  // Without catalog non-OpenAI models, only the two OpenAI cloud fallbacks are offered (no hard-coded Mistral IDs).
+test('transcriber catalog uses the fixed order on failure and sorts recommended and single-vendor models', async () => {
   const emptyCat = phoneAiCatalog(models, null);
   assert.deepEqual(Array.from(emptyCat.transcribers, t => [t.id, t.name]), [
-    ['openai/gpt-4o-mini-transcribe', 'OpenAI GPT-4o Mini Transcribe (cloud)'],
-    ['openai/whisper-1', 'OpenAI Whisper 1 (cloud)'],
+    ['openai/whisper-large-v3-turbo', 'Whisper Large V3 Turbo (cloud)'],
+    ['mistralai/voxtral-mini-transcribe-3-0', 'Mistral Voxtral Mini Transcribe 3 (cloud)'],
+    ['qwen/qwen3-asr-1.7b', 'Qwen3 ASR 1.7B (cloud)'],
   ]);
 
   // When /audio/transcriptions/models lists Mistral Voxtral, it is offered with provider + (cloud) and uses /audio/transcriptions.
@@ -393,8 +398,13 @@ test('transcriber catalog labels cloud providers and offers non-OpenAI audio opt
     if (url.endsWith('/audio/transcriptions/models')) {
       return Response.json({
         data: [
+          { id: 'google/fixture-transcribe', name: 'Google: Fixture Transcribe' },
+          { id: 'openai/gpt-4o-mini-transcribe', name: 'OpenAI: GPT-4o Mini Transcribe' },
+          { id: 'qwen/qwen3-asr-1.7b', name: 'Qwen: Qwen3 ASR 1.7B' },
           { id: 'mistralai/voxtral-mini-transcribe-3-0', name: 'Mistral: Voxtral Mini Transcribe 3' },
           { id: 'openai/whisper-1', name: 'OpenAI: Whisper 1' },
+          { id: 'openai/whisper-large-v3', name: 'OpenAI: Whisper Large V3' },
+          { id: 'openai/whisper-large-v3-turbo', name: 'OpenAI: Whisper Large V3 Turbo' },
         ],
       });
     }
@@ -413,20 +423,86 @@ test('transcriber catalog labels cloud providers and offers non-OpenAI audio opt
   await phone.setKey(fakeKey);
   const catalog = await phone.catalog();
   assert.deepEqual(Array.from(catalog.transcribers, t => [t.id, t.name, t.mode]), [
-    ['openai/whisper-1', 'OpenAI Whisper 1 (cloud)', 'stt'],
+    ['openai/whisper-large-v3-turbo', 'Whisper Large V3 Turbo (cloud)', 'stt'],
     ['mistralai/voxtral-mini-transcribe-3-0', 'Mistral Voxtral Mini Transcribe 3 (cloud)', 'stt'],
+    ['qwen/qwen3-asr-1.7b', 'Qwen3 ASR 1.7B (cloud)', 'stt'],
     ['mistralai/voxtral-small-24b-2507', 'Mistral Voxtral Small 24B 2507 (cloud)', 'chat'],
+    ['openai/whisper-large-v3', 'Whisper Large V3 (cloud)', 'stt'],
+    ['google/fixture-transcribe', 'Google Fixture Transcribe (cloud)', 'stt'],
+    ['openai/gpt-4o-mini-transcribe', 'OpenAI GPT-4o Mini Transcribe (cloud)', 'stt'],
+    ['openai/whisper-1', 'OpenAI Whisper 1 (cloud)', 'stt'],
   ]);
   const pcm = Uint8Array.of(1, 2, 3, 4);
+  await phone.transcribe(pcm);
+  assert.equal(sttCalls.at(-1).body.model, 'openai/whisper-large-v3-turbo');
+  assert.deepEqual(sttCalls.at(-1).body.provider.ignore, ['openai', 'google-ai-studio', 'google-vertex']);
   await phone.setPreset(textModel, null, 'mistralai/voxtral-mini-transcribe-3-0');
   assert.equal(await phone.transcribe(pcm), 'Voxtral STT words');
   assert.ok(sttCalls.at(-1).url.endsWith('/audio/transcriptions'));
   await phone.setPreset(textModel, null, 'mistralai/voxtral-small-24b-2507');
   assert.equal(await phone.transcribe(pcm), 'Voxtral chat words');
   assert.ok(sttCalls.at(-1).url.endsWith('/chat/completions'));
+  assert.equal(sttCalls.at(-1).body.provider, undefined);
   await phone.setPreset(textModel, null, PHONE_AI_TRANSCRIBER_BRIDGE);
   assert.equal(phone.voice(textModel), undefined);
   await assert.rejects(phone.setPreset(textModel, null, 'mistralai/unlisted-id'), /model unavailable/);
+});
+
+test('a selected transcriber retries a region rejection once and skips marked models on later recordings', async () => {
+  const attempts = [];
+  const [whisper, voxtral, qwen] = PHONE_AI_TRANSCRIBERS;
+  const selected = 'openai/whisper-1';
+  const preferences = prefs();
+  await preferences.set('ai-openrouter-phone-preset', JSON.stringify({ model: textModel, transcriber: selected }));
+  const phone = new PhoneAi(preferences, async (url, init) => {
+    if (url.endsWith('/audio/transcriptions/models')) {
+      return Response.json({ data: [...PHONE_AI_TRANSCRIBERS, { id: selected }, { id: 'deepgram/nova-3' }] });
+    }
+    if (url.endsWith('/models')) return Response.json(models);
+    const { model, provider } = JSON.parse(init.body);
+    attempts.push(model);
+    if (model === selected) assert.equal(provider, undefined);
+    else assert.deepEqual(provider.ignore, ['openai', 'google-ai-studio', 'google-vertex']);
+    if (model === qwen.id) return Response.json({ text: 'Reviewed words' });
+    return Response.json({ error: { code: 403, message: 'This model is not available in your region.' } }, { status: 403 });
+  }, async () => storage());
+  await phone.load();
+  await phone.setKey(fakeKey);
+  await phone.markRegionBlocked(whisper.id);
+  const pcm = Uint8Array.of(1, 2, 3, 4);
+  await assert.rejects(phone.transcribe(pcm), /phone ai region/);
+  assert.deepEqual(attempts, [selected, voxtral.id]);
+  assert.deepEqual([...phone.regionBlockedModels()], [whisper.id, selected, voxtral.id]);
+  assert.equal(await phone.transcribe(pcm), 'Reviewed words');
+  await phone.setPreset(textModel, null, '');
+  assert.equal(await phone.transcribe(pcm), 'Reviewed words');
+  await phone.markRegionBlocked(qwen.id);
+  await assert.rejects(phone.transcribe(pcm), /phone ai region/);
+  assert.deepEqual(attempts, [selected, voxtral.id, qwen.id, qwen.id]);
+});
+
+test('phone transcription recovers on its one region retry and never retries key or quota errors', async () => {
+  for (const status of [403, 401, 402, 429]) {
+    const attempts = [];
+    const phone = new PhoneAi(prefs(), async (_url, init) => {
+      const body = JSON.parse(init.body);
+      attempts.push(body);
+      if (attempts.length > 1) return Response.json({ text: 'Recovered transcript' });
+      const message = status === 403 ? 'This model is not available in your region.' : 'Request refused';
+      return Response.json({ error: { code: status, message } }, { status });
+    }, async () => storage());
+    await phone.setKey(fakeKey);
+    const recording = phone.transcribe(Uint8Array.of(1, 2, 3, 4));
+    if (status === 403) {
+      assert.equal(await recording, 'Recovered transcript');
+      assert.deepEqual(attempts.map(body => body.model), ['openai/whisper-large-v3-turbo', 'mistralai/voxtral-mini-transcribe-3-0']);
+      assert.deepEqual(attempts[1].input_audio, attempts[0].input_audio);
+    } else {
+      await assert.rejects(recording, error => error.detail === `${status}: Request refused`);
+      assert.equal(attempts.length, 1);
+      assert.equal(phone.regionBlockedModels().length, 0);
+    }
+  }
 });
 
 test('web search defaults off, sends plugins: [{ id: "web" }] when on, keeps citations, retries web quota, and handles region 403', async () => {

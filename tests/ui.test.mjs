@@ -458,13 +458,16 @@ test('glasses offer OpenRouter (phone) in New chat before pairing and when the p
   }
 });
 
-test('OpenRouter (phone) voice uses the PC bridge transcriber when reachable and falls back to phone STT when away', async () => {
+test('OpenRouter (phone) voice uses PC transcription by default when connected and honors a selected cloud transcriber', async () => {
   const chatRow = {
     id: 'phone:voice-chat', item: null, title: 'Voice chat', engine: 'openrouter-phone',
     model: 'deepseek/v4-flash', modelLabel: 'DeepSeek V4 Flash', updatedAt: 1, history: [], unread: false,
   };
   const catalogJson = {
-    data: [{ id: 'deepseek/v4-flash', name: 'DeepSeek V4 Flash', architecture: { input_modalities: ['text'], output_modalities: ['text'] } }],
+    data: [
+      { id: 'deepseek/v4-flash', name: 'DeepSeek V4 Flash', architecture: { input_modalities: ['text'], output_modalities: ['text'] } },
+      { id: 'google/gemini-3.1-flash-lite', name: 'Gemini Flash Lite', architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] } },
+    ],
   };
 
   // 1. Bridge reachable with voice -> transcribes via bridge api.transcribe, sends text to OpenRouter (phone).
@@ -478,6 +481,7 @@ test('OpenRouter (phone) voice uses the PC bridge transcriber when reachable and
     phoneAiFetch: async (url, init) => {
       bridgePhoneCalls.push({ url, body: init?.body ? JSON.parse(init.body) : null });
       if (url.endsWith('/models')) return Response.json(catalogJson);
+      if (url.endsWith('/audio/transcriptions')) return Response.json({ text: 'Cloud final transcript.' });
       return Response.json({ choices: [{ message: { content: 'Got it.' } }] });
     },
   });
@@ -494,9 +498,33 @@ test('OpenRouter (phone) voice uses the PC bridge transcriber when reachable and
   assert.ok(completion, 'sent transcribed text to phone chat model');
   assert.equal(completion.body.messages.at(-1).content, 'A voice test.');
 
-  // 2. Bridge away -> falls back to phone default transcriber (openai/gpt-4o-mini-transcribe).
+  // 2. An explicit cloud transcriber uses the full recording after the PC's live preview.
+  const selected = 'mistralai/voxtral-mini-transcribe-3-0';
+  await h1.phone().setPhoneAiPreset(chatRow.model, null, selected);
+  await h1.phone().openAiChat(chatRow.id);
+  await h1.flush();
+  h1.press(); await h1.flush();
+  h1.audio();
+  const captionTimer = [...h1.intervalDelays].find(([id, delay]) => delay === 1500 && h1.timers.has(id))?.[0];
+  assert.ok(captionTimer);
+  h1.timers.get(captionTimer)(); await h1.flush();
+  assert.match(voiceBody(h1), /A voice test/);
+  assert.equal(h1.transcriptions.at(-1).length, 32000);
+  assert.equal(bridgePhoneCalls.some(c => c.url.endsWith('/audio/transcriptions')), false);
+  h1.audio();
+  h1.release(); await h1.flush();
+  assert.equal(h1.transcriptions.length, 2, 'bridge provided a preview, with no final bridge request');
+  const cloud = bridgePhoneCalls.filter(c => c.url.endsWith('/audio/transcriptions'));
+  assert.equal(cloud.length, 1);
+  assert.equal(cloud[0].body.model, selected);
+  assert.equal(Buffer.from(cloud[0].body.input_audio.data, 'base64').length, 44 + 64000);
+  assert.match(voiceBody(h1), /Cloud final transcript/);
+  await h1.tap();
+  assert.equal(bridgePhoneCalls.findLast(c => c.url.endsWith('/chat/completions')).body.messages.at(-1).content, 'Cloud final transcript.');
+
+  // 3. Bridge away -> uses the phone default transcriber, even for an audio-capable chat model.
   const awayPhoneCalls = [];
-  const backend2 = new Map([['chats', JSON.stringify([chatRow])]]);
+  const backend2 = new Map([['chats', JSON.stringify([{ ...chatRow, model: 'google/gemini-3.1-flash-lite' }])]]);
   const h2 = await moduleHarness({
     paired: true,
     healthError: new Error('Failed to fetch'),
@@ -517,7 +545,8 @@ test('OpenRouter (phone) voice uses the PC bridge transcriber when reachable and
   assert.equal(h2.transcriptions.length, 0, 'did not call bridge transcribe when away');
   const stt = awayPhoneCalls.find(c => c.url.endsWith('/audio/transcriptions'));
   assert.ok(stt, 'called phone OpenRouter transcription when bridge is away');
-  assert.equal(stt.body.model, 'openai/gpt-4o-mini-transcribe');
+  assert.equal(stt.body.model, 'openai/whisper-large-v3-turbo');
+  assert.match(voiceBody(h2), /Offline spoken text/);
 });
 
 test('HUD Desk opens Twelve Data Markets on glasses with no paired PC or reachable bridge', async () => {

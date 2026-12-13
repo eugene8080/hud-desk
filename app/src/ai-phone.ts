@@ -6,12 +6,17 @@ export const PHONE_AI = 'openrouter-phone';
 export const PHONE_AI_KEY_URL = 'https://openrouter.ai/keys';
 export const PHONE_AI_DEFAULT = 'google/gemini-3.1-flash-lite';
 export const PHONE_AI_TRANSCRIBER_BRIDGE = 'bridge';
+export const PHONE_AI_TRANSCRIBER_AUDIO = 'audio';
 export const PHONE_AI_TRANSCRIBER_OFF = 'off';
 export type PhoneAiTranscriber = { id: string; name: string; mode: 'stt' | 'chat' };
 export const PHONE_AI_TRANSCRIBERS: readonly PhoneAiTranscriber[] = [
-  { id: 'openai/gpt-4o-mini-transcribe', name: 'OpenAI GPT-4o Mini Transcribe (cloud)', mode: 'stt' },
-  { id: 'openai/whisper-1', name: 'OpenAI Whisper 1 (cloud)', mode: 'stt' },
+  { id: 'openai/whisper-large-v3-turbo', name: 'Whisper Large V3 Turbo (cloud)', mode: 'stt' },
+  { id: 'mistralai/voxtral-mini-transcribe-3-0', name: 'Mistral Voxtral Mini Transcribe 3 (cloud)', mode: 'stt' },
+  { id: 'qwen/qwen3-asr-1.7b', name: 'Qwen3 ASR 1.7B (cloud)', mode: 'stt' },
 ];
+const TRANSCRIBER_RANK = new Map(PHONE_AI_TRANSCRIBERS.map(({ id }, index) => [id, index]));
+// OpenRouter's directory publishes Google and Google Vertex under the same slug.
+const REGION_LIMITED_STT_PROVIDERS = ['openai', 'google-ai-studio', 'google-vertex'];
 const ROOT = 'https://openrouter.ai/api/v1';
 const KEY = 'ai-openrouter-phone-key';
 const PRESET = 'ai-openrouter-phone-preset';
@@ -182,9 +187,29 @@ function price(value: unknown) {
 }
 
 function formatCloudTranscriberName(rawName: unknown, id: string): string {
+  const recommended = TRANSCRIBER_RANK.get(id);
+  if (recommended !== undefined) return PHONE_AI_TRANSCRIBERS[recommended].name;
+  // OpenRouter lists OpenAI as the maker, but other providers host these open weights.
+  if (id === 'openai/whisper-large-v3') return 'Whisper Large V3 (cloud)';
   const clean = typeof rawName === 'string' ? rawName.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const base = (clean || id).replace(/^([^:]{2,32}):\s+/, '$1 ');
   return /\(cloud\)$/i.test(base) ? base : `${base} (cloud)`;
+}
+
+function transcriberRank(id: string): number {
+  const recommended = TRANSCRIBER_RANK.get(id);
+  if (recommended !== undefined) return recommended;
+  return PHONE_AI_TRANSCRIBERS.length + Number(openAiOrGoogleOnly(id));
+}
+
+function openAiOrGoogleOnly(id: string): boolean {
+  return /^(?:openai\/gpt-.*transcribe|openai\/whisper-1$|google\/)/i.test(id);
+}
+
+export function defaultPhoneAiTranscriber(transcribers: readonly PhoneAiTranscriber[], blocked: readonly string[] = []): PhoneAiTranscriber {
+  const recommended = transcribers.filter(row => TRANSCRIBER_RANK.has(row.id));
+  const choices = recommended.length ? recommended : transcribers;
+  return choices.find(row => !blocked.includes(row.id)) ?? choices[0] ?? PHONE_AI_TRANSCRIBERS[0];
 }
 
 export function phoneAiTranscribers(sttPayload?: { data?: unknown } | null, chatModels: readonly Model[] = []): PhoneAiTranscriber[] {
@@ -206,14 +231,7 @@ export function phoneAiTranscribers(sttPayload?: { data?: unknown } | null, chat
     if (!/(?:voxtral|transcrib|whisper|asr|stt)/i.test(`${model.id} ${model.name}`)) continue;
     found.set(model.id, { id: model.id, name: formatCloudTranscriberName(model.name, model.id), mode: 'chat' });
   }
-  const defaults = PHONE_AI_TRANSCRIBERS.map(t => t.id);
-  return [...found.values()].sort((a, b) => {
-    const ai = defaults.indexOf(a.id), bi = defaults.indexOf(b.id);
-    if (ai >= 0 && bi >= 0) return ai - bi;
-    if (ai >= 0) return -1;
-    if (bi >= 0) return 1;
-    return a.name.localeCompare(b.name);
-  });
+  return [...found.values()].sort((a, b) => transcriberRank(a.id) - transcriberRank(b.id) || a.name.localeCompare(b.name));
 }
 
 export function phoneAiCatalog(payload: { data?: unknown }, sttPayload?: { data?: unknown } | null): Catalog {
@@ -417,10 +435,10 @@ export class PhoneAi {
     return this.catalogValue?.transcribers?.length ? this.catalogValue.transcribers : PHONE_AI_TRANSCRIBERS;
   }
 
-  private displayModelName(id: string, preferTranscriber = false): string {
+  private displayModelName(id: string): string {
     const transcriber = this.availableTranscribers().find(row => row.id === id)?.name;
     const chat = this.catalogValue?.models.find(row => row.id === id)?.name;
-    return (preferTranscriber ? transcriber ?? chat : chat ?? transcriber) ?? id;
+    return chat ?? transcriber ?? id;
   }
 
   get keySaved() { return !!this.key; }
@@ -450,7 +468,8 @@ export class PhoneAi {
 
   setPreset(model: string, effort: string | null, transcriber = this.transcriber, web = this.webEnabled) {
     const write = this.prefWrites.then(async () => {
-      if (transcriber && transcriber !== PHONE_AI_TRANSCRIBER_OFF && transcriber !== PHONE_AI_TRANSCRIBER_BRIDGE &&
+      if (transcriber && transcriber !== this.transcriber && transcriber !== PHONE_AI_TRANSCRIBER_OFF &&
+        transcriber !== PHONE_AI_TRANSCRIBER_BRIDGE && transcriber !== PHONE_AI_TRANSCRIBER_AUDIO &&
         !this.availableTranscribers().some(row => row.id === transcriber)) {
         throw new PhoneAiError('model unavailable');
       }
@@ -493,43 +512,71 @@ export class PhoneAi {
       ...(blocked.length && { regionBlocked: blocked }) };
   }
 
-  modelSupportsAudio(model = this.engine().model): boolean {
+  private modelSupportsAudio(model: string): boolean {
     const entry = this.catalogValue?.models.find(row => row.id === model);
     return entry?.audio ?? model === PHONE_AI_DEFAULT;
   }
 
   voice(model: string): 'transcribe' | 'audio' | undefined {
     if (this.transcriber === PHONE_AI_TRANSCRIBER_OFF || this.transcriber === PHONE_AI_TRANSCRIBER_BRIDGE) return undefined;
-    if (this.transcriber) return 'transcribe';
-    return this.modelSupportsAudio(model) ? 'audio' : 'transcribe';
+    return this.transcriber === PHONE_AI_TRANSCRIBER_AUDIO && this.modelSupportsAudio(model) ? 'audio' : 'transcribe';
   }
 
   async transcribe(pcm: Uint8Array) {
-    if (this.transcriber === PHONE_AI_TRANSCRIBER_OFF || this.transcriber === PHONE_AI_TRANSCRIBER_BRIDGE) throw new PhoneAiError('phone ai voice');
-    const available = this.availableTranscribers();
-    const model = this.transcriber || available[0]?.id || PHONE_AI_TRANSCRIBERS[0].id;
-    const entry = available.find(row => row.id === model);
-    if (!entry) throw new PhoneAiError('model unavailable');
+    const saved = this.transcriber;
+    if (saved === PHONE_AI_TRANSCRIBER_OFF || saved === PHONE_AI_TRANSCRIBER_BRIDGE) throw new PhoneAiError('phone ai voice');
     const key = this.requireKey();
+    // A saved cloud model can be outside the fixed list when voice opens before Settings has loaded the catalog.
+    if (saved && saved !== PHONE_AI_TRANSCRIBER_AUDIO && !this.availableTranscribers().some(row => row.id === saved)) await this.catalog();
+    const available = this.availableTranscribers();
+    const nextRecommended = (attempted: string) => {
+      const blocked = this.regionBlockedModels();
+      return available.find(row => row.id !== attempted && TRANSCRIBER_RANK.has(row.id) && !blocked.includes(row.id));
+    };
+    const blocked = this.regionBlockedModels();
+    let entry = available.find(row => row.id === saved) ?? defaultPhoneAiTranscriber(available, blocked);
+    if (blocked.includes(entry.id)) {
+      const next = nextRecommended(entry.id);
+      if (!next) throw new PhoneAiError('phone ai region', undefined, undefined, entry.name);
+      entry = next;
+    }
+    const audio = wavAudio(pcm);
     try {
-      if (entry.mode === 'chat') {
-        const text = await requestPhoneAi(this.fetcher, key, model, [
+      return await this.transcribeWithModel(key, entry, audio);
+    } catch (error) {
+      if (!(error instanceof PhoneAiError) || error.message !== 'phone ai region') throw error;
+      const next = nextRecommended(entry.id);
+      if (!next) throw error;
+      return this.transcribeWithModel(key, next, audio);
+    }
+  }
+
+  private async transcribeWithModel(key: string, { id: model, name, mode }: PhoneAiTranscriber, audio: Audio) {
+    try {
+      let text: string;
+      if (mode === 'chat') {
+        text = await requestPhoneAi(this.fetcher, key, model, [
           { role: 'system', content: 'Transcribe the spoken audio verbatim. Return only the transcript text.' },
-          { role: 'user', content: [{ type: 'text', text: 'Transcribe this audio.' }, wavAudio(pcm)] },
+          { role: 'user', content: [{ type: 'text', text: 'Transcribe this audio.' }, audio] },
         ], null, undefined, false);
-        this.clearRegionBlocked(model);
-        return text.trim().slice(0, ANSWER_CHARS);
+      } else {
+        const result = await authorizedPost(this.fetcher, '/audio/transcriptions', key, {
+          model,
+          input_audio: audio.input_audio,
+          // Keep these picker choices usable where their sole provider serves transcription.
+          ...(!openAiOrGoogleOnly(model) && { provider: { ignore: REGION_LIMITED_STT_PROVIDERS } }),
+        }, true, model);
+        const payload = await result.json().catch(() => null);
+        if (payload?.error) throw responseError(Number(payload.error.code), null, Date.now(), payload, key, true, model);
+        if (typeof payload?.text !== 'string') throw new PhoneAiError('request rejected');
+        text = payload.text;
       }
-      const result = await authorizedPost(this.fetcher, '/audio/transcriptions', key, { model, input_audio: wavAudio(pcm).input_audio }, true, model);
-      const payload = await result.json().catch(() => null);
-      if (payload?.error) throw responseError(Number(payload.error.code), null, Date.now(), payload, key, true, model);
-      if (typeof payload?.text !== 'string') throw new PhoneAiError('request rejected');
       this.clearRegionBlocked(model);
-      return payload.text.trim().slice(0, ANSWER_CHARS);
+      return text.trim().slice(0, ANSWER_CHARS);
     } catch (error) {
       if (error instanceof PhoneAiError && error.message === 'phone ai region') {
         await this.markRegionBlocked(model);
-        throw new PhoneAiError('phone ai region', error.quota, error.detail, this.displayModelName(model, true));
+        throw new PhoneAiError('phone ai region', error.quota, error.detail, name);
       }
       throw error;
     }

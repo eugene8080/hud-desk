@@ -27,7 +27,7 @@ import { sendToChatView } from './phone-chat';
 import { aiMarker, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiEngineModelLabel } from './ai-chat';
 import { createPhoneCalendar } from './phone-calendar';
 import { createPhoneLocalCloudAi } from './phone-local-cloud-ai';
-import { isPhoneAi, PHONE_AI, PHONE_AI_DEFAULT, PHONE_AI_KEY_URL, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_TRANSCRIBERS, type PhoneAi } from './ai-phone';
+import { defaultPhoneAiTranscriber, isPhoneAi, PHONE_AI, PHONE_AI_KEY_URL, PHONE_AI_TRANSCRIBER_AUDIO, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_TRANSCRIBERS, type PhoneAi } from './ai-phone';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
@@ -1626,25 +1626,26 @@ export function createPhone(deps: PhoneDeps) {
           const label = el('label', 'row pick-row');
           voice.setAttribute('aria-label', tr('aiPhoneTranscriber'));
           const transcribers = phoneAiCatalog?.transcribers?.length ? phoneAiCatalog.transcribers : PHONE_AI_TRANSCRIBERS;
-          const acceptsAudio = phoneAiCatalog?.models.find(model => model.id === engine.model)?.audio ?? (engine.model === PHONE_AI_DEFAULT);
-          const defaultModel = transcribers[0] ?? PHONE_AI_TRANSCRIBERS[0];
-          const defaultBase = acceptsAudio ? tr('aiPhoneTranscriberAudio') : tr('aiPhoneTranscriberDefault', defaultModel.name);
-          const defaultLabel = !acceptsAudio && engine.regionBlocked?.includes(defaultModel.id)
+          const defaultModel = defaultPhoneAiTranscriber(transcribers, engine.regionBlocked);
+          const defaultBase = tr('aiPhoneTranscriberDefault', defaultModel.name);
+          const defaultLabel = engine.regionBlocked?.includes(defaultModel.id)
             ? tr('aiModelRegionBlocked', defaultBase) : defaultBase;
           voice.append(
             option(PHONE_AI_TRANSCRIBER_BRIDGE, tr('aiPhoneTranscriberBridge')),
             option(':default', defaultLabel),
             ...transcribers.map(model => option(model.id, engine.regionBlocked?.includes(model.id)
               ? tr('aiModelRegionBlocked', model.name) : model.name)),
+            option(PHONE_AI_TRANSCRIBER_AUDIO, tr('aiPhoneTranscriberAudio')),
             option(PHONE_AI_TRANSCRIBER_OFF, tr('aiEffortOff')),
           );
-          voice.value = deps.phoneAiTranscriber() || ':default';
+          const saved = deps.phoneAiTranscriber();
+          voice.value = Array.from(voice.options).some(choice => choice.value === saved) ? saved : ':default';
           voice.addEventListener('change', () => {
             const value = voice.value === ':default' ? '' : voice.value;
             void changeProvider(async () => { await deps.setPhoneAiPreset(engine.model, engine.effort ?? null, value); return deps.aiSettings(); });
           });
           label.append(el('span', 'row-l', tr('aiPhoneTranscriber')), Object.assign(el('span', 'row-v'), { ariaHidden: 'true' }), chevron(), voice);
-          controls.append(label);
+          pick.after(label);
         }
       }
       if (id === 'local' || id === 'openrouter' || id === 'gemini') {

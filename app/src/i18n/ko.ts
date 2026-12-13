@@ -157,7 +157,7 @@ export const ko: Record<Key, string> = {
   aiPhoneTranscriber: "음성 변환 모델",
   aiPhoneTranscriberBridge: "PC 브리지 (로컬 Whisper)",
   aiPhoneTranscriberDefault: "기본값: {0}",
-  aiPhoneTranscriberAudio: "필요 없음: 모델이 오디오 지원",
+  aiPhoneTranscriberAudio: "채팅 모델에 오디오 전송 (지원 시)",
   aiPhoneKeyError: "OpenRouter 키를 확인하세요",
   aiPhoneCredits: "OpenRouter 크레딧을 충전하세요",
   aiPhoneLimit: "OpenRouter 요청 한도에 도달했습니다",

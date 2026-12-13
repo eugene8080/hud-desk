@@ -158,7 +158,7 @@ export const en = {
   aiPhoneTranscriber: "Transcription model",
   aiPhoneTranscriberBridge: "PC bridge (local Whisper)",
   aiPhoneTranscriberDefault: "Default: {0}",
-  aiPhoneTranscriberAudio: "Not needed: model takes audio",
+  aiPhoneTranscriberAudio: "Chat model audio (when supported)",
   aiPhoneKeyError: "Check your OpenRouter key",
   aiPhoneCredits: "Add OpenRouter credits",
   aiPhoneLimit: "OpenRouter rate limit reached",
