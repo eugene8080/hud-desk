@@ -111,6 +111,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker cloud-plan (Antigravity Gemini 4 Neon, task `task_cf746beda899`, NOT merged). Added
+  [docs/cloud-plan.md](docs/cloud-plan.md): hosted "HUD Desk Cloud" plan with live 2026-12-13 pricing/terms checks,
+  module feasibility, unit economics ($0.39 light / $1.39 typical / $6.91 uncapped heavy; Markets kept BYOK due to
+  Twelve Data $499+/mo Venture and FMP Enterprise display terms), Paddle MoR recommendation (noting Lemon Squeezy
+  2026-11-16 sign-up closure / 2027-03-31 shutdown), one-app "No-PC / Managed Cloud" positioning (Option C -> A, not
+  called "Pro"), privacy/legal duties, and a 4-stage plan starting with a $0 website waitlist.
 - 2026-12-13 UTC worker phone-stt-region (Codex, task `task_db356f62db72`, NOT merged). OpenRouter (phone) uses the
   PC bridge first, with Whisper Large V3 Turbo, Mistral Voxtral Mini Transcribe 3 and Qwen3 ASR 1.7B preferred for
   cloud transcription. A region 403 marks the model for seven days and retries once with an unmarked recommendation.

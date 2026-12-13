@@ -16,6 +16,24 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker cloud-plan (Antigravity Gemini 4 Neon, task `task_cf746beda899`, NOT merged). Wrote the hosted
+"HUD Desk Cloud" plan in `docs/cloud-plan.md` (docs only; no code, app, bridge, account, or website changes):
+- Re-checked live 2026-12-13 facts for Even Hub ("No paid distribution yet"), IRIS ($14.99/mo or $149.99/yr, 3-day
+  trial, 14-day refund, PayPal), Navigaze ($4.99/mo), Hinty ($9.99 once / $9.99 / $19.99 / $39.99/mo), and OcuClaw
+  ($14/mo supporter tier); OpenRouter model pricing (`google/gemini-3.1-flash-lite` $0.25/$1.50 per 1M,
+  `openai/gpt-5-mini` $0.25/$2.00 per 1M, 5.5% credit fee, web search ~$0.01/request) and DeepInfra Whisper Large V3
+  Turbo ($0.0002/min); Twelve Data (Venture ~$499/mo, personal plans forbid external display) and FMP (personal only,
+  Enterprise custom display agreement); Google Calendar Sensitive scopes ($0 lab fee) vs Gmail Restricted scopes (annual
+  CASA assessment $500–$5,400+/yr); and Merchant of Record options (Paddle 5% + $0.50; noted Lemon Squeezy closed new
+  sign-ups 2026-11-16 and shuts down 2027-03-31 into Stripe Managed Payments).
+- Recommended: keep one Even Hub app (`HUD Desk`), launch Cloud as an optional "No-PC / Managed Cloud" mode (never
+  called "Pro"; frame what the PC adds rather than what Cloud lacks; act as automatic fallback for PC users too), use
+  Paddle as MoR with a 14-day refund and a $4.00–$4.50 raw-spend fair-use cap, keep Markets on phone BYOK until 500+
+  paying users, and run a 4-stage plan starting with a $0 website waitlist (Stage 0) -> Managed AI & Voice proxy at
+  $7.99/mo (Stage 1) -> Hosted News & Cloud Reader at $9.99/mo or $89/yr (Stage 2) -> Hosted Google Calendar (Stage 3).
+- Verified `node --test tests/store-features.test.mjs tests/site.test.mjs` (`28` passed, `0` failed). NOT done: no
+  push, beta, merge, or full suite run (docs-only task).
+
 2026-12-13 UTC worker phone-stt-region (Codex, task `task_db356f62db72`, NOT merged). OpenRouter (phone) defaults to
 Whisper Large V3 Turbo, Mistral Voxtral Mini Transcribe 3 and Qwen3 ASR 1.7B in that order when the PC bridge is away.
 The order also serves as the fixed catalog fallback. The picker shows open-weight Whisper names and puts models
