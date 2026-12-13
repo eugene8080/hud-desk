@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.320 (bridge 1.0.320): worker jarvis-2 (Codex GPT-6.2 Sol, 474d86d) merged, from Eugene's first live use of 1.0.315: own Settings card; after the wake word numbers appear on every clickable target (select N / number N / N) and the named commands still work; a command goes straight to its page; mic recovery watchdog for the hang. Median per command over 110 named + 10 numbered bridge fixtures: capture 4,000 -> 1,760 ms, post-speech wait 2,795 -> 555 ms, wake 69 -> 52 ms, Whisper 696 -> 688 ms. 34 simulator commands. Full suite 2,018 passed, 2 skipped, 0 failed (worker). Bridge restarted. Open: his G2 and battery runs.
+
 2026-12-13 UTC worker jarvis-2 (Codex GPT-6, task `task_8aa12c6cd5d6`, NOT merged). Moved the wake switch,
 status, commands and battery run into the dedicated **Hey Jarvis** Settings card. Say **Hey Jarvis**, then
 **Select N**, **Number N**, a number alone, or a named command. Added in-place numbers to the G2 HUD rail,
