@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.317 (app only, bridge 1.0.316): worker hud-text-fixed-boxes (Antigravity Gemini 4 Neon, 47dfb31) merged: HUD text size Large / Larger grow only the font; every non-text element and the clear centre match Normal pixel-for-pixel in all seven styles, Day and Night; lists drop rows, lines end in an ellipsis; shared Track 1 renderer track1-scaled.ts for Vector Ledger and Capital Maven. Eugene, 2026-12-13, after trying 1.0.314: bars and boxes got wider. Full suite 2,004 passed, 2 skipped, 0 failed (worker). Open: his G2 check.
+
 2026-12-13 UTC worker hud-text-fixed-boxes (Antigravity Gemini 4 Neon, task `task_c992be211b1f`, NOT merged). Enforced
 Eugene's fixed-boxes rule for **HUD text size** (`Large` +15% / `Larger` +30%) across all seven HUD styles (Day and
 Night): removed every element-geometry expansion added in beta 1.0.314 (`92f73b4`), added shared fixed-chrome Track 1
