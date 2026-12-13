@@ -13224,6 +13224,37 @@ test('Reader defaults to Feed, mirrors four tabs and moves a paper when its phon
   assert.equal(h.storage.get('reader-tab'), 'metered');
 });
 
+test('the glasses and phone mirror use the same saved paper order on Feed and Metered', async () => {
+  const docs = readerFixture();
+  const papers = [
+    { id: NEWS_FEED, name: 'Wire' },
+    { id: NEWS_FEED_2, name: 'Harbour Post', access: 'metered' },
+    { id: 'cccccccccccccccc', name: 'Gazette' },
+    { id: 'dddddddddddddddd', name: 'Daily', access: 'metered' },
+  ];
+  withNews(docs, { feeds: papers });
+  const news = docs.reader.news;
+  docs.reader.news = async () => ({ ...(await news()), canMoveFeeds: true });
+  const h = await moduleHarness({ capabilities: { modules: ['reader'], readerNews: papers.length },
+    storage: { module: 'reader' }, reader: docs.reader });
+  const expectOrder = names => {
+    assert.deepEqual(readerRows(h).slice(1), names);
+    assert.deepEqual(Array.from(h.phoneState.mirror.rows, row => [row.title, row.paper.first, row.paper.last]),
+      [[names[0], true, false], [names[1], false, true]]);
+  };
+  expectOrder(['Wire', 'Gazette']);
+  [papers[0], papers[2]] = [papers[2], papers[0]];
+  h.phone().newsChanged(await docs.reader.news());
+  await h.flush();
+  expectOrder(['Gazette', 'Wire']);
+  await h.phone().readerSelectTab('metered');
+  expectOrder(['Harbour Post', 'Daily']);
+  [papers[1], papers[3]] = [papers[3], papers[1]];
+  h.phone().newsChanged(await docs.reader.news());
+  await h.flush();
+  expectOrder(['Daily', 'Harbour Post']);
+});
+
 test('offline Reader keeps cached metered headlines in their own tab', async () => {
   const seed = await seededPhoneCopy(async store => {
     for (const [id, title] of [['wire', 'Wire headline'], ['post', 'Post headline']]) {

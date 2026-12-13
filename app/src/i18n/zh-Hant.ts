@@ -1136,6 +1136,8 @@ export const zhHant: Record<Key, string> = {
   newsPausedSignIn: "僅限訂戶：請在電腦的 Chrome 中登入 {0}",
   newsRetry: "重試",
   newsAddFreePapers: "加入免費報刊",
+  newsMoveUp: "上移 {0}",
+  newsMoveDown: "下移 {0}",
   newsMeteredOnOpen: "有限額的報刊會在開啟文章時擷取全文。",
   readerTabPc: 'PC 文庫',
   readerLocationAll: '位置: 全部',

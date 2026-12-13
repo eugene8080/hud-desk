@@ -12,7 +12,7 @@ import { linesToMarkdown, pdfToMarkdown } from '../bridge/reader-pdf.mjs';
 import { createEngines, claudeArgs, codexArgs, markerArgs } from '../bridge/reader-engines.mjs';
 import { fetchPublic } from '../bridge/remote-image.mjs';
 import { articlePdf, makePdf, scannedPdf } from './pdf-fixture.mjs';
-import { ARTICLE_HTML, noEngines, records, stub, tempDir, until } from './reader-helpers.mjs';
+import { existingReaderDir, ARTICLE_HTML, noEngines, records, stub, tempDir, until } from './reader-helpers.mjs';
 
 const q = text => new URLSearchParams(text);
 const page = (html, url, type = 'text/html; charset=utf-8') => ({ bytes: Buffer.from(html), contentType: type, url, status: 200 });
@@ -187,7 +187,7 @@ test('Reader engines: a configured Marker converts folder PDFs by default; a fai
   assert.equal(await engines.probeMarker(), true);
   assert.deepEqual(engines.available(), { text: true, marker: true, claude: false, codex: false });
   const folder = join(tempDir(t), 'in');
-  const reader = createReader({ scanSeconds: 3600 }, { dir: tempDir(t), folder, engines, log: () => {} });
+  const reader = createReader({ scanSeconds: 3600 }, { dir: existingReaderDir(t), folder, engines, log: () => {} });
   t.after(() => reader.close());
   await reader.start();
   writeFileSync(join(folder, 'report.pdf'), articlePdf());

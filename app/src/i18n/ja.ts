@@ -1127,6 +1127,8 @@ export const ja: Record<Key, string> = {
   newsPausedSignIn: "購読者限定：PC の Chrome で {0} にログインしてください",
   newsRetry: "再試行",
   newsAddFreePapers: "無料の新聞を追加",
+  newsMoveUp: "{0} を上へ",
+  newsMoveDown: "{0} を下へ",
   newsMeteredOnOpen: "記事枠のある新聞は、記事を開いたときに取得します。",
   readerTabPc: 'PCライブラリ',
   readerLocationAll: '場所: すべて',

@@ -2574,6 +2574,7 @@ export function createPhone(deps: PhoneDeps) {
     const head = el('div', 'doc-head');
     if (row.busy) head.append(workingSign());
     head.append(title);
+    if (row.paper && !readerAway()) head.append(news.moveControls(row.paper, byId('docs-status'), renderDocs));
     box.append(head);
     const meta = [row.marker, row.right].filter(Boolean).join(' ');
     if (meta) box.append(el('div', 'muted doc-mirror-meta', meta));

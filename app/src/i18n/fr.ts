@@ -1134,6 +1134,8 @@ export const fr: Record<Key, string> = {
   newsPausedSignIn: "Abonnés uniquement : connectez-vous à {0} dans Chrome sur le PC",
   newsRetry: "Réessayer",
   newsAddFreePapers: "Ajouter des journaux gratuits",
+  newsMoveUp: "Monter {0}",
+  newsMoveDown: "Descendre {0}",
   newsMeteredOnOpen: "Les articles soumis à un quota se chargent à l’ouverture.",
   readerTabPc: 'Biblio PC',
   readerLocationAll: 'Lieu: Tout',

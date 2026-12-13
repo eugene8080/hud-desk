@@ -2,7 +2,8 @@
 // a test client of the browser-job routes. Invented feeds and articles at example.test; no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { ARTICLE_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './reader-helpers.mjs';
 
 const FEED_URL = 'https://feeds.bloomberg.com/news.rss';
@@ -11,9 +12,10 @@ const PROFILE = '1'.repeat(32);
 const feedXml = paths => `<?xml version="1.0"?><rss version="2.0"><channel><title>Wire</title>${paths.map((path, i) =>
   `<item><title>Headline ${i + 1}</title><description>About ${i + 1}</description><link>https://news.example.test/${path}</link></item>`).join('')}</channel></rss>`;
 
-async function fixture(t, { paths, html = ARTICLE_HTML, ...extra } = {}) {
+async function fixture(t, { paths, html = ARTICLE_HTML, dir = tempDir(t), fresh = false, start = true, ...extra } = {}) {
   const fetched = [];
-  const h = await serve(t, { start: true, readerOptions: { dir: tempDir(t), engines: noEngines, log: () => {}, checkPublic: async () => {},
+  if (!fresh) await writeFile(join(dir, 'settings.json'), JSON.stringify({ news: { feeds: [] } }));
+  const h = await serve(t, { start, readerOptions: { dir, engines: noEngines, log: () => {}, checkPublic: async () => {},
     archivePolls: [0], sleep: () => new Promise(resolve => setTimeout(resolve, 1)), news: { paceMs: 0, busyMs: 5 },
     fetch: async url => {
       fetched.push(url);
@@ -21,10 +23,55 @@ async function fixture(t, { paths, html = ARTICLE_HTML, ...extra } = {}) {
       if (url.startsWith('https://archive.org/')) throw Object.assign(new Error('remote-failed'), { status: 404 });
       return { bytes: Buffer.from(html), contentType: 'text/html', url, status: 200 };
     }, ...extra } });
+  const capabilities = fresh ? (await h.get('/api/capabilities')).data : null;
   const setup = (await h.get(`/api/reader/bookmarklet?origin=https://${PRIVATE_HOST}:8443`)).data.setup;
   const token = new URLSearchParams(new URL(setup).hash.slice(1)).get('key');
-  return { ...h, fetched, token, send: (path, body) => h.call(path, { method: 'POST', body, token }) };
+  return { ...h, capabilities, fetched, token, send: (path, body) => h.call(path, { method: 'POST', body, token }) };
 }
+
+test('fresh News is seeded once on disk, and removing every starter survives reopening the Reader', async t => {
+  const dir = tempDir(t);
+  const h = await fixture(t, { dir, fresh: true, start: false });
+  assert.equal(h.capabilities.readerNews, 4, 'the first capabilities read waits for the initial configuration');
+  const route = '/api/reader/news';
+  const initial = (await h.get(route)).data;
+  assert.deepEqual(initial.feeds.map(feed => feed.preset), ['bbc', 'cbc', 'guardian', 'cnn']);
+  assert.equal(initial.canAddFreePapers, false);
+  const disk = async () => JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')).news;
+  assert.equal((await disk()).starterSeeded, true);
+  assert.deepEqual((await disk()).feeds.map(feed => feed.id), initial.feeds.map(feed => feed.id));
+  for (const { id } of initial.feeds) assert.equal((await h.post(`${route}/settings`, { remove: id })).status, 200);
+  assert.deepEqual(await disk(), { feeds: [], preload: 10, starterSeeded: true });
+  const reopened = await fixture(t, { dir, fresh: true, start: false });
+  assert.equal(reopened.capabilities.readerNews, 0);
+  assert.deepEqual((await reopened.get(route)).data.feeds, []);
+  assert.equal((await reopened.get(route)).data.canAddFreePapers, true);
+});
+
+test('News moves swap same-tab slots, accept a boundary move, and persist the shared order', async t => {
+  const dir = tempDir(t);
+  const h = await fixture(t, { dir, paths: [] });
+  const route = '/api/reader/news/settings';
+  const presets = ['bbc', 'wapo', 'cbc', 'economist', 'guardian'];
+  for (const preset of presets) assert.equal((await h.post(route, { add: { preset } })).status, 200, preset);
+  const saved = (await h.get('/api/reader/news')).data;
+  assert.equal(saved.canMoveFeeds, true);
+  const [bbc, wapo, cbc, economist, guardian] = saved.feeds.map(feed => feed.id);
+  const move = async (id, direction) => {
+    const result = await h.post(route, { move: { id, direction } });
+    assert.equal(result.status, 200);
+    return result.data.feeds.map(feed => feed.id);
+  };
+  assert.deepEqual(await move(bbc, 'up'), [bbc, wapo, cbc, economist, guardian]);
+  assert.deepEqual(await move(cbc, 'up'), [cbc, wapo, bbc, economist, guardian]);
+  assert.deepEqual(await move(wapo, 'down'), [cbc, economist, bbc, wapo, guardian]);
+  assert.deepEqual(await move(bbc, 'down'), [cbc, economist, guardian, wapo, bbc]);
+  assert.deepEqual(await move(wapo, 'down'), [cbc, economist, guardian, wapo, bbc]);
+  assert.equal((await h.post(route, { move: { id: bbc, direction: 'sideways' } })).status, 400);
+  assert.equal((await h.post(route, { move: { id: 'f'.repeat(16), direction: 'up' } })).status, 404);
+  const reopened = await fixture(t, { dir, fresh: true, start: false });
+  assert.deepEqual((await reopened.get('/api/reader/news')).data.feeds.map(feed => feed.id), [cbc, economist, guardian, wapo, bbc]);
+});
 
 test('News through the routes: the preset, the headline list, an open, and no News article in the main Reader list', async t => {
   const h = await fixture(t, { paths: ['news/articles/a', 'news/videos/skipped', 'news/articles/b', 'news/articles/c'] });

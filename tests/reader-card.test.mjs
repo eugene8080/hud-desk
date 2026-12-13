@@ -1186,12 +1186,13 @@ test('the test switch shows PC bridge off without a Settings warning; unpaired s
   assert.equal(dot.hidden, false);
 });
 
-test('Connected to your PC is the first card on Settings; the app opens on Settings while the phone is not paired', async () => {
+test('Glasses preview and HUD home lead Settings; the app opens on Settings while the phone is not paired', async () => {
   const c = barCard({ selected: 'coding' });
   await settle();
   const doc = c.document;
   assert.equal(doc.getElementById('conn-card').closest('main').id, 'page-settings');
-  assert.equal(doc.getElementById('page-settings').querySelector('section').id, 'conn-card', 'the first card there');
+  assert.deepEqual([...doc.getElementById('page-settings').querySelectorAll('section.card')].slice(0, 3).map(card => card.id),
+    ['glasses-preview-card', 'hud-card', 'conn-card']);
   assert.deepEqual(c.shown(), ['page-home'], 'paired and connected: the module page');
   // Not paired: Settings with the pairing form open, the dot on the Settings button.
   c.phone.connection({ state: 'unpaired' });
@@ -2152,6 +2153,53 @@ const feedRows = picks => [
   { marker: '-', title: 'Oil slips', right: '[3h]', pick: () => picks.push('oil') },
   { marker: 'o', title: 'Not fetched yet', right: '[4h]', pick: () => picks.push('late') },
 ];
+
+test('Reader Feed and Metered arrows share the Settings order, including moves made on the other surface', async () => {
+  for (const tab of ['news', 'metered']) {
+    let feeds = ['North Wire', 'Field Gazette'].map((name, index) => ({ id: String(index), name, url: `https://example.test/${index}`,
+      access: tab === 'metered' ? 'metered' : 'free' }));
+    let canMoveFeeds = false;
+    const answer = () => ({ feeds, preload: 10, presets: [], canMoveFeeds });
+    const writes = [];
+    let c;
+    const publish = overview => c.phone.setReaderMirror(mirror({ tab, rows: overview.feeds.map(({ id, name }, index) => ({
+      title: name, marker: '', right: '', pick() {},
+      ...(overview.canMoveFeeds && { paper: { id, name, first: index === 0, last: index === overview.feeds.length - 1 } }),
+    })) }));
+    c = card({ fakeApi: { reader: {
+      news: async () => answer(),
+      changeNews: async body => {
+        writes.push(JSON.parse(JSON.stringify(body)));
+        feeds = [...feeds].reverse();
+        return answer();
+      },
+    } }, extra: { newsOffered: () => true, newsChanged: publish } });
+    const get = id => c.document.getElementById(id);
+    const readerPapers = () => c.rows().map(row => row.querySelector('.doc-title').textContent);
+    const settingsPapers = () => [...get('news-list').querySelectorAll('strong')].map(node => node.textContent);
+    publish(answer());
+    assert.equal(c.row('North Wire').querySelector('.mkt-actions'), null, 'old bridge hides Reader arrows');
+    c.click(get('tab-settings'));
+    await settle();
+    assert.equal(get('news-list').querySelector('.mkt-actions'), null, 'old bridge hides Settings arrows');
+    c.click(c.document.querySelector('#module-switch [data-module="reader"]'));
+    canMoveFeeds = true;
+    publish(answer());
+    assert.equal(c.button(c.row('North Wire'), 'Move North Wire up').disabled, true);
+    assert.equal(c.button(c.row('Field Gazette'), 'Move Field Gazette down').disabled, true);
+    c.click(c.button(c.row('North Wire'), 'Move North Wire down'));
+    await settle();
+    assert.deepEqual(readerPapers(), ['Field Gazette', 'North Wire']);
+    c.click(get('tab-settings'));
+    await settle();
+    assert.deepEqual(settingsPapers(), readerPapers());
+    c.click(c.button(get('news-list'), 'Move North Wire up'));
+    await settle();
+    assert.deepEqual(settingsPapers(), ['North Wire', 'Field Gazette']);
+    assert.deepEqual(readerPapers(), settingsPapers());
+    assert.deepEqual(writes, [{ move: { id: '0', direction: 'down' } }, { move: { id: '0', direction: 'up' } }]);
+  }
+});
 
 test('Feed swipe dismisses a headline without a document and supports Undo', async () => {
   const c = card();

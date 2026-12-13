@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { createReader, PDF_SETTINGS } from '../bridge/reader.mjs';
 import { createEngines } from '../bridge/reader-engines.mjs';
 import { articlePdf, makePdf, scannedPdf } from './pdf-fixture.mjs';
-import { records, serve, stub, tempDir } from './reader-helpers.mjs';
+import { existingReaderDir, records, serve, stub, tempDir } from './reader-helpers.mjs';
 
 const q = text => new URLSearchParams(text);
 // No proxy for the cloud runs (tests/reader-helpers.mjs points CLAUDE_CONFIG_DIR at an empty folder).
@@ -30,7 +30,7 @@ function stubEngines(t, { marker = true, claude = true, codex = true, claudeMode
 }
 
 // A Reader on a temporary library (or `dir`), with a folder when `folder` is given (started).
-async function library(t, engines, { dir = tempDir(t), folder, log = () => {} } = {}) {
+async function library(t, engines, { dir = existingReaderDir(t), folder, log = () => {} } = {}) {
   const reader = createReader({ folder: false, scanSeconds: 3600 }, { dir, engines, log, ...(folder && { folder }) });
   t.after(() => reader.close());
   if (folder) await reader.start();

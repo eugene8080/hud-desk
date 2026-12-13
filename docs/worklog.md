@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker feed-order (Codex GPT-6, task `task_572b5b049e5a`, NOT merged). Moved Glasses preview
+and HUD home to the first two positions in Settings. The phone's Feed and Metered paper lists and Settings > Reader >
+News feeds use the same up/down controls and the bridge's saved order. Each move swaps neighboring papers within its tab.
+The glasses read the same order. Old bridges omit the controls. The bridge saves BBC, CBC, The Guardian and CNN the first
+time it starts without News settings. An existing News block, including an empty feed list, is kept. Sent a 390 px phone
+preview to Telegram and checked that moving CBC in Feed also updated the Settings order. TypeScript, the app build and the
+full suite passed with the Jarvis reconnect fix merged (2,024 passed, 2 skipped, 0 failed).
+Updated `docs/reader.md` and `store/privacy-and-terms.md`. The same disclosure is pending in `site/privacy.html` until
+website approval. Physical phone and G2 checks, merge and beta remain open.
+
 2026-12-13 UTC beta 1.0.321 (bridge 1.0.321): worker jarvis-2 follow-up (Codex GPT-6.2 Sol, 0ad586b) merged. Eugene reported Hey Jarvis not working on 1.0.320 (status `Listening paused`); his Even app screenshot showed the glasses disconnected (ring connected), so the pause was correct. Live bridge check with fixture audio: start 475 ms, triggering packet round trip 5 ms, detection 172 ms after speech, stop 13 ms. Fix: red localized pause reasons (e.g. glasses not connected, not worn, busy, background), stale wear state cleared on reconnect, bridge log lines per wake-word start / wake / stop (no audio or text). Eugene confirmed 1.0.317, 1.0.318 and 1.0.319 work (2026-12-13). Bridge restarted. Open: his connected check and battery run.
 
 2026-12-13 UTC worker jarvis-2 (Codex GPT-6.2 Sol, task `task_e570b30793db`, NOT merged). The Even app showed

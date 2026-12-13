@@ -8,7 +8,7 @@ import { pdfToMarkdown } from '../bridge/reader-pdf.mjs';
 import { createReader } from '../bridge/reader.mjs';
 import { markerPages, markdownStructure, STRUCTURE_VERSION, textDigest } from '../bridge/reader-structure.mjs';
 import { makePdf } from './pdf-fixture.mjs';
-import { noEngines, serve, tempDir, until } from './reader-helpers.mjs';
+import { existingReaderDir, noEngines, serve, tempDir, until } from './reader-helpers.mjs';
 
 function crc32(bytes) {
   let crc = -1;
@@ -422,7 +422,7 @@ test('EPUB uploads convert spine text, nav fragments and internal links without 
 });
 
 test('EPUB folder accepts valid books and reports a fixed DRM reason for protected books', async t => {
-  const dir = tempDir(t), folder = join(tempDir(t), 'in');
+  const dir = existingReaderDir(t), folder = join(tempDir(t), 'in');
   await mkdir(folder);
   await writeFile(join(folder, 'Guide.epub'), epub());
   await writeFile(join(folder, 'Locked.epub'), epub({ encryption: '<encryption><EncryptedData><KeyInfo><EncryptedKey/></KeyInfo></EncryptedData></encryption>' }));

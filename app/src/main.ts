@@ -69,7 +69,7 @@ import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle,
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
 import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf } from './reader-news';
-import { mirrorRows, mirrorTabs, type MirrorHeadline, type ReaderMirror } from './reader-mirror';
+import { mirrorRows, mirrorTabs, type MirrorHeadline, type MirrorPaper, type ReaderMirror } from './reader-mirror';
 import { buildReaderTabRow, isNewsTab, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, selectedReaderTab, serializePhoneOnly, type NewsTab, type PhoneOnly, type ReaderTab, type TabRowCounts } from './reader-tabs';
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeedDetails } from './offline-store';
 import { syncOffline } from './offline-sync';
@@ -2013,7 +2013,7 @@ type ListColumns = SessionColumns & { readerTabs?: readonly ReaderTab[] };
 type ListStride = { size: number; limit: number; first: number };
 // mirror (phone-mirror-reader, 2026-12-07): a Reader list publishes what it shows to the phone's Documents card: its tab,
 // the place in the tab (a paper's name), the tab row's lead (columns the card skips) and the documents behind the rows.
-type ReaderMirrorSpec = { tab: ReaderTab; place: string; lead: number; items?: readonly (ReaderItem | undefined)[]; headlines?: readonly MirrorHeadline[] };
+type ReaderMirrorSpec = { tab: ReaderTab; place: string; lead: number; items?: readonly (ReaderItem | undefined)[]; headlines?: readonly MirrorHeadline[]; papers?: readonly MirrorPaper[] };
 type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'> & { stride?: ListStride; mirror?: ReaderMirrorSpec };
 const moduleCache = new Map<GlassModule, { page: number; content: ModuleListContent }>();
 const moduleStrides: Partial<Record<GlassModule, ListStride>> = {};
@@ -2570,7 +2570,7 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   if (module === 'reader' && screen.mirror) {
     const spec = screen.mirror;
     publishReaderMirror(spec.tab, spec.place, mirrorRows(screen.columns ?? [], { skip: spec.lead, firstItem: screen.firstItem ?? 0,
-      itemCount: screen.itemCount ?? 0, items: spec.items, headlines: spec.headlines,
+      itemCount: screen.itemCount ?? 0, items: spec.items, headlines: spec.headlines, papers: spec.papers,
       pick: index => pickFromPhone(() => screen.onPick(index)) }), screen.count ?? '', spec.lead > 0);
   }
   const items = [rowZeroButton(module, screen as SessionMenuScreen), ...screen.items];
@@ -5281,11 +5281,15 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       if (feeds.length > 1) {
         const pageCount = Math.max(1, Math.ceil(feeds.length / size));
         page = Math.max(0, Math.min(page, pageCount - 1));
-        const shownFeeds = feeds.slice(page * size, (page + 1) * size);
+        const first = page * size;
+        const shownFeeds = feeds.slice(first, first + size);
+        const papers = readerNewsOverview?.canMoveFeeds === true ? shownFeeds.map(({ id, name }, index) => ({
+          id, name, first: first + index === 0, last: first + index === feeds.length - 1,
+        })) : undefined;
         const body = shownFeeds.map(feedColumns);
         const columns = [tabRow, ...body];
         const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-          mirror: { tab, place: '', lead }, count: rangeLabel(page * size, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
+          mirror: { tab, place: '', lead, papers }, count: rangeLabel(first, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
           firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
           onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
           onNextPage: (page + 1) * size < feeds.length ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,

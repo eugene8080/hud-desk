@@ -1133,6 +1133,8 @@ export const de: Record<Key, string> = {
   newsPausedSignIn: "Nur für Abonnenten: Bei {0} in Chrome auf dem PC anmelden",
   newsRetry: "Erneut versuchen",
   newsAddFreePapers: "Gratiszeitungen hinzufügen",
+  newsMoveUp: "{0} nach oben",
+  newsMoveDown: "{0} nach unten",
   newsMeteredOnOpen: "Artikel mit Kontingent werden beim Öffnen geladen.",
   readerTabPc: 'PC-Bibl.',
   readerLocationAll: 'Ort: Alle',

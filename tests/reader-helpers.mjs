@@ -1,6 +1,6 @@
 // Shared set-up for the Reader tests (2026-11-30): a bridge on a free port with a Reader in a
 // temporary library, stub engines, and polling helpers. Synthetic data only.
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { once } from 'node:events';
@@ -29,6 +29,13 @@ after(() => rm(fixtureRoot, { recursive: true, force: true, maxRetries: 5 }));
 process.env.CLAUDE_CONFIG_DIR = join(fixtureRoot, 'claude');
 export function tempDir(_t, name = 'hud-reader-test-') {
   return mkdtempSync(join(fixtureRoot, name));
+}
+
+// A folder-intake fixture has its own empty News configuration, so starting it needs no public feeds.
+export function existingReaderDir(t) {
+  const dir = tempDir(t);
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ news: { feeds: [] } }));
+  return dir;
 }
 
 // A stub engine command: node <stub> <mode> <record file> <engine args...>.

@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { createReader } from '../bridge/reader.mjs';
 import { createEngines } from '../bridge/reader-engines.mjs';
 import { makePdf } from './pdf-fixture.mjs';
-import { records, stub, tempDir } from './reader-helpers.mjs';
+import { existingReaderDir, records, stub, tempDir } from './reader-helpers.mjs';
 
 const q = text => new URLSearchParams(text);
 const pdfWith = words => makePdf([[{ text: words, y: 700 }]]);
@@ -20,7 +20,7 @@ async function library(t, { folder } = {}) {
   const record = join(tempDir(t), 'runs.jsonl');
   const engines = createEngines({ markerPath: null, claude: true, codex: false },
     { commands: { marker: stub('marker', record), claude: stub('claude', record) }, agentCli: () => null });
-  const dir = tempDir(t);
+  const dir = existingReaderDir(t);
   const trashed = [];
   const reader = createReader({ folder: false, scanSeconds: 3600 }, { dir, engines, log: () => {}, ...(folder && { folder }),
     trash: async (root, rel) => { trashed.push(rel); } });

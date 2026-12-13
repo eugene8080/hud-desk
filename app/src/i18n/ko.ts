@@ -1134,6 +1134,8 @@ export const ko: Record<Key, string> = {
   newsPausedSignIn: "구독자 전용: PC의 Chrome에서 {0}에 로그인하세요",
   newsRetry: "다시 시도",
   newsAddFreePapers: "무료 신문 추가",
+  newsMoveUp: "{0} 위로",
+  newsMoveDown: "{0} 아래로",
   newsMeteredOnOpen: "월 한도가 있는 신문은 기사를 열 때 가져옵니다.",
   readerTabPc: 'PC 라이브러리',
   readerLocationAll: '위치: 전체',
