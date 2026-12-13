@@ -1459,6 +1459,19 @@ export const en = {
   marketsCoAnr1y: "1Y",
   marketsCoAnr2y: "2Y",
   marketsCoAnr5y: "5Y",
+  wakeEnabled: "Hey Jarvis wake word (prototype)",
+  wakeHint: "Streams the glasses microphone to your PC bridge while listening. Commands are in English.",
+  wakeListening: "Listening",
+  wakeSpeak: "Say a command",
+  wakeUnknown: "Not a command",
+  wakeUnavailable: "Wake word unavailable. Check the direct PC bridge, its wake-word models, and transcription.",
+  wakePaused: "Listening paused",
+  wakeBatteryTitle: "Wake-word battery test",
+  wakeBatteryHint: "Run once with Hey Jarvis on and once with it off. Keep the glasses on and HUD Desk in the foreground. Samples are taken every five minutes.",
+  wakeBatteryStart: "Start battery test",
+  wakeBatteryStop: "Stop battery test",
+  wakeBatteryResult: "{0} · Glasses {1} · Phone {2}",
+  wakeBatteryInterrupted: "Run interrupted",
 };
 
 export type Key = keyof typeof en;

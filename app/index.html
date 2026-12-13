@@ -822,6 +822,7 @@
     <header class="top" id="app-header" data-word="on" data-black-word="on">
       <h3 id="app-heading">HUD Desk</h3>
       <div class="tabs">
+        <span class="chip" id="wake-indicator" role="status" hidden></span>
         <span class="chip" id="no-pc-test-marker" data-i18n="noPcTestMarker" role="status" hidden>No-PC test</span>
         <!-- Black screen (2026-12-02; in the header since 2026-12-03, when Home / Settings left it): shown while the
              keyboard is in use (main.ts showKeyFocus), left of the keyboard button so that one keeps its place. -->
@@ -1157,6 +1158,10 @@
         <div id="set-hud-fold" hidden>
         <label class="check"><input type="checkbox" role="switch" id="hud-start" aria-describedby="hud-start-hint" checked><span data-i18n="hudStartLabel">Start on the HUD</span></label>
         <p class="note" id="hud-start-hint" data-i18n="hudStartHint">When off, start on the module list. Double-click from there to open the HUD.</p>
+        <label class="check"><input type="checkbox" role="switch" id="wake-word-enabled" aria-describedby="wake-word-hint wake-status"><span data-i18n="wakeEnabled">Hey Jarvis wake word (prototype)</span></label>
+        <p class="note" id="wake-word-hint" data-i18n="wakeHint">Streams the glasses microphone to your PC bridge while listening. Commands are in English.</p>
+        <p class="note" id="wake-status" role="status" hidden></p>
+        <p class="note" id="wake-command-list" lang="en"></p>
 
         <!-- Complications (2026-12-11, app/src/hud-home/phone-hud.ts): style switcher + one row per slot, mirror partners side by side, the
              weather place and unit; filled at start. -->
@@ -1480,6 +1485,11 @@
           <summary data-i18n="settingsAdvanced">Advanced</summary>
         <details>
           <summary data-i18n="diagTitle">Diagnostics</summary>
+          <h4 data-i18n="wakeBatteryTitle">Wake-word battery test</h4>
+          <p class="note" data-i18n="wakeBatteryHint">Run once with Hey Jarvis on and once with it off. Keep the glasses on and HUD Desk in the foreground. Samples are taken every five minutes.</p>
+          <button type="button" class="sec" id="wake-battery-toggle" data-i18n="wakeBatteryStart">Start battery test</button>
+          <p class="note" id="wake-battery-summary" role="status"></p>
+          <pre id="wake-battery-log" hidden></pre>
           <p id="menu-layout" aria-live="polite"></p>
           <p id="share-diag" class="note"></p>
           <label data-i18n="diagLabel"></label>

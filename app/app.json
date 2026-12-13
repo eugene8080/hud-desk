@@ -18,7 +18,7 @@
     },
     {
       "name": "g2-microphone",
-      "desc": "Records voice while you hold. The bridge can transcribe a reply for review. OpenRouter (phone) sends audio to your chosen audio or transcription model on release."
+      "desc": "Records voice while you hold. The bridge can transcribe a reply for review. OpenRouter (phone) sends audio on release. Optional Hey Jarvis streams the glasses mic to your PC bridge while listening."
     }
   ],
   "supported_languages": [

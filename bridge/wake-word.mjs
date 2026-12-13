@@ -1,0 +1,124 @@
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPT = fileURLToPath(new URL('./wake-word.py', import.meta.url));
+const DEFAULT_MODELS_FOLDER = fileURLToPath(new URL('../.local/wake-word/', import.meta.url));
+const MODELS = [
+  { name: 'melspectrogram.onnx', bytes: 1087958, sha256: 'ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f' },
+  { name: 'embedding_model.onnx', bytes: 1326578, sha256: '70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f' },
+  { name: 'hey_jarvis_v0.1.onnx', bytes: 1271370, sha256: '94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb' },
+];
+const IDLE_MS = 8000;
+const FRAME_BYTES = 2560;
+export const MAX_WAKE_WORD_BYTES = 10 * FRAME_BYTES;
+
+export class WakeWordError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function hasPinnedModels(folder) {
+  try {
+    return MODELS.every(({ name, bytes, sha256 }) => {
+      const path = join(folder, name);
+      const info = statSync(path);
+      return info.isFile() && info.size === bytes && createHash('sha256').update(readFileSync(path)).digest('hex') === sha256;
+    });
+  } catch {
+    // The optional files may be missing, still downloading or unreadable.
+    return false;
+  }
+}
+
+// At most one warm detector per bridge. The lease clears audio history on
+// every new listening session and retires the process if the phone disappears.
+export function createWakeWord({
+  folder = process.env.HUD_DESK_WAKE_WORD_MODELS,
+  python = process.env.HUD_DESK_WAKE_WORD_PYTHON || 'python',
+  launch = spawn,
+} = {}) {
+  const modelsFolder = folder || DEFAULT_MODELS_FOLDER;
+  const available = () => folder
+    ? isAbsolute(folder) && MODELS.every(({ name }) => existsSync(join(folder, name)))
+    : hasPinnedModels(modelsFolder);
+  let active;
+  function close() {
+    const session = active;
+    if (!session) return;
+    active = undefined;
+    clearTimeout(session.idle);
+    session.reject?.(new WakeWordError(503, 'Wake-word detector stopped'));
+    session.child.kill();
+  }
+
+  function reply(session, expected, bytes) {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(close, 7000);
+      session.reject = error => { clearTimeout(timeout); reject(error); };
+      session.reply = line => {
+        clearTimeout(timeout);
+        session.reject = undefined;
+        session.reply = undefined;
+        if (expected.includes(line)) resolve(line);
+        else { reject(new WakeWordError(503, 'Wake-word detector failed')); close(); }
+      };
+      if (bytes) {
+        const header = Buffer.alloc(4);
+        header.writeUInt32LE(bytes.length);
+        session.child.stdin.write(Buffer.concat([header, bytes]));
+      }
+    });
+  }
+
+  function waitForAudio(session) {
+    clearTimeout(session.idle);
+    session.idle = setTimeout(close, IDLE_MS);
+    session.idle.unref();
+  }
+
+  async function request(id, action, pcm) {
+    if (!/^[a-f\d]{32}$/.test(id ?? '')
+      || !['start', 'score', 'stop'].includes(action)
+      || !Buffer.isBuffer(pcm) || pcm.length > MAX_WAKE_WORD_BYTES
+      || (action === 'score' ? !pcm.length || pcm.length % FRAME_BYTES : pcm.length !== 0)) {
+      throw new WakeWordError(400, 'Invalid wake-word packet');
+    }
+    if (action === 'stop') {
+      if (active?.id === id) close();
+      return { detected: false };
+    }
+    if (action === 'start') {
+      if (active) throw new WakeWordError(409, 'Wake-word detector is in use');
+      // Validate at startup. Score packets use the models already loaded by the lease.
+      if (!available()) throw new WakeWordError(503, 'Wake-word models are unavailable');
+      const child = launch(python, ['-I', '-u', SCRIPT, modelsFolder], {
+        windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
+      });
+      const session = { id, child };
+      active = session;
+      const failed = () => { if (active === session) close(); };
+      child.once('error', failed);
+      child.once('exit', failed);
+      child.stdin.on('error', failed);
+      createInterface({ input: child.stdout }).on('line', line => session.reply?.(line));
+      await reply(session, ['ready']);
+      if (active !== session) throw new WakeWordError(503, 'Wake-word detector stopped');
+      waitForAudio(session);
+      return { detected: false };
+    }
+    const session = active;
+    if (!session || session.id !== id || session.reply) throw new WakeWordError(409, 'Wake-word session is inactive');
+    clearTimeout(session.idle);
+    const result = await reply(session, ['hit', 'quiet'], pcm);
+    if (active === session) waitForAudio(session);
+    return { detected: result === 'hit' };
+  }
+
+  return { available, request, close };
+}

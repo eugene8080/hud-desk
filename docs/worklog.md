@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker wake-word follow-up (Codex GPT-6.2 Sol, task `task_581aa5a0fd46`, NOT merged). The bridge resolves
+its checkout's ignored `.local/wake-word/` folder from the module path and verifies all three pinned SHA-256s.
+An explicit `HUD_DESK_WAKE_WORD_MODELS` path takes precedence. The test rejects files with the correct names
+and byte counts but incorrect hashes. With both environment variables unset and a different working directory,
+the real models loaded and detected the fixture phrase over the bridge's HTTP route. All 52 wake-word, relay and
+Watch API tests passed. Model placement in the main checkout remains with the coordinator. [docs/wake-word.md](wake-word.md)
+
+2026-12-13 UTC worker wake-word (Codex GPT-6.2 Sol, task `task_5342b3595b70`, NOT merged). Added Settings → HUD home →
+**Hey Jarvis wake word**, off by default, with an authenticated direct PC bridge detector, 11 English commands,
+nine-language Listening indicators and a five-minute on/off battery test in Diagnostics. Existing dictation claims
+the mic first, and wake listening pauses when the glasses are reported unworn or the app leaves the foreground.
+The Apache-2.0 openWakeWord code and CC BY-NC-SA 4.0 pretrained weights have separate licences. The downloaded
+weights stay outside Git and the Even Hub package. Threshold 0.95 detected 24/24 generated positives and produced
+0 wakes in 80.08 min of ordinary generated speech, plus 69 wakes in 104.70 min of deliberate near-matches
+(39.54/h). The detector used 10.30 ms CPU per second of ordinary audio and 69.2 MiB working set. The package grew
+6,619 bytes to 1,045,500. The real model detected an invented sample through the bridge HTTP route. The official
+G2 simulator showed Listening and the spoken-command cue, then opened Coding with fixture input. Sent the
+three-screen preview to Telegram. TypeScript, the app build and the full suite passed on main base `91887af`
+(1,996 passed, 2 skipped, 0 failed). Physical G2 microphone and battery figures await Eugene's run. Release
+and integration remain with the coordinator. [docs/wake-word.md](wake-word.md)
+
 2026-12-13 UTC beta 1.0.314 (app only, bridge 1.0.313): worker hud-text-size (Antigravity Gemini 4 Neon; 92f73b4 text size, 2cfaa87 Night mode) merged. HUD text size Normal / Large (+15%) / Larger (+30%), one phone setting for all seven styles, small text only (clock and date unchanged), Vector Ledger pixel text switches to Blex Mono; HUD Night mode Off / On / Automatic after dark (Open-Meteo sunrise/sunset from the weather location, else 19:00-07:00), fills, washes, grain and glows off with 1 px outlines; lit pixels Smoked Optics 24.3% -> 4.7%, Prism Chassis 32.7% -> 7.8%, Phosphor Strata 21.1% -> 7.1%. Both in the HUD long-press menu and Settings > HUD home, nine languages. Normal/Off goldens byte-identical. Eugene, 2026-12-13. Full suite on merged main 1,991 passed, 2 skipped, 0 failed. Open: his G2 check.
 
 2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged). Added phone-wide

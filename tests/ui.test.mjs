@@ -25,6 +25,9 @@ import * as chatLang from '../app/src/chat-lang.mjs';
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
+const wakeModules = ['wake-word', 'wake-word-battery'].map(name => [name,
+  ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
 const marketModules = Object.create(null);
 marketModules['./markets-synthetic.mjs'] = synthetic;
 for (const name of ['coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
@@ -268,7 +271,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     markets: options.markets,
     ai: options.ai,
     search: options.search,
-    transcribe: async pcm => { transcriptions.push(pcm); return { text: 'A voice test.' }; },
+    wakeWord: options.wakeWord,
+    transcribe: async (pcm, lang) => { transcriptions.push(pcm); return { text: lang === 'en' && options.wakeText || 'A voice test.' }; },
     imageIdle: async () => { imageIdles.push(Date.now()); return { ok: true }; },
     say: async (handle, text) => { sends.push({ handle, text }); return { sent: text }; },
     choice: async (handle, menuId, value, text) => {
@@ -314,7 +318,19 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     OsEventTypeList: { CLICK_EVENT: 0, SCROLL_TOP_EVENT: 1, SCROLL_BOTTOM_EVENT: 2, DOUBLE_CLICK_EVENT: 3,
       FOREGROUND_ENTER_EVENT: 4, FOREGROUND_EXIT_EVENT: 5, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 },
   }, { get: (target, key) => target[key] ?? Property });
+  const wakeImports = Object.fromEntries(wakeModules.map(([name, source]) => {
+    const exports = {};
+    vm.runInNewContext(source, {
+      exports, Uint8Array, crypto: globalThis.crypto,
+      setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; },
+      clearTimeout: id => timeouts.delete(id),
+      setInterval: (fn, delay) => { timers.set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
+      clearInterval: id => timers.delete(id),
+    });
+    return ['./' + name, exports];
+  }));
   const imports = {
+    ...wakeImports,
     ...hudModules,
     ...(options.hudPhone && { './hud-home/phone-hud': { createPhoneHud: options.hudPhone } }),
     ...marketModules,
@@ -412,7 +428,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     system: async type => { event({ sysEvent: { eventType: type } }); await flush(); },
     press: () => { event({ sysEvent: { eventType: 9 } }); },
     release: () => { event({ sysEvent: { eventType: 10 } }); },
-    audio: () => { event({ audioEvent: { audioPcm: new Uint8Array(32000) } }); },
+    audio: (bytes = 32000) => { event({ audioEvent: { audioPcm: new Uint8Array(bytes) } }); },
     // Existing Coding checks index the body rows. Selector tests use the physical row.
     pick: i => pickRow(i + (pages.at(-1).menuObject?.menuItems?.some(item => item.itemID === 1001) ? 1 : 0)),
     tap: async () => { event({ textEvent: { eventType: 0 } }); await flush(); },
@@ -5888,6 +5904,74 @@ test('foreground exit and phone hiding cancel a missed release and the next hold
     assert.deepEqual(h.mic, [true, false, true]);
     await h.back();
   }
+});
+
+test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yields to hold-to-talk', async () => {
+  const packets = [];
+  const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true },
+    wakeWord: async (id, action, pcm) => { packets.push({ id, action, bytes: pcm.length }); return { detected: false }; },
+  });
+  const toggle = h.elements.get('wake-word-enabled');
+  assert.equal(toggle.checked, false);
+  h.audio();
+  await h.flush();
+  assert.deepEqual(packets, []);
+  assert.deepEqual(h.mic, []);
+
+  await h.deviceStatus({ connectType: 'connected', isWearing: false });
+  toggle.checked = true;
+  toggle.dispatchEvent({ type: 'change' });
+  await h.flush();
+  assert.deepEqual(h.mic, [], 'even the first reported not-worn reading blocks the wake mic');
+  await h.deviceStatus({ connectType: 'connected', isWearing: true });
+  assert.deepEqual(h.mic, [true]);
+  assert.equal(h.elements.get('wake-indicator').textContent, 'Listening');
+  h.audio();
+  await h.flush();
+  assert.ok(packets.filter(p => p.action === 'score').every(p => p.bytes % 2560 === 0));
+
+  await h.pick(2);
+  h.press();
+  await h.flush();
+  assert.deepEqual(h.mic, [true, false, true], 'wake capture closes before the regular dictation opens');
+  h.audio();
+  h.release();
+  await h.flush();
+  assert.match(voiceBody(h), /A voice test/);
+  assert.equal(h.mic.at(-1), false);
+  await h.back();
+  assert.equal(h.mic.at(-1), true, 'wake listening resumes after dictation review');
+  await h.deviceStatus({ connectType: 'connected', isWearing: false });
+  assert.equal(h.mic.at(-1), false);
+  assert.equal(h.elements.get('wake-indicator').hidden, true);
+  await h.deviceStatus({ connectType: 'connected', isWearing: true });
+  assert.equal(h.mic.at(-1), true);
+  await h.system(5);
+  assert.equal(h.mic.at(-1), false);
+  await h.system(4);
+  assert.equal(h.mic.at(-1), true);
+  await h.visibility('hidden');
+  assert.equal(h.mic.at(-1), false);
+});
+
+test('wake detection cues the user and sends only the command PCM to English transcription', async () => {
+  const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true },
+    storage: { 'wake-word-enabled': 'on' },
+    wakeWord: async (_id, action) => ({ detected: action === 'score' }),
+    wakeText: 'Back to HUD.',
+  });
+  h.audio(10240);
+  await h.flush();
+  assert.match(h.pages.at(-1).textObject[1].content, /Say a command/);
+  assert.equal(h.transcriptions.length, 0);
+  h.audio(128000);
+  await h.flush();
+  assert.deepEqual(h.transcriptions.map(pcm => pcm.length), [128000]);
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.equal(h.mic.at(-1), false);
+  assert.deepEqual(h.sends, []);
 });
 
 test('foreground enter rebuilds the current reader page', async () => {
