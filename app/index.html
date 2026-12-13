@@ -1155,7 +1155,8 @@
       <section class="card" id="hud-card" aria-labelledby="hud-title">
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-hud-toggle" aria-expanded="false" aria-controls="set-hud-fold"><span class="card-tt" id="hud-title" data-i18n="hudHomeTitle">HUD home</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-hud-fold" hidden>
-        <label class="check"><input type="checkbox" role="switch" id="hud-start" checked><span data-i18n="hudStartLabel">Open HUD Desk on the HUD</span></label>
+        <label class="check"><input type="checkbox" role="switch" id="hud-start" aria-describedby="hud-start-hint" checked><span data-i18n="hudStartLabel">Start on the HUD</span></label>
+        <p class="note" id="hud-start-hint" data-i18n="hudStartHint">When off, start on the module list. Double-click from there to open the HUD.</p>
 
         <!-- Complications (2026-12-11, app/src/hud-home/phone-hud.ts): style switcher + one row per slot, mirror partners side by side, the
              weather place and unit; filled at start. -->
