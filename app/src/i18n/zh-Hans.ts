@@ -1454,6 +1454,7 @@ export const zhHans: Record<Key, string> = {
   wakeSpeak: "请说出命令",
   wakeUnknown: "未识别到命令",
   wakeFailed: "无法执行命令",
+  wakeFollowUp: "后续命令时限",
   wakeLastPage: "第 {0} 页（最后一页）",
   wakeUnavailable: "唤醒词不可用。请检查 PC 桥接直连、唤醒词模型和语音转录。",
   wakePaused: "监听已暂停",

@@ -23,6 +23,7 @@ const wakeScenario = process.env.ORCA_GLASS_SIM_SCENARIO === 'wake-word';
 let wakeNext = false;
 let wakeText = 'Open Coding.', captureLength = 0, captureEnd = 5120;
 let wakePreview;
+let following = false, followOnset;
 const limit = (usedPercent, minutes) => {
   const resetsAt = Date.now() + minutes * 60000;
   return { usedPercent, resetsAt, resetDescription: '', computerResetDescription: new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Hong_Kong', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(resetsAt).replace(',', '') };
@@ -66,7 +67,8 @@ export const api={
   threads:async()=>timed('Coding',async()=>(await request('?module=coding')).threads),workspaces:async()=>(await request()).workspaces,
   thread:read,history:read,
   activity:async(handle)=>{const r=await fetch('/__fixture/activity?handle='+encodeURIComponent(handle));return r.json();},
-  health:async()=>({ok:true}),capabilities:()=>privateRequest('/api/capabilities', new URLSearchParams(location.search).has('legacyModules')?{legacyModules:'1'}:undefined),
+  health:async()=>({ok:true}),capabilities:()=>privateRequest('/api/capabilities', Object.fromEntries(
+    [...new URLSearchParams(location.search)].filter(([key])=>key==='legacyModules'||key==='followUp'))),
   diagPage:async()=>({ok:true}),
   chat:{
    networks:()=>privateRequest('/api/chat/networks'),
@@ -157,11 +159,16 @@ const server = await createServer({
         try {
           const url = new URL(req.url, 'http://127.0.0.1');
           if (wakeScenario && req.method === 'POST' && url.pathname === '/__fixture/wake') {
-            wakeNext = true;
             wakeText = url.searchParams.get('command') ?? 'Open Coding.';
             wakePreview = url.searchParams.get('preview');
-            captureEnd = wakePreview ? 81920 : url.searchParams.has('long') ? 64000 : 5120;
-            captureLength = 0;
+            if (url.searchParams.has('follow')) {
+              followOnset = captureLength;
+              captureEnd = captureLength + 5120;
+            } else {
+              wakeNext = true;
+              captureEnd = wakePreview ? 81920 : url.searchParams.has('long') ? 64000 : 5120;
+              captureLength = 0;
+            }
             res.writeHead(204);
             return res.end();
           }
@@ -184,12 +191,18 @@ const server = await createServer({
             let result;
             if (wakeScenario && url.pathname === '/api/wake-word') {
               result = { detected: body.action === 'score' && wakeNext };
+              if (body.action === 'start') { following = false; followOnset = undefined; }
+              if (body.action === 'follow') { following = true; followOnset = undefined; captureLength = 0; result.capture = true; }
               if (result.detected) { wakeNext = false; result.capture = true; }
-              if (body.action === 'capture' && (captureLength += body.length) >= captureEnd) {
-                result.speechBytes = captureEnd - 1280;
-                result.endBytes = captureEnd;
-              } else if (body.action === 'capture' && wakePreview && captureLength === 30720) {
-                result.previewBytes = 29440;
+              if (body.action === 'capture') {
+                captureLength += body.length;
+                if (captureLength >= captureEnd && (!following || followOnset !== undefined)) {
+                  result.speechBytes = captureEnd - 1280;
+                  result.endBytes = captureEnd;
+                  if (following) result.startBytes = followOnset;
+                } else if (!following && wakePreview && captureLength === 30720) {
+                  result.previewBytes = 29440;
+                }
               }
             } else if (url.pathname.startsWith('/api/chat/')) {
               const route = beeper.routes[`${req.method} ${url.pathname}`];
@@ -198,7 +211,8 @@ const server = await createServer({
             } else {
               const { demoCall } = await vite.ssrLoadModule('/src/demo.ts');
               result = url.pathname === '/api/capabilities' && url.searchParams.has('legacyModules') ? { voice: true } : demoCall('en', req.method, req.url, body);
-              if (wakeScenario && url.pathname === '/api/capabilities') result = { ...result, voice: true, wakeWord: true };
+              if (wakeScenario && url.pathname === '/api/capabilities') result = { ...result, voice: true, wakeWord: true,
+                wakeFollowUp: url.searchParams.has('followUp') };
             }
             res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(result)); return;
           }

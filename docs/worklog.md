@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker jarvis-2 follow-up (Codex GPT-6.2 Sol, task `task_0797dbdab13b`, NOT merged). A successful Jarvis
+command opens or renews a configurable follow-up window with a countdown above the numbers. The default is eight seconds.
+Unmatched speech retains the original deadline. Stop, done, thanks, double-click and dictation close the window. The same
+mic lease stays open across commands. Bridge speech detection excludes idle silence from transcription. The official G2
+simulator completed ten turns after one wake with ten transcription requests, and the countdown screenshot went to Telegram.
+The paced real bridge and local Whisper replay also matched all ten page-turn clips with ten transcription requests and
+zero requests during a two-second silence. The app build and 23 focused checks passed, with 2,040 passed and two skipped
+in the full suite. Physical battery and hardware checks remain open. See [docs/wake-word.md](wake-word.md).
+
+2026-12-13 UTC worker jarvis-2 corner fix (Codex GPT-6.2 Sol, task `task_0797dbdab13b`, NOT merged). The 27 px native
+Jarvis caption reserved 2 px of padding at each edge, leaving less than one native line. The renderer added an overflow
+indicator even while idle. The caption now has 28 px and zero padding. Both overlays are excluded from builds with Jarvis
+off. The geometry and a one-line caption test pass. The official simulator reproduced the bar on the HUD, Coding list and
+reply, then checked those pages and the longest interim and final captions after the fix. Sent the comparison to Telegram.
+
 2026-12-13 UTC beta 1.0.324 (bridge 1.0.324, extension 1.0.14): worker reddit-feed (Codex GPT-6.2 Sol, 3e19cae) merged: Reddit subreddit feeds (Hot / New / Top today) and the private front-page RSS link (stored on the bridge PC, masked on the phone, never logged) in the Reader Feed, fetched through the PC's Chrome (Reddit answers 403 to the bridge's own fetch; a signed-out Chrome got a Reddit challenge, the dedicated signed-in Chrome gave r/worldnews 26 scored posts); posts open with their text or linked article and top comments; no Reddit passwords or session cookies. store/privacy-and-terms.md has the Reddit paragraph; site/privacy.html NOT updated (waits on Eugene's OK). Full suite 2,035 passed, 2 skipped (worker). Bridge restarted. Open: Eugene reloads extension 1.0.14 in Work Chrome; live signed-in path and his private RSS link unverified (Reddit may stop serving account feed links).
 
 2026-12-13 UTC worker reddit-feed (Codex GPT-6, task `task_23db2bb4a87b`, NOT merged). Added Reddit to Reader

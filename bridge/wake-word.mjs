@@ -48,29 +48,33 @@ function frameRms(pcm, offset) {
   return Math.sqrt(energy / (VAD_FRAME_BYTES / 2));
 }
 
-function createEndpoint() {
-  let frames = 0, consecutive = 0, lastSpeech = 0, lastPreview = 0, noise = 25;
+function createEndpoint(followUp = false) {
+  const frameLimit = followUp ? 1000 : MAX_CAPTURE_FRAMES;
+  let frames = 0, consecutive = 0, firstSpeech = 0, lastSpeech = 0, lastPreview = 0, noise = 25;
+  const onset = () => followUp && lastSpeech ? { startBytes: Math.max(0, firstSpeech - POSTROLL_FRAMES) * VAD_FRAME_BYTES } : {};
   return pcm => {
-    for (let offset = 0; offset < pcm.length && frames < MAX_CAPTURE_FRAMES; offset += VAD_FRAME_BYTES) {
+    for (let offset = 0; offset < pcm.length && frames < frameLimit; offset += VAD_FRAME_BYTES) {
       frames++;
       const rms = frameRms(pcm, offset);
       if (rms >= Math.max(90, 3 * noise)) {
         consecutive++;
+        if (consecutive === START_SPEECH_FRAMES && !lastSpeech) firstSpeech = frames - consecutive;
         if (consecutive >= START_SPEECH_FRAMES || lastSpeech) lastSpeech = frames;
       } else {
         consecutive = 0;
         noise = 0.95 * noise + 0.05 * rms;
       }
       if (lastSpeech && frames - lastSpeech >= END_SILENCE_FRAMES) {
-        return { speechBytes: lastSpeech * VAD_FRAME_BYTES, endBytes: (lastSpeech + POSTROLL_FRAMES) * VAD_FRAME_BYTES };
+        return { ...onset(), speechBytes: lastSpeech * VAD_FRAME_BYTES, endBytes: (lastSpeech + POSTROLL_FRAMES) * VAD_FRAME_BYTES };
       }
     }
     // Give the same snapshot to Whisper early, without ending capture. If the
     // speaker continues, the final endpoint gets a new snapshot instead.
     if (lastSpeech > lastPreview && frames - lastSpeech >= PREVIEW_SILENCE_FRAMES) {
       lastPreview = lastSpeech;
-      return { previewBytes: (lastSpeech + POSTROLL_FRAMES) * VAD_FRAME_BYTES };
+      return { ...onset(), previewBytes: (lastSpeech + POSTROLL_FRAMES) * VAD_FRAME_BYTES };
     }
+    return onset();
   };
 }
 
@@ -133,7 +137,7 @@ export function createWakeWord({
 
   async function request(id, action, pcm) {
     if (!/^[a-f\d]{32}$/.test(id ?? '')
-      || !['start', 'score', 'capture', 'stop'].includes(action)
+      || !['start', 'score', 'capture', 'follow', 'stop'].includes(action)
       || !Buffer.isBuffer(pcm) || pcm.length > MAX_WAKE_WORD_BYTES
       || (action === 'score' || action === 'capture' ? !pcm.length || pcm.length % FRAME_BYTES : pcm.length !== 0)) {
       throw new WakeWordError(400, 'Invalid wake-word packet');
@@ -178,6 +182,12 @@ export function createWakeWord({
     const session = active;
     const process = worker;
     if (!session || session.id !== id || process.reply) throw new WakeWordError(409, 'Wake-word session is inactive');
+    if (action === 'follow') {
+      if (!session.endpoint) throw new WakeWordError(409, 'Wake-word command is inactive');
+      session.endpoint = createEndpoint(true);
+      waitForAudio(process);
+      return { detected: false, capture: true };
+    }
     if (action === 'capture') {
       if (!session.endpoint) throw new WakeWordError(409, 'Wake-word command is inactive');
       waitForAudio(process);

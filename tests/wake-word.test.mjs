@@ -9,7 +9,7 @@ import { createWakeWord } from '../bridge/wake-word.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader();
-const { matchWakeCommand, wakeCommandLabel, WAKE_COMMAND_PHRASES } = load('wake-word');
+const { matchWakeCommand, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES } = load('wake-word');
 const { batteryRate } = load('wake-word-battery');
 
 test('wake matching accepts all commands, handles punctuation and small errors, and rejects sentences', () => {
@@ -32,9 +32,9 @@ test('wake matching accepts all commands, handles punctuation and small errors, 
 
 test('Jarvis lists short aliases and distinguishes page, percentage and row numbers', () => {
   assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES), ['coding', 'email', 'messaging', 'reader', 'ai chat', 'markets',
-    'back to hud', 'next', 'previous', 'new chat', 'refresh']);
+    'back to hud', 'next', 'previous', 'new chat', 'refresh', 'stop']);
   assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES, matchWakeCommand),
-    ['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'next', 'previous', 'newChat', 'refresh']);
+    ['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'next', 'previous', 'newChat', 'refresh', 'stop']);
   assert.equal(matchWakeCommand('HUD'), 'hud');
   assert.equal(matchWakeCommand('chat'), undefined);
   for (const [phrase, page] of [['Page 165.', 165], ['Page one hundred and sixty-five', 165], ['page 9,999', 9999],
@@ -50,6 +50,14 @@ test('Jarvis lists short aliases and distinguishes page, percentage and row numb
   for (const phrase of ['page zero', 'page 10000', 'page one thousand hundred', 'page 33%', 'one hundred one percent', '5 % remaining']) {
     assert.equal(matchWakeCommand(phrase), undefined, phrase);
   }
+});
+
+test('Jarvis follow-up duration has an eight-second default and four supported settings', () => {
+  for (const [raw, seconds] of [[null, 8], ['off', 0], ['5', 5], ['8', 8], ['15', 15], ['2', 8]]) {
+    assert.equal(parseWakeFollowUp(raw), seconds);
+  }
+  for (const text of ['Stop.', 'Done.', 'Thanks!']) assert.equal(matchWakeCommand(text), 'stop');
+  assert.equal(matchWakeCommand('thanks for the help'), undefined);
 });
 
 test('battery rates use real sample times and preserve unreadable devices', () => {
@@ -99,6 +107,16 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
     assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(2560)), {
       detected: false, speechBytes: 5120, endBytes: 10240,
     });
+    await assert.rejects(detector.request(other, 'follow', empty), { status: 409 });
+    assert.deepEqual(await detector.request(id, 'follow', empty), { detected: false, capture: true });
+    for (let i = 0; i < 7; i++) {
+      assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(25600)), { detected: false }, 'waiting silence is not a speech segment');
+    }
+    assert.deepEqual(await detector.request(id, 'capture', speech), { detected: false, startBytes: 174080 });
+    assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(3 * 2560)),
+      { detected: false, startBytes: 174080, previewBytes: 186880 });
+    assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(3 * 2560)),
+      { detected: false, startBytes: 174080, speechBytes: 181760, endBytes: 186880 });
     await detector.request(id, 'stop', empty);
     await assert.rejects(detector.request(id, 'score', Buffer.alloc(2560)), { status: 409 });
     assert.deepEqual(await detector.request(other, 'start', empty), { detected: false });
@@ -113,6 +131,78 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
     detector.close();
     await rm(folder, { recursive: true, force: true });
   }
+});
+
+test('Jarvis follows ten commands on one mic lease, discards silence, and stops on expiry or request', async () => {
+  let now = 0, next = 0, wakeHit = true, captureBytes = 0, utterance = '', follow = false;
+  let duration = 8000;
+  const timers = new Map(), calls = [], captions = [], mic = [], audio = [], commands = [];
+  const { createWakeWord: controller } = appLoader({ globals: { crypto: globalThis.crypto, Uint8Array,
+    performance: { now: () => now },
+    setTimeout(callback, delay) { timers.set(++next, { callback, at: now + delay }); return next; },
+    clearTimeout(id) { timers.delete(id); },
+  } })('wake-word');
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const tick = async ms => {
+    now += ms;
+    for (const [id, { callback, at }] of [...timers]) if (at <= now && timers.delete(id)) callback();
+    await flush();
+  };
+  const wake = controller({
+    mic: async on => { mic.push(on); return true; },
+    packet: async (_id, action, pcm) => {
+      calls.push(action);
+      if (action === 'score' && wakeHit) { wakeHit = false; follow = false; captureBytes = 0; return { detected: true, capture: true }; }
+      if (action === 'follow') { follow = true; captureBytes = 0; utterance = ''; return { detected: false, capture: true }; }
+      if (action === 'capture') {
+        const start = captureBytes;
+        captureBytes += pcm.length;
+        if (utterance) return { detected: false, ...(follow && { startBytes: start }), endBytes: captureBytes };
+      }
+      return { detected: false };
+    },
+    transcribe: async pcm => { audio.push(pcm.length); return utterance; },
+    command: async command => { commands.push(command); return Boolean(command); },
+    phaseChanged() {}, followUpMs: () => duration, followTick: seconds => captions.push(seconds), error: assert.fail,
+  });
+  const feed = async (text = '') => { utterance = text; wake.audio(new Uint8Array(5120)); await flush(); };
+  wake.update(true);
+  await flush();
+  await feed(); // One wake packet.
+  await feed('next');
+  assert.equal(wake.phase(), 'followup');
+  assert.equal(captions.at(-1), 8);
+  for (let i = 0; i < 10; i++) {
+    await feed(); await tick(475);
+    await feed(); await tick(475);
+    await feed(i % 2 ? 'next' : 'previous');
+    assert.equal(captions.at(-1), 8, 'every completed command renews the window');
+  }
+  assert.deepEqual(mic, [true]);
+  assert.equal(calls.filter(action => action === 'score').length, 1);
+  assert.deepEqual(audio, Array(11).fill(5120), 'ten follow-up flips make ten transcription requests, with idle audio removed');
+  for (let i = 0; i < 14; i++) { await feed(); await tick(500); }
+  await feed('unrecognised sentence');
+  assert.equal(commands.at(-1), undefined);
+  assert.equal(captions.at(-1), 1, 'unmatched speech keeps the original deadline');
+  await tick(1000);
+  await tick(0);
+  assert.equal(wake.phase(), 'listening');
+  assert.equal(audio.length, 12, 'expiry did not transcribe silence');
+  wakeHit = true;
+  await feed();
+  await feed('next');
+  await feed('thanks');
+  assert.equal(commands.at(-1), 'stop');
+  await tick(0);
+  assert.equal(wake.phase(), 'listening');
+  duration = 0;
+  wakeHit = true;
+  await feed();
+  await feed('next');
+  await tick(0);
+  assert.equal(wake.phase(), 'listening', 'Off returns to ordinary wake detection');
+  wake.update(false);
 });
 
 test('three seconds without PCM recycles the listening mic and cancels the watchdog on disable', async () => {

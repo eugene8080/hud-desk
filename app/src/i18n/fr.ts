@@ -1453,6 +1453,7 @@ export const fr: Record<Key, string> = {
   wakeSpeak: "Dites une commande",
   wakeUnknown: "Commande non reconnue",
   wakeFailed: "Impossible d’exécuter la commande",
+  wakeFollowUp: "Délai de commande suivante",
   wakeLastPage: "Page {0} (dernière page)",
   wakeUnavailable: "Mot d’activation indisponible. Vérifiez la connexion directe au PC, les modèles et la transcription.",
   wakePaused: "Écoute en pause",

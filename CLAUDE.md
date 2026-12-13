@@ -111,6 +111,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker jarvis-2 follow-up (Codex GPT-6.2 Sol, task `task_0797dbdab13b`, NOT merged): Jarvis accepts
+  a chain of commands under one wake. The follow-up window defaults to eight seconds and has an off setting and
+  5, 8 and 15 second options. A countdown sits above the numbers. Ten simulator page turns made ten transcriptions.
+- 2026-12-13 UTC worker jarvis-2 (Codex GPT-6.2 Sol, task `task_0797dbdab13b`, NOT merged): the reserved native Jarvis
+  caption fits a full line and pages built with Jarvis off omit the overlays. The official G2 simulator verified the HUD,
+  Coding list and replies with a clean corner, including long live and final captions.
 - 2026-12-13 UTC beta 1.0.324 (bridge 1.0.324, extension 1.0.14): Reddit in the Reader Feed; bridge restarted. Website Reddit privacy text waits on Eugene.
 - 2026-12-13 UTC worker reddit-feed (Codex GPT-6, task `task_23db2bb4a87b`, NOT merged): Reader Feed supports Reddit
   listings and on-demand posts with scores and top comments. Extension 1.0.14 offers the Reddit Chrome domain. A

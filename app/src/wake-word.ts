@@ -1,6 +1,10 @@
-export type WakeAction = 'start' | 'score' | 'capture' | 'stop';
-export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'transcribing' | 'unavailable';
-export type WakePacket = { detected: boolean; capture?: boolean; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number };
+export type WakeAction = 'start' | 'score' | 'capture' | 'follow' | 'stop';
+export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'followup' | 'transcribing' | 'unavailable';
+export type WakePacket = { detected: boolean; capture?: boolean; startBytes?: number; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number };
+
+export function parseWakeFollowUp(value: string | null | undefined) {
+  return value === 'off' ? 0 : value === '5' ? 5 : value === '15' ? 15 : 8;
+}
 
 const FRAME_BYTES = 2560; // 80 ms of mono 16 kHz PCM16.
 const PACKET_BYTES = 2 * FRAME_BYTES;
@@ -17,7 +21,9 @@ type WakeDeps = {
   packet: (id: string, action: WakeAction, pcm: Uint8Array) => Promise<WakePacket>;
   transcribe: (pcm: Uint8Array, preview?: boolean) => Promise<string>;
   phaseChanged: (phase: WakePhase) => void | Promise<void>;
-  command: (command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string) => Promise<void>;
+  command: (command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string) => Promise<boolean | void>;
+  followUpMs?: () => number;
+  followTick?: (seconds?: number) => void;
   caption?: (text: string) => void;
   error: (error: unknown) => void;
   watchdog?: () => void;
@@ -33,6 +39,9 @@ type Session = {
   lastAudio: number;
   audioTimer?: ReturnType<typeof setTimeout>;
   commandTimer?: ReturnType<typeof setTimeout>;
+  followTimer?: ReturnType<typeof setTimeout>;
+  followUntil?: number;
+  startBytes?: number;
   commandAudio?: Uint8Array;
   capturedSent: number;
   captureOnBridge?: boolean;
@@ -56,6 +65,8 @@ export function createWakeWord(deps: WakeDeps) {
     return deps.phaseChanged(value);
   }
 
+  const capturing = (owner: Session) => session === owner && (phase === 'command' || phase === 'followup');
+
   // Start and stop are HTTP requests on independent connections. Send them in
   // lease order so a late stop cannot leave a new start stuck behind the old lease.
   function detectorWrite(id: string, action: 'start' | 'stop') {
@@ -71,12 +82,19 @@ export function createWakeWord(deps: WakeDeps) {
     session = undefined;
     clearTimeout(owner.audioTimer);
     clearTimeout(owner.commandTimer);
+    clearTimeout(owner.followTimer);
     if (owner.mic) void deps.mic(false).catch(() => {});
     if (owner.detector) void detectorWrite(owner.id, 'stop').catch(() => {});
   }
 
   function resume(delay = 0) {
     if (allowed) timer = setTimeout(() => { void start(); }, delay);
+  }
+
+  function listenAgain() {
+    retire();
+    setPhase('idle');
+    resume();
   }
 
   function retry(owner: Session, error: unknown) {
@@ -99,7 +117,7 @@ export function createWakeWord(deps: WakeDeps) {
   }
 
   function watchCommandAudio(owner: Session) {
-    if (session !== owner || phase !== 'command') return;
+    if (!capturing(owner)) return;
     const remaining = 700 - (performance.now() - owner.lastAudio);
     if (remaining > 0) {
       owner.audioTimer = setTimeout(() => watchCommandAudio(owner), Math.ceil(remaining));
@@ -110,8 +128,44 @@ export function createWakeWord(deps: WakeDeps) {
     deps.watchdog?.();
     const closing = deps.mic(false).catch(() => false);
     void closing.then(() => {
-      if (session === owner && phase === 'command') return deps.mic(true);
+      if (capturing(owner)) return deps.mic(true);
     }).catch(error => { if (session === owner) deps.error(error); });
+  }
+
+  function watchCommandCue(owner: Session, next: 'command' | 'followup') {
+    void Promise.resolve(setPhase(next)).then(() => {
+      owner.stages.cue = performance.now() - owner.wokeAt;
+      if (!capturing(owner)) return;
+      owner.lastAudio = performance.now();
+      watchCommandAudio(owner);
+    }).catch(error => retry(owner, error));
+  }
+
+  function followCountdown(owner: Session, deadline: number) {
+    if (!capturing(owner) || owner.followUntil !== deadline || owner.startBytes !== undefined) return;
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) { listenAgain(); return; }
+    const seconds = Math.ceil(remaining / 1000);
+    deps.followTick?.(seconds);
+    owner.followTimer = setTimeout(() => followCountdown(owner, deadline), Math.ceil(remaining - (seconds - 1) * 1000));
+  }
+
+  function beginFollowing(owner: Session, deadline: number) {
+    const now = performance.now();
+    Object.assign(owner, { followUntil: deadline, startBytes: undefined, wokeAt: now, stages: {}, preview: undefined,
+      filled: 0, capturedSent: 0, pending: true, captureOnBridge: false,
+      commandAudio: new Uint8Array(Math.ceil(deadline - now + COMMAND_MS + 160) * PCM_BYTES_PER_MS) });
+    watchCommandCue(owner, 'followup');
+    followCountdown(owner, deadline);
+    void deps.packet(owner.id, 'follow', EMPTY).then(result => {
+      if (!capturing(owner) || owner.followUntil !== deadline) return;
+      owner.pending = false;
+      owner.captureOnBridge = result.capture;
+      if (!result.capture) { listenAgain(); return; }
+      void capture(owner);
+    }).catch(error => {
+      if (capturing(owner) && owner.followUntil === deadline) retry(owner, error);
+    });
   }
 
   async function start() {
@@ -134,22 +188,26 @@ export function createWakeWord(deps: WakeDeps) {
   }
 
   async function finishCommand(owner: Session, endpoint?: WakePacket) {
-    if (session !== owner || phase !== 'command' || !owner.commandAudio) return;
+    if (!capturing(owner) || !owner.commandAudio) return;
+    if (owner.followUntil !== undefined && owner.startBytes === undefined) { listenAgain(); return; }
     clearTimeout(owner.commandTimer);
     clearTimeout(owner.audioTimer);
+    clearTimeout(owner.followTimer);
     const size = Math.min(owner.filled, endpoint?.endBytes ?? owner.filled);
-    const pcm = owner.commandAudio.subarray(0, size - size % 2);
+    const start = owner.startBytes ?? 0;
+    const pcm = owner.commandAudio.subarray(start, size - size % 2);
     const active = () => session === owner;
     const stages = owner.stages;
     const captureEnd = performance.now();
     stages.capture = captureEnd - owner.wokeAt;
     if (endpoint?.speechBytes !== undefined) {
-      stages.speechEnd = endpoint.speechBytes / PCM_BYTES_PER_MS;
+      stages.speechEnd = (endpoint.speechBytes - start) / PCM_BYTES_PER_MS;
       stages.endpoint = Math.max(0, stages.capture - stages.speechEnd);
     }
     setPhase('transcribing');
     let command: WakeCommand | undefined;
     let failed = false;
+    let completed = false;
     try {
       let text = '';
       try {
@@ -158,7 +216,7 @@ export function createWakeWord(deps: WakeDeps) {
         const preview = owner.preview;
         const heard = await preview?.text;
         if (!active()) return;
-        if (pcm.length) text = (preview?.size === pcm.length ? heard : undefined) ?? await deps.transcribe(pcm);
+        if (pcm.length) text = (preview?.size === size ? heard : undefined) ?? await deps.transcribe(pcm);
       }
       catch (error) {
         if (active()) deps.error(error);
@@ -169,34 +227,40 @@ export function createWakeWord(deps: WakeDeps) {
       command = matchWakeCommand(text);
       const pageStart = performance.now();
       stages.match = pageStart - matchStart;
-      try { await deps.command(command, active, failed, text); }
+      try { completed = (await deps.command(command, active, failed, text)) === true; }
       finally { stages.page = performance.now() - pageStart; }
     } catch (error) {
       if (active()) deps.error(error);
     } finally {
       if (active()) {
         deps.timing?.(command, stages);
-        retire();
-        setPhase('idle');
-        resume();
+        const duration = deps.followUpMs?.() ?? 0;
+        const now = performance.now();
+        const deadline = completed ? now + duration : owner.followUntil ?? 0;
+        if (command !== 'stop' && duration > 0 && deadline > now) beginFollowing(owner, deadline);
+        else listenAgain();
       }
     }
   }
 
   function previewCommand(owner: Session, bytes: number) {
-    if (!deps.caption || !owner.commandAudio || bytes < 8000 || owner.preview?.pending || owner.preview?.size === bytes) return;
-    const pcm = owner.commandAudio.subarray(0, Math.min(bytes, owner.filled) & ~1);
-    const preview = { size: pcm.length, pending: true, text: Promise.resolve<string | undefined>(undefined) };
+    const start = owner.startBytes ?? 0;
+    if (!deps.caption || !owner.commandAudio || bytes - start < 8000 || owner.preview?.pending || owner.preview?.size === bytes) return;
+    const end = Math.min(bytes, owner.filled) & ~1;
+    const pcm = owner.commandAudio.subarray(start, end);
+    const preview = { size: end, pending: true, text: Promise.resolve<string | undefined>(undefined) };
     owner.preview = preview;
     owner.nextCaption = owner.filled + CAPTION_MS * PCM_BYTES_PER_MS;
     preview.text = deps.transcribe(pcm, true).then(text => {
-      if (session === owner && phase === 'command' && text) deps.caption?.(text);
+      if (capturing(owner) && text) deps.caption?.(text);
       return text;
     }).catch(() => undefined).finally(() => { preview.pending = false; });
   }
 
   async function capture(owner: Session) {
     if (owner.pending || !owner.captureOnBridge || !owner.commandAudio) return;
+    const audio = owner.commandAudio;
+    const currentCapture = () => capturing(owner) && owner.commandAudio === audio;
     const unsent = owner.filled - owner.capturedSent;
     if (unsent < FRAME_BYTES) return;
     const size = Math.min(PACKET_BYTES, unsent - unsent % FRAME_BYTES);
@@ -204,18 +268,26 @@ export function createWakeWord(deps: WakeDeps) {
     owner.capturedSent += size;
     owner.pending = true;
     try {
-      const result = await deps.packet(owner.id, 'capture', owner.commandAudio.subarray(offset, offset + size));
-      if (session !== owner || phase !== 'command') return;
+      const result = await deps.packet(owner.id, 'capture', audio.subarray(offset, offset + size));
+      if (!currentCapture()) return;
+      if (owner.followUntil !== undefined && owner.startBytes === undefined && result.startBytes !== undefined) {
+        owner.startBytes = result.startBytes;
+        owner.wokeAt += result.startBytes / PCM_BYTES_PER_MS;
+        clearTimeout(owner.followTimer);
+        deps.followTick?.();
+        owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, COMMAND_MS);
+      }
       if (result.endBytes !== undefined) {
         void finishCommand(owner, result);
         return;
       }
       if (result.previewBytes !== undefined) previewCommand(owner, result.previewBytes);
-      else if (owner.capturedSent >= (owner.nextCaption ?? Infinity)) previewCommand(owner, owner.capturedSent);
+      else if (owner.followUntil === undefined && owner.capturedSent >= (owner.nextCaption ?? Infinity)) previewCommand(owner, owner.capturedSent);
       owner.pending = false;
       void capture(owner);
     } catch (error) {
-      if (session !== owner || phase !== 'command') return;
+      if (!currentCapture()) return;
+      if (owner.followUntil !== undefined) { retry(owner, error); return; }
       // The local four-second cap still works if an old bridge or a dropped packet interrupts VAD.
       owner.captureOnBridge = false;
       deps.error(error);
@@ -245,13 +317,7 @@ export function createWakeWord(deps: WakeDeps) {
         owner.commandAudio.set(buffer.subarray(0, owner.filled));
         owner.captureOnBridge = result.capture;
         owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, COMMAND_MS);
-        void Promise.resolve(setPhase('command')).then(() => {
-          owner.stages.cue = performance.now() - owner.wokeAt;
-          if (session === owner && phase === 'command') {
-            owner.lastAudio = performance.now();
-            watchCommandAudio(owner);
-          }
-        }).catch(error => retry(owner, error));
+        watchCommandCue(owner, 'command');
         void capture(owner);
         return;
       }
@@ -261,6 +327,7 @@ export function createWakeWord(deps: WakeDeps) {
 
   return {
     phase: () => phase,
+    following: () => session?.followUntil !== undefined,
     update(next: boolean) {
       if (next === allowed) return;
       allowed = next;
@@ -276,14 +343,14 @@ export function createWakeWord(deps: WakeDeps) {
       const owner = session;
       if (!owner || !input.length) return;
       const pcm = input instanceof Uint8Array ? input : Uint8Array.from(input);
-      if (phase === 'command' && owner.commandAudio) {
+      if (capturing(owner) && owner.commandAudio) {
         owner.lastAudio = performance.now();
         const bytes = Math.min(pcm.length, owner.commandAudio.length - owner.filled);
         owner.commandAudio.set(pcm.subarray(0, bytes), owner.filled);
         owner.filled += bytes;
         if (owner.filled === owner.commandAudio.length) void finishCommand(owner);
         else {
-          if (!owner.captureOnBridge && owner.filled >= (owner.nextCaption ?? Infinity)) previewCommand(owner, owner.filled);
+          if (owner.followUntil === undefined && !owner.captureOnBridge && owner.filled >= (owner.nextCaption ?? Infinity)) previewCommand(owner, owner.filled);
           void capture(owner);
         }
       } else if (phase === 'listening') {
@@ -306,7 +373,7 @@ const COMMANDS = {
   ai: ['ai chat', 'a i chat', 'open ai chat', 'open a i chat'], markets: ['markets', 'open markets'],
   hud: ['back to hud', 'hud', 'h u d', 'back to h u d'], next: ['next', 'next page'],
   previous: ['previous', 'previous page', 'last page'], newChat: ['new chat'],
-  refresh: ['refresh'],
+  refresh: ['refresh'], stop: ['stop', 'done', 'thanks'],
 } as const;
 export type WakeCommand = keyof typeof COMMANDS | { select: number } | { page: number } | { percent: number };
 export const WAKE_COMMAND_PHRASES = Object.values(COMMANDS).map(([phrase]) => phrase);

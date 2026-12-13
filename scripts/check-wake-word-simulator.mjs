@@ -1,6 +1,7 @@
 // Use the official G2 simulator against the wake-word fixture in named Orca terminals.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
+import sharp from 'sharp';
 import WebSocket from 'ws';
 
 const sim = `http://127.0.0.1:${process.env.ORCA_GLASS_SIMULATOR_PORT ?? 9906}`;
@@ -9,6 +10,8 @@ const cdp = process.env.ORCA_GLASS_CDP_PORT ?? 9336;
 const output = '.local/wake-word/simulator';
 const baseline = process.env.ORCA_GLASS_WAKE_BASELINE === '1';
 const captions = process.env.ORCA_GLASS_WAKE_CAPTIONS === '1';
+const corners = process.env.ORCA_GLASS_WAKE_CORNERS;
+const followUp = process.env.ORCA_GLASS_WAKE_FOLLOW_UP === '1';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const targets = await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json();
@@ -36,7 +39,9 @@ const evaluate = async expression => {
 async function shot(name) {
   const response = await fetch(`${sim}/api/screenshot/glasses`);
   assert.ok(response.ok);
-  await writeFile(`${output}/${name}.png`, Buffer.from(await response.arrayBuffer()));
+  const png = Buffer.from(await response.arrayBuffer());
+  await writeFile(`${output}/${name}.png`, png);
+  return png;
 }
 async function logs(from = -1) {
   const response = await fetch(`${sim}/api/console`);
@@ -63,10 +68,11 @@ function native(entries, prefix, method) {
   });
 }
 
-async function trigger(command, longer, preview) {
+async function trigger(command, longer, preview, follow = false) {
   const params = new URLSearchParams({ command });
   if (longer) params.set('long', '1');
   if (preview) params.set('preview', preview);
+  if (follow) params.set('follow', '1');
   const response = await fetch(`${fixture}/__fixture/wake?${params}`, { method: 'POST' });
   assert.equal(response.status, 204);
 }
@@ -74,9 +80,13 @@ async function trigger(command, longer, preview) {
 await mkdir(output, { recursive: true });
 await call('Emulation.setDeviceMetricsOverride', { width: 360, height: 760, deviceScaleFactor: 2, mobile: true });
 await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
-if (page.url.startsWith(fixture)) await call('Page.reload');
-else await call('Page.navigate', { url: `${fixture}/?code=demo` });
-const listening = () => evaluate("document.getElementById('wake-status')?.textContent === 'Listening'");
+const fixturePage = `${fixture}/?code=demo${followUp ? '&followUp=1' : ''}`;
+if (page.url === fixturePage) await call('Page.reload');
+else await call('Page.navigate', { url: fixturePage });
+const listening = () => evaluate(`['Listening'${followUp ? ', /^Listening · /' : ''}].some(state => {
+  const text = document.getElementById('wake-status')?.textContent ?? '';
+  return typeof state === 'string' ? state === text : state.test(text);
+})`);
 await until(listening, 'listening');
 const measurements = [];
 
@@ -119,7 +129,71 @@ async function command(phrase, { surface = 'native', screenshot, duringLoad, rec
 }
 
 try {
-  if (baseline) {
+  if (followUp) {
+    await wait(1200);
+    const wakeStart = await mark();
+    await command('Coding.', { surface: 'hud' });
+    const countdown = async after => until(async () => {
+      const changes = await logs(after);
+      const entry = native(changes, 'Native call ', 'textContainerUpgrade').find(entry =>
+        entry.data.containerName === 'jarvis-caption' && /^\[Jarvis\] Listening · \d+s$/.test(entry.data.content));
+      return entry && native(changes.filter(change => change.id > entry.id), 'Native done ', 'textContainerUpgrade').some(done =>
+        done.name === 'jarvis-caption');
+    }, 'painted follow-up countdown');
+    await countdown(wakeStart);
+    await shot('jarvis-follow-up-countdown');
+    const flips = await mark();
+    for (let i = 0; i < 10; i++) {
+      const since = await mark();
+      await trigger(i % 2 === 0 ? 'Next.' : 'Previous.', false, undefined, true);
+      const rebuilt = await until(async () => native(await logs(since), 'Native call ', 'rebuildPageContainer')[0], 'hands-free page turn');
+      await countdown(rebuilt.id);
+      assert.equal(native(await logs(since), 'Native call ', 'rebuildPageContainer').length, 1, 'one direct page turn');
+    }
+    const afterFlips = await logs(flips);
+    assert.equal(afterFlips.filter(entry => entry.message.startsWith('Jarvis fixture transcript ')).length, 10);
+    assert.equal((await logs(wakeStart)).filter(entry => entry.message.startsWith('Jarvis fixture wake ')).length, 1);
+    const stop = await mark();
+    await trigger('Thanks.', false, undefined, true);
+    await until(async () => (await logs(stop)).some(entry => entry.message.includes('Hey Jarvis stop')), 'spoken end of follow-up');
+    await until(() => evaluate("document.getElementById('wake-status')?.textContent === 'Listening'"), 'ordinary wake listening');
+    console.log('Ten hands-free page turns used ten transcription requests and one initial wake.');
+  } else if (corners) {
+    const verifyCorner = async name => {
+      const png = await shot(`jarvis-corner-${corners}-${name}`);
+      const strip = await sharp(png).extract({ left: 566, top: 7, width: 4, height: 10 }).extractChannel('alpha').raw().toBuffer();
+      assert.equal(strip.every(value => value >= 157), corners === 'before', `${name}: Jarvis overflow indicator`);
+    };
+    await wait(1200); // The fixture enables Jarvis after the HUD's initial render.
+    await verifyCorner('hud');
+    await command('Coding.', { surface: 'hud' });
+    await wait(1200);
+    await verifyCorner('list');
+    if (corners !== 'before') {
+      const since = await mark();
+      const longCaption = 'Words that continue far beyond the width available in the Jarvis caption strip. '.repeat(6);
+      await trigger(longCaption, false, longCaption);
+      for (const [name, pattern] of [['long-caption', /Words.*…$/], ['final-caption', /Words.*… · Not a command$/]]) {
+        const painting = await until(async () => native(await logs(since), 'Native call ', 'textContainerUpgrade').find(entry =>
+          entry.data.containerName === 'jarvis-caption' && pattern.test(entry.data.content)), `clipped ${name}`);
+        await until(async () => native(await logs(painting.id), 'Native done ', 'textContainerUpgrade').some(entry =>
+          entry.name === 'jarvis-caption'), `painted ${name}`);
+        await verifyCorner(name);
+      }
+      await until(listening, 'listening after long caption');
+      await wait(1200);
+    }
+    await command('Select four.');
+    await wait(1200);
+    await verifyCorner('reader');
+    if (corners !== 'before') {
+      const since = await mark();
+      await evaluate(`const toggle=document.getElementById('wake-word-enabled');toggle.checked=false;toggle.dispatchEvent(new Event('change'))`);
+      const page = await until(async () => native(await logs(since), 'Native call ', 'rebuildPageContainer').at(-1), 'page rebuilt with Jarvis off');
+      assert.ok(page.data.textObject.every(box => !box.containerName.startsWith('jarvis-')), 'no reserved overlays with Jarvis off');
+    }
+    console.log(`Verified simulator corners (${corners}).`);
+  } else if (baseline) {
     for (let i = 0; i < 3; i++) {
       await command('Open Coding.');
       await command('Back to HUD.');
@@ -170,6 +244,6 @@ try {
     const { data } = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     await writeFile(`${output}/jarvis-settings.png`, Buffer.from(data, 'base64'));
   }
-  await writeFile(`${output}/timing-${captions ? 'captions' : baseline ? 'before' : 'after'}.json`, JSON.stringify(measurements, null, 2));
+  await writeFile(`${output}/timing-${followUp ? 'follow-up' : corners ? `corners-${corners}` : captions ? 'captions' : baseline ? 'before' : 'after'}.json`, JSON.stringify(measurements, null, 2));
   console.log(`Verified ${measurements.length} commands through the simulator.`);
 } finally { socket.close(); }

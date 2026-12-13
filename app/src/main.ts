@@ -27,7 +27,7 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContinue, aiDefaultFallbackLine, ai
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { createWakeWord, wakeCommandLabel, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { createWakeWord, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { markWakeTiles, wakeCaptionTile } from './wake-targets';
 import { guardErrorScreen } from './guard-error';
@@ -204,7 +204,7 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
     const json = first.toJson() as PageLike;
     // Reserve blank containers for Jarvis so wake cues can update a mounted page in place.
     const available = Math.min(8 - (first.textObject?.length ?? 0), 12 - (first.containerTotalNum ?? 0));
-    if (wakeReady && available > 0) {
+    if (wakeReady && wakeEnabled && available > 0) {
       const reserved = first.toJson() as PageLike;
       const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
       const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
@@ -9532,8 +9532,14 @@ let voiceClosing: Promise<void> | undefined;
 const MAX_REC_SEC = 60;
 
 const WAKE_WORD_KEY = 'wake-word-enabled';
+const WAKE_FOLLOW_UP_KEY = 'wake-follow-up';
 let wakeEnabled = false;
 let wakeReady = false;
+let wakeFollowUpReady = false;
+let wakeFollowUpSeconds = parseWakeFollowUp(null);
+let wakeFollowSeconds: number | undefined;
+let wakeFollowCaptionTimer: ReturnType<typeof setTimeout> | undefined;
+let wakeLastResult: { heard: string; result: string; until: number } | undefined;
 let wakeGlassesForeground = true;
 let wakePageActive = true;
 type WakeTile = { id: number; name: string; x: number; y: number; w: number; h: number; base?: number[]; painted?: number[] };
@@ -9542,8 +9548,10 @@ type WakeTarget = () => unknown;
 type WakeListNumbers = { rows: Map<number, number>; tabs: Map<ReaderTab, number>; strip?: string };
 const WAKE_HINT = { containerID: 8, containerName: 'jarvis-hint', xPosition: 0, yPosition: 230,
   width: 576, height: 58, content: ' ', paddingLength: 2, isEventCapture: 0 };
+// Even a blank text container needs room for one native line to avoid an overflow indicator.
+// The reserved containers use the native font. Visible pixel captions are drawn into a tile.
 const WAKE_CAPTION = { containerID: 9, containerName: 'jarvis-caption', xPosition: 150, yPosition: 0,
-  width: 426, height: 27, content: ' ', paddingLength: 2, isEventCapture: 0 };
+  width: 426, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
 type WakeCaption = { page: typeof glassesState.items; edits: WakeText[]; tile?: WakeTile };
 let wakeCaption: WakeCaption | undefined;
 let wakeCaptionWrites = Promise.resolve();
@@ -9594,10 +9602,12 @@ const wakeWord = createWakeWord({
   mic: wakeMic,
   packet: (...args) => api.wakeWord(...args),
   transcribe: async (pcm, preview) => (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000)).text.trim(),
+  followUpMs: () => wakeFollowUpReady ? wakeFollowUpSeconds * 1000 : 0,
+  followTick: updateWakeFollowCaption,
   caption: text => {
     const ready = wakeCue;
     void ready?.then(() => {
-      if (ready === wakeCue && wakePrompt && wakeWord.phase() === 'command') void showWakeCaption(text);
+      if (ready === wakeCue && wakePrompt && (wakeWord.phase() === 'command' || wakeWord.phase() === 'followup')) void showWakeCaption(text);
     }).catch(() => {});
   },
   phaseChanged: wakePhaseChanged,
@@ -9652,18 +9662,20 @@ function reconcileWakeWord() {
 
 function renderWakeStatus() {
   const phase = wakeWord.phase();
+  const listening = phase === 'listening' || phase === 'followup';
+  const follow = phase === 'followup' && wakeFollowSeconds !== undefined ? wakeFollowLabel(wakeFollowSeconds) : tr('wakeListening');
   const badge = $('wake-indicator');
   if (badge) {
-    badge.hidden = phase !== 'listening' && phase !== 'command' && phase !== 'transcribing';
-    badge.textContent = phase === 'listening' ? tr('wakeListening')
+    badge.hidden = !listening && phase !== 'command' && phase !== 'transcribing';
+    badge.textContent = listening ? follow
       : tr(phase === 'command' ? 'wakeSpeak' : 'transcribing');
   }
   const note = $('wake-status');
   if (note) {
     note.hidden = !wakeEnabled;
     note.classList.toggle('wake-alert', wakeEnabled && (!wakeReady || phase === 'unavailable' || phase === 'idle'));
-    note.textContent = tr(!wakeReady || phase === 'unavailable' ? 'wakeUnavailable'
-      : phase === 'listening' ? 'wakeListening' : phase === 'command' ? 'wakeSpeak'
+    note.textContent = listening ? follow : tr(!wakeReady || phase === 'unavailable' ? 'wakeUnavailable'
+      : phase === 'command' ? 'wakeSpeak'
       : phase === 'transcribing' ? 'transcribing' : phase === 'starting' ? 'connConnecting' : wakePauseReason() ?? 'wakePaused');
   }
   renderWakeBattery();
@@ -9863,10 +9875,12 @@ function showWakeCaption(heard: string, result?: string, expires = false) {
   clearTimeout(wakeCaptionTimer);
   const owner = current, page = glassesState.items;
   const label = '[Jarvis] ';
-  const suffix = heard && result ? ` · ${result}` : '';
-  const room = WAKE_CAPTION.width - glassWidth(label + suffix) - 12;
+  const status = result?.replace(/\s+/g, ' ').trim();
   const message = heard.trim().replace(/\s+/g, ' ');
-  const content = label + (message ? clipToWidth(message, room, glassWidth) + suffix : result ?? tr('wakeSpeak'));
+  const suffix = message && status ? ` · ${status}` : '';
+  const width = WAKE_CAPTION.width - 12;
+  const room = width - glassWidth(label + suffix);
+  const content = clipToWidth(label + (message ? clipToWidth(message, room, glassWidth) + suffix : status ?? tr('wakeSpeak')), width, glassWidth);
   return queueWakeCaption(async () => {
     if (current !== owner || glassesState.items !== page) return;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
@@ -9877,7 +9891,7 @@ function showWakeCaption(heard: string, result?: string, expires = false) {
     if (image?.kind === 'image' && image.data) {
       const old = caption.tile;
       const base = old?.painted && sameWakePixels(image.data, old.painted) ? old.base! : Array.from(image.data);
-      const painted = wakeCaptionTile(base, index, message, result ?? (message ? '' : tr('wakeSpeak')), inkByte(inkLevel));
+      const painted = wakeCaptionTile(base, index, message, status ?? (message ? '' : tr('wakeSpeak')), inkByte(inkLevel));
       if (!sameWakePixels(image.data, painted)) {
         const outcome = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: image.id,
           containerName: image.name, imageData: painted }));
@@ -9889,16 +9903,16 @@ function showWakeCaption(heard: string, result?: string, expires = false) {
     if (!page.some(item => item.name === WAKE_CAPTION.containerName)) return;
     // Native containers are transparent. Make room in the top row by trimming
     // only overlapping text, keeping the cursor, numbered rows and page intact.
-    const layer = page.filter(item => item.kind === 'text' && item.y < WAKE_CAPTION.height &&
+    const layer = page.filter(item => item.kind === 'text' && item.y < NATIVE_LINE &&
       ['head', 'body', 'menu-count'].includes(item.name));
     for (const item of layer) {
       if (current !== owner || glassesState.items !== page || item.kind !== 'text') return;
       const [first, ...rest] = item.content.split('\n');
       const room = WAKE_CAPTION.xPosition - item.x - 8;
       const trimmed = room > 0 && item.name !== 'menu-count' ? clipToWidth(first, room, glassWidth) : '';
-      if (trimmed === first) continue;
       const painted = [trimmed || ' ', ...rest].join('\n');
       const before = item.content;
+      if (painted === before) continue;
       if (await upgradeText(new TextContainerUpgrade({ containerID: item.id, containerName: item.name, content: painted }))) {
         caption.edits.push({ id: item.id, name: item.name, before, painted });
       }
@@ -9911,6 +9925,33 @@ function showWakeCaption(heard: string, result?: string, expires = false) {
     }
     if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, 1100);
   });
+}
+
+function wakeFollowLabel(seconds: number) {
+  const time = new Intl.NumberFormat(getLang(), { style: 'unit', unit: 'second', unitDisplay: 'narrow' }).format(seconds);
+  return `${tr('wakeListening')} · ${time}`;
+}
+
+function showWakeResult(heard: string, result: string) {
+  wakeLastResult = { heard, result, until: performance.now() + 1100 };
+  return showWakeCaption(heard, result, true);
+}
+
+function updateWakeFollowCaption(seconds?: number) {
+  clearTimeout(wakeFollowCaptionTimer);
+  wakeFollowSeconds = seconds;
+  renderWakeStatus();
+  if (seconds === undefined) return;
+  const ready = wakeCue;
+  void ready?.then(() => {
+    if (ready !== wakeCue || wakeWord.phase() !== 'followup' || wakeFollowSeconds !== seconds) return;
+    const result = wakeLastResult;
+    const remaining = (result?.until ?? 0) - performance.now();
+    if (result && remaining > 0) {
+      void showWakeCaption(result.heard, result.result);
+      wakeFollowCaptionTimer = setTimeout(() => updateWakeFollowCaption(seconds), Math.ceil(remaining));
+    } else void showWakeCaption('', wakeFollowLabel(seconds));
+  }).catch(() => {});
 }
 
 async function closeWakePrompt(prompt: NonNullable<typeof wakePrompt>) {
@@ -9945,9 +9986,14 @@ async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
 }
 
 function wakePhaseChanged(phase: WakePhase) {
+  const openingCue = phase === 'command' || phase === 'followup';
+  if (phase !== 'followup') {
+    clearTimeout(wakeFollowCaptionTimer);
+    wakeFollowSeconds = undefined;
+  }
   renderWakeStatus();
-  if (phase !== 'command' && !wakePrompt && current?.kind === 'text' && current.hud) void repaintHud(current);
-  if (phase === 'command') {
+  if (!openingCue && !wakePrompt && current?.kind === 'text' && current.hud) void repaintHud(current);
+  if (openingCue) {
     wakeBattery.interrupt();
     // Let an in-flight page finish before claiming it as the cue's return page.
     const pending = Promise.allSettled([...wakePageLoads, pageBuilds, sessionCursorWrites, readerWrites, listTileWrites]);
@@ -10002,8 +10048,9 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
       if (!active() || wakePrompt !== prompt) return;
       if (changed) {
         await closeWakePrompt(prompt);
-        if (active()) void showWakeCaption(heard, typeof changed === 'string' ? changed : wakeCommandLabel(command), true);
-        return;
+        if (!active()) return false;
+        void showWakeResult(heard, typeof changed === 'string' ? changed : wakeCommandLabel(command));
+        return true;
       }
       failed = true;
     } catch (error) {
@@ -10021,10 +10068,9 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   if (!active() || wakePrompt !== prompt || current !== prompt.owner) return;
   if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
   const note = tr(failed ? 'wakeFailed' : 'wakeUnknown');
-  await clearWakeCaption();
-  await clearWakeMarks(prompt);
   await closeWakePrompt(prompt);
-  await showWakeCaption(heard, note, true);
+  if (active()) await showWakeResult(heard, note);
+  return false;
 }
 
 async function resolveListPage(pages: ListPageJump, target: number, active: () => boolean) {
@@ -10119,6 +10165,7 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
     return s.reader.position === offset;
   }
   switch (command) {
+    case 'stop': return true;
     case 'hud': await showHud(); return true;
     case 'next': case 'previous': {
       const step = command === 'next' ? 1 : -1;
@@ -10770,6 +10817,11 @@ function onEvent(e: EvenHubEvent) {
   const s = current;
   if (!s) return;
   const prompt = wakePrompt;
+  if (wakeWord.following() && type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
+    if (prompt?.dispatching) cancelModuleSwitch();
+    wakeWord.interrupt();
+    return;
+  }
   if (prompt?.owner === s && !prompt.closing) {
     if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       if (prompt.dispatching) cancelModuleSwitch();
@@ -11362,6 +11414,7 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   aiConnection = connection.state === 'demo' ? 'demo' : 'connected';
   voiceAvailable = capabilities?.voice === true;
   wakeReady = voiceAvailable && capabilities?.wakeWord === true;
+  wakeFollowUpReady = wakeReady && capabilities?.wakeFollowUp === true;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
   marketsProviders = capabilities?.markets?.providers ?? [];
   modules = withPhoneAiModule(phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection),
@@ -11525,6 +11578,9 @@ async function loadPreferences() {
   aiDefaultEngine = parseAiDefaultEngine(await prefs.get(AI_DEFAULT_ENGINE_KEY));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
+  wakeFollowUpSeconds = parseWakeFollowUp(await prefs.get(WAKE_FOLLOW_UP_KEY));
+  const wakeFollowSelect = $('wake-follow-up');
+  if (wakeFollowSelect) wakeFollowSelect.value = wakeFollowUpSeconds ? String(wakeFollowUpSeconds) : 'off';
   const wakeSwitch = $('wake-word-enabled');
   if (wakeSwitch) wakeSwitch.checked = wakeEnabled;
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
@@ -11555,10 +11611,23 @@ async function main() {
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
   const wakeCommands = $('wake-command-list');
   if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, 'select N / N', 'page N', 'N percent'].join(' · ');
+  $('wake-follow-up')?.addEventListener('change', () => {
+    const selected = $('wake-follow-up').value;
+    wakeFollowUpSeconds = parseWakeFollowUp(selected);
+    if (wakeWord.following()) wakeWord.interrupt();
+    void prefs.set(WAKE_FOLLOW_UP_KEY, selected).catch(error => diag((error as Error).message));
+  });
   $('wake-word-enabled')?.addEventListener('change', () => {
-    wakeEnabled = $('wake-word-enabled').checked;
+    const enabled = $('wake-word-enabled').checked;
+    if (wakeEnabled === enabled) return;
+    wakeEnabled = enabled;
     if (wakeBattery.mode()) wakeBattery.interrupt();
+    const owner = current;
+    const closed = wakePrompt ? closeWakePrompt(wakePrompt) : clearWakeCaption();
     reconcileWakeWord();
+    void closed.then(() => {
+      if (owner && current === owner && wakeReady && !wakePauseReason()) return show(owner, false, true);
+    }).catch(error => diag((error as Error).message));
     void prefs.set(WAKE_WORD_KEY, wakeEnabled ? 'on' : 'off').catch(error => diag((error as Error).message));
   });
   $('wake-battery-toggle')?.addEventListener('click', () => {
