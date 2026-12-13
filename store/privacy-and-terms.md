@@ -1,6 +1,6 @@
 # HUD Desk
 ## Privacy Policy
-Updated 12 December 2026 | Developer: Quiet Signal
+Updated 13 December 2026 | Developer: Quiet Signal
 
 HUD Desk was called Orca Glass until 27 November 2026.
 
