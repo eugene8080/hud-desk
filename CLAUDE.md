@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker hud-rail-wrap (Codex GPT-6, task `task_11391cc61502`, NOT merged). Ring swipes wrap
+  through the offered modules in both directions, including in No-PC mode. All seven HUD styles passed the
+  rendering check. The G2 simulator confirmed both directions in Demo and No-PC mode, and a screenshot went to
+  Telegram. Physical G2 verification is open. See [docs/hud-home/README.md](docs/hud-home/README.md).
 - 2026-12-13 UTC beta 1.0.310 (app only, bridge 1.0.306): AI Chat answers open at their first row.
 - 2026-12-13 UTC worker ai-reply-top (Codex GPT-6, task `task_ea8cc16407c9`, NOT merged). AI Chat opens streamed,
   whole and reopened replies at their first row. Native and Terminus paging and the phone preview were checked

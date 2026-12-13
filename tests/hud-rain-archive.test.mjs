@@ -116,7 +116,7 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
 
   // Moving the archival index selector from CODE (01, tile 2) to MKTS (06, tile 3) changes only the bottom tiles (2 & 3).
   assert.ok(frame.report.texts.some(t => t.slot === 'modules' && t.text === '01'), 'selected slot 1 shows archival index 01');
-  for (let i = 0; i < 5; i++) hud.moveBall(1);
+  hud.cycleBall(-1);
   assert.equal(hud.ballModule(), 'markets');
   const moved = hud.frame();
   assert.ok(moved.report.texts.some(t => t.slot === 'modules' && t.text === '06'), 'selected slot 6 shows archival index 06');

@@ -8775,7 +8775,7 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
     case 'Tab': {
       const step = ev.shiftKey ? -1 : 1;
       if (moduleList && !modulePending) cycleModule(moduleList, step);
-      else if (s.kind === 'text' && s.hud) { hudHome.cycleBall(step); void repaintHud(s); }
+      else if (s.kind === 'text' && s.hud && hudHome.cycleBall(step)) void repaintHud(s);
       return true;
     }
     case '?': showKeys(); return true;
@@ -9792,13 +9792,13 @@ function onEvent(e: EvenHubEvent) {
   // Ignore repeated swipes/clicks during a fetch so one edge gesture changes
   // exactly one page and cannot activate a row from the page being replaced.
   if (s.kind === 'list' && s.paging) return;
-  // The HUD home (2026-12-11): a swipe moves the rail's ball (stopping at the ends), a click opens the module under it.
+  // A HUD swipe cycles through the offered modules. A click opens the selected module.
   // A double-click ON THE HUD closes the app, as a module list's double-click did before the HUD (coordinator review
   // of b71a5de: the glasses must keep a way out). The keyboard never sends it here (gmailKey: Esc on the HUD does
   // nothing). A hold leaves the firmware's menu.
   if (s.kind === 'text' && s.hud) {
     if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
-      if (hudHome.moveBall(type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1)) void repaintHud(s);
+      if (hudHome.cycleBall(type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1)) void repaintHud(s);
     } else if (type === OsEventTypeList.CLICK_EVENT) void openFromHud();
     else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) { hudHome.stop(); cancelModuleSwitch(); bridge.shutDownPageContainer(1); }
     return;

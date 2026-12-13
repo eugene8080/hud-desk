@@ -10,7 +10,7 @@ The paired phone shows **PC bridge off (test)** in Connection and Diagnostics. T
 
 | Module or feature | Without the PC | What to supply and what happens |
 | --- | --- | --- |
-| **HUD home** · Glasses, with phone editor | **Partly** | Phone clock, local date, exchange-session countdowns, style, slot editing and the module rail work. The simulator drew the HUD from phone settings with the bridge switch on. Live fields follow the rows below. |
+| **HUD home** · Glasses, with phone editor | **Partly** | Phone clock, local date, exchange-session countdowns, style, slot editing and the module rail work. Ring swipes wrap between the first and last offered modules, with Coding, Email and Messaging hidden. The simulator drew the HUD from phone settings with the bridge switch on. Live fields follow the rows below. |
 | HUD weather, temperature, conditions, humidity, wind, rain and sunrise/sunset | **Works** | Provide a place by name or allow phone location. Open-Meteo needs no key. Archival Index drew the fixture temperature, cloud and humidity from a direct forecast call. |
 | HUD battery indicators | **Partly** | Glasses battery comes from the Even host. Phone battery depends on the host exposing its battery API. No key. The simulator supplied G2 battery status. |
 | HUD quotes, prices, index moves and ticker changes | **Partly** | Select a phone Markets source and supply its key. Coverage follows the plan and market hours. The HUD and Markets share the phone source. The simulator requested the source directly. |
