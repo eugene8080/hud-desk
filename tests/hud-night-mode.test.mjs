@@ -404,7 +404,8 @@ test('Night mode composes cleanly with Larger text size and Extra dimming across
     const frame = home.frame();
     const pixels = tilesToPanel(frame.tiles);
     assert.deepEqual(plain(frame.report.warnings), [], `${style.id} Night+Larger+Dim: 0 warnings`);
-    assert.equal(frame.report.texts.filter(t => t.clipped).length, 0, `${style.id} Night+Larger+Dim: 0 clipped lines`);
+    const badClip = frame.report.texts.filter(t => t.clipped && !t.text.endsWith('…') && !t.text.endsWith('..'));
+    assert.deepEqual(plain(badClip), [], `${style.id} Night+Larger+Dim: 0 hard-clipped lines (only deliberate ellipses)`);
     // Extra dimming scales lit pixels <= level 5 while keeping L0 pure 0
     let maxLvl = 0, zeros = 0;
     for (let i = 0; i < pixels.length; i++) {

@@ -6,7 +6,8 @@
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import { emptyListText, hasCalendar } from '../hud-data';
 import { EXCHANGES, isExchange, marketState, sessionsOn, wallClock, wallToUtc, type ExchangeId } from '../exchanges';
-import type { HudStyle, HudStyleFrame, HudTextSize, ResolvedSlot } from './types';
+import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
+import { drawTrack1Scaled } from './track1-scaled';
 
 export const CAPITAL_MAVEN_ID = 'capital-maven';
 export const CAPITAL_MAVEN_NAME = 'Capital Maven';
@@ -178,7 +179,18 @@ function drawMixedText(
   const base = Math.round(y + cap / 2);
   const em = (cap * m.upm) / m.cap;
 
-  ctx.fillStyle = frame.ink(clampLevel(level));
+  const clampedLvl = clampLevel(level);
+  const solidInk = frame.ink(clampedLvl);
+  const size = frame.textSize ?? 'normal';
+  const boostInk = size !== 'normal' && clampedLvl >= 12
+    ? (() => {
+        const hex = /^#?([0-9a-f]{6})$/i.exec(frame.design.global.ink || '');
+        const n = hex ? parseInt(hex[1], 16) : 0x4dff7a;
+        const k = clampedLvl / 15;
+        return `rgba(${Math.round(((n >> 16) & 255) * k)},${Math.round(((n >> 8) & 255) * k)},${Math.round((n & 255) * k)},0.55)`;
+      })()
+    : '';
+  ctx.fillStyle = solidInk;
   ctx.font = `400 ${em.toFixed(2)}px "${m.family}`;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
@@ -190,7 +202,13 @@ function drawMixedText(
   let hasCjk = false;
   const flush = () => {
     if (!run) return;
+    ctx.fillStyle = solidInk;
     ctx.fillText(run, Math.round(runX), base);
+    if (boostInk) {
+      ctx.fillStyle = boostInk;
+      ctx.fillText(run, Math.round(runX), base);
+      ctx.fillStyle = solidInk;
+    }
     run = '';
   };
   for (const ch of Array.from(s)) {
@@ -391,10 +409,10 @@ function drawMarketHoursClock(
   ctx.stroke();
 
   // Four 24-hour cardinal numerals (24 top, 06 right, 12 bottom, 18 left) outside the bezel.
-  const numLvl = scaleBright(b, 14);
+  const numLvl = scaleBright(b, size === 'normal' ? 14 : 15);
   const numCap = +(4.6 * k).toFixed(2);
-  const numOffY = size === 'normal' ? 6.5 : size === 'large' ? 7.2 : 7.8;
-  const numOffX = size === 'normal' ? 4 : 4.5;
+  const numOffY = 6.5;
+  const numOffX = 4;
   const numMaxW = size === 'normal' ? 14 : 20;
   drawMixedText(ctx, report, frame, cjk, slot.id, '24', cx, cy - rOuter - numOffY, numCap, 'center', numMaxW, numLvl);
   drawMixedText(ctx, report, frame, cjk, slot.id, '06', cx + rOuter + numOffX, cy, numCap, 'left', numMaxW, numLvl);
@@ -482,10 +500,10 @@ function drawMarketHoursClock(
   ctx.stroke();
   ctx.restore();
 
-  // Single concise status line right beneath the dial (e.g. "Open: XETRA, LSE · NYSE opens 58m" or "All closed · Sydney opens 3h").
+  // Single concise status line right beneath the dial (fixed Normal footprint x=10, w=178, y=128).
   const statusCap = +(4.8 * k).toFixed(2);
-  const statusMaxW = size === 'normal' ? 178 : 186;
-  const statusX = size === 'normal' ? 10 : 8;
+  const statusMaxW = 178;
+  const statusX = 10;
   const m = blexMetrics(frame);
   let statusLine: string;
   if (openNames.length > 0) {
@@ -505,8 +523,8 @@ function drawMarketHoursClock(
   } else {
     statusLine = 'All closed';
   }
-  const statusY = size === 'larger' ? 127 : 128;
-  const sRes = drawMixedText(ctx, report, frame, cjk, slot.id, statusLine, statusX, statusY, statusCap, 'left', statusMaxW, scaleBright(b, openNames.length ? 15 : 14));
+  const statusY = 128;
+  const sRes = drawMixedText(ctx, report, frame, cjk, slot.id, statusLine, statusX, statusY, statusCap, 'left', statusMaxW, scaleBright(b, size === 'normal' ? (openNames.length ? 15 : 14) : 15));
 
   report.slots.push({ id: slot.id, kind: slot.kind, box: [statusX, 27, Math.max(108, sRes.x1), statusY + 4] });
 }
@@ -550,14 +568,19 @@ function drawCompactRowBar(
   const size = frame.textSize ?? 'normal';
   const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
   const cap = +(4.6 * k).toFixed(2);
-  const x0 = size === 'larger' ? 6 : size === 'large' ? 8 : 10;
-  const trackX = size === 'larger' ? 42 : size === 'large' ? 38 : 36;
-  const trackW = size === 'larger' ? 52 : size === 'large' ? 55 : 58;
+  const x0 = 10;
+  const trackX = 36;
+  const trackW = 58;
   const trackH = 3.5;
-  const valRight = size === 'larger' ? 128 : size === 'large' ? 124 : 118;
-  const lbl = BAR_SHORT[slot.field] ?? f.short.toUpperCase();
+  const valRight = 118;
+  const m = blexMetrics(frame);
+  let lbl = BAR_SHORT[slot.field] ?? f.short.toUpperCase();
+  const lblMaxW = trackX - x0 - 2;
+  if (size !== 'normal' && measureMixed(lbl, m, cap, cjk) > lblMaxW) {
+    lbl = lbl.replace(/\s+/g, '');
+  }
 
-  drawMixedText(ctx, report, frame, cjk, slot.id, lbl, x0, rowY, cap, 'left', trackX - x0 - 2, b);
+  drawMixedText(ctx, report, frame, cjk, slot.id, lbl, x0, rowY, cap, 'left', lblMaxW, b);
 
   // Crisp 10-segment compact Vector Ledger slanted aviation meter.
   const frac = slotFrac(slot, f);
@@ -595,9 +618,13 @@ function drawCompactRowBar(
   ctx.fillRect(tickX, yTop + Math.ceil(trackH) + 1, 1, 1);
   ctx.restore();
 
-  const valStr = f.value === null ? '--' : f.full;
+  let valStr = f.value === null ? '--' : f.full;
+  const valMaxW = valRight - (trackX + trackW) - 2;
+  if (size !== 'normal' && valStr.endsWith('%') && measureMixed(valStr, m, cap, cjk) > valMaxW) {
+    valStr = valStr.slice(0, -1);
+  }
   const valLvl = f.value === null ? scaleBright(b, 6) : b;
-  drawMixedText(ctx, report, frame, cjk, slot.id, valStr, valRight, rowY, cap, 'right', Math.max(22, valRight - (trackX + trackW) - 2), valLvl);
+  drawMixedText(ctx, report, frame, cjk, slot.id, valStr, valRight, rowY, cap, 'right', valMaxW, valLvl);
   report.slots.push({ id: slot.id, kind: slot.kind, box: [x0, rowY - 3.5, valRight, rowY + 3.5] });
 }
 
@@ -618,14 +645,17 @@ function drawStockBox(
   const lblCap = +(4.6 * k).toFixed(2);
   const priceCap = +(5.4 * k).toFixed(2);
   const chgCap = +(4.8 * k).toFixed(2);
-  const x0 = size === 'larger' ? 464 : size === 'large' ? 480 : 496;
-  const x1 = size === 'larger' ? 569 : size === 'large' ? 567 : 566;
+  const x0 = 496;
+  const x1 = 566;
   const y1 = y0 + boxH;
   const c = 4.5;
   const boxW = x1 - x0;
-  const lblMaxW = size === 'normal' ? 46 : boxW - 16;
-  const label = (f.short || slot.params?.ticker || '').toUpperCase();
+  const lblMaxW = size === 'normal' ? 46 : boxW - 14;
+  let label = (f.short || slot.params?.ticker || '').toUpperCase();
   const m = blexMetrics(frame);
+  if (size !== 'normal' && measureMixed(label, m, lblCap, cjk) > lblMaxW && label.includes(' ')) {
+    label = label.split(' ')[0];
+  }
   const lblFit = fitMixed(label, m, lblCap, lblMaxW, cjk).text;
   const lblW = lblFit ? measureMixed(lblFit, m, lblCap, cjk) : 0;
   const notchX0 = x0 + 5;
@@ -665,10 +695,18 @@ function drawStockBox(
   const valY = y0 + boxH * 0.6;
   if (slot.field === 'ticker.price' && f.value !== null) {
     const tInfo = tickers[slot.params?.ticker ?? ''] ?? tickers[f.short];
-    const chg = typeof tInfo?.chg === 'number' && Number.isFinite(tInfo.chg) ? fmtChg(tInfo.chg) : '';
-    const priceStr = fmtPrice(f.value);
-    const priceMax = size === 'normal' ? (chg ? 35 : 60) : (chg ? Math.round(boxW * 0.52) : boxW - 10);
-    const chgMax = size === 'normal' ? 28 : Math.round(boxW * 0.42);
+    let chg = typeof tInfo?.chg === 'number' && Number.isFinite(tInfo.chg) ? fmtChg(tInfo.chg) : '';
+    let priceStr = fmtPrice(f.value);
+    const innerW = boxW - 8;
+    if (size !== 'normal' && chg && measureMixed(priceStr, m, priceCap, cjk) + 2 + measureMixed(chg, m, chgCap, cjk) > innerW) {
+      if (chg.endsWith('%')) chg = chg.slice(0, -1);
+      if (measureMixed(priceStr, m, priceCap, cjk) + 2 + measureMixed(chg, m, chgCap, cjk) > innerW && Math.abs(f.value) >= 100) {
+        priceStr = Math.round(f.value).toString();
+      }
+    }
+    const chgW = chg ? measureMixed(chg, m, chgCap, cjk) : 0;
+    const priceMax = size === 'normal' ? (chg ? 35 : 60) : (chg ? Math.max(24, innerW - chgW - 2) : innerW);
+    const chgMax = size === 'normal' ? 28 : Math.max(20, Math.ceil(chgW + 1));
     drawMixedText(ctx, report, frame, cjk, slot.id, priceStr, x0 + 4.5, valY, priceCap, 'left', priceMax, b);
     if (chg) {
       drawMixedText(ctx, report, frame, cjk, slot.id, chg, x1 - 3.5, valY + 0.3, chgCap, 'right', chgMax, b);
@@ -739,7 +777,7 @@ function drawExpandedList(
   const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
   const cap = +(4.8 * k).toFixed(2);
   const titleH = size === 'larger' ? 13 : size === 'large' ? 12 : 11;
-  const rowH = size === 'larger' ? 14 : size === 'large' ? 12.5 : 11;
+  const rowH = size === 'larger' ? 15.5 : size === 'large' ? 13 : 11;
   const capLines = size === 'larger' ? 4 : size === 'large' ? 5 : 6;
   const maxLines = clamp(Math.round(typeof slot.lines === 'number' ? slot.lines : 6), 1, capLines);
   const all = extractListItems(slot.field, frame.data);
@@ -812,7 +850,7 @@ function drawExpandedList(
         pen = hRes.x1 + sp;
       }
       if (it.body && bodyAvail > 6) {
-        drawMixedText(ctx, report, frame, cjk, slot.id, it.body, pen, y, cap, 'left', bodyAvail, scaleBright(b, 14));
+        drawMixedText(ctx, report, frame, cjk, slot.id, it.body, pen, y, cap, 'left', bodyAvail, scaleBright(b, size === 'normal' ? 14 : 15));
       }
     }
   }
@@ -821,62 +859,17 @@ function drawExpandedList(
 }
 
 // ---- Main draw() pass --------------------------------------------------------------------
-function scaledHeaderDesign(design: HudDesign, headerSlots: HudSlot[], size: HudTextSize): HudDesign {
-  if (size === 'normal') return { ...design, slots: headerSlots };
-  const isLarger = size === 'larger';
-  const k = isLarger ? 1.3 : 1.15;
-  const valCap = isLarger ? 6.6 : 5.9;
-  const lblCap = isLarger ? 6.0 : 5.5;
-  const baseFontSize = design.global.fontSize || 5.5;
-  const clockCap = baseFontSize * 2.25;
-  return {
-    ...design,
-    global: { ...design.global, font: 'blexmono', fontSize: valCap, weight: 400, labelFont: 'blexmono', labelSize: lblCap, labelWeight: 400 },
-    slots: headerSlots.map(s => {
-      const next: HudSlot = { ...s };
-      if (s.id === 'time') {
-        next.font = s.font || 'blexmono';
-        next.scale = clockCap / valCap;
-        next.weight = s.weight || design.global.weight;
-        return next;
-      }
-      if (s.id === 'modules') {
-        next.font = s.font || 'robotomono';
-        next.scale = (baseFontSize * s.scale * k) / valCap;
-        next.weight = s.weight || design.global.weight;
-        next.y = isLarger ? 11 : 10;
-        return next;
-      }
-      if (s.id === 'nyse') {
-        next.font = 'blexmono';
-        next.labelFont = 'blexmono';
-        next.w = isLarger ? 124 : 108;
-        next.x = isLarger ? 506 : 514;
-        next.brightness = s.brightness <= 6 ? s.brightness : 14;
-        return next;
-      }
-      if (s.id === 'spxarc') {
-        next.font = 'blexmono';
-        next.labelFont = 'blexmono';
-        next.y = isLarger ? 257 : 258;
-        next.brightness = s.brightness <= 6 ? s.brightness : 14;
-        if (isLarger && typeof s.span === 'number') next.span = Math.min(s.span, 34);
-        return next;
-      }
-      return next;
-    }),
-  };
-}
-
 function drawCapitalMaven(ctx: HudContext, frame: HudStyleFrame): HudReport {
   const cjk = getCjkTable(frame.hud);
   const size = frame.textSize ?? 'normal';
   const shown = frame.design.slots.filter(s => s.show);
   const byId = new Map<string, HudSlot>(shown.map(s => [s.id, s]));
 
-  // 1. Delegate top bar (modules, time, nyse) and bottom arc (spxarc) to Vector Ledger's exact drawHud().
-  const headerDesign = scaledHeaderDesign(frame.design, shown.filter(s => HEADER_IDS.has(s.id)), size);
-  const report: HudReport = frame.hud.drawHud(ctx, frame.data, headerDesign);
+  // 1. Delegate top bar (modules, time, nyse) and bottom arc (spxarc) to Vector Ledger's exact Normal chrome.
+  const headerDesign = { ...frame.design, slots: shown.filter(s => HEADER_IDS.has(s.id)) };
+  const report: HudReport = size === 'normal'
+    ? frame.hud.drawHud(ctx, frame.data, headerDesign)
+    : drawTrack1Scaled(ctx, frame, headerDesign, size);
 
   // 2. Upper-left: 24-hour stock market opening-hours clock (or vector dial if swapped to a numeric field).
   const clockSlot = byId.get('mkt_clock');
@@ -888,31 +881,27 @@ function drawCapitalMaven(ctx: HudContext, frame: HudStyleFrame): HudReport {
     }
   }
 
-  // 3. Lower-left: 6 compact single-row LLM usage bars.
-  const barYs = size === 'larger'
-    ? [140, 151, 162, 173, 184, 195]
-    : size === 'large'
-    ? [141, 151, 161, 171, 181, 191]
-    : [144, 153, 162, 171, 180, 189];
+  // 3. Lower-left: 6 compact single-row LLM usage bars (fixed Normal rows).
+  const barYs = [144, 153, 162, 171, 180, 189];
   for (let i = 0; i < BAR_IDS.length; i++) {
     const slot = byId.get(BAR_IDS[i]);
     if (slot) drawCompactRowBar(ctx, report, frame, cjk, slot, barYs[i]);
   }
 
-  // 4. Right side: 6 narrower stacked chamfered stock price boxes.
-  const boxH = size === 'larger' ? 25 : size === 'large' ? 24 : 23;
+  // 4. Right side: 6 narrower stacked chamfered stock price boxes (fixed Normal 70x23 boxes).
+  const boxH = 23;
   const boxStep = 29;
-  const boxStartY = size === 'larger' ? 27 : size === 'large' ? 28 : 29;
+  const boxStartY = 29;
   for (let i = 0; i < BOX_IDS.length; i++) {
     const slot = byId.get(BOX_IDS[i]);
     if (slot) drawStockBox(ctx, report, frame, cjk, slot, boxStartY + i * boxStep, boxH);
   }
 
-  // 5. Bottom-left & bottom-right wide mirrored lists.
-  const listW = size === 'larger' ? 192 : size === 'large' ? 190 : 178;
-  const listLeftX = size === 'larger' ? 4 : size === 'large' ? 6 : 10;
-  const listRightX = size === 'normal' ? 388 : (576 - listLeftX - listW);
-  const listY = size === 'larger' ? 207 : 208;
+  // 5. Bottom-left & bottom-right wide mirrored lists (fixed Normal 178 px width at y=208).
+  const listW = 178;
+  const listLeftX = 10;
+  const listRightX = 388;
+  const listY = 208;
   const msgsSlot = byId.get('msgs');
   if (msgsSlot) drawExpandedList(ctx, report, frame, cjk, msgsSlot, listLeftX, listY, listW, false);
   const codingSlot = byId.get('coding');

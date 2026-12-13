@@ -507,19 +507,21 @@ and "we should always be able to select standard things no matter the style we c
   `HUD style`). `Normal` (`1.0x`) preserves all seven existing Demo goldens byte-for-byte; `Large` (`~1.15x`) and
   `Larger` (`~1.30x`) enlarge only the small text (`< ~7 px` cap) while keeping large display text (**clock and date**)
   fixed. Pixel-font (`scientifica`) slots switch to smooth `Blex Mono 400` with bundled CJK bitmap fallback at
-  `Large` and `Larger` so nothing uses non-integer bitmap scaling. Boxes expand gently inward/outward and lists drop
-  rows where needed while keeping every style's `keepClear` centre 100% clear, safe edges respected, zero clipped Demo
-  lines, and perspective far-edge floors intact:
+  `Large` and `Larger` so nothing uses non-integer bitmap scaling. **Fixed-boxes rule (Eugene, 2026-12-13):** every
+  drawn element (box, panel, blade, bar, gauge, dial, arc, list frame, rail, divider, margin hairline) keeps its exact
+  `Normal` position, size, and `keepClear` centre unchanged in both Day and Night modes. Only the small text inside
+  grows (contrast `>= 10`): lists show fewer rows, single lines shorten with the existing ellipsis (`…` / `..`), and
+  tight bar/ticker labels or values compact or drop `%` while keeping bar lengths intact:
 
-  | Style | Stays fixed | Grows at Large (+15%) / Larger (+30%) |
+  | Style | Stays fixed | Grows inside fixed Normal elements (Large / Larger) |
   | --- | --- | --- |
-  | Vector Ledger | `time` (12.38 px clock) | `nyse`, 4 index/exchange dials, `nvda`/`tcnt` boxes, `nvdac`/`tcntc` bars, `msgs`/`agenda` lists (6 / 4 rows, smooth Blex Mono), `spxarc`, `modules` rail |
-  | Capital Maven | `time` (12.38 px clock) | `nyse`, `mkt_clock` cardinal numerals & status line, 6 LLM usage bars, 6 stock boxes, `msgs`/`coding` lists (5 / 4 rows), `spxarc`, `modules` rail |
-  | Archival Index | `time` (9.75 px clock), `date` (5.5 px) | `wx_*` weather strip, `mtg_*` meeting line, `mkt` exchange, `idx1`/`idx2`/`tkr1` market rows, 5 dot-matrix bars, `msgs`/`coding` lists, `modules` rail & index counter |
-  | Smoked Optics | `clock` (14.5 px), `date` (5.5 px) | `wx_*` weather strip, `mtg_*` meeting & pill, `mkt_*` market stack, 5 usage bars, `msgs`/`coding` lists, `modules` rail |
-  | Phosphor Strata | `clock` (13.5 px), `date` (5.2 px) | `temperature`/`conditions`/`humidity`, `meeting-in`/`meeting-title`, `exchange`, 5 usage bars, 5 market bars, `messages`/`coding` lists (3 rows), `rail` |
-  | Veil Meridian | `time` (13.5 px), `date` (4.8 px) | Top canopy wings (`wx1..3`, `mtg1..2`), 5 side usage bars, right market stack (`mkt`, `ix1`, `ix2`, `tk1`/`tk2`), `msgs`/`code` lists (3 / 4→3 rows), curved `modules` rail |
-  | Prism Chassis | `time` (13.5/14.5 px), `date` (5.2 px) | `wx1..3`, `mtg1`/`mtg2`, `mkt` exchange, 5 projected usage meters, 5 projected market rows, `msgs`/`code` drawers, `modules` dock |
+  | Vector Ledger | `time` (12.38 px clock), all boxes/dials/bars/arc/rail | `nyse`, 4 dials, `nvda`/`tcnt` boxes, `nvdac`/`tcntc` bars, `msgs`/`agenda` lists (max `7→5→4` rows, smooth Blex Mono), `spxarc`, `modules` rail |
+  | Capital Maven | `time` (12.38 px clock), dial, 6 bars, 6 boxes, arc, rail | `nyse`, `mkt_clock` numerals & status, 6 LLM bars (`CL5H` compact), 6 stock boxes (drop `%` if tight), `msgs`/`coding` lists (max `6→5→4` rows), `spxarc`, `modules` rail |
+  | Archival Index | `time` (9.75 px), `date` (5.5 px), hairlines, 5 dot-matrix bars, rail ticks | `wx_*`, `mtg_*`, `mkt`, `idx1`/`idx2`/`tkr1`, 5 bar labels/values (`CL5H`), `msgs` (`3→2` rows) & `coding` (`2` rows), `modules` rail & index counter |
+  | Smoked Optics | `clock` (14.5 px), `date` (5.5 px), all 5 frosted panes, bars, divider, pill | `wx_*` (omits cloud icon if tight), `mtg_*` (drops `IN` in pill if tight), `mkt_*`, 5 bar labels/values, `msgs` (`3→2` rows) & `coding` (`4→3` rows), `modules` rail |
+  | Phosphor Strata | `clock` (13.5 px), `date` (5.2 px), all slabs, 10 bars, pills, rail | `temperature`/`conditions`/`humidity`, `meeting-in`/`meeting-title`, `exchange`, 5 usage & 5 market bar labels/values, `messages`/`coding` lists (max `4→3` rows), `rail` |
+  | Veil Meridian | `time` (13.5 px), `date` (4.8 px), arcs, 5 bars, 3 dividers, rail orb | Top canopy wings, 5 usage bar labels/values, 4 right market rows, `msgs` (max `7→6→5`) & `code` (max `6→5→4`), curved `modules` rail |
+  | Prism Chassis | `time` (13.5/14.5 px), `date` (5.2 px), all 7 blades, 50 cells, 4 dividers, dock | `wx1..3`, `mtg1`/`mtg2`, `mkt`, 5 usage labels/values, 5 market rows (compact ticker / drop `%`), `msgs` (`3→2` rows) & `code` (`2` rows), `modules` dock |
 - **Night mode** (2026-12-13): one phone-wide preference (`hud-night-mode`: `Off` / `On` / `Automatic after dark`,
   default `Off`) applying across all seven HUD styles, reachable from phone `Settings > HUD home > Night mode` (next to
   `HUD text size`) and from the G2 HUD long-press menu (`Night mode`, `<= 24` UTF-8 bytes in all 9 languages, current

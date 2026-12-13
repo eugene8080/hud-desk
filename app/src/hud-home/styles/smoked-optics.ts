@@ -3,7 +3,7 @@
 // IBM Plex Mono typography, luminous usage pills, and a frosted bottom module rail with a glowing optical orb.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import { emptyListText } from '../hud-data';
-import type { HudStyle, HudStyleFrame, HudTextSize, ResolvedSlot } from './types';
+import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
 import { CHAKRA_FAMILY, loadSmokedOpticsFont } from './smoked-optics/font';
 
 export { loadSmokedOpticsFont };
@@ -31,23 +31,6 @@ const PANES: PaneSet = {
   br:   { id: 'br',   x0: 378, y0: 206, x1: 550, y1: 272, r: 6, cutCorner: 'tl',   cut: 11 },
   rail: { id: 'rail', x0: 199, y0: 256, x1: 378, y1: 272, r: 5, cutCorner: 'none', cut: 0  },
 };
-const PANES_LARGE: PaneSet = {
-  tl:   { id: 'tl',   x0: 16,  y0: 10,  x1: 190, y1: 48,  r: 6, cutCorner: 'br',   cut: 11 },
-  tr:   { id: 'tr',   x0: 416, y0: 10,  x1: 560, y1: 82,  r: 6, cutCorner: 'bl',   cut: 18 },
-  bl:   { id: 'bl',   x0: 12,  y0: 164, x1: 194, y1: 276, r: 6, cutCorner: 'tr',   cut: 52 },
-  br:   { id: 'br',   x0: 378, y0: 196, x1: 562, y1: 276, r: 6, cutCorner: 'tl',   cut: 11 },
-  rail: { id: 'rail', x0: 199, y0: 254, x1: 378, y1: 276, r: 5, cutCorner: 'none', cut: 0  },
-};
-const PANES_LARGER: PaneSet = {
-  tl:   { id: 'tl',   x0: 10,  y0: 10,  x1: 198, y1: 50,  r: 6, cutCorner: 'br',   cut: 11 },
-  tr:   { id: 'tr',   x0: 394, y0: 10,  x1: 566, y1: 88,  r: 6, cutCorner: 'bl',   cut: 18 },
-  bl:   { id: 'bl',   x0: 6,   y0: 152, x1: 196, y1: 278, r: 6, cutCorner: 'tr',   cut: 50 },
-  br:   { id: 'br',   x0: 378, y0: 186, x1: 568, y1: 278, r: 6, cutCorner: 'tl',   cut: 11 },
-  rail: { id: 'rail', x0: 199, y0: 252, x1: 378, y1: 278, r: 5, cutCorner: 'none', cut: 0  },
-};
-function panesFor(size: HudTextSize | undefined): PaneSet {
-  return size === 'larger' ? PANES_LARGER : size === 'large' ? PANES_LARGE : PANES;
-}
 function railUnionBox(panes: PaneSet): Pane {
   return { id: 'rail', x0: panes.rail.x0, y0: panes.rail.y0, x1: panes.br.x0 + 14, y1: panes.rail.y1, r: panes.rail.r, cutCorner: 'none', cut: 0 };
 }
@@ -212,7 +195,17 @@ function drawMixedText(
   const em = font.cap * m.upm / m.cap;
   const css = `${Math.round(font.wt ?? m.wt)} ${em.toFixed(2)}px "${m.family}`;
 
-  ctx.fillStyle = frame.ink(clampLevel(level));
+  const clampedLvl = clampLevel(level);
+  const solidInk = frame.ink(clampedLvl);
+  const size = frame.textSize ?? 'normal';
+  const boostInk = size !== 'normal' && clampedLvl >= 12
+    ? (() => {
+        const [r, g, b] = inkRgb(frame.design.global.ink);
+        const k = clampedLvl / 15;
+        return `rgba(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)},0.65)`;
+      })()
+    : '';
+  ctx.fillStyle = solidInk;
   ctx.font = css;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
@@ -224,7 +217,13 @@ function drawMixedText(
   let hasCjk = false;
   const flush = () => {
     if (!run) return;
+    ctx.fillStyle = solidInk;
     ctx.fillText(run, Math.round(runX), base);
+    if (boostInk) {
+      ctx.fillStyle = boostInk;
+      ctx.fillText(run, Math.round(runX), base);
+      ctx.fillStyle = solidInk;
+    }
     run = '';
   };
   for (const ch of Array.from(s)) {
@@ -743,7 +742,7 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
   const cjk = getCjkTable(frame.hud);
   const size = frame.textSize ?? 'normal';
   const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
-  const panes = panesFor(size);
+  const panes = PANES;
 
   const slots = frame.design.slots.filter(s => s.show);
   const byId = new Map<string, HudSlot>(slots.map(s => [s.id, s]));
@@ -780,9 +779,9 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     report.slots.push({ id: dateSlot.id, kind: dateSlot.kind, box: [dateX - 1, 17, dateX + 72, 25] });
   }
 
-  // Weather strip (three standard slots; scales with HUD text size)
+  // Weather strip (three standard slots; scales with HUD text size inside fixed TL pane)
   const wxCap = +(5.0 * k).toFixed(2);
-  const wxY = size === 'larger' ? 35 : size === 'large' ? 34 : 33;
+  const wxY = size === 'larger' ? 34 : size === 'large' ? 33.5 : 33;
   let wxPen = dateX;
   const wxRight = panes.tl.x1 - 11;
   const wxTempSlot = byId.get('wx_temp');
@@ -792,7 +791,7 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const tempMax = size === 'normal' ? 20 : Math.ceil(20 * k);
     const res = drawMixedText(ctx, report, frame, cjk, wxTempSlot.id, txt, wxPen, wxY, { id: 'blexmono', cap: wxCap, wt: 400 }, 'left', tempMax, clampLevel(wxTempSlot.brightness));
     report.slots.push({ id: wxTempSlot.id, kind: wxTempSlot.kind, box: [wxPen, wxY - 3, Math.max(wxPen + 8, res.x1), wxY + 4] });
-    wxPen = res.x1 + 2.5;
+    wxPen = res.x1 + (size === 'normal' ? 2.5 : 2);
   }
 
   const wxHumSlot = byId.get('wx_hum');
@@ -803,10 +802,17 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const avail = Math.max(16, wxRight - humW - wxPen - 2);
     const lvl = clampLevel(wxCondSlot.brightness);
     if (f.type === 'cond') {
-      const lbl = f.cond ? condLabel(f.cond, f.text) : '--';
-      const iconW = f.cond ? 8 : 0;
+      let lbl = f.cond ? condLabel(f.cond, f.text) : '--';
+      const mWx = fontMetricsFor(frame, 'blexmono');
+      let iconW = f.cond ? 8 : 0;
+      if (size !== 'normal' && lbl === 'CLOUDY' && measureMixed(lbl, mWx, wxCap, cjk) + iconW > avail) {
+        lbl = 'CLOUD';
+      }
+      if (size !== 'normal' && iconW > 0 && measureMixed(lbl, mWx, wxCap, cjk) + iconW > avail) {
+        iconW = 0;
+      }
       const res = drawMixedText(ctx, report, frame, cjk, wxCondSlot.id, lbl, wxPen, wxY, { id: 'blexmono', cap: wxCap, wt: 400 }, 'left', Math.max(14, avail - iconW), lvl);
-      if (f.cond && res.x1 + 8 <= wxRight - humW) {
+      if (f.cond && iconW > 0 && res.x1 + 8 <= wxRight - humW) {
         drawMiniWeatherIcon(ctx, frame, f.cond, res.x1 + 5.2, wxY - 0.2, scaleBright(wxCondSlot.brightness, 14, 15));
       }
       report.slots.push({ id: wxCondSlot.id, kind: wxCondSlot.kind, box: [wxPen, wxY - 3, Math.min(wxRight - humW, res.x1 + iconW), wxY + 4] });
@@ -830,16 +836,22 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
   let badgeLeft = trRight;
   const mtgInCap = +(5.2 * k).toFixed(2);
   const mtgTitleCap = +(5.6 * k).toFixed(2);
-  const mtgY = size === 'larger' ? 22 : size === 'large' ? 21 : 20.5;
+  const mtgY = 20.5;
   const mtgInSlot = byId.get('mtg_in');
   if (mtgInSlot) {
     const f = frame.resolve(mtgInSlot);
-    const badgeText = f.type === 'dur' && f.value !== null ? `IN ${f.full}` : f.full.toUpperCase();
     const m = fontMetricsFor(frame, 'chakra');
-    const cleanBadge = fitMixed(badgeText, m, mtgInCap, Math.ceil(36 * k), cjk).text;
-    const tw = measureMixed(cleanBadge, m, mtgInCap, cjk);
-    const pillW = clamp(Math.ceil(tw + 8), 26, Math.ceil(40 * k));
-    const pillH = size === 'larger' ? 13 : size === 'large' ? 12 : 11;
+    const normalBadge = f.type === 'dur' && f.value !== null ? `IN ${f.full}` : f.full.toUpperCase();
+    const normalPillW = clamp(Math.ceil(measureMixed(fitMixed(normalBadge, m, 5.2, 36, cjk).text, m, 5.2, cjk) + 8), 26, 40);
+    let badgeText = normalBadge;
+    if (size !== 'normal' && f.type === 'dur' && f.value !== null && measureMixed(badgeText, m, mtgInCap, cjk) > normalPillW - 4) {
+      badgeText = f.full.toUpperCase();
+    }
+    const pillW = size === 'normal'
+      ? normalPillW
+      : normalPillW;
+    const cleanBadge = fitMixed(badgeText, m, mtgInCap, pillW - 4, cjk).text;
+    const pillH = 11;
     const px0 = trRight - pillW;
     const py0 = Math.round(mtgY - pillH / 2);
     badgeLeft = px0;
@@ -876,8 +888,8 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     report.slots.push({ id: mtgTitleSlot.id, kind: mtgTitleSlot.kind, box: [Math.max(titleLeft, res.x0), Math.round(mtgY - 5), titleRight, Math.round(mtgY + 5)] });
   }
 
-  // Subtle etched hairline separating meeting header from markets stack.
-  const trDivY = size === 'larger' ? 32.5 : size === 'large' ? 31.5 : 29.5;
+  // Subtle etched hairline separating meeting header from markets stack (fixed Normal position).
+  const trDivY = 29.5;
   if (hasAny(['mtg_title', 'mtg_in']) && hasAny(['mkt_ex', 'mkt_idx1', 'mkt_idx2', 'mkt_tkr'])) {
     ctx.save();
     ctx.strokeStyle = frame.ink(3);
@@ -889,26 +901,12 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     ctx.restore();
   }
 
-  const trRows: { id: string; y: number; leftBound: number; cap: number }[] = size === 'normal'
-    ? [
-      { id: 'mkt_ex',   y: 37,   leftBound: 446, cap: 5.2 },
-      { id: 'mkt_idx1', y: 47,   leftBound: 446, cap: 5.0 },
-      { id: 'mkt_idx2', y: 56.5, leftBound: 450, cap: 5.0 },
-      { id: 'mkt_tkr',  y: 66,   leftBound: 457, cap: 5.0 },
-    ]
-    : size === 'large'
-    ? [
-      { id: 'mkt_ex',   y: 39.5, leftBound: panes.tr.x0 + 6,  cap: +(5.2 * k).toFixed(2) },
-      { id: 'mkt_idx1', y: 51,   leftBound: panes.tr.x0 + 6,  cap: +(5.0 * k).toFixed(2) },
-      { id: 'mkt_idx2', y: 62,   leftBound: panes.tr.x0 + 10, cap: +(5.0 * k).toFixed(2) },
-      { id: 'mkt_tkr',  y: 73,   leftBound: panes.tr.x0 + 17, cap: +(5.0 * k).toFixed(2) },
-    ]
-    : [
-      { id: 'mkt_ex',   y: 41,   leftBound: panes.tr.x0 + 6,  cap: +(5.2 * k).toFixed(2) },
-      { id: 'mkt_idx1', y: 53.5, leftBound: panes.tr.x0 + 6,  cap: +(5.0 * k).toFixed(2) },
-      { id: 'mkt_idx2', y: 66,   leftBound: panes.tr.x0 + 10, cap: +(5.0 * k).toFixed(2) },
-      { id: 'mkt_tkr',  y: 78.5, leftBound: panes.tr.x0 + 17, cap: +(5.0 * k).toFixed(2) },
-    ];
+  const trRows: { id: string; y: number; leftBound: number; cap: number }[] = [
+    { id: 'mkt_ex',   y: 37,   leftBound: 446, cap: +(5.2 * k).toFixed(2) },
+    { id: 'mkt_idx1', y: 47,   leftBound: 446, cap: +(5.0 * k).toFixed(2) },
+    { id: 'mkt_idx2', y: 56.5, leftBound: 450, cap: +(5.0 * k).toFixed(2) },
+    { id: 'mkt_tkr',  y: 66,   leftBound: 457, cap: +(5.0 * k).toFixed(2) },
+  ];
   const tickers = (frame.data.tickers as Record<string, { price?: number; chg?: number }> | undefined) ?? {};
 
   for (const row of trRows) {
@@ -919,21 +917,32 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const b = clampLevel(slot.brightness);
     const labelLvl = b;
     const valLvl = b;
+    const m = fontMetricsFor(frame, 'blexmono');
+    const cap = row.cap;
 
     let display: string;
     let splitVal = '';
     let splitHead = '';
     if (slot.field === 'ticker.price' && f.value !== null) {
-      const tName = f.short.toUpperCase();
+      let tName = f.short.toUpperCase();
       const tInfo = tickers[slot.params.ticker ?? ''] ?? tickers[f.short];
       const priceStr = fmtPrice(f.value);
-      const chgStr = typeof tInfo?.chg === 'number' && Number.isFinite(tInfo.chg) ? ` ${fmtChg(tInfo.chg)}` : '';
+      let chgVal = typeof tInfo?.chg === 'number' && Number.isFinite(tInfo.chg) ? fmtChg(tInfo.chg) : '';
+      if (size !== 'normal' && measureMixed(`${tName} ${priceStr}${chgVal ? ' ' + chgVal : ''}`, m, cap, cjk) > maxW) {
+        if (tName.includes(' ')) tName = tName.split(' ')[0];
+        if (chgVal.endsWith('%') && measureMixed(`${tName} ${priceStr} ${chgVal}`, m, cap, cjk) > maxW) {
+          chgVal = chgVal.slice(0, -1);
+        }
+      }
       splitHead = `${tName} ${priceStr}`;
-      splitVal = chgStr.trim();
-      display = `${splitHead}${chgStr}`;
+      splitVal = chgVal;
+      display = chgVal ? `${splitHead} ${chgVal}` : splitHead;
     } else if (f.type === 'chg' && f.value !== null) {
       splitHead = f.short.toUpperCase();
       splitVal = fmtChg(f.value);
+      if (size !== 'normal' && splitVal.endsWith('%') && measureMixed(`${splitHead} ${splitVal}`, m, cap, cjk) > maxW) {
+        splitVal = splitVal.slice(0, -1);
+      }
       display = `${splitHead} ${splitVal}`;
     } else if (f.type === 'text') {
       display = f.text;
@@ -943,8 +952,6 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
       display = `${splitHead} ${splitVal}`;
     }
 
-    const m = fontMetricsFor(frame, 'blexmono');
-    const cap = row.cap;
     if (splitHead && splitVal && measureMixed(display, m, cap, cjk) <= maxW) {
       const vRes = drawMixedText(ctx, report, frame, cjk, slot.id, splitVal, trRight, row.y, { id: 'blexmono', cap, wt: 400 }, 'right', maxW, valLvl);
       const spaceW = measureMixed(' ', m, cap, cjk);
@@ -956,43 +963,32 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     }
   }
 
-  // ---- 3. Bottom-Left Pane (5 Usage Bars + 2-3 Rolling Messages) -------------------------
-  const barRows: { id: string; y: number }[] = size === 'normal'
-    ? [
-      { id: 'use_cl5h', y: 186 },
-      { id: 'use_cl1w', y: 195 },
-      { id: 'use_cx',   y: 204 },
-      { id: 'use_cr',   y: 213 },
-      { id: 'use_ag',   y: 222 },
-    ]
-    : size === 'large'
-    ? [
-      { id: 'use_cl5h', y: 175 },
-      { id: 'use_cl1w', y: 186 },
-      { id: 'use_cx',   y: 197 },
-      { id: 'use_cr',   y: 208 },
-      { id: 'use_ag',   y: 219 },
-    ]
-    : [
-      { id: 'use_cl5h', y: 164 },
-      { id: 'use_cl1w', y: 176.5 },
-      { id: 'use_cx',   y: 189 },
-      { id: 'use_cr',   y: 201.5 },
-      { id: 'use_ag',   y: 214 },
-    ];
+  // ---- 3. Bottom-Left Pane (5 Usage Bars + 2-3 Rolling Messages, fixed Normal geometry) --
+  const barRows: { id: string; y: number }[] = [
+    { id: 'use_cl5h', y: 186 },
+    { id: 'use_cl1w', y: 195 },
+    { id: 'use_cx',   y: 204 },
+    { id: 'use_cr',   y: 213 },
+    { id: 'use_ag',   y: 222 },
+  ];
   const barCap = +(5.2 * k).toFixed(2);
   const barLabelX = panes.bl.x0 + 7;
-  const barTrackX = size === 'normal' ? 59 : size === 'large' ? 50 : 49;
-  const barTrackW = size === 'normal' ? 36 : 42;
+  const barTrackX = 59;
+  const barTrackW = 36;
   const barValX = barTrackX + barTrackW + 4;
+  const blexM = fontMetricsFor(frame, 'blexmono');
 
   for (const row of barRows) {
     const slot = byId.get(row.id);
     if (!slot) continue;
     const f = frame.resolve(slot);
     const b = clampLevel(slot.brightness);
-    const lbl = BAR_SHORT[slot.field] ?? f.short.toUpperCase();
-    drawMixedText(ctx, report, frame, cjk, slot.id, lbl, barLabelX, row.y, { id: 'blexmono', cap: barCap, wt: 400 }, 'left', barTrackX - barLabelX - 2, b);
+    let lbl = BAR_SHORT[slot.field] ?? f.short.toUpperCase();
+    const lblMaxW = barTrackX - barLabelX - 2;
+    if (size !== 'normal' && measureMixed(lbl, blexM, barCap, cjk) > lblMaxW) {
+      lbl = lbl.replace(/\s+/g, '');
+    }
+    drawMixedText(ctx, report, frame, cjk, slot.id, lbl, barLabelX, row.y, { id: 'blexmono', cap: barCap, wt: 400 }, 'left', lblMaxW, b);
 
     const trackLvl = scaleBright(b, 3, 15);
     drawCapsule(ctx, barTrackX, row.y - 1.1, barTrackW, 2.2, frame.ink(trackLvl));
@@ -1004,9 +1000,14 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
       drawCapsule(ctx, barTrackX, row.y - 1.1, fillW, 2.2, frame.ink(fillLvl));
     }
 
-    const valStr = f.value === null ? '--' : f.full;
+    let valStr = f.value === null ? '--' : f.full;
+    const chamferRight = Math.min(panes.bl.x1 - 5, panes.bl.x1 - panes.bl.cut + (row.y - panes.bl.y0) - 5);
+    const valMaxW = size === 'normal' ? 22 : Math.max(18, chamferRight - barValX);
+    if (size !== 'normal' && valStr.endsWith('%') && measureMixed(valStr, blexM, barCap, cjk) > valMaxW) {
+      valStr = valStr.slice(0, -1);
+    }
     const valLvl = f.value === null ? scaleBright(b, 5, 15) : b;
-    const vRes = drawMixedText(ctx, report, frame, cjk, slot.id, valStr, barValX, row.y, { id: 'blexmono', cap: barCap, wt: 400 }, 'left', Math.ceil(22 * k), valLvl);
+    const vRes = drawMixedText(ctx, report, frame, cjk, slot.id, valStr, barValX, row.y, { id: 'blexmono', cap: barCap, wt: 400 }, 'left', valMaxW, valLvl);
     report.slots.push({ id: slot.id, kind: slot.kind, box: [barLabelX, row.y - 3.5, Math.max(barValX + 14, vRes.x1), row.y + 3.5] });
   }
 
@@ -1015,21 +1016,21 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     if (size === 'normal') {
       drawWingList(ctx, report, frame, cjk, msgsSlot, 32, 237, 149, 12, 3, 5.0);
     } else if (size === 'large') {
-      drawWingList(ctx, report, frame, cjk, msgsSlot, panes.bl.x0 + 6, 235, panes.bl.x1 - panes.bl.x0 - 10, 14, 3, 5.75);
+      drawWingList(ctx, report, frame, cjk, msgsSlot, 32, 240, 149, 16, 2, 5.75);
     } else {
-      drawWingList(ctx, report, frame, cjk, msgsSlot, panes.bl.x0 + 5, 232, panes.bl.x1 - panes.bl.x0 - 8, 15.5, 3, 6.15);
+      drawWingList(ctx, report, frame, cjk, msgsSlot, 32, 240, 149, 17, 2, 6.5);
     }
   }
 
-  // ---- 4. Bottom-Right Coding Chamber (Joined to Rail, 4 Wider Lines) --------------------
+  // ---- 4. Bottom-Right Coding Chamber (Joined to Rail, fixed Normal box) -----------------
   const codingSlot = byId.get('coding');
   if (codingSlot) {
     if (size === 'normal') {
       drawWingList(ctx, report, frame, cjk, codingSlot, 387, 219, 157, 13, 4, 5.0);
     } else if (size === 'large') {
-      drawWingList(ctx, report, frame, cjk, codingSlot, panes.br.x0 + 8, 210, panes.br.x1 - panes.br.x0 - 14, 15.5, 4, 5.75);
+      drawWingList(ctx, report, frame, cjk, codingSlot, 387, 221, 157, 16, 3, 5.75);
     } else {
-      drawWingList(ctx, report, frame, cjk, codingSlot, panes.br.x0 + 8, 202, panes.br.x1 - panes.br.x0 - 14, 17, 4, 6.5);
+      drawWingList(ctx, report, frame, cjk, codingSlot, 387, 220, 157, 17.5, 3, 6.5);
     }
   }
 
@@ -1179,7 +1180,7 @@ function postSmokedOptics(rgba: Uint8ClampedArray, width: number, height: number
   const ch = ig >= ir && ig >= ib ? 1 : ir >= ib ? 0 : 2;
   const full = Math.max(1, ch === 1 ? ig : ch === 0 ? ir : ib);
 
-  const panes = panesFor(frame.textSize);
+  const panes = PANES;
   const slots = frame.design.slots.filter(s => s.show);
   const shown = new Set(slots.map(s => s.id));
   const byId = new Map<string, HudSlot>(slots.map(s => [s.id, s]));

@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker hud-text-fixed-boxes (Antigravity Gemini 4 Neon, task `task_c992be211b1f`, NOT merged). Enforced
+Eugene's fixed-boxes rule for **HUD text size** (`Large` +15% / `Larger` +30%) across all seven HUD styles (Day and
+Night): removed every element-geometry expansion added in beta 1.0.314 (`92f73b4`), added shared fixed-chrome Track 1
+scaled renderer `app/src/hud-home/styles/track1-scaled.ts` (for Vector Ledger & Capital Maven, keeping exact Normal
+boxes/dials/bars/arc/rail/list footprints while drawing smooth Blex Mono 400 + CJK bitmap fallback), and updated
+Archival Index, Smoked Optics, Phosphor Strata, Veil Meridian, and Prism Chassis so every box, panel, blade, bar,
+gauge, dial, arc, divider, hairline, rail, and `keepClear` centre stays pixel-identical to Normal (`0` non-text chrome
+pixel diffs across all 7 styles × Day/Night × Large/Larger, plus Off/Subtle/Full perspective on Veil Meridian & Prism
+Chassis). Only small text grows (clock and date stay fixed; optical alpha reinforcement keeps every text run at
+contrast `>= 10` on both Day and Night without plugging counters): lists drop rows to fit fixed frames (Vector Ledger
+`msgs`/`agenda` max `7->5->4`, Capital Maven `msgs`/`coding` max `6->5->4`, Archival Index `msgs` `3->2`, Smoked Optics
+`msgs` `3->2` & `coding` `4->3`, Phosphor Strata `messages`/`coding` max `4->3`, Veil Meridian `msgs` max `7->6->5` &
+`code` max `6->5->4`, Prism Chassis `msgs` `3->2`), single lines shorten with deliberate ellipses (`…`/`..`), and tight
+bar/ticker labels or values compact or drop `%` while keeping bar lengths intact. Sent Telegram previews as we went:
+first Veil Meridian & Prism Chassis (`Normal | Large | Larger`), then all seven styles (Day and Night) from merged
+`main` `d5dcd69`. Verified `npx --prefix app tsc -p app --noEmit`, `npm --prefix app run build`,
+`node scripts/build-hud-home-app.mjs --check`, all 7 Normal Demo goldens byte-identical, strengthened
+`tests/hud-text-size.test.mjs` & `tests/hud-night-mode.test.mjs`, and the full suite (`2,004 passed, 2 skipped,
+0 failed`). Physical G2 check is open; merge, beta and push remain with the coordinator. See
+[docs/hud-home/README.md](hud-home/README.md).
+
 2026-12-13 UTC beta 1.0.316 (bridge 1.0.316): worker news-teaser-stop (Codex GPT-6.2 Sol, f60212e) merged: a feed pauses preloading after 3 subscriber-only teasers in a row (resume on a full open, Retry, or a 24 h probe; phone line `Subscriber-only: sign in to <site> in the PC's Chrome`); presets Los Angeles Times (metered) and The Hockey News (free); `Add free papers` (BBC, CBC, Guardian, CNN); Reader tabs Feed / Metered / Clipped / PC Library (Eugene's choice, 2026-12-13). Coordinator the same day, on Eugene's request, through the bridge API: removed WSJ World, WSJ front page and FT home (3-day review: 0 full articles, all teasers); added The Hockey News, Bloomberg Opinion and Bloomberg Explainers (page feeds, subscription) after Bloomberg front page (order set in .local/reader/settings.json, bridge restarted). Full suite 2,003 passed, 2 skipped, 0 failed (worker). Bridge restarted. Open: his G2 check.
 
 2026-12-13 UTC beta 1.0.315 (bridge 1.0.315): worker wake-word (Codex GPT-6.2 Sol, d476c8d + 6346222) merged: off-by-default Hey Jarvis on the PC bridge (openWakeWord, threshold 0.95), ten commands, Listening marker, pauses for hold/dictation/not worn/background, Diagnostics wake-word battery test. Measured: 24/24 wakes, 0 false wakes in 80 min ordinary speech, 39.5/h on deliberate near-matches, 10.3 ms CPU per audio second, 69 MiB, +6.6 KB package. Model licence CC BY-NC-SA: models stay out of git; coordinator copied the three SHA-256-pinned files into the bridge PC .local/wake-word/. Bridge restarted. Open: his on/off battery run and live commands.
