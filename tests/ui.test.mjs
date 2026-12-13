@@ -2717,13 +2717,13 @@ test('HUD home: a ring swipe with one offered module sends no image updates', as
   assert.equal(h.images.length, images);
 });
 
-test('HUD home: Settings starts on the module list instead; the switch saves the choice', async () => {
+test('HUD home: Settings starts on the module list instead; the Start on the HUD select saves the same pref', async () => {
   const h = await moduleHarness({ storage: { 'hud-start': 'off' } });
   assert.ok(!isHudPage(h.pages.at(-1)), 'off: the module list first');
-  const box = h.elements.get('hud-start');
-  assert.equal(box.checked, false);
+  const select = h.elements.get('hud-start');
+  assert.equal(select.value, 'off');
   await h.back(); await h.flush();
-  assert.ok(isHudPage(h.pages.at(-1)), 'double-click on a list with the switch off');
+  assert.ok(isHudPage(h.pages.at(-1)), 'double-click on a list with the select off');
   assert.equal(h.exited(), 0);
   await h.tap(); await h.debounce();
   assert.ok(!isHudPage(h.pages.at(-1)));
@@ -2735,9 +2735,13 @@ test('HUD home: Settings starts on the module list instead; the switch saves the
   assert.ok(isHudPage(h.pages.at(-1)), 'Ctrl+0 on the list');
   await h.tap(); await h.debounce();
   const list = h.pages.at(-1);
-  box.listeners.change({ target: { checked: true } }); await h.flush();
+  select.listeners.change({ target: { value: 'on' } }); await h.flush();
   assert.equal(h.storage.get('hud-start'), 'on');
   assert.equal(h.pages.at(-1), list, 'changing the startup choice leaves the current screen open');
+  select.listeners.change({ target: { value: 'off' } }); await h.flush();
+  assert.equal(h.storage.get('hud-start'), 'off');
+  select.listeners.change({ target: { value: 'on' } }); await h.flush();
+  assert.equal(h.storage.get('hud-start'), 'on');
   await h.back(); await h.flush();
   assert.ok(isHudPage(h.pages.at(-1)));
   assert.equal(h.exited(), 0);
@@ -11708,7 +11712,7 @@ test('a ring or phone preview hold reports unavailable voice on each talk page',
   }
 });
 
-test('phone preview: a tap on a text page is a plain click (the keys page closes), and the Settings sample only turns pages', async () => {
+test('phone preview: a tap on a text page is a plain click (the keys page closes) on both module and Settings previews', async () => {
   const h = await harness(10);
   const phone = previewGestures(h);
   await h.key('?');
@@ -11717,16 +11721,125 @@ test('phone preview: a tap on a text page is a plain click (the keys page closes
   await phone.tap([100, 100]);
   assert.ok(h.pages.length > keysPages, 'redrawn');
   assert.ok(container(h, 'menu-cursor'), 'the click left the keys page for the list');
-  // Settings > Glasses preview: the sample keeps the page-turn swipe; a tap there does nothing.
+  // Settings > Glasses preview uses the exact same gesture handler.
   const settings = previewGestures(h, 'glasses-settings-canvas');
+  await h.key('?');
+  assert.ok(h.pages.at(-1).imageObject?.length, 'the keys page again');
+  const keysPages2 = h.pages.length;
+  await settings.tap([100, 100]);
+  assert.ok(h.pages.length > keysPages2, 'Settings preview tap closes the keys page');
+  assert.ok(container(h, 'menu-cursor'), 'back on the list');
+});
+
+// Settings > Glasses preview (#glasses-settings-canvas) shares bindPreviewGestures with the module page's preview:
+// one test per gesture verifying it drives the exact same glasses events as the module preview (including on the HUD).
+test('Settings preview gesture (tap): picks a list row and opens the selected module from the HUD, matching the module preview', async () => {
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on' },
+    capabilities: { modules: ['coding', 'email', 'chat'] },
+    mail: mailFixture().fixture,
+    chat: chatFixture().chat,
+  });
+  assert.ok(isHudPage(h.pages.at(-1)), 'starts on HUD');
+  const settings = previewGestures(h, 'glasses-settings-canvas');
+  // Tap on HUD -> CLICK_EVENT -> opens the selected module (Coding).
+  await settings.tap([288, 144]);
+  await h.flush();
+  assert.ok(!isHudPage(h.pages.at(-1)), 'tap on Settings HUD preview opens the selected module');
+  assert.ok(container(h, 'menu-cursor'), 'opened the Coding list');
+  // Tap on a list row -> moves cursor to that row and clicks it, same as module preview.
   const opened = openedSessions(h);
-  const pages = h.pages.length;
-  await settings.tap([300, nativeRowY(sessionRow(h, 'Session 3'))], false);
-  assert.equal([...h.timeouts.values()].filter(t => t.delay === 280).length, 0, 'no tap gesture on the sample');
-  assert.deepEqual(opened, []);
-  await settings.drag([[60, 80]]);
-  assert.equal(h.pages.length, pages + 1, 'a left swipe turns the list page');
-  assert.deepEqual(settings.cues, ['←']);
+  const row = sessionRow(h, 'Session 2');
+  await settings.tap([300, nativeRowY(row)]);
+  await h.flush();
+  assert.deepEqual(opened, ['terminal-2'], 'tap on Settings preview opens the tapped session row');
+});
+
+test('Settings preview gesture (double-tap): goes back from a reader/list to the HUD, then exits on the HUD, matching the module preview', async () => {
+  const h = await harness(10);
+  const settings = previewGestures(h, 'glasses-settings-canvas');
+  await h.pick(2);
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'hint'), 'on a session reader page');
+  await settings.doubleTap();
+  assert.ok(container(h, 'menu-cursor'), 'double-tap returns to the list');
+  await settings.doubleTap();
+  assert.ok(isHudPage(h.pages.at(-1)), 'double-tap on the list opens the HUD');
+  assert.equal(h.exited(), 0);
+  await settings.doubleTap();
+  assert.equal(h.exited(), 1, 'double-tap on the HUD exits like the ring and module preview');
+});
+
+test('Settings preview gesture (hold): opens the HUD long-press menu (HUD style, Text size, Night mode) and talks on a conversation', async () => {
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on' },
+    capabilities: { modules: ['coding', 'email'] },
+    mail: mailFixture().fixture,
+  });
+  assert.ok(isHudPage(h.pages.at(-1)), 'starts on HUD');
+  const settings = previewGestures(h, 'glasses-settings-canvas');
+  const liftHud = await settings.hold();
+  const hudMenuRows = container(h, 'body').content.split('\n').map(line => line.replace(/^[> ] /, ''));
+  assert.ok(hudMenuRows.some(r => r.startsWith('HUD style:')), `HUD menu includes HUD style: ${hudMenuRows.join(', ')}`);
+  assert.ok(hudMenuRows.some(r => r.startsWith('Text size:')), `HUD menu includes Text size: ${hudMenuRows.join(', ')}`);
+  assert.ok(hudMenuRows.some(r => r.startsWith('Night mode:')), `HUD menu includes Night mode: ${hudMenuRows.join(', ')}`);
+  await liftHud();
+  assert.deepEqual(h.mic, [], 'no talk on HUD menu hold');
+
+  // Hold on a Coding conversation talks and releases on lift, same as module preview.
+  const hTalk = await harness(2, true, 'hold');
+  hTalk.api.thread = async () => ({ text: '> Line 1' });
+  await hTalk.pick(2);
+  const settingsTalk = previewGestures(hTalk, 'glasses-settings-canvas');
+  const releaseTalk = await settingsTalk.hold();
+  assert.equal(voiceHint(hTalk), 'Listening… release to review');
+  assert.deepEqual(hTalk.mic, [true]);
+  hTalk.audio();
+  await releaseTalk();
+  assert.deepEqual(hTalk.mic, [true, false], 'hold release sends LONG_PRESS_RELEASE');
+});
+
+test('Settings preview gesture (swipes): moves the HUD rail ball in all four directions and scrolls/pages lists, matching the module preview', async () => {
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on' },
+    capabilities: { modules: ['coding', 'email', 'chat'] },
+    mail: mailFixture().fixture,
+    chat: chatFixture().chat,
+  });
+  assert.ok(isHudPage(h.pages.at(-1)), 'starts on HUD');
+  const settings = previewGestures(h, 'glasses-settings-canvas');
+  // Swipe down (SCROLL_BOTTOM) -> moves rail ball from Coding to Email; tap confirms Email opens.
+  await settings.drag([[120, 140]], 200, 'pointerup', [120, 80]);
+  await settings.tap([288, 144]);
+  await h.flush();
+  assert.match(container(h, 'head').content, /^\[Email\b/, 'swipe down moved HUD rail ball to Email');
+  // Return to HUD (ball starts on active module Email): swipe left -> Chat (Messaging).
+  await settings.doubleTap();
+  assert.ok(isHudPage(h.pages.at(-1)));
+  await settings.drag([[60, 80]], 200, 'pointerup', [120, 80]); // left -> Messaging
+  await settings.tap([288, 144]);
+  await h.flush();
+  assert.match(container(h, 'head').content, /^\[Messaging\b/, 'horizontal left swipe moved HUD rail ball to Messaging');
+  // Return to HUD (ball on Messaging): swipe right -> Email, swipe up -> Coding.
+  await settings.doubleTap();
+  assert.ok(isHudPage(h.pages.at(-1)));
+  await settings.drag([[180, 80]], 200, 'pointerup', [120, 80]); // right -> Email
+  await settings.drag([[120, 20]], 200, 'pointerup', [120, 80]); // up -> Coding
+  await settings.tap([288, 144]);
+  await h.flush();
+  assert.match(container(h, 'head').content, /^\[Coding\b/, 'right + up swipes moved HUD rail ball to Coding');
+
+  // On a list, vertical swipes move the cursor and horizontal swipes turn pages, same as module preview.
+  const hList = await harness(10);
+  const sList = previewGestures(hList, 'glasses-settings-canvas');
+  const startRow = cursorRow(hList);
+  await sList.drag([[120, 140]], 200, 'pointerup', [120, 80]);
+  assert.equal(cursorRow(hList), startRow + 1, 'swipe down moves list cursor down');
+  await sList.drag([[120, 20]], 200, 'pointerup', [120, 80]);
+  assert.equal(cursorRow(hList), startRow, 'swipe up moves list cursor up');
+  const listPages = hList.pages.length;
+  await sList.drag([[60, 80]]);
+  assert.equal(hList.pages.length, listPages + 1, 'swipe left turns list page');
+  assert.deepEqual(sList.cues, ['↓', '↑', '←']);
 });
 
 test('native turns capture swipes on blank text and replace the fitted body once', async () => {

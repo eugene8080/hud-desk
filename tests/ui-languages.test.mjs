@@ -137,7 +137,7 @@ test('the Settings pen-review edits have copy in all nine languages', () => {
     'calNoAccounts', 'mailSignatureNote', 'mailAddRun', 'libraryFoldersNote', 'newsFeedsNote', 'newsModeNote',
     'phoneCopyNote', 'readerSendIntro', 'readerSendStep2', 'readerSendStep3', 'readerSendNewKeyNote',
     'readerSendKeyNote', 'readerShareIntro', 'readerShareStep3', 'readerExtIntro', 'readerExtUpdate', 'readerBrowserHelp'];
-  const removed = ['themeFollowing', 'mirrorKey', 'glassesPreviewNote', 'hudStartNote', 'hudSlotsNote',
+  const removed = ['themeFollowing', 'mirrorKey', 'glassesPreviewNote', 'hudStartNote', 'hudStartHint', 'hudSlotsNote',
     'mailAccountsNote', 'languageNote', 'settingsVoiceNote'];
   for (const lang of LANGS) {
     const words = i18n.dictionaryFor(lang);

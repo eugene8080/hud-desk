@@ -7928,8 +7928,8 @@ function previewSwipe(s: Screen, direction: SwipeDirection): PreviewAnswer | Pro
     return { moved: true };
   }
   const step = direction === 'left' ? 1 : -1;
-  // The open module strip takes the swipes (onEvent moveStrip); a page turn would change the list under it.
-  if (s.kind === 'list' && s.strip !== undefined) {
+  // The open module strip and the HUD rail take horizontal swipes as next / previous module.
+  if ((s.kind === 'list' && s.strip !== undefined) || (s.kind === 'text' && s.hud)) {
     glassEvent(step > 0 ? OsEventTypeList.SCROLL_BOTTOM_EVENT : OsEventTypeList.SCROLL_TOP_EVENT);
     return { moved: true };
   }
@@ -9975,8 +9975,8 @@ function showKeyAwake() {
   if (status) status.textContent = tr(AWAKE_TEXT[awakeStatus]);
   const warn = document.getElementById('key-warn') as HTMLInputElement | null;
   if (warn) warn.checked = keyWarnOn;
-  const hudStartBox = document.getElementById('hud-start') as HTMLInputElement | null;
-  if (hudStartBox) hudStartBox.checked = hudStart;
+  const hudStartSelect = document.getElementById('hud-start') as HTMLSelectElement | null;
+  if (hudStartSelect) hudStartSelect.value = hudStart ? 'on' : 'off';
 }
 // The page gets the key focus back after the cover opens or closes; the button that opened it (Black screen)
 // must not keep the DOM focus, or Space and Enter would press it again under the cover. A draft's text box
@@ -10780,6 +10780,7 @@ function useLang(saved: string | null | undefined) {
   showKeyAwake(); // Settings > Bluetooth keyboard's status line
   theme?.render(); // the Appearance card's "Following your phone: ..." line
   strip?.render(); // its caption and the canvas's description
+  phoneHud?.render(); // Settings > HUD home's translated selects and slot labels
   layoutHeader(); // new tab names and keyboard word: fit the header row again
 }
 // The page title: the name on its first line, the version under it in small text (D Lens, 2026-12-01).
@@ -11510,7 +11511,7 @@ async function main() {
   });
   // Settings > HUD home (2026-12-11): start on the HUD (default) or on the module list. Takes effect at the next start.
   document.getElementById('hud-start')?.addEventListener('change', event => {
-    hudStart = (event.target as HTMLInputElement).checked;
+    hudStart = hudStartOn((event.target as HTMLSelectElement).value);
     prefs.set(HUD_START_KEY, hudStart ? 'on' : 'off').catch(e => diag((e as Error).message));
   });
   document.getElementById('key-warn')?.addEventListener('change', event => {

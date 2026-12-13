@@ -111,6 +111,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker settings-hud-preview (Antigravity Gemini 4 Neon, task `task_26ee19da89b0`, NOT merged): moved
+  `HUD style` to the first control in Settings > HUD home (right under the Glasses preview screen, gap `342 -> 80 px`),
+  moved `Start on the HUD` below `Text perspective` (before `Advanced`) as a compact `On`/`Off` select with hint text
+  removed (same `hud-start` pref, 9 languages), and wired Settings > Glasses preview (`#glasses-settings-canvas`) to
+  the shared module-preview gestures (tap, double-tap, hold, 4-way HUD/list swipes, `touch-action: none` on the screen
+  only). Headless `390 px` check & before/after comparison sent to Telegram from merged `main` `2c72284` (fast-forwarded
+  to `55c296f`); TypeScript, app build, and full suite (`2,009 passed, 2 skipped, 0 failed`) passed. Physical Android/G2
+  check open. See [docs/session-list.md](docs/session-list.md).
 - 2026-12-13 UTC beta 1.0.317 (app only, bridge 1.0.316): HUD Large/Larger grow only the font; elements keep their size.
 - 2026-12-13 UTC worker hud-text-fixed-boxes (Antigravity Gemini 4 Neon, task `task_c992be211b1f`, NOT merged): enforced
   fixed Normal element geometry for **HUD text size** (`Large` / `Larger`) across all 7 styles (Day & Night, plus

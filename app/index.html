@@ -333,9 +333,10 @@
       .fill { height: 100%; background: var(--accent); border-radius: 3px; }
       /* Settings > HUD home: flat compact hairline rows (no boxed cards), mirror partners side by side, 44 px tap targets. */
       #set-hud-fold > .note { margin: 4px 0; line-height: 1.35; }
-      #hud-style { display: grid; gap: 6px; margin: 4px 0; }
-      #hud-style label { margin-top: 0; padding: 0; }
-      #hud-style select { margin: 0; padding: 4px 28px 4px 10px; font-size: var(--s1);
+      #hud-style { display: grid; gap: 6px; margin: 4px 0 0; }
+      #hud-style label, #hud-start-row { margin-top: 0; padding: 0; }
+      #hud-start-row { margin: 6px 0 4px; border-top: 1px solid var(--line); }
+      #hud-style select, #hud-start-row select { margin: 0; padding: 4px 28px 4px 10px; font-size: var(--s1);
         background-position: right 6px center; background-size: 16px 16px; }
       #hud-slots { display: grid; gap: 0; margin: 4px 0 6px; border-top: 1px solid var(--line); }
       #hud-slots > .hud-group, #hud-slots > .hud-single, #hud-slots > .hud-pair, #hud-slots > .hud-weather {
@@ -668,9 +669,10 @@
       .lens-view canvas { position: relative; display: block; width: 100%; height: auto; touch-action: pan-y pinch-zoom;
         filter: drop-shadow(0 0 1.5px rgba(0, 255, 0, .45)); }
       .lens-swipe-hint { margin: 6px 0 0 4px; color: var(--muted); font-size: var(--s1); }
-      /* The preview as the ring (2026-12-10, preview-gestures.ts): the canvas takes every touch (no page scroll, zoom,
-         selection or long-press menu on it); the touch layer above it shows where a gesture landed and takes none. */
-      #glasses-canvas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+      /* The preview as the ring (2026-12-10, preview-gestures.ts; Settings preview too since 2026-12-13): both
+         preview canvases take every touch (no page scroll, zoom, selection or long-press menu on them); the touch
+         layer above each shows where a gesture landed and takes none. Page scroll stays normal outside the canvas. */
+      #glasses-canvas, #glasses-settings-canvas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
         -webkit-tap-highlight-color: transparent; cursor: pointer; }
       .lens-touch { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
       .lens-ripple { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
@@ -692,7 +694,6 @@
         background: linear-gradient(currentColor, currentColor) 25% 23% / 64% 2% no-repeat,
           linear-gradient(currentColor, currentColor) 17% 40% / 47% 2% no-repeat,
           linear-gradient(currentColor, currentColor) 13% 57% / 34% 2% no-repeat; }
-      #glasses-settings-lens { margin-bottom: 8px; }
       @media (max-width: 320px) { #glasses-scene { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       /* Settings disclosures (Help, Send to HUD Desk): rows with a line between them. */
       #page-settings details { margin-top: 0; }
@@ -1143,6 +1144,7 @@
         <div class="lens-view" id="glasses-settings-lens">
           <canvas id="glasses-settings-canvas" width="576" height="288" role="img" aria-label="What the glasses show now"></canvas>
           <span class="lens-swipe-cue" aria-hidden="true"></span>
+          <span class="lens-touch" id="glasses-settings-touch" aria-hidden="true"></span>
         </div>
 
       </div>
@@ -1158,22 +1160,21 @@
       <section class="card" id="hud-card" aria-labelledby="hud-title">
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-hud-toggle" aria-expanded="false" aria-controls="set-hud-fold"><span class="card-tt" id="hud-title" data-i18n="hudHomeTitle">HUD home</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-hud-fold" hidden>
-        <label class="check"><input type="checkbox" role="switch" id="hud-start" aria-describedby="hud-start-hint" checked><span data-i18n="hudStartLabel">Start on the HUD</span></label>
-        <p class="note" id="hud-start-hint" data-i18n="hudStartHint">When off, start on the module list. Double-click from there to open the HUD.</p>
-        <label class="check"><input type="checkbox" role="switch" id="wake-word-enabled" aria-describedby="wake-word-hint wake-status"><span data-i18n="wakeEnabled">Hey Jarvis wake word (prototype)</span></label>
-        <p class="note" id="wake-word-hint" data-i18n="wakeHint">Streams the glasses microphone to your PC bridge while listening. Commands are in English.</p>
-        <p class="note" id="wake-status" role="status" hidden></p>
-        <p class="note" id="wake-command-list" lang="en"></p>
-
-        <!-- Complications (2026-12-11, app/src/hud-home/phone-hud.ts): style switcher + one row per slot, mirror partners side by side, the
-             weather place and unit; filled at start. -->
+        <!-- Complications (2026-12-11, app/src/hud-home/phone-hud.ts): style switcher first (directly under the Glasses
+             preview screen above), then HUD text size, Night mode, Text perspective (where supported), Start on the HUD,
+             and per-slot pickers under Advanced; filled at start. -->
         <!-- The bundled design's style name (a proper name, not translated; app/src/hud-home/hud-design.ts). -->
         <div class="hud-style" id="hud-style"></div>
+        <label class="row hud-pick" id="hud-start-row"><span class="row-l" data-i18n="hudStartLabel">Start on the HUD</span><select id="hud-start" aria-label="Start on the HUD" data-i18n-aria="hudStartLabel"><option value="on" data-i18n="hudStartOn" selected>On</option><option value="off" data-i18n="hudStartOff">Off</option></select></label>
         <details class="settings-advanced">
           <summary data-i18n="settingsAdvanced">Advanced</summary>
         <div id="hud-slots"></div>
         <button type="button" class="btn" id="hud-reset">Reset to v1.2</button>
         </details>
+        <label class="check"><input type="checkbox" role="switch" id="wake-word-enabled" aria-describedby="wake-word-hint wake-status"><span data-i18n="wakeEnabled">Hey Jarvis wake word (prototype)</span></label>
+        <p class="note" id="wake-word-hint" data-i18n="wakeHint">Streams the glasses microphone to your PC bridge while listening. Commands are in English.</p>
+        <p class="note" id="wake-status" role="status" hidden></p>
+        <p class="note" id="wake-command-list" lang="en"></p>
         </div>
       </section>
       <section class="card" id="keyboard-card" aria-labelledby="keyboard-title">

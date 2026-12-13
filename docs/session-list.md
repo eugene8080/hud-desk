@@ -7,9 +7,10 @@ on the on your glasses screen on the app. This is not just for this markets menu
 ... if I tap and hold it should bring up the context menu if I double tap, it should also go back ... the glasses is
 mainly for viewing." Worker preview-gestures.
 
-- `app/src/preview-gestures.ts` recognises one gesture from the pointer events on the module page's preview canvas
-  (`#glasses-canvas`); `main.ts` previewGesture sends it down the ring's path (glassEvent -> onEvent), so every
-  screen of every module answers as it answers the ring and the keyboard.
+- `app/src/preview-gestures.ts` recognises one gesture from the pointer events on both preview canvases
+  (`#glasses-canvas` on module pages and `#glasses-settings-canvas` in Settings > Glasses preview); `main.ts`
+  previewGesture sends it down the ring's path (glassEvent -> onEvent), so every screen of every module (including the
+  HUD home rail and menu) answers as it answers the ring and the keyboard.
 - Gestures and timing (CSS px and ms; one finger, a second finger ends the gesture):
 
   ```text
@@ -51,10 +52,10 @@ mainly for viewing." Worker preview-gestures.
 - **Feedback:** a ripple where a tap or double-tap landed, a green ring while a hold lasts, a flash over the row a
   tap chose, the arrow cue (since 1.0.170) for a swipe that changed the screen (always for up and down). The layer
   `.lens-touch` takes no touches.
-- **The page:** `#glasses-canvas` has `touch-action: none` and no selection, callout or long-press menu, so the
-  phone page does not scroll or zoom on the preview; it scrolls everywhere else. The Settings sample (Settings >
-  Glasses preview) keeps the page-turn swipe only and lets the page scroll vertically. The phone's swipe-to-delete
-  rows (Reader, AI Chat) are cards, not the preview, and are unchanged.
+- **The page:** `#glasses-canvas` and `#glasses-settings-canvas` both have `touch-action: none` and no selection,
+  callout or long-press menu, so the phone page does not scroll or zoom on either preview screen; it scrolls everywhere
+  else (including the rest of Settings > Glasses preview). The phone's swipe-to-delete rows (Reader, AI Chat) are
+  cards, not the preview, and are unchanged.
 - Hint under the preview: 'Tap, double-tap, hold or swipe here to control your glasses' (glassesControlHint, nine
   languages; two lines at most at 360 and 412 px, tests/phone-style.test.mjs).
 - Tests: tests/preview-gestures.test.mjs (recognition with a fake clock), tests/ui.test.mjs 'phone preview ...'
