@@ -75,6 +75,7 @@ import { detailLines, displaySymbol, marketChoiceLabel, marketSourceChoices, int
 import { createMarketPrefetcher, formatMarketTiming, MarketsCache, selectMarketsCacheBackend } from './markets-cache';
 import { createMarketMarks, knownPrice, usableMarketPrice, type MarketThreshold } from './markets-read';
 import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from './markets-desk';
+import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
 import { checkOverride, parseOverrides, serializeOverrides, type HudOverrides } from './hud-home/hud-catalog';
@@ -2240,30 +2241,11 @@ function cancelModuleSwitch() {
 
 function showModule(mounted?: SessionMenuScreen, opening = false) {
   if (activeModule === 'markets') return opening ? refreshMarkets(mounted) : marketsHome(undefined, undefined, mounted);
-  if (marketsDisconnected && activeModule !== 'reader' && !(activeModule === 'ai' && phoneAiCanOpen())) return showDisconnected(marketsDisconnected);
   if (activeModule === 'ai') return aiHome(undefined, undefined, mounted);
   if (activeModule === 'reader') return readerHome(undefined, undefined, mounted);
   if (activeModule === 'chat') return chatHome(undefined, undefined, mounted);
   if (activeModule === 'email') return mailHome(undefined, undefined, mounted);
   return home(undefined, undefined, mounted);
-}
-
-// A module that needs the PC while the bridge cannot be reached (2026-12-11, worker reader-airplane). With the Reader
-// offered offline, the page is a module list, so row 0's button opens the module strip and Tab cycles: the glasses reach
-// the Reader without a keyboard. Row 1 is 'Cannot reach your PC' (a click reconnects, as the text page's click did), row
-// 2 says the Reader works from the phone. Not paired (no Reader offered): the text page as before.
-function showDisconnected(page: TextScreen) {
-  if (!modules.includes('reader') || modules.length < 2) {
-    return show(noPcTest ? { ...page, title: `${page.title} · ${tr('noPcTestMarker')}` } : page);
-  }
-  const reconnect = () => { void connect(); };
-  const rows: SessionColumns[] = [{ marker: '', title: page.title ?? tr('offlineTitle'), right: '' },
-    { marker: '', title: tr('offlineReaderHint'), right: '' }];
-  return showModuleList(activeModule, 0, 1, {
-    columns: rows, items: rows.map(compactRow), headings: [2],
-    menuActions: [{ id: 1001, label: tr('refresh'), run: reconnect }],
-    onPick: i => { if (i === 0) reconnect(); },
-  });
 }
 
 function selectModule(next: GlassModule) {
@@ -3043,9 +3025,25 @@ function openOffline(): Promise<OfflineStore | null> {
 // lazily; menus must not wait for it to finish (2026-12-07: Location row was missing online while offlineStore
 // was still null). openOffline() still runs at connect and before filtered lists / |P marks.
 const offlineUsable = () => !demoConnection;
-async function offlineHasContent() {
-  const store = await openOffline();
-  return !!store && (store.list().length > 0 || store.feeds().some(feed => feed.headlines.length > 0));
+function markReaderBridgeAway(error: unknown) {
+  if (bridgeAway) return;
+  connectionRevision++;
+  bridgeAway = true;
+  hudBridgeUp = false;
+  hudHome.feed.reset();
+  marketsBridgeOffered = false;
+  marketsProviders = [];
+  resetMarketsReads();
+  aiConnection = 'away';
+  bridgeAiAvailable = false;
+  voiceAvailable = false;
+  modules = awayModules();
+  moduleCache.clear();
+  visited.length = recentPlaces.length = 0;
+  visitedAt = -1;
+  const reason = (error as Error).message;
+  diag(tr('diagNg', reason, tr('viaCode'), currentBase()), true, 'connection');
+  phone?.connection({ state: 'offline', error: reason });
 }
 async function offlineHasNews() {
   const store = await openOffline();
@@ -3127,7 +3125,7 @@ async function readBookmarks(id: string) {
     return result;
   } catch (e) {
     if (!isUnreachable(e)) throw e;
-    bridgeAway = true;
+    markReaderBridgeAway(e);
     return { items: (await (await openOffline())?.bookmarks(id)) ?? [] };
   }
 }
@@ -3139,7 +3137,7 @@ async function changeBookmarks(id: string, change: Parameters<typeof api.reader.
     void openOffline().then(s => s?.has(id) ? s.setBookmarks(id, result.items) : undefined).catch(() => {});
   } catch (e) {
     if (!isUnreachable(e)) throw e;
-    bridgeAway = true;
+    markReaderBridgeAway(e);
     await local();
   }
 }
@@ -3278,8 +3276,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   const items = infos.slice(page * size, (page + 1) * size).map(infoToItem);
   readerShownItems = items;
   const rows = items.length ? items.map(item => filtered ? markRow(readerColumns(item, { native: listText === 'native' }), true) : offlineColumns(store!.info(item.id)!))
-    : [{ marker: '', title: tr('offlineEmpty'), right: '' } as SessionColumns,
-      ...(filtered ? [] : [{ marker: '', title: tr('offlineEmptyHow'), right: '' } as SessionColumns])];
+    : [{ marker: '', title: tr(filtered ? 'offlineEmpty' : 'offlineReaderIntake'), right: '' }];
   const columns: SessionColumns[] = [...(tabRow ? [tabRow] : []), ...rows];
   const stride = bridgeStride(size, readerFirstRow + lead);
   const shown = await showModuleList('reader', page, selected, { columns, stride, mirror: { tab: readerTab, place: '', lead, items }, count: rangeLabel(page * size, items.length, infos.length),
@@ -3431,13 +3428,10 @@ function applyAiEngines(available: AiEngineId[] | undefined) {
 const phoneAiAvailable = () => !demoConnection && phoneAi.keySaved;
 const phoneAiCanOpen = () => !demoConnection && (phoneAi.keySaved || phoneAi.hasChats);
 const withPhoneAiModule = (offered: GlassModule[], bridgeOffers: boolean) =>
-  offeredModules([...offered.filter(id => id !== 'ai'), ...(bridgeOffers || phoneAiCanOpen() ? ['ai'] : [])]);
+  offeredModules([...offered.filter(id => id !== 'ai'), ...(bridgeOffers || phoneAiCanOpen() ? ['ai'] : [])], offered.includes('coding'));
 
 async function updatePhoneAiKey(key: string | null) {
   await phoneAi.setKey(key);
-  if (phoneAiAvailable() && aiConnection === 'away' && !modules.includes('reader') && await offlineHasContent()) {
-    modules = offeredModules([...modules, 'reader']);
-  }
   modules = withPhoneAiModule(modules, bridgeAiAvailable);
   moduleCache.delete('ai');
   if (listFinding?.module === 'ai') listFinding.pages.clear();
@@ -3566,7 +3560,6 @@ const marketSecurities = new Map<string, MarketSecurity>();
 let marketsProviderId = '';
 let marketsRevision = 0;
 let marketsBridgeOffered = false;
-let marketsDisconnected: TextScreen | null = null;
 let marketDetailScreen: TextScreen | undefined;
 let marketCompanyScreen: TextScreen | undefined;
 let marketsProviders: MarketsProviderInfo[] = [];
@@ -3585,8 +3578,10 @@ const deskMarkets = createDeskMarkets(marketsStorage, {
     return api.markets.intraday(symbol, provider, options);
   },
 }, () => marketsBridgeOffered);
+deskMarkets.useAutomaticSource(sampleMarkets, () => marketsProviders);
 const marketsSource = (): MarketsSource => demoConnection ? api.markets : deskMarkets.source;
 const currentMarketProvider = () => demoConnection ? 'demo' : deskMarkets.selectedProvider();
+const marketsNeedsPhoneKey = () => !demoConnection && currentMarketProvider() === 'demo';
 
 // ---- The HUD home (2026-12-11; app/src/hud-home/, docs/hud-home/README.md 'Glasses build v1') ----
 // The v1 design as one 576x288 picture (four tiles), the start screen unless Settings > HUD home says the module list.
@@ -3629,10 +3624,11 @@ async function hudMessages(): Promise<{ items: HudMessage[]; unread: number }> {
   }
   return { items, unread: page.unread };
 }
-async function hudAgenda(): Promise<HudEvent[]> {
-  if (!hudAgendaOffered) return [];
+async function hudAgenda(): Promise<HudEvent[] | undefined> {
+  if (!hudAgendaOffered) return undefined;
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  return (await api.hud.agenda(zone, 4)).events;
+  const { ok, events, error } = await api.hud.agenda(zone, 4);
+  return ok && !error ? events : undefined;
 }
 async function hudCodingMessages(): Promise<HudMessage[]> {
   if (!hudCodingMessagesOffered) return [];
@@ -3757,7 +3753,7 @@ async function hudCheckTicker(symbol: string): Promise<boolean> {
   return typeof row?.last === 'number' && Number.isFinite(row.last) && !row.error;
 }
 function marketProviderName(id: string): string {
-  return marketsProviders.find(provider => provider.id === id)?.source
+  return (id === 'demo' ? DEMO_MARKETS_PROVIDER.source : marketsProviders.find(provider => provider.id === id)?.source)
     ?? ({ bloomberg: 'Bloomberg', 'twelve-data': 'Twelve Data', fmp: 'FMP', 'twelve-fmp': 'Twelve Data + FMP' } as Record<string, string>)[id] ?? id;
 }
 function hudMenu(): NonNullable<TextScreen['menuActions']> {
@@ -3892,19 +3888,9 @@ async function marketsChanged(settings?: MarketsSettings, fromPicker = false) {
     seedMarketsWatchlist(settings, previous);
   }
   moduleCache.delete('markets');
-  if (!demoConnection) {
-    modules = phoneMarketsModules(modules.filter(module => module !== 'markets' || marketsBridgeOffered), deskMarkets.phoneSelected());
-  }
   phone?.render();
   if (fromPicker) phone?.reloadMarkets();
   if (settings) phone?.marketsQuotes(marketsWatchlist);
-  if (marketsDisconnected && activeModule === 'markets' && !modules.includes('markets')) {
-    if (modules.includes('reader')) return choosePhoneModule('reader');
-    activeModule = 'coding';
-    phone?.render();
-    return showDisconnected(marketsDisconnected);
-  }
-  if (marketsDisconnected && current === marketsDisconnected && deskMarkets.phoneSelected()) return choosePhoneModule('markets');
   const s = current;
   const hasBlankRows = !!marketsWatchlist.answer?.items.some(item =>
     typeof item.last !== 'number' && !item.error && !item.dailyLimitReset && item.retrySeconds === undefined);
@@ -3939,7 +3925,7 @@ function readMarketsWatchlist(force = false): Promise<MarketWatchlist> {
         marketsQuoteReading = false;
       }
       if (result.answer) {
-        if (!result.failed && hasSavedPrices(result.answer)) marketsCache.setWatchlist(result.answer.provider, result.answer);
+        if (!result.failed && result.answer.provider !== 'demo' && hasSavedPrices(result.answer)) marketsCache.setWatchlist(result.answer.provider, result.answer);
         void marketMarks.baseline(result.answer, result.failed);
       }
       moduleCache.delete('markets');
@@ -3976,7 +3962,7 @@ async function refreshMarkets(mounted?: SessionMenuScreen, page?: number, select
   if (active()) await marketsHome(undefined, undefined, shown ?? mounted);
   else if (revision === moduleRevision && dataRevision === marketsRevision &&
     current?.kind === 'list' && current.module === 'markets') await marketsHome(undefined, undefined, current);
-  if (!demoConnection && revision === moduleRevision && dataRevision === marketsRevision && result.answer) {
+  if (!demoConnection && revision === moduleRevision && dataRevision === marketsRevision && result.answer && result.answer.provider !== 'demo') {
     marketPrefetcher.start(result.answer.provider, result.answer.items.map(item => item.symbol));
   }
   return result;
@@ -3993,7 +3979,7 @@ async function refreshMarketsFromPhone(force = false) {
   return result;
 }
 
-const marketsRowsPerPage = () => marketsPageSize() - Number(!!marketsWatchlist.error);
+const marketsRowsPerPage = () => marketsPageSize() - Number(!!marketsWatchlist.error) - Number(marketsNeedsPhoneKey());
 const marketsColumns = (quote: MarketQuote) => {
   const reading = marketsQuoteReading;
   return marketColumns(quote, marketMarks.marker(marketsProviderId, quote, reading, !!marketsWatchlist.failed), reading, marketsProviderId);
@@ -4048,7 +4034,10 @@ async function marketsHome(page = positions.markets.page, selected = positions.m
   const empty: SessionColumns = { marker: '', title: tr('marketsEmpty'), right: '' };
   const columns = rows.length ? rows.map(marketsColumns) : [empty];
   const headings = rows.length ? [] : [1];
-  if (isPhoneMarketsProvider(answer.provider) && rows.length) {
+  if (marketsNeedsPhoneKey()) {
+    headings.push(columns.length + marketsFirstRow);
+    columns.push({ marker: '', title: tr('marketsPhoneSetup'), right: '' });
+  } else if (isPhoneMarketsProvider(answer.provider) && rows.length) {
     headings.push(columns.length + marketsFirstRow);
     columns.push({ marker: '', title: twelveDataListNote(rows, answer.delayNote, answer.provider, answer.source), right: '' });
   }
@@ -4173,7 +4162,10 @@ async function pickMarketsProvider(up?: Up) {
       if (id === settings.provider) { back(); return; }
       choosing = true;
       void deskMarkets.source.saveSettings({ provider: id })
-        .then(next => (demoConnection ? back() : marketsChanged(next, true)))
+        .then(async next => {
+          if (demoConnection) back();
+          else await marketsChanged(next, true);
+        })
         .catch(error => { listToast(marketsErrorText((error as Error)?.message || 'failed')); back(); })
         .finally(() => { choosing = false; });
     },
@@ -4300,11 +4292,12 @@ function moveTickerPage(s: TextScreen, step: number) {
 async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, phoneRead?: Promise<MarketSecurity>) {
   const owner = current, revision = moduleRevision, dataRevision = marketsRevision;
   const provider = currentMarketProvider();
-  const profile = marketsProviders.find(entry => entry.id === provider);
+  const providers = provider === 'demo' ? [DEMO_MARKETS_PROVIDER] : marketsProviders;
+  const profile = providers.find(entry => entry.id === provider);
   const source = marketsSource();
   const t0 = Date.now();
   // An absent capability record is inconclusive. Probe the route once on ticker open.
-  const company = companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, marketsProviders);
+  const company = companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, providers);
   const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision;
   const savedOf = (isCompany: boolean) => {
     const key = (isCompany ? 'company:' : 'detail:') + symbol;
@@ -4859,7 +4852,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       let overview: Awaited<ReturnType<typeof api.reader.news>>;
       try { overview = await api.reader.news(); }
       catch (e) {
-        if (!mounted && active() && isUnreachable(e) && offlineUsable()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+        if (!mounted && active() && isUnreachable(e) && offlineUsable()) { markReaderBridgeAway(e); return readerOfflineHome(page, selected); }
         throw e;
       }
       if (!active()) return;
@@ -4909,7 +4902,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       let result: Awaited<ReturnType<typeof api.reader.newsList>>;
       try { result = await api.reader.newsList(feed.id, page, headlineSize); }
       catch (e) {
-        if (!mounted && active() && isUnreachable(e) && offlineUsable()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+        if (!mounted && active() && isUnreachable(e) && offlineUsable()) { markReaderBridgeAway(e); return readerOfflineHome(page, selected); }
         throw e;
       }
       if (!active()) return;
@@ -4975,7 +4968,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       let roots: Awaited<ReturnType<typeof api.reader.library>>['roots'];
       try { roots = (await api.reader.library(false)).roots; }
       catch (e) {
-        if (!mounted && active() && isUnreachable(e) && offlineUsable()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+        if (!mounted && active() && isUnreachable(e) && offlineUsable()) { markReaderBridgeAway(e); return readerOfflineHome(page, selected); }
         throw e;
       }
       if (!active()) return;
@@ -5073,7 +5066,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   } catch (error) {
     // The bridge cannot be reached: the Reader goes on from the phone's copy, also an empty one (its list says how it fills;
     // until 2026-12-11 an empty copy fell through to 'Reader unavailable').
-    if (!mounted && active() && isUnreachable(error) && offlineUsable()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+    if (!mounted && active() && isUnreachable(error) && offlineUsable()) { markReaderBridgeAway(error); return readerOfflineHome(page, selected); }
     if (!mounted && active()) await showModuleList('reader', page, 0, {
       columns: [{ marker: '', title: tr('readerUnavailable'), right: '' }],
       items: [tr('readerUnavailable')], headings: [1], menuActions: [refresh],
@@ -5796,6 +5789,20 @@ async function deleteDocument(item: ReaderItem, fromPhone = false) {
   if (!fromPhone) { await readerHome(positions.reader.page, positions.reader.cursor); listToast(tr('readerDeleted')); }
 }
 
+async function removePhoneCopy(item: ReaderItem) {
+  const revision = connectionRevision;
+  if (await setKept(item, false) !== 'removed') throw new Error(tr('offlineNotOnPhone'));
+  if (revision !== connectionRevision) return;
+  if (readerMirror) {
+    const rows = readerMirror.rows.filter(row => row.item?.id !== item.id);
+    if (rows.length !== readerMirror.rows.length) {
+      readerMirror = { ...readerMirror, rows, count: '' };
+      phone?.setReaderMirror(readerMirror);
+    }
+  }
+  readerChanged(true);
+}
+
 // PDFs from Chat and Email to the Reader (Eugene, 2026-11-30: 'if I have a pdf from WhatsApp, can
 // that be shared to the even hud desk some how?'). 'Open PDF in Reader' in a Chat or Email reader's
 // long-press menu (a click there still opens a picture or transcribes voice notes): one PDF on the
@@ -6038,7 +6045,7 @@ async function openNews(back: () => unknown) {
   try { feeds = (await api.reader.news()).feeds; }
   catch (e) {
     // No bridge: the feeds and articles saved on the phone (2026-12-07).
-    if (isUnreachable(e) && await offlineHasNews()) { bridgeAway = true; return openNewsOffline(back); }
+    if (isUnreachable(e) && await offlineHasNews()) { markReaderBridgeAway(e); return openNewsOffline(back); }
     return newsNotice(tr('error', (e as Error).message), back);
   }
   if (!feeds.length) return newsNotice(tr('newsUnavailable'), back);
@@ -9866,6 +9873,7 @@ function showNoPcTest() {
   if (toggle) toggle.checked = noPcTest;
   const marker = document.getElementById('no-pc-test-marker');
   if (marker) marker.hidden = !noPcTest;
+  $('conn-save').hidden = noPcTest;
   layoutHeader();
 }
 
@@ -9877,6 +9885,7 @@ async function setNoPcTest(toggle: HTMLInputElement) {
     noPcTest = true;
     connectionRevision++;
     setConnection(null);
+    diag(tr('connNoPcTest'), true, 'connection');
     showNoPcTest();
   }
   try {
@@ -9931,11 +9940,12 @@ async function pointBridge(pairing: Pairing, typedOrigin: string, revision = con
 }
 
 async function awayStartModule(): Promise<GlassModule> {
-  const saved = await prefs.get('module');
-  if (saved === 'reader' && modules.includes('reader')) return 'reader';
-  if (saved === 'markets' && deskMarkets.phoneSelected()) return 'markets';
-  return phoneAiCanOpen() ? 'ai' : deskMarkets.phoneSelected() ? 'markets' : 'coding';
+  const saved = await prefs.get('module') as GlassModule;
+  if (modules.includes(saved)) return saved;
+  return phoneAiCanOpen() ? 'ai' : deskMarkets.phoneSelected() ? 'markets' : 'reader';
 }
+
+const awayModules = () => withPhoneAiModule(offeredModules(['reader', 'markets'], false), false);
 
 async function openAwayModule() {
   hudBridgeUp = false;
@@ -10016,7 +10026,7 @@ async function connect() {
   demoConnection = demoOn;
   if (demoOn) {
     // Retained: later ephemeral diags (compact-menu fallback, etc.) must not erase the startup line.
-    diag(tr('diagOk', 0, tr('viaDemo'), '-', 3, 0, 0, 0, 0), true);
+    diag(tr('diagOk', 0, tr('viaDemo'), '-', 3, 0, 0, 0, 0), true, 'connection');
     return openSavedOrHome({ state: 'demo' });
   }
   await phoneAi.list().catch(() => []);
@@ -10052,21 +10062,17 @@ async function connect() {
     openDoc = undefined;
     await closeCompose();
     if (!active()) return;
-    diag(tr('notPairedDiag'));
+    diag(tr(noPcTest ? 'connNoPcTest' : 'notPairedDiag'), true, 'connection');
     voiceAvailable = false;
     hudAgendaOffered = hudCodingMessagesOffered = false;
     hudHome.feed.reset();
     readerDocs.cloudProxy = undefined;
     applyCapabilities({ chatFeatures: { transcribe: true, translate: true } });
     marketsBridgeOffered = false;
-    marketsDisconnected = { kind: 'text', title: 'HUD Desk', text: tr('notPaired') };
-    const hasReader = phoneAiAvailable() && await offlineHasContent();
-    if (!active()) return;
-    modules = withPhoneAiModule(phoneMarketsModules(offeredModules(hasReader ? ['reader'] : undefined),
-      deskMarkets.phoneSelected()), false);
+    modules = awayModules();
     activeModule = await awayStartModule();
     if (!active()) return;
-    phone?.connection({ state: 'unpaired' });
+    phone?.connection({ state: 'unpaired', test: noPcTest });
     return openAwayModule();
   }
   phone?.connection({ state: 'connecting' });
@@ -10105,12 +10111,11 @@ async function connect() {
     const drawMs = Date.now() - drawStarted;
     // Retained so a later ephemeral diag (page rejection, widget key) keeps the step times on Diagnostics.
     diag(tr('diagOk', Date.now() - t0, tr('viaCode'), currentBase(), threads?.length ?? 0,
-      healthMs, threadsMs, capsMs, drawMs), true);
+      healthMs, threadsMs, capsMs, drawMs), true, 'connection');
   } catch (e) {
     if (!active()) return;
-    diag(tr('diagNg', (e as Error).message, tr('viaCode'), currentBase()));
+    diag(tr('diagNg', (e as Error).message, tr('viaCode'), currentBase()), true, 'connection');
     marketsBridgeOffered = false;
-    marketsDisconnected = { kind: 'text', title: tr('offlineTitle'), text: tr('offline', (e as Error).message), onClick: () => connect() };
     // Reading without the PC (2026-12-07; airplane fix 2026-12-11, worker reader-airplane): the Reader is ALWAYS offered
     // when the bridge cannot be reached, on the glasses (module list, strip, Tab, Ctrl+4) and the phone bar, and it opens on
     // the phone's copy (an empty copy says so). Until 2026-12-11 it was offered only when the saved module was 'reader'
@@ -10120,7 +10125,9 @@ async function connect() {
     aiConnection = 'away';
     bridgeAiAvailable = false;
     bridgeAway = true;
-    modules = withPhoneAiModule(phoneMarketsModules(offeredModules(['reader']), deskMarkets.phoneSelected()), false);
+    modules = awayModules();
+    visited.length = recentPlaces.length = 0;
+    visitedAt = -1;
     activeModule = await awayStartModule();
     if (!active()) return;
     phone?.connection({ state: 'offline', error: (e as Error).message });
@@ -10137,10 +10144,9 @@ async function openSavedOrHome(connection: Connection, known?: Thread[], knownCa
   if (!active()) return;
   aiConnection = connection.state === 'demo' ? 'demo' : 'connected';
   voiceAvailable = capabilities?.voice === true;
-  marketsDisconnected = null;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
   marketsProviders = capabilities?.markets?.providers ?? [];
-  modules = withPhoneAiModule(phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection && deskMarkets.phoneSelected()),
+  modules = withPhoneAiModule(phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection),
     capabilities?.modules?.includes('ai') === true);
   applyCapabilities(capabilities);
   // Reading without the PC (2026-12-07): the bridge answered, so the phone copy syncs in the background soon.
@@ -10213,6 +10219,7 @@ function useLang(saved: string | null | undefined) {
   showCodeOrigin(parseCode($('code').value));
   $('code').placeholder = tr('pairPlaceholder');
   showDemoNote();
+  if (noPcTest) diag(tr('connNoPcTest'), true, 'connection');
   // Automatic names the language it resolved to, as the style lab's 'Automatic (English)'.
   const langList = document.getElementById('lang') as HTMLSelectElement | null;
   const auto = langList?.querySelector?.('option[value="auto"]');
@@ -10540,6 +10547,7 @@ async function main() {
     addToReader: value => addDocument(value),
     convertDocument: (item, engine) => convertDocument(item, engine, true),
     deleteDocument: item => deleteDocument(item, true),
+    removePhoneCopy,
     openOnGlasses: item => openFromPhone(item),
     readerSelectTab: tab => selectReaderTabFromPhone(tab),
     libraryOffered: () => readerLibrary && modules.includes('reader'),
@@ -10547,6 +10555,8 @@ async function main() {
     newsChanged: () => { void api.capabilities().then(applyCapabilities, () => {}); },
     // Markets (2026-12-10; app/src/phone-markets.ts): the phone's Markets card edits the watchlist the glasses show.
     marketsOffered: () => demoConnection ? modules.includes('markets') : true,
+    marketsNeedsPhoneKey,
+    marketsAutomaticSource: deskMarkets.automaticSource,
     marketsSource: () => marketsSource(),
     marketsReadWatchlist: refreshMarketsFromPhone,
     marketsSavedWatchlist: provider => marketsCache.getWatchlist(provider),

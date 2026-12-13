@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker no-pc-gaps (Codex GPT-6.2 Sol, task `task_e5c269109d67`, NOT merged). Closed the six
+[No-PC gaps](no-pc.md) and added the Markets sample fallback. Connection and Diagnostics show the test state.
+Reader opens local copies without an AI key, explains how to load an empty list, and supports phone-only swipe
+removal with Undo. Coding, Email and Messaging leave the offline module strip and HUD rail. All seven styles
+distinguish an unavailable calendar from a connected empty one. `npm run golden:update` reproduced all seven
+Demo images byte for byte. Markets shows labelled sample quotes until a usable source is available, follows the
+phone keys automatically, and resumes a saved Bloomberg choice on reconnect. TypeScript and the app build passed.
+The full suite passed (1,960 passed, 2 skipped, 0 failed). The 16 focused regressions all failed against the
+1.0.308 baseline. The G2 simulator and 390 px phone preview used synthetic data. All nine Connection labels fit
+the phone at 360 px. Sent five before/after screenshots to Telegram. Physical hardware and live provider accounts
+remain unchecked. The coordinator owns the merge, beta and push.
+
 2026-12-13 UTC beta 1.0.308 (app only, bridge 1.0.306): worker no-bridge-mode (Codex GPT-6.2 Sol, 1272e27) merged: Settings > Connection 'Act as if there is no PC bridge' (zero bridge requests, No-PC test markers on phone and glasses), docs/no-pc.md feature table and six gaps (not fixed; waiting on Eugene's choice). Full suite 1,946 passed, 2 skipped, 0 failed. Open: his phone/G2 check in the mode.
 
 2026-12-13 UTC worker no-bridge-mode (Codex GPT-6.2 Sol, task `task_722aa021e80c`, NOT merged). Settings > Connection

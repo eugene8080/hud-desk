@@ -381,7 +381,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './list-find': listFindExports,
     './text-match.mjs': textMatch,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
-    './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']), marketsQuotes() {}, reloadMarkets() {},
+    './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => { phoneState.connection = c; phoneCalls.push(['connection', c.state]); }, load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']), marketsQuotes() {}, reloadMarkets() {},
       setBridgeUpdate: available => bridgeUpdates.push(available),
       renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']),
       showModulePage: () => { const moved = phoneState.page !== 'home'; phoneState.page = 'home'; if (moved) phoneCalls.push(['showModulePage']); return moved; },
@@ -486,6 +486,11 @@ test('No-PC test matches unpaired startup, keeps the saved pairing and reconnect
   };
   await toggle(h, true);
   assert.equal(lastConnection(h), 'unpaired');
+  assert.equal(h.phoneState.connection.test, true);
+  assert.equal(h.elements.get('conn-save').hidden, true);
+  assert.match(h.elements.get('diag').textContent, /PC bridge off \(test\)/);
+  assert.doesNotMatch(h.elements.get('diag').textContent, /^OK \d+ms/m);
+  assert.deepEqual([...h.phone().modules().offered], ['reader', 'ai', 'markets']);
   assert.equal(h.storage.get('no-pc-test'), 'on');
   assert.equal(h.storage.get('code'), code);
   assert.equal(h.elements.get('no-pc-test-marker').hidden, false);
@@ -519,7 +524,7 @@ test('glasses offer OpenRouter (phone) in New chat before pairing and when the p
       storage: { code: paired ? 'eho1.fixture.code' : '', module: 'ai', 'ai-openrouter-phone-key': 'invented-test-key' } });
     assert.equal(lastConnection(h), paired ? 'offline' : 'unpaired');
     assert.equal(h.phone().modules().selected, 'ai');
-    assert.equal(h.phone().modules().offered.includes('reader'), paired, 'paired offline Reader stays available');
+    assert.equal(h.phone().modules().offered.includes('reader'), true, 'Reader stays available while unpaired or offline');
     assert.match(container(h, 'body').content, /New chat/);
     await h.pickRow(1);
     assert.match(container(h, 'body').content, /OpenRouter · your key/);
@@ -757,6 +762,52 @@ test('HUD Desk opens FMP Markets without a PC bridge: company view on equities, 
   assert.doesNotMatch(JSON.stringify([h.pages, h.upgrades, h.diagPages]), new RegExp(secret), 'FMP key never leaks into pages or diagnostics');
 });
 
+test('no-PC Markets shows labelled Demo until keys are saved and follows both add and remove transitions', async () => {
+  const h = await moduleHarness({ storage: { code: '', module: 'markets', 'markets-phone-list': '["NWTQ"]' },
+    marketFetch: async url => Response.json(url.hostname === 'api.twelvedata.com'
+      ? { name: 'Northwind Devices', close: '123', currency: 'USD' } : [{ symbol: 'NWTQ', price: 124 }]) });
+  const phone = h.phone();
+  assert.ok(phone.modules().offered.includes('markets'));
+  assert.equal(phone.marketsNeedsPhoneKey(), true);
+  const demo = await phone.marketsSource().quotes();
+  assert.equal(demo.source, 'Demo data');
+  assert.ok(demo.items.some(item => typeof item.last === 'number'));
+  assert.match(container(h, 'menu-count').content, /Demo data/);
+  assert.match(container(h, 'body').content, /free Twelve Data or FMP key/);
+  const step = async (key, provider, expected) => {
+    await phone.marketsSaveKey(key, provider);
+    phone.marketsChanged();
+    await h.flush();
+    assert.equal((await phone.marketsSource().settings()).provider, expected);
+    assert.equal(phone.marketsNeedsPhoneKey(), expected === 'demo');
+    assert.equal(h.storage.get('markets-source'), undefined, 'fallback never overwrites the saved choice');
+  };
+  await step('fmp-fixture', 'fmp', 'fmp');
+  await step('twelve-fixture', 'twelve-data', 'twelve-fmp');
+  await step('', 'fmp', 'twelve-data');
+  await step('', 'twelve-data', 'demo');
+});
+
+test('no-PC Markets temporarily falls back from a saved Bloomberg source and restores it on reconnect', async () => {
+  const provider = { id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', where: 'bridge' };
+  const h = await moduleHarness({ paired: true,
+    capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] } },
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'markets-source': 'bloomberg', 'markets-fmp-key': 'fixture' },
+    markets: { settings: async () => ({ provider: 'bloomberg', providers: [provider], watchlist: [] }) } });
+  const source = async () => (await h.phone().marketsSource().settings()).provider;
+  assert.equal(await source(), 'bloomberg');
+  const target = h.elements.get('no-pc-test');
+  target.checked = true;
+  target.listeners.change({ target });
+  await h.flush();
+  assert.equal(await source(), 'fmp');
+  assert.equal(h.storage.get('markets-source'), 'bloomberg');
+  target.checked = false;
+  target.listeners.change({ target });
+  await h.flush();
+  assert.equal(await source(), 'bloomberg');
+});
+
 test('HUD Desk glasses picker toggles Twelve Data and FMP together and key save refreshes stale fmp-key-required watchlist', async () => {
   const tdSecret = 'invented-td-ui-secret';
   const fmpSecret = 'invented-fmp-ui-secret';
@@ -779,8 +830,8 @@ test('HUD Desk glasses picker toggles Twelve Data and FMP together and key save 
     },
   });
   await h.flush();
-  // Starts on a saved FMP choice without a key. The row names Settings instead of failing closed.
-  assert.match(container(h, 'body').content, /NWTQ · Add your FMP key in Settings/);
+  // A saved FMP choice without a key temporarily uses the available Twelve Data source.
+  assert.match(container(h, 'menu-count').content.trim(), /^Twelve Data /);
 
   // Save FMP key (as phone-markets.ts does: saveKey then marketsChanged(undefined)) -> watchlist refreshes immediately!
   await h.phone().marketsSaveKey(fmpSecret, 'fmp');
@@ -13168,13 +13219,13 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
   assert.equal(cursorRow(h), 2, 'Back selects the saved headline offline');
 });
 
-test('offline: nothing saved shows an empty list; Demo mode and other modules keep today\'s offline page', async () => {
+test('offline: nothing saved shows a single path to add a copy', async () => {
   const empty = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader' },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
-  assert.deepEqual(readerRows(empty), ['Nothing on the phone yet', 'Documents you open are kept here 30 days']);
+  assert.deepEqual(readerRows(empty), ['PC online: open once or share a link from Android.']);
   const coding = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'coding' },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
-  assert.match(JSON.stringify(coding.pages.at(-1)), /Cannot reach your PC/);
+  assert.deepEqual(readerRows(coding), readerRows(empty));
 });
 
 // ---- Airplane mode (2026-12-11, worker reader-airplane; Eugene on beta 1.0.265: "I tested airplane mode and the reader
@@ -13185,19 +13236,30 @@ test('offline: nothing saved shows an empty list; Demo mode and other modules ke
 const offlineBook = 'Harbour field notes, first page.\n\nSecond page, still on the phone.';
 const seededBook = () => seededPhoneCopy(store => store.saveDoc({ item: savedItem('b1', 'Harbour field notes', { kind: 'pdf', engine: 'text', length: offlineBook.length }),
   doc: { text: offlineBook, position: 0 } }));
+test('unpaired Reader opens a cached copy without an OpenRouter key', async () => {
+  const h = await moduleHarness({ storage: { code: '', module: 'coding', ...await seededBook() } });
+  assert.equal(lastConnection(h), 'unpaired');
+  assert.deepEqual([...h.phone().modules().offered], ['reader', 'markets']);
+  assert.deepEqual(readerRows(h), ['Harbour field notes']);
+  await h.pickRow(1);
+  assert.match(JSON.stringify(h.pages.at(-1)), /Harbour field notes, first page/);
+});
+
+test('offline phone removal updates the Reader and leaves the bridge untouched', async () => {
+  const calls = [];
+  const h = await coldOffline('reader', await seededBook(), { calls });
+  await h.phone().removePhoneCopy({ id: 'b1' });
+  await h.flush();
+  assert.doesNotMatch(readerRows(h).join(), /Harbour field notes/);
+  assert.deepEqual(calls, []);
+});
 const coldOffline = async (module, seed = {}, extra = {}) => moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'),
   storage: { code: 'eho1.fixture.code', module, ...seed }, capabilities: { modules: ['coding', 'email', 'reader'] }, reader: awayReader(extra.calls ?? []), ...extra });
 
-test('airplane mode, cold start from Coding: the Reader is offered, the Coding page is a module list, the strip opens the phone copy', async () => {
+test('airplane mode, cold start from Coding: Reader opens the phone copy and the strip only offers phone modules', async () => {
   const calls = [];
   const h = await coldOffline('coding', await seededBook(), { calls });
-  assert.deepEqual([...h.phone().modules().offered], ['coding', 'reader'], 'the Reader is offered without the bridge');
-  assert.equal(h.phone().modules().selected, 'coding');
-  assert.match(container(h, 'head').content, /^\[Coding\]/, 'the offline Coding page is a module list (row 0 is the module button)');
-  assert.deepEqual(readerRows(h), ['Cannot reach your PC', "Reader works from the phone's copy"]);
-  // Row 1 is under the cursor; up to row 0, then the strip: one step right is the Reader.
-  await h.scroll('up');
-  await stripTo(h, 1);
+  assert.deepEqual([...h.phone().modules().offered], ['reader', 'markets']);
   assert.equal(h.phone().modules().selected, 'reader');
   assert.deepEqual(readerRows(h), ['Harbour field notes']);
   assert.ok(rightColumn(h).includes('[PDF|On phone]'), rightColumn(h).join('|'));
@@ -13207,16 +13269,14 @@ test('airplane mode, cold start from Coding: the Reader is offered, the Coding p
   assert.deepEqual(calls.filter(name => name === 'doc' || name === 'list'), [], 'nothing is read from the bridge');
 });
 
-test('airplane mode, cold start from Email: Tab and Ctrl+4 reach the Reader; Coding keeps Cannot reach your PC', async () => {
+test('airplane mode, cold start from Email: Tab and Ctrl+4 reach the Reader, Ctrl+1 cannot open Coding', async () => {
   const h = await coldOffline('email', await seededBook());
-  assert.deepEqual([...h.phone().modules().offered], ['coding', 'reader'], 'Email needs the PC');
-  assert.match(JSON.stringify(h.pages.at(-1)), /Cannot reach your PC/);
-  await h.key('Tab'); await h.debounce();
-  assert.equal(h.phone().modules().selected, 'reader');
+  assert.deepEqual([...h.phone().modules().offered], ['reader', 'markets'], 'Email needs the PC');
   assert.deepEqual(readerRows(h), ['Harbour field notes']);
   await h.key('Tab'); await h.debounce();
-  assert.equal(h.phone().modules().selected, 'coding');
-  assert.match(JSON.stringify(h.pages.at(-1)), /Cannot reach your PC/);
+  assert.equal(h.phone().modules().selected, 'markets');
+  await h.key('1', { ctrlKey: true }); await h.debounce();
+  assert.equal(h.phone().modules().selected, 'markets');
   await h.key('4', { ctrlKey: true }); await h.debounce();
   assert.equal(h.phone().modules().selected, 'reader');
   assert.deepEqual(readerRows(h), ['Harbour field notes']);
@@ -13228,7 +13288,7 @@ test('airplane mode with no copies: the Reader is still offered and explains its
   const h = await coldOffline('coding');
   assert.ok(h.phone().modules().offered.includes('reader'));
   await h.key('4', { ctrlKey: true }); await h.debounce();
-  assert.deepEqual(readerRows(h), ['Nothing on the phone yet', 'Documents you open are kept here 30 days']);
+  assert.deepEqual(readerRows(h), ['PC online: open once or share a link from Android.']);
   assert.doesNotMatch(JSON.stringify(h.pages.at(-1)), /Reader unavailable|Cannot reach your PC/);
 });
 
@@ -13240,7 +13300,9 @@ test('losing the bridge mid-session: the Reader opens on the phone copy, also an
   await h.key('4', { ctrlKey: true }); await h.debounce();
   assert.equal(h.phone().modules().selected, 'reader');
   assert.ok(calls.includes('list'), 'the Reader asked the bridge first');
-  assert.deepEqual(readerRows(h), ['Nothing on the phone yet', 'Documents you open are kept here 30 days']);
+  assert.deepEqual(readerRows(h), ['PC online: open once or share a link from Android.']);
+  assert.deepEqual([...h.phone().modules().offered], ['reader', 'markets']);
+  assert.equal(lastConnection(h), 'offline');
 });
 
 // ---- News headline gutter (2026-12-07; app/src/reader-news.ts headlineMarker) ----

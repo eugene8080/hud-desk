@@ -23,6 +23,8 @@ export const TWELVE_DATA_TERMS = 'https://twelvedata.com/terms';
 
 export type MarketsDeps = {
   offered(): boolean;
+  needsPhoneKey?(): boolean;
+  automaticSource?(): boolean;
   source(): MarketsSource;
   // The glasses supply the watchlist when their Markets module opens.
   readWatchlist?(force?: boolean): Promise<MarketWatchlist>;
@@ -406,6 +408,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     if (rowStatus || fallbackStatus) value.append(el(doc, 'span', 'muted', rowStatus || fallbackStatus));
     row.append(value);
     const actions = el(doc, 'div', 'mkt-actions');
+    actions.hidden = !!deps.needsPhoneKey?.();
     actions.append(
       button('↑', tr('marketsUp', displaySymbol(symbol)), () => move(at, -1), at === 0),
       button('↓', tr('marketsDown', displaySymbol(symbol)), () => move(at, 1), at === count - 1),
@@ -557,7 +560,8 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     const needsTwelve = settings?.provider === TWELVE_DATA || settings?.provider === COMBINED;
     const needsFmp = settings?.provider === FMP || settings?.provider === COMBINED;
     if (moduleOn) {
-      dailyLimit.hidden = !dailyReset;
+      const setup = !!deps.needsPhoneKey?.();
+      dailyLimit.hidden = setup || !dailyReset;
       dailyLimit.textContent = dailyBanners.join(' · ');
       list.replaceChildren(...(settings
         ? watchlist.length ? watchlist.flatMap((symbol, at) => drawRow(symbol, at, watchlist.length, dailyReset)) : [el(doc, 'p', 'muted', tr('marketsEmptyPhone'))]
@@ -572,24 +576,25 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
         linkifySource(source.textContent, available.source);
       }
       source.hidden = !sourceText;
-      if (loadError && settings) status.textContent = loadError;
+      if (setup) status.textContent = '';
+      else if (loadError && settings) status.textContent = loadError;
       activeSource.textContent = activeSourceText();
       changeButton.textContent = tr('marketsChangeInSettings');
-      changeLine.hidden = !settings;
+      changeLine.hidden = setup || !settings;
       const full = !!settings && watchlist.length >= settings.max;
-      form.hidden = settings?.max === 0;
+      form.hidden = setup || settings?.max === 0;
       add.disabled = busy || !settings || full;
       input.disabled = busy || !settings || full;
       const phone = needsTwelve || needsFmp;
       input.placeholder = full ? tr('marketsFull', settings!.max)
         : needsFmp ? 'AAPL, 0700.HK, ^GSPC' : needsTwelve ? 'AAPL' : tr('marketsAddPlaceholder');
-      title.textContent = tr('marketsWatchlist');
-      symbolNote.hidden = !phone;
+      title.textContent = tr(setup ? 'marketsDemoChoice' : 'marketsWatchlist');
+      symbolNote.hidden = setup || !phone;
       symbolNote.textContent = tr(needsFmp ? 'marketsFmpSymbols' : 'marketsTwelveSymbols');
       refresh.disabled = busy;
       tickerNote.hidden = settings?.provider !== 'bloomberg' || form.hidden;
       tickerNote.textContent = tr('marketsTickerNote');
-      const missing = missingKeyLabel(settings?.provider);
+      const missing = setup ? tr('marketsPhoneSetup') : missingKeyLabel(settings?.provider);
       keyNeeded.hidden = !missing;
       keyNeededButton.textContent = missing;
       keyNeededButton.disabled = busy;
@@ -615,14 +620,17 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     }
     singleRows.replaceChildren(...radioNodes);
 
-    updateKeyPanel(twelvePanel, TWELVE_DATA, !!needsTwelve);
-    updateKeyPanel(fmpPanel, FMP, !!needsFmp);
+    const automatic = !!deps.automaticSource?.();
+    const showTwelve = automatic || !!needsTwelve;
+    const showFmp = automatic || !!needsFmp;
+    updateKeyPanel(twelvePanel, TWELVE_DATA, showTwelve);
+    updateKeyPanel(fmpPanel, FMP, showFmp);
     fillOwnKeys();
 
     // Keep persistent phone panel nodes attached so key inputs never lose focus or typed text on redraw.
     const desiredChildren: HTMLElement[] = [singleRows];
-    if (needsTwelve) desiredChildren.push(twelvePanel.group);
-    if (needsFmp) desiredChildren.push(fmpPanel.group);
+    if (showTwelve) desiredChildren.push(twelvePanel.group);
+    if (showFmp) desiredChildren.push(fmpPanel.group);
     if (desiredChildren.some((node, idx) => providersList.children[idx] !== node) || providersList.children.length !== desiredChildren.length) {
       providersList.replaceChildren(...desiredChildren);
     }

@@ -4,6 +4,7 @@ type SwipeDelete = {
   list: DeleteList;
   id: string;
   title: string;
+  phoneCopy?: boolean;
   send: () => Promise<void>;
 };
 

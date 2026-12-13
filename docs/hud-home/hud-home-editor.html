@@ -768,9 +768,9 @@ const HUD = (() => {
     { id: "day.rose", group: "Time", label: "Day rose (time of day, meetings, sunrise and sunset)", short: "DAY", type: "rose" },
 
     { id: "meeting.in", group: "Calendar", label: "Time to next meeting", short: "MTG", type: "dur", max: 60,
-      get: (d) => { const m = (d.meetings || [])[0]; return m && isNum(m.inMin) ? m.inMin : { value: null, text: "NONE" }; } },
+      get: (d) => { if (!Array.isArray(d.meetings)) return null; const m = d.meetings[0]; return m && isNum(m.inMin) ? m.inMin : { value: null, text: "NONE" }; } },
     { id: "meeting.title", group: "Calendar", label: "Next meeting", short: "NEXT", type: "text",
-      get: (d) => { const m = (d.meetings || [])[0]; return m ? String(m.title || "") : "No meetings"; } },
+      get: (d) => { if (!Array.isArray(d.meetings)) return null; const m = d.meetings[0]; return m ? String(m.title || "") : "No meetings"; } },
 
     { id: "market.open", group: "Markets", label: "Time to market open", short: (p) => p.exchange, type: "dur", max: 600,
       params: [{ key: "exchange", label: "Exchange", options: Object.keys(EXCHANGES) }],
@@ -1102,7 +1102,7 @@ const HUD = (() => {
     const f = resolveField(s.field, s.params, d), all = listItems(s.field, d);
     let y = top;
     if (s.title) {
-      const cy = y + capH(L) / 2, cnt = String(listCount(s.field, d, all));
+      const cy = y + capH(L) / 2, cnt = s.field === "feed.agenda" && !Array.isArray(d.meetings) ? "--" : String(listCount(s.field, d, all));
       G.set(b);
       const tw = text(G, R, s.id, up(f.short), right ? x0 + w : x0, cy, L, right ? "right" : "left", w * 0.6);
       G.set(lvl(b, 2));
@@ -1112,7 +1112,7 @@ const HUD = (() => {
       y += titleH;
     }
     const items = all.slice(0, s.lines), vh = capH(V);
-    if (!items.length) { G.set(dim(b)); text(G, R, s.id, "--", right ? x0 + w : x0, y + vh / 2, V, right ? "right" : "left", w); }
+    if (!items.length) { G.set(dim(b)); text(G, R, s.id, s.field === "feed.agenda" && Array.isArray(d.meetings) ? "NO MEETINGS" : "--", right ? x0 + w : x0, y + vh / 2, V, right ? "right" : "left", w); }
     for (const it of items) {
       const cy = y + vh / 2, mw = it.mark ? vh + 3 : 0;
       const head = fitText(it.head, V, (w - mw) * 0.55).s, hw = head ? textW(head, V) + textW(" ", V) : 0;

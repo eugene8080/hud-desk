@@ -67,6 +67,17 @@ function inLang(lang, fn) {
 }
 const t = (key, ...args) => i18n.t(key, ...args);
 
+test('no-PC Reader and Markets instructions fit a native and Terminus list row in every language', () => {
+  const { right, titleX } = fine.fineListLayout('terminus');
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const key of ['offlineReaderIntake', 'marketsPhoneSetup']) {
+      const line = t(key);
+      assert.ok(w(' ' + line) <= list.MENU_LEFT.width - 4, `${lang} ${key}: ${w(' ' + line)}px`);
+      assert.equal(fine.fineListTitle(line, right - titleX, 'terminus'), line, `${lang} ${key}`);
+    }
+  });
+});
+
 test('the nine languages are Even app\'s, each listed in its own name, in Even\'s order', () => {
   assert.deepEqual([...i18n.LANGS], LANGS);
   assert.deepEqual({ ...i18n.LANG_NAMES }, { en: 'English', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文', fr: 'Français', de: 'Deutsch',

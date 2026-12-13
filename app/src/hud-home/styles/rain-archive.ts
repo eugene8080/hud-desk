@@ -14,6 +14,7 @@
 // Pure: no DOM, clock, or network. Every slot is a standard HudSlot from the same complication catalogue so
 // Settings > HUD home can swap any field or parameter on the phone.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
+import { emptyListText } from '../hud-data';
 import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
 
 const W = 576;
@@ -637,7 +638,7 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     const lines = Math.max(1, Math.min(4, Number(msgsSlot.lines ?? 3)));
     const rows = resolveListRows(msgsSlot.field, data).slice(0, lines);
     if (!rows.length) {
-      drawMixedText(ctx, hud, ink, report, pxFont, msgsSlot.id, '--', spec.textLeft, spec.msgsY, spec.msgsCap, spec.msgsMaxRight - spec.textLeft, 'left', Math.max(2, msgsSlot.brightness - 7), 'blexmono', 400);
+      drawMixedText(ctx, hud, ink, report, pxFont, msgsSlot.id, emptyListText(msgsSlot.field, data), spec.textLeft, spec.msgsY, spec.msgsCap, spec.msgsMaxRight - spec.textLeft, 'left', Math.max(2, msgsSlot.brightness - 7), 'blexmono', 400);
     } else {
       for (let i = 0; i < rows.length; i++) {
         const y = spec.msgsY + i * spec.msgsPitch;
@@ -664,7 +665,7 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     const lines = Math.max(1, Math.min(3, Number(codingSlot.lines ?? 2)));
     const rows = codingRows.slice(0, lines);
     if (!rows.length) {
-      drawMixedText(ctx, hud, ink, report, pxFont, codingSlot.id, '--', rightX, spec.codingY, spec.codingCap, rightX - spec.codingMinLeft, 'right', Math.max(2, codingSlot.brightness - 7), 'blexmono', 400);
+      drawMixedText(ctx, hud, ink, report, pxFont, codingSlot.id, emptyListText(codingSlot.field, data), rightX, spec.codingY, spec.codingCap, rightX - spec.codingMinLeft, 'right', Math.max(2, codingSlot.brightness - 7), 'blexmono', 400);
     } else {
       for (let i = 0; i < rows.length; i++) {
         const y = spec.codingY + i * spec.codingPitch;

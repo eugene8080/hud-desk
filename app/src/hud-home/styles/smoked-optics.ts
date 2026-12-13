@@ -2,6 +2,7 @@
 // subtle vertical backlight washes, deterministic 1-level optical film grain, anti-aliased Chakra Petch SemiBold +
 // IBM Plex Mono typography, luminous usage pills, and a frosted bottom module rail with a glowing optical orb.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
+import { emptyListText } from '../hud-data';
 import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
 import { CHAKRA_FAMILY, loadSmokedOpticsFont } from './smoked-optics/font';
 
@@ -1019,7 +1020,7 @@ function drawWingList(
   const m = fontMetricsFor(frame, 'blexmono');
 
   if (!items.length) {
-    drawMixedText(ctx, report, frame, cjk, slot.id, '--', x0, firstY, { id: 'blexmono', cap, wt: 400 }, 'left', maxW, scaleBright(b, 5, 15));
+    drawMixedText(ctx, report, frame, cjk, slot.id, emptyListText(slot.field, frame.data), x0, firstY, { id: 'blexmono', cap, wt: 400 }, 'left', maxW, scaleBright(b, 5, 15));
     report.slots.push({ id: slot.id, kind: slot.kind, box: [x0, firstY - 6, x0 + maxW, firstY + (maxLines - 1) * rowH + 6] });
     return;
   }

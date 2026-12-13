@@ -37,7 +37,7 @@ export type Connection =
   | { state: 'connected'; ms: number }
   | { state: 'demo' }
   | { state: 'offline'; error: string }
-  | { state: 'unpaired' }
+  | { state: 'unpaired'; test?: boolean }
   | { state: 'connecting' };
 
 // The modules whose list page the phone shows as a card: Coding 'Sessions', Email 'Mail', Messaging 'Chats'.
@@ -149,6 +149,7 @@ export type PhoneDeps = {
   convertDocument(item: ReaderItem, engine: ReaderConvertEngine): Promise<void>;
   // Delete (2026-11-30): the document leaves the library (a PC folder file goes to its Recycle Bin).
   deleteDocument(item: ReaderItem): Promise<void>;
+  removePhoneCopy(item: ReaderItem): Promise<void>;
   // A tap on a document's title opens it on the glasses (2026-11-30).
   openOnGlasses(item: ReaderItem): Promise<void>;
   // The Documents card's tab control (phone-mirror-reader, 2026-12-07): the glasses' Reader switches to this tab too.
@@ -162,6 +163,8 @@ export type PhoneDeps = {
   newsChanged?(): void;
   // Markets (app/src/phone-markets.ts): the phone card shares the watchlist and ticker reads with the glasses.
   marketsOffered?(): boolean;
+  marketsNeedsPhoneKey?(): boolean;
+  marketsAutomaticSource?(): boolean;
   marketsSource?(): MarketsSource;
   marketsReadWatchlist?(force?: boolean): Promise<MarketWatchlist>;
   marketsSavedWatchlist?(provider: string): MarketQuotes | undefined;
@@ -480,6 +483,8 @@ export function createPhone(deps: PhoneDeps) {
   // Markets (2026-12-10): the module page's watchlist, and Settings > Markets for the source, keys and threshold.
   const markets = createPhoneMarkets({
     offered: () => !!deps.marketsOffered?.() && !!deps.marketsSource,
+    needsPhoneKey: deps.marketsNeedsPhoneKey,
+    automaticSource: deps.marketsAutomaticSource,
     source: () => deps.marketsSource!(),
     readWatchlist: deps.marketsReadWatchlist,
     savedWatchlist: deps.marketsSavedWatchlist,
@@ -1061,7 +1066,7 @@ export function createPhone(deps: PhoneDeps) {
     return c.state === 'connected' ? tr('connConnected')
       : c.state === 'demo' ? tr('connDemo')
       : c.state === 'offline' ? tr('connOffline', c.error)
-      : c.state === 'connecting' ? tr('connConnecting') : tr('connUnpaired');
+      : c.state === 'connecting' ? tr('connConnecting') : tr(c.test ? 'connNoPcTest' : 'connUnpaired');
   }
 
   // Language change: redraw every text this module wrote; data-i18n text is
@@ -1254,7 +1259,7 @@ export function createPhone(deps: PhoneDeps) {
     // flash it. Warn-coloured dot while a bridge update is available and connected (never in Demo). One dot:
     // red wins when down. The accessible name then names the state. The title stays the short name (the
     // long-press hint); there is no visible label (Eugene, 2026-12-10).
-    const down = lastConnection.state === 'offline' || lastConnection.state === 'unpaired';
+    const down = lastConnection.state === 'offline' || lastConnection.state === 'unpaired' && !lastConnection.test;
     const update = lastConnection.state === 'connected' && bridgeUpdate;
     const dot = byId('settings-dot');
     const settingsName = tr('tabSettings');
@@ -2029,14 +2034,15 @@ export function createPhone(deps: PhoneDeps) {
   function renderUndo() {
     const item = deletions.item();
     byId('swipe-undo').hidden = !item;
-    byId('swipe-undo-label').textContent = item ? tr('swipeDeleted', item.title) : '';
+    byId('swipe-undo-label').textContent = item ? item.phoneCopy ? tr('offlineUnkept') : tr('swipeDeleted', item.title) : '';
     byId('swipe-undo-button').textContent = tr('swipeUndo');
   }
 
-  function swipeRow(face: HTMLElement, list: DeleteList, id: string, title: string, send: () => Promise<void>) {
+  function swipeRow(face: HTMLElement, list: DeleteList, id: string, title: string, send: () => Promise<void>, phoneCopy = false) {
     const row = el('div', 'swipe-delete');
     const reveal = el('div', 'swipe-reveal');
-    reveal.innerHTML = TRASH_SVG; // static markup
+    if (phoneCopy) reveal.textContent = tr('offlineUnkeep');
+    else reveal.innerHTML = TRASH_SVG; // static markup
     reveal.setAttribute('aria-hidden', 'true');
     face.classList.add('swipe-face');
     row.append(reveal, face);
@@ -2048,13 +2054,13 @@ export function createPhone(deps: PhoneDeps) {
         if (confirming?.id === id) confirming = null;
         if (sharing?.id === id) sharing = null;
       }
-      deletions.start({ list, id, title, send: async () => {
+      deletions.start({ list, id, title, phoneCopy, send: async () => {
         try {
           await send();
           if (connection !== aiConnection) return;
           if (list === 'reader' && docs) docs = docs.filter(item => item.id !== id);
           if (list === 'ai' && aiChats) aiChats = aiChats.filter(chat => chat.id !== id);
-          status.textContent = tr(list === 'reader' ? 'readerDeleted' : 'aiChatDeleted');
+          status.textContent = tr(phoneCopy ? 'offlineUnkept' : list === 'reader' ? 'readerDeleted' : 'aiChatDeleted');
         } catch (error) {
           if (connection === aiConnection) status.textContent = list === 'reader' ? (error as Error).message : aiError((error as Error).message);
         } finally {
@@ -2294,17 +2300,20 @@ export function createPhone(deps: PhoneDeps) {
   function renderDocs() {
     renderDocsHead();
     const list = byId('docs-list');
+    const away = readerAway();
+    byId('docs-swipe-hint').textContent = tr(away ? 'offlineSwipeHint' : 'swipeHint');
+    byId('docs-gestures').hidden = away && !mirror?.rows.some(row => row.item || row.pick);
     if (mirror) {
       const rows = mirror.rows.filter(row => {
         const id = row.headline?.id ?? row.item?.id;
         return !id || !deletions.hides('reader', id);
       });
-      if (!rows.length) { list.replaceChildren(el('p', 'muted', tr('readerEmpty'))); return; }
+      if (!rows.length) { list.replaceChildren(el('p', 'muted', tr(away ? 'offlineReaderIntake' : 'readerEmpty'))); return; }
       list.replaceChildren(...rows.map(row => row.item ? docRow(row.item, row) : mirrorPlainRow(row)));
       return;
     }
     if (!docs) {
-      list.replaceChildren(el('p', 'muted', readerAway() ? tr('offlineReaderHint')
+      list.replaceChildren(el('p', 'muted', away ? tr('offlineReaderIntake')
         : docsError ? `${tr('readerUnavailable')}: ${docsError}` : tr('refreshing')));
       return;
     }
@@ -2318,7 +2327,9 @@ export function createPhone(deps: PhoneDeps) {
   function docRow(item: ReaderItem, glasses?: MirrorRow): HTMLElement {
     {
       const row = el('div', 'doc');
-      const wrap = () => swipeRow(row, 'reader', item.id, readerTitle(item), () => deps.deleteDocument(item));
+      const phoneCopy = readerAway();
+      const wrap = () => swipeRow(row, 'reader', item.id, readerTitle(item),
+        () => phoneCopy ? deps.removePhoneCopy(item) : deps.deleteDocument(item), phoneCopy);
       // Never opened: bold, as the glasses mark it '/'. A tap opens it on the glasses (2026-11-30).
       const title = el('button', `doc-title doc-open${item.opened ? '' : ' unread'}`, readerTitle(item));
       title.type = 'button';
@@ -2364,7 +2375,7 @@ export function createPhone(deps: PhoneDeps) {
       // ('Convert with Claude (cloud)').
       const actions = el('div', 'doc-actions doc-row');
       const waiting = item.status === 'waiting';
-      const engines = deps.readerChoices(item);
+      const engines = phoneCopy ? [] : deps.readerChoices(item);
       const pill = (text: string, name: string, run: () => void) => {
         const button = el('button', 'doc-pill', text);
         button.type = 'button';
@@ -2378,7 +2389,7 @@ export function createPhone(deps: PhoneDeps) {
         if (!waiting && asksFirst(action)) { confirming = { id: item.id, action }; renderDocs(); }
         else void act(item, action);
       };
-      for (const action of waiting ? [] : deps.readerLinkActions(item)) pill(actionLabel(action), actionLabel(action), ask(action));
+      for (const action of waiting || phoneCopy ? [] : deps.readerLinkActions(item)) pill(actionLabel(action), actionLabel(action), ask(action));
       if (engines.length) actions.append(el('span', 'doc-label', tr('docConvertLabel')));
       for (const engine of engines) pill(engineShort(engine), waiting ? choiceLabel(engine) : actionLabel(engine), ask(engine));
       if (actions.children.length) row.append(actions);

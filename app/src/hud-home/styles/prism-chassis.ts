@@ -11,6 +11,7 @@
 //   all converge to the exact same vanishing point, with near edges taller than far edges and far-edge cap >= 4.5 px.
 // - Off = flat orthogonal rectangles; Subtle = 52% convergence; Full = 100% convergence.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
+import { emptyListText } from '../hud-data';
 import type { HudStyle, HudStyleFrame, ResolvedSlot, TextPerspective } from './types';
 import { createPlaneHomography, drawWarpedRun, homographyTextWarp, type PlaneHomography, type TextWarpSpec } from './text-warp';
 
@@ -904,7 +905,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     let minX = W, minY = H, maxX = 0, maxY = 0;
 
     if (!items.length) {
-      drawPlaneText('--', side, uNear, isRight ? -maxU : 0, yStart, font, Math.min(s.brightness, 5), 'left', s.id, maxU);
+      drawPlaneText(emptyListText(s.field, f.data), side, uNear, isRight ? -maxU : 0, yStart, font, Math.min(s.brightness, 5), 'left', s.id, maxU);
       const bPts = [hom.forward(uNear, yStart - cap / 2 - 2), hom.forward(uFar, yStart + cap / 2 + 2)];
       [minX, minY, maxX, maxY] = polyBounds(bPts);
     } else {
