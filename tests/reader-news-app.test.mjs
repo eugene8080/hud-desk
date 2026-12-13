@@ -123,11 +123,12 @@ test('every language: the News labels fit the native right column (242 px) and t
 const INDEX = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
 
-function phoneNews({ feeds = [], fail = null, starter = false } = {}) {
+function phoneNews({ feeds = [], fail = null, starter = false, reddit = false } = {}) {
   const { document } = parseHTML(INDEX);
   const calls = { news: 0, change: [], changed: 0, reveal: [] };
   const state = { feeds: feeds.map(feed => ({ ...feed })), preload: 10 };
   const answer = () => ({ ok: true, preload: state.preload, feeds: state.feeds.map(feed => ({ ...feed })),
+    ...(reddit && { canAddReddit: true }),
     ...(starter && { canAddFreePapers: !state.feeds.some(feed => feed.preset === 'bbc') }),
     presets: [{ id: 'bloomberg', name: 'Bloomberg front page', kind: 'rss', paper: 'Bloomberg', paywall: true }, { id: 'nyt', name: 'New York Times top stories', kind: 'rss', paper: 'The New York Times', paywall: true },
       { id: 'cnn', name: 'CNN front page', kind: 'page', paper: 'CNN', paywall: false }] });
@@ -136,7 +137,8 @@ function phoneNews({ feeds = [], fail = null, starter = false } = {}) {
     changeNews: async change => {
       calls.change.push(plain(change));
       if (fail) throw new Error(fail);
-      if (change.add) state.feeds.push({ id: `${state.feeds.length}`.padStart(16, '0'), name: change.add.name ?? 'Added', url: change.add.url ?? 'https://example.com/preset', preset: change.add.preset,
+      if (change.add) state.feeds.push({ id: `${state.feeds.length}`.padStart(16, '0'), name: change.add.name ?? 'Added',
+        url: change.add.kind === 'reddit-private' ? 'https://www.reddit.com/.rss?••••••••' : change.add.url ?? 'https://example.com/preset', preset: change.add.preset,
         kind: change.add.kind ?? (change.add.preset === 'cnn' ? 'page' : 'rss'),
         onlyReadable: true, refreshedAt: 0, items: 0, ready: 0, subscriber: 0, failed: 0, fetching: 0, error: '' });
       if (change.remove) state.feeds = state.feeds.filter(feed => feed.id !== change.remove);
@@ -255,7 +257,7 @@ test('phone Settings > Reader > News feeds: presets with one tap, the status lin
   assert.deepEqual(p.calls.change.at(-1), { add: { url: 'https://example.org/atom.xml', name: 'Harbour Post' } });
   assert.equal(p.$('news-form').hidden, true);
   p.press('Add another feed');
-  for (const option of p.$('news-kind').querySelectorAll('option')) option.selected = option.getAttribute('value') === 'page';
+  p.$('news-kind').querySelector('option[value="page"]').selected = true;
   p.$('news-kind').dispatchEvent(new p.document.defaultView.Event('change'));
   p.$('news-url').value = 'https://example.com/';
   p.$('news-form').dispatchEvent(new p.document.defaultView.Event('submit', { cancelable: true }));
@@ -364,4 +366,48 @@ test('News Fetch again has a firmware-sized label in all nine languages and is w
   assert.match(main, /newsRefetchMenu\(feed\.id, \(\) => result\.items\[\(screen\.selected \?\? 0\) - 1\]/);
   assert.match(main, /refetchNews \? \[\{ id: LINK_MENU_ID\.refetch/);
   assert.match(main, /openDocument\(item, backToList, false, refetch\)/);
+});
+
+test('Add news source offers Reddit sort choices and masks the private RSS URL', async () => {
+  i18n.setLang('en');
+  const p = phoneNews({ reddit: true });
+  p.phone.render(true);
+  await settle();
+  const select = (name, value) => {
+    p.$(name).querySelector(`option[value="${value}"]`).selected = true;
+    p.$(name).dispatchEvent(new p.document.defaultView.Event('change'));
+  };
+  const submit = () => p.$('news-form').dispatchEvent(new p.document.defaultView.Event('submit', { cancelable: true }));
+  select('news-preset', 'reddit');
+  p.click(p.$('news-preset-add'));
+  assert.equal(p.$('news-form').hidden, false);
+  assert.equal(p.$('news-reddit-sort').hidden, false);
+  assert.equal(p.$('news-url-label').textContent, 'Subreddit name or URL');
+  p.$('news-url').value = 'r/fixture_garden';
+  select('news-reddit-sort', 'top');
+  submit();
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { add: { kind: 'reddit', subreddit: 'r/fixture_garden', sort: 'top' } });
+  select('news-preset', 'reddit-private');
+  p.click(p.$('news-preset-add'));
+  assert.equal(p.$('news-url').type, 'password');
+  assert.equal(p.$('news-reddit-sort').hidden, true);
+  p.$('news-url').value = 'https://old.reddit.com/.rss?feed=fixture_only&user=fixture_account';
+  submit();
+  await settle();
+  assert.equal(p.calls.change.at(-1).add.kind, 'reddit-private');
+  assert.equal(p.$('news-url').value, '');
+  assert.match(p.$('news-list').textContent, /••••••••/);
+  assert.doesNotMatch(p.$('news-list').textContent, /fixture_only|fixture_account/);
+});
+
+test('Reddit headlines and article labels render in the nine interface languages', () => {
+  for (const lang of LANGS) inLang(lang, () => {
+    const row = news.headlineColumns({ key: 'k', title: 'Seed tray', state: 'unopened',
+      reddit: { subreddit: 'fixture_garden', score: 42, comments: 7, image: true } });
+    assert.equal(row.title, `r/fixture_garden [42↑ 7c] [${i18n.t('newsRedditImage')}] Seed tray`);
+    assert.match(list.menuNativeText([row]), /r\/fixture_garden \[42↑ 7c\]/);
+    assert.equal(row.right, '');
+    for (const label of Object.values(news.redditLabels())) assert.ok(label && !label.startsWith('newsReddit'), lang);
+  });
 });

@@ -14,7 +14,7 @@
 //    default below is the safe size until that test has run. Used when IndexedDB is missing or fails its check.
 // Documents on the phone are in the Even app's storage on the phone: nothing leaves it (docs/reader.md 'Privacy').
 
-import type { NewsFeed, ReaderBookmark, ReaderDocument, ReaderEngine, ReaderItem, ReaderKind, ReaderMatch, ReaderStructure } from './api';
+import type { NewsFeed, NewsHeadline, ReaderBookmark, ReaderDocument, ReaderEngine, ReaderItem, ReaderKind, ReaderMatch, ReaderStructure } from './api';
 
 // ---- Constants (documented in docs/reader.md; the limit is a Settings control) ----
 // The space limit of the phone copy (Settings > Reader > Offline reading).
@@ -250,7 +250,7 @@ export type OfflineDocInfo = {
   status: 'ready';
 };
 export type OfflineDoc = OfflineDocInfo & { text: string; structure?: ReaderStructure; bookmarks: ReaderBookmark[]; url?: string };
-export type OfflineHeadline = { key: string; title: string; publishedAt?: number; id: string };
+export type OfflineHeadline = Pick<NewsHeadline, 'key' | 'title' | 'publishedAt' | 'reddit'> & { id: string };
 export type OfflineFeedDetails = Pick<NewsFeed, 'id' | 'name' | 'access' | 'allowance' | 'meter' | 'teaserPaused'>;
 export type OfflineFeed = OfflineFeedDetails & { refreshedAt: number; headlines: OfflineHeadline[] };
 export type QueuedPosition = { position: number; length?: number; at: number };
@@ -510,14 +510,14 @@ export class OfflineStore {
     });
   }
   // A News article opened from a feed (also in 'When I open it' mode): remember which feed and headline it is.
-  attachNews(feed: OfflineFeedDetails, headline: { key: string; title: string; publishedAt?: number }, id: string): Promise<void> {
+  attachNews(feed: OfflineFeedDetails, headline: Omit<OfflineHeadline, 'id'>, id: string): Promise<void> {
     return this.lock(async () => {
       const info = this.infos.find(i => i.id === id);
       if (!info) return;
       info.newsFeed = feed.id;
       info.sourceLabel = feed.name;
       const entry = this.meta.feeds.find(f => f.id === feed.id) ?? (() => { const f: OfflineFeed = { ...feed, refreshedAt: 0, headlines: [] }; this.meta.feeds.push(f); return f; })();
-      if (!entry.headlines.some(h => h.id === id)) entry.headlines.push({ key: headline.key, title: headline.title, ...(headline.publishedAt !== undefined && { publishedAt: headline.publishedAt }), id });
+      if (!entry.headlines.some(h => h.id === id)) entry.headlines.push({ ...headline, id });
       await this.writeMeta();
       await this.writeIndex();
     });

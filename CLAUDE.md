@@ -111,6 +111,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker reddit-feed (Codex GPT-6, task `task_23db2bb4a87b`, NOT merged): Reader Feed supports Reddit
+  listings and on-demand posts with scores and top comments. Extension 1.0.14 offers the Reddit Chrome domain. A
+  public page captured in the dedicated Chrome profile yielded 26 posts through the bridge. Live automatic capture
+  in that profile and private RSS are unverified. The store privacy paragraph awaits the website update.
+  See [docs/reader.md](docs/reader.md) and [docs/worklog.md](docs/worklog.md).
 - 2026-12-13 UTC beta 1.0.323 (bridge 1.0.323): Jarvis captions, short commands, page N and N percent; bridge restarted.
 - 2026-12-13 UTC worker jarvis-2 live transcript (Codex GPT-6.2 Sol, task `task_c0d4624e030a`, NOT merged):
   Hey Jarvis captions sit over numbered targets, with short commands, direct page jumps and exact Reader percent jumps.

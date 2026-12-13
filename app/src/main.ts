@@ -68,7 +68,7 @@ import { SETUP_ADDRESS } from './reader-send';
 import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle, nextSort as nextBrowseSort, parentPath, parseLastFolders, parseSort, recentColumns, rootColumns, shortenLeft, sortRowLabel } from './reader-browse';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
-import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf } from './reader-news';
+import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf, redditLabels } from './reader-news';
 import { mirrorRows, mirrorTabs, type MirrorHeadline, type MirrorPaper, type ReaderMirror } from './reader-mirror';
 import { buildReaderTabRow, isNewsTab, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, selectedReaderTab, serializePhoneOnly, type NewsTab, type PhoneOnly, type ReaderTab, type TabRowCounts } from './reader-tabs';
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeedDetails } from './offline-store';
@@ -3147,7 +3147,7 @@ let offlineSyncing = false;
 let offlineSyncTimer: ReturnType<typeof setTimeout> | undefined;
 let offlineRetryTimer: ReturnType<typeof setTimeout> | undefined;
 // The feed and headline of a News article opened from the glasses, so its saved copy belongs to that feed.
-const newsOrigin = new Map<string, { feed: OfflineFeedDetails; headline: { key: string; title: string; publishedAt?: number } }>();
+const newsOrigin = new Map<string, { feed: OfflineFeedDetails; headline: Pick<NewsHeadline, 'key' | 'title' | 'publishedAt' | 'reddit'> }>();
 
 // Opens the store once (never in Demo mode: demo data is not kept). null: no storage works.
 function openOffline(): Promise<OfflineStore | null> {
@@ -6472,7 +6472,7 @@ async function requestNewsRefetch(feed: string, headline: NewsHeadline) {
   };
   setState('fetching');
   let result: Awaited<ReturnType<typeof api.reader.newsRefetch>>;
-  try { result = await api.reader.newsRefetch(feed, headline.key); }
+  try { result = await api.reader.newsRefetch(feed, headline.key, headline.reddit ? redditLabels() : undefined); }
   catch (error) { finish(headline.state); throw error; }
   if (revision === connectionRevision) moduleCache.delete('reader');
   if (revision !== connectionRevision || result.state !== 'fetching') { finish(result.state); return; }
@@ -6724,7 +6724,11 @@ async function openNewsItem(state: NewsView, headline: NewsHeadline) {
   }
   state.opening = true;
   let id: string;
-  try { id = (await api.reader.newsOpen(feed.id, headline.key)).id; newsOrigin.set(id, { feed: { ...feed }, headline: { key: headline.key, title: headline.title, publishedAt: headline.publishedAt } }); }
+  try {
+    id = (await api.reader.newsOpen(feed.id, headline.key, headline.reddit ? redditLabels() : undefined)).id;
+    const { key, title, publishedAt, reddit } = headline;
+    newsOrigin.set(id, { feed: { ...feed }, headline: { key, title, publishedAt, reddit } });
+  }
   catch (e) {
     if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), backToList);
     return;

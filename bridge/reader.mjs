@@ -29,7 +29,8 @@ import { createBrowserWake } from './reader-browser-wake.mjs';
 // Library folders (2026-12-05): browsed, and a file opened on demand (bridge/reader-library.mjs).
 import { createLibrary, libraryRel, readLibraryRoots } from './reader-library.mjs';
 // News feeds (2026-12-07): bridge/reader-news.mjs.
-import { createNews, DEFAULT_PRELOAD, parseMeter, parsePage, readNews, starterNews } from './reader-news.mjs';
+import { createNews, DEFAULT_PRELOAD, isRedditFeed, parseMeter, parsePage, readNews, starterNews } from './reader-news.mjs';
+import { parseRedditListing, parseRedditThread, REDDIT_AGENT, redditDocument, redditPostUrl } from './reader-reddit.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -300,7 +301,11 @@ export function createReader(input, options = {}) {
   let prefs = { ...DEFAULT_PREFS };
   const browserWake = createBrowserWake({ checkKey: pageKey.check, hasAvailable: () => browser.hasAvailable(),
     checkedIn: () => browser.checkIn('wake') });
-  const browser = createBrowserJobs({ sites: () => prefs.browserSites, now, log, available: browserWake.available,
+  // Reddit's optional Chrome host grant is advertised while a Reddit feed is configured. The user's paper site list
+  // remains independent, so adding Reddit does not change how manually shared links are handled.
+  const jobSites = () => prefs.browserSites.length < 40 && prefs.news?.feeds.some(isRedditFeed) && !prefs.browserSites.includes('reddit.com')
+    ? [...prefs.browserSites, 'reddit.com'] : prefs.browserSites;
+  const browser = createBrowserJobs({ sites: jobSites, now, log, available: browserWake.available,
     returned: how => chromeReturned(how), freshnessMs: options.browserFreshnessMs, deadlineMs: options.browserDeadlineMs });
   // Chrome's returns (2026-12-05): chromeVisit counts them; triedOnVisit holds, per record id, the return its last
   // automatic retry belonged to, so each record is asked of Chrome at most once per return. In memory: a bridge
@@ -1077,7 +1082,7 @@ export function createReader(input, options = {}) {
   // before and label as for scheduleLink: a new link, a link shared again, or Fetch again (2026-12-05), whose failure
   // keeps the old text as scheduleLink says. tag: the retry=<tag> of the Chrome job's log lines.
   function scheduleIncomingLink(record, { before = 'converting', label = 'link', tag } = {}) {
-    if (!browser.eligible(record.url)) return scheduleLink(record, { before, label, away: awayNow() });
+    if (!allowedBrowserUrl(record.url, prefs.browserSites) || !browser.eligible(record.url)) return scheduleLink(record, { before, label, away: awayNow() });
     const result = browser.enqueue(record, { tag });
     let unclaimed = false;
     // Only the eventual bridge fetch takes the light lane. A tab waiting on Chrome mustn't hold up other links.
@@ -1096,8 +1101,8 @@ export function createReader(input, options = {}) {
   // ---- Previews completed when Chrome returns (2026-12-05) -----------------------------------------------------------
 
   // Why browser.eligible(url) is false, for the log.
-  function browserWhy(url) {
-    if (!allowedBrowserUrl(url, prefs.browserSites)) return 'site not on the Chrome list';
+  function browserWhy(url, sites = prefs.browserSites) {
+    if (!allowedBrowserUrl(url, sites)) return 'site not on the Chrome list';
     if (!browser.fresh()) return 'Chrome not connected';
     return 'Chrome queue full';
   }
@@ -1297,7 +1302,7 @@ export function createReader(input, options = {}) {
   // checkPublic (assertPublicUrl: every address the name resolves to is public) before anything is added, so
   // the answer carries the refusal at once; the fetch checks it again at connect time (fetchPublic).
   // -> { ok, id, title, existing? }
-  async function linkIn(value, { title = '', publicOnly = false, news = null, refetch = false } = {}) {
+  async function linkIn(value, { title = '', publicOnly = false, news = null, refetch = false, redditOwner } = {}) {
     await load();
     let url;
     try { url = new URL(String(value).trim()); } catch { throw bad('not a URL'); }
@@ -1310,7 +1315,7 @@ export function createReader(input, options = {}) {
     if (!publicOnly && browser.eligible(href)) {
       try { await checkPublic(href); browserAllowed = true; } catch { /* use the usual bridge fetch */ }
     }
-    const existing = newestOf(records.filter(record => record.source === 'link' && record.url === href));
+    const existing = newestOf(records.filter(record => record.source === 'link' && record.url === href && record.redditOwner === redditOwner));
     if (existing) {
       // A link the user shares (not News itself) that is a News article keeps it: it joins the Reader list (2026-12-07).
       if (existing.news && !news) {
@@ -1349,7 +1354,8 @@ export function createReader(input, options = {}) {
       return { ok: true, id: existing.id, title: existing.title, existing: true };
     }
     const named = single(String(title ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ')).slice(0, 200);
-    const record = newRecord({ source: 'link', kind: 'article', url: href, title: named || hostOf(href) || 'Link', status: 'converting', ...(news && { news }) });
+    const record = newRecord({ source: 'link', kind: 'article', url: href, title: named || hostOf(href) || 'Link', status: 'converting',
+      ...(news && { news }), ...(redditOwner && { redditOwner }) });
     if (browserAllowed) scheduleIncomingLink(record); else scheduleLink(record, { away: awayNow() });
     save();
     log(`add link id=${record.id}`);
@@ -1464,7 +1470,10 @@ export function createReader(input, options = {}) {
     }
     if (job.links && typeof input.html === 'string' && input.html) {
       const pageUrl = typeof input.url === 'string' ? input.url : job.url;
-      const articles = articleLinkCount(input.html, { url: pageUrl, site: job.site, rule: job.rule });
+      let articles = 0;
+      if (job.reddit === 'listing') {
+        try { articles = parseRedditListing(input.html)?.items.length ?? 0; } catch { /* failed parse is counted as zero */ }
+      } else if (!job.reddit) articles = articleLinkCount(input.html, { url: pageUrl, site: job.site, rule: job.rule });
       if (Number.isSafeInteger(articles) && articles >= 0) parts.push(`articles=${articles}`);
     }
     // 2026-12-05: why the Reader asked Chrome again (browser.enqueue's tag): returned, refetch or shared-again.
@@ -1496,18 +1505,18 @@ export function createReader(input, options = {}) {
   async function browserRequest(input) {
     await load();
     switch (input?.action) {
-      case 'sites': return { ok: true, sites: prefs.browserSites };
+      case 'sites': return { ok: true, sites: jobSites() };
       // Pre-1.0.3 copies claim before checking grants. Leave their toolbar and options working.
-      case 'poll': return { ok: true, sites: prefs.browserSites, pending: [] };
+      case 'poll': return { ok: true, sites: jobSites(), pending: [] };
       case 'poll-profile': {
         if (!isBrowserProfileId(input.profileId)) throw bad('bad browser profile');
-        return { ok: true, sites: prefs.browserSites, pending: browser.poll(input.profileId) };
+        return { ok: true, sites: jobSites(), pending: browser.poll(input.profileId) };
       }
       case 'claim': {
         const job = typeof input.jobId === 'string' && isBrowserProfileId(input.profileId)
           ? browser.claim(input.jobId, input.profileId, input.wake) : null;
         if (!job) throw new ReaderError('browser job unavailable', 409);
-        return { ok: true, job, sites: prefs.browserSites };
+        return { ok: true, job, sites: jobSites() };
       }
       case 'fail': {
         const job = claimedBrowserJob(input);
@@ -1515,7 +1524,7 @@ export function createReader(input, options = {}) {
         const failure = legacy ? input.reason : browserFailure(input.reason, input.status);
         if (!failure) throw bad('bad browser failure');
         job.failure = failure;
-        const retry = !!job.teaser || ['no access', 'login or challenge', 'no-host-access', 'login-or-challenge'].includes(input.reason);
+        const retry = !!job.teaser || (job.reddit ? ['no access', 'no-host-access'] : ['no access', 'login or challenge', 'no-host-access', 'login-or-challenge']).includes(input.reason);
         const verdict = browserVerdict(job, 'failed', retry ? 'try-another-profile' : 'capture-rejected', {}, failure);
         if (retry) browser.retry(job);
         else browser.finish(job);
@@ -1530,7 +1539,8 @@ export function createReader(input, options = {}) {
     const job = claimedBrowserJob(input);
     job.pageAt ??= now();
     try {
-      if (!allowedBrowserUrl(input.url, prefs.browserSites)) throw bad('browser page not allowed');
+      const sites = job.reddit ? ['reddit.com'] : prefs.browserSites;
+      if (!allowedBrowserUrl(input.url, sites)) throw bad('browser page not allowed');
       // A News front-page job (2026-12-07): take the HTML for links, make no Reader document. Home pages often have
       // no article text, so Readability is not run. Extension 1.0.10 scrolls lazy lists and copies without waiting
       // for readyState 'complete'; older extensions still wait for complete with body text.
@@ -1542,7 +1552,8 @@ export function createReader(input, options = {}) {
         if (Buffer.byteLength(input.html, 'utf8') > MAX_PAGE_HTML_BYTES) throw new ReaderError('page over 5 MB', 413);
         const pageUrl = stripHash(page.href);
         claimedBrowserJob(input);
-        if (!allowedBrowserUrl(pageUrl, prefs.browserSites)) throw bad('browser page not allowed');
+        if (!allowedBrowserUrl(pageUrl, sites)) throw bad('browser page not allowed');
+        if (job.reddit === 'thread' && redditPostUrl(pageUrl) !== redditPostUrl(job.url)) throw bad('wrong Reddit post');
         browser.finish(job, { html: input.html, url: pageUrl, links: true });
         log(`browser job id=${job.recordId} links ${browserNote(job, input)}`);
         const verdict = browserVerdict(job, 'full', 'feed-captured', input);
@@ -1968,6 +1979,67 @@ export function createReader(input, options = {}) {
   // The articles are link records flagged `news: <feed id>`, fetched by linkIn (the PC's Chrome for a listed site, the
   // bridge's own fetch, the Wayback copy, the paywall rules). They stay out of the main list, search and unread count.
   const newFeedId = () => randomBytes(8).toString('hex');
+  async function fetchNewsPage(url, { rule, site, reddit } = {}) {
+    if (!browser.eligible(url)) return { reason: browserWhy(url, reddit ? jobSites() : prefs.browserSites) };
+    try { await checkPublic(url); } catch { return { reason: 'address not public' }; }
+    const { page, claimed, failure } = await browser.enqueue({ id: `n${randomBytes(8).toString('hex')}`, url },
+      { links: true, tag: reddit ? `reddit-${reddit}` : 'news-page', rule, site, reddit });
+    return page?.html ? { html: page.html, url: page.url } :
+      { reason: failure ?? (claimed ? 'Chrome returned no page' : 'no Chrome profile took the job') };
+  }
+
+  async function fetchRedditThread(link) {
+    const thread = redditPostUrl(link);
+    if (!thread) return null;
+    const url = `${thread}?sort=top`;
+    if (browser.eligible(url)) {
+      const page = await fetchNewsPage(url, { reddit: 'thread' });
+      return page.html ? parseRedditThread(page.html) : null;
+    }
+    const page = await fetchFn(url, { redirects: 0, headers: { 'user-agent': REDDIT_AGENT, accept: 'text/html' }, maxBytes: MAX_PAGE_HTML_BYTES });
+    return parseRedditThread(page.bytes);
+  }
+
+  async function dropNewsRecord(id) {
+    const record = byId.get(id);
+    if (!record?.news) return false;
+    record.removed = 'user';
+    const at = records.indexOf(record);
+    if (at >= 0) records.splice(at, 1);
+    byId.delete(id);
+    if (byId.get(record.redditSource)?.redditOwner === id) await dropNewsRecord(record.redditSource);
+    await dropFiles(record);
+    save();
+    return true;
+  }
+
+  function openRedditDoc({ item, feed, refetch, labels }) {
+    const existing = byId.get(item.recordId);
+    const record = existing && !existing.removed ? existing : newRecord({ source: 'text', kind: 'text',
+      title: item.title, status: 'converting', engine: 'plain', news: feed });
+    const before = record.status;
+    record.status = 'converting';
+    if (before === 'ready') record.prior = before;
+    const post = { title: item.title, image: item.reddit.image, external: item.reddit.external, body: item.desc };
+    // Keep the post's place and comments in its own document. The linked article uses the usual Reader fetch, with
+    // its own News record so opening the same article in another feed cannot attach this post's comments to it.
+    const articleText = async () => {
+      if (!post.external) return '';
+      const { id } = await linkIn(post.external, { title: item.title, news: feed, publicOnly: true, refetch, redditOwner: record.id });
+      if (record.removed) { await dropNewsRecord(id); return ''; }
+      record.redditSource = id;
+      save();
+      await settle(id, 240_000);
+      return readText(id);
+    };
+    void schedule(record, work => work(), () => convert(record, before, async () => {
+      const [article, details] = await Promise.all([articleText().catch(() => ''), fetchRedditThread(item.link).catch(() => null)]);
+      return { engine: 'plain', markdown: redditDocument(post, details, article, labels) };
+    }, 'reddit post'));
+    save();
+    return record.id;
+  }
+
   const news = createNews({
     dir, now, log, sleep, fetch: (url, fetchOptions) => fetchFn(url, fetchOptions), checkPublic: url => checkPublic(url),
     feedsOf: () => prefs.news ?? { feeds: [], preload: DEFAULT_PRELOAD }, newId: newFeedId,
@@ -1984,6 +2056,8 @@ export function createReader(input, options = {}) {
     }),
     hooks: {
       fetchArticle: async ({ url, title, feed, refetch }) => (await linkIn(url, { title, publicOnly: true, news: feed, refetch })).id,
+      redditChromeReady: url => browser.eligible(url),
+      redditDoc: openRedditDoc,
       settle: (id, ms) => settle(id, ms),
       recheck: async () => { await load(); return recheckPartials(); },
       info: id => {
@@ -1996,17 +2070,7 @@ export function createReader(input, options = {}) {
           opened: !!record.opened, free: record.accessibleForFree === true, ...(record.meter && { meter: record.meter }) };
       },
       // Only a News record is ever removed here; the user's own documents and folder files are never touched.
-      drop: async id => {
-        const record = typeof id === 'string' ? byId.get(id) : null;
-        if (!record || !record.news) return false;
-        record.removed = 'user';
-        const at = records.indexOf(record);
-        if (at >= 0) records.splice(at, 1);
-        byId.delete(record.id);
-        await dropFiles(record);
-        save();
-        return true;
-      },
+      drop: dropNewsRecord,
       // A link job is running that a person asked for (or a News article opened by hand): the preload waits.
       busy: () => [...jobs.keys()].some(id => byId.get(id)?.source === 'link'),
       previewDoc: async ({ title, text, feed }) => {
@@ -2024,16 +2088,7 @@ export function createReader(input, options = {}) {
       // A listed front page: one Chrome job that is not a Reader document. The extension still posts HTML to
       // /api/reader/page; addBrowserPage keeps that HTML and makes no record. Chrome away or unlisted: null.
       // rule / site (optional): the feed's link rule for the articles= count on the links job log line.
-      fetchPage: async (url, { rule, site } = {}) => {
-        // A page with no html carries `reason` (logged by the News refresh): the front page of a listed site is never
-        // fetched by the bridge itself, which such a site refuses (WSJ 401, 2026-12-07).
-        if (!browser.eligible(url)) return { reason: browserWhy(url) };
-        try { await checkPublic(url); } catch { return { reason: 'address not public' }; }
-        const { page, claimed, failure } = await browser.enqueue({ id: `n${randomBytes(8).toString('hex')}`, url },
-          { links: true, tag: 'news-page', rule, site });
-        return page?.html ? { html: page.html, url: page.url } :
-          { reason: failure ?? (claimed ? 'Chrome returned no page' : 'no Chrome profile took the job') };
-      },
+      fetchPage: fetchNewsPage,
     },
   });
 
@@ -2059,8 +2114,8 @@ export function createReader(input, options = {}) {
       const { page, size } = newsPage(q);
       return news.list(q.get('feed'), page, size);
     },
-    'POST /api/reader/news/open': async (_q, body) => { await load(); return news.open(body?.feed, body?.item); },
-    'POST /api/reader/news/refetch': async (_q, body) => { await load(); return news.open(body?.feed, body?.item, true); },
+    'POST /api/reader/news/open': async (_q, body) => { await load(); return news.open(body?.feed, body?.item, false, body?.labels); },
+    'POST /api/reader/news/refetch': async (_q, body) => { await load(); return news.open(body?.feed, body?.item, true, body?.labels); },
     'POST /api/reader/news/dismiss': async (_q, body) => { await load(); return news.dismiss(body?.feed, body?.item); },
     'POST /api/reader/news/preview': async (_q, body) => { await load(); return news.preview(body?.feed, body?.item, body?.label); },
     'GET /api/reader/search': async q => {

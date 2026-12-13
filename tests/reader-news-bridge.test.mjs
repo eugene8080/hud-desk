@@ -9,6 +9,30 @@ import { ARTICLE_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './
 const FEED_URL = 'https://feeds.bloomberg.com/news.rss';
 const TEASER = new URL('./fixtures/reader/paywall-jsonld.html', import.meta.url);
 const PROFILE = '1'.repeat(32);
+const REDDIT_LIST = 'https://www.reddit.com/r/fixture_garden/new/';
+const REDDIT_POST = 'https://www.reddit.com/r/fixture_garden/comments/abc12/';
+const LINKED_ARTICLE = 'https://news.example.test/seeds';
+const REDDIT_LISTING = { kind: 'Listing', data: { children: [
+  { kind: 't3', data: { subreddit: 'Fixture_Garden', title: 'Seeds for the playground', permalink: `${REDDIT_POST}seeds/?ref=feed`,
+    url_overridden_by_dest: LINKED_ARTICLE, num_comments: 14, score: 25 } },
+  { kind: 't3', data: { subreddit: 'Fixture_Garden', title: 'The watering schedule', permalink: '/r/fixture_garden/comments/bee22/schedule/',
+    is_self: true, selftext: 'Water the young plants before breakfast.', num_comments: 0, score: -2 } },
+  { kind: 't3', data: { subreddit: 'Fixture_Garden', title: 'Seed tray photo', permalink: '/r/fixture_garden/comments/cab32/tray/',
+    url: 'https://i.redd.it/example.png', post_hint: 'image' } },
+] } };
+const REDDIT_THREAD = [REDDIT_LISTING, { kind: 'Listing', data: { children: [
+  { kind: 't1', data: { body: 'Small pots work well too.', score: 10 } },
+  { kind: 'more', data: { children: ['abc'] } },
+  { kind: 't1', data: { body: 'Start in early spring.', score: 42 } },
+  { kind: 't1', data: { body: `A long suggestion ${'sprout '.repeat(90)}`, score: 12 } },
+  { kind: 't1', data: { body: 'Pinned rules', score: 99, stickied: true } },
+  { kind: 't1', data: { body: 'Fourth comment', score: 1 } },
+] } }];
+const PRIVATE_LINK = 'https://old.reddit.com/.rss?feed=fixture_only_abc123&user=fixture_account';
+const REDDIT_ATOM = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Fixture front page</title>
+  <link rel="self" href="${PRIVATE_LINK.replaceAll('&', '&amp;')}"/><entry><title>Seeds &amp; soils</title>
+  <link href="${REDDIT_POST}"/><category term="fixture_garden"/><content type="html">&lt;div class="md"&gt;&lt;p&gt;Plant after the frost.&lt;/p&gt;&lt;/div&gt;</content>
+  <updated>2026-12-09T12:00:00Z</updated></entry></feed>`;
 const feedXml = paths => `<?xml version="1.0"?><rss version="2.0"><channel><title>Wire</title>${paths.map((path, i) =>
   `<item><title>Headline ${i + 1}</title><description>About ${i + 1}</description><link>https://news.example.test/${path}</link></item>`).join('')}</channel></rss>`;
 
@@ -28,6 +52,84 @@ async function fixture(t, { paths, html = ARTICLE_HTML, dir = tempDir(t), fresh 
   const token = new URLSearchParams(new URL(setup).hash.slice(1)).get('key');
   return { ...h, capabilities, fetched, token, send: (path, body) => h.call(path, { method: 'POST', body, token }) };
 }
+
+test('Reddit Chrome listing and thread carry post stats, linked article text and the top three comments', async t => {
+  const logs = [], requests = [];
+  const h = await fixture(t, { paths: [], log: line => logs.push(line), fetch: async (url, options) => {
+    requests.push({ url, options });
+    if (url === LINKED_ARTICLE) return { bytes: Buffer.from(ARTICLE_HTML), contentType: 'text/html', url, status: 200 };
+    throw new Error('fixture: Chrome should have read Reddit');
+  } });
+  const jobs = '/api/reader/browser-jobs';
+  const poll = () => h.send(jobs, { action: 'poll-profile', profileId: PROFILE });
+  await poll();
+  const route = '/api/reader/news';
+  const { data: { feeds: [feed] } } = await h.post(`${route}/settings`, { add: { kind: 'reddit', subreddit: 'https://old.reddit.com/r/Fixture_Garden/', sort: 'new' } });
+  assert.deepEqual([feed.name, feed.url, feed.access, feed.preloadMode], ['r/fixture_garden', REDDIT_LIST, 'free', 'open']);
+  const claim = async kind => {
+    const pending = await until(async () => (await poll()).data.pending[0]);
+    const { data: { job, sites } } = await h.send(jobs, { action: 'claim', jobId: pending.id, profileId: PROFILE });
+    assert.equal(job.reddit, kind);
+    assert.equal(job.links, true);
+    assert.deepEqual(sites, ['reddit.com']);
+    return job;
+  };
+  const deliver = (job, data) => h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: job.url,
+    html: `<html><body><pre>${JSON.stringify(data)}</pre></body></html>` });
+  const listing = await claim('listing');
+  assert.equal(listing.url, REDDIT_LIST);
+  assert.equal((await deliver(listing, REDDIT_LISTING)).status, 200);
+  const { data: { items } } = await h.get(`${route}/list?feed=${feed.id}`);
+  assert.deepEqual(items.map(row => row.reddit), [
+    { subreddit: 'Fixture_Garden', score: 25, comments: 14, image: false },
+    { subreddit: 'Fixture_Garden', score: -2, comments: 0, image: false },
+    { subreddit: 'Fixture_Garden', score: null, comments: null, image: true },
+  ]);
+  assert.ok(items.every(row => row.state === 'unopened'));
+  assert.equal((await poll()).data.pending.length, 0);
+  assert.deepEqual(requests, [], 'no plain Reddit attempt or article preload');
+  const { data: opened } = await h.post(`${route}/open`, { feed: feed.id, item: items[0].key, labels: { comments: 'Best replies' } });
+  const thread = await claim('thread');
+  assert.equal(thread.url, `${REDDIT_POST}?sort=top`);
+  assert.equal((await deliver(thread, REDDIT_THREAD)).status, 200);
+  const doc = await until(async () => {
+    const result = await h.get(`/api/reader/doc?id=${opened.id}`);
+    return result.status === 200 && result.data;
+  });
+  assert.match(doc.text, /^# Seeds for the playground/);
+  assert.match(doc.text, /## Best replies\n\n\[42↑\] Start in early spring\.[\s\S]*\[12↑\] A long suggestion[^\n]*…\n\n\[10↑\] Small pots/);
+  assert.doesNotMatch(doc.text, /Pinned rules|Fourth comment|unavailable/i);
+  assert.deepEqual(requests.map(({ url }) => url), [LINKED_ARTICLE]);
+  assert.equal((await h.get('/api/reader/list')).data.items.length, 0);
+  assert.ok(logs.some(line => /items=3 .*via=chrome/.test(line)));
+});
+
+test('private Reddit Atom link is write-only, stays in settings and is fetched once without redirects', async t => {
+  const dir = tempDir(t), logs = [], requests = [];
+  const h = await fixture(t, { dir, paths: [], log: line => logs.push(line), fetch: async (url, options) => {
+    requests.push({ url, options });
+    return { bytes: Buffer.from(url === PRIVATE_LINK ? REDDIT_ATOM : JSON.stringify(REDDIT_THREAD)), url, status: 200 };
+  } });
+  const route = '/api/reader/news';
+  assert.equal((await h.post(`${route}/settings`, { add: { url: PRIVATE_LINK } })).status, 400);
+  assert.equal((await h.post(`${route}/settings`, { add: { kind: 'reddit-private', url: PRIVATE_LINK.replace('old.reddit.com', 'reddit.example.test') } })).status, 400);
+  assert.equal((await h.post(`${route}/settings`, { add: { kind: 'reddit-private', url: PRIVATE_LINK.replace('/.rss', '/message/inbox/.rss') } })).status, 400);
+  const { data: { feeds: [feed] } } = await h.post(`${route}/settings`, { add: { kind: 'reddit-private', url: PRIVATE_LINK } });
+  assert.equal(feed.kind, 'reddit-private');
+  assert.match(feed.url, /•{8}$/);
+  const list = await h.get(`${route}/list?feed=${feed.id}`);
+  assert.equal(list.data.items[0].title, 'Seeds & soils');
+  assert.equal(list.data.items[0].reddit.score, null);
+  assert.equal((await h.get(`${route}/list?feed=${feed.id}`)).status, 200);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, PRIVATE_LINK);
+  assert.equal(requests[0].options.redirects, 0);
+  assert.match(requests[0].options.headers['user-agent'], /HUD Desk/);
+  assert.doesNotMatch(JSON.stringify([list.data, await h.get(route), logs, await readFile(join(dir, 'news.json'), 'utf8')]), /fixture_only_abc123|fixture_account/);
+  assert.match(await readFile(join(dir, 'settings.json'), 'utf8'), /fixture_only_abc123/);
+  const reopened = await fixture(t, { dir, fresh: true, start: false });
+  assert.equal((await reopened.get(route)).data.feeds[0].url, feed.url);
+});
 
 test('fresh News is seeded once on disk, and removing every starter survives reopening the Reader', async t => {
   const dir = tempDir(t);
