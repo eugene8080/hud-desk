@@ -111,6 +111,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker wake-word (Codex GPT-6.2 Sol, task `task_5342b3595b70`, NOT merged). Off-by-default **Hey Jarvis**
+  on a directly paired PC bridge, with 11 English commands, nine-language listening status and a five-minute battery
+  harness in Diagnostics. At threshold 0.95, 24/24 generated positives, 0 wakes in 80.08 min of ordinary speech and
+  39.54/h on the deliberate near-match set. The CC BY-NC-SA 4.0 pretrained assets require separate local setup.
+  The simulator opened Coding and its preview went to Telegram. Physical glasses and phone battery figures await
+  Eugene's run. See [docs/wake-word.md](docs/wake-word.md).
 - 2026-12-13 UTC beta 1.0.314 (app only, bridge 1.0.313): HUD text size (small text only) and Night mode (no fills).
 - 2026-12-13 UTC worker hud-text-size (Antigravity Gemini 4 Neon, task `task_4690e039011a`, NOT merged): phone-wide
   **HUD Night mode** (`Off` / `On` / `Automatic after dark`, Open-Meteo sunrise/sunset or `19:00–07:00` phone fallback

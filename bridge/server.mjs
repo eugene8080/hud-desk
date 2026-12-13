@@ -20,6 +20,7 @@ import { relayIdentity, relayOrigin } from './relay-config.mjs';
 import { createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
 import { patientConnections } from './network.mjs';
 import { leaveOnStop } from './lifecycle.mjs';
+import { createWakeWord, MAX_WAKE_WORD_BYTES, WakeWordError } from './wake-word.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 import { createAi, createItemContext } from './ai-chat.mjs';
 import { createCalendar } from './calendar.mjs';
@@ -738,8 +739,13 @@ export function createBridge({
     markets?.warm();
     mail?.warm();
   };
-  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud);
+  const wakeWord = createWakeWord();
+  const direct = (req, res) => handle(req, res, token, routes, async () => ({
+    ...await capabilities(),
+    ...(privateHostAllowed(req.headers) && wakeWord.available() && { wakeWord: true }),
+  }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord);
   const server = createServer(direct);
+  server.once('close', wakeWord.close);
   const origin = relayOrigin(relayConfig);
   if (origin) {
     const pairing = identity ?? relayIdentity();
@@ -837,7 +843,7 @@ async function relayRequest(handler, token, { method, path, contentType }, bytes
   return result;
 }
 
-async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud) {
+async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord) {
   const url = new URL(req.url, 'http://x');
   // アプリを別オリジン(固定の置き場所)から開いても呼べるようにする。認証は Bearer なので Cookie は使わない
   res.setHeader('access-control-allow-origin', '*');
@@ -898,6 +904,15 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     if (url.pathname === '/healthz') return send(res, 200, { ok: true });
     if (url.pathname.startsWith('/api/')) {
       if (!authorized(req, token)) return send(res, 401, { error: 'unauthorized' });
+      if (key === 'POST /api/wake-word' && wakeWord) {
+        if (!privateHostAllowed(req.headers)) return send(res, 403, { error: 'private-route' });
+        if (req.headers['content-type'] !== 'application/octet-stream') return send(res, 415, { error: 'Expected PCM' });
+        if (Number(req.headers['content-length']) > MAX_WAKE_WORD_BYTES) return send(res, 413, { error: 'Audio packet too large' });
+        const packet = await raw(req, MAX_WAKE_WORD_BYTES).catch(() => null);
+        if (!packet) return send(res, 413, { error: 'Audio packet too large' });
+        res.setHeader('cache-control', 'no-store');
+        return send(res, 200, await wakeWord.request(url.searchParams.get('id'), url.searchParams.get('action'), packet));
+      }
       const route = key === 'GET /api/capabilities' ? capabilities : routes[key];
       if (!route) return send(res, 404, { error: 'not found' });
       const result = await route(url.searchParams, req.method === 'POST' ? await body(req) : {});
@@ -922,6 +937,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
     res.end(data);
   } catch (e) {
+    if (e instanceof WakeWordError) return send(res, e.status, { error: e.message });
     if (e instanceof ImageError || e instanceof SearchError || e instanceof LocalCloudError) {
       return send(res, e.status, { error: e.code });
     }
