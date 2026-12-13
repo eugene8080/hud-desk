@@ -26,6 +26,17 @@ full suite passed (2,022 passed, 2 skipped, 0 failed).
 Updated `docs/reader.md` and `store/privacy-and-terms.md`. The same disclosure is pending in `site/privacy.html` until
 website approval. Physical phone and G2 checks, merge and beta remain open.
 
+2026-12-13 UTC worker jarvis-2 (Codex GPT-6.2 Sol, task `task_e570b30793db`, NOT merged). The Even app showed
+the glasses disconnected during the reported 1.0.320 pause. The live bridge accepted the paced fixture (`start`
+475 ms, wake 172 ms after phrase end, triggering packet round trip 5 ms, `stop` 13 ms). Settings now names the pause
+reason in red, including disconnected and reconnecting glasses, in all nine languages. The app follows the shared
+wear-sensor confidence check and clears a stale negative when reconnect supplies no reading. Asking the firmware to
+open the HUD exit confirmation leaves Jarvis armed until the host reports a departure. Bridge logs identify each
+session start, wake and stop without audio or text. The G2 simulator confirmed red while disconnected and normal
+listening after reconnect, then opened Coding from a numbered command. The wear regression failed on 1.0.320 and
+passed with the fix. TypeScript, the app build and 15 focused tests passed. Physical reconnect verification and
+release remain open. See [docs/wake-word.md](wake-word.md).
+
 2026-12-13 UTC beta 1.0.320 (bridge 1.0.320): worker jarvis-2 (Codex GPT-6.2 Sol, 474d86d) merged, from Eugene's first live use of 1.0.315: own Settings card; after the wake word numbers appear on every clickable target (select N / number N / N) and the named commands still work; a command goes straight to its page; mic recovery watchdog for the hang. Median per command over 110 named + 10 numbered bridge fixtures: capture 4,000 -> 1,760 ms, post-speech wait 2,795 -> 555 ms, wake 69 -> 52 ms, Whisper 696 -> 688 ms. 34 simulator commands. Full suite 2,018 passed, 2 skipped, 0 failed (worker). Bridge restarted. Open: his G2 and battery runs.
 
 2026-12-13 UTC worker jarvis-2 (Codex GPT-6, task `task_8aa12c6cd5d6`, NOT merged). Moved the wake switch,
