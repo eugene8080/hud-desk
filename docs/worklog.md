@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.309 (app only, bridge 1.0.306): worker no-pc-gaps (Codex GPT-6.2 Sol, 8ed31d9) and ai-quick-start (Antigravity Gemini 4 Neon, dab1919/fa31e3f: G2 AI Chat rows Select models / New chat, 1 click instead of 3-4 plus swipes; phone default for new chats; transcription prices; regional-block marks) merged: the six gaps of docs/no-pc.md fixed; Markets with no usable source shows labelled Demo data and switches to the phone keys the user saves (Twelve Data, FMP, or both), a saved Bloomberg choice returns with the PC (Eugene, 2026-12-13). Full suite 1,960 passed, 2 skipped, 0 failed; seven Demo goldens unchanged. Open: his No-PC check on the phone and G2.
+
 2026-12-13 UTC worker ai-quick-start (Antigravity Gemini 4 Neon, task `task_0dad8eb58ebb`, NOT merged). Implemented AI Chat one-click quick start, a shared phone default, and OpenRouter (phone) pricing and regional block marks across all 9 languages:
 - Measured G2 click path in [docs/ai-chat.md](ai-chat.md): before (1.0.308) took 3 clicks + 1+ swipes (without effort) or 4 clicks + 1+ swipes (with effort); after takes 1 click and 0 swipes.
 - Glasses AI Chat list layout: Row 0 title `[AI Chat]`, Row 1 `Select models [Engine · model]` (opens Engine -> Model -> Effort picker, saved and shared with the phone default), Row 2 `New chat` (initial cursor; starts immediately with the current default), Row 3+ recent chats. Model menus are removed from individual chat launches (including Ask AI from Reader, Email, and Messaging); the long-press `Engine:` menu inside a chat between turns stays.
