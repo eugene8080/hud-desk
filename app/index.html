@@ -265,6 +265,16 @@
       .prov-n { flex: none; font-family: var(--font-head); font-weight: var(--head-weight); }
       .prov-m { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
       .prov-warn { flex: none; color: var(--warn-text); font-size: var(--s1); }
+      .ai-default-tag { color: var(--accent); border-color: var(--chip-line); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+      html[data-theme="light"] .ai-default-tag { background: var(--chip-bg); }
+      .ai-default-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .ai-default-mark { color: var(--accent); font-size: var(--s1); font-weight: 600; margin: 0; }
+      .ai-default-fallback { color: var(--warn-text); margin: 4px 0 8px; }
+      #ai-default-row { width: 100%; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+      #ai-default-row .row-l { flex: none; white-space: nowrap; }
+      #ai-default-row .row-v { flex: 1 1 auto; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .ai-default-sheet .pick-row { width: 100%; }
+      .ai-default-sheet input[type="text"], .ai-default-sheet input[type="search"] { margin-top: 4px; }
       .prov-b { padding-bottom: 12px; }
       .prov-b > * + * { margin-top: 8px; }
       #ai-settings .ai-model-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -964,6 +974,8 @@
            it with Undo (2026-12-03). -->
       <section class="card" id="ai-recent-card" aria-labelledby="ai-recent-title" hidden>
         <h4 id="ai-recent-title" data-i18n="aiRecentTitle">Recent chats</h4>
+        <button type="button" class="row pick-row" id="ai-default-row" hidden><span class="row-l" data-i18n="aiNewChatsUse">New chats use</span><span class="row-v" id="ai-default-value"></span><span class="chev" aria-hidden="true"></span></button>
+        <p class="note ai-default-fallback" id="ai-default-fallback" hidden></p>
         <button type="button" class="sec" id="ai-new-phone" data-i18n="aiNew" hidden>New chat</button>
         <p class="note" data-i18n="swipeHint">Swipe left to delete.</p>
         <div id="ai-recent-list"></div>

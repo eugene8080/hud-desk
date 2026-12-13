@@ -1,12 +1,44 @@
 # AI Chat
 
-Updated: 2026-12-11 UTC
+Updated: 2026-12-13 UTC
 
 ## Glasses and phone
 
 A click on row 0 opens the module strip: **Coding · Email · Messaging · Reader · AI Chat · Markets**, the modules the bridge offers in the phone bar's order; swipe to **AI Chat** and click (docs/session-list.md, 'Module strip'). Tab steps through them in the same order. The **Messaging** rename preserves the `chat` module ID, `/api/chat/*` routes, saved network filters, and translation settings.
 
-AI Chat appears when the bridge reports an available engine or the phone has its own OpenRouter key or saved chats. **New chat** opens the engine picker, then the selected engine's model list. Local is first and selected when available. Otherwise the picker starts on **Cancel**. The order is Local (Ollama), Claude, Codex, Cursor, OpenRouter, OpenRouter (phone), and Google's two together at the bottom, Antigravity and Gemini. Phone Settings → AI Chat and the phone's chat engine sheet use the same order. Each engine row identifies local use, the cloud plan, or the user's API key. A chat opens empty. A failure on the glasses always shows its reason: a code the app knows has its own sentence, any other message (a network error, an HTTP status) reads `AI chat failed: <reason>`. A new chat that cannot start returns to the engine list after the notice, so another engine is one tap away.
+AI Chat appears when the bridge reports an available engine or the phone has its own OpenRouter key or saved chats. Opening **AI Chat** lands on a list structured as:
+- Row 0: module title (`[AI Chat]` or `[AI Chat {N}]`)
+- Row 1: **Select models** with the active default engine and model on the right (opens the Engine → Model → Effort picker; saving updates the shared phone default)
+- Row 2: **New chat** (cursor starts here — one click starts the chat with the current selection, no further menus)
+- Row 3+: recent chats below.
+
+Model selection lives at the module level (glasses **Select models** and the phone's **New chats use** / Settings cards); launching an individual chat never adds an engine/model/effort step. If the saved default engine is unavailable (PC away, key removed, or engine offline), the app falls back to the first available engine in canonical order and shows a one-line notice on both the glasses and phone.
+
+### G2 click path: before and after
+
+Measured from opening the AI Chat module on the G2 to reaching the empty chat page ready for the first spoken (hold) or typed question:
+
+- **Before (beta 1.0.308)**:
+  1. Swipe down from row 0 (`[AI Chat]`) to row 1 (`New chat`) — 1 swipe.
+  2. Click `New chat` → opens the **Engine** list (`Cancel` first unless Ollama is available) — **click 1**.
+  3. Swipe to the desired engine (0 swipes for Ollama when available; 1–8 swipes otherwise) and click → opens the **Model** list — **click 2**.
+  4. Swipe to the desired model (0+ swipes) and click → starts the chat for models without reasoning effort, or opens the **Effort** list for models with effort levels — **click 3**.
+  5. *(Models with reasoning effort)* Swipe to the desired effort (0+ swipes) and click → opens the chat page — **click 4**.
+  - **Total before**: **3 clicks** (+ 1+ swipes) without effort, or **4 clicks** (+ 1+ swipes) with effort (**2 clicks** + 1+ swipes on a legacy bridge without `aiChatEngine`).
+- **After (one-click quick start)**:
+  1. Opening AI Chat lands with the cursor directly on row 2, `New chat` (row 1 above is `Select models [Engine]`).
+  2. Click `New chat` → creates the chat with the current selection (engine, model, effort, and transcriber for OpenRouter (phone)) and opens the chat page ready for voice or typing — **click 1**.
+  - **Total after**: **1 click, 0 swipes** (regardless of engine or reasoning effort).
+  - **Changing defaults**: swipe up 1 row to **Select models** on the glasses, or tap **New chats use** on the phone AI page (or **Use for new chats** in Settings → AI Chat).
+  - **Per-chat override (optional)**: Long-press inside an open chat → **Engine: …** opens the same Engine → Model → Effort picker between turns.
+
+### Phone default and engine order
+
+Choose the default for new chats on the phone in either place (one source of truth, also shared with **Select models** on the glasses):
+- **AI Chat page → Recent chats → New chats use**: shows the active default engine, model, and effort; tapping opens a sheet with Engine, Model, Transcription model (for OpenRouter (phone)), and Effort.
+- **Settings → AI Chat**: each engine card shows a **Default** tag when active and a **Use for new chats** button (or **Used for new chats** mark) alongside its model, effort, transcriber, web search, and key controls.
+
+The chosen default engine ID is saved on the phone (`ai-default-engine`); each engine's model, effort, and (for OpenRouter (phone)) transcriber remain stored in that engine's settings. When no default has been chosen yet, or when the saved default engine is unavailable, new chats use the first available engine in canonical order: Local (Ollama), Claude, Codex, Cursor, OpenRouter, OpenRouter (phone), and Google's two together at the bottom, Antigravity and Gemini. Phone Settings → AI Chat, the **New chats use** sheet, and the glasses Engine picker all use the same order. Each engine row identifies local use, the cloud plan, or the user's API key. A chat opens empty. A failure on the glasses always shows its reason: a code the app knows has its own sentence, any other message (a network error, an HTTP status) reads `AI chat failed: <reason>`.
 
 ### OpenRouter (phone)
 
@@ -18,11 +50,15 @@ Phone chats are marked **Phone** on the glasses and appear with bridge chats in 
 
 Hold on G2 to record, then release to review the transcript before sending it. With a reachable PC bridge, its local Whisper supplies live captions about every 1.5 seconds and produces the final text by default. To use a cloud transcriber for the final text, choose it in **Transcription model** directly under **Model**. The PC still supplies live captions when connected, and the phone sends the full recording to the selected transcriber on release.
 
-When the PC is away, **Default** prefers Whisper Large V3 Turbo, then Mistral Voxtral Mini Transcribe 3, then Qwen3 ASR 1.7B. A region rejection marks the model for seven days and retries with one other unmarked recommendation. **Chat model audio (when supported)** sends WAV audio directly to a compatible chat model on release. The transcript then shows **Voice message**. The phone keeps the answer and drops the recording. A rejected key, depleted credits, temporary rate limits and a failed phone connection each get their own message. Rate limits include the provider's `Retry-After` delay when available. [OpenRouter chat and audio API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request) · [OpenRouter transcription API](https://openrouter.ai/blog/tutorials/transcription-on-openrouter/)
+When the PC is away, **Default** prefers Whisper Large V3 Turbo, then Mistral Voxtral Mini Transcribe 3, then Qwen3 ASR 1.7B. A region rejection marks the model for seven days and retries with one other unmarked recommendation. **Chat model audio (when supported)** sends WAV audio directly to a compatible chat model on release. The transcript then shows **Voice message**. The phone keeps the answer and drops the recording. A rejected key, depleted credits, temporary rate limits and a failed phone connection each get their own message. Rate limits include the provider's `Retry-After` delay when available.
+
+The OpenRouter (phone) **Model** and **Transcription model** pickers show prices and regional availability marks:
+- Transcription pricing is fetched from `GET https://openrouter.ai/api/v1/models?output_modalities=transcription` and matched by model ID against `/audio/transcriptions/models`. Per-audio-second rows (`completion = 0`, `0 < prompt < 0.01`) display as `$/min` (for example Whisper Large V3 Turbo `0.00000333/s` → `$0.0002/min`); token-priced rows (`prompt > 0` and `completion > 0`, such as `openai/gpt-4o*-transcribe`, `google/gemini-*-transcribe`, and `qwen/qwen-audio-3.1-asr-*`) display per 1M tokens; free rows display **Free**. Microsoft Azure rows (`microsoft/mai-transcribe-*` `0.1`, `microsoft/azure-llm-speech` `0.36`) carry USD/hour rates on OpenRouter's model pages with no unit field in the API schema, so rows with `completion = 0` and `prompt >= 0.01` omit the price rather than risk displaying the wrong unit.
+- Models hosted solely by OpenAI, Google or Anthropic (`openai/gpt-*`, `openai/o*`, `openai/whisper-1`, `google/*`, `anthropic/*`; excluding open-weight models such as `openai/whisper-large-v3*` and `openai/gpt-oss-*`) carry a static **Blocked in some regions** mark. A measured **Not in your region** mark from a real HTTP/SSE 403 takes precedence over the static mark. [OpenRouter chat and audio API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request) · [OpenRouter transcription API](https://openrouter.ai/blog/tutorials/transcription-on-openrouter/)
 
 **CORS checked 2026-12-11 UTC.** In Orca's Chromium browser on `https://example.org`, a keyless `GET /api/v1/models` returned a browser-readable HTTP 200 CORS response with 473 entries. JSON POSTs carrying an invented bearer credential returned browser-readable HTTP 401 CORS responses from `/api/v1/chat/completions` and `/api/v1/audio/transcriptions`. The matching unauthenticated OPTIONS checks returned HTTP 204 and the relevant headers were `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET,OPTIONS,PATCH,DELETE,POST,PUT`, and `Access-Control-Allow-Headers` including `Authorization` and `Content-Type`. The responses advertised `Retry-After` in `Access-Control-Expose-Headers`. The models response also included `Access-Control-Allow-Origin: *`. Successful completion and streaming were verified with invented data in the simulator. An authenticated Android device check is open.
 
-**Ask AI…** in a Reader document, Email thread, or Messaging conversation opens the engine picker immediately if the item has no chats. If it has chats, choose **New chat** or continue one of the existing chats, newest first. Chats created from a source start with Calendar off. Use **Calendar** in the glasses long-press menu to turn it on for that chat. The phone's **New chats** calendar setting applies to standalone chats. Double-click in a chat returns to the source reader or the AI Chat list, depending on where it opened.
+**Ask AI…** in a Reader document, Email thread, or Messaging conversation starts a new chat immediately with the active default selection if the item has no chats. If it has chats, choose **New chat** (starts immediately with the active default) or continue one of the existing chats, newest first. Chats created from a source start with Calendar off. Use **Calendar** in the glasses long-press menu to turn it on for that chat. The phone's **New chats** calendar setting applies to standalone chats. Double-click in a chat returns to the source reader or the AI Chat list, depending on where it opened.
 
 AI Chat lists item and standalone chats together, newest activity first. A row has the item's title or the first question and a right column such as `[Claude · opus]`. Older bridges show the engine and time. The gutter carries Coding's marks (2026-12-02; Eugene: "maybe AI chat should have the unread message indicator as well as the / and - and processing indicators just like the coding page?"): the moving dot while a reply is being made, `/` when a reply (or a failed turn) finished after the chat was last opened, `-` read. Row 0 counts the unread chats of the whole list, `[AI Chat {2}]`. While a reply is being made the list reads again in place every 3 s, so the dot stops and `/` shows when it is done; nothing is polled otherwise. Opening a chat on the glasses (from the list, Ask AI or the phone's Recent chats) marks it read up to the turn it shows, and a reply that finishes while the chat is on screen counts read too; the phone's Recent chats show the same marks (a dot, `/` with a bold title, `-`) and read again every 3 s while a reply is being made. A bridge before these marks sends none: no marks, no count. **Open item** in the list's long-press menu opens the source. **Delete** asks Yes/No with No selected and deletes the AI chat only. On a Bluetooth keyboard, press **Del** on a chat row or inside a chat to open the same confirmation.
 

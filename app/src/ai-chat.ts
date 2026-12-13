@@ -9,7 +9,36 @@ import { calendarMark, eventRefusedLine, eventTranscriptLine } from './ai-calend
 // (Eugene, 2026-12-06). tests/ai-engine-order.test.mjs keeps the two in step.
 const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
   'openrouter-phone': 'OpenRouter', antigravity: 'Antigravity', gemini: 'Gemini' };
+const ENGINE_ORDER = Object.keys(names) as AiEngineId[];
+export const AI_DEFAULT_ENGINE_KEY = 'ai-default-engine';
 export const aiEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneEngine') : names[id];
+export const aiShortEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneTag') : names[id];
+export const isAiEngineId = (value: string): value is AiEngineId => own(names, value);
+export const parseAiDefaultEngine = (value: string | null | undefined): AiEngineId | null =>
+  value && isAiEngineId(value) ? value : null;
+export const aiEngineIdsInOrder = (ids: readonly AiEngineId[]): AiEngineId[] =>
+  [...new Set(ids)].filter(id => own(names, id)).sort((a, b) => ENGINE_ORDER.indexOf(a) - ENGINE_ORDER.indexOf(b));
+export type AiDefaultResolution = { saved: AiEngineId | null; engine: AiEngine | null; fallback: boolean };
+export function resolveAiDefault(engines: AiEngine[], saved: AiEngineId | null): AiDefaultResolution {
+  const rows = aiEngineRows(engines);
+  if (!rows.length) return { saved, engine: null, fallback: false };
+  const exact = saved ? rows.find(row => row.id === saved) : undefined;
+  if (exact) return { saved, engine: exact, fallback: false };
+  return { saved, engine: rows[0], fallback: saved !== null };
+}
+export const aiSelectModelsColumns = (engine: AiEngineId | null, choice?: Pick<AiEngineChoice, 'model' | 'modelLabel' | 'effort'> | null): SessionColumns => ({
+  marker: '',
+  title: t('aiSelectModels'),
+  right: !engine ? ''
+    : choice && (choice.modelLabel || choice.model)
+      ? originAgentLabel(aiShortEngineName(engine), modelAndEffort({ engine, ...choice }).join(' · '))
+      : `[${aiShortEngineName(engine)}]`,
+});
+export const aiNewColumns = (): SessionColumns => ({
+  marker: '', title: t('aiNew'), right: '',
+});
+export const aiDefaultFallbackLine = (saved: AiEngineId, using: AiEngineId) =>
+  t('aiDefaultFallback', aiEngineName(saved), aiEngineName(using));
 const aiTime = (stamp: number) => new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(stamp);
 // Even's WebView can be older than Chrome 93 (no Object.hasOwn). Own keys only, as fine-text/main already do.
 const own = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key);

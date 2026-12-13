@@ -2960,7 +2960,7 @@ test('AI Chat Engine menu marks the current choice and opens the switch note aft
   ] })]);
   fake.engines[1].efforts = { opus: ['high'] };
   const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true }, storage: { module: 'ai' }, ai: fake.api });
-  await h.pickRow(2);
+  await h.pickRow(3);
   assert.match(container(h, 'body').content, /Earlier answer\nClaude · sonnet/);
   assert.ok(h.pages.at(-1).menuObject.menuItems.some(action => action.itemName === 'Engine: Claude sonnet'));
   await h.menu(1132);
@@ -2976,7 +2976,7 @@ test('AI Chat Engine menu marks the current choice and opens the switch note aft
   assert.match(container(h, 'body').content, /Earlier answer\nClaude · sonnet/);
   await h.back();
   assert.match(container(h, 'menu-right').content, /\[Claude · opus · High\]/);
-  await h.pickRow(1); await h.tap(); await h.tap();
+  await h.pickRow(2);
   assert.equal(fake.chats[0].model, 'fixture:32k');
 });
 
@@ -3063,13 +3063,21 @@ test('AI Chat Antigravity new-chat flow with effort reaches send', async () => {
     messages.push([handle, text]);
     return say(handle, text);
   };
+  // Select Antigravity + Gemini 4 Hydrogen + Low via Row 1 (Select models), then 1-click Row 2 (New chat).
+  fake.api.setSettings = async patch => {
+    for (const [id, model] of Object.entries(patch.models ?? {})) fake.engines.find(e => e.id === id).model = model;
+    for (const [id, effort] of Object.entries(patch.efforts ?? {})) fake.engines.find(e => e.id === id).effort = effort;
+    return { engines: fake.engines, keySources: {} };
+  };
   await h.pickRow(1);
   assert.match(container(h, 'body').content, /Antigravity/);
   await h.scroll('down'); await h.tap(); // Antigravity
   assert.match(container(h, 'body').content, /Gemini 4 Hydrogen/);
   await h.scroll('down'); await h.tap(); // group
   assert.match(container(h, 'body').content, /Default\n.*Low/);
-  await h.scroll('down'); await h.tap(); // Low
+  await h.scroll('down'); await h.tap(); // Low -> saves default & returns to AI Chat list
+  await h.flush(); await h.flush();
+  await h.tap(); // 1 click on Row 2 (New chat) starts chat immediately!
   await h.flush(); await h.flush();
   assert.doesNotMatch(container(h, 'body')?.content ?? '', /AI chat failed/);
   assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'),
@@ -3111,17 +3119,15 @@ test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', 
     }
     return rebuild(p);
   };
-  await h.pickRow(1);
-  await h.scroll('down'); await h.tap(); // Claude
+  await h.tap(); // 1 click on Row 2 (New chat) -> Claude (only available engine)
   await h.flush(); await h.flush();
   assert.match(container(h, 'body').content, /AI chat failed|rejected/);
   assert.deepEqual(fake.calls.filter(([verb]) => verb === 'create'), [['create', 'claude', null]]);
   assert.deepEqual(fake.calls.filter(([verb]) => verb === 'delete'), [['delete', 'new']]);
   assert.equal(fake.chats.length, 0, 'no empty row left after a failed start');
   // Claude happy path still opens (rejection was one-shot).
-  await h.tap(); // dismiss notice → back
-  await h.pickRow(1);
-  await h.scroll('down'); await h.tap();
+  await h.tap(); // dismiss notice → back to AI Chat list
+  await h.tap(); // 1 click on Row 2 (New chat)
   await h.flush(); await h.flush();
   assert.doesNotMatch(container(h, 'body')?.content ?? '', /AI chat failed/);
   assert.equal(container(h, 'body').content.trim(), '');
@@ -3161,12 +3167,13 @@ test('AI Chat rows: a dot while working, / unread, - read; row 0 counts unread; 
   };
   const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai });
   assert.match(headText(h), /^\[AI Chat \{1\}\]\s+HUD Desk/);
-  // The gutter: row 0, New chat, then the chats.
+  // The gutter: row 0, Select models, New chat, then the chats.
   let gutter = container(h, 'menu-cursor').content.split('\n');
-  assert.ok(listExports.MENU_DOTS.includes(gutter[2].slice(1)), `moving dot: '${gutter[2]}'`);
-  assert.equal(gutter[3].slice(1), '/');
-  assert.equal(gutter[4].slice(1), '-');
-  assert.equal(gutter[1].slice(1), ' ', 'New chat has no mark');
+  assert.ok(listExports.MENU_DOTS.includes(gutter[3].slice(1)), `moving dot: '${gutter[3]}'`);
+  assert.equal(gutter[4].slice(1), '/');
+  assert.equal(gutter[5].slice(1), '-');
+  assert.equal(gutter[1].slice(1), ' ', 'Select models has no mark');
+  assert.equal(gutter[2].slice(1), ' ', 'New chat has no mark');
   // While a reply is made the list reads again in 3 s, in place; done, the row is '/' and row 0 counts it.
   assert.ok([...h.timeouts.values()].some(({ delay }) => delay === 3000), 'a re-read is scheduled');
   Object.assign(chats[0], { working: false, unread: true, repliedAt: now });
@@ -3174,11 +3181,11 @@ test('AI Chat rows: a dot while working, / unread, - read; row 0 counts unread; 
   await h.debounce();
   assert.equal(lists.length, listed + 1);
   gutter = container(h, 'menu-cursor').content.split('\n');
-  assert.equal(gutter[2].slice(1), '/');
+  assert.equal(gutter[3].slice(1), '/');
   assert.match(headText(h), /^\[AI Chat \{2\}\]\s+HUD Desk/);
   assert.ok(![...h.timeouts.values()].some(({ delay }) => delay === 3000), 'no re-read once no reply is being made');
   // Open the unread 'Packing list': read up to the turn it shows; the phone's Recent chats read again.
-  await h.pickRow(3);
+  await h.pickRow(4);
   for (let i = 0; i < 4; i++) await h.flush();
   assert.match(container(h, 'body').content, /Fixture packing answer/);
   assert.deepEqual(reads, [['fresh', now - 1000]]);
@@ -3188,8 +3195,8 @@ test('AI Chat rows: a dot while working, / unread, - read; row 0 counts unread; 
   for (let i = 0; i < 4; i++) await h.flush();
   assert.match(headText(h), /^\[AI Chat \{1\}\]\s+HUD Desk/);
   gutter = container(h, 'menu-cursor').content.split('\n');
-  assert.equal(gutter[3].slice(1), '-');
-  assert.equal(gutter[2].slice(1), '/');
+  assert.equal(gutter[4].slice(1), '-');
+  assert.equal(gutter[3].slice(1), '/');
   assert.deepEqual(reads, [['fresh', now - 1000]], 'one read per opening');
 });
 
@@ -3200,7 +3207,7 @@ test('AI Chat rows from an older bridge (no working or unread) have no marks and
   const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: fake.api });
   assert.match(headText(h), /^\[AI Chat\]\s+HUD Desk/);
   const gutter = container(h, 'menu-cursor').content.split('\n');
-  assert.deepEqual(gutter.slice(2, 4).map(row => row.slice(1)), [' ', ' ']);
+  assert.deepEqual(gutter.slice(3, 5).map(row => row.slice(1)), [' ', ' ']);
   assert.ok(![...h.timeouts.values()].some(({ delay }) => delay === 3000));
 });
 
@@ -3212,7 +3219,7 @@ test('AI Chat opens on the first line of the latest answer in Native, including 
     { role: 'assistant', content: 'Latest answer' },
   ] })]);
   const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: fake.api });
-  await h.pickRow(2);
+  await h.pickRow(3);
   assert.equal(container(h, 'body').content.trim(), '> Latest answer');
   await h.scroll('up');
   assert.match(container(h, 'body').content, /Latest question/);
@@ -3243,13 +3250,13 @@ test('AI Chat with no answer yet opens on the last page of the pending question'
   const pending = ['Question starts here', '> A quote in the question', ...Array.from({ length: 28 }, (_, i) => `Question line ${i + 1}`)].join('\n');
   const fake = fakeAi([chatRecord({ working: true, elapsedSeconds: 1, pending })]);
   const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: fake.api });
-  await h.pickRow(2);
+  await h.pickRow(3);
   const body = container(h, 'body').content;
   assert.match(body, /Question line 28/);
   assert.doesNotMatch(body, /Question starts here|A quote in the question/);
 });
 
-test('AI Chat follows Reader, lists New chat and titled sessions with provider and time, and opens source read-only', async () => {
+test('AI Chat follows Reader, lists Select models, New chat and titled sessions with provider and time, and opens source read-only', async () => {
   const mail = mailFixture();
   let readCalls = 0;
   mail.fixture.read = async () => { readCalls++; throw new Error('unwanted mark read'); };
@@ -3262,9 +3269,9 @@ test('AI Chat follows Reader, lists New chat and titled sessions with provider a
   assert.equal(h.storage.get('module'), 'ai');
   assert.match(container(h, 'head').content, /^\[AI Chat\]/);
   assert.match(container(h, 'menu-count').content, /1-2 of 2/);
-  assert.match(container(h, 'body').content, /New chat\n.*Field survey\n.*How far is the trail\?/);
-  assert.match(container(h, 'menu-right').content, /\[Claude\|14:20\]\n\s*\[Ollama\|14:20\]/);
-  await h.pickRow(2);
+  assert.match(container(h, 'body').content, /Select models\n.*New chat\n.*Field survey\n.*How far is the trail\?/);
+  assert.match(container(h, 'menu-right').content, /\[Ollama\]\n\s*\n\s*\[Claude\|14:20\]\n\s*\[Ollama\|14:20\]/);
+  await h.pickRow(3);
   assert.match(container(h, 'body').content, /Source-backed answer/);
   await h.back();
   await h.menu(1122);
@@ -3282,7 +3289,7 @@ test('AI Chat follows Reader, lists New chat and titled sessions with provider a
   assert.doesNotMatch(container(h, 'body').content, /Field survey/);
 });
 
-test('Ask AI is available in all three source readers, with direct engine selection or New and Continue', async () => {
+test('Ask AI is available in all three source readers, starting directly with the default or New and Continue', async () => {
   const email = fakeAi([chatRecord({ history: [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: 'Earlier answer' }] })]);
   const sources = [
     ['reader', { reader: readerFixture().reader }, 1, fakeAi(), 'reader'],
@@ -3305,9 +3312,7 @@ test('Ask AI is available in all three source readers, with direct engine select
       assert.equal(container(h, 'body').content, opening);
       await h.menu(1120); await h.tap();
     }
-    assert.match(container(h, 'body').content, /^> Ollama · free, PC bridge[\s\S]*Claude · your plan, PC bridge/);
-    assert.doesNotMatch(container(h, 'body').content, /Cursor|OpenRouter/);
-    await h.tap();
+    // Model selection lives at module level: Ask AI starts immediately with the active default (no engine menu).
     assert.equal(container(h, 'body').content.trim(), '');
     assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'local', kind]);
     await h.back();
@@ -3315,7 +3320,7 @@ test('Ask AI is available in all three source readers, with direct engine select
   }
 });
 
-test('AI Chat: a new chat that fails shows the reason, then the engine list again (never the bare title)', async () => {
+test('AI Chat: a new chat that fails shows the reason, then returns to the AI Chat list (never the bare title)', async () => {
   const fake = fakeAi();
   fake.engines[2].available = false;
   let reason = 'Failed to fetch';
@@ -3323,18 +3328,17 @@ test('AI Chat: a new chat that fails shows the reason, then the engine list agai
   fake.api.create = async (...args) => { if (reason) throw new Error(reason); return create(...args); };
   const h = await harness(0, true, 'hold', '', 0, false, '', '', '',
     { capabilities: { modules: ['coding', 'ai'], ai: ['claude'] }, storage: { module: 'ai' }, ai: fake.api });
-  await h.pickRow(1);
-  await h.scroll('down'); await h.tap(); // Claude
+  await h.tap(); // Row 2 (New chat)
   assert.match(container(h, 'body').content, /AI chat failed: Failed to fetch/);
-  await h.tap(); // the notice goes back to the engine list, so another engine is one tap away
-  assert.match(container(h, 'body').content, /Claude/);
+  await h.tap(); // dismiss notice returns to AI Chat list (where Select models is Row 1)
+  assert.match(container(h, 'body').content, /Select models[\s\S]*New chat/);
   reason = 'engine unavailable';
-  await h.scroll('down'); await h.tap();
+  await h.tap();
   assert.match(container(h, 'body').content, /Engine unavailable/);
   assert.doesNotMatch(container(h, 'body').content, /^AI chat failed$/m);
   reason = '';
   await h.tap();
-  await h.scroll('down'); await h.tap();
+  await h.tap();
   assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'claude', null]);
 });
 
@@ -3343,9 +3347,7 @@ test('AI Chat shares voice review, Bluetooth keyboard and phone composer, with w
   fake.engines[2].available = false;
   const h = await harness(0, true, 'hold', '', 0, false, '', '', '',
     { capabilities: { modules: ['coding', 'ai'], ai: ['claude'] }, storage: { module: 'ai' }, ai: fake.api });
-  await h.pickRow(1);
-  assert.match(container(h, 'body').content, /^> Cancel\n/);
-  await h.scroll('down'); await h.tap();
+  await h.tap(); // 1 click from AI Chat open starts Claude directly!
   assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'claude', null]);
   assert.equal(container(h, 'body').content.trim(), '');
   assert.match(container(h, 'voice').content, /Claude sonnet/);
@@ -3397,7 +3399,7 @@ test('AI quota details reach the glasses and phone composer', async () => {
   const fake = fakeAi([chatRecord({ engine: 'gemini', error: 'rate limited',
     quota: { tier: 'free', scope: 'requestsDay', model: 'gemini-flash-lite', limit: 0, webSearch: true } })]);
   const h = await moduleHarness({ capabilities: { ...aiCaps, ai: ['gemini'] }, storage: { module: 'ai' }, ai: fake.api });
-  await h.pickRow(2);
+  await h.pickRow(3);
   const reason = 'Gemini: Rate limited: free tier, requests per day for gemini-flash-lite, web search quota, limit 0, billing needed for this model';
   assert.equal(h.elements.get('reply-status').textContent, reason);
   assert.match(container(h, 'body').content.replace(/\s+/g, ' '), /web search quota, limit 0, billing needed for this model/);
@@ -3409,7 +3411,7 @@ test('AI Chat opens a fallback answer with the no-web note at the top', async ()
     { role: 'assistant', content: 'Plain answer', notice: 'web quota fallback' },
   ] })]);
   const h = await moduleHarness({ capabilities: { ...aiCaps, ai: ['gemini'] }, storage: { module: 'ai' }, ai: fake.api });
-  await h.pickRow(2);
+  await h.pickRow(3);
   assert.match(container(h, 'body').content, /^> No web: Gemini search quota used up\nPlain answer/);
   for (const [error, reason] of [
     ['quota used up', 'Quota used up (plan or billing)'],
@@ -3428,8 +3430,78 @@ test('Local AI Chat explains when an answer used no web because Ollama needs cre
     { role: 'assistant', content: 'Plain answer', notice: 'web quota fallback', webFallbackReason: 'out of credits' },
   ] })]);
   const h = await moduleHarness({ capabilities: { ...aiCaps, ai: ['local'] }, storage: { module: 'ai' }, ai: fake.api });
-  await h.pickRow(2);
+  await h.pickRow(3);
   assert.match(container(h, 'body').content, /^> No web: Ollama needs credits on ollama\.com\nPlain answer/);
+});
+
+test('AI Chat quick start: 1 click from open starts with default; Select models shares phone default; fallback notice when unavailable; long-press overrides', async () => {
+  const settingsPatches = [];
+  const fake = fakeAi([chatRecord({ id: 'old', item: null, title: 'Earlier chat', engine: 'local', model: 'fixture:32k' })]);
+  fake.engines[1].efforts = { opus: ['low', 'high'] };
+  fake.api.setSettings = async patch => {
+    settingsPatches.push(patch);
+    for (const [id, model] of Object.entries(patch.models ?? {})) fake.engines.find(e => e.id === id).model = model;
+    for (const [id, effort] of Object.entries(patch.efforts ?? {})) fake.engines.find(e => e.id === id).effort = effort;
+    return { engines: fake.engines, keySources: {} };
+  };
+  fake.api.create = async (engine, item, title, model, effort) => {
+    fake.calls.push(['create', engine, model, effort]);
+    const row = fake.engines.find(e => e.id === engine);
+    const chat = chatRecord({ id: 'new-' + fake.calls.length, engine, item, title: title ?? '', model: model ?? row.model,
+      ...(effort !== undefined && { effort }), history: [], working: false, unread: false });
+    fake.chats.unshift(chat);
+    return structuredClone(chat);
+  };
+  const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true }, storage: { module: 'ai' }, ai: fake.api });
+  // Opens with Row 1 = Select models [Ollama], Row 2 = > New chat (selected!).
+  assert.match(container(h, 'body').content, /Select models\n.*New chat\n.*Earlier chat/);
+  assert.match(container(h, 'menu-right').content, /^\s*\[Ollama\]/);
+  assert.match(container(h, 'menu-cursor').content.split('\n')[2], /^>/, 'cursor lands on Row 2 (New chat)');
+
+  // 1 click from AI Chat open starts immediately with default (no engine/model menus!).
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(fake.calls.at(-1), ['create', 'local', 'fixture:32k', undefined]);
+  assert.match(container(h, 'voice').content, /Ollama fixture:32k/);
+
+  // Long-press Engine menu still overrides this single chat.
+  await h.menu(1132);
+  await h.scroll('down'); await h.tap(); // Claude
+  await h.tap(); // sonnet
+  await h.flush();
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'engine'), ['engine', fake.chats[0].id, 'claude', 'sonnet']);
+  await h.back();
+
+  // Row 1 (Select models) picks Claude -> opus -> High, persists to phone default & bridge settings, updates Row 1, lands on Row 2.
+  await h.pickRow(1);
+  assert.match(container(h, 'body').content, /> \* Ollama/);
+  await h.scroll('down'); await h.tap(); // Claude
+  await h.scroll('down'); await h.tap(); // opus
+  await h.scroll('down'); await h.scroll('down'); await h.tap(); // High
+  await h.flush(); await h.flush();
+  assert.equal(h.storage.get('ai-default-engine'), 'claude');
+  assert.deepEqual(JSON.parse(JSON.stringify(settingsPatches)), [{ models: { claude: 'opus' }, efforts: { claude: 'high' } }]);
+  assert.match(container(h, 'menu-right').content, /\[Claude · opus · High\]/);
+  // 1 click now starts Claude / opus / high!
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(fake.calls.at(-1), ['create', 'claude', 'opus', 'high']);
+  await h.back();
+
+  // Persisted default drives glasses across restart, and falls back with a 1-line notice when unavailable.
+  fake.engines[1].available = false; // Claude unavailable
+  const restored = await moduleHarness({
+    capabilities: { ...aiCaps, aiChatEngine: true, ai: ['local'] },
+    storage: Object.fromEntries(h.storage),
+    ai: fake.api,
+  });
+  assert.equal(restored.phone().aiDefaultEngine(), 'claude');
+  assert.match(container(restored, 'menu-right').content, /^\s*\[Ollama\]/);
+  await restored.tap();
+  await restored.flush();
+  assert.deepEqual(fake.calls.at(-1), ['create', 'local', 'fixture:32k', undefined]);
+  assert.equal(container(restored, 'voice').content, 'Claude unavailable; using Ollama');
+  assert.equal(restored.elements.get('reply-status').textContent, 'Claude unavailable; using Ollama');
 });
 
 test('API maps only AI handles to the private AI message route, without replay', async () => {
@@ -10692,10 +10764,10 @@ test('module lists fill their menu font, page both ways and keep the position on
     chat: { native: 8, terminus: 20, scientifica: 22 },
     reader: { native: 8, terminus: 21, scientifica: 23 },
     email: { native: 7, terminus: 19, scientifica: 21 },
-    ai: { native: 8, terminus: 20, scientifica: 22 },
+    ai: { native: 7, terminus: 19, scientifica: 21 },
   };
   for (const [module, sizes] of Object.entries(expected)) {
-    const total = 1040, first = { chat: 2, reader: 1, email: 3, ai: 2 }[module];
+    const total = 1040, first = { chat: 2, reader: 1, email: 3, ai: 3 }[module];
     const { chat } = chatFixture(), { reader } = readerFixture(), { fixture: mail } = mailFixture();
     mail.accounts = async () => [{ id: 'work', short: 'W', ok: true }, { id: 'home', short: 'H', ok: true }];
     const calls = [], reads = [];
@@ -10721,7 +10793,7 @@ test('module lists fill their menu font, page both ways and keep the position on
       storage: { module }, chat, reader, mail, ai });
     assert.deepEqual(calls.at(-1), [0, sizes.native], module);
     assert.equal(countLabel(h), `1-${sizes.native} of 1,040`, module);
-    if (module === 'ai') assert.equal(container(h, 'body').content.split('\n')[0].trim(), 'New chat');
+    if (module === 'ai') assert.deepEqual(container(h, 'body').content.split('\n').slice(0, 2).map(s => s.trim()), ['Select models', 'New chat']);
     const expectPixels = (font, count) => {
       const layout = fineExports.fineListLayout(font);
       const model = { head: { button: '', title: '', count }, rows: [] };
@@ -10736,7 +10808,7 @@ test('module lists fill their menu font, page both ways and keep the position on
     await h.phone().setMenuFont('terminus');
     assert.deepEqual(calls.at(-1), [0, sizes.terminus], module);
     expectPixels('terminus', `1-${sizes.terminus} of 1,040`);
-    for (let i = 0; i < 22; i++) await h.scroll('down');
+    for (let i = 0; i < 22 && calls.at(-1)[0] === 0; i++) await h.scroll('down');
     assert.deepEqual(calls.at(-1), [1, sizes.terminus], module);
     expectPixels('terminus', `${sizes.terminus + 1}-${sizes.terminus * 2} of 1,040`);
 
@@ -10751,7 +10823,7 @@ test('module lists fill their menu font, page both ways and keep the position on
     assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [remappedCursor], module);
     for (let i = 0; i < 24 && calls.at(-1)[0] === 0; i++) await h.scroll('down');
     assert.deepEqual(calls.at(-1), [1, sizes.scientifica], module);
-    for (let i = 0; i < (module === 'ai' ? 3 : 2); i++) await h.scroll('up');
+    for (let i = 0; i < (module === 'ai' ? 4 : 2); i++) await h.scroll('up');
     assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
     assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [23], module);
     assert.deepEqual(reads, []);
@@ -11456,7 +11528,7 @@ test('phone Chats: the glasses\' Messaging page; a tap opens the chat there and 
 test('phone AI chat delete: the chat open on the glasses closes to the AI Chat list; a list on screen reads again', async () => {
   const fake = fakeAi([chatRecord({ id: 'first', title: 'First fixture chat', item: null }), chatRecord({ id: 'second', title: 'Second fixture chat', item: null })]);
   const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: fake.api });
-  await h.pickRow(2);
+  await h.pickRow(3);
   assert.doesNotMatch(container(h, 'head').content, /^\[AI Chat\]/, 'the chat is open');
   await h.phone().deleteAiChat('first');
   await h.flush();
@@ -11471,7 +11543,7 @@ test('phone AI chat delete: the chat open on the glasses closes to the AI Chat l
   // A delete on the glasses tells the phone's Recent chats to read again.
   fake.chats.push(chatRecord({ id: 'third', title: 'Third fixture chat', item: null }));
   await h.menu(1001);
-  await h.scroll('down'); await h.scroll('down');
+  await h.scroll('down');
   await h.menu(1123);
   await h.scroll('up');
   await h.tap();
@@ -13779,18 +13851,25 @@ for (const [engine, modelPattern, effortPattern] of [
           fake.chats.unshift(chat);
           return structuredClone(chat);
         };
+        fake.api.setSettings = async patch => {
+          for (const [id, model] of Object.entries(patch.models ?? {})) fake.engines.find(e => e.id === id).model = model;
+          for (const [id, effort] of Object.entries(patch.efforts ?? {})) fake.engines.find(e => e.id === id).effort = effort;
+          return { engines: fake.engines, keySources: {} };
+        };
         const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true, aiCalendar: true, ai: fake.engines.map(row => row.id), voice: true },
           storage: { module: 'ai', lang }, ai: fake.api });
-        await h.pickRow(1);
+        await h.pickRow(1); // Select models
         assert.ok(await chooseRow(h, new RegExp(engine === 'local' ? 'Ollama|Local' : engine === 'openrouter' ? 'OpenRouter' : engine, 'i')), `${lang}: engine row`);
         await h.flush();
-        if (!h.pages.at(-1).textObject.some(c => c.containerName === 'voice')) assert.ok(await chooseRow(h, modelPattern), `${lang}: model row`);
+        if (!h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor')) assert.ok(await chooseRow(h, modelPattern), `${lang}: model row`);
         await h.flush();
         // The effort list (Antigravity group): Default is the first row, Low the second; the labels are translated.
-        if (effortPattern !== null && !h.pages.at(-1).textObject.some(c => c.containerName === 'voice')) {
+        if (effortPattern !== null && !h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor')) {
           for (let i = 0; i < effortPattern; i++) await h.scroll('down');
           await h.tap();
         }
+        await h.flush(); await h.flush();
+        await h.tap(); // 1 click on Row 2 (New chat) opens the chat page!
         await h.flush(); await h.flush(); await h.flush();
         const diag = h.elements.get('diag')?.textContent ?? '';
         assert.doesNotMatch(diag, /Page limits|rejected/i, `${lang}: ${diag}`);
@@ -13836,6 +13915,11 @@ test('page limits: a chat page the glasses reject with its menu opens with short
       fake.chats.unshift(chat);
       return structuredClone(chat);
     };
+    fake.api.setSettings = async patch => {
+      for (const [id, model] of Object.entries(patch.models ?? {})) fake.engines.find(e => e.id === id).model = model;
+      for (const [id, effort] of Object.entries(patch.efforts ?? {})) fake.engines.find(e => e.id === id).effort = effort;
+      return { engines: fake.engines, keySources: {} };
+    };
     const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true, ai: ['antigravity', 'claude'], voice: true }, storage: { module: 'ai' }, ai: fake.api });
     const rebuild = h.bridge.rebuildPageContainer;
     // Stand-in for the glasses: refuse a voice page whose menu has any name over 20 bytes ('long'), or any menu at all ('any').
@@ -13845,12 +13929,14 @@ test('page limits: a chat page the glasses reject with its menu opens with short
       if (isChat && (refuse === 'any' ? items.length : items.some(item => limitsBytes(item.itemName) > 20))) return false;
       return rebuild(p);
     };
-    await h.pickRow(1);
+    await h.pickRow(1); // Select models
     assert.ok(await chooseRow(h, /Antigravity/));
     await h.flush();
     assert.ok(await chooseRow(h, /Gemini 4 Hydrogen/));
     await h.flush();
-    await h.tap(); // effort Default
+    await h.tap(); // effort Default -> returns to AI Chat list
+    await h.flush(); await h.flush();
+    await h.tap(); // 1 click on Row 2 (New chat)
     await h.flush(); await h.flush(); await h.flush();
     assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'voice'), `${refuse}: the chat page opened`);
     assert.equal(h.pages.at(-1).menuObject?.menuItems?.length ?? 0, refuse === 'any' ? 0 : h.pages.at(-1).menuObject.menuItems.length);

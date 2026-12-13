@@ -260,7 +260,7 @@ test('OpenRouter (phone) Settings shows the default transcriber for audio chat m
   assert.equal(voiceOptions()[1][1], 'Default: Mistral Voxtral Mini Transcribe 3 (cloud)');
   assert.equal(voiceOptions()[2][1], 'Whisper Large V3 Turbo (cloud) · Not in your region');
   assert.equal(voiceOptions()[3][1], 'Mistral Voxtral Mini Transcribe 3 (cloud)');
-  assert.equal(voiceOptions()[4][1], 'OpenAI GPT-4o Mini Transcribe (cloud)');
+  assert.equal(voiceOptions()[4][1], 'OpenAI GPT-4o Mini Transcribe (cloud) · Blocked in some regions');
 });
 
 test('the phone Email filter displays and searches localized category names and toggles the saved ID', async () => {
@@ -2335,4 +2335,158 @@ test('airplane mode: the phone bar keeps the Reader, its page shows the glasses\
   demo.phone.render();
   await settle();
   assert.deepEqual([...demo.document.querySelectorAll('#module-switch > button.mod')].map(button => button.title), ['Settings']);
+});
+
+test('phone AI page New chats use row and Settings Use for new chats share one default, with fallback notice', async () => {
+  let defaultEngine = null;
+  let claudeAvailable = true;
+  let phonePreset = { model: 'google/gemini-3.1-flash-lite', effort: null, transcriber: '' };
+  const settingsSaves = [];
+  const engines = [
+    { id: 'local', model: 'qwen3:8b', models: ['qwen3:8b'], available: true },
+    { id: 'claude', model: 'sonnet', models: ['sonnet', 'opus'], efforts: { opus: ['low', 'high'] }, available: true },
+    { id: 'openrouter-phone', model: phonePreset.model, models: ['google/gemini-3.1-flash-lite', 'deepseek/v4-flash'], available: true, web: true, webEnabled: false },
+  ];
+  const fakeApi = {
+    ...listApi,
+    ai: {
+      ...listApi.ai,
+      setSettings: async patch => {
+        settingsSaves.push(patch);
+        for (const [id, model] of Object.entries(patch.models ?? {})) engines.find(e => e.id === id).model = model;
+        for (const [id, effort] of Object.entries(patch.efforts ?? {})) engines.find(e => e.id === id).effort = effort;
+        return { engines: engines.map(e => ({ ...e, available: e.id === 'claude' ? claudeAvailable : e.available })), keySources: {} };
+      },
+    },
+  };
+  const c = card({
+    fakeApi,
+    extra: {
+      ...codingDeps,
+      modules: () => ({ offered: ['coding', 'ai'], selected: 'ai' }),
+      aiSupported: () => true,
+      phoneAiSettings: () => true,
+      phoneAiAvailable: () => true,
+      phoneAiCanOpen: () => true,
+      phoneAiTranscriber: () => phonePreset.transcriber,
+      phoneAiCatalog: async () => undefined,
+      setPhoneAiPreset: async (model, effort, transcriber) => {
+        phonePreset = { model, effort, transcriber: transcriber ?? phonePreset.transcriber };
+        engines[2].model = model;
+        engines[2].effort = effort ?? undefined;
+      },
+      aiDefaultEngine: () => defaultEngine,
+      setAiDefaultEngine: async id => { defaultEngine = id; },
+      aiSettings: async existing => existing ?? {
+        engines: engines.map(e => ({ ...e, available: e.id === 'claude' ? claudeAvailable : e.available })),
+        keySources: {},
+      },
+      aiChats: async () => [],
+    },
+  });
+  await settle();
+  const row = c.document.getElementById('ai-default-row');
+  const val = c.document.getElementById('ai-default-value');
+  const fb = c.document.getElementById('ai-default-fallback');
+  assert.equal(row.hidden, false);
+  assert.equal(val.textContent, 'Ollama · qwen3:8b');
+  assert.equal(fb.hidden, true);
+
+  // Tap New chats use -> pick Claude, opus, High -> saves both default engine and bridge settings.
+  c.click(row);
+  await settle();
+  const sheet = c.document.querySelector('dialog.ai-default-sheet');
+  assert.ok(sheet, 'New chats use dialog opened');
+  const [engSel, modelSel, , , effortSel] = sheet.querySelectorAll('select');
+  engSel.value = 'claude';
+  engSel.dispatchEvent(new c.document.defaultView.Event('change'));
+  modelSel.value = 'opus';
+  modelSel.dispatchEvent(new c.document.defaultView.Event('change'));
+  effortSel.value = 'high';
+  effortSel.dispatchEvent(new c.document.defaultView.Event('change'));
+  c.click(c.button(sheet, 'Done'));
+  await settle();
+  assert.equal(defaultEngine, 'claude');
+  assert.deepEqual(JSON.parse(JSON.stringify(settingsSaves)), [{ models: { claude: 'opus' }, efforts: { claude: 'high' } }]);
+  assert.equal(val.textContent, 'Claude · opus · High');
+
+  // Settings reflects Claude as Default (Used for new chats) and offers Use for new chats on Ollama.
+  const claudeCard = c.document.querySelector('.ai-provider[data-engine="claude"]');
+  const localCard = c.document.querySelector('.ai-provider[data-engine="local"]');
+  assert.equal(claudeCard.querySelector('.ai-default-tag').textContent, 'Default');
+  assert.equal(claudeCard.querySelector('.ai-default-mark').textContent, 'Used for new chats');
+  assert.ok(localCard.querySelector('.ai-use-default'));
+
+  // When Claude becomes unavailable, falls back to first available engine (Ollama) with a one-line notice on both surfaces.
+  claudeAvailable = false;
+  c.phone.connection({ state: 'connected', ms: 10 });
+  await settle();
+  assert.equal(val.textContent, 'Ollama · qwen3:8b');
+  assert.equal(fb.hidden, false);
+  assert.equal(fb.textContent, 'Claude unavailable; using Ollama');
+  assert.equal(c.document.querySelector('#ai-settings .ai-default-fallback').textContent, 'Claude unavailable; using Ollama');
+
+  // Clicking Use for new chats on OpenRouter (phone) in Settings switches default and clears the fallback notice.
+  const phoneCard = c.document.querySelector('.ai-provider[data-engine="openrouter-phone"]');
+  c.click(phoneCard.querySelector('.ai-use-default'));
+  await settle();
+  assert.equal(defaultEngine, 'openrouter-phone');
+  assert.equal(fb.hidden, true);
+  assert.match(val.textContent, /^OpenRouter \(phone\)/);
+});
+
+test('OpenRouter (phone) Model and Transcription pickers show unit prices, static region marks, and measured 403 precedence', async () => {
+  const id = 'openrouter-phone';
+  const catalog = {
+    recommended: ['google/gemini-3.1-flash-lite', 'openai/gpt-5-mini', 'openai/gpt-oss-120b', 'anthropic/claude-sonnet-4.5'],
+    models: [
+      { id: 'google/gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', audio: true, input: 0.25, output: 1.5 },
+      { id: 'openai/gpt-5-mini', name: 'GPT-5 Mini', audio: false, input: 0.25, output: 2 },
+      { id: 'openai/gpt-oss-120b', name: 'GPT-OSS 120B', audio: false, input: 0.1, output: 0.3 },
+      { id: 'anthropic/claude-sonnet-4.5', name: 'Claude Sonnet 4.5', audio: false, input: 3, output: 15 },
+    ],
+    transcribers: [
+      { id: 'openai/whisper-large-v3-turbo', name: 'Whisper Large V3 Turbo (cloud)', mode: 'stt', pricing: { kind: 'perMinute', perMinute: 0.0002 } },
+      { id: 'fish-audio/transcribe-2-pro:free', name: 'Fish Audio Transcribe 2 Pro (free) (cloud)', mode: 'stt', pricing: { kind: 'free' } },
+      { id: 'microsoft/mai-transcribe-2.5', name: 'Microsoft AI MAI-Transcribe 2.5 (cloud)', mode: 'stt' },
+      { id: 'openai/gpt-4o-mini-transcribe', name: 'OpenAI GPT-4o Mini Transcribe (cloud)', mode: 'stt', pricing: { kind: 'perMillionTokens', input: 1.25, output: 5 } },
+      { id: 'google/gemini-3.5-transcribe', name: 'Google Gemini 3.5 Transcribe (cloud)', mode: 'stt', pricing: { kind: 'perMillionTokens', input: 2, output: 12 } },
+    ],
+  };
+  const c = card({
+    connection: { state: 'unpaired' },
+    extra: {
+      modules: () => ({ offered: ['coding', 'ai'], selected: 'ai' }),
+      phoneAiSettings: () => true, phoneAiAvailable: () => true, phoneAiCanOpen: () => true,
+      phoneAiKeyHint: () => 'sk-or-v1-****abcd',
+      phoneAiCatalog: async () => catalog,
+      aiSettings: async () => ({
+        engines: [{
+          id, model: 'google/gemini-3.1-flash-lite', models: catalog.recommended, available: true, web: true, webEnabled: false,
+          regionBlocked: ['google/gemini-3.1-flash-lite', 'google/gemini-3.5-transcribe'],
+        }],
+        keySources: {},
+      }),
+      aiChats: async () => [],
+    },
+  });
+  await settle();
+  const provider = c.document.querySelector(`[data-engine="${id}"]`);
+  const models = Object.fromEntries([...provider.querySelector(`#ai-model-${id}`).options].map(o => [o.value, o.textContent]));
+  const voices = Object.fromEntries([...provider.querySelector('select[aria-label="Transcription model"]').options].map(o => [o.value, o.textContent]));
+
+  // Measured 403 wins over static mark on Gemini 3.1 Flash Lite; GPT-5 Mini and Claude get static mark; open-weight GPT-OSS gets none.
+  assert.match(models['google/gemini-3.1-flash-lite'], /Not in your region$/);
+  assert.doesNotMatch(models['google/gemini-3.1-flash-lite'], /Blocked in some regions/);
+  assert.match(models['openai/gpt-5-mini'], /Blocked in some regions$/);
+  assert.match(models['anthropic/claude-sonnet-4.5'], /Blocked in some regions$/);
+  assert.doesNotMatch(models['openai/gpt-oss-120b'], /Blocked in some regions|Not in your region/);
+
+  // Transcribers: $/min, Free, omitted for unclear microsoft/*, $/1M tokens + static mark, and measured 403 precedence.
+  assert.equal(voices[':default'], 'Default: Whisper Large V3 Turbo (cloud) · $0.0002/min');
+  assert.equal(voices['openai/whisper-large-v3-turbo'], 'Whisper Large V3 Turbo (cloud) · $0.0002/min');
+  assert.equal(voices['fish-audio/transcribe-2-pro:free'], 'Fish Audio Transcribe 2 Pro (free) (cloud) · Free');
+  assert.equal(voices['microsoft/mai-transcribe-2.5'], 'Microsoft AI MAI-Transcribe 2.5 (cloud)');
+  assert.equal(voices['openai/gpt-4o-mini-transcribe'], 'OpenAI GPT-4o Mini Transcribe (cloud) · $1.25 in / $5.00 out per 1M tokens · Blocked in some regions');
+  assert.equal(voices['google/gemini-3.5-transcribe'], 'Google Gemini 3.5 Transcribe (cloud) · $2.00 in / $12.00 out per 1M tokens · Not in your region');
 });

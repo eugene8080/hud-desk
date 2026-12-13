@@ -8,7 +8,11 @@ export const PHONE_AI_DEFAULT = 'google/gemini-3.1-flash-lite';
 export const PHONE_AI_TRANSCRIBER_BRIDGE = 'bridge';
 export const PHONE_AI_TRANSCRIBER_AUDIO = 'audio';
 export const PHONE_AI_TRANSCRIBER_OFF = 'off';
-export type PhoneAiTranscriber = { id: string; name: string; mode: 'stt' | 'chat' };
+export type PhoneAiTranscriberPricing =
+  | { kind: 'free' }
+  | { kind: 'perMinute'; perMinute: number }
+  | { kind: 'perMillionTokens'; input: number; output: number };
+export type PhoneAiTranscriber = { id: string; name: string; mode: 'stt' | 'chat'; pricing?: PhoneAiTranscriberPricing };
 export const PHONE_AI_TRANSCRIBERS: readonly PhoneAiTranscriber[] = [
   { id: 'openai/whisper-large-v3-turbo', name: 'Whisper Large V3 Turbo (cloud)', mode: 'stt' },
   { id: 'mistralai/voxtral-mini-transcribe-3-0', name: 'Mistral Voxtral Mini Transcribe 3 (cloud)', mode: 'stt' },
@@ -180,10 +184,59 @@ function responseError(status: number, retry: string | null = null, now = Date.n
   return new PhoneAiError('request rejected', undefined, detail, model);
 }
 
-function price(value: unknown) {
+function rawNumber(value: unknown): number | undefined {
   if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined;
-  const number = Number(value) * 1_000_000;
+  const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : undefined;
+}
+
+function price(value: unknown) {
+  const number = rawNumber(value);
+  return number !== undefined ? number * 1_000_000 : undefined;
+}
+
+// OpenRouter's /models?output_modalities=transcription pricing has no unit field:
+// - prompt > 0 and completion > 0: USD per token (e.g. gpt-4o-mini-transcribe, gemini-3.5-transcribe).
+// - prompt in (0, 0.01) and completion === 0: USD per audio second (multiply by 60 for $/min).
+// - prompt >= 0.01 and completion === 0 (e.g. microsoft/* 0.1, 0.36): published as $/hour on OpenRouter's
+//   model pages with no unit field in the API schema; omit rather than risk showing a wrong unit.
+const MAX_PER_SECOND_USD = 0.01;
+export function parseTranscriberPricing(id: string, raw?: { prompt?: unknown; completion?: unknown } | null): PhoneAiTranscriberPricing | undefined {
+  const prompt = rawNumber(raw?.prompt);
+  const completion = rawNumber(raw?.completion);
+  if (id.endsWith(':free') || (prompt === 0 && (completion === undefined || completion === 0))) {
+    return { kind: 'free' };
+  }
+  if (prompt === undefined) return undefined;
+  if (prompt > 0 && completion !== undefined && completion > 0) {
+    return { kind: 'perMillionTokens', input: prompt * 1_000_000, output: completion * 1_000_000 };
+  }
+  if (prompt > 0 && prompt < MAX_PER_SECOND_USD && (completion === undefined || completion === 0)) {
+    return { kind: 'perMinute', perMinute: Number((prompt * 60).toPrecision(3)) };
+  }
+  return undefined;
+}
+
+export function isStaticRegionBlocked(id: string): boolean {
+  const lower = id.trim().toLowerCase();
+  if (!lower) return false;
+  if (lower.startsWith('openai/gpt-oss-') || lower.startsWith('openai/whisper-large-v3')) return false;
+  if (lower.startsWith('google/') || lower.startsWith('anthropic/')) return true;
+  if (lower === 'openai/whisper-1' || lower.startsWith('openai/whisper-1:')) return true;
+  if (lower.startsWith('openai/gpt-') || lower.startsWith('openai/o')) return true;
+  return false;
+}
+
+export function applyRegionMark(
+  id: string,
+  label: string,
+  measuredBlocked: readonly string[] | undefined,
+  formatMeasured: (text: string) => string,
+  formatStatic: (text: string) => string,
+): string {
+  if (measuredBlocked?.includes(id)) return formatMeasured(label);
+  if (isStaticRegionBlocked(id)) return formatStatic(label);
+  return label;
 }
 
 function formatCloudTranscriberName(rawName: unknown, id: string): string {
@@ -212,29 +265,62 @@ export function defaultPhoneAiTranscriber(transcribers: readonly PhoneAiTranscri
   return choices.find(row => !blocked.includes(row.id)) ?? choices[0] ?? PHONE_AI_TRANSCRIBERS[0];
 }
 
-export function phoneAiTranscribers(sttPayload?: { data?: unknown } | null, chatModels: readonly Model[] = []): PhoneAiTranscriber[] {
+export function phoneAiTranscribers(
+  sttPayload?: { data?: unknown } | null,
+  chatModels: readonly Model[] = [],
+  sttPricingPayload?: { data?: unknown } | null,
+): PhoneAiTranscriber[] {
+  const pricingById = new Map<string, PhoneAiTranscriberPricing>();
+  const recordPricing = (rows: unknown) => {
+    if (!Array.isArray(rows)) return;
+    for (const row of rows) {
+      const id: unknown = row?.id;
+      if (!modelId(id) || pricingById.has(id)) continue;
+      const parsed = parseTranscriberPricing(id, row?.pricing);
+      if (parsed) pricingById.set(id, parsed);
+    }
+  };
+  recordPricing(sttPricingPayload?.data);
+  recordPricing(sttPayload?.data);
   const found = new Map<string, PhoneAiTranscriber>();
-  if (Array.isArray(sttPayload?.data)) {
-    for (const row of sttPayload.data) {
+  const addSttRows = (rows: unknown, skipBatch = false) => {
+    if (!Array.isArray(rows)) return;
+    for (const row of rows) {
       const id: unknown = row?.id;
       if (!modelId(id) || found.has(id)) continue;
+      if (skipBatch && id.endsWith(':batch')) continue;
       if (Array.isArray(row?.architecture?.output_modalities) && row.architecture.output_modalities.includes('text')) continue;
-      found.set(id, { id, name: formatCloudTranscriberName(row?.name, id), mode: 'stt' });
+      const pricing = pricingById.get(id);
+      found.set(id, { id, name: formatCloudTranscriberName(row?.name, id), mode: 'stt', ...(pricing && { pricing }) });
     }
-  }
+  };
+  addSttRows(sttPayload?.data);
+  if (!found.size) addSttRows(sttPricingPayload?.data, true);
   if (!found.size) {
-    for (const fallback of PHONE_AI_TRANSCRIBERS) found.set(fallback.id, fallback);
+    for (const fallback of PHONE_AI_TRANSCRIBERS) {
+      const pricing = pricingById.get(fallback.id);
+      found.set(fallback.id, pricing ? { ...fallback, pricing } : fallback);
+    }
   }
   for (const model of chatModels) {
     if (!model.audio || found.has(model.id)) continue;
     if (model.id.startsWith('openai/') || model.id.startsWith('openrouter/') || model.id.startsWith('typesafe/') || model.id.endsWith(':batch')) continue;
     if (!/(?:voxtral|transcrib|whisper|asr|stt)/i.test(`${model.id} ${model.name}`)) continue;
-    found.set(model.id, { id: model.id, name: formatCloudTranscriberName(model.name, model.id), mode: 'chat' });
+    const pricing: PhoneAiTranscriberPricing | undefined = model.id.endsWith(':free') || (model.input === 0 && model.output === 0)
+      ? { kind: 'free' }
+      : model.input !== undefined && model.output !== undefined && (model.input > 0 || model.output > 0)
+        ? { kind: 'perMillionTokens', input: model.input, output: model.output }
+        : pricingById.get(model.id);
+    found.set(model.id, { id: model.id, name: formatCloudTranscriberName(model.name, model.id), mode: 'chat', ...(pricing && { pricing }) });
   }
   return [...found.values()].sort((a, b) => transcriberRank(a.id) - transcriberRank(b.id) || a.name.localeCompare(b.name));
 }
 
-export function phoneAiCatalog(payload: { data?: unknown }, sttPayload?: { data?: unknown } | null): Catalog {
+export function phoneAiCatalog(
+  payload: { data?: unknown },
+  sttPayload?: { data?: unknown } | null,
+  sttPricingPayload?: { data?: unknown } | null,
+): Catalog {
   const models = new Map<string, Model>();
   if (!Array.isArray(payload?.data)) throw new PhoneAiError('model unavailable');
   for (const row of payload.data) {
@@ -255,11 +341,15 @@ export function phoneAiCatalog(payload: { data?: unknown }, sttPayload?: { data?
   return {
     recommended: RECOMMENDED.filter(id => models.has(id)),
     models: sorted,
-    transcribers: phoneAiTranscribers(sttPayload, sorted),
+    transcribers: phoneAiTranscribers(sttPayload, sorted, sttPricingPayload),
   };
 }
 
-async function network(fetcher: typeof fetch, path: '/models' | '/audio/transcriptions/models' | '/chat/completions' | '/audio/transcriptions', init: RequestInit) {
+async function network(
+  fetcher: typeof fetch,
+  path: '/models' | '/models?output_modalities=transcription' | '/audio/transcriptions/models' | '/chat/completions' | '/audio/transcriptions',
+  init: RequestInit,
+) {
   try {
     return await fetcher(ROOT + path, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store' });
   } catch (error) {
@@ -493,8 +583,11 @@ export class PhoneAi {
       network(this.fetcher, '/audio/transcriptions/models', { signal: signal() })
         .then(async response => response.ok ? response.json() : null)
         .catch(() => null),
-    ]).then(([modelsJson, sttJson]) => {
-      this.catalogValue = phoneAiCatalog(modelsJson, sttJson);
+      network(this.fetcher, '/models?output_modalities=transcription', { signal: signal() })
+        .then(async response => response.ok ? response.json() : null)
+        .catch(() => null),
+    ]).then(([modelsJson, sttJson, sttPricingJson]) => {
+      this.catalogValue = phoneAiCatalog(modelsJson, sttJson, sttPricingJson);
       this.catalogAt = Date.now();
       return this.catalogValue;
     }).catch(() => this.catalogValue).finally(() => { this.catalogRequest = undefined; });

@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker ai-quick-start (Antigravity Gemini 4 Neon, task `task_0dad8eb58ebb`, NOT merged): G2 AI Chat quick start (3–4 clicks + swipes -> 1 click, 0 swipes; Row 1 `Select models`, Row 2 `New chat` initial cursor), shared phone default (`New chats use` row/sheet + Settings `Default` / `Use for new chats` + fallback notice), Ask AI direct launch, and OpenRouter (phone) transcription pricing units + static/measured regional marks in 9 languages ([docs/ai-chat.md](docs/ai-chat.md)). TypeScript, build, full suite (1,951 passed, 2 skipped, 0 failed), and G2 simulator before/after captures verified and sent to Telegram. Physical hardware and live accounts unchecked.
 - 2026-12-13 UTC beta 1.0.308 (app only, bridge 1.0.306): No-PC test switch; docs/no-pc.md (six gaps open).
 - 2026-12-13 UTC worker no-bridge-mode (Codex GPT-6.2 Sol, task `task_722aa021e80c`, NOT merged): persistent phone
   No-PC test, unpaired state and zero bridge requests while on, immediate reconnect when off, markers on the phone and
