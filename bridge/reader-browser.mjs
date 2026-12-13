@@ -64,11 +64,11 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
     // tag (2026-12-05): why the Reader asked Chrome again ('returned', 'refetch', 'shared-again'), added to the job's
     // log lines as retry=<tag>. Resolves { page, claimed } (see finish).
     // rule / site (2026-12-07, page-scroll-2): optional News front-page link rule for the articles= log count.
-    enqueue(record, { tag, links, rule, site } = {}) {
+    enqueue(record, { tag, links, rule, site, reddit } = {}) {
       const id = nonce();
       const queuedAt = now();
       const job = { id, recordId: record.id, url: record.url, queuedAt, deadline: queuedAt + deadlineMs, attempted: new Set(),
-        ...(tag && { tag }), ...(links && { links: true }),
+        ...(tag && { tag }), ...(links && { links: true }), ...(reddit && { reddit }),
         ...(typeof rule === 'string' && rule ? { rule } : {}),
         ...(typeof site === 'string' && site ? { site } : {}) };
       const result = new Promise(resolve => { job.resolve = resolve; });
@@ -100,7 +100,7 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
       // links (2026-12-07, extension 1.0.10): a News front page / Chrome-fetched feed. The extension scrolls
       // lazy lists and copies without waiting for readyState 'complete'. Older extensions ignore the flag.
       return { id, claim: job.claim, url: job.url, remainingMs: job.deadline - job.claimedAt,
-        ...(job.links && { links: true }) };
+        ...(job.links && { links: true }), ...(job.reddit && { reddit: job.reddit }) };
     },
     retry(job, teaser) {
       if (teaser && (!job.teaser || teaser.length > job.teaser.length)) job.teaser = teaser;

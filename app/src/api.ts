@@ -1,6 +1,6 @@
 // 接続コードで解決した中継サーバ(bridge/server.mjs)の API クライアント。
 import { demoCall } from './demo';
-import type { Lang } from './i18n';
+import { dictionaryFor, type Lang } from './i18n';
 import { createRelayTransport, type RelayPairing } from './relay-transport';
 import type { ChatSort } from './sort';
 import type { WidgetKeyAnswer } from './widget-key';
@@ -358,26 +358,36 @@ export type LibraryRecent = { ok?: boolean; items: ReaderItem[]; hasMore: boolea
 // summary: the feed has no readable article, so the row opens the feed's description (the Preview document).
 export type NewsState = 'ready' | 'fetching' | 'failed' | 'partial' | 'subscriber' | 'new' | 'summary' | 'unopened';
 // opened: the article's Reader record was opened (older bridges send none: treated as unopened).
-export type NewsHeadline = { key: string; title: string; state: NewsState; publishedAt?: number; id?: string; free?: boolean; opened?: boolean };
-export type NewsKind = 'rss' | 'page';
+export type RedditHeadline = { subreddit: string; score: number | null; comments: number | null; image: boolean };
+export type RedditLabels = { comments: string; image: string; articleUnavailable: string; postUnavailable: string };
+export type NewsHeadline = { key: string; title: string; state: NewsState; publishedAt?: number; id?: string; free?: boolean; opened?: boolean; reddit?: RedditHeadline };
+export type RedditSort = 'hot' | 'new' | 'top';
+export type NewsKind = 'rss' | 'page' | 'reddit' | 'reddit-private';
 // 'ahead': the preload; 'open': nothing is fetched until a headline is opened (metered sites).
 export type NewsPreloadMode = 'ahead' | 'open';
 // Access type (2026-12-07): subscription | metered (monthly allowance) | free-stories | free.
 export type NewsAccess = 'subscription' | 'metered' | 'free-stories' | 'free';
 export type NewsMeter = { used: number; total?: number; source: 'site' | 'count'; seenAt?: number; exhausted?: boolean };
-export type NewsFeed = { id: string; name: string; url: string; kind?: NewsKind; preset?: string; onlyReadable: boolean; refreshedAt: number; items: number;
+export type NewsFeed = { id: string; name: string; url: string; kind?: NewsKind; sort?: RedditSort; preset?: string; onlyReadable: boolean; refreshedAt: number; items: number;
   ready: number; unread?: number; subscriber: number; failed: number; fetching: number; error: string; chrome?: boolean; summary?: boolean; preloadMode?: NewsPreloadMode;
   access?: NewsAccess; allowance?: number; meter?: NewsMeter; teaserPaused?: boolean; site?: string };
 export type NewsPreset = { id: string; name: string; site?: string; kind?: NewsKind; paper?: string; paywall?: boolean; mode?: NewsPreloadMode; access?: NewsAccess };
 // unread: ready articles not yet opened across feeds (Reader tab row; older bridges omit it).
-export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: NewsPreset[]; unread?: number; canAddFreePapers?: boolean; canMoveFeeds?: boolean };
-export type NewsList = { ok?: boolean; feed: { id: string; name: string; access?: NewsAccess; allowance?: number; meter?: NewsMeter; teaserPaused?: boolean };
+export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: NewsPreset[]; unread?: number; canAddFreePapers?: boolean; canMoveFeeds?: boolean; canAddReddit?: boolean };
+export type NewsList = { ok?: boolean; feed: { id: string; name: string; kind?: NewsKind; access?: NewsAccess; allowance?: number; meter?: NewsMeter; teaserPaused?: boolean };
   items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string };
-export type NewsChange = { add: { preset: string } | { url: string; name?: string; kind?: NewsKind } } | { remove: string } | { preload: number }
+export type NewsChange = { add: { preset: string } | { url: string; name?: string; kind?: 'rss' | 'page' | 'reddit-private' }
+  | { kind: 'reddit'; subreddit: string; sort: RedditSort } } | { remove: string } | { preload: number }
   | { move: { id: string; direction: 'up' | 'down' } }
   | { addFreePapers: true } | { retry: string }
   | { onlyReadable: { id: string; value: boolean } } | { preloadMode: { id: string; value: NewsPreloadMode } }
   | { access: { id: string; value: NewsAccess } } | { allowance: { id: string; value: number | null } };
+
+function localizeNewsFeed<T extends { name: string; kind?: NewsKind }>(feed: T): T {
+  return feed.kind === 'reddit-private' ? { ...feed, name: dictionaryFor(lang).newsRedditPrivate } : feed;
+}
+
+const localizeNewsOverview = (answer: NewsOverview): NewsOverview => ({ ...answer, feeds: answer.feeds.map(localizeNewsFeed) });
 
 // Content search (2026-12-02; bridge/search.mjs): Enter on a list's Ctrl+F query. Each result is the module's
 // normal list item plus `snippet`, one line around the match (the results list's status row shows it).
@@ -505,12 +515,13 @@ export const api = {
     open: (root: string, path: string) => call<LibraryOpened>('POST', '/api/reader/open', { root, path }, 30000),
     // News feeds (2026-12-07; capabilities.readerNews): the feeds with their status, one feed's headlines, a headline's article
     // (fetched now when it has none), the feed's description as a short document, and the settings.
-    news: () => call<NewsOverview>('GET', '/api/reader/news', undefined, 20000),
-    changeNews: (change: NewsChange) => call<NewsOverview>('POST', '/api/reader/news/settings', change, 20000),
+    news: () => call<NewsOverview>('GET', '/api/reader/news', undefined, 20000).then(localizeNewsOverview),
+    changeNews: (change: NewsChange) => call<NewsOverview>('POST', '/api/reader/news/settings', change, 20000).then(localizeNewsOverview),
     newsList: (feed: string, page: number, size?: number) => call<NewsList>('GET',
-      `/api/reader/news/list?${new URLSearchParams({ feed, page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`, undefined, 20000),
-    newsOpen: (feed: string, item: string) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/open', { feed, item }, 30000),
-    newsRefetch: (feed: string, item: string) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/refetch', { feed, item }, 30000),
+      `/api/reader/news/list?${new URLSearchParams({ feed, page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`, undefined, 20000)
+      .then(answer => ({ ...answer, feed: localizeNewsFeed(answer.feed) })),
+    newsOpen: (feed: string, item: string, labels?: RedditLabels) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/open', { feed, item, labels }, 30000),
+    newsRefetch: (feed: string, item: string, labels?: RedditLabels) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/refetch', { feed, item, labels }, 30000),
     newsDismiss: (feed: string, item: string) => call<{ ok: boolean }>('POST', '/api/reader/news/dismiss', { feed, item }),
     newsPreview: (feed: string, item: string, label: string) => call<{ ok: boolean; id: string }>('POST', '/api/reader/news/preview', { feed, item, label }, 15000),
     recent: (page: number, size?: number) => call<LibraryRecent>('GET', `/api/reader/recent?${new URLSearchParams({ page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),

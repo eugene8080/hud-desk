@@ -9,7 +9,7 @@
 //                '                         [Subscriber]' the PC's Chrome got a teaser (listed only with 'Only articles I can read' off)
 //                '                         [Summary]'    the feed has no readable article: a click shows the feed's description
 //   a feed       'Wire                    [Subscribed]'  access type, or for metered '2/5' / '2 used' / 'Used up'
-import type { NewsAccess, NewsFeed, NewsHeadline, NewsMeter } from './api';
+import type { NewsAccess, NewsFeed, NewsHeadline, NewsMeter, RedditLabels } from './api';
 import type { NewsTab } from './reader-tabs';
 import { t } from './i18n';
 import { glassWidth, moduleButton, type SessionColumns } from './session-list';
@@ -62,8 +62,19 @@ export function headlineMarker(headline: Pick<NewsHeadline, 'state' | 'opened'>)
   return NEWS_NOT_FETCHED;
 }
 
-export const headlineColumns = (headline: NewsHeadline, now = Date.now()): SessionColumns =>
-  ({ marker: headlineMarker(headline), title: headline.title, right: headlineRight(headline, now), busy: headline.state === 'fetching', preserveSuffix: false });
+export const redditLabels = (): RedditLabels => ({ comments: t('newsRedditComments'), image: t('newsRedditImage'),
+  articleUnavailable: t('newsRedditArticleUnavailable'), postUnavailable: t('newsRedditPostUnavailable') });
+
+export function headlineColumns(headline: NewsHeadline, now = Date.now()): SessionColumns {
+  const row = { marker: headlineMarker(headline), title: headline.title, right: headlineRight(headline, now),
+    busy: headline.state === 'fetching', preserveSuffix: false };
+  const reddit = headline.reddit;
+  if (!reddit) return row;
+  const counts = `[${reddit.score ?? '–'}↑ ${reddit.comments ?? '–'}c]`;
+  const image = reddit.image ? ` [${t('newsRedditImage')}]` : '';
+  return { ...row, title: `r/${reddit.subreddit} ${counts}${image} ${headline.title}`,
+    right: headline.state === 'fetching' || headline.state === 'failed' ? row.right : '' };
+}
 
 // Short right label for a feed's access type (glasses feed list). Metered: used/total, 'N used', or 'Used up'.
 export function feedAccessRight(feed: Pick<NewsFeed, 'access' | 'meter' | 'allowance'>): string {
@@ -125,6 +136,7 @@ export function meterStatus(feed: Pick<NewsFeed, 'meter' | 'allowance'>, now = D
 export function feedStatus(feed: NewsFeed, now = Date.now()): string[] {
   const lines: string[] = [];
   if (!feed.refreshedAt) lines.push(t('newsNeverRead'));
+  else if (feed.kind === 'reddit' || feed.kind === 'reddit-private') lines.push(t('newsRedditStatus', newsAge(feed.refreshedAt, now), String(feed.items)));
   else lines.push(t('newsStatus', newsAge(feed.refreshedAt, now), String(feed.items), String(feed.ready), String(feed.subscriber), String(feed.failed)));
   if (feed.teaserPaused) lines.push(t('newsPausedSignIn', feed.site || new URL(feed.url).hostname));
   if (feed.summary) lines.push(t('newsSummaryStatus'));

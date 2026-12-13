@@ -7,7 +7,8 @@
 // rules; this module only decides WHICH links to fetch, WHEN, and keeps the list):
 // - settings.json `news`: { feeds: [{ id, name, url, addedAt, preset?, kind?, onlyReadable, access?, allowance? }], preload }.
 //   A fresh News configuration starts with four free papers. With no feeds this module makes no requests. `kind` is 'rss' or 'page' (absent = 'rss'): a
-//   page feed's URL is a site's home page; its article links are taken in document order (at most 40).
+//   page feed's URL is a site's home page; its article links are taken in document order (at most 40). Reddit feeds
+//   use the selected subreddit listing or a private front-page RSS address, and open posts on demand.
 // - Access type (2026-12-07): 'subscription' | 'metered' | 'free-stories' | 'free'. Presets carry a default (unverified);
 //   the user can change it on the phone. Metered: used/total per site per UTC month (a site meter on the page wins).
 // - A feed is read at start, every 30 minutes, and when a News list is opened and the last try is older than 5 minutes.
@@ -30,6 +31,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DOMParser, parseHTML } from 'linkedom';
+import { hasRedditFeedKey, parseRedditListing, privateRedditFeed, REDDIT_AGENT, subredditFeed } from './reader-reddit.mjs';
 
 export const MAX_FEEDS = 30;
 export const DEFAULT_PRELOAD = 10;
@@ -126,8 +128,9 @@ export const PRESETS = Object.freeze({
 });
 const FREE_PAPERS = ['bbc', 'cbc', 'guardian', 'cnn'];
 
-function newFeed({ url, name, preset, kind, mode, access }, id, addedAt) {
-  return { id, name, url, addedAt, ...(preset && { preset }), ...(kind === 'page' && { kind }), preloadMode: mode, access, onlyReadable: true };
+function newFeed({ url, name, preset, kind, mode, access, sort }, id, addedAt) {
+  return { id, name, url, addedAt, ...(preset && { preset }), ...(kind !== 'rss' && kind && { kind }),
+    ...(sort && { sort }), preloadMode: mode, access, onlyReadable: true };
 }
 
 export function starterNews(newId, now) {
@@ -141,15 +144,16 @@ export function starterNews(newId, now) {
 // monthly free articles instead of finding free stories). 'ahead' = the preload of today; 'open' = no background fetch: every
 // headline is listed and an article is fetched when the user opens it. Default: the preset's, else 'ahead'.
 export const PRELOAD_MODES = Object.freeze(['ahead', 'open']);
-export const accessOf = feed => (ACCESS_TYPES.includes(feed?.access) ? feed.access : PRESETS[feed?.preset]?.access ?? 'free');
-export const modeOf = feed => accessOf(feed) === 'metered' ? 'open'
+export const isRedditFeed = feed => feed?.kind === 'reddit' || feed?.kind === 'reddit-private';
+export const accessOf = feed => (!isRedditFeed(feed) && ACCESS_TYPES.includes(feed?.access) ? feed.access : PRESETS[feed?.preset]?.access ?? 'free');
+export const modeOf = feed => isRedditFeed(feed) || accessOf(feed) === 'metered' ? 'open'
   : PRELOAD_MODES.includes(feed?.preloadMode) ? feed.preloadMode : PRESETS[feed?.preset]?.mode ?? 'ahead';
 export const allowanceOf = feed => {
   const n = feed?.allowance;
   return Number.isInteger(n) && n >= 1 && n <= MAX_ALLOWANCE ? n : null;
 };
 export const skipOf = feed => PRESETS[feed?.preset]?.skip ?? [];
-export const kindOf = feed => (feed?.kind === 'page' || PRESETS[feed?.preset]?.kind === 'page' ? 'page' : 'rss');
+export const kindOf = feed => isRedditFeed(feed) ? feed.kind : (feed?.kind === 'page' || PRESETS[feed?.preset]?.kind === 'page' ? 'page' : 'rss');
 export const ruleOf = feed => PRESETS[feed?.preset]?.rule ?? 'generic';
 export const siteOf = feed => {
   if (feed?.preset && PRESETS[feed.preset]?.site) return PRESETS[feed.preset].site;
@@ -180,8 +184,15 @@ export function readNews(value) {
   if (Array.isArray(input.feeds)) {
     for (const entry of input.feeds) {
       if (!entry || typeof entry !== 'object' || !ID.test(entry.id) || feeds.some(feed => feed.id === entry.id)) continue;
+      if (isRedditFeed(entry)) {
+        const fields = entry.kind === 'reddit-private' ? privateRedditFeed(entry.url) : subredditFeed(entry.url, entry.sort);
+        if (fields) feeds.push(newFeed({ ...fields, mode: 'open', access: 'free' }, entry.id,
+          Number.isSafeInteger(entry.addedAt) && entry.addedAt >= 0 ? entry.addedAt : 0));
+        if (feeds.length >= MAX_FEEDS) break;
+        continue;
+      }
       const url = feedUrl(entry.url);
-      if (!url) continue;
+      if (!url || hasRedditFeedKey(url)) continue;
       const host = new URL(url).hostname;
       const named = Object.hasOwn(PRESETS, entry.preset) ? PRESETS[entry.preset] : null;
       // A feed added by address that a preset now covers (same address) takes the preset (2026-12-07): its skip rules, site and
@@ -694,7 +705,25 @@ export function createNews(deps) {
       try {
         const site = siteOf(feed);
         const onChromeList = () => !!(hooks.chromeListed?.(feed.url) || hooks.chromeListed?.(`https://${site || new URL(feed.url).hostname}/`));
-        if (kindOf(feed) === 'page') {
+        if (isRedditFeed(feed)) {
+          const privateFeed = feed.kind === 'reddit-private';
+          if (!privateFeed && hooks.redditChromeReady?.(feed.url)) {
+            const page = await hooks.fetchPage(feed.url, { reddit: 'listing' });
+            if (!page?.html) throw Object.assign(new Error('chrome'), { chromeReason: page?.reason || 'no page' });
+            parsed = parseRedditListing(page.html);
+            via = 'chrome';
+            http = 200;
+          } else {
+            // A private URL is sent only to the exact Reddit endpoint, without following redirects.
+            const answer = await deps.fetch(feed.url, { maxBytes: MAX_PAGE_BYTES, timeout: FEED_TIMEOUT_MS,
+              deadline: FEED_DEADLINE_MS, redirects: 0, headers: { 'user-agent': REDDIT_AGENT,
+                accept: privateFeed ? 'application/atom+xml, application/rss+xml, application/xml' : 'text/html' } });
+            http = answer.status ?? 200;
+            parsed = parseRedditListing(answer.bytes, { privateFeed });
+            via = 'fetch';
+          }
+          if (!parsed) throw new FeedError(privateFeed ? 'private Reddit feed unavailable' : 'Reddit returned no post list');
+        } else if (kindOf(feed) === 'page') {
           // A listed site is read through the PC's Chrome only: its bridge fetch is refused (WSJ answers 401), and a
           // failed Chrome read must not replace the last good list with an error page. The refresh fails with Chrome's
           // reason, the saved list stays and the next refresh (list open after 5 minutes, or the 30-minute timer) asks again.
@@ -738,12 +767,14 @@ export function createNews(deps) {
           }
         }
       } catch (error) {
+        if (!feedById(feedId)) return false;
         fs.http = Number.isInteger(error?.status) ? error.status : http;
         fs.error = reasonOf(error);
         log(`news feed=${feedId} http=${fs.http || '-'} failed (${fs.error})`);
         await save();
         return false;
       }
+      if (!feedById(feedId)) return false;
       fs.http = http;
       fs.error = '';
       // A page feed whose HTML had no article links (Sportsnet bottom list still loading, 2026-12-07): keep the
@@ -766,7 +797,8 @@ export function createNews(deps) {
         order.push(key);
         let item = fs.items[key];
         if (!item) { item = fs.items[key] = { key, firstSeen: now(), attempts: 0 }; added++; }
-        Object.assign(item, { title: found.title, link: found.link, desc: found.desc, author: found.author, date: found.date, lastSeen: now(), inFeed: true });
+        Object.assign(item, { title: found.title, link: found.link, desc: found.desc, author: found.author, date: found.date,
+          ...(found.reddit && { reddit: found.reddit }), lastSeen: now(), inFeed: true });
       }
       for (const item of Object.values(fs.items)) if (!seen.has(item.key)) item.inFeed = false;
       fs.order = order;
@@ -968,13 +1000,14 @@ export function createNews(deps) {
     const access = accessOf(feed);
     const allowance = allowanceOf(feed);
     const meter = meterAnswer(feed);
-    return { id: feed.id, name: feed.name, url: feed.url, kind: kindOf(feed), preloadMode: modeOf(feed), access,
+    return { id: feed.id, name: feed.name, url: feed.kind === 'reddit-private' ? 'https://www.reddit.com/.rss?••••••••' : feed.url,
+      kind: kindOf(feed), ...(feed.sort && { sort: feed.sort }), preloadMode: modeOf(feed), access,
       ...(modeOf(feed) !== 'open' && teaserPaused(fs) && { teaserPaused: true, site }),
       ...(allowance !== null && { allowance }), ...(meter && { meter }),
       summary: modeOf(feed) !== 'open' && !teaserPaused(fs) && summaryMode(fs), ...(feed.preset && { preset: feed.preset }), onlyReadable: feed.onlyReadable,
       refreshedAt: fs.refreshedAt || 0, ...countsOf(feed), error: fs.error || '',
       // false: the articles' site is not on 'Fetch through the PC's Chrome' (only the bridge's own fetch reads it).
-      chrome: !!hooks.chromeListed(probe) };
+      ...(feed.kind !== 'reddit-private' && { chrome: feed.kind === 'reddit' || !!hooks.chromeListed(probe) }) };
   }
 
   async function overview() {
@@ -984,7 +1017,7 @@ export function createNews(deps) {
     // Total ready-unopened across feeds (older apps ignore unread; older bridges omit it).
     const unread = answered.reduce((n, feed) => n + (feed.unread || 0), 0);
     const canAddFreePapers = feeds.length < MAX_FEEDS && FREE_PAPERS.some(id => !feeds.some(feed => feed.url === PRESETS[id].url));
-    return { ok: true, preload, feeds: answered, unread, canAddFreePapers, canMoveFeeds: true,
+    return { ok: true, preload, feeds: answered, unread, canAddFreePapers, canMoveFeeds: true, canAddReddit: true,
       presets: Object.values(PRESETS).map(({ id, name, site, kind, paper, paywall, mode, access }) => ({ id, name, site, kind, paper, paywall, mode, access })) };
   }
 
@@ -995,7 +1028,9 @@ export function createNews(deps) {
     if (!feed) throw fail('not found', 404);
     const fs = feedState(feed.id);
     // The first list of a feed waits (briefly) for its first read; later ones read again in the background.
-    if (!fs.refreshedAt) await Promise.race([refresh(feed.id), new Promise(resolve => { const t = setTimeout(resolve, 8000); t.unref?.(); })]);
+    if (!fs.refreshedAt && !(isRedditFeed(feed) && fs.error && now() - fs.checkedAt <= staleMs)) {
+      await Promise.race([refresh(feed.id), new Promise(resolve => { const t = setTimeout(resolve, 8000); t.unref?.(); })]);
+    }
     else if (now() - fs.checkedAt > staleMs) void refresh(feed.id);
     reconcile(feed);
     // 'When I open it': every headline is listed, nothing was fetched ahead; an unknown one is 'unopened' (marked Summary, a click
@@ -1010,6 +1045,7 @@ export function createNews(deps) {
       const state = !onDemand && summaries && (status === 'subscriber' || status === 'failed' || status === 'new') ? 'summary'
         : onDemand && status === 'new' ? 'unopened' : status;
       return { key: item.key, title: item.title, state, ...(item.date && { publishedAt: item.date }),
+        ...(item.reddit && { reddit: { subreddit: item.reddit.subreddit, score: item.reddit.score, comments: item.reddit.comments, image: item.reddit.image } }),
         ...(item.recordId && { id: item.recordId }), ...(item.free && status === 'ready' && { free: true }),
         // opened: the article's Reader record was opened (the tab row's unread count is the ready ones without it). Older bridges send none.
         ...(status === 'ready' && item.recordId && hooks.info(item.recordId)?.opened && { opened: true }) };
@@ -1017,7 +1053,7 @@ export function createNews(deps) {
     const access = accessOf(feed);
     const allowance = allowanceOf(feed);
     const meter = meterAnswer(feed);
-    return { ok: true, feed: { id: feed.id, name: feed.name, access, teaserPaused: !onOpen && teaserPaused(fs),
+    return { ok: true, feed: { id: feed.id, name: feed.name, ...(isRedditFeed(feed) && { kind: feed.kind }), access, teaserPaused: !onOpen && teaserPaused(fs),
       ...(allowance !== null && { allowance }), ...(meter && { meter }) },
       items: rows, hasMore: (page + 1) * size < shown.length, total: shown.length,
       refreshedAt: fs.refreshedAt || 0, ...(fs.error && !shown.length && { error: fs.error }) };
@@ -1025,7 +1061,7 @@ export function createNews(deps) {
 
   // A headline the user opened: its article now, ahead of the preload (the preload waits while it is fetched). An
   // item with a document (ready, fetching, or a kept teaser) is just opened; one with none, or a failed one, is fetched.
-  async function open(feedId, key, refetch = false) {
+  async function open(feedId, key, refetch = false, labels) {
     await load();
     const { feed, item } = find(feedId, key);
     if (item.dismissed) throw fail('not found', 404);
@@ -1046,7 +1082,9 @@ export function createNews(deps) {
     inFlight.add(item.key);
     try {
       item.gone = false;
-      item.recordId = await hooks.fetchArticle({ url: item.link, title: item.title, feed: feed.id, refetch: refetch || retryTeaser });
+      item.recordId = item.reddit && isRedditFeed(feed)
+        ? await hooks.redditDoc({ item, feed: feed.id, refetch, labels })
+        : await hooks.fetchArticle({ url: item.link, title: item.title, feed: feed.id, refetch: refetch || retryTeaser });
     } catch (error) {
       throw fail(error?.code ?? 'address refused: public https sites only', error?.status ?? 400);
     } finally { inFlight.delete(item.key); }
@@ -1138,8 +1176,13 @@ export function createNews(deps) {
     } else if (keys[0] === 'add') {
       const input = body.add;
       if (!input || typeof input !== 'object') throw fail('bad request', 400);
-      let url, name, preset, kind = 'rss', mode = 'ahead', access = 'free';
-      if (input.preset !== undefined) {
+      let url, name, preset, sort, kind = 'rss', mode = 'ahead', access = 'free';
+      if (isRedditFeed(input)) {
+        const fields = input.kind === 'reddit' ? subredditFeed(input.subreddit, input.sort) : privateRedditFeed(input.url);
+        if (!fields) throw fail(input.kind === 'reddit' ? 'invalid subreddit or sort' : 'invalid Reddit front-page RSS link', 400);
+        ({ url, name, kind, sort } = fields);
+        mode = 'open';
+      } else if (input.preset !== undefined) {
         const found = Object.hasOwn(PRESETS, input.preset) ? PRESETS[input.preset] : null;
         if (!found) throw fail('unknown preset', 400);
         ({ url, name } = found);
@@ -1149,7 +1192,7 @@ export function createNews(deps) {
         access = found.access;
       } else {
         url = feedUrl(input.url);
-        if (!url) throw fail('https feed address only', 400);
+        if (!url || hasRedditFeedKey(url)) throw fail('https feed address only', 400);
         try { await deps.checkPublic(url); } catch { throw fail('address refused: public https sites only', 400); }
         name = cleanName(input.name) || new URL(url).hostname;
         if (input.kind !== undefined && input.kind !== 'rss' && input.kind !== 'page') throw fail('bad request', 400);
@@ -1157,7 +1200,7 @@ export function createNews(deps) {
         access = presetForUrl(url)?.access ?? 'free';
       }
       if (next.feeds.length >= MAX_FEEDS && !next.feeds.some(feed => feed.url === url && preset && !feed.preset)) throw fail(`at most ${MAX_FEEDS} feeds`, 400);
-      const same = next.feeds.find(feed => feed.url === url);
+      const same = next.feeds.find(feed => feed.url === url || (kind === 'reddit-private' && feed.kind === kind));
       if (same) {
         // The same address added by hand before: a preset joins it (the user's name stays); an address already a preset is a duplicate.
         if (!preset || same.preset) throw fail('feed already added', 409);
@@ -1169,7 +1212,7 @@ export function createNews(deps) {
         await deps.saveNews(next);
         return overview();
       }
-      append({ url, name, preset, kind, mode, access });
+      append({ url, name, preset, kind, mode, access, sort });
     } else if (keys[0] === 'remove') {
       if (typeof body.remove !== 'string' || !ID.test(body.remove) || !next.feeds.some(feed => feed.id === body.remove)) throw fail('not found', 404);
       removed = body.remove;
@@ -1192,12 +1235,12 @@ export function createNews(deps) {
     } else if (keys[0] === 'preloadMode') {
       const input = body.preloadMode;
       const target = input && typeof input.id === 'string' ? next.feeds.find(feed => feed.id === input.id) : null;
-      if (!target || !PRELOAD_MODES.includes(input.value)) throw fail('bad request', 400);
+      if (!target || isRedditFeed(target) || !PRELOAD_MODES.includes(input.value)) throw fail('bad request', 400);
       target.preloadMode = input.value;
     } else if (keys[0] === 'access') {
       const input = body.access;
       const target = input && typeof input.id === 'string' ? next.feeds.find(feed => feed.id === input.id) : null;
-      if (!target || !ACCESS_TYPES.includes(input.value)) throw fail('bad request', 400);
+      if (!target || isRedditFeed(target) || !ACCESS_TYPES.includes(input.value)) throw fail('bad request', 400);
       target.access = input.value;
       if (input.value !== 'metered') delete target.allowance;
     } else if (keys[0] === 'allowance') {
@@ -1210,7 +1253,7 @@ export function createNews(deps) {
     } else {
       const input = body.onlyReadable;
       const target = input && typeof input.id === 'string' ? next.feeds.find(feed => feed.id === input.id) : null;
-      if (!target || typeof input.value !== 'boolean') throw fail('bad request', 400);
+      if (!target || isRedditFeed(target) || typeof input.value !== 'boolean') throw fail('bad request', 400);
       target.onlyReadable = input.value;
     }
     await deps.saveNews(next);

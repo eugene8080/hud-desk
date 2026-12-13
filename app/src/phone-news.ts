@@ -4,7 +4,7 @@
 // - Add: one select of presets not yet added, then Add; or an address (RSS/Atom, or a front page).
 // - 'Articles kept ready per feed' (0 to 20).
 // The paper order is shared with the phone and glasses Reader lists. Every value from the PC or a feed is textContent.
-import { api, type NewsAccess, type NewsChange, type NewsFeed, type NewsOverview } from './api';
+import { api, type NewsAccess, type NewsChange, type NewsFeed, type NewsOverview, type RedditSort } from './api';
 import { t as tr } from './i18n';
 import { feedStatus, newsTabOf } from './reader-news';
 import type { MirrorPaper } from './reader-mirror';
@@ -45,6 +45,8 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   const addFreeStatus = $('news-add-free-status');
   const urlInput = $<HTMLInputElement>('news-url'), nameInput = $<HTMLInputElement>('news-name');
   const kindSelect = $<HTMLSelectElement>('news-kind'), urlLabel = $('news-url-label');
+  const nameLabel = $('news-name-label'), redditHint = $('news-reddit-hint'), redditSortLabel = $('news-reddit-sort-label');
+  const redditSort = $<HTMLSelectElement>('news-reddit-sort');
   const presetSelect = $<HTMLSelectElement>('news-preset'), presetAdd = $<HTMLButtonElement>('news-preset-add');
   const error = $('news-error'), save = $<HTMLButtonElement>('news-save'), cancel = $<HTMLButtonElement>('news-cancel');
   const preload = $<HTMLInputElement>('news-preload'), status = $('news-status');
@@ -128,6 +130,14 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     url.dir = 'ltr';
     item.append(url);
     for (const line of feedStatus(feed)) item.append(el(doc, 'p', 'note', line));
+    if (feed.kind === 'reddit' || feed.kind === 'reddit-private') {
+      if (feed.kind === 'reddit') {
+        const label = feed.sort === 'top' ? 'newsRedditTop' : feed.sort === 'new' ? 'newsRedditNew' : 'newsRedditHot';
+        item.append(el(doc, 'p', 'note', tr(label)), el(doc, 'p', 'note', tr('newsRedditChrome')));
+      }
+      item.append(removeFeed(feed));
+      return item;
+    }
     if (feed.teaserPaused) {
       const retry = el(doc, 'button', 'sec news-retry', tr('newsRetry'));
       retry.type = 'button';
@@ -204,14 +214,18 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     box.addEventListener('change', () => { void run({ onlyReadable: { id: feed.id, value: box.checked } }); });
     label.append(box, el(doc, 'span', '', tr('newsOnlyReadable')));
     item.append(label);
+    item.append(removeFeed(feed));
+    return item;
+  }
+
+  function removeFeed(feed: NewsFeed) {
     const buttons = el(doc, 'div', 'btns');
     const remove = el(doc, 'button', 'sec', tr('newsRemove'));
     remove.type = 'button';
     remove.disabled = busy;
     remove.addEventListener('click', () => { void run({ remove: feed.id }); });
     buttons.append(remove);
-    item.append(buttons);
-    return item;
+    return buttons;
   }
 
   // The picked preset's note: a paywalled paper's full text needs a subscription in the PC's Chrome.
@@ -242,18 +256,24 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
       const paper = preset.paper || preset.name;
       groups.set(paper, [...(groups.get(paper) ?? []), option]);
     }
+    const reddit = overview?.canAddReddit ? ['reddit', ...(!feeds.some(feed => feed.kind === 'reddit-private') ? ['reddit-private'] : [])] : [];
+    const redditOptions = reddit.map(value => {
+      const option = el(doc, 'option', '', tr(value === 'reddit' ? 'newsReddit' : 'newsRedditPrivate'));
+      option.setAttribute('value', value);
+      return option;
+    });
     presetSelect.replaceChildren(...[...groups].map(([paper, options]) => {
       const group = el(doc, 'optgroup');
       group.setAttribute('label', paper);
       group.append(...options);
       return group;
-    }));
-    const keep = unused.some(preset => preset.id === picked) ? picked : unused[0]?.id ?? '';
+    }), ...redditOptions);
+    const keep = unused.some(preset => preset.id === picked) || reddit.includes(picked) ? picked : unused[0]?.id ?? reddit[0] ?? '';
     presetPick = keep;
-    for (const option of optionsOf(presetSelect)) option.selected = option.getAttribute('value') === keep;
-    presetSelect.disabled = busy || full || !unused.length;
-    presetAdd.disabled = busy || full || !unused.length;
-    presets.hidden = !overview || !unused.length;
+    const pickedOption = optionsOf(presetSelect).find(option => option.getAttribute('value') === keep);
+    if (pickedOption) pickedOption.selected = true;
+    presetSelect.disabled = presetAdd.disabled = busy || full || !keep;
+    presets.hidden = !overview || !keep;
     showNote(keep);
     addButton.hidden = !form.hidden || !overview;
     addButton.disabled = busy || full;
@@ -261,23 +281,47 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     preload.disabled = busy || !overview;
     if (overview && doc.activeElement !== preload) preload.value = String(overview.preload);
     save.disabled = cancel.disabled = urlInput.disabled = nameInput.disabled = kindSelect.disabled = busy;
-    const kindNow = optionsOf(kindSelect).find(option => option.selected)?.getAttribute('value') ?? 'rss';
-    urlLabel.textContent = kindNow === 'page' ? tr('newsPageUrlLabel') : tr('newsUrlLabel');
+    for (const option of optionsOf(kindSelect)) {
+      const value = option.getAttribute('value') ?? '';
+      if (value.startsWith('reddit')) option.hidden = !reddit.includes(value);
+    }
+    drawForm();
     void loading;
   }
 
-  addButton.addEventListener('click', () => {
+  const formKind = () => optionsOf(kindSelect).find(option => option.selected)?.getAttribute('value') ?? 'rss';
+  function drawForm() {
+    const kind = formKind();
+    const privateFeed = kind === 'reddit-private';
+    const subreddit = kind === 'reddit';
+    urlLabel.textContent = tr(privateFeed ? 'newsRedditPrivateUrl' : subreddit ? 'newsRedditSubreddit' : kind === 'page' ? 'newsPageUrlLabel' : 'newsUrlLabel');
+    // Private feed links are write-only credentials. Do not surface them to the OS keyboard or suggestions.
+    urlInput.type = privateFeed ? 'password' : 'text';
+    urlInput.autocomplete = privateFeed ? 'new-password' : 'off';
+    urlInput.setAttribute('aria-describedby', privateFeed ? 'news-reddit-hint news-error' : 'news-error');
+    nameLabel.hidden = nameInput.hidden = privateFeed || subreddit;
+    redditHint.hidden = !privateFeed;
+    redditSortLabel.hidden = redditSort.hidden = !subreddit;
+    redditSort.disabled = busy || !subreddit;
+  }
+
+  function openForm(kind: string) {
     form.hidden = false;
     urlInput.value = nameInput.value = '';
-    for (const option of optionsOf(kindSelect)) option.selected = option.getAttribute('value') === 'rss';
+    const kindOption = optionsOf(kindSelect).find(option => option.getAttribute('value') === kind);
+    if (kindOption) kindOption.selected = true;
+    const hotOption = optionsOf(redditSort).find(option => option.getAttribute('value') === 'hot');
+    if (hotOption) hotOption.selected = true;
     error.textContent = '';
     status.textContent = '';
     draw();
-  });
+  }
+  addButton.addEventListener('click', () => openForm('rss'));
   addFree.addEventListener('click', () => { void run({ addFreePapers: true }, addFreeStatus); });
   presetAdd.addEventListener('click', () => {
     const id = presetPick || optionsOf(presetSelect).find(option => option.selected)?.getAttribute('value') || '';
     if (!id) return;
+    if (id === 'reddit' || id === 'reddit-private') { openForm(id); return; }
     void run({ add: { preset: id } });
   });
   presetSelect.addEventListener('change', () => {
@@ -285,23 +329,28 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     showNote(presetPick);
   });
   kindSelect.addEventListener('change', () => {
-    const kindNow = optionsOf(kindSelect).find(option => option.selected)?.getAttribute('value') ?? 'rss';
-    urlLabel.textContent = kindNow === 'page' ? tr('newsPageUrlLabel') : tr('newsUrlLabel');
+    urlInput.value = '';
+    error.textContent = '';
+    drawForm();
   });
-  cancel.addEventListener('click', () => { form.hidden = true; error.textContent = ''; draw(); });
+  cancel.addEventListener('click', () => { form.hidden = true; urlInput.value = ''; error.textContent = ''; draw(); });
   urlInput.addEventListener('input', () => { error.textContent = ''; urlInput.removeAttribute('aria-invalid'); });
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (busy) return;
     const url = urlInput.value.trim();
-    if (!/^https:\/\//i.test(url)) {
-      error.textContent = tr('newsUrlLabel');
+    const kind = formKind();
+    if (kind === 'reddit' ? !url : !/^https:\/\//i.test(url)) {
+      error.textContent = urlLabel.textContent;
       urlInput.setAttribute('aria-invalid', 'true');
       return;
     }
     const name = nameInput.value.trim();
-    const kind = (optionsOf(kindSelect).find(option => option.selected)?.getAttribute('value') === 'page') ? 'page' : 'rss';
-    void change({ add: { url, ...(name && { name }), ...(kind === 'page' && { kind }) } }).then(() => { form.hidden = true; error.textContent = ''; draw(); }, e => {
+    const sort = (optionsOf(redditSort).find(option => option.selected)?.getAttribute('value') ?? 'hot') as RedditSort;
+    const add: Extract<NewsChange, { add: unknown }>['add'] = kind === 'reddit' ? { kind, subreddit: url, sort }
+      : kind === 'reddit-private' ? { kind, url }
+      : { url, ...(name && { name }), ...(kind === 'page' && { kind: 'page' as const }) };
+    void change({ add }).then(() => { form.hidden = true; urlInput.value = ''; error.textContent = ''; draw(); }, e => {
       error.textContent = (e as Error).message || tr('readerNotDone');
       urlInput.setAttribute('aria-invalid', 'true');
     });
@@ -333,6 +382,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
       loading = busy = false;
       loadError = '';
       form.hidden = true;
+      urlInput.value = '';
       shown = false;
       status.textContent = error.textContent = '';
     },

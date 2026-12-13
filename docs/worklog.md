@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker reddit-feed (Codex GPT-6, task `task_23db2bb4a87b`, NOT merged). Added Reddit to Reader
+Feed on the phone and glasses with Hot, New and Top today, the paper order controls, scores, comment counts and image
+markers. On open, Reader shows the post text or linked article, followed by up to three top-level comments in score
+order. The optional private RSS link is masked, stored only in the bridge settings and fetched directly from Reddit
+without redirects. The Chrome extension is 1.0.14. Its Reddit jobs use the regular listing, with Reddit offered as an
+optional domain while a feed is configured. A signed-out Chrome probe returned RSS 404 (479 ms), JSON 403 (538 ms),
+and an old Reddit login response (878 ms). Signed-out Chrome's extension reached the bridge in 4.3 s and received no
+posts from Reddit. The dedicated Chrome profile opened the public r/worldnews listing and its Hot view. A replay of the real listing DOM through
+the production copy function and an isolated bridge Chrome job returned 26 posts with scores and comment counts in
+732 ms. The automatic capture in the signed-in profile and the private RSS link remain unverified live. The private
+option depends on Reddit still serving the account's link after the November RSS retirement. TypeScript, the app build
+and the full suite passed on main 6d7ff9d (2,035 passed, 2 skipped). The G2 simulator drew the list and post in native
+and Terminus, and two screenshots went to Telegram. Updated `docs/reader.md` and `store/privacy-and-terms.md`. The
+website still needs the same Reddit privacy paragraph. Merge and release remain open.
+
 2026-12-13 UTC beta 1.0.323 (bridge 1.0.323): worker jarvis-2 round 3 (Codex GPT-6.2 Sol, a854570) merged: live and final captions over the numbered targets; short commands (next, previous, coding, email, ...; old long forms still accepted); `page N` jumps up to 9,999 on paged screens (out of range: last page); `N percent` jumps where a percentage shows (Reader). Median post-capture wait 468 -> 303 ms. 34 simulator commands. Same day the coordinator published the website privacy text for the four starter papers (Eugene's OK; 66f6f94) and then regenerated site/privacy.html from store/privacy-and-terms.md (12af2ac): the hand edit had broken tests/site.test.mjs. Bridge restarted. Open: his G2 check.
 
 2026-12-13 UTC worker jarvis-2 live transcript (Codex GPT-6.2 Sol, task `task_c0d4624e030a`, NOT merged). Hey Jarvis

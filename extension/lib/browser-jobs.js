@@ -64,10 +64,17 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Injected into the fetch tab for a links job. One scroll step + the current same-site link count.
 // Returns { loading }, { xml, complete }, or { links, scrolled, atBottom, height }.
-export function linksProbe(sites) {
+export function linksProbe(sites, reddit) {
   if (document.readyState === 'loading') return { loading: true };
   if (/xml/i.test(String(document.contentType || ''))) {
     return { xml: true, complete: document.readyState === 'complete', links: 0 };
+  }
+  // Capture only the initial Reddit response. Scrolling a listing can load another page; scrolling a thread can
+  // expand branches that the Reader does not use. Count the relevant nodes while Reddit fills the initial DOM.
+  if (reddit) {
+    var selector = reddit === 'thread' ? 'shreddit-comment, .commentarea .thing.comment'
+      : 'shreddit-post, #siteTable > .thing.link';
+    return { links: document.querySelectorAll(selector).length, complete: document.readyState === 'complete' };
   }
   var count = 0;
   var anchors = document.querySelectorAll('a[href]');
@@ -151,13 +158,13 @@ async function openInactiveTab(chrome, signal, delay) {
 
 // budgetMs: the time this capture may take (the abort signal fires then); now: the clock of the paywall wait.
 // links: a front-page / Chrome-feed job (extension 1.0.10); see LINKS_QUIET_MS.
-async function capture(chrome, url, sites, signal, delay, { now, budgetMs, links = false }) {
+async function capture(chrome, url, sites, signal, delay, { now, budgetMs, links = false, reddit }) {
   const dnr = chrome.declarativeNetRequest;
   // One hold for both waits (paywall + loading placeholder): shared copyBy so they run in parallel on one clock.
   // Paywall: since / partChars / quietSince. Placeholder: placeholderSince / placeholderQuietSince.
   // Links: linkCount / quietSince / firstLinks / scrolledGrew / everScrolled / bottomHeight (front page only).
   const hold = { now, copyBy: now() + budgetMs - COPY_RESERVE_MS, since: null, partChars: null, quietSince: null,
-    placeholderSince: null, placeholderQuietSince: null, complete: false, links,
+    placeholderSince: null, placeholderQuietSince: null, complete: false, links, reddit,
     linkCount: null, firstLinks: null, scrolledGrew: false, everScrolled: false, bottomHeight: null };
   let opened;
   let tabId;
@@ -295,6 +302,7 @@ export function linksStep(probe, hold) {
   if (probe.xml) return probe.complete ? {} : null;
   const at = hold.now();
   const count = Number.isFinite(probe.links) ? probe.links : 0;
+  if (hold.reddit && count === 0 && probe.complete !== true && at < hold.copyBy) return null;
   const height = Number.isFinite(probe.height) ? probe.height : 0;
   const atBottom = probe.atBottom === true;
   if (probe.scrolled === true) hold.everScrolled = true;
@@ -367,7 +375,7 @@ async function copyReadyPage(chrome, tabId, sites, hold) {
 // Front page / Chrome-feed job: scroll lazy lists, settle on same-site link count, then copy.
 async function copyLinksPage(chrome, tabId, sites, hold) {
   try {
-    const [probe] = await chrome.scripting.executeScript({ target: { tabId }, func: linksProbe, args: [sites] });
+    const [probe] = await chrome.scripting.executeScript({ target: { tabId }, func: linksProbe, args: hold.reddit ? [sites, hold.reddit] : [sites] });
     if (linksStep(probe?.result, hold) === null) return null;
     const [shot] = await chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
       args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites, true] });
@@ -474,14 +482,15 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
     };
     // A settings edit can remove a site between polling and claiming. Intersect with the new list.
     const stillListed = browserSites(sites) ?? [];
-    const captureSites = permitted.filter(site => stillListed.includes(site));
+    const reddit = ['listing', 'thread'].includes(job.reddit) ? job.reddit : undefined;
+    const captureSites = permitted.filter(site => stillListed.includes(site) && (!reddit || site === 'reddit.com'));
     if (!allowedBrowserUrl(job.url, stillListed)) return await fail('navigation-blocked');
     if (!allowedBrowserUrl(job.url, captureSites)) return await fail('no-host-access');
     if (!Number.isSafeInteger(job.remainingMs) || job.remainingMs <= 0) return await fail('load-timeout');
     const budgetMs = Math.min(CAPTURE_MS, job.remainingMs);
     const signal = timeout(budgetMs);
     const links = job.links === true;
-    const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs, links }).catch(() => ({ error: 'script-failed' }));
+    const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs, links, reddit }).catch(() => ({ error: 'script-failed' }));
     captureMs = now() - at;
     if (copied.error) return await fail(copied.error);
     if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('navigation-blocked');

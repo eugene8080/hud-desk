@@ -1317,10 +1317,19 @@
             <select id="news-kind">
               <option value="rss" data-i18n="newsKindFeed">Feed (RSS/Atom)</option>
               <option value="page" data-i18n="newsKindPage">Front page</option>
+              <option value="reddit" data-i18n="newsReddit" hidden>Reddit</option>
+              <option value="reddit-private" data-i18n="newsRedditPrivate" hidden>Your Reddit front page</option>
             </select>
             <label for="news-url" id="news-url-label" data-i18n="newsUrlLabel">Feed address (https, RSS or Atom)</label>
             <input type="text" id="news-url" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="news-error">
-            <label for="news-name" data-i18n="newsNameLabel">Name on the glasses</label>
+            <p class="note" id="news-reddit-hint" data-i18n="newsRedditPrivateHint" hidden>Copy the front-page RSS link from reddit.com/prefs/feeds, if available.</p>
+            <label id="news-reddit-sort-label" for="news-reddit-sort" data-i18n="newsRedditSort" hidden>Sort posts</label>
+            <select id="news-reddit-sort" hidden>
+              <option value="hot" data-i18n="newsRedditHot">Hot</option>
+              <option value="new" data-i18n="newsRedditNew">New</option>
+              <option value="top" data-i18n="newsRedditTop">Top today</option>
+            </select>
+            <label id="news-name-label" for="news-name" data-i18n="newsNameLabel">Name on the glasses</label>
             <input type="text" id="news-name" autocomplete="off" maxlength="60">
             <p id="news-error" class="note folder-error" role="alert"></p>
             <div class="btns">
