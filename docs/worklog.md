@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.325 (bridge 1.0.325): worker jarvis-2 (Codex GPT-6.2 Sol, 64a1271 + 90fc531) merged. Corner bar: since 1.0.323 every page reserved a 27 px Jarvis caption text container (too short for a native line, so the firmware drew its scroll indicator top right), and it was reserved whenever the bridge offered the wake word, even with the switch off (Eugene, 2026-12-13); now reserved only with the switch on and sized to fit. Follow-up window: after a command Jarvis keeps listening without the wake word (Off / 5 / 8 / 15 s, default 8, restarts per command; stop / done / thanks or double-click ends it; countdown in the caption); ten turns from one wake = ten transcriptions, none during silence. Coordinator same day: replaced Eugene's share-link feed with r/canucks (Reddit kind, through Chrome; only 3 posts on the first job, sent back to worker reddit-feed with image posts). Full suite 2,040 passed, 2 skipped (worker); coordinator run 2,039 passed, 1 failed: tests/reader-news-bridge.test.mjs 'private Reddit Atom link ...' ENOENT news.json, flaky (1 of 3 alone), from worker reddit-feed, sent back to it. Bridge restarted. Open: his G2 check and battery run.
+
 2026-12-13 UTC worker jarvis-2 follow-up (Codex GPT-6.2 Sol, task `task_0797dbdab13b`, NOT merged). A successful Jarvis
 command opens or renews a configurable follow-up window with a countdown above the numbers. The default is eight seconds.
 Unmatched speech retains the original deadline. Stop, done, thanks, double-click and dictation close the window. The same
