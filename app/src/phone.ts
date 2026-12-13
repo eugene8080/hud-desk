@@ -311,7 +311,7 @@ export const parseOpenFolds = (value: string | null | undefined) =>
 // phone ('phone-settings-open'). Toggle '<name>-toggle' over '<name>-fold'. The connection card is not in the list: its
 // own status button opens while the phone is not paired or connected.
 export const SETTINGS_FOLDS = ['set-appearance', 'set-display', 'set-preview', 'set-hud', 'set-keyboard', 'set-localcloud', 'set-ai', 'set-calendar',
-  'set-mailaccounts', 'set-chatnets', 'set-reader', 'set-markets', 'set-help',
+  'set-mailaccounts', 'set-chatnets', 'set-reader', 'set-markets', 'set-wake-word', 'set-help',
   'part-library', 'part-news', 'part-offline', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'] as const;
 export type SettingsFold = typeof SETTINGS_FOLDS[number];
 export const parseSettingsFolds = (value: string | null | undefined) =>

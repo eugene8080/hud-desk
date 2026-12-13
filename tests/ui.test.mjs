@@ -25,6 +25,7 @@ import * as chatLang from '../app/src/chat-lang.mjs';
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
+const wakeTargets = appLoader()('wake-targets');
 const wakeModules = ['wake-word', 'wake-word-battery'].map(name => [name,
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
@@ -307,6 +308,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   class Property {
     constructor(value) { Object.assign(this, value); }
     toJson() { return { ...this }; }
+    static fromJson(value) { return new this(value); }
   }
   // Scope the app's parser adjustment to each fake app instance.
   class Status extends DeviceStatus {}
@@ -321,7 +323,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const wakeImports = Object.fromEntries(wakeModules.map(([name, source]) => {
     const exports = {};
     vm.runInNewContext(source, {
-      exports, Uint8Array, crypto: globalThis.crypto,
+      exports, Uint8Array, crypto: globalThis.crypto, performance,
       setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; },
       clearTimeout: id => timeouts.delete(id),
       setInterval: (fn, delay) => { timers.set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
@@ -394,6 +396,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './scene-assets': { sceneUrl: scene => scenes[scene].file ?? undefined },
     './pick-rows': pickRowsExports,
     './fine-text': fineExports,
+    './wake-targets': wakeTargets,
     './list-find': listFindExports,
     './text-match.mjs': textMatch,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
@@ -5965,23 +5968,164 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   assert.equal(h.mic.at(-1), false);
 });
 
-test('wake detection cues the user and sends only the command PCM to English transcription', async () => {
+test('Jarvis numbers visible native rows and selects the exact row without repainting the list', async () => {
   const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
     capabilities: { wakeWord: true },
     storage: { 'wake-word-enabled': 'on' },
     wakeWord: async (_id, action) => ({ detected: action === 'score' }),
-    wakeText: 'Back to HUD.',
+    wakeText: 'Select four.',
   });
+  const pages = h.pages.length;
   h.audio(10240);
   await h.flush();
-  assert.match(h.pages.at(-1).textObject[1].content, /Say a command/);
+  assert.equal(h.pages.length, pages, 'native row labels need no page change');
+  assert.match(h.upgrades.at(-1).content, /3\. Session 0[\s\S]+4\. Session 1/);
   assert.equal(h.transcriptions.length, 0);
+  const cue = h.pages.length;
   h.audio(128000);
   await h.flush();
   assert.deepEqual(h.transcriptions.map(pcm => pcm.length), [128000]);
-  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.equal(h.pages.length, cue + 1, 'the target follows the Jarvis cue without repainting the source list');
+  assert.match(h.pages.at(-1).textObject[1].content, /Content terminal-1/);
   assert.equal(h.mic.at(-1), false);
   assert.deepEqual(h.sends, []);
+});
+
+test('Hey Jarvis resumes after 30 mixed commands, including a wake during a loading list page', async () => {
+  let lease, finishStop, delayStop = true, text = 'Previous page';
+  const h = await harness(27, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on' },
+    wakeWord: async (id, action) => {
+      if (action === 'start') { assert.equal(lease, undefined, 'start must wait for stop acknowledgement'); lease = id; }
+      if (action === 'stop') {
+        if (delayStop) { delayStop = false; await new Promise(resolve => { finishStop = resolve; }); }
+        assert.equal(lease, id);
+        lease = undefined;
+      }
+      if (action === 'score') return { detected: true, capture: true };
+      if (action === 'capture') return { detected: false, speechBytes: 1920, endBytes: 3840 };
+      return { detected: false };
+    },
+  });
+  h.api.transcribe = async pcm => { assert.equal(pcm.length, 3840); return { text }; };
+  const pageText = () => h.pages.at(-1).textObject.map(item => item.content).join('\n');
+  const runTimer = async delay => {
+    const entry = [...h.timeouts].find(([, timer]) => timer.delay === delay);
+    assert.ok(entry, `timer ${delay} was scheduled`);
+    h.timeouts.delete(entry[0]);
+    entry[1].fn();
+    await h.flush();
+  };
+  const listening = () => assert.equal(h.elements.get('wake-indicator').textContent, 'Listening');
+  async function cue() { h.audio(5120); await h.flush(); }
+  async function dispatch() {
+    const before = h.pages.length;
+    h.audio(5120);
+    await h.flush();
+    assert.equal(h.pages.length, before + 1, `${text} should build only its target page`);
+    await runTimer(0);
+  }
+
+  let load;
+  h.api.threads = async () => { await new Promise(resolve => { load = resolve; }); return h.threads; };
+  await h.key('PageDown');
+  assert.equal(typeof load, 'function');
+  await cue();
+  assert.doesNotMatch(h.upgrades.at(-1)?.content ?? '', /\d+\. Session/, 'numbering waits for the in-flight list load');
+  h.api.threads = async () => h.threads;
+  load();
+  await h.flush();
+  await dispatch();
+  assert.equal(h.mic.at(-1), false, 'the new mic cannot open while the detector stop is pending');
+  finishStop();
+  await h.flush();
+  listening();
+
+  for (let i = 0; i < 6; i++) {
+    for (const phrase of ['Next page', 'Previous page', 'Back to HUD', 'Open Coding', 'Refresh']) {
+      text = phrase;
+      await cue();
+      await dispatch();
+      listening();
+      assert.equal(h.mic.at(-1), true, phrase);
+    }
+  }
+
+  for (const [phrase, note] of [['Say hello', 'Not a command'], ['Next page', 'Could not run command']]) {
+    const owner = pageText();
+    text = phrase;
+    if (phrase === 'Next page') h.api.threads = async () => { throw new Error('fixture failure'); };
+    await cue();
+    h.audio(5120);
+    await h.flush();
+    assert.equal(h.upgrades.at(-1).content, note);
+    await runTimer(1200);
+    assert.equal(pageText(), owner, 'failure returns to the source page');
+    await runTimer(0);
+    listening();
+  }
+});
+
+test('Jarvis numbers the mounted HUD rail, and double-click restores the same page and rail', async () => {
+  const h = await harness(3, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on', 'hud-start': 'on' },
+    wakeWord: async (_id, action) => ({ detected: action === 'score', capture: true }),
+    wakeText: 'Number one',
+  });
+  const before = h.pages.length;
+  const imageState = () => Object.fromEntries(h.images.map(image => [image.containerName, Array.from(image.imageData)]));
+  const hud = imageState();
+  h.audio(5120);
+  await h.flush();
+  const cue = imageState();
+  assert.notDeepEqual(cue, hud);
+  assert.equal(h.pages.length, before);
+  await h.scroll('down');
+  await h.back();
+  assert.equal(h.pages.length, before, 'cancelling number marks restores tiles in place');
+  assert.deepEqual(imageState(), hud);
+  const restart = [...h.timeouts].find(([, t]) => t.delay === 350);
+  assert.ok(restart);
+  h.timeouts.delete(restart[0]); restart[1].fn(); await h.flush();
+  h.audio(5120); await h.flush();
+  h.audio(128000); await h.flush();
+  assert.equal(h.pages.length, before + 1);
+  assert.match(h.pages.at(-1).textObject[0].content, /Coding/);
+  assert.deepEqual(h.sends, []);
+});
+
+test('Jarvis numbers the Action Menu and selects its first command', async () => {
+  const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on' },
+    wakeWord: async (_id, action) => ({ detected: action === 'score' }), wakeText: 'Select one.',
+  });
+  await h.key(',', { ctrlKey: true });
+  const pages = h.pages.length;
+  const menuNames = h.pages.at(-1).textObject.find(item => item.containerName === 'body').content;
+  assert.match(menuNames, /Refresh sessions/);
+  h.audio(5120); await h.flush();
+  assert.match(h.upgrades.at(-1).content, /1\. Refresh sessions/);
+  assert.equal(h.pages.length, pages);
+  h.audio(128000); await h.flush();
+  assert.equal(h.pages.length, pages + 1);
+  assert.match(h.pages.at(-1).textObject[0].content, /Coding/);
+  assert.doesNotMatch(h.pages.at(-1).textObject[4].content, /1\. Refresh sessions/);
+});
+
+test('Jarvis numbers a Terminus list without rebuilding it and clears only the changed tiles', async () => {
+  const h = await harness(8, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on', 'list-text': 'terminus' },
+    wakeWord: async (_id, action) => ({ detected: action === 'score' }),
+  });
+  const before = h.pages.length;
+  const pixels = () => Object.fromEntries(h.images.map(image => [image.containerName, Array.from(image.imageData)]));
+  const original = pixels();
+  h.audio(5120); await h.flush();
+  assert.notDeepEqual(pixels(), original);
+  assert.equal(h.pages.length, before);
+  await h.back();
+  assert.equal(h.pages.length, before);
+  assert.deepEqual(pixels(), original);
 });
 
 test('foreground enter rebuilds the current reader page', async () => {
@@ -12989,6 +13133,26 @@ function withNews(docs, { feeds = [{ id: NEWS_FEED, name: 'Wire' }], failOpen = 
 }
 const newsHarness = (docs, library = false) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1, ...(library && { readerLibrary: true }) },
   storage: { module: 'reader', 'reader-tab': 'saved' }, reader: docs.reader });
+
+test('Jarvis numbers the Reader tabs individually and opens the requested tab', async () => {
+  const docs = readerFixture();
+  withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' },
+    { id: NEWS_FEED_2, name: 'Harbour Post', access: 'metered', allowance: 5 }] });
+  withLibrary(docs);
+  const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 2, readerLibrary: true, wakeWord: true },
+    storage: { module: 'reader', 'reader-tab': 'saved', 'wake-word-enabled': 'on' }, reader: docs.reader,
+    wakeWord: async (_id, action) => ({ detected: action === 'score' }), wakeText: 'Number three.',
+  });
+  const pages = h.pages.length;
+  h.audio(5120); await h.flush();
+  assert.match(h.upgrades.at(-1).content, /2 Feed.*3 Metered.*4 \[Clipped.*5 PC Library/);
+  assert.equal(h.pages.length, pages);
+  h.audio(128000); await h.flush();
+  assert.equal(h.storage.get('reader-tab'), 'metered');
+  assert.match(readerRows(h)[0], /\[Metered/);
+  assert.doesNotMatch(readerRows(h)[0], /3 \[Metered/);
+});
 
 test('Reader defaults to Feed, mirrors four tabs and moves a paper when its phone access changes', async () => {
   const docs = readerFixture();

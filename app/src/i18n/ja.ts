@@ -1428,6 +1428,7 @@ export const ja: Record<Key, string> = {
   wakeListening: "聞き取り中",
   wakeSpeak: "コマンドを話してください",
   wakeUnknown: "コマンドを認識できません",
+  wakeFailed: "コマンドを実行できません",
   wakeUnavailable: "ウェイクワードを利用できません。PC ブリッジへの直接接続、モデル、音声認識を確認してください。",
   wakePaused: "聞き取りを一時停止中",
   wakeBatteryTitle: "ウェイクワードのバッテリーテスト",

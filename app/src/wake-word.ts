@@ -1,10 +1,13 @@
-export type WakeAction = 'start' | 'score' | 'stop';
+export type WakeAction = 'start' | 'score' | 'capture' | 'stop';
 export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'transcribing' | 'unavailable';
+export type WakePacket = { detected: boolean; capture?: boolean; endBytes?: number; speechBytes?: number; wakeSilenceMs?: number };
 
 const FRAME_BYTES = 2560; // 80 ms of mono 16 kHz PCM16.
-const PACKET_BYTES = 4 * FRAME_BYTES;
-const BUFFER_BYTES = 10 * FRAME_BYTES;
+const PACKET_BYTES = 2 * FRAME_BYTES;
+const BUFFER_BYTES = 32 * FRAME_BYTES;
+const PCM_BYTES_PER_MS = 32;
 const COMMAND_MS = 4000;
+export const WAKE_AUDIO_TIMEOUT_MS = 3000;
 const EMPTY = new Uint8Array(0);
 
 export function canListenForWakeWord(state: {
@@ -13,13 +16,16 @@ export function canListenForWakeWord(state: {
   return state.enabled && state.ready && state.foreground && !state.busy && state.wearing !== false;
 }
 
+type Timings = Partial<Record<'wakeDelay' | 'wakePacket' | 'cue' | 'capture' | 'speechEnd' | 'endpoint' | 'transcribe' | 'match' | 'page', number>>;
 type WakeDeps = {
   mic: (open: boolean) => Promise<boolean>;
-  packet: (id: string, action: WakeAction, pcm: Uint8Array) => Promise<{ detected: boolean }>;
+  packet: (id: string, action: WakeAction, pcm: Uint8Array) => Promise<WakePacket>;
   transcribe: (pcm: Uint8Array) => Promise<string>;
-  phaseChanged: (phase: WakePhase) => void;
-  command: (text: string, active: () => boolean) => Promise<void>;
+  phaseChanged: (phase: WakePhase) => void | Promise<void>;
+  command: (command: WakeCommand | undefined, active: () => boolean, failed: boolean) => Promise<void>;
   error: (error: unknown) => void;
+  watchdog?: () => void;
+  timing?: (command: WakeCommand | undefined, stages: Timings) => void;
 };
 
 type Session = {
@@ -28,8 +34,14 @@ type Session = {
   mic: boolean;
   pending: boolean;
   filled: number;
+  lastAudio: number;
   audioTimer?: ReturnType<typeof setTimeout>;
+  commandTimer?: ReturnType<typeof setTimeout>;
   commandAudio?: Uint8Array;
+  capturedSent: number;
+  captureOnBridge?: boolean;
+  wokeAt: number;
+  stages: Timings;
 };
 
 export function createWakeWord(deps: WakeDeps) {
@@ -37,106 +49,196 @@ export function createWakeWord(deps: WakeDeps) {
   let phase: WakePhase = 'idle';
   let session: Session | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let detectorWrites = Promise.resolve();
   const buffer = new Uint8Array(BUFFER_BYTES);
-  const setPhase = (value: WakePhase) => {
+
+  function setPhase(value: WakePhase) {
     if (phase === value) return;
     phase = value;
-    deps.phaseChanged(value);
-  };
-  function stopDetector(owner: Session) {
-    if (!owner.detector) return;
-    owner.detector = false;
-    void deps.packet(owner.id, 'stop', EMPTY).catch(() => {});
+    return deps.phaseChanged(value);
   }
-  function closeMic(owner: Session) {
-    if (!owner.mic) return;
-    owner.mic = false;
-    void deps.mic(false).catch(() => {});
+
+  // Start and stop are HTTP requests on independent connections. Send them in
+  // lease order so a late stop cannot leave a new start stuck behind the old lease.
+  function detectorWrite(id: string, action: 'start' | 'stop') {
+    const write = detectorWrites.then(() => deps.packet(id, action, EMPTY));
+    detectorWrites = write.then(() => {}, () => {});
+    return write;
   }
+
   function retire() {
     clearTimeout(timer);
-    if (!session) return;
     const owner = session;
+    if (!owner) return;
     session = undefined;
     clearTimeout(owner.audioTimer);
-    closeMic(owner);
-    stopDetector(owner);
+    clearTimeout(owner.commandTimer);
+    if (owner.mic) void deps.mic(false).catch(() => {});
+    if (owner.detector) void detectorWrite(owner.id, 'stop').catch(() => {});
   }
+
+  function resume(delay = 0) {
+    if (allowed) timer = setTimeout(() => { void start(); }, delay);
+  }
+
   function retry(owner: Session, error: unknown) {
     if (session !== owner) return;
     retire();
     setPhase('unavailable');
     deps.error(error);
-    if (allowed) timer = setTimeout(() => { void start(); }, 5000);
+    resume(1000);
   }
-  function armAudio(owner: Session) {
-    clearTimeout(owner.audioTimer);
-    owner.audioTimer = setTimeout(() => retry(owner, new Error('No glasses audio')), 3000);
+
+  function watchAudio(owner: Session) {
+    const remaining = WAKE_AUDIO_TIMEOUT_MS - (performance.now() - owner.lastAudio);
+    if (remaining > 0) {
+      owner.audioTimer = setTimeout(() => watchAudio(owner), Math.ceil(remaining));
+    } else if (session === owner && phase === 'listening') {
+      deps.watchdog?.();
+      retire();
+      resume();
+    }
   }
+
+  function watchCommandAudio(owner: Session) {
+    if (session !== owner || phase !== 'command') return;
+    const remaining = 700 - (performance.now() - owner.lastAudio);
+    if (remaining > 0) {
+      owner.audioTimer = setTimeout(() => watchCommandAudio(owner), Math.ceil(remaining));
+      return;
+    }
+    // Some native page rebuilds leave the open microphone without PCM.
+    // Reopen once while the command window is still live.
+    deps.watchdog?.();
+    const closing = deps.mic(false).catch(() => false);
+    void closing.then(() => {
+      if (session === owner && phase === 'command') return deps.mic(true);
+    }).catch(error => { if (session === owner) deps.error(error); });
+  }
+
   async function start() {
     if (!allowed || session) return;
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
-    const owner = { id, detector: false, mic: false, pending: false, filled: 0 };
+    const owner: Session = { id, detector: true, mic: false, pending: false, filled: 0, capturedSent: 0,
+      lastAudio: 0, wokeAt: 0, stages: {} };
     session = owner;
     setPhase('starting');
     try {
-      await deps.packet(id, 'start', EMPTY);
-      // A stop sent while the start was in flight could have arrived first.
-      owner.detector = true;
-      if (session !== owner) { stopDetector(owner); return; }
+      await detectorWrite(id, 'start');
+      if (session !== owner) return;
       owner.mic = true;
       if (!await deps.mic(true)) throw new Error('Glasses microphone unavailable');
       if (session !== owner) return;
       setPhase('listening');
-      armAudio(owner);
-    } catch (error) {
-      if (session === owner && !owner.detector) void deps.packet(id, 'stop', EMPTY).catch(() => {});
-      retry(owner, error);
-    }
+      owner.lastAudio = performance.now();
+      watchAudio(owner);
+    } catch (error) { retry(owner, error); }
   }
-  async function finishCommand(owner: Session) {
-    if (session !== owner || !owner.commandAudio) return;
-    closeMic(owner);
-    setPhase('transcribing');
+
+  async function finishCommand(owner: Session, endpoint?: WakePacket) {
+    if (session !== owner || phase !== 'command' || !owner.commandAudio) return;
+    clearTimeout(owner.commandTimer);
+    clearTimeout(owner.audioTimer);
+    const size = Math.min(owner.filled, endpoint?.endBytes ?? owner.filled);
+    const pcm = owner.commandAudio.subarray(0, size - size % 2);
     const active = () => session === owner;
+    const stages = owner.stages;
+    const captureEnd = performance.now();
+    stages.capture = captureEnd - owner.wokeAt;
+    if (endpoint?.speechBytes !== undefined) {
+      stages.speechEnd = endpoint.speechBytes / PCM_BYTES_PER_MS;
+      stages.endpoint = Math.max(0, stages.capture - stages.speechEnd);
+    }
+    setPhase('transcribing');
+    let command: WakeCommand | undefined;
+    let failed = false;
     try {
-      const pcm = owner.commandAudio.subarray(0, owner.filled - owner.filled % 2);
-      const text = pcm.length ? await deps.transcribe(pcm) : '';
-      if (active()) await deps.command(text, active);
+      let text = '';
+      try { if (pcm.length) text = await deps.transcribe(pcm); }
+      catch (error) {
+        if (active()) deps.error(error);
+        failed = true;
+      } finally { stages.transcribe = performance.now() - captureEnd; }
+      if (!active()) return;
+      const matchStart = performance.now();
+      command = matchWakeCommand(text);
+      const pageStart = performance.now();
+      stages.match = pageStart - matchStart;
+      try { await deps.command(command, active, failed); }
+      finally { stages.page = performance.now() - pageStart; }
     } catch (error) {
       if (active()) deps.error(error);
     } finally {
       if (active()) {
+        deps.timing?.(command, stages);
         retire();
-        // Stop and the next start use independent HTTP requests.
-        if (allowed) timer = setTimeout(() => { void start(); }, 350);
         setPhase('idle');
+        resume();
       }
     }
   }
+
+  async function capture(owner: Session) {
+    if (owner.pending || !owner.captureOnBridge || !owner.commandAudio) return;
+    const unsent = owner.filled - owner.capturedSent;
+    if (unsent < FRAME_BYTES) return;
+    const size = Math.min(PACKET_BYTES, unsent - unsent % FRAME_BYTES);
+    const offset = owner.capturedSent;
+    owner.capturedSent += size;
+    owner.pending = true;
+    try {
+      const result = await deps.packet(owner.id, 'capture', owner.commandAudio.subarray(offset, offset + size));
+      if (session !== owner || phase !== 'command') return;
+      if (result.endBytes !== undefined) {
+        void finishCommand(owner, result);
+        return;
+      }
+      owner.pending = false;
+      void capture(owner);
+    } catch (error) {
+      if (session !== owner || phase !== 'command') return;
+      // The local four-second cap still works if an old bridge or a dropped packet interrupts VAD.
+      owner.captureOnBridge = false;
+      deps.error(error);
+    }
+  }
+
   async function score(owner: Session) {
     if (owner.pending || owner.filled < PACKET_BYTES) return;
-    const bytes = owner.filled - owner.filled % FRAME_BYTES;
+    const bytes = Math.min(10 * FRAME_BYTES, owner.filled - owner.filled % FRAME_BYTES);
     const packet = buffer.slice(0, bytes);
     buffer.copyWithin(0, bytes, owner.filled);
     owner.filled -= bytes;
     owner.pending = true;
+    const sent = performance.now();
     try {
       const result = await deps.packet(owner.id, 'score', packet);
       if (session !== owner) return;
+      owner.pending = false;
       if (result.detected) {
-        stopDetector(owner);
+        owner.wokeAt = performance.now();
+        owner.stages.wakePacket = owner.wokeAt - sent;
+        if (result.wakeSilenceMs !== undefined) owner.stages.wakeDelay = result.wakeSilenceMs + owner.stages.wakePacket;
         clearTimeout(owner.audioTimer);
-        owner.filled = 0;
-        owner.commandAudio = new Uint8Array(COMMAND_MS * 32);
-        timer = setTimeout(() => { void finishCommand(owner); }, COMMAND_MS);
-        setPhase('command');
+        owner.commandAudio = new Uint8Array(COMMAND_MS * PCM_BYTES_PER_MS);
+        // Preserve command onset that arrived during the detection request.
+        owner.commandAudio.set(buffer.subarray(0, owner.filled));
+        owner.captureOnBridge = result.capture;
+        owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, COMMAND_MS);
+        void Promise.resolve(setPhase('command')).then(() => {
+          owner.stages.cue = performance.now() - owner.wokeAt;
+          if (session === owner && phase === 'command') {
+            owner.lastAudio = performance.now();
+            watchCommandAudio(owner);
+          }
+        }).catch(error => retry(owner, error));
+        void capture(owner);
         return;
       }
-      owner.pending = false;
       void score(owner);
     } catch (error) { retry(owner, error); }
   }
+
   return {
     phase: () => phase,
     update(next: boolean) {
@@ -147,37 +249,28 @@ export function createWakeWord(deps: WakeDeps) {
     },
     interrupt() {
       retire();
-      if (allowed) timer = setTimeout(() => { void start(); }, 350);
       setPhase('idle');
+      resume(350);
     },
     audio(input: Uint8Array | number[]) {
       const owner = session;
       if (!owner || !input.length) return;
-      // Some Even hosts deliver the PCM bytes as a plain array.
       const pcm = input instanceof Uint8Array ? input : Uint8Array.from(input);
       if (phase === 'command' && owner.commandAudio) {
+        owner.lastAudio = performance.now();
         const bytes = Math.min(pcm.length, owner.commandAudio.length - owner.filled);
         owner.commandAudio.set(pcm.subarray(0, bytes), owner.filled);
         owner.filled += bytes;
-        if (owner.filled === owner.commandAudio.length) {
-          clearTimeout(timer);
-          void finishCommand(owner);
-        }
+        if (owner.filled === owner.commandAudio.length) void finishCommand(owner);
+        else void capture(owner);
       } else if (phase === 'listening') {
-        armAudio(owner);
-        // A host may deliver several frames in one SDK event. Flush a packet
-        // before queuing the rest so a burst still preserves frame boundaries.
-        const first = Math.min(pcm.length, Math.max(0, PACKET_BYTES - owner.filled));
-        buffer.set(pcm.subarray(0, first), owner.filled);
-        owner.filled += first;
-        void score(owner);
-        const rest = pcm.subarray(first);
-        if (owner.filled + rest.length > buffer.length) {
+        owner.lastAudio = performance.now();
+        if (owner.filled + pcm.length > buffer.length) {
           retry(owner, new Error('Wake-word audio connection fell behind'));
           return;
         }
-        buffer.set(rest, owner.filled);
-        owner.filled += rest.length;
+        buffer.set(pcm, owner.filled);
+        owner.filled += pcm.length;
         void score(owner);
       }
     },
@@ -185,15 +278,30 @@ export function createWakeWord(deps: WakeDeps) {
 }
 
 const COMMANDS = {
-  coding: ['open coding'], email: ['open email', 'open e mail'],
+  coding: ['open coding', 'open code'], email: ['open email', 'open e mail'],
   chat: ['open messaging', 'open messages'], reader: ['open reader'],
   ai: ['open ai chat', 'open a i chat'], markets: ['open markets'],
   hud: ['back to hud', 'back to h u d'], next: ['next page'],
   previous: ['previous page', 'last page'], newChat: ['new chat'],
   refresh: ['refresh'],
 } as const;
-export type WakeCommand = keyof typeof COMMANDS;
+export type WakeCommand = keyof typeof COMMANDS | { select: number };
 export const WAKE_COMMAND_PHRASES = Object.values(COMMANDS).map(([phrase]) => phrase);
+const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+const NUMBER_ALIASES = new Map([['won', 1], ['to', 2], ['too', 2], ['tree', 3], ['for', 4], ['fore', 4], ['ate', 8]]);
+const NUMBER_TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+
+function wakeNumber(text: string) {
+  if (/^\d{1,2}$/.test(text)) return Number(text);
+  const exact = NUMBER_ALIASES.get(text) ?? NUMBER_WORDS.indexOf(text) + 1;
+  if (exact) return exact;
+  const [tens, units, rest] = text.split(' ');
+  if (rest) return 0;
+  const index = NUMBER_TENS.indexOf(tens);
+  const digit = units ? NUMBER_ALIASES.get(units) ?? NUMBER_WORDS.indexOf(units) + 1 : 0;
+  return index >= 0 && (!units || digit >= 1 && digit <= 9) ? (index + 2) * 10 + digit : 0;
+}
 
 function oneEdit(a: string, b: string) {
   if (Math.abs(a.length - b.length) > 1) return false;
@@ -206,12 +314,14 @@ function oneEdit(a: string, b: string) {
 }
 
 export function matchWakeCommand(text: string): WakeCommand | undefined {
-  const phrase = text.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
+  const phrase = text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
     .replace(/^(?:hey jarvis |please )+/, '').replace(/ please$/, '');
   if (!phrase) return;
+  const target = wakeNumber(phrase.replace(/^(?:select|number) /, ''));
+  if (target) return { select: target };
   const words = phrase.split(' ');
-  let approximate: WakeCommand | undefined;
-  for (const [command, aliases] of Object.entries(COMMANDS) as [WakeCommand, readonly string[]][]) {
+  let approximate: keyof typeof COMMANDS | undefined;
+  for (const [command, aliases] of Object.entries(COMMANDS) as [keyof typeof COMMANDS, readonly string[]][]) {
     for (const alias of aliases) {
       if (phrase === alias) return command;
       const expected = alias.split(' ');

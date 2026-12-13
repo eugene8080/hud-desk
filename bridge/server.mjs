@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { executable } from './platform.mjs';
 import * as o from './orca.mjs';
 import * as secrets from './secrets.mjs';
-import { transcribe, transcribeWithEngine, voiceAvailable, startWhisper, WHISPER_SERVER } from './whisper.mjs';
+import { transcribe, transcribeWithEngine, voiceAvailable, startWhisper, warmWhisper, WHISPER_SERVER } from './whisper.mjs';
 import { FUNASR_ENGINE } from './chat-voice.mjs';
 import { MailError } from './gmail.mjs';
 import { allowPrivateHost, before, createMail, readMailConfig } from './mail.mjs';
@@ -408,6 +408,7 @@ export function createBridge({
   // (below) passes config.local.json `markets` (default {}): a test bridge must not look for Python or blpapi. Tests
   // pass marketsOptions.providers (fake providers) and marketsOptions.dir (a temporary settings folder).
   marketsConfig = null, marketsOptions = null,
+  wakeWordFactory = createWakeWord,
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
   const { routes, listThreads, readHistory, orcaAvailable, orcaKnown, orcaRows, peekOrcaRow, summaryThreads } =
@@ -739,7 +740,10 @@ export function createBridge({
     markets?.warm();
     mail?.warm();
   };
-  const wakeWord = createWakeWord();
+  const wakeWord = wakeWordFactory({ async warmVoice() {
+    const choice = await localCloud.choice('voice');
+    if (choice === 'local-cpu' || choice === 'local-gpu') await warmWhisper(choice);
+  } });
   const direct = (req, res) => handle(req, res, token, routes, async () => ({
     ...await capabilities(),
     ...(privateHostAllowed(req.headers) && wakeWord.available() && { wakeWord: true }),

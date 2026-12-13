@@ -1,39 +1,151 @@
-// Set ORCA_GLASS_SIM_SCENARIO=wake-word before running scripts/simulator-fixture.mjs.
-// Use the official simulator pointed at the fixture with ?code=demo.
+// Use the official G2 simulator against the wake-word fixture in named Orca terminals.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
+import WebSocket from 'ws';
 
 const sim = `http://127.0.0.1:${process.env.ORCA_GLASS_SIMULATOR_PORT ?? 9906}`;
 const fixture = `http://127.0.0.1:${process.env.ORCA_GLASS_SIM_PORT ?? 8797}`;
+const cdp = process.env.ORCA_GLASS_CDP_PORT ?? 9336;
 const output = '.local/wake-word/simulator';
+const baseline = process.env.ORCA_GLASS_WAKE_BASELINE === '1';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+const targets = await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json();
+const page = targets.find(target => target.type === 'page' && !target.url.startsWith('http://tauri.localhost'));
+assert.ok(page, 'fixture WebView');
+const socket = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
+let nextId = 0;
+const pending = new Map();
+socket.on('message', raw => {
+  const message = JSON.parse(String(raw));
+  if (pending.has(message.id)) { pending.get(message.id)(message); pending.delete(message.id); }
+});
+const call = (method, params = {}) => new Promise((resolve, reject) => {
+  const id = ++nextId;
+  pending.set(id, result => result.error ? reject(new Error(result.error.message)) : resolve(result.result));
+  socket.send(JSON.stringify({ id, method, params }));
+});
+const evaluate = async expression => {
+  const result = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+  return result.result.value;
+};
+
 async function shot(name) {
   const response = await fetch(`${sim}/api/screenshot/glasses`);
   assert.ok(response.ok);
   await writeFile(`${output}/${name}.png`, Buffer.from(await response.arrayBuffer()));
 }
-async function logs() {
+async function logs(from = -1) {
   const response = await fetch(`${sim}/api/console`);
   assert.ok(response.ok);
-  return (await response.json()).entries.map(entry => entry.message);
+  return (await response.json()).entries.filter(entry => entry.id > from);
 }
+const mark = async () => (await logs()).at(-1)?.id ?? -1;
 async function until(check, label) {
-  for (let i = 0; i < 60; i++) {
-    if (check(await logs())) return;
-    await wait(200);
+  for (let i = 0; i < 160; i++) {
+    const result = await check();
+    if (result) return result;
+    await wait(75);
   }
   assert.fail(`Simulator did not show ${label}`);
 }
 
+function native(entries, prefix, method) {
+  return entries.flatMap(entry => {
+    if (!entry.message.startsWith(prefix)) return [];
+    try {
+      const payload = JSON.parse(entry.message.slice(prefix.length));
+      return payload.method === method ? [{ ...payload, id: entry.id }] : [];
+    } catch { return []; }
+  });
+}
+
+async function trigger(command, longer) {
+  const params = new URLSearchParams({ command });
+  if (longer) params.set('long', '1');
+  const response = await fetch(`${fixture}/__fixture/wake?${params}`, { method: 'POST' });
+  assert.equal(response.status, 204);
+}
+
 await mkdir(output, { recursive: true });
-await until(lines => lines.some(line => /Native call.*"method":"audioControl".*true/.test(line)), 'the wake mic opening');
-await wait(700);
-await shot('01-listening');
-const trigger = await fetch(`${fixture}/__fixture/wake`, { method: 'POST' });
-assert.equal(trigger.status, 204);
-await until(lines => lines.some(line => /Native call.*Say a command/.test(line)), 'the wake cue');
-await shot('02-command-cue');
-await until(lines => lines.some(line => /Native call.*Archive retrieval/.test(line)), 'the Coding list');
-await wait(500);
-await shot('03-coding-opened');
-console.log('Verified wake mic, command cue and Coding navigation.');
+await call('Emulation.setDeviceMetricsOverride', { width: 360, height: 760, deviceScaleFactor: 2, mobile: true });
+await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+if (page.url.startsWith(fixture)) await call('Page.reload');
+else await call('Page.navigate', { url: `${fixture}/?code=demo` });
+const listening = () => evaluate("document.getElementById('wake-status')?.textContent === 'Listening'");
+await until(listening, 'listening');
+const measurements = [];
+
+async function command(phrase, { surface = 'native', screenshot, duringLoad, recover = false } = {}) {
+  const since = await mark();
+  await trigger(phrase, Boolean(screenshot));
+  const wake = await until(async () => (await logs(since)).find(entry => entry.message.startsWith('Jarvis fixture wake ')), 'wake detection');
+  const detectedAt = Number(wake.message.split(' ').at(-1));
+  const images = entries => native(entries, 'Native done ', 'updateImageRawData');
+  const headers = entries => native(entries, 'Native call ', 'rebuildPageContainer');
+  const cue = await until(async () => {
+    const changes = await logs(wake.id);
+    if (baseline) {
+      const opening = headers(changes).find(entry => JSON.stringify(entry.data).includes('Say a command'));
+      return opening && native(changes.filter(entry => entry.id > opening.id), 'Native done ', 'rebuildPageContainer')[0];
+    }
+    if (surface === 'hud') return images(changes).filter(entry => entry.name.startsWith('fine-')).at(-1);
+    const numbered = native(changes, 'Native call ', 'textContainerUpgrade').find(entry =>
+      entry.data.containerName === 'body' && /^ \d+\. /m.test(entry.data.content));
+    return numbered && native(changes.filter(entry => entry.id > numbered.id), 'Native done ', 'textContainerUpgrade')
+      .find(entry => entry.name === 'body');
+  }, 'numbered targets');
+  if (!baseline && !duringLoad) assert.equal(headers((await logs(wake.id)).filter(entry => entry.id < cue.id)).length, 0, 'numbering uses the same page');
+  if (recover) {
+    await evaluate('window.fixtureDropWakeAudio()');
+    await until(async () => (await logs(cue.id)).some(entry => entry.message.includes('no microphone audio, reopening')), 'silent microphone watchdog');
+  }
+  if (screenshot) await shot(screenshot);
+  const final = await until(async () => (await logs(wake.id)).find(entry => entry.message.includes('Jarvis fixture transcript ')), 'final transcript');
+  const finalAt = JSON.parse(final.message.slice('Jarvis fixture transcript '.length)).at;
+  await until(listening, 'listening again');
+  const changes = await logs(final.id);
+  const rebuilds = headers(changes);
+  if (!baseline) assert.equal(rebuilds.length, 1, `${phrase}: one direct rebuild after transcription`);
+  const nativeDone = native(changes, 'Native done ', 'rebuildPageContainer');
+  const target = nativeDone.at(-1);
+  if (target) measurements.push({ phrase, cueMs: cue.at - detectedAt, pageMs: target.at - finalAt,
+    rebuilds: rebuilds.length });
+}
+
+try {
+  if (baseline) {
+    for (let i = 0; i < 3; i++) {
+      await command('Open Coding.');
+      await command('Back to HUD.');
+    }
+  } else {
+    await command('Select one.', { surface: 'hud', screenshot: 'jarvis-numbered-hud', recover: true });
+    await command('Next page.', { screenshot: 'jarvis-numbered-list' });
+    await command('Previous page.');
+    const start = await mark();
+    const switching = evaluate("document.querySelector('#module-switch button[data-module=email]').click()");
+    await until(async () => (await logs(start)).some(entry => entry.message.includes('"module":"Email","phase":"fetch start"')), 'delayed Email fetch');
+    await switching;
+    await command('Open Coding.', { duringLoad: true });
+    for (let i = 0; i < 6; i++) {
+      await command('Next page.');
+      await command('Previous page.');
+      await command('Back to HUD.');
+      await command('Select one.', { surface: 'hud' });
+      await command('Refresh.');
+    }
+    await evaluate(`if(document.getElementById('page-settings').hidden) document.getElementById('tab-settings').click();
+      if(document.getElementById('set-wake-word-fold').hidden) document.getElementById('set-wake-word-toggle').click();
+      document.querySelector('#wake-word-card details').open = true;
+      document.getElementById('wake-word-card').scrollIntoView({block:'center',behavior:'instant'});`);
+    await wait(350);
+    assert.equal(await evaluate("document.querySelector('#wake-word-card #wake-battery-toggle') !== null && !document.getElementById('set-wake-word-fold').hidden"), true);
+    const { data } = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    await writeFile(`${output}/jarvis-settings.png`, Buffer.from(data, 'base64'));
+  }
+  await writeFile(`${output}/timing-${baseline ? 'before' : 'after'}.json`, JSON.stringify(measurements, null, 2));
+  console.log(`Verified ${measurements.length} commands through the simulator.`);
+} finally { socket.close(); }

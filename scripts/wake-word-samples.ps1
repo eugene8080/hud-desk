@@ -1,5 +1,5 @@
 # Uses the Windows offline speech voices. Audio stays in the supplied output folder.
-param([string]$Output = '.local/wake-word/audio')
+param([string]$Output = '.local/wake-word/audio', [switch]$Commands)
 $ErrorActionPreference = 'Stop'
 $folder = (New-Item -ItemType Directory -Force $Output).FullName
 $speaker = New-Object -ComObject SAPI.SpVoice
@@ -19,6 +19,22 @@ function Write-Speech([string]$Name, [scriptblock]$Read) {
     } finally {
         $stream.Close()
     }
+}
+
+if ($Commands) {
+    $phrases = @('Hey Jarvis', 'Open Coding', 'Open Email', 'Open Messaging', 'Open Reader', 'Open AI Chat',
+        'Open Markets', 'Back to HUD', 'Next page', 'Previous page', 'New chat', 'Refresh', 'Select two')
+    for ($voice = 0; $voice -lt $voices.Count; $voice++) {
+        $speaker.Voice = $voices[$voice]
+        foreach ($rate in -2, -1, 0, 1, 2) {
+            $speaker.Rate = $rate
+            foreach ($phrase in $phrases) {
+                $slug = $phrase.ToLowerInvariant().Replace(' ', '-')
+                Write-Speech "command-$voice-$rate-$slug.wav" { [void]$speaker.Speak("$phrase.", 0) }
+            }
+        }
+    }
+    return
 }
 
 for ($v = 0; $v -lt $voices.Count; $v++) {

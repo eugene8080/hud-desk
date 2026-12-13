@@ -1435,6 +1435,7 @@ export const fr: Record<Key, string> = {
   wakeListening: "À l’écoute",
   wakeSpeak: "Dites une commande",
   wakeUnknown: "Commande non reconnue",
+  wakeFailed: "Impossible d’exécuter la commande",
   wakeUnavailable: "Mot d’activation indisponible. Vérifiez la connexion directe au PC, les modèles et la transcription.",
   wakePaused: "Écoute en pause",
   wakeBatteryTitle: "Test de batterie du mot d’activation",

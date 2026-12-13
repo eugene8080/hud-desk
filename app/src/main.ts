@@ -27,8 +27,9 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContinue, aiDefaultFallbackLine, ai
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Lang, type LangPref } from './i18n';
-import { canListenForWakeWord, createWakeWord, matchWakeCommand, WAKE_COMMAND_PHRASES, type WakePhase } from './wake-word';
+import { canListenForWakeWord, createWakeWord, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
+import { markWakeTiles } from './wake-targets';
 import { guardErrorScreen } from './guard-error';
 import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
@@ -201,6 +202,18 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
     const first = new RebuildPageContainer(page as never);
     first.textObject = glassText(first.textObject);
     const json = first.toJson() as PageLike;
+    // The status line is blank until Jarvis needs to label a text-page action or report a failure.
+    if (wakeReady && (first.textObject?.length ?? 0) < 8 && (first.containerTotalNum ?? 0) < 12) {
+      const reserved = first.toJson() as PageLike;
+      const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
+      const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
+      let z = highest + 1;
+      for (const layer of layers) if (layer.zOrderIndex === undefined) layer.zOrderIndex = z++;
+      reserved.textObject = [...reserved.textObject ?? [], new TextContainerProperty({ ...WAKE_HINT, zOrderIndex: z }).toJson()];
+      reserved.containerTotalNum = layers.length + 1;
+      const overlayPage = RebuildPageContainer.fromJson(fitOutgoing(`rebuild (${kind})`, reserved));
+      if (await bridge.rebuildPageContainer(overlayPage)) return true;
+    }
     const fitted = fitOutgoing(`rebuild (${kind})`, json);
     const payload = fitted === json ? first : RebuildPageContainer.fromJson(fitted);
     const accepted = await bridge.rebuildPageContainer(payload);
@@ -994,7 +1007,7 @@ function readerHint(s: TextScreen, seconds: number | null | undefined) {
   return nativeRight(statusRight(seconds, !!s.choiceMenu, page, text => glassWidth(text) <= room, !!s.reader.coding.readOnly), HINT.width);
 }
 
-function flipReader(s: TextScreen, delta: number, refreshAtEnd = true): boolean {
+function flipReader(s: TextScreen, delta: number, refreshAtEnd = true, remount?: () => Promise<void>): boolean | Promise<boolean> {
   const pages = readerLayout(s);
   const from = s.pageTarget ?? s.offset ?? 0;
   const target = Math.max(0, Math.min(pages.length - 1, from + delta));
@@ -1012,6 +1025,12 @@ function flipReader(s: TextScreen, delta: number, refreshAtEnd = true): boolean 
     s.fineLabel = undefined;
   }
   s.reading = true; // Freeze this snapshot and its page count while browsing.
+  if (remount) {
+    s.offset = target;
+    if (target === pages.length - 1 && s.responsePage !== undefined && s.reader?.coding) s.reading = false;
+    savePlace(s);
+    return remount().then(() => true);
+  }
   s.pageTarget = target;
   if (s.pageWriting) return true;
   s.pageWriting = true;
@@ -1138,8 +1157,8 @@ async function inputHint(syncVoice = false) {
 }
 
 async function show(s: Screen, reloadText = false, repaint = false) {
-  if (wakePrompt && current === wakePrompt.cue && s !== wakePrompt.cue) {
-    // A phone action can navigate directly away from the wake prompt.
+  if (wakePrompt && !wakePrompt.dispatching && current === wakePrompt.owner) {
+    if (s === current) return; // Leave the mounted overlay intact during background repaints.
     wakePrompt = undefined;
     wakeWord.interrupt();
   }
@@ -1177,7 +1196,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   if (s.kind === 'list') {
     s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
     // Firmware list items have no text colour field. At reduced ink the app draws those choices itself.
-    if (plainList(s)) s.compat = inkLevel < INK_MAX;
+    if (plainList(s)) s.compat = inkLevel < INK_MAX || wakeEnabled && wakeReady;
     snapListCursor(s);
   }
   const previous = current;
@@ -1279,7 +1298,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     }
     // The next page of a pixel-font list (or a picker redrawn after a toggle) keeps the mounted tile page
     // when nothing but the tiles differs: no rebuild, and only the tiles whose pixels changed are sent.
-    const inPlace = !repaint && s.kind === 'list' && fineList && sameFineListPage(previous, s);
+    const inPlace = !repaint && !wakePrompt && s.kind === 'list' && fineList && sameFineListPage(previous, s);
     let accepted = inPlace || await rebuildPage(page);
     // A rejected tile page is tried once more, then the list is drawn in native text for this screen.
     if (!accepted && fineList) accepted = await rebuildPage(page);
@@ -1360,6 +1379,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
 // Draw a small-text page and upload only the tiles that changed. Returns false
 // when the screen changed meanwhile; throws if the glasses reject a tile.
 async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boolean> {
+  if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
   if (s.tickerView) return paintTickerTiles(s, page);
   if (s.hud) return paintHud(s);
   const t0 = Date.now();
@@ -1503,7 +1523,7 @@ function showTextPicker(reader: Screen, labels: string[], selected: number, onPi
       ...(heading && { headings: [0] }),
       onPreviousPage: page > 0 ? () => open(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => open(page + 1, 0) : undefined,
-      onPick: i => { if (i >= headerRows && i < items.length) onPick(start + i - headerRows); },
+      onPick: i => { if (i >= headerRows && i < items.length) return onPick(start + i - headerRows); },
       onBack: () => up ? up() : show(reader),
       ...(onHold && { onHold }),
     });
@@ -1615,10 +1635,11 @@ function openComparison(reader: TextScreen, comparison: Comparison, up?: Up, aft
   return show(screen);
 }
 
-function moveComparison(s: TextScreen, step: number) {
+function moveComparison(s: TextScreen, step: number, remount?: () => Promise<void>) {
   const count = (s.comparison === 'fonts' ? FINE_FONTS.length : TURN_BACKGROUNDS.length) + 1;
   const before = s.compareSelected ?? 0;
   s.compareSelected = (before + step + count) % count;
+  if (remount) return remount();
   // Only the tiles whose rows changed are sent again; the Native row's '>' is in its text container.
   readerWrites = readerWrites.then(async () => {
     if (current !== s) return;
@@ -1827,24 +1848,31 @@ async function loadImage(s: TextScreen) {
   await repaintImage(s);
 }
 
-function moveImage(s: TextScreen, step: number): boolean {
+function moveImage(s: TextScreen, step: number, remount?: () => Promise<void>): boolean | Promise<boolean> {
   const view = s.imageView!;
   // Zoom: sections first; Read: text pages first; then the next or previous picture.
   if (view.mode === 'zoom' && view.image && view.region + step >= 0 && view.region + step < view.regions) {
     view.region += step;
     view.image = undefined;
+    if (remount) return remount().then(() => { void loadImage(s); return true; });
     void loadImage(s);
     return true;
   }
   if (view.mode === 'read' && view.text !== undefined) {
     const { textWidth, rows } = fineLayout(smallFont);
     const pages = readerPages(fitMarkdownTables(view.text, pixelTableFit(smallFont)), fineMeasure(smallFont), textWidth, rows, Infinity).length;
-    if (view.textPage + step >= 0 && view.textPage + step < pages) { view.textPage += step; void repaintImage(s); return true; }
+    if (view.textPage + step >= 0 && view.textPage + step < pages) {
+      view.textPage += step;
+      if (remount) return remount().then(() => true);
+      void repaintImage(s);
+      return true;
+    }
   }
   if (view.count < 2) return false;
   const at = view.numbers.indexOf(view.n);
   Object.assign(view, { n: view.numbers[(at + step + view.count) % view.count], image: undefined, text: undefined,
     region: 0, regions: 1, textPage: 0, invert: undefined, note: '' });
+  if (remount) return remount().then(() => { void loadImage(s); return true; });
   void loadImage(s);
   return true;
 }
@@ -1928,7 +1956,8 @@ async function updateText(title: string, text: string, openingOffset?: number, p
   if (current?.kind !== 'text') return;
   const screen = current;
   const write = async () => {
-    const active = () => current === screen && ((position !== 'live' && !liveReply) || !screen.reader || !screen.reading);
+    const active = () => current === screen && !wakeOwnsTargets(screen) &&
+      ((position !== 'live' && !liveReply) || !screen.reader || !screen.reading);
     if (!active()) return;
     const next = { ...screen, title, text,
       openingOffset: liveReply && 'aiAnswerIndex' in liveReply ? openingOffset : openingOffset ?? screen.openingOffset,
@@ -1967,6 +1996,7 @@ async function guard(title: string, f: () => Promise<void>, back: () => void) {
   try {
     await f();
   } catch (e) {
+    if (wakeDispatching()) throw e;
     const screen = guardErrorScreen(title, e);
     await show({ kind: 'text', title: screen.title, text: screen.text, onBack: back, onClick: back });
   }
@@ -2050,15 +2080,16 @@ function snapListCursor(s: SessionMenuScreen) {
 
 // ---- Lists in the list font (2026-11-30) ----
 // What a pixel-font list shows: row 0 and the rows of a module list, or a picker's rows.
-function fineListModel(s: SessionMenuScreen): FineList {
+function fineListModel(s: SessionMenuScreen, numbered?: WakeListNumbers): FineList {
   if (s.module || s.pickHead) return {
     // The module strip in the button's place, alone on row 0 (no version, no count, no toast).
-    head: s.strip !== undefined && !s.pickHead ? { button: fineStripText(s, s.fine!), title: '', count: '' }
-      : { button: s.pickHead ?? rowZeroButton(activeModule, s), title: s.pickHead || s.find !== undefined ? '' : rowZeroTitle(), count: s.toast ?? rightLabel(s) },
+    head: s.strip !== undefined && !s.pickHead ? { button: numbered?.strip ?? fineStripText(s, s.fine!), title: '', count: '' }
+      : { button: wakeHead(s.pickHead ?? rowZeroButton(activeModule, s), numbered?.rows.get(0)), title: s.pickHead || s.find !== undefined ? '' : rowZeroTitle(), count: s.toast ?? rightLabel(s) },
     // columns[i] is screen row i + 1 (row 0 is the head); headings index screen rows.
-    rows: shownColumns(s).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1) })),
+    rows: shownColumns(s).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1),
+      title: wakeRowTitle(s, i + 1, row.title, numbered) })),
   };
-  return { items: true, rows: s.items.map((title, i) => ({ title, heading: !!s.headings?.includes(i) })) };
+  return { items: true, rows: s.items.map((title, i) => ({ title: wakeRowTitle(s, i, title, numbered), heading: !!s.headings?.includes(i) })) };
 }
 // The tiles for the list's current state. The rows' text is drawn once per content (fineListBase,
 // kept on the screen); a cursor move or a dot step only draws '>' and the dots over a copy of it.
@@ -2075,6 +2106,7 @@ let listTileWrites: Promise<unknown> = Promise.resolve();
 // The tiles are drawn when the write's turn comes, so queued swipes coalesce into the newest cursor.
 // Throws when the glasses reject a tile.
 function paintFineList(s: SessionMenuScreen): Promise<number> {
+  if (wakePrompt?.owner === s && !wakePrompt.dispatching) return Promise.resolve(0);
   const run = listTileWrites.then(async () => {
     if (current !== s || !s.fine) return 0;
     const t0 = Date.now();
@@ -2146,11 +2178,11 @@ function compatibilityMenu(screen: SessionMenuScreen, menu: object) {
 }
 const plainListRows = Math.floor(BODY.height / PICKER_ROW_HEIGHT);
 const plainListStart = (at: number) => Math.floor(Math.max(0, at) / plainListRows) * plainListRows;
-function compatibilityText(screen: SessionMenuScreen, selected = screen.selected || 0) {
+function compatibilityText(screen: SessionMenuScreen, selected = screen.selected || 0, numbered?: WakeListNumbers) {
   if (screen.dimmingSaved !== undefined) {
     const [title, ...choices] = screen.items;
     // Three spaces have the same advance as the cursor plus a space.
-    const entry = (i: number) => (i + 1 === selected ? '> ' : '   ') + choices[i];
+    const entry = (i: number) => (i + 1 === selected ? '> ' : '   ') + wakeRowTitle(screen, i + 1, choices[i], numbered);
     const spaceWidth = glassWidth(' ');
     const rows = choices.slice(0, DIMMING_LEFT_ROWS).map((_, i) => {
       const left = entry(i);
@@ -2166,19 +2198,21 @@ function compatibilityText(screen: SessionMenuScreen, selected = screen.selected
   if (plainList(screen)) {
     const first = plainListStart(selected);
     return screen.items.slice(first, first + plainListRows).map((item, row) =>
-      clipToWidth(`${row + first === selected ? '>' : ' '} ${clipBytes(item, LIST_ITEM_BYTES).replace(/\s+/g, ' ')}`, BODY.width - 12, glassWidth)).join('\n');
+      clipToWidth(`${row + first === selected ? '>' : ' '} ${clipBytes(wakeRowTitle(screen, row + first, item, numbered), LIST_ITEM_BYTES).replace(/\s+/g, ' ')}`, BODY.width - 12, glassWidth)).join('\n');
   }
   return screen.items.map((item, i) => {
     if ((screen.module || screen.pickHead) && i === 0) {
-      const left = screen.pickHead ? `  ${screen.pickHead}` : `${i === selected ? '>' : ' '} ${rowZeroText(screen)}`;
+      const label = numbered?.strip ?? wakeHead(screen.pickHead ?? rowZeroText(screen), numbered?.rows.get(0));
+      const left = `${!screen.pickHead && i === selected ? '>' : ' '} ${label}`;
       return left + nativeRight(rightLabel(screen), 576 - glassWidth(left));
     }
     if (i === 1 && listReaderTabs(screen)) {
-      return `${i === selected ? '>' : ' '} ${shownColumns(screen)[0].title}`;
+      return `${i === selected ? '>' : ' '} ${wakeRowTitle(screen, i, shownColumns(screen)[0].title, numbered)}`;
     }
     // A results list's status row: the snippet of the row under the cursor (2026-12-02).
     if (screen.statusRow && i === screen.items.length - 1) return `  ${clipBytes(screen.statusRow(selected), 46)}`;
-    return screen.headings?.includes(i) ? clipBytes(item, 48) : `${i === selected ? '>' : ' '} ${clipBytes(item, 48)}`;
+    const title = wakeRowTitle(screen, i, item, numbered);
+    return screen.headings?.includes(i) ? clipBytes(title, 48) : `${i === selected ? '>' : ' '} ${clipBytes(title, numbered?.tabs.size && i === 1 ? TEXT_BYTES : 48)}`;
   }).join('\n');
 }
 // Email loading rows (Eugene, 2026-11-27: "show a animated loading screen ... so ppl know it's
@@ -2235,6 +2269,7 @@ function startMenuSpinner(screen: SessionMenuScreen) {
   }, 3000);
 }
 async function updateSessionCursor(screen: SessionMenuScreen) {
+  if (wakePrompt?.owner === screen && !wakePrompt.dispatching) return;
   if (screen.cursorWriting) return;
   screen.cursorWriting = true;
   try {
@@ -2299,6 +2334,7 @@ let headWrite: { screen: SessionMenuScreen; revision: number; count: boolean } |
 // withCount: row 0's right label too (MENU_COUNT), when the module strip opened or closed: the strip clears it and
 // takes the whole row. A move along the strip or a new module's button rewrites the head container only.
 function paintModuleHeading(screen: SessionMenuScreen, revision: number, withCount = false) {
+  if (wakeOwnsTargets(screen)) return;
   // A pixel-font list draws row 0 from activeModule: its tile is drawn again with the cursor's.
   if (screen.fine) { if (!screen.cursorWriting) sessionCursorWrites = updateSessionCursor(screen); return; }
   if (headWrite?.screen === screen && headWrite.revision === revision) { headWrite.count ||= withCount; return; }
@@ -2391,7 +2427,11 @@ function pickListStrip(screen: SessionMenuScreen) {
   void selectReaderTab(tab).catch(e => diag((e as Error).message)).finally(() => { screen.paging = false; });
 }
 
-async function finishModuleSwitch(owner: Screen | null, revision: number) {
+function finishModuleSwitch(owner: Screen | null, revision: number) {
+  return trackWakePage(loadModuleSwitch(owner, revision));
+}
+
+async function loadModuleSwitch(owner: Screen | null, revision: number) {
   await sessionCursorWrites;
   if (current !== owner || revision !== moduleRevision) return;
   try {
@@ -2521,6 +2561,7 @@ async function setListText(mode: ReaderText) {
 }
 
 async function showModuleList(module: GlassModule, page: number, selected: number, screen: ModuleListContent, mounted?: SessionMenuScreen) {
+  if (mounted && wakeOwnsTargets(mounted)) return mounted;
   // A background refresh must leave the choosing row and the list it belongs to in place.
   if (mounted?.readerTabChoice !== undefined) return mounted;
   // A list that knows its unread count sets the button's (a loading screen keeps the last one). A list
@@ -2540,7 +2581,7 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
     // Find (2026-12-02): its label stays in row 0's right column on every page Find shows.
     find: listFinding?.module === module ? listFindLabel(listFinding, listText === 'native' ? undefined : listText) : undefined,
     menuActions: [...(screen.menuActions ?? []), listFontAction(), extraDimmingAction(LIST_DIMMING_ACTION, showModule)],
-    onPick: (i) => { if (i === 0) openStrip(list); else if (!modulePending) screen.onPick(i - 1); } };
+    onPick: (i) => { if (i === 0) return openStrip(list); if (!modulePending) return screen.onPick(i - 1); } };
   positions[module] = { page, cursor };
   if (screen.stride) moduleStrides[module] = screen.stride;
   if (!mounted) visit({ key: `list:${module}`, label: moduleLabel(module), module, open: () => showModule(undefined, true) }, false);
@@ -2554,7 +2595,8 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
   const revision = moduleRevision;
   const fontRevision = listFontRevision;
   const write = sessionCursorWrites.then(async () => {
-    if (current !== mounted || revision !== moduleRevision || fontRevision !== listFontRevision || mounted.paging || mounted.readerTabChoice !== undefined) return;
+    if (current !== mounted || revision !== moduleRevision || fontRevision !== listFontRevision || mounted.paging ||
+      mounted.readerTabChoice !== undefined || wakeOwnsTargets(mounted)) return;
     const cursor = Math.min(fresh.keepRow ?? mounted.selected ?? 0, fresh.items.length - 1);
     const onPick = (i: number) => { if (i === 0) openStrip(mounted); else if (!modulePending) pick(i - 1); };
     // Row 0's button takes the fresh unread count (moduleUnread holds what the glasses show until here).
@@ -2691,7 +2733,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
       ],
       ...(keepRow !== undefined && { keepRow }),
       items: actions.map(a => a.label),
-      onPick: i => { actions[i]?.run(); } };
+      onPick: i => actions[i]?.run() };
     await showModuleList('coding', page, selected, content, mounted);
     // The kept row places this read's cursor only: a later redraw of the cached page (a module switch back)
     // uses the cursor as it is then.
@@ -2770,7 +2812,7 @@ function mailListContent(result: MailListResult, page: number, loadingRow: boole
     onPreviousPage: page > 0 ? () => mailHome(page - 1, -1) : undefined,
     onNextPage: result.hasMore ? () => mailHome(page + 1, 1) : undefined,
     menuActions: [{ id: 1001, label: tr('refresh'), run: () => mailHome() }],
-    onPick: i => { if (!pickMailLead(i, result.mailbox) && result.items[i - lead.length]) void openMail(result.items[i - lead.length]); },
+    onPick: i => { if (!pickMailLead(i, result.mailbox) && result.items[i - lead.length]) return openMail(result.items[i - lead.length]); },
   };
 }
 
@@ -2933,7 +2975,7 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
       onPreviousPage: page > 0 ? () => chatHome(page - 1, -1) : undefined,
       onNextPage: result.hasMore && (!scanning || result.items.length === stride.size) ? () => chatHome(page + 1, 1) : undefined,
       menuActions,
-      onPick: i => { if (i === 0) pickFilter(); else if (result.items[i - 1]) void openChat(result.items[i - 1]); },
+      onPick: i => { if (i === 0) return pickFilter(); if (result.items[i - 1]) return openChat(result.items[i - 1]); },
     }, mounted);
     // A cold scan may still be filling this page or counting the remaining chats.
     if (scanning && retry < LIST_RETRIES) {
@@ -4007,6 +4049,7 @@ async function showHud() {
 }
 // Draw the HUD and send the tiles whose pixels changed (none: nothing is sent).
 async function paintHud(s: TextScreen): Promise<boolean> {
+  if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
   const frame = hudHome.frame();
   const tiles = glassTiles(wakeWord.phase() === 'listening'
     ? captionTiles(frame.tiles, tr('wakeListening'), 'scientifica') : frame.tiles);
@@ -4503,11 +4546,17 @@ function retryTickerPage(screen: TextScreen, refresh: () => unknown) {
 }
 
 // A swipe: the next or previous page; nothing past the first or the last.
-function moveTickerPage(s: TextScreen, step: number) {
+function moveTickerPage(s: TextScreen, step: number, remount?: () => Promise<void>) {
   const run = readerWrites.then(async () => {
-    if (current !== s || !s.tickerView) return false;
+    if ((!remount && current !== s) || !s.tickerView) return false;
     const next = Math.max(0, Math.min((s.offset ?? 0) + step, s.tickerView.pages.length - 1));
     if (next === (s.offset ?? 0) && s.tickerView.pendingPage === undefined) return false;
+    if (remount) {
+      s.offset = next;
+      s.tickerView.pendingPage = undefined;
+      await remount();
+      return true;
+    }
     return paintFine(s, next);
   }).catch(e => {
     diag((e as Error).message);
@@ -4691,12 +4740,14 @@ async function startDefaultAiChat(back: () => void, source: AiSource | null = nu
   if (aiStarting) return;
   const owner = current;
   if (!owner) return;
+  const revision = moduleRevision;
   aiStarting = true;
   try {
     const { engines } = await aiDesk.engines();
-    if (current !== owner) return;
+    if (current !== owner || revision !== moduleRevision) return;
     const resolved = resolveAiDefault(engines, aiDefaultEngine);
     if (!resolved.engine) {
+      if (wakeDispatching()) throw new Error(tr('aiNoEngines'));
       await show({ kind: 'text', title: moduleLabel('ai'), text: tr('aiNoEngines'), onBack: cancel, onClick: cancel });
       return;
     }
@@ -4711,7 +4762,7 @@ async function startDefaultAiChat(back: () => void, source: AiSource | null = nu
     const effort = (aiChatEngineOffered || engine.id === PHONE_AI) ? engine.effort : undefined;
     const chat = await aiDesk.create(engine.id, source?.item ?? null, source?.title, model, effort, source?.phoneText);
     if (isPhoneAi(chat.id)) phone?.refreshAiChats();
-    if (current !== owner) return;
+    if (current !== owner || revision !== moduleRevision) return;
     const notice = resolved.fallback && resolved.saved ? aiDefaultFallbackLine(resolved.saved, engine.id) : undefined;
     const result = await openAi(chat.id, back, chat, notice);
     if (result !== 'failed') return;
@@ -4720,7 +4771,10 @@ async function startDefaultAiChat(back: () => void, source: AiSource | null = nu
     moduleCache.delete('ai');
     phone?.refreshAiChats();
   } catch (error) {
-    if (current === owner) await aiNotice(error, cancel);
+    if (current === owner && revision === moduleRevision) {
+      if (wakeDispatching()) throw error;
+      await aiNotice(error, cancel);
+    }
   } finally {
     aiStarting = false;
   }
@@ -5770,13 +5824,14 @@ function shareTiles(s: TextScreen, page: number): number[][] {
   return renderFineScreen(pages[at], s.fine!, { left: s.sharePage!.hint, right: pages.length > 1 ? tr('pageCounter', at + 1, pages.length) : '' });
 }
 // A swipe on a review page longer than one page (a long title in a large font).
-function moveSharePage(s: TextScreen, step: number) {
+function moveSharePage(s: TextScreen, step: number, remount?: () => Promise<void>) {
   const run = readerWrites.then(async () => {
-    if (current !== s) return false;
+    if (!remount && current !== s) return false;
     const next = Math.max(0, Math.min((s.offset ?? 0) + step, sharePages(s).length - 1));
     if (next === (s.offset ?? 0)) return false;
     s.offset = next;
-    await paintFine(s, next);
+    if (remount) await remount();
+    else await paintFine(s, next);
     return true;
   }).catch(e => {
     diag((e as Error).message);
@@ -6132,7 +6187,9 @@ function readerTabColumns(tabs: ReaderTab[], counts: TabRowCounts): ListColumns 
     if (flags.metered) counts.metered = offline.metered;
   }
   readerTabsShown = mirrorTabs(tabs, counts, flags, counts.meteredAllowance);
-  return { marker: '', title: buildReaderTabRow(tabs, readerTab, counts, font, flags), right: '', preserveSuffix: false, readerTabs: tabs };
+  const row = { marker: '', title: buildReaderTabRow(tabs, readerTab, counts, font, flags), right: '', preserveSuffix: false, readerTabs: tabs };
+  wakeReaderRows.set(row, { tabs, selected: readerTab, counts, flags });
+  return row;
 }
 
 // Delete on the bridge (glasses and phone): POST /api/reader/delete, or on a bridge before it the old
@@ -7958,6 +8015,11 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
   }
   const s = current;
   if (!s || isBlank(glassesState)) return;
+  if (wakePrompt?.owner === s && !wakePrompt.closing) {
+    if (g.kind === 'double') glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
+    if (g.kind === 'hold') { previewHold = 'ring'; glassEvent(OsEventTypeList.LONG_PRESS_EVENT); }
+    return;
+  }
   switch (g.kind) {
     case 'tap': return previewTap(s, g.at);
     case 'double':
@@ -8791,7 +8853,7 @@ function showActionMenu(origin: Screen | null = current, selected = 0) {
       picked = true;
       if (s.kind === 'text') s.reading = false;
       const list = current;
-      void Promise.resolve(actions[i].run(() => showActionMenu(s, i))).then(() => { if (current === list) return back(); }).catch(e => diag((e as Error).message));
+      return Promise.resolve(actions[i].run(() => showActionMenu(s, i))).then(() => { if (current === list) return back(); }).catch(e => diag((e as Error).message));
     },
     onBack: () => { if (s.kind === 'text') s.reading = false; void back(); },
   });
@@ -8858,16 +8920,21 @@ function spaceShortPage(shift: boolean) {
 }
 
 // Finish the old cursor writes before the next page reuses the native containers.
-async function turnListPage(s: SessionMenuScreen, step: -1 | 1): Promise<boolean> {
+function turnListPage(s: SessionMenuScreen, step: -1 | 1, mounted: Screen = s): Promise<boolean> {
+  return trackWakePage(loadListPage(s, step, mounted));
+}
+
+async function loadListPage(s: SessionMenuScreen, step: -1 | 1, mounted: Screen): Promise<boolean> {
   const change = step < 0 ? s.onPreviousPage : s.onNextPage;
   if (!change || s.paging || (s.module && modulePending)) return false;
   s.paging = true;
   try {
     await sessionCursorWrites;
-    if (current !== s) return false;
+    if (current !== mounted) return false;
     await change();
-    return current !== s;
+    return current !== mounted;
   } catch (e) {
+    if (wakeDispatching()) throw e;
     diag((e as Error).message);
     return false;
   } finally {
@@ -9381,17 +9448,42 @@ let wakeReady = false;
 let wakeWearing: boolean | undefined;
 let wakeGlassesForeground = true;
 let wakePageActive = true;
-let wakePrompt: { owner: Screen; cue: TextScreen; mounted: Promise<void>; restoring?: Promise<void> } | undefined;
+type WakeTile = { id: number; name: string; x: number; y: number; w: number; h: number; base?: number[]; painted?: number[] };
+type WakeText = { id: number; name: string; before: string; painted: string };
+type WakeTarget = () => unknown;
+type WakeListNumbers = { rows: Map<number, number>; tabs: Map<ReaderTab, number>; strip?: string };
+const WAKE_HINT = { containerID: 8, containerName: 'jarvis-hint', xPosition: 0, yPosition: 230,
+  width: 576, height: 58, content: ' ', paddingLength: 2, isEventCapture: 0 };
+const wakeReaderRows = new WeakMap<SessionColumns, { tabs: ReaderTab[]; selected: ReaderTab; counts: TabRowCounts; flags: Partial<PhoneOnly> }>();
+let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.items; tiles: WakeTile[]; texts: WakeText[]; targets: WakeTarget[];
+  writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
+let wakeCue: Promise<void> | undefined;
+let wakeCueRevision = 0;
+const wakePageLoads = new Set<Promise<unknown>>();
 let wakeHoldPending = false;
 let wakeDictationRequests = 0;
 let manualMicClosing = 0;
 let micWrites = Promise.resolve<boolean>(true);
 
+function trackWakePage<T>(work: Promise<T>): Promise<T> {
+  wakePageLoads.add(work);
+  const done = () => { wakePageLoads.delete(work); };
+  void work.then(done, done);
+  return work;
+}
+
+function wakeDeadline<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+  let timeout: ReturnType<typeof setTimeout>;
+  const timed = new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error(message)), ms); });
+  return Promise.race([work, timed]).finally(() => clearTimeout(timeout));
+}
+
 // Finish an in-flight wake open before closing its lease. Manual dictation
 // waits for this queue before opening, then keeps its existing stop behavior.
 function wakeMic(open: boolean) {
-  const write = micWrites.then(() => open
-    ? bridge.audioControl(true, AudioInputSource.Glasses) : bridge.audioControl(false)).catch(() => false);
+  const write = micWrites.then(() => wakeDeadline(open
+    ? bridge.audioControl(true, AudioInputSource.Glasses) : bridge.audioControl(false), 2500, 'Microphone control timed out'))
+    .catch(() => false);
   micWrites = write;
   return write;
 }
@@ -9411,6 +9503,17 @@ const wakeWord = createWakeWord({
   phaseChanged: wakePhaseChanged,
   command: runWakeCommand,
   error: error => diag(`Wake word: ${(error as Error).message}`, true, 'wake-word'),
+  watchdog: () => {
+    const line = 'Hey Jarvis: no microphone audio, reopening';
+    diag(line, true, 'wake-word');
+    console.info(line);
+  },
+  timing: (command, stages) => {
+    const line = `Hey Jarvis ${typeof command === 'object' ? `select-${command.select}` : command ?? 'unmatched'} ${Object.entries(stages)
+      .map(([stage, ms]) => `${stage}=${ms.toFixed(1)}ms`).join(' ')}`;
+    diag(line, true, 'wake-word-timing');
+    console.info(line);
+  },
 });
 const wakeBattery = createWakeBattery(async () => {
   const before = glassesStatus;
@@ -9490,72 +9593,286 @@ function renderWakeBattery() {
   log.textContent = samples.join('\n');
 }
 
-function restoreWakePrompt(prompt: NonNullable<typeof wakePrompt>) {
-  return prompt.restoring ??= (async () => {
-    await prompt.mounted;
-    if (wakePrompt !== prompt) return;
-    wakePrompt = undefined;
-    if (current !== prompt.cue) return;
-    await show(prompt.owner, false, true);
-    if (prompt.owner.kind === 'text' && prompt.owner.hud && current === prompt.owner) hudHome.start();
-  })();
+function wakeHead(value: string, number?: number) {
+  if (!number) return value;
+  return value.startsWith('[') ? value.replace('[', `[${number} `) : `${number} ${value}`;
+}
+
+function wakeRowTitle(screen: SessionMenuScreen, row: number, title: string, numbered?: WakeListNumbers) {
+  if (!numbered) return title;
+  const tabs = row === 1 && screen.columns && wakeReaderRows.get(screen.columns[0]);
+  if (tabs && numbered.tabs.size) {
+    return buildReaderTabRow(tabs.tabs, screen.readerTabChoice ?? tabs.selected, tabs.counts,
+      screen.fine ?? 'native', tabs.flags, screen.readerTabChoice !== undefined, numbered.tabs);
+  }
+  const number = numbered.rows.get(row);
+  return number ? `${number}. ${title}` : title;
+}
+
+function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => number): WakeListNumbers {
+  const numbered: WakeListNumbers = { rows: new Map(), tabs: new Map() };
+  if (screen.strip !== undefined) {
+    numbered.strip = modules.map(module => {
+      const number = add(() => module === activeModule ? closeStrip(screen) : choosePhoneModule(module));
+      const label = `${number} ${moduleLabel(module)}`;
+      return screen.strip === module ? `[${label}]` : label;
+    }).join('  ');
+    return numbered;
+  }
+  const tabs = screen.columns && wakeReaderRows.get(screen.columns[0]);
+  const addTabs = () => {
+    if (!tabs) return;
+    for (const tab of tabs.tabs) numbered.tabs.set(tab, add(() => {
+      closeReaderTabStrip(screen);
+      if (tab !== readerTab) return selectReaderTab(tab);
+    }));
+  };
+  if (screen.readerTabChoice !== undefined) { addTabs(); return numbered; }
+  const first = !screen.fine && screen.compat && plainList(screen) ? plainListStart(screen.selected ?? 0) : 0;
+  const rows = screen.dimmingSaved !== undefined ? screen.items.length : screen.fine ? fineListLayout(screen.fine).rows
+    : first || plainList(screen) ? plainListRows : 10;
+  for (let row = first; row < Math.min(first + rows, screen.items.length); row++) {
+    if (row === 1 && tabs) {
+      addTabs();
+      continue;
+    }
+    if (!listRowSelectable(screen, row) || (row === 0 && screen.pickHead && !screen.module) ||
+        (row === screen.items.length - 1 && screen.statusRow)) continue;
+    if (row === 0 && screen.module && modules.length < 2) continue;
+    numbered.rows.set(row, add(() => pickGlassListRow(screen, row)));
+  }
+  return numbered;
+}
+
+function wakeNativeText(screen: SessionMenuScreen, numbered: WakeListNumbers): [string, string][] {
+  if (screen.compat) return [[BODY.containerName, compatibilityText(screen, screen.selected, numbered)]];
+  const result: [string, string][] = [];
+  const head = numbered.strip ?? wakeHead(screen.pickHead ?? rowZeroText(screen), numbered.rows.get(0));
+  if (numbered.rows.has(0) || numbered.strip) result.push([HEAD.containerName, head]);
+  if (numbered.rows.size || numbered.tabs.size) result.push([BODY.containerName,
+    menuNativeText(shownColumns(screen).map((row, i) => ({ ...row, title: wakeRowTitle(screen, i + 1, row.title, numbered) })))]);
+  return result;
+}
+
+function wakeHudTiles(tiles: number[][], add: (run: WakeTarget) => number) {
+  const { report } = hudHome.frame();
+  const rail = report.slots.find(slot => slot.kind === 'modules');
+  if (!rail) return tiles;
+  const labels = hudHome.data().modules as string[];
+  const [left, top, right, bottom] = rail.box;
+  const step = (right - left) / modules.length;
+  const marks = modules.map((module, i) => {
+    const target = report.texts.find(text => text.slot === rail.id && text.text === labels[i]);
+    const x = target ? (target.x0 + target.x1) / 2 : left + step * (i + 0.5);
+    const y0 = target?.y0 ?? top, y1 = target?.y1 ?? bottom;
+    return { number: add(() => openFromHud(module)), x, y: y0 >= 16 ? y0 - 15 : y1 + 3 };
+  });
+  return markWakeTiles(tiles, marks, inkByte(inkLevel));
+}
+
+function wakeTextActions(screen: TextScreen, add: (run: WakeTarget) => number) {
+  const labels: string[] = [];
+  const addAction = (label: string, run: WakeTarget) => labels.push(`${add(run)} ${label}`);
+  const reader = screen.reader;
+  const actions = reader instanceof ChatReader ? chatPageActions(screen) : [];
+  if (reader instanceof ChatReader && actions.length) {
+    for (const action of actions) addAction(chatActionWord(action), () => runChatAction(screen, reader, action));
+  } else if (screen.onClick) addAction(tr('commandQuickOpenTitle'), screen.onClick);
+  if (screen.menuActions?.length) addAction(tr('readerMoreActions'), () => showActionMenu(screen));
+  return labels.join('   ');
+}
+
+function sameWakePixels(a: ArrayLike<number>, b: ArrayLike<number>) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>, note?: string) {
+  const add = (run: WakeTarget) => { prompt.targets.push(run); return prompt.targets.length; };
+  const owner = prompt.owner;
+  let texts: [string, string][] = [];
+  let tiles: number[][] | undefined;
+  if (note !== undefined) texts = [[WAKE_HINT.containerName, note]];
+  else if (owner.kind === 'list') {
+    const numbered = wakeListNumbers(owner, add);
+    if (owner.fine) {
+      const model = fineListModel(owner, numbered);
+      tiles = glassTiles(fineListTiles(model, owner.fine, INK_MAX, owner.selected ?? 0, owner.menuFrame ?? 0));
+    } else texts = wakeNativeText(owner, numbered);
+  } else if (owner.hud && prompt.tiles.length === 4) {
+    tiles = wakeHudTiles(prompt.tiles.map(tile => tile.base!), add);
+  } else texts = [[WAKE_HINT.containerName, `Jarvis  ${wakeTextActions(owner, add)}`.trim()]];
+  for (const [name, painted] of texts) {
+    if (wakePrompt !== prompt || prompt.closing || glassesState.items !== prompt.page) return;
+    const item = prompt.page.find(item => item.name === name);
+    if (item?.kind !== 'text' || painted === item.content) continue;
+    const before = item.content;
+    if (await upgradeText(new TextContainerUpgrade({ containerID: item.id, containerName: name, content: painted }))) {
+      prompt.texts.push({ id: item.id, name, before, painted });
+    }
+  }
+  if (!tiles) return;
+  for (const [i, tile] of prompt.tiles.entries()) {
+    if (wakePrompt !== prompt || prompt.closing || glassesState.items !== prompt.page) return;
+    const pixels = tiles[i];
+    if (sameWakePixels(pixels, tile.base!)) continue;
+    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id,
+      containerName: tile.name, imageData: pixels }));
+    if (result !== ImageRawDataUpdateResult.success) throw new Error('Glasses rejected Jarvis numbers');
+    tile.painted = pixels;
+  }
+}
+
+async function closeWakePrompt(prompt: NonNullable<typeof wakePrompt>) {
+  if (prompt.closing) return;
+  prompt.closing = true;
+  await prompt.writes.catch(() => {});
+  if (wakePrompt !== prompt) return;
+  wakePrompt = undefined;
+  await clearWakeMarks(prompt);
+}
+
+async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
+  const isMounted = () => current === prompt.owner && glassesState.items === prompt.page;
+  for (const text of prompt.texts.reverse()) {
+    if (!isMounted()) return;
+    const actual = prompt.page.find(item => item.name === text.name);
+    if (actual?.kind === 'text' && actual.content === text.painted) {
+      await upgradeText(new TextContainerUpgrade({ containerID: text.id, containerName: text.name, content: text.before || ' ' }));
+    }
+  }
+  for (const tile of prompt.tiles) {
+    if (!isMounted()) return;
+    const actual = prompt.page.find(item => item.name === tile.name);
+    if (tile.painted && tile.base && actual?.kind === 'image' && actual.data && sameWakePixels(actual.data, tile.painted)) {
+      await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id,
+        containerName: tile.name, imageData: tile.base }));
+      tile.painted = undefined;
+    }
+  }
+  prompt.texts.length = 0;
 }
 
 function wakePhaseChanged(phase: WakePhase) {
   renderWakeStatus();
-  if (current?.kind === 'text' && current.hud) void repaintHud(current);
-  if (phase === 'command' && current) {
-    const owner = current;
-    const dismiss = () => {
-      wakeBattery.interrupt();
-      wakeWord.interrupt();
-    };
-    const cue: TextScreen = { kind: 'text', title: 'Hey Jarvis', text: tr('wakeSpeak'), onClick: dismiss, onBack: dismiss };
-    const prompt = { owner, cue, mounted: Promise.resolve() };
-    wakePrompt = prompt;
-    prompt.mounted = show(cue).catch(error => {
-      if (wakePrompt === prompt) { wakePrompt = undefined; wakeWord.interrupt(); }
-      diag((error as Error).message);
-    });
+  if (phase !== 'command' && !wakePrompt && current?.kind === 'text' && current.hud) void repaintHud(current);
+  if (phase === 'command') {
     wakeBattery.interrupt();
-  } else if ((phase === 'idle' || phase === 'unavailable') && wakePrompt) {
-    void restoreWakePrompt(wakePrompt).catch(error => diag((error as Error).message));
+    // Let an in-flight page finish before claiming it as the cue's return page.
+    const pending = Promise.allSettled([...wakePageLoads, pageBuilds, sessionCursorWrites, readerWrites, listTileWrites]);
+    const revision = ++wakeCueRevision;
+    const opening = (async () => {
+      await wakeDeadline(pending, 12_000, 'Previous page load timed out');
+      if (revision !== wakeCueRevision || !current) return;
+      const owner = current;
+      // Firmware list rows cannot be updated individually. Use the already
+      // supported compact text layout if this screen predates enabling Jarvis.
+      if (owner.kind === 'list' && plainList(owner) && !owner.fine && !owner.compat) await show(owner, false, true);
+      if (revision !== wakeCueRevision || current !== owner) return;
+      const page = glassesState.items;
+      const tiles: WakeTile[] = page.flatMap(item => {
+        if (item.kind !== 'image') return [];
+        return item.name.startsWith('fine-') && item.data ? [{ ...item, base: Array.from(item.data) }] : [];
+      });
+      const prompt: NonNullable<typeof wakePrompt> = { owner, module: activeModule, page, tiles, texts: [], targets: [], writes: Promise.resolve() };
+      wakePrompt = prompt;
+      prompt.writes = paintWakeTargets(prompt);
+      await prompt.writes;
+    })();
+    return wakeCue = opening;
+  } else if (phase === 'idle' || phase === 'unavailable') {
+    wakeCueRevision++;
+    wakeCue = undefined;
+    if (wakePrompt) void closeWakePrompt(wakePrompt).catch(error => diag((error as Error).message));
   }
   if (phase === 'unavailable') wakeBattery.interrupt();
 }
 
-async function runWakeCommand(text: string, active: () => boolean) {
+function wakeDispatching() {
+  return wakePrompt?.dispatching && current === wakePrompt.owner && glassesState.items === wakePrompt.page;
+}
+
+function wakeOwnsTargets(screen: Screen) {
+  return wakePrompt?.owner === screen && !wakePrompt.dispatching && !wakePrompt.closing;
+}
+
+async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean) {
+  await wakeCue;
   const prompt = wakePrompt;
-  if (!prompt) return;
-  await prompt.mounted;
-  if (!active() || current !== prompt.cue || wakePrompt !== prompt) return;
-  const command = matchWakeCommand(text);
-  if (!command) {
-    prompt.cue.text = tr('wakeUnknown');
-    await show(prompt.cue);
-    await new Promise(resolve => setTimeout(resolve, 1700));
+  if (!prompt || !active() || prompt.closing || current !== prompt.owner) return;
+  if (command && (typeof command !== 'object' || prompt.targets[command.select - 1])) {
+    prompt.dispatching = true;
+    try {
+      await prompt.writes;
+      if (!active() || prompt.closing || current !== prompt.owner) return;
+      const changed = await wakeDeadline(dispatchWakeCommand(command, prompt), 15_000, 'Command page load timed out');
+      if (!active() || wakePrompt !== prompt) return;
+      if (changed) { await closeWakePrompt(prompt); return; }
+      failed = true;
+    } catch (error) {
+      cancelModuleSwitch();
+      failed = true;
+      diag(`Hey Jarvis: ${(error as Error).message}`, true, 'wake-word');
+      if (active() && wakePrompt === prompt && current !== prompt.owner) {
+        if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
+        await show(prompt.owner, false, true);
+        if (prompt.owner.kind === 'text' && prompt.owner.hud && current === prompt.owner) hudHome.start();
+        prompt.page = glassesState.items;
+      }
+    } finally { prompt.dispatching = false; }
   }
-  if (!active() || wakePrompt !== prompt) return;
-  await restoreWakePrompt(prompt);
-  if (!active() || current !== prompt.owner) return;
-  const s = current;
+  if (!active() || wakePrompt !== prompt || current !== prompt.owner) return;
+  if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
+  const note = tr(failed ? 'wakeFailed' : 'wakeUnknown');
+  await clearWakeMarks(prompt);
+  await paintWakeTargets(prompt, note);
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  await closeWakePrompt(prompt);
+}
+
+async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>): Promise<boolean> {
+  const s = prompt.owner;
+  const changed = () => current !== s || glassesState.items !== prompt.page;
+  const remount = async () => {
+    if (wakeDispatching() && wakePrompt === prompt) await show(s, false, true);
+  };
+  if (typeof command === 'object') {
+    await prompt.targets[command.select - 1]();
+    return true;
+  }
   switch (command) {
-    case 'hud': await showHud(); break;
-    case 'next': case 'previous': await turnGlassPage(s, command === 'next' ? 1 : -1, false); break;
+    case 'hud': await showHud(); return true;
+    case 'next': case 'previous': {
+      const step = command === 'next' ? 1 : -1;
+      if (s.kind === 'list') return turnListPage(s, step);
+      if (s.imageView) return moveImage(s, step, remount);
+      if (s.comparison) { await moveComparison(s, step, remount); return true; }
+      if (s.sharePage) return moveSharePage(s, step, remount);
+      if (s.tickerView) return moveTickerPage(s, step, remount);
+      return s.reader ? flipReader(s, step, false, remount) : false;
+    }
     case 'refresh':
-      if (s.kind === 'text' && s.hud) await hudHome.feed.tick();
-      else if (s.kind === 'text' && s.reader) await refreshReader(s);
-      else await s.menuActions?.find(action => action.id === 1001)?.run();
-      break;
+      if (s.kind === 'text' && s.hud) { await hudHome.feed.tick(); await remount(); if (current === s) hudHome.start(); }
+      else if (s.kind === 'text' && (s.reader?.coding || s.reader?.refreshOnEnd)) {
+        const loaded = await s.reader.load();
+        if (wakePrompt !== prompt || !wakeDispatching()) return false;
+        if (s.reader instanceof ChatReader) { s.reader.clearNotice(); s.reader.clearCarriedTranscribed(); }
+        Object.assign(s, loaded, { pages: undefined, offset: undefined, pageText: undefined, reading: false, tail: true });
+        await remount();
+        if (s.reader instanceof ChatReader && current === s) void translateChat(s, s.reader);
+      } else await s.menuActions?.find(action => action.id === 1001)?.run();
+      return changed();
     case 'newChat':
-      if (!modules.includes('ai')) break;
-      await choosePhoneModule('ai');
-      if (activeModule === 'ai' && active()) await startDefaultAiChat(() => { void aiHome(); });
-      break;
+      if (!modules.includes('ai')) return false;
+      if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
+      await startDefaultAiChat(() => { void aiHome(); });
+      return changed();
     case 'coding': case 'email': case 'chat': case 'reader': case 'ai': case 'markets':
-      if (activeModule === command && !(s.kind === 'text' && s.hud)) await showModule();
-      else await choosePhoneModule(command);
-      break;
+      if (!modules.includes(command)) return false;
+      if (activeModule === command && !modulePending) await showModule(undefined, true);
+      else await finishModuleSwitch(s, selectModule(command));
+      return changed();
   }
 }
 
@@ -10176,14 +10493,22 @@ function onEvent(e: EvenHubEvent) {
   const s = current;
   if (!s) return;
   const prompt = wakePrompt;
-  if (prompt?.cue === s && type === OsEventTypeList.LONG_PRESS_EVENT) {
-    wakeHoldPending = true;
-    reconcileWakeWord();
-    void restoreWakePrompt(prompt).then(() => {
-      const replay = wakeHoldPending && current === prompt.owner && wakeForeground();
-      wakeHoldPending = false;
-      if (replay) onEvent(e);
-    }).catch(error => diag((error as Error).message)).finally(reconcileWakeWord);
+  if (prompt?.owner === s && !prompt.closing) {
+    if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
+      if (prompt.dispatching) cancelModuleSwitch();
+      wakeWord.interrupt();
+    }
+    if (type === OsEventTypeList.LONG_PRESS_EVENT) {
+      wakeHoldPending = true;
+      // Release the overlay and microphone before replaying the user's dictation hold.
+      const closed = closeWakePrompt(prompt);
+      reconcileWakeWord();
+      void closed.then(() => {
+        const replay = wakeHoldPending && current === prompt.owner && wakeForeground();
+        wakeHoldPending = false;
+        if (replay) onEvent(e);
+      }).catch(error => diag((error as Error).message)).finally(reconcileWakeWord);
+    }
     return;
   }
   // Finish old-page cursor writes before reusing the same native containers.
@@ -10281,26 +10606,26 @@ function onEvent(e: EvenHubEvent) {
   }
   if (type !== OsEventTypeList.CLICK_EVENT) return;
   if (s.kind === 'list') {
-    // 先頭項目(0)も既定値として省かれうる
-    if (appListCursor(s)) {
-      const index = e.listEvent?.currentSelectItemIndex ?? s.selected ?? 0;
-      // Row 0 is the module button: a click opens the module strip (2026-12-10; it cycled to the next module before).
-      if (s.module && index === 0) { openStrip(s); return; }
-      const tabs = index === 1 && listReaderTabs(s);
-      if (tabs && !modulePending) {
-        s.readerTabChoice = selectedReaderTab(tabs, readerTab);
-        paintReaderTabStrip(s);
-        return;
-      }
-      // The opened row is the list position: back returns to it and j/k in the reader move from it.
-      if (s.module) { positions[s.module].cursor = index; phone?.renderLists(); }
-      // Finish in-flight cursor writes before reusing BODY on the next page.
-      void sessionCursorWrites.then(() => { if (current === s) s.onPick(index); });
-    }
-    else if (e.listEvent) s.onPick(e.listEvent.currentSelectItemIndex ?? 0);
+    if (appListCursor(s)) void pickGlassListRow(s, e.listEvent?.currentSelectItemIndex ?? s.selected ?? 0);
+    else if (e.listEvent) void pickGlassListRow(s, e.listEvent.currentSelectItemIndex ?? 0);
   } else {
     s.onClick?.();
   }
+}
+
+async function pickGlassListRow(screen: SessionMenuScreen, index: number) {
+  if (current !== screen || !listRowSelectable(screen, index)) return;
+  if (screen.module && index === 0) { openStrip(screen); return; }
+  const tabs = index === 1 && listReaderTabs(screen);
+  if (tabs && !modulePending) {
+    screen.readerTabChoice = selectedReaderTab(tabs, readerTab);
+    paintReaderTabStrip(screen);
+    return;
+  }
+  // The opened row is the list position: Back returns to it, and j/k navigate from it.
+  if (screen.module) { positions[screen.module].cursor = index; phone?.renderLists(); }
+  if (appListCursor(screen)) await sessionCursorWrites;
+  if (current === screen) return screen.onPick(index);
 }
 
 // ---- 接続設定(スマホ側の画面) ----
@@ -10953,7 +11278,7 @@ async function main() {
   // (glasses-mirror.ts, 2026-12-01).
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
   const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = WAKE_COMMAND_PHRASES.join(' · ');
+  if (wakeCommands) wakeCommands.textContent = ['select 1–20', ...WAKE_COMMAND_PHRASES].join(' · ');
   $('wake-word-enabled')?.addEventListener('change', () => {
     wakeEnabled = $('wake-word-enabled').checked;
     if (wakeBattery.mode()) wakeBattery.interrupt();
@@ -11444,6 +11769,11 @@ async function main() {
     // filter checkbox on the phone page must not swallow the arrows).
     const editing = !!target && (['TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable === true ||
       (target.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes((target as HTMLInputElement).type)));
+    if (!editing && wakePrompt?.owner === current && !wakePrompt.closing) {
+      if (arrow === 'Escape') wakeWord.interrupt();
+      ev.preventDefault();
+      return;
+    }
     const c = composing;
     if (c) {
       const inDraft = editing && composeFieldsOf(c.draft).some(field => fieldId(c.draft, field) === target!.id);

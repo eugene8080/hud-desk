@@ -2,13 +2,15 @@
 
 Updated: 2026-12-13 UTC
 
-The **Hey Jarvis wake word** switch is off by default in **Settings → HUD home**. With the switch on, a configured direct PC bridge and the glasses in use, the phone and HUD home display **Listening**. Say **Hey Jarvis**, wait for **Say a command**, then speak one command in English. The app captures up to four seconds after detection and uses the bridge's selected transcription path. An unmatched transcript shows **Not a command**.
+The **Hey Jarvis wake word** switch is off by default in **Settings → Hey Jarvis**. The card also shows the listening status, command examples and battery test. With the switch on, a directly paired PC bridge and the glasses in use, the phone and HUD display **Listening**. Say **Hey Jarvis**. Numbers appear beside the available targets on the current view. Say **Select four**, **Number four**, or **Four** to activate target 4. The app accepts the displayed number in English, including common speech-to-text variants such as **to**, **too** and **for**.
 
 | Navigation | Actions on the current view |
 | --- | --- |
 | Open Coding, Open Email, Open Messaging, Open Reader, Open AI Chat, Open Markets, Back to HUD | Next page, Previous page, New chat, Refresh |
 
 New chat opens a new AI Chat with the configured default. Paging and refresh use the existing page controls where available. Commands can tolerate one small spelling error in a longer word. The app matches the whole phrase and accepts no dictated messages or arbitrary actions as wake commands.
+
+Numbers follow the visible rows, including the individual Reader tabs, the in-app Action Menu and HUD rail. Reader actions such as a chat's image and link are available from the action line when that page offers them. The firmware owns the long-press menu. Open the equivalent in-app Action Menu with `Ctrl+,` or a phone-preview hold on a page with a menu. Native app lists patch their text and pixel pages patch their tiles, so the phone preview follows the numbered page. A firmware-rendered plain list already on screen when Jarvis is enabled uses the app's compact text layout on its first wake. Double-click clears the numbers. An unmatched or unavailable command briefly shows a one-line note on the source screen.
 
 ## Licence and runtime
 
@@ -21,7 +23,7 @@ OpenWakeWord's implementation is Apache-2.0. The upstream project licenses its b
 
 The installed CLI accepted the 1.05 MB candidate package. Even Hub's published CLI upload limit is 100 MB. Both runtime placements fit on size alone. The bridge keeps inference off the phone and lets this prototype reuse the existing transcription route. The phone still keeps the glasses audio stream and the private network connection active, so the PC CPU figure cannot predict battery drain. [Even Hub upload validation](https://hub.evenrealities.com/docs/cli/scripting) · [Even G2 microphone format](https://hub.evenrealities.com/docs/enterprise/evenhub#microphone-audio) · [ONNX Runtime Web deployment](https://onnxruntime.ai/docs/tutorials/web/deploy.html) · [Pinned WASM assets](https://unpkg.com/onnxruntime-web@1.23.2/dist/?meta)
 
-While listening, the phone sends short PCM packets to the paired PC's authenticated, private wake-word endpoint. The worker keeps a short rolling audio context in memory. It stops scoring at a wake and discards that context. The following command PCM goes to ordinary transcription, which may use a cloud speech engine if the bridge is configured for one. A hold or active dictation has microphone priority. Listening also pauses on a reported not-worn, in-case or disconnected state, or when the glasses page or phone WebView leaves the foreground. A bridge lease expires after eight seconds with no packets.
+While listening, the phone sends 16 kHz mono PCM packets to the paired PC's authenticated, private wake-word endpoint. The detector resets its audio context for each lease and can reuse the loaded ONNX models. After a wake, the bridge checks 20 ms energy frames for speech and returns an endpoint after 480 ms of quiet. The app retains a four-second cap and sends the captured command once to the configured transcription engine. The bridge warms local Whisper on first listen. Cloud transcription uses the configured provider. A hold or active dictation has microphone priority. Listening also pauses on a reported not-worn, in-case or disconnected state, or when the glasses page or phone WebView leaves the foreground. The app waits for the previous detector stop acknowledgement before taking a new lease. When listening receives no PCM for three seconds, it logs the interruption and cycles the microphone. The app also tries one reopen after 700 ms without PCM after the numbers appear. A bridge lease expires after eight seconds without packets.
 
 ## Set up the PC for non-commercial evaluation
 
@@ -64,11 +66,51 @@ python bridge/wake-word.py .local/wake-word --negative .local/wake-word/audio/ne
 python bridge/wake-word.py .local/wake-word --negative .local/wake-word/audio/negative.wav --threshold 0.50 $positives
 ```
 
-The benchmark counts at most one wake per four-second capture window and resets the detector after it. The official G2 simulator used invented sessions and a fixture detection and transcript. It displayed **Listening**, displayed **Say a command**, and opened Coding for “Open Coding.” The screenshots were sent to Telegram. The detector itself was measured with the actual ONNX models.
+The benchmark counts at most one wake per four-second capture window and resets the detector after it. For the original prototype, the official G2 simulator used invented sessions, a fixture wake and transcript, and the actual page renderer. The detector benchmark used the pinned ONNX models.
+
+### Round 2 latency
+
+The Windows fixture compared the 1.0.316 bridge detector to the updated detector through the authenticated `/api/wake-word` and `/api/transcribe` HTTP routes. It used both desktop SAPI voices at five speeds for each phrase (ten samples per phrase), the pinned ONNX assets, and warm CPU Whisper `base.en` with its Silero VAD. The replay advanced through the audio without real-time sleeps. Audio stages use the fixture's sample clock, wake delay includes the triggering packet's measured HTTP round trip, and transcription and matching use wall time. Cue and page timings use a separate official simulator run with scripted transcripts and the same artificial module-fetch delay in both versions.
+
+| Stage, median milliseconds | 1.0.316 | Round 2 |
+| --- | ---: | ---: |
+| Listening lease setup | 379 | 1 |
+| Wake after the phrase ends | 69 | 52 |
+| Command capture | 4,000 | 1,760 |
+| Speech ends after capture starts | 1,210 | 1,210 |
+| Silence after speech before capture closes | 2,795 | 555 |
+| Bridge transcription | 696 | 688 |
+| Command matching | <1 | <1 |
+
+In the simulator, HUD-to-Coding cue time was 4 ms for the original full-screen cue and 24 ms for the new multi-tile HUD numbering. Native list numbering took 4–5 ms on the measured page actions. Final transcript to accepted destination rebuild took 50 ms before and 4 ms after for HUD-to-Coding (three baseline and seven updated runs, including a cold list load in each). Coding-to-HUD took 7 ms before and 3 ms after. Both transitions went from two rebuilds after the transcript to one. The updated run also completed 34 commands, including a wake during a delayed Email load, a forced PCM stall, repeated paging, and numbered HUD selection. Native list, HUD and phone Settings screenshots went to Telegram. Physical glasses timing and battery measurements are open.
+
+The eleven existing commands matched 105/110 samples in both versions. The five misses were generated variants of **Back to HUD**. The ten **Select two** fixtures all matched with the new grammar. Their median capture fell from 4,000 to 1,760 ms and transcription stayed at about 0.52 s. The 1.0.316 comparison for that phrase measures its capture and transcription path with the new matcher applied to the result.
+
+| Command, ten clips each | Round 2 capture (ms) | Whisper before → after (ms) |
+| --- | ---: | ---: |
+| Open Coding | 1,760 | 593 → 595 |
+| Open Email | 1,760 | 796 → 779 |
+| Open Messaging | 1,920 | 698 → 685 |
+| Open Reader | 1,600 | 714 → 704 |
+| Open AI Chat | 2,000 | 787 → 743 |
+| Open Markets | 1,920 | 789 → 748 |
+| Back to HUD | 1,760 | 691 → 703 |
+| Next page | 1,760 | 664 → 695 |
+| Previous page | 2,000 | 570 → 578 |
+| New chat | 1,600 | 610 → 616 |
+| Refresh | 1,600 | 696 → 658 |
+| Select two | 1,760 | 520 → 523 |
+
+To repeat the HTTP comparison, generate the command clips, configure the local Whisper binaries and model as usual, and run the benchmark from the repo root. `--numbered` runs the ten numbered-selection clips only.
+
+```powershell
+pwsh -NoProfile -File scripts/wake-word-samples.ps1 -Commands
+node scripts/benchmark-wake-word-round2.mjs
+```
 
 ## Battery test on glasses and phone
 
-1. With the glasses worn and HUD Desk in the foreground, turn Hey Jarvis off. Open **Diagnostics → Wake-word battery test** in the phone Settings and select **Start battery test**. Keep the glasses and phone unplugged and use the same display brightness throughout both runs.
+1. With the glasses worn and HUD Desk in the foreground, turn Hey Jarvis off. Open **Settings → Hey Jarvis → Wake-word battery test** and select **Start battery test**. Keep the glasses and phone unplugged and use the same display brightness throughout both runs.
 2. Run for at least 30 minutes, then stop. The log records UTC timestamps and battery levels at start, every five minutes and at stop. The summary reports each device's battery percentage points lost per hour from its first and last readable samples. A dash denotes insufficient readings.
 3. Turn Hey Jarvis on and wait for **Listening**. Repeat for the same duration and keep HUD Desk and both screens in comparable conditions. Leave the phone page open to keep both runs and copy the summaries and log.
 
