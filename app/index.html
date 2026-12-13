@@ -528,7 +528,8 @@
       #news-presets { display: flex; gap: var(--gap); align-items: center; margin: 8px 0; }
       #news-presets select { flex: 1; min-width: 0; }
       #news-kind { width: 100%; margin: 4px 0 8px; }
-      #news-status, #news-list .note { overflow-wrap: anywhere; }
+      #news-status, #news-add-free-status, #news-list .note { overflow-wrap: anywhere; }
+      #news-add-free-status:empty { margin: 0; }
       #news-add-free.link { background: transparent; border: 0; padding: 4px 0; color: inherit; font-size: var(--s1); text-decoration: underline; }
       #library-suggestions button { display: block; width: 100%; margin: 4px 0; text-align: left; overflow-wrap: anywhere; }
       .reader-folder { margin: var(--gap) 0; padding-block: var(--gap); border-bottom: 1px solid var(--line); }
@@ -1301,10 +1302,11 @@
         <!-- News feeds (2026-12-07; app/src/phone-news.ts): full articles from a news feed, kept ready on the PC. -->
         <div id="news-feeds" class="reader-folder" hidden>
           <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-news-toggle" aria-expanded="false" aria-controls="part-news-fold"><span class="card-tt" data-i18n="newsFeedsTitle">News feeds</span><span class="chev" aria-hidden="true"></span></button></h5>
+          <button type="button" id="news-add-free" data-i18n="newsAddFreePapers" hidden>Add free papers</button>
+          <p class="note" id="news-add-free-status" role="status"></p>
           <div id="part-news-fold" hidden>
           <p class="note" data-i18n="newsFeedsNote">Read your papers in Reader under Feed or Metered.</p>
           <div id="news-list"></div>
-          <button type="button" id="news-add-free" data-i18n="newsAddFreePapers" hidden>Add free papers</button>
           <div id="news-presets">
             <select id="news-preset" aria-label="Add a news source" data-i18n-aria="newsAddSource"></select>
             <button type="button" class="sec" id="news-preset-add" data-i18n="newsAddButton">Add</button>

@@ -145,7 +145,7 @@ type Screen = (
       // The module strip (2026-12-10): while set, row 0 shows every offered module with this one bracketed under the
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
-      strip?: GlassModule }
+      strip?: GlassModule; readerTabChoice?: ReaderTab }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
@@ -636,10 +636,9 @@ async function selectReaderTabFromPhone(tab: ReaderTab) {
   if (!modules.includes('reader')) throw new Error(tr('readerUnavailable'));
   await enterReaderFromPhone();
   const tabs = readerTabsNow();
-  if (tabs.length < 2 || !tabs.includes(tab) || tab === readerTab) return;
-  saveReaderTab(tab);
-  positions.reader.page = 0;
-  await readerHome(0, 1);
+  if (tabs.length < 2 || !tabs.includes(tab)) return;
+  if (current?.kind === 'list') closeReaderTabStrip(current);
+  if (tab !== readerTab) await selectReaderTab(tab);
 }
 const readerLead = () => readerTabsNow().length > 1 ? 1 : 0;
 // The bridge sorts the chat list (2026-12-02; capabilities.chatSort): kept here, as the capabilities
@@ -1146,7 +1145,10 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   }
   // The module strip lives only while its page stays on screen: a list shown again after another page (back from an
   // opened item, a phone pick) starts with row 0 as usual. A repaint of the page on screen keeps it.
-  if (s.kind === 'list' && s.strip !== undefined && current !== s) s.strip = undefined;
+  if (s.kind === 'list' && current !== s) {
+    s.strip = undefined;
+    s.readerTabChoice = undefined;
+  }
   // The HUD home reads and redraws only while it is on the glasses.
   if (!(s.kind === 'text' && s.hud)) hudHome.stop();
   // Find in a list (2026-12-02) ends when anything but its module's list is shown (an opened item, another
@@ -1974,6 +1976,7 @@ async function guard(title: string, f: () => Promise<void>, back: () => void) {
 
 
 type SessionMenuScreen = Extract<Screen, { kind: 'list' }>;
+type ListColumns = SessionColumns & { readerTabs?: readonly ReaderTab[] };
 // count: row 0's right label, the page's range ('1-8 of 56', session-list.ts rangeLabel); unread:
 // the number on row 0's button ('[Email {388}]'). A list without a count (Email's loading screen, an
 // unavailable module) is never cached.
@@ -2019,6 +2022,11 @@ function fineStripText(s: SessionMenuScreen, font: FineFont): string {
 // The rows a list draws: a results list's last row is its status row, the snippet of the row under the cursor.
 function shownColumns(s: SessionMenuScreen): SessionColumns[] {
   const columns = s.columns ?? [];
+  const tabs = listReaderTabs(s);
+  if (s.readerTabChoice !== undefined && tabs) {
+    const title = buildReaderTabRow(tabs, s.readerTabChoice, { saved: 0 }, s.fine ?? 'native', {}, true);
+    return [{ ...columns[0], title }, ...columns.slice(1)];
+  }
   if (!s.statusRow || !columns.length) return columns;
   return [...columns.slice(0, -1), { marker: '', title: s.statusRow(s.selected ?? 0), right: '' }];
 }
@@ -2071,7 +2079,7 @@ function paintFineList(s: SessionMenuScreen): Promise<number> {
     if (current !== s || !s.fine) return 0;
     const t0 = Date.now();
     // What a swipe, a dot step, a toast, a module switch or a strip move on row 0 changes.
-    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${inkLevel}`;
+    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${s.readerTabChoice ?? ''}|${inkLevel}`;
     let drawn = state();
     let tiles = fineListScreenTiles(s);
     // The cursor's tile first: the left tile of the half its row is in (no row crosses y 144).
@@ -2164,6 +2172,9 @@ function compatibilityText(screen: SessionMenuScreen, selected = screen.selected
     if ((screen.module || screen.pickHead) && i === 0) {
       const left = screen.pickHead ? `  ${screen.pickHead}` : `${i === selected ? '>' : ' '} ${rowZeroText(screen)}`;
       return left + nativeRight(rightLabel(screen), 576 - glassWidth(left));
+    }
+    if (i === 1 && listReaderTabs(screen)) {
+      return `${i === selected ? '>' : ' '} ${shownColumns(screen)[0].title}`;
     }
     // A results list's status row: the snippet of the row under the cursor (2026-12-02).
     if (screen.statusRow && i === screen.items.length - 1) return `  ${clipBytes(screen.statusRow(selected), 46)}`;
@@ -2338,6 +2349,48 @@ function pickStrip(screen: SessionMenuScreen) {
   void choosePhoneModule(chosen);
 }
 
+// Reader row 1 uses the same gestures as row 0. Only the bracket moves until a tab is picked.
+const listReaderTabs = (screen: SessionMenuScreen) => (screen.columns?.[0] as ListColumns | undefined)?.readerTabs;
+const stripOpen = (screen: SessionMenuScreen) => screen.strip !== undefined || screen.readerTabChoice !== undefined;
+
+function paintReaderTabStrip(screen: SessionMenuScreen) {
+  const revision = moduleRevision;
+  sessionCursorWrites = sessionCursorWrites.then(async () => {
+    if (current !== screen || revision !== moduleRevision) return;
+    if (screen.fine) { await paintFineList(screen); return; }
+    const container = screen.compat ? BODY : MENU_LEFT;
+    const content = screen.compat ? compatibilityText(screen) : menuNativeText(shownColumns(screen));
+    await upgradeText(new TextContainerUpgrade({ containerID: container.containerID, containerName: container.containerName, content }));
+  }).catch(e => diag((e as Error).message));
+}
+
+function closeReaderTabStrip(screen: SessionMenuScreen) {
+  if (screen.readerTabChoice === undefined) return;
+  screen.readerTabChoice = undefined;
+  paintReaderTabStrip(screen);
+}
+
+function moveListStrip(screen: SessionMenuScreen, step: -1 | 1) {
+  const tabs = listReaderTabs(screen);
+  if (screen.readerTabChoice === undefined || !tabs) { moveStrip(screen, step); return; }
+  screen.readerTabChoice = stepReaderTab(tabs, screen.readerTabChoice, step);
+  paintReaderTabStrip(screen);
+}
+
+function closeListStrip(screen: SessionMenuScreen) {
+  closeStrip(screen);
+  closeReaderTabStrip(screen);
+}
+
+function pickListStrip(screen: SessionMenuScreen) {
+  const tab = screen.readerTabChoice;
+  if (tab === undefined) { pickStrip(screen); return; }
+  closeReaderTabStrip(screen);
+  if (tab === readerTab) return;
+  screen.paging = true;
+  void selectReaderTab(tab).catch(e => diag((e as Error).message)).finally(() => { screen.paging = false; });
+}
+
 async function finishModuleSwitch(owner: Screen | null, revision: number) {
   await sessionCursorWrites;
   if (current !== owner || revision !== moduleRevision) return;
@@ -2468,6 +2521,8 @@ async function setListText(mode: ReaderText) {
 }
 
 async function showModuleList(module: GlassModule, page: number, selected: number, screen: ModuleListContent, mounted?: SessionMenuScreen) {
+  // A background refresh must leave the choosing row and the list it belongs to in place.
+  if (mounted?.readerTabChoice !== undefined) return mounted;
   // A list that knows its unread count sets the button's (a loading screen keeps the last one). A list
   // refreshed in place sets it in refreshModuleRows, after reading what the glasses show.
   if (!mounted && screen.unread !== undefined) moduleUnread[module] = screen.unread;
@@ -2499,7 +2554,7 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
   const revision = moduleRevision;
   const fontRevision = listFontRevision;
   const write = sessionCursorWrites.then(async () => {
-    if (current !== mounted || revision !== moduleRevision || fontRevision !== listFontRevision || mounted.paging) return;
+    if (current !== mounted || revision !== moduleRevision || fontRevision !== listFontRevision || mounted.paging || mounted.readerTabChoice !== undefined) return;
     const cursor = Math.min(fresh.keepRow ?? mounted.selected ?? 0, fresh.items.length - 1);
     const onPick = (i: number) => { if (i === 0) openStrip(mounted); else if (!modulePending) pick(i - 1); };
     // Row 0's button takes the fresh unread count (moduleUnread holds what the glasses show until here).
@@ -3230,7 +3285,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
       const columns = [tabRow!, { marker: '', title: tr('offlineNewsEmpty'), right: '' }];
       const shown = await showModuleList('reader', 0, selected, { columns, mirror: { tab, place: '', lead },
         count: '', unread: savedUnread, omitUnread: true, firstItem: lead, itemCount: 0, items: columns.map(compactRow),
-        headings: [1 + lead], menuActions: [refresh, ...phoneMenu], onPick: i => { if (i < lead) cycleReaderTab(1, tabs); } }, mounted);
+        headings: [1 + lead], menuActions: [refresh, ...phoneMenu], onPick: () => {} }, mounted);
       probeAfter(shown);
       return;
     }
@@ -3247,7 +3302,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
         onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
         onNextPage: (page + 1) * size < offlineFeeds.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
         onPick: i => {
-          if (i < lead) { cycleReaderTab(1, tabs); return; }
+          if (i < lead) return;
           const feed = shownFeeds[i - lead];
           if (!feed) return;
           const state: OfflineNewsView = { back: () => readerOfflineHome(page, readerFirstRow + i), feedPage: 0, feedCursor: 1, page: 0, cursor: 1, feed: feed.id, tab };
@@ -3281,7 +3336,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
       onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
       onNextPage: (page + 1) * headlineSize < headlines.length ? () => readerOfflineHome(page + 1, readerFirstRow + first) : undefined,
       onPick: i => {
-        if (i < lead) { cycleReaderTab(1, tabs); return; }
+        if (i < lead) return;
         const headline = shownHeadlines[i - first];
         const info = headline?.id && store?.info(headline.id);
         if (!info) return;
@@ -3298,7 +3353,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
     const columns = [tabRow!, { marker: '', title: tr('offlineNeedsPc'), right: '' }];
     const shown = await showModuleList('reader', 0, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
       mirror: { tab: 'pc', place: '', lead }, unread: savedUnread, omitUnread: true, firstItem: lead, itemCount: 0, items: columns.map(compactRow), headings: [1 + lead],
-      menuActions: [refresh], onPick: i => { if (i < lead) cycleReaderTab(1, tabs); },
+      menuActions: [refresh], onPick: () => {},
     }, mounted);
     probeAfter(shown);
     return;
@@ -3326,7 +3381,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
     onHold: () => { void (filtered ? askDeleteAt(items) : needsPcPage(tr('readerDelete'), () => readerOfflineHome())); },
     onDelete: () => filtered ? askDeleteAt(items) : needsPcPage(tr('readerDelete'), () => readerOfflineHome()),
     onPick: i => {
-      if (i < lead) { cycleReaderTab(1, tabs); return; }
+      if (i < lead) return;
       const item = items[i - lead];
       if (item) void openDocument(item);
     },
@@ -5181,7 +5236,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
           onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
           onNextPage: (page + 1) * size < feeds.length ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
           onPick: i => {
-            if (i < lead) { cycleReaderTab(1, tabs); return; }
+            if (i < lead) return;
             const feed = shownFeeds[i - lead];
             if (!feed) return;
             const state: NewsView = { back: () => readerHome(page, readerFirstRow + i), multi: true, feeds, feedPage: 0, feedCursor: 1, page: 0, cursor: 1,
@@ -5230,7 +5285,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
         onNextPage: result.hasMore ? () => readerHome(page + 1, readerFirstRow + first) : undefined,
         onPick: i => {
-          if (i < lead) { cycleReaderTab(1, tabs); return; }
+          if (i < lead) return;
           if (headRow && i === lead) return;
           const headline = result.items[i - lead - headOffset];
           if (!headline) return;
@@ -5282,7 +5337,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
         onNextPage: (page + 1) * size < entries.length ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
         onPick: i => {
-          if (i < lead) { cycleReaderTab(1, tabs); return; }
+          if (i < lead) return;
           const entry = shownEntries[i - lead];
           if (!entry) return;
           void (async () => {
@@ -5340,7 +5395,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       previewSwipeDelete: screen => readerHome(page, undefined, screen, result),
       ...(moved >= 0 ? { keepRow: moved + 1 + lead } : {}),
       onPick: i => {
-        if (i < lead) { cycleReaderTab(1, tabs); return; }
+        if (i < lead) return;
         const item = items[i - lead];
         if (item && !phone?.swipeDeleteHides('reader', item.id)) void openDocument(item);
       },
@@ -6037,14 +6092,15 @@ function saveReaderTab(tab: ReaderTab) {
   preferredReaderTab = readerTab = tab;
   void prefs.set(READER_TAB_KEY, tab).catch(e => diag((e as Error).message));
 }
-function cycleReaderTab(step: 1 | -1, tabs = readerTabsNow()) {
-  if (tabs.length < 2) return;
-  const at = Math.max(0, tabs.indexOf(readerTab));
-  const next = tabs[(at + step + tabs.length) % tabs.length];
-  if (next === readerTab) return;
-  saveReaderTab(next);
+function stepReaderTab(tabs: readonly ReaderTab[], tab: ReaderTab, step: 1 | -1) {
+  const at = Math.max(0, tabs.indexOf(tab));
+  return tabs[(at + step + tabs.length) % tabs.length];
+}
+
+function selectReaderTab(tab: ReaderTab) {
+  saveReaderTab(tab);
   positions.reader.page = 0;
-  void readerHome(0, 1);
+  return readerHome(0, 1);
 }
 function offlineNewsCounts(feeds: ReturnType<OfflineStore['feeds']>): Pick<TabRowCounts, 'news' | 'metered'> {
   const counts = { news: 0, metered: 0 };
@@ -6064,7 +6120,7 @@ function onlineReaderCounts(saved: number): TabRowCounts {
   return counts;
 }
 
-function readerTabColumns(tabs: ReaderTab[], counts: TabRowCounts): SessionColumns {
+function readerTabColumns(tabs: ReaderTab[], counts: TabRowCounts): ListColumns {
   const font = listText === 'native' ? 'native' : listText;
   // A filtered tab counts the unread documents that have a phone copy.
   const copies = offlineStore && !bridgeAway ? offlineStore.list() : [];
@@ -6076,7 +6132,7 @@ function readerTabColumns(tabs: ReaderTab[], counts: TabRowCounts): SessionColum
     if (flags.metered) counts.metered = offline.metered;
   }
   readerTabsShown = mirrorTabs(tabs, counts, flags, counts.meteredAllowance);
-  return { marker: '', title: buildReaderTabRow(tabs, readerTab, counts, font, flags), right: '', preserveSuffix: false };
+  return { marker: '', title: buildReaderTabRow(tabs, readerTab, counts, font, flags), right: '', preserveSuffix: false, readerTabs: tabs };
 }
 
 // Delete on the bridge (glasses and phone): POST /api/reader/delete, or on a bridge before it the old
@@ -7911,7 +7967,7 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
       // A reader with `hold` talks (Coding, Messaging, AI Chat); a document's hold (DocReader.onHold) is its Delete, which the menu has.
       const talks = s.kind === 'text' && !!s.reader && !(s.reader instanceof DocReader) && !!s.reader.hold;
       if (!talks) {
-        if (s.kind === 'list' && s.strip !== undefined) closeStrip(s);
+        if (s.kind === 'list') closeListStrip(s);
         if (showActionMenu(s)) { previewHold = 'menu'; return; }
       }
       previewHold = 'ring';
@@ -7928,8 +7984,8 @@ function previewSwipe(s: Screen, direction: SwipeDirection): PreviewAnswer | Pro
     return { moved: true };
   }
   const step = direction === 'left' ? 1 : -1;
-  // The open module strip takes the swipes (onEvent moveStrip); a page turn would change the list under it.
-  if (s.kind === 'list' && s.strip !== undefined) {
+  // An open strip takes the swipes without turning the page under it.
+  if (s.kind === 'list' && stripOpen(s)) {
     glassEvent(step > 0 ? OsEventTypeList.SCROLL_BOTTOM_EVENT : OsEventTypeList.SCROLL_TOP_EVENT);
     return { moved: true };
   }
@@ -7941,11 +7997,13 @@ function previewTap(s: Screen, at: GlassesPoint): PreviewAnswer {
   const row = s.kind === 'list' ? previewRow(s, at) : undefined;
   if (s.kind !== 'list' || !row) { glassEvent(OsEventTypeList.CLICK_EVENT); return; }
   const band = { top: row.top, height: row.height };
-  // The open module strip: row 0 picks the module in brackets, as a click does; a tap on a list row closes the strip
-  // and chooses that row.
-  if (s.strip !== undefined) {
-    if (row.index === 0) { glassEvent(OsEventTypeList.CLICK_EVENT); return { row: band }; }
-    closeStrip(s);
+  // A tap on the open strip picks its bracket. A tap elsewhere closes it and chooses that row.
+  if (stripOpen(s)) {
+    if (row.index === (s.readerTabChoice === undefined ? 0 : 1)) {
+      glassEvent(OsEventTypeList.CLICK_EVENT);
+      return { row: band };
+    }
+    closeListStrip(s);
   }
   if (!appListCursor(s)) {
     // A firmware list (New Session's steps, a Coding choice menu): the firmware owns its cursor, so the row goes in
@@ -8835,10 +8893,10 @@ function turnGlassPage(s: Screen, step: -1 | 1, refreshAtEnd: boolean): boolean 
 // strip key (the keydown handler then closes the strip and the key does what it does on the list).
 function stripKey(screen: SessionMenuScreen, key: string): boolean {
   switch (key) {
-    case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'k': moveStrip(screen, -1); return true;
-    case 'ArrowRight': case 'ArrowDown': case 'PageDown': case 'j': moveStrip(screen, 1); return true;
-    case 'Enter': case 'o': pickStrip(screen); return true;
-    case 'Escape': case 'Backspace': case 'u': closeStrip(screen); return true;
+    case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'k': moveListStrip(screen, -1); return true;
+    case 'ArrowRight': case 'ArrowDown': case 'PageDown': case 'j': moveListStrip(screen, 1); return true;
+    case 'Enter': case 'o': pickListStrip(screen); return true;
+    case 'Escape': case 'Backspace': case 'u': closeListStrip(screen); return true;
   }
   return false;
 }
@@ -8846,7 +8904,7 @@ function stripKey(screen: SessionMenuScreen, key: string): boolean {
 function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeList) => void): boolean {
   const key = keyName(ev);
   // An arrow whose keydown never reached the page arrives here on its keyup (the keydown handler takes the rest).
-  if (s.kind === 'list' && s.strip !== undefined && stripKey(s, key)) return true;
+  if (s.kind === 'list' && stripOpen(s) && stripKey(s, key)) return true;
   if (key === 'n' && s.kind === 'text' && s.imageView?.image) {
     const view = s.imageView;
     view.invert = !(view.invert ?? view.image!.negative ?? view.image!.mean > 0.6);
@@ -8866,9 +8924,9 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
     case 'ArrowRight': case 'PageDown': {
       const step = key === 'ArrowLeft' || key === 'PageUp' ? -1 : 1;
       // Reader tab row: Left/Right switch tabs (Left back); PageUp/PageDown still page.
-      if (moduleList?.module === 'reader' && readerLead() > 0 && (moduleList.selected ?? 0) === 1
-        && (key === 'ArrowLeft' || key === 'ArrowRight')) {
-        cycleReaderTab(key === 'ArrowRight' ? 1 : -1);
+      const tabs = moduleList && listReaderTabs(moduleList);
+      if (tabs && moduleList.selected === 1 && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+        if (!modulePending && !moduleList.paging) void selectReaderTab(stepReaderTab(tabs, readerTab, step));
         return true;
       }
       if (moduleList || reader) void turnGlassPage(s, step, true);
@@ -8884,7 +8942,7 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
     // the HUD home (2026-12-11), whatever the start setting; any other page goes back as a double-click does.
     case 'Escape': case 'Backspace': case 'u':
       if (s.kind === 'text' && s.hud) return true;
-      if (!s.onBack && !(s.kind === 'list' && s.strip !== undefined)) { void showHud(); return true; }
+      if (!s.onBack) { void showHud(); return true; }
       glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return true;
     // Space is armed on keydown / decided on keyup (short = page, held = ring hold); not here.
@@ -10071,7 +10129,10 @@ function onEvent(e: EvenHubEvent) {
     const screen = current;
     if (screen?.kind === 'list' && ((screen.module && !modulePending) || screen.listRedraw)) {
       const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
-      if (action) void sessionCursorWrites.then(() => { if (current === screen) action.run(); });
+      if (action) {
+        closeReaderTabStrip(screen);
+        void sessionCursorWrites.then(() => { if (current === screen) action.run(); });
+      }
     } else if (screen?.kind === 'text' && ((screen.reader && !screen.voice) || screen === marketDetailScreen || screen === marketCompanyScreen || screen.hud)) {
       const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
       if (action) void readerWrites.then(() => { if (current === screen) return action.run(); }).catch(err => diag((err as Error).message));
@@ -10145,15 +10206,14 @@ function onEvent(e: EvenHubEvent) {
     }
     return;
   }
-  // The module strip (2026-12-10): swipes move along it, not the list's cursor; a click picks, a double-click closes.
-  // A hold is left to the list (row 0 asks nothing on a hold).
-  if (s.kind === 'list' && s.strip !== undefined) {
+  // Swipes along an open strip leave the list's cursor in place.
+  if (s.kind === 'list' && stripOpen(s)) {
     if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
-      moveStrip(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
+      moveListStrip(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
       return;
     }
-    if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) { closeStrip(s); return; }
-    if (type === OsEventTypeList.CLICK_EVENT) { pickStrip(s); return; }
+    if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) { closeListStrip(s); return; }
+    if (type === OsEventTypeList.CLICK_EVENT) { pickListStrip(s); return; }
   }
   if (s.kind === 'list' && appListCursor(s) && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
     if (s.module && modulePending) return;
@@ -10225,6 +10285,12 @@ function onEvent(e: EvenHubEvent) {
       const index = e.listEvent?.currentSelectItemIndex ?? s.selected ?? 0;
       // Row 0 is the module button: a click opens the module strip (2026-12-10; it cycled to the next module before).
       if (s.module && index === 0) { openStrip(s); return; }
+      const tabs = index === 1 && listReaderTabs(s);
+      if (tabs && !modulePending) {
+        s.readerTabChoice = selectedReaderTab(tabs, readerTab);
+        paintReaderTabStrip(s);
+        return;
+      }
       // The opened row is the list position: back returns to it and j/k in the reader move from it.
       if (s.module) { positions[s.module].cursor = index; phone?.renderLists(); }
       // Finish in-flight cursor writes before reusing BODY on the next page.
@@ -11424,12 +11490,12 @@ async function main() {
     }
     // The module strip takes its keys first (before Find's typing or the IDE keys); any other key closes it, then does
     // what it does on the list (Tab/Shift+Tab cycle modules, Ctrl+1..5 choose a module, Ctrl+F finds, c starts a mail).
-    const strip = current?.kind === 'list' && current.strip !== undefined ? current : null;
+    const strip = current?.kind === 'list' && stripOpen(current) ? current : null;
     const stripName = keyName(ev);
     // A modifier pressed alone (the Ctrl of a coming Ctrl+1) leaves the strip open until its key arrives.
     if (strip && !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(stripName)) {
       if (!(ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) && stripKey(strip, stripName)) { ev.preventDefault(); return; }
-      closeStrip(strip);
+      closeListStrip(strip);
     }
     if (ideKey(ev)) { ev.preventDefault(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;

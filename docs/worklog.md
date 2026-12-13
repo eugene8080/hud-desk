@@ -16,7 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.318 (app only, bridge 1.0.316): worker reader-tab-strip (Codex GPT-6.2 Sol, c75a808) merged: the Reader tab row (Feed / Metered / Clipped / PC Library) works like the module strip: click to choose, swipe or arrows to move, click to open; no click-to-cycle. Add free papers moved above the feed list and hidden when nothing is left to add (Eugene could not find it: all four free papers were already added, so it showed disabled at the bottom of a folded part). Same day: the first 1.0.317 upload failed with fetch failed after its commit; Even Hub listed no 1.0.317; the retry uploaded it. Full suite 2,007 passed, 2 skipped, 0 failed (worker). Open: his G2 check.
+
 2026-12-13 UTC beta 1.0.317 (app only, bridge 1.0.316): worker hud-text-fixed-boxes (Antigravity Gemini 4 Neon, 47dfb31) merged: HUD text size Large / Larger grow only the font; every non-text element and the clear centre match Normal pixel-for-pixel in all seven styles, Day and Night; lists drop rows, lines end in an ellipsis; shared Track 1 renderer track1-scaled.ts for Vector Ledger and Capital Maven. Eugene, 2026-12-13, after trying 1.0.314: bars and boxes got wider. Full suite 2,004 passed, 2 skipped, 0 failed (worker). Open: his G2 check.
+
+2026-12-13 UTC worker reader-tab-strip (Codex GPT-6, task `task_ea50c41846d5`, NOT merged). Reader row 1 opens a chooser
+with the current tab bracketed. Ring swipes and the keyboard move the bracket with wraparound while the list and cursor stay
+in place. Click or Enter selects. Picking the current tab, double-click or Esc cancels. Direct Left/Right switching stays
+available on row 1 with the chooser closed. The phone's live glasses preview uses the same gestures. **Add free papers**
+sits above the News feeds fold, uses a smaller link when feeds exist, and hides when no starter can be added. Its save and
+error messages stay visible with the feed list folded. Native and Terminus 6x12 official simulator captures went to
+Telegram. TypeScript, the app build and the full suite passed with 2,007 tests and 2 skips after merging main
+`2c72284`. Physical glasses verification and beta release remain open.
+See [docs/reader.md](reader.md).
 
 2026-12-13 UTC worker hud-text-fixed-boxes (Antigravity Gemini 4 Neon, task `task_c992be211b1f`, NOT merged). Enforced
 Eugene's fixed-boxes rule for **HUD text size** (`Large` +15% / `Larger` +30%) across all seven HUD styles (Day and

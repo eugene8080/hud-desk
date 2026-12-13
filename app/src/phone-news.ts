@@ -42,6 +42,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   const section = $('news-feeds'), list = $('news-list'), presets = $('news-presets'), presetNote = $('news-preset-note');
   const addButton = $<HTMLButtonElement>('news-add'), form = $<HTMLFormElement>('news-form');
   const addFree = $<HTMLButtonElement>('news-add-free');
+  const addFreeStatus = $('news-add-free-status');
   const urlInput = $<HTMLInputElement>('news-url'), nameInput = $<HTMLInputElement>('news-name');
   const kindSelect = $<HTMLSelectElement>('news-kind'), urlLabel = $('news-url-label');
   const presetSelect = $<HTMLSelectElement>('news-preset'), presetAdd = $<HTMLButtonElement>('news-preset-add');
@@ -69,20 +70,21 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   }
 
   // One change; the answer is the new overview. A refusal shows the bridge's reason.
-  async function change(body: NewsChange): Promise<void> {
+  async function change(body: NewsChange, feedback = status): Promise<void> {
     if (busy) return;
     busy = true;
     status.textContent = '';
+    addFreeStatus.textContent = '';
     draw();
     try {
       overview = await api.reader.changeNews(body);
-      status.textContent = tr('newsSaved');
+      feedback.textContent = tr('newsSaved');
       deps.changed(overview);
       // The new feed's first read takes a moment: its status line is read again after it.
       if ('add' in body || 'addFreePapers' in body || 'retry' in body) setTimeout(() => { if (shown) void load(); }, 4000);
     } finally { busy = false; draw(); }
   }
-  const run = (body: NewsChange, target: HTMLElement = status) => change(body).catch(e => { target.textContent = (e as Error).message || tr('readerNotDone'); });
+  const run = (body: NewsChange, target: HTMLElement = status) => change(body, target).catch(e => { target.textContent = (e as Error).message || tr('readerNotDone'); });
 
   function drawFeed(feed: NewsFeed) {
     const item = el(doc, 'div', 'library-root');
@@ -191,7 +193,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     if (loadError && !overview) list.append(el(doc, 'p', 'note', loadError));
     // The presets not added yet, as one select + Add; the address form for anything else.
     const full = feeds.length >= MAX_FEEDS;
-    addFree.hidden = overview?.canAddFreePapers === undefined;
+    addFree.hidden = !overview?.canAddFreePapers || full;
     addFree.className = feeds.length ? 'link' : '';
     addFree.disabled = busy || full || !overview?.canAddFreePapers;
     const unused = (overview?.presets ?? []).filter(preset => !feeds.some(feed => feed.preset === preset.id));
@@ -237,7 +239,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     status.textContent = '';
     draw();
   });
-  addFree.addEventListener('click', () => { void run({ addFreePapers: true }); });
+  addFree.addEventListener('click', () => { void run({ addFreePapers: true }, addFreeStatus); });
   presetAdd.addEventListener('click', () => {
     const id = presetPick || optionsOf(presetSelect).find(option => option.selected)?.getAttribute('value') || '';
     if (!id) return;
