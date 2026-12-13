@@ -16,7 +16,7 @@ function load(name, require) {
 }
 
 const phoneKeyField = load('phone-key-field', () => ({}));
-const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, PHONE_AI_TRANSCRIBERS, PHONE_AI_TRANSCRIBER_AUDIO, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_REGION_TTL_MS, requestPhoneAi, phoneAiCatalog, asksAboutCalendar } =
+const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, PHONE_AI_TRANSCRIBERS, PHONE_AI_TRANSCRIBER_AUDIO, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_REGION_TTL_MS, requestPhoneAi, phoneAiCatalog, parseTranscriberPricing, isStaticRegionBlocked, applyRegionMark, asksAboutCalendar } =
   load('ai-phone', name => (name === './phone-key-field' ? phoneKeyField : {}));
 const { glassTextWidth } = load('text');
 const { aiError, aiPhoneFailure, aiTurnFailure, aiTranscript, aiColumns } = load('ai-chat', () => ({ ...i18n, readMarker: () => '-', calendarMark: () => `[${i18n.t('aiCalendarMark')}]` }));
@@ -652,4 +652,75 @@ test('nine languages fit the glasses engine, phone marker and voice fallback row
       assert.match(aiPhoneFailure({ message: 'phone ai limit', quota: { retryAfter: 21 } }), /21/, lang);
     }
   } finally { i18n.setLang('en'); }
+});
+
+test('transcription pricing parses per-second audio as $/min, token rows as $/1M, free rows, and omits unclear units', async () => {
+  const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(parseTranscriberPricing('openai/whisper-large-v3-turbo', { prompt: '0.00000333', completion: '0' })),
+    { kind: 'perMinute', perMinute: 0.0002 });
+  assert.deepEqual(plain(parseTranscriberPricing('mistralai/voxtral-mini-transcribe-3-0', { prompt: '0.0000583333', completion: '0' })),
+    { kind: 'perMinute', perMinute: 0.0035 });
+  assert.deepEqual(plain(parseTranscriberPricing('qwen/qwen3-asr-1.7b', { prompt: '0.0000075', completion: '0' })),
+    { kind: 'perMinute', perMinute: 0.00045 });
+  assert.deepEqual(plain(parseTranscriberPricing('openai/gpt-4o-mini-transcribe', { prompt: '0.00000125', completion: '0.000005' })),
+    { kind: 'perMillionTokens', input: 1.25, output: 5 });
+  assert.deepEqual(plain(parseTranscriberPricing('google/gemini-3.5-transcribe', { prompt: '0.000002', completion: '0.000012' })),
+    { kind: 'perMillionTokens', input: 2, output: 12 });
+  assert.deepEqual(plain(parseTranscriberPricing('fish-audio/transcribe-2-pro:free', { prompt: '0', completion: '0' })),
+    { kind: 'free' });
+  // OpenRouter stores per-hour rates (0.1, 0.36) in pricing.prompt with no unit field for microsoft/* rows: omit rather than show wrong $/min.
+  assert.equal(parseTranscriberPricing('microsoft/mai-transcribe-2.5', { prompt: '0.1', completion: '0' }), undefined);
+  assert.equal(parseTranscriberPricing('microsoft/azure-llm-speech', { prompt: '0.36', completion: '0' }), undefined);
+  assert.equal(parseTranscriberPricing('fixture/unknown', undefined), undefined);
+
+  // Full PhoneAi.catalog() fetches /models?output_modalities=transcription and matches prices by id onto /audio/transcriptions/models.
+  const urls = [];
+  const phone = new PhoneAi(prefs(), async url => {
+    urls.push(url);
+    if (url.endsWith('/models?output_modalities=transcription')) {
+      return Response.json({ data: [
+        { id: 'openai/whisper-large-v3-turbo', name: 'OpenAI: Whisper Large V3 Turbo', pricing: { prompt: '0.00000333', completion: '0' } },
+        { id: 'openai/gpt-4o-mini-transcribe', name: 'OpenAI: GPT-4o Mini Transcribe', pricing: { prompt: '0.00000125', completion: '0.000005' } },
+        { id: 'microsoft/mai-transcribe-2.5', name: 'Microsoft AI: MAI-Transcribe 2.5', pricing: { prompt: '0.1', completion: '0' } },
+        { id: 'fish-audio/transcribe-2-pro:free', name: 'Fish Audio: Transcribe 2 Pro (free)', pricing: { prompt: '0', completion: '0' } },
+      ] });
+    }
+    if (url.endsWith('/audio/transcriptions/models')) {
+      return Response.json({ data: [
+        { id: 'openai/whisper-large-v3-turbo', name: 'OpenAI: Whisper Large V3 Turbo' },
+        { id: 'openai/gpt-4o-mini-transcribe', name: 'OpenAI: GPT-4o Mini Transcribe' },
+        { id: 'microsoft/mai-transcribe-2.5', name: 'Microsoft AI: MAI-Transcribe 2.5' },
+        { id: 'fish-audio/transcribe-2-pro:free', name: 'Fish Audio: Transcribe 2 Pro (free)' },
+      ] });
+    }
+    return Response.json(models);
+  }, async () => storage());
+  const cat = await phone.catalog();
+  assert.ok(urls.some(u => u.endsWith('/models?output_modalities=transcription')));
+  const byId = id => cat.transcribers.find(t => t.id === id);
+  assert.deepEqual(plain(byId('openai/whisper-large-v3-turbo').pricing), { kind: 'perMinute', perMinute: 0.0002 });
+  assert.deepEqual(plain(byId('openai/gpt-4o-mini-transcribe').pricing), { kind: 'perMillionTokens', input: 1.25, output: 5 });
+  assert.deepEqual(plain(byId('fish-audio/transcribe-2-pro:free').pricing), { kind: 'free' });
+  assert.equal(byId('microsoft/mai-transcribe-2.5').pricing, undefined);
+});
+
+test('static regional block marks single-vendor OpenAI/Google/Anthropic IDs, skips open-weight IDs, and yields to measured 403', () => {
+  for (const id of ['openai/gpt-5-mini', 'openai/gpt-4o-mini-transcribe', 'openai/o3-mini', 'openai/o4-mini', 'openai/whisper-1',
+    'google/gemini-3.1-flash-lite', 'google/gemini-3.5-transcribe', 'anthropic/claude-sonnet-4.5']) {
+    assert.equal(isStaticRegionBlocked(id), true, `expected static mark on ${id}`);
+  }
+  for (const id of ['openai/whisper-large-v3-turbo', 'openai/whisper-large-v3', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b',
+    'mistralai/voxtral-mini-transcribe-3-0', 'qwen/qwen3-asr-1.7b', 'meta-llama/llama-3.3-70b-instruct:free', 'microsoft/mai-transcribe-2.5']) {
+    assert.equal(isStaticRegionBlocked(id), false, `expected no static mark on ${id}`);
+  }
+  const fmtMeasured = s => `${s} · Not in your region`;
+  const fmtStatic = s => `${s} · Blocked in some regions`;
+  assert.equal(applyRegionMark('google/gemini-3.1-flash-lite', 'Gemini', [], fmtMeasured, fmtStatic),
+    'Gemini · Blocked in some regions');
+  assert.equal(applyRegionMark('google/gemini-3.1-flash-lite', 'Gemini', ['google/gemini-3.1-flash-lite'], fmtMeasured, fmtStatic),
+    'Gemini · Not in your region', 'measured 403 wins over static mark');
+  assert.equal(applyRegionMark('openai/whisper-large-v3-turbo', 'Whisper Turbo', [], fmtMeasured, fmtStatic),
+    'Whisper Turbo');
+  assert.equal(applyRegionMark('openai/whisper-large-v3-turbo', 'Whisper Turbo', ['openai/whisper-large-v3-turbo'], fmtMeasured, fmtStatic),
+    'Whisper Turbo · Not in your region');
 });

@@ -21,9 +21,9 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngine, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
-import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiPhoneFailure, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
+import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContinue, aiDefaultFallbackLine, aiEffortName, aiEfforts, aiEngineIdsInOrder, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiNewColumns, aiPhoneFailure, aiSelectModelsColumns, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure, parseAiDefaultEngine, resolveAiDefault } from './ai-chat';
 import type { AiEngineChoice, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Lang, type LangPref } from './i18n';
@@ -246,7 +246,7 @@ let modules: GlassModule[] = ['coding'];
 let activeModule: GlassModule = 'coding';
 const initialPositions = (): Record<GlassModule, ModulePosition> => ({
   coding: { page: 0, cursor: 0 }, email: { page: 0, cursor: 0 }, chat: { page: 0, cursor: 0 },
-  reader: { page: 0, cursor: 0 }, ai: { page: 0, cursor: 0 }, markets: { page: 0, cursor: 0 },
+  reader: { page: 0, cursor: 0 }, ai: { page: 0, cursor: 2 }, markets: { page: 0, cursor: 0 },
 });
 const realPositions = initialPositions(), demoPositions = initialPositions();
 let positions = realPositions;
@@ -265,6 +265,10 @@ let voiceAvailable = false;
 let aiSupported = false;
 let aiConnection: 'away' | 'connected' | 'demo' = 'away';
 let bridgeAiAvailable = false;
+let bridgeAiEngines: AiEngineId[] = [];
+let aiDefaultEngine: AiEngineId | null = null;
+let aiDefaultChoice: AiEngineChoice | null = null;
+let aiStarting = false;
 // Google Calendar in AI Chat (2026-12-02): see the AI Chat: Google Calendar section below.
 let aiCalendarOffered = false;
 let localCloudAiOffered = false;
@@ -343,7 +347,7 @@ const LIST_TEXT_KEY = 'list-text';
 const NATIVE_LIST_ROWS = 10;
 const listRows = (font: ReaderText = listText) => font === 'native' ? NATIVE_LIST_ROWS : fineListLayout(font).rows;
 // The module lists use edge swipes for paging, leaving every row after the fixed controls usable.
-const codingFirstRow = 3, chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 2;
+const codingFirstRow = 3, chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 3;
 const codingPageSize = (font: ReaderText = listText) => listRows(font) - codingFirstRow;
 const chatPageSize = (font: ReaderText = listText) => listRows(font) - chatFirstRow;
 const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
@@ -958,7 +962,7 @@ function readerStatusLeft(s: TextScreen, label?: string) {
 // A note in the status row (Find, Sent, Starred): two blank cells first, because a Coding reader
 // draws the first character as its activity icon and drops two characters (G2 1.0.82: "nd" for "Find").
 const statusNote = (text: string) => `  ${text}`;
-const statusIconX = (model?: string) => VOICE.xPosition + (model ? glassWidth(`${model} `) : 0);
+const statusIconX = (model?: string) => Math.round(VOICE.xPosition + (model ? glassWidth(`${model} `) : 0));
 
 // Right part: '[Tap&hold] Pg77/78', right-aligned in its own layer on the same
 // row. Reserve the widest left text this state can show (working words rotate)
@@ -3417,12 +3421,65 @@ function scheduleOfflineSync(delay = OFFLINE_SYNC_MS) {
 
 
 // ---- AI Chat ----
+function availableAiEngineIds(): AiEngineId[] {
+  const bridgeIds = aiConnection === 'away' ? [] : bridgeAiEngines.filter(id => id !== PHONE_AI);
+  return aiEngineIdsInOrder(phoneAiAvailable() ? [...bridgeIds, PHONE_AI] : bridgeIds);
+}
+
+function effectiveAiDefaultId(): AiEngineId | null {
+  const available = availableAiEngineIds();
+  if (!available.length) return null;
+  return aiDefaultEngine && available.includes(aiDefaultEngine) ? aiDefaultEngine : available[0];
+}
+
+function refreshAiHomeDefault() {
+  moduleCache.delete('ai');
+  const s = current;
+  if (s?.kind === 'list' && s.module === 'ai' && !modulePending) void aiHome(positions.ai.page, undefined, s);
+}
+
+let lastAiSettingsEngines: AiEngine[] = [];
+function syncAiDefaultChoice(engines: AiEngine[]) {
+  lastAiSettingsEngines = engines;
+  const resolved = resolveAiDefault(engines, aiDefaultEngine);
+  const next = resolved.engine ? {
+    engine: resolved.engine.id,
+    model: resolved.engine.model,
+    modelLabel: aiModelName(resolved.engine, resolved.engine.model),
+    effort: resolved.engine.effort ?? null,
+  } : null;
+  const changed = JSON.stringify(next) !== JSON.stringify(aiDefaultChoice);
+  aiDefaultChoice = next;
+  if (changed) refreshAiHomeDefault();
+}
+
+async function setAiDefaultEngine(engine: AiEngineId | null) {
+  const store = prefs;
+  aiDefaultEngine = engine;
+  if (lastAiSettingsEngines.length) {
+    const resolved = resolveAiDefault(lastAiSettingsEngines, aiDefaultEngine);
+    aiDefaultChoice = resolved.engine ? {
+      engine: resolved.engine.id,
+      model: resolved.engine.model,
+      modelLabel: aiModelName(resolved.engine, resolved.engine.model),
+      effort: resolved.engine.effort ?? null,
+    } : null;
+  } else if (aiDefaultChoice && aiDefaultChoice.engine !== engine) aiDefaultChoice = null;
+  await store.set(AI_DEFAULT_ENGINE_KEY, engine ?? '');
+  if (store !== prefs) return;
+  refreshAiHomeDefault();
+  phone?.render();
+}
+
 function applyAiEngines(available: AiEngineId[] | undefined) {
   const hadSupport = aiSupported;
+  const prevDefault = effectiveAiDefaultId();
   aiSupported = available !== undefined;
-  bridgeAiAvailable = available?.some(id => id !== PHONE_AI) ?? false;
+  bridgeAiEngines = available?.filter(id => id !== PHONE_AI) ?? [];
+  bridgeAiAvailable = bridgeAiEngines.length > 0;
   const next = withPhoneAiModule(modules, bridgeAiAvailable);
   if (next.join() !== modules.join() || hadSupport !== aiSupported) { modules = next; phone?.render(); }
+  if (prevDefault !== effectiveAiDefaultId()) refreshAiHomeDefault();
 }
 
 const phoneAiAvailable = () => !demoConnection && phoneAi.keySaved;
@@ -3438,7 +3495,7 @@ async function updatePhoneAiKey(key: string | null) {
   if (!modules.includes('ai') && activeModule === 'ai') {
     activeModule = modules[0] ?? 'coding';
     await showModule();
-  }
+  } else refreshAiHomeDefault();
   phone?.refreshAiChats();
 }
 
@@ -3498,7 +3555,10 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
   const active = () => current === owner && revision === moduleRevision && fontRevision === listFontRevision;
   const back = () => { void aiHome(); };
   const refresh = { id: 1001, label: tr('refresh'), run: back };
-  const lead: SessionColumns = { marker: '', title: tr('aiNew'), right: '' };
+  const defId = effectiveAiDefaultId();
+  const defChoice = defId && aiDefaultChoice?.engine === defId ? aiDefaultChoice : null;
+  const selectRow: SessionColumns = aiSelectModelsColumns(defId, defChoice);
+  const newRow: SessionColumns = aiNewColumns();
   try {
     if (!snapshot) await aiReadWrites;
     let result = snapshot ?? await aiDesk.chats(page, undefined, size);
@@ -3511,7 +3571,7 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
       const row = selectedChat();
       if (row && !phone?.swipeDeleteHides('ai', row.id)) return confirmAiDelete(row, () => { void (up ? up() : back()); }, back);
     };
-    const columns = [lead, ...rows.map(aiListColumns)];
+    const columns = [selectRow, newRow, ...rows.map(aiListColumns)];
     // Row 0 (2026-12-02): '[AI Chat {1}]', the chats with a reply not yet opened (bridges after 1.0.156).
     const shown = await showModuleList('ai', page, selected, {
       items: columns.map(compactRow), columns, stride, unread: result.unread,
@@ -3528,8 +3588,9 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
       onDelete: deleteSelected,
       previewSwipeDelete: screen => aiHome(page, undefined, screen, result),
       onPick: index => {
-        if (index === 0) void selectAiEngine(null, back);
-        else if (rows[index - 1] && !phone?.swipeDeleteHides('ai', rows[index - 1].id)) void openAi(rows[index - 1].id, back);
+        if (index === 0) void selectAiDefaultModel(back);
+        else if (index === 1) void startDefaultAiChat(back);
+        else if (rows[index - 2] && !phone?.swipeDeleteHides('ai', rows[index - 2].id)) void openAi(rows[index - 2].id, back);
       },
     }, mounted);
     if (rows.some(row => row.working === true)) aiRetryTimer = setTimeout(() => {
@@ -3541,10 +3602,13 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
     if (!mounted && active()) {
       const failed = `${tr('aiUnavailable')}: ${reason}`.slice(0, 48);
       await showModuleList('ai', page, aiFirstRow - 1, {
-        items: [compactRow(lead), failed],
-        columns: [lead, { marker: '', title: failed, right: '' }],
-        headings: [2], menuActions: [refresh],
-        onPick: index => { if (index === 0) void selectAiEngine(null, back); },
+        items: [compactRow(selectRow), compactRow(newRow), failed],
+        columns: [selectRow, newRow, { marker: '', title: failed, right: '' }],
+        headings: [3], menuActions: [refresh],
+        onPick: index => {
+          if (index === 0) void selectAiDefaultModel(back);
+          else if (index === 1) void startDefaultAiChat(back);
+        },
       });
     }
   }
@@ -4434,7 +4498,7 @@ async function askAi(screen: TextScreen, up?: Up) {
     }
     const result = await aiDesk.chats(0, source.item);
     if (current !== owner) return;
-    if (!result.items.length) return selectAiEngine(source, back, cancel);
+    if (!result.items.length) return startDefaultAiChat(back, source, cancel);
     const showHistory = async (page: number, picked?: number, data?: typeof result) => {
       const owner = current;
       const { items, hasMore } = data ?? await aiDesk.chats(page, source.item);
@@ -4450,7 +4514,7 @@ async function askAi(screen: TextScreen, up?: Up) {
         onPick: i => {
           if (choosing) return;
           choosing = true;
-          if (i === 0) void selectAiEngine(source, back, () => { void showHistory(page).catch(error => aiNotice(error, cancel)); });
+          if (i === 0) void startDefaultAiChat(back, source, () => { void showHistory(page).catch(error => aiNotice(error, cancel)); });
           else if (items[i - 1]) void openAi(items[i - 1].id, back);
         },
       });
@@ -4459,9 +4523,124 @@ async function askAi(screen: TextScreen, up?: Up) {
   } catch (error) { if (current === owner) await aiNotice(error, cancel); }
 }
 
-function selectAiEngine(source: AiSource | null, back: () => void, cancel = back) {
-  return pickAiEngine(null, cancel,
-    choice => aiDesk.create(choice.engine, source?.item ?? null, source?.title, choice.model || undefined, choice.effort, source?.phoneText), back);
+async function startDefaultAiChat(back: () => void, source: AiSource | null = null, cancel: () => void = back) {
+  if (aiStarting) return;
+  const owner = current;
+  if (!owner) return;
+  aiStarting = true;
+  try {
+    const { engines } = await aiDesk.engines();
+    if (current !== owner) return;
+    const resolved = resolveAiDefault(engines, aiDefaultEngine);
+    if (!resolved.engine) {
+      await show({ kind: 'text', title: moduleLabel('ai'), text: tr('aiNoEngines'), onBack: cancel, onClick: cancel });
+      return;
+    }
+    const engine = resolved.engine;
+    aiDefaultChoice = {
+      engine: engine.id,
+      model: engine.model,
+      modelLabel: aiModelName(engine, engine.model),
+      effort: engine.effort ?? null,
+    };
+    const model = engine.model || undefined;
+    const effort = (aiChatEngineOffered || engine.id === PHONE_AI) ? engine.effort : undefined;
+    const chat = await aiDesk.create(engine.id, source?.item ?? null, source?.title, model, effort, source?.phoneText);
+    if (isPhoneAi(chat.id)) phone?.refreshAiChats();
+    if (current !== owner) return;
+    const notice = resolved.fallback && resolved.saved ? aiDefaultFallbackLine(resolved.saved, engine.id) : undefined;
+    const result = await openAi(chat.id, back, chat, notice);
+    if (result !== 'failed') return;
+    if ((chat.history?.length ?? 0) > 0 || chat.pending || chat.working) return;
+    await aiDesk.delete(chat.id).catch(e => diag((e as Error).message));
+    moduleCache.delete('ai');
+    phone?.refreshAiChats();
+  } catch (error) {
+    if (current === owner) await aiNotice(error, cancel);
+  } finally {
+    aiStarting = false;
+  }
+}
+
+async function selectAiDefaultModel(back: () => void) {
+  const owner = current;
+  if (!owner) return;
+  try {
+    const { engines } = await aiDesk.engines();
+    if (current !== owner) return;
+    const rows = aiEngineRows(engines);
+    if (!rows.length) return show({ kind: 'text', title: moduleLabel('ai'), text: tr('aiNoEngines'), onBack: back, onClick: back });
+    const resolved = resolveAiDefault(engines, aiDefaultEngine);
+    const activeEngine = resolved.engine;
+    let choosing = false;
+    const save = (row: typeof rows[number], choice: AiEngineChoice) => {
+      if (choosing) return;
+      choosing = true;
+      const picker = current;
+      void (async () => {
+        if (row.id === PHONE_AI) {
+          await phoneAi.setPreset(choice.model, choice.effort ?? null);
+        } else if (typeof api.ai.setSettings === 'function') {
+          const levels = aiEfforts(row, choice.model);
+          const sameModel = choice.model === row.model;
+          const sameEffort = !levels.length || (choice.effort ?? null) === (row.effort ?? null);
+          if (!sameModel || !sameEffort) {
+            await api.ai.setSettings({
+              models: { [row.id]: choice.model },
+              ...(levels.length && { efforts: { [row.id]: choice.effort ?? null } }),
+            });
+          }
+        }
+        aiDefaultChoice = {
+          engine: row.id,
+          model: choice.model,
+          modelLabel: aiModelName(row, choice.model),
+          effort: choice.effort ?? null,
+        };
+        await setAiDefaultEngine(row.id);
+        phone?.refreshAiSettings?.();
+        if (current === picker) {
+          positions.ai.cursor = 2;
+          back();
+        }
+      })()
+        .catch(error => { if (current === picker) return aiNotice(error, () => { void showEngines(); }); })
+        .finally(() => { choosing = false; });
+    };
+    const labels = [tr('cancel'),
+      ...rows.map(row => row.id === activeEngine?.id ? tr('aiEngineCurrent', row.label) : row.label)];
+    const activeIndex = rows.findIndex(row => row.id === activeEngine?.id);
+    const showEngines = () => showTextPicker(owner, labels, activeIndex < 0 ? 0 : activeIndex + 1, i => {
+      if (choosing) return;
+      if (i === 0) { back(); return; }
+      const engine = rows[i - 1];
+      if (!aiChatEngineOffered && engine.id !== PHONE_AI) { save(engine, { engine: engine.id, model: engine.model }); return; }
+      const models = aiModels(engine);
+      if (!models.length) { void aiNotice(new Error('model unavailable'), showEngines); return; }
+      const presetModel = aiModelId(engine, engine.model);
+      const isCurrentEngine = activeEngine?.id === engine.id;
+      const modelLabels = models.map(id => {
+        const label = aiModelName(engine, id);
+        return isCurrentEngine && id === presetModel ? tr('aiEngineCurrent', label) : label;
+      });
+      const pickModel = () => showTextPicker(owner, modelLabels, Math.max(0, models.indexOf(presetModel)), index => {
+        if (choosing) return;
+        const model = models[index];
+        const efforts = aiEfforts(engine, model);
+        const defaultModel = model === presetModel ? engine.model : model;
+        if (!efforts.length) { save(engine, { engine: engine.id, model: defaultModel }); return; }
+        const options = [null, ...efforts];
+        const activeEffort = model === presetModel ? engine.effort ?? null : null;
+        void showTextPicker(owner, options.map(effort => {
+          const label = aiEffortName(effort);
+          return isCurrentEngine && model === presetModel && effort === activeEffort ? tr('aiEngineCurrent', label) : label;
+        }), Math.max(0, options.indexOf(activeEffort)),
+        idx => save(engine, { engine: engine.id, model: options[idx] ? model : defaultModel, effort: options[idx] }), pickModel);
+      }, showEngines);
+      void pickModel();
+    }, back);
+    await showEngines();
+  } catch (error) { if (current === owner) await aiNotice(error, back); }
 }
 
 async function pickAiEngine(selected: AiSummary | null, cancel: Up,
@@ -4582,7 +4761,7 @@ function aiPanelModel(model: string) {
   return label;
 }
 
-async function openAi(id: string, back: () => void, known?: AiDetail): Promise<'opened' | 'failed' | 'left'> {
+async function openAi(id: string, back: () => void, known?: AiDetail, notice?: string): Promise<'opened' | 'failed' | 'left'> {
   const owner = current;
   const goBack = () => { selectThread(null); back(); };
   try {
@@ -4612,6 +4791,14 @@ async function openAi(id: string, back: () => void, known?: AiDetail): Promise<'
     if (screen && current === screen) {
       selectThread(t);
       showAiReplyFailure(chat);
+      if (notice) {
+        const measure = screen.fine ? fineMeasure(screen.fine) : glassWidth;
+        showVoiceOff(screen, clipToWidth(notice, VOICE.width - 6, measure), true);
+        if (!chat.error) {
+          const status = document.getElementById('reply-status');
+          if (status) { status.textContent = notice; priorAiReplyFailure = notice; }
+        }
+      }
       return 'opened';
     }
     return 'left';
@@ -8391,7 +8578,7 @@ function ideKey(ev: KeyboardEvent): boolean {
     case 'n':
       if (activeModule === 'coding' && orcaAvailable) { enterPage('newSession'); void newSession(); }
       else if (activeModule === 'email') void startMailDraft('new');
-      else if (s.kind === 'list' && s.module === 'ai') void selectAiEngine(null, () => { void aiHome(); });
+      else if (s.kind === 'list' && s.module === 'ai') void startDefaultAiChat(() => { void aiHome(); });
       return true;
   }
   return false;
@@ -9973,6 +10160,9 @@ async function connect() {
   const pairing = noPcTest ? null : parseCode(code);
   aiConnection = 'away';
   bridgeAiAvailable = false;
+  bridgeAiEngines = [];
+  aiDefaultChoice = null;
+  lastAiSettingsEngines = [];
   await phoneAi.load().catch(() => {});
   if (!active()) return;
   // In demo mode the form shows the kept pairing, never the word 'demo': Save and reconnect then leaves
@@ -10302,6 +10492,7 @@ async function loadPreferences() {
     } catch { /* Older or corrupt preferences safely restore all workspaces. */ }
   }
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
+  aiDefaultEngine = parseAiDefaultEngine(await prefs.get(AI_DEFAULT_ENGINE_KEY));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
   // Every style's own overrides, then the style chosen on this phone (Settings > HUD home); retired styles fall back and drop overrides.
@@ -10390,9 +10581,15 @@ async function main() {
     mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
     aiChats: async () => (await aiDesk.chats(0)).items,
     aiChatEngineOffered: () => aiChatEngineOffered,
+    aiDefaultEngine: () => aiDefaultEngine,
+    setAiDefaultEngine: engine => setAiDefaultEngine(engine),
     aiEngineChoices: id => aiDesk.engines(id),
     aiDetail: id => aiDesk.detail(id),
-    aiSettings: existing => aiDesk.settings(existing),
+    aiSettings: async existing => {
+      const settings = await aiDesk.settings(existing);
+      if (Array.isArray(settings?.engines)) syncAiDefaultChoice(settings.engines);
+      return settings;
+    },
     phoneAiSettings: () => !demoConnection,
     phoneAiAvailable,
     phoneAiCanOpen,
@@ -10402,7 +10599,7 @@ async function main() {
     setPhoneAiPreset: (model, effort, transcriber) => phoneAi.setPreset(model, effort, transcriber),
     setPhoneAiWeb: enabled => phoneAi.setWeb(enabled),
     setPhoneAiKey: updatePhoneAiKey,
-    newAiChat: () => selectAiEngine(null, () => { void aiHome(); }),
+    newAiChat: () => startDefaultAiChat(() => { void aiHome(); }),
     changeAiChatEngine: saveAiEngine,
     openAiChat: id => openAiFromPhone(id),
     deleteAiChat: id => deleteAiFromPhone(id),

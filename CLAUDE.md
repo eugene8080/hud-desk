@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker ai-quick-start (Antigravity Gemini 4 Neon, task `task_0dad8eb58ebb`, NOT merged): G2 AI Chat quick start (3–4 clicks + swipes -> 1 click, 0 swipes; Row 1 `Select models`, Row 2 `New chat` initial cursor), shared phone default (`New chats use` row/sheet + Settings `Default` / `Use for new chats` + fallback notice), Ask AI direct launch, and OpenRouter (phone) transcription pricing units + static/measured regional marks in 9 languages ([docs/ai-chat.md](docs/ai-chat.md)). TypeScript, build, full suite on merged `main` `e7be945` (1,965 passed, 2 skipped, 0 failed), and G2 simulator before/after captures verified and sent to Telegram. Physical hardware and live accounts unchecked.
 - 2026-12-13 UTC worker no-pc-gaps (Codex GPT-6.2 Sol, task `task_e5c269109d67`, NOT merged). Fixed the six
   [No-PC gaps](docs/no-pc.md), added labelled Demo Markets with automatic phone sources, and verified the
   native and Terminus module strip in the G2 simulator and phone preview. All seven Demo HUD goldens matched.

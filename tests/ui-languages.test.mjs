@@ -283,7 +283,7 @@ test('AI Chat picker rows, confirmation, provider columns and status fit all nin
     const entries = engines.map(engine => ({ engine, title: 'Item', updatedAt: 1 }));
     const labels = [...ai.aiEngineRows(engines.map(id => ({ id, available: true }))).map(row => row.label),
       ...ai.aiEngineRows([{ id: 'local', available: true, web: true }]).map(row => row.label),
-      ...entries.map(ai.aiContinue), ...['aiNew', 'aiDeleteQuestion', 'readerDeleteNo', 'readerDeleteYes', 'cancel'].map(key => t(key))];
+      ...entries.map(ai.aiContinue), ...['aiSelectModels', 'aiNew', 'aiDeleteQuestion', 'readerDeleteNo', 'readerDeleteYes', 'cancel'].map(key => t(key))];
     for (const label of labels) {
       check(bytes(label) <= 48 && w('> ' + label) <= 552, `${lang} ${label}: ${bytes(label)} B, ${w(label)} px`);
       for (const font of fine.FINE_FONTS) {
@@ -300,6 +300,7 @@ test('AI Chat picker rows, confirmation, provider columns and status fit all nin
     }
     check(w(t('aiThinking') + '...') + 235 + 40 + w(t('pageCounter', 12, 34)) < HINT_ROW, `${lang} AI status`);
     check(w(t('aiNoWebQuota', 'OpenRouter')) <= 552, `${lang} AI no-web note`);
+    check(w(t('aiDefaultFallback', 'Claude', 'Ollama')) <= 552, `${lang} AI default fallback note`);
     for (const key of ['aiOllamaNoWebCredits', 'aiOllamaNoWeb']) {
       check(w('> ' + t(key)) <= 552, `${lang} ${key}`);
     }

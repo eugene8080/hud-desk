@@ -24,10 +24,10 @@ import { createPhoneOffline } from './phone-offline';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type SharePictureNote, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
-import { aiMarker, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiEngineModelLabel } from './ai-chat';
+import { aiMarker, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiEngineModelLabel, aiDefaultFallbackLine, resolveAiDefault } from './ai-chat';
 import { createPhoneCalendar } from './phone-calendar';
 import { createPhoneLocalCloudAi } from './phone-local-cloud-ai';
-import { defaultPhoneAiTranscriber, isPhoneAi, PHONE_AI, PHONE_AI_KEY_URL, PHONE_AI_TRANSCRIBER_AUDIO, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_TRANSCRIBERS, type PhoneAi } from './ai-phone';
+import { applyRegionMark, defaultPhoneAiTranscriber, isPhoneAi, PHONE_AI, PHONE_AI_KEY_URL, PHONE_AI_TRANSCRIBER_AUDIO, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_TRANSCRIBERS, type PhoneAi, type PhoneAiTranscriber, type PhoneAiTranscriberPricing } from './ai-phone';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
@@ -64,6 +64,8 @@ export type PhoneDeps = {
   // Home > AI Chat > Recent chats: the newest chats, one opened on the glasses, one deleted (2026-12-01).
   aiChats(): Promise<AiSummary[]>;
   aiChatEngineOffered(): boolean;
+  aiDefaultEngine?(): AiEngineId | null;
+  setAiDefaultEngine?(engine: AiEngineId): Promise<void>;
   aiEngineChoices(id: string): Promise<{ engines: AiEngine[] }>;
   aiDetail(id: string): ReturnType<typeof api.ai.detail>;
   aiSettings(existing?: AiSettings): Promise<AiSettings>;
@@ -572,6 +574,7 @@ export function createPhone(deps: PhoneDeps) {
     if (fromSettings || !sameModule) toTop();
   }
   byId('tab-settings').addEventListener('click', showSettings);
+  byId('ai-default-row').addEventListener('click', () => { void pickDefaultAi(); });
   byId('ai-new-phone').addEventListener('click', () => { void deps.newAiChat(); });
   byId('conn-toggle').addEventListener('click', () => {
     keepInPlace(byId('conn-toggle'), () => setConnOpen(byId('conn-body').hidden));
@@ -1200,8 +1203,10 @@ export function createPhone(deps: PhoneDeps) {
     renderLists();
     renderSettingsCards(usable, offered);
     if (ai) {
+      renderAiDefault();
       renderAiChats();
       if (aiChats === null && !aiChatsError) void loadAiChats();
+      if (!aiSettings && !aiRequest && (deps.aiSupported() || deps.phoneAiSettings())) void loadAiSettings();
     }
     byId('filters-card').hidden = byId('usage-card').hidden = !usable || selected !== 'coding';
     // The network list is kept while Messaging is offered (Settings shows it too); a new connection reads it again.
@@ -1281,6 +1286,7 @@ export function createPhone(deps: PhoneDeps) {
     try {
       const result = await action();
       if (connection !== aiConnection) return;
+      if (!result || !Array.isArray(result.engines)) return;
       aiSettings = result;
       if (lastConnection.state === 'connected' || lastConnection.state === 'demo') {
         deps.updateAiEngines(result.engines.filter(engine => engine.available && engine.id !== PHONE_AI).map(engine => engine.id));
@@ -1293,6 +1299,7 @@ export function createPhone(deps: PhoneDeps) {
           status.textContent = message;
           aiRequest = false;
           renderAiSettings();
+          renderAiDefault();
         };
         const header = () => document.querySelector(`.ai-provider[data-engine="${provider}"] .prov-h`);
         const anchor = provider && header();
@@ -1325,6 +1332,32 @@ export function createPhone(deps: PhoneDeps) {
     return prices ? model.name + ' · ' + tr('aiPricePerMillion', prices) : model.name;
   }
 
+  function transcriberPriceText(pricing: PhoneAiTranscriberPricing | undefined, currency: Intl.NumberFormat): string {
+    if (!pricing) return '';
+    if (pricing.kind === 'free') return tr('aiModelFree');
+    if (pricing.kind === 'perMinute') return tr('aiPricePerMin', currency.format(pricing.perMinute));
+    const prices = [
+      tr('aiPriceInput', currency.format(pricing.input)),
+      tr('aiPriceOutput', currency.format(pricing.output)),
+    ].join(' / ');
+    return tr('aiPricePerMillion', prices);
+  }
+
+  function applyPhoneRegionMark(engine: AiEngine, id: string, text: string): string {
+    if (engine.id === PHONE_AI) {
+      return applyRegionMark(id, text, engine.regionBlocked,
+        value => tr('aiModelRegionBlocked', value),
+        value => tr('aiModelSomeRegions', value));
+    }
+    return engine.regionBlocked?.includes(id) ? tr('aiModelRegionBlocked', text) : text;
+  }
+
+  function transcriberOptionLabel(model: PhoneAiTranscriber, engine: AiEngine, currency: Intl.NumberFormat): string {
+    const cost = transcriberPriceText(model.pricing, currency);
+    const base = cost ? `${model.name} · ${cost}` : model.name;
+    return applyPhoneRegionMark(engine, model.id, base);
+  }
+
   function renderAiSettings() {
     const card = byId('ai-card');
     card.hidden = !deps.phoneAiSettings() && !deps.aiSupported();
@@ -1354,6 +1387,8 @@ export function createPhone(deps: PhoneDeps) {
       local: ['ollamaKey', 'aiOllamaKey'], openrouter: ['openRouterKey', 'aiKey'], gemini: ['geminiKey', 'aiGeminiKey'],
     } as const;
     const settings = aiSettings;
+    const savedDefault = deps.aiDefaultEngine?.() ?? null;
+    const resolvedDefault = resolveAiDefault(settings.engines, savedDefault);
     if (!aiOpen) {
       // First view: the section last opened on this phone, else the first one that needs setting up.
       const saved = deps.phonePref('phone-ai-open') as AiEngineId;
@@ -1378,9 +1413,11 @@ export function createPhone(deps: PhoneDeps) {
       head.setAttribute('aria-expanded', String(open));
       head.setAttribute('aria-controls', controls.id);
       const problem = engineProblem(engine, settings);
+      const isDefault = resolvedDefault.engine?.id === engine.id && (!resolvedDefault.fallback || savedDefault === engine.id);
       const badge = engine.id === 'local' ? 'aiTagLocal' : engine.id === PHONE_AI ? 'aiPhoneTag' : 'aiTagBridge';
       head.append(el('span', 'prov-n', cardName), el('span', 'prov-m', engineModelText(engine)),
         ...(problem ? [el('span', 'prov-warn', tr('aiNeedsSetup'))] : []),
+        ...(isDefault ? [el('span', 'tag ai-default-tag', tr('aiDefaultTag'))] : []),
         el('span', 'tag', tr(badge)), chevron());
       head.addEventListener('click', () => {
         keepInPlace(head, () => {
@@ -1391,6 +1428,23 @@ export function createPhone(deps: PhoneDeps) {
         }, () => document.querySelector(`.ai-provider[data-engine="${engine.id}"] .prov-h`));
       });
       section.append(head, controls);
+      if (isDefault) {
+        const bar = el('div', 'ai-default-bar');
+        bar.append(el('p', 'ai-default-mark', tr('aiUsedForNewChats')));
+        controls.append(bar);
+      } else if (engine.available && deps.setAiDefaultEngine) {
+        const bar = el('div', 'ai-default-bar');
+        const useDefault = el('button', 'sec ai-use-default', tr('aiUseForNewChats'));
+        useDefault.type = 'button';
+        useDefault.addEventListener('click', () => {
+          void changeAiSettings(async () => {
+            await deps.setAiDefaultEngine?.(engine.id);
+            return settings;
+          }, engine.id);
+        });
+        bar.append(useDefault);
+        controls.append(bar);
+      }
       const row = el('div', 'ai-model-row');
       controls.append(row);
       const select = el('select');
@@ -1414,7 +1468,7 @@ export function createPhone(deps: PhoneDeps) {
           engine.id === 'codex' && id === 'auto' ? tr('aiCodexAuto') :
             engine.id === 'antigravity' && id === 'auto' ? tr('aiAntigravityAuto') :
             engine.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? aiModelName(engine, id);
-        if (engine.regionBlocked?.includes(id)) text = tr('aiModelRegionBlocked', text);
+        text = applyPhoneRegionMark(engine, id, text);
         select.append(option(id, text));
       }
       if (catalog?.models.length) select.append(option(more, tr('aiMoreModels')));
@@ -1495,7 +1549,7 @@ export function createPhone(deps: PhoneDeps) {
         const prior = matches.value;
         matches.replaceChildren(...found.map(model => {
           const base = routerLabels.get(model.id) ?? model.id;
-          return option(model.id, engine.regionBlocked?.includes(model.id) ? tr('aiModelRegionBlocked', base) : base);
+          return option(model.id, applyPhoneRegionMark(engine, model.id, base));
         }));
         // Keep the earlier pick when it is still found; else no option is selected ('Choose a model').
         matches.value = found.some(model => model.id === prior) ? prior : '';
@@ -1632,14 +1686,13 @@ export function createPhone(deps: PhoneDeps) {
           voice.setAttribute('aria-label', tr('aiPhoneTranscriber'));
           const transcribers = phoneAiCatalog?.transcribers?.length ? phoneAiCatalog.transcribers : PHONE_AI_TRANSCRIBERS;
           const defaultModel = defaultPhoneAiTranscriber(transcribers, engine.regionBlocked);
-          const defaultBase = tr('aiPhoneTranscriberDefault', defaultModel.name);
-          const defaultLabel = engine.regionBlocked?.includes(defaultModel.id)
-            ? tr('aiModelRegionBlocked', defaultBase) : defaultBase;
+          const defaultCost = transcriberPriceText(defaultModel.pricing, currency);
+          const defaultBase = tr('aiPhoneTranscriberDefault', defaultCost ? `${defaultModel.name} · ${defaultCost}` : defaultModel.name);
+          const defaultLabel = applyPhoneRegionMark(engine, defaultModel.id, defaultBase);
           voice.append(
             option(PHONE_AI_TRANSCRIBER_BRIDGE, tr('aiPhoneTranscriberBridge')),
             option(':default', defaultLabel),
-            ...transcribers.map(model => option(model.id, engine.regionBlocked?.includes(model.id)
-              ? tr('aiModelRegionBlocked', model.name) : model.name)),
+            ...transcribers.map(model => option(model.id, transcriberOptionLabel(model, engine, currency))),
             option(PHONE_AI_TRANSCRIBER_AUDIO, tr('aiPhoneTranscriberAudio')),
             option(PHONE_AI_TRANSCRIBER_OFF, tr('aiEffortOff')),
           );
@@ -1694,8 +1747,256 @@ export function createPhone(deps: PhoneDeps) {
       }
       return section;
     });
-    body.replaceChildren(...rows);
+    const fallbackNote = resolvedDefault.fallback && resolvedDefault.saved && resolvedDefault.engine
+      ? [el('p', 'note ai-default-fallback', aiDefaultFallbackLine(resolvedDefault.saved, resolvedDefault.engine.id))] : [];
+    body.replaceChildren(...fallbackNote, ...rows);
     syncPickRows(body);
+  }
+
+  function renderAiDefault() {
+    const row = byId('ai-default-row');
+    const value = byId('ai-default-value');
+    const fallback = byId('ai-default-fallback');
+    const canShow = deps.aiSupported() || deps.phoneAiSettings();
+    if (!canShow || !aiSettings?.engines?.length) {
+      row.hidden = true;
+      fallback.hidden = true;
+      return;
+    }
+    const saved = deps.aiDefaultEngine?.() ?? null;
+    const resolved = resolveAiDefault(aiSettings.engines, saved);
+    if (!resolved.engine) {
+      row.hidden = false;
+      value.textContent = tr('aiNoEngines');
+      row.setAttribute('aria-label', `${tr('aiNewChatsUse')}: ${tr('aiNoEngines')}`);
+      fallback.hidden = true;
+      return;
+    }
+    row.hidden = false;
+    const summary = [aiEngineName(resolved.engine.id), engineModelText(resolved.engine)].filter(Boolean).join(' · ');
+    value.textContent = summary;
+    row.setAttribute('aria-label', `${tr('aiNewChatsUse')}: ${summary}`);
+    if (resolved.fallback && resolved.saved) {
+      fallback.textContent = aiDefaultFallbackLine(resolved.saved, resolved.engine.id);
+      fallback.hidden = false;
+    } else {
+      fallback.textContent = '';
+      fallback.hidden = true;
+    }
+  }
+
+  async function pickDefaultAi() {
+    const connection = aiConnection;
+    const sheet = el('dialog', 'folder-sheet ai-default-sheet');
+    const title = el('h4', '', tr('aiNewChatsUse'));
+    sheet.setAttribute('aria-label', title.textContent!);
+    const status = el('p', 'note', tr('refreshing'));
+    status.setAttribute('role', 'status');
+    const buttons = el('div', 'btns');
+    const save = el('button', '', tr('done'));
+    const cancel = el('button', 'sec', tr('cancel'));
+    save.hidden = true;
+    cancel.addEventListener('click', () => sheet.close());
+    buttons.append(save, cancel);
+    sheet.append(title, status, buttons);
+    sheet.addEventListener('close', () => sheet.remove());
+    document.body.append(sheet);
+    sheet.showModal();
+    try {
+      const [settings, catalog, localCatalog] = await Promise.all([
+        deps.aiSettings(),
+        !aiRouterCatalog && deps.aiSupported() && (lastConnection.state === 'connected' || lastConnection.state === 'demo')
+          ? api.ai.openRouterModels?.().catch(() => undefined) : Promise.resolve(aiRouterCatalog),
+        !phoneAiCatalog && deps.phoneAiAvailable() ? deps.phoneAiCatalog() : Promise.resolve(phoneAiCatalog),
+      ]);
+      if (!sheet.open) return;
+      if (connection !== aiConnection) { sheet.close(); return; }
+      if (Array.isArray(catalog?.models) && Array.isArray(catalog.recommended)) aiRouterCatalog = catalog;
+      if (localCatalog) phoneAiCatalog = localCatalog;
+      if (!settings?.engines?.length) { status.textContent = tr('aiNoEngines'); return; }
+      aiSettings = settings;
+      const saved = deps.aiDefaultEngine?.() ?? null;
+      const resolved = resolveAiDefault(settings.engines, saved);
+      const rows = aiEngineRows(settings.engines).map(row => row.id === 'openrouter' ? {
+        ...row,
+        efforts: { ...row.efforts, ...Object.fromEntries(aiRouterCatalog?.models.flatMap(m => m.efforts?.length ? [[m.id, m.efforts]] : []) ?? []) },
+      } : row);
+      if (!rows.length) { status.textContent = tr('aiNoEngines'); return; }
+      const option = (id: string, text: string) => {
+        const item = el('option', '', text);
+        item.value = id;
+        return item;
+      };
+      const pickRow = (labelKey: Key, selectEl: HTMLSelectElement) => {
+        const wrap = el('label', 'row pick-row');
+        wrap.append(el('span', 'row-l', tr(labelKey)), Object.assign(el('span', 'row-v'), { ariaHidden: 'true' }), chevron(), selectEl);
+        return wrap;
+      };
+      const currency = new Intl.NumberFormat(intlLocale(), {
+        style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 6,
+      });
+      const more = ':more';
+      const other = ':other';
+      const engineSelect = el('select');
+      engineSelect.setAttribute('aria-label', tr('aiEngine'));
+      engineSelect.replaceChildren(...rows.map(row => option(row.id, aiEngineName(row.id))));
+      engineSelect.value = resolved.engine?.id ?? rows[0].id;
+      const modelSelect = el('select');
+      modelSelect.setAttribute('aria-label', tr('aiModel'));
+      modelSelect.dataset.placeholder = tr('aiPickModel');
+      const custom = el('input');
+      custom.type = 'text';
+      custom.maxLength = 200;
+      custom.autocomplete = 'off';
+      custom.spellcheck = false;
+      custom.placeholder = tr('aiCustomModel');
+      custom.setAttribute('aria-label', tr('aiCustomModel'));
+      const finder = el('div', 'ai-model-detail');
+      const search = el('input');
+      search.type = 'search';
+      search.placeholder = tr('aiSearchModels');
+      search.setAttribute('aria-label', tr('aiSearchModels'));
+      const matches = el('select');
+      matches.setAttribute('aria-label', tr('aiMoreModels'));
+      matches.dataset.placeholder = tr('aiPickModel');
+      const matchRow = pickRow('aiModel', matches);
+      const noMatches = el('p', 'note', tr('aiNoModels'));
+      finder.append(search, matchRow, noMatches);
+      const voiceSelect = el('select');
+      voiceSelect.setAttribute('aria-label', tr('aiPhoneTranscriber'));
+      const voiceRow = pickRow('aiPhoneTranscriber', voiceSelect);
+      const effortSelect = el('select');
+      effortSelect.setAttribute('aria-label', tr('aiEffort'));
+      const effortRow = pickRow('aiEffort', effortSelect);
+
+      let activeRow = rows.find(r => r.id === engineSelect.value) ?? rows[0];
+      let activeCatalog: typeof aiRouterCatalog | typeof phoneAiCatalog;
+      let routerLabels = new Map<string, string>();
+      const chosenModel = () => modelSelect.value === other ? custom.value.trim()
+        : modelSelect.value === more ? matches.value : modelSelect.value;
+
+      const fillEfforts = () => {
+        const model = chosenModel();
+        const presetModel = aiModelId(activeRow, activeRow.model);
+        const levels = aiEfforts(activeRow, model);
+        effortRow.hidden = !levels.length;
+        effortSelect.replaceChildren(...(levels.length ? [option('', aiEffortName()), ...levels.map(l => option(l, aiEffortName(l)))] : []));
+        effortSelect.value = model === presetModel ? activeRow.effort ?? '' : '';
+        save.disabled = !model;
+        syncPickRows(sheet);
+      };
+      const searchCatalog = () => {
+        const query = search.value.toLowerCase().trim();
+        const found = (activeCatalog?.models ?? []).filter(m => `${m.name} ${m.id}`.toLowerCase().includes(query));
+        const prior = matches.value;
+        matches.replaceChildren(...found.map(m => {
+          const base = routerLabels.get(m.id) ?? m.id;
+          return option(m.id, applyPhoneRegionMark(activeRow, m.id, base));
+        }));
+        matches.value = found.some(m => m.id === prior) ? prior : '';
+        matchRow.hidden = !found.length;
+        noMatches.hidden = !!found.length;
+        fillEfforts();
+      };
+      const updateMode = () => {
+        custom.hidden = modelSelect.value !== other;
+        finder.hidden = modelSelect.value !== more;
+        if (!finder.hidden && matches.options.length === 0) searchCatalog();
+        fillEfforts();
+      };
+      const fillEngine = () => {
+        activeRow = rows.find(r => r.id === engineSelect.value) ?? rows[0];
+        activeCatalog = activeRow.id === 'openrouter' ? aiRouterCatalog : activeRow.id === PHONE_AI ? phoneAiCatalog : undefined;
+        routerLabels = new Map(activeCatalog?.models.map(m => [m.id, routerModelLabel(m, currency)]));
+        const supportsAuto = activeRow.id === 'codex' || activeRow.id === 'cursor' || activeRow.id === 'antigravity';
+        const ids = activeCatalog ? [...activeCatalog.recommended, ...(routerLabels.has(activeRow.model) ? [activeRow.model] : [])]
+          : [...(supportsAuto ? ['auto'] : []), ...activeRow.models];
+        const known = new Set(aiModels(activeRow, ids));
+        const presetModel = aiModelId(activeRow, activeRow.model);
+        modelSelect.replaceChildren();
+        for (const id of known) {
+          let text = activeRow.id === 'codex' && id === 'auto' ? tr('aiCodexAuto')
+            : activeRow.id === 'antigravity' && id === 'auto' ? tr('aiAntigravityAuto')
+            : activeRow.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? aiModelName(activeRow, id);
+          text = applyPhoneRegionMark(activeRow, id, text);
+          modelSelect.append(option(id, text));
+        }
+        if (activeCatalog?.models.length) modelSelect.append(option(more, tr('aiMoreModels')));
+        modelSelect.append(option(other, tr('aiOtherModel')));
+        modelSelect.value = !presetModel || known.has(presetModel) ? presetModel : other;
+        custom.value = activeRow.model;
+        search.value = '';
+        matches.replaceChildren();
+        voiceRow.hidden = activeRow.id !== PHONE_AI;
+        if (activeRow.id === PHONE_AI) {
+          const transcribers = phoneAiCatalog?.transcribers?.length ? phoneAiCatalog.transcribers : PHONE_AI_TRANSCRIBERS;
+          const defModel = defaultPhoneAiTranscriber(transcribers, activeRow.regionBlocked);
+          const defCost = transcriberPriceText(defModel.pricing, currency);
+          const defBase = tr('aiPhoneTranscriberDefault', defCost ? `${defModel.name} · ${defCost}` : defModel.name);
+          const defLabel = applyPhoneRegionMark(activeRow, defModel.id, defBase);
+          voiceSelect.replaceChildren(
+            option(PHONE_AI_TRANSCRIBER_BRIDGE, tr('aiPhoneTranscriberBridge')),
+            option(':default', defLabel),
+            ...transcribers.map(m => option(m.id, transcriberOptionLabel(m, activeRow, currency))),
+            option(PHONE_AI_TRANSCRIBER_AUDIO, tr('aiPhoneTranscriberAudio')),
+            option(PHONE_AI_TRANSCRIBER_OFF, tr('aiEffortOff')),
+          );
+          const savedVoice = deps.phoneAiTranscriber();
+          voiceSelect.value = Array.from(voiceSelect.options).some(o => o.value === savedVoice) ? savedVoice : ':default';
+        }
+        updateMode();
+      };
+      engineSelect.addEventListener('change', fillEngine);
+      modelSelect.addEventListener('change', updateMode);
+      custom.addEventListener('input', fillEfforts);
+      search.addEventListener('input', searchCatalog);
+      matches.addEventListener('change', fillEfforts);
+      effortSelect.addEventListener('change', () => syncPickRows(sheet));
+      voiceSelect.addEventListener('change', () => syncPickRows(sheet));
+      if (resolved.fallback && resolved.saved && resolved.engine) {
+        sheet.insertBefore(el('p', 'note ai-default-fallback', aiDefaultFallbackLine(resolved.saved, resolved.engine.id)), status);
+      }
+      sheet.insertBefore(pickRow('aiEngine', engineSelect), status);
+      sheet.insertBefore(pickRow('aiModel', modelSelect), status);
+      sheet.insertBefore(custom, status);
+      sheet.insertBefore(finder, status);
+      sheet.insertBefore(voiceRow, status);
+      sheet.insertBefore(effortRow, status);
+      fillEngine();
+      status.textContent = '';
+      save.hidden = false;
+      save.addEventListener('click', async () => {
+        if (connection !== aiConnection) { sheet.close(); return; }
+        const model = chosenModel();
+        if (save.disabled || !model) return;
+        save.disabled = engineSelect.disabled = modelSelect.disabled = effortSelect.disabled = voiceSelect.disabled = true;
+        try {
+          const effort = effortSelect.value || null;
+          const presetModel = aiModelId(activeRow, activeRow.model);
+          const modelId = effort ? model : model === presetModel ? activeRow.model : model;
+          if (activeRow.id === PHONE_AI) {
+            const voiceVal = voiceSelect.value === ':default' ? '' : voiceSelect.value;
+            await deps.setPhoneAiPreset(modelId, effort, voiceVal);
+            aiSettings = await deps.aiSettings();
+          } else {
+            const levels = aiEfforts(activeRow, modelId);
+            const sameModel = modelId === activeRow.model;
+            const sameEffort = !levels.length || (effort ?? null) === (activeRow.effort ?? null);
+            if (!sameModel || !sameEffort) {
+              aiSettings = await deps.aiSettings(await api.ai.setSettings({
+                models: { [activeRow.id]: modelId },
+                ...(levels.length && { efforts: { [activeRow.id]: effort } }),
+              }));
+            }
+          }
+          await deps.setAiDefaultEngine?.(activeRow.id);
+          renderAiSettings();
+          renderAiDefault();
+          if (sheet.open) sheet.close();
+        } catch (error) { status.textContent = aiError((error as Error).message); }
+        finally { save.disabled = engineSelect.disabled = modelSelect.disabled = effortSelect.disabled = voiceSelect.disabled = false; }
+      });
+    } catch (error) { status.textContent = aiError((error as Error).message); }
   }
 
   // A section that needs the user: the engine is missing, its key is missing (OpenRouter, Gemini), its
@@ -2740,6 +3041,7 @@ export function createPhone(deps: PhoneDeps) {
     setReaderMirror: (next: ReaderMirror | null) => { mirror = next; if (deps.modules().selected === 'reader') renderDocs(); }, showModulePage, revealSetting, page: () => page,
     swipeDeleteHides: deletions.hides, commitSwipeDelete: deletions.commit,
     refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); },
+    refreshAiSettings: () => { aiSettings = undefined; if (deps.aiSupported() || deps.phoneAiSettings()) void loadAiSettings(); else renderAiDefault(); },
     // The phone copy changed (a sync, a keep, a clear): the Settings part and the document list draw again.
     refreshOffline: () => { offlineCopy.render(!byId('page-settings').hidden); renderDocs(); },
     // The glasses' Markets list read new quotes: the phone's card shows the same ones.
