@@ -204,7 +204,7 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
     const json = first.toJson() as PageLike;
     // Reserve blank containers for Jarvis so wake cues can update a mounted page in place.
     const available = Math.min(8 - (first.textObject?.length ?? 0), 12 - (first.containerTotalNum ?? 0));
-    if (wakeReady && available > 0) {
+    if (wakeReady && wakeEnabled && available > 0) {
       const reserved = first.toJson() as PageLike;
       const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
       const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
@@ -9542,8 +9542,10 @@ type WakeTarget = () => unknown;
 type WakeListNumbers = { rows: Map<number, number>; tabs: Map<ReaderTab, number>; strip?: string };
 const WAKE_HINT = { containerID: 8, containerName: 'jarvis-hint', xPosition: 0, yPosition: 230,
   width: 576, height: 58, content: ' ', paddingLength: 2, isEventCapture: 0 };
+// Even a blank text container needs room for one native line to avoid an overflow indicator.
+// The reserved containers use the native font. Visible pixel captions are drawn into a tile.
 const WAKE_CAPTION = { containerID: 9, containerName: 'jarvis-caption', xPosition: 150, yPosition: 0,
-  width: 426, height: 27, content: ' ', paddingLength: 2, isEventCapture: 0 };
+  width: 426, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
 type WakeCaption = { page: typeof glassesState.items; edits: WakeText[]; tile?: WakeTile };
 let wakeCaption: WakeCaption | undefined;
 let wakeCaptionWrites = Promise.resolve();
@@ -9863,10 +9865,12 @@ function showWakeCaption(heard: string, result?: string, expires = false) {
   clearTimeout(wakeCaptionTimer);
   const owner = current, page = glassesState.items;
   const label = '[Jarvis] ';
-  const suffix = heard && result ? ` · ${result}` : '';
-  const room = WAKE_CAPTION.width - glassWidth(label + suffix) - 12;
+  const status = result?.replace(/\s+/g, ' ').trim();
   const message = heard.trim().replace(/\s+/g, ' ');
-  const content = label + (message ? clipToWidth(message, room, glassWidth) + suffix : result ?? tr('wakeSpeak'));
+  const suffix = message && status ? ` · ${status}` : '';
+  const width = WAKE_CAPTION.width - 12;
+  const room = width - glassWidth(label + suffix);
+  const content = clipToWidth(label + (message ? clipToWidth(message, room, glassWidth) + suffix : status ?? tr('wakeSpeak')), width, glassWidth);
   return queueWakeCaption(async () => {
     if (current !== owner || glassesState.items !== page) return;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
@@ -9877,7 +9881,7 @@ function showWakeCaption(heard: string, result?: string, expires = false) {
     if (image?.kind === 'image' && image.data) {
       const old = caption.tile;
       const base = old?.painted && sameWakePixels(image.data, old.painted) ? old.base! : Array.from(image.data);
-      const painted = wakeCaptionTile(base, index, message, result ?? (message ? '' : tr('wakeSpeak')), inkByte(inkLevel));
+      const painted = wakeCaptionTile(base, index, message, status ?? (message ? '' : tr('wakeSpeak')), inkByte(inkLevel));
       if (!sameWakePixels(image.data, painted)) {
         const outcome = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: image.id,
           containerName: image.name, imageData: painted }));
@@ -9889,7 +9893,7 @@ function showWakeCaption(heard: string, result?: string, expires = false) {
     if (!page.some(item => item.name === WAKE_CAPTION.containerName)) return;
     // Native containers are transparent. Make room in the top row by trimming
     // only overlapping text, keeping the cursor, numbered rows and page intact.
-    const layer = page.filter(item => item.kind === 'text' && item.y < WAKE_CAPTION.height &&
+    const layer = page.filter(item => item.kind === 'text' && item.y < NATIVE_LINE &&
       ['head', 'body', 'menu-count'].includes(item.name));
     for (const item of layer) {
       if (current !== owner || glassesState.items !== page || item.kind !== 'text') return;
@@ -11556,9 +11560,16 @@ async function main() {
   const wakeCommands = $('wake-command-list');
   if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, 'select N / N', 'page N', 'N percent'].join(' · ');
   $('wake-word-enabled')?.addEventListener('change', () => {
-    wakeEnabled = $('wake-word-enabled').checked;
+    const enabled = $('wake-word-enabled').checked;
+    if (wakeEnabled === enabled) return;
+    wakeEnabled = enabled;
     if (wakeBattery.mode()) wakeBattery.interrupt();
+    const owner = current;
+    const closed = wakePrompt ? closeWakePrompt(wakePrompt) : clearWakeCaption();
     reconcileWakeWord();
+    void closed.then(() => {
+      if (owner && current === owner && wakeReady && !wakePauseReason()) return show(owner, false, true);
+    }).catch(error => diag((error as Error).message));
     void prefs.set(WAKE_WORD_KEY, wakeEnabled ? 'on' : 'off').catch(error => diag((error as Error).message));
   });
   $('wake-battery-toggle')?.addEventListener('click', () => {

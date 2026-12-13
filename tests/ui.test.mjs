@@ -6051,6 +6051,34 @@ async function sayWake(h, text) {
   await h.flush();
 }
 
+test('Jarvis idle overlays fit a native line on native and pixel pages, and long captions stay on one line', async () => {
+  const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true },
+  });
+  const checkGeometry = () => {
+    for (const name of ['jarvis-caption', 'jarvis-hint']) {
+      const box = container(h, name);
+      assert.equal(box.content.trim(), '', name);
+      assert.equal(box.isEventCapture, 0, name);
+      assert.ok(mirrorExports.NATIVE_LINE <= box.height - 2 * box.paddingLength, name);
+    }
+  };
+  checkGeometry();
+  await sayWake(h, 'Wide words\nthat go past the available width. '.repeat(12));
+  const caption = container(h, 'jarvis-caption');
+  assert.match(caption.content, /^\[Jarvis\] [^\n]+… · Not a command$/);
+  assert.ok(nativeWidth(caption.content) <= caption.width - 2 * caption.paddingLength);
+  await h.phone().setMenuFont('terminus');
+  checkGeometry();
+  const toggle = h.elements.get('wake-word-enabled');
+  toggle.checked = false;
+  toggle.dispatchEvent({ type: 'change' });
+  await h.flush();
+  assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')));
+  await h.phone().setMenuFont('native');
+  assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')));
+});
+
 test('Jarvis updates live words on top of numbered rows and confirms the exact quiet snapshot once', async () => {
   let frames = 0;
   const h = await harness(15, true, 'tap', '', 0, false, '', '', '', {
