@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.324 (bridge 1.0.324, extension 1.0.14): worker reddit-feed (Codex GPT-6.2 Sol, 3e19cae) merged: Reddit subreddit feeds (Hot / New / Top today) and the private front-page RSS link (stored on the bridge PC, masked on the phone, never logged) in the Reader Feed, fetched through the PC's Chrome (Reddit answers 403 to the bridge's own fetch; a signed-out Chrome got a Reddit challenge, the dedicated signed-in Chrome gave r/worldnews 26 scored posts); posts open with their text or linked article and top comments; no Reddit passwords or session cookies. store/privacy-and-terms.md has the Reddit paragraph; site/privacy.html NOT updated (waits on Eugene's OK). Full suite 2,035 passed, 2 skipped (worker). Bridge restarted. Open: Eugene reloads extension 1.0.14 in Work Chrome; live signed-in path and his private RSS link unverified (Reddit may stop serving account feed links).
+
 2026-12-13 UTC worker reddit-feed (Codex GPT-6, task `task_23db2bb4a87b`, NOT merged). Added Reddit to Reader
 Feed on the phone and glasses with Hot, New and Top today, the paper order controls, scores, comment counts and image
 markers. On open, Reader shows the post text or linked article, followed by up to three top-level comments in score
