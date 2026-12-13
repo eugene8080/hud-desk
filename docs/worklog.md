@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.308 (app only, bridge 1.0.306): worker no-bridge-mode (Codex GPT-6.2 Sol, 1272e27) merged: Settings > Connection 'Act as if there is no PC bridge' (zero bridge requests, No-PC test markers on phone and glasses), docs/no-pc.md feature table and six gaps (not fixed; waiting on Eugene's choice). Full suite 1,946 passed, 2 skipped, 0 failed. Open: his phone/G2 check in the mode.
+
 2026-12-13 UTC worker no-bridge-mode (Codex GPT-6.2 Sol, task `task_722aa021e80c`, NOT merged). Settings > Connection
 has a phone-persisted No-PC test switch in nine languages. It clears the bridge transport and uses the unpaired startup
 state, with a phone header pill and a note in glasses module list row 0. Turning it off reconnects with the retained
