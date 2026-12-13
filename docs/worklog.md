@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker hud-rail-wrap (Codex GPT-6, task `task_11391cc61502`, NOT merged). HUD ring swipes wrap
+between the first and last offered modules in either direction. A swipe with one offered module sends no image
+updates. The ring regressions reproduced the clamp on beta 1.0.310 with both the full and No-PC module lists.
+The seven style checks compare rendered tiles at both wrapped positions with the tiles from ordinary steps.
+The G2 simulator confirmed Coding ↔ Markets in Demo and Reader ↔ Markets with the No-PC switch on and no phone
+AI key. Sent the No-PC Markets screenshot to Telegram. TypeScript, the app build and the full suite passed
+(1,971 passed, 2 skipped, 0 failed). Physical G2 verification is open. Merge into main, beta and push are with
+the coordinator.
+
 2026-12-13 UTC beta 1.0.310 (app only, bridge 1.0.306): worker ai-reply-top (Codex GPT-6.2 Sol, f004b0b) merged: new and reopened AI Chat answers open at their first row on the glasses and phone preview, streaming keeps the page (Eugene, 2026-12-13). Full suite 1,967 passed, 2 skipped, 0 failed. Open: his G2 check.
 
 2026-12-13 UTC worker ai-reply-top (Codex GPT-6, task `task_ea8cc16407c9`, NOT merged). AI Chat selects the first row

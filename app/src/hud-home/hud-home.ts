@@ -226,17 +226,12 @@ export function createHudHome(deps: HudHomeDeps) {
     ball: () => { clampBall(); return ball; },
     // The ball on the module on screen last (the HUD opens with the ball where the user left).
     resetBall() { const i = deps.modules().indexOf(deps.active()); ball = i >= 0 ? i : 0; },
-    // One step along the rail; it stops at the ends (the rail is a line, not a ring). true: it moved.
-    moveBall(step: number) {
-      const before = this.ball();
-      ball = before + Math.sign(step);
-      clampBall();
-      return ball !== before;
-    },
-    // Tab / Shift+Tab on the HUD wrap at the ends, as on a module list.
+    // Ring swipes and Tab / Shift+Tab wrap through the offered modules. Return true when the ball moves.
     cycleBall(step: -1 | 1) {
       const n = deps.modules().length;
-      if (n) ball = (this.ball() + step + n) % n;
+      const before = this.ball();
+      if (n > 1) ball = (before + step + n) % n;
+      return ball !== before;
     },
     ballModule: () => deps.modules()[(clampBall(), ball)],
     frame(): HudFrame {

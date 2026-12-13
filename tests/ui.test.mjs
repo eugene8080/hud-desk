@@ -2625,11 +2625,12 @@ test('HUD home: the start screen; swipes move the ball, a click opens that modul
   // A swipe forward moves the ball from Coding to Email (the rail's middle, three modules): only the top tiles change.
   await h.scroll('down'); await h.flush();
   assert.deepEqual(h.images.slice(first).map(image => image.containerName), ['fine-0', 'fine-1']);
-  // A swipe back at the first module: the ball stays, nothing is sent.
+  // A swipe back at the first module repaints the rail at the last module.
   await h.scroll('up'); await h.flush();
   const atStart = h.images.length;
   await h.scroll('up'); await h.flush();
-  assert.equal(h.images.length, atStart, 'the ball stops at the first module');
+  assert.ok(h.images.length > atStart, 'the wrap repaints the rail');
+  await h.scroll('down'); await h.flush();
   await h.scroll('down'); await h.flush();
   // A click opens the module under the ball.
   await h.tap(); await h.debounce();
@@ -2659,6 +2660,43 @@ test('HUD home: the start screen; swipes move the ball, a click opens that modul
   assert.equal(h.exited(), 0);
   await h.back(); await h.flush();
   assert.equal(h.exited(), 1, 'the HUD double-click is the exit');
+});
+
+for (const noPc of [false, true]) {
+  test(`HUD home: ring swipes wrap both ways with ${noPc ? 'No-PC test on' : 'all modules offered'}`, async () => {
+    const full = ['coding', 'email', 'chat', 'reader', 'ai', 'markets'];
+    const first = noPc ? 'reader' : 'coding';
+    const h = await moduleHarness({ paired: true, capabilities: { modules: full, ai: ['openrouter'] },
+      phoneAiBackend: new Map(), storage: { code: 'eho1.fixture.code', 'hud-start': 'on', module: first,
+        'ai-openrouter-phone-key': 'invented-test-key' } });
+    if (noPc) {
+      const target = h.elements.get('no-pc-test');
+      target.checked = true;
+      target.listeners.change({ target });
+      await h.flush();
+    }
+    assert.deepEqual([...h.phone().modules().offered], noPc ? ['reader', 'ai', 'markets'] : full);
+    assert.ok(isHudPage(h.pages.at(-1)));
+    await h.scroll('up'); await h.flush();
+    await h.tap(); await h.debounce();
+    assert.equal(h.storage.get('module'), 'markets', `swipe back from ${first} opens Markets`);
+    assert.ok(!isHudPage(h.pages.at(-1)));
+    await h.back(); await h.flush();
+    assert.ok(isHudPage(h.pages.at(-1)));
+    await h.scroll('down'); await h.flush();
+    await h.tap(); await h.debounce();
+    assert.equal(h.storage.get('module'), first, `swipe forward from Markets opens ${first}`);
+  });
+}
+
+test('HUD home: a ring swipe with one offered module sends no image updates', async () => {
+  const h = await moduleHarness({ capabilities: { modules: ['coding'] }, storage: { 'hud-start': 'on' } });
+  assert.deepEqual([...h.phone().modules().offered], ['coding']);
+  assert.ok(isHudPage(h.pages.at(-1)));
+  const images = h.images.length;
+  await h.scroll('up'); await h.flush();
+  await h.scroll('down'); await h.flush();
+  assert.equal(h.images.length, images);
 });
 
 test('HUD home: Settings starts on the module list instead; the switch saves the choice', async () => {

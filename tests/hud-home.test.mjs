@@ -261,7 +261,7 @@ test('the frame is four 288x144 tiles in 16 panel levels, scaled by Extra dimmin
   assert.ok(dim.tiles.flat().filter(v => v > 0).length === frame.tiles.flat().filter(v => v > 0).length, 'a lit pixel never turns off');
   // The same frame again sends nothing; the ball one step right (Coding to Email, both left of the centre) only tile 1.
   assert.deepEqual(plain(render.changedTiles(frame.tiles, hud.frame().tiles)), []);
-  hud.moveBall(1);
+  hud.cycleBall(1);
   assert.deepEqual(plain(render.changedTiles(frame.tiles, hud.frame().tiles)), [0]);
   assert.deepEqual(plain(render.changedTiles(undefined, frame.tiles)), [0, 1, 2, 3]);
 });
@@ -366,22 +366,43 @@ test('with the bridge, chat and coding messages every minute, agenda every 5 min
   assert.deepEqual(plain(f.state.messages), [{ from: 'Sam', text: 'note 3' }]);
 });
 
-test('the rail ball: swipes stop at the ends, Tab wraps, it starts on the module last open', () => {
+test('the rail ball starts on the module last open and wraps in both directions', () => {
   const { hud } = controller();
   hud.resetBall();
   assert.equal(hud.ballModule(), 'chat');
-  assert.equal(hud.moveBall(-1), true); assert.equal(hud.ballModule(), 'email');
-  hud.moveBall(-1); assert.equal(hud.moveBall(-1), false, 'stops at the first module');
+  assert.equal(hud.cycleBall(-1), true); assert.equal(hud.ballModule(), 'email');
+  hud.cycleBall(-1);
   assert.equal(hud.ballModule(), 'coding');
-  for (let i = 0; i < 9; i++) hud.moveBall(1);
+  assert.equal(hud.cycleBall(-1), true);
   assert.equal(hud.ballModule(), 'markets');
-  hud.cycleBall(1); assert.equal(hud.ballModule(), 'coding', 'Tab wraps');
-  hud.cycleBall(-1); assert.equal(hud.ballModule(), 'markets', 'Shift+Tab wraps');
-  hud.cycleBall(1);
+  assert.equal(hud.cycleBall(1), true);
+  assert.equal(hud.ballModule(), 'coding');
   const d = hud.data();
   assert.deepEqual(plain(d.modules), ['CODE', 'MAIL', 'CHAT', 'READ', 'AI', 'MKTS']);
   assert.equal(d.ball, 0);
   assert.equal(d.module, 2, 'the module last open stays bracketed');
+});
+
+test('all seven HUD styles draw both ends of the rail after a wrap', () => {
+  for (const modules of [['coding', 'email', 'chat', 'reader', 'ai', 'markets'], ['reader', 'ai', 'markets']]) {
+    const { hud } = controller({ modules: () => modules, active: () => modules[0] });
+    const styles = hud.styles();
+    assert.equal(styles.length, 7);
+    for (const style of styles) {
+      hud.setStyle(style.id);
+      hud.resetBall();
+      const first = hud.frame().tiles;
+      for (let i = 1; i < modules.length; i++) hud.cycleBall(1);
+      const last = hud.frame().tiles;
+      assert.ok(render.changedTiles(first, last).length, `${style.id} draws distinct endpoints`);
+      assert.equal(hud.cycleBall(1), true);
+      assert.equal(hud.data().ball, 0);
+      assert.deepEqual(plain(render.changedTiles(first, hud.frame().tiles)), [], `${style.id} wraps to first`);
+      assert.equal(hud.cycleBall(-1), true);
+      assert.equal(hud.data().ball, modules.length - 1);
+      assert.deepEqual(plain(render.changedTiles(last, hud.frame().tiles)), [], `${style.id} wraps to last`);
+    }
+  }
 });
 
 test('quotes: price and percent change, worked out from the change when needed; errors give nothing', () => {
