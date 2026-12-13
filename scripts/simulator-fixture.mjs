@@ -1,6 +1,8 @@
 // Real SDK/rendering, isolated fake sessions/audio: never submit agent input.
 import { createServer } from '../app/node_modules/vite/dist/node/index.js';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
 import { createBeeper, readBeeperConfig } from '../bridge/beeper.mjs';
 import { createBeeperFixture } from './beeper-fixture.mjs';
 
@@ -10,6 +12,8 @@ const beeper = createBeeper(readBeeperConfig({}), {
 });
 
 const port = Number(process.env.ORCA_GLASS_SIM_PORT || 8791);
+const appRoot = process.env.ORCA_GLASS_SIM_APP_ROOT ? resolve(process.env.ORCA_GLASS_SIM_APP_ROOT)
+  : fileURLToPath(new URL('../app/', import.meta.url));
 const moduleDelay = Number(process.env.ORCA_GLASS_SIM_MODULE_DELAY || 0);
 // ORCA_GLASS_SIM_TIMING=1 (2026-11-30, list fonts): log when each glasses event reaches the page and
 // when each native call returns, both in performance.now() ms, for swipe-to-accepted timings
@@ -17,6 +21,7 @@ const moduleDelay = Number(process.env.ORCA_GLASS_SIM_MODULE_DELAY || 0);
 const timingLog = process.env.ORCA_GLASS_SIM_TIMING === '1';
 const wakeScenario = process.env.ORCA_GLASS_SIM_SCENARIO === 'wake-word';
 let wakeNext = false;
+let wakeText = 'Open Coding.', captureLength = 0, captureEnd = 5120;
 const limit = (usedPercent, minutes) => {
   const resetsAt = Date.now() + minutes * 60000;
   return { usedPercent, resetsAt, resetDescription: '', computerResetDescription: new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Hong_Kong', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(resetsAt).replace(',', '') };
@@ -38,6 +43,9 @@ const fixture = {
     cursor: { provider: 'cursor', status: 'ok', monthly: limit(2.02, 4320) },
   },
 };
+if (wakeScenario) fixture.threads.push(...Array.from({ length: 28 }, (_, i) => ({
+  handle: `wake-fixture-${i + 1}`, title: `Wake fixture ${i + 1}`, agent: 'codex', state: 'idle',
+})));
 const hermesScenario = process.env.ORCA_GLASS_SIM_SCENARIO === 'hermes'
   ? await (await import('./hermes-fixture.mjs')).createHermesFixture() : null;
 if (hermesScenario) Object.assign(fixture, hermesScenario);
@@ -84,13 +92,20 @@ export const api={
    detail:(symbol,provider)=>privateRequest('/api/markets/detail',{symbol,...(provider?{provider}:{})}),
   },
   usage:async()=>(await request()).usage,
-  wakeWord:async(id,action,pcm)=>privateRequest('/api/wake-word',null,{id,action,length:pcm.length}),
-  transcribe:async()=>({text:${wakeScenario ? "'Open Coding.'" : '(await request()).transcript'}}),
+  wakeWord:async(id,action,pcm)=>{
+    const result=await privateRequest('/api/wake-word',null,{id,action,length:pcm.length});
+    if(result.detected)console.log('Jarvis fixture wake '+performance.now());
+    return result;
+  },
+  transcribe:async pcm=>${wakeScenario ? `privateRequest('/__fixture/transcribe',null,{}).then(result=>{
+    console.log('Jarvis fixture transcript '+JSON.stringify({at:performance.now(), ...result})); return result;
+  })` : '{text:(await request()).transcript}'},
   choice:async(handle,menuId,value)=>{const r=await fetch('/__fixture/choice',{method:'POST',body:JSON.stringify({handle,menuId,value})});const data=await r.json();if(!r.ok)throw new Error(data.error);return data;},
   say:async(handle,text)=>{const r=await fetch('/__fixture/send',{method:'POST',body:JSON.stringify({handle,text})});const data=await r.json();if(!r.ok)throw new Error(data.error);return {sent:text};}
 };`;
 const shim = `<script>
 let wakeAudio, wakeSwitched=false;
+window.fixtureDropWakeAudio=()=>clearInterval(wakeAudio);
 const sendAudio=size=>window.dispatchEvent(new CustomEvent('evenHubEvent',{detail:{audioEvent:{audioPcm:Array(size).fill(0)}}}));
 const timer=setInterval(()=>{
  const host=window.flutter_inappwebview;if(!host?.callHandler)return;clearInterval(timer);
@@ -122,11 +137,13 @@ const timer=setInterval(()=>{
   return result;
  };
 },10);
-if(${timingLog})window.addEventListener('evenHubEvent',e=>console.log('Hub event '+JSON.stringify({at:performance.now(),detail:e.detail})),true);
+if(${timingLog})window.addEventListener('evenHubEvent',e=>{
+ if(!e.detail?.audioEvent)console.log('Hub event '+JSON.stringify({at:performance.now(),detail:e.detail}));
+},true);
 </script>`;
 const server = await createServer({
-  root: fileURLToPath(new URL('../app/', import.meta.url)), configFile: false,
-  define: { __BRIDGE_ORIGIN__: '""', __RELAY_ORIGIN__: '""', __APP_VERSION__: JSON.stringify(JSON.parse((await import('node:fs')).readFileSync(new URL('../app/app.json', import.meta.url), 'utf8')).version) },
+  root: appRoot, configFile: false,
+  define: { __BRIDGE_ORIGIN__: '""', __RELAY_ORIGIN__: '""', __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync(join(appRoot, 'app.json'), 'utf8')).version) },
   server: { host: '127.0.0.1', port, strictPort: true },
   plugins: [{
     name: 'isolated-native-simulator', enforce: 'pre',
@@ -140,8 +157,16 @@ const server = await createServer({
           const url = new URL(req.url, 'http://127.0.0.1');
           if (wakeScenario && req.method === 'POST' && url.pathname === '/__fixture/wake') {
             wakeNext = true;
+            wakeText = url.searchParams.get('command') ?? 'Open Coding.';
+            captureEnd = url.searchParams.has('long') ? 64000 : 5120;
+            captureLength = 0;
             res.writeHead(204);
             return res.end();
+          }
+          if (wakeScenario && req.method === 'POST' && url.pathname === '/__fixture/transcribe') {
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify({ text: wakeText }));
+            return;
           }
           if (moduleDelay > 0 && (['/api/mail/threads', '/api/chat/list'].includes(url.pathname) || url.searchParams.get('module') === 'coding')) {
             await new Promise(resolve => setTimeout(resolve, moduleDelay));
@@ -155,7 +180,11 @@ const server = await createServer({
             let result;
             if (wakeScenario && url.pathname === '/api/wake-word') {
               result = { detected: body.action === 'score' && wakeNext };
-              if (result.detected) wakeNext = false;
+              if (result.detected) { wakeNext = false; result.capture = true; }
+              if (body.action === 'capture' && (captureLength += body.length) >= captureEnd) {
+                result.speechBytes = captureEnd - 1280;
+                result.endBytes = captureEnd;
+              }
             } else if (url.pathname.startsWith('/api/chat/')) {
               const route = beeper.routes[`${req.method} ${url.pathname}`];
               if (!route) { res.writeHead(404); res.end(); return; }

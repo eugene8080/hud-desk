@@ -1471,6 +1471,7 @@ export const en = {
   wakeListening: "Listening",
   wakeSpeak: "Say a command",
   wakeUnknown: "Not a command",
+  wakeFailed: "Could not run command",
   wakeUnavailable: "Wake word unavailable. Check the direct PC bridge, its wake-word models, and transcription.",
   wakePaused: "Listening paused",
   wakeBatteryTitle: "Wake-word battery test",

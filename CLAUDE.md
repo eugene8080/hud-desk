@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-13 UTC from the newest worklog entries:
+- 2026-12-13 UTC worker jarvis-2 (Codex GPT-6, task `task_8aa12c6cd5d6`, NOT merged): **Hey Jarvis** has its own
+  Settings card, numbers visible G2 targets in place, and opens the selected destination directly. The bridge ends
+  command capture on silence and the app reopens a stalled microphone. Median capture fell from 4,000 to 1,760 ms.
+  The simulator completed 34 commands. See [docs/wake-word.md](docs/wake-word.md).
 - 2026-12-13 UTC beta 1.0.319 (app only, bridge 1.0.316): Settings HUD style first, Start on the HUD select, Settings preview gestures.
 - 2026-12-13 UTC beta 1.0.318 (app only, bridge 1.0.316): Reader tab row click / swipe / click; Add free papers on top.
 - 2026-12-13 UTC worker settings-hud-preview (Antigravity Gemini 4 Neon, task `task_26ee19da89b0`, NOT merged): moved

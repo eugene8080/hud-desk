@@ -26,16 +26,18 @@ class Detector:
             ort.InferenceSession(str(folder / name), options, providers=["CPUExecutionProvider"])
             for name in MODEL_NAMES
         )
+        # Reuse the deterministic quiet context when a new phone lease starts.
+        noise = np.random.default_rng(0).integers(-1000, 1000, 16000, dtype=np.int16)
+        mel = self.spectrogram(noise.astype(np.float32))
+        quiet = self.embedding.run(None, {"input_1": mel[-76:][None, :, :, None]})[0].reshape(96)
+        self.quiet_features = np.repeat(quiet[None, :], 16, axis=0)
         self.reset()
 
     def reset(self) -> None:
         self.overlap = np.empty(0, dtype=np.float32)
         self.mels = np.ones((76, 32), dtype=np.float32)
         # Give the classifier quiet context during the first 16 frames.
-        noise = np.random.default_rng(0).integers(-1000, 1000, 16000, dtype=np.int16)
-        mel = self.spectrogram(noise.astype(np.float32))
-        quiet = self.embedding.run(None, {"input_1": mel[-76:][None, :, :, None]})[0].reshape(96)
-        self.features = np.repeat(quiet[None, :], 16, axis=0)
+        self.features = self.quiet_features
         self.frames = 0
 
     def spectrogram(self, samples: np.ndarray) -> np.ndarray:
@@ -62,6 +64,10 @@ def serve(folder: Path) -> None:
     print("ready", flush=True)
     while header := source.read(4):
         size, = struct.unpack("<I", header)
+        if size == 0:
+            detector.reset()
+            print("ready", flush=True)
+            continue
         if not 0 < size <= 10 * FRAME_BYTES or size % FRAME_BYTES:
             raise ValueError("Invalid PCM length")
         pcm = source.read(size)

@@ -7,7 +7,7 @@ import type { WidgetKeyAnswer } from './widget-key';
 import type { DailySeriesView, MarketDetail, MarketQuotes, MarketsChange, MarketsProviderInfo, MarketsSettings, MarketsSource } from './markets';
 import { parseCompanyAnswer } from './markets-company';
 import { parseIntradayAnswer } from './markets-intraday';
-import type { WakeAction } from './wake-word';
+import type { WakeAction, WakePacket } from './wake-word';
 let token = '';
 let base = '';
 
@@ -628,7 +628,7 @@ export const api = {
   replies: () => call<string[]>('GET', '/api/replies'),
   reply: (handle: string, index: number) => call<{ sent: string }>('POST', '/api/reply', { handle, index }),
   wakeWord: (id: string, action: WakeAction, pcm: Uint8Array) =>
-    call<{ detected: boolean }>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}`,
+    call<WakePacket>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}`,
       pcm, action === 'start' ? 7500 : 2500, action === 'stop'),
   transcribe: (pcm: Uint8Array, inputLang = lang, timeout = 0) => call<{ text: string }>('POST', '/api/transcribe', pcm, timeout, false, inputLang),
   // An AI question carries the phone's time zone (2026-12-02): a calendar answer and an event use the user's zone.

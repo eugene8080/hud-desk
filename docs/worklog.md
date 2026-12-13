@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC worker jarvis-2 (Codex GPT-6, task `task_8aa12c6cd5d6`, NOT merged). Moved the wake switch,
+status, commands and battery run into the dedicated **Hey Jarvis** Settings card. Say **Hey Jarvis**, then
+**Select N**, **Number N**, a number alone, or a named command. Added in-place numbers to the G2 HUD rail,
+list rows, Reader tabs and in-app Action Menu. The phone preview mirrors the rendered numbers. A matched
+navigation goes directly to the destination, and a failed command or double-click removes the numbers.
+Detector start and stop now follow lease order. The mic watchdog recovered a forced PCM stall. The G2 simulator
+also completed 34 commands and a wake during a delayed Email load. Sent numbered HUD, numbered list and phone
+Settings screenshots to Telegram. Through the authenticated bridge, median wake delay went 69 to 52 ms and
+command capture 4,000 to 1,760 ms. Both versions matched 105/110 existing phrase clips, and the new selection
+grammar matched 10/10 **Select two** clips. TypeScript, the app build and the full suite passed (2,018 passed,
+2 skipped). The branch includes beta 1.0.319 from main. Physical hardware and battery measurements are open.
+The coordinator owns merge and release. See [docs/wake-word.md](wake-word.md).
+
 2026-12-13 UTC beta 1.0.319 (app only, bridge 1.0.316): worker settings-hud-preview (Antigravity Gemini 4 Neon, 045b4f1) merged: Settings > HUD home starts with HUD style (gap to the preview screen 342 -> 80 px at 390 px width); Start on the HUD is an On/Off select below Text perspective without its hint; Settings > Glasses preview takes tap / double-tap / hold / swipes through the shared preview gesture code (HUD swipes move the rail). Merge conflict in app/src/main.ts previewSwipe resolved by the coordinator: stripOpen(s) (module strip and Reader tab chooser, reader-tab-strip) or the HUD rail. Merged-tree suite 2,011 passed, 1 failed (tests/self-host.test.mjs Windows rename EPERM; 3/3 passes alone), 2 skipped. Open: his phone and G2 check.
 
 2026-12-13 UTC beta 1.0.318 (app only, bridge 1.0.316): worker reader-tab-strip (Codex GPT-6.2 Sol, c75a808) merged: the Reader tab row (Feed / Metered / Clipped / PC Library) works like the module strip: click to choose, swipe or arrows to move, click to open; no click-to-cycle. Add free papers moved above the feed list and hidden when nothing is left to add (Eugene could not find it: all four free papers were already added, so it showed disabled at the bottom of a folded part). Same day: the first 1.0.317 upload failed with fetch failed after its commit; Even Hub listed no 1.0.317; the retry uploaded it. Full suite 2,007 passed, 2 skipped, 0 failed (worker). Open: his G2 check.

@@ -1435,6 +1435,7 @@ export const es: Record<Key, string> = {
   wakeListening: "Escuchando",
   wakeSpeak: "Di un comando",
   wakeUnknown: "Comando no reconocido",
+  wakeFailed: "No se pudo ejecutar el comando",
   wakeUnavailable: "Frase de activación no disponible. Comprueba la conexión directa al PC, los modelos y la transcripción.",
   wakePaused: "Escucha en pausa",
   wakeBatteryTitle: "Prueba de batería de Hey Jarvis",

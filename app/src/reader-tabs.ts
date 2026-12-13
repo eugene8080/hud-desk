@@ -88,13 +88,15 @@ export function readerTabRow(
   max: number,
   phoneOnly: Partial<PhoneOnly> = {},
   choosing = false,
+  numbers?: ReadonlyMap<ReaderTab, number>,
 ): string {
   if (tabs.length < 2) return '';
   const pick = tabs.includes(selected) ? selected : tabs[0];
   const labels = Object.fromEntries(tabs.map(tab => [tab, readerTabLabel(tab)])) as Record<ReaderTab, string>;
-  const build = () => choosing ? stripText(tabs.map(tab => labels[tab]), tabs.indexOf(pick)) : tabs.map(tab => {
+  const build = () => choosing ? stripText(tabs.map(tab => numbers?.has(tab) ? `${numbers.get(tab)} ${labels[tab]}` : labels[tab]), tabs.indexOf(pick)) : tabs.map(tab => {
     const label = tab === 'metered' && counts.meteredAllowance ? `${labels[tab]} ${counts.meteredAllowance}` : labels[tab];
-    return readerTabSegment(tab, pick, tab === 'pc' ? null : counts[tab], label, !!phoneOnly[tab]);
+    const number = numbers?.get(tab);
+    return (number ? `${number} ` : '') + readerTabSegment(tab, pick, tab === 'pc' ? null : counts[tab], label, !!phoneOnly[tab]);
   }).join('  ');
   let text = build();
   if (measure(text) <= max) return text;
@@ -133,9 +135,10 @@ export function buildReaderTabRow(
   font: 'native' | FineFont = 'native',
   phoneOnly: Partial<PhoneOnly> = {},
   choosing = false,
+  numbers?: ReadonlyMap<ReaderTab, number>,
 ): string {
-  if (font === 'native') return readerTabRow(tabs, selected, counts, glassWidth, NATIVE_TAB_MAX, phoneOnly, choosing);
-  return readerTabRow(tabs, selected, counts, fineMeasure(font), fineTabMax(font), phoneOnly, choosing);
+  if (font === 'native') return readerTabRow(tabs, selected, counts, glassWidth, NATIVE_TAB_MAX, phoneOnly, choosing, numbers);
+  return readerTabRow(tabs, selected, counts, fineMeasure(font), fineTabMax(font), phoneOnly, choosing, numbers);
 }
 
 // A row's columns with the phone mark on the right when the document has a copy on the phone.

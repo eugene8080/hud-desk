@@ -1172,10 +1172,6 @@
         <div id="hud-slots"></div>
         <button type="button" class="btn" id="hud-reset">Reset to v1.2</button>
         </details>
-        <label class="check"><input type="checkbox" role="switch" id="wake-word-enabled" aria-describedby="wake-word-hint wake-status"><span data-i18n="wakeEnabled">Hey Jarvis wake word (prototype)</span></label>
-        <p class="note" id="wake-word-hint" data-i18n="wakeHint">Streams the glasses microphone to your PC bridge while listening. Commands are in English.</p>
-        <p class="note" id="wake-status" role="status" hidden></p>
-        <p class="note" id="wake-command-list" lang="en"></p>
         </div>
       </section>
       <section class="card" id="keyboard-card" aria-labelledby="keyboard-title">
@@ -1474,6 +1470,22 @@
           <p id="markets-settings-status" class="muted" role="status"></p>
         </div>
       </section>
+      <section class="card" id="wake-word-card" aria-labelledby="wake-word-title">
+        <h4 class="card-t"><button type="button" class="card-toggle" id="set-wake-word-toggle" aria-expanded="false" aria-controls="set-wake-word-fold"><span class="card-tt" id="wake-word-title" lang="en">Hey Jarvis</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="set-wake-word-fold" hidden>
+          <label class="check"><input type="checkbox" role="switch" id="wake-word-enabled" aria-describedby="wake-word-hint wake-status"><span data-i18n="wakeEnabled">Hey Jarvis wake word (prototype)</span></label>
+          <p class="note" id="wake-word-hint" data-i18n="wakeHint">Streams the glasses microphone to your PC bridge while listening. Commands are in English.</p>
+          <p class="note" id="wake-status" role="status" hidden></p>
+          <p class="note" id="wake-command-list" lang="en"></p>
+          <details>
+            <summary data-i18n="wakeBatteryTitle">Wake-word battery test</summary>
+            <p class="note" data-i18n="wakeBatteryHint">Run once with Hey Jarvis on and once with it off. Keep the glasses on and HUD Desk in the foreground. Samples are taken every five minutes.</p>
+            <button type="button" class="sec" id="wake-battery-toggle" data-i18n="wakeBatteryStart">Start battery test</button>
+            <p class="note" id="wake-battery-summary" role="status"></p>
+            <pre id="wake-battery-log" hidden></pre>
+          </details>
+        </div>
+      </section>
       <section class="card" id="help-card" aria-labelledby="help-title">
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-help-toggle" aria-expanded="false" aria-controls="set-help-fold"><span class="card-tt" id="help-title" data-i18n="helpTitle">Help</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-help-fold" hidden>
@@ -1491,11 +1503,6 @@
           <summary data-i18n="settingsAdvanced">Advanced</summary>
         <details>
           <summary data-i18n="diagTitle">Diagnostics</summary>
-          <h4 data-i18n="wakeBatteryTitle">Wake-word battery test</h4>
-          <p class="note" data-i18n="wakeBatteryHint">Run once with Hey Jarvis on and once with it off. Keep the glasses on and HUD Desk in the foreground. Samples are taken every five minutes.</p>
-          <button type="button" class="sec" id="wake-battery-toggle" data-i18n="wakeBatteryStart">Start battery test</button>
-          <p class="note" id="wake-battery-summary" role="status"></p>
-          <pre id="wake-battery-log" hidden></pre>
           <p id="menu-layout" aria-live="polite"></p>
           <p id="share-diag" class="note"></p>
           <label data-i18n="diagLabel"></label>
