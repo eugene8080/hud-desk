@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-13 UTC beta 1.0.315 (bridge 1.0.315): worker wake-word (Codex GPT-6.2 Sol, d476c8d + 6346222) merged: off-by-default Hey Jarvis on the PC bridge (openWakeWord, threshold 0.95), ten commands, Listening marker, pauses for hold/dictation/not worn/background, Diagnostics wake-word battery test. Measured: 24/24 wakes, 0 false wakes in 80 min ordinary speech, 39.5/h on deliberate near-matches, 10.3 ms CPU per audio second, 69 MiB, +6.6 KB package. Model licence CC BY-NC-SA: models stay out of git; coordinator copied the three SHA-256-pinned files into the bridge PC .local/wake-word/. Bridge restarted. Open: his on/off battery run and live commands.
+
 2026-12-13 UTC worker wake-word follow-up (Codex GPT-6.2 Sol, task `task_581aa5a0fd46`, NOT merged). The bridge resolves
 its checkout's ignored `.local/wake-word/` folder from the module path and verifies all three pinned SHA-256s.
 An explicit `HUD_DESK_WAKE_WORD_MODELS` path takes precedence. The test rejects files with the correct names
