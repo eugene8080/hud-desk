@@ -531,7 +531,7 @@ function setCodingSeen(next: SeenMap) {
 }
 
 function selectThread(t: Thread | null) {
-  // The open chat has to survive the phone recreating this page with the screen off.
+  // Keep the open chat available when reconnecting from a reader.
   if (selectedThread?.handle !== t?.handle) void prefs.set('open-thread', t?.handle || '');
   selectedThread = t;
   setReplyTarget(t ? { key: t.handle, label: tr('replyTo', t.title, t.handle.slice(-8)), readOnly: t.readOnly, thread: t,
@@ -3653,7 +3653,7 @@ const marketsNeedsPhoneKey = () => !demoConnection && currentMarketProvider() ==
 // ---- The HUD home (2026-12-11; app/src/hud-home/, docs/hud-home/README.md 'Glasses build v1') ----
 // The v1 design as one 576x288 picture (four tiles), the start screen unless Settings > HUD home says the module list.
 // The module rail at its top is the way in: a swipe moves the ball, a click opens that module; a double-click at a
-// module's list (or Esc, Ctrl+0) comes back. The HUD's own double-click does nothing: it never closes the app.
+// module's list (or Esc, Ctrl+0) comes back. A double-click on the HUD closes the app.
 let hudStart = true;
 // The PC bridge answered at the last connect: without it the bridge-only slots (messages, agenda, Claude usage) dim.
 let hudBridgeUp = false;
@@ -7762,9 +7762,7 @@ const glassEvent = (eventType: OsEventTypeList) => onEvent({ sysEvent: { eventTy
 // - tap: CLICK. On a list, a tap on a row first moves the cursor to that row, so the row under the finger is the row
 //   clicked (row 0 of a module list opens the module strip, as its click does). A heading row does nothing. A tap on
 //   a text page, or off the rows, is a plain CLICK.
-// - double-tap: DOUBLE_CLICK (back). The phone never closes the app: on the HUD (where the ring's double-click closes
-//   it) and on a module list that would close it (Settings > HUD home off) a double-tap does nothing; on a module list
-//   with the HUD on it shows the HUD, as the ring's double-click.
+// - double-tap: DOUBLE_CLICK. Goes back, returns from a module list to the HUD, or exits from the HUD.
 // - hold: the long-press menu. An app cannot open the firmware's long-press popup (SDK 0.0.16), so the phone opens
 //   the same actions as a list on the glasses (Ctrl+,). Where a hold talks (a Coding, Messaging or AI Chat
 //   conversation) or the screen has no menu (the Email label search talks too), the hold is the ring's: LONG_PRESS
@@ -7787,8 +7785,6 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
   switch (g.kind) {
     case 'tap': return previewTap(s, g.at);
     case 'double':
-      if (s.kind === 'text' && s.hud) return;
-      if (!s.onBack && !(s.kind === 'list' && s.strip !== undefined) && !hudStart) return;
       glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return;
     case 'hold': {
@@ -9870,13 +9866,9 @@ function onEvent(e: EvenHubEvent) {
       void syncChatStatus(s);
       return;
     }
-    // A page with no way back (a module's list, a top-level notice): the HUD home (Eugene, 2026-12-11: "when you
-    // double click in your modules you end up exiting back to the main HUD"); the HUD's own double-click then closes
-    // the app. With Settings > HUD home off (start on the module list) the list's double-click closes the app, as
-    // before the HUD.
+    // A page with no way back (a module's list, a top-level notice) returns to the HUD.
     if (s.onBack) s.onBack();
-    else if (hudStart) void showHud();
-    else { cancelModuleSwitch(); bridge.shutDownPageContainer(1); }
+    else void showHud();
     return;
   }
   if (type !== OsEventTypeList.CLICK_EVENT) return;
@@ -10141,17 +10133,22 @@ async function awayStartModule(): Promise<GlassModule> {
 
 const awayModules = () => withPhoneAiModule(offeredModules(['reader', 'markets'], false), false);
 
-async function openAwayModule() {
+type ConnectionScreen = 'hud' | 'list' | 'resume';
+
+async function openAwayModule(screen: ConnectionScreen) {
   hudBridgeUp = false;
-  if (hudStart) return showHud();
-  if (activeModule === 'ai') {
+  if (screen === 'hud') return showHud();
+  if (screen === 'resume' && activeModule === 'ai') {
     const handle = await prefs.get('open-thread');
     if (handle?.startsWith('ai:') && isPhoneAi(handle.slice(3))) return openAi(handle.slice(3), () => aiHome());
   }
   return showModule(undefined, true);
 }
 
-async function connect() {
+async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
+  // A mode switch can clear the current screen before the new connection is ready.
+  let reconnectScreen: ConnectionScreen = 'list';
+  if (current?.kind === 'text') reconnectScreen = current.hud ? 'hud' : 'resume';
   phone?.commitSwipeDelete();
   const revision = ++connectionRevision;
   const active = () => revision === connectionRevision;
@@ -10211,6 +10208,7 @@ async function connect() {
   }
   const kept = savedDemo ? await readSlot(pairingStore) : null;
   if (!active()) return;
+  const screen = reason === 'open' ? (hudStart ? 'hud' : 'list') : reconnectScreen;
   const shown = savedDemo ? kept?.code ?? '' : code;
   $('code').value = shown;
   showCodeOrigin(parseCode(shown));
@@ -10224,7 +10222,7 @@ async function connect() {
   if (demoOn) {
     // Retained: later ephemeral diags (compact-menu fallback, etc.) must not erase the startup line.
     diag(tr('diagOk', 0, tr('viaDemo'), '-', 3, 0, 0, 0, 0), true, 'connection');
-    return openSavedOrHome({ state: 'demo' });
+    return openSavedOrHome({ state: 'demo' }, screen);
   }
   await phoneAi.list().catch(() => []);
   if (!active()) return;
@@ -10270,7 +10268,7 @@ async function connect() {
     activeModule = await awayStartModule();
     if (!active()) return;
     phone?.connection({ state: 'unpaired', test: noPcTest });
-    return openAwayModule();
+    return openAwayModule(screen);
   }
   phone?.connection({ state: 'connecting' });
   try {
@@ -10292,7 +10290,7 @@ async function connect() {
     const healthMs = Date.now() - healthStarted;
     const startModule = await prefs.get('module') as GlassModule | '';
     if (!active()) return;
-    const needThreads = !hudStart && (!startModule || startModule === 'coding');
+    const needThreads = screen !== 'hud' && (!startModule || startModule === 'coding');
     let threads: Thread[] | undefined;
     let threadsMs = 0;
     if (needThreads) {
@@ -10303,7 +10301,7 @@ async function connect() {
     const capabilities = await capsPromise;
     if (!active()) return;
     const drawStarted = Date.now();
-    await openSavedOrHome({ state: 'connected', ms: Date.now() - t0 }, threads, capabilities);
+    await openSavedOrHome({ state: 'connected', ms: Date.now() - t0 }, screen, threads, capabilities);
     if (!active()) return;
     const drawMs = Date.now() - drawStarted;
     // Retained so a later ephemeral diag (page rejection, widget key) keeps the step times on Diagnostics.
@@ -10328,13 +10326,11 @@ async function connect() {
     activeModule = await awayStartModule();
     if (!active()) return;
     phone?.connection({ state: 'offline', error: (e as Error).message });
-    return openAwayModule();
+    return openAwayModule(screen);
   }
 }
 
-// Workout Glass keeps its countdown across screen-off by restoring the saved run
-// when Even recreates the page. Do the same for the chat that was open.
-async function openSavedOrHome(connection: Connection, known?: Thread[], knownCapabilities?: Awaited<ReturnType<typeof api.capabilities>> | null) {
+async function openSavedOrHome(connection: Connection, screen: ConnectionScreen, known?: Thread[], knownCapabilities?: Awaited<ReturnType<typeof api.capabilities>> | null) {
   const revision = connectionRevision;
   const active = () => revision === connectionRevision;
   const capabilities = knownCapabilities !== undefined ? knownCapabilities : await api.capabilities().catch(() => null);
@@ -10376,12 +10372,12 @@ async function openSavedOrHome(connection: Connection, known?: Thread[], knownCa
   chatTranslate = parseChatTranslate(await prefs.get(CHAT_TRANSLATE_KEY));
   if (!active()) return;
   phone?.connection(connection);
-  // The HUD home first (Eugene's choice, 2026-12-11), unless Settings > HUD home starts on the module list.
   hudBridgeUp = connection.state === 'connected';
   hudAgendaOffered = capabilities?.hudAgenda === true;
   hudCodingMessagesOffered = capabilities?.hudCodingMessages === true;
   hudHome.feed.reset();
-  if (hudStart) return showHud();
+  if (screen === 'hud') return showHud();
+  if (screen === 'list') return showModule(undefined, true);
   if (activeModule === 'ai') {
     const handle = await prefs.get('open-thread');
     if (handle && isAiHandle(handle)) return openAi(handle.slice(3), () => aiHome());
@@ -11172,7 +11168,7 @@ async function main() {
   // Screen off delivers pagehide while this installed page stays alive, the same
   // way Workout Glass's countdown keeps ticking. Clearing the polls here made
   // chats stop until the phone was opened again. A real exit still stops them.
-  await connect();
+  await connect('open');
 }
 
 main();

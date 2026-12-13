@@ -400,18 +400,18 @@ A design that names another outline font draws that slot in the renderer's fallb
 
 ### Navigation (Eugene's decisions of 2026-12-11)
 
-- **Start screen:** the HUD (Demo mode too). Phone Settings > HUD home > 'Open HUD Desk on the HUD' off starts on
-  the module list instead (preference `hud-start`, saved on the phone, next start).
+- **Start screen.** Phone Settings > HUD home > **Start on the HUD** picks the first screen on each cold open,
+  including in Demo and offline. Turn it off to start on the last available module's list. The phone saves the
+  choice as `hud-start`. Reconnecting while the app is open follows the current HUD or module view.
 - **On the HUD:** the module rail at the top shows every offered module (`CODE MAIL CHAT READ AI MKTS`, ASCII
   codes in every language: the outline fonts carry ASCII only), the module open last in angled brackets, the
   ball under the one a click opens. A swipe moves the ball one module and wraps between the first and last offered
   modules in either direction. In No-PC mode the rail cycles through the modules available on the phone. A click
   opens the selected module at its kept page and row. A double-click on the HUD closes the app (the way out from
   the glasses, as a module list's double-click was before the HUD). The hold menu offers Extra dimming.
-- **Back to the HUD:** a double-click on a module's list (any page without a way back), `Esc`, `Backspace` or `u`
-  on a list, `Ctrl+0` anywhere. The keyboard never closes the app (`Esc` on the HUD does nothing); the phone
-  preview's double-tap never closes it either. With 'Open HUD Desk on the HUD' off, a module list's double-click
-  closes the app as before.
+- **Back to the HUD.** Double-click on a module's list (or any page without a way back), press `Esc`, `Backspace`
+  or `u` on a list, or press `Ctrl+0` anywhere. The preview's double-tap works like the ring's double-click,
+  including to exit from the HUD. `Esc` on the HUD leaves it open.
 - **Keys on the HUD:** arrows move the ball, `Enter` opens, `Tab` / `Shift+Tab` move the ball to the next / previous module (wrapping),
   `Ctrl+1..5` open that module directly, `Ctrl+6` the phone's Settings. The Keys page row reads
   'HUD, Modules, Settings  Ctrl+0-5 · 6'.
@@ -512,9 +512,8 @@ and "we should always be able to select standard things no matter the style we c
   dimming caps and never turns a pixel off, only changed tiles; the exchange countdowns (zones and daylight saving,
   weekend, Christmas, the day after Thanksgiving, HKEX lunch, Lunar New Year and its half day, rounding); the
   phone clock; the read limits (a simulated day of minute ticks); the ball; the agenda route.
-- `tests/ui.test.mjs`: the start screen and its setting, swipes, click, double-click and Esc back to the HUD, the
-  HUD's double-click and Esc doing nothing, Ctrl+0, Ctrl+1 from the HUD, a module list's double-click no longer
-  closing the app.
+- `tests/ui.test.mjs` covers both start choices, reconnects, ring swipes, opening a module, returning to the HUD
+  from the ring, preview and keyboard, and exiting from the HUD.
 - `scripts/check-hud-home-simulator.mjs`: the official G2 simulator in Demo mode; pictures in `.local/hud-home-v1/`.
 
 ### Not in v1

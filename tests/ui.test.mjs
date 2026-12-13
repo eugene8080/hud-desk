@@ -2589,9 +2589,11 @@ test('Tab debounces module loads; the module strip wraps over offered modules an
   await stripTo(h, 1);
   assert.match(container(h, 'body').content, /Page 1 survey/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[0], /^>/);
-  // Settings > HUD home off (this harness's default): a module list's double-click still closes the app.
+  // The module list goes to the HUD even when the start switch is off.
   await h.back();
-  assert.equal(h.exited(), 1);
+  await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(h.exited(), 0);
 });
 
 test('module lists: Shift+Tab goes back and wraps in the offered order; Tab goes forward', async () => {
@@ -2704,21 +2706,53 @@ test('HUD home: Settings starts on the module list instead; the switch saves the
   assert.ok(!isHudPage(h.pages.at(-1)), 'off: the module list first');
   const box = h.elements.get('hud-start');
   assert.equal(box.checked, false);
-  // Off: the module list's double-click closes the app, as before the HUD; Esc shows the HUD and never closes.
   await h.back(); await h.flush();
-  assert.equal(h.exited(), 1);
-  await h.key('Escape'); await h.flush();
-  assert.ok(isHudPage(h.pages.at(-1)), 'Esc on the list');
-  assert.equal(h.exited(), 1);
-  box.listeners.change({ target: { checked: true } }); await h.flush();
-  assert.equal(h.storage.get('hud-start'), 'on');
-  // On: a module list's double-click reaches the HUD.
+  assert.ok(isHudPage(h.pages.at(-1)), 'double-click on a list with the switch off');
+  assert.equal(h.exited(), 0);
   await h.tap(); await h.debounce();
   assert.ok(!isHudPage(h.pages.at(-1)));
+  await h.key('Escape'); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)), 'Esc on the list');
+  assert.equal(h.exited(), 0);
+  await h.tap(); await h.debounce();
+  await h.key('0', { ctrlKey: true }); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)), 'Ctrl+0 on the list');
+  await h.tap(); await h.debounce();
+  const list = h.pages.at(-1);
+  box.listeners.change({ target: { checked: true } }); await h.flush();
+  assert.equal(h.storage.get('hud-start'), 'on');
+  assert.equal(h.pages.at(-1), list, 'changing the startup choice leaves the current screen open');
   await h.back(); await h.flush();
   assert.ok(isHudPage(h.pages.at(-1)));
-  assert.equal(h.exited(), 1);
+  assert.equal(h.exited(), 0);
 });
+
+for (const online of [false, true]) {
+  for (const startOnHud of [false, true]) {
+    test(`HUD home: ${online ? 'connected' : 'offline'} opening with the start switch ${startOnHud ? 'on' : 'off'}`, async () => {
+      const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'] },
+        ...(!online && { healthError: new Error('Failed to fetch') }),
+        storage: { code: 'eho1.fixture.code', 'hud-start': startOnHud ? 'on' : 'off', module: 'reader' } });
+      assert.equal(lastConnection(h), online ? 'connected' : 'offline');
+      assert.equal(isHudPage(h.pages.at(-1)), startOnHud);
+      const noPc = h.elements.get('no-pc-test');
+      const toggleNoPc = async checked => {
+        noPc.listeners.change({ target: Object.assign(noPc, { checked }) });
+        await h.flush();
+      };
+      if (startOnHud) await h.tap();
+      else await h.back();
+      await h.debounce();
+      assert.equal(isHudPage(h.pages.at(-1)), !startOnHud);
+      await toggleNoPc(true);
+      assert.equal(lastConnection(h), 'unpaired');
+      assert.equal(isHudPage(h.pages.at(-1)), !startOnHud, 'disconnect follows the current screen');
+      await toggleNoPc(false);
+      assert.equal(lastConnection(h), online ? 'connected' : 'offline');
+      assert.equal(isHudPage(h.pages.at(-1)), !startOnHud, 'reconnect follows the current screen');
+    });
+  }
+}
 
 test('HUD home: Tab and Shift+Tab move the rail ball and Enter opens the selected module', async () => {
   const h = await moduleHarness({ storage: { 'hud-start': 'on' }, capabilities: { modules: ['coding', 'email', 'chat'] },
@@ -7841,10 +7875,22 @@ test('locking the phone keeps the open chat polling', async () => {
   assert.equal(h.timers.size, running);
 });
 
-test('a recreated page reopens the chat that was on screen', async () => {
-  const h = await harness(2, false, 'tap', '', 0, false, '', '', 'terminal-1');
-  assert.equal(h.pages.at(-1).textObject.find(c => c.containerName === 'body').content, 'Content terminal-1');
-  assert.ok(h.timers.size >= 1);
+test('a cold reopen and reconnect from the module list leave a saved chat closed', async () => {
+  const h = await moduleHarness({ paired: true, storage: {
+    code: 'eho1.fixture.code', 'hud-start': 'off', module: 'coding', 'open-thread': 'terminal-1',
+  } });
+  assert.equal(lastConnection(h), 'connected');
+  assert.match(container(h, 'head').content, /^\[Coding/);
+  assert.match(container(h, 'body').content, /Session 1/);
+  const toggle = h.elements.get('no-pc-test');
+  toggle.checked = true;
+  toggle.listeners.change({ target: toggle });
+  await h.flush();
+  toggle.checked = false;
+  toggle.listeners.change({ target: toggle });
+  await h.flush();
+  assert.equal(lastConnection(h), 'connected');
+  assert.match(container(h, 'head').content, /^\[Coding/);
 });
 
 test('system exit stops menu activity polling and marker animation', async () => {
@@ -11317,7 +11363,7 @@ function openedSessions(h) {
   return opened;
 }
 
-test('phone preview: a tap on a list row moves the cursor there, then opens it; double-tap goes back; a module list never closes', async () => {
+test('phone preview: tap picks a row; double-tap goes back to the list, to the HUD, then exits', async () => {
   const h = await harness(10);
   const phone = previewGestures(h);
   const opened = openedSessions(h);
@@ -11345,12 +11391,11 @@ test('phone preview: a tap on a list row moves the cursor there, then opens it; 
   assert.deepEqual(opened, ['terminal-4', 'terminal-4']);
   await phone.doubleTap();
   assert.ok(container(h, 'menu-cursor'), 'back on the list');
-  // On the module list with the HUD off (where the ring's double-click closes the app) a double-tap does nothing:
-  // the phone never closes the app.
-  const listPages = h.pages.length;
   await phone.doubleTap();
+  assert.ok(isHudPage(h.pages.at(-1)), 'the phone preview reaches the HUD even with the start switch off');
   assert.equal(h.exited(), 0);
-  assert.equal(h.pages.length, listPages);
+  await phone.doubleTap();
+  assert.equal(h.exited(), 1, 'double-tap on the HUD exits like a ring double-click');
 });
 
 test('phone preview: swipe up and down move the list cursor (the ring\'s SCROLL_TOP / SCROLL_BOTTOM), with an arrow', async () => {
