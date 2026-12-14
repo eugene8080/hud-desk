@@ -318,9 +318,9 @@ test('Night mode Off matches all 7 Demo goldens byte-for-byte; Night strips pane
         assert.equal(r.inverted, false, `Phosphor Strata Night ${r.slot}("${r.text}") must not be an inverted knockout fill`);
         assert.equal(r.fill, 0, `Phosphor Strata Night ${r.slot}("${r.text}") interior must be L0`);
       }
-    } else if (id === 'smoked-optics') {
+    } else if (id === 'smoked-optics' || id === 'smoked-twin') {
       assertTextContrast(nightPixels, nightFrame.report, { width: W, height: H, minContrast: 8, maxFill: 0, label: `${id} Night` });
-      const headers = new Set(['clock', 'date', 'mtg_title', 'mtg_in', 'modules']);
+      const headers = new Set(id === 'smoked-twin' ? ['clock', 'date', 'msg_cnt', 'code_cnt', 'modules'] : ['clock', 'date', 'mtg_title', 'mtg_in', 'modules']);
       assertTextContrast(nightPixels, { ...nightFrame.report, texts: nightFrame.report.texts.filter(t => headers.has(t.slot)) }, {
         width: W, height: H, minContrast: 10, maxFill: 0, label: `${id} Night headers`,
       });
@@ -333,6 +333,7 @@ test('Night mode Off matches all 7 Demo goldens byte-for-byte; Night strips pane
   // 3. Filled styles: verify dramatic lit-pixel drop, pure L0 panel interiors, and lit silhouette outlines!
   assert.ok(dayLit['phosphor-strata'] > 0.18 && nightLit['phosphor-strata'] < 0.10, `Phosphor Strata lit share drops (${dayLit['phosphor-strata']} -> ${nightLit['phosphor-strata']})`);
   assert.ok(dayLit['smoked-optics'] > 0.20 && nightLit['smoked-optics'] < 0.08, `Smoked Optics lit share drops (${dayLit['smoked-optics']} -> ${nightLit['smoked-optics']})`);
+  assert.ok(dayLit['smoked-twin'] > 0.12 && nightLit['smoked-twin'] < 0.05, `Smoked Twin lit share drops (${dayLit['smoked-twin']} -> ${nightLit['smoked-twin']})`);
   assert.ok(dayLit['prism-chassis'] > 0.25 && nightLit['prism-chassis'] < 0.10, `Prism Chassis lit share drops (${dayLit['prism-chassis']} -> ${nightLit['prism-chassis']})`);
 
   // Sample empty interior points (where Day had L1 fill and no text sits) -> must be L0 in Night,
@@ -377,6 +378,21 @@ test('Night mode Off matches all 7 Demo goldens byte-for-byte; Night strips pane
   assert.ok(hasLitOnSegment(soNight, 450, 10, 540, 10, 3), 'Smoked Optics TR top rim outline');
   assert.ok(hasLitOnSegment(soNight, 40, 271, 160, 271, 3), 'Smoked Optics BL bottom rim outline');
   assert.ok(hasLitOnSegment(soNight, 210, 271, 540, 271, 3), 'Smoked Optics joined Rail+BR bottom rim outline');
+
+  // Smoked Twin interior L0 & thin two-band pod rim outlines (Fast 192x40 top + Slow 288x60 bottom)
+  home.setStyle('smoked-twin');
+  home.setNightMode('on');
+  const stNight = tilesToPanel(home.frame().tiles);
+  for (const [x, y, label] of [
+    [220, 28, 'Fast pod interior'], [350, 28, 'Fast pod right interior'],
+    [200, 232, 'Slow header interior'], [320, 245, 'Slow divider interior'],
+  ]) {
+    assert.equal(levelAt(stNight, x, y), 0, `Smoked Twin Night ${label} (${x},${y}) must be L0`);
+  }
+  assert.ok(hasLitOnSegment(stNight, 204, 1, 372, 1, 3), 'Smoked Twin Fast top rim outline');
+  assert.ok(hasLitOnSegment(stNight, 204, 38, 372, 38, 3), 'Smoked Twin Fast bottom rim outline');
+  assert.ok(hasLitOnSegment(stNight, 158, 229, 418, 229, 3), 'Smoked Twin Slow top rim outline');
+  assert.ok(hasLitOnSegment(stNight, 158, 286, 418, 286, 3), 'Smoked Twin Slow bottom rim outline');
 
   // Prism Chassis interior L0 & projected perspective blade outlines
   const { prismDockBounds } = load('hud-home/styles/prism-chassis.ts');

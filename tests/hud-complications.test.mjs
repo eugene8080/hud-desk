@@ -44,8 +44,9 @@ const rainArchiveMod = load('hud-home/styles/rain-archive.ts', { '../hud-data': 
 const sharedLoader = appLoader();
 const stylesMod = sharedLoader('hud-home/styles/index.ts');
 const jarvisPanelMod = sharedLoader('hud-home/styles/jarvis-panel.ts');
+const smokedTwinMod = sharedLoader('hud-home/styles/smoked-twin.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod });
+  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/smoked-twin': smokedTwinMod });
 const weather = load('hud-home/hud-weather.ts');
 const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges, './hud-design': design });
 
@@ -473,7 +474,7 @@ test('styles: the picker switches style; each style keeps its own overrides and 
     [['vector-ledger', 'Vector Ledger', 1, 'v1.2'], ['capital-maven', 'Capital Maven', 1, 'Capital Maven'],
       ['rain-archive', 'Archival Index', 2, 'Archival Index'], ['smoked-optics', 'Smoked Optics', 2, 'Smoked Optics'],
       ['phosphor-strata', 'Phosphor Strata', 2, 'Phosphor Strata'], ['veil-meridian', 'Veil Meridian', 2, 'Veil Meridian'],
-      ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis']]);
+      ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis'], ['smoked-twin', 'Smoked Twin', 2, 'Smoked Twin']]);
   hud.setOverrides({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
   assert.equal(hud.setStyle('rain-archive'), true);
   assert.equal(hud.base.name, 'Archival Index');
@@ -672,6 +673,11 @@ test('every registered HUD style groups repeated slots under one heading, number
       ['Lower left box', ['msgs']],
       ['Lower right box', ['code']],
       ['Module bar', ['modules']],
+    ],
+    'smoked-twin': [
+      ['Module bar', ['modules']],
+      ['Centre header', ['clock', 'date', 'wx_temp', 'wx_cond', 'msg_cnt', 'code_cnt']],
+      ['Centre bars', ['bar_1', 'bar_2', 'bar_3', 'bar_4', 'bar_5', 'bar_6']],
     ],
   };
 

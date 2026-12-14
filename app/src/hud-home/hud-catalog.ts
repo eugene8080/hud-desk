@@ -132,6 +132,24 @@ export function parseTextPerspective(value: unknown): TextPerspective | null {
   return value === 'off' || value === 'subtle' || value === 'full' ? value : null;
 }
 
+// Per-style two-band HUD options (Smoked Twin): band order (Fast top vs Slow top) and Jarvis presence look.
+// Stored alongside slot overrides under reserved '_bandOrder' and '_jarvisLook' keys.
+export type HudBandOrder = 'fast-top' | 'slow-top';
+export const HUD_BAND_ORDERS: readonly HudBandOrder[] = ['fast-top', 'slow-top'];
+export const DEFAULT_HUD_BAND_ORDER: HudBandOrder = 'fast-top';
+export const BAND_ORDER_OVERRIDE_KEY = '_bandOrder';
+export function parseHudBandOrder(value: unknown): HudBandOrder | null {
+  return value === 'fast-top' || value === 'slow-top' ? value : null;
+}
+
+export type HudJarvisLook = 'iris' | 'gyro' | 'wave';
+export const HUD_JARVIS_LOOKS: readonly HudJarvisLook[] = ['iris', 'gyro', 'wave'];
+export const DEFAULT_HUD_JARVIS_LOOK: HudJarvisLook = 'iris';
+export const JARVIS_LOOK_OVERRIDE_KEY = '_jarvisLook';
+export function parseHudJarvisLook(value: unknown): HudJarvisLook | null {
+  return value === 'iris' || value === 'gyro' || value === 'wave' ? value : null;
+}
+
 // One phone-wide HUD small-text size preference applying across every HUD style (Eugene, 2026-12-13).
 // Normal (1.0) preserves every style's exact baseline pixels; Large (1.15) and Larger (1.30) enlarge small text only.
 export type HudTextSize = 'normal' | 'large' | 'larger';
@@ -191,12 +209,19 @@ export function isHudNightAt(opts: {
 }
 
 export type SlotOverride = { field: string; params: Record<string, string> };
-export type HudOverrides = { [id: string]: SlotOverride | TextPerspective | undefined; _perspective?: TextPerspective };
+export type HudOverrides = {
+  [id: string]: SlotOverride | TextPerspective | HudBandOrder | HudJarvisLook | undefined;
+  _perspective?: TextPerspective;
+  _bandOrder?: HudBandOrder;
+  _jarvisLook?: HudJarvisLook;
+};
 export const HUD_OVERRIDES_KEY = 'hud-overrides';
 const PARAM = /^[\w.:^ &/+-]{1,40}$/;
 
+const RESERVED_OVERRIDE_KEYS = new Set<string>([TEXT_PERSPECTIVE_OVERRIDE_KEY, BAND_ORDER_OVERRIDE_KEY, JARVIS_LOOK_OVERRIDE_KEY]);
+
 export function slotOverrideOf(overrides: HudOverrides | undefined, id: string): SlotOverride | undefined {
-  if (!overrides || id === TEXT_PERSPECTIVE_OVERRIDE_KEY) return undefined;
+  if (!overrides || RESERVED_OVERRIDE_KEYS.has(id)) return undefined;
   const entry = overrides[id];
   return entry && typeof entry === 'object' ? entry : undefined;
 }
@@ -207,6 +232,24 @@ export function withTextPerspective(overrides: HudOverrides, next: TextPerspecti
   const out: HudOverrides = { ...overrides };
   if (next === DEFAULT_TEXT_PERSPECTIVE) delete out[TEXT_PERSPECTIVE_OVERRIDE_KEY];
   else out[TEXT_PERSPECTIVE_OVERRIDE_KEY] = next;
+  return out;
+}
+export function bandOrderOf(overrides: HudOverrides | undefined): HudBandOrder {
+  return parseHudBandOrder(overrides?.[BAND_ORDER_OVERRIDE_KEY]) ?? DEFAULT_HUD_BAND_ORDER;
+}
+export function withBandOrder(overrides: HudOverrides, next: HudBandOrder): HudOverrides {
+  const out: HudOverrides = { ...overrides };
+  if (next === DEFAULT_HUD_BAND_ORDER) delete out[BAND_ORDER_OVERRIDE_KEY];
+  else out[BAND_ORDER_OVERRIDE_KEY] = next;
+  return out;
+}
+export function jarvisLookOf(overrides: HudOverrides | undefined): HudJarvisLook {
+  return parseHudJarvisLook(overrides?.[JARVIS_LOOK_OVERRIDE_KEY]) ?? DEFAULT_HUD_JARVIS_LOOK;
+}
+export function withJarvisLook(overrides: HudOverrides, next: HudJarvisLook): HudOverrides {
+  const out: HudOverrides = { ...overrides };
+  if (next === DEFAULT_HUD_JARVIS_LOOK) delete out[JARVIS_LOOK_OVERRIDE_KEY];
+  else out[JARVIS_LOOK_OVERRIDE_KEY] = next;
   return out;
 }
 
@@ -244,6 +287,16 @@ export function parseOverrides(raw: string | null | undefined, design: HudDesign
     if (id === TEXT_PERSPECTIVE_OVERRIDE_KEY) {
       const p = parseTextPerspective(entry);
       if (p) out[TEXT_PERSPECTIVE_OVERRIDE_KEY] = p;
+      continue;
+    }
+    if (id === BAND_ORDER_OVERRIDE_KEY) {
+      const b = parseHudBandOrder(entry);
+      if (b) out[BAND_ORDER_OVERRIDE_KEY] = b;
+      continue;
+    }
+    if (id === JARVIS_LOOK_OVERRIDE_KEY) {
+      const j = parseHudJarvisLook(entry);
+      if (j) out[JARVIS_LOOK_OVERRIDE_KEY] = j;
       continue;
     }
     const checked = checkOverride(design, hud, id, entry);

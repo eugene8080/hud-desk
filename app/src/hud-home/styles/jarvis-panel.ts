@@ -3,10 +3,11 @@
 // caption, keeping the clear center dark. Captions follow the HUD's text sizes and Night palettes.
 import { FINE_TILES, inkByte, INK_MAX, scaleGlassPixel, SCREEN, Surface } from '../../fine-text';
 import { SCIENTIFICA } from '../../fonts/glyphs';
-import type { HudNightMode, HudTextSize, TextPerspective } from '../hud-catalog';
+import type { HudBandOrder, HudJarvisLook, HudNightMode, HudTextSize, TextPerspective } from '../hud-catalog';
 import type { HudContext, HudDesign } from '../hud-pure.mjs';
 import { crispHudContext, HUD_CRISP_START, hudMaskInk, writeHudMask } from '../hud-crisp';
 import { PRISM_NIGHT_OUTLINE_LEVEL, prismHomography } from './prism-chassis';
+import { DEFAULT_SMOKED_TWIN_BAND_ORDER, DEFAULT_SMOKED_TWIN_JARVIS_LOOK, drawSmokedTwinJarvis, smokedTwinLayout } from './smoked-twin-jarvis';
 import type { HudStyleId } from './types';
 
 export type HudJarvisMode = 'listening' | 'live' | 'final' | 'followup';
@@ -21,11 +22,14 @@ export type HudJarvisOptions = {
   nightMode?: HudNightMode;
   textSize?: HudTextSize;
   perspective?: TextPerspective;
+  bandOrder?: HudBandOrder;
+  jarvisLook?: HudJarvisLook;
   userLevel?: number;
   crisp?: boolean;
   design?: HudDesign;
-  // Opening/closing animation progress for Vector Ledger's bottom-left MSG-row Jarvis (0 = 1-row listening, 1 = 2-row open).
+  // Opening/closing animation progress (0 = listening, 1 = open).
   progress?: number;
+  phase?: number;
 };
 
 // Normal Vector Ledger single-quadrant (fine-2) Jarvis activation pacing:
@@ -48,6 +52,7 @@ export const HUD_JARVIS_RECTS: Record<HudStyleId, { x: number; y: number; w: num
   'phosphor-strata': { x: 184, y: 16, w: 208, h: 20 },
   'veil-meridian':   { x: 186, y: 42, w: 204, h: 22 },
   'prism-chassis':   { x: 173, y: 31, w: 230, h: 20 },
+  'smoked-twin':     smokedTwinLayout('fast-top').jarvisRect,
 };
 
 // Exact Vector Ledger MSG list row geometry across Normal / Large / Larger (matches hud-pure.mjs & track1-scaled.ts).
@@ -72,8 +77,10 @@ export function hudJarvisRect(
   styleId: HudStyleId,
   perspective: TextPerspective = 'full',
   textSize: HudTextSize = 'normal',
+  bandOrder: HudBandOrder = DEFAULT_SMOKED_TWIN_BAND_ORDER,
 ): { x: number; y: number; w: number; h: number } {
   if (styleId === 'vector-ledger') return vectorLedgerMsgJarvisLayout(textSize).rect;
+  if (styleId === 'smoked-twin') return smokedTwinLayout(bandOrder).jarvisRect;
   if (styleId === 'prism-chassis') {
     const lh = prismHomography('left', perspective);
     const [innerLeftX, yMidRaw] = lh.forward(186, 21.5);
@@ -115,6 +122,8 @@ export function hudJarvisPalette(style: HudStyleId, night: boolean, design?: Hud
       return { label: slotInk('date', 15), body: slotInk('date', 15), rule: 8, mark: 9 };
     case 'prism-chassis':
       return { label: slotInk('mtg1', 15), body: slotInk('mtg2', 15), rule: night ? PRISM_NIGHT_OUTLINE_LEVEL : 7, mark: 8 };
+    case 'smoked-twin':
+      return { label: 15, body: 15, rule: night ? 10 : 6, mark: 15 };
     default:
       return { label: 12, body: 12, rule: 6, mark: 8 };
   }
@@ -517,6 +526,26 @@ function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, 
       ctx.fillStyle = ink(bodyLevel);
       ctx.fillText(rightStr, x0 + pillW + gap + bodyW, baseY);
     }
+  } else if (styleId === 'smoked-twin') {
+    const layout = smokedTwinLayout(opts.bandOrder ?? DEFAULT_SMOKED_TWIN_BAND_ORDER);
+    const look = opts.jarvisLook ?? DEFAULT_SMOKED_TWIN_JARVIS_LOOK;
+    const rect = layout.jarvisRect;
+    if (!night) {
+      ctx.fillStyle = ink(1);
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    }
+    const mode = state.mode === 'listening' && (progress === undefined || progress <= 0.01)
+      ? 'listening'
+      : progress !== undefined && progress < 0.85
+        ? 'wake'
+        : state.mode;
+    drawSmokedTwinJarvis(ctx as unknown as HudContext, {
+      layout,
+      state: { look, mode, text: state.text, right: state.right, dim: state.dim, progress, phase: opts.phase },
+      night,
+      textSize,
+      ink,
+    });
   } else if (styleId === 'phosphor-strata') {
     // Round 2 Phosphor Strata: baseline y=28 (28M / DESIGN REVIEW); 28M-twin JARVIS micro-pill y=18..32 (h=14, 6.2px Roboto Mono 700).
     const cx = 288;
@@ -738,7 +767,7 @@ export function paintHudJarvisTiles(
     && (opts.progress === undefined || opts.progress <= 0.01);
   const rect = isVlIdleOneRow
     ? vectorLedgerMsgJarvisLayout(textSize).row2Rect
-    : hudJarvisRect(styleId, opts.perspective ?? 'full', textSize);
+    : hudJarvisRect(styleId, opts.perspective ?? 'full', textSize, opts.bandOrder ?? DEFAULT_SMOKED_TWIN_BAND_ORDER);
   const c2d = ctx as CanvasRenderingContext2D | null | undefined;
   if (c2d && typeof c2d.getImageData === 'function' && typeof c2d.beginPath === 'function' && typeof c2d.measureText === 'function') {
     c2d.save();
