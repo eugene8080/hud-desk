@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Rendered the Prism Chassis
+Jarvis mockup over the existing Demo HUD. The full lower-left drawer holds a 32 px iris and the listening or live
+caption, projected through the drawer's PGL(3) homography in Off, Subtle and Full. The sheet has 18 real-renderer
+samples across Day, Night and Dim-14. The renderer checked that the caption pixels stayed inside the projected
+drawer and that the post-warp cap stayed at least 4.5 px. Sent to Telegram as “Prism Chassis Jarvis mockup”. The
+prototype sits in `scripts/proto-jarvis-mockups.mjs`. App integration waits on the design choice.
+
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Smoked Twin's default
 Frosted Iris now uses the shared 18 px rasterizer in the fast band. It spins at 10° per idle frame and 18° per
 wake or live frame, with an aperture lock when settled. The idle switch and screen-off/HUD-hidden pause apply

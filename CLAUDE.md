@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Prism Chassis mockup
+  fills the projected lower-left drawer with a 32 px iris and caption in Off/Subtle/Full. Telegram sheet sent.
+  App integration waits on the design choice.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Smoked Twin's fast band
   uses the shared animated Frosted Iris. Guarded simulator captures confirmed visible idle rotation and fair slow-band
   writes. Legacy `phase` callers still animate. Open: physical G2 check and coordinator merge.
