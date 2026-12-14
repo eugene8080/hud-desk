@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.333 (bridge 1.0.333): worker news-card (Codex GPT-6.2 Sol, 4d2f4dd + c3bf747) merged. Root cause of r/EvenRealities 0 posts (Eugene, 2026-12-14): a temporary diagnostic (applied to the live checkout with his extension reload, then reverted) captured r/canucks and r/evenrealities 9 s apart in Work Chrome with the same grant, sign-in, hidden tab and HTTP 200 HTML: canucks 598,033 bytes with 9 cards, evenrealities a 40,736-byte #shreddit-redirect shell naming /r/EvenRealities/hot/. The bridge now follows that same-community canonical path and remembers it on the feed. Eugene chose Work Chrome only for Reddit (no dedicated-profile route); the denied-job profile handoff stays generic. Isolated replay of the real shell: 25 fixture posts. Bridge restarted. Open: live r/EvenRealities posts after a refresh.
+
 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_88ed764eff91`, NOT merged). Compared two
 real Work Chrome captures nine seconds apart with the same Reddit grants and original capture settings. Both were
 signed-in, hidden-tab HTTP 200 HTML responses. The Canucks capture had 598,033 bytes, main content and nine posts.
