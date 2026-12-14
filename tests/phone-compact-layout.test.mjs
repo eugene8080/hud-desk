@@ -246,7 +246,7 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
         document.getElementById('page-settings').hidden = false;
         for (const id of [
           'filters-card', 'filters-fold', 'mail-filters-card', 'labels-fold', 'chat-filters-card', 'networks-fold',
-          'ai-recent-card', 'ai-new-phone', 'markets-card', 'mail-compose', 'composer',
+          'ai-recent-card', 'ai-recent-fold', 'ai-new-phone', 'markets-card', 'markets-fold', 'mail-compose', 'mail-compose-fold', 'composer', 'composer-fold',
           'set-hud-fold', 'conn-body', 'mail-accounts-card', 'set-mailaccounts-fold', 'reader-settings-card',
           'set-reader-fold', 'library-folders', 'part-library-fold', 'library-form', 'offline-copy',
           'part-offline-fold', 'export-folder', 'export-form', 'markets-settings-card', 'set-markets-fold',

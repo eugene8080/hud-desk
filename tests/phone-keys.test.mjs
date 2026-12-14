@@ -72,6 +72,7 @@ function phoneModule(document, usage) {
   modules['./markets-combined'] = load('markets-combined.ts', { require: name => modules[name] });
   modules['./markets'] = load('markets.ts', { Intl, require: name => name === './i18n' ? i18n : modules[name] });
   modules['./phone-key-field'] = load('phone-key-field.ts', {});
+  modules['./phone-card'] = load('phone-card.ts', { document });
   modules['./phone-markets'] = load('phone-markets.ts', { document, require: name => name === './i18n' ? i18n : modules[name] });
   // Offline reading (2026-12-07): app/src/phone-offline.ts and the store it reads its constants from.
   modules['./offline-store'] = load('offline-store.ts', { TextEncoder, URL, Intl, require: () => ({}) });
@@ -269,11 +270,19 @@ test("Coding's Usage card: the refresh button sits left of the fold chevron, ove
   assert.match(rule('.card-toggle'), /gap: 8px;/);
   assert.match(rule('.chev'), /width: 20px; height: 20px;/);
   assert.match(rule('.icon-btn'), /width: var\(--tap\); height: var\(--tap\);/);
-  // The other module cards with a fold chevron have no refresh; Documents has a refresh and no fold.
+  // Refresh cards share the exact same .card-h.has-tool + .tool-slot + .card-tool pattern (Usage, Library, Documents/Feed, Markets).
+  for (const id of ['usage-toggle', 'library-toggle', 'docs-toggle', 'markets-toggle']) {
+    const t = document.getElementById(id);
+    const h = t.closest('header');
+    assert.ok(h.classList.contains('has-tool'), id);
+    assert.deepEqual([...t.children].map(child => child.className), ['card-tt', 'tool-slot', 'chev'], id);
+    const tool = h.querySelector('.icon-btn.card-tool');
+    assert.ok(tool, id);
+    assert.equal(tool.closest('button.card-toggle'), null, `${id}: not a button inside a button`);
+  }
   for (const id of ['sessions-toggle', 'mail-toggle', 'chats-toggle', 'labels-toggle', 'networks-toggle', 'filters-toggle', 'mailbox-toggle', 'docs-add-toggle']) {
     assert.equal(document.getElementById(id).closest('header')?.querySelector('.icon-btn') ?? null, null, id);
   }
-  assert.equal(document.getElementById('docs-refresh').closest('section').querySelector('.card-toggle'), null);
 });
 
 test('Settings > Bluetooth keyboard: the switch and its notes, no Black screen button (the header has it)', () => {

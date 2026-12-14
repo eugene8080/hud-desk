@@ -159,18 +159,15 @@
       .card > h4:first-child, .card > section > h4:first-child { margin-bottom: 4px; }
       .card > p + p { margin-top: 8px; }
       .card > label:first-child { margin-top: 0; }
-      /* The connection row: a disclosure (dot, state, chevron). */
-      .status {
-        display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--row); margin: 0; padding: 0;
-        color: var(--text); background: none; font-weight: 400; text-align: left; border-radius: var(--r-ctl);
-      }
-      .status #conn-text { flex: 1; min-width: 0; }
+      /* The connection row: shares .card-toggle with every other card; title matches other card titles,
+         status dot and latency sit to the right before the chevron, and glasses status stays inside #conn-body. */
+      .status #conn-text.chip { flex: 0 1 auto; margin-right: auto; font-weight: 400; }
+      #conn-body > #glasses-device-status { margin: 0; padding: 4px 0 6px; border-bottom: 1px solid var(--line); }
       /* Demo mode on: the connection row's text becomes a lens chip, 'Demo: sample data' (2026-12-01). */
       .chip {
         display: inline-block; padding: 4px 8px; border-radius: 6px; font-family: ui-monospace, "Roboto Mono", "Droid Sans Mono", monospace;
         font-size: var(--s1); line-height: 1.4; color: var(--chip-ink); background: var(--chip-bg); border: 1px solid var(--chip-line);
       }
-      .status #conn-text.chip { flex: 0 1 auto; margin-right: auto; }
       #no-pc-test-marker { white-space: nowrap; border-radius: 999px; }
       /* The Demo mode switch above the pairing form, a rule between them. */
       #conn { display: grid; grid-template-columns: minmax(0, auto) minmax(9.5rem, 1fr); align-items: center; gap: 6px 10px;
@@ -280,6 +277,7 @@
       /* Fold bodies and open AI controls: do not let the browser's overflow-anchor fight keepInPlace
          (phone.ts) when a drop-down or card above the tapped row opens or closes. */
       .prov-b, [id$="-fold"] { overflow-anchor: none; }
+      #conn-body { overflow-anchor: none; }
       .prov-h {
         display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--row); margin: 0; padding: 0;
         color: var(--text); background: none; border: 0; border-radius: 0; font-weight: 400; text-align: left;
@@ -711,7 +709,7 @@
       .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
       .btns:not(:has(> :not([hidden]))) { display: none; }
       .btns > button { margin: 0; }
-      .status .meta { flex: none; color: var(--muted); font-size: var(--s1); }
+      .status .meta { flex: none; color: var(--muted); font-family: var(--font-body); font-size: var(--s1); font-weight: 400; }
       .status .meta:empty { display: none; }
       /* Check boxes and radio buttons drawn as in the lab: a 22 px box, the accent with a tick when on. */
       .check input[type="checkbox"]:not([role="switch"]), .check input[type="radio"] {
@@ -867,6 +865,26 @@
       .card-toggle .card-tt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .card-toggle .chip { flex: none; font-weight: 400; }
       .card-toggle .chip:empty { display: none; }
+      /* A folding card with a variable-width action button (Recent chats' New chat): subgrid keeps the title,
+         action button, and right-end chevron aligned on one row without nesting buttons or fixed slot widths. */
+      .card-h.has-action:has(> .card-action:not([hidden])) {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto 20px; align-items: center; column-gap: 8px;
+      }
+      .card-h.has-action:has(> .card-action:not([hidden])) > .card-t {
+        grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: subgrid;
+      }
+      .card-h.has-action:has(> .card-action:not([hidden])) > .card-t > .card-toggle {
+        grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: subgrid; align-items: center; gap: 0 8px;
+      }
+      .card-h.has-action:has(> .card-action:not([hidden])) > .card-t > .card-toggle > .card-tt {
+        grid-column: 1; grid-row: 1;
+      }
+      .card-h.has-action:has(> .card-action:not([hidden])) > .card-t > .card-toggle > .chev {
+        grid-column: 3; grid-row: 1;
+      }
+      .card-h.has-action > .card-action {
+        grid-column: 2; grid-row: 1; z-index: 1; margin: 0; flex: none; padding: 0 12px;
+      }
       /* Reader parts inside Settings (2026-12-07): the same toggle one level down, the part heading bold at the h5 size; a long
          title wraps instead of being cut. */
       .send-part .card-toggle { font-weight: 600; }
@@ -941,16 +959,15 @@
            glasses' last list page of the module; a tap opens the row on the glasses. Their titles, Usage, Labels
            and Networks collapse (state saved on the phone, open by default). -->
       <section class="card" id="sessions-card" aria-labelledby="sessions-title" hidden>
-        <h4 class="card-t"><button type="button" class="card-toggle" id="sessions-toggle" aria-expanded="true" aria-controls="sessions-fold"><span class="card-tt" id="sessions-title" data-i18n="sessionsLabel">Sessions</span><span class="chip" id="sessions-count"></span><span class="chev" aria-hidden="true"></span></button></h4>
-        <div id="sessions-fold">
+        <h4 class="card-t"><button type="button" class="card-toggle" id="sessions-toggle" aria-expanded="false" aria-controls="sessions-fold"><span class="card-tt" id="sessions-title" data-i18n="sessionsLabel">Sessions</span><span class="chip" id="sessions-count"></span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="sessions-fold" hidden>
           <div class="glist" id="sessions-list"></div>
           <p class="note" data-i18n="glassesPageNote">The page your glasses show. Tap one to open it there.</p>
           <p id="sessions-status" class="muted" role="status"></p>
         </div>
       </section>
-      <!-- Filters, Mailbox and Add to Reader collapse (Eugene, 2026-12-03: "Filters section should be collapsible ...
-           mailbox section should be collapsible ... Add to reader should be collapsible"): the Sessions card's title
-           button and chevron; closed by default, the ones opened are saved on the phone ('phone-open', phone.ts). -->
+      <!-- Filters, Mailbox and Add to Reader collapse (Eugene, 2026-12-03, unified 2026-12-14): every card uses the
+           shared card-toggle component, closed by default and closed again on leaving the page. -->
       <section class="card" id="filters-card" aria-labelledby="filters-title" hidden>
         <h4 class="card-t"><button type="button" class="card-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters-fold"><span class="card-tt" id="filters-title" data-i18n="filtersTitle">Filters</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="filters-fold" hidden>
@@ -966,16 +983,16 @@
         </div>
       </section>
       <section class="card" id="usage-card" aria-labelledby="usage-title" hidden>
-        <header class="card-h has-tool"><h4 class="card-t"><button type="button" class="card-toggle" id="usage-toggle" aria-expanded="true" aria-controls="usage-fold"><span class="card-tt" id="usage-title" data-i18n="usageTitle">Usage</span><span class="tool-slot" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="usage-refresh" class="icon-btn card-tool" aria-label="Refresh usage" data-i18n-aria="usageRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
-        <div id="usage-fold">
+        <header class="card-h has-tool"><h4 class="card-t"><button type="button" class="card-toggle" id="usage-toggle" aria-expanded="false" aria-controls="usage-fold"><span class="card-tt" id="usage-title" data-i18n="usageTitle">Usage</span><span class="tool-slot" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="usage-refresh" class="icon-btn card-tool" aria-label="Refresh usage" data-i18n-aria="usageRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <div id="usage-fold" hidden>
           <div class="field"><span class="field-l" id="reset-label" data-i18n="resetLabel">Show reset times as</span><div class="seg" id="reset-mode" role="group" aria-labelledby="reset-label"></div></div>
           <div id="usage-body"></div>
         </div>
       </section>
       <!-- Email: the glasses' list page (mailbox, labels, page and cursor as on the glasses). -->
       <section class="card" id="mail-list-card" aria-labelledby="mail-list-title" hidden>
-        <h4 class="card-t"><button type="button" class="card-toggle" id="mail-toggle" aria-expanded="true" aria-controls="mail-fold"><span class="card-tt" id="mail-list-title" data-i18n="mailListTitle">Mail</span><span class="chip" id="mail-list-count"></span><span class="chev" aria-hidden="true"></span></button></h4>
-        <div id="mail-fold">
+        <h4 class="card-t"><button type="button" class="card-toggle" id="mail-toggle" aria-expanded="false" aria-controls="mail-fold"><span class="card-tt" id="mail-list-title" data-i18n="mailListTitle">Mail</span><span class="chip" id="mail-list-count"></span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="mail-fold" hidden>
           <div class="glist" id="mail-list"></div>
           <p class="note" data-i18n="glassesPageNote">The page your glasses show. Tap one to open it there.</p>
           <p id="mail-list-status" class="muted" role="status"></p>
@@ -989,8 +1006,8 @@
         </div>
       </section>
       <section class="card" id="mail-filters-card" aria-labelledby="mail-label-title" hidden>
-        <h4 class="card-t"><button type="button" class="card-toggle" id="labels-toggle" aria-expanded="true" aria-controls="labels-fold"><span class="card-tt" id="mail-label-title" data-i18n="labelsTitle">Labels</span><span class="chev" aria-hidden="true"></span></button></h4>
-        <div id="labels-fold">
+        <h4 class="card-t"><button type="button" class="card-toggle" id="labels-toggle" aria-expanded="false" aria-controls="labels-fold"><span class="card-tt" id="mail-label-title" data-i18n="labelsTitle">Labels</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="labels-fold" hidden>
           <label class="row row-field" id="mail-label-search-row"><span class="row-l" data-i18n="mailSearchLabel">Search labels</span><input id="mail-label-search" type="search" autocomplete="off" /></label>
           <p class="muted" id="mail-filter-reset" role="status" hidden></p>
           <div id="mail-label-list"></div>
@@ -999,16 +1016,16 @@
       </section>
       <!-- Messaging: the glasses' list page (network filter, page and cursor as on the glasses). -->
       <section class="card" id="chat-list-card" aria-labelledby="chat-list-title" hidden>
-        <h4 class="card-t"><button type="button" class="card-toggle" id="chats-toggle" aria-expanded="true" aria-controls="chats-fold"><span class="card-tt" id="chat-list-title" data-i18n="chatListTitle">Chats</span><span class="chip" id="chat-list-count"></span><span class="chev" aria-hidden="true"></span></button></h4>
-        <div id="chats-fold">
+        <h4 class="card-t"><button type="button" class="card-toggle" id="chats-toggle" aria-expanded="false" aria-controls="chats-fold"><span class="card-tt" id="chat-list-title" data-i18n="chatListTitle">Chats</span><span class="chip" id="chat-list-count"></span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="chats-fold" hidden>
           <div class="glist" id="chat-list"></div>
           <p class="note" data-i18n="glassesPageNote">The page your glasses show. Tap one to open it there.</p>
           <p id="chat-list-status" class="muted" role="status"></p>
         </div>
       </section>
       <section class="card" id="chat-filters-card" aria-labelledby="chat-network-title" hidden>
-        <h4 class="card-t"><button type="button" class="card-toggle" id="networks-toggle" aria-expanded="true" aria-controls="networks-fold"><span class="card-tt" id="chat-network-title" data-i18n="networksTitle">Networks</span><span class="chev" aria-hidden="true"></span></button></h4>
-        <div id="networks-fold">
+        <h4 class="card-t"><button type="button" class="card-toggle" id="networks-toggle" aria-expanded="false" aria-controls="networks-fold"><span class="card-tt" id="chat-network-title" data-i18n="networksTitle">Networks</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="networks-fold" hidden>
           <!-- Sort (2026-12-02): Recent or Unread first, as the glasses' Filter by Network sort row; shown while the
                bridge sorts the chat list (capabilities.chatSort). -->
           <div class="field field-inline" id="chat-sort-field" hidden><span class="field-l" data-i18n="sortLabel">Sort</span><div class="seg" id="chat-sort" role="group" aria-label="Sort" data-i18n-aria="sortLabel"></div></div>
@@ -1020,28 +1037,32 @@
            folder opens it, on a file reads it on the glasses. Shown when the bridge has them (capabilities.readerLibrary); above Documents, so Add to Reader stays
            the last card, right below Documents (Eugene, 2026-12-03). -->
       <section class="card" id="library-card" aria-labelledby="library-title" hidden>
-        <header class="card-h"><h4 id="library-title" data-i18n="libraryTitle">Library</h4><button type="button" id="library-refresh" class="icon-btn" aria-label="Refresh" data-i18n-aria="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
-        <p class="note" data-i18n="libraryOpenNote">Tap a folder to open it, a file to read it on the glasses.</p>
-        <div id="library-nav" class="btns" hidden></div>
-        <p id="library-place" class="note library-place" dir="auto" hidden></p>
-        <div id="library-list"></div>
-        <div class="btns"><button type="button" class="sec" id="library-more" data-i18n="libraryMore" hidden>More</button></div>
-        <p id="library-status" class="muted" role="status"></p>
+        <header class="card-h has-tool"><h4 class="card-t"><button type="button" class="card-toggle" id="library-toggle" aria-expanded="false" aria-controls="library-fold"><span class="card-tt" id="library-title" data-i18n="libraryTitle">Library</span><span class="tool-slot" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="library-refresh" class="icon-btn card-tool" aria-label="Refresh" data-i18n-aria="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <div id="library-fold" hidden>
+          <p class="note" data-i18n="libraryOpenNote">Tap a folder to open it, a file to read it on the glasses.</p>
+          <div id="library-nav" class="btns" hidden></div>
+          <p id="library-place" class="note library-place" dir="auto" hidden></p>
+          <div id="library-list"></div>
+          <div class="btns"><button type="button" class="sec" id="library-more" data-i18n="libraryMore" hidden>More</button></div>
+          <p id="library-status" class="muted" role="status"></p>
+        </div>
       </section>
       <!-- Reader (2026-11-30): paste a link or text, or choose a file; then the documents with their state, and
            per PDF the conversions the bridge offers (Claude and Codex ask first). phone.ts fills it; every
            value from the PC is textContent. -->
       <section class="card" id="docs-card" aria-labelledby="docs-title" hidden>
-        <header class="card-h"><h4 id="docs-title">Documents</h4><button type="button" id="docs-refresh" class="icon-btn" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
-        <!-- phone-mirror-reader (2026-12-07): the glasses' Reader tabs (Clipped / Feed / PC Library) and the page range; phone.ts fills both. -->
-        <div id="docs-tabs" class="seg" role="tablist" hidden></div>
-        <p id="docs-range" class="note" hidden></p>
-        <p class="note" id="docs-gestures"><span data-i18n="readerOpenNote">Tap a title to read it on the glasses.</span>
-          <span id="docs-swipe-hint">Swipe left to delete.</span></p>
-        <div id="docs-list"></div>
-        <!-- One status line for the Reader (open, convert, delete, add, upload): in the Documents card, so a closed
-             Add to Reader card hides none of it, right above that card. -->
-        <p id="docs-status" class="muted" role="status"></p>
+        <header class="card-h has-tool"><h4 class="card-t"><button type="button" class="card-toggle" id="docs-toggle" aria-expanded="false" aria-controls="docs-fold"><span class="card-tt" id="docs-title">Documents</span><span class="tool-slot" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="docs-refresh" class="icon-btn card-tool" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <div id="docs-fold" hidden>
+          <!-- phone-mirror-reader (2026-12-07): the glasses' Reader tabs (Clipped / Feed / PC Library) and the page range; phone.ts fills both. -->
+          <div id="docs-tabs" class="seg" role="tablist" hidden></div>
+          <p id="docs-range" class="note" hidden></p>
+          <p class="note" id="docs-gestures"><span data-i18n="readerOpenNote">Tap a title to read it on the glasses.</span>
+            <span id="docs-swipe-hint">Swipe left to delete.</span></p>
+          <div id="docs-list"></div>
+          <!-- One status line for the Reader (open, convert, delete, add, upload): in the Documents card, so a closed
+               Add to Reader card hides none of it, right above that card. -->
+          <p id="docs-status" class="muted" role="status"></p>
+        </div>
       </section>
       <!-- Add to Reader below Documents (Eugene, 2026-12-03: "the card to be moved to the bottom below documents card"). -->
       <section class="card" id="docs-add-card" aria-labelledby="docs-add-title" hidden>
@@ -1065,70 +1086,80 @@
       <!-- AI Chat (style lab 'Recent chats'): the newest chats; a tap opens one on the glasses, a swipe left deletes
            it with Undo (2026-12-03). -->
       <section class="card" id="ai-recent-card" aria-labelledby="ai-recent-title" hidden>
-        <header class="card-h"><h4 id="ai-recent-title" data-i18n="aiRecentTitle">Recent chats</h4><button type="button" class="sec card-action" id="ai-new-phone" data-i18n="aiNew" hidden>New chat</button></header>
-        <button type="button" class="row pick-row" id="ai-default-row" hidden><span class="row-l" data-i18n="aiNewChatsUse">New chats use</span><span class="row-v" id="ai-default-value"></span><span class="chev" aria-hidden="true"></span></button>
-        <p class="note ai-default-fallback" id="ai-default-fallback" hidden></p>
-        <p class="note" data-i18n="swipeHint">Swipe left to delete.</p>
-        <div id="ai-recent-list"></div>
-        <p id="ai-recent-status" class="muted" role="status"></p>
-        <p class="note" data-i18n="aiRecentNote">Start a chat on the glasses: Ask AI in a document, an email or a chat, or New chat in AI Chat.</p>
+        <header class="card-h has-action"><h4 class="card-t"><button type="button" class="card-toggle" id="ai-recent-toggle" aria-expanded="false" aria-controls="ai-recent-fold"><span class="card-tt" id="ai-recent-title" data-i18n="aiRecentTitle">Recent chats</span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" class="sec card-action" id="ai-new-phone" data-i18n="aiNew" hidden>New chat</button></header>
+        <div id="ai-recent-fold" hidden>
+          <button type="button" class="row pick-row" id="ai-default-row" hidden><span class="row-l" data-i18n="aiNewChatsUse">New chats use</span><span class="row-v" id="ai-default-value"></span><span class="chev" aria-hidden="true"></span></button>
+          <p class="note ai-default-fallback" id="ai-default-fallback" hidden></p>
+          <p class="note" data-i18n="swipeHint">Swipe left to delete.</p>
+          <div id="ai-recent-list"></div>
+          <p id="ai-recent-status" class="muted" role="status"></p>
+          <p class="note" data-i18n="aiRecentNote">Start a chat on the glasses: Ask AI in a document, an email or a chat, or New chat in AI Chat.</p>
+        </div>
       </section>
       <!-- Markets (2026-12-10; app/src/phone-markets.ts, docs/markets.md): the watchlist the glasses show, with each
            ticker's price and day's change, Up / Down / Remove and Add; the source, data time and delay note.
            The data source, keys and threshold live in Settings > Markets. Every value from the PC is textContent. -->
       <section class="card" id="markets-card" aria-labelledby="markets-title" hidden>
-        <header class="card-h"><h4 id="markets-title" data-i18n="marketsWatchlist">Watchlist</h4><button type="button" id="markets-refresh" class="icon-btn" aria-label="Refresh" data-i18n-aria="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
-        <div id="markets-list"></div>
-        <p id="markets-source" class="note" hidden></p>
-        <form id="markets-form">
-          <div class="row row-field mkt-add-row">
-            <label for="markets-input" data-i18n="marketsAddLabel">Add a ticker</label>
-            <div class="mkt-add">
-              <input id="markets-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="48" placeholder="IBM US Equity">
-              <button type="submit" id="markets-add" data-i18n="marketsAdd">Add</button>
+        <header class="card-h has-tool"><h4 class="card-t"><button type="button" class="card-toggle" id="markets-toggle" aria-expanded="false" aria-controls="markets-fold"><span class="card-tt" id="markets-title" data-i18n="marketsWatchlist">Watchlist</span><span class="tool-slot" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="markets-refresh" class="icon-btn card-tool" aria-label="Refresh" data-i18n-aria="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <div id="markets-fold" hidden>
+          <div id="markets-list"></div>
+          <p id="markets-source" class="note" hidden></p>
+          <form id="markets-form">
+            <div class="row row-field mkt-add-row">
+              <label for="markets-input" data-i18n="marketsAddLabel">Add a ticker</label>
+              <div class="mkt-add">
+                <input id="markets-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="48" placeholder="IBM US Equity">
+                <button type="submit" id="markets-add" data-i18n="marketsAdd">Add</button>
+              </div>
             </div>
-          </div>
-        </form>
-        <p class="note" id="markets-ticker-note" data-i18n="marketsTickerNote">Write tickers as on the Bloomberg Terminal: IBM US Equity, 700 HK Equity, SPX Index. Without a yellow key, Equity is added.</p>
-        <p id="markets-change" class="note" hidden><span id="markets-active-source"></span><button type="button" id="markets-change-settings" data-i18n="marketsChangeInSettings">Change in Settings</button></p>
-        <p id="markets-status" class="muted" role="status"></p>
+          </form>
+          <p class="note" id="markets-ticker-note" data-i18n="marketsTickerNote">Write tickers as on the Bloomberg Terminal: IBM US Equity, 700 HK Equity, SPX Index. Without a yellow key, Equity is added.</p>
+          <p id="markets-change" class="note" hidden><span id="markets-active-source"></span><button type="button" id="markets-change-settings" data-i18n="marketsChangeInSettings">Change in Settings</button></p>
+          <p id="markets-status" class="muted" role="status"></p>
+        </div>
       </section>
       <!-- Add to calendar (2026-12-02; app/src/phone-calendar.ts): the event the AI chat open on the glasses proposed,
            the same review as the glasses page. Nothing is added without Add here or the glasses' click. -->
       <section class="card" id="ai-event-card" aria-labelledby="ai-event-title" hidden>
-        <h4 id="ai-event-title" data-i18n="aiEventCardTitle">Add to calendar</h4>
-        <div id="ai-event-body"></div>
-        <p class="note" data-i18n="aiEventCardNote">Nothing is added until you tap Add here or tap on the glasses.</p>
-        <div class="doc-actions">
-          <button type="button" id="ai-event-add" class="doc-confirm" data-i18n="aiEventAdd">Add</button>
-          <button type="button" id="ai-event-cancel" data-i18n="cancel">Cancel</button>
-        </div>
-        <p id="ai-event-status" class="muted" role="status"></p>
-      </section>
-      <section class="card" id="composer" hidden>
-        <h4 data-i18n="replyCardTitle">Reply</h4>
-        <p class="note" id="reply-target"></p>
-        <p class="muted" data-i18n="composerNote">Type a sentence or use your Android keyboard’s microphone, then review it before sending.</p>
-        <form id="reply-form">
-          <label for="reply-text" data-i18n="messageLabel">Message</label>
-          <textarea id="reply-text" rows="4" maxlength="2000"></textarea>
-          <div class="btns">
-            <button id="review-reply" type="submit" data-i18n="reviewMessage">Review message</button>
-            <button id="send-reply" type="button" hidden data-i18n="sendToSession">Send to this session</button>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="ai-event-toggle" aria-expanded="false" aria-controls="ai-event-fold"><span class="card-tt" id="ai-event-title" data-i18n="aiEventCardTitle">Add to calendar</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="ai-event-fold" hidden>
+          <div id="ai-event-body"></div>
+          <p class="note" data-i18n="aiEventCardNote">Nothing is added until you tap Add here or tap on the glasses.</p>
+          <div class="doc-actions">
+            <button type="button" id="ai-event-add" class="doc-confirm" data-i18n="aiEventAdd">Add</button>
+            <button type="button" id="ai-event-cancel" data-i18n="cancel">Cancel</button>
           </div>
-        </form>
-        <p id="reply-status" role="status"></p>
+          <p id="ai-event-status" class="muted" role="status"></p>
+        </div>
+      </section>
+      <section class="card" id="composer" aria-labelledby="composer-title" hidden>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="composer-toggle" aria-expanded="false" aria-controls="composer-fold"><span class="card-tt" id="composer-title" data-i18n="replyCardTitle">Reply</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="composer-fold" hidden>
+          <p class="note" id="reply-target"></p>
+          <p class="muted" data-i18n="composerNote">Type a sentence or use your Android keyboard’s microphone, then review it before sending.</p>
+          <form id="reply-form">
+            <label for="reply-text" data-i18n="messageLabel">Message</label>
+            <textarea id="reply-text" rows="4" maxlength="2000"></textarea>
+            <div class="btns">
+              <button id="review-reply" type="submit" data-i18n="reviewMessage">Review message</button>
+              <button id="send-reply" type="button" hidden data-i18n="sendToSession">Send to this session</button>
+            </div>
+          </form>
+          <p id="reply-status" role="status"></p>
+        </div>
       </section>
       <!-- Email compose (2026-11-27): shown while a draft is open on the glasses. Type with a
            Bluetooth keyboard; Tab moves between the boxes, Ctrl+Enter reviews on the glasses. -->
-      <section class="card" id="mail-compose" hidden>
-        <h4 id="mail-compose-title"></h4>
-        <p class="muted" data-i18n="mailComposeNote">The glasses show this draft. Ctrl+Enter reviews it there; Enter then sends it, Esc goes back to editing.</p>
-        <label class="row row-field" id="compose-to-row"><span class="row-l" data-i18n="composeTo">To</span><input id="compose-to" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <label class="row row-field" id="compose-cc-row"><span class="row-l" data-i18n="composeCc">Cc</span><input id="compose-cc" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <label class="row row-field" id="compose-subject-row"><span class="row-l" data-i18n="composeSubject">Subject</span><input id="compose-subject" type="text" autocomplete="off"></label>
-        <label for="compose-body" data-i18n="messageLabel">Message</label>
-        <textarea id="compose-body" rows="8" maxlength="50000"></textarea>
+      <section class="card" id="mail-compose" aria-labelledby="mail-compose-title" hidden>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="mail-compose-toggle" aria-expanded="false" aria-controls="mail-compose-fold"><span class="card-tt" id="mail-compose-title"></span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="mail-compose-fold" hidden>
+          <p class="muted" data-i18n="mailComposeNote">The glasses show this draft. Ctrl+Enter reviews it there; Enter then sends it, Esc goes back to editing.</p>
+          <label class="row row-field" id="compose-to-row"><span class="row-l" data-i18n="composeTo">To</span><input id="compose-to" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="row row-field" id="compose-cc-row"><span class="row-l" data-i18n="composeCc">Cc</span><input id="compose-cc" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="row row-field" id="compose-subject-row"><span class="row-l" data-i18n="composeSubject">Subject</span><input id="compose-subject" type="text" autocomplete="off"></label>
+          <label for="compose-body" data-i18n="messageLabel">Message</label>
+          <textarea id="compose-body" rows="8" maxlength="50000"></textarea>
+        </div>
       </section>
     </main>
     <main id="page-settings" hidden>
@@ -1182,10 +1213,10 @@
       <!-- The connection to the PC in Settings (Eugene, 2026-12-03: "The 'connect to PC' card should be moved to
            the Settings page"). The app opens on Settings while the phone is not paired; while the bridge is not
            connected the bar's Settings button carries a red dot (phone.ts renderBar). -->
-      <section class="card" id="conn-card">
-        <button type="button" id="conn-toggle" class="status" aria-expanded="false"><span id="conn-dot" class="dot"></span><span id="conn-text" data-i18n="connConnecting">Connecting…</span><span id="conn-meta" class="meta"></span><span id="conn-chevron" class="chev" aria-hidden="true"></span></button>
-        <p id="glasses-device-status" class="note" hidden></p>
+      <section class="card" id="conn-card" aria-labelledby="conn-text">
+        <h4 class="card-t"><button type="button" id="conn-toggle" class="card-toggle status" aria-expanded="false" aria-controls="conn-body"><span id="conn-text" class="card-tt" data-i18n="connConnecting">Connecting…</span><span id="conn-dot" class="dot"></span><span id="conn-meta" class="meta"></span><span id="conn-chevron" class="chev" aria-hidden="true"></span></button></h4>
         <div id="conn-body" hidden>
+          <p id="glasses-device-status" class="note" hidden></p>
           <!-- Demo mode is a switch that keeps the pairing (Eugene, 2026-12-01: the old 'Try the demo'
                button overwrote the pairing code). app/src/demo-mode.ts. -->
           <label class="check" id="demo-row"><input type="checkbox" role="switch" id="demo-mode"><span data-i18n="demoMode">Demo mode (sample data, no PC needed)</span></label>

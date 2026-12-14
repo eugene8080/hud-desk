@@ -111,6 +111,18 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cards-collapse (Antigravity Gemini 4 Neon, tasks `task_a02df26830a4` / `task_d48e1f580893`, NOT
+  merged): one shared collapsible-card component (`app/src/phone-card.ts`) across every Settings and module-page card
+  (including Reader Library/Feed, AI Chat Recent chats, Markets Watchlist, Coding, Email, Messaging, compose/event
+  cards, and inner Reader parts / AI engine folds); all start closed, stop persisting open fold state, and collapse
+  again on leaving a page or switching tabs (`On your glasses` stays open, `revealSetting` still opens/scrolls). On
+  cold open with `Start on the HUD = On`, the phone opens on Settings at the top with only `Glasses preview` expanded
+  (live HUD) and closes it on return; `Off` opens the glasses' module page, and later HUD returns keep the current
+  phone page. Connection card title matches other card titles with the status dot right-aligned before ms/chevron and
+  glasses status shown only when expanded. Sent four 390 px before/after previews to Telegram; added
+  `tests/phone-cards-collapse.test.mjs`; `tsc`, app build, and full suite on merged `main` `fbddf8e` passed (`2,067`
+  passed, `2` skipped; 1 unrelated `markets-cache.test.mjs` Windows temp `rmdir ENOTEMPTY` flake passed `14/14` on
+  rerun). Physical phone check, merge, and beta remain open.
 - 2026-12-14 UTC beta 1.0.330 (bridge 1.0.330, extension 1.0.17): Suggested feeds section, Reddit JSON fallback and verification error; bridge restarted.
 - 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_9bcc118be005`, NOT merged): nine-language
   Suggested feeds and Feed options sections, staged Chrome scroll attempts, Reddit JSON fallback, and a specific

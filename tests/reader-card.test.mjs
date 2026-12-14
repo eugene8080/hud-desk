@@ -56,6 +56,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   modules['./markets-combined'] = load('markets-combined.ts', { require: name => modules[name] });
   modules['./markets'] = load('markets.ts', { Intl, require: name => name === './i18n' ? i18n : modules[name] });
   modules['./phone-key-field'] = load('phone-key-field.ts', {});
+  modules['./phone-card'] = load('phone-card.ts', { document });
   modules['./phone-markets'] = load('phone-markets.ts', { document, require: name => name === './i18n' ? i18n : modules[name] });
   // Offline reading (2026-12-07): app/src/phone-offline.ts and the store it reads its constants from.
   modules['./offline-store'] = load('offline-store.ts', { TextEncoder, URL, Intl, require: () => ({}) });
@@ -669,7 +670,7 @@ test('AI Chat sections fold (style lab): name, model, local or cloud, a chevron;
   }
 });
 
-test('AI Chat sections: closed but the last opened (remembered on the phone), else the first that needs setting up', async () => {
+test('AI Chat sections: all engine cards start closed, toggle cleanly, and close again on return or reload', async () => {
   const engines = [
     { id: 'local', model: 'fixture:32k', models: ['fixture:32k'], available: true },
     { id: 'claude', model: 'sonnet', models: ['sonnet'], available: true },
@@ -678,30 +679,34 @@ test('AI Chat sections: closed but the last opened (remembered on the phone), el
   ];
   const fakeApi = { ai: { settings: async () => ({ engines, keySources: { openrouter: null, gemini: 'file', local: null } }) } };
   const open = c => [...c.document.querySelectorAll('.ai-provider')].filter(s => !s.querySelector('.prov-b').hidden).map(s => s.dataset.engine);
-  // Nothing saved: OpenRouter (no key, no model) is open and says it needs setting up.
   const saved = [];
-  let pref = '';
+  let pref = 'gemini';
   const c = card({ extra: { aiSupported: () => true, updateAiEngines: () => {}, phonePref: () => pref,
     setPhonePref: async (key, value) => { saved.push([key, value]); pref = value; } }, fakeApi });
   c.click(c.document.getElementById('tab-settings'));
   await settle();
-  assert.deepEqual(open(c), ['openrouter']);
+  // Even with a problem engine and a legacy phone-ai-open pref, every engine starts closed.
+  assert.deepEqual(open(c), []);
   const head = id => c.document.querySelector(`.ai-provider[data-engine="${id}"] .prov-h`);
-  assert.equal(head('openrouter').getAttribute('aria-expanded'), 'true');
+  assert.equal(head('openrouter').getAttribute('aria-expanded'), 'false');
   assert.match(head('openrouter').textContent, /^OpenRouter.*Needs setup.*PC bridge$/);
   assert.match(head('local').textContent, /^Ollamafixture:32k.*local$/);
-  // Opening Claude remembers it; closing it forgets it.
   c.click(head('claude'));
+  c.click(head('openrouter'));
   assert.deepEqual(open(c), ['claude', 'openrouter']);
-  assert.deepEqual(saved, [['phone-ai-open', 'claude']]);
+  assert.deepEqual(saved, [], 'engine fold state is not persisted');
   c.click(head('claude'));
-  assert.deepEqual(saved.at(-1), ['phone-ai-open', '']);
-  // A later start with Gemini remembered opens Gemini only.
-  pref = 'gemini';
-  const later = card({ extra: { aiSupported: () => true, updateAiEngines: () => {}, phonePref: () => pref, setPhonePref: async () => {} }, fakeApi });
+  assert.deepEqual(open(c), ['openrouter']);
+  // Navigating away from Settings and back closes all engine cards again.
+  c.phone.showModulePage();
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  assert.deepEqual(open(c), []);
+  // A reload also starts with all engine cards closed.
+  const later = card({ extra: { aiSupported: () => true, updateAiEngines: () => {}, phonePref: () => 'gemini', setPhonePref: async () => {} }, fakeApi });
   later.click(later.document.getElementById('tab-settings'));
   await settle();
-  assert.deepEqual(open(later), ['gemini']);
+  assert.deepEqual(open(later), []);
 });
 
 function pointer(c, row, type, x, y, timeStamp) {
@@ -1202,7 +1207,7 @@ test('Glasses preview and HUD home lead Settings; the app opens on Settings whil
   assert.ok(c.named('Settings').classList.contains('on'));
 });
 
-test('Filters, Mailbox and Add to Reader collapse with the Sessions chevron: closed by default, the opened ones saved on the phone', async () => {
+test('Filters, Mailbox and Add to Reader collapse with the shared card-toggle: closed by default and closed again on reload', async () => {
   const saved = [];
   let open = '';
   const make = (selected, pref) => {
@@ -1219,7 +1224,7 @@ test('Filters, Mailbox and Add to Reader collapse with the Sessions chevron: clo
   for (const [name, card, title] of [['filters', 'filters-card', 'Filters'], ['mailbox', 'mailbox-card', 'Mailbox'], ['docs-add', 'docs-add-card', 'Add to Reader']]) {
     const [toggle, body] = fold(name);
     assert.equal(toggle.tagName, 'BUTTON', name);
-    assert.equal(toggle.className, 'card-toggle', `${name}: the Sessions card's title button`);
+    assert.equal(toggle.className, 'card-toggle', `${name}: shared card-toggle button`);
     assert.equal(toggle.parentElement.tagName, 'H4', `${name}: the title is the button`);
     assert.equal(toggle.getAttribute('aria-controls'), `${name}-fold`);
     assert.ok(toggle.querySelector('.chev[aria-hidden="true"]'), `${name}: the 20 px chevron`);
@@ -1228,27 +1233,23 @@ test('Filters, Mailbox and Add to Reader collapse with the Sessions chevron: clo
     assert.equal(toggle.getAttribute('aria-expanded'), 'false', `${name}: closed by default`);
     assert.equal(body.hidden, true, name);
   }
-  // Coding's Filters: open, saved; closed again, saved.
   c.click(fold('filters')[0]);
   assert.equal(fold('filters')[0].getAttribute('aria-expanded'), 'true');
   assert.equal(fold('filters')[1].hidden, false);
   assert.ok(fold('filters')[1].querySelector('#origin-filter'), 'the filters are inside the fold');
-  assert.deepEqual(saved.at(-1), ['phone-open', 'filters']);
   c.click(fold('mailbox')[0]);
   c.click(fold('docs-add')[0]);
-  assert.deepEqual(saved.at(-1), ['phone-open', 'filters,mailbox,docs-add']);
+  assert.deepEqual(saved, [], 'no fold state persisted');
   c.click(fold('filters')[0]);
-  assert.deepEqual(saved.at(-1), ['phone-open', 'mailbox,docs-add']);
   assert.equal(fold('filters')[1].hidden, true);
-  // A later start reads the saved ones; unknown names are ignored; the old 'phone-closed' list is not touched.
+  // A later start always starts closed, ignoring any legacy phone-open pref.
   const later = make('reader', 'docs-add,bogus');
   await settle();
   const ldoc = later.document;
-  assert.equal(ldoc.getElementById('docs-add-fold').hidden, false);
-  assert.equal(ldoc.getElementById('docs-add-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(ldoc.getElementById('docs-add-fold').hidden, true);
+  assert.equal(ldoc.getElementById('docs-add-toggle').getAttribute('aria-expanded'), 'false');
   assert.equal(ldoc.getElementById('mailbox-fold').hidden, true);
   assert.equal(ldoc.getElementById('filters-fold').hidden, true);
-  assert.ok(saved.every(([key]) => key === 'phone-open'));
   // Reader: Documents first, then Add to Reader; the Reader's one status line is in Documents, so a closed Add card
   // hides none of it.
   assert.equal(ldoc.getElementById('docs-card').hidden, false);
@@ -1760,42 +1761,53 @@ test('phone Mail and Chats: the glasses\' Email and Messaging pages, what the gl
   assert.deepEqual(c.opened.at(-1), ['chat', 'c2']);
 });
 
-test('phone collapsible cards: Sessions, Usage, Labels, Mail, Networks and Chats open by default, closed ones saved', async () => {
+test('phone collapsible cards: every module-page card has the toggle, starts closed, and closes again on navigation or reload', async () => {
   const c = listCards('coding');
   await settle();
   const doc = c.document;
   const fold = name => [doc.getElementById(`${name}-toggle`), doc.getElementById(`${name}-fold`)];
-  const names = ['sessions', 'usage', 'labels', 'mail', 'networks', 'chats'];
+  const names = ['sessions', 'filters', 'usage', 'mail', 'mailbox', 'labels', 'chats', 'networks',
+    'library', 'docs', 'docs-add', 'ai-recent', 'markets', 'ai-event', 'composer', 'mail-compose'];
   for (const name of names) {
     const [toggle, body] = fold(name);
     assert.equal(toggle.tagName, 'BUTTON', name);
-    assert.equal(toggle.getAttribute('aria-expanded'), 'true', name);
-    assert.equal(toggle.getAttribute('aria-controls'), `${name}-fold`);
+    assert.ok(toggle.classList.contains('card-toggle'), name);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false', `${name}: closed by default`);
+    assert.equal(toggle.getAttribute('aria-controls'), `${name}-fold`, name);
     assert.ok(toggle.querySelector('.chev[aria-hidden="true"]'), `${name}: the 20 px chevron`);
     assert.equal(toggle.parentElement.tagName, 'H4', `${name}: the title is the button`);
-    assert.equal(body.hidden, false, name);
+    assert.equal(body.hidden, true, `${name}: fold hidden by default`);
   }
-  // Closing Sessions and Usage: hidden, the chevron state on the button, saved on the phone.
+  // Opening Sessions and Usage keeps the range chip and does not persist fold state.
   c.click(fold('sessions')[0]);
   c.click(fold('usage')[0]);
+  assert.equal(fold('sessions')[0].getAttribute('aria-expanded'), 'true');
+  assert.equal(fold('sessions')[1].hidden, false);
+  assert.equal(fold('usage')[1].hidden, false);
+  assert.equal(doc.getElementById('sessions-count').textContent, '1-3 of 9');
+  assert.deepEqual(c.saved, [], 'module card folds are not persisted');
+  // Navigating to another module and back closes them again.
+  c.select('email');
+  assert.equal(fold('sessions')[1].hidden, true);
   assert.equal(fold('sessions')[0].getAttribute('aria-expanded'), 'false');
+  assert.equal(fold('usage')[1].hidden, true);
+  c.select('coding');
   assert.equal(fold('sessions')[1].hidden, true);
   assert.equal(fold('usage')[1].hidden, true);
-  assert.deepEqual(c.saved.at(-1), ['phone-closed', 'sessions,usage']);
-  // The range stays in the closed title, so the page is still visible at a glance.
-  assert.equal(doc.getElementById('sessions-count').textContent, '1-3 of 9');
+  // Opening a card, visiting Settings, and returning also closes it again.
   c.click(fold('sessions')[0]);
-  assert.deepEqual(c.saved.at(-1), ['phone-closed', 'usage']);
   assert.equal(fold('sessions')[1].hidden, false);
-  // A later start (or a new connection) reads the saved ones; unknown names are ignored.
+  c.phone.showSettings();
+  c.phone.showModulePage();
+  assert.equal(fold('sessions')[1].hidden, true);
+  // A reload starts closed even if legacy phone-closed / phone-open prefs exist.
   const later = listCards('email', { pref: 'labels,mail,bogus' });
   await settle();
   const ldoc = later.document;
-  assert.equal(ldoc.getElementById('labels-fold').hidden, true);
-  assert.equal(ldoc.getElementById('mail-fold').hidden, true);
-  assert.equal(ldoc.getElementById('mail-toggle').getAttribute('aria-expanded'), 'false');
-  assert.equal(ldoc.getElementById('networks-fold').hidden, false);
-  assert.equal(ldoc.getElementById('usage-fold').hidden, false);
+  for (const name of names) {
+    assert.equal(ldoc.getElementById(`${name}-fold`).hidden, true, `reload ${name}`);
+    assert.equal(ldoc.getElementById(`${name}-toggle`).getAttribute('aria-expanded'), 'false', `reload ${name}`);
+  }
 });
 
 test('phone Recent chats share swipe Undo, refresh after success and restore on failure', async () => {
@@ -1868,11 +1880,26 @@ function settingsCard(pref = '') {
   return { ...c, saved };
 }
 
-test('Settings: every card folds with the card-toggle pattern, folded by default, and keeps its state across a reload', async () => {
+test('Settings: every card folds with the shared card-toggle pattern, starts closed, and closes again on return or reload', async () => {
   const c = settingsCard();
   await settle();
   const doc = c.document;
   const fold = name => [doc.getElementById(`${name}-toggle`), doc.getElementById(`${name}-fold`)];
+  // Every <section class="card"> across the entire app uses the shared collapsible-card toggle.
+  const allCards = [...doc.querySelectorAll('section.card')];
+  assert.ok(allCards.length >= 25, `found ${allCards.length} cards`);
+  for (const section of allCards) {
+    const toggle = section.querySelector(':scope > h4.card-t > button.card-toggle, :scope > header.card-h > h4.card-t > button.card-toggle');
+    assert.ok(toggle, `${section.id}: has shared card-toggle inside h4.card-t`);
+    const controls = toggle.getAttribute('aria-controls');
+    assert.ok(controls && doc.getElementById(controls), `${section.id}: valid aria-controls`);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false', `${section.id}: starts closed`);
+    assert.equal(doc.getElementById(controls).hidden, true, `${section.id}: fold starts hidden`);
+    assert.ok(toggle.querySelector('.chev[aria-hidden="true"]'), `${section.id}: 20 px chevron`);
+    const kids = [...section.children].map(node => node.id || node.tagName);
+    assert.equal(kids.length, 2, `${section.id}: header + fold only (${kids.join(', ')})`);
+    assert.equal(kids[1], controls, `${section.id}: all card content sits inside the fold`);
+  }
   for (const [name, card] of Object.entries(SETTINGS_CARDS)) {
     const [toggle, body] = fold(name);
     assert.equal(toggle.tagName, 'BUTTON', name);
@@ -1885,47 +1912,100 @@ test('Settings: every card folds with the card-toggle pattern, folded by default
     assert.equal(body.hidden, true, name);
     assert.equal(doc.getElementById(card).getAttribute('aria-labelledby') && doc.getElementById(doc.getElementById(card).getAttribute('aria-labelledby')).textContent, toggle.textContent, `${name}: the card is still named by its title`);
   }
-  // Every direct child of a card but the title sits inside the fold.
-  for (const [name, card] of Object.entries(SETTINGS_CARDS)) {
-    const kids = [...doc.getElementById(card).children].map(node => node.id || node.tagName);
-    assert.deepEqual(kids, ['H4', `${name}-fold`], name);
-  }
+  // Open Settings, open several cards + inner <details>, then navigate away and back: everything closes again.
+  c.phone.showSettings();
   c.click(fold('set-appearance')[0]);
+  c.click(fold('set-help')[0]);
+  c.click(doc.getElementById('conn-toggle'));
+  doc.querySelector('#set-help-fold details').open = true;
   assert.equal(fold('set-appearance')[0].getAttribute('aria-expanded'), 'true');
   assert.equal(fold('set-appearance')[1].hidden, false);
   assert.ok(fold('set-appearance')[1].querySelector('#theme-switch'), 'the theme choice is inside the fold');
-  assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'set-appearance']);
-  c.click(fold('set-help')[0]);
-  assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'set-appearance,set-help']);
-  c.click(fold('set-appearance')[0]);
+  assert.equal(doc.getElementById('conn-body').hidden, false);
+  assert.deepEqual(c.saved, [], 'phone-settings-open is no longer persisted');
+  // Leave Settings via a bottom-bar module button and come back to Settings.
+  c.click(doc.querySelector('#module-switch button[data-module="coding"]'));
+  c.click(doc.getElementById('tab-settings'));
   assert.equal(fold('set-appearance')[1].hidden, true);
-  assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'set-help']);
-  // A reload reads the saved list; unknown names are ignored.
-  const later = settingsCard('set-help,bogus,part-news');
+  assert.equal(fold('set-appearance')[0].getAttribute('aria-expanded'), 'false');
+  assert.equal(fold('set-help')[1].hidden, true);
+  assert.equal(doc.getElementById('conn-body').hidden, true);
+  assert.equal(doc.querySelector('#set-help-fold details').open, false);
+  // Leave Settings via Ctrl+6 path (showModulePage -> showSettings): also closes everything again.
+  c.click(fold('set-appearance')[0]);
+  assert.equal(fold('set-appearance')[1].hidden, false);
+  c.phone.showModulePage();
+  c.phone.showSettings();
+  assert.equal(fold('set-appearance')[1].hidden, true);
+  // A reload starts all cards closed even when legacy phone-settings-open data is present.
+  const later = settingsCard('set-help,set-appearance,bogus,part-news');
   await settle();
   const ld = later.document;
-  assert.equal(ld.getElementById('set-help-fold').hidden, false);
-  assert.equal(ld.getElementById('set-help-toggle').getAttribute('aria-expanded'), 'true');
-  assert.equal(ld.getElementById('part-news-fold').hidden, false);
+  assert.equal(ld.getElementById('set-help-fold').hidden, true);
+  assert.equal(ld.getElementById('set-help-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(ld.getElementById('part-news-fold').hidden, true);
   assert.equal(ld.getElementById('set-appearance-fold').hidden, true);
-  const migrated = settingsCard('set-language');
-  await settle();
-  assert.equal(migrated.document.getElementById('lang').closest('#set-appearance-fold').hidden, false);
+  // On your glasses preview stays open (not a collapsible card).
+  assert.equal(ld.getElementById('glasses-strip').hidden, false);
 });
 
-test('Settings: the connection card is open while the phone is not paired or connected, and folded once connected', async () => {
+test('Settings: HUD cold-open opens Settings at top with only Glasses preview expanded, and closes on navigation away and back', async () => {
   const c = settingsCard();
   await settle();
   const doc = c.document;
-  assert.equal(doc.getElementById('conn-body').hidden, true, 'connected: folded');
+  const win = doc.defaultView;
+  const scrolledTo = [];
+  win.scrollTo = (x, y) => scrolledTo.push([x, y]);
+  // Even if another card was open before, showSettingsWithPreview opens only Glasses preview at the top.
+  c.phone.showSettingsWithPreview();
+  assert.deepEqual(c.shown(), ['page-settings']);
+  assert.equal(doc.getElementById('tab-settings').classList.contains('on'), true);
+  assert.deepEqual(scrolledTo.at(-1), [0, 0]);
+  assert.equal(doc.getElementById('set-preview-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(doc.getElementById('set-preview-fold').hidden, false);
+  for (const section of doc.querySelectorAll('#page-settings > section.card')) {
+    if (section.id === 'glasses-preview-card') continue;
+    const toggle = section.querySelector('button.card-toggle');
+    const fold = doc.getElementById(toggle.getAttribute('aria-controls'));
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false', `${section.id} stays closed`);
+    assert.equal(fold.hidden, true, `${section.id} fold stays hidden`);
+  }
+  // Navigating away to a module page and returning to Settings closes Glasses preview too.
+  c.click(doc.querySelector('#module-switch button[data-module="coding"]'));
+  assert.deepEqual(c.shown(), ['page-home']);
+  c.click(doc.getElementById('tab-settings'));
+  assert.deepEqual(c.shown(), ['page-settings']);
+  assert.equal(doc.getElementById('set-preview-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(doc.getElementById('set-preview-fold').hidden, true);
+});
+
+test('Settings: the connection card aligns title with other cards, puts dot on the right, and hides glasses status while collapsed', async () => {
+  const c = settingsCard();
+  await settle();
+  const doc = c.document;
+  const connCard = doc.getElementById('conn-card');
+  const toggle = doc.getElementById('conn-toggle');
+  const body = doc.getElementById('conn-body');
+  const glassesStatus = doc.getElementById('glasses-device-status');
+  assert.equal(toggle.parentElement.tagName, 'H4');
+  assert.ok(toggle.parentElement.classList.contains('card-t'));
+  assert.ok(toggle.classList.contains('card-toggle'));
+  assert.equal(toggle.getAttribute('aria-controls'), 'conn-body');
+  // Order inside header: title first (lines up left with other card titles), then dot, ms meta, chevron.
+  assert.deepEqual([...toggle.children].map(child => child.id), ['conn-text', 'conn-dot', 'conn-meta', 'conn-chevron']);
+  assert.ok(doc.getElementById('conn-text').classList.contains('card-tt'));
+  // Glasses status line lives inside #conn-body so it only shows when expanded.
+  assert.ok(body.contains(glassesStatus), 'glasses-device-status is inside #conn-body');
+  assert.equal(connCard.children.length, 2, 'only heading and #conn-body');
+  assert.equal(body.hidden, true, 'connected: folded');
   c.phone.connection({ state: 'unpaired' });
-  assert.equal(doc.getElementById('conn-body').hidden, false, 'not paired: open');
-  assert.equal(doc.getElementById('conn-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(body.hidden, false, 'not paired: open');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
   assert.equal(doc.getElementById('conn-advanced').open, true);
   c.phone.connection({ state: 'offline' });
-  assert.equal(doc.getElementById('conn-body').hidden, false, 'not connected: open');
+  assert.equal(body.hidden, false, 'not connected: open');
   c.phone.connection({ state: 'connected', ms: 5 });
-  assert.equal(doc.getElementById('conn-body').hidden, true);
+  assert.equal(body.hidden, true);
   // Pairing is discoverable on first use. The bridge notice shares its Advanced section.
   const notice = doc.getElementById('bridge-update-notice');
   assert.equal(notice.closest('details').id, 'conn-advanced');
@@ -1960,7 +2040,7 @@ test('Settings > Reader: its parts fold, folded by default, and Fetch through th
   c.click(doc.getElementById('part-ext-toggle'));
   assert.equal(doc.getElementById('part-ext-fold').hidden, false);
   assert.equal(doc.getElementById('part-browser-fold').hidden, true, 'the parts fold on their own');
-  assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'part-ext']);
+  assert.deepEqual(c.saved, [], 'Reader part folds are not persisted');
 });
 
 test('Settings: revealSetting opens every fold that holds an element, shows Settings, then scrolls to it', async () => {
@@ -1981,12 +2061,19 @@ test('Settings: revealSetting opens every fold that holds an element, shows Sett
   assert.equal(doc.getElementById('part-ext-fold').hidden, true, 'the other parts stay folded');
   assert.equal(doc.getElementById('set-help-fold').hidden, true);
   assert.equal(scrolled.length, 1, 'scrolled once, after the folds opened');
-  assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'set-reader,part-browser']);
+  assert.deepEqual(c.saved, [], 'revealSetting does not persist phone-settings-open');
   assert.equal(c.phone.revealSetting('no-such-element'), false);
   assert.equal(c.phone.revealSetting('markets-provider-label'), true);
   assert.equal(doc.getElementById('set-markets-fold').hidden, false, 'Settings > Markets opens');
   assert.equal(doc.getElementById('set-markets-toggle').getAttribute('aria-expanded'), 'true');
   assert.ok(doc.getElementById('set-markets-fold').contains(doc.getElementById('markets-provider-label')));
+  // Leaving Settings and returning closes the revealed folds again.
+  c.phone.showModulePage();
+  c.phone.showSettings();
+  assert.equal(doc.getElementById('set-reader-fold').hidden, true);
+  assert.equal(doc.getElementById('part-browser-fold').hidden, true);
+  assert.equal(doc.getElementById('set-markets-fold').hidden, true);
+  assert.equal(doc.getElementById('send-pages').open, false);
 });
 
 // Fold / AI drop-down scroll lock (Eugene, 2026-12-08: expanding providers shifted the page).

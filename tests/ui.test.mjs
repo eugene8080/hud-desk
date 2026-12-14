@@ -408,6 +408,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']),
       showModulePage: () => { const moved = phoneState.page !== 'home'; phoneState.page = 'home'; if (moved) phoneCalls.push(['showModulePage']); return moved; },
       showSettings: () => { const moved = phoneState.page !== 'settings'; phoneState.page = 'settings'; if (moved) phoneCalls.push(['showSettings']); },
+      showSettingsWithPreview: () => { phoneState.page = 'settings'; phoneCalls.push(['showSettingsWithPreview']); },
       // phone-mirror-reader: what the glasses' Reader list publishes to the Documents card.
       setReaderMirror: mirror => { phoneState.mirror = mirror; },
       page: () => phoneState.page, commitSwipeDelete() {}, swipeDeleteHides: (list, id) => pendingDeletes.has(list + ':' + id) }; } },
@@ -2768,6 +2769,9 @@ for (const online of [false, true]) {
         storage: { code: 'eho1.fixture.code', 'hud-start': startOnHud ? 'on' : 'off', module: 'reader' } });
       assert.equal(lastConnection(h), online ? 'connected' : 'offline');
       assert.equal(isHudPage(h.pages.at(-1)), startOnHud);
+      assert.equal(h.phoneState.page, startOnHud ? 'settings' : 'home', 'cold open follows Start on the HUD');
+      assert.deepEqual(h.phoneCalls.filter(c => c[0] === 'showSettingsWithPreview'),
+        startOnHud ? [['showSettingsWithPreview']] : []);
       const noPc = h.elements.get('no-pc-test');
       const toggleNoPc = async checked => {
         noPc.listeners.change({ target: Object.assign(noPc, { checked }) });
@@ -2777,12 +2781,19 @@ for (const online of [false, true]) {
       else await h.back();
       await h.debounce();
       assert.equal(isHudPage(h.pages.at(-1)), !startOnHud);
+      // Returning to the HUD later never forces the phone page to change.
+      if (!startOnHud) {
+        assert.equal(h.phoneState.page, 'home');
+        assert.deepEqual(h.phoneCalls.filter(c => c[0] === 'showSettingsWithPreview'), []);
+      }
       await toggleNoPc(true);
       assert.equal(lastConnection(h), 'unpaired');
       assert.equal(isHudPage(h.pages.at(-1)), !startOnHud, 'disconnect follows the current screen');
       await toggleNoPc(false);
       assert.equal(lastConnection(h), online ? 'connected' : 'offline');
       assert.equal(isHudPage(h.pages.at(-1)), !startOnHud, 'reconnect follows the current screen');
+      // Reconnect never triggers the cold-open Settings preview switch again.
+      assert.equal(h.phoneCalls.filter(c => c[0] === 'showSettingsWithPreview').length, startOnHud ? 1 : 0);
     });
   }
 }
