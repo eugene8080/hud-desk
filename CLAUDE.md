@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker jarvis-foreground (Codex GPT-6.2 Sol, task `task_b91266155702`, NOT merged). Glasses input
+  and accepted page writes can restore Hey Jarvis when the host omits `FOREGROUND_ENTER`. Real exits still pause.
+  Settings names the glasses, phone or WebView pause, and Diagnostics records the lifecycle cause. The G2 simulator
+  verified recovery with native input and fixture lifecycle events. Physical G2 verification remains open.
 - 2026-12-14 UTC beta 1.0.326 (bridge 1.0.326, extension 1.0.15): Reddit full lists, pictures, share links; bridge restarted.
 - 2026-12-14 UTC worker reddit-feed (Codex GPT-6.2 Sol, task `task_815d8ac28ba4`, NOT merged): Reddit listings
   use Compact view and advance the loading cursor. The generic feed field accepts subreddit share links. Reddit posts

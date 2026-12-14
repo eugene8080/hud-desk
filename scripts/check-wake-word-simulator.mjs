@@ -12,6 +12,7 @@ const baseline = process.env.ORCA_GLASS_WAKE_BASELINE === '1';
 const captions = process.env.ORCA_GLASS_WAKE_CAPTIONS === '1';
 const corners = process.env.ORCA_GLASS_WAKE_CORNERS;
 const followUp = process.env.ORCA_GLASS_WAKE_FOLLOW_UP === '1';
+const foreground = process.env.ORCA_GLASS_WAKE_FOREGROUND === '1';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const targets = await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json();
@@ -80,7 +81,7 @@ async function trigger(command, longer, preview, follow = false) {
 await mkdir(output, { recursive: true });
 await call('Emulation.setDeviceMetricsOverride', { width: 360, height: 760, deviceScaleFactor: 2, mobile: true });
 await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
-const fixturePage = `${fixture}/?code=demo${followUp ? '&followUp=1' : ''}`;
+const fixturePage = `${fixture}/?code=demo${followUp ? '&followUp=1' : ''}${foreground ? '&declineExit=1' : ''}`;
 if (page.url === fixturePage) await call('Page.reload');
 else await call('Page.navigate', { url: fixturePage });
 const listening = () => evaluate(`['Listening'${followUp ? ', /^Listening · /' : ''}].some(state => {
@@ -129,7 +130,49 @@ async function command(phrase, { surface = 'native', screenshot, duringLoad, rec
 }
 
 try {
-  if (followUp) {
+  if (foreground) {
+    const system = type => evaluate(`window.dispatchEvent(new CustomEvent('evenHubEvent', {
+      detail: { sysEvent: { eventType: ${type} } }
+    }))`);
+    const input = async action => {
+      const result = await fetch(`${sim}/api/input`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }),
+      });
+      assert.ok(result.ok, `simulator input: ${action}`);
+    };
+    const status = text => until(() => evaluate(`document.getElementById('wake-status')?.textContent === ${JSON.stringify(text)}`), text);
+    const glassesBackground = 'Listening paused: glasses are showing another screen';
+    await system(5);
+    await status(glassesBackground);
+    await input('click');
+    await until(listening, 'listening after native click without FOREGROUND_ENTER');
+    await command('Back to HUD.');
+    const before = await mark();
+    await input('double_click');
+    const close = await until(async () => native(await logs(before), 'Native call ', 'shutDownPageContainer')[0],
+      'HUD exit confirmation request');
+    assert.equal(close.data.exitMode, 1);
+    await status('Listening');
+    await system(5);
+    await status(glassesBackground);
+    await input('down');
+    await until(listening, 'listening on the next input after a declined HUD exit');
+
+    await evaluate(`Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));`);
+    await status('Listening paused: the Even app is hidden on the phone');
+    await evaluate(`delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange'));`);
+    await until(listening, 'listening after phone visibility returns');
+    await evaluate("window.dispatchEvent(new Event('pagehide'))");
+    await status('Listening paused: the HUD Desk page is hidden');
+    await evaluate("window.dispatchEvent(new Event('pageshow'))");
+    await until(listening, 'listening after pageshow');
+
+    await system(7);
+    await input('click');
+    await status('Listening paused: HUD Desk closed on the glasses');
+    console.log('Verified foreground recovery, HUD exit request, phone and page visibility, and system exit.');
+  } else if (followUp) {
     await wait(1200);
     const wakeStart = await mark();
     await command('Coding.', { surface: 'hud' });
@@ -244,6 +287,6 @@ try {
     const { data } = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     await writeFile(`${output}/jarvis-settings.png`, Buffer.from(data, 'base64'));
   }
-  await writeFile(`${output}/timing-${followUp ? 'follow-up' : corners ? `corners-${corners}` : captions ? 'captions' : baseline ? 'before' : 'after'}.json`, JSON.stringify(measurements, null, 2));
+  if (!foreground) await writeFile(`${output}/timing-${followUp ? 'follow-up' : corners ? `corners-${corners}` : captions ? 'captions' : baseline ? 'before' : 'after'}.json`, JSON.stringify(measurements, null, 2));
   console.log(`Verified ${measurements.length} commands through the simulator.`);
 } finally { socket.close(); }

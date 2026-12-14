@@ -1,10 +1,14 @@
 # Hey Jarvis wake-word prototype
 
-Updated: 2026-12-13 UTC
+Updated: 2026-12-14 UTC
 
 The **Hey Jarvis wake word** switch is off by default in **Settings → Hey Jarvis**. The card also shows the listening status, command examples and battery test. With the switch on, a directly paired PC bridge and the glasses in use, the phone and HUD display **Listening**. Say **Hey Jarvis**. Numbers appear beside the available targets and the **Jarvis** strip displays words as they are recognised. Say **Select four**, **Number four**, or **Four** to activate target 4. The app accepts the displayed number in English, including common speech-to-text variants such as **to**, **too** and **for**.
 
-The Settings status shows the reason in red when listening pauses. A disconnected or reconnecting pair of glasses pauses listening until the phone reports a connection. Background activity, dictation and a confirmed not-worn reading can also pause it. The app trusts a negative wear reading after the sensor has reported that the glasses were worn. When the SDK omits the wear reading on reconnect, the app clears the earlier reading and uses the current connection state.
+The Settings status shows the reason in red when listening pauses. It distinguishes the glasses showing another screen, the Even app being hidden on the phone, the HUD Desk page being hidden, and HUD Desk closing on the glasses. A disconnected or reconnecting pair of glasses, dictation, and a confirmed not-worn reading can also pause listening. The app trusts a negative wear reading after the sensor has reported that the glasses were worn. When the SDK omits the wear reading on reconnect, the app clears the earlier reading and uses the current connection state.
+
+An Even `FOREGROUND_EXIT` pauses listening. If the host omits the matching `FOREGROUND_ENTER`, the next glasses gesture, glasses audio packet, or accepted page rebuild or text upgrade sent after the departure restores the glasses foreground state. A HUD double-click requests the firmware's exit confirmation. Jarvis pauses if the glasses report a departure and can recover on the next input if the page remains open. `SYSTEM_EXIT` and `ABNORMAL_EXIT` stop listening for the closed page even if delayed input or page acknowledgements arrive. Phone visibility and the WebView's `pagehide` and `pageshow` signals also gate listening. A visible transition after the phone unlocks can restore the page when the WebView omits `pageshow`. Even Hub SDK 0.0.16 exposes connection, wear and battery status, with no field identifying which app is on screen. Diagnostics records the state and cause of each foreground change using fixed labels.
+
+The foreground simulator check uses `ORCA_GLASS_WAKE_FOREGROUND=1` with `scripts/check-wake-word-simulator.mjs` and the isolated wake-word fixture. It sends lifecycle signals to the SDK and uses simulator touchpad input to confirm recovery. The fixture keeps the HUD mounted when the app requests the mode-1 confirmation to model a user declining it.
 
 | Navigation | Actions on the current view |
 | --- | --- |

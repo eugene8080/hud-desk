@@ -117,6 +117,8 @@ const timer=setInterval(()=>{
   let p;try{p=typeof args[0]==='string'?JSON.parse(args[0]):args[0];}catch{}
   // Timing mode logs an image's size, not its bytes: a 288x144 tile is about 41,000 numbers.
   if(p?.method)console.log('Native call',${timingLog}?JSON.stringify(p,(k,v)=>k==='imageData'&&v?.length>64?'['+v.length+' values]':v):JSON.stringify(p));
+  // The simulator removes the page even for mode 1. Keep it mounted to model a declined confirmation.
+  if(${wakeScenario}&&p?.method==='shutDownPageContainer'&&p.data.exitMode===1&&new URLSearchParams(location.search).has('declineExit'))return true;
   if(new URLSearchParams(location.search).has('rejectAligned') && p?.method==='rebuildPageContainer' && p.data?.textObject?.some(c=>c.containerName==='menu-right'))return false;
   if(p?.method==='audioControl'){
    const enabled=JSON.stringify(p.data).includes('true');

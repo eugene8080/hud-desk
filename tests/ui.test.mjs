@@ -319,7 +319,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const sdk = new Proxy({
     DeviceConnectType, DeviceModel, DeviceStatus: Status, formatEvenHubPageContainerValidationError,
     validateEvenHubPageContainer: payload => { validated.push(payload); return validateEvenHubPageContainer(payload); },
-    ImageRawDataUpdateResult: { success: 'success' }, waitForEvenAppBridge: async () => bridge, AudioInputSource: { Glasses: 0 },
+    ImageRawDataUpdateResult: { success: 'success' }, waitForEvenAppBridge: async () => bridge, AudioInputSource: { Glasses: 0, Phone: 1 },
     OsEventTypeList: { CLICK_EVENT: 0, SCROLL_TOP_EVENT: 1, SCROLL_BOTTOM_EVENT: 2, DOUBLE_CLICK_EVENT: 3,
       FOREGROUND_ENTER_EVENT: 4, FOREGROUND_EXIT_EVENT: 5, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 },
   }, { get: (target, key) => target[key] ?? Property });
@@ -434,13 +434,14 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     system: async type => { event({ sysEvent: { eventType: type } }); await flush(); },
     press: () => { event({ sysEvent: { eventType: 9 } }); },
     release: () => { event({ sysEvent: { eventType: 10 } }); },
-    audio: (bytes = 32000) => { event({ audioEvent: { audioPcm: new Uint8Array(bytes) } }); },
+    audio: (bytes = 32000, source = 0) => { event({ audioEvent: { audioPcm: new Uint8Array(bytes), source } }); },
     // Existing Coding checks index the body rows. Selector tests use the physical row.
     pick: i => pickRow(i + (pages.at(-1).menuObject?.menuItems?.some(item => item.itemID === 1001) ? 1 : 0)),
     tap: async () => { event({ textEvent: { eventType: 0 } }); await flush(); },
     back: async () => { event({ textEvent: { eventType: 3 } }); await flush(); },
     scroll: async direction => { event({ textEvent: { eventType: direction === 'up' ? 1 : 2 } }); await flush(); },
     pagehide: () => { windowListeners.get('pagehide')?.(); },
+    pageshow: () => { windowListeners.get('pageshow')?.(); },
     // The page hidden (screen off, phone locked, Even app in the background) or shown again.
     visibility: async state => { pageDocument.visibilityState = state; documentListeners.get('visibilitychange')?.(); await flush(); },
     blur: () => { windowListeners.get('blur')?.(); },
@@ -5980,12 +5981,32 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   assert.equal(h.mic.at(-1), true);
   await h.system(5);
   assert.equal(h.mic.at(-1), false);
-  assert.equal(status.textContent, 'Listening paused: HUD Desk is in the background');
+  assert.equal(status.textContent, 'Listening paused: glasses are showing another screen');
   assert.equal(status.classList.contains('wake-alert'), true);
   await h.system(4);
   assert.equal(h.mic.at(-1), true);
   await h.visibility('hidden');
+  assert.equal(status.textContent, 'Listening paused: the Even app is hidden on the phone');
   assert.equal(h.mic.at(-1), false);
+  h.audio();
+  await h.flush();
+  assert.equal(h.mic.at(-1), false, 'glasses audio cannot override phone visibility');
+  await h.visibility('visible');
+  assert.equal(status.textContent, 'Listening');
+  h.pagehide();
+  await h.flush();
+  assert.equal(status.textContent, 'Listening paused: the HUD Desk page is hidden');
+  assert.equal(h.mic.at(-1), false);
+  h.pageshow();
+  await h.flush();
+  assert.equal(status.textContent, 'Listening');
+  h.pagehide();
+  await h.visibility('visible');
+  assert.equal(status.textContent, 'Listening', 'a visible signal can follow pagehide without a hidden signal');
+  await h.visibility('hidden');
+  h.pagehide();
+  await h.visibility('visible');
+  assert.equal(status.textContent, 'Listening', 'unlock can deliver visibilitychange without pageshow');
 });
 
 test('Hey Jarvis stays armed until the glasses actually exit the HUD', async () => {
@@ -6000,6 +6021,72 @@ test('Hey Jarvis stays armed until the glasses actually exit the HUD', async () 
   await h.system(5);
   assert.equal(status.classList.contains('wake-alert'), true);
   assert.equal(h.mic.at(-1), false);
+  await h.tap();
+  assert.equal(status.textContent, 'Listening', 'a HUD click proves the exit confirmation did not close the app');
+  await h.system(7);
+  await h.tap();
+  h.audio();
+  await h.deviceStatus({ connectType: 'connected', isWearing: true });
+  h.pageshow();
+  await h.visibility('visible');
+  assert.equal(status.textContent, 'Listening paused: HUD Desk closed on the glasses');
+  assert.equal(h.mic.at(-1), false);
+});
+
+test('Hey Jarvis recovers from missing FOREGROUND_ENTER using glasses input only', async () => {
+  const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on' },
+    wakeWord: async () => ({ detected: false }),
+  });
+  const status = h.elements.get('wake-status');
+  for (const input of [() => h.system(0), () => h.scroll('down'), () => h.menu(-1), () => h.pickRow(1), () => h.audio()]) {
+    await h.system(5);
+    await h.system(5);
+    await h.system(8); // IMU report
+    h.audio(32000, 1); // Phone microphone
+    await h.deviceStatus({ connectType: 'connected', batteryLevel: 82, isWearing: true });
+    assert.equal(status.textContent, 'Listening paused: glasses are showing another screen');
+    const lines = () => h.elements.get('diag').textContent.split('\n').filter(line => line.startsWith('Hey Jarvis foreground'));
+    assert.equal(lines().at(-1), 'Hey Jarvis foreground: glasses background (FOREGROUND_EXIT)');
+    assert.notEqual(lines().at(-2), lines().at(-1), 'duplicate exit produces no duplicate diagnostic');
+    await input();
+    await h.flush();
+    assert.equal(status.textContent, 'Listening');
+    assert.match(lines().at(-1), /^Hey Jarvis foreground: glasses foreground \((?:glasses input|menu input|glasses audio)\)$/);
+  }
+  await h.system(6);
+  await h.system(5);
+  h.audio();
+  await h.flush();
+  assert.equal(status.textContent, 'Listening paused: HUD Desk closed on the glasses');
+  assert.equal(h.mic.at(-1), false);
+});
+
+test('Hey Jarvis uses an accepted page rebuild only if it was sent after the latest exit', async () => {
+  const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on', 'hud-start': 'on' },
+    wakeWord: async () => ({ detected: false }),
+  });
+  const status = h.elements.get('wake-status');
+  const rebuild = h.bridge.rebuildPageContainer;
+  const deferred = Promise.withResolvers();
+  const sent = Promise.withResolvers();
+  h.bridge.rebuildPageContainer = async page => {
+    sent.resolve();
+    await deferred.promise;
+    return rebuild(page);
+  };
+  await h.system(4); // Repaints the current page in response to host entry.
+  await sent.promise;
+  await h.system(5);
+  deferred.resolve();
+  await h.flush();
+  assert.equal(status.textContent, 'Listening paused: glasses are showing another screen');
+  h.bridge.rebuildPageContainer = rebuild;
+  await h.phone().setModule('coding');
+  await h.flush();
+  assert.equal(status.textContent, 'Listening');
+  assert.match(h.elements.get('diag').textContent, /Hey Jarvis foreground: glasses foreground \(page rebuild\)/);
 });
 
 test('Hey Jarvis shows an unavailable detector in the same red as the device alerts', async () => {
