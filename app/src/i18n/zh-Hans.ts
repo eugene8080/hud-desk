@@ -361,6 +361,8 @@ export const zhHans: Record<Key, string> = {
   menuFontNativeFastest: '{0} (最快)',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字光晕',
+  bootAnimLabel: '启动动画',
+  startingHudDesk: '正在启动 HUD Desk',
   extraDimmingOff: '关闭',
   extraDimmingNote: "可将 HUD Desk 文字调得比 Even 应用的亮度设置更暗。",
   extraDimmingNativeHint: '原生字体有 4 档。像素字体可进一步调暗。',

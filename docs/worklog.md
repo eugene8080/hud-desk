@@ -98,6 +98,36 @@ pixels respectively. Simulator `fine-2` median 9.8 ms, with one SDK write in fli
 The strip, GIF and corrected GIF went to Telegram labelled simulator speed. TypeScript, app build and the
 affected golden, row-placement and app tests passed. Physical G2 check and coordinator merge remain open.
 
+2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, task `task_c333f079b8c6`, NOT merged). Added an original
+Jarvis opening animation when HUD Desk starts on the G2 glasses (`app/src/boot-jarvis.ts`, `app/src/main.ts`,
+`app/index.html`, all 9 `app/src/i18n/*.ts`). Host launch screen finding: the `"Starting HUD Desk"` line Eugene sees
+immediately on launch comes from the Even mobile app / glasses firmware before HUD Desk's WebView loads — no
+`"Starting HUD Desk"` string existed in the app, `@evenrealities/even_hub_sdk` `0.0.16` (`EvenAppMethod`,
+`onLaunchSource`) and `app/app.json` expose no API to draw into or customize it, and official Even Hub G2 Simulator
+`0.9.5` shows `0` lit pixels prior to `createStartUpPageContainer`. Designed three original AI / futurism animations
+(zero OcuClaw octahedron/orbit reuse; all resolving into HUD Desk's 6-blade hexagonal Frosted Iris inside a `144 × 96`
+`<= 192 × 96` box for the ~8 fps / ~120–125 ms physical G2 tier) — **01 Aperture Assembly**, **02 Wireframe Resolve**
+(built as default: 3D hexagonal prism plots edge-by-edge with cursor, tumbles with helical blade shear, and
+depth-collapses into the 3D Frosted Iris over 14 frames / ~1.75 s), and **03 Signal Fold** — and sent the 3-concept
+comparison sheet + animated side-by-side GIF to Telegram first. Kept `CreateStartUpPageContainer` strictly unchanged
+(2 native text containers); on paired cold start (`connect('open')`), when **Settings → Glasses display → Opening
+animation** (`boot-anim`, default on, 9 languages) is enabled, `startBootAnimation()` runs concurrently with the bridge
+connect, rebuilds once into a 3-container centered lockup (`boot-jarvis` `144 × 96` at `(96, 96)` beside native
+`Starting HUD Desk` + `Connecting…` at `(252, 112..184)`, all 9 languages, `checkPage` clean), keeps strictly 1 SDK
+write in flight (`glassesTransport`), respects Extra dimming (`hud-crisp.ts` solid `L2 = 34` / `0 L1` px at dimming 14)
+and Night mode (`L12`), and cancels immediately on `show()` with zero added wait (fast starts skip the boot rebuild;
+switch off restores today's sequential path). Verified in official G2 Simulator `0.9.5` on `main` `aefc76a`
+(`scripts/proto-boot-jarvis.mjs` + `scripts/boot-jarvis-fixture.mjs`, flattened RGBA alpha onto `#000000`, blank/motion
+guards on all 27 PNGs and all 16 decoded GIF frames): `4.2 ms` median sim frame write, Day mark diff `68–680 px/frame`,
+Dim-14 `L1 = 0 px` / `L2 = 324 px`, `maxConcurrent = 1`, start-to-first-screen OFF vs ON (`50 ms` net `107.4` vs
+`103.5 ms` `1f`, `400 ms` net `449.3` vs `447.7 ms` `3f`, `800 ms` net `884.8` vs `844.0 ms` `6f`, `0` writes after
+first screen), and sent simulator frame strip + `125 ms/frame` GIF (labelled simulator speed) to Telegram. Added
+`tests/boot-jarvis.test.mjs` (`6/6`) and controller coverage in `tests/ui.test.mjs`; documented in
+[docs/g2-animation.md](g2-animation.md). `npx --prefix app tsc -p app --noEmit`, `npm --prefix app run build`, and full
+`npm test` (`2,151 passed, 2 skipped, 0 failed`) passed on merged `main` `aefc76a`. No HUD style/Jarvis files edited;
+no beta, push, or merge. Open: physical G2 BLE timing check (Diagnostics `OK` line), coordinator merge, and Eugene's
+choice if he prefers Concept 01 or 03.
+
 2026-12-14 UTC worker vl-iris follow-up (Antigravity Gemini 4 Neon, task `task_a54df69538af`, NOT merged). Diagnosed why
 the earlier simulator GIF and raw `.local/vl-iris-sim/out/*.png` files read as a flat green screen (luminance ~150):
 Even Hub G2 Simulator 0.9.5's `/api/screenshot/glasses` returns a 576×288 RGBA PNG with solid `(0, 255, 0)` RGB
