@@ -16,6 +16,30 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker hud-visboard (Antigravity Gemini 4 Neon, task `task_ba9a80feb81c`, NOT merged). Built a free,
+pre-distillation visual development board (**Vis-Dev Board 2**, zero G2 pixel or box caps yet, fills and free-width
+top/bottom bands allowed, clear central sightline, Demo fixtures only) for the next aviation / Blade Runner / cyberpunk
+HUD family in the Vector Ledger & Capital Maven lineage, synthesized strictly as original green-monochrome designs from
+Eugene's 20 mood/style references in `%OneDrive%\Documents Personal\HUD Desk exports\HUD references\` (zero copying,
+tracing, or redistribution; zero reference files in the repo). Produced four distinct directions—**01 Kestrel Telemetry**
+(smoked-glass flight canopy, 24h market azimuth wheel, radar-sector sweep dials, vernier tape haze, slanted beveled bars,
+**Collimated Astrolabe in Holo-Dome**), **02 Nocturne Spinner** (fast top Jarvis visor, armored dark bevel plates with
+CRT scanlines, solid bright inverted knockout pills, 4 dual-ring horological tachymeters, stepped ladder bars, **Isometric
+Chrono-Tessera + Caliper Jaws**), **03 Meridian Aperture** (zero boxy frames, curved canopy glass, feathered radial
+washes, concentric 24h market arcs, curved segmented gauges, 3-axis focus triangle, **Toroidal Helix Holo-Dome**), and
+**04 Signal Monolith** (45° louver-hatched avionics bridge, tall edge calibration ladders, etched square coordinate grid,
+split-face hatched tachymeters, blocky pixel-stepped sparkline, gradient-decay level slabs, **Geodesic Holo-Prism +
+Tri-Axis Scan Brackets**)—each with a story, cinematic 16:9 POV mood frame, full monochrome green HUD plate, 2×2 macro
+instrument/texture/wireframe study, and 4-stage Jarvis centrepiece storyboard (`01 WAKE → 02 LISTEN → 03 THINK → 04
+ANSWER`, all four wireframe marks original and distinct from OcuClaw's octahedron/orbit). Sent all nine annotated sheets
+to Telegram as generated (`00-directions-mood-sheet.png` first, then `art-sheet.png` + `jarvis-sheet.png` per direction;
+`9/9` confirmed sent), exported all 16 full-res PNGs, 9 sheets, folder-linked `vis-dev-2-board.html`, and portable
+single-file `HUD-Desk-Vis-Dev-2-Board.html` (validated 0 HTML errors, 24/24 verified image sources and embedded URIs,
+waveguide Pure Black / Sim Dusk / Sim Daylight toggle + lightbox) to `%OneDrive%\Documents Personal\HUD Desk exports\HUD
+vis-dev 2\`, and documented stories, visual rules, Jarvis choreography, and later G2 fitting notes in
+[docs/hud-home/visboard-2.md](hud-home/visboard-2.md). Concept art only on merged `main` `0b9aa2a`: no app code, no G2
+distillation, no beta, push, or merge. Open: Eugene's direction/hybrid pick, coordinator merge, and later G2 fitting.
+
 2026-12-14 UTC worker twin-band-concepts follow-up (Antigravity Gemini 4 Neon, task `task_48b8eba1ad55`, NOT merged).
 Extended the aviation / Blade Runner concept study with (1) **original `1 px` rotating wireframe symbols for Jarvis**
 (distinct from OcuClaw's octahedron + dotted orbit + satellite in `app/src/g2-speed-test.ts`) integrated into every

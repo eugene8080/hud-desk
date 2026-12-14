@@ -111,6 +111,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker hud-visboard (Antigravity Gemini 4 Neon, task `task_ba9a80feb81c`, NOT merged): free pre-G2 visual
+  development board for the next aviation / Blade Runner / cyberpunk HUD family (**01 Kestrel Telemetry**, **02 Nocturne
+  Spinner**, **03 Meridian Aperture**, **04 Signal Monolith**) — free-width top/bottom bands, real fills/gradients/textures/depth
+  (smoked glass, radar sweeps, CRT scanlines, inverted knockouts, feathered curved optics, 45° louver hatching, pixel-stepped
+  sparkline, gradient-decay slabs), and Jarvis as centrepiece with four original rotating 3D wireframe marks (**Collimated
+  Astrolabe**, **Isometric Chrono-Tessera**, **Toroidal Helix Holo-Dome**, **Geodesic Holo-Prism**) + 4-stage Wake/Listen/Think/Answer
+  storyboards synthesized from Eugene's 20 references (mood only, zero copied assets). Sent all 9 sheets to Telegram as generated;
+  exported all PNGs + linked & single-file offline HTML boards (`vis-dev-2-board.html`, `HUD-Desk-Vis-Dev-2-Board.html`) to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD vis-dev 2\`; documented in [docs/hud-home/visboard-2.md](docs/hud-home/visboard-2.md).
+  No app code or G2 distillation. Open: Eugene's direction/hybrid pick and merge.
 - 2026-12-14 UTC worker twin-band-concepts follow-up (Antigravity Gemini 4 Neon, task `task_48b8eba1ad55`, NOT merged):
   added original `1 px` rotating wireframe Jarvis marks (zero OcuClaw octahedron/orbit: **Option A Tumbling Tri-Prism**,
   **Option B Tri-Ring Gyroscope**, **Option C Spinning Hex Lattice**, plus **04 Tachy Wireframe Cube**; slow idle spin →
