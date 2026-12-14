@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker battery-log (Codex GPT-6.2 Sol, task `task_744dd6cd0c7b`, NOT merged):
+  Settings → Hey Jarvis → Battery log (off by default), 14 days of phone-local readings, and three battery drain
+  estimates with measured hours in Diagnostics. Official simulator verified opt-in, retention and aggregate copy.
+  Phone preview sent to Telegram with invented readings. The physical battery comparison remains open. See [docs/wake-word.md](docs/wake-word.md).
 - 2026-12-14 UTC beta 1.0.338 (app only, bridge 1.0.334): Fast HUD (trial) for Vector Ledger.
 - 2026-12-14 UTC beta 1.0.337 (app only, bridge 1.0.334): G2 display speed test in Diagnostics.
 - 2026-12-14 UTC worker hud-retile (Antigravity Gemini 4 Neon, task `task_c7b2ca72443e`, NOT merged): opt-in **Fast HUD

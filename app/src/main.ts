@@ -29,6 +29,7 @@ import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { createWakeWord, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
+import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
 import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
 import { guardErrorScreen } from './guard-error';
 import { runG2SpeedTest } from './g2-speed-test';
@@ -270,13 +271,19 @@ function stopPoll() {
   clearInterval(poll);
   clearInterval(readerPhonePoll);
   readerPoll = undefined;
+  batteryLog.piggyback(false);
 }
 function scheduleReaderPoll() {
   if (!readerPoll) return;
   clearInterval(poll);
   clearInterval(readerPhonePoll);
   const away = glassesAway();
-  poll = setInterval(readerPoll.refresh, away ? GLASSES_AWAY_POLL_MS : POLL_MS);
+  const { refresh } = readerPoll;
+  poll = setInterval(() => {
+    batteryLog.tick();
+    return refresh();
+  }, away ? GLASSES_AWAY_POLL_MS : POLL_MS);
+  batteryLog.piggyback(true);
   // The same data feeds the phone's reply controls and Calendar review card.
   if (away) readerPhonePoll = setInterval(readerPoll.refreshPhone, POLL_MS);
 }
@@ -9961,6 +9968,116 @@ const wakeBattery = createWakeBattery(async () => {
   return { glasses, phone: levels.phone };
 }, renderWakeBattery);
 
+const BATTERY_LOG_KEY = 'battery-log-enabled';
+const batteryStore = createBatteryStore();
+const batteryScope = () => prefs === demoPrefs ? 'demo' : 'samples';
+let batteryDevice: { status: DeviceStatus; time: number } | undefined;
+let batteryPhone: Promise<BatteryLike | null> | undefined;
+let batteryPhoneStatus: BatteryLike | null = null;
+let batteryLogWriteFailed = false;
+let batteryLogViewRevision = 0;
+
+function readBatteryPhone() {
+  return batteryPhone ??= phoneBatteryApi()?.getBattery().catch(() => null) ?? Promise.resolve(null);
+}
+
+const batteryLog = createBatteryRecorder({
+  snapshot: () => {
+    const status = batteryDevice?.status;
+    const phase = wakeWord.phase();
+    const disconnected = wakeGlassesDisconnected(status);
+    return {
+      foreground: wakeGlassesForeground === 'foreground' && current !== null && !disconnected,
+      jarvis: wakeEnabled,
+      listening: phase === 'listening' || phase === 'followup',
+      visible: wakePhoneVisible && wakePageActive,
+      worn: status?.isWearing ?? null,
+      charging: status?.isCharging ?? null,
+      inCase: status?.isInCase ?? null,
+      glasses: batteryDevice && Date.now() - batteryDevice.time <= BATTERY_SAMPLE_MS && !disconnected
+        ? batteryPercent(status?.batteryLevel) : null,
+      phone: batteryPercent(batteryPhoneStatus ? batteryPhoneStatus.level * 100 : null),
+    };
+  },
+  refresh: async active => {
+    // A recent push provides the reading without another SDK request. A
+    // quiet host may only return a fresh level when asked for device info.
+    const before = batteryDevice;
+    if (before && Date.now() - before.time < BATTERY_SAMPLE_MS
+      && (batteryPercent(before.status.batteryLevel) !== null || wakeGlassesDisconnected(before.status))) return;
+    const info = await bridge.getDeviceInfo?.().catch(() => undefined);
+    if (active() && batteryDevice === before && info?.status && info.model !== DeviceModel.Ring1) {
+      batteryDevice = { status: info.status, time: Date.now() };
+    }
+  },
+  save: (scope, sample) => {
+    void batteryStore.append(scope, sample).then(() => {
+      batteryLogWriteFailed = false;
+      void renderBatteryLog();
+    }, () => {
+      batteryLogWriteFailed = true;
+      void renderBatteryLog();
+    });
+  },
+});
+
+function setBatteryLog(enabled: boolean) {
+  const toggle = $('battery-log-enabled');
+  if (!toggle) return;
+  toggle.checked = enabled;
+  batteryLog.configure(enabled, batteryScope());
+  if (enabled) void readBatteryPhone().then(status => {
+    batteryPhoneStatus = status;
+    batteryLog.observe();
+  });
+  void renderBatteryLog();
+}
+
+async function renderBatteryLog() {
+  const details = document.querySelector?.<HTMLDetailsElement>('#phone-diagnostics');
+  if (!details?.open) return;
+  const revision = ++batteryLogViewRevision;
+  const scope = batteryScope();
+  const samples = await batteryStore.read(scope).catch(() => null);
+  if (revision !== batteryLogViewRevision || batteryScope() !== scope || !details.open) return;
+  const status = tr(batteryLog.enabled() ? 'batteryLogOn' : 'batteryLogOff');
+  const result = $('battery-log-summary');
+  const copy = $('battery-log-copy');
+  $('battery-log-status').textContent = status;
+  $('battery-log-copy-status').textContent = '';
+  $('battery-log-copy-text').hidden = true;
+  copy.disabled = !samples?.length;
+  if (!samples || batteryLogWriteFailed) {
+    result.textContent = tr('batteryLogStorageError');
+    copy.disabled = true;
+    return;
+  }
+  const totals = summarizeBatteryLog(samples);
+  const decimal = new Intl.NumberFormat(getLang(), { maximumFractionDigits: 2 });
+  const labels = { listening: 'batteryLogListening', open: 'batteryLogOpen', away: 'batteryLogAway' } as const;
+  result.textContent = BATTERY_GROUPS.map(group => {
+    const { hours, rate, lowConfidence } = totals[group];
+    const data = tr('batteryLogHours', decimal.format(hours));
+    const estimate = rate === null ? tr('batteryLogInsufficient') : tr('batteryLogRate', decimal.format(rate));
+    return `${tr(labels[group])}\n${estimate} · ${data}${lowConfidence && rate !== null ? ` · ${tr('batteryLogLowConfidence')}` : ''}`;
+  }).join('\n\n');
+}
+
+async function copyBatteryLog() {
+  const output = document.querySelector<HTMLTextAreaElement>('#battery-log-copy-text')!;
+  output.value = [tr('batteryLogTitle'), $('battery-log-status').textContent, $('battery-log-summary').textContent, tr('batteryLogMethod')].join('\n');
+  const status = $('battery-log-copy-status');
+  try {
+    await navigator.clipboard.writeText(output.value);
+    status.textContent = tr('batteryLogCopied');
+  } catch {
+    output.hidden = false;
+    output.focus();
+    output.select();
+    status.textContent = tr('batteryLogSelected');
+  }
+}
+
 function wakeForeground() {
   return !wakeForegroundPause();
 }
@@ -9987,9 +10104,9 @@ function setWakePageActive(active: boolean, cause: string) {
   wakePageActive = active;
   diag(`Hey Jarvis foreground: page ${active ? 'shown' : 'hidden'} (${cause})`, true);
 }
-function wakeGlassesDisconnected() {
-  return glassesStatus?.connectType === DeviceConnectType.Connecting || glassesStatus?.connectType === DeviceConnectType.Disconnected
-    || glassesStatus?.connectType === DeviceConnectType.ConnectionFailed;
+function wakeGlassesDisconnected(status = glassesStatus) {
+  return status?.connectType === DeviceConnectType.Connecting || status?.connectType === DeviceConnectType.Disconnected
+    || status?.connectType === DeviceConnectType.ConnectionFailed;
 }
 function wakePauseReason(): Key | undefined {
   if (wakeGlassesDisconnected()) return 'wakePausedDisconnected';
@@ -10011,6 +10128,7 @@ function reconcileWakeWord() {
 }
 
 function renderWakeStatus() {
+  batteryLog.observe();
   const phase = wakeWord.phase();
   const listening = phase === 'listening' || phase === 'followup';
   const follow = phase === 'followup' && wakeFollowSeconds !== undefined ? wakeFollowLabel(wakeFollowSeconds) : tr('wakeListening');
@@ -11642,6 +11760,7 @@ function renderGlassesStatus() {
 }
 
 function updateGlassesStatus(status: DeviceStatus) {
+  batteryDevice = { status, time: Date.now() };
   // Some hosts may always report false without a working wear sensor. Trust the
   // negative reading only after this session has received a positive reading.
   if (status.isWearing === true) hasReportedWorn = true;
@@ -11672,10 +11791,11 @@ async function watchGlassesStatus() {
   // SDK 0.0.16 fills omitted fields with false/zero in both getDeviceInfo and the event.
   // Preserve absence at the shared parser, while it still has the original host fields.
   const fromJson = DeviceStatus.fromJson;
-  DeviceStatus.fromJson = (raw: Partial<GlassesStatus> | null | undefined) => {
+  DeviceStatus.fromJson = (raw: Partial<GlassesStatus & Pick<DeviceStatus, 'isCharging'>> | null | undefined) => {
     const status = fromJson(raw);
     if (typeof raw?.isWearing !== 'boolean') status.isWearing = undefined;
     if (typeof raw?.isInCase !== 'boolean') status.isInCase = undefined;
+    if (typeof raw?.isCharging !== 'boolean') status.isCharging = undefined;
     if (typeof raw?.batteryLevel !== 'number') status.batteryLevel = undefined;
     return status;
   };
@@ -11890,6 +12010,7 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     positions = demoOn ? demoPositions : realPositions;
     // A write may still be queued from a prior visit to the namespace we are about to load.
     await Promise.all([moduleStorageWrites, mailStorageWrites, chatStorageWrites, codingSeenWrites, chatTranslateWrites]);
+    batteryLog.configure(false, batteryScope());
     prefs = nextPrefs;
     await loadPreferences();
     await strip?.load();
@@ -12105,6 +12226,7 @@ function useLang(saved: string | null | undefined) {
   applyPage();
   renderGlassesStatus();
   renderWakeStatus();
+  void renderBatteryLog();
   showCodeOrigin(parseCode($('code').value));
   $('code').placeholder = tr('pairPlaceholder');
   showDemoNote();
@@ -12195,6 +12317,7 @@ async function loadPreferences() {
   aiDefaultEngine = parseAiDefaultEngine(await prefs.get(AI_DEFAULT_ENGINE_KEY));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
+  setBatteryLog((await prefs.get(BATTERY_LOG_KEY)) === 'on');
   wakeFollowUpSeconds = parseWakeFollowUp(await prefs.get(WAKE_FOLLOW_UP_KEY));
   const wakeFollowSelect = $('wake-follow-up');
   if (wakeFollowSelect) wakeFollowSelect.value = wakeFollowUpSeconds ? String(wakeFollowUpSeconds) : 'off';
@@ -12229,6 +12352,17 @@ async function main() {
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
   const wakeCommands = $('wake-command-list');
   if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, 'select N / N', 'page N', 'N percent'].join(' · ');
+  $('battery-log-enabled')?.addEventListener('change', () => {
+    const enabled = $('battery-log-enabled').checked;
+    setBatteryLog(enabled);
+    void prefs.set(BATTERY_LOG_KEY, enabled ? 'on' : 'off').catch(() => {
+      batteryLogWriteFailed = true;
+      void renderBatteryLog();
+    });
+  });
+  document.getElementById('phone-diagnostics')?.addEventListener('toggle', () => void renderBatteryLog());
+  $('battery-log-copy')?.addEventListener('click', () => void copyBatteryLog());
+  void batteryStore.prune().catch(() => undefined);
   $('wake-follow-up')?.addEventListener('change', () => {
     const selected = $('wake-follow-up').value;
     wakeFollowUpSeconds = parseWakeFollowUp(selected);
