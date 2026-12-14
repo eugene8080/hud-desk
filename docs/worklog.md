@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.327 (bridge 1.0.327, extension 1.0.16): workers news-card (Codex GPT-6.2 Sol, e8ca3a1) and jarvis-foreground (Codex GPT-6.2 Sol, 7880458) merged. News: compact feed cards (label and select on one row), `Add <site> to PC's Chrome` in one tap with the extension grant status, editable feed addresses, Google/Bing/Facebook/LinkedIn redirect links unwrapped, readable feed errors in nine languages, Reddit posts with nested comment threads (u/name, {OP}, one dash per depth) refreshed on reopen, Reddit Markdown escapes removed. Coordinator same day: replaced Eugene's Google-redirect r/EvenRealities feed with a Reddit feed through the API; his private front-page link is retired by Reddit. Jarvis: a missing FOREGROUND_ENTER left the glasses-background flag latched (Eugene: often paused as in the background while looking at it); now any glasses input or accepted page write restores it; pause reasons name the cause. Coordinator bumped extension/manifest.json to 1.0.16 (browser-jobs.js changed without a version bump). Coordinator suite 2,054 passed, 2 skipped. Bridge restarted. Open: Eugene reloads extension 1.0.16; full comment text without ellipsis (his request, next worker); his G2 checks.
+
 2026-12-14 UTC worker jarvis-foreground (Codex GPT-6.2 Sol, task `task_b91266155702`, NOT merged). In 1.0.326,
 `FOREGROUND_EXIT` latched the glasses background flag until `FOREGROUND_ENTER`. Glasses input and an accepted page
 rebuild or text upgrade can now restore foreground, with a revision check for writes sent before a departure.

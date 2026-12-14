@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC beta 1.0.327 (bridge 1.0.327, extension 1.0.16): Reddit comment threads, compact News cards, one-tap Chrome; Jarvis background fix; bridge restarted.
 - 2026-12-14 UTC worker jarvis-foreground (Codex GPT-6.2 Sol, task `task_b91266155702`, NOT merged). Glasses input
   and accepted page writes can restore Hey Jarvis when the host omits `FOREGROUND_ENTER`. Real exits still pause.
   Settings names the glasses, phone or WebView pause, and Diagnostics records the lifecycle cause. The G2 simulator
@@ -1251,7 +1252,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.326. When Even Hub
+  1.0.327. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
