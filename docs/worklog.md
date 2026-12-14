@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC Eugene's Head motion test on his G2 (beta 1.0.352): 10 Hz accelerometer in g at P100, |g| = 1.000, jitter about 0.01 g; X = pitch, Y = roll, turning (yaw) not measurable; his neutral pitch about 13 degrees down. Recorded in docs/head-motion.md 'Physical G2 results'. Open: his try of Sodium Haze Head-motion HUD (test).
+
 2026-12-14 UTC beta 1.0.352 (app only, bridge 1.0.351): worker head-motion (Codex GPT-6.2 Sol, 92c89ce) merged: Settings > Help > Advanced > Diagnostics > Head motion test turns on the SDK's imuControl, shows live x / y / z, the report rate and jitter, and records a seven-pose guided sequence (still, up, down, left, right, tilt left, tilt right) with a copyable summary; Settings > HUD home > Head-motion HUD (test), off by default, drifts Sodium Haze's heading wings and ladder value boxes by a small clamped offset after the head holds a new angle, at most one repaint cycle per ~600 ms; off is byte-identical. The official simulator 0.9.5 rejects imuControl and sends no reports; injected 10 Hz data verified the logic. Docs docs/head-motion.md. Full suite 2,191 passed, 2 skipped (worker). Open: Eugene's run of the Head motion test on his G2 (signal type, axes, rate, battery).
 
 2026-12-14 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_f2ed9088f79c`, NOT merged). Added the
