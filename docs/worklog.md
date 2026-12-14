@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.345 (app only, bridge 1.0.334): worker vl-iris (Antigravity Gemini 4 Neon, cf32627) merged, from Eugene's request: Vector Ledger's bottom-left Jarvis home shows an 18 px 3D Frosted Iris (6-blade aperture, 10 degrees a frame idle, 18 on wake and live, tilt and precession, locks when settled) with Jarvis: listening and animated dots; the Jarvis animator loops and interleaves one other-quadrant write between iris frames (one write in flight); Settings > Hey Jarvis 'Animate idle Jarvis mark' (on by default, nine languages); paused when the screen is off or the HUD is hidden. Expected on the G2 about 145 ms a frame, about 7 fps (288x144 quadrant). Full suite 2,131 passed, 2 skipped (worker, before the Smoked Twin merge). Open: his G2 check of smoothness and the Battery log with the idle spin.
+
 2026-12-14 UTC worker vl-iris (Antigravity Gemini 4 Neon, task `task_7923c52dead3`, NOT merged). Added the spinning 3D
 **Frosted Iris** mark (Option 1: ~18 px 6-blade hexagonal optical aperture lens in Vector Ledger's crisp 1 px integer
 line language, `app/src/hud-home/styles/frosted-iris.ts`) to normal Vector Ledger's bottom-left MSG-row Jarvis home
