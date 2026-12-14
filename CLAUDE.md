@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC beta 1.0.338 (app only, bridge 1.0.334): Fast HUD (trial) for Vector Ledger.
 - 2026-12-14 UTC beta 1.0.337 (app only, bridge 1.0.334): G2 display speed test in Diagnostics.
 - 2026-12-14 UTC worker hud-retile (Antigravity Gemini 4 Neon, task `task_c7b2ca72443e`, NOT merged): opt-in **Fast HUD
   (trial)** for Vector Ledger (`app/src/hud-home/fast-vector-ledger.ts`, Settings > HUD home toggle, 9 languages, off by
@@ -1330,7 +1331,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.337. When Even Hub
+  1.0.338. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
