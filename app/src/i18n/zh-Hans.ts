@@ -1495,6 +1495,8 @@ export const zhHans: Record<Key, string> = {
   wakePausedDisconnected: "监听已暂停：眼镜未连接",
   wakePausedGlasses: "监听已暂停：请在已连接的眼镜上打开 HUD Desk",
   wakePausedBusy: "监听已暂停：正在执行其他操作",
+  wakeIdleAnim: "待机时旋转 Jarvis 图标",
+  wakeIdleAnimHint: "监听时在 HUD 上旋转 Jarvis 图标。关闭以节省眼镜电量。",
   batteryLogTitle: "电池日志",
   batteryLogHint: "读数在此手机上保留 14 天。可在诊断中比较眼镜耗电量。",
   batteryLogOn: "日志已开启。",

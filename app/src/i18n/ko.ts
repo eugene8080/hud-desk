@@ -1494,6 +1494,8 @@ export const ko: Record<Key, string> = {
   wakePausedDisconnected: "듣기 일시 중지: 안경이 연결되지 않았습니다",
   wakePausedGlasses: "듣기 일시 중지: 연결된 안경에서 HUD Desk를 여세요",
   wakePausedBusy: "듣기 일시 중지: 다른 작업이 진행 중입니다",
+  wakeIdleAnim: "대기 중 Jarvis 표시 애니메이션",
+  wakeIdleAnimHint: "듣는 동안 HUD의 Jarvis 표시를 회전시킵니다. 안경 배터리를 아끼려면 끄세요.",
   batteryLogTitle: "배터리 기록",
   batteryLogHint: "이 휴대전화에 측정값을 14일간 보관합니다. 진단에서 안경의 배터리 소모량을 비교할 수 있습니다.",
   batteryLogOn: "기록이 켜져 있습니다.",

@@ -1487,6 +1487,8 @@ export const ja: Record<Key, string> = {
   wakePausedDisconnected: "聞き取りを一時停止中：グラスが接続されていません",
   wakePausedGlasses: "聞き取りを一時停止中：接続したグラスで HUD Desk を開いてください",
   wakePausedBusy: "聞き取りを一時停止中：別の操作を実行中です",
+  wakeIdleAnim: "待機中の Jarvis マークをアニメーション",
+  wakeIdleAnimHint: "聞き取り中、HUD 上の Jarvis マークを回転させます。グラスのバッテリーを節約するにはオフにしてください。",
   batteryLogTitle: "バッテリーログ",
   batteryLogHint: "このスマートフォンに測定値を14日間保存します。診断でグラスのバッテリー消費を比較できます。",
   batteryLogOn: "記録中です。",

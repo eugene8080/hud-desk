@@ -1530,6 +1530,8 @@ export const en = {
   wakePausedDisconnected: "Listening paused: glasses not connected",
   wakePausedGlasses: "Listening paused: open HUD Desk on the connected glasses",
   wakePausedBusy: "Listening paused: another action is in progress",
+  wakeIdleAnim: "Animate idle Jarvis mark",
+  wakeIdleAnimHint: "Spins the Jarvis mark on the HUD while listening. Turn off to save glasses battery.",
   batteryLogTitle: "Battery log",
   batteryLogHint: "Keeps 14 days of readings on this phone. Compare glasses drain in Diagnostics.",
   batteryLogOn: "Logging is on.",

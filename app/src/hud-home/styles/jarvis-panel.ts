@@ -6,6 +6,10 @@ import { SCIENTIFICA } from '../../fonts/glyphs';
 import type { HudNightMode, HudTextSize, TextPerspective } from '../hud-catalog';
 import type { HudContext, HudDesign } from '../hud-pure.mjs';
 import { crispHudContext, HUD_CRISP_START, hudMaskInk, writeHudMask } from '../hud-crisp';
+import {
+  drawFrostedIris, FROSTED_IRIS_BOX_W, FROSTED_IRIS_RADIUS, FROSTED_IRIS_TEXT_GAP,
+  frostedIrisListeningDots, frostedIrisPose, rasterizeFrostedIris,
+} from './frosted-iris';
 import { PRISM_NIGHT_OUTLINE_LEVEL, prismHomography } from './prism-chassis';
 import type { HudStyleId } from './types';
 
@@ -24,8 +28,12 @@ export type HudJarvisOptions = {
   userLevel?: number;
   crisp?: boolean;
   design?: HudDesign;
-  // Opening/closing animation progress for Vector Ledger's bottom-left MSG-row Jarvis (0 = 1-row listening, 1 = 2-row open).
+  // Opening/closing animation progress for Vector Ledger's bottom-left MSG-row Jarvis (0 = idle listening, 1 = 2-row open).
   progress?: number;
+  // Spinning 3D Frosted Iris frame index (Vector Ledger only; advances ~10 deg/frame idle, ~18 deg/frame active).
+  irisFrame?: number;
+  // Whether idle listening animates the trailing dots ('.'..'.....'). Defaults to true when irisFrame is provided.
+  idleAnimated?: boolean;
 };
 
 // Normal Vector Ledger single-quadrant (fine-2) Jarvis activation pacing:
@@ -317,89 +325,119 @@ function drawSciText(
 }
 
 // Vector Ledger bottom-left MSG-row Jarvis (strictly inside fine-2, zero popup/frame, matches MSG list geometry & font).
-// - Listening idle (progress <= 0.01): uses ONLY the last row (Row 7 in Normal), leaving rows 1-6 unobstructed.
-// - Active / opening: replaces the last two rows (Rows 6 & 7 in Normal) with MSG's hairline header grammar + list-font words.
+// - Left: 18 px 3D spinning Frosted Iris (6-blade hexagonal optical aperture, crisp 1 px VL line language).
+// - Right:
+//   * Listening idle (progress <= 0.01): "Jarvis: listening" + animated dots ('.' to '.....') centered beside the iris.
+//   * Active / opening: MSG's hairline header grammar ("JARVIS ─── LIVE") + list-font words beside the iris
+//     (iris spins faster on wake/live, settles into a locked concentric aperture when the command lands).
 function drawVectorLedgerMsgJarvis(
   ctx: CanvasRenderingContext2D,
   state: HudJarvisState,
-  opts: { textSize: HudTextSize; ink: (n: number) => string; palette: JarvisPalette; isListen: boolean; dim: boolean; text: string; right: string; progress?: number },
+  opts: {
+    textSize: HudTextSize;
+    ink: (n: number) => string;
+    palette: JarvisPalette;
+    isListen: boolean;
+    dim: boolean;
+    crisp: boolean;
+    text: string;
+    right: string;
+    progress?: number;
+    irisFrame?: number;
+    idleAnimated?: boolean;
+  },
 ): void {
-  const { textSize, ink, palette, isListen, dim, text, right } = opts;
+  const { textSize, ink, palette, isListen, dim, crisp, text, right } = opts;
   const p = Math.max(0, Math.min(1, opts.progress ?? (isListen ? 0 : 1)));
   const L = vectorLedgerMsgJarvisLayout(textSize);
-  const { x0, w, r1Cy, r1RuleY, r2Cy } = L;
+  const { x0, w, r1Cy, r1RuleY, r2Cy, rect } = L;
   const x1 = x0 + w;
   const useSci = textSize === 'normal';
   const scaledCap = textSize === 'larger' ? 6.8 : 6.0;
   const scaledFont = fontCss('blexmono', scaledCap, 400);
+
+  // Left: 3D Frosted Iris mark (~18-19 px diameter, centered vertically in the 2-row Jarvis home).
+  const irisCx = x0 + 9.5;
+  const irisCy = Math.round(rect.y + rect.h / 2);
+  const irisClip = { x0, y0: rect.y, x1: x0 + FROSTED_IRIS_BOX_W, y1: rect.y + rect.h };
+  const irisMode: HudJarvisMode = p <= 0.01 && isListen ? 'listening' : state.mode;
+  const pose = frostedIrisPose(irisMode, opts.irisFrame ?? 0, p);
+  drawFrostedIris(ctx, irisCx, irisCy, FROSTED_IRIS_RADIUS, pose, palette, ink, crisp, irisClip);
+
+  // Right: text area beside the Frosted Iris (x=34..188, w=154 px).
+  const tx0 = x0 + FROSTED_IRIS_BOX_W + FROSTED_IRIS_TEXT_GAP;
+  const tw = Math.max(40, x1 - tx0);
 
   const drawRowText = (str: string, x: number, yCenter: number, align: 'left' | 'right', maxW: number, level: number): number => {
     ctx.fillStyle = ink(level);
     if (useSci) return drawSciText(ctx, str, x, yCenter, align, maxW);
     ctx.font = scaledFont;
     const fitted = fitText(ctx, str, maxW);
-    const tw = ctx.measureText(fitted).width;
+    const measured = ctx.measureText(fitted).width;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    const tx = align === 'right' ? x - tw : x;
+    const tx = align === 'right' ? x - measured : x;
     const base = Math.round(yCenter + scaledCap / 2);
     ctx.fillText(fitted, tx, base);
-    return tw;
+    return measured;
   };
 
-  // Idle listening (progress 0): ONLY the very last row (1 row) — row above stays completely untouched!
+  // Idle listening (progress 0): spinning Frosted Iris + "Jarvis: listening" + animated dots ('.' to '.....').
   if (p <= 0.01) {
-    const hw = drawRowText('Jarvis:', x0, r2Cy, 'left', w, palette.label);
-    const lw = drawRowText(' listening', x0 + hw, r2Cy, 'left', w - hw, palette.body);
-    const dotX0 = Math.round(x0 + hw + lw + 5);
+    const lineCy = irisCy;
+    const hw = drawRowText('Jarvis:', tx0, lineCy, 'left', tw, palette.label);
+    const lw = drawRowText(' listening', tx0 + hw, lineCy, 'left', tw - hw, palette.body);
+    const dotX0 = Math.round(tx0 + hw + lw + 4);
+    const animated = opts.idleAnimated ?? (opts.irisFrame !== undefined);
+    const dotCount = frostedIrisListeningDots(opts.irisFrame ?? 0, animated);
     ctx.fillStyle = ink(palette.mark);
-    for (let i = 0; i < 5; i++) {
-      if (dotX0 + i * 5 + 2 <= x1) ctx.fillRect(dotX0 + i * 5, Math.round(r2Cy) + 1, 2, 2);
+    for (let i = 0; i < dotCount; i++) {
+      if (dotX0 + i * 5 + 2 <= x1) ctx.fillRect(dotX0 + i * 5, Math.round(lineCy) + 1, 2, 2);
     }
     return;
   }
 
   // Opening Step 1 (progress ~0.25): "JA" + leading hairline sweeping rightward; Row 2 bright cursor |
   if (p < 0.40) {
-    const lw = drawRowText('JA', x0, r1Cy, 'left', w, palette.label);
-    const rx = Math.round(x0 + lw + 4);
-    const ruleW = Math.max(12, Math.min(x1 - rx - 4, Math.round((w - lw - 12) * 0.32)));
+    const lw = drawRowText('JA', tx0, r1Cy, 'left', tw, palette.label);
+    const rx = Math.round(tx0 + lw + 4);
+    const ruleW = Math.max(10, Math.min(x1 - rx - 4, Math.round((tw - lw - 12) * 0.32)));
     ctx.fillStyle = ink(palette.rule);
     ctx.fillRect(rx, r1RuleY, ruleW, 1);
     ctx.fillStyle = ink(palette.mark);
     ctx.fillRect(rx + ruleW, r1RuleY, 4, 1);
-    ctx.fillRect(x0, Math.round(r2Cy) - 3, 2, 7);
+    ctx.fillRect(tx0, Math.round(r2Cy) - 3, 2, 7);
     return;
   }
 
   // Opening Step 2 (progress ~0.55): "JARVIS" + rule extending across list width; Row 2 scan pips
   if (p < 0.70) {
-    const lw = drawRowText('JARVIS', x0, r1Cy, 'left', w * 0.55, palette.label);
-    const rx = Math.round(x0 + lw + 4);
-    const ruleW = Math.max(20, Math.min(x1 - rx - 4, Math.round((w - lw - 12) * 0.72)));
+    const lw = drawRowText('JARVIS', tx0, r1Cy, 'left', tw * 0.58, palette.label);
+    const rx = Math.round(tx0 + lw + 4);
+    const ruleW = Math.max(16, Math.min(x1 - rx - 4, Math.round((tw - lw - 12) * 0.72)));
     ctx.fillStyle = ink(palette.rule);
     ctx.fillRect(rx, r1RuleY, ruleW, 1);
     ctx.fillStyle = ink(palette.mark);
     ctx.fillRect(rx + ruleW, r1RuleY, 4, 1);
-    ctx.fillRect(x0, Math.round(r2Cy), 2, 2);
-    ctx.fillRect(x0 + 6, Math.round(r2Cy), 2, 2);
-    ctx.fillRect(x0 + 12, Math.round(r2Cy), 2, 2);
+    ctx.fillRect(tx0, Math.round(r2Cy), 2, 2);
+    ctx.fillRect(tx0 + 6, Math.round(r2Cy), 2, 2);
+    ctx.fillRect(tx0 + 12, Math.round(r2Cy), 2, 2);
     return;
   }
 
   // Opening Step 3 (progress ~0.82) & Locked Open (1.0): full MSG-grammar header + list-font words!
   const isReveal = p < 0.96;
   const tag = right ? right.toUpperCase() : (state.mode === 'live' ? 'LIVE' : '');
-  const lw = drawRowText('JARVIS', x0, r1Cy, 'left', w * 0.55, palette.label);
-  const rw = tag ? drawRowText(tag, x1, r1Cy, 'right', w * 0.35, palette.body) : 0;
-  const rStart = Math.round(x0 + lw + 4);
+  const lw = drawRowText('JARVIS', tx0, r1Cy, 'left', tw * 0.58, palette.label);
+  const rw = tag ? drawRowText(tag, x1, r1Cy, 'right', tw * 0.36, palette.body) : 0;
+  const rStart = Math.round(tx0 + lw + 4);
   const rEnd = Math.round(rw ? x1 - rw - 4 : x1);
   if (rEnd > rStart) {
     ctx.fillStyle = ink(palette.rule);
     ctx.fillRect(rStart, r1RuleY, rEnd - rStart, 1);
   }
   const bodyLevel = isReveal || dim ? Math.max(palette.rule, palette.body - 1) : palette.body;
-  drawRowText(text || 'Speak…', x0, r2Cy, 'left', w, bodyLevel);
+  drawRowText(text || 'Speak…', tx0, r2Cy, 'left', tw, bodyLevel);
 }
 
 // Draw a style's approved Jarvis element onto a 576 x 288 2D Canvas context.
@@ -417,8 +455,11 @@ function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, 
 
   ctx.save();
   if (styleId === 'vector-ledger') {
-    // Bottom-left MSG list last two rows (1 row while listening idle, 2 rows while active; fine-2 only).
-    drawVectorLedgerMsgJarvis(ctx, state, { textSize, ink, palette, isListen, dim, text, right, progress });
+    // Bottom-left MSG list last two rows with spinning 3D Frosted Iris at left (fine-2 only).
+    drawVectorLedgerMsgJarvis(ctx, state, {
+      textSize, ink, palette, isListen, dim, crisp, text, right, progress,
+      irisFrame: opts.irisFrame, idleAnimated: opts.idleAnimated,
+    });
   } else if (styleId === 'capital-maven') {
     // Same bracketed caliper under Capital Maven rail (centered on x=288, y=42..64 aligned to stk_1 readout top).
     drawCaliperJarvis(ctx, 42, state, { k, ink, palette, isListen, dim, text, right });
@@ -733,12 +774,10 @@ export function paintHudJarvisTiles(
   const userLevel = opts.userLevel ?? INK_MAX;
   const crisp = opts.crisp || opts.night || userLevel <= HUD_CRISP_START;
   const textSize = opts.textSize ?? 'normal';
-  const isVlIdleOneRow = styleId === 'vector-ledger'
+  const rect = hudJarvisRect(styleId, opts.perspective ?? 'full', textSize);
+  const isVlIdle = styleId === 'vector-ledger'
     && state.mode === 'listening'
     && (opts.progress === undefined || opts.progress <= 0.01);
-  const rect = isVlIdleOneRow
-    ? vectorLedgerMsgJarvisLayout(textSize).row2Rect
-    : hudJarvisRect(styleId, opts.perspective ?? 'full', textSize);
   const c2d = ctx as CanvasRenderingContext2D | null | undefined;
   if (c2d && typeof c2d.getImageData === 'function' && typeof c2d.beginPath === 'function' && typeof c2d.measureText === 'function') {
     c2d.save();
@@ -770,14 +809,33 @@ export function paintHudJarvisTiles(
   surface.pixels.set(full);
   surface.rect(rect.x, rect.y, rect.w, rect.h, 0);
   const p = opts.progress;
-  const label = isVlIdleOneRow
-    ? 'Jarvis: listening'
+  const textX = styleId === 'vector-ledger' ? rect.x + FROSTED_IRIS_BOX_W + FROSTED_IRIS_TEXT_GAP : rect.x;
+  const textW = Math.max(20, rect.x + rect.w - textX);
+  if (styleId === 'vector-ledger') {
+    const pose = frostedIrisPose(isVlIdle ? 'listening' : state.mode, opts.irisFrame ?? 0, p);
+    const irisClip = { x0: rect.x, y0: rect.y, x1: rect.x + FROSTED_IRIS_BOX_W, y1: rect.y + rect.h };
+    rasterizeFrostedIris(
+      rect.x + 9.5,
+      Math.round(rect.y + rect.h / 2),
+      FROSTED_IRIS_RADIUS,
+      pose,
+      palette,
+      crisp,
+      irisClip,
+      (x, y, lv) => {
+        surface.pixels[y * W + x] = crisp ? ink : scaleGlassPixel(inkByte(lv), userLevel);
+      },
+    );
+  }
+  const dots = '.'.repeat(frostedIrisListeningDots(opts.irisFrame ?? 0, opts.idleAnimated ?? (opts.irisFrame !== undefined)));
+  const label = isVlIdle
+    ? `Jarvis: listening ${dots}`
     : state.right ? `JARVIS ${state.text ?? ''} ${state.right}`.trim() : `JARVIS ${state.text ?? ''}`.trim();
-  const cols = Math.max(1, Math.floor((rect.w - 4) / 5));
-  surface.text(label.slice(0, cols), rect.x, rect.y + Math.max(0, Math.floor((rect.h - 11) / 2)), cols, ink);
-  if (typeof p === 'number' && styleId === 'vector-ledger' && !isVlIdleOneRow) {
-    const span = Math.max(12, Math.round((rect.w - 8) * Math.max(0.1, Math.min(1, p))));
-    surface.rect(rect.x, rect.y + 4, span, 1, ink);
+  const cols = Math.max(1, Math.floor((textW - 4) / 5));
+  surface.text(label.slice(0, cols), textX, rect.y + Math.max(0, Math.floor((rect.h - 11) / 2)), cols, ink);
+  if (typeof p === 'number' && styleId === 'vector-ledger' && !isVlIdle) {
+    const span = Math.max(12, Math.round((textW - 8) * Math.max(0.1, Math.min(1, p))));
+    surface.rect(textX, rect.y + 4, span, 1, ink);
   }
   return surface.tiles();
 }

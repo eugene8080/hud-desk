@@ -1493,6 +1493,8 @@ export const de: Record<Key, string> = {
   wakePausedDisconnected: "Zuhören pausiert: Die Brille ist nicht verbunden",
   wakePausedGlasses: "Zuhören pausiert: Öffne HUD Desk auf der verbundenen Brille",
   wakePausedBusy: "Zuhören pausiert: Ein anderer Vorgang läuft",
+  wakeIdleAnim: "Inaktives Jarvis-Symbol animieren",
+  wakeIdleAnimHint: "Dreht das Jarvis-Symbol auf dem HUD beim Zuhören. Zum Sparen des Brillenakkus ausschalten.",
   batteryLogTitle: "Akkuprotokoll",
   batteryLogHint: "Speichert Messwerte 14 Tage auf diesem Handy. Den Akkuverbrauch der Brille findest du unter Diagnose.",
   batteryLogOn: "Protokollierung ist an.",

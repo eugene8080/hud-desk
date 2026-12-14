@@ -267,7 +267,7 @@ export function createHudHome(deps: HudHomeDeps) {
     },
     ballModule: () => deps.modules()[(clampBall(), ball)],
     paintJarvis(baseTiles: readonly (readonly number[])[], state: HudJarvisState, progress?: number,
-      userLevel = deps.inkLevel(), crisp = false): number[][] {
+      userLevel = deps.inkLevel(), crisp = false, irisFrame?: number, idleAnimated?: boolean): number[][] {
       const canvas = deps.canvas();
       const inp = inputs();
       return paintHudJarvisTiles(baseTiles, canvas?.ctx, current.id, state, {
@@ -278,6 +278,8 @@ export function createHudHome(deps: HudHomeDeps) {
         userLevel,
         crisp,
         progress,
+        ...(irisFrame !== undefined && { irisFrame }),
+        ...(idleAnimated !== undefined && { idleAnimated }),
       });
     },
     frame(userLevel = deps.inkLevel(), crisp = false): HudFrame {
