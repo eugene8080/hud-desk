@@ -11,6 +11,7 @@ import {
   drawFrostedIris, FROSTED_IRIS_BOX_W, FROSTED_IRIS_RADIUS, FROSTED_IRIS_TEXT_GAP,
   frostedIrisListeningDots, frostedIrisPose, rasterizeFrostedIris,
 } from './frosted-iris';
+import { phosphorMessageRows } from './phosphor-strata';
 import { PRISM_NIGHT_OUTLINE_LEVEL, prismHomography } from './prism-chassis';
 import { DEFAULT_SMOKED_TWIN_BAND_ORDER, DEFAULT_SMOKED_TWIN_JARVIS_LOOK, drawSmokedTwinJarvis, smokedTwinLayout } from './smoked-twin-jarvis';
 import { archivalMessageRows } from './rain-archive';
@@ -58,7 +59,7 @@ export const HUD_JARVIS_RECTS: Record<HudStyleId, { x: number; y: number; w: num
   'capital-maven':   capitalMavenJarvisLayout('normal', false).rect,
   'rain-archive':    archivalJarvisLayout('normal', false).rect,
   'smoked-optics':   { x: 184, y: 13, w: 208, h: 18 },
-  'phosphor-strata': { x: 184, y: 16, w: 208, h: 20 },
+  'phosphor-strata': phosphorJarvisLayout('normal', false).rect,
   'veil-meridian':   { x: 186, y: 42, w: 204, h: 22 },
   'prism-chassis':   { x: 173, y: 31, w: 230, h: 20 },
   'smoked-twin':     smokedTwinLayout('fast-top').jarvisRect,
@@ -92,6 +93,11 @@ function archivalJarvisLayout(textSize: HudTextSize, idle: boolean) {
   return blexMsgJarvisLayout(x, w, firstY, rowH, rows, cap, idle);
 }
 
+function phosphorJarvisLayout(textSize: HudTextSize, idle: boolean) {
+  const { x, w, firstY, rowH, rows, cap } = phosphorMessageRows(textSize);
+  return { ...blexMsgJarvisLayout(x, w, firstY, rowH, rows, cap, idle), dayFill: 1 };
+}
+
 function blexMsgJarvisLayout(x0: number, w: number, firstY: number, rowH: number, rows: number, cap: number, idle: boolean) {
   const r1Cy = firstY + (rows - 2) * rowH;
   const r2Cy = r1Cy + rowH;
@@ -105,7 +111,7 @@ function blexMsgJarvisLayout(x0: number, w: number, firstY: number, rowH: number
 }
 
 type MsgJarvisLayout = {
-  x0: number; w: number; r1Cy: number; r1RuleY: number; r2Cy: number; cap: number; irisCy?: number;
+  x0: number; w: number; r1Cy: number; r1RuleY: number; r2Cy: number; cap: number; irisCy?: number; dayFill?: number;
   rect: { x: number; y: number; w: number; h: number };
 };
 
@@ -116,6 +122,7 @@ const msgJarvisLayouts = new Map<HudStyleId, (size: HudTextSize, idle: boolean) 
   })],
   ['capital-maven', capitalMavenJarvisLayout],
   ['rain-archive', archivalJarvisLayout],
+  ['phosphor-strata', phosphorJarvisLayout],
 ]);
 
 export const hasBottomLeftJarvis = (styleId: HudStyleId): boolean => msgJarvisLayouts.has(styleId);
@@ -169,8 +176,7 @@ export function hudJarvisPalette(style: HudStyleId, night: boolean, design?: Hud
       return { label, body: slotInk('mtg_title', 15), rule: Math.round(label * 6 / 15), mark: Math.round(label * 6 / 15) };
     }
     case 'phosphor-strata':
-      // The countdown pill uses L15 in day and an L13 outline at night.
-      return { label: 15, body: slotInk('meeting-title', 15), rule: night ? 13 : 4, mark: 7 };
+      return { label: 15, body: 15, rule: 7, mark: 11 };
     case 'veil-meridian':
       return { label: slotInk('date', 15), body: slotInk('date', 15), rule: 8, mark: 9 };
     case 'prism-chassis':
@@ -542,57 +548,6 @@ function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, 
       textSize,
       ink,
     });
-  } else if (styleId === 'phosphor-strata') {
-    // Round 2 Phosphor Strata: baseline y=28 (28M / DESIGN REVIEW); 28M-twin JARVIS micro-pill y=18..32 (h=14, 6.2px Roboto Mono 700).
-    const cx = 288;
-    const baseY = 28;
-    const pillTop = 18;
-    const pillH = 14;
-    const maxTotalW = 204;
-    const tagCap = +(6.2 * Math.min(k, 1.12)).toFixed(2);
-    const bodyCap = +(5.2 * k).toFixed(2);
-    const tagFont = fontCss('robotomono', tagCap, 700);
-    const bodyFont = fontCss('blexmono', bodyCap, 400);
-
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-    ctx.font = tagFont;
-    const tagW = Math.ceil(ctx.measureText('JARVIS').width);
-    const padX = 5;
-    const pillW = tagW + padX * 2;
-
-    const gap = 7;
-    const rightStr = right ? ` · ${right}` : '';
-    ctx.font = bodyFont;
-    const rightW = rightStr ? Math.ceil(ctx.measureText(rightStr).width) : 0;
-    const bodyTxt = fitText(ctx, isListen ? 'LISTENING' : (text || 'SPEAK…').toUpperCase(), maxTotalW - pillW - gap - rightW);
-    const bodyW = Math.ceil(ctx.measureText(bodyTxt).width);
-    const totalW = pillW + gap + bodyW + rightW;
-    const x0 = Math.round(cx - totalW / 2);
-
-    const knockout = !night && !isListen;
-    if (knockout) {
-      ctx.fillStyle = ink(tagLevel);
-      ctx.fillRect(x0, pillTop, pillW, pillH);
-    } else {
-      ctx.strokeStyle = ink(palette.rule);
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x0 + 0.5, pillTop + 0.5, pillW - 1, pillH - 1);
-    }
-
-    ctx.font = tagFont;
-    ctx.fillStyle = knockout ? 'rgb(0,0,0)' : ink(tagLevel);
-    ctx.fillText('JARVIS', x0 + padX, baseY);
-    if (knockout) ctx.fillText('JARVIS', x0 + padX, baseY);
-
-    ctx.font = bodyFont;
-    ctx.fillStyle = ink(bodyLevel);
-    ctx.fillText(bodyTxt, x0 + pillW + gap, baseY);
-
-    if (rightStr) {
-      ctx.fillStyle = ink(bodyLevel);
-      ctx.fillText(rightStr, x0 + pillW + gap + bodyW, baseY);
-    }
   } else if (styleId === 'veil-meridian') {
     // Round 1 text-only curved look shifted UP for a clearer center (28px above keepClear y=84) + visible JARVIS · LISTENING.
     const cx = 288;
@@ -760,6 +715,7 @@ export function paintHudJarvisTiles(
   const idle = state.mode === 'listening' && (opts.progress === undefined || opts.progress <= 0.01);
   const msgLayout = msgJarvisLayouts.get(styleId)?.(textSize, idle);
   const rect = msgLayout?.rect ?? hudJarvisRect(styleId, opts.perspective, textSize, opts.bandOrder);
+  const dayFill = inkByte(msgLayout?.dayFill ?? 0);
   const c2d = ctx as CanvasRenderingContext2D | null | undefined;
   if (c2d && typeof c2d.getImageData === 'function' && typeof c2d.beginPath === 'function' && typeof c2d.measureText === 'function') {
     c2d.save();
@@ -779,7 +735,7 @@ export function paintHudJarvisTiles(
         const g = rgba[(y * rect.w + x) * 4 + 1];
         const q = Math.round(g / 17) * 17;
         if (q > 0) lit++;
-        full[(rect.y + y) * W + (rect.x + x)] = scaleGlassPixel(q, userLevel);
+        full[(rect.y + y) * W + (rect.x + x)] = scaleGlassPixel(Math.max(q, dayFill), userLevel);
       }
     }
     if (lit > 0) return fullToTiles(full);
@@ -789,7 +745,7 @@ export function paintHudJarvisTiles(
   const ink = crisp ? hudMaskInk(userLevel, !!opts.night) : scaleGlassPixel(inkByte(palette.label), userLevel);
   const surface = new Surface('scientifica', ink);
   surface.pixels.set(full);
-  surface.rect(rect.x, rect.y, rect.w, rect.h, 0);
+  surface.rect(rect.x, rect.y, rect.w, rect.h, crisp ? 0 : scaleGlassPixel(dayFill, userLevel));
   const p = opts.progress;
   const textX = msgLayout ? rect.x + FROSTED_IRIS_BOX_W + FROSTED_IRIS_TEXT_GAP : rect.x;
   const textW = Math.max(20, rect.x + rect.w - textX);

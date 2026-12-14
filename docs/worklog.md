@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Moved Phosphor
+Strata's Jarvis from its top pill to the last rows in the lower-left Messages panel. The 18 px iris stays fixed
+across list updates, text sizes and animation states. The last row yields in idle and the last two yield when
+active. Both mirrored list panels are 10 px deeper, keeping the Day fill and Night/Dim-14 outlines. Official G2
+Simulator 0.9.5 on `main` `aefc76a`: 57 guarded captures and a 19-frame GIF with an incoming message. Day idle
+iris pixels changed 76–100 per frame, `fine-2` median 11.3 ms, one write in flight, Dim-14 caption L1 and
+keepClear lit pixels both 0. Sent strip and GIF to Telegram labelled simulator speed. TypeScript, the app build,
+Phosphor Strata's nine style tests and the focused typography checks passed. Full suite through Archival Index
+passed 2,148 with two skipped. Physical G2 check and coordinator merge remain open.
+
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Moved Archival Index's
 Jarvis from the top caption into the lower-left Blex Mono Messages rows. The iris stays anchored across animation
 states, incoming messages and all three text sizes. Normal has two rows above idle and one above active. Large

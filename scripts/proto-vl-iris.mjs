@@ -13,6 +13,7 @@ const CAPTURE_STYLES = {
   'vector-ledger': { title: 'Vector Ledger', folder: 'vl-iris', iris: { x: 10, y: 262, w: 20, h: 24 } },
   'capital-maven': { title: 'Capital Maven', folder: 'cm-iris', iris: { x: 10, y: 258, w: 20, h: 30 } },
   'rain-archive': { title: 'Archival Index', folder: 'archive-iris', iris: { x: 46, y: 254, w: 20, h: 19 } },
+  'phosphor-strata': { title: 'Phosphor Strata', folder: 'phosphor-iris', iris: { x: 51, y: 240, w: 20, h: 19 } },
 };
 
 // Guard: fail immediately if any captured PNG is single-colour, blank, or missing the Frosted Iris.

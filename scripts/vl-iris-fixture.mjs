@@ -45,6 +45,10 @@ const makeBase = ({ night = false, userLevel = INK_MAX, now = baseNow, newMessag
     );
     demo.unread = demo.messages.length;
   }
+  if (styleId === 'phosphor-strata') {
+    demo.messages.push({ from: 'Dana', text: 'Call moved to 16:00' });
+    demo.unread = demo.messages.length;
+  }
   if (newMessage) {
     demo.messages.unshift({ from: 'Sam', text: 'New message just arrived' });
     demo.unread++;

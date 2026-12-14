@@ -1,6 +1,6 @@
 import { dimLevel, emptyListText, hasCalendar, isBridgeField } from '../hud-data';
 import type { HudContext, HudDesign, HudPixelFont, HudReport, HudSlot } from '../hud-pure.mjs';
-import type { HudFontSpec, HudStyle, HudStyleFrame, ResolvedSlot } from './types';
+import type { HudFontSpec, HudStyle, HudStyleFrame, HudTextSize, ResolvedSlot } from './types';
 
 const WIDTH = 576;
 const HEIGHT = 288;
@@ -8,6 +8,17 @@ const NAME = 'Phosphor Strata';
 // Lower bars and 4-row lists use the Rain Archive recipe (Blex Mono 400, 1-pass, 4.8 px cap, L14-15)
 // so lowercase and digit counters stay open on the G2 waveguide; top headers keep crisp Roboto Mono 700.
 const BODY: HudFontSpec = { id: 'blexmono', cap: 4.8, wt: 400 };
+const MESSAGE_PANEL = { x: 47, y: 201, w: 150, h: 60 };
+
+export function phosphorMessageRows(size: HudTextSize = 'normal') {
+  const rowH = size === 'larger' ? 16 : size === 'large' ? 15 : 12;
+  const rows = size === 'normal' ? 4 : 3;
+  const scale = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
+  return {
+    x: MESSAGE_PANEL.x + 4, w: MESSAGE_PANEL.w - 8,
+    firstY: 244 - (rows - 1) * rowH, rowH, rows, cap: +(BODY.cap * scale).toFixed(2),
+  };
+}
 const BAR_FONT: HudFontSpec = { id: 'blexmono', cap: 5.0, wt: 400 };
 const META: HudFontSpec = { id: 'robotomono', cap: 5.2, wt: 700 };
 const PILL: HudFontSpec = { id: 'robotomono', cap: 5.6, wt: 700 };
@@ -47,8 +58,11 @@ const CELLS: Cell[] = [
   { id: 'market-bar-4', kind: 'bar', field: 'ticker.change', group: 'middleRight:bars', params: { ticker: '0700.HK' }, box: [413, 177, 116, 9], mirror: 'cursor' },
   { id: 'market-bar-5', kind: 'bar', field: 'ticker.change', group: 'middleRight:bars', params: { ticker: 'AAPL' }, box: [413, 188, 116, 9], mirror: 'antigravity' },
   // Four-row lower-left messages list mirrored identically to a four-row lower-right coding sessions list.
-  { id: 'messages', kind: 'list', field: 'feed.messages', group: 'lowerLeft:list', box: [47, 201, 150, 50], lines: 4, mirror: 'coding', style: 'left' },
-  { id: 'coding', kind: 'list', field: 'feed.codingMessages', group: 'lowerRight:list', box: [379, 201, 150, 50], lines: 4, mirror: 'messages', style: 'right' },
+  { id: 'messages', kind: 'list', field: 'feed.messages', group: 'lowerLeft:list',
+    box: [MESSAGE_PANEL.x, MESSAGE_PANEL.y, MESSAGE_PANEL.w, MESSAGE_PANEL.h], lines: 4, mirror: 'coding', style: 'left' },
+  { id: 'coding', kind: 'list', field: 'feed.codingMessages', group: 'lowerRight:list',
+    box: [WIDTH - MESSAGE_PANEL.x - MESSAGE_PANEL.w, MESSAGE_PANEL.y, MESSAGE_PANEL.w, MESSAGE_PANEL.h],
+    lines: 4, mirror: 'messages', style: 'right' },
   { id: 'rail', kind: 'modules', field: 'modules', group: ':rail', box: [201, 256, 174, 19] },
 ];
 
@@ -325,7 +339,9 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
 
     if (slot.kind === 'list') {
       const rowPitch = size === 'larger' ? 16 : size === 'large' ? 15 : 12;
-      const capLines = size === 'normal' ? 4 : Math.max(1, Math.floor((h - 2) / rowPitch));
+      const messageLayout = id === 'messages' ? phosphorMessageRows(size) : undefined;
+      const capLines = messageLayout?.rows ?? (size === 'normal' ? 4 : Math.max(1, Math.floor((h - 2) / rowPitch)));
+      const firstY = messageLayout ? messageLayout.firstY - rowPitch / 2 : y + 1;
       const maxLines = Math.max(1, Math.min(capLines, Number(slot.lines) || 4));
       const rows = offline ? undefined : listRows(frame.data, field.id, maxLines);
       const bandHeight = h;
@@ -339,11 +355,11 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
       }
       if (!rows?.length) {
         const blank = emptyListText(slot.field, frame.data);
-        text(slot, `${field.short} ${blank}`, [x + 4, y + 1, w - 8, rowPitch], rightSide ? 14 : Math.min(brightness, 5), bodyFont, align);
+        text(slot, `${field.short} ${blank}`, [x + 4, firstY, w - 8, rowPitch], rightSide ? 14 : Math.min(brightness, 5), bodyFont, align);
         continue;
       }
       rows.forEach(({ text: row, mark }, index) => {
-        const rowY = y + index * rowPitch + 1;
+        const rowY = firstY + index * rowPitch;
         if (mark) {
           const mx = rightSide ? (x + w - 6) : (x + 4);
           fill(mx, rowY + Math.round(rowPitch / 2) - 1, 2, 2, mark === 'waiting' ? 15 : 11);

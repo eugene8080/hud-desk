@@ -1,5 +1,5 @@
 // These style goldens show the shipped resting caption on the Demo HUD.
-const showJarvis = new Set(['capital-maven', 'rain-archive']);
+const showJarvis = new Set(['capital-maven', 'rain-archive', 'phosphor-strata']);
 
 export function goldenHudTiles(home, base) {
   return showJarvis.has(home.style().id)
