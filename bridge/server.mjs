@@ -39,6 +39,7 @@ import { BRIDGE_VERSION } from './version.mjs';
 import { createWatch, handleWatch } from './watch.mjs';
 import { decodeWatchAudio, watchFfmpeg } from './watch-audio.mjs';
 import { WATCH_KEY_FILE, watchKey } from './watch-key.mjs';
+import { createEvenAgent, EVEN_AGENT_KEY_FILE, isEvenAgentPath } from './even-agent.mjs';
 import { createWatchPhotos } from './watch-photo.mjs';
 import { createPublicImageListener, readPublicImagesConfig } from './watch-public-img.mjs';
 import { createMarkets, MarketsError } from './markets.mjs';
@@ -399,6 +400,8 @@ export function createBridge({
   localCloudOptions = {},
   // Tests can provide a temporary key file, a fixture clock and a fake speech engine.
   watchOptions = {},
+  // Only the bridge entry point supplies the real key path. Tests pass a temporary file.
+  evenAgentOptions,
   // HUD Watch public image listener (2026-12-09): off unless watch.publicImages is set. Tests pass the block
   // through watchOptions.publicImages. Only the bridge's own start (below) passes config.local.json /
   // config.json watch: as a default, every test bridge and script read the live block once it was set and
@@ -418,6 +421,13 @@ export function createBridge({
   const beeperSettings = readBeeperConfig(beeperConfig);
   const chat = beeperSettings && createBeeper(beeperSettings, { imaging, ...beeperOptions });
   const privateHostAllowed = allowPrivateHost(privateHosts);
+  const evenAgent = evenAgentOptions && createEvenAgent({
+    ...evenAgentOptions, privateHostAllowed, raw, send,
+    listChats: chat?.routes['GET /api/chat/list'],
+    readChat: chat?.routes['GET /api/chat/messages'],
+    searchMail: mail?.routes['GET /api/mail/search'],
+    gmailAccounts: settings?.accounts.filter(account => account.provider === 'gmail-api').map(account => account.id),
+  });
   const markets = marketsConfig || marketsOptions ? createMarkets({ config: marketsConfig ?? {}, ...(marketsOptions ?? {}) }) : null;
   // allowedHost: a 'Send to HUD Desk' bookmark may point only at a host the private-host gate allows.
   const reader = createReader(readerConfig, { imaging, localAgents: localAgentsConfig, allowedHost: host => privateHostAllowed({ host }), ...readerOptions });
@@ -745,10 +755,16 @@ export function createBridge({
     const choice = await localCloud.choice('voice');
     if (choice === 'local-cpu' || choice === 'local-gpu') await warmWhisper(choice);
   } });
-  const direct = (req, res) => handle(req, res, token, routes, async () => ({
-    ...await capabilities(),
-    ...(privateHostAllowed(req.headers) && wakeWord.available() && { wakeWord: true, wakeFollowUp: true }),
-  }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord);
+  const direct = (req, res) => {
+    // Native Even AI uses the private listener only. The relay and public image handlers never get this route.
+    if (isEvenAgentPath(req.url)) {
+      return evenAgent ? evenAgent(req, res) : send(res, 404, { error: 'not found' });
+    }
+    return handle(req, res, token, routes, async () => ({
+      ...await capabilities(),
+      ...(privateHostAllowed(req.headers) && wakeWord.available() && { wakeWord: true, wakeFollowUp: true }),
+    }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord);
+  };
   const server = createServer(direct);
   server.once('close', wakeWord.close);
   const origin = relayOrigin(relayConfig);
@@ -1117,6 +1133,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   createBridge({
     relayConfig: config.relay, startReader: true, warmCaches: true, aiOptions: {}, watchConfig: local.watch ?? config.watch,
     marketsConfig,
+    evenAgentOptions: { keyFile: EVEN_AGENT_KEY_FILE },
   }).listen(PORT, HOST, () => {
     console.log(`evenhub-orca bridge: http://${HOST}:${PORT}/ (pair with npm run pair)`);
     startWhisper();

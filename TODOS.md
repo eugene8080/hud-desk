@@ -8,6 +8,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Hey Even read-only pilot (2026-12-14).** After integration, check Custom Agent Save, summaries,
+  a follow-up, revocation and switching back to Even Agent on the paired phone and G2. See docs/even-agent.md.
+
 - [ ] **Windows temp-file races in tests (2026-12-11).** Under full parallel load with workers running suites:
   tests/markets.test.mjs fails cleanup with ENOTEMPTY (rmdir of a markets-cache temp folder while cache writes
   are still settling) and tests/self-host.test.mjs with EPERM (rename of config.local.json.*.tmp). Both pass alone

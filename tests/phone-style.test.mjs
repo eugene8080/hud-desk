@@ -376,16 +376,19 @@ test('the module page and Settings follow the lab: order of the cards, the Help 
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.readerSettingsTitle, en.mailAccountsTitle, en.messagingNetworksTitle, en.helpTitle],
     ['Glasses display', 'Email accounts', 'Messaging networks', 'Help']);
-  // Help: three disclosure rows, as the lab (Getting started on your PC, Gestures on the glasses, Diagnostics).
+  // Help keeps setup and gestures at the top, with the Even pilot and Diagnostics under Advanced.
   const help = settings.slice(settings.indexOf('id="help-title"'));
-  assert.deepEqual([...help.matchAll(/<summary data-i18n="(\w+)"/g)].map(m => m[1]), ['setupTitle', 'opsTitle', 'settingsAdvanced', 'diagTitle']);
+  assert.deepEqual([...help.matchAll(/<summary data-i18n="(\w+)"/g)].map(m => m[1]),
+    ['setupTitle', 'opsTitle', 'settingsAdvanced', 'evenAgentTitle', 'diagTitle']);
   assert.deepEqual([en.setupTitle, en.opsTitle, en.diagTitle], ['Getting started on your PC', 'Gestures on the glasses', 'Diagnostics']);
+  assert.match(help, /id="even-agent-url"/);
   assert.match(help, /id="diag"/);
   // Pairing help in Advanced keeps the setup-guide link.
   assert.doesNotMatch(html, /id="mirror-key-chip"/);
   assert.match(html, /<input id="code"[^>]*>\s*<p id="pair-code-origin"[^>]*><\/p>\s*<!--[^>]*-->\s*<p id="pair-help" class="note" data-i18n="pairHelp"><\/p>/);
   for (const lang of i18n.LANGS) {
     const d = i18n.dictionaryFor(lang);
+    assert.match(d.evenAgentSetup, /npm run even-agent:key -- new/, lang);
     assert.match(d.pairHelp, /<code>npm run pair<\/code>/, lang);
     assert.match(d.pairHelp, /href="https:\/\/eugene8080\.github\.io\/hud-desk\/#setup" target="_blank" rel="noopener"/, lang);
   }

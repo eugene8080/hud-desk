@@ -670,6 +670,7 @@
       /* ---- D Lens parity with the style lab (2026-12-01) ------------------------------------------------ */
       /* Settings disclosures and the short choices that fit side by side. */
       .settings-advanced { border-top: 1px solid var(--line); }
+      #even-agent-url { overflow-wrap: anywhere; user-select: text; }
       #reader-advanced:not(:has(> :is(#offline-copy, #export-folder, #send-pages):not([hidden]))) { display: none; }
       #markets-providers .market-source-choices { display: flex; flex-wrap: wrap; gap: 0 12px; }
       #markets-providers .market-source-choices .check { border-top: 0; width: auto; }
@@ -1640,6 +1641,13 @@
         </details>
         <details class="settings-advanced">
           <summary data-i18n="settingsAdvanced">Advanced</summary>
+        <details>
+          <summary data-i18n="evenAgentTitle">Hey Even (test)</summary>
+          <p data-i18n="evenAgentIntro"></p>
+          <p><span data-i18n="evenAgentUrl">Agent URL</span><br><code id="even-agent-url"></code></p>
+          <p data-i18n="evenAgentSetup"></p>
+          <p data-i18n="evenAgentSwitch"></p>
+        </details>
         <details id="phone-diagnostics">
           <summary data-i18n="diagTitle">Diagnostics</summary>
           <p id="menu-layout" aria-live="polite"></p>
