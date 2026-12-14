@@ -112,6 +112,14 @@ facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
 - 2026-12-14 UTC beta 1.0.337 (app only, bridge 1.0.334): G2 display speed test in Diagnostics.
+- 2026-12-14 UTC worker hud-retile (Antigravity Gemini 4 Neon, task `task_c7b2ca72443e`, NOT merged): opt-in **Fast HUD
+  (trial)** for Vector Ledger (`app/src/hud-home/fast-vector-ledger.ts`, Settings > HUD home toggle, 9 languages, off by
+  default; other 6 styles & default path untouched) — 3 static art boxes (`64,440 B` once) + 1 animated rail box
+  (`6,448 B`, ~4.7 fps ball glide) + 7 native text slots + 1 capture (`12/12`, `0` overlap with `keepClear`, `checkPage`
+  clean). Simulator 0.9.5 side-by-side + container map sent to Telegram (`165,888 -> 70,888 B` first paint, `0 img` on
+  clock/price/list updates; simulator faster than BLE; see [docs/hud-home/fast-vector-ledger.md](docs/hud-home/fast-vector-ledger.md)).
+  `tsc`, Vite build, full suite (`2,092 passed, 2 skipped` on `e6e3730`), and 542 focused tests on merged `main`
+  `be8e003` passed. Open: physical G2 check, merge, and beta release.
 - 2026-12-14 UTC beta 1.0.336 (app only, bridge 1.0.334): Jarvis fixed slot in the text-page status bar.
 - 2026-12-14 UTC worker g2-animation round 2 (Codex GPT-6.2 Sol, task `task_550902dd3cb2`, NOT merged):
   [stock SDK source comparison and G2 display speed test](docs/g2-animation.md) in Settings → Help → Advanced →

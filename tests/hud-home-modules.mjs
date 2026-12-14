@@ -37,6 +37,7 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
     './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod });
   const weather = load('hud-home/hud-weather.ts', {});
+  const fastVectorLedger = sharedLoader('hud-home/fast-vector-ledger.ts');
   return {
     './hud-home/hud-home': home,
     './hud-home/hud-render': render,
@@ -44,6 +45,7 @@ export function hudHomeModules({ fine, glyphs, prop }) {
     './hud-home/styles': stylesMod,
     './hud-home/hud-data': data,
     './hud-home/hud-weather': weather,
+    './hud-home/fast-vector-ledger': fastVectorLedger,
     // The phone card needs a DOM; the controller harness's stub page has none (tests/hud-home.test.mjs covers it).
     './hud-home/phone-hud': { createPhoneHud: () => ({ render() {}, async refreshWatchlist() {} }) },
     './hud-home/hud-fonts-load': { loadHudFonts: async () => [] },

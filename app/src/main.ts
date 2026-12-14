@@ -89,6 +89,11 @@ import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
 import { changedTiles } from './hud-home/hud-render';
 import { loadHudFonts } from './hud-home/hud-fonts-load';
+import {
+  diffFastHudFrames, FAST_HUD_IMAGES, FAST_RAIL_ANIM_FRACTIONS, FAST_RAIL_FRAME_MS,
+  fastHudPageSpec, HUD_FAST_TRIAL_KEY, parseHudFastTrial, renderFastHudFrame, renderFastRailTile, scaleFastHudFrame,
+  type FastHudFrame, type FastTextEntry, type FastTextId,
+} from './hud-home/fast-vector-ledger';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
@@ -154,7 +159,7 @@ type Screen = (
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
       // The HUD home (2026-12-11): this text screen is the HUD picture (app/src/hud-home/hud-home.ts).
-      hud?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
+      hud?: boolean; fastHud?: boolean; fastFrame?: FastHudFrame; fastMountedTexts?: Record<FastTextId, FastTextEntry>; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
 let bridge: EvenAppBridge;
 let current: Screen | null = null;
@@ -195,7 +200,10 @@ function fitOutgoing<T extends PageLike>(kind: string, page: T, upgrade = false)
 function glassText(containers?: TextContainerProperty[]): TextContainerProperty[] | undefined {
   return containers?.map(container => new TextContainerProperty({
     ...container,
-    textColor: container.textColor === 0 ? 0 : textInk(container.containerName),
+    textColor: container.textColor === 0 ? 0
+      : container.containerName?.startsWith('hud-') && typeof container.textColor === 'number'
+        ? Math.min(container.textColor, nativeTextColor(inkLevel))
+        : textInk(container.containerName),
     ...(container.borderWidth && { borderColor: Math.round((container.borderColor ?? INK_MAX) * inkLevel / INK_MAX) }),
   }));
 }
@@ -241,7 +249,11 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
 async function upgradeText(payload: TextContainerUpgrade): Promise<boolean> {
   const foregroundRevision = wakeForegroundRevision;
   const kind = pageKind(current);
-  if (payload.textColor !== 0) payload.textColor = textInk(payload.containerName);
+  if (payload.textColor !== 0) {
+    payload.textColor = payload.containerName?.startsWith('hud-') && typeof payload.textColor === 'number'
+      ? Math.min(payload.textColor, nativeTextColor(inkLevel))
+      : textInk(payload.containerName);
+  }
   const json = payload.toJson() as { content?: string; containerName?: string };
   const fitted = fitOutgoing(`text upgrade (${kind}, ${json.containerName})`, { textObject: [json] }, true).textObject?.[0] as typeof json;
   const send = fitted === json ? payload : new TextContainerUpgrade({ ...payload, content: fitted.content });
@@ -1241,7 +1253,10 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     s.readerTabChoice = undefined;
   }
   // The HUD home reads and redraws only while it is on the glasses.
-  if (!(s.kind === 'text' && s.hud)) hudHome.stop();
+  if (!(s.kind === 'text' && s.hud)) {
+    cancelFastRailAnim();
+    hudHome.stop();
+  }
   // Find in a list (2026-12-02) ends when anything but its module's list is shown (an opened item, another
   // module, a menu); its query stays for F3.
   if (listFinding && !(s.kind === 'list' && s.module === listFinding.module && !s.pickHead)) {
@@ -1274,6 +1289,13 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   const previous = current;
   current = s;
   if (s.kind === 'text' && (repaint || (previous !== s && s.tickerView))) s.tiles = undefined;
+  const fastHud = s.kind === 'text' && !!s.hud && isFastHudActive();
+  if (s.kind === 'text' && s.hud) {
+    cancelFastRailAnim();
+    s.fastHud = fastHud;
+    s.fastFrame = undefined;
+    s.fastMountedTexts = undefined;
+  }
   // A module list on the glasses is the page the phone's Sessions, Mail or Chats card shows.
   if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
   // These views own their page index. bodyText clamps an ordinary text screen's offset to its text sections.
@@ -1345,6 +1367,17 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   } as unknown as typeof page;
   if (s.kind === 'text' && s.tickerView) page.textObject!.push(new TextContainerProperty({ ...MARKET_DRAW_STATUS,
     content: ' ', isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }));
+  if (fastHud && s.kind === 'text') {
+    const initial = scaleFastHudFrame(fastHudFrameNow(), inkLevel);
+    const rawFast = fastHudPageSpec(initial.texts, inkLevel);
+    s.fastMountedTexts = initial.texts;
+    page = {
+      containerTotalNum: rawFast.containerTotalNum,
+      ...menu,
+      textObject: rawFast.textObject.map(t => new TextContainerProperty(t)),
+      imageObject: rawFast.imageObject.map(img => new ImageContainerProperty(img)),
+    } as unknown as typeof page;
+  }
   if (s.kind === 'text' && s.voice) page = { ...voicePage(s, content), ...menu } as typeof page;
   try {
     if (!started) {
@@ -4079,6 +4112,45 @@ async function setHudTextSize(size: HudTextSize) {
   await show(s, false, true);
 }
 
+let hudFastTrial = false;
+const isFastHudActive = () => hudFastTrial && hudHome.style().id === 'vector-ledger';
+let fastRailAnimSeq = 0;
+let fastRailAnimTimer: ReturnType<typeof setTimeout> | undefined;
+let fastRailVisualPos: number | undefined;
+
+function cancelFastRailAnim() {
+  fastRailAnimSeq++;
+  clearTimeout(fastRailAnimTimer);
+  fastRailAnimTimer = undefined;
+  fastRailVisualPos = undefined;
+}
+
+async function setHudFastTrial(on: boolean) {
+  const next = !!on;
+  if (next === hudFastTrial) return;
+  hudFastTrial = next;
+  await prefs.set(HUD_FAST_TRIAL_KEY, next ? 'on' : 'off').catch(e => diag((e as Error).message));
+  phoneHud?.render();
+  const s = current;
+  if (s?.kind !== 'text' || !s.hud) return;
+  cancelFastRailAnim();
+  await readerWrites;
+  if (current !== s) return;
+  s.menuActions = hudMenu();
+  await show(s, false, true);
+}
+
+function fastHudFrameNow(ballPos?: number): FastHudFrame {
+  const inp = hudHome.inputs();
+  const drawn = hudHome.shownDesign();
+  return renderFastHudFrame(hudHome.hud, hudHome.renderCanvas(), drawn, hudHome.data(), {
+    bridge: demoConnection || hudBridgeUp,
+    night: hudHome.isNight(),
+    userLevel: INK_MAX,
+    ballPos: ballPos ?? inp.ball,
+  });
+}
+
 async function setHudNightMode(mode: HudNightMode) {
   const next = parseHudNightMode(mode);
   if (!hudHome.setNightMode(next)) return;
@@ -4178,7 +4250,86 @@ async function showHud() {
   if (current === screen) hudHome.start();
 }
 // Draw the HUD and send the tiles whose pixels changed (none: nothing is sent).
+async function paintFastHud(s: TextScreen): Promise<boolean> {
+  if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
+  const raw = fastHudFrameNow(fastRailVisualPos);
+  const next = scaleFastHudFrame(raw, inkLevel);
+  const firstPaint = !s.fastFrame;
+  const diff = diffFastHudFrames(s.fastFrame, next);
+  let textSent = 0;
+  let imageSent = 0;
+  for (const t of diff.texts) {
+    if (current !== s || !s.fastHud) return false;
+    const mounted = firstPaint ? s.fastMountedTexts?.[t.name] : undefined;
+    if (mounted && mounted.content === t.content && mounted.textColor === t.textColor) continue;
+    const ok = await upgradeText(new TextContainerUpgrade({
+      containerID: t.id, containerName: t.name, content: t.content, textColor: t.textColor,
+    }));
+    if (!ok) throw new Error(`Glasses rejected Fast HUD text ${t.name}.`);
+    textSent++;
+  }
+  for (const img of diff.images) {
+    if (current !== s || !s.fastHud) return false;
+    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({
+      containerID: img.id, containerName: img.name, imageData: img.data,
+    }));
+    if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected Fast HUD image ${img.name} (${result}).`);
+    imageSent++;
+  }
+  s.fastFrame = next;
+  s.fastMountedTexts = undefined;
+  if (textSent || imageSent) diag(`Fast HUD: drawn in ${raw.ms} ms, ${textSent} text + ${imageSent}/${FAST_HUD_IMAGES.length} img sent`);
+  return current === s;
+}
+
+function animateFastHudRail(s: TextScreen, from: number, to: number) {
+  const startPos = fastRailVisualPos ?? from;
+  const seq = ++fastRailAnimSeq;
+  clearTimeout(fastRailAnimTimer);
+  fastRailAnimTimer = undefined;
+  const steps = FAST_RAIL_ANIM_FRACTIONS.map(f => startPos + (to - startPos) * f);
+  let index = 0;
+  const runStep = () => {
+    if (seq !== fastRailAnimSeq || current !== s || !s.fastHud) return;
+    const pos = steps[index++];
+    fastRailVisualPos = pos;
+    const startedAt = Date.now();
+    readerWrites = readerWrites.then(async () => {
+      if (seq !== fastRailAnimSeq || current !== s || !s.fastHud) return;
+      const tile = renderFastRailTile(hudHome.hud, hudHome.renderCanvas(), hudHome.shownDesign(), hudHome.data(), {
+        ballPos: pos, night: hudHome.isNight(), userLevel: inkLevel,
+      });
+      const result = await bridge.updateImageRawData(new ImageRawDataUpdate({
+        containerID: tile.id, containerName: tile.name, imageData: tile.data,
+      }));
+      if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected Fast HUD rail (${result}).`);
+      if (s.fastFrame) s.fastFrame = { ...s.fastFrame, images: { ...s.fastFrame.images, 'hud-rail': tile } };
+      if (seq !== fastRailAnimSeq || current !== s || !s.fastHud) return;
+      if (index < steps.length) {
+        const waitMs = Math.max(0, FAST_RAIL_FRAME_MS - (Date.now() - startedAt));
+        fastRailAnimTimer = setTimeout(runStep, waitMs);
+      } else {
+        fastRailVisualPos = undefined;
+        fastRailAnimTimer = undefined;
+      }
+    }).catch(e => {
+      if (seq === fastRailAnimSeq) { fastRailVisualPos = undefined; fastRailAnimTimer = undefined; }
+      diag((e as Error).message);
+    });
+  };
+  runStep();
+}
+
+function moveHudRail(s: TextScreen, step: -1 | 1) {
+  const from = hudHome.ball();
+  if (!hudHome.cycleBall(step)) return;
+  const to = hudHome.ball();
+  if (s.fastHud) animateFastHudRail(s, from, to);
+  else void repaintHud(s);
+}
+
 async function paintHud(s: TextScreen): Promise<boolean> {
+  if (s.fastHud) return paintFastHud(s);
   if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
   const frame = hudHome.frame();
   const base = glassTiles(frame.tiles);
@@ -4205,6 +4356,7 @@ function repaintHud(s: TextScreen) {
 async function openFromHud(chosen?: GlassModule) {
   const next = chosen ?? hudHome.ballModule() as GlassModule | undefined;
   if (!next || !modules.includes(next)) return;
+  cancelFastRailAnim();
   hudHome.stop();
   const revision = next !== activeModule || modulePending ? selectModule(next) : moduleRevision;
   await finishModuleSwitch(current, revision).catch(e => diag((e as Error).message));
@@ -9222,7 +9374,7 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
     case 'Tab': {
       const step = ev.shiftKey ? -1 : 1;
       if (moduleList && !modulePending) cycleModule(moduleList, step);
-      else if (s.kind === 'text' && s.hud && hudHome.cycleBall(step)) void repaintHud(s);
+      else if (s.kind === 'text' && s.hud) moveHudRail(s, step);
       return true;
     }
     case '?': showKeys(); return true;
@@ -11225,11 +11377,12 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
   // nothing). A hold leaves the firmware's menu.
   if (s.kind === 'text' && s.hud) {
     if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
-      if (hudHome.cycleBall(type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1)) void repaintHud(s);
+      moveHudRail(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
     } else if (type === OsEventTypeList.CLICK_EVENT) void openFromHud();
     else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       // Exit mode 1 opens a confirmation. Only a host exit event can tell us
       // the user actually left the glasses page.
+      cancelFastRailAnim();
       hudHome.stop();
       cancelModuleSwitch();
       void bridge.shutDownPageContainer(1).catch(error => diag((error as Error).message));
@@ -12055,6 +12208,7 @@ async function loadPreferences() {
   }, e => diag((e as Error).message));
   hudHome.setTextSize(parseHudTextSize(await prefs.get(HUD_TEXT_SIZE_KEY)));
   hudHome.setNightMode(parseHudNightMode(await prefs.get(HUD_NIGHT_MODE_KEY)));
+  hudFastTrial = parseHudFastTrial(await prefs.get(HUD_FAST_TRIAL_KEY));
   await hudWeather.load();
   phoneHud?.render();
   preferredReaderTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
@@ -12128,6 +12282,8 @@ async function main() {
     setTextSize: setHudTextSize,
     nightMode: () => hudHome.nightMode(),
     setNightMode: setHudNightMode,
+    fastTrial: () => hudFastTrial,
+    setFastTrial: setHudFastTrial,
     provider: () => (demoConnection ? 'demo' : deskMarkets.selectedProvider()),
     providerName: () => (demoConnection ? 'Demo data' : marketProviderName(deskMarkets.selectedProvider())),
     watchlist: async () => (await (demoConnection ? api.markets.settings() : deskMarkets.source.settings())).watchlist ?? [],

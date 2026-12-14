@@ -24,6 +24,8 @@ export type PhoneHudDeps = {
   setTextSize?(size: HudTextSize): Promise<void>; // shared phone-wide HUD small-text size path
   nightMode?(): HudNightMode;
   setNightMode?(mode: HudNightMode): Promise<void>; // shared phone-wide HUD night mode path
+  fastTrial?(): boolean;
+  setFastTrial?(on: boolean): Promise<void>; // opt-in Vector Ledger container-retiled trial path
   provider(): string;             // the selected Markets source ('demo' in Demo mode)
   providerName(): string;
   watchlist(): Promise<string[]>; // the selected source's watchlist, in its own symbol form
@@ -314,6 +316,16 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
         ], textPerspectiveOf(deps.overrides()), next => {
           void deps.save(withTextPerspective(deps.overrides(), next as TextPerspective));
         }));
+      }
+      if (active?.id === 'vector-ledger' && deps.setFastTrial) {
+        const fastOn = !!deps.fastTrial?.();
+        rows.push(select(tr('hudFastTrialLabel'), [
+          { value: 'off', text: tr('hudFastTrialOff') },
+          { value: 'on', text: tr('hudFastTrialOn') },
+        ], fastOn ? 'on' : 'off', next => {
+          void deps.setFastTrial?.(next === 'on');
+        }));
+        if (fastOn) rows.push(el('p', 'note hud-fast-note', tr('hudFastTrialNote')));
       }
       style.replaceChildren(...rows);
     }
