@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker settings-compact (Antigravity Gemini 4 Neon, task `task_90ceae688130`, NOT merged). Made every
+Settings card (excluding Settings > Reader > News feeds, owned by worker news-card) and every phone module page
+(Coding, Email, Messaging, Reader, AI Chat, Markets, plus Reply and New email) visually compact across dark and light
+themes, all nine languages (checked German), and 390 px / 320 px widths with no behaviour or glasses changes. Compact
+`30 px` select controls sit centered inside `44 px` `label.row` tap targets (HUD home `Phosphor Strata` / `Normal` /
+`Off` / `On`, Hey Jarvis `Follow-up window`, Email `Mail provider`, Reader Offline `Size limit`, Markets threshold),
+inline `label + input` rows replace stacked labels (`Connection` grid with shortened `codeLabel` across 9 i18n files,
+Email `Search labels`, `New email` `To`/`Cc`/`Subject`, `Markets` `Add a ticker`, `Library` and `Export` path/label
+inputs), AI Chat engine cards tighten row padding/gaps with flat `Use for new chats` actions and a single-row saved
+API key (`API key` + compact `22 px` `✓ Saved on PC` chip + inline `Replace · Remove key` 44 px text actions + merged
+hint line; Ollama `467 -> 323 px`, first 5 rows `264 -> 221 px`), and standalone buttons/status lines merge into their
+rows (`Recent chats` header `New chat`, `Email accounts` inline `Signed in`, `Reader` inline `Keep on phone`, grouped
+`Copy` + `Change folder`, `HUD` Weather `Use my location`, `Library` title-row `Rename`/`Remove`, `Local or cloud AI`
+hairlines). Measured on merged `main` `7cafb72` at `390 px`: full Settings `3,650 -> 3,097 px` (`-553 px`), Markets
+Settings `793 -> 560 px`, HUD home `318 -> 289 px`, zero horizontal overflow at `390 px` and `320 px`, all tap targets
+`>= 44 px`. Sent BEFORE worst-6, BEFORE vs AFTER, modules/light/German/320 px, and steering HUD+Ollama & full Settings
+comparison sheets to Telegram (Demo data only). Added `tests/phone-compact-layout.test.mjs` (structural, 9-language HD
+Mono width, and real headless browser 390 px / 320 px geometry checks). `npx --prefix app tsc -p app --noEmit`, Vite
+app build, and full suite (`2,057 passed, 2 skipped, 0 failed`) passed on merged `main` `7cafb72`. Physical phone check,
+merge, and beta release remain open.
+
 2026-12-14 UTC beta 1.0.327 (bridge 1.0.327, extension 1.0.16): workers news-card (Codex GPT-6.2 Sol, e8ca3a1) and jarvis-foreground (Codex GPT-6.2 Sol, 7880458) merged. News: compact feed cards (label and select on one row), `Add <site> to PC's Chrome` in one tap with the extension grant status, editable feed addresses, Google/Bing/Facebook/LinkedIn redirect links unwrapped, readable feed errors in nine languages, Reddit posts with nested comment threads (u/name, {OP}, one dash per depth) refreshed on reopen, Reddit Markdown escapes removed. Coordinator same day: replaced Eugene's Google-redirect r/EvenRealities feed with a Reddit feed through the API; his private front-page link is retired by Reddit. Jarvis: a missing FOREGROUND_ENTER left the glasses-background flag latched (Eugene: often paused as in the background while looking at it); now any glasses input or accepted page write restores it; pause reasons name the cause. Coordinator bumped extension/manifest.json to 1.0.16 (browser-jobs.js changed without a version bump). Coordinator suite 2,054 passed, 2 skipped. Bridge restarted. Open: Eugene reloads extension 1.0.16; full comment text without ellipsis (his request, next worker); his G2 checks.
 
 2026-12-14 UTC worker jarvis-foreground (Codex GPT-6.2 Sol, task `task_b91266155702`, NOT merged). In 1.0.326,

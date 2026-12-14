@@ -54,7 +54,7 @@ export const zhHans: Record<Key, string> = {
   setupSteps: '<li>在电脑上安装 Claude Code、Codex CLI 或 Orca</li><li>让 Codex“设置 HUD Desk”（技能：<a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>）</li><li>在设置中点按连接栏，粘贴它给出的配对码并保存</li>',
   opsTitle: '眼镜上的手势',
   opsList: '<li>对话: 长按直接说话，松开后检查。单击发送，双击取消。不需要回复菜单。录音时双击也可取消。</li><li>在对话中单击没有作用。双击返回会话列表。</li><li>在文本块中正常滚动即可。</li><li>滚动时暂停更新。返回会话列表并重新打开会话即可恢复。</li>',
-  codeLabel: '配对码（在电脑上运行 <code>npm run pair</code>）',
+  codeLabel: '配对码',
   langLabel: '语言',
   langAuto: '自动',
   save: '保存并重新连接',

@@ -108,7 +108,7 @@
         white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; padding: 12px; border-radius: var(--r-ctl);
         background: var(--surface-2); font: var(--s1)/1.45 var(--font-body);
       }
-      details { margin-top: 12px; }
+      details { margin-top: 8px; }
       summary { min-height: var(--tap); display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none;
         font-family: var(--font-head); font-weight: var(--head-weight); cursor: pointer; }
       summary::-webkit-details-marker { display: none; }
@@ -155,7 +155,7 @@
       }
 
       /* ---- Cards ------------------------------------------------------------------------------------ */
-      .card { background: var(--surface); border-radius: var(--r); padding: var(--pad); margin-bottom: var(--gap); }
+      .card { background: var(--surface); border-radius: var(--r); padding: 10px var(--pad); margin-bottom: var(--gap); }
       .card > h4:first-child, .card > section > h4:first-child { margin-bottom: 4px; }
       .card > p + p { margin-top: 8px; }
       .card > label:first-child { margin-top: 0; }
@@ -173,7 +173,16 @@
       .status #conn-text.chip { flex: 0 1 auto; margin-right: auto; }
       #no-pc-test-marker { white-space: nowrap; border-radius: 999px; }
       /* The Demo mode switch above the pairing form, a rule between them. */
-      #conn { margin-top: 8px; border-top: 1px solid var(--line); }
+      #conn { display: grid; grid-template-columns: minmax(0, auto) minmax(9.5rem, 1fr); align-items: center; gap: 6px 10px;
+        margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+      #conn > label { margin: 0; font-size: var(--s1); color: var(--muted); }
+      #conn > input { margin: 0; min-width: 0; }
+      #conn > p { grid-column: 1 / -1; margin: 0; }
+      #conn > button { grid-column: 1 / -1; justify-self: start; margin-top: 2px; }
+      @media (max-width: 340px) {
+        #conn { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+        #conn > label { margin-top: 4px; }
+      }
       .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ctl-line); flex: none; }
       .dot.ok { background: var(--ok); }
       .dot.bad { background: var(--bad); }
@@ -184,19 +193,32 @@
       @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 
       /* ---- Rows: a label and its control; a control wraps under its label when they do not fit -------- */
-      .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: var(--row); padding: 4px 0; }
+      .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: var(--row); padding: 0; }
+      label.row { margin-top: 0; font-size: var(--s2); color: var(--text); }
       .row + .row, .card > p + .row { border-top: 1px solid var(--line); }
-      .row > span { flex: 1 1 auto; min-width: 0; }
+      .row > span { flex: 1 1 8rem; min-width: 0; }
       .row select, .row .pick { flex: 0 1 auto; width: auto; max-width: 100%; min-width: 0; margin: 0; }
-      /* A segmented control under its label, the full width. */
+      /* Compact select pill inside a 44 px label.row: the row itself is the 44 px tap target. */
+      label.row > select { min-height: 0; height: 30px; padding: 0 26px 0 10px; line-height: 28px;
+        background-position: right 6px center; background-size: 16px 16px; }
+      .row > button { margin: 0; flex: none; }
+      /* Inline label + input (or input group) on one row; wraps only when the phone is too narrow. */
+      .row-field { gap: 4px 10px; padding: 2px 0; }
+      .row-field > label, .row-field > .row-l { flex: 0 1 auto; margin: 0; font-size: var(--s1); color: var(--muted); }
+      .row-field > input { flex: 1 1 9.5rem; width: auto; min-width: 0; margin: 0; }
+      label.row.row-field > input { min-height: 0; height: 34px; padding: 4px 10px; }
+      /* A segmented control under its label, the full width; .field-inline shares a row when it fits. */
       .row > .seg { flex: 1 1 100%; }
+      .field-inline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+      .field-inline > .field-l { flex: 0 1 auto; margin: 0; }
+      .field-inline > .seg { flex: 1 1 14rem; min-width: 0; }
       .pick { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; text-align: left; }
       .pick.chevron::after { content: ""; flex: none; width: 20px; height: 20px; background: var(--muted);
         -webkit-mask: var(--chev-right) center / 20px 20px no-repeat; mask: var(--chev-right) center / 20px 20px no-repeat; transform: rotate(90deg); transition: transform .15s ease; }
       .pick.chevron[aria-expanded="true"]::after { transform: rotate(-90deg); }
       #ws-list { margin-top: 4px; border-top: 1px solid var(--line); }
       /* Check and radio rows: 22 px boxes in the accent, the whole row tappable. Switches (role=switch). */
-      .check { display: flex; align-items: center; gap: 12px; min-height: var(--tap); margin: 0; padding: 4px 0; font-size: var(--s2); color: var(--text); }
+      .check { display: flex; align-items: center; gap: 12px; min-height: var(--tap); margin: 0; padding: 0; font-size: var(--s2); color: var(--text); }
       .check + .check { border-top: 1px solid var(--line); }
       .check input { width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
       .check input[role="switch"] {
@@ -251,10 +273,10 @@
          not obvious enough'): an inset card, darker than the settings card in both themes (--bg under --surface),
          a visible control-strength outline, spacing between blocks; an open engine gets an accent edge so its
          details belong to it. Header and body sit inside the same section, so they stay together. */
-      #ai-settings .ai-provider { margin-top: 12px; padding: 0 12px; background: var(--bg); border: 1px solid var(--ctl-line); border-radius: var(--r-ctl); }
-      #ai-settings .ai-provider:first-of-type { margin-top: 8px; }
-      #ai-settings .ai-provider:has(.prov-h[aria-expanded="true"]) { border-left: 4px solid var(--accent); padding-left: 9px; }
-      #ai-settings .ai-provider .prov-h[aria-expanded="true"] { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+      #ai-settings .ai-provider { margin-top: 12px; padding: 0 10px; background: var(--bg); border: 1px solid var(--ctl-line); border-radius: var(--r-ctl); }
+      #ai-settings .ai-provider:first-of-type { margin-top: 6px; }
+      #ai-settings .ai-provider:has(.prov-h[aria-expanded="true"]) { border-left: 4px solid var(--accent); padding-left: 7px; }
+      #ai-settings .ai-provider .prov-h[aria-expanded="true"] { border-bottom: 1px solid var(--line); margin-bottom: 0; }
       /* Fold bodies and open AI controls: do not let the browser's overflow-anchor fight keepInPlace
          (phone.ts) when a drop-down or card above the tapped row opens or closes. */
       .prov-b, [id$="-fold"] { overflow-anchor: none; }
@@ -268,79 +290,101 @@
       .prov-warn { flex: none; color: var(--warn-text); font-size: var(--s1); }
       .ai-default-tag { color: var(--accent); border-color: var(--chip-line); background: color-mix(in srgb, var(--accent) 12%, transparent); }
       html[data-theme="light"] .ai-default-tag { background: var(--chip-bg); }
-      .ai-default-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-      .ai-default-mark { color: var(--accent); font-size: var(--s1); font-weight: 600; margin: 0; }
-      .ai-default-fallback { color: var(--warn-text); margin: 4px 0 8px; }
-      #ai-default-row { width: 100%; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+      .ai-default-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; border-bottom: 1px solid var(--line); }
+      .ai-default-bar > button { margin: 0; padding: 0; background: none; color: var(--accent); font-size: var(--s1); font-weight: 600; }
+      .ai-default-mark { color: var(--accent); font-size: var(--s1); font-weight: 600; margin: 0; padding: 4px 0; }
+      .ai-default-fallback { color: var(--warn-text); margin: 4px 0; }
+      #ai-default-row { width: 100%; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
       #ai-default-row .row-l { flex: none; white-space: nowrap; }
       #ai-default-row .row-v { flex: 1 1 auto; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .ai-default-sheet .pick-row { width: 100%; }
       .ai-default-sheet input[type="text"], .ai-default-sheet input[type="search"] { margin-top: 4px; }
-      .prov-b { padding-bottom: 12px; }
-      .prov-b > * + * { margin-top: 8px; }
-      #ai-settings .ai-model-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .prov-b { padding-bottom: 6px; }
+      .prov-b > * + * { margin-top: 0; }
+      .prov-b > .note { margin-top: 2px; line-height: 1.3; }
+      #ai-settings .ai-model-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
       #ai-settings .ai-model-row > .pick-row { flex: 1 1 100%; }
       #ai-settings .ai-provider .pick { flex: none; max-width: 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; }
-      #ai-settings .ai-model-detail { flex: 0 0 100%; min-width: 0; }
-      #ai-settings .ai-model-detail > .pick-row, #ai-settings .ai-model-detail > .note { margin-top: 8px; }
-      #ai-settings .ai-web-switch { padding: 0; }
-      #ai-settings .ai-key-label { margin-top: 4px; }
+      #ai-settings input.ai-model-detail { flex: 1 1 10rem; width: auto; min-width: 0; margin: 4px 0; }
+      #ai-settings div.ai-model-detail { flex: 0 0 100%; min-width: 0; }
+      #ai-settings .ai-model-detail > .pick-row, #ai-settings .ai-model-detail > .note { margin-top: 2px; }
+      #ai-settings .ai-web-switch { padding: 0; border-top: 1px solid var(--line); }
+      #ai-settings .ai-key-label { margin: 0; }
       #ai-settings .note { overflow-wrap: anywhere; }
       /* Saved / empty / replacing API key fields (2026-12-12; app/src/phone-key-field.ts, AI Chat & Markets).
-         Saved state is a read-only status line (never an <input>) with the same 44 px height as the input
-         and a 44 px button row underneath so toggling saved <-> replace causes no layout jump. */
-      .key-field { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
-      .key-field > input { margin-top: 0; }
+         Saved state sits on one row: `API key   ✓ Saved on PC   Replace · Remove` (compact chip + text buttons
+         with 44 px tap targets). Empty/replacing state keeps input + Save inline on one row. */
+      .ai-key-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-height: var(--row);
+        border-top: 1px solid var(--line); padding: 0; }
+      .ai-key-line > .ai-key-label { flex: none; margin: 0; font-size: var(--s1); color: var(--muted); }
+      .ai-key-line > .key-field:has(> .key-saved) { display: contents; }
+      .ai-key-line > .key-field { flex: 1 1 11rem; margin: 0; }
+      .key-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; }
+      .key-head > label { flex: 1 1 7rem; min-width: 0; margin: 0; }
+      .mkt-provider-form > .note { margin: -4px 0 4px; }
+      .key-field { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 2px; }
+      .key-field > input { flex: 1 1 7.5rem; width: auto; min-width: 0; margin: 0; }
       .key-saved {
-        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
-        width: 100%; min-height: var(--tap); padding: 8px 12px;
-        background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-        border: 1px solid var(--chip-line); border-radius: var(--r-ctl);
+        display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 5px;
+        flex: 0 1 auto; width: auto; min-width: 0; min-height: 0; padding: 2px 6px;
+        background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+        border: 1px solid var(--chip-line); border-radius: 6px;
       }
       html[data-theme="light"] .key-saved { background: var(--chip-bg); }
       .key-saved-status {
-        display: inline-flex; align-items: center; gap: 6px;
-        color: var(--accent); font-size: var(--s2); font-weight: 600;
+        display: inline-flex; align-items: center; gap: 3px;
+        color: var(--accent); font-size: var(--s1); font-weight: 600; line-height: 1.3;
       }
-      .key-saved-status svg { flex: none; width: 16px; height: 16px; }
+      .key-saved-status svg { flex: none; width: 12px; height: 12px; }
       .key-saved-hint {
         font-family: var(--font-value); font-size: var(--s1); color: var(--text);
         overflow-wrap: anywhere;
       }
-      .key-field-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .key-field-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 2px; flex: 0 1 auto; margin-left: auto; }
       .key-field-actions > button { margin: 0; }
-      html[data-theme="light"] #ai-settings .ai-provider .key-field-actions > button.sec {
+      .key-saved + .key-field-actions > button.sec {
+        background: none; border: 0; padding: 0 2px; min-height: var(--tap);
+        color: var(--accent); font-size: var(--s1); font-weight: 600; border-radius: var(--r-ctl);
+      }
+      .key-saved + .key-field-actions > button.sec + button.sec::before {
+        content: "·"; color: var(--muted); margin-right: 4px; font-weight: 400;
+      }
+      html[data-theme="light"] #ai-settings .ai-provider .key-field > input + .key-field-actions > button.sec {
         background: var(--surface); border: 1px solid var(--ctl-line);
       }
       .key-get-link {
         display: inline-flex; align-items: center; min-height: var(--tap);
-        color: var(--accent); font-size: var(--s2); font-weight: 600;
+        color: var(--accent); font-size: var(--s1); font-weight: 600;
         text-decoration: underline; text-underline-offset: 3px;
       }
-      #mail-label-search { margin: 8px 0; }
+      #mail-label-search-row { padding: 4px 0 6px; }
       #mail-label-list .section { margin-bottom: 0; }
+      #mail-compose .row-field { border-top: 0; padding: 3px 0; }
+      #mail-compose .row-field > .row-l { min-width: 7.5ch; }
+      #mail-compose > label:not(.row) { margin-top: 6px; }
 
       /* ---- Usage ------------------------------------------------------------------------------------- */
-      .provider { margin-top: 12px; }
+      .provider { margin-top: 8px; }
+      #usage-body .provider:first-child { margin-top: 4px; }
       .provider-name { font-weight: 600; }
-      .provider-group { margin-top: 8px; font-size: var(--s1); font-weight: 600; }
-      .limit { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; }
+      .provider-group { margin-top: 6px; font-size: var(--s1); font-weight: 600; }
+      .limit { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
       .limit .meter-l { color: var(--muted); font-size: var(--s1); }
       .limit .meter-r { margin-left: auto; color: var(--muted); font-size: var(--s1); text-align: right; }
       .pct { min-width: 3.2em; font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--readout); font-variant-numeric: tabular-nums; }
-      .muted { color: var(--muted); font-size: var(--s1); margin: 4px 0; }
+      .muted { color: var(--muted); font-size: var(--s1); margin: 2px 0; }
       .bar { height: 6px; background: var(--surface-2); border-radius: 3px; margin-top: 4px; overflow: hidden; }
       .fill { height: 100%; background: var(--accent); border-radius: 3px; }
       /* Settings > HUD home: flat compact hairline rows (no boxed cards), mirror partners side by side, 44 px tap targets. */
       #set-hud-fold > .note { margin: 4px 0; line-height: 1.35; }
-      #hud-style { display: grid; gap: 6px; margin: 4px 0 0; }
+      #hud-style { display: grid; gap: 0; margin: 0; }
       #hud-style label, #hud-start-row { margin-top: 0; padding: 0; }
-      #hud-start-row { margin: 6px 0 4px; border-top: 1px solid var(--line); }
-      #hud-style select, #hud-start-row select { margin: 0; padding: 4px 28px 4px 10px; font-size: var(--s1);
-        background-position: right 6px center; background-size: 16px 16px; }
+      #hud-start-row { margin: 0; border-top: 1px solid var(--line); }
+      #hud-style select, #hud-start-row select { margin: 0; min-height: 0; height: 30px; padding: 0 26px 0 10px; font-size: var(--s1);
+        line-height: 28px; background-position: right 6px center; background-size: 16px 16px; }
       #hud-slots { display: grid; gap: 0; margin: 4px 0 6px; border-top: 1px solid var(--line); }
       #hud-slots > .hud-group, #hud-slots > .hud-single, #hud-slots > .hud-pair, #hud-slots > .hud-weather {
-        border-bottom: 1px solid var(--line); padding: 8px 0; }
+        border-bottom: 1px solid var(--line); padding: 6px 0; }
       #hud-slots .hud-group-h { margin: 0 0 6px; font-size: var(--s1); font-weight: 650; color: var(--muted); line-height: 1.2; }
       #hud-slots .hud-group-list { display: grid; gap: 6px; }
       #hud-slots .hud-group .hud-slot {
@@ -369,13 +413,17 @@
       #hud-slots select { width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: 4px 26px 4px 8px;
         font-size: var(--s1); background-position: right 5px center; background-size: 16px 16px; }
       #hud-slots .hud-weather { padding: 4px 0; }
+      #hud-slots .hud-weather-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+      #hud-slots .hud-weather-head .hud-slot-t { margin: 0; }
       #hud-slots .hud-weather .note { margin: 2px 0; }
       #hud-slots .hud-weather label { margin-top: 2px; padding: 0; }
-      #hud-slots .hud-weather .btn { padding: 0 12px; margin-top: 4px; }
+      #hud-slots .hud-weather .btn { padding: 0 12px; margin: 0; }
       #hud-slots .hud-type { margin-top: 4px; padding: 0; min-height: var(--tap); }
       #hud-slots .hud-type input { flex: 1 1 8em; min-width: 0; margin: 0; padding: 4px 8px; font-size: var(--s1); }
       #hud-slots .hud-type button { margin: 0; padding: 0 12px; }
-      .note { color: var(--muted); font-size: var(--s1); line-height: 1.45; margin: 8px 0 0; }
+      #hud-reset { margin-top: 8px; }
+      .note { color: var(--muted); font-size: var(--s1); line-height: 1.35; margin: 4px 0 0; }
+      .note:empty, .muted:empty { margin: 0; line-height: 0; }
       #bridge-update-notice { color: var(--warn-text); }
 
       /* ---- Reader documents: one row per document, its actions as small buttons --------------------- */
@@ -402,9 +450,12 @@
       #library-list .doc-title { overflow-wrap: anywhere; }
       #library-list .doc-title.unread { font-weight: 650; }
       #library-list .doc-open { display: block; width: 100%; min-height: var(--tap); margin: 0; padding: 0; color: inherit; background: none; font: inherit; font-weight: 400; text-align: left; cursor: pointer; border-radius: var(--r-ctl); }
-      #library-nav button, #library-folders .btns button { margin: 8px 0 0; }
+      #library-nav button, #library-folders .btns button { margin: 0; }
       .library-place, #library-status { overflow-wrap: anywhere; }
-      .library-root { padding-block: 8px; border-top: 1px solid var(--line); }
+      .library-root { padding-block: 6px; border-top: 1px solid var(--line); }
+      .library-root-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+      .library-root-info { flex: 1 1 8rem; min-width: 0; }
+      .library-root-head > .btns { margin: 0; flex: none; }
       /* Markets (2026-12-10): one row per ticker: symbol and name, price and change, then Up / Down / Remove. */
       .mkt-row { display: flex; align-items: center; gap: 8px; padding-block: 6px; border-top: 1px solid var(--line); }
       /* The ticker keeps 8 characters (2026-12-10: at 360 px a Twelve Data row's quote time took the whole width and
@@ -416,20 +467,31 @@
       .mkt-chg.up { color: var(--ok); } .mkt-chg.down { color: var(--bad-text); }
       .mkt-actions { display: flex; gap: 4px; flex: none; }
       .mkt-actions .mkt-btn { margin: 0; padding: 0; width: var(--tap); }
-      .mkt-add { display: flex; gap: 8px; align-items: center; }
-      .mkt-add input { flex: 1; min-width: 0; }
+      .mkt-add-row { padding: 6px 0 2px; border-top: 0; }
+      .mkt-add { display: flex; gap: 8px; align-items: center; flex: 1 1 12rem; min-width: 0; }
+      .mkt-add input { flex: 1; min-width: 0; margin: 0; }
       .mkt-add button { margin: 0; flex: none; }
       #markets-providers { margin-top: 4px; border-top: 1px solid var(--line); }
       #markets-change { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
       #markets-change-settings, #markets-key-needed-settings, .mkt-key-links a { margin: 0; padding: 0 2px; min-width: 0; color: var(--accent); background: none; font-weight: 600;
         text-decoration: underline; text-underline-offset: 3px; }
-      .mkt-key-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 4px; }
+      .mkt-key-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; }
       .mkt-key-links button { margin: 0; }
       .mkt-provider-group { border-top: 1px solid var(--line); }
       .mkt-provider-group:first-child { border-top: 0; }
       .mkt-provider-group > .check { border-top: 0; }
-      .mkt-provider-form { margin: 4px 0 12px 0; padding-left: 12px; border-left: 2px solid var(--line); }
+      .mkt-provider-form { margin: 4px 0 8px 0; padding-left: 10px; border-left: 2px solid var(--line); }
       .mkt-provider-form[hidden] { display: none; }
+      .mkt-threshold-box { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
+      #local-cloud-rows { border-top: 1px solid var(--line); margin-top: 4px; }
+      .local-cloud-row + .local-cloud-row { border-top: 1px solid var(--line); }
+      .local-cloud-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-bottom: 6px; }
+      .local-cloud-extra > .note { flex: 1 1 12rem; margin: 0; }
+      .local-cloud-extra > button { margin: 0; flex: none; }
+      #offline-lines .note { margin: 2px 0 0; line-height: 1.3; }
+      #offline-limit-row { margin-top: 6px; border-top: 1px solid var(--line); }
+      #wake-follow-up-row { margin-top: 6px; border-top: 1px solid var(--line); }
+      #chat-translation, #chat-settings-translation { border-top: 1px solid var(--line); margin-top: 4px; }
       /* Markets company view (2026-12-10; app/src/phone-company.ts, docs/markets.md 'Company view'). The ticker is a
          button in the link colour (underlined while open): it opens the security on the glasses and its sections under
          the row. Chart
@@ -548,7 +610,7 @@
       #news-add-free-status:empty { margin: 0; }
       #news-add-free.link { background: transparent; border: 0; padding: 4px 0; color: inherit; font-size: var(--s1); text-decoration: underline; }
       #library-suggestions button { display: block; width: 100%; margin: 4px 0; text-align: left; overflow-wrap: anywhere; }
-      .reader-folder { margin: var(--gap) 0; padding-block: var(--gap); border-bottom: 1px solid var(--line); }
+      .reader-folder { margin: 4px 0; padding-block: 6px; border-bottom: 1px solid var(--line); }
       #docs-folder .reader-folder { margin-top: 0; margin-bottom: 4px; }
       .folder-path-row { display: flex; align-items: center; gap: var(--gap); margin-top: 4px; }
       .folder-path { flex: 1; min-width: 0; user-select: text; overflow-wrap: anywhere; font-family: var(--font-body); }
@@ -613,7 +675,7 @@
         border: 1px solid var(--chip-line); padding: 4px 8px; border-radius: 6px; }
       /* Value rows: label, value, chevron; the row's <select> lies over the whole row (pick-rows.ts). */
       .pick-row {
-        position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; width: 100%; min-height: var(--row); margin: 0; padding: 4px 0;
+        position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; width: 100%; min-height: var(--row); margin: 0; padding: 0;
         color: var(--text); background: none; border: 0; border-radius: 0; font-size: var(--s2); font-weight: 400; line-height: 1.4; text-align: left; cursor: pointer;
       }
       .pick-row .row-l { flex: 1 1 auto; min-width: 0; }
@@ -626,20 +688,22 @@
       /* 2 px past the row above and below: a row under a line keeps a 44 px target. */
       .pick-row > select { position: absolute; inset: -2px 0; width: 100%; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
       .pick-row:has(> select:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--r-ctl); }
-      .field { display: block; padding: 8px 0; }
+      .field { display: block; padding: 4px 0; }
       .field-l { display: block; margin-bottom: 4px; font-size: var(--s1); color: var(--muted); }
       .field + .row, .row + .field, .field + .check, .check + .row, .row + .check, .row + #ws-list, #ws-list + .note { border-top: 1px solid var(--line); }
       #ws-list .check { padding-left: 0; }
-      /* A card title with an icon button at its right end (Documents; a folding card puts it before its chevron:
-         .has-tool below). */
+      /* A card title with an icon button or action button at its right end (Documents, Recent chats; a folding card
+         puts it before its chevron: .has-tool below). */
       .card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .card-h > .card-action { margin: 0; flex: none; }
       .icon-btn {
         display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--tap); height: var(--tap); min-width: var(--tap); margin: 0; padding: 0;
         color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
       }
       .icon-btn svg { width: 22px; height: 22px; }
       .icon-btn[aria-busy="true"] svg { opacity: .5; }
-      .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+      .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+      .btns:not(:has(> :not([hidden]))) { display: none; }
       .btns > button { margin: 0; }
       .status .meta { flex: none; color: var(--muted); font-size: var(--s1); }
       .status .meta:empty { display: none; }
@@ -650,10 +714,12 @@
       .check input[type="checkbox"]:not([role="switch"]):checked { border-color: var(--accent); background: var(--accent) var(--tick) center / 14px 14px no-repeat; }
       .check input[type="radio"] { border-radius: 50%; }
       .check input[type="radio"]:checked { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 5px, transparent 6px); }
-      .check > span:not(.check-n):not(.tag) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+      .check > span:not(.check-n):not(.tag):not(.account-state) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
       .check-n { flex: none; margin-left: auto; color: var(--muted); font-size: var(--s1); font-variant-numeric: tabular-nums; }
       .tag { flex: none; margin-left: auto; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: var(--s1); line-height: 1.4; }
-      .account-state { display: block; margin: -4px 0 8px 34px; font-size: var(--s1); color: var(--muted); }
+      .account-state { display: block; margin: -4px 0 6px 34px; font-size: var(--s1); color: var(--muted); }
+      .check > .account-state.ok { display: inline; flex: none; margin: 0; color: var(--muted); font-size: var(--s1); }
+      .check > .account-state.ok + .tag { margin-left: 0; }
       .account-state.bad { color: var(--bad-text); }
       /* Calendars (2026-12-02): one block per Google account, a line between accounts. */
       .cal-account { padding: 8px 0; }
@@ -720,7 +786,7 @@
       #page-settings details[open] { padding-bottom: 8px; }
       #page-settings details > p + p, #page-settings details > p + ol, #page-settings details > p + ul { margin-top: 8px; }
       /* Send to HUD Desk (2026-12-04): its three parts (bookmark, Android share sheet, desktop extension). */
-      .send-part { font-size: var(--s1); font-weight: 600; margin: 16px 0 0; }
+      .send-part { font-size: var(--s1); font-weight: 600; margin: 8px 0 0; }
       .send-part + .note { margin-top: 4px; }
       #send-share textarea, #send-ext textarea { margin-top: 8px; }
       /* Swipe rows share a fixed red reveal behind the moving card surface. */
@@ -885,7 +951,7 @@
         <div class="field"><span class="field-l" data-i18n="sessionsLabel">Sessions</span><div class="seg" id="origin-filter" role="group" aria-label="Sessions" data-i18n-aria="sessionsLabel"></div></div>
         <!-- Sort (2026-12-02): Recent or Agent activity, as the glasses' Filter by Agent sort row; shown while the bridge
              sends Orca's times (capabilities.codingSort). The note shows under Agent activity. -->
-        <div class="field" id="coding-sort-field" hidden><span class="field-l" data-i18n="sortLabel">Sort</span><div class="seg" id="coding-sort" role="group" aria-label="Sort" data-i18n-aria="sortLabel"></div></div>
+        <div class="field field-inline" id="coding-sort-field" hidden><span class="field-l" data-i18n="sortLabel">Sort</span><div class="seg" id="coding-sort" role="group" aria-label="Sort" data-i18n-aria="sortLabel"></div></div>
         <p class="note" id="coding-sort-note" data-i18n="sortActivityNote" hidden>Agent activity: sessions waiting for you, then finished ones you have not read, then working ones, then the rest.</p>
         <label class="row pick-row"><span class="row-l" data-i18n="agentLabel">Agent</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="agent-filter" aria-label="Agent" data-i18n-aria="agentLabel"></select></label>
         <button type="button" id="ws-toggle" class="row pick-row" aria-expanded="false"><span class="row-l" id="ws-label">Workspace</span><span class="row-v mirror" id="ws-summary">All workspaces</span><span class="chev" aria-hidden="true"></span></button>
@@ -919,8 +985,7 @@
       <section class="card" id="mail-filters-card" aria-labelledby="mail-label-title" hidden>
         <h4 class="card-t"><button type="button" class="card-toggle" id="labels-toggle" aria-expanded="true" aria-controls="labels-fold"><span class="card-tt" id="mail-label-title" data-i18n="labelsTitle">Labels</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="labels-fold">
-          <label for="mail-label-search" data-i18n="mailSearchLabel">Search labels</label>
-          <input id="mail-label-search" type="search" autocomplete="off" />
+          <label class="row row-field" id="mail-label-search-row"><span class="row-l" data-i18n="mailSearchLabel">Search labels</span><input id="mail-label-search" type="search" autocomplete="off" /></label>
           <p class="muted" id="mail-filter-reset" role="status" hidden></p>
           <div id="mail-label-list"></div>
           <p class="note" data-i18n="labelsNote">The glasses’ email list uses the same labels.</p>
@@ -940,7 +1005,7 @@
         <div id="networks-fold">
           <!-- Sort (2026-12-02): Recent or Unread first, as the glasses' Filter by Network sort row; shown while the
                bridge sorts the chat list (capabilities.chatSort). -->
-          <div class="field" id="chat-sort-field" hidden><span class="field-l" data-i18n="sortLabel">Sort</span><div class="seg" id="chat-sort" role="group" aria-label="Sort" data-i18n-aria="sortLabel"></div></div>
+          <div class="field field-inline" id="chat-sort-field" hidden><span class="field-l" data-i18n="sortLabel">Sort</span><div class="seg" id="chat-sort" role="group" aria-label="Sort" data-i18n-aria="sortLabel"></div></div>
           <div id="chat-network-list"></div>
           <div id="chat-translation"></div>
         </div>
@@ -994,10 +1059,9 @@
       <!-- AI Chat (style lab 'Recent chats'): the newest chats; a tap opens one on the glasses, a swipe left deletes
            it with Undo (2026-12-03). -->
       <section class="card" id="ai-recent-card" aria-labelledby="ai-recent-title" hidden>
-        <h4 id="ai-recent-title" data-i18n="aiRecentTitle">Recent chats</h4>
+        <header class="card-h"><h4 id="ai-recent-title" data-i18n="aiRecentTitle">Recent chats</h4><button type="button" class="sec card-action" id="ai-new-phone" data-i18n="aiNew" hidden>New chat</button></header>
         <button type="button" class="row pick-row" id="ai-default-row" hidden><span class="row-l" data-i18n="aiNewChatsUse">New chats use</span><span class="row-v" id="ai-default-value"></span><span class="chev" aria-hidden="true"></span></button>
         <p class="note ai-default-fallback" id="ai-default-fallback" hidden></p>
-        <button type="button" class="sec" id="ai-new-phone" data-i18n="aiNew" hidden>New chat</button>
         <p class="note" data-i18n="swipeHint">Swipe left to delete.</p>
         <div id="ai-recent-list"></div>
         <p id="ai-recent-status" class="muted" role="status"></p>
@@ -1011,10 +1075,12 @@
         <div id="markets-list"></div>
         <p id="markets-source" class="note" hidden></p>
         <form id="markets-form">
-          <label for="markets-input" data-i18n="marketsAddLabel">Add a ticker</label>
-          <div class="mkt-add">
-            <input id="markets-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="48" placeholder="IBM US Equity">
-            <button type="submit" id="markets-add" data-i18n="marketsAdd">Add</button>
+          <div class="row row-field mkt-add-row">
+            <label for="markets-input" data-i18n="marketsAddLabel">Add a ticker</label>
+            <div class="mkt-add">
+              <input id="markets-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="48" placeholder="IBM US Equity">
+              <button type="submit" id="markets-add" data-i18n="marketsAdd">Add</button>
+            </div>
           </div>
         </form>
         <p class="note" id="markets-ticker-note" data-i18n="marketsTickerNote">Write tickers as on the Bloomberg Terminal: IBM US Equity, 700 HK Equity, SPX Index. Without a yellow key, Equity is added.</p>
@@ -1040,8 +1106,10 @@
         <form id="reply-form">
           <label for="reply-text" data-i18n="messageLabel">Message</label>
           <textarea id="reply-text" rows="4" maxlength="2000"></textarea>
-          <button id="review-reply" type="submit" data-i18n="reviewMessage">Review message</button>
-          <button id="send-reply" type="button" hidden data-i18n="sendToSession">Send to this session</button>
+          <div class="btns">
+            <button id="review-reply" type="submit" data-i18n="reviewMessage">Review message</button>
+            <button id="send-reply" type="button" hidden data-i18n="sendToSession">Send to this session</button>
+          </div>
         </form>
         <p id="reply-status" role="status"></p>
       </section>
@@ -1050,12 +1118,9 @@
       <section class="card" id="mail-compose" hidden>
         <h4 id="mail-compose-title"></h4>
         <p class="muted" data-i18n="mailComposeNote">The glasses show this draft. Ctrl+Enter reviews it there; Enter then sends it, Esc goes back to editing.</p>
-        <label for="compose-to" data-i18n="composeTo">To</label>
-        <input id="compose-to" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <label for="compose-cc" data-i18n="composeCc">Cc</label>
-        <input id="compose-cc" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <label for="compose-subject" data-i18n="composeSubject">Subject</label>
-        <input id="compose-subject" type="text" autocomplete="off">
+        <label class="row row-field" id="compose-to-row"><span class="row-l" data-i18n="composeTo">To</span><input id="compose-to" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label class="row row-field" id="compose-cc-row"><span class="row-l" data-i18n="composeCc">Cc</span><input id="compose-cc" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label class="row row-field" id="compose-subject-row"><span class="row-l" data-i18n="composeSubject">Subject</span><input id="compose-subject" type="text" autocomplete="off"></label>
         <label for="compose-body" data-i18n="messageLabel">Message</label>
         <textarea id="compose-body" rows="8" maxlength="50000"></textarea>
       </section>
@@ -1299,10 +1364,8 @@
           <form id="library-form" hidden>
             <p class="note" data-i18n="libraryFound">Found on this PC:</p>
             <div id="library-suggestions" class="folder-suggestions"></div>
-            <label for="library-path" data-i18n="readerFolderPath">Full path on your PC</label>
-            <input type="text" id="library-path" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="library-error">
-            <label for="library-label" data-i18n="libraryLabel">Name on the glasses</label>
-            <input type="text" id="library-label" autocomplete="off" maxlength="60">
+            <label class="row row-field" id="library-path-row"><span class="row-l" data-i18n="readerFolderPath">Full path on your PC</span><input type="text" id="library-path" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="library-error"></label>
+            <label class="row row-field" id="library-label-row"><span class="row-l" data-i18n="libraryLabel">Name on the glasses</span><input type="text" id="library-label" autocomplete="off" maxlength="60"></label>
             <p id="library-error" class="note folder-error" role="alert"></p>
             <div class="btns">
               <button type="button" class="sec" id="library-cancel" data-i18n="cancel">Cancel</button>
@@ -1370,8 +1433,7 @@
           <div id="part-offline-fold" hidden>
           <p class="note" data-i18n="phoneCopyNote">Offline documents and news stay in the Even app’s storage on this phone. They are sent nowhere.</p>
           <div id="offline-lines"></div>
-          <label for="offline-limit" data-i18n="phoneCopyLimit">Size limit</label>
-          <select id="offline-limit"></select>
+          <label class="row" id="offline-limit-row"><span class="row-l" data-i18n="phoneCopyLimit">Size limit</span><select id="offline-limit" aria-label="Size limit" data-i18n-aria="phoneCopyLimit"></select></label>
           <div class="btns">
             <button type="button" class="sec" id="offline-sync" data-i18n="phoneCopySyncNow">Sync now</button>
             <button type="button" class="sec" id="offline-clear" data-i18n="phoneCopyClear">Clear phone copy</button>
@@ -1389,16 +1451,15 @@
           <p class="note" data-i18n="exportFolderLabel">Save on the PC puts files in:</p>
           <div class="folder-path-row">
             <code class="chip folder-path" id="export-path" dir="ltr"></code>
-            <button type="button" class="sec" id="export-copy" data-i18n="readerFolderCopy">Copy</button>
           </div>
           <p class="note" id="export-state"></p>
           <div class="btns">
+            <button type="button" class="sec" id="export-copy" data-i18n="readerFolderCopy">Copy</button>
             <button type="button" class="sec" id="export-change" data-i18n="readerFolderChange">Change folder</button>
             <button type="button" class="sec" id="export-default" data-i18n="exportFolderDefault" hidden>Use the default</button>
           </div>
           <form id="export-form" hidden>
-            <label for="export-input" data-i18n="readerFolderPath">Full path on your PC</label>
-            <input type="text" id="export-input" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="export-error">
+            <label class="row row-field" id="export-input-row"><span class="row-l" data-i18n="readerFolderPath">Full path on your PC</span><input type="text" id="export-input" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="export-error"></label>
             <label class="check"><input type="checkbox" id="export-create"> <span data-i18n="readerFolderCreate">Create the folder if it does not exist</span></label>
             <p id="export-error" class="note folder-error" role="alert"></p>
             <div class="btns">
@@ -1474,7 +1535,7 @@
             <div id="part-browser-fold" hidden>
               <p class="note" id="send-browser-help" data-i18n="readerBrowserHelp">Enter one domain per line. Parent domains include subdomains. Allow each site in the extension. Leave blank to use the bridge for every link.</p>
               <textarea id="send-browser-sites" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Fetch through the PC's Chrome" data-i18n-aria="readerBrowserTitle" aria-describedby="send-browser-help"></textarea>
-              <div class="buttons"><button type="button" id="send-browser-save" data-i18n="readerBrowserSave">Save sites</button></div>
+              <div class="btns"><button type="button" id="send-browser-save" data-i18n="readerBrowserSave">Save sites</button></div>
               <p id="send-browser-status" class="muted" role="status"></p>
             </div>
           </div>
@@ -1501,7 +1562,7 @@
           <label class="check"><input type="checkbox" role="switch" id="wake-word-enabled" aria-describedby="wake-word-hint wake-status"><span data-i18n="wakeEnabled">Hey Jarvis wake word (prototype)</span></label>
           <p class="note" id="wake-word-hint" data-i18n="wakeHint">Streams the glasses microphone to your PC bridge while listening. Commands are in English.</p>
           <p class="note" id="wake-status" role="status" hidden></p>
-          <label class="row hud-pick"><span class="row-l" data-i18n="wakeFollowUp">Follow-up window</span><select id="wake-follow-up"
+          <label class="row hud-pick" id="wake-follow-up-row"><span class="row-l" data-i18n="wakeFollowUp">Follow-up window</span><select id="wake-follow-up"
             data-i18n-aria="wakeFollowUp" aria-label="Follow-up window"><option value="off" data-i18n="hudStartOff">Off</option><option value="5">5 s</option><option value="8" selected>8 s</option><option value="15">15 s</option></select></label>
           <p class="note" id="wake-command-list" lang="en"></p>
           <details>
@@ -1544,7 +1605,6 @@
         <p class="note folder-drop" data-i18n="readerFolderDrop">Drop files on your PC in:</p>
         <div class="folder-path-row">
           <code class="chip folder-path" dir="ltr"></code>
-          <button type="button" class="sec folder-copy" data-i18n="readerFolderCopy">Copy</button>
         </div>
         <div class="folder-meta note">
           <span data-i18n="readerFolderTypes">PDF, TXT, Markdown, EPUB</span>
@@ -1552,6 +1612,7 @@
           <span class="folder-watching"><span class="dot" aria-hidden="true"></span><span class="folder-state"></span></span>
         </div>
         <div class="btns">
+          <button type="button" class="sec folder-copy" data-i18n="readerFolderCopy">Copy</button>
           <button type="button" class="sec folder-change" data-i18n="readerFolderChange">Change folder</button>
         </div>
         <p class="folder-status note" role="status"></p>
@@ -1561,9 +1622,8 @@
       <form id="reader-folder-form">
         <h4 id="reader-folder-title" data-i18n="readerFolderChange">Change folder</h4>
         <div id="reader-folder-suggestions" class="folder-suggestions"></div>
-        <label for="reader-folder-input" data-i18n="readerFolderPath">Full path on your PC</label>
-        <input type="text" id="reader-folder-input" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false"
-          aria-describedby="reader-folder-error" aria-required="true">
+        <label class="row row-field" id="reader-folder-input-row"><span class="row-l" data-i18n="readerFolderPath">Full path on your PC</span><input type="text" id="reader-folder-input" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false"
+          aria-describedby="reader-folder-error" aria-required="true"></label>
         <label class="check"><input type="checkbox" id="reader-folder-create"> <span data-i18n="readerFolderCreate">Create the folder if it does not exist</span></label>
         <p id="reader-folder-error" class="note folder-error" role="alert"></p>
         <div class="btns">
