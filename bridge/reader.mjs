@@ -1460,7 +1460,7 @@ export function createReader(input, options = {}) {
     }
   }
 
-  function browserNote(job, input = {}) {
+  function browserNote(job, input = {}, listing) {
     const parts = [`profile=${/^[0-9a-f]{6}$/.test(job.profile ?? '') ? job.profile : '-'}`];
     if (BROWSER_PAYWALL.has(input.paywall)) {
       parts.push(`paywall=${input.paywall}`);
@@ -1483,8 +1483,6 @@ export function createReader(input, options = {}) {
       const pageUrl = typeof input.url === 'string' ? input.url : job.url;
       let articles = 0;
       if (job.reddit === 'listing') {
-        let listing;
-        try { listing = parseRedditListing(input.html); } catch { /* failed parse is counted as zero */ }
         articles = listing?.items.length ?? 0;
         parts.push(`listing=${listing?.verification ? 'verification' : listing?.denied ? 'denied' : listing?.format ?? 'unreadable'}`);
       } else if (!job.reddit) articles = articleLinkCount(input.html, { url: pageUrl, site: job.site, rule: job.rule });
@@ -1502,7 +1500,7 @@ export function createReader(input, options = {}) {
   }
 
   const browserDiagnostics = [];
-  function browserVerdict(job, outcome, code, input = {}, failure) {
+  function browserVerdict(job, outcome, code, input = {}, failure, detail = browserNote(job, input)) {
     const at = now();
     const verdict = {
       outcome, code,
@@ -1511,7 +1509,7 @@ export function createReader(input, options = {}) {
         parseMs: Math.max(0, at - job.pageAt) }),
     };
     browserDiagnostics.unshift({ at, profile: job.profile, ...verdict, wake: job.wake ?? 'unknown',
-      ...(failure && { failure }), detail: browserNote(job, input) });
+      ...(failure && { failure }), detail });
     if (browserDiagnostics.length > 200) browserDiagnostics.pop();
     return verdict;
   }
@@ -1544,10 +1542,13 @@ export function createReader(input, options = {}) {
         const failure = legacy ? input.reason : browserFailure(input.reason, input.status);
         if (!failure) throw bad('bad browser failure');
         job.failure = failure;
-        const retry = !!job.teaser || (job.reddit ? ['no access', 'no-host-access'] : ['no access', 'login or challenge', 'no-host-access', 'login-or-challenge']).includes(input.reason);
+        const listingRetry = job.reddit === 'listing' && ['login or challenge', 'login-or-challenge'].includes(input.reason) &&
+          browser.retryListing(job);
+        const retry = listingRetry || !!job.teaser || (job.reddit ? ['no access', 'no-host-access'] :
+          ['no access', 'login or challenge', 'no-host-access', 'login-or-challenge']).includes(input.reason);
         const verdict = browserVerdict(job, 'failed', retry ? 'try-another-profile' : 'capture-rejected', {}, failure);
-        if (retry) browser.retry(job);
-        else browser.finish(job);
+        if (retry && !listingRetry) browser.retry(job);
+        else if (!retry) browser.finish(job, job.listingFallback);
         log(`browser job id=${job.recordId} (${failure}) ${browserNote(job)}`);
         return { ok: true, ...(input.diagnostics === true && { verdict }) };
       }
@@ -1583,9 +1584,20 @@ export function createReader(input, options = {}) {
         claimedBrowserJob(input);
         if (!allowedBrowserUrl(pageUrl, sites)) throw bad('browser page not allowed');
         if (job.reddit === 'thread' && redditPostUrl(pageUrl) !== redditPostUrl(job.url)) throw bad('wrong Reddit post');
-        browser.finish(job, { html: input.html, url: pageUrl, links: true });
-        log(`browser job id=${job.recordId} links ${browserNote(job, input)}`);
-        const verdict = browserVerdict(job, 'full', 'feed-captured', input);
+        const captured = { html: input.html, url: pageUrl, links: true };
+        let listing;
+        if (job.reddit === 'listing') {
+          try { listing = parseRedditListing(input.html); } catch { /* an unreadable listing can go to another profile */ }
+        }
+        const blocked = listing?.denied || listing?.verification;
+        const unreadable = job.reddit === 'listing' && (!listing || blocked);
+        const result = blocked || !unreadable ? captured : job.listingFallback ?? captured;
+        const retry = unreadable && browser.retryListing(job, result);
+        if (!retry) browser.finish(job, result);
+        const detail = browserNote(job, input, listing);
+        log(`browser job id=${job.recordId} links ${detail}`);
+        const verdict = browserVerdict(job, retry || unreadable ? 'failed' : 'full',
+          retry ? 'try-another-profile' : unreadable ? 'capture-rejected' : 'feed-captured', input, undefined, detail);
         return { ok: true, ...(input.diagnostics === true && { verdict }) };
       }
       const { pageUrl, found } = await readPage(input);
