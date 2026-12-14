@@ -1486,7 +1486,8 @@ export function createReader(input, options = {}) {
         let listing;
         try { listing = parseRedditListing(input.html); } catch { /* failed parse is counted as zero */ }
         articles = listing?.items.length ?? 0;
-        parts.push(`listing=${listing?.verification ? 'verification' : listing?.denied ? 'denied' : listing?.format ?? 'unreadable'}`);
+        parts.push(`listing=${listing?.verification ? 'verification' : listing?.denied ? 'denied'
+          : listing?.canonicalPath ? 'canonical-redirect' : listing?.format ?? 'unreadable'}`);
       } else if (!job.reddit) articles = articleLinkCount(input.html, { url: pageUrl, site: job.site, rule: job.rule });
       if (Number.isSafeInteger(articles) && articles >= 0) parts.push(`articles=${articles}`);
     }

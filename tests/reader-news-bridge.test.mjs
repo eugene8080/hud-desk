@@ -6,7 +6,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createImaging } from '../bridge/image.mjs';
-import { parseRedditThread, redditDocument } from '../bridge/reader-reddit.mjs';
+import { readNews } from '../bridge/reader-news.mjs';
+import { parseRedditListing, parseRedditThread, redditDocument } from '../bridge/reader-reddit.mjs';
 import { ARTICLE_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './reader-helpers.mjs';
 import { thread as THREADED_FIXTURE } from './fixtures/reader/reddit-thread.mjs';
 
@@ -134,6 +135,44 @@ test('Reddit refresh recovers a sparse Chrome listing through JSON and identifie
   const error = await until(async () => (await h.get(route)).data.feeds.find(row => row.id === blocked.id)?.error);
   assert.equal(error, 'Reddit requires human verification');
   assert.equal((await poll()).data.pending.length, 0);
+});
+
+test('Reddit follows a redirect shell with canonical spelling and remembers it for the next refresh', async t => {
+  let now = Date.now();
+  const dir = tempDir(t), logs = [];
+  const h = await fixture(t, { dir, paths: [], now: () => now, news: { staleMs: 1000 }, log: line => logs.push(line) });
+  const jobs = '/api/reader/browser-jobs';
+  const route = '/api/reader/news';
+  const poll = () => h.send(jobs, { action: 'poll-profile', profileId: PROFILE });
+  const grab = async () => {
+    const pending = await until(async () => (await poll()).data.pending[0]);
+    return (await h.send(jobs, { action: 'claim', jobId: pending.id, profileId: PROFILE })).data.job;
+  };
+  const deliver = (job, html) => h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: job.url, html });
+  const hint = path => `<html><body><shreddit-app user-logged-in="true"><div id="canonical-url-updater" value="${path}"
+    actioned></div><div id="shreddit-redirect" actioned></div></shreddit-app></body></html>`;
+  assert.equal(parseRedditListing(hint('/r/Fixture_Garden/hot/'), { feedUrl: REDDIT_LIST }), null, 'the hint must preserve sort');
+  assert.equal(parseRedditListing(hint('/r/another_fixture/new/'), { feedUrl: REDDIT_LIST }), null, 'the hint must preserve community');
+  assert.equal(parseRedditListing(hint('https://example.org/r/Fixture_Garden/new/'), { feedUrl: REDDIT_LIST }), null);
+
+  await poll();
+  const { data: { feeds: [feed] } } = await h.post(`${route}/settings`, { add: { url: REDDIT_LIST } });
+  const lower = await grab();
+  assert.equal(lower.url, `${REDDIT_LIST}?feedViewType=compactView`);
+  assert.equal((await deliver(lower, hint('/r/Fixture_Garden/new/'))).status, 200);
+  const canonical = await grab();
+  assert.equal(canonical.url, lower.url.replace('fixture_garden', 'Fixture_Garden'));
+  assert.equal((await deliver(canonical, JSON.stringify(REDDIT_LISTING))).status, 200);
+  assert.equal((await h.get(`${route}/list?feed=${feed.id}`)).data.total, 3);
+  const saved = readNews(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')).news).feeds[0];
+  assert.deepEqual([saved.url, saved.canonicalSubreddit, saved.name], [REDDIT_LIST, 'Fixture_Garden', 'r/Fixture_Garden']);
+  assert.ok(logs.some(line => line.includes('listing=canonical-redirect')));
+
+  now += 2000;
+  await h.get(`${route}/list?feed=${feed.id}`);
+  const refreshed = await grab();
+  assert.equal(refreshed.url, canonical.url);
+  assert.equal((await deliver(refreshed, JSON.stringify(REDDIT_LISTING))).status, 200);
 });
 
 test('Reddit lists standalone post titles and reports network denial separately from the upload status', async t => {

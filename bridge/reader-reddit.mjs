@@ -258,6 +258,14 @@ export function parseRedditListing(bytes, { privateFeed = false, feedUrl } = {})
     ? json.data.children.filter(item => item?.kind === 't3').map(item => jsonPost(item.data))
     : document && htmlListing(document);
   if (!items) {
+    // Reddit can answer with a 200 shell and a JavaScript redirect when the spelling needs normalizing.
+    if (!privateFeed && document?.getElementById('shreddit-redirect')) {
+      const canonical = urlOf(attr(document.getElementById('canonical-url-updater'), 'value'), ORIGIN);
+      if (canonical?.origin === ORIGIN && subredditFeed(canonical.href) &&
+          (!feedUrl || canonical.pathname.toLowerCase() === new URL(feedUrl).pathname.toLowerCase())) {
+        return { items: [], canonicalPath: canonical.pathname };
+      }
+    }
     // This is Reddit's rendered access page, which can be uploaded to the bridge with HTTP 200.
     if (!privateFeed && (json?.error === 403 || (document?.body?.textContent ?? '').includes("You've been blocked by network security."))) {
       return { items: [], denied: true };

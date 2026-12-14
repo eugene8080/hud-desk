@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_88ed764eff91`, NOT merged): live Work Chrome
+  captures identified EvenRealities' lowercase HTTP 200 client redirect shell. The bridge follows the canonical
+  spelling for the same listing and remembers it after success. Isolated replay passed. Production check awaits release.
 - 2026-12-14 UTC beta 1.0.332 (bridge 1.0.332): Reddit indent under the username, more listing shapes, denial message; bridge restarted after the Signal cutover.
 - 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_23085d694881`, NOT merged): Reddit wraps
   under the first letter of the username. The listing parser reads wrapped JSON and standalone HTML titles. Reddit's

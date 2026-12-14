@@ -129,10 +129,12 @@ export const PRESETS = Object.freeze({
 });
 const FREE_PAPERS = ['bbc', 'cbc', 'guardian', 'cnn'];
 
-function newFeed({ url, name, preset, kind, mode, access, sort }, id, addedAt) {
+function newFeed({ url, name, preset, kind, mode, access, sort, canonicalSubreddit }, id, addedAt) {
   return { id, name, url, addedAt, ...(preset && { preset }), ...(kind !== 'rss' && kind && { kind }),
-    ...(sort && { sort }), preloadMode: mode, access, onlyReadable: true };
+    ...(sort && { sort }), ...(canonicalSubreddit && { canonicalSubreddit }), preloadMode: mode, access, onlyReadable: true };
 }
+
+const subredditName = pathname => pathname.split('/')[2];
 
 export function starterNews(newId, now) {
   return {
@@ -224,7 +226,9 @@ export function readNews(value) {
         const fields = reddit || (entry.kind === 'reddit-private' ? privateRedditFeed(entry.url) : subredditFeed(entry.url, entry.sort));
         const oldName = cleanName(entry.name);
         const name = oldName && !/(?:^|\.)reddit\.com$/i.test(oldName) && fields?.kind === 'reddit' ? oldName : fields?.name;
-        if (fields) feeds.push(newFeed({ ...fields, name, mode: 'open', access: 'free' }, entry.id,
+        const canonicalSubreddit = fields?.kind === 'reddit' && typeof entry.canonicalSubreddit === 'string' &&
+          entry.canonicalSubreddit.toLowerCase() === subredditName(new URL(fields.url).pathname) ? entry.canonicalSubreddit : undefined;
+        if (fields) feeds.push(newFeed({ ...fields, name, mode: 'open', access: 'free', canonicalSubreddit }, entry.id,
           Number.isSafeInteger(entry.addedAt) && entry.addedAt >= 0 ? entry.addedAt : 0));
         if (feeds.length >= MAX_FEEDS) break;
         continue;
@@ -560,6 +564,20 @@ export function createNews(deps) {
   const settings = () => deps.feedsOf();
   const feedById = id => settings().feeds.find(feed => feed.id === id) ?? null;
 
+  function rememberRedditSpelling(feed, canonicalSubreddit) {
+    // Share the settings queue so a refresh cannot overwrite a simultaneous edit or removal.
+    const run = changing.then(async () => {
+      const saved = feedById(feed.id);
+      if (saved?.url !== feed.url || saved.canonicalSubreddit === canonicalSubreddit) return;
+      const defaultName = `r/${saved.canonicalSubreddit ?? subredditName(new URL(saved.url).pathname)}`;
+      const updated = { ...saved, canonicalSubreddit, ...(saved.name === defaultName && { name: `r/${canonicalSubreddit}` }) };
+      const current = settings();
+      await deps.saveNews({ ...current, feeds: current.feeds.map(row => row.id === feed.id ? updated : row) });
+    });
+    changing = run.catch(() => {});
+    return run;
+  }
+
   function load() {
     return loading ??= (async () => {
       state = { feeds: {}, meters: {} };
@@ -748,8 +766,10 @@ export function createNews(deps) {
         const onChromeList = () => !!(hooks.chromeListed?.(feed.url) || hooks.chromeListed?.(`https://${site || new URL(feed.url).hostname}/`));
         if (isRedditFeed(feed)) {
           const privateFeed = feed.kind === 'reddit-private';
+          const canonical = new URL(feed.url);
+          if (feed.canonicalSubreddit) canonical.pathname = canonical.pathname.replace(/^\/r\/[^/]+/, `/r/${feed.canonicalSubreddit}`);
           if (!privateFeed && hooks.redditChromeReady?.(feed.url)) {
-            const listing = new URL(feed.url);
+            const listing = new URL(canonical);
             listing.searchParams.set('feedViewType', 'compactView');
             const read = async address => {
               const page = await hooks.fetchPage(address, { reddit: 'listing' });
@@ -758,21 +778,28 @@ export function createNews(deps) {
               if (result?.verification) return { verification: true };
               if (result?.denied) return { denied: true };
               if (page.url && !redditListingMatches(feed.url, page.url)) return { reason: 'wrong Reddit listing' };
+              if (result?.canonicalPath) return { canonicalPath: result.canonicalPath };
               return { listing: result };
             };
-            const compact = await read(listing.href);
+            let compact = await read(listing.href);
+            let discovered;
+            if (compact.canonicalPath && compact.canonicalPath !== listing.pathname) {
+              canonical.pathname = listing.pathname = compact.canonicalPath;
+              discovered = subredditName(canonical.pathname);
+              compact = await read(listing.href);
+            }
             if (compact.verification) throw new FeedError('Reddit requires human verification');
             parsed = compact.listing;
             let fallback, standard;
             if ((!parsed && !compact.reason) || (parsed?.html && parsed.items.length < 25)) {
-              const json = new URL(feed.url);
+              const json = new URL(canonical);
               json.pathname = json.pathname.replace(/\/$/, '.json');
               json.searchParams.set('limit', '25');
               json.searchParams.set('raw_json', '1');
               fallback = await read(json.href);
               if (!parsed || fallback.listing?.items.length > parsed.items.length) parsed = fallback.listing;
               if (!parsed && !fallback.verification && !compact.reason) {
-                standard = await read(feed.url);
+                standard = await read(canonical.href);
                 parsed = standard.listing;
                 if (standard.verification) throw new FeedError('Reddit requires human verification');
               }
@@ -780,12 +807,13 @@ export function createNews(deps) {
             if (!parsed && fallback?.verification) throw new FeedError('Reddit requires human verification');
             if (!parsed && (compact.denied || fallback?.denied || standard?.denied)) throw new FeedError('Reddit blocked this browser request');
             if (!parsed && compact.reason) throw Object.assign(new Error('chrome'), { chromeReason: compact.reason });
+            if (parsed?.items.length && discovered) await rememberRedditSpelling(feed, discovered).catch(() => {});
             via = 'chrome';
             http = 200;
           } else {
             // A private URL is sent only to the exact Reddit endpoint, without following redirects.
             // Public listings can redirect to the canonical spelling of the same community.
-            const answer = await deps.fetch(feed.url, { maxBytes: MAX_PAGE_BYTES, timeout: FEED_TIMEOUT_MS,
+            const answer = await deps.fetch(canonical.href, { maxBytes: MAX_PAGE_BYTES, timeout: FEED_TIMEOUT_MS,
               deadline: FEED_DEADLINE_MS, redirects: privateFeed ? 0 : 2,
               ...(!privateFeed && { follow: next => redditListingMatches(feed.url, next) }),
               headers: { 'user-agent': REDDIT_AGENT,
@@ -794,6 +822,7 @@ export function createNews(deps) {
             parsed = parseRedditListing(answer.bytes, { privateFeed, feedUrl: privateFeed ? undefined : feed.url });
             if (parsed?.verification) throw new FeedError('Reddit requires human verification');
             if (parsed?.denied) throw new FeedError('Reddit blocked this browser request');
+            if (parsed?.canonicalPath) parsed = null;
             via = 'fetch';
           }
           if (!parsed) throw new FeedError(privateFeed ? 'private Reddit feed unavailable' : 'Reddit returned no post list');
@@ -1327,8 +1356,10 @@ export function createNews(deps) {
       if (next.feeds.some(feed => feed.id !== id && feed.url === url)) throw fail('feed already added', 409);
       // Preset URL rules belong to the address. Keep the user's feed preferences and its slot.
       const oldPreset = PRESETS[target.preset];
-      const defaultName = target.kind === 'reddit' ? subredditFeed(target.url)?.name : oldPreset?.name ?? new URL(target.url).hostname;
+      const defaultName = target.kind === 'reddit' ? `r/${target.canonicalSubreddit ?? subredditName(new URL(target.url).pathname)}`
+        : oldPreset?.name ?? new URL(target.url).hostname;
       delete target.preset;
+      delete target.canonicalSubreddit;
       if (reddit) {
         target.kind = reddit.kind;
         if (reddit.sort) target.sort = reddit.sort;
