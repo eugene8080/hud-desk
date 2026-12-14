@@ -28,9 +28,9 @@
 // - keep the centre clear: nothing inside `frame.design.global.keepClear` (centred), and nothing past the screen edge;
 // - return a report (slot boxes, text boxes, warnings) so tests can check edges, overlap and the clear centre.
 import type { HudContext, HudData, HudDesign, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
-import type { HudNightMode, HudTextSize, TextPerspective } from '../hud-catalog';
+import type { HudBandOrder, HudJarvisLook, HudNightMode, HudTextSize, TextPerspective } from '../hud-catalog';
 
-export type { HudNightMode, HudTextSize, TextPerspective };
+export type { HudBandOrder, HudJarvisLook, HudNightMode, HudTextSize, TextPerspective };
 export type HudStyleId = string;
 
 // A slot's field resolved through the standard catalogue (the renderer's resolveField).
@@ -57,6 +57,8 @@ export type HudStyleFrame = {
   demo: boolean;
   bridge: boolean;                         // the PC answers (bridge-only slots are already dimmed when it does not)
   perspective?: TextPerspective;           // per-style text perspective ('off' | 'subtle' | 'full', default 'full')
+  bandOrder?: HudBandOrder;                // two-band HUD placement ('fast-top' | 'slow-top', default 'fast-top')
+  jarvisLook?: HudJarvisLook;              // two-band HUD Jarvis presence ('iris' | 'gyro' | 'wave', default 'iris')
   textSize?: HudTextSize;                  // phone-wide HUD small-text size ('normal' | 'large' | 'larger', default 'normal')
   textScale?: number;                      // scale factor for small text (1 | 1.15 | 1.3, default 1)
   night?: boolean;                         // true when Night mode is active (L0 panel interiors, thin outlines, no glow/haze)
@@ -76,6 +78,8 @@ export type HudStyle = {
   resetLabel: string;
   // True when the style offers 'Text perspective: Off / Subtle / Full' in Settings > HUD home.
   perspective?: boolean;
+  // True when the style mounts two dedicated Slow + Fast image containers (Smoked Twin).
+  twoBand?: boolean;
   draw(ctx: HudContext, frame: HudStyleFrame): HudReport;
   // Optional pass on the finished RGBA pixels before the 16-level snap (glow, bloom pillows, fog).
   post?(rgba: Uint8ClampedArray, width: number, height: number, frame: HudStyleFrame): void;

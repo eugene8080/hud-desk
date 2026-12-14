@@ -37,8 +37,9 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const stylesMod = sharedLoader('hud-home/styles/index.ts');
   const jarvisPanelMod = sharedLoader('hud-home/styles/jarvis-panel.ts');
   const jarvisAnimMod = sharedLoader('hud-home/hud-jarvis-anim.ts');
+  const smokedTwinMod = sharedLoader('hud-home/styles/smoked-twin.ts');
   const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-    './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod });
+    './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/smoked-twin': smokedTwinMod });
   const weather = load('hud-home/hud-weather.ts', {});
   return {
     './hud-home/hud-home': home,
@@ -48,6 +49,7 @@ export function hudHomeModules({ fine, glyphs, prop }) {
     './hud-home/hud-jarvis-anim': jarvisAnimMod,
     './hud-home/styles': stylesMod,
     './hud-home/styles/jarvis-panel': jarvisPanelMod,
+    './hud-home/styles/smoked-twin': smokedTwinMod,
     './hud-home/hud-data': data,
     './hud-home/hud-weather': weather,
     // The phone card needs a DOM; the controller harness's stub page has none (tests/hud-home.test.mjs covers it).

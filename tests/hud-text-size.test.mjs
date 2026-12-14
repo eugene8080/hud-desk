@@ -115,6 +115,9 @@ function countNonTextChromeDiff(styleId, normalFrame, normalPixels, scaledFrame,
   } else if (styleId === 'smoked-optics') {
     // Tiny inline cloud icon inside the TL weather text strip (TL pane rim & chamfer remain UNMASKED!).
     paintMask(130, 28, 152, 39);
+  } else if (styleId === 'smoked-twin') {
+    // Tiny inline cloud icon inside the Slow-band weather text strip (pod rims & bar tracks remain UNMASKED!).
+    paintMask(292, 233, 338, 244);
   } else if (styleId === 'rain-archive') {
     // 3 px flanking dashes hugging the "01" index digits at y=274 (rail divider ticks & dashes remain UNMASKED!).
     paintMask(190, 272, 216, 276);
@@ -149,6 +152,10 @@ function assertTextInsideElements(styleId, normalFrame, scaledFrame, keepClear, 
       bl: [26, 176, 184, 272],
       br: [378, 206, 550, 272],
       rail: [199, 256, 378, 272],
+    },
+    'smoked-twin': {
+      fast: [192, 0, 384, 40],
+      slow: [144, 228, 432, 288],
     },
   };
   const smokedGroupOf = slot => {
@@ -188,6 +195,12 @@ function assertTextInsideElements(styleId, normalFrame, scaledFrame, keepClear, 
           `${label}: ${t.slot} "${t.text}" leaves Normal pane ${g} [${box.join(',')}]`,
         );
       }
+    } else if (styleId === 'smoked-twin') {
+      const box = fixedContainers['smoked-twin'][t.slot === 'modules' ? 'fast' : 'slow'];
+      assert.ok(
+        t.x0 >= box[0] && t.x1 <= box[2] && t.y0 >= box[1] && t.y1 <= box[3],
+        `${label}: ${t.slot} "${t.text}" leaves Normal band [${box.join(',')}]`,
+      );
     } else if (styleId === 'vector-ledger' || styleId === 'capital-maven') {
       if (['nvda', 'tcnt', 'stk_1', 'stk_2', 'stk_3', 'stk_4', 'stk_5', 'stk_6', 'msgs', 'agenda', 'coding'].includes(t.slot)) {
         const box = normalBoxes.get(t.slot);
@@ -283,7 +296,7 @@ test('Phone Settings > HUD home shows HUD text size directly under HUD style and
   assert.equal([...after[1].options].find(o => o.selected).value, 'larger');
 });
 
-test('all 7 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 10 contrast, and 0 non-ellipsis clipping across Normal/Large/Larger (Day and Night)', async () => {
+test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 10 contrast, and 0 non-ellipsis clipping across Normal/Large/Larger (Day and Night)', async () => {
   const home = makeHome();
   const maxFillOf = {
     'vector-ledger': 0,
@@ -293,6 +306,7 @@ test('all 7 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
     'phosphor-strata': 2,
     'veil-meridian': 0,
     'prism-chassis': 1,
+    'smoked-twin': 2,
   };
   const smallSlotOf = {
     'vector-ledger': 'msgs',
@@ -302,6 +316,7 @@ test('all 7 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
     'phosphor-strata': 'messages',
     'veil-meridian': 'msgs',
     'prism-chassis': 'msgs',
+    'smoked-twin': 'wx_cond',
   };
   const clockSlotOf = {
     'vector-ledger': 'time',
@@ -311,6 +326,7 @@ test('all 7 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
     'phosphor-strata': 'clock',
     'veil-meridian': 'time',
     'prism-chassis': 'time',
+    'smoked-twin': 'clock',
   };
 
   for (const style of home.styles()) {
@@ -391,11 +407,13 @@ test('all 7 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
           assert.ok(Math.abs(dL - dN) <= 1 && Math.abs(dX - dN) <= 1, `${id}: date size fixed (${dN.toFixed(1)}, ${dL.toFixed(1)}, ${dX.toFixed(1)})`);
         }
 
-        // Small list text strictly grows Normal -> Large -> Larger (measured per character so fixed-width ellipses
+        // Small text strictly grows Normal -> Large -> Larger (measured per character so fixed-width ellipses
         // and tilted perspective bounding boxes do not mask the real glyph growth).
         const wpc = rep => {
-          const r = rep.texts.find(t => t.slot === smallSlotOf[id] && t.text.includes('Alex'));
-          assert.ok(r, `${id}: expected Alex message run in ${smallSlotOf[id]}`);
+          const r = id === 'smoked-twin'
+            ? rep.texts.find(t => t.slot === smallSlotOf[id] && t.text.trim().length >= 4)
+            : rep.texts.find(t => t.slot === smallSlotOf[id] && t.text.includes('Alex'));
+          assert.ok(r, `${id}: expected small text run in ${smallSlotOf[id]}`);
           return (r.x1 - r.x0) / r.text.length;
         };
         const wN = wpc(frames.normal.frame.report), wL = wpc(frames.large.frame.report), wX = wpc(frames.larger.frame.report);
@@ -456,7 +474,10 @@ test('lists drop rows inside their fixed frames when filled with 10 items at Lar
   for (const style of home.styles()) {
     home.setStyle(style.id);
     const listSlot = style.design.slots.find(s => s.kind === 'list' && s.field === 'feed.messages');
-    assert.ok(listSlot, `${style.id} has messages list slot`);
+    if (!listSlot) {
+      assert.equal(style.design.slots.some(s => s.kind === 'list'), false, `${style.id} intentionally has no list slots`);
+      continue;
+    }
     const counts = {};
     for (const size of ['normal', 'large', 'larger']) {
       const ctx = createCanvas(W, H).getContext('2d');

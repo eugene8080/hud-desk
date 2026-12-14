@@ -25,20 +25,45 @@ spins continuously at `10°/frame` (`< 30°` Nyquist limit for 60° hex symmetry
 and proud inner-ring depth parallax (`~6.7–6.9 fps` / `145 ms` target on physical G2); on wake/live it accelerates to
 `18°/frame` with a wider aperture beside the existing 2-row header/words, and settles to a `0°`-tilt locked concentric
 aperture with a 2×2 center pupil on command landing (`final`). Extended `createHudJarvisAnimator`
-(`app/src/hud-home/hud-jarvis-anim.ts`, backward compatible with finite `animate()` callers) with `startLoop`,
-`stopLoop`, `queueInterleaved` (coalesced latest-wins per quadrant, re-entrancy guarded), and 1-for-1 fair interleaving
-so clock, module rail, list, and price updates on `fine-0`/`fine-1`/`fine-3` land within `<= 2` frames (~150 ms pause)
-without starving the iris while keeping strictly 1 SDK write in flight. Added **Settings → Hey Jarvis → Animate idle
-Jarvis mark** (`#wake-idle-anim`, `wake-idle-anim`, default on, 9 languages in `app/src/i18n/*.ts`) and automatic spin
-pause when the glasses screen is off/backgrounded (`FOREGROUND_EXIT`, `glassesAway`) or the HUD is not shown. Verified
-in the official G2 simulator 0.9.5 on merged `main` `02fed1b` (`11.4 ms` median sim `fine-2` write, Dim-14 `L1 = 0 px`
-/ `L2 = 263 px`, `keepClear = 0 px`, live interleaving `maxConcurrent = 1` with exact `fine-2#1 → fine-0 → fine-2#2 →
-fine-1 → fine-2#3 → fine-2#4` order); sent early render preview plus simulator frame strip and 145 ms/frame animated
-GIF (Day, Night, Dim-14, labelled simulator speed) to Telegram. `tsc --noEmit`, Vite production build, focused
-`hud-vl-jarvis-anim.test.mjs` / `hud-jarvis-panel.test.mjs` / `ui.test.mjs` coverage (rotation step, interleaving,
-re-entrancy, off switch, screen-off pause, crisp Dim-14/Night, keepClear), and full `npm test` (`2,131 passed, 2
-skipped, 0 failed`) passed. Documented in [docs/g2-animation.md](g2-animation.md). No beta, push, or merge. Open:
-physical G2 visual & battery check, coordinator merge, and beta release.
+(`app/src/hud-home/hud-jarvis-anim.ts`, backward compatible with finite `animate()` callers including Smoked Twin) with
+`startLoop`, `stopLoop`, `queueInterleaved` (coalesced latest-wins per quadrant, re-entrancy guarded), and 1-for-1 fair
+interleaving so clock, module rail, list, and price updates on `fine-0`/`fine-1`/`fine-3` land within `<= 2` frames
+(~150 ms pause) without starving the iris while keeping strictly 1 SDK write in flight. Added **Settings → Hey Jarvis →
+Animate idle Jarvis mark** (`#wake-idle-anim`, `wake-idle-anim`, default on, 9 languages in `app/src/i18n/*.ts`) and
+automatic spin pause when the glasses screen is off/backgrounded (`FOREGROUND_EXIT`, `glassesAway`) or the HUD is not
+shown. Verified in the official G2 simulator 0.9.5 on merged `main` `64ce2bb` (`11.4 ms` median sim `fine-2` write,
+Dim-14 `L1 = 0 px` / `L2 = 263 px`, `keepClear = 0 px`, live interleaving `maxConcurrent = 1` with exact `fine-2#1 →
+fine-0 → fine-2#2 → fine-1 → fine-2#3 → fine-2#4` order); sent early render preview plus simulator frame strip and
+145 ms/frame animated GIF (Day, Night, Dim-14, labelled simulator speed) to Telegram. `tsc --noEmit`, Vite production
+build, focused `hud-vl-jarvis-anim.test.mjs` / `hud-jarvis-panel.test.mjs` / `hud-style-smoked-twin.test.mjs` /
+`ui.test.mjs` coverage, and full `npm test` passed on merged `main` `64ce2bb`. Documented in
+[docs/g2-animation.md](g2-animation.md). No beta, push, or merge. Open: physical G2 visual & battery check, coordinator
+merge, and beta release.
+
+2026-12-14 UTC worker smoked-twin (Antigravity Gemini 4 Neon, task `task_02d6a0eae5a7`, NOT merged). Built and verified
+the eighth HUD style, **Smoked Twin** (`smoked-twin`, track 2, `twoBand: true`, `app/src/hud-home/styles/smoked-twin.ts`
+and `smoked-twin-jarvis.ts`), a working thin two-band HUD in Smoked Optics frosted mineral-glass language (zero changes
+to the seven existing styles or their seven goldens). Mounts 3 hardware containers total (`fine-input`, `hud-slow`
+`288 × 60` = `17,280 B`, `hud-fast` `192 × 40` = `7,680 B`; `24,960 B` first paint, `-85.0%` vs four quadrants, `188 px`
+continuous clear central sightline, `0 px` in `180 × 110` `keepClear`, `85.7%` clear glass Day / `97.6%` Night &
+Extra dimming 14 with `0` `L1` pixels via `hud-crisp.ts`). Per Eugene's 2026-12-14 thin-band and bars-over-dials
+steering, kept the bands razor-thin (`40 px` Fast, `60 px` Slow), replaced 7 small dials with 6 wide (`128 px`)
+horizontal Smoked Optics capsule bars (`bar_1..bar_6`: `SPX`, `NDX`, `NYSE`, `CL 5H`, `CX 1W`, `G2`; bipolar center-zero
+ticks for signed moves, `1 px` rails + end stops + solid `3 px` fills in Night/Dim-14), and dropped `HSI`, `Claude 1W`,
+and `Cursor MO` from defaults (listless by design; message/code unread icon badges stay inline in the `16 px` Slow
+header; all 13 standard catalogue slots remain swappable in Settings > HUD home). Wired the `~8 fps` (`125 ms`)
+`hud-fast`-only animator (`createHudJarvisAnimator`) in `app/src/main.ts` for 4-frame module orb glide (with wrap) and
+5-frame Hey Jarvis open / live / thinking / answer / 4-frame close while deferring and coalescing Slow-band repaints;
+added three original Smoked Optics Jarvis presences (zero OcuClaw octahedron/orbit reuse: **Frosted Iris** default,
+**Prism Gyro**, **Optical Wave**) plus **Band layout** (`Fast top · Slow bottom` / `Slow top · Fast bottom`) and
+**Jarvis look** pickers in Settings > HUD home localized across all 9 languages. Verified on merged `main` `02fed1b`
+with `scripts/proto-smoked-twin.mjs` + `scripts/smoked-twin-fixture.mjs` in official Even Hub G2 Simulator 0.9.5 (desktop
+IPC, faster than physical BLE: first paint `12.95 ms` median, single Fast `3.75 ms/frame`, single Slow `8.6 ms/frame`,
+4-frame rail glide `391.1 ms` paced with `0` Slow writes, 5-frame Jarvis open `518.1 ms` paced with Slow deferred=`0`
+and drained=`1`), sent thin-band build, 3-Jarvis concepts, and official simulator boards to Telegram, documented in
+[docs/hud-home/styles/smoked-twin.md](hud-home/styles/smoked-twin.md), generated only `tests/golden/hud/smoked-twin.png`,
+and passed `npm --prefix app run build` (`tsc && vite build`), `tests/hud-style-smoked-twin.test.mjs` (`6/6`), and full
+`npm test` (`2,140 passed, 2 skipped, 0 failed`). No beta, push, or merge. Open: physical G2 BLE check, coordinator merge.
 
 2026-12-14 UTC worker hud-visboard (Antigravity Gemini 4 Neon, task `task_ba9a80feb81c`, NOT merged). Built a free,
 pre-distillation visual development board (**Vis-Dev Board 2**, zero G2 pixel or box caps yet, fills and free-width

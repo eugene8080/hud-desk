@@ -84,7 +84,7 @@ import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from '
 import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
-import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
+import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
 import { HUD_STYLE_KEY, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
@@ -96,6 +96,10 @@ import { createHudJarvisAnimator, type HudJarvisAnimator } from './hud-home/hud-
 import {
   VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS, type HudJarvisState,
 } from './hud-home/styles/jarvis-panel';
+import {
+  extractSmokedTwinBands, interpolateRailOrb, SMOKED_TWIN_FAST_FRAME_MS, SMOKED_TWIN_JARVIS_CLOSE_STEPS,
+  SMOKED_TWIN_JARVIS_OPEN_STEPS, SMOKED_TWIN_RAIL_GLIDE_STEPS, smokedTwinLayout, type SmokedTwinJarvisFrame,
+} from './hud-home/styles/smoked-twin';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
@@ -161,7 +165,8 @@ type Screen = (
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
       // The HUD home (2026-12-11): this text screen is the HUD picture (app/src/hud-home/hud-home.ts).
-      hud?: boolean; hudPage?: MirrorState['items']; vlJarvisOpen?: boolean; vlJarvisState?: HudJarvisState; vlBaseTile2?: number[]; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
+      hud?: boolean; hudPage?: MirrorState['items']; vlJarvisOpen?: boolean; vlJarvisState?: HudJarvisState; vlBaseTile2?: number[];
+      twinBandOrder?: HudBandOrder; twinJarvisOpen?: boolean; twinJarvisState?: HudJarvisState; twinJarvisBeat?: number; twinWakeNumbered?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
 let bridge: EvenAppBridge;
 let glassesTransport: ReturnType<typeof createGlassesTransport>;
@@ -1305,6 +1310,10 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     s.vlJarvisOpen = false;
     s.vlJarvisState = undefined;
     s.vlBaseTile2 = undefined;
+    s.twinJarvisOpen = false;
+    s.twinJarvisState = undefined;
+    s.twinJarvisBeat = 0;
+    s.twinWakeNumbered = false;
   }
   // A module list on the glasses is the page the phone's Sessions, Mail or Chats card shows.
   if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
@@ -1367,7 +1376,19 @@ async function show(s: Screen, reloadText = false, repaint = false) {
           ...(s.reader ? { imageObject: [new ImageContainerProperty({ ...STATUS_ICON, xPosition: statusIconX(s.model), zOrderIndex: 4 })] } : {}),
         };
   const fineList = s.kind === 'list' && !!s.fine;
-  if (fine || fineList) page = { containerTotalNum: s.kind === 'text' && (s.comparison === 'fonts' || s.tickerView) ? 6 : 5, ...menu,
+  if (s.kind === 'text' && s.hud && isTwoBandHud(s)) {
+    const twinLayout = smokedTwinLayout(hudHome.bandOrder());
+    s.twinBandOrder = twinLayout.order;
+    page = {
+      containerTotalNum: 3,
+      ...menu,
+      textObject: [new TextContainerProperty({ ...FINE_CAPTURE, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 })],
+      imageObject: [
+        new ImageContainerProperty({ ...twinLayout.slow, zOrderIndex: 1 }),
+        new ImageContainerProperty({ ...twinLayout.fast, zOrderIndex: 2 }),
+      ],
+    } as unknown as typeof page;
+  } else if (fine || fineList) page = { containerTotalNum: s.kind === 'text' && (s.comparison === 'fonts' || s.tickerView) ? 6 : 5, ...menu,
     textObject: [new TextContainerProperty({ ...FINE_CAPTURE, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
       // Compare fonts: Native text in its own container above the tiles. Not the swipe-capturing
       // container: the glasses scroll that one's text on every swipe (G2, 1.0.81).
@@ -4074,7 +4095,15 @@ async function saveHudOverrides(next: HudOverrides) {
   hudHome.setOverrides(next);
   await prefs.set(key, serializeOverrides(next)).catch(e => diag((e as Error).message));
   phoneHud?.render();
-  if (current?.kind === 'text' && current.hud) void repaintHud(current);
+  if (current?.kind === 'text' && current.hud) {
+    if (isTwoBandHud(current) && current.twinBandOrder !== hudHome.bandOrder()) {
+      cancelVlJarvisAnim();
+      await readerWrites;
+      if (current?.kind === 'text' && current.hud) void show(current, false, true);
+    } else {
+      void repaintHud(current);
+    }
+  }
 }
 const HUD_EDIT_ACTION = 1601;
 const HUD_STYLE_ACTION = 1602;
@@ -4120,16 +4149,22 @@ async function setHudTextSize(size: HudTextSize) {
 
 const isVlSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
   s?.kind === 'text' && !!s.hud && hudHome.style().id === 'vector-ledger';
+const isTwoBandHud = (s: Screen | null | undefined): boolean =>
+  s?.kind === 'text' && !!s.hud && !!hudHome.style().twoBand;
 let vlJarvisAnimator: HudJarvisAnimator | undefined;
 let vlJarvisOwner: TextScreen | undefined;
 let vlIrisFrame = 0;
 let vlLoopModeKey: string | undefined;
+let twinFastAnimator: HudJarvisAnimator | undefined;
+let twinFastOwner: TextScreen | undefined;
 
 function cancelVlJarvisAnim() {
   vlJarvisOwner = undefined;
   vlLoopModeKey = undefined;
   vlIrisFrame = 0;
   vlJarvisAnimator?.cancel();
+  twinFastOwner = undefined;
+  twinFastAnimator?.cancel();
 }
 
 function vlCanAnimateHud(s: Screen | null | undefined): s is TextScreen {
@@ -4219,6 +4254,69 @@ function syncVlJarvisLoop(initialDelayMs = VECTOR_LEDGER_JARVIS_FRAME_MS) {
     vlIrisFrame++;
     return hudHome.paintJarvis(vlTileBases(s), { mode: 'listening' }, 0, inkLevel, false, vlIrisFrame, true)[2];
   }, { frameMs: VECTOR_LEDGER_JARVIS_FRAME_MS, initialDelayMs });
+}
+
+function ensureTwinFastAnimator(s: TextScreen): HudJarvisAnimator {
+  if (!twinFastAnimator) {
+    twinFastAnimator = createHudJarvisAnimator({
+      frameMs: SMOKED_TWIN_FAST_FRAME_MS,
+      async sendTile(fastTile: number[]) {
+        const owner = twinFastOwner;
+        if (!owner || current !== owner || !isTwoBandHud(owner)) return false;
+        const page = owner.hudPage;
+        if (page !== glassesState.items) return false;
+        const fast = smokedTwinLayout(owner.twinBandOrder ?? hudHome.bandOrder()).fast;
+        const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...fast, imageData: fastTile }), page);
+        if (result === undefined) return false;
+        if (result !== ImageRawDataUpdateResult.success) {
+          throw new Error(`Glasses rejected HUD fast band (${result}).`);
+        }
+        return owner.hudPage === page && twinFastOwner === owner && current === owner;
+      },
+      onError: e => diag((e as Error).message),
+    });
+  }
+  if (twinFastOwner !== s) {
+    twinFastOwner = s;
+    twinFastAnimator.cancel();
+  }
+  return twinFastAnimator;
+}
+
+function twinJarvisFrameOf(s: TextScreen, state?: HudJarvisState, progress = 1): SmokedTwinJarvisFrame {
+  const look = hudHome.jarvisLook();
+  const active = state ?? s.twinJarvisState;
+  if (active) {
+    const mode = active.mode === 'listening' && progress <= 0.01
+      ? 'listening'
+      : progress < 0.85
+        ? 'wake'
+        : active.mode;
+    return { look, mode, text: active.text, right: active.right, dim: active.dim, progress, phase: s.twinJarvisBeat ?? 0 };
+  }
+  if (wakeHomeOn() && wakeWord.phase() === 'listening') {
+    return { look, mode: 'listening', progress: 0 };
+  }
+  return { look, mode: 'off', progress: 0 };
+}
+
+function stepHudBall(s: TextScreen, step: -1 | 1): boolean {
+  const prev = hudHome.ball();
+  if (!hudHome.cycleBall(step)) return false;
+  if (!isTwoBandHud(s) || s.hudPage !== glassesState.items) {
+    void repaintHud(s);
+    return true;
+  }
+  const next = hudHome.ball();
+  const layout = smokedTwinLayout(s.twinBandOrder ?? hudHome.bandOrder());
+  const jarvis = twinJarvisFrameOf(s);
+  const numbered = !!s.twinWakeNumbered;
+  const frames = SMOKED_TWIN_RAIL_GLIDE_STEPS.map(t => {
+    const { x, trail } = interpolateRailOrb(prev, next, modules.length, t, layout.fast.xPosition, layout.fast.width);
+    return hudHome.renderFastBox({ jarvis, orbX: x, orbTrail: trail, numbered, userLevel: inkLevel });
+  });
+  ensureTwinFastAnimator(s).animate(frames, { frameMs: SMOKED_TWIN_FAST_FRAME_MS });
+  return true;
 }
 
 async function setHudNightMode(mode: HudNightMode) {
@@ -4324,6 +4422,36 @@ async function showHud() {
 async function paintHud(s: TextScreen): Promise<boolean> {
   const page = s.hudPage;
   if (current !== s || page !== glassesState.items) return false;
+  if (isTwoBandHud(s)) {
+    const deferFast = () => twinFastAnimator?.deferHudRepaint(() => { if (s.hudPage === page && current === s) void repaintHud(s); });
+    if (deferFast()) return true;
+    if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
+    const order = s.twinBandOrder ?? hudHome.bandOrder();
+    const layout = smokedTwinLayout(order);
+    const frame = hudHome.frame(inkLevel);
+    const bands = extractSmokedTwinBands(frame.tiles, order);
+    const jarvis = twinJarvisFrameOf(s);
+    const fastTile = jarvis.mode === 'off' && !s.twinWakeNumbered
+      ? bands.fast
+      : hudHome.renderFastBox({ jarvis, numbered: !!s.twinWakeNumbered, userLevel: inkLevel });
+    const bandDefs = [layout.slow, layout.fast];
+    const bandPixels = [bands.slow, fastTile];
+    const images = page.filter(item => item.kind === 'image');
+    const before = bandDefs.map(tile => images.find(item => item.id === tile.containerID && item.name === tile.containerName)?.data);
+    let sent = 0;
+    for (const i of changedTiles(before, bandPixels)) {
+      if (current !== s || s.hudPage !== page || glassesState.items !== page) return false;
+      if (deferFast()) return true;
+      const tile = bandDefs[i];
+      const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: bandPixels[i] }), page);
+      if (result === undefined) continue;
+      if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected HUD ${tile.containerName} (${result}).`);
+      if (i === 1 && s.hudPage === page && isTwoBandHud(s)) twinFastAnimator?.noteExternalTile(bandPixels[1]);
+      sent++;
+    }
+    if (sent) diag(`HUD (2-band): drawn in ${frame.ms} ms, ${sent}/2 band(s) sent`);
+    return current === s;
+  }
   const defer = () => vlJarvisAnimator?.deferHudRepaint(() => { if (s.hudPage === page && current === s) void repaintHud(s); });
   if (isVlSingleTileJarvis(s) && vlJarvisAnimator?.isAnimating() && defer()) {
     return true;
@@ -9413,7 +9541,7 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
     case 'Tab': {
       const step = ev.shiftKey ? -1 : 1;
       if (moduleList && !modulePending) cycleModule(moduleList, step);
-      else if (s.kind === 'text' && s.hud && hudHome.cycleBall(step)) void repaintHud(s);
+      else if (s.kind === 'text' && s.hud) stepHudBall(s, step);
       return true;
     }
     case '?': showKeys(); return true;
@@ -10323,6 +10451,9 @@ async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>) {
       const model = fineListModel(owner, numbered);
       tiles = glassTiles(fineListTiles(model, owner.fine, INK_MAX, owner.selected ?? 0, owner.menuFrame ?? 0));
     } else texts = wakeNativeText(owner, numbered);
+  } else if (owner.hud && isTwoBandHud(owner)) {
+    for (const module of modules) add(() => openFromHud(module));
+    owner.twinWakeNumbered = true;
   } else if (owner.hud && prompt.tiles.length === 4) {
     tiles = wakeHudTiles(prompt.tiles.map(tile => tile.base!), add);
   } else {
@@ -10414,6 +10545,27 @@ function clearWakeCaption(restoreSteady = true) {
       }
     }
     if (caption.tiles?.length && glassesState.items === caption.page) {
+      if (owner?.kind === 'text' && isTwoBandHud(owner)) {
+        const wasOpen = !!owner.twinJarvisOpen;
+        owner.twinJarvisOpen = false;
+        owner.twinJarvisState = undefined;
+        owner.twinWakeNumbered = false;
+        const animator = ensureTwinFastAnimator(owner);
+        const stayListening = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening';
+        if (wasOpen && stayListening) {
+          const closeFrames = SMOKED_TWIN_JARVIS_CLOSE_STEPS.map(p =>
+            hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, { mode: 'listening' }, p), numbered: false, userLevel: inkLevel }));
+          animator.animate(closeFrames, { frameMs: SMOKED_TWIN_FAST_FRAME_MS });
+        } else {
+          const rest = hudHome.renderFastBox({
+            jarvis: { look: hudHome.jarvisLook(), mode: stayListening ? 'listening' : 'off', progress: 0 },
+            numbered: false,
+            userLevel: inkLevel,
+          });
+          animator.sendImmediate(rest);
+        }
+        return;
+      }
       if (isVlSingleTileJarvis(owner)) {
         const wasOpen = !!owner.vlJarvisOpen;
         owner.vlJarvisOpen = false;
@@ -10493,6 +10645,45 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
     if (current !== owner || glassesState.items !== page) return;
     if (owner?.kind === 'text' && owner.hud && owner.hudPage !== page) return;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+
+    // 0. Two-band HUD (Smoked Twin): animate & update ONLY the 192x40 hud-fast container at ~8 fps.
+    if (owner?.kind === 'text' && owner.hud && isTwoBandHud(owner)) {
+      const fastImg = page.find(item => item.kind === 'image' && item.name === 'hud-fast');
+      if (fastImg?.kind === 'image' && fastImg.data) {
+        const msg = heard.trim().replace(/\s+/g, ' ');
+        const st = result?.replace(/\s+/g, ' ').trim();
+        const isFollow = wakeWord.phase() === 'followup' && !msg;
+        const rightTag = isFollow && wakeFollowSeconds !== undefined
+          ? wakeFollowSecondsUnit(wakeFollowSeconds).toUpperCase()
+          : !expires && !st ? 'LIVE' : undefined;
+        const body = msg ? (st ? `${msg} · ${st}` : msg) : (isFollow ? (dim ? '…' : tr('wakeListening')) : st ?? tr('wakeSpeak'));
+        const jarvisState: HudJarvisState = {
+          mode: isFollow ? 'followup' : expires ? 'final' : 'live',
+          text: body,
+          right: rightTag,
+          dim,
+        };
+        owner.twinJarvisState = jarvisState;
+        owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
+        const animator = ensureTwinFastAnimator(owner);
+        animator.noteExternalTile(Array.from(fastImg.data));
+        const numbered = !!owner.twinWakeNumbered && !expires;
+        let finalFast: number[];
+        if (!owner.twinJarvisOpen) {
+          owner.twinJarvisOpen = true;
+          const openFrames = SMOKED_TWIN_JARVIS_OPEN_STEPS.map(p =>
+            hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, jarvisState, p), numbered, userLevel: inkLevel }));
+          finalFast = openFrames[openFrames.length - 1];
+          animator.animate(openFrames, { frameMs: SMOKED_TWIN_FAST_FRAME_MS });
+        } else {
+          finalFast = hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, jarvisState, 1), numbered, userLevel: inkLevel });
+          animator.sendImmediate(finalFast);
+        }
+        caption.tiles = [{ ...fastImg, base: Array.from(fastImg.data), painted: finalFast }];
+        if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+        return;
+      }
+    }
 
     // 1. Pixel pages (pixel lists, pixel text pages, Markets detail, HUD)
     const images = FINE_TILES.map((_, i) => page.find(item => item.name === `fine-${i}`));
@@ -10682,6 +10873,15 @@ async function closeWakePrompt(prompt: NonNullable<typeof wakePrompt>, keepCapti
 
 async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
   const isMounted = () => current === prompt.owner && glassesState.items === prompt.page;
+  if (prompt.owner.kind === 'text' && isTwoBandHud(prompt.owner)) {
+    prompt.owner.twinWakeNumbered = false;
+    if (isMounted() && prompt.owner.twinJarvisState) {
+      const clean = hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(prompt.owner), numbered: false, userLevel: inkLevel });
+      ensureTwinFastAnimator(prompt.owner).sendImmediate(clean);
+    }
+    prompt.texts.length = 0;
+    return;
+  }
   for (const text of prompt.texts.reverse()) {
     if (!isMounted()) return;
     const actual = prompt.page.find(item => item.name === text.name);
@@ -10734,7 +10934,7 @@ function wakePhaseChanged(phase: WakePhase) {
       const page = glassesState.items;
       const tiles: WakeTile[] = page.flatMap(item => {
         if (item.kind !== 'image') return [];
-        return item.name.startsWith('fine-') && item.data ? [{ ...item, base: Array.from(item.data) }] : [];
+        return (item.name.startsWith('fine-') || item.name === 'hud-fast') && item.data ? [{ ...item, base: Array.from(item.data) }] : [];
       });
       const prompt: NonNullable<typeof wakePrompt> = { owner, module: activeModule, page, tiles, texts: [], targets: [], writes: Promise.resolve() };
       wakePrompt = prompt;
@@ -11601,7 +11801,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
   // nothing). A hold leaves the firmware's menu.
   if (s.kind === 'text' && s.hud) {
     if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
-      if (hudHome.cycleBall(type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1)) void repaintHud(s);
+      stepHudBall(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
     } else if (type === OsEventTypeList.CLICK_EVENT) void openFromHud();
     else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       // Exit mode 1 opens a confirmation. Only a host exit event can tell us
@@ -12529,7 +12729,7 @@ async function main() {
     hud: () => hudHome.hud,
     overrides: () => hudHome.overrides(),
     save: saveHudOverrides,
-    styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective })),
+    styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand })),
     style: () => hudHome.style().id,
     setStyle: setHudStyle,
     textSize: () => hudHome.textSize(),

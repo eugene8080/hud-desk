@@ -8,7 +8,7 @@ import { createHud, type HudContext, type HudData, type HudDesign, type HudRende
 import { designFontIds, hudPixelFontsFor, hudVectorFonts } from './hud-fonts';
 import { drawnDesign, useRealMarketHours } from './hud-data';
 import { crispHudContext, HUD_CRISP_START, hudMaskInk, writeHudMask } from './hud-crisp';
-import type { HudTextSize, TextPerspective } from './hud-catalog';
+import type { HudBandOrder, HudJarvisLook, HudTextSize, TextPerspective } from './hud-catalog';
 import type { HudFontSpec, HudRail, HudStyle, HudStyleFrame } from './styles/types';
 
 export type HudCanvas = { ctx: HudContext & { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } };
@@ -66,7 +66,7 @@ export function renderHudFrame(hud: HudRenderer, canvas: HudCanvas, design: HudD
 }
 
 // The frame a style draws from (styles/types.ts HudStyleFrame).
-export function styleFrame(hud: HudRenderer, design: HudDesign, data: HudData, opts: { bridge: boolean; demo?: boolean; now?: number; perspective?: TextPerspective; textSize?: HudTextSize; night?: boolean }): HudStyleFrame {
+export function styleFrame(hud: HudRenderer, design: HudDesign, data: HudData, opts: { bridge: boolean; demo?: boolean; now?: number; perspective?: TextPerspective; bandOrder?: HudBandOrder; jarvisLook?: HudJarvisLook; textSize?: HudTextSize; night?: boolean }): HudStyleFrame {
   const rail: HudRail = {
     modules: Array.isArray(data.modules) ? (data.modules as string[]) : [],
     module: typeof data.module === 'number' ? data.module : 0,
@@ -78,6 +78,8 @@ export function styleFrame(hud: HudRenderer, design: HudDesign, data: HudData, o
   return {
     design, data, rail, hud, bridge: opts.bridge, demo: !!opts.demo, now: opts.now ?? 0,
     perspective: opts.perspective ?? 'full',
+    bandOrder: opts.bandOrder,
+    jarvisLook: opts.jarvisLook,
     textSize,
     textScale,
     night: !!opts.night,
@@ -92,14 +94,14 @@ export function styleFrame(hud: HudRenderer, design: HudDesign, data: HudData, o
 // One frame of any style: dim missing slots, draw, the style's pixel pass, the 16-level snap, the four tiles.
 export function renderStyleFrame(style: HudStyle, hud: HudRenderer, canvas: HudCanvas, design: HudDesign, data: HudData,
   opts: { bridge: boolean; demo?: boolean; userLevel?: number; now?: () => number; perspective?: TextPerspective;
-    textSize?: HudTextSize; night?: boolean; crisp?: boolean }): HudFrame {
+    bandOrder?: HudBandOrder; jarvisLook?: HudJarvisLook; textSize?: HudTextSize; night?: boolean; crisp?: boolean }): HudFrame {
   const now = opts.now ?? Date.now;
   const start = now();
   const brightness = opts.userLevel ?? INK_MAX;
   const crisp = opts.crisp || opts.night || brightness <= HUD_CRISP_START;
   const drawn = drawnDesign(design, data, hud, opts.bridge);
   const frame = styleFrame(hud, drawn, data, { bridge: opts.bridge, demo: opts.demo, now: start,
-    perspective: opts.perspective, textSize: opts.textSize, night: crisp });
+    perspective: opts.perspective, bandOrder: opts.bandOrder, jarvisLook: opts.jarvisLook, textSize: opts.textSize, night: crisp });
   canvas.ctx.save();
   canvas.ctx.fillStyle = '#000';
   canvas.ctx.fillRect(0, 0, SCREEN.width, SCREEN.height);

@@ -93,11 +93,12 @@ for (const style of home.styles()) {
     };
 
     // Day Normal: listening, live, final Not a command, follow-up dim chatter
+    const isIntegratedPod = id === 'smoked-twin';
     home.setNightMode('off');
     home.setTextSize('normal');
     home.setOverrides({ textPerspective: 'full' });
     const dayBase = home.frame().tiles;
-    checkRectCleanOnBase(dayBase, rect, 'day-normal');
+    if (!isIntegratedPod) checkRectCleanOnBase(dayBase, rect, 'day-normal');
     const listen = home.paintJarvis(dayBase, { mode: 'listening' });
     const live = home.paintJarvis(dayBase, { mode: 'live', text: 'open coding', right: 'LIVE' });
     const unmatched = home.paintJarvis(dayBase, { mode: 'final', text: 'Not a command' });
@@ -130,7 +131,7 @@ for (const style of home.styles()) {
       home.setTextSize(sz);
       const szBase = home.frame().tiles;
       const szRect = hudJarvisRect(id, 'full', sz);
-      if (!isVlBottomLeft) checkRectCleanOnBase(szBase, szRect, sz);
+      if (!isVlBottomLeft && !isIntegratedPod) checkRectCleanOnBase(szBase, szRect, sz);
       const szLive = home.paintJarvis(szBase, { mode: 'live', text: 'open coding', right: 'LIVE' });
       checkKeepClearZero(szLive, sz);
       checkUntouchedTilesIdentical(szBase, szLive, sz);
