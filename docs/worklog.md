@@ -20,8 +20,9 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 the G2 display test under phone Settings → Help → Advanced → Diagnostics. It runs four sparse bitmap sizes at
 the center and corner, one native text reveal and the same reveal over a static bitmap. The official simulator
 completed all ten cases and verified motion, layer order, the copy payload, phone cancellation and double-tap
-return. The production build passed. The full suite passed with 2,091 successes and two skips before the last
-rejection-handling addition, and all five focused tests passed after it. Documented 12 additional stock SDK
+return. The full suite passed with 2,091 successes and two skips before the last rejection-handling addition.
+On the branch with `main` merged through `e6e3730`, the production build, 29 focused tests and a repeat of the
+ten-case official simulator run passed. Documented 12 additional stock SDK
 projects and the approximately 4 visible fps counted on the wearer's G2 in OcuClaw. Its public source shows a
 picture plate and mesh payload, with the particular scene's client calls still unverified. No third-party app was
 installed or run. Beta release and a physical diagnostic run are open. See `docs/g2-animation.md`.
