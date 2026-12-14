@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.328 (app only, bridge 1.0.327): worker settings-compact (Antigravity Gemini 4 Neon, 15a7b85) merged, from Eugene's 2026-12-14 screenshots (select pills as tall as a row; Ollama card's five rows a quarter of the screen; API key and Saved on PC on separate rows): 30 px selects inside 44 px rows, tighter rows, one-row saved API key (chip + Replace / Remove + one hint), inline label rows across Connection, Email, Markets, Reader, HUD weather, Local or cloud AI and Hey Jarvis. At 390 px: Settings 3,650 -> 3,097 px, Ollama card 467 -> 323 px, Markets 793 -> 560 px; no overflow at 390 px (dark, light, German) and 320 px. News feeds part left to worker news-card. Full suite 2,057 passed, 2 skipped (worker). Open: his phone check.
+
 2026-12-14 UTC worker settings-compact (Antigravity Gemini 4 Neon, task `task_90ceae688130`, NOT merged). Made every
 Settings card (excluding Settings > Reader > News feeds, owned by worker news-card) and every phone module page
 (Coding, Email, Messaging, Reader, AI Chat, Markets, plus Reply and New email) visually compact across dark and light
