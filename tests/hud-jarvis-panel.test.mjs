@@ -58,9 +58,13 @@ for (const style of home.styles()) {
     home.setStyle(id);
     const rect = HUD_JARVIS_RECTS[id];
     const isBottomLeft = hasBottomLeftJarvis(id);
+    const isBelowDock = id === 'prism-chassis';
     if (isBottomLeft) {
       assert.ok(rect && rect.x >= 0 && rect.x + rect.w <= 288 && rect.y >= 144 && rect.y + rect.h <= 288,
         `${id}: panel stays strictly inside bottom-left quadrant fine-2`);
+    } else if (isBelowDock) {
+      assert.ok(rect.x < 288 && rect.x + rect.w > 288 && rect.y >= 144 && rect.y + rect.h <= 288,
+        'Prism caption crosses the lower quadrant seam under the dock');
     } else {
       assert.ok(rect && rect.y + rect.h <= 84, `${id}: panel stays strictly in top half`);
     }
@@ -76,7 +80,7 @@ for (const style of home.styles()) {
       assert.equal(lit, 0, `${id} ${label}: keepClear must stay 100% L0`);
     };
 
-    const untouchedTiles = isBottomLeft ? [0, 1, 3] : [2, 3];
+    const untouchedTiles = isBelowDock ? [0, 1] : isBottomLeft ? [0, 1, 3] : [2, 3];
     const checkUntouchedTilesIdentical = (baseTiles, nextTiles, label) => {
       for (const ti of untouchedTiles) {
         for (let p = 0; p < baseTiles[ti].length; p++) {
@@ -138,13 +142,13 @@ for (const style of home.styles()) {
     }
 
     // Perspective variants for Veil Meridian & Prism Chassis (with zero overlap on each perspective's base)
-    if (style.hasPerspective) {
+    if (style.perspective) {
       home.setTextSize('normal');
       for (const p of ['off', 'subtle', 'full']) {
         home.setOverrides({ textPerspective: p });
         const pBase = home.frame().tiles;
         const pRect = hudJarvisRect(id, p);
-        checkRectCleanOnBase(pBase, pRect, `perspective-${p}`);
+        if (!isBottomLeft) checkRectCleanOnBase(pBase, pRect, `perspective-${p}`);
         const c = createCanvas(W, H).getContext('2d');
         const pLive = paintHudJarvisTiles(pBase, c, id, { mode: 'live', text: 'open coding', right: 'LIVE' }, { perspective: p });
         checkKeepClearZero(pLive, `perspective-${p}`);
@@ -178,7 +182,7 @@ for (const style of home.styles()) {
           assert.ok(scaled.every(tile => tile.every(byte => byte % 17 === 0 && (level === 15 || byte !== 17))));
           const dimmedBase = base.map(tile => scaleGlassPixels(tile, level));
           const composited = home.paintJarvis(dimmedBase, state, undefined, level);
-          const changed = hasBottomLeftJarvis(id) ? [2] : [0, 1];
+          const changed = id === 'prism-chassis' ? [2, 3] : hasBottomLeftJarvis(id) ? [2] : [0, 1];
           for (const [i, tile] of dimmedBase.entries()) {
             if (!changed.includes(i)) assert.ok(tile.every((byte, p) => byte === composited[i][p]));
           }

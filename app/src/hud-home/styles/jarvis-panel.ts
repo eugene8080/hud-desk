@@ -12,7 +12,7 @@ import {
   frostedIrisListeningDots, frostedIrisPose, rasterizeFrostedIris,
 } from './frosted-iris';
 import { phosphorMessageRows } from './phosphor-strata';
-import { PRISM_NIGHT_OUTLINE_LEVEL, prismHomography } from './prism-chassis';
+import { PRISM_JARVIS_BOUNDS } from './prism-chassis';
 import { DEFAULT_SMOKED_TWIN_BAND_ORDER, DEFAULT_SMOKED_TWIN_JARVIS_LOOK, drawSmokedTwinJarvis, smokedTwinLayout } from './smoked-twin-jarvis';
 import { drawWarpedRun, type TextWarpSpec } from './text-warp';
 import { leftArcX, veilMessageRows, veilSideWarp } from './veil-meridian';
@@ -64,7 +64,7 @@ export const HUD_JARVIS_RECTS: Record<HudStyleId, { x: number; y: number; w: num
   'smoked-optics':   smokedOpticsJarvisLayout('normal', false).rect,
   'phosphor-strata': phosphorJarvisLayout('normal', false).rect,
   'veil-meridian':   veilJarvisLayout('normal', false, 'full').rect,
-  'prism-chassis':   { x: 173, y: 31, w: 230, h: 20 },
+  'prism-chassis':   PRISM_JARVIS_BOUNDS,
   'smoked-twin':     smokedTwinLayout('fast-top').jarvisRect,
 };
 
@@ -192,14 +192,6 @@ export function hudJarvisRect(
   const msgLayout = msgJarvisLayouts.get(styleId);
   if (msgLayout) return msgLayout(textSize, false, perspective).rect;
   if (styleId === 'smoked-twin') return smokedTwinLayout(bandOrder).jarvisRect;
-  if (styleId === 'prism-chassis') {
-    const lh = prismHomography('left', perspective);
-    const [innerLeftX, yMidRaw] = lh.forward(186, 21.5);
-    const x = Math.ceil(innerLeftX) + 3;
-    const w = W - x * 2;
-    const y = Math.floor(yMidRaw) - 10;
-    return { x, y, w, h: 20 };
-  }
   return HUD_JARVIS_RECTS[styleId] ?? HUD_JARVIS_RECTS['vector-ledger'];
 }
 
@@ -235,7 +227,7 @@ export function hudJarvisPalette(style: HudStyleId, night: boolean, design?: Hud
     case 'veil-meridian':
       return { label: slotInk('msgs', 15), body: slotInk('msgs', 15), rule: 8, mark: 11 };
     case 'prism-chassis':
-      return { label: slotInk('mtg1', 15), body: slotInk('mtg2', 15), rule: night ? PRISM_NIGHT_OUTLINE_LEVEL : 7, mark: 8 };
+      return { label: 15, body: 14, rule: 8, mark: 12 };
     case 'smoked-twin':
       return { label: 15, body: 15, rule: night ? 10 : 6, mark: 15 };
     default:
@@ -490,16 +482,13 @@ function drawMsgJarvis(
 // Draw a style's approved Jarvis element onto a 576 x 288 2D Canvas context.
 function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, state: HudJarvisState,
   opts: HudJarvisOptions, msgLayout?: MsgJarvisLayout): void {
-  const { night = false, crisp = false, textSize = 'normal', perspective = 'full', progress } = opts;
+  const { night = false, crisp = false, textSize = 'normal', progress } = opts;
   const isListen = state.mode === 'listening';
   const dim = !!state.dim;
   const text = (state.text ?? '').trim();
   const right = (state.right ?? '').trim();
-  const k = sizeScale(textSize);
   const ink = (n: number) => `rgb(0,${inkByte(n)},0)`;
   const palette = hudJarvisPalette(styleId, night, opts.design);
-  const tagLevel = palette.label;
-  const bodyLevel = dim ? Math.max(palette.rule, palette.body - 3) : palette.body;
 
   ctx.save();
   if (msgLayout) {
@@ -528,90 +517,6 @@ function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, 
       textSize,
       ink,
     });
-  } else {
-    // Round 2 Prism Chassis: centered on dock axis x=288; yMid tracks projected BLADE_TL/TR inner nose center (Off 21.5 / Subtle 32.5 / Full 41.0).
-    const cx = 288;
-    const leftH = prismHomography('left', perspective);
-    const [innerLeftX, yMidRaw] = leftH.forward(186, 21.5);
-    const yMid = Math.round(yMidRaw * 2) / 2;
-    const availW = Math.max(140, Math.floor((cx - innerLeftX - 12) * 2));
-
-    const tagCap = +(5.2 * Math.min(k, 1.18)).toFixed(2);
-    const bodyCap = +(4.9 * k).toFixed(2);
-    const tagFont = fontCss('chakra', tagCap, 600);
-    const bodyFont = fontCss('chivo', bodyCap, 500);
-    const baseY = Math.round(yMid + bodyCap / 2);
-    const optMid = baseY - bodyCap / 2;
-    const words = isListen ? 'LISTENING' : (text || 'SPEAK…').toUpperCase();
-    const rightStr = right ? ` · ${right.toUpperCase()}` : '';
-    // Small projected outline text loses thin stems after quantization. Use the existing integer-pixel
-    // glyphs here at the deepest settings, keeping the outline font for characters outside that bitmap.
-    const bitmapText = crisp && Array.from(`${words}${right}`).every(ch => getSciMap().has(ch.codePointAt(0)!));
-    const measure = (string: string) => bitmapText ? sciWidth(string) : Math.ceil(ctx.measureText(string).width);
-    const print = (string: string, x: number, level: number) => {
-      ctx.fillStyle = ink(level);
-      if (bitmapText) drawSciText(ctx, string, x, optMid, 'left', availW);
-      else ctx.fillText(string, x, baseY);
-    };
-
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-    ctx.font = tagFont;
-    const tagW = measure('JARVIS');
-    const pipW = 8;
-    const sepTxt = ' · ';
-    ctx.font = bodyFont;
-    const sepW = measure(sepTxt);
-    const rightW = measure(rightStr);
-    const bodyWidth = availW - pipW - tagW - sepW - rightW - 20;
-    const bodyTxt = bitmapText ? fitSci(words, bodyWidth) : fitText(ctx, words, bodyWidth);
-    const bodyW = measure(bodyTxt);
-
-    const totalW = pipW + tagW + sepW + bodyW + rightW;
-    const x0 = Math.round(cx - totalW / 2);
-
-    // Whisper-thin 8 px alignment ticks pointing outward toward blade noses on optical midline (no box!)
-    ctx.fillStyle = ink(palette.rule);
-    ctx.fillRect(x0 - 12, Math.round(optMid), 8, 1);
-    ctx.fillRect(x0 + totalW + 4, Math.round(optMid), 8, 1);
-
-    // Faceted 4-point diamond pip (outline in Listening & Night, filled in Day Active)
-    const dx = x0 + 2.5, dy = optMid, dr = 2.4;
-    if (crisp) {
-      const dotX = Math.round(dx), dotY = Math.round(dy);
-      ctx.fillStyle = ink(palette.mark);
-      for (let row = -2; row <= 2; row++) {
-        const half = 2 - Math.abs(row);
-        if (!night && !isListen) ctx.fillRect(dotX - half, dotY + row, 2 * half + 1, 1);
-        else {
-          ctx.fillRect(dotX - half, dotY + row, 1, 1);
-          ctx.fillRect(dotX + half, dotY + row, 1, 1);
-        }
-      }
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(dx, dy - dr);
-      ctx.lineTo(dx + dr, dy);
-      ctx.lineTo(dx, dy + dr);
-      ctx.lineTo(dx - dr, dy);
-      ctx.closePath();
-      if (!night && !isListen) {
-        ctx.fillStyle = ink(palette.mark);
-        ctx.fill();
-      } else {
-        ctx.strokeStyle = ink(palette.mark);
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-    }
-
-    ctx.font = tagFont;
-    print('JARVIS', x0 + pipW, tagLevel);
-
-    ctx.font = bodyFont;
-    print(sepTxt, x0 + pipW + tagW, palette.rule);
-    print(bodyTxt, x0 + pipW + tagW + sepW, bodyLevel);
-    if (rightStr) print(rightStr, x0 + pipW + tagW + sepW + bodyW, bodyLevel);
   }
   ctx.restore();
 }
@@ -642,6 +547,78 @@ function fullToTiles(full: Uint8Array): number[][] {
   });
 }
 
+// Only the iris patch is rasterized for a spin frame. The rest of fine-2 already contains the current message list
+// and the left part of the caption, and the spin loop never touches fine-3.
+export function spinPrismJarvisTile(
+  tile: readonly number[], state: HudJarvisState, opts: HudJarvisOptions,
+): number[] {
+  const { x, y, h } = PRISM_JARVIS_BOUNDS;
+  const markWidth = FROSTED_IRIS_BOX_W;
+  const fine = FINE_TILES[2];
+  const out = tile.slice();
+  const userLevel = opts.userLevel ?? INK_MAX;
+  const crisp = opts.crisp || opts.night || userLevel <= HUD_CRISP_START;
+  const palette = hudJarvisPalette('prism-chassis', !!opts.night, opts.design);
+  const offset = (px: number, py: number) => (py - fine.yPosition) * fine.width + px - fine.xPosition;
+  for (let py = y; py < y + h; py++) out.fill(0, offset(x, py), offset(x + markWidth, py));
+  const pose = frostedIrisPose(state.mode, opts.irisFrame ?? 0, opts.progress);
+  rasterizeFrostedIris(x + markWidth / 2, y + h / 2, FROSTED_IRIS_RADIUS, pose, palette, !!crisp,
+    { x0: x, y0: y, x1: x + markWidth, y1: y + h }, (px, py, level) => {
+      out[offset(px, py)] = crisp ? hudMaskInk(userLevel, !!opts.night) : scaleGlassPixel(inkByte(level), userLevel);
+    });
+  return out;
+}
+
+function paintPrismJarvisTiles(
+  baseTiles: readonly (readonly number[])[], ctx: HudContext | null | undefined,
+  state: HudJarvisState, opts: HudJarvisOptions,
+): number[][] {
+  const full = tilesToFull(baseTiles);
+  const { x, y, w, h } = PRISM_JARVIS_BOUNDS;
+  const textX = x + 32;
+  const textW = x + w - textX;
+  const label = state.mode === 'listening' ? 'Jarvis: listening' : `Jarvis: ${state.text?.trim() || 'Speak…'}`;
+  const tag = state.mode === 'listening' ? '' : state.right?.trim().toUpperCase() ?? '';
+  const userLevel = opts.userLevel ?? INK_MAX;
+  const crisp = opts.crisp || opts.night || userLevel <= HUD_CRISP_START;
+  const maskInk = hudMaskInk(userLevel, !!opts.night);
+  const c2d = ctx as CanvasRenderingContext2D | null | undefined;
+  if (c2d && typeof c2d.getImageData === 'function' && typeof c2d.measureText === 'function') {
+    c2d.save();
+    c2d.fillStyle = '#000';
+    c2d.fillRect(textX, y, textW, h);
+    const draw = crisp ? crispHudContext(c2d) : c2d;
+    const cap = Math.min(8, 6.5 * sizeScale(opts.textSize));
+    draw.font = fontCss('blexmono', cap, 400);
+    draw.textBaseline = 'alphabetic';
+    draw.textAlign = 'left';
+    const tagText = fitText(draw, tag, 38);
+    const tagW = tagText ? Math.ceil(draw.measureText(tagText).width) : 0;
+    const body = fitText(draw, label, textW - (tagW ? tagW + 6 : 0));
+    const baseline = Math.round(y + h / 2 + cap / 2);
+    draw.fillStyle = state.dim ? 'rgb(0,153,0)' : 'rgb(0,255,0)';
+    draw.fillText(body, textX, baseline);
+    if (tagText) draw.fillText(tagText, x + w - tagW, baseline);
+    c2d.restore();
+    const { data } = c2d.getImageData(textX, y, textW, h);
+    if (crisp) writeHudMask(data, maskInk, full, textW, h, W, y * W + textX);
+    else for (let row = 0; row < h; row++) for (let col = 0; col < textW; col++) {
+      const level = Math.round(data[(row * textW + col) * 4 + 1] / 17);
+      full[(y + row) * W + textX + col] = scaleGlassPixel(inkByte(level), userLevel);
+    }
+  } else {
+    const surface = new Surface('scientifica', crisp ? maskInk : scaleGlassPixel(inkByte(15), userLevel));
+    surface.pixels.set(full);
+    surface.rect(textX, y, textW, h, 0);
+    const cols = Math.floor(textW / 5);
+    surface.text(fitSci(tag ? `${label} ${tag}` : label, textW), textX, y + 4, cols);
+    full.set(surface.pixels);
+  }
+  const tiles = fullToTiles(full);
+  tiles[2] = spinPrismJarvisTile(tiles[2], state, opts);
+  return tiles;
+}
+
 // Composite the style's themed Jarvis element onto baseTiles strictly within its caption rect.
 // The bottom-left list captions change only fine-2.
 export function paintHudJarvisTiles(
@@ -651,6 +628,7 @@ export function paintHudJarvisTiles(
   state: HudJarvisState,
   opts: HudJarvisOptions = {},
 ): number[][] {
+  if (styleId === 'prism-chassis') return paintPrismJarvisTiles(baseTiles, ctx, state, opts);
   const full = tilesToFull(baseTiles);
   const userLevel = opts.userLevel ?? INK_MAX;
   const crisp = opts.crisp || opts.night || userLevel <= HUD_CRISP_START;

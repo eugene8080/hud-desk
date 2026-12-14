@@ -6655,6 +6655,38 @@ for (const styleId of ['vector-ledger', 'capital-maven', 'rain-archive']) {
   });
 }
 
+test('Prism Chassis sends the steady second tile on cue changes and spins only fine-2', async () => {
+  const h = await harness(3, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { modules: ['coding', 'email', 'chat'], wakeWord: true },
+    storage: { 'wake-word-enabled': 'on', 'hud-start': 'on', 'hud-style': 'prism-chassis' },
+    wakeWord: async (_id, action) => ({ detected: action === 'score', capture: true }),
+  });
+  for (const tile of ['fine-2', 'fine-3']) assert.ok(h.images.some(frame => frame.containerName === tile));
+  const spin = async () => {
+    const start = h.images.length;
+    for (let i = 0; i < 6 && h.images.length < start + 2; i++) {
+      const tick = [...h.timeouts.entries()].find(([, t]) => t.delay <= 145);
+      assert.ok(tick, 'expected Prism iris timer');
+      h.timeouts.delete(tick[0]);
+      tick[1].fn();
+      await h.flush();
+    }
+    const frames = h.images.slice(start);
+    assert.equal(frames.map(frame => frame.containerName).join(','), 'fine-2,fine-2');
+    assert.ok(frames[0].imageData.some((pixel, i) => pixel !== frames[1].imageData[i]));
+  };
+  await spin();
+  const beforeCue = h.images.length;
+  h.audio(5120);
+  await h.flush();
+  assert.ok(h.images.slice(beforeCue).some(frame => frame.containerName === 'fine-3'), 'cue changes the steady caption');
+  await spin();
+  const beforeClose = h.images.length;
+  await h.back();
+  await h.flush();
+  assert.ok(h.images.slice(beforeClose).some(frame => frame.containerName === 'fine-3'), 'closing restores the steady caption');
+});
+
 test('Smoked Twin idle iris uses only the fast band and pauses with the setting and foreground', async () => {
   const h = await harness(3, true, 'tap', '', 0, false, '', '', '', {
     capabilities: { modules: ['coding', 'email', 'chat'], wakeWord: true },

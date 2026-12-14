@@ -33,6 +33,7 @@ const {
 const {
   HUD_JARVIS_RECTS,
   paintHudJarvisTiles,
+  spinPrismJarvisTile,
   VECTOR_LEDGER_JARVIS_CLOSE_STEPS,
   VECTOR_LEDGER_JARVIS_FRAME_MS,
   VECTOR_LEDGER_JARVIS_OPEN_STEPS,
@@ -181,6 +182,46 @@ test('Vector Ledger Jarvis sits inside bottom-left MSG last 2 rows (fine-2 only)
       let litInClear = 0;
       for (let y = ky0; y < ky1; y++) for (let x = kx0; x < kx1; x++) if (full[y * W + x] > 0) litInClear++;
       assert.equal(litInClear, 0, `night=${night} size=${sz}: keepClear 0 px`);
+    }
+  }
+});
+
+test('Prism Chassis keeps its complete message drawer and a fixed under-dock caption', () => {
+  const home = makeHome();
+  home.setStyle('prism-chassis');
+  const style = home.style();
+  const design = demoDesign(style.design);
+  const ctx = createCanvas(W, H).getContext('2d');
+  const { x, y, w, h } = HUD_JARVIS_RECTS['prism-chassis'];
+  const caption = tiles => regionPixels(tilesToFull(tiles), x, y, x + w, y + h);
+  for (const perspective of ['off', 'subtle', 'full']) {
+    for (const [night, userLevel] of [[false, 15], [true, 15], [false, 1]]) {
+      const opts = { perspective, night, userLevel, irisFrame: 0 };
+      const makeBase = count => {
+        const demo = hudDemoInputs(NOW);
+        const messages = Array.from({ length: count }, (_, row) => ({ from: 'Demo', text: `Message ${count - row}` }));
+        const data = hudData(design, { ...demo, messages, now: NOW, offsetMinutes: 60, modules: MODULES, active: 0, ball: 0 });
+        return renderStyleFrame(style, home.hud, { ctx }, design, data, { ...opts, demo: true, bridge: true, now: () => NOW });
+      };
+      const full = makeBase(4);
+      assert.equal(full.report.texts.filter(text => text.slot === 'msgs' && text.text.includes('Message')).length, 3);
+      const state = { mode: 'listening' };
+      const paint = (base, next = state, frame = 0) => paintHudJarvisTiles(base.tiles, ctx, style.id, next, { ...opts, irisFrame: frame });
+      const idle = paint(full);
+      assert.deepEqual(plain(changedTiles(full.tiles, idle)), [2, 3]);
+      for (const count of [0, 1, 3]) assert.deepEqual(caption(paint(makeBase(count))), caption(idle));
+      const spun = paint(full, state, 1);
+      assert.deepEqual(plain(changedTiles(idle, spun)), [2]);
+      assert.deepEqual(spinPrismJarvisTile(idle[2], state, { ...opts, irisFrame: 1 }), spun[2]);
+      const active = paint(full, { mode: 'live', text: 'Open Markets', right: 'LIVE' });
+      assert.deepEqual(plain(changedTiles(idle, active)), [2, 3]);
+      if (userLevel === 1) assert.deepEqual([...new Set(caption(active))].sort(), [0, 34]);
+      const basePixels = tilesToFull(full.tiles);
+      const activePixels = tilesToFull(active);
+      assert.ok(activePixels.every((pixel, p) => {
+        const px = p % W, py = Math.floor(p / W);
+        return (px >= x && px < x + w && py >= y && py < y + h) || pixel === basePixels[p];
+      }), 'the caption preserves all pixels outside the below-dock strip');
     }
   }
 });

@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_8b728b603061`, NOT merged). Implemented the approved
+Prism Chassis option B. The 18 px Frosted Iris stays under the module dock in `fine-2`. The steady Blex Mono
+caption extends into `fine-3`, which gets a caption write only when its pixels change. The module dock rises
+only where needed in Off/Subtle/Full, and the lower-left drawer retains all three message rows. The iris loop
+updates only its patch and preserves numbered wake targets on the dock. Updated only the Prism Chassis golden.
+Official G2 Simulator 0.9.5 on `main` `8b6d89d`: 57 flattened Day/Night/Dim-14 frames per perspective, three
+guarded 19-frame GIFs, nine `fine-3` caption writes per run for the three caption changes in each display mode,
+one SDK write in flight, zero Dim-14 L1 and zero lit `keepClear` pixels. Sent the full HUD with an incoming
+message and the Full-perspective GIF to Telegram. Physical G2 validation and coordinator merge remain open.
+
 2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, tasks `task_c333f079b8c6` / `task_6983f06f9079`, NOT merged). Added an original
 2026-12-14 UTC beta 1.0.346 (app only, bridge 1.0.334): worker boot-jarvis (Antigravity Gemini 4 Neon, 7d72e39) merged, Eugene approved the concept: the opening page shows Wireframe Resolve (a wireframe that draws itself and resolves into the Frosted Iris, 144x96 image) beside native Starting HUD Desk and Connecting while the app connects; the 2-container bootstrap page is unchanged and the animation is cut the moment the first real screen is ready; Settings > Glasses display > Opening animation (on by default, nine languages). The Even app's own pre-launch line Starting HUD Desk cannot be drawn into (no SDK API; zero lit pixels in the simulator before our startup page). Simulator start-to-first-screen with it off vs on: 107 vs 104 ms, 449 vs 448 ms, 885 vs 844 ms at 50 / 400 / 800 ms bridge delays. Full suite 2,151 passed, 2 skipped (worker). Open: his G2 check and the Diagnostics startup line.
 

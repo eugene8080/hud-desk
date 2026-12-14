@@ -14,14 +14,17 @@ import { createHudJarvisAnimator } from '../app/src/hud-home/hud-jarvis-anim.ts'
 import { HUD_STYLE_FACTORIES } from '../app/src/hud-home/styles/index.ts';
 import { HUD_DESIGN } from '../app/src/hud-home/hud-design.ts';
 import {
-  HUD_JARVIS_RECTS, paintHudJarvisTiles, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS,
+  HUD_JARVIS_RECTS, paintHudJarvisTiles, spinPrismJarvisTile, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS,
 } from '../app/src/hud-home/styles/jarvis-panel.ts';
 import { checkPage } from '../app/src/page-limits.ts';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const assert = (value, message) => { if (!value) throw new Error(message); };
 
-const styleId = new URLSearchParams(location.search).get('style') ?? 'vector-ledger';
+const settings = new URLSearchParams(location.search);
+const styleId = settings.get('style') ?? 'vector-ledger';
+const perspective = settings.get('perspective') ?? 'full';
+const prism = styleId === 'prism-chassis';
 const { factory } = HUD_STYLE_FACTORIES.find(({ id }) => id === styleId);
 const style = factory(hudRenderer(HUD_DESIGN));
 const design = demoDesign(style.design);
@@ -56,7 +59,7 @@ const makeBase = ({ night = false, userLevel = INK_MAX, now = baseNow, newMessag
   }
   const data = hudData(design, { ...demo, now, offsetMinutes, modules, active: 0, ball: 0 });
   return renderStyleFrame(style, hud, { ctx }, design, data, {
-    bridge: true, demo: true, night, userLevel, now: () => now,
+    bridge: true, demo: true, night, userLevel, perspective, now: () => now,
   }).tiles;
 };
 
@@ -138,6 +141,7 @@ await mountPage();
 
 // Each mode shows the same progression and iris poses.
 const fine2Times = [];
+let companionWrites = 0;
 const activeState = { mode: 'live', text: 'Open Markets', right: 'LIVE' };
 for (const [mode, base, night, userLevel] of [
   ['day', dayBase, false, INK_MAX],
@@ -145,13 +149,20 @@ for (const [mode, base, night, userLevel] of [
   ['dim14', dim14Base, false, 1],
 ]) {
   for (let i = 0; i < 4; i++) await sendTile(i, base[i]);
+  let companion = base[3];
   const paint = async (name, state, progress, irisFrame) => {
     const currentBase = name.startsWith('idle-') && irisFrame < 6 ? base : makeBase({ night, userLevel, newMessage: true });
     const tiles = paintHudJarvisTiles(currentBase, ctx, styleId, state, {
-      night, userLevel, progress, irisFrame, idleAnimated: true,
+      night, userLevel, perspective, progress, irisFrame, idleAnimated: true,
     });
-    assert(JSON.stringify(changedTiles(currentBase, tiles)) === '[2]', 'Only fine-2 may change');
+    assert(JSON.stringify(changedTiles(currentBase, tiles)) === (prism ? '[2,3]' : '[2]'), 'Caption stays in its configured quadrants');
     const ms = await sendTile(2, tiles[2]);
+    if (prism && companion.some((pixel, i) => pixel !== tiles[3][i])) {
+      assert(irisFrame === 0 || name === 'wake-0' || name === 'settled', 'Fine-3 only changes with caption text');
+      await sendTile(3, tiles[3]);
+      companion = tiles[3];
+      companionWrites++;
+    }
     if (mode === 'day' && name.startsWith('idle-')) fine2Times.push(ms);
     await capture(`${mode}-${name}`);
   };
@@ -163,6 +174,9 @@ for (const [mode, base, night, userLevel] of [
 
 // Check live 1-for-1 interleaving through the official simulator SDK.
 for (let i = 0; i < 4; i++) await sendTile(i, dayBase[i]);
+const idleState = { mode: 'listening' };
+const still = paintHudJarvisTiles(dayBase, ctx, styleId, idleState, { perspective, irisFrame: 0 });
+if (prism) await sendTile(3, still[3]);
 let concurrent = 0, maxConcurrent = 0, irisTick = 0;
 const order = [];
 const animator = createHudJarvisAnimator({
@@ -198,7 +212,8 @@ await new Promise(resolve => {
         concurrent--;
       });
     }
-    return paintHudJarvisTiles(dayBase, ctx, styleId, { mode: 'listening' }, { userLevel: INK_MAX, progress: 0, irisFrame: f, idleAnimated: true })[2];
+    return prism ? spinPrismJarvisTile(still[2], idleState, { irisFrame: f })
+      : paintHudJarvisTiles(dayBase, ctx, styleId, idleState, { userLevel: INK_MAX, progress: 0, irisFrame: f, idleAnimated: true })[2];
   }, { frameMs: 50 });
 });
 await animator.flush();
@@ -208,6 +223,8 @@ const med = fine2Times[Math.floor(fine2Times.length / 2)];
 document.getElementById('status').textContent = 'Done';
 await post('/results', JSON.stringify({
   styleId,
+  perspective,
+  ...(prism && { companionWrites }),
   metrics: {
     simFine2MedianMs: Number(med.toFixed(2)),
     dim14L1,

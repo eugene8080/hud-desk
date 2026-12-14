@@ -170,6 +170,7 @@ type Screen = (
       findMarks?: string[]; pagesMarks?: string;
       // The HUD home (2026-12-11): this text screen is the HUD picture (app/src/hud-home/hud-home.ts).
       hud?: boolean; hudPage?: MirrorState['items']; singleTileJarvisOpen?: boolean; singleTileJarvisState?: HudJarvisState; jarvisBaseTile2?: number[];
+      prismJarvisBase3?: number[]; prismJarvisCaption2?: number[];
       twinBandOrder?: HudBandOrder; twinJarvisOpen?: boolean; twinJarvisState?: HudJarvisState; twinJarvisBeat?: number; twinWakeNumbered?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
 let bridge: EvenAppBridge;
@@ -1400,6 +1401,8 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     s.singleTileJarvisOpen = false;
     s.singleTileJarvisState = undefined;
     s.jarvisBaseTile2 = undefined;
+    s.prismJarvisBase3 = undefined;
+    s.prismJarvisCaption2 = undefined;
     s.twinJarvisOpen = false;
     s.twinJarvisState = undefined;
     s.twinJarvisBeat = 0;
@@ -4220,7 +4223,7 @@ async function setHudTextSize(size: HudTextSize) {
 }
 
 const isSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
-  s?.kind === 'text' && !!s.hud && hasBottomLeftJarvis(hudHome.style().id);
+  s?.kind === 'text' && !!s.hud && (hasBottomLeftJarvis(hudHome.style().id) || hudHome.style().id === 'prism-chassis');
 const isTwoBandHud = (s: Screen | null | undefined): boolean =>
   s?.kind === 'text' && !!s.hud && !!hudHome.style().twoBand;
 let singleTileJarvisAnimator: HudJarvisAnimator | undefined;
@@ -4257,6 +4260,7 @@ function singleTileJarvisBases(s: TextScreen): number[][] {
   const page = s.hudPage ?? [];
   return FINE_TILES.map((_, i) => {
     if (i === 2 && s.jarvisBaseTile2) return s.jarvisBaseTile2;
+    if (i === 3 && s.prismJarvisBase3) return s.prismJarvisBase3;
     const found = page.find(it => it.kind === 'image' && it.name === `fine-${i}`);
     return found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(41472).fill(0);
   });
@@ -4291,6 +4295,44 @@ function ensureSingleTileJarvisAnimator(s: TextScreen): HudJarvisAnimator {
   return singleTileJarvisAnimator;
 }
 
+function queueHudQuadrant(animator: HudJarvisAnimator, s: TextScreen, page: NonNullable<TextScreen['hudPage']>,
+  quadrant: number, pixels: number[]) {
+  animator.queueInterleaved(`tile-${quadrant}`, async () => {
+    if (current !== s || s.hudPage !== page || glassesState.items !== page) return;
+    const tile = FINE_TILE_IDS[quadrant];
+    const currentTile = page.find(item => item.kind === 'image' && item.name === tile.containerName);
+    if (currentTile?.kind === 'image' && currentTile.data && sameWakePixels(currentTile.data, pixels)) return;
+    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: pixels }), page);
+    if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
+      throw new Error(`Glasses rejected HUD tile ${quadrant + 1} (${result}).`);
+    }
+  });
+}
+
+function showPrismJarvis(s: TextScreen, page: NonNullable<TextScreen['hudPage']>, state?: HudJarvisState): number[][] {
+  const base = singleTileJarvisBases(s);
+  if (wakePrompt?.owner === s && !wakePrompt.closing) {
+    // The Prism module dock and the caption share the lower quadrants. Keep any numbered targets above it.
+    for (const i of [2, 3]) base[i] = wakePrompt.tiles[i]?.painted ?? base[i];
+  }
+  const frame = state?.mode === 'listening' && !wakeIdleAnimOn ? 0 : jarvisIrisFrame;
+  const tiles = state ? hudHome.paintJarvis(base, state, undefined, inkLevel, false, frame) : base;
+  s.prismJarvisCaption2 = tiles[2];
+  const animator = ensureSingleTileJarvisAnimator(s);
+  animator.sendImmediate(tiles[2]);
+  queueHudQuadrant(animator, s, page, 3, tiles[3]);
+  syncSingleTileJarvisLoop();
+  return tiles;
+}
+
+function nextHudIrisTile(s: TextScreen, state: HudJarvisState, progress: number) {
+  jarvisIrisFrame++;
+  if (hudHome.style().id === 'prism-chassis' && s.prismJarvisCaption2) {
+    return hudHome.spinPrismIris(s.prismJarvisCaption2, state, inkLevel, jarvisIrisFrame);
+  }
+  return hudHome.paintJarvis(singleTileJarvisBases(s), state, progress, inkLevel, false, jarvisIrisFrame, true)[2];
+}
+
 function syncSingleTileJarvisLoop(initialDelayMs = VECTOR_LEDGER_JARVIS_FRAME_MS) {
   const s = current;
   if (!canAnimateSingleTileJarvis(s)) {
@@ -4322,15 +4364,13 @@ function syncSingleTileJarvisLoop(initialDelayMs = VECTOR_LEDGER_JARVIS_FRAME_MS
         jarvisLoopMode = undefined;
         return null;
       }
-      jarvisIrisFrame++;
-      return hudHome.paintJarvis(singleTileJarvisBases(s), st, 1, inkLevel, false, jarvisIrisFrame, true)[2];
+      return nextHudIrisTile(s, st, 1);
     }
     if (!wakeIdleAnimOn || !wakeHomeOn() || wakeWord.phase() !== 'listening' || wakePrompt || wakeCaption) {
       jarvisLoopMode = undefined;
       return null;
     }
-    jarvisIrisFrame++;
-    return hudHome.paintJarvis(singleTileJarvisBases(s), { mode: 'listening' }, 0, inkLevel, false, jarvisIrisFrame, true)[2];
+    return nextHudIrisTile(s, { mode: 'listening' }, 0);
   }, { frameMs: VECTOR_LEDGER_JARVIS_FRAME_MS, initialDelayMs });
 }
 
@@ -4592,6 +4632,8 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   const frame = hudHome.frame(inkLevel);
   const base = frame.tiles;
   if (isSingleTileJarvis(s)) s.jarvisBaseTile2 = base[2].slice();
+  const prism = hudHome.style().id === 'prism-chassis';
+  if (prism) s.prismJarvisBase3 = base[3];
   const jarvisIdleFrame = wakeIdleAnimOn ? jarvisIrisFrame : 0;
   const tiles = isSingleTileJarvis(s) && s.singleTileJarvisState
     ? hudHome.paintJarvis(base, s.singleTileJarvisState, 1, inkLevel, false, jarvisIrisFrame, true)
@@ -4599,6 +4641,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
       ? hudHome.paintJarvis(base, { mode: 'listening' }, isSingleTileJarvis(s) ? 0 : undefined, inkLevel, false,
           isSingleTileJarvis(s) ? jarvisIdleFrame : undefined, isSingleTileJarvis(s) ? wakeIdleAnimOn : undefined)
       : base;
+  if (prism) s.prismJarvisCaption2 = tiles[2];
   // Captions and numbered Jarvis targets also paint these containers. Diff against the acknowledged
   // pixels from every producer, including after remounts, so a stale HUD cache cannot hide a dirty tile.
   const images = page.filter(item => item.kind === 'image');
@@ -4607,18 +4650,11 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   // While a list caption's Frosted Iris spins, interleave other-quadrant updates
   // 1-for-1 between iris frames so clock, lists, prices and rail never starve while keeping 1 write in flight.
   if (isSingleTileJarvis(s) && singleTileJarvisAnimator?.isLooping() && singleTileJarvisOwner === s) {
+    if (prism && !dirty.includes(3)) queueHudQuadrant(singleTileJarvisAnimator, s, page, 3, tiles[3]);
     let queued = 0;
     for (const i of dirty) {
       if (i === 2) continue; // fine-2 picks up the updated s.jarvisBaseTile2 on the very next iris tick.
-      const tile = FINE_TILE_IDS[i];
-      const nextPixels = tiles[i];
-      singleTileJarvisAnimator.queueInterleaved(`tile-${i}`, async () => {
-        if (current !== s || s.hudPage !== page || glassesState.items !== page) return;
-        const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: nextPixels }), page);
-        if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
-          throw new Error(`Glasses rejected HUD tile ${i + 1} (${result}).`);
-        }
-      });
+      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, tiles[i]);
       queued++;
     }
     if (queued) diag(`HUD: drawn in ${frame.ms} ms, ${queued} tile(s) interleaved`);
@@ -10703,6 +10739,11 @@ function clearWakeCaption(restoreSteady = true) {
         const wasOpen = !!owner.singleTileJarvisOpen;
         owner.singleTileJarvisOpen = false;
         owner.singleTileJarvisState = undefined;
+        if (hudHome.style().id === 'prism-chassis' && owner.jarvisBaseTile2 && owner.prismJarvisBase3) {
+          const listening = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening';
+          showPrismJarvis(owner, caption.page, listening ? { mode: 'listening' } : undefined);
+          return;
+        }
         const tile2Entry = caption.tiles.find(t => t.name === 'fine-2');
         const cleanBase2 = owner.jarvisBaseTile2 ?? tile2Entry?.base;
         if (cleanBase2) {
@@ -10843,9 +10884,18 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
           right: rightTag,
           dim,
         };
-        // The MSG caption opens inside fine-2. The animator serializes the image writes.
+        // The animator serializes the iris tile and the steady Prism companion tile.
         if (isSingleTileJarvis(owner)) {
           owner.singleTileJarvisState = jarvisState;
+          if (hudHome.style().id === 'prism-chassis') {
+            owner.jarvisBaseTile2 ??= bases[2];
+            owner.prismJarvisBase3 ??= bases[3];
+            const clean = singleTileJarvisBases(owner);
+            const painted = showPrismJarvis(owner, page, jarvisState);
+            caption.tiles = [2, 3].map(i => ({ ...fineImgs[i], base: clean[i], painted: painted[i] }));
+            if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+            return;
+          }
           const cleanBases = bases.slice();
           if (owner.jarvisBaseTile2) cleanBases[2] = owner.jarvisBaseTile2;
           const animator = ensureSingleTileJarvisAnimator(owner);
@@ -11006,6 +11056,14 @@ async function closeWakePrompt(prompt: NonNullable<typeof wakePrompt>, keepCapti
 
 async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
   const isMounted = () => current === prompt.owner && glassesState.items === prompt.page;
+  if (prompt.owner.kind === 'text' && prompt.owner.hud && hudHome.style().id === 'prism-chassis') {
+    if (isMounted()) {
+      const state = prompt.owner.singleTileJarvisState
+        ?? (wakeHomeOn() && wakeWord.phase() === 'listening' ? { mode: 'listening' } : undefined);
+      showPrismJarvis(prompt.owner, prompt.page, state);
+    }
+    return;
+  }
   if (prompt.owner.kind === 'text' && isTwoBandHud(prompt.owner)) {
     prompt.owner.twinWakeNumbered = false;
     if (isMounted() && prompt.owner.twinJarvisState) {
