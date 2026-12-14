@@ -21,7 +21,7 @@ export const FILLABLE_FIELDS = [
   'agy.gemini.5h', 'agy.gemini.week', 'agy.other.week',
   'messages.unread', 'mail.unread', 'coding.waiting', 'coding.done', 'meeting.in', 'meeting.title',
   'feed.messages', 'feed.codingMessages', 'feed.agenda', 'feed.coding', 'day.rose',
-  'weather.temp', 'weather.feels', 'weather.humidity', 'weather.cond', 'weather.wind', 'weather.rain', 'sun.next',
+  'weather.temp', 'weather.feels', 'weather.humidity', 'weather.cond', 'weather.summary', 'weather.cluster', 'weather.wind', 'weather.rain', 'sun.next',
   'battery.glasses', 'battery.phone',
 ] as const;
 export const isTickerField = (field: string) => field === 'ticker.price' || field === 'ticker.change' || field === 'ticker.quote';
@@ -39,6 +39,27 @@ export function fieldsForKind(hud: HudRenderer, kind: string, unavailable: Reado
   const fits = (id: string) => !!hud.FIELD[id] && accepts.includes(hud.FIELD[id].type);
   return [...FILLABLE_FIELDS.filter(fits).map(field => ({ field, available: !unavailable.has(field) })),
     ...NOT_YET_FIELDS.filter(fits).map(field => ({ field, available: false }))];
+}
+
+export type WeatherClusterArea = readonly [number, number, number, number];
+// Actual space in the rendered design. Many readouts share a row or a projected plane, so the
+// nominal slot width alone does not establish room for two lines. Vector Ledger uses the Investor design.
+const CLUSTER_AREAS: Record<string, Record<string, WeatherClusterArea>> = {
+  Investor: { time: [66, 2, 118, 19], nyse: [460, 2, 512, 19], nvda: [15, 135, 85, 156], tcnt: [491, 135, 561, 156] },
+  'Capital Maven': { time: [16, 2, 68, 19], nyse: [496, 2, 548, 19],
+    stk_1: [496, 29, 566, 52], stk_2: [496, 58, 566, 81], stk_3: [496, 87, 566, 110],
+    stk_4: [496, 116, 566, 139], stk_5: [496, 145, 566, 168], stk_6: [496, 174, 566, 197] },
+  'Archival Index': { time: [46, 19, 98, 36] },
+  'Smoked Optics': { clock: [34, 19, 86, 36] },
+  'Phosphor Strata': { clock: [47, 16, 125, 38], 'meeting-title': [448, 16, 529, 35] },
+  'Veil Meridian': { time: [262, 12, 314, 29] },
+  'Prism Chassis': { time: [24, 20, 76, 37] },
+};
+export const weatherClusterArea = (design: HudDesign, slot: HudSlot): WeatherClusterArea | undefined =>
+  slot.kind === 'readout' ? CLUSTER_AREAS[design.name]?.[slot.id] : undefined;
+
+export function fieldsForSlot(hud: HudRenderer, design: HudDesign, slot: HudSlot, unavailable?: ReadonlySet<string>) {
+  return fieldsForKind(hud, slot.kind, unavailable).filter(({ field }) => field !== 'weather.cluster' || weatherClusterArea(design, slot));
 }
 
 // ---- Indices ----
@@ -309,7 +330,7 @@ export function checkOverride(design: HudDesign, hud: HudRenderer, id: string, e
   if (!slot || slot.kind === 'modules' || !entry || typeof entry !== 'object') return null;
   const { field, params } = entry as { field?: unknown; params?: unknown };
   if (typeof field !== 'string' || !isFillable(field)) return null;
-  if (!fieldsForKind(hud, slot.kind).some(f => f.field === field)) return null;
+  if (!fieldsForSlot(hud, design, slot).some(f => f.field === field)) return null;
   const clean = cleanParams(field, params as Record<string, unknown>);
   return clean ? { field, params: clean } : null;
 }

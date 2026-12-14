@@ -173,7 +173,9 @@ function drawMixedText(
   level: number,
 ): { width: number; x0: number; x1: number; text: string } {
   const m = blexMetrics(frame);
-  const fit = fitMixed(raw, m, cap, maxW, cjk);
+  const weather = frame.hud.fitWeatherSummary(raw, maxW, text => measureMixed(text, m, cap, cjk));
+  if (weather && weather.scale < 1) cap *= weather.scale;
+  const fit = weather ? { text: weather.s, clipped: weather.clipped } : fitMixed(raw, m, cap, maxW, cjk);
   const s = fit.text;
   if (!s) return { width: 0, x0: x, x1: x, text: '' };
   const w = measureMixed(s, m, cap, cjk);

@@ -255,7 +255,10 @@ function drawMixedText(
 ): number {
   const s = raw.trim();
   if (!s || maxW <= 0) return 0;
-  const fit = clipMixed(s, maxW, cap, fontId, hud, pxFont);
+  const weather = hud.fitWeatherSummary(s, maxW, text => measureMixed(text, cap, fontId, hud, pxFont));
+  if (weather && weather.scale < 1) cap *= weather.scale;
+  const fit = weather ? { text: weather.s, width: measureMixed(weather.s, cap, fontId, hud, pxFont), clipped: weather.clipped }
+    : clipMixed(s, maxW, cap, fontId, hud, pxFont);
   const vf = hud.VFONTS[fontId];
   const em = vf ? cap * vf.upm / vf.cap : cap * 1.4;
   const x0 = align === 'center' ? x - fit.width / 2 : align === 'right' ? x - fit.width : x;

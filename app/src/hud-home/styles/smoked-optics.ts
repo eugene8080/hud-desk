@@ -186,7 +186,9 @@ function drawMixedText(
   level: number,
 ): { width: number; x0: number; x1: number; text: string } {
   const m = fontMetricsFor(frame, font.id);
-  const fit = fitMixed(raw, m, font.cap, maxW, cjk);
+  const weather = frame.hud.fitWeatherSummary(raw, maxW, text => measureMixed(text, m, font.cap, cjk));
+  if (weather && weather.scale < 1) font = { ...font, cap: font.cap * weather.scale };
+  const fit = weather ? { text: weather.s, clipped: weather.clipped } : fitMixed(raw, m, font.cap, maxW, cjk);
   const s = fit.text;
   if (!s) return { width: 0, x0: x, x1: x, text: '' };
   const w = measureMixed(s, m, font.cap, cjk);
@@ -828,7 +830,7 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
       }
       report.slots.push({ id: wxCondSlot.id, kind: wxCondSlot.kind, box: [wxPen, wxY - 3, Math.min(wxRight - humW, res.x1 + iconW), wxY + 4] });
     } else {
-      const txt = `${f.short.toUpperCase()} ${f.full}`;
+      const txt = f.id === 'weather.summary' ? f.full : `${f.short.toUpperCase()} ${f.full}`;
       const res = drawMixedText(ctx, report, frame, cjk, wxCondSlot.id, txt, wxPen, wxY, { id: 'blexmono', cap: wxCap, wt: 400 }, 'left', avail, lvl);
       report.slots.push({ id: wxCondSlot.id, kind: wxCondSlot.kind, box: [wxPen, wxY - 3, res.x1, wxY + 4] });
     }
@@ -861,7 +863,7 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const pillW = size === 'normal'
       ? normalPillW
       : normalPillW;
-    const cleanBadge = fitMixed(badgeText, m, mtgInCap, pillW - 4, cjk).text;
+    const cleanBadge = f.id === 'weather.summary' ? f.full : fitMixed(badgeText, m, mtgInCap, pillW - 4, cjk).text;
     const pillH = 11;
     const px0 = trRight - pillW;
     const py0 = Math.round(mtgY - pillH / 2);
