@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.351 (bridge 1.0.351): worker even-agent (Codex GPT-6.2 Sol, 314a601) merged, Eugene's go-ahead after docs/even-ai-agent-and-chesly.md: a private, read-only Even AI Custom Agent on the PC bridge (bridge/even-agent.mjs; GET .../v1/models and POST .../v1/chat/completions under a private prefix on the tailnet listener; no public port): catch up on messages, anything from a name, last exchange with a name, new email; replies and sends answer that they are not available in the test; its own revocable key (npm run even-agent:key -- new|revoke|status, hash under .local/), off without a key, logs without content or token; Settings setup text in nine languages; docs/even-agent.md. Bridge restarted. Same day the Chesly partnership inquiry was drafted in his personal Gmail (not sent) and worker head-motion started on an IMU probe. Full suite 2,185 passed, 2 skipped (worker). Open: his key, Even app setup and G2 check.
+
 2026-12-14 UTC worker even-agent (Codex GPT-6, task `task_bbfee61abe62`, NOT merged). Added two private
 Even AI routes, a dedicated hashed key and a read-only English pilot for Beeper and Gmail. The deterministic
 matcher uses existing readers, gives bounded previews and remembers only the source for brief follow-ups.
