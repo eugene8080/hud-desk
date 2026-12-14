@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.343 (app only, bridge 1.0.334): worker usage-labels (Codex GPT-6.2 Sol, 51fae2e) merged: one shared usage label map with the reset interval for all 11 usage fields in all seven styles (Eugene: Archival Index showed CX, CR and AG without their interval; Smoked Optics, Veil Meridian and Prism Chassis had the same gaps); seven HUD goldens refreshed. Same day: the minimalist three-box concepts were rejected and a two-band aviation concept worker (twin-band-concepts) started. Full suite 2,128 passed, 2 skipped (worker). Open: his G2 check.
+
 2026-12-14 UTC worker usage-labels (Codex GPT-6.2 Sol, task `task_85484a121d11`, NOT merged). All seven HUDs
 take their usage labels from the shared field catalogue. The bridge confirms five-hour and weekly windows,
 including Fable's weekly window, and monthly windows for the Cursor total and its two model buckets. Narrow
