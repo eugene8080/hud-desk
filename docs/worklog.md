@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker even-agent-research (Codex, task `task_a2bf8c0adaa1`, NOT merged). Compared the supplied IRIS screenshots,
+Even and Chesly public documentation, the installed Even Hub SDK 0.0.16 and the HUD Desk repository. Even documents private
+phone-to-agent reachability and two authenticated routes. Anonymous Chesly preflights echoed opaque and localhost origins and
+omitted allow-origin for the arbitrary HTTPS test origin. Recorded the private read-only Even AI pilot recommendation, Chesly
+API coverage, reply-all behavior, pricing, terms and open WebView authorization and distribution questions in
+`docs/even-ai-agent-and-chesly.md`. No app or bridge edits, account access, on-device checks or release in this research task.
+
 2026-12-14 UTC beta 1.0.348 (app only, bridge 1.0.334): worker cm-iris (Codex GPT-6.2 Sol, 03badc0) merged, Eugene's pick B: Prism Chassis' Frosted Iris sits below the dock at the left in the bottom-left quadrant (animated every frame), the Jarvis caption runs under the dock in the bottom-right quadrant and is redrawn only when its text changes; the bottom-left drawer keeps its full message list; Off, Subtle and Full perspective checked in the simulator. Eugene's G2 test: the wake word works the same with the iris animated or still; the idle spin streams one image about every 150 ms (the glasses cannot store or loop frames); the switch Animate idle Jarvis mark gives still-until-Hey-Jarvis. Full suite 2,164 passed, 2 skipped (worker). Open: his G2 check and a Battery log comparison with the idle spin on and off.
 
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_8b728b603061`, NOT merged). Implemented the approved

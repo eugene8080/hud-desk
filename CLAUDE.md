@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker even-agent-research (Codex, task `task_a2bf8c0adaa1`, NOT merged): documented Even AI's private
+  Custom Agent protocol and Chesly's no-PC API. Propose a read-only tailnet pilot first. Chesly needs installed WebView
+  validation and vendor answers on authorization and public distribution. See docs/even-ai-agent-and-chesly.md.
 - 2026-12-14 UTC beta 1.0.348 (app only, bridge 1.0.334): Prism Chassis Jarvis iris below the dock.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_8b728b603061`, NOT merged): Prism Chassis option B
   places the fixed Frosted Iris below the module dock in `fine-2` and sends the steady `fine-3` caption on text
