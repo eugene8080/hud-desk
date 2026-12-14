@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.341 (app only, bridge 1.0.334): worker hud-corrupt (Codex GPT-6.2 Sol, b835da5) merged. Eugene reported every HUD showing blank / missing pixels on 1.0.340, then found it was Extra dimming at 14: 1.0.340 put every surviving HUD pixel at L1. Now a shared pixel dimming curve (soft edges dropped, not lifted; distinct levels kept; still monotonic), continuous solid Night-mode outlines (Prism Chassis broke up even at 13), Jarvis HUD elements at their style's levels and through the same dimming and Night scaling (they were always brighter), and a serialized image transport: a 150 ms SDK test reproduced two simultaneous image writes on 1.0.340. Ten comparison boards on Telegram. Full suites 2,129 passed, 2 skipped (worker, two runs). Open: his G2 check at dimming 13-14 and in Night mode.
+
 2026-12-14 UTC worker hud-corrupt (Codex GPT-6.2 Sol, task `task_7bd97be6bf03`, NOT merged). Eugene isolated the
 missing pixels on beta 1.0.340 to Extra dimming 14 with Jarvis off. Across all seven Day HUDs the release mapped every
 surviving pixel to panel level 1. The shared pixel curve now emits levels 2 and 3 at 14 and gives deeper settings
