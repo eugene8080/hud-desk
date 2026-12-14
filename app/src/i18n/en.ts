@@ -368,6 +368,8 @@ export const en = {
   menuFontNativeFastest: '{0} (Fastest)',
   readerBackgroundLabel: 'Background',
   readerHaloLabel: 'Halo around letters',
+  bootAnimLabel: 'Opening animation',
+  startingHudDesk: 'Starting HUD Desk',
   extraDimmingOff: 'Off',
   extraDimmingNote: "Darkens HUD Desk text beyond the Even app’s brightness setting.",
   extraDimmingNativeHint: 'Native has 4 levels. Pixel fonts dim further.',

@@ -362,6 +362,8 @@ export const zhHant: Record<Key, string> = {
   menuFontNativeFastest: '{0} (最快)',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字光暈',
+  bootAnimLabel: '啟動動畫',
+  startingHudDesk: '正在啟動 HUD Desk',
   extraDimmingOff: '關閉',
   extraDimmingNote: "可將 HUD Desk 文字調得比 Even 應用程式的亮度設定更暗。",
   extraDimmingNativeHint: '原生字體有 4 檔。像素字體可進一步調暗。',

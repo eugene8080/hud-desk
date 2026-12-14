@@ -360,6 +360,8 @@ export const fr: Record<Key, string> = {
   menuFontNativeFastest: '{0} (plus rapide)',
   readerBackgroundLabel: 'Fond',
   readerHaloLabel: 'Halo autour des lettres',
+  bootAnimLabel: 'Animation d’ouverture',
+  startingHudDesk: 'Démarrage de HUD Desk',
   extraDimmingOff: 'Non',
   extraDimmingNote: "Assombrit le texte de HUD Desk au-delà du réglage de luminosité d’Even.",
   extraDimmingNativeHint: 'Natif : 4 niveaux. Les polices pixel atténuent plus.',

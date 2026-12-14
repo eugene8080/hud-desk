@@ -111,6 +111,19 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, task `task_c333f079b8c6`, NOT merged): added an original
+  Jarvis opening animation on G2 startup (`app/src/boot-jarvis.ts`, `app/src/main.ts`, `app/index.html`, 9 languages).
+  Confirmed `"Starting HUD Desk"` comes from the Even app / firmware pre-WebView launch screen (SDK `0.0.16` and
+  `app.json` expose no API for it; simulator `pre-startup` = `0` lit px). Sent 3 original concepts to Telegram first
+  (**01 Aperture Assembly**, **02 Wireframe Resolve** default, **03 Signal Fold**); kept `CreateStartUpPageContainer`
+  unchanged (2 native text containers), rebuilding once during paired cold connect into a 3-container lockup
+  (`boot-jarvis` `144 × 96` `<= 192 × 96` beside native `Starting HUD Desk` + `Connecting…`) in parallel with connecting
+  so startup is not slowed (`maxConcurrent = 1`, immediate cancel on first screen, crisp solid `L2` at Extra dimming 14
+  & `L12` Night, **Settings → Glasses display → Opening animation** default on, 9 languages). Verified in official G2
+  Simulator `0.9.5` on `main` `aefc76a` (27 flattened PNGs + 16-frame GIF verified & sent to Telegram labelled simulator
+  speed; OFF vs ON sim start-to-first-screen: 50 ms net `107.4` vs `103.5 ms`, 400 ms net `449.3` vs `447.7 ms`, 800 ms
+  net `884.8` vs `844.0 ms`), `tsc`, Vite build, and full `npm test` (`2,151 passed, 2 skipped, 0 failed`); documented
+  in [docs/g2-animation.md](docs/g2-animation.md). Open: physical G2 BLE check, coordinator merge.
 - 2026-12-14 UTC worker vl-iris follow-up (Antigravity Gemini 4 Neon, task `task_a54df69538af`, NOT merged): fixed the
   flat-green simulator GIF / raw PNG capture bug (Even Hub Simulator 0.9.5 `/api/screenshot/glasses` encodes waveguide
   intensity in RGBA alpha over solid `(0, 255, 0)` RGB; PIL `.convert("RGB")` dropped alpha without compositing onto

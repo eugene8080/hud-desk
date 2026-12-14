@@ -356,6 +356,8 @@ export const ja: Record<Key, string> = {
   menuFontNativeFastest: '{0} (最速)',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字の縁取り',
+  bootAnimLabel: '起動アニメーション',
+  startingHudDesk: 'HUD Desk を起動中',
   extraDimmingOff: 'オフ',
   extraDimmingNote: "Even アプリの明るさ設定より HUD Desk の文字を暗くします。",
   extraDimmingNativeHint: '標準は4段階。ピクセルフォントならさらに減光。',

@@ -91,6 +91,10 @@ import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
 import { changedTiles } from './hud-home/hud-render';
 import { HUD_CRISP_START, hudMaskInk } from './hud-home/hud-crisp';
+import {
+  BOOT_ANIM_KEY, BOOT_BODY, BOOT_HEAD, BOOT_IMAGE, bootAnimEnabled,
+  createBootJarvisRunner, renderBootJarvisFrame, type BootJarvisRunner,
+} from './boot-jarvis';
 import { loadHudFonts } from './hud-home/hud-fonts-load';
 import { createHudJarvisAnimator, type HudJarvisAnimator } from './hud-home/hud-jarvis-anim';
 import {
@@ -172,6 +176,10 @@ let bridge: EvenAppBridge;
 let glassesTransport: ReturnType<typeof createGlassesTransport>;
 let current: Screen | null = null;
 let started = false;
+let bootAnimOn = true;
+let bootstrapPromise: Promise<void> | null = null;
+let bootRunner: BootJarvisRunner | null = null;
+let bootPageItems: MirrorState['items'] | null = null;
 let compactMenuOnly = false;
 // Aligned-menu rejections in a row (Eugene, 2026-11-27: right columns stopped being right-aligned and
 // titles were cut off, i.e. the compact fallback, after fast keyboard use). One rejection no longer
@@ -216,8 +224,9 @@ function glassText(containers?: TextContainerProperty[]): TextContainerProperty[
   }));
 }
 const textInk = (name?: string) => nativeTextColor(name === REDDIT_CONTINUATION.containerName ? Math.max(1, Math.round(inkLevel * 0.55)) : inkLevel);
-function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
+function rebuildPage(page: object, kind = pageKind(current), shouldRun?: () => boolean): Promise<boolean> {
   const run = pageBuilds.then(async () => {
+    if (shouldRun && !shouldRun()) return false;
     const foregroundRevision = wakeForegroundRevision;
     const first = new RebuildPageContainer(page as never);
     first.textObject = glassText(first.textObject);
@@ -1253,7 +1262,87 @@ async function inputHint(syncVoice = false) {
   await write;
 }
 
+async function ensureBootstrap(): Promise<void> {
+  if (started) {
+    if (bootstrapPromise) await bootstrapPromise;
+    return;
+  }
+  // Bootstrap with the small, hardware-proven native text shape. The richer
+  // menu is a later rebuild, so rejection cannot consume startup itself.
+  started = true;
+  const run = (async () => {
+    const bootstrap = { containerTotalNum: 2, textObject: [
+      new TextContainerProperty({ ...HEAD, content: sessionHeading(), isEventCapture: 0 }),
+      new TextContainerProperty({ ...BODY, content: tr('connectingOrca'), isEventCapture: 1 }),
+    ] };
+    const payload = new CreateStartUpPageContainer({ ...bootstrap, textObject: glassText(bootstrap.textObject) });
+    const foregroundRevision = wakeForegroundRevision;
+    const result = await glassesTransport.createStartUpPageContainer(payload);
+    if (result === 0) confirmWakeForeground('page startup', foregroundRevision);
+    else {
+      logPageRejection(`startup (bootstrap, result ${result}, needed for the glasses microphone)`, payload.toJson());
+      if (!await rebuildPage(bootstrap, 'bootstrap')) {
+        started = false;
+        throw new Error(`${sessionHeading()}: native startup failed (${result}); bootstrap recovery rejected.`);
+      }
+    }
+  })();
+  bootstrapPromise = run;
+  try {
+    await run;
+  } catch (e) {
+    bootstrapPromise = null;
+    throw e;
+  }
+}
+
+function stopBootAnimation() {
+  bootRunner?.stop();
+  bootRunner = null;
+  bootPageItems = null;
+}
+
+function startBootAnimation() {
+  if (!bootAnimOn || started || bootRunner) return;
+  const runner = createBootJarvisRunner({
+    ensureBootstrap,
+    async mountBootPage() {
+      if (runner.isCancelled() || current !== null) return false;
+      const bootPage = {
+        containerTotalNum: 3,
+        textObject: [
+          new TextContainerProperty({ ...BOOT_HEAD, content: tr('startingHudDesk'), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
+          new TextContainerProperty({ ...BOOT_BODY, content: tr('connConnecting'), isEventCapture: 1, paddingLength: 0, zOrderIndex: 2 }),
+        ],
+        imageObject: [
+          new ImageContainerProperty({ ...BOOT_IMAGE, zOrderIndex: 0 }),
+        ],
+      };
+      const accepted = await rebuildPage(bootPage, 'boot', () => !runner.isCancelled() && current === null);
+      if (!accepted || runner.isCancelled() || current !== null) return false;
+      bootPageItems = glassesState.items;
+      return true;
+    },
+    isBootPageMounted: () => bootPageItems !== null && glassesState.items === bootPageItems && current === null,
+    renderFrame: frame => renderBootJarvisFrame(frame, { inkLevel, night: hudHome.isNight() }),
+    async sendFrame(pixels) {
+      const mounted = bootPageItems;
+      if (!mounted || glassesState.items !== mounted || runner.isCancelled() || current !== null) return false;
+      const res = await glassesTransport.updateImageRawData(
+        new ImageRawDataUpdate({ containerID: BOOT_IMAGE.containerID, containerName: BOOT_IMAGE.containerName, imageData: pixels }),
+        mounted,
+      );
+      return res === ImageRawDataUpdateResult.success;
+    },
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: id => clearTimeout(id as ReturnType<typeof setTimeout>),
+  });
+  bootRunner = runner;
+  runner.start();
+}
+
 async function show(s: Screen, reloadText = false, repaint = false) {
+  stopBootAnimation();
   stopG2SpeedTest();
   if (wakePrompt && !wakePrompt.dispatching && current === wakePrompt.owner) {
     if (s === current) return; // Leave the mounted overlay intact during background repaints.
@@ -1400,25 +1489,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     content: ' ', isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }));
   if (s.kind === 'text' && s.voice) page = { ...voicePage(s, content), ...menu } as typeof page;
   try {
-    if (!started) {
-      // Bootstrap with the small, hardware-proven native text shape. The richer
-      // menu is a later rebuild, so rejection cannot consume startup itself.
-      started = true;
-      const bootstrap = { containerTotalNum: 2, textObject: [
-        new TextContainerProperty({ ...HEAD, content: sessionHeading(), isEventCapture: 0 }),
-        new TextContainerProperty({ ...BODY, content: tr('connectingOrca'), isEventCapture: 1 }),
-      ] };
-      const payload = new CreateStartUpPageContainer({ ...bootstrap, textObject: glassText(bootstrap.textObject) });
-      const foregroundRevision = wakeForegroundRevision;
-      const result = await glassesTransport.createStartUpPageContainer(payload);
-      if (result === 0) confirmWakeForeground('page startup', foregroundRevision);
-      else {
-        logPageRejection(`startup (bootstrap, result ${result}, needed for the glasses microphone)`, payload.toJson());
-        if (!await rebuildPage(bootstrap, 'bootstrap')) {
-          throw new Error(`${sessionHeading()}: native startup failed (${result}); bootstrap recovery rejected.`);
-        }
-      }
-    }
+    await ensureBootstrap();
     if (s.kind === 'list' && alignedList(s) && (compactMenuOnly || (repaint && s.compat)) && !fineList) {
       s.compat = true; page = compatibilityMenu(s, menu) as typeof page;
     }
@@ -11693,6 +11764,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     if (current?.kind === 'text' && current.reader instanceof DocReader) void current.reader.flush();
     cancelModuleSwitch();
     cancelVlJarvisAnim();
+    stopBootAnimation();
     stopPoll();
     clearInterval(statusAnimation);
     clearInterval(menuAnimation);
@@ -11708,6 +11780,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     wakeForegroundRevision++;
     if (wakeGlassesForeground !== 'exited') setWakeGlassesForeground('background', 'FOREGROUND_EXIT');
     wakeHoldPending = false;
+    stopBootAnimation();
     reconcileWakeWord();
     resetGlassHold();
     return;
@@ -12258,6 +12331,7 @@ async function openAwayModule(screen: ConnectionScreen) {
 }
 
 async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
+  stopBootAnimation();
   // A mode switch can clear the current screen before the new connection is ready.
   let reconnectScreen: ConnectionScreen = 'list';
   if (current?.kind === 'text') reconnectScreen = current.hud ? 'hud' : 'resume';
@@ -12390,6 +12464,7 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   try {
     // Airplane mode (2026-12-07): no network at all, so no waiting for the bridge to answer.
     if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline');
+    if (reason === 'open' && !started && bootAnimOn) startBootAnimation();
     if (!await pointBridge(pairing, typedOrigin, revision)) return;
     // Capabilities starts with health (2026-12-04): no wait for threads first. Threads stay on the
     // critical path only when the saved start module is Coding (or unset → Coding); other modules draw
@@ -12624,6 +12699,7 @@ async function loadPreferences() {
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
   wakeIdleAnimOn = (await prefs.get(WAKE_IDLE_ANIM_KEY)) !== 'off';
+  bootAnimOn = bootAnimEnabled(await prefs.get(BOOT_ANIM_KEY));
   setBatteryLog((await prefs.get(BATTERY_LOG_KEY)) === 'on');
   wakeFollowUpSeconds = parseWakeFollowUp(await prefs.get(WAKE_FOLLOW_UP_KEY));
   const wakeFollowSelect = $('wake-follow-up');
@@ -12632,6 +12708,8 @@ async function loadPreferences() {
   if (wakeSwitch) wakeSwitch.checked = wakeEnabled;
   const wakeIdleAnimSwitch = $('wake-idle-anim');
   if (wakeIdleAnimSwitch) wakeIdleAnimSwitch.checked = wakeIdleAnimOn;
+  const bootAnimSwitch = $('boot-anim');
+  if (bootAnimSwitch) bootAnimSwitch.checked = bootAnimOn;
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
   // Every style's own overrides, then the style chosen on this phone (Settings > HUD home); retired styles fall back and drop overrides.
   await restoreHudStylePrefs(prefs, hudHome.styles(), {
@@ -12688,6 +12766,13 @@ async function main() {
     if (!enabled && isVlSingleTileJarvis(owner) && !owner.vlJarvisState && wakeHomeOn() && wakeWord.phase() === 'listening') {
       void repaintHud(owner);
     }
+  });
+  $('boot-anim')?.addEventListener('change', () => {
+    const enabled = $('boot-anim').checked;
+    if (bootAnimOn === enabled) return;
+    bootAnimOn = enabled;
+    if (!enabled) stopBootAnimation();
+    void prefs.set(BOOT_ANIM_KEY, enabled ? 'on' : 'off').catch(error => diag((error as Error).message));
   });
   $('wake-word-enabled')?.addEventListener('change', () => {
     const enabled = $('wake-word-enabled').checked;
@@ -13375,6 +13460,7 @@ async function main() {
     awake.visibilityChanged(visible);
   });
   window.addEventListener('pagehide', () => {
+    stopBootAnimation();
     setWakePageActive(false, 'pagehide');
     wakeHoldPending = false;
     reconcileWakeWord();
