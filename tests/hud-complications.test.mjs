@@ -32,7 +32,9 @@ const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fon
 const exchanges = load('hud-home/exchanges.ts');
 const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
 const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
+const crisp = load('hud-home/hud-crisp.ts', { '../fine-text': fine });
+const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts,
+  './hud-data': data, './hud-crisp': crisp });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
 const track1Scaled = load('hud-home/styles/track1-scaled.ts');

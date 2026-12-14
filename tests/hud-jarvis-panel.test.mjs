@@ -11,6 +11,7 @@ const load = appLoader({
 const { createHudHome } = load('hud-home/hud-home');
 const { HUD_JARVIS_RECTS, hudJarvisRect, hudJarvisPalette, paintHudJarvisTiles } = load('hud-home/styles/jarvis-panel');
 const { SCREEN, FINE_TILES, INK_MAX, scaleGlassPixel, scaleGlassPixels } = load('fine-text');
+const { hudMaskInk } = load('hud-home/hud-crisp');
 const { width: W, height: H } = SCREEN;
 const now = Date.parse('2026-12-11T13:32:00Z');
 
@@ -167,10 +168,10 @@ for (const style of home.styles()) {
       const maxThemeInk = Math.max(palette.label, palette.body, palette.rule, palette.mark) * 17;
       for (const state of [{ mode: 'listening' }, { mode: 'live', text: 'open coding', right: 'LIVE' }]) {
         const full = home.paintJarvis(blank, state);
-        assert.ok(peak(full) <= maxThemeInk, `${id} ${state.mode} only uses theme levels`);
+        if (!night) assert.ok(peak(full) <= maxThemeInk, `${id} ${state.mode} only uses theme levels`);
         for (const level of [15, 8, 2, 1]) {
           const scaled = home.paintJarvis(blank, state, undefined, level);
-          const expected = scaleGlassPixel(peak(full), level);
+          const expected = night || level <= 2 ? hudMaskInk(level, night) : scaleGlassPixel(peak(full), level);
           assert.equal(peak(scaled), expected, `${state.mode}, panel ink setting ${level}`);
           assert.ok(expected >= 34, `${id} ${state.mode} stays visible at setting ${level}`);
           assert.ok(scaled.every(tile => tile.every(byte => byte % 17 === 0 && (level === 15 || byte !== 17))));
@@ -180,6 +181,12 @@ for (const style of home.styles()) {
           for (const [i, tile] of dimmedBase.entries()) {
             if (!changed.includes(i)) assert.ok(tile.every((byte, p) => byte === composited[i][p]));
           }
+        }
+        const mask = home.paintJarvis(blank, state, undefined, INK_MAX, true);
+        for (const level of [5, 4, 3, 2, 1]) {
+          const caption = home.paintJarvis(blank, state, undefined, level);
+          assert.ok(caption.every((tile, i) => tile.every((byte, p) => byte === (mask[i][p] ? (level + 1) * 17 : 0))),
+            `${id} ${state.mode} preserves the entire crisp caption at dimming ${INK_MAX - level}`);
         }
       }
     }

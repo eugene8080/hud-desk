@@ -2845,7 +2845,7 @@ test('HUD style and Extra dimming are reachable from the HUD menu and redraw the
       assert.ok(h.pages.at(-1).menuObject.menuItems.some(action => /HUD style: Archival Index/.test(action.itemName)));
     }
     const levels = [];
-    for (const [dim, expected] of [[0, 255], [7, 136], [14, 51]]) {
+    for (const [dim, expected] of [[0, 255], [7, 136], [14, 34]]) {
       await h.menu(menuAction('Extra dimming'));
       await h.pickRow(dim + 1);
       assert.ok(isHudPage(h.pages.at(-1)));

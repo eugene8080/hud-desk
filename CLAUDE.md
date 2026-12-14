@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker hud-corrupt follow-up (Codex GPT-6.2 Sol, task `task_98f52d5b7693`, NOT merged):
+  Night mode and Extra dimming 10–14 draw all seven HUDs and their Jarvis captions as a solid pixel mask.
+  The G2 display test ends with a labeled L1–L4 comparison. [Measurements and display test](docs/g2-animation.md)
 - 2026-12-14 UTC worker remove-fast-hud (Codex GPT-6.2 Sol, task `task_be4415bab511`, NOT merged): removed the Fast HUD
   trial. A saved opt-in opens the four-quadrant Vector Ledger. The trial measurements are archived in
   [docs/hud-home/fast-vector-ledger.md](docs/hud-home/fast-vector-ledger.md).

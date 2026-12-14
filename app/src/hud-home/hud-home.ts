@@ -267,7 +267,7 @@ export function createHudHome(deps: HudHomeDeps) {
     },
     ballModule: () => deps.modules()[(clampBall(), ball)],
     paintJarvis(baseTiles: readonly (readonly number[])[], state: HudJarvisState, progress?: number,
-      userLevel = deps.inkLevel()): number[][] {
+      userLevel = deps.inkLevel(), crisp = false): number[][] {
       const canvas = deps.canvas();
       const inp = inputs();
       return paintHudJarvisTiles(baseTiles, canvas?.ctx, current.id, state, {
@@ -276,20 +276,22 @@ export function createHudHome(deps: HudHomeDeps) {
         textSize,
         perspective: textPerspectiveOf(overridesOf.get(current.id)),
         userLevel,
+        crisp,
         progress,
       });
     },
-    frame(): HudFrame {
+    frame(userLevel = deps.inkLevel(), crisp = false): HudFrame {
       let canvas = deps.canvas();
       if (!canvas) canvas = fallback ??= softCanvas();
       // Demo mode draws its invented data as if a bridge answered (the Demo bridge has every module).
       const inp = inputs();
       const drawn = withTempUnit(shown(), deps.tempUnit?.() ?? 'c');
       return renderStyleFrame(current, hud, canvas, drawn, hudData(drawn, inp), {
-        bridge: deps.demo() || deps.bridge(), demo: deps.demo(), userLevel: deps.inkLevel(), now: deps.now,
+        bridge: deps.demo() || deps.bridge(), demo: deps.demo(), userLevel, now: deps.now,
         perspective: textPerspectiveOf(overridesOf.get(current.id)),
         textSize,
         night: nightState(inp).night,
+        crisp,
       });
     },
     // The minute clock and the reads run only while the HUD is on screen (Demo mode: the clock only).

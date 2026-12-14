@@ -36,7 +36,9 @@ const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fon
 const exchanges = load('hud-home/exchanges.ts');
 const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
 const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
-const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts, './hud-data': data });
+const crisp = load('hud-home/hud-crisp.ts', { '../fine-text': fine });
+const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts,
+  './hud-data': data, './hud-crisp': crisp });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
 const track1Scaled = load('hud-home/styles/track1-scaled.ts');
@@ -259,11 +261,11 @@ test('the frame is four 288x144 tiles in 16 panel levels, scaled by Extra dimmin
   assert.ok(levels.size > 3 && levels.size <= 16, `${levels.size} levels`);
   for (const v of levels) assert.equal(v % 17, 0, `${v} is a panel level`);
   assert.ok(frame.tiles.every(tile => tile.some(v => v > 0)), 'every quarter has something lit');
-  const dim = controller({ inkLevel: () => 5 }).hud.frame();
+  const dimHome = controller({ inkLevel: () => 5 }).hud;
+  const dim = dimHome.frame();
   const dimPixels = dim.tiles.flat();
-  assert.ok(dimPixels.every(v => v <= 5 * 17 && v !== 17), 'Extra dimming caps ink and removes L1');
-  const fullPixels = frame.tiles.flat();
-  assert.ok(dimPixels.every((v, i) => v <= fullPixels[i]), 'dimming never adds light');
+  const crispPixels = dimHome.frame(15, true).tiles.flat();
+  assert.ok(dimPixels.every((v, i) => v === (crispPixels[i] ? 6 * 17 : 0)), 'deep dimming changes only the crisp mask ink');
   // The same frame again sends nothing; the ball one step right (Coding to Email, both left of the centre) only tile 1.
   assert.deepEqual(plain(render.changedTiles(frame.tiles, hud.frame().tiles)), []);
   hud.cycleBall(1);
