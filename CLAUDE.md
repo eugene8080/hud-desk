@@ -114,6 +114,12 @@ Updated 2026-12-14 UTC from the newest worklog entries:
 - 2026-12-14 UTC worker g2-animation round 2 (Codex GPT-6.2 Sol, task `task_550902dd3cb2`, NOT merged):
   [stock SDK source comparison and G2 display speed test](docs/g2-animation.md) in Settings → Help → Advanced →
   Diagnostics. All ten cases, copy, cancellation and return checked in the official simulator. Beta and physical check are open.
+- 2026-12-14 UTC worker jarvis-home follow-up (Antigravity Gemini 4 Neon, task `task_88f6c86ffbdd`, NOT merged): fixed
+  bottom status-bar `Jarvis` shifting on text pages (beta 1.0.335 bug) by anchoring steady `Jarvis` to a fixed
+  bottom-middle slot (`WAKE_HOME_TEXT_SLOT_NATIVE` `x=254..322` in Native; `pixelTextWakeSlot(font)` in pixel fonts),
+  clipping left status/working text before the slot and shortening right hints after it. Added constant-position tests
+  (Native, `terminus`, `helv14`); `tsc`, Vite build, and full `npm test` passed (`2,088 passed, 2 skipped, 0 failed`
+  on merged `main` `2782257`). Open: physical G2 check, merge, and beta release.
 - 2026-12-14 UTC beta 1.0.335 (app only, bridge 1.0.334): Jarvis fixed homes and themed HUD captions; no flashing.
 - 2026-12-14 UTC worker jarvis-home (Antigravity Gemini 4 Neon, task `task_99d4af442dcc`, NOT merged): fixed Jarvis home
   on every glasses screen (Row 0 middle on lists/Reader papers/Action Menu, bottom footer bar on text pages & Markets

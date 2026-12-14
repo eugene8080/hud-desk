@@ -5,8 +5,43 @@ export type WakeMark = { number: number; x: number; y: number };
 // Fixed Jarvis home rectangles (576 x 288 G2 canvas).
 export const WAKE_HOME_LIST_NATIVE = { x: 185, y: 0, width: 280, height: 28 } as const;
 export const WAKE_HOME_TEXT_NATIVE = { x: 16, y: 254, width: 464, height: 28 } as const;
+// Fixed steady Jarvis slot in the bottom middle of Native text pages (centered on x=288).
+// Left status (VOICE) clips before x - 8; right hint/page (HINT) fits right of x + width + 8.
+export const WAKE_HOME_TEXT_SLOT_NATIVE = { x: 254, width: 68 } as const;
 export const WAKE_HOME_LIST_PIXEL = { x: 168, width: 260 } as const;
 export const WAKE_HOME_MARKET_BAR = { x: 4, y: 271, width: 568, height: 14 } as const;
+
+export type PixelTextWakeSlot = {
+  x: number;
+  width: number;
+  textX: number;
+  startCol: number;
+  slotCells: number;
+  leftMaxCells: number;
+  rightMaxCells: number;
+  unit: number;
+  statusY: number;
+  line: number;
+};
+
+// Fixed steady Jarvis slot in the bottom status bar of pixel-font text pages.
+// Depends only on the font's grid (never on left status text, spinner, model, or page counter),
+// so Jarvis never shifts horizontally when Coding's working/thinking text or page counter changes.
+export function pixelTextWakeSlot(font: FineFont): PixelTextWakeSlot {
+  const { line, columns, textX, textWidth, statusY } = fineLayout(font);
+  const unit = Math.round(textWidth / columns);
+  const jarvisCells = fineCells('Jarvis', font);
+  const padCells = Math.max(1, Math.ceil(4 / unit));
+  const gapCells = Math.max(1, Math.ceil(6 / unit));
+  const slotCells = jarvisCells + 2 * padCells;
+  const startCol = Math.floor((columns - slotCells) / 2);
+  const x = textX + startCol * unit;
+  const width = slotCells * unit;
+  const textXPos = x + padCells * unit;
+  const leftMaxCells = Math.max(0, startCol - gapCells);
+  const rightMaxCells = Math.max(0, columns - (startCol + slotCells) - gapCells);
+  return { x, width, textX: textXPos, startCol, slotCells, leftMaxCells, rightMaxCells, unit, statusY, line };
+}
 
 function copyTiles(surface: Surface, base: readonly (readonly number[])[]) {
   for (const [i, tile] of FINE_TILES.entries()) {
@@ -51,30 +86,33 @@ export function paintPixelListWakeHome(base: readonly (readonly number[])[], fon
 }
 
 // Pixel-font text page home: bottom status bar (below dividerY, keeping rightKeep e.g. Pg1/3 intact).
+// In steady listening mode (steadySlot=true), paints Jarvis at the font's fixed bottom-middle slot
+// (pixelTextWakeSlot(font)), completely independent of left status text and right page counter.
 // Only bottom tiles (fine-2, fine-3) can change; all body lines above dividerY remain untouched.
 export function paintPixelTextWakeHome(base: readonly (readonly number[])[], font: FineFont, text: string, rightKeep: string, ink: number, dim = false,
-  leftKeep = ''): number[][] {
+  steadySlot = false): number[][] {
   const surface = new Surface(font, ink);
   copyTiles(surface, base);
   const { line, columns, textX, textWidth, statusY } = fineLayout(font);
   const unit = Math.round(textWidth / columns);
   const tone = wakeTone(ink, dim);
+  if (steadySlot) {
+    const slot = pixelTextWakeSlot(font);
+    const label = text.trim();
+    surface.rect(slot.x, slot.statusY, slot.width, slot.line, 0);
+    if (label) {
+      const labelCells = fineCells(label, font);
+      const maxCells = Math.max(1, Math.floor(slot.width / slot.unit));
+      const shown = labelCells <= maxCells ? label : clipFine(label, slot.width - 2, font);
+      const shownCells = fineCells(shown, font);
+      const tx = label === 'Jarvis' ? slot.textX : slot.x + Math.max(0, Math.floor((slot.width - shownCells * slot.unit) / 2));
+      surface.text(shown, tx, slot.statusY, maxCells, tone);
+    }
+    surface.applyFallback();
+    return surface.tiles();
+  }
   const rightCells = Math.min(fineCells(rightKeep, font), columns);
   const rightX = textX + (columns - rightCells) * unit;
-  if (leftKeep) {
-    // Listening mode with existing left status: place quiet Jarvis in the blank space between leftKeep and rightKeep.
-    const leftCells = fineCells(leftKeep, font);
-    const gapStart = textX + (leftCells + 1) * unit;
-    const gapWidth = rightX - gapStart - unit;
-    const textW = fineCells(text.trim(), font) * unit;
-    if (text.trim() && gapWidth >= textW) {
-      const tx = gapStart + Math.floor((gapWidth - textW) / 2);
-      surface.rect(tx - 2, statusY, textW + 4, line, 0);
-      surface.text(text.trim(), tx, statusY, Math.ceil(textW / unit), tone);
-      surface.applyFallback();
-      return surface.tiles();
-    }
-  }
   surface.rect(textX, statusY, textWidth, line, 0);
   if (rightKeep) surface.text(rightKeep, rightX, statusY, rightCells, ink);
   const availPx = Math.max(0, rightX - textX - (rightKeep ? unit : 0));
