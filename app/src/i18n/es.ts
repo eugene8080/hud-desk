@@ -1207,6 +1207,7 @@ export const es: Record<Key, string> = {
   newsErrorPage: 'Esta dirección no devolvió una página legible.',
   newsErrorReddit: 'Reddit no devolvió una lista de publicaciones.',
   newsErrorRedditVerification: "Reddit pidió verificar que eres una persona antes de mostrar las publicaciones.",
+  newsErrorRedditNetwork: "La seguridad de la red de Reddit bloqueó esta solicitud.",
   newsErrorPrivate: 'Reddit no devolvió un canal privado.',
   newsErrorSize: 'El canal es demasiado grande.',
   newsErrorMissing: 'No se encontró la dirección del canal.',

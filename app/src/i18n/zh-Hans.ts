@@ -1208,6 +1208,7 @@ export const zhHans: Record<Key, string> = {
   newsErrorPage: '此地址未返回可读取的网页。',
   newsErrorReddit: 'Reddit 未返回帖子列表。',
   newsErrorRedditVerification: "Reddit 要求验证访问者是否为真人，然后才会显示帖子。",
+  newsErrorRedditNetwork: "Reddit 的网络安全系统阻止了此请求。",
   newsErrorPrivate: 'Reddit 未返回私人订阅源。',
   newsErrorSize: '订阅源太大，无法读取。',
   newsErrorMissing: '找不到此订阅地址。',

@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_23085d694881`, NOT merged). Reddit wraps
+comments and later paragraphs under the first letter of each username, after the depth dashes and `u/`. Tests cover
+Native and pixel measurements. Sent one official Native G2 simulator screenshot with invented comments to Telegram.
+The live bridge stayed running during the Beeper cutover. Public Reddit JSON listed 25 posts; the approved machine
+route received Reddit's verification page on HTML and its network-denial page on JSON. An isolated bridge saved a
+replay of that denial under the ignored `.local/` directory and reported the Reddit error despite an HTTP 200 upload.
+The parser also accepts JSON nested in display wrappers and standalone post-title links, and the bridge logs the
+capture type without logging the page. An isolated replay of a post from the public listing passed. The signed-in
+Work Chrome response body and live feed result remain open. TypeScript, the app build, and 132 focused tests passed
+(one skipped).
+
 2026-12-14 UTC beta 1.0.331 (app only, bridge 1.0.330): worker cards-collapse (Antigravity Gemini 4 Neon, a56e398 + eaa10aa) merged, from Eugene's 2026-12-14 requests: one shared collapsible card (app/src/phone-card.ts) on every Settings and module-page card, closed by default, not saved, closed again on page or tab return and reload (the module pages' On your glasses preview stays open; revealSetting still opens what it needs); Connection card title aligned with the others, status dot on the right, glasses status only when expanded; cold open with Start on the HUD On shows phone Settings with only Glasses preview expanded (Off: the glasses' module page). Eugene confirmed 1.0.317-1.0.319 work (recorded earlier). Same day the Beeper migration session (Signal from Beeper Cloud to on-device) asked for HUD Desk dependencies: none of the 3 saved Ask AI chats reference Messaging; bridge restarts held for its cutover; the cutover is paused before any change. Full suite 2,067 passed, 2 skipped (worker; one unrelated markets-cache temp-dir flake passed 14/14 on rerun). Open: his phone check.
 
 2026-12-14 UTC worker cards-collapse (Antigravity Gemini 4 Neon, tasks `task_a02df26830a4` / `task_d48e1f580893`, NOT

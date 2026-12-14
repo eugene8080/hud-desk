@@ -1235,6 +1235,7 @@ export const en = {
   newsErrorPage: 'This address did not return a readable page.',
   newsErrorReddit: 'Reddit did not return a list of posts.',
   newsErrorRedditVerification: "Reddit required human verification before showing the posts.",
+  newsErrorRedditNetwork: "Reddit’s network security blocked this request.",
   newsErrorPrivate: 'Reddit did not return a private feed.',
   newsErrorSize: 'The feed is too large to read.',
   newsErrorMissing: 'The feed address could not be found.',

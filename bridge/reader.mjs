@@ -1483,7 +1483,10 @@ export function createReader(input, options = {}) {
       const pageUrl = typeof input.url === 'string' ? input.url : job.url;
       let articles = 0;
       if (job.reddit === 'listing') {
-        try { articles = parseRedditListing(input.html)?.items.length ?? 0; } catch { /* failed parse is counted as zero */ }
+        let listing;
+        try { listing = parseRedditListing(input.html); } catch { /* failed parse is counted as zero */ }
+        articles = listing?.items.length ?? 0;
+        parts.push(`listing=${listing?.verification ? 'verification' : listing?.denied ? 'denied' : listing?.format ?? 'unreadable'}`);
       } else if (!job.reddit) articles = articleLinkCount(input.html, { url: pageUrl, site: job.site, rule: job.rule });
       if (Number.isSafeInteger(articles) && articles >= 0) parts.push(`articles=${articles}`);
     }

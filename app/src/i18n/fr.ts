@@ -1207,6 +1207,7 @@ export const fr: Record<Key, string> = {
   newsErrorPage: 'Cette adresse ne renvoie aucune page lisible.',
   newsErrorReddit: 'Reddit n’a renvoyé aucune liste de publications.',
   newsErrorRedditVerification: "Reddit demande de vérifier que vous êtes une personne avant d’afficher les publications.",
+  newsErrorRedditNetwork: "La sécurité réseau de Reddit a bloqué cette requête.",
   newsErrorPrivate: 'Reddit n’a renvoyé aucun flux privé.',
   newsErrorSize: 'Le flux est trop volumineux.',
   newsErrorMissing: 'L’adresse du flux est introuvable.',

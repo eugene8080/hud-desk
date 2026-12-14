@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_23085d694881`, NOT merged): Reddit wraps
+  under the first letter of the username. The listing parser reads wrapped JSON and standalone HTML titles. Reddit's
+  network-denial page has localized status. Isolated bridge verified the denial replay and one public post replay.
+  Live Work Chrome verification remains open. The running bridge stayed up during the Beeper cutover.
 - 2026-12-14 UTC beta 1.0.331 (app only, bridge 1.0.330): every card folds, closed by default; HUD cold open shows Settings with the Glasses preview.
 - 2026-12-14 UTC worker cards-collapse (Antigravity Gemini 4 Neon, tasks `task_a02df26830a4` / `task_d48e1f580893`, NOT
   merged): one shared collapsible-card component (`app/src/phone-card.ts`) across every Settings and module-page card

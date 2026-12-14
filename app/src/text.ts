@@ -210,7 +210,7 @@ export function readerPages(text: string, measure: (text: string) => number, wid
   const rows: { text: string; turn: number; lineIndex: number; continuation?: string }[] = [];
   const fits = (candidate: string) => measure(candidate) <= width && enc.encode(candidate).length <= byteLimit;
   let userTurn = 0, lastTurn = 0;
-  let reddit: { prefix: string; label: string; pad: string } | undefined;
+  let reddit: { userPrefix: string; label: string; pad: string } | undefined;
   for (const [index, line] of text.split('\n').entries()) {
     const lineIndex = index + startLine;
     // Checked before the role: such a line neither starts nor ends a turn.
@@ -230,19 +230,19 @@ export function readerPages(text: string, measure: (text: string) => number, wid
       const header = /^(-{0,4})(u\/[\w-]{1,32})(?: \{OP\})?: /.exec(line.replace(/[▷◁]/g, ''));
       const depth = header?.[1].length ?? /^(-{1,4})…/.exec(line)?.[1].length ?? 0;
       const pad = ' '.repeat(depth * 2);
-      reddit = header && { prefix: pad + header[0], label: `${pad}(cont.) ${header[2]}`, pad } || undefined;
+      reddit = header && { userPrefix: `${pad}${header[1]}u/`, label: `${pad}(cont.) ${header[2]}`, pad } || undefined;
       if (!reddit && depth) {
         rows.push({ text: pad + line, turn: userTurn, lineIndex });
         continue;
       }
     }
     // Empty Reddit body lines divide paragraphs in the source. On glasses the next paragraph starts
-    // at the hanging indent, and the only visibly empty rows are the separators between threads.
+    // under the first letter of the username, and only separators between threads are visibly empty.
     if (continuing && !line.trim()) continue;
-    const prefix = reddit?.prefix || /^(?:[/>] | {2})(?:\s*(?:[-*•]|\d{1,3}[.)]) )?/u.exec(line.split(ROW_BREAK, 1)[0])?.[0] || '';
+    const prefix = reddit?.userPrefix || /^(?:[/>] | {2})(?:\s*(?:[-*•]|\d{1,3}[.)]) )?/u.exec(line.split(ROW_BREAK, 1)[0])?.[0] || '';
     let indent = '';
     if (prefix) {
-      const target = reddit ? Math.min(measure(prefix), width * 0.76) : measure(prefix);
+      const target = measure(prefix);
       const max = reddit ? Math.ceil(target / Math.max(1, measure(' '))) + 1 : 12;
       for (let k = 1; k <= max; k++) {
         const spaces = ' '.repeat(k);
