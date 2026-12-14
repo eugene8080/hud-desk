@@ -540,6 +540,16 @@ export function createPhone(deps: PhoneDeps) {
     if (setPage('settings')) toTop();
     render();
   }
+  // Cold-open startup when the glasses start on the HUD (Eugene, 2026-12-14): show Settings at the top
+  // with only Glasses preview expanded so the phone mirrors the HUD at launch. Leaving Settings and
+  // returning follows the closed-by-default rule again.
+  function showSettingsWithPreview() {
+    setPage('settings');
+    collapseSettings();
+    cards.setOpen('set-preview-fold', true);
+    toTop();
+    render();
+  }
   // The keyboard follows the glasses (Eugene, 2026-12-03, option 2): a draft open on the glasses is typed in its box on
   // the module page (the reply box, the mail compose fields), so a key for it while the phone shows Settings brings
   // the module page back (main.ts revealDraftBox; it then focuses the box, which scrolls it into view). Nothing
@@ -3003,7 +3013,7 @@ export function createPhone(deps: PhoneDeps) {
     if (!byId('page-settings').hidden && deps.modules().selected !== 'reader') refreshFolder();
   }, DOCS_POLL_MS);
 
-  return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showSettings,
+  return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showSettings, showSettingsWithPreview,
     // The glasses drew a Reader list (main.ts publishReaderMirror): the Documents card follows it.
     setReaderMirror: (next: ReaderMirror | null) => { mirror = next; if (deps.modules().selected === 'reader') renderDocs(); }, showModulePage, revealSetting, revealCard, page: () => page,
     swipeDeleteHides: deletions.hides, commitSwipeDelete: deletions.commit,

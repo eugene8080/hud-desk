@@ -1949,6 +1949,36 @@ test('Settings: every card folds with the shared card-toggle pattern, starts clo
   assert.equal(ld.getElementById('glasses-strip').hidden, false);
 });
 
+test('Settings: HUD cold-open opens Settings at top with only Glasses preview expanded, and closes on navigation away and back', async () => {
+  const c = settingsCard();
+  await settle();
+  const doc = c.document;
+  const win = doc.defaultView;
+  const scrolledTo = [];
+  win.scrollTo = (x, y) => scrolledTo.push([x, y]);
+  // Even if another card was open before, showSettingsWithPreview opens only Glasses preview at the top.
+  c.phone.showSettingsWithPreview();
+  assert.deepEqual(c.shown(), ['page-settings']);
+  assert.equal(doc.getElementById('tab-settings').classList.contains('on'), true);
+  assert.deepEqual(scrolledTo.at(-1), [0, 0]);
+  assert.equal(doc.getElementById('set-preview-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(doc.getElementById('set-preview-fold').hidden, false);
+  for (const section of doc.querySelectorAll('#page-settings > section.card')) {
+    if (section.id === 'glasses-preview-card') continue;
+    const toggle = section.querySelector('button.card-toggle');
+    const fold = doc.getElementById(toggle.getAttribute('aria-controls'));
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false', `${section.id} stays closed`);
+    assert.equal(fold.hidden, true, `${section.id} fold stays hidden`);
+  }
+  // Navigating away to a module page and returning to Settings closes Glasses preview too.
+  c.click(doc.querySelector('#module-switch button[data-module="coding"]'));
+  assert.deepEqual(c.shown(), ['page-home']);
+  c.click(doc.getElementById('tab-settings'));
+  assert.deepEqual(c.shown(), ['page-settings']);
+  assert.equal(doc.getElementById('set-preview-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(doc.getElementById('set-preview-fold').hidden, true);
+});
+
 test('Settings: the connection card aligns title with other cards, puts dot on the right, and hides glasses status while collapsed', async () => {
   const c = settingsCard();
   await settle();

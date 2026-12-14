@@ -11380,7 +11380,7 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   if (demoOn) {
     // Retained: later ephemeral diags (compact-menu fallback, etc.) must not erase the startup line.
     diag(tr('diagOk', 0, tr('viaDemo'), '-', 3, 0, 0, 0, 0), true, 'connection');
-    return openSavedOrHome({ state: 'demo' }, screen);
+    return openSavedOrHome({ state: 'demo' }, screen, undefined, undefined, reason === 'open');
   }
   await phoneAi.list().catch(() => []);
   if (!active()) return;
@@ -11426,6 +11426,7 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     activeModule = await awayStartModule();
     if (!active()) return;
     phone?.connection({ state: 'unpaired', test: noPcTest });
+    if (reason === 'open' && screen === 'hud') phone?.showSettingsWithPreview?.();
     return openAwayModule(screen);
   }
   phone?.connection({ state: 'connecting' });
@@ -11459,7 +11460,7 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     const capabilities = await capsPromise;
     if (!active()) return;
     const drawStarted = Date.now();
-    await openSavedOrHome({ state: 'connected', ms: Date.now() - t0 }, screen, threads, capabilities);
+    await openSavedOrHome({ state: 'connected', ms: Date.now() - t0 }, screen, threads, capabilities, reason === 'open');
     if (!active()) return;
     const drawMs = Date.now() - drawStarted;
     // Retained so a later ephemeral diag (page rejection, widget key) keeps the step times on Diagnostics.
@@ -11486,11 +11487,12 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     activeModule = await awayStartModule();
     if (!active()) return;
     phone?.connection({ state: 'offline', error: (e as Error).message });
+    if (reason === 'open' && screen === 'hud') phone?.showSettingsWithPreview?.();
     return openAwayModule(screen);
   }
 }
 
-async function openSavedOrHome(connection: Connection, screen: ConnectionScreen, known?: Thread[], knownCapabilities?: Awaited<ReturnType<typeof api.capabilities>> | null) {
+async function openSavedOrHome(connection: Connection, screen: ConnectionScreen, known?: Thread[], knownCapabilities?: Awaited<ReturnType<typeof api.capabilities>> | null, coldOpen = false) {
   const revision = connectionRevision;
   const active = () => revision === connectionRevision;
   const capabilities = knownCapabilities !== undefined ? knownCapabilities : await api.capabilities().catch(() => null);
@@ -11534,6 +11536,7 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   chatTranslate = parseChatTranslate(await prefs.get(CHAT_TRANSLATE_KEY));
   if (!active()) return;
   phone?.connection(connection);
+  if (coldOpen && screen === 'hud') phone?.showSettingsWithPreview?.();
   hudBridgeUp = connection.state === 'connected';
   hudAgendaOffered = capabilities?.hudAgenda === true;
   hudCodingMessagesOffered = capabilities?.hudCodingMessages === true;
