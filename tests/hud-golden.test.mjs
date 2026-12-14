@@ -61,8 +61,10 @@ function panelPng(pixels) {
 for (const style of home.styles()) {
   const { id } = style;
   test(`Unavailable and empty calendars are distinct in ${id}`, () => {
-    const design = { ...style.design, slots: style.design.slots.map(slot => slot.kind === 'list'
-      ? { ...slot, field: 'feed.agenda' } : slot) };
+    const hasList = style.design.slots.some(slot => slot.kind === 'list');
+    const design = { ...style.design, slots: style.design.slots.map(slot => (hasList
+      ? (slot.kind === 'list' ? { ...slot, field: 'feed.agenda' } : slot)
+      : (slot.id === 'wx_cond' ? { ...slot, field: 'meeting.title' } : slot))) };
     const base = { now, offsetMinutes: 60, modules: ['reader'], ball: 0 };
     const draw = (agenda, bridge) => {
       const data = hudData(design, { ...base, agenda });
@@ -122,7 +124,8 @@ for (const style of home.styles()) {
     assert.deepEqual([...new Set(mask)].sort((a, b) => a - b), [0, 255]);
     const { report } = home.frame(INK_MAX, true);
     const rail = report.slots.find(slot => slot.kind === 'modules');
-    const messageSlot = style.design.slots.find(slot => slot.field === 'feed.messages');
+    const messageSlot = style.design.slots.find(slot => slot.field === 'feed.messages')
+      ?? style.design.slots.find(slot => slot.field === 'messages.unread');
     const smallRuns = report.texts.filter(run => run.slot === rail?.id || run.slot === messageSlot?.id);
     assert.ok(smallRuns.some(run => run.slot === rail?.id), `${id} rail text is present`);
     assert.ok(smallRuns.some(run => run.slot === messageSlot?.id), `${id} message text is present`);

@@ -10,6 +10,7 @@ import { smokedOptics } from './smoked-optics';
 import { phosphorStrata } from './phosphor-strata';
 import { veilMeridian } from './veil-meridian';
 import { prismChassis } from './prism-chassis';
+import { smokedTwin } from './smoked-twin';
 
 export type HudStyleFactory = (hud: HudRenderer) => HudStyle;
 
@@ -23,6 +24,7 @@ export const HUD_STYLE_FACTORIES: { id: HudStyleId; factory: HudStyleFactory }[]
   { id: 'phosphor-strata', factory: () => phosphorStrata },
   { id: 'veil-meridian', factory: hud => veilMeridian(hud) },
   { id: 'prism-chassis', factory: hud => prismChassis(hud) },
+  { id: 'smoked-twin', factory: hud => smokedTwin(hud) },
 ];
 export const DEFAULT_HUD_STYLE: HudStyleId = 'vector-ledger';
 export const HUD_STYLE_KEY = 'hud-style';

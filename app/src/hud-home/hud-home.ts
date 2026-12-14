@@ -12,7 +12,8 @@ import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFram
 import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { paintHudJarvisTiles, type HudJarvisState } from './styles/jarvis-panel';
 import { hudTextFilter } from './hud-fonts';
-import { applyOverrides, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
+import { applyOverrides, bandOrderOf, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, jarvisLookOf, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
+import { renderSmokedTwinFastBox, type SmokedTwinJarvisFrame } from './styles/smoked-twin';
 import { HUD_DESIGN } from './hud-design';
 
 // The start-screen preference: 'off' starts on the module list; anything else (unset included) on the HUD.
@@ -266,18 +267,53 @@ export function createHudHome(deps: HudHomeDeps) {
       return ball !== before;
     },
     ballModule: () => deps.modules()[(clampBall(), ball)],
+    bandOrder: () => bandOrderOf(overridesOf.get(current.id)),
+    jarvisLook: () => jarvisLookOf(overridesOf.get(current.id)),
     paintJarvis(baseTiles: readonly (readonly number[])[], state: HudJarvisState, progress?: number,
       userLevel = deps.inkLevel(), crisp = false): number[][] {
       const canvas = deps.canvas();
       const inp = inputs();
+      const ov = overridesOf.get(current.id);
       return paintHudJarvisTiles(baseTiles, canvas?.ctx, current.id, state, {
         night: nightState(inp).night,
         design: shown(),
         textSize,
-        perspective: textPerspectiveOf(overridesOf.get(current.id)),
+        perspective: textPerspectiveOf(ov),
+        bandOrder: bandOrderOf(ov),
+        jarvisLook: jarvisLookOf(ov),
         userLevel,
         crisp,
         progress,
+      });
+    },
+    renderFastBox(opts: {
+      jarvis: Omit<SmokedTwinJarvisFrame, 'look'> & { look?: SmokedTwinJarvisFrame['look'] };
+      orbX?: number;
+      orbTrail?: [number, number][];
+      numbered?: boolean;
+      userLevel?: number;
+      crisp?: boolean;
+    }): number[] {
+      let canvas = deps.canvas();
+      if (!canvas) canvas = fallback ??= softCanvas();
+      const inp = inputs();
+      const ov = overridesOf.get(current.id);
+      const dataNow = hudData(withTempUnit(shown(), deps.tempUnit?.() ?? 'c'), inp);
+      return renderSmokedTwinFastBox(canvas, {
+        hud,
+        order: bandOrderOf(ov),
+        modules: Array.isArray(dataNow.modules) ? (dataNow.modules as string[]) : [],
+        active: typeof dataNow.module === 'number' ? dataNow.module : 0,
+        ball: typeof dataNow.ball === 'number' ? dataNow.ball : 0,
+        orbX: opts.orbX,
+        orbTrail: opts.orbTrail,
+        numbered: opts.numbered,
+        jarvis: { look: opts.jarvis.look ?? jarvisLookOf(ov), ...opts.jarvis },
+        night: nightState(inp).night,
+        crisp: opts.crisp,
+        textSize,
+        userLevel: opts.userLevel ?? deps.inkLevel(),
+        inkHex: current.design.global.ink,
       });
     },
     frame(userLevel = deps.inkLevel(), crisp = false): HudFrame {
@@ -285,10 +321,13 @@ export function createHudHome(deps: HudHomeDeps) {
       if (!canvas) canvas = fallback ??= softCanvas();
       // Demo mode draws its invented data as if a bridge answered (the Demo bridge has every module).
       const inp = inputs();
+      const ov = overridesOf.get(current.id);
       const drawn = withTempUnit(shown(), deps.tempUnit?.() ?? 'c');
       return renderStyleFrame(current, hud, canvas, drawn, hudData(drawn, inp), {
         bridge: deps.demo() || deps.bridge(), demo: deps.demo(), userLevel, now: deps.now,
-        perspective: textPerspectiveOf(overridesOf.get(current.id)),
+        perspective: textPerspectiveOf(ov),
+        bandOrder: bandOrderOf(ov),
+        jarvisLook: jarvisLookOf(ov),
         textSize,
         night: nightState(inp).night,
         crisp,

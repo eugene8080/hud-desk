@@ -48,8 +48,9 @@ const rainArchiveMod = load('hud-home/styles/rain-archive.ts', { '../hud-data': 
 const sharedLoader = appLoader();
 const stylesMod = sharedLoader('hud-home/styles/index.ts');
 const jarvisPanelMod = sharedLoader('hud-home/styles/jarvis-panel.ts');
+const smokedTwinMod = sharedLoader('hud-home/styles/smoked-twin.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod });
+  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/smoked-twin': smokedTwinMod });
 const weatherMod = load('hud-home/hud-weather.ts', {}, { URLSearchParams });
 
 const UTC = (s) => Date.parse(s);
@@ -90,6 +91,10 @@ test('every style defaults to Coding messages and restores a saved Coding alerts
   assert.deepEqual(demo.map(item => item.from), ['atlas', 'beacon', 'tandem', 'quartz']);
   for (const style of hud.styles()) {
     hud.setStyle(style.id);
+    if (!style.design.slots.some(item => item.kind === 'list')) {
+      assert.ok(style.design.slots.some(item => item.show && item.field === 'coding.waiting'), `${style.id} defaults to coding unread icon`);
+      continue;
+    }
     const slot = style.design.slots.find(item => item.field === 'feed.codingMessages');
     assert.ok(slot?.show, style.id);
     assert.equal(style.design.slots.some(item => item.field === 'feed.coding'), false, style.id);
@@ -390,11 +395,11 @@ test('the rail ball starts on the module last open and wraps in both directions'
   assert.equal(d.module, 2, 'the module last open stays bracketed');
 });
 
-test('all seven HUD styles draw both ends of the rail after a wrap', () => {
+test('all eight HUD styles draw both ends of the rail after a wrap', () => {
   for (const modules of [['coding', 'email', 'chat', 'reader', 'ai', 'markets'], ['reader', 'ai', 'markets']]) {
     const { hud } = controller({ modules: () => modules, active: () => modules[0] });
     const styles = hud.styles();
-    assert.equal(styles.length, 7);
+    assert.equal(styles.length, 8);
     for (const style of styles) {
       hud.setStyle(style.id);
       hud.resetBall();

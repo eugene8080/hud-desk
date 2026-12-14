@@ -16,6 +16,31 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker smoked-twin (Antigravity Gemini 4 Neon, task `task_02d6a0eae5a7`, NOT merged). Built and verified
+the eighth HUD style, **Smoked Twin** (`smoked-twin`, track 2, `twoBand: true`, `app/src/hud-home/styles/smoked-twin.ts`
+and `smoked-twin-jarvis.ts`), a working thin two-band HUD in Smoked Optics frosted mineral-glass language (zero changes
+to the seven existing styles or their seven goldens). Mounts 3 hardware containers total (`fine-input`, `hud-slow`
+`288 × 60` = `17,280 B`, `hud-fast` `192 × 40` = `7,680 B`; `24,960 B` first paint, `-85.0%` vs four quadrants, `188 px`
+continuous clear central sightline, `0 px` in `180 × 110` `keepClear`, `85.7%` clear glass Day / `97.6%` Night &
+Extra dimming 14 with `0` `L1` pixels via `hud-crisp.ts`). Per Eugene's 2026-12-14 thin-band and bars-over-dials
+steering, kept the bands razor-thin (`40 px` Fast, `60 px` Slow), replaced 7 small dials with 6 wide (`128 px`)
+horizontal Smoked Optics capsule bars (`bar_1..bar_6`: `SPX`, `NDX`, `NYSE`, `CL 5H`, `CX 1W`, `G2`; bipolar center-zero
+ticks for signed moves, `1 px` rails + end stops + solid `3 px` fills in Night/Dim-14), and dropped `HSI`, `Claude 1W`,
+and `Cursor MO` from defaults (listless by design; message/code unread icon badges stay inline in the `16 px` Slow
+header; all 13 standard catalogue slots remain swappable in Settings > HUD home). Wired the `~8 fps` (`125 ms`)
+`hud-fast`-only animator (`createHudJarvisAnimator`) in `app/src/main.ts` for 4-frame module orb glide (with wrap) and
+5-frame Hey Jarvis open / live / thinking / answer / 4-frame close while deferring and coalescing Slow-band repaints;
+added three original Smoked Optics Jarvis presences (zero OcuClaw octahedron/orbit reuse: **Frosted Iris** default,
+**Prism Gyro**, **Optical Wave**) plus **Band layout** (`Fast top · Slow bottom` / `Slow top · Fast bottom`) and
+**Jarvis look** pickers in Settings > HUD home localized across all 9 languages. Verified on merged `main` `02fed1b`
+with `scripts/proto-smoked-twin.mjs` + `scripts/smoked-twin-fixture.mjs` in official Even Hub G2 Simulator 0.9.5 (desktop
+IPC, faster than physical BLE: first paint `12.95 ms` median, single Fast `3.75 ms/frame`, single Slow `8.6 ms/frame`,
+4-frame rail glide `391.1 ms` paced with `0` Slow writes, 5-frame Jarvis open `518.1 ms` paced with Slow deferred=`0`
+and drained=`1`), sent thin-band build, 3-Jarvis concepts, and official simulator boards to Telegram, documented in
+[docs/hud-home/styles/smoked-twin.md](hud-home/styles/smoked-twin.md), generated only `tests/golden/hud/smoked-twin.png`,
+and passed `npm --prefix app run build` (`tsc && vite build`), `tests/hud-style-smoked-twin.test.mjs` (`6/6`), and full
+`npm test` (`2,140 passed, 2 skipped, 0 failed`). No beta, push, or merge. Open: physical G2 BLE check, coordinator merge.
+
 2026-12-14 UTC worker hud-visboard (Antigravity Gemini 4 Neon, task `task_ba9a80feb81c`, NOT merged). Built a free,
 pre-distillation visual development board (**Vis-Dev Board 2**, zero G2 pixel or box caps yet, fills and free-width
 top/bottom bands allowed, clear central sightline, Demo fixtures only) for the next aviation / Blade Runner / cyberpunk

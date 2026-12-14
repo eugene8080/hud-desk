@@ -111,6 +111,18 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker smoked-twin (Antigravity Gemini 4 Neon, task `task_02d6a0eae5a7`, NOT merged): implemented the
+  eighth HUD style **Smoked Twin** (`smoked-twin`, track 2, `twoBand: true`) — thin two-band Smoked Optics HUD (`hud-fast`
+  `192 × 40` = `7,680 B` + `hud-slow` `288 × 60` = `17,280 B` = `24,960 B` `-85.0%` vs 4 quadrants, 3 containers total,
+  `188 px` clear centre, `85.7%` clear glass Day / `97.6%` Night & Dim-14 with `0 L1 px`), 6 wide horizontal Smoked Optics
+  capsule bars (`SPX`, `NDX`, `NYSE`, `CL 5H`, `CX 1W`, `G2`; dropped `HSI`, `CL 1W`, `CR MO` from defaults, all 13 slots
+  swappable, inline msg/code unread badges, 0 lists), `~8 fps` (`125 ms`) `hud-fast`-only animator for module orb glide &
+  Hey Jarvis with Slow-band deferral, 3 original Jarvis presences (**Frosted Iris** default, **Prism Gyro**, **Optical Wave**),
+  and 9-language **Band layout** + **Jarvis look** Settings pickers (existing 7 styles & goldens untouched). Verified on
+  merged `main` `02fed1b` in official G2 Simulator 0.9.5 (desktop IPC: first paint `12.95 ms`, Fast `3.75 ms/frame`, Slow
+  `8.6 ms/frame`, Slow deferred=`0`/drained=`1`), sent previews + simulator boards to Telegram, documented in
+  [docs/hud-home/styles/smoked-twin.md](docs/hud-home/styles/smoked-twin.md), and passed `tsc && vite build` + full
+  `npm test` (`2,140 passed, 2 skipped, 0 failed`). Open: physical G2 check and merge.
 - 2026-12-14 UTC worker hud-visboard (Antigravity Gemini 4 Neon, task `task_ba9a80feb81c`, NOT merged): free pre-G2 visual
   development board for the next aviation / Blade Runner / cyberpunk HUD family (**01 Kestrel Telemetry**, **02 Nocturne
   Spinner**, **03 Meridian Aperture**, **04 Signal Monolith**) — free-width top/bottom bands, real fills/gradients/textures/depth

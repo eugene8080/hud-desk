@@ -7,7 +7,7 @@
 // place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
 import { t as tr, type Key } from '../i18n';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
-import { checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForKind, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withTextPerspective, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
+import { bandOrderOf, checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForKind, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, jarvisLookOf, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withBandOrder, withJarvisLook, withTextPerspective, type HudBandOrder, type HudJarvisLook, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
 
@@ -17,7 +17,7 @@ export type PhoneHudDeps = {
   overrides(): HudOverrides;
   save(next: HudOverrides): Promise<void>;
   // The registered HUD styles (proper names, never translated) and the one on the glasses.
-  styles(): { id: string; name: string; resetLabel: string; perspective?: boolean }[];
+  styles(): { id: string; name: string; resetLabel: string; perspective?: boolean; twoBand?: boolean }[];
   style(): string;
   setStyle(id: string): Promise<void>; // the same shared save-and-redraw path as the glasses picker
   textSize?(): HudTextSize;
@@ -63,6 +63,7 @@ const ELEMENT_KEY: Record<string, Key> = {
   bar: 'hudKindBar',
   list: 'hudKindList',
   dial: 'hudKindDial',
+  dials: 'hudKindDials',
   clock: 'hudElClock',
   readout: 'hudElReadout',
   block: 'hudElBlock',
@@ -313,6 +314,21 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
           { value: 'full', text: tr('hudPerspectiveFull') },
         ], textPerspectiveOf(deps.overrides()), next => {
           void deps.save(withTextPerspective(deps.overrides(), next as TextPerspective));
+        }));
+      }
+      if (active?.twoBand) {
+        rows.push(select(tr('hudBandOrderLabel'), [
+          { value: 'fast-top', text: tr('hudBandOrderFastTop') },
+          { value: 'slow-top', text: tr('hudBandOrderSlowTop') },
+        ], bandOrderOf(deps.overrides()), next => {
+          void deps.save(withBandOrder(deps.overrides(), next as HudBandOrder));
+        }));
+        rows.push(select(tr('hudJarvisLookLabel'), [
+          { value: 'iris', text: tr('hudJarvisLookIris') },
+          { value: 'gyro', text: tr('hudJarvisLookGyro') },
+          { value: 'wave', text: tr('hudJarvisLookWave') },
+        ], jarvisLookOf(deps.overrides()), next => {
+          void deps.save(withJarvisLook(deps.overrides(), next as HudJarvisLook));
         }));
       }
       style.replaceChildren(...rows);
