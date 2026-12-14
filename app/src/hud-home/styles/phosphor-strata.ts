@@ -129,12 +129,6 @@ function listRows(data: HudStyleFrame['data'], field: string, lines: number): Fe
   return undefined;
 }
 
-const USAGE_LABELS: Record<string, string> = {
-  'claude.5h': 'CL 5H', 'claude.week': 'CL 1W', 'claude.fable': 'CL FA',
-  'codex.5h': 'CX 5H', 'codex.week': 'CX 1W',
-  'cursor.plan': 'CR', 'cursor.auto': 'CR AU', 'cursor.api': 'CR AP',
-  'agy.gemini.5h': 'AG 5H', 'agy.gemini.week': 'AG 1W', 'agy.other.week': 'AG CG',
-};
 const fieldText = (field: ResolvedSlot) => field.type === 'chg' && field.value !== null ? `${field.text}%` : field.full;
 
 function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
@@ -362,7 +356,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     }
 
     if (slot.kind === 'bar') {
-      const label = USAGE_LABELS[field.id] ?? field.short;
+      const label = field.short;
       if (night) {
         outline(x, y, w, h, 3);
         fill(rightSide ? x + w - 1 : x, y, 1, h, rightSide ? 7 : Math.min(light, 6));
@@ -400,7 +394,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
         }
         let rLbl = label;
         if (size !== 'normal' && rLbl.includes(' ') && frame.measure(rLbl, barFont) > lblBoxW) {
-          rLbl = rLbl.split(' ')[0];
+          rLbl = frame.hud.FIELD[field.id]?.group === 'LLM usage' ? rLbl.replace(/ /g, '') : rLbl.split(' ')[0];
         }
         text(slot, rVal, [size === 'normal' ? x + 3 : x + 2, y, valBoxW, h - 1], light, barFont, 'right');
         fill(barX, barY, barWidth, 3, missing ? 2 : 3);

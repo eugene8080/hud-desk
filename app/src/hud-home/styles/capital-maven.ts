@@ -33,20 +33,6 @@ const CLOCK_CITY: Partial<Record<ExchangeId, string>> = {
   EURONEXT: 'Paris',
 };
 
-const BAR_SHORT: Record<string, string> = {
-  'claude.5h': 'CL 5H',
-  'claude.week': 'CL 1W',
-  'claude.fable': 'CL FA',
-  'codex.5h': 'CX 5H',
-  'codex.week': 'CX 1W',
-  'cursor.plan': 'CR PL',
-  'cursor.auto': 'CR AU',
-  'cursor.api': 'CR AP',
-  'agy.gemini.5h': 'AG 5H',
-  'agy.gemini.week': 'AG 1W',
-  'agy.other.week': 'AG OT',
-};
-
 const BAR_IDS = ['use_1', 'use_2', 'use_3', 'use_4', 'use_5', 'use_6'] as const;
 const BOX_IDS = ['stk_1', 'stk_2', 'stk_3', 'stk_4', 'stk_5', 'stk_6'] as const;
 const HEADER_IDS = new Set(['modules', 'time', 'nyse', 'spxarc']);
@@ -574,13 +560,17 @@ function drawCompactRowBar(
   const trackH = 3.5;
   const valRight = 118;
   const m = blexMetrics(frame);
-  let lbl = BAR_SHORT[slot.field] ?? f.short.toUpperCase();
+  const usage = frame.hud.FIELD[slot.field]?.group === 'LLM usage';
+  let lbl = f.short.toUpperCase();
   const lblMaxW = trackX - x0 - 2;
-  if (size !== 'normal' && measureMixed(lbl, m, cap, cjk) > lblMaxW) {
+  if ((usage || size !== 'normal') && measureMixed(lbl, m, cap, cjk) > lblMaxW) {
     lbl = lbl.replace(/\s+/g, '');
   }
 
-  drawMixedText(ctx, report, frame, cjk, slot.id, lbl, x0, rowY, cap, 'left', lblMaxW, b);
+  // Fit the compact label before drawing so the reset suffix survives the narrow column.
+  const labelWidth = measureMixed(lbl, m, cap, cjk);
+  const labelCap = usage && labelWidth > lblMaxW ? cap * (lblMaxW - 0.25) / labelWidth : cap;
+  drawMixedText(ctx, report, frame, cjk, slot.id, lbl, x0, rowY, labelCap, 'left', lblMaxW, b);
 
   // Crisp 10-segment compact Vector Ledger slanted aviation meter.
   const frac = slotFrac(slot, f);

@@ -111,7 +111,7 @@ test('Demo mode renders top-left clock, compact 24h market clock + status line, 
     '14:32', 'CODE', 'MKTS', 'NYSE',
     '24', '06', '12', '18',
     'Open: XETRA, LSE · NYSE opens 58m',
-    'CL 5H', 'CL 1W', 'CX 1W', 'CR PL', 'AG 5H', 'AG 1W',
+    'CL 5H', 'CL 1W', 'CX 1W', 'CR MO', 'AG 5H', 'AG 1W',
     'FBKM US', 'CTSO HK', 'NWTR US', 'RLCD US', 'TLSP US', 'WWIM LN',
     'MSG', 'Alex:', 'atlas:', 'quartz:',
   ]) {

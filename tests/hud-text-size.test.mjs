@@ -406,6 +406,42 @@ test('all 7 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
   }
 });
 
+test('every usage window fits each HUD meter at every text size, including dimming 14', () => {
+  const home = makeHome();
+  const labels = {
+    'claude.5h': 'CL 5H', 'claude.week': 'CL 1W', 'claude.fable': 'CLF 1W',
+    'codex.5h': 'CX 5H', 'codex.week': 'CX 1W',
+    'cursor.plan': 'CR MO', 'cursor.auto': 'CRC MO', 'cursor.api': 'CRO MO',
+    'agy.gemini.5h': 'AG 5H', 'agy.gemini.week': 'AG 1W', 'agy.other.week': 'AGO 1W',
+  };
+  const fields = Object.keys(labels);
+  assert.deepEqual(plain(home.hud.FIELDS.filter(field => field.group === 'LLM usage').map(field => field.id)).sort(), fields.toSorted());
+  for (const style of home.styles()) {
+    home.setStyle(style.id);
+    const meters = style.design.slots.filter(slot => slot.show && (slot.kind === 'bar' || fields.includes(slot.field)));
+    assert.ok(meters.length, `${style.id} has usage-capable meters`);
+    for (const size of ['normal', 'large', 'larger']) {
+      home.setTextSize(size);
+      for (const [offset] of fields.entries()) {
+        const overrides = Object.fromEntries(meters.map((meter, i) => [meter.id, { field: fields[(i + offset) % fields.length] }]));
+        home.setOverrides(overrides);
+        for (const level of [INK_MAX, 1]) {
+          const { report } = home.frame(level);
+          for (const meter of meters) {
+            const expected = labels[overrides[meter.id].field].replace(/ /g, '');
+            const runs = report.texts.filter(run => run.slot === meter.id);
+            const label = runs.find(run => run.text.replace(/ /g, '').startsWith(expected));
+            const context = `${style.id}/${size}/ink ${level}/${meter.id} expected ${expected}: ${runs.map(run => run.text).join(', ')}`;
+            assert.ok(label && !label.clipped, context);
+            const { box } = report.slots.find(slot => slot.id === meter.id);
+            assert.ok(label.x0 >= box[0] - 1 && label.x1 <= box[2] + 1, `${context}, outside meter width`);
+          }
+        }
+      }
+    }
+  }
+});
+
 test('lists drop rows inside their fixed frames when filled with 10 items at Large and Larger', () => {
   const home = makeHome({ demo: () => false, bridge: () => true });
   const tenMsgs = Array.from({ length: 10 }, (_, i) => ({ from: `User${i + 1}`, text: `Update item ${i + 1} ready for review` }));

@@ -64,23 +64,22 @@ design drops them (see "Version 1 files").
 
 ### Field catalogue
 
-The glasses build must implement exactly these ids. `params` lists the choices a field needs. Short labels
-follow the Garmin faces' complications where they match (`Claude 5-hour usage` / `5H`, `Humidity`,
-`Wind speed`, `Chance of rain`).
+The glasses build must implement exactly these ids. `params` lists the choices a field needs. All seven styles use
+the same usage labels from the field catalogue. Narrow label columns can omit the space before the interval.
 
 | Field id | Label | Short | Type | Range | Params |
 | --- | --- | --- | --- | --- | --- |
-| `claude.5h` | Claude 5-hour usage | 5H | pct | 0-100, warn >= 80 | |
-| `claude.week` | Claude weekly usage | 1W | pct | 0-100, warn >= 80 | |
-| `claude.fable` | Claude Fable weekly usage | FA | pct | 0-100, warn >= 80 | |
-| `codex.5h` | Codex 5-hour usage | CX5H | pct | 0-100, warn >= 80 | |
-| `codex.week` | Codex weekly usage | CX1W | pct | 0-100, warn >= 80 | |
-| `cursor.plan` | Cursor plan usage (monthly) | PLAN | pct | 0-100, warn >= 80 | |
-| `cursor.auto` | Cursor Auto usage | AUTO | pct | 0-100, warn >= 80 | |
-| `cursor.api` | Cursor API usage | API | pct | 0-100, warn >= 80 | |
-| `agy.gemini.5h` | Antigravity Gemini 5-hour usage | GM5H | pct | 0-100, warn >= 80 | |
-| `agy.gemini.week` | Antigravity Gemini weekly usage | GM1W | pct | 0-100, warn >= 80 | |
-| `agy.other.week` | Antigravity Claude + GPT weekly usage | AG1W | pct | 0-100, warn >= 80 | |
+| `claude.5h` | Claude 5-hour usage | CL 5H | pct | 0-100, warn >= 80 | |
+| `claude.week` | Claude weekly usage | CL 1W | pct | 0-100, warn >= 80 | |
+| `claude.fable` | Claude Fable weekly usage | CLF 1W | pct | 0-100, warn >= 80 | |
+| `codex.5h` | Codex 5-hour usage | CX 5H | pct | 0-100, warn >= 80 | |
+| `codex.week` | Codex weekly usage | CX 1W | pct | 0-100, warn >= 80 | |
+| `cursor.plan` | Cursor plan usage (monthly) | CR MO | pct | 0-100, warn >= 80 | |
+| `cursor.auto` | Cursor Models usage (monthly) | CRC MO | pct | 0-100, warn >= 80 | |
+| `cursor.api` | Cursor Other Models usage (monthly) | CRO MO | pct | 0-100, warn >= 80 | |
+| `agy.gemini.5h` | Antigravity Gemini 5-hour usage | AG 5H | pct | 0-100, warn >= 80 | |
+| `agy.gemini.week` | Antigravity Gemini weekly usage | AG 1W | pct | 0-100, warn >= 80 | |
+| `agy.other.week` | Antigravity Claude + GPT weekly usage | AGO 1W | pct | 0-100, warn >= 80 | |
 | `time.clock` | Time (hours and minutes, no seconds) | TIME | clock | 0-1440 min | |
 | `time.seconds` | Seconds | SEC | count | 0-60 | |
 | `time.zone` | World clock | the city code | clock | 0-1440 min | `city`: NYC LAX LON PAR DXB SIN HKG TYO SYD UTC |
@@ -465,8 +464,9 @@ and "we should always be able to select standard things no matter the style we c
   | LLM usage | Claude 5-hour, weekly, Fable; Codex 5-hour, weekly; Cursor plan, Auto (bridge group 'Cursor Models'), API ('Other Models'); Antigravity Gemini 5-hour, weekly, Claude + GPT weekly | `/api/usage` (the Coding Usage page's), every 2 min |
   | Counts | unread Messaging, unread Email, Coding sessions waiting for you | chat list, the Email module's filter, Orca rows with `needsYouAt`; every 60 s |
 
-  Only what the shown slots need is read (`designNeeds`). The meters show their percentage; their reset times are on
-  the Coding Usage page, not on the HUD (the renderer's dial has no reset text).
+  Only what the shown slots need is read (`designNeeds`). Usage meters show the percentage and reset interval.
+  Coding Usage shows the exact reset time. The interval labels follow the bridge windows documented in
+  [docs/session-reader.md](../session-reader.md#usage--2026-12-11-utc).
 - **Weather location:** the phone's GPS (`navigator.geolocation`), asked only when the user picks a weather field
   or presses 'Use my location', rounded to 2 decimals (about 1 km) before it is stored or sent; else a place typed on
   the phone (Open-Meteo geocoding). A refused or missing location is said once on the card ('type a place
