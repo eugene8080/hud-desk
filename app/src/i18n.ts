@@ -104,6 +104,7 @@ export function newsErrorText(reason: string, language = lang): string {
   if (code === 'not a feed' || code === 'feed not accepted') return messages.newsErrorFeed;
   if (code === 'not a page') return messages.newsErrorPage;
   if (code === 'reddit returned no post list') return messages.newsErrorReddit;
+  if (code === 'reddit requires human verification') return messages.newsErrorRedditVerification;
   if (code === 'private reddit feed unavailable') return messages.newsErrorPrivate;
   if (code === 'feed too large' || code === 'http 413' || chrome === 'page-too-large') return messages.newsErrorSize;
   if (code === 'http 404' || code === 'http 410' || code === 'not found') return messages.newsErrorMissing;

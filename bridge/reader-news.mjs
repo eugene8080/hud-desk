@@ -31,7 +31,8 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DOMParser, parseHTML } from 'linkedom';
-import { hasRedditFeedKey, parseRedditListing, privateRedditFeed, REDDIT_AGENT, subredditFeed } from './reader-reddit.mjs';
+import { hasRedditFeedKey, parseRedditListing, privateRedditFeed, REDDIT_AGENT, redditListingMatches,
+  subredditFeed } from './reader-reddit.mjs';
 
 export const MAX_FEEDS = 30;
 export const DEFAULT_PRELOAD = 10;
@@ -748,22 +749,48 @@ export function createNews(deps) {
         if (isRedditFeed(feed)) {
           const privateFeed = feed.kind === 'reddit-private';
           if (!privateFeed && hooks.redditChromeReady?.(feed.url)) {
-            // Compact puts a first page of posts in a much shorter document and keeps the sort in the URL.
-            // The extension can still advance a sparse first response using Reddit's loading cursor.
             const listing = new URL(feed.url);
             listing.searchParams.set('feedViewType', 'compactView');
-            const page = await hooks.fetchPage(listing.href, { reddit: 'listing' });
-            if (!page?.html) throw Object.assign(new Error('chrome'), { chromeReason: page?.reason || 'no page' });
-            parsed = parseRedditListing(page.html);
+            const read = async address => {
+              const page = await hooks.fetchPage(address, { reddit: 'listing' });
+              if (!page?.html) return { reason: page?.reason };
+              const result = parseRedditListing(page.html, { feedUrl: feed.url });
+              if (result?.verification) return { verification: true };
+              if (page.url && !redditListingMatches(feed.url, page.url)) return { reason: 'wrong Reddit listing' };
+              return { listing: result };
+            };
+            const compact = await read(listing.href);
+            if (compact.verification) throw new FeedError('Reddit requires human verification');
+            parsed = compact.listing;
+            let fallback;
+            if ((!parsed && !compact.reason) || (parsed?.html && parsed.items.length < 25)) {
+              const json = new URL(feed.url);
+              json.pathname = json.pathname.replace(/\/$/, '.json');
+              json.searchParams.set('limit', '25');
+              json.searchParams.set('raw_json', '1');
+              fallback = await read(json.href);
+              if (!parsed || fallback.listing?.items.length > parsed.items.length) parsed = fallback.listing;
+              if (!parsed && !fallback.verification && !compact.reason) {
+                const standard = await read(feed.url);
+                parsed = standard.listing;
+                if (standard.verification) throw new FeedError('Reddit requires human verification');
+              }
+            }
+            if (!parsed && fallback?.verification) throw new FeedError('Reddit requires human verification');
+            if (!parsed && compact.reason) throw Object.assign(new Error('chrome'), { chromeReason: compact.reason });
             via = 'chrome';
             http = 200;
           } else {
             // A private URL is sent only to the exact Reddit endpoint, without following redirects.
+            // Public listings can redirect to the canonical spelling of the same community.
             const answer = await deps.fetch(feed.url, { maxBytes: MAX_PAGE_BYTES, timeout: FEED_TIMEOUT_MS,
-              deadline: FEED_DEADLINE_MS, redirects: 0, headers: { 'user-agent': REDDIT_AGENT,
+              deadline: FEED_DEADLINE_MS, redirects: privateFeed ? 0 : 2,
+              ...(!privateFeed && { follow: next => redditListingMatches(feed.url, next) }),
+              headers: { 'user-agent': REDDIT_AGENT,
                 accept: privateFeed ? 'application/atom+xml, application/rss+xml, application/xml' : 'text/html' } });
             http = answer.status ?? 200;
-            parsed = parseRedditListing(answer.bytes, { privateFeed });
+            parsed = parseRedditListing(answer.bytes, { privateFeed, feedUrl: privateFeed ? undefined : feed.url });
+            if (parsed?.verification) throw new FeedError('Reddit requires human verification');
             via = 'fetch';
           }
           if (!parsed) throw new FeedError(privateFeed ? 'private Reddit feed unavailable' : 'Reddit returned no post list');

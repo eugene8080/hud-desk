@@ -61,33 +61,42 @@ const COPY_RESERVE_MS = 3000;
 const LINKS_QUIET_MS = 2000;
 const LINKS_BOTTOM_QUIET_MS = 4000;
 const REDDIT_LISTING_QUIET_MS = 8000;
+const REDDIT_SCROLL_PAUSE_MS = 1500;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Injected into the fetch tab for a links job. One scroll step + the current same-site link count.
 // Returns { loading }, { xml, complete }, or { links, scrolled, atBottom, height }.
-export function linksProbe(sites, reddit, previousCount, scrolls) {
+export function linksProbe(sites, reddit, previousCount, scrolls, retryScroll = false) {
   if (document.readyState === 'loading') return { loading: true };
   if (/xml/i.test(String(document.contentType || ''))) {
     return { xml: true, complete: document.readyState === 'complete', links: 0 };
   }
+  if (reddit && /json/i.test(String(document.contentType || ''))) {
+    return { json: true, complete: document.readyState === 'complete' };
+  }
   if (reddit === 'thread') {
     const complete = document.readyState === 'complete';
-    if (/json/i.test(String(document.contentType || ''))) return { json: true, complete };
     const links = document.querySelectorAll('shreddit-comment, .commentarea .thing.comment').length;
     const expected = Number(document.querySelector('shreddit-post[comment-count]')?.getAttribute('comment-count'));
     return { links, more: links === 0 && expected > 0, complete };
   }
   if (reddit === 'listing') {
-    // Reddit may send three initial cards and use the last card as the load-more sentinel. Let the tab load
-    // a first page of headlines through its own scroll handler, without opening other listing URLs.
-    var posts = Array.from(document.querySelectorAll('shreddit-post[permalink]:not([is-promoted]), #siteTable > .thing.link[data-permalink]'));
-    var tail = posts.at(-1);
-    var more = posts.length < 25 && !!tail?.hasAttribute('more-posts-cursor');
-    var scrolled = more && scrolls < 3 && previousCount !== posts.length;
+    // Reddit can put its next-page loader after the cards. Reach the last card even if it has no cursor.
+    const posts = Array.from(document.querySelectorAll('shreddit-post[permalink]:not([is-promoted]), #siteTable > .thing.link[data-permalink]'));
+    const tail = posts.at(-1);
+    // Let Reddit finish its ordinary JavaScript check before copying a verification page.
+    const mayFill = document.querySelector('shreddit-feed, shreddit-feed, input[name="js_challenge"]');
+    const more = posts.length < 25 && (!!tail || !!mayFill);
+    const advanced = previousCount !== posts.length;
+    const scrolled = more && !!tail && scrolls < 3 && (advanced || retryScroll);
     if (scrolled) {
-      tail.scrollIntoView({ block: 'end' });
-      // The loading placeholder follows the final card, even when its image makes the card tall.
-      window.scrollBy(0, Math.max(window.innerHeight || 0, 400));
+      if (advanced) {
+        // Leave the card in view across frames so an intersection observer can see it.
+        tail.scrollIntoView({ block: 'end' });
+      } else {
+        // A separate loader can sit below the card, past the bottom of the viewport.
+        window.scrollBy(0, Math.max(window.innerHeight || 0, 400));
+      }
     }
     return { links: posts.length, more, scrolled, complete: document.readyState === 'complete' };
   }
@@ -319,7 +328,10 @@ export function linksStep(probe, hold) {
   const at = hold.now();
   const count = Number.isFinite(probe.links) ? probe.links : 0;
   if (hold.reddit && count === 0 && probe.complete !== true && at < hold.copyBy) return null;
-  if (hold.reddit === 'listing' && probe.scrolled) hold.redditScrolls++;
+  if (hold.reddit === 'listing' && probe.scrolled) {
+    hold.redditScrolls++;
+    hold.redditLastScrollAt = at;
+  }
   const height = Number.isFinite(probe.height) ? probe.height : 0;
   const atBottom = probe.atBottom === true;
   if (probe.scrolled === true) hold.everScrolled = true;
@@ -393,13 +405,14 @@ async function copyReadyPage(chrome, tabId, sites, hold) {
 // Front page / Chrome-feed job: scroll lazy lists, settle on same-site link count, then copy.
 async function copyLinksPage(chrome, tabId, sites, hold) {
   try {
-    const args = hold.reddit ? [sites, hold.reddit, hold.linkCount, hold.redditScrolls] : [sites];
+    const retryScroll = hold.redditScrolls === 1 && hold.now() - hold.redditLastScrollAt >= REDDIT_SCROLL_PAUSE_MS;
+    const args = hold.reddit ? [sites, hold.reddit, hold.linkCount, hold.redditScrolls, retryScroll] : [sites];
     const [probe] = await chrome.scripting.executeScript({ target: { tabId }, func: linksProbe, args });
     if (linksStep(probe?.result, hold) === null) return null;
     const [shot] = await chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
       args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites, true] });
     const linkCount = hold.linkCount ?? 0;
-    return copyResult(shot, { linkCount, linksGrew: hold.scrolledGrew === true });
+    return copyResult(shot, { linkCount, linksGrew: hold.scrolledGrew === true, redditScrolls: hold.redditScrolls });
   } catch (error) {
     return scriptError(error);
   }
@@ -546,7 +559,8 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
       ...(copied.paywall ? { paywall: copied.paywall, paywallWaitMs: copied.paywallWaitMs } : {}),
       ...(copied.placeholder ? { placeholder: copied.placeholder, placeholderWaitMs: copied.placeholderWaitMs } : {}),
       ...(links && Number.isSafeInteger(copied.linkCount) ? { linkCount: copied.linkCount,
-        linksGrew: copied.linksGrew === true } : {}),
+        linksGrew: copied.linksGrew === true,
+        ...(job.reddit === 'listing' && { redditScrolls: copied.redditScrolls }) } : {}),
     };
     const sent = await bridgePost(fetch, setup, '/api/reader/page',
       { jobId, claim: job.claim, url: copied.url,

@@ -1476,6 +1476,9 @@ export function createReader(input, options = {}) {
       parts.push(`links=${input.linkCount}`);
       parts.push(`scrolled=${input.linksGrew === true ? 'yes' : 'no'}`);
     }
+    if (job.reddit === 'listing' && Number.isSafeInteger(input.redditScrolls) && input.redditScrolls >= 0 && input.redditScrolls <= 3) {
+      parts.push(`scrolls=${input.redditScrolls}`);
+    }
     if (job.links && typeof input.html === 'string' && input.html) {
       const pageUrl = typeof input.url === 'string' ? input.url : job.url;
       let articles = 0;
