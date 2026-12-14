@@ -647,7 +647,7 @@ test('every registered HUD style groups repeated slots under one heading, number
       'hudKindDials', 'hudKindReadouts', 'hudKindBars', 'hudKindLists', 'hudKindArcs', 'hudSlotGroup',
       'hudBandUpperLeft', 'hudBandUpperRight', 'hudBandMiddleLeft', 'hudBandMiddleRight',
       'hudBandLowerLeft', 'hudBandLowerRight', 'hudBandLower', 'hudBandCentre',
-      'hudElBoxes', 'hudElClock', 'hudElReadout', 'hudElBlock', 'hudElHeader', 'hudElLadder', 'hudElPills', 'hudElModuleBar',
+      'hudElBoxes', 'hudElClock', 'hudElReadout', 'hudElBlock', 'hudElHeader', 'hudElLadder', 'hudElPills', 'hudElGauge', 'hudElModuleBar',
     ]) {
       assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `${lang}.${k}`);
     }
@@ -732,6 +732,7 @@ test('every registered HUD style groups repeated slots under one heading, number
     ],
     'sodium-haze': [
       ['Centre clock', ['clock', 'date']],
+      ['Centre gauge', ['gauge']],
       ['Upper left bars', ['tl_1', 'tl_2', 'tl_3']],
       ['Upper left box', ['wx_temp', 'wx_cond', 'wx_hum']],
       ['Upper right pills', ['mtg_title', 'mtg_in', 'alert', 'mkt_ex', 'code_wait']],

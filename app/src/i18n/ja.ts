@@ -1009,6 +1009,7 @@ export const ja: Record<Key, string> = {
   hudElHeader: 'ヘッダー',
   hudElLadder: '目盛り',
   hudElPills: 'バッジ',
+  hudElGauge: 'ゲージ',
   hudElModuleBar: 'モジュールバー',
   hudSlotRow: '{0}{1}: {2}',
   hudStyleLabel: 'HUD スタイル',
