@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_88ed764eff91`, NOT merged). Compared two
+real Work Chrome captures nine seconds apart with the same Reddit grants and original capture settings. Both were
+signed-in, hidden-tab HTTP 200 HTML responses. The Canucks capture had 598,033 bytes, main content and nine posts.
+EvenRealities had 40,736 bytes, no main content or posts, and a client-side redirect shell for the canonical
+`/r/EvenRealities/hot/` path. The browser had stayed on the lowercase URL. Reader now retries the same community and
+sort at the canonical path once and saves the spelling after a successful listing. The actual shell replay reached
+25 fixture posts on an isolated bridge. Tests check that a different community or sort is rejected and later refreshes
+start at the saved spelling. The two raw bodies and sanitized comparison stayed local. Live validation of the fix
+awaits the bridge release. The extension needs no version change.
+
 2026-12-14 UTC beta 1.0.332 (bridge 1.0.332): worker news-card (Codex GPT-6.2 Sol, 3b07556) merged: Reddit wrapped lines and later paragraphs start under the username after u/ (Eugene: 'skating should line up with gretz182'); wrapped JSON and standalone HTML Reddit listings parse; a Reddit network denial delivered with HTTP 200 is reported in plain words (r/EvenRealities: Chrome captured hot/ and hot.json, the bridge found 0 posts). Held its release during the Signal cutover (Beeper session, same day: Cloud Signal replaced by on-device Signal; HUD Desk and HUD Watch Signal lists 200 with 5 chats, threads open; no restart needed by it). Coordinator suite 2,069 passed, 2 skipped. Bridge restarted after the cutover. Open: r/EvenRealities through signed-in Work Chrome; his G2 check of the indent.
 
 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_23085d694881`, NOT merged). Reddit wraps
