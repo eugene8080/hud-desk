@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.337 (app only, bridge 1.0.334): worker g2-animation round 2 (Codex GPT-6.2 Sol, 70c9777) merged: hidden Run G2 display test (Settings > Help > Advanced > Diagnostics; ten cases: one bitmap at 64x64, 128x64, 192x96, 288x144, centred and corner, a native text spinner, text over a static image; copyable results) and a stock-OS GitHub source study in docs/g2-animation.md (Grok Bot one centred 288x144 image, Matrix 1-2 fps with two tiles, matic-even 150-300 ms per 144x144, Orca Glance text only; Faceclaw and g2flash excluded as custom firmware). Eugene counted OcuClaw's centred animation at about 4 fps on his G2. Open: his G2 run of the test; worker hud-retile (fast Vector Ledger trial) running.
+
 2026-12-14 UTC beta 1.0.336 (app only, bridge 1.0.334): worker jarvis-home follow-up (Antigravity Gemini 4 Neon, 94e79ca) merged: on text pages Jarvis keeps a fixed bottom-middle slot (Native x 254-322; pixel fonts per font), the left status / thinking text is clipped before it and right hints shortened after it, and background status polls no longer overwrite an active Jarvis caption (Eugene: Jarvis kept shifting in the Coding reader). Full suite 2,088 passed, 2 skipped (worker). Open: his G2 check. Running: g2-animation round 2 (GitHub stock-OS study, G2 speed test page) and hud-retile (fast Vector Ledger trial).
 
 2026-12-14 UTC worker g2-animation round 2 (Codex GPT-6.2 Sol, task `task_550902dd3cb2`, NOT merged). Added
