@@ -147,9 +147,19 @@ type MsgJarvisLayout = {
 
 // A list layout opts the style into the shared Frosted Iris renderer and fine-2 animator.
 const msgJarvisLayouts = new Map<HudStyleId, (size: HudTextSize, idle: boolean, perspective: TextPerspective) => MsgJarvisLayout>([
-  ['vector-ledger', (size: HudTextSize) => ({
-    ...vectorLedgerMsgJarvisLayout(size), cap: size === 'normal' ? 0 : size === 'larger' ? 6.8 : 6,
-  })],
+  ['vector-ledger', (size: HudTextSize) => {
+    const list = vectorLedgerMsgJarvisLayout(size);
+    const anchor = HUD_JARVIS_RECTS['vector-ledger'];
+    if (size === 'normal') return { ...list, cap: 0 };
+    // Scaled lists end higher. Clear their original last rows and keep Jarvis at the Normal anchor.
+    const r2Cy = vectorLedgerMsgJarvisLayout().r2Cy;
+    const r1Cy = r2Cy - list.rowH;
+    return {
+      ...list, cap: size === 'larger' ? 6.8 : 6, r1Cy, r1RuleY: Math.round(r1Cy), r2Cy,
+      irisCy: anchor.y + anchor.h / 2,
+      rect: { ...list.rect, h: anchor.y + anchor.h - list.rect.y },
+    };
+  }],
   ['capital-maven', capitalMavenJarvisLayout],
   ['rain-archive', archivalJarvisLayout],
   ['phosphor-strata', phosphorJarvisLayout],

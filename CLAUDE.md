@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Vector Ledger now keeps
+  the Normal iris anchor when switching text sizes. Message-count tests passed and the Vector Ledger golden is
+  byte-identical.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Smoked Optics mockup
   compares three placements in the lower-left frosted pane in Day, Night and Dim-14. Telegram sheet sent.
   App integration waits on the design choice.

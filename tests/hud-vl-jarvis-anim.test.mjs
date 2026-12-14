@@ -185,6 +185,38 @@ test('Vector Ledger Jarvis sits inside bottom-left MSG last 2 rows (fine-2 only)
   }
 });
 
+test('Vector Ledger keeps its shipped iris anchor across message counts and text sizes', () => {
+  const home = makeHome();
+  home.setStyle('vector-ledger');
+  const style = home.style();
+  const design = demoDesign(style.design);
+  const ctx = createCanvas(W, H).getContext('2d');
+  let normalIris;
+  for (const textSize of ['normal', 'large', 'larger']) {
+    for (const mode of ['listening', 'live']) {
+      let initial;
+      for (const count of [0, 1, 6, 7]) {
+        const demo = hudDemoInputs(NOW);
+        const messages = Array.from({ length: count }, (_, row) => ({ from: 'Demo', text: `Message ${count - row}` }));
+        const data = hudData(design, { ...demo, messages, now: NOW, offsetMinutes: 60, modules: MODULES, active: 0, ball: 0 });
+        const { tiles } = renderStyleFrame(style, home.hud, { ctx }, design, data, {
+          bridge: true, demo: true, textSize, now: () => NOW,
+        });
+        const drawn = tilesToFull(paintHudJarvisTiles(tiles, ctx, style.id, { mode, text: 'Open Markets' }, { textSize, irisFrame: 4 }));
+        const rect = HUD_JARVIS_RECTS[style.id];
+        const caption = regionPixels(drawn, rect.x, rect.y + 2, rect.x + rect.w, rect.y + rect.h);
+        if (!initial) initial = caption;
+        assert.deepEqual(caption, initial, `${textSize} ${mode}: the caption is independent of the list`);
+        if (mode === 'listening') {
+          const iris = regionPixels(drawn, rect.x, rect.y + 2, rect.x + 20, rect.y + rect.h);
+          if (!normalIris) normalIris = iris;
+          assert.deepEqual(iris, normalIris, `${textSize}: same iris position as Normal`);
+        }
+      }
+    }
+  }
+});
+
 test('Veil Meridian warps the caption with the message rows while keeping the iris fixed', () => {
   const { firstY, rowH, rows, cap } = veilMessageRows();
   const lastY = firstY + (rows - 1) * rowH;

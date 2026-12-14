@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Vector Ledger's
+list updates already kept Jarvis in place at a given text size. Large and Larger used higher caption coordinates,
+so both now share the shipped Normal iris anchor. The active lines still follow their text-size-specific pitch.
+Tests held the pose equal with zero, one, six and seven messages across all sizes and checked the position across
+the size switch. Normal caption rendering and `tests/golden/hud/vector-ledger.png` are byte-identical.
+
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Rendered three Smoked
 Optics Jarvis mockups inside the existing frosted lower-left pane. A gives the last message row to Jarvis in
 idle and the last two while active. B gives Jarvis a row between all five usage bars and two messages. C replaces
