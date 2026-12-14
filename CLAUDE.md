@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker remove-fast-hud (Codex GPT-6.2 Sol, task `task_be4415bab511`, NOT merged): removed the Fast HUD
+  trial. A saved opt-in opens the four-quadrant Vector Ledger. The trial measurements are archived in
+  [docs/hud-home/fast-vector-ledger.md](docs/hud-home/fast-vector-ledger.md).
 - 2026-12-14 UTC beta 1.0.341 (app only, bridge 1.0.334): deep dimming and Night outlines clean; Jarvis matches the theme; one image write at a time.
 - 2026-12-14 UTC worker hud-corrupt (Codex GPT-6.2 Sol, task `task_7bd97be6bf03`, NOT merged): fixed Extra dimming 14's
   L1-only pixel output with a shared luminance curve, continuous Prism Chassis Night outlines, and theme-matched Jarvis ink.

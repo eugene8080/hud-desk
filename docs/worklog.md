@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker remove-fast-hud (Codex GPT-6.2 Sol, task `task_be4415bab511`, NOT merged). Removed the Fast HUD
+trial for Vector Ledger, including its Settings switch in all nine languages, renderer, simulator scripts, and trial
+tests. The controller regression reproduced the trial layout before removal and now mounts and sends all four normal
+Vector Ledger tiles with the old preference set to `on`. The MSG-row Jarvis animation, serialized image transport,
+Extra dimming, and G2 display speed test are retained. The trial measurements are marked historical in
+[docs/hud-home/fast-vector-ledger.md](hud-home/fast-vector-ledger.md). TypeScript, the production app build, the seven
+HUD golden comparisons, and `npm test` (2,126 passed, 2 skipped) passed. The final transport fixture also passed
+alongside the display speed and Jarvis animation tests. Coordinator merge and beta release are open.
+
 2026-12-14 UTC beta 1.0.341 (app only, bridge 1.0.334): worker hud-corrupt (Codex GPT-6.2 Sol, b835da5) merged. Eugene reported every HUD showing blank / missing pixels on 1.0.340, then found it was Extra dimming at 14: 1.0.340 put every surviving HUD pixel at L1. Now a shared pixel dimming curve (soft edges dropped, not lifted; distinct levels kept; still monotonic), continuous solid Night-mode outlines (Prism Chassis broke up even at 13), Jarvis HUD elements at their style's levels and through the same dimming and Night scaling (they were always brighter), and a serialized image transport: a 150 ms SDK test reproduced two simultaneous image writes on 1.0.340. Ten comparison boards on Telegram. Full suites 2,129 passed, 2 skipped (worker, two runs). Open: his G2 check at dimming 13-14 and in Night mode.
 
 2026-12-14 UTC worker hud-corrupt (Codex GPT-6.2 Sol, task `task_7bd97be6bf03`, NOT merged). Eugene isolated the

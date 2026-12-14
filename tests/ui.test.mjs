@@ -2646,6 +2646,14 @@ test('module lists: Shift+Tab goes back and wraps in the offered order; Tab goes
 
 // The HUD home (2026-12-11; app/src/hud-home/, docs/hud-home/README.md 'Glasses build v1'), in Demo mode.
 const isHudPage = page => page?.imageObject?.length === 4 && page.textObject.length === 1 && page.textObject[0].isEventCapture === 1;
+test('HUD home: a saved Fast HUD trial opt-in opens normal Vector Ledger', async () => {
+  const h = await moduleHarness({ storage: {
+    'hud-start': 'on', 'hud-style': 'vector-ledger', 'hud-fast-trial': 'on',
+  } });
+  assert.ok(isHudPage(h.pages.at(-1)), 'the four-quadrant HUD is mounted');
+  assert.deepEqual(h.images.slice(-4).map(image => image.containerName), ['fine-0', 'fine-1', 'fine-2', 'fine-3']);
+});
+
 test('HUD home: the start screen; swipes move the ball, a click opens that module, a double-click or Esc comes back', async () => {
   const h = await moduleHarness({ storage: { 'hud-start': 'on' }, capabilities: { modules: ['coding', 'email', 'chat'] },
     mail: mailFixture().fixture, chat: chatFixture().chat });
