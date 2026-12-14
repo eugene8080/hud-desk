@@ -111,6 +111,17 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker vl-iris (Antigravity Gemini 4 Neon, task `task_7923c52dead3`, NOT merged): added the spinning 3D
+  ~18 px **Frosted Iris** 6-blade hexagonal optical aperture (`app/src/hud-home/styles/frosted-iris.ts`) to normal
+  Vector Ledger's bottom-left MSG-row Jarvis home (`fine-2` only, `0 px` in `keepClear`; Capital Maven & other styles
+  unchanged) beside `Jarvis: listening` + animated dots (`.`–`.....`) at `10°/frame` idle / `18°/frame` wake+live with
+  3D tilt+precession and `0°` settled lock on command landing (`0` lone `L1` px at Extra dimming 14 & Night via
+  `hud-crisp.ts`). Extended `createHudJarvisAnimator` backward-compatibly with `startLoop`/`stopLoop`/`queueInterleaved`
+  for 1-for-1 fair interleaving of other quadrants within `<= 2` frames (`maxConcurrent = 1`), added **Settings → Hey
+  Jarvis → Animate idle Jarvis mark** (default on, 9 languages), and paused spinning when the glasses screen is off or
+  the HUD hides. Official G2 simulator 0.9.5 Day/Night/Dim-14 frame strip & 145 ms/frame animated GIF (labelled
+  simulator speed) sent to Telegram; `tsc`, Vite build, and full `npm test` passed on merged `main` `64ce2bb`;
+  documented in [docs/g2-animation.md](docs/g2-animation.md). Open: physical G2 check, merge, and beta release.
 - 2026-12-14 UTC beta 1.0.344 (app only, bridge 1.0.334): new HUD style Smoked Twin (thin fast and slow bands).
 - 2026-12-14 UTC worker smoked-twin (Antigravity Gemini 4 Neon, task `task_02d6a0eae5a7`, NOT merged): implemented the
   eighth HUD style **Smoked Twin** (`smoked-twin`, track 2, `twoBand: true`) — thin two-band Smoked Optics HUD (`hud-fast`

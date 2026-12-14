@@ -36,6 +36,7 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const sharedLoader = appLoader();
   const stylesMod = sharedLoader('hud-home/styles/index.ts');
   const jarvisPanelMod = sharedLoader('hud-home/styles/jarvis-panel.ts');
+  const jarvisAnimMod = sharedLoader('hud-home/hud-jarvis-anim.ts');
   const smokedTwinMod = sharedLoader('hud-home/styles/smoked-twin.ts');
   const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
     './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/smoked-twin': smokedTwinMod });
@@ -45,7 +46,9 @@ export function hudHomeModules({ fine, glyphs, prop }) {
     './hud-home/hud-render': render,
     './hud-home/hud-crisp': crisp,
     './hud-home/hud-catalog': catalog,
+    './hud-home/hud-jarvis-anim': jarvisAnimMod,
     './hud-home/styles': stylesMod,
+    './hud-home/styles/jarvis-panel': jarvisPanelMod,
     './hud-home/styles/smoked-twin': smokedTwinMod,
     './hud-home/hud-data': data,
     './hud-home/hud-weather': weather,

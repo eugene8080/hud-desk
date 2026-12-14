@@ -1501,6 +1501,8 @@ export const es: Record<Key, string> = {
   wakePausedDisconnected: "Escucha en pausa: las gafas no están conectadas",
   wakePausedGlasses: "Escucha en pausa: abre HUD Desk en las gafas conectadas",
   wakePausedBusy: "Escucha en pausa: hay otra acción en curso",
+  wakeIdleAnim: "Animar el icono de Jarvis en espera",
+  wakeIdleAnimHint: "Gira el icono de Jarvis en el HUD mientras escucha. Desactívalo para ahorrar batería en las gafas.",
   batteryLogTitle: "Registro de batería",
   batteryLogHint: "Guarda las lecturas 14 días en este teléfono. Consulta el consumo de las gafas en Diagnóstico.",
   batteryLogOn: "Registro activado.",

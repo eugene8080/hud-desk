@@ -16,6 +16,29 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker vl-iris (Antigravity Gemini 4 Neon, task `task_7923c52dead3`, NOT merged). Added the spinning 3D
+**Frosted Iris** mark (Option 1: ~18 px 6-blade hexagonal optical aperture lens in Vector Ledger's crisp 1 px integer
+line language, `app/src/hud-home/styles/frosted-iris.ts`) to normal Vector Ledger's bottom-left MSG-row Jarvis home
+(`x = 10..188`, `y = 262..286` Normal, strictly inside `fine-2`, `0 px` in `keepClear`; Capital Maven and all other
+styles unchanged). In idle listening, the iris sits left of `Jarvis: listening` with animated dots (`.` to `.....`) and
+spins continuously at `10°/frame` (`< 30°` Nyquist limit for 60° hex symmetry) with `20°` 3D tilt, half-rate precession,
+and proud inner-ring depth parallax (`~6.7–6.9 fps` / `145 ms` target on physical G2); on wake/live it accelerates to
+`18°/frame` with a wider aperture beside the existing 2-row header/words, and settles to a `0°`-tilt locked concentric
+aperture with a 2×2 center pupil on command landing (`final`). Extended `createHudJarvisAnimator`
+(`app/src/hud-home/hud-jarvis-anim.ts`, backward compatible with finite `animate()` callers including Smoked Twin) with
+`startLoop`, `stopLoop`, `queueInterleaved` (coalesced latest-wins per quadrant, re-entrancy guarded), and 1-for-1 fair
+interleaving so clock, module rail, list, and price updates on `fine-0`/`fine-1`/`fine-3` land within `<= 2` frames
+(~150 ms pause) without starving the iris while keeping strictly 1 SDK write in flight. Added **Settings → Hey Jarvis →
+Animate idle Jarvis mark** (`#wake-idle-anim`, `wake-idle-anim`, default on, 9 languages in `app/src/i18n/*.ts`) and
+automatic spin pause when the glasses screen is off/backgrounded (`FOREGROUND_EXIT`, `glassesAway`) or the HUD is not
+shown. Verified in the official G2 simulator 0.9.5 on merged `main` `64ce2bb` (`11.4 ms` median sim `fine-2` write,
+Dim-14 `L1 = 0 px` / `L2 = 263 px`, `keepClear = 0 px`, live interleaving `maxConcurrent = 1` with exact `fine-2#1 →
+fine-0 → fine-2#2 → fine-1 → fine-2#3 → fine-2#4` order); sent early render preview plus simulator frame strip and
+145 ms/frame animated GIF (Day, Night, Dim-14, labelled simulator speed) to Telegram. `tsc --noEmit`, Vite production
+build, focused `hud-vl-jarvis-anim.test.mjs` / `hud-jarvis-panel.test.mjs` / `hud-style-smoked-twin.test.mjs` /
+`ui.test.mjs` coverage, and full `npm test` passed on merged `main` `64ce2bb`. Documented in
+[docs/g2-animation.md](g2-animation.md). No beta, push, or merge. Open: physical G2 visual & battery check, coordinator
+merge, and beta release.
 2026-12-14 UTC beta 1.0.344 (app only, bridge 1.0.334): worker smoked-twin (Antigravity Gemini 4 Neon, e8d4bd2) merged: Smoked Twin, an eighth HUD style from Eugene's two-area brief in the Smoked Optics look: a fast 192x40 band (module rail orb glide and Hey Jarvis at about 8 fps, slow-band writes deferred during an animation) and a slow 288x60 band (time, date, weather, six 128 px capsule bars instead of seven dials, inline message and code unread badges; HSI, Claude 1W and Cursor MO dropped from the defaults to keep the bands thin, all 13 slots swappable); 3 image containers, 24,960 B per full paint; Jarvis look Frosted Iris (default), Prism Gyro or Optical Wave and a Band layout picker, nine languages; the seven existing styles and goldens unchanged. Same day vis-dev board 2 (worker hud-visboard, docs/hud-home/visboard-2.md) produced four free directions from Eugene's 20 references; worker vl-iris started on a spinning Frosted Iris for Vector Ledger's Jarvis. Full suite 2,140 passed, 2 skipped (worker). Open: his G2 check (simulator speed only so far).
 
 2026-12-14 UTC worker smoked-twin (Antigravity Gemini 4 Neon, task `task_02d6a0eae5a7`, NOT merged). Built and verified
