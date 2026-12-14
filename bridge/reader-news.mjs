@@ -685,6 +685,8 @@ export function createNews(deps) {
     if (!info) return inFlight.has(item) ? 'fetching' : 'new';
     if (info.status === 'converting' || inFlight.has(item)) return 'fetching';
     if (info.status === 'failed') return info.partial ? (info.chromeTeaser ? 'subscriber' : 'partial') : 'failed';
+    // Reddit's listing can know about images, video or a linked article before we have a post page.
+    if (item.reddit && !info.redditPost) return 'new';
     return 'ready';
   }
 

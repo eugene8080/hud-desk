@@ -45,7 +45,7 @@ import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type Awake
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
 import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
-import { emptyMirror, isBlank, mirrorBridge, NATIVE_LINE } from './glasses-mirror';
+import { emptyMirror, isBlank, mirrorBridge, NATIVE_LINE, REDDIT_CONTINUATION_NAME } from './glasses-mirror';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
 import { createGlassesStrip, type Scene } from './glasses-strip';
 import { sceneUrl } from './scene-assets';
@@ -99,6 +99,7 @@ import { COMBINED, COMBINED_NAME, COMBINED_SOURCE, combinedProviderInfo } from '
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
+const REDDIT_CONTINUATION = { ...HEAD, containerName: REDDIT_CONTINUATION_NAME };
 const BODY = { containerID: 2, containerName: 'body', xPosition: 0, yPosition: 40, width: 576, height: 248 };
 // Reader: nine 27px chat rows (y4..247), a divider at y250 and one status row
 // (y254..281). Status (left, 'voice') and hint/page (right, 'hint') share that
@@ -193,10 +194,11 @@ function fitOutgoing<T extends PageLike>(kind: string, page: T, upgrade = false)
 function glassText(containers?: TextContainerProperty[]): TextContainerProperty[] | undefined {
   return containers?.map(container => new TextContainerProperty({
     ...container,
-    textColor: container.textColor === 0 ? 0 : nativeTextColor(inkLevel),
+    textColor: container.textColor === 0 ? 0 : textInk(container.containerName),
     ...(container.borderWidth && { borderColor: Math.round((container.borderColor ?? INK_MAX) * inkLevel / INK_MAX) }),
   }));
 }
+const textInk = (name?: string) => nativeTextColor(name === REDDIT_CONTINUATION.containerName ? Math.max(1, Math.round(inkLevel * 0.55)) : inkLevel);
 function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
   const run = pageBuilds.then(async () => {
     const foregroundRevision = wakeForegroundRevision;
@@ -234,7 +236,7 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
 async function upgradeText(payload: TextContainerUpgrade): Promise<boolean> {
   const foregroundRevision = wakeForegroundRevision;
   const kind = pageKind(current);
-  if (payload.textColor !== 0) payload.textColor = nativeTextColor(inkLevel);
+  if (payload.textColor !== 0) payload.textColor = textInk(payload.containerName);
   const json = payload.toJson() as { content?: string; containerName?: string };
   const fitted = fitOutgoing(`text upgrade (${kind}, ${json.containerName})`, { textObject: [json] }, true).textObject?.[0] as typeof json;
   const send = fitted === json ? payload : new TextContainerUpgrade({ ...payload, content: fitted.content });
@@ -795,7 +797,7 @@ function readerLayout(s: TextScreen) {
   // the page is fitted to it, in every module, font and in native text (fine-text.ts
   // fitMarkdownTables). Chat had no table alignment before; the fitting keeps the text's line count,
   // so Chat's voice-note and PDF line indexes still hold.
-  const transform = (text: string) => fitMarkdownTables(marked(text), tables);
+  const transform = (text: string) => redditThread ? marked(text) : fitMarkdownTables(marked(text), tables);
   if (s.reader instanceof DocReader) {
     // A Reader document (2026-11-30): the whole text, page after page from the top, in the current
     // font (its Markdown tables aligned or fitted, as Email's). It has no turns: a line starting
@@ -864,6 +866,24 @@ function bodyText(s: TextScreen) {
   s.openAtResponse = false;
   s.offset = Math.max(0, Math.min(s.offset ?? (s.tail ? tail : 0), sections.length - 1));
   return sections[s.offset].text;
+}
+
+function redditContinuation(s: TextScreen): string | undefined {
+  return s.reader instanceof DocReader && s.reader.redditThread ? readerLayout(s)[s.offset ?? 0]?.continuation : undefined;
+}
+
+async function writeNativeReader(s: TextScreen) {
+  const owner = current;
+  const content = bodyText(s);
+  const continuation = redditContinuation(s);
+  const label = continuation || ' ';
+  const mounted = glassesState.items.find(item => item.kind === 'text' && item.name === REDDIT_CONTINUATION.containerName);
+  if (s.reader instanceof DocReader && s.reader.redditThread && (mounted?.kind !== 'text' || mounted.content !== label) &&
+      !await upgradeText(new TextContainerUpgrade({ containerID: REDDIT_CONTINUATION.containerID,
+        containerName: REDDIT_CONTINUATION.containerName, content: label }))) return false;
+  if (current !== owner) return true;
+  return upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName,
+    content: continuation ? `\n${content}` : content }));
 }
 
 // Full-screen voice page: nine scrollable transcript rows, a divider and one
@@ -1056,9 +1076,8 @@ function flipReader(s: TextScreen, delta: number, refreshAtEnd = true, remount?:
       const target = s.pageTarget = Math.min(s.pageTarget!, readerLayout(s).length - 1);
       if (target === s.offset) break;
       const next = { ...s, offset: target };
-      const content = bodyText(next);
       if (s.fine) { if (!await paintFine(s, target)) return; }
-      else if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }))) throw new Error(tr('pageRejected'));
+      else if (!await writeNativeReader(next)) throw new Error(tr('pageRejected'));
       if (current !== s) return;
       s.offset = target;
       // Returning to the live end of a Coding or AI Chat conversation can receive the next reply.
@@ -1223,15 +1242,19 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
   // These views own their page index. bodyText clamps an ordinary text screen's offset to its text sections.
   const ownPages = s.kind === 'text' && (s.tickerView || s.hud || (s.sharePage && s.fine));
-  const content = s.kind === 'text' && !ownPages ? (s.voice ? voiceBodyText(s) : bodyText(s)) : '';
+  const body = s.kind === 'text' && !ownPages ? (s.voice ? voiceBodyText(s) : bodyText(s)) : '';
   const fine = s.kind === 'text' && !!s.fine && (!!s.reader || !!s.comparison || !!s.imageView || !!s.keysPage || !!s.usagePage || !!s.sharePage || !!s.tickerView || !!s.hud);
+  const redditNative = s.kind === 'text' && !fine && !s.voice && s.reader instanceof DocReader && s.reader.redditThread;
+  const continuation = redditNative ? redditContinuation(s) : undefined;
+  const content = continuation ? `\n${body}` : body;
   const uploadText = !fine && (reloadText || (s.kind === 'text' && !!s.reader && s.text.length > 900) || new TextEncoder().encode(content).length > 999);
   // A swipe animates the native event container, even when its text fits.
   // Reuse the reader's blank head for input so the text body stays anchored.
   const nativeReader = s.kind === 'text' && !!s.reader && !fine && !s.voice;
-  const head = new TextContainerProperty({ ...HEAD,
+  const head = new TextContainerProperty({ ...(redditNative ? REDDIT_CONTINUATION : HEAD),
     ...(nativeReader ? { height: 288, paddingLength: 0, zOrderIndex: 1 } : {}),
-    content: clipBytes(screenTitle(s), TEXT_BYTES), isEventCapture: nativeReader ? 1 : 0 });
+    ...(redditNative && { xPosition: 8, yPosition: READER_TOP, width: 560, height: 288 - READER_TOP }),
+    content: continuation || clipBytes(screenTitle(s), TEXT_BYTES), isEventCapture: nativeReader ? 1 : 0 });
   // Firmware retains Display off, Brightness and Close alongside these actions.
   // menuFallback: set when the glasses refused this screen's menu (see below); later redraws of the screen keep it.
   const shortName = (label: string) => clipBytes(label, 20).replace(/[^ -~]/g, '.');
@@ -5557,7 +5580,11 @@ async function openDocument(item: ReaderItem, returnTo?: () => void, remember = 
   try {
     const screen = await openReader(doc, back);
     // Opening marks the document opened (afterDisplay): the cached rows are out of date.
-    if (screen && item.opened) moduleCache.delete('reader');
+    if (screen && item.opened) {
+      moduleCache.delete('reader');
+      const origin = newsOrigin.get(item.id);
+      if (origin?.headline.reddit) reflectRedditHeadline(origin.feed.id, { ...origin.headline, state: 'ready', opened: true, id: item.id });
+    }
     if (screen && item.upgrading) {
       const refreshUpgrade = async () => {
         if (current !== screen) return;
@@ -6471,16 +6498,20 @@ function changeNewsMirror(id: string, columns?: SessionColumns) {
   phone?.setReaderMirror(readerMirror);
 }
 
+function reflectRedditHeadline(feed: string, headline: NewsHeadline) {
+  changeNewsMirror(newsHeadlineId(feed, headline.key), markRow(headlineColumns(headline), onPhoneCopy(headline.id)));
+}
+
 async function requestNewsRefetch(feed: string, headline: NewsHeadline) {
   const id = newsHeadlineId(feed, headline.key);
   const revision = connectionRevision;
   if (newsFetches.get(id) === revision) return;
   newsFetches.set(id, revision);
-  const setState = (state: NewsHeadline['state']) =>
-    changeNewsMirror(id, markRow(headlineColumns({ ...headline, state }, Date.now()), onPhoneCopy(headline.id)));
-  const finish = (state: NewsHeadline['state']) => {
+  const setState = (state: NewsHeadline['state'], opened = headline.opened) =>
+    changeNewsMirror(id, markRow(headlineColumns({ ...headline, state, opened }, Date.now()), onPhoneCopy(headline.id)));
+  const finish = (state: NewsHeadline['state'], opened = headline.opened) => {
     if (newsFetches.get(id) === revision) newsFetches.delete(id);
-    if (revision === connectionRevision) setState(state);
+    if (revision === connectionRevision) setState(state, opened);
   };
   setState('fetching');
   let result: Awaited<ReturnType<typeof api.reader.newsRefetch>>;
@@ -6497,7 +6528,7 @@ async function requestNewsRefetch(feed: string, headline: NewsHeadline) {
       if (revision !== connectionRevision) break;
       const item = await api.reader.item(result.id).then(answer => answer.item, () => null);
       if (item?.status === 'converting') continue;
-      finish(!item ? 'failed' : item.status === 'failed' ? item.partial ? 'partial' : 'failed' : 'ready');
+      finish(!item ? 'failed' : item.status === 'failed' ? item.partial ? 'partial' : 'failed' : 'ready', item?.opened);
       if (revision === connectionRevision && readerMirror?.rows.some(row => row.headline?.id === id)) await refreshVisibleNews();
       return;
     }
@@ -6737,16 +6768,21 @@ async function openNewsItem(state: NewsView, headline: NewsHeadline) {
   state.opening = true;
   let id: string;
   try {
-    id = (await api.reader.newsOpen(feed.id, headline.key, headline.reddit ? redditLabels() : undefined)).id;
+    const result = await api.reader.newsOpen(feed.id, headline.key, headline.reddit ? redditLabels() : undefined);
+    id = result.id;
     const { key, title, publishedAt, reddit } = headline;
     newsOrigin.set(id, { feed: { ...feed }, headline: { key, title, publishedAt, reddit } });
+    if (reddit && result.state === 'fetching') reflectRedditHeadline(feed.id, { ...headline, state: result.state, id });
   }
   catch (e) {
     if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), backToList);
     return;
   } finally { state.opening = false; }
   if (newsBrowsing !== state || current !== owner) return;
-  await openWhenOpened(id, backToList, undefined, item => showNewsFailed(state, headline, item.error ?? '', backToList), refetch);
+  await openWhenOpened(id, backToList, undefined, item => {
+    if (headline.reddit) reflectRedditHeadline(feed.id, { ...headline, state: 'failed', id });
+    return showNewsFailed(state, headline, item.error ?? '', backToList);
+  }, refetch);
 }
 
 // The fetch ended with no text: its reason, and a click reads the feed's description as a short document marked 'Preview'.
@@ -8487,7 +8523,7 @@ function repaintReaderPage(s: TextScreen) {
   const write = readerWrites.then(async () => {
     if (current !== s || s.voice) return;
     if (s.fine) await paintFine(s, s.offset ?? 0);
-    else if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content: bodyText(s) }))) throw new Error(tr('pageRejected'));
+    else if (!await writeNativeReader(s)) throw new Error(tr('pageRejected'));
     if (current === s) await inputHint();
   });
   readerWrites = write.catch(e => diag((e as Error).message));

@@ -191,7 +191,7 @@ const NO_START = '、。，．・：；？！」』）】〕〉》ーぁぃぅ�
 const NO_END = '「『（【〔〈《\\uff08\\uff3b\\uff5b';
 const WRAP_TOKENS = new RegExp(`\\s+|[${NO_END}]*[${CJK}][${NO_START}]*|[^\\s${CJK}]+`, 'gu');
 
-export type ReaderPage = { text: string; userTurns: number[]; firstLine: number; lastLine: number };
+export type ReaderPage = { text: string; userTurns: number[]; firstLine: number; lastLine: number; continuation?: string };
 
 // Markdown tables fitted to the page (fine-text.ts fitMarkdownTables, 2026-11-30) keep one line per
 // line of the text, so line indexes (Chat's voice notes, PDFs on a page) and Reader positions still
@@ -207,10 +207,10 @@ export const NO_ROWS = '\u2029';
 // the short one (Chat and Email, 2026-11-28). Default: from the first row, as Coding pages.
 export function readerPages(text: string, measure: (text: string) => number, width = 550, rowsPerPage = 6, byteLimit = 900,
   startLine = 0, fromEnd = false, redditThread = false): ReaderPage[] {
-  const rows: { text: string; turn: number; lineIndex: number }[] = [];
+  const rows: { text: string; turn: number; lineIndex: number; continuation?: string }[] = [];
   const fits = (candidate: string) => measure(candidate) <= width && enc.encode(candidate).length <= byteLimit;
   let userTurn = 0, lastTurn = 0;
-  let redditPrefix = '';
+  let reddit: { prefix: string; label: string; pad: string } | undefined;
   for (const [index, line] of text.split('\n').entries()) {
     const lineIndex = index + startLine;
     // Checked before the role: such a line neither starts nor ends a turn.
@@ -225,24 +225,38 @@ export function readerPages(text: string, measure: (text: string) => number, wid
     // The indent is the run of spaces closest in width to that prefix: exactly
     // two cells in a monospace font, nearest match in the proportional native font.
     // A list marker after it ('- ', '* ', '• ', '1. ', '2) ') extends the hang to the item text.
-    const continuation = redditThread && redditPrefix && line.startsWith('  ');
-    if (redditThread && !continuation) redditPrefix = /^-{0,4}u\/[\w-]{1,32}(?: \{OP\})?: /.exec(line)?.[0] ?? '';
-    const prefix = redditPrefix || /^(?:[/>] | {2})(?:\s*(?:[-*•]|\d{1,3}[.)]) )?/u.exec(line.split(ROW_BREAK, 1)[0])?.[0] || '';
+    const continuing = !!(reddit && line.startsWith('  '));
+    if (redditThread && !continuing) {
+      const header = /^(-{0,4})(u\/[\w-]{1,32})(?: \{OP\})?: /.exec(line.replace(/[▷◁]/g, ''));
+      const depth = header?.[1].length ?? /^(-{1,4})…/.exec(line)?.[1].length ?? 0;
+      const pad = ' '.repeat(depth * 2);
+      reddit = header && { prefix: pad + header[0], label: `${pad}(cont.) ${header[2]}`, pad } || undefined;
+      if (!reddit && depth) {
+        rows.push({ text: pad + line, turn: userTurn, lineIndex });
+        continue;
+      }
+    }
+    // Empty Reddit body lines divide paragraphs in the source. On glasses the next paragraph starts
+    // at the hanging indent, and the only visibly empty rows are the separators between threads.
+    if (continuing && !line.trim()) continue;
+    const prefix = reddit?.prefix || /^(?:[/>] | {2})(?:\s*(?:[-*•]|\d{1,3}[.)]) )?/u.exec(line.split(ROW_BREAK, 1)[0])?.[0] || '';
     let indent = '';
     if (prefix) {
-      const target = redditPrefix ? Math.min(measure(prefix), width * 0.65) : measure(prefix);
-      const max = redditPrefix ? 60 : 12;
+      const target = reddit ? Math.min(measure(prefix), width * 0.76) : measure(prefix);
+      const max = reddit ? Math.ceil(target / Math.max(1, measure(' '))) + 1 : 12;
       for (let k = 1; k <= max; k++) {
         const spaces = ' '.repeat(k);
         if (!indent || Math.abs(measure(spaces) - target) < Math.abs(measure(indent) - target)) indent = spaces;
       }
     }
-    let row = continuation ? indent : '';
-    const wrap = () => { rows.push({ text: row.trimEnd(), turn: userTurn, lineIndex }); row = indent; }; // drop the space before a wrap point
+    let row = continuing ? indent : reddit?.pad ?? '';
+    let marker = continuing ? reddit?.label : undefined;
+    const push = (text: string) => rows.push({ text, turn: userTurn, lineIndex, ...(marker && { continuation: marker }) });
+    const wrap = () => { push(row.trimEnd()); row = indent; marker = reddit?.label; }; // drop the space before a wrap point
     // A fitted table's segments already fit the width and carry their own leading blank, so each one
     // starts its row as written; one that still does not fit wraps like any other text.
-    for (const [k, segment] of (continuation ? line.slice(2) : line).split(ROW_BREAK).entries()) {
-      if (k) { rows.push({ text: row, turn: userTurn, lineIndex }); row = ''; }
+    for (const [k, segment] of (continuing ? line.slice(2) : line).split(ROW_BREAK).entries()) {
+      if (k) { push(row); row = reddit ? indent : ''; marker = reddit?.label; }
       for (const token of segment.match(WRAP_TOKENS) || []) {
         if (fits(row + token)) { row += token; continue; }
         if (row.trim()) wrap();
@@ -253,7 +267,7 @@ export function readerPages(text: string, measure: (text: string) => number, wid
         }
       }
     }
-    rows.push({ text: row, turn: userTurn, lineIndex });
+    push(row);
   }
   // Blank rows that end a user turn (the gap before the agent's reply) are not part of the
   // block, so the highlight stops at the last row with text. Walk backwards so a run of
@@ -261,7 +275,8 @@ export function readerPages(text: string, measure: (text: string) => number, wid
   for (let i = rows.length - 1; i >= 0; i--) {
     if (rows[i].turn && !rows[i].text.trim() && rows[i + 1]?.turn !== rows[i].turn) rows[i].turn = 0;
   }
-  const full = (page: typeof rows, row: (typeof rows)[number], before: boolean) => page.length > 0 && (page.length === rowsPerPage ||
+  const full = (page: typeof rows, row: (typeof rows)[number], before: boolean) => page.length > 0 &&
+    (page.length + Number(!before && rowsPerPage > 1 && !!page[0].continuation) >= rowsPerPage ||
     (byteLimit !== Infinity && enc.encode((before ? [row, ...page] : [...page, row]).map(r => r.text).join('\n')).length > byteLimit));
   const groups: (typeof rows)[] = [];
   let page: typeof rows = [];
@@ -273,12 +288,15 @@ export function readerPages(text: string, measure: (text: string) => number, wid
     }
     groups.unshift(page);
   } else {
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
+      // A separator already at either page edge does not take a row on its own.
+      if (redditThread && !row.text && (!page.length || (rows[i + 1] && full([...page, row], rows[i + 1], false)))) continue;
       if (full(page, row, false)) { groups.push(page); page = []; }
       page.push(row);
     }
     groups.push(page);
   }
   return groups.map(group => ({ text: group.map(row => row.text).join('\n'), userTurns: group.map(row => row.turn),
-    firstLine: group[0].lineIndex, lastLine: group[group.length - 1].lineIndex }));
+    firstLine: group[0].lineIndex, lastLine: group[group.length - 1].lineIndex,
+    ...(!fromEnd && rowsPerPage > 1 && group[0].continuation && { continuation: group[0].continuation }) }));
 }

@@ -15,9 +15,12 @@
 
 export const SCREEN_W = 576;
 export const SCREEN_H = 288;
+// Keep this within the SDK's 15-byte container-name limit.
+export const REDDIT_CONTINUATION_NAME = 'reddit-cont';
 // Native text rows are 27 px apart (main.ts previewRow maps a tap on the preview to a row with it).
 export const NATIVE_LINE = 27;
 const NATIVE_FONT_PX = 15; // HD Mono advances 0.6 em: 9 px a letter (native text averages about 8.85 px)
+const NATIVE_SPACE_PX = 5; // Same calibrated native space advance as text.ts.
 const TEXT_LEVELS = 4; // text brightness 0-4 (SDK MAX_TEXT_BRIGHTNESS)
 const BORDER_LEVELS = 15; // border colour 0-15
 
@@ -266,6 +269,7 @@ export function drawMirror(ctx: Ctx, state: MirrorState, fontFamily: string): vo
     }
     ctx.restore();
   }
+  const reddit = state.items.some(item => item.name === REDDIT_CONTINUATION_NAME);
   for (const item of state.items) {
     if (item.kind === 'image' || (count && (item === count || item === top)) || (hint && voice && (item === hint || item === voice))) continue;
     if (item.border > 0) {
@@ -274,7 +278,8 @@ export function drawMirror(ctx: Ctx, state: MirrorState, fontFamily: string): vo
       ctx.strokeRect(item.x + item.border / 2, item.y + item.border / 2, item.w - item.border, item.h - item.border);
     }
     const inset = item.border + item.padding;
-    const fixedRows = menu && (item === menu || item === right || item.name === 'menu-cursor');
+    const redditRows = reddit && (item.name === 'body' || item.name === REDDIT_CONTINUATION_NAME);
+    const fixedRows = redditRows || (menu && (item === menu || item === right || item.name === 'menu-cursor'));
     const lines = item.kind === 'text' ? fixedRows ? item.content.split('\n') : wrapNative(item.content, item.w - 2 * inset, measure) : item.items;
     if (!lines.some(line => line.trim())) continue;
     ctx.save();
@@ -293,6 +298,13 @@ export function drawMirror(ctx: Ctx, state: MirrorState, fontFamily: string): vo
       } else if (item === menu) {
         const end = label ? rightEdge - labelWidth - 12 : item.x + item.w - inset;
         ctx.fillText(ellipsize(line, end - x, measure), x, y);
+      } else if (redditRows) {
+        // These rows are already laid out for the native proportional font. The mirror's mono
+        // font advances a space farther, so use native advances for the hanging indent.
+        const text = line.trimStart();
+        const indent = (line.length - text.length) * NATIVE_SPACE_PX;
+        const room = item.w - 2 * inset - indent;
+        if (text && room > 0) ctx.fillText(text, x + indent, y, room);
       } else {
         ctx.fillText(line, x, y);
       }

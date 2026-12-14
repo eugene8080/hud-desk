@@ -688,12 +688,13 @@ export function findMarkBoxes(page: ReaderPage, font: FineFont, marks: readonly 
     return [{ x: textX + before * cell, y: TOP + row * line, width: cells * cell, height: line, text: text.slice(start, end), cells }];
   });
 }
-function drawFindMarks(s: Surface, page: ReaderPage, marks: readonly FindMark[]) {
+function drawFindMarks(s: Surface, page: ReaderPage, marks: readonly FindMark[], bodyTop = TOP) {
   if (!marks.length) return;
   // A canvas-drawn glyph is copied into the pixels first, so it cannot light a cut-out letter afterwards.
   s.applyFallback();
   const level = Math.min(inkByte(FIND_MARK_INK), s.ink);
-  for (const { x, y, width, height, text, cells } of findMarkBoxes(page, s.font, marks)) {
+  for (const { x, y: markY, width, height, text, cells } of findMarkBoxes(page, s.font, marks)) {
+    const y = markY + bodyTop - TOP;
     // The matched letters alone, where they stand: their pixels are the ones cut out of the box.
     const mask = new Surface(s.font, 255);
     mask.text(text, x, y, cells);
@@ -716,7 +717,9 @@ export function renderFineScreen(page: ReaderPage, font: FineFont, status: FineS
   const s = new Surface(font, inkByte(level));
   const { line, columns, textX, textWidth, statusY, dividerY } = fineLayout(font);
   s.frame();
-  drawTurnRows(s, page, TOP, background, undefined, halo);
+  const bodyTop = page.continuation ? TOP + line : TOP;
+  if (page.continuation) s.text(page.continuation, textX, TOP, columns, inkByte(Math.max(1, Math.round(level * DIM_REPLIES))));
+  drawTurnRows(s, page, bodyTop, background, undefined, halo);
   s.rect(textX, dividerY, textWidth, 1);
   const rightCells = Math.min(fineCells(status.right, font), columns);
   s.text(status.right, textX + (columns - rightCells) * unitOf(font), statusY, rightCells);
@@ -732,7 +735,7 @@ export function renderFineScreen(page: ReaderPage, font: FineFont, status: FineS
     s.text(status.left, x0 + barCells * cw, statusY, Math.max(0, leftCells - modelCells - barCells));
   }
   if (background === 'tube') s.scanlines(0, 0, SCREEN.width, SCREEN.height);
-  drawFindMarks(s, page, marks);
+  drawFindMarks(s, page, marks, bodyTop);
   return s.tiles();
 }
 

@@ -90,8 +90,8 @@ export function redditMedia(items, video = false) {
 
 const single = (value, max) => typeof value === 'string'
   ? value.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
-const bodyText = (value, max) => typeof value === 'string'
-  ? value.replace(/[^\S\r\n]+/g, ' ').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').trim().slice(0, max) : '';
+const bodyText = value => typeof value === 'string'
+  ? value.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').trim() : '';
 const text = (node, selector) => node?.querySelector(selector)?.textContent ?? '';
 const attr = (node, name) => node?.getAttribute(name) || '';
 const integer = value => /^-?\d+$/.test(String(value ?? '').trim()) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
@@ -108,7 +108,7 @@ function postItem({ title: titleText, permalink, destination, subreddit, date, b
   const images = media.length ? media : redditMedia([destination]);
   const isImage = image || images.length > 0 || !!(url && IMAGE.test(url.href));
   const external = url && !isImage && !redditHost(url.hostname) && !/(?:^|\.)redd\.it$/.test(url.hostname) ? url.href : '';
-  return { title, link, date: date || 0, desc: bodyText(body, 12000), author: userName(author),
+  return { title, link, date: date || 0, desc: bodyText(body), author: userName(author),
     reddit: { subreddit: SUBREDDIT.test(community) ? community : POST.exec(new URL(link).pathname)[1],
       score: integer(score), comments: integer(comments), image: !!isImage,
       ...(images.length && { media: images }), ...(images[0]?.video && { video: true }), ...(external && { external }) } };
@@ -166,8 +166,18 @@ function htmlMedia(node, type, destination) {
 // Keep paragraph breaks from the page. Reddit text/comments are quoted as plain text and images are omitted.
 function prose(element) {
   if (!element) return '';
-  const blocks = [...element.querySelectorAll('p, li, pre')];
-  return blocks.length ? blocks.map(block => block.textContent.trim()).filter(Boolean).join('\n\n') : element.textContent;
+  const parts = [];
+  function walk(node) {
+    if (node.nodeType === 3) { parts.push(node.textContent); return; }
+    if (node.nodeType !== 1 || /^(?:SCRIPT|STYLE)$/i.test(node.nodeName)) return;
+    if (/^BR$/i.test(node.nodeName)) { parts.push('\n'); return; }
+    const block = /^(?:P|DIV|LI|PRE|BLOCKQUOTE|H[1-6])$/i.test(node.nodeName);
+    if (block) parts.push('\n\n');
+    for (const child of node.childNodes) walk(child);
+    if (block) parts.push('\n\n');
+  }
+  walk(element);
+  return parts.join('').replace(/(?:\n[ \t]*){3,}/g, '\n\n').trim();
 }
 
 function rssItems(source) {
@@ -208,15 +218,15 @@ export function parseRedditListing(bytes, { privateFeed = false } = {}) {
 
 // Reddit returns Markdown escapes in JSON and entities in both JSON and HTML. Protect angle
 // brackets before using the HTML parser so pasted tags are displayed as text.
-function redditText(value, max) {
+function redditText(value) {
   if (typeof value !== 'string') return '';
-  const plain = value.slice(0, max * 2).replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g, '$1');
+  const plain = value.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g, '$1');
   const safe = plain.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  return bodyText(parseHTML(`<p>${safe}</p>`).document.documentElement.textContent, max);
+  return bodyText(parseHTML(`<p>${safe}</p>`).document.documentElement.textContent);
 }
 
 function comment(body, author, op, depth) {
-  const cleaned = redditText(body, 2000);
+  const cleaned = redditText(body);
   const name = userName(author);
   if (!name || !cleaned || /^\[(?:deleted|removed)\]$/i.test(cleaned)) return null;
   return { author: name, op, depth, body: cleaned };
@@ -224,18 +234,19 @@ function comment(body, author, op, depth) {
 
 function jsonComments(rows, author) {
   const comments = [];
-  function walk(children, depth) {
+  function walk(children, depth, root) {
     if (!Array.isArray(children) || depth >= MAX_THREAD_DEPTH) return;
     for (const item of children) {
       if (comments.length >= MAX_COMMENTS) break;
+      const group = root ?? comments.length;
       const data = item?.data;
       if (item?.kind === 'more') {
         const count = integer(data?.count) ?? data?.children?.length ?? 0;
-        if (count > 0) comments.push({ more: count, depth });
+        if (count > 0) comments.push({ more: count, depth, group });
       } else if (item?.kind === 't1' && data) {
         const row = !data.stickied && comment(data.body, data.author, data.is_submitter === true || data.author === author, depth);
-        if (row) comments.push(row);
-        walk(data.replies?.data?.children, depth + 1);
+        if (row) comments.push({ ...row, group });
+        walk(data.replies?.data?.children, depth + 1, group);
       }
     }
   }
@@ -246,13 +257,20 @@ function jsonComments(rows, author) {
 function htmlComments(document, author) {
   const selector = 'shreddit-comment, .commentarea .thing.comment';
   const rows = [];
+  const groups = new Map();
   for (const node of document.querySelectorAll(`${selector}, .commentarea .morechildren, shreddit-more-comments`)) {
     if (rows.length >= MAX_COMMENTS) break;
     let depth = 1;
-    for (let parent = node.parentElement?.closest(selector); parent && depth < MAX_THREAD_DEPTH; parent = parent.parentElement?.closest(selector)) depth++;
+    let root = node;
+    for (let parent = node.parentElement?.closest(selector); parent && depth < MAX_THREAD_DEPTH; parent = parent.parentElement?.closest(selector)) {
+      root = parent;
+      depth++;
+    }
+    if (!groups.has(root)) groups.set(root, groups.size);
+    const group = groups.get(root);
     if (!node.matches('shreddit-comment, .thing.comment')) {
       const count = integer(attr(node, 'count') || /\b\d+\b/.exec(node.textContent)?.[0]);
-      if (count > 0) rows.push({ more: count, depth });
+      if (count > 0) rows.push({ more: count, depth, group });
       continue;
     }
     const own = candidate => candidate.closest(selector) === node;
@@ -260,7 +278,7 @@ function htmlComments(document, author) {
     const body = [...node.querySelectorAll('[slot="comment"], [slot="comment-body"], .usertext-body .md')].find(own);
     const row = !node.hasAttribute('stickied') && !node.classList.contains('stickied') &&
       comment(prose(body), name, node.hasAttribute('is-op') || name === author, depth);
-    if (row) rows.push(row);
+    if (row) rows.push({ ...row, group });
   }
   return rows;
 }
@@ -281,9 +299,9 @@ export function parseRedditThread(bytes) {
 const label = (value, fallback) => single(value, 60) || fallback;
 
 export function redditDocument(post, details, article, labels) {
-  const blocks = [`# ${redditText(post.title, 240)}`];
+  const blocks = [`# ${redditText(post.title)}`];
   const author = details?.author || post.author;
-  const body = redditText(details?.body || post.body, 12000).replaceAll('\n', '\n  ');
+  const body = redditText(details?.body || post.body).replaceAll('\n', '\n  ');
   const content = [];
   if (post.media?.length) {
     content.push(post.media.map((item, i) => item.video ? `[Image ${i + 1} · ${label(labels?.video, 'video')}]` : `[Image ${i + 1}]`).join(author ? '\n  ' : '\n'));
@@ -293,10 +311,11 @@ export function redditDocument(post, details, article, labels) {
   if (article) blocks.push(article);
   else if (post.external) blocks.push(label(labels?.articleUnavailable, 'Linked article unavailable'));
   if (details?.comments.length) {
-    const rows = details.comments.map(row => {
+    const rows = details.comments.map((row, i, comments) => {
       const depth = '-'.repeat(Math.min(4, row.depth));
-      if (row.more) return `${depth}${label(labels?.moreReplies, '… {0} more replies').replace('{0}', String(row.more))}`;
-      return `${depth}u/${row.author}${row.op ? ' {OP}' : ''}: ${row.body.replaceAll('\n', '\n  ')}`;
+      const gap = i > 0 && row.group !== comments[i - 1].group ? '\n' : '';
+      if (row.more) return `${gap}${depth}${label(labels?.moreReplies, '… {0} more replies').replace('{0}', String(row.more))}`;
+      return `${gap}${depth}u/${row.author}${row.op ? ' {OP}' : ''}: ${row.body.replaceAll('\n', '\n  ')}`;
     });
     blocks.push(rows.join('\n'));
   }

@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_1ba32b94d551`, NOT merged). Reddit keeps
+complete post and comment bodies. Reply depth, hanging indents and dim author labels show how replies carry across
+pages. Native and Terminus simulator screenshots went to Telegram. The phone mirror keeps the glasses' rows and
+indents. Read marks reflect the kept Reddit document. Opening a post updates the phone's mark as soon as the document
+is shown. An integration fixture verified unbuilt, building, ready-unread and opened states for text, image and video,
+including refresh and restart. The same three types were opened through the live r/canucks bridge API. All three kept
+the opened mark after a feed refresh and a restart of the running 1.0.327 bridge. TypeScript and the app build passed.
+The full suite had 2,061 passes and two skips.
+
 2026-12-14 UTC beta 1.0.328 (app only, bridge 1.0.327): worker settings-compact (Antigravity Gemini 4 Neon, 15a7b85) merged, from Eugene's 2026-12-14 screenshots (select pills as tall as a row; Ollama card's five rows a quarter of the screen; API key and Saved on PC on separate rows): 30 px selects inside 44 px rows, tighter rows, one-row saved API key (chip + Replace / Remove + one hint), inline label rows across Connection, Email, Markets, Reader, HUD weather, Local or cloud AI and Hey Jarvis. At 390 px: Settings 3,650 -> 3,097 px, Ollama card 467 -> 323 px, Markets 793 -> 560 px; no overflow at 390 px (dark, light, German) and 320 px. News feeds part left to worker news-card. Full suite 2,057 passed, 2 skipped (worker). Open: his phone check.
 
 2026-12-14 UTC worker settings-compact (Antigravity Gemini 4 Neon, task `task_90ceae688130`, NOT merged). Made every

@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_1ba32b94d551`, NOT merged): full Reddit
+  bodies, aligned paragraphs and dim continuation labels on page breaks. Reddit read marks follow the post document
+  on both screens. Live text, image and video posts kept their opened marks through a feed refresh and bridge restart.
 - 2026-12-14 UTC beta 1.0.328 (app only, bridge 1.0.327): compact Settings and module pages.
 - 2026-12-14 UTC worker settings-compact (Antigravity Gemini 4 Neon, task `task_90ceae688130`, NOT merged): compact
   visual layout across every Settings card (excluding News feeds) and all six phone module pages — `30 px` select
