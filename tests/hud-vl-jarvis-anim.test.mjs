@@ -12,7 +12,9 @@ import test from 'node:test';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
+import sharp from 'sharp';
 import { appLoader } from './app-loader.mjs';
+import { analyzeAndGuardCapture } from '../scripts/proto-vl-iris.mjs';
 
 const load = appLoader({
   globals: { document: { createElement: () => createCanvas(1, 1) } },
@@ -486,4 +488,14 @@ test('createHudJarvisAnimator continuous loop fairly interleaves queued non-Jarv
   await completeNext(145);
   assert.deepEqual(events.slice(reentrantStart).map(e => e.tag), ['iris-101', 'reentrant-tile-0', 'iris-102']);
   assert.equal(maxConcurrent, 1);
+});
+
+test('proto-vl-iris capture guard rejects single-colour green and blank black simulator captures', async () => {
+  const flatGreen = await sharp({ create: { width: 576, height: 288, channels: 3, background: { r: 0, g: 255, b: 0 } } })
+    .png().toBuffer();
+  await assert.rejects(() => analyzeAndGuardCapture('day-idle-0', flatGreen), /single-colour image detected/);
+
+  const flatBlack = await sharp({ create: { width: 576, height: 288, channels: 3, background: { r: 0, g: 0, b: 0 } } })
+    .png().toBuffer();
+  await assert.rejects(() => analyzeAndGuardCapture('day-idle-0', flatBlack), /single-colour image detected/);
 });

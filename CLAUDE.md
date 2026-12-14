@@ -111,6 +111,15 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker vl-iris follow-up (Antigravity Gemini 4 Neon, task `task_a54df69538af`, NOT merged): fixed the
+  flat-green simulator GIF / raw PNG capture bug (Even Hub Simulator 0.9.5 `/api/screenshot/glasses` encodes waveguide
+  intensity in RGBA alpha over solid `(0, 255, 0)` RGB; PIL `.convert("RGB")` dropped alpha without compositing onto
+  black). Added guarded capture scripts (`scripts/proto-vl-iris.mjs`, `scripts/vl-iris-fixture.mjs`) that flatten every
+  PNG onto `#000000`, reject single-colour/blank/static frames on both PNGs and decoded GIF frames (unit-tested in
+  `tests/hud-vl-jarvis-anim.test.mjs`), re-verified official G2 Simulator 0.9.5 on `main` `9ec3af9` (39 flattened PNGs:
+  Day 10 distinct levels / `6,434` lit px / `76–100` iris px diff/frame; Night & Dim-14 `6,258` lit px / `79–92` iris px
+  diff/frame; decoded 19-frame GIF verified `171–216` iris px diff/frame), and sent corrected full HUD, strip, and GIF
+  to Telegram noting the earlier flat-green mistake. Open: coordinator merge.
 - 2026-12-14 UTC beta 1.0.345 (app only, bridge 1.0.334): Vector Ledger spinning frosted iris for Jarvis.
 - 2026-12-14 UTC worker vl-iris (Antigravity Gemini 4 Neon, task `task_7923c52dead3`, NOT merged): added the spinning 3D
   ~18 px **Frosted Iris** 6-blade hexagonal optical aperture (`app/src/hud-home/styles/frosted-iris.ts`) to normal

@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker vl-iris follow-up (Antigravity Gemini 4 Neon, task `task_a54df69538af`, NOT merged). Diagnosed why
+the earlier simulator GIF and raw `.local/vl-iris-sim/out/*.png` files read as a flat green screen (luminance ~150):
+Even Hub G2 Simulator 0.9.5's `/api/screenshot/glasses` returns a 576×288 RGBA PNG with solid `(0, 255, 0)` RGB
+everywhere and optical waveguide brightness encoded entirely in the alpha channel (`A = 0..255`). The earlier strip
+(`vl-iris-strip.png`) had flattened alpha onto black via `sharp(...).flatten({ background: '#000000' })` (so it showed
+the real HUD), but the raw PNGs were saved unflattened and the GIF script called `PIL.Image.open(...).convert("RGB")`
+without compositing onto black, dropping alpha and turning the GIF into solid `(0, 255, 0)`. Added tracked, guarded
+simulator capture scripts (`scripts/proto-vl-iris.mjs` and `scripts/vl-iris-fixture.mjs`) that flatten every captured
+PNG onto `#000000` (opaque RGB) before saving, fail immediately on single-colour/blank/missing-iris captures or
+unanimated frames (`analyzeAndGuardCapture`, unit-tested in `tests/hud-vl-jarvis-anim.test.mjs`), and re-open the
+written GIF to verify every panel of every decoded frame has non-flat HUD content and iris motion. Re-ran the official
+G2 simulator 0.9.5 on `main` `9ec3af9` (beta 1.0.345, Vector Ledger Demo; Day, Night, Extra dimming 14; idle, wake,
+live, settled): all 39 flattened RGB PNGs passed pixel stats (Day: 10 distinct levels, `6,434` lit px, `97` iris lit
+px, `76–100` iris px changing/frame; Night & Dim-14: `6,258` lit px, `96` iris lit px, `79–92` iris px changing/frame,
+Dim-14 `L1 = 0 px` / `L2 = 263 px`, `keepClear = 0 px`; `8.9 ms` median sim `fine-2`, `maxConcurrent = 1` with
+`fine-2#1 → fine-0 → fine-2#2 → fine-1 → fine-2#3 → fine-2#4`; decoded 19-frame GIF verified `171–216` iris px
+changing/frame and visually inspected). Sent the corrected full 576×288 HUD capture, frame strip, and fixed 145 ms/frame
+animated GIF to Telegram noting that the earlier GIF was blank/flat green by mistake. No app code changes needed (the
+HUD and Frosted Iris drew properly in the simulator). No beta, push, or merge. Open: coordinator merge.
+
 2026-12-14 UTC beta 1.0.345 (app only, bridge 1.0.334): worker vl-iris (Antigravity Gemini 4 Neon, cf32627) merged, from Eugene's request: Vector Ledger's bottom-left Jarvis home shows an 18 px 3D Frosted Iris (6-blade aperture, 10 degrees a frame idle, 18 on wake and live, tilt and precession, locks when settled) with Jarvis: listening and animated dots; the Jarvis animator loops and interleaves one other-quadrant write between iris frames (one write in flight); Settings > Hey Jarvis 'Animate idle Jarvis mark' (on by default, nine languages); paused when the screen is off or the HUD is hidden. Expected on the G2 about 145 ms a frame, about 7 fps (288x144 quadrant). Full suite 2,131 passed, 2 skipped (worker, before the Smoked Twin merge). Open: his G2 check of smoothness and the Battery log with the idle spin.
 
 2026-12-14 UTC worker vl-iris (Antigravity Gemini 4 Neon, task `task_7923c52dead3`, NOT merged). Added the spinning 3D
