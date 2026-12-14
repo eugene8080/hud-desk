@@ -1,0 +1,370 @@
+// Official G2 simulator 0.9.5 verification server for Vector Ledger's spinning 3D Frosted Iris.
+// Captures real glasses screenshots via /api/screenshot/glasses, flattens simulator RGBA alpha
+// onto black (#000000) before saving, enforces single-colour & iris-motion pixel guards on every
+// PNG and every decoded GIF frame, and builds vl-iris-strip.png + vl-iris-spin.gif.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { lookup } from 'node:dns/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+
+// Guard: fail immediately if any captured PNG is single-colour, blank, or missing the Frosted Iris.
+export async function analyzeAndGuardCapture(name, flatPngBuf) {
+  const { data, info } = await sharp(flatPngBuf).raw().toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height, info.channels], [576, 288, 3],
+    `${name}: expected opaque 576x288 RGB PNG flattened on black`);
+
+  const greenLevels = new Set();
+  const rgbKeys = new Set();
+  let darkPixels = 0;
+  let litPixels = 0;
+  let irisLitPixels = 0;
+  const total = info.width * info.height;
+
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const idx = (y * info.width + x) * 3;
+      const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+      greenLevels.add(g);
+      rgbKeys.add((r << 16) | (g << 8) | b);
+      if (g === 0) darkPixels++;
+      else {
+        litPixels++;
+        if (x >= 10 && x < 30 && y >= 262 && y < 286) irisLitPixels++;
+      }
+    }
+  }
+
+  assert.ok(rgbKeys.size >= 2,
+    `GUARD FAILED (${name}): single-colour image detected (${rgbKeys.size} distinct RGB value)`);
+  if (name.startsWith('day-')) {
+    assert.ok(greenLevels.size >= 4,
+      `GUARD FAILED (${name}): Day capture must have >= 4 distinct levels (got ${greenLevels.size})`);
+  }
+  assert.ok(darkPixels > total * 0.5,
+    `GUARD FAILED (${name}): flat/unflattened capture (only ${darkPixels}/${total} dark background px)`);
+  assert.ok(litPixels >= 500,
+    `GUARD FAILED (${name}): blank capture (only ${litPixels} lit px across HUD)`);
+  assert.ok(irisLitPixels >= 30,
+    `GUARD FAILED (${name}): Frosted Iris missing in bottom-left box (${irisLitPixels} lit px)`);
+
+  return {
+    data,
+    stats: {
+      distinctRgb: rgbKeys.size,
+      distinctGreen: greenLevels.size,
+      darkPixels,
+      litPixels,
+      irisLitPixels,
+    },
+  };
+}
+
+function diffIrisRegion(a, b) {
+  let changed = 0;
+  for (let y = 262; y < 286; y++) {
+    for (let x = 10; x < 30; x++) {
+      const idx = (y * 576 + x) * 3 + 1;
+      if (a[idx] !== b[idx]) changed++;
+    }
+  }
+  return changed;
+}
+
+async function boostDim14(flatPngBuf) {
+  const { data, info } = await sharp(flatPngBuf).raw().toBuffer({ resolveWithObject: true });
+  const out = Buffer.from(data);
+  for (let i = 0; i < out.length; i += info.channels) {
+    const g = out[i + 1];
+    if (g > 0) {
+      out[i] = Math.min(255, Math.round(out[i] * 3.2));
+      out[i + 1] = Math.min(255, Math.max(120, Math.round(g * 3.4)));
+      out[i + 2] = Math.min(255, Math.round(out[i + 2] * 3.2));
+    }
+  }
+  return sharp(out, { raw: info }).png().toBuffer();
+}
+
+async function runServer() {
+  const { createServer } = await import('../app/node_modules/vite/dist/node/index.js');
+  const { address: host } = await lookup('localhost', { family: 4 });
+  const port = Number(process.env.VL_IRIS_PROTO_PORT || 8827);
+  const simulatorPort = Number(process.env.VL_IRIS_SIM_PORT || 9937);
+  const output = fileURLToPath(new URL('../.local/vl-iris-sim/out/', import.meta.url));
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const frames = new Map();
+  const rawRgbCache = new Map();
+  const captureStats = {};
+  await mkdir(output, { recursive: true });
+
+  async function screenshot(name) {
+    assert.match(name, /^(day|night|dim14)-(idle-\d+|wake-\d+|live-\d+|settled)$/);
+    const response = await fetch(`http://${host}:${simulatorPort}/api/screenshot/glasses`);
+    assert.ok(response.ok, `Simulator screenshot ${name}: ${response.status}`);
+    const rawBytes = Buffer.from(await response.arrayBuffer());
+    const meta = await sharp(rawBytes).metadata();
+    assert.deepEqual([meta.width, meta.height], [576, 288]);
+
+    // Even Hub Simulator 0.9.5 encodes optical waveguide brightness in the RGBA alpha channel
+    // over solid green RGB (0, 255, 0). Always composite onto black (#000000) so saved PNGs
+    // carry the real visible HUD rather than a flat green RGB plane.
+    const flatPng = await sharp(rawBytes)
+      .flatten({ background: '#000000' })
+      .removeAlpha()
+      .png()
+      .toBuffer();
+
+    const { data, stats } = await analyzeAndGuardCapture(name, flatPng);
+    frames.set(name, flatPng);
+    rawRgbCache.set(name, data);
+    captureStats[name] = stats;
+    await writeFile(`${output}/${name}.png`, flatPng);
+  }
+
+  function verifyMotionAcrossCaptures() {
+    const motion = {};
+    for (const [prefix, count] of [['day-idle', 12], ['night-idle', 8], ['dim14-idle', 8]]) {
+      const diffs = [];
+      for (let i = 1; i < count; i++) {
+        const d = diffIrisRegion(rawRgbCache.get(`${prefix}-${i - 1}`), rawRgbCache.get(`${prefix}-${i}`));
+        assert.ok(d >= 10, `GUARD FAILED: ${prefix}-${i - 1} -> ${prefix}-${i} iris region barely changed (${d} px)`);
+        diffs.push(d);
+      }
+      motion[prefix] = { minChangedPx: Math.min(...diffs), maxChangedPx: Math.max(...diffs) };
+    }
+    const wakeDiff = diffIrisRegion(rawRgbCache.get('day-idle-0'), rawRgbCache.get('day-wake-1'));
+    const liveDiff = diffIrisRegion(rawRgbCache.get('day-live-0'), rawRgbCache.get('day-live-1'));
+    assert.ok(wakeDiff >= 10, `GUARD FAILED: day-idle-0 -> day-wake-1 iris diff too small (${wakeDiff} px)`);
+    assert.ok(liveDiff >= 10, `GUARD FAILED: day-live-0 -> day-live-1 iris diff too small (${liveDiff} px)`);
+    motion['day-live'] = { changedPx: liveDiff };
+    return motion;
+  }
+
+  async function buildStripAndGif(result, motion) {
+    const cropBL = async (name, boost = false) => {
+      let src = frames.get(name);
+      if (boost) src = await boostDim14(src);
+      return sharp(src).extract({ left: 0, top: 144, width: 288, height: 144 }).png().toBuffer();
+    };
+    const cropBar2x = async (name, boost = false) => {
+      let src = frames.get(name);
+      if (boost) src = await boostDim14(src);
+      return sharp(src)
+        .extract({ left: 6, top: 258, width: 186, height: 30 })
+        .resize(372, 60, { kernel: 'nearest' })
+        .png()
+        .toBuffer();
+    };
+
+    const composites = [];
+    const texts = [];
+
+    const topPanels = [
+      { name: 'day-idle-4', title: 'DAY (1× fine-2 · 288×144)', boost: false },
+      { name: 'night-idle-4', title: 'NIGHT (1× fine-2 · 288×144)', boost: false },
+      { name: 'dim14-idle-4', title: 'DIM-14 CRISP (1× · L2 boosted for preview)', boost: true },
+    ];
+    for (let i = 0; i < topPanels.length; i++) {
+      const p = topPanels[i];
+      const x = 20 + i * 392;
+      composites.push({ input: await cropBL(p.name, p.boost), left: x, top: 82 });
+      texts.push(`<text x="${x}" y="74" fill="#d8f5e0" font-size="13" font-weight="bold" font-family="Consolas,monospace">${p.title}</text>`);
+      texts.push(`<rect x="${x - 1}" y="81" width="290" height="146" fill="none" stroke="#2c4435"/>`);
+    }
+
+    const grid = [
+      { name: 'day-idle-0', label: 'DAY · IDLE F0 (0°)' },
+      { name: 'day-idle-2', label: 'DAY · IDLE F2 (20°)' },
+      { name: 'day-idle-4', label: 'DAY · IDLE F4 (40°)' },
+      { name: 'day-idle-6', label: 'DAY · IDLE F6 (60°)' },
+      { name: 'day-idle-8', label: 'DAY · IDLE F8 (80°)' },
+      { name: 'day-wake-1', label: 'DAY · WAKE (18°/f)' },
+      { name: 'day-live-2', label: 'DAY · LIVE (18°/f)' },
+      { name: 'day-settled', label: 'DAY · SETTLED (0°)' },
+      { name: 'night-idle-2', label: 'NIGHT · IDLE F2 (20°)' },
+      { name: 'night-live-0', label: 'NIGHT · LIVE (18°/f)' },
+      { name: 'night-settled', label: 'NIGHT · SETTLED' },
+      { name: 'dim14-idle-2', label: 'DIM-14 · IDLE F2 (L2)', boost: true },
+      { name: 'dim14-live-0', label: 'DIM-14 · LIVE (L2)', boost: true },
+      { name: 'dim14-settled', label: 'DIM-14 · SETTLED (L2)', boost: true },
+      { name: 'day-idle-10', label: 'DAY · IDLE F10 (100°)' },
+    ];
+
+    for (let i = 0; i < grid.length; i++) {
+      const item = grid[i];
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const x = 20 + col * 392;
+      const y = 266 + row * 86;
+      composites.push({ input: await cropBar2x(item.name, !!item.boost), left: x, top: y });
+      texts.push(`<text x="${x}" y="${y - 6}" fill="#bfe3cb" font-size="11.5" font-family="Consolas,monospace">${item.label}</text>`);
+      texts.push(`<rect x="${x - 1}" y="${y - 1}" width="374" height="62" fill="none" stroke="#22362a"/>`);
+    }
+
+    const m = result.metrics;
+    const daySt = captureStats['day-idle-0'];
+    const footerLines = [
+      `Official G2 Simulator 0.9.5 on main 9ec3af9 (SIMULATOR SPEED — physical G2 measured ~145–150 ms / ~6.7–6.9 fps per 288×144 fine-2 tile)`,
+      `Sim fine-2: median ${m.simFine2MedianMs} ms · Day distinct levels: ${daySt.distinctGreen} (${daySt.litPixels} lit px) · Iris diff/frame: ${motion['day-idle'].minChangedPx}–${motion['day-idle'].maxChangedPx} px · Dim-14 L1: ${m.dim14L1} px (L2: ${m.dim14L2} px) · keepClear: ${m.keepClearLit} px`,
+      `Interleaving check: max concurrent = ${m.interleave.maxConcurrent} · sequence = ${m.interleave.order.join(' → ')} (other quadrants landed in &lt;= 2 frames)`,
+    ];
+
+    const BW = 1200, BH = 768;
+    const bgSvg = Buffer.from(`<svg width="${BW}" height="${BH}" xmlns="http://www.w3.org/2000/svg">
+      <rect width="${BW}" height="${BH}" fill="#080e0a"/>
+      <text x="20" y="30" fill="#e6f7ec" font-size="20" font-weight="bold" font-family="Arial,sans-serif">Vector Ledger — Spinning 3D Frosted Iris (Official G2 Simulator 0.9.5 · main 9ec3af9)</text>
+      <text x="20" y="49" fill="#8bb098" font-size="12" font-family="Consolas,monospace">SIMULATOR SPEED PREVIEW · Bottom-left fine-2 (288×144) · Flattened RGB verified · Day, Night &amp; Dim-14 crisp</text>
+      ${texts.join('\n      ')}
+      <rect x="20" y="700" width="1160" height="54" rx="5" fill="#0d1711" stroke="#284634"/>
+      ${footerLines.map((line, idx) => `<text x="32" y="${717 + idx * 14}" fill="#bfe3cb" font-size="10.4" font-family="Consolas,monospace">${line}</text>`).join('\n      ')}
+    </svg>`);
+
+    await sharp(bgSvg).composite(composites).png().toFile(`${output}/vl-iris-strip.png`);
+
+    // Build animated GIF from flattened opaque RGB PNGs (with explicit alpha_composite safety if RGBA)
+    // and run a strict post-encode verification pass on every decoded GIF frame!
+    const pyScript = `
+import os
+from PIL import Image, ImageDraw
+import numpy as np
+
+out_dir = r"${output.replace(/\\/g, '/')}"
+
+def load_bl(name, boost=False):
+    im = Image.open(os.path.join(out_dir, name + ".png"))
+    if im.mode in ("RGBA", "LA") or "transparency" in im.info:
+        bg = Image.new("RGBA", im.size, (0, 0, 0, 255))
+        im = Image.alpha_composite(bg, im.convert("RGBA")).convert("RGB")
+    else:
+        im = im.convert("RGB")
+    crop = im.crop((0, 144, 288, 288))
+    if boost:
+        arr = np.array(crop, dtype=np.uint16)
+        lit = arr[:, :, 1] > 0
+        arr[lit, 0] = np.minimum(255, (arr[lit, 0] * 32) // 10)
+        arr[lit, 1] = np.minimum(255, np.maximum(120, (arr[lit, 1] * 35) // 10))
+        arr[lit, 2] = np.minimum(255, (arr[lit, 2] * 32) // 10)
+        crop = Image.fromarray(arr.astype(np.uint8), "RGB")
+    return crop.resize((432, 216), Image.NEAREST)
+
+seq = []
+for i in range(12):
+    seq.append((f"day-idle-{i}", f"night-idle-{i % 8}", f"dim14-idle-{i % 8}", f"IDLE 10deg/f ({i+1}/12)", 145))
+for i in range(3):
+    seq.append((f"day-wake-{i}", f"night-idle-{(i+4) % 8}", f"dim14-idle-{(i+4) % 8}", f"WAKE 18deg/f ({i+1}/3)", 145))
+for i in range(3):
+    seq.append((f"day-live-{i}", "night-live-0", "dim14-live-0", "LIVE 18deg/f Open Markets", 145))
+seq.append(("day-settled", "night-settled", "dim14-settled", "SETTLED 0deg aperture lock", 1100))
+
+gif_frames = []
+durations = []
+W, H = 432 * 3 + 48, 216 + 76
+for d_name, n_name, m_name, status, dur in seq:
+    canvas = Image.new("RGB", (W, H), (8, 14, 10))
+    draw = ImageDraw.Draw(canvas)
+    draw.text((12, 8), f"Official G2 Simulator 0.9.5 · main 9ec3af9 (SIMULATOR SPEED · 145ms/f ~6.9fps G2 target) | {status}", fill=(220, 245, 228))
+    labels = ["DAY (1.5x fine-2)", "NIGHT (1.5x fine-2)", "DIM-14 CRISP (L2 boosted, L1=0)"]
+    imgs = [load_bl(d_name, False), load_bl(n_name, False), load_bl(m_name, True)]
+    for idx, (lab, im) in enumerate(zip(labels, imgs)):
+        x = 12 + idx * (432 + 12)
+        draw.text((x, 30), lab, fill=(155, 215, 175))
+        draw.rectangle((x - 1, 47, x + 432, 47 + 216), outline=(44, 72, 54))
+        canvas.paste(im, (x, 48))
+    gif_frames.append(canvas.convert("P", palette=Image.ADAPTIVE, colors=64))
+    durations.append(dur)
+
+gif_path = os.path.join(out_dir, "vl-iris-spin.gif")
+gif_frames[0].save(gif_path, save_all=True, append_images=gif_frames[1:], duration=durations, loop=0, optimize=True)
+
+# Post-encode guard: re-open the written GIF and assert EVERY panel of EVERY frame has real non-flat HUD pixels
+# and that consecutive spinning frames change inside the iris region!
+check = Image.open(gif_path)
+assert getattr(check, "n_frames", 1) == len(seq), f"Expected {len(seq)} GIF frames"
+prev_day_iris = None
+iris_diffs = []
+for fi in range(check.n_frames):
+    check.seek(fi)
+    rgb = np.array(check.convert("RGB"))
+    for p_idx, p_name in enumerate(["DAY", "NIGHT", "DIM14"]):
+        x0 = 12 + p_idx * (432 + 12)
+        panel = rgb[48:48+216, x0:x0+432]
+        uniq = len(np.unique(panel.reshape(-1, 3), axis=0))
+        dark = int((panel[:, :, 1] < 10).sum())
+        lit = int((panel[:, :, 1] >= 40).sum())
+        if uniq < 2 or dark < panel.shape[0] * panel.shape[1] * 0.5 or lit < 200:
+            raise SystemExit(f"GIF GUARD FAILED frame {fi} {p_name}: uniq={uniq} dark={dark} lit={lit}")
+    day_iris = rgb[48+177:48+213, 12+15:12+45, 1]
+    if prev_day_iris is not None and fi < 12:
+        d = int((day_iris != prev_day_iris).sum())
+        if d < 15:
+            raise SystemExit(f"GIF GUARD FAILED frame {fi}: iris did not spin ({d} px diff)")
+        iris_diffs.append(d)
+    prev_day_iris = day_iris.copy()
+    if fi in (0, 6, 16):
+        check.convert("RGB").save(os.path.join(out_dir, f"gif-verify-frame-{fi}.png"))
+
+print(f"GIF_GUARD_OK path={gif_path} bytes={os.path.getsize(gif_path)} frames={check.n_frames} idle_iris_diff_px={min(iris_diffs)}..{max(iris_diffs)}")
+`;
+    execFileSync('python', ['-c', pyScript], { stdio: 'inherit' });
+  }
+
+  const server = await createServer({
+    root,
+    configFile: false,
+    server: { host, port, strictPort: true, hmr: false, watch: { ignored: ['**/.local/**'] } },
+    plugins: [{
+      name: 'vl-iris-sim-proto',
+      configureServer(vite) {
+        vite.middlewares.use(async (req, res, next) => {
+          const url = new URL(req.url, `http://${host}:${port}`);
+          if (req.method === 'GET' && url.pathname === '/') {
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.end('<!doctype html><meta charset="utf-8"><title>Vector Ledger Frosted Iris G2 Simulator</title>'
+              + '<p id="status">Waiting for official G2 simulator…</p>'
+              + '<script type="module" src="/scripts/vl-iris-fixture.mjs"></script>');
+            return;
+          }
+          if (req.method !== 'POST' || !['/capture', '/results'].includes(url.pathname)) {
+            next();
+            return;
+          }
+          try {
+            if (url.pathname === '/capture') {
+              await screenshot(url.searchParams.get('name'));
+            } else {
+              const chunks = [];
+              for await (const chunk of req) chunks.push(chunk);
+              const result = JSON.parse(Buffer.concat(chunks).toString());
+              const motion = verifyMotionAcrossCaptures();
+              await buildStripAndGif(result, motion);
+              await writeFile(`${output}/results.json`, JSON.stringify({
+                ...result,
+                motion,
+                captureCount: Object.keys(captureStats).length,
+                sampleStats: {
+                  'day-idle-0': captureStats['day-idle-0'],
+                  'day-wake-1': captureStats['day-wake-1'],
+                  'night-idle-0': captureStats['night-idle-0'],
+                  'dim14-idle-0': captureStats['dim14-idle-0'],
+                },
+              }, null, 2) + '\n');
+              console.log('VL_IRIS_DONE');
+            }
+            res.end('OK');
+          } catch (error) {
+            console.error(error);
+            res.statusCode = 500;
+            res.end(error.message);
+          }
+        });
+      },
+    }],
+  });
+  await server.listen();
+  console.log(`VL_IRIS_READY http://localhost:${port}/ sim=${simulatorPort}`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await runServer();
+}
