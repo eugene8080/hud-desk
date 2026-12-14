@@ -1017,6 +1017,7 @@ export const zhHans: Record<Key, string> = {
   hudElHeader: '顶栏',
   hudElLadder: '刻度条',
   hudElPills: '状态胶囊',
+  hudElGauge: '仪表',
   hudElModuleBar: '模块栏',
   hudSlotRow: '{0}{1}：{2}',
   hudStyleLabel: 'HUD 风格',

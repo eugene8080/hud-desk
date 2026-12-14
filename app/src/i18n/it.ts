@@ -1016,6 +1016,7 @@ export const it: Record<Key, string> = {
   hudElHeader: 'intestazione',
   hudElLadder: 'scala',
   hudElPills: 'pillole',
+  hudElGauge: 'indicatore',
   hudElModuleBar: 'Barra moduli',
   hudSlotRow: '{1} {0}: {2}',
   hudStyleLabel: 'Stile HUD',

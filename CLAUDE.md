@@ -111,6 +111,15 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker sodium-haze-2 (Antigravity Gemini 4 Neon, task `task_ab8803383550`, NOT merged): split Sodium
+  Haze's lower compass arc into an independent **Centre gauge** slot (`gauge`, `kind: 'arc'`, `group: 'centre:gauge'`,
+  default `battery.glasses`, 20 slots, 9-language `hudElGauge` Settings labels, tucked fixed-size value readout, signed
+  center-zero fill for `%` moves, empty arc with zero fake fill on missing data, crisp Night/Dim-14, fixed arc size
+  across Normal/Large/Larger; preserves merged `head-motion` offsets on `main` `9a139da`). Verified in official G2
+  Simulator `0.9.5` (8 guarded flattened captures, `keepClear = 0`, Dim-14 `L1 = 0`), `tsc && vite build`, and full
+  suite (`2,192` passed, `2` skipped, `0` failed). Sent Part 1 preview, simulator board, and Part 2 side-ladder label
+  mockups (`A`/`B`/`C`, mockups only) to Telegram. Open: Eugene's Part 2 ladder label pick, physical G2 check, and
+  coordinator merge.
 - 2026-12-14 UTC beta 1.0.352 (app only, bridge 1.0.351): Head motion test in Diagnostics; Sodium Haze head-motion test switch.
 - 2026-12-14 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_f2ed9088f79c`, NOT merged): added a
   seven-pose G2 head-motion probe and an optional Sodium Haze motion HUD. The official simulator rejected

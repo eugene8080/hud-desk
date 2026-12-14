@@ -73,6 +73,7 @@ const ELEMENT_KEY: Record<string, Key> = {
   arc: 'hudKindArc',
   ladder: 'hudElLadder',
   pills: 'hudElPills',
+  gauge: 'hudElGauge',
 };
 function formatVisibleGroup(group: string): string | null {
   if (group === ':rail') return tr('hudElModuleBar');

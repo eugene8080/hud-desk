@@ -1015,6 +1015,7 @@ export const de: Record<Key, string> = {
   hudElHeader: 'Kopfzeile',
   hudElLadder: 'Skala',
   hudElPills: 'Kapseln',
+  hudElGauge: 'Messanzeige',
   hudElModuleBar: 'Modulleiste',
   hudSlotRow: '{0}: {1}: {2}',
   hudStyleLabel: 'HUD-Stil',
