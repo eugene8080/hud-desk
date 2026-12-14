@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_f2ed9088f79c`, NOT merged): added a
+  seven-pose G2 head-motion probe and an optional Sodium Haze motion HUD. The official simulator rejected
+  native IMU control. Synthetic reports verified the display flow. Physical G2 calibration is open.
+  See docs/head-motion.md.
 - 2026-12-14 UTC beta 1.0.351 (bridge 1.0.351): Hey Even custom agent test (read-only) on the PC bridge; bridge restarted.
 - 2026-12-14 UTC worker even-agent (Codex GPT-6, task `task_bbfee61abe62`, NOT merged): private Hey Even
   pilot reads Beeper and Gmail with a dedicated revocable key. Local fixture checks passed. Setup and on-device

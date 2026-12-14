@@ -49,6 +49,7 @@ export type HudRail = {
 export type HudFontSpec = { id: 'robotomono' | 'blexmono'; cap: number; wt?: number };
 
 export type HudStyleFrame = {
+  motion?: import('../../imu').MotionOffset;
   design: HudDesign;                       // the slots as drawn now (overrides, Demo mapping, dimming applied)
   data: HudData;                           // hudData(): the editor's sample-data shape, live
   resolve(slot: HudSlot): ResolvedSlot;    // a slot's field through the catalogue

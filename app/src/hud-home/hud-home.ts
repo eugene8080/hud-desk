@@ -117,6 +117,7 @@ export type HudHomeDeps = {
   clearTimer?: HudFeedDeps['clearTimer'];
   // The weather unit chosen on the phone (temperature slots take a Fahrenheit range with 'f').
   tempUnit?(): 'c' | 'f';
+  motion?(): import('../imu').MotionOffset | undefined;
 };
 
 // A quote as the HUD reads it: the price and the change in percent (worked out from the change when only that came).
@@ -336,6 +337,7 @@ export function createHudHome(deps: HudHomeDeps) {
         textSize,
         night: nightState(inp).night,
         crisp,
+        motion: current.id === 'sodium-haze' ? deps.motion?.() : undefined,
       });
     },
     // The minute clock and the reads run only while the HUD is on screen (Demo mode: the clock only).

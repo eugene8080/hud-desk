@@ -24,6 +24,8 @@ export type PhoneHudDeps = {
   setTextSize?(size: HudTextSize): Promise<void>; // shared phone-wide HUD small-text size path
   nightMode?(): HudNightMode;
   setNightMode?(mode: HudNightMode): Promise<void>; // shared phone-wide HUD night mode path
+  headMotion?(): boolean;
+  setHeadMotion?(on: boolean): void;
   provider(): string;             // the selected Markets source ('demo' in Demo mode)
   providerName(): string;
   watchlist(): Promise<string[]>; // the selected source's watchlist, in its own symbol form
@@ -308,6 +310,13 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       ];
       if (nightMode === 'auto' && !deps.weather?.place()) {
         rows.push(el('p', 'note hud-night-note', tr('hudNightModeFallbackNote')));
+      }
+      if (active?.id === 'sodium-haze' && deps.setHeadMotion) {
+        rows.push(select(tr('imuHudSwitch'), [
+          { value: 'off', text: tr('hudNightModeOff') },
+          { value: 'on', text: tr('hudNightModeOn') },
+        ], deps.headMotion?.() ? 'on' : 'off', next => deps.setHeadMotion?.(next === 'on')));
+        rows.push(el('p', 'note', tr('imuHudHint')));
       }
       if (active?.perspective) {
         rows.push(select(tr('hudPerspectiveLabel'), [
