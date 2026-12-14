@@ -112,6 +112,9 @@ facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
 - 2026-12-14 UTC beta 1.0.336 (app only, bridge 1.0.334): Jarvis fixed slot in the text-page status bar.
+- 2026-12-14 UTC worker g2-animation round 2 (Codex GPT-6.2 Sol, task `task_550902dd3cb2`, NOT merged):
+  [stock SDK source comparison and G2 display speed test](docs/g2-animation.md) in Settings → Help → Advanced →
+  Diagnostics. All ten cases, copy, cancellation and return checked in the official simulator. Beta and physical check are open.
 - 2026-12-14 UTC worker jarvis-home follow-up (Antigravity Gemini 4 Neon, task `task_88f6c86ffbdd`, NOT merged): fixed
   bottom status-bar `Jarvis` shifting on text pages (beta 1.0.335 bug) by anchoring steady `Jarvis` to a fixed
   bottom-middle slot (`WAKE_HOME_TEXT_SLOT_NATIVE` `x=254..322` in Native; `pixelTextWakeSlot(font)` in pixel fonts),

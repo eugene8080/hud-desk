@@ -31,6 +31,7 @@ import { createWakeWord, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRAS
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
 import { guardErrorScreen } from './guard-error';
+import { runG2SpeedTest } from './g2-speed-test';
 import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
@@ -1227,6 +1228,7 @@ async function inputHint(syncVoice = false) {
 }
 
 async function show(s: Screen, reloadText = false, repaint = false) {
+  stopG2SpeedTest();
   if (wakePrompt && !wakePrompt.dispatching && current === wakePrompt.owner) {
     if (s === current) return; // Leave the mounted overlay intact during background repaints.
     wakePrompt = undefined;
@@ -11102,6 +11104,15 @@ function ensureKeyFocus() {
 
 function onEvent(e: EvenHubEvent, fromGlasses = true) {
   const systemType = e.sysEvent?.eventType;
+  if (g2SpeedSession) {
+    if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT
+      || systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
+      current = stopG2SpeedTest() ?? null;
+    } else {
+      if ([e.sysEvent, e.textEvent, e.listEvent].some(event => event?.eventType === OsEventTypeList.DOUBLE_CLICK_EVENT)) closeG2SpeedTest();
+      return;
+    }
+  }
   if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
     wakeForegroundRevision++;
     setWakeGlassesForeground('exited', systemType === OsEventTypeList.SYSTEM_EXIT_EVENT ? 'SYSTEM_EXIT' : 'ABNORMAL_EXIT');
@@ -11365,6 +11376,92 @@ function diag(line: string, retain = false, key?: string) {
   }
   const lines = retainedDiagnostics.map(entry => entry.line);
   $('diag').textContent = (retain ? lines : [...lines, line]).join('\n');
+}
+
+let g2SpeedSession: { previous: Screen; abort: AbortController; finished: boolean } | undefined;
+
+function stopG2SpeedTest() {
+  const session = g2SpeedSession;
+  if (!session) return;
+  g2SpeedSession = undefined;
+  session.abort.abort();
+  $('g2-speed-test').textContent = 'Run G2 display test';
+  if (!session.finished) $('g2-speed-status').textContent = 'Test stopped.';
+  return session.previous;
+}
+
+function closeG2SpeedTest() {
+  const previous = stopG2SpeedTest();
+  if (previous) void show(previous, false, true).catch(error => diag(String(error)));
+}
+
+async function openG2SpeedTest() {
+  if (g2SpeedSession) { closeG2SpeedTest(); return; }
+  const status = $('g2-speed-status');
+  status.hidden = false;
+  if (!current || glassesAway() || current.kind === 'text' && current.voice || holding || composing || recording || cancelCapture) {
+    status.textContent = 'Open a page on connected glasses and finish any recording first.';
+    return;
+  }
+  const output = document.querySelector<HTMLTextAreaElement>('#g2-speed-results')!;
+  const copy = $('g2-speed-copy');
+  output.value = '';
+  copy.textContent = 'Copy results';
+  output.hidden = copy.hidden = true;
+  status.textContent = 'Preparing the G2 display test… Keep the phone app open for about one minute.';
+  $('g2-speed-test').textContent = 'Stop G2 display test';
+
+  const session = { previous: current, abort: new AbortController(), finished: false };
+  g2SpeedSession = session;
+  // Detach the normal screen so its pending writes stop at their ownership checks.
+  // The existing idle lifecycle also pauses microphone work until the screen returns.
+  current = null;
+  cancelModuleSwitch();
+  hudHome.stop();
+  stopPoll();
+  clearInterval(statusAnimation);
+  clearInterval(menuAnimation);
+  clearInterval(menuPoll);
+  reconcileWakeWord();
+  const signal = session.abort.signal;
+  const write = <T,>(operation: () => Promise<T>): Promise<T> => {
+    // A normal page rebuild waits for the last diagnostic call after a cancellation.
+    const next = pageBuilds.then(() => { signal.throwIfAborted(); return operation(); });
+    pageBuilds = next.catch(() => undefined);
+    return next;
+  };
+  try {
+    await Promise.allSettled([pageBuilds, readerWrites, panelWrites, sessionCursorWrites, listTileWrites, wakeCaptionWrites, micWrites]);
+    await runG2SpeedTest({
+      rebuildPageContainer: page => write(() => bridge.rebuildPageContainer(page)),
+      updateImageRawData: data => write(() => bridge.updateImageRawData(data)),
+      textContainerUpgrade: data => write(() => bridge.textContainerUpgrade(data)),
+    }, signal, (message, results) => {
+      status.textContent = message;
+      if (results !== output.value) copy.textContent = 'Copy results';
+      output.value = results;
+      output.hidden = copy.hidden = !results;
+    });
+    if (signal.aborted) return;
+    session.finished = true;
+    $('g2-speed-test').textContent = 'Exit G2 display test';
+  } catch (error) {
+    if (signal.aborted) return;
+    closeG2SpeedTest();
+    status.textContent = `G2 display test stopped. ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+async function copyG2SpeedResults() {
+  const results = document.querySelector<HTMLTextAreaElement>('#g2-speed-results')!;
+  try {
+    await navigator.clipboard.writeText(results.value);
+    $('g2-speed-copy').textContent = 'Copied';
+  } catch {
+    results.focus();
+    results.select();
+    $('g2-speed-status').textContent = 'Results selected. Use your phone’s Copy command.';
+  }
 }
 
 type GlassesStatus = Pick<DeviceStatus, 'connectType' | 'isWearing' | 'batteryLevel' | 'isInCase'>;
@@ -12609,6 +12706,8 @@ async function main() {
   document.getElementById('no-pc-test')?.addEventListener('change', event => {
     void setNoPcTest(event.target as HTMLInputElement).catch(e => diag((e as Error).message));
   });
+  $('g2-speed-test').addEventListener('click', () => void openG2SpeedTest());
+  $('g2-speed-copy').addEventListener('click', () => void copyG2SpeedResults());
   bridge.onEvenHubEvent(event => onEvent(event));
   ensureKeyFocus();
   showKeyFocus();

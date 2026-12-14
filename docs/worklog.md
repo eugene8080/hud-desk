@@ -18,6 +18,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 2026-12-14 UTC beta 1.0.336 (app only, bridge 1.0.334): worker jarvis-home follow-up (Antigravity Gemini 4 Neon, 94e79ca) merged: on text pages Jarvis keeps a fixed bottom-middle slot (Native x 254-322; pixel fonts per font), the left status / thinking text is clipped before it and right hints shortened after it, and background status polls no longer overwrite an active Jarvis caption (Eugene: Jarvis kept shifting in the Coding reader). Full suite 2,088 passed, 2 skipped (worker). Open: his G2 check. Running: g2-animation round 2 (GitHub stock-OS study, G2 speed test page) and hud-retile (fast Vector Ledger trial).
 
+2026-12-14 UTC worker g2-animation round 2 (Codex GPT-6.2 Sol, task `task_550902dd3cb2`, NOT merged). Added
+the G2 display test under phone Settings → Help → Advanced → Diagnostics. It runs four sparse bitmap sizes at
+the center and corner, one native text reveal and the same reveal over a static bitmap. The official simulator
+completed all ten cases and verified motion, layer order, the copy payload, phone cancellation and double-tap
+return. The full suite passed with 2,091 successes and two skips before the last rejection-handling addition.
+On the branch with `main` merged through `e6e3730`, the production build, 29 focused tests and a repeat of the
+ten-case official simulator run passed. Documented 12 additional stock SDK
+projects and the approximately 4 visible fps counted on the wearer's G2 in OcuClaw. Its public source shows a
+picture plate and mesh payload, with the particular scene's client calls still unverified. No third-party app was
+installed or run. Beta release and a physical diagnostic run are open. See `docs/g2-animation.md`.
+
 2026-12-14 UTC worker jarvis-home follow-up (Antigravity Gemini 4 Neon, task `task_88f6c86ffbdd`, NOT merged). Fixed
 Eugene's beta 1.0.335 bug where steady `Jarvis` in the bottom status bar of text pages (such as the Coding reader)
 shifted left and right as LLM thinking/working status text changed length. Root cause: `wakeInitialHomeContent`
