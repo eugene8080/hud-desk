@@ -9,7 +9,7 @@ const load = appLoader({
   globals: { document: { createElement: () => createCanvas(1, 1) } },
 });
 const { createHudHome } = load('hud-home/hud-home');
-const { HUD_JARVIS_RECTS, hudJarvisRect, hudJarvisPalette, paintHudJarvisTiles } = load('hud-home/styles/jarvis-panel');
+const { HUD_JARVIS_RECTS, hasBottomLeftJarvis, hudJarvisRect, hudJarvisPalette, paintHudJarvisTiles } = load('hud-home/styles/jarvis-panel');
 const { SCREEN, FINE_TILES, INK_MAX, scaleGlassPixel, scaleGlassPixels } = load('fine-text');
 const { hudMaskInk } = load('hud-home/hud-crisp');
 const { width: W, height: H } = SCREEN;
@@ -57,8 +57,8 @@ for (const style of home.styles()) {
   test(`Themed HUD Jarvis panel (${id}): matching ink, quadrant bounds, Night outlines, Large/Larger fixed`, () => {
     home.setStyle(id);
     const rect = HUD_JARVIS_RECTS[id];
-    const isVlBottomLeft = id === 'vector-ledger';
-    if (isVlBottomLeft) {
+    const isBottomLeft = hasBottomLeftJarvis(id);
+    if (isBottomLeft) {
       assert.ok(rect && rect.x >= 0 && rect.x + rect.w <= 288 && rect.y >= 144 && rect.y + rect.h <= 288,
         `${id}: panel stays strictly inside bottom-left quadrant fine-2`);
     } else {
@@ -76,7 +76,7 @@ for (const style of home.styles()) {
       assert.equal(lit, 0, `${id} ${label}: keepClear must stay 100% L0`);
     };
 
-    const untouchedTiles = isVlBottomLeft ? [0, 1, 3] : [2, 3];
+    const untouchedTiles = isBottomLeft ? [0, 1, 3] : [2, 3];
     const checkUntouchedTilesIdentical = (baseTiles, nextTiles, label) => {
       for (const ti of untouchedTiles) {
         for (let p = 0; p < baseTiles[ti].length; p++) {
@@ -98,7 +98,7 @@ for (const style of home.styles()) {
     home.setTextSize('normal');
     home.setOverrides({ textPerspective: 'full' });
     const dayBase = home.frame().tiles;
-    if (!isIntegratedPod) checkRectCleanOnBase(dayBase, rect, 'day-normal');
+    if (!isBottomLeft && !isIntegratedPod) checkRectCleanOnBase(dayBase, rect, 'day-normal');
     const listen = home.paintJarvis(dayBase, { mode: 'listening' });
     const live = home.paintJarvis(dayBase, { mode: 'live', text: 'open coding', right: 'LIVE' });
     const unmatched = home.paintJarvis(dayBase, { mode: 'final', text: 'Not a command' });
@@ -131,7 +131,7 @@ for (const style of home.styles()) {
       home.setTextSize(sz);
       const szBase = home.frame().tiles;
       const szRect = hudJarvisRect(id, 'full', sz);
-      if (!isVlBottomLeft && !isIntegratedPod) checkRectCleanOnBase(szBase, szRect, sz);
+      if (!isBottomLeft && !isIntegratedPod) checkRectCleanOnBase(szBase, szRect, sz);
       const szLive = home.paintJarvis(szBase, { mode: 'live', text: 'open coding', right: 'LIVE' });
       checkKeepClearZero(szLive, sz);
       checkUntouchedTilesIdentical(szBase, szLive, sz);
@@ -178,7 +178,7 @@ for (const style of home.styles()) {
           assert.ok(scaled.every(tile => tile.every(byte => byte % 17 === 0 && (level === 15 || byte !== 17))));
           const dimmedBase = base.map(tile => scaleGlassPixels(tile, level));
           const composited = home.paintJarvis(dimmedBase, state, undefined, level);
-          const changed = id === 'vector-ledger' ? [2] : [0, 1];
+          const changed = hasBottomLeftJarvis(id) ? [2] : [0, 1];
           for (const [i, tile] of dimmedBase.entries()) {
             if (!changed.includes(i)) assert.ok(tile.every((byte, p) => byte === composited[i][p]));
           }

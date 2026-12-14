@@ -111,6 +111,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Capital Maven Jarvis moves
+  to the bottom-left message rows, with the Frosted Iris, matching Blex Mono text and the shared `fine-2` animator.
+  The latest message row yields in idle, and the last two yield while active. Day, Night and Dim-14 simulator frames
+  and GIF passed the flattened-capture guard. The corrected Telegram clip shows a message arriving while the iris
+  keeps its fixed position. Open: physical G2 check and coordinator merge.
 - 2026-12-14 UTC worker vl-iris follow-up (Antigravity Gemini 4 Neon, task `task_a54df69538af`, NOT merged): fixed the
   flat-green simulator GIF / raw PNG capture bug (Even Hub Simulator 0.9.5 `/api/screenshot/glasses` encodes waveguide
   intensity in RGBA alpha over solid `(0, 255, 0)` RGB; PIL `.convert("RGB")` dropped alpha without compositing onto

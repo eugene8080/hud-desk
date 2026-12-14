@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Moved Capital Maven's
+Jarvis from under the top rail into `fine-2`. The six usage bars stay above the message list. The Blex Mono
+caption takes the last message row while idle and the last two while waking, live or settled. Closing restores
+the penultimate row and turning off the listening home restores the full list. Moved the mirrored lists up 4 px
+to fit the 18 px iris with clearance at the bottom. Capital Maven and Vector Ledger now share the spinner,
+idle-animation switch, foreground pause and serialized quadrant writes. The Capital Maven golden shows the
+idle caption. Vector Ledger's golden is byte-identical. Official G2 Simulator 0.9.5 on `main` `aefc76a`: 57
+flattened captures across Day, Night and Extra dimming 14, plus a guarded 19-frame GIF. The follow-up anchors
+the iris across states and text sizes, tests the caption pixels with empty, one, nearly full and full message lists,
+and adds a message midway through the corrected GIF. Dim-14 caption and keepClear had zero L1 and zero lit
+pixels respectively. Simulator `fine-2` median 9.8 ms, with one SDK write in flight and other quadrants interleaved.
+The strip, GIF and corrected GIF went to Telegram labelled simulator speed. TypeScript, app build and the
+affected golden, row-placement and app tests passed. Physical G2 check and coordinator merge remain open.
+
 2026-12-14 UTC worker vl-iris follow-up (Antigravity Gemini 4 Neon, task `task_a54df69538af`, NOT merged). Diagnosed why
 the earlier simulator GIF and raw `.local/vl-iris-sim/out/*.png` files read as a flat green screen (luminance ~150):
 Even Hub G2 Simulator 0.9.5's `/api/screenshot/glasses` returns a 576×288 RGBA PNG with solid `(0, 255, 0)` RGB

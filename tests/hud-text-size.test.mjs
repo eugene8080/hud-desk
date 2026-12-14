@@ -7,6 +7,7 @@
 // dropping rows to fit fixed frames, and 0 clipped characters other than deliberate ellipses.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { goldenHudTiles } from './hud-golden-fixture.mjs';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -367,7 +368,7 @@ test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
         if (size === 'normal' && nightMode === 'off') {
           const refPath = new URL(`./golden/hud/${id}.png`, import.meta.url);
           const { data: expected } = await sharp(await readFile(refPath)).toColourspace('b-w').raw().toBuffer({ resolveWithObject: true });
-          assert.ok(pixels.equals(expected), `${id}: Normal must match golden byte-for-byte`);
+          assert.ok(tilesToPanel(goldenHudTiles(home, frame.tiles)).equals(expected), `${id}: Normal must match golden byte-for-byte`);
         }
 
         if (size !== 'normal') {

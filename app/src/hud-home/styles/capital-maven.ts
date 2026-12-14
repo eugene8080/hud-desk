@@ -6,7 +6,7 @@
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import { emptyListText, hasCalendar } from '../hud-data';
 import { EXCHANGES, isExchange, marketState, sessionsOn, wallClock, wallToUtc, type ExchangeId } from '../exchanges';
-import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
+import type { HudStyle, HudStyleFrame, HudTextSize, ResolvedSlot } from './types';
 import { drawTrack1Scaled } from './track1-scaled';
 
 export const CAPITAL_MAVEN_ID = 'capital-maven';
@@ -36,6 +36,22 @@ const CLOCK_CITY: Partial<Record<ExchangeId, string>> = {
 const BAR_IDS = ['use_1', 'use_2', 'use_3', 'use_4', 'use_5', 'use_6'] as const;
 const BOX_IDS = ['stk_1', 'stk_2', 'stk_3', 'stk_4', 'stk_5', 'stk_6'] as const;
 const HEADER_IDS = new Set(['modules', 'time', 'nyse', 'spxarc']);
+
+export const CAPITAL_MAVEN_LIST = { x: 10, y: 204, w: 178 };
+
+export function capitalMavenListMetrics(size: HudTextSize) {
+  const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
+  const titleH = size === 'larger' ? 13 : size === 'large' ? 12 : 11;
+  const rowH = size === 'larger' ? 15.5 : size === 'large' ? 13 : 11;
+  const capLines = size === 'larger' ? 4 : size === 'large' ? 5 : 6;
+  // Keep the final row at 273.5 across sizes. The list grows up from the Jarvis home.
+  const lastY = CAPITAL_MAVEN_LIST.y + 11 + 3.5 + 5 * 11;
+  return {
+    cap: +(4.8 * k).toFixed(2),
+    yTop: lastY - titleH - 3.5 - (capLines - 1) * rowH,
+    titleH, rowH, capLines,
+  };
+}
 
 // ---- Font metrics & CJK bitmap fallback --------------------------------------------------
 type FontMetrics = { family: string; upm: number; cap: number; desc: number; adv: Map<number, number>; wt: number };
@@ -756,7 +772,6 @@ function drawExpandedList(
   cjk: CjkTable,
   slot: HudSlot,
   x0: number,
-  yTop: number,
   w: number,
   rightAlign: boolean,
 ): void {
@@ -764,11 +779,7 @@ function drawExpandedList(
   const b = clampLevel(slot.brightness);
   const m = blexMetrics(frame);
   const size = frame.textSize ?? 'normal';
-  const k = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
-  const cap = +(4.8 * k).toFixed(2);
-  const titleH = size === 'larger' ? 13 : size === 'large' ? 12 : 11;
-  const rowH = size === 'larger' ? 15.5 : size === 'large' ? 13 : 11;
-  const capLines = size === 'larger' ? 4 : size === 'large' ? 5 : 6;
+  const { cap, yTop, titleH, rowH, capLines } = capitalMavenListMetrics(size);
   const maxLines = clamp(Math.round(typeof slot.lines === 'number' ? slot.lines : 6), 1, capLines);
   const all = extractListItems(slot.field, frame.data);
   const items = all.slice(0, maxLines);
@@ -887,15 +898,13 @@ function drawCapitalMaven(ctx: HudContext, frame: HudStyleFrame): HudReport {
     if (slot) drawStockBox(ctx, report, frame, cjk, slot, boxStartY + i * boxStep, boxH);
   }
 
-  // 5. Bottom-left & bottom-right wide mirrored lists (fixed Normal 178 px width at y=208).
-  const listW = 178;
-  const listLeftX = 10;
-  const listRightX = 388;
-  const listY = 208;
+  // Leave room below the last text row for the 18 px idle iris.
+  const { x: listLeftX, w: listW } = CAPITAL_MAVEN_LIST;
+  const listRightX = W - listLeftX - listW;
   const msgsSlot = byId.get('msgs');
-  if (msgsSlot) drawExpandedList(ctx, report, frame, cjk, msgsSlot, listLeftX, listY, listW, false);
+  if (msgsSlot) drawExpandedList(ctx, report, frame, cjk, msgsSlot, listLeftX, listW, false);
   const codingSlot = byId.get('coding');
-  if (codingSlot) drawExpandedList(ctx, report, frame, cjk, codingSlot, listRightX, listY, listW, true);
+  if (codingSlot) drawExpandedList(ctx, report, frame, cjk, codingSlot, listRightX, listW, true);
 
   // Boundary checks (preserve any warnings from headerDesign too).
   for (const t of report.texts) {
