@@ -3,6 +3,7 @@ import { allowedBrowserUrl } from '../extension/lib/browser-sites.js';
 
 const MAX_PENDING = 20;
 const MAX_PROFILES_PER_JOB = 8;
+const MAX_GRANT_PROFILES = 16;
 const nonce = () => randomBytes(16).toString('hex');
 
 // Transient by design. After a bridge restart Reader's usual interrupted-link recovery fetches the link.
@@ -11,6 +12,7 @@ const nonce = () => randomBytes(16).toString('hex');
 export function createBrowserJobs({ sites, now, log = () => {}, available = () => {}, returned = () => {},
   freshnessMs = 180_000, deadlineMs = 90_000 }) {
   const jobs = new Map();
+  const profileGrants = new Map();
   let lastPoll = -Infinity;
 
   function finish(job, page = null) {
@@ -59,6 +61,12 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
 
   return {
     eligible: url => fresh() && jobs.size < MAX_PENDING && allowedBrowserUrl(url, sites()),
+    reportGrants(profileId, granted) {
+      profileGrants.delete(profileId);
+      profileGrants.set(profileId, { at: now(), granted });
+      if (profileGrants.size > MAX_GRANT_PROFILES) profileGrants.delete(profileGrants.keys().next().value);
+    },
+    granted: url => [...profileGrants.values()].some(report => now() - report.at < freshnessMs && allowedBrowserUrl(url, report.granted)),
     fresh,
     checkIn,
     // tag (2026-12-05): why the Reader asked Chrome again ('returned', 'refetch', 'shared-again'), added to the job's
@@ -115,6 +123,7 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
     prune() { for (const job of jobs.values()) live(job); },
     reset() {
       lastPoll = -Infinity;
+      profileGrants.clear();
       for (const job of jobs.values()) finish(job);
     },
   };

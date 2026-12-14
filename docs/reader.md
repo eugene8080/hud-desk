@@ -419,10 +419,13 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   ASCII, so the native font and every pixel font draw it (a test checks each font). The bridge's headline rows carry
   `opened: true` for a ready, opened article; an older bridge sends none, so its articles show `/`. The phone's offline
   News list uses `/` and `-` from its copy (it lists only saved articles, so it never shows `o`).
-- **Phone.** Settings > Reader > *News feeds*: the compact add select, an address with a name and *Feed (RSS/Atom)* or
-  *Front page*, Remove, the switch, *Articles kept ready per feed*, per feed the access type (and for metered the monthly
-  allowance and *Used this month* line), and a status line (when it was read, items, ready, subscriber only, failed, the
-  last error, and whether the site is on the Chrome list). The phone's Reader card follows the glasses' current list.
+- **Phone.** In Settings > Reader > *News feeds*, each card puts Remove next to the order arrows and gives Access and
+  Preload one row each. Use **Edit** beside the address to replace a source in its current slot while keeping its
+  preferences. The bridge drops the previous headlines and their News copies and fetches the replacement. Add and Edit
+  accept addresses copied from Google, Bing, Facebook and LinkedIn redirect links. Private Reddit links stay masked.
+- **Chrome.** Tap **Add <site> to PC’s Chrome** on a feed to add its domain to **Fetch through the PC’s Chrome**.
+  The card shows **Fetched through the PC’s Chrome** for listed sites. It asks you to allow the site in the desktop
+  extension until a recently connected profile confirms the grant. **Chrome sites** opens the full list.
 - **Privacy.** The feed address goes to the publisher; so does each article address that is fetched. The PC's Chrome
   uses your own login and sends the page's cleaned text to your bridge, as for a shared link. Logs carry feed ids,
   record ids, counts, statuses and times, never a title, a link or a feed address.
@@ -437,7 +440,12 @@ with the same order arrows as the papers. Headlines show the subreddit, score an
 Reddit supplies them. Pasting a Reddit subreddit URL or share link into the ordinary feed field also
 adds that subreddit. A share link uses **Hot** and the share code is discarded.
 
-Opening a post loads its text or linked article, then up to three top-level comments in score order.
+Opening a post shows the author and post text or linked article, followed by up to 100 rows of replies
+in Reddit's top order. Dashes show reply depth, up to four, and `{OP}` marks replies by the original author.
+Deleted or removed comments are skipped and collapsed replies show their count. Long lines wrap beneath
+the author in both Native and pixel fonts. The bridge asks Reddit for the JSON thread and hands it to
+the PC's Chrome if the direct read fails, with the rendered page as a fallback. Reopening a post after
+its feed refreshes updates the discussion in the same document.
 Image and gallery posts have a picture row below the title. Tap the row to open the full-screen picture
 viewer, swipe through gallery pictures, and double-tap to return to the post and its comments. Videos
 and GIFs are marked as video and show a still. The phone preview mirrors the glasses. The PC reads the
@@ -1881,15 +1889,19 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - News feeds (2026-12-07; `capabilities.readerNews`: the number of feeds set, a number whenever the routes exist;
   `bridge/reader-news.mjs`):
   - `GET /api/reader/news` -> `{ ok: true, preload, feeds: [{ id, name, url, kind, preset?, onlyReadable, refreshedAt, items,
-    ready, subscriber, failed, fetching, error, chrome?, summary, preloadMode, access, allowance?, meter?, teaserPaused?, site? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }], canAddFreePapers, canMoveFeeds }`.
+    ready, subscriber, failed, fetching, error, chrome?, chromeGranted?, summary, preloadMode, access, allowance?, meter?, teaserPaused?, site? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }], canAddFreePapers, canMoveFeeds }`.
     `access`: `subscription`|`metered`|`free-stories`|`free`. `meter` (metered only): `{ used, total?, source: 'site'|'count', seenAt?, exhausted? }`.
     `summary: true`: no readable article in the feed (the list shows summary rows). `kind` is `rss` or `page`. `chrome: false`:
     the articles' site is not on the Chrome list.
-  - `POST /api/reader/news/settings` `{ add: { preset } }` (any preset id above) | `{ add: { url, name?, kind?: 'rss'|'page' } }` | `{ addFreePapers: true }` | `{ retry: id }` | `{ remove: id }` | `{ move: { id, direction: 'up'|'down' } }` |
+  - `POST /api/reader/news/settings` `{ add: { preset } }` (any preset id above) | `{ add: { url, name?, kind?: 'rss'|'page' } }` | `{ edit: { id, url } }` | `{ addFreePapers: true }` | `{ retry: id }` | `{ remove: id }` | `{ move: { id, direction: 'up'|'down' } }` |
     `{ preload: 0..20 }` | `{ onlyReadable: { id, value } }` | `{ preloadMode: { id, value } }` | `{ access: { id, value } }` |
     `{ allowance: { id, value: 1..100|null } }` -> the same answer. 400 `https feed address only`, `unknown
     preset`, `address refused: public https sites only`, `at most 30 feeds`, `preload 0 to 20`, `allowance 1 to 100`, `unknown setting`; 404
     `not found`; 409 `feed already added`; 500 `setting not saved`.
+  - `POST /api/reader/settings` with `{ addBrowserSite: domain }` appends one domain through the same validation and 40-site limit
+    as the full list. Chrome's poll response advertises `acceptsGrants`. Supporting extensions report their grants for
+    configured domains using `{ action: 'grants', profileId, sites }`. Reports stay in bridge memory and expire with the
+    browser freshness window.
   - `GET /api/reader/news/list?feed=<id>&page=<n>[&size=1..40]` -> `{ ok: true, feed: { id, name }, items: [{ key, title,
     state: 'ready'|'fetching'|'failed'|'partial'|'subscriber'|'new', publishedAt?, id? }], hasMore, total, refreshedAt,
     error? }`: the feed's order; items that left the feed and, with 'Only articles I can read', subscriber-only items

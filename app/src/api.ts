@@ -1,6 +1,6 @@
 // 接続コードで解決した中継サーバ(bridge/server.mjs)の API クライアント。
 import { demoCall } from './demo';
-import { dictionaryFor, type Lang } from './i18n';
+import { dictionaryFor, newsErrorText, type Lang } from './i18n';
 import { createRelayTransport, type RelayPairing } from './relay-transport';
 import type { ChatSort } from './sort';
 import type { WidgetKeyAnswer } from './widget-key';
@@ -303,7 +303,7 @@ export type ReaderStructure = {
 export type ReaderBookmark = { id: string; offset: number; label: string };
 export type ReaderMatch = { offset: number; snippet: string; page?: number; section?: string };
 export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind;
-  url?: string; structure?: ReaderStructure; redditImages?: number };
+  url?: string; structure?: ReaderStructure; redditImages?: number; redditThread?: boolean };
 // Save on the PC (2026-12-01; capabilities.readerExport): the export folder and where the choice came from.
 export type ReaderExportFolder = { path: string; source: 'phone' | 'config' | 'default'; exists: boolean };
 export type ReaderExportSettings = { ok?: boolean; folder: ReaderExportFolder };
@@ -360,7 +360,7 @@ export type LibraryRecent = { ok?: boolean; items: ReaderItem[]; hasMore: boolea
 export type NewsState = 'ready' | 'fetching' | 'failed' | 'partial' | 'subscriber' | 'new' | 'summary' | 'unopened';
 // opened: the article's Reader record was opened (older bridges send none: treated as unopened).
 export type RedditHeadline = { subreddit: string; score: number | null; comments: number | null; image: boolean; video?: boolean };
-export type RedditLabels = { comments: string; image: string; video: string; articleUnavailable: string; postUnavailable: string };
+export type RedditLabels = { comments: string; image: string; video: string; articleUnavailable: string; postUnavailable: string; moreReplies?: string };
 export type NewsHeadline = { key: string; title: string; state: NewsState; publishedAt?: number; id?: string; free?: boolean; opened?: boolean; reddit?: RedditHeadline };
 export type RedditSort = 'hot' | 'new' | 'top';
 export type NewsKind = 'rss' | 'page' | 'reddit' | 'reddit-private';
@@ -371,7 +371,7 @@ export type NewsAccess = 'subscription' | 'metered' | 'free-stories' | 'free';
 export type NewsMeter = { used: number; total?: number; source: 'site' | 'count'; seenAt?: number; exhausted?: boolean };
 export type NewsFeed = { id: string; name: string; url: string; kind?: NewsKind; sort?: RedditSort; preset?: string; onlyReadable: boolean; refreshedAt: number; items: number;
   ready: number; unread?: number; subscriber: number; failed: number; fetching: number; error: string; chrome?: boolean; summary?: boolean; preloadMode?: NewsPreloadMode;
-  access?: NewsAccess; allowance?: number; meter?: NewsMeter; teaserPaused?: boolean; site?: string };
+  access?: NewsAccess; allowance?: number; meter?: NewsMeter; teaserPaused?: boolean; site?: string; chromeGranted?: boolean };
 export type NewsPreset = { id: string; name: string; site?: string; kind?: NewsKind; paper?: string; paywall?: boolean; mode?: NewsPreloadMode; access?: NewsAccess };
 // unread: ready articles not yet opened across feeds (Reader tab row; older bridges omit it).
 export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: NewsPreset[]; unread?: number; canAddFreePapers?: boolean; canMoveFeeds?: boolean; canAddReddit?: boolean };
@@ -379,7 +379,7 @@ export type NewsList = { ok?: boolean; feed: { id: string; name: string; kind?: 
   items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string };
 export type NewsChange = { add: { preset: string } | { url: string; name?: string; kind?: 'rss' | 'page' | 'reddit-private' }
   | { kind: 'reddit'; subreddit: string; sort: RedditSort } } | { remove: string } | { preload: number }
-  | { move: { id: string; direction: 'up' | 'down' } }
+  | { move: { id: string; direction: 'up' | 'down' } } | { edit: { id: string; url: string } }
   | { addFreePapers: true } | { retry: string }
   | { onlyReadable: { id: string; value: boolean } } | { preloadMode: { id: string; value: NewsPreloadMode } }
   | { access: { id: string; value: NewsAccess } } | { allowance: { id: string; value: number | null } };
@@ -520,8 +520,7 @@ export const api = {
     changeNews: (change: NewsChange) => call<NewsOverview>('POST', '/api/reader/news/settings', change, 20000).then(localizeNewsOverview),
     newsList: (feed: string, page: number, size?: number) => call<NewsList>('GET',
       `/api/reader/news/list?${new URLSearchParams({ feed, page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`, undefined, 20000)
-      .then(answer => ({ ...answer, feed: localizeNewsFeed(answer.feed), ...(answer.error === 'reddit-private-retired' && {
-        error: dictionaryFor(lang).newsRedditPrivateRetired }) })),
+      .then(answer => ({ ...answer, feed: localizeNewsFeed(answer.feed), ...(answer.error && { error: newsErrorText(answer.error, lang) }) })),
     newsOpen: (feed: string, item: string, labels?: RedditLabels) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/open', { feed, item, labels }, 30000),
     newsRefetch: (feed: string, item: string, labels?: RedditLabels) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/refetch', { feed, item, labels }, 30000),
     newsImage: (id: string, index: number, request: ImageRequest = {}) =>
@@ -559,6 +558,7 @@ export const api = {
     setSettings: (pdfEngine: ReaderPdfSetting) => call<ReaderSettings>('POST', '/api/reader/settings', { pdfEngine }, 15000),
     setFolder: (folder: string, create: boolean) => call<ReaderSettings>('POST', '/api/reader/settings', { folder, create }, 20000),
     setBrowserSites: (browserSites: string[]) => call<ReaderSettings>('POST', '/api/reader/settings', { browserSites }, 15000),
+    addBrowserSite: (addBrowserSite: string) => call<ReaderSettings>('POST', '/api/reader/settings', { addBrowserSite }, 15000),
     // Save on the PC (2026-12-01; capabilities.readerExport): a Reader document's shared text as <name>.md,
     // the glasses picture as <name>.png, in the export folder (never inside the Reader folder).
     exports: () => call<ReaderExportSettings>('GET', '/api/reader/exports'),

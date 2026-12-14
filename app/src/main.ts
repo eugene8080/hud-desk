@@ -763,6 +763,7 @@ function readerLayout(s: TextScreen) {
   s.pagesMarks = marksKey(s);
   const marked = (text: string) => s.pagesMarks ? markMatches(text, s.findMarks!, FIND_OPEN, FIND_CLOSE) : text;
   const chatScreen = s.reader instanceof ChatReader;
+  const redditThread = s.reader instanceof DocReader && s.reader.redditThread;
   const aiScreen = !!s.reader?.coding && isAiHandle(s.reader.coding.handle);
   let paginate: (text: string, startLine?: number, fromEnd?: boolean) => ReaderPage[];
   let tables: TableFit;
@@ -770,7 +771,7 @@ function readerLayout(s: TextScreen) {
     // Monospace small text wraps by cells, with no native byte limit.
     const { textWidth, rows } = fineLayout(s.fine);
     const measure = fineMeasure(s.fine);
-    paginate = (text, startLine, fromEnd) => readerPages(text, measure, textWidth, rows, Infinity, startLine, fromEnd);
+    paginate = (text, startLine, fromEnd) => readerPages(text, measure, textWidth, rows, Infinity, startLine, fromEnd, redditThread);
     tables = pixelTableFit(s.fine);
   } else {
     // Arial can measure fallback glyphs narrower than the native font.
@@ -779,7 +780,7 @@ function readerLayout(s: TextScreen) {
       // A standalone NO_ROWS is a table placeholder. Embedded paragraph breaks
       // take a screen row just like ROW_BREAK, without changing source line indexes.
       const lines = text.split('\n').map(line => line === NO_ROWS ? line : line.replaceAll(NO_ROWS, ROW_BREAK));
-      return readerPages(lines.join('\n'), measure, NATIVE_READER_WRAP_WIDTH, READER_ROWS, undefined, startLine, fromEnd);
+      return readerPages(lines.join('\n'), measure, NATIVE_READER_WRAP_WIDTH, READER_ROWS, undefined, startLine, fromEnd, redditThread);
     };
     tables = nativeTableFit(measure, NATIVE_READER_WRAP_WIDTH);
   }
@@ -3210,7 +3211,7 @@ const offlineLink: OfflineLink = {
     if (!store || !doc) return null;
     void store.touch(id).catch(() => {});
     return { id: doc.id, title: doc.title, text: doc.text, engine: doc.engine, position: doc.position, kind: doc.kind,
-      ...(doc.url && { url: doc.url }), ...(doc.structure && { structure: doc.structure }) };
+      ...(doc.url && { url: doc.url }), ...(doc.structure && { structure: doc.structure }), ...(doc.redditThread && { redditThread: true }) };
   },
   // Every document opened from the bridge is kept for 30 days after its last open.
   keep: (item, doc) => { if (!demoConnection) void keepOnPhone(item, doc, false).catch(e => diag((e as Error).message)); },

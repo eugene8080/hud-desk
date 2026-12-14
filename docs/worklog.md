@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker news-card (Codex GPT-6.2 Sol, task `task_0f2b2035b274`, NOT merged). Settings > Reader > News feeds
+uses compact cards with inline Access and Preload, title-row Remove and editable addresses. Add and Edit unwrap Google,
+Bing, Facebook and LinkedIn redirects. URL edits keep the feed's ID, order and preferences and expire the old headlines
+and News documents. Private Reddit links stay masked. Feed errors show localized messages in all nine languages. The
+one-tap Chrome button uses the list's domain validation and limit. The extension reports grants for listed sites so the
+card can show when permission is still needed. Verified the app build, TypeScript and a 390 px Orca browser fixture.
+The Telegram previews show the Chrome action, permission reminder and address editor. Reddit posts now carry the OP
+and up to 100 reply rows in one document, including nested replies, original-author marks and collapsed counts.
+The JSON thread has a Chrome fallback, and reopening after a feed read refreshes the replies in place. An invented
+thread fixture verified the Markdown escape and entity handling. The G2 simulator rendered the same thread in Native,
+Terminus and the phone preview. Jarvis opened page two, and the Native and Terminus screenshots went to Telegram.
+The full suite passed with 2,052 passes and two skips.
+Live extension grants and signed-in Reddit comment capture await release and a reload of the updated extension.
+
 2026-12-14 UTC beta 1.0.326 (bridge 1.0.326, extension 1.0.15): worker reddit-feed follow-up (Codex GPT-6.2 Sol, a22f8bf) merged: bounded Reddit listing pagination (fixture 3 -> 25 posts; Eugene's r/canucks had 3), share links (`/r/<sub>/s/<code>`) and reddit.com/r URLs become subreddit feeds, Reddit feeds count as Chrome-read in Settings, image posts open their picture on the glasses (chat photo path) with gallery swipes, and a private front-page link that answers 404 says Reddit no longer serves it (Eugene's saved link returned an Atom 404). The flaky private-link test now waits for the save (20 repeats green). Full suites 2,044 passed, 2 skipped (worker, twice). Bridge restarted. Open: Eugene reloads extension 1.0.15 in Work Chrome; a full-page run in his signed-in Chrome.
 
 2026-12-14 UTC worker reddit-feed follow-up (Codex GPT-6.2 Sol, task `task_815d8ac28ba4`, NOT merged). Work Chrome's

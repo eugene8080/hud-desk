@@ -441,6 +441,7 @@ export function createPhone(deps: PhoneDeps) {
   byId('swipe-undo-button').addEventListener('click', deletions.undo);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') deletions.commit();
+    if (document.visibilityState === 'visible') news.refresh();
   });
   window.addEventListener('pagehide', deletions.commit);
   watchPickRows();
@@ -479,8 +480,8 @@ export function createPhone(deps: PhoneDeps) {
   const news = createPhoneNews({
     offered: () => (lastConnection.state === 'connected' || lastConnection.state === 'demo') && !!deps.newsOffered?.(),
     changed: overview => deps.newsChanged?.(overview),
-    // The News status line's button: opens the part that holds the site list.
     reveal: id => { revealSetting(id); },
+    chromeListChanged: () => sendPages.refreshBrowserSites(),
   });
   // Markets (2026-12-10): the module page's watchlist, and Settings > Markets for the source, keys and threshold.
   const markets = createPhoneMarkets({

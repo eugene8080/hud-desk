@@ -457,6 +457,7 @@ export class DocReader implements ReaderSource {
   readonly title: string;
   readonly document = true;
   readonly imageWithoutReadout = true;
+  redditThread = false;
   image?: ReaderSource['image'];
   // The text on screen is the document's own (not a note): positions apply.
   real = false;
@@ -520,6 +521,7 @@ export class DocReader implements ReaderSource {
     }
     this.real = true;
     this.fromPhone = fromPhone;
+    this.redditThread = doc.redditThread === true;
     this.textLength = doc.text.length;
     this.structure = doc.structure;
     if (Number.isFinite(doc.position) && doc.position >= 0) this.position = doc.position;
