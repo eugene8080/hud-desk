@@ -23,7 +23,8 @@ in both band orders. The iris and the listening caption hold a fixed fast-band p
 queued turns between continuous frames. Prism Gyro and Optical Wave still use their own rendering. The official
 G2 Simulator 0.9.5 guard verified flattened RGB captures and six consecutive idle frames with 72–92 changed iris
 pixels per transition. `hud-slow` landed between fast frames with one SDK write in flight. The fast-band strip went
-to Telegram. TypeScript, app build and the two focused idle/settled tests passed. Physical G2 check and coordinator
+to Telegram. Kept `phase` as the fallback frame index for older callers, and all seven Smoked Twin tests pass.
+TypeScript, app build and the focused idle/settled tests passed. Physical G2 check and coordinator
 merge remain open.
 
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Replaced Veil Meridian's
