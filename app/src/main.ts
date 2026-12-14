@@ -1291,6 +1291,7 @@ async function ensureBootstrap(): Promise<void> {
   try {
     await run;
   } catch (e) {
+    started = false;
     bootstrapPromise = null;
     throw e;
   }
@@ -13453,6 +13454,7 @@ async function main() {
       ensureKeyFocus();
       if (keysLost) { showReconnect(true); diag('Keyboard: tap to reconnect (shown again after keys were in use)'); }
     } else {
+      stopBootAnimation();
       resetGlassHold();
       loseKeys(); // the phone locked or the Even app in the background: no keys reach the page
       cover?.close(); // whoever comes back to the phone sees the page, not a black screen

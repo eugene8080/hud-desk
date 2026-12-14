@@ -16,7 +16,7 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, task `task_c333f079b8c6`, NOT merged). Added an original
+2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, tasks `task_c333f079b8c6` / `task_6983f06f9079`, NOT merged). Added an original
 Jarvis opening animation when HUD Desk starts on the G2 glasses (`app/src/boot-jarvis.ts`, `app/src/main.ts`,
 `app/index.html`, all 9 `app/src/i18n/*.ts`). Host launch screen finding: the `"Starting HUD Desk"` line Eugene sees
 immediately on launch comes from the Even mobile app / glasses firmware before HUD Desk's WebView loads — no
