@@ -1,5 +1,7 @@
 # Minimalist 3-Box HUD Concepts
 
+> **Rejected 2026-12-14.** Eugene: "the minimalist HUDs were no good, scrap them". Kept for reference only; the follow-up is the two-band aviation / Blade Runner brief in docs/hud-home/twin-band-concepts.md.
+
 Date: 2026-12-14 UTC
 
 ## Brief and G2 hardware truth
