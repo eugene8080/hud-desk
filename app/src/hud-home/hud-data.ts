@@ -17,7 +17,7 @@ export type HudEvent = { title: string; startAt: number; endAt?: number };
 // Weather at the phone's place (hud-weather.ts, Open-Meteo): temperatures in the unit chosen on the phone, wind in
 // km/h (the renderer labels it KMH), rain = chance of rain now (%), sunrise / sunset in the phone's wall time.
 export type HudWeather = { temp?: number; feels?: number; humidity?: number; cond?: 'sun' | 'cloud' | 'rain' | 'storm' | 'fog' | 'snow';
-  wind?: number; rain?: number; sunrise?: string; sunset?: string };
+  unit?: 'c' | 'f'; code?: number; isDay?: boolean; wind?: number; rain?: number; sunrise?: string; sunset?: string };
 
 export type HudInputs = {
   now: number;
@@ -173,6 +173,7 @@ export function drawnDesign(design: HudDesign, data: HudData, hud: HudRenderer, 
     // A market, weather or battery value the source does not have: dim (a text or icon field, never).
     if (!missing && /^(ticker\.|index\.|weather\.(temp|feels|humidity|wind|rain)$|battery\.|sun\.next$)/.test(s.field)) missing = hud.resolveField(s.field, s.params, data).value === null;
     if (!missing && s.field === 'weather.cond') missing = !(data.weather as { cond?: string } | undefined)?.cond;
+    if (s.field === 'weather.summary' || s.field === 'weather.cluster') missing = hud.resolveField(s.field, s.params, data).text === '--';
     return missing ? { ...s, brightness: dimLevel(s.brightness) } : s;
   });
   return { ...design, slots };

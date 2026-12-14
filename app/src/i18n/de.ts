@@ -963,6 +963,8 @@ export const de: Record<Key, string> = {
   hudF_weather_feels: 'Gefühlt',
   hudF_weather_humidity: 'Luftfeuchtigkeit',
   hudF_weather_cond: 'Wetterlage',
+  hudF_weather_summary: 'Temperatur und Wetter',
+  hudF_weather_cluster: 'Wettergruppe',
   hudF_weather_wind: 'Windgeschwindigkeit',
   hudF_weather_rain: 'Regenwahrscheinlichkeit',
   hudF_sun_next: 'Zeit bis Sonnenaufgang / -untergang',

@@ -964,6 +964,8 @@ export const ko: Record<Key, string> = {
   hudF_weather_feels: '체감 온도',
   hudF_weather_humidity: '습도',
   hudF_weather_cond: '날씨',
+  hudF_weather_summary: '기온 및 날씨',
+  hudF_weather_cluster: '날씨 묶음',
   hudF_weather_wind: '풍속',
   hudF_weather_rain: '강수 확률',
   hudF_sun_next: '일출 / 일몰까지',

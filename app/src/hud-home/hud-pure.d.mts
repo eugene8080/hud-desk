@@ -46,6 +46,7 @@ export type HudRenderer = {
   inkAt(design: HudDesign, level: number): string;
   textW(text: string, font: unknown): number;
   fitText(text: string, font: unknown, maxW: number): { s: string; clipped: boolean };
+  fitWeatherSummary(text: string, maxW: number, measure: (text: string) => number, ellipsis?: string): { s: string; clipped: boolean; scale: number } | null;
   FIELD: Record<string, HudField>;
   FIELDS: HudField[];
   KINDS: Record<string, unknown>;

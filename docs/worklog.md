@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker wx-combined (Codex GPT-6.2 Sol, task `task_211fde2d9091`, NOT merged). Added the Temperature
+and conditions field to every HUD readout. It uses the temperature field's rounding, the selected °C or °F and the
+existing English condition convention. Narrow slots keep the whole temperature and shorten the condition. Both new
+fields have nine picker translations. The two-row Weather cluster fits 52 × 17 px at top right in Vector Ledger and
+Capital Maven. Their ticker frames are 70 × 21 px and 70 × 23 px, respectively. The cluster puts the condition icon
+and temperature above humidity and rain chance. Open-Meteo returns hourly rain probability in the same forecast
+request. The app uses the weather location's current hour. A live response for synthetic coordinates returned all
+24 hourly values. Sent the full Demo HUDs and 3× two-row and one-row comparison crops for Day, Night and dimming 14,
+plus the combined text in Vector Ledger and Smoked Optics, to Telegram. TypeScript and the production build passed.
+On `main` `a734749`, the full suite passed 2,168 tests with two skipped, including all eight original HUD goldens.
+The coordinator merge and physical G2 check remain open.
+
 2026-12-14 UTC beta 1.0.348 (app only, bridge 1.0.334): worker cm-iris (Codex GPT-6.2 Sol, 03badc0) merged, Eugene's pick B: Prism Chassis' Frosted Iris sits below the dock at the left in the bottom-left quadrant (animated every frame), the Jarvis caption runs under the dock in the bottom-right quadrant and is redrawn only when its text changes; the bottom-left drawer keeps its full message list; Off, Subtle and Full perspective checked in the simulator. Eugene's G2 test: the wake word works the same with the iris animated or still; the idle spin streams one image about every 150 ms (the glasses cannot store or loop frames); the switch Animate idle Jarvis mark gives still-until-Hey-Jarvis. Full suite 2,164 passed, 2 skipped (worker). Open: his G2 check and a Battery log comparison with the idle spin on and off.
 
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_8b728b603061`, NOT merged). Implemented the approved

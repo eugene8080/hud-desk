@@ -111,6 +111,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+
+- 2026-12-14 UTC worker wx-combined (Codex GPT-6.2 Sol, task `task_211fde2d9091`, NOT merged): HUD readouts can
+  show temperature with conditions in the selected unit. The separate two-row Weather cluster fits the top-right
+  readouts in Vector Ledger and Capital Maven and uses Open-Meteo's hourly rain probability. Demo previews sent
+  to Telegram. The coordinator merge and physical G2 check remain open.
 - 2026-12-14 UTC beta 1.0.348 (app only, bridge 1.0.334): Prism Chassis Jarvis iris below the dock.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_8b728b603061`, NOT merged): Prism Chassis option B
   places the fixed Frosted Iris below the module dock in `fine-2` and sends the steady `fine-3` caption on text

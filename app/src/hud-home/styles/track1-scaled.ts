@@ -154,6 +154,8 @@ function textWidth(str: string, F: OutFont, hud: HudRenderer, cjk: Map<number, C
 function fitStr(raw: string, F: OutFont, maxW: number, hud: HudRenderer, cjk: Map<number, CjkGlyph>): { s: string; clipped: boolean } {
   const s = String(raw);
   if (!(maxW > 0) || textWidth(s, F, hud, cjk) <= maxW) return { s, clipped: false };
+  const weather = hud.fitWeatherSummary(s, maxW, text => textWidth(text, F, hud, cjk));
+  if (weather) return weather;
   const ell = '\u2026';
   const cs = Array.from(s);
   while (cs.length && textWidth(cs.join('').trimEnd() + ell, F, hud, cjk) > maxW) cs.pop();
@@ -187,7 +189,9 @@ function drawOutText(
     const tw = textWidth(raw, F, hud, cjk);
     if (tw > maxW) Fs = { ...F, cap: Math.max(F.cap * 0.7, F.cap * maxW / tw) };
   }
-  const fit = fitStr(raw, Fs, maxW, hud, cjk);
+  const weather = hud.fitWeatherSummary(raw, maxW, text => textWidth(text, Fs, hud, cjk));
+  if (weather && weather.scale < 1) Fs = { ...Fs, cap: Fs.cap * weather.scale };
+  const fit = weather ?? fitStr(raw, Fs, maxW, hud, cjk);
   const s = fit.s;
   if (!s) return 0;
   const vf = hud.VFONTS[Fs.id];

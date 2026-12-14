@@ -176,7 +176,10 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const [x, y, w, h] = box;
     if (w <= 0) return;
     const outline = frame.hud.VFONTS[font.id].adv;
-    const clean = value.replace(/\s+/gu, ' ').trim();
+    // Leave a fractional pixel for the difference between the measured run and the summed glyph advances below.
+    const weather = frame.hud.fitWeatherSummary(value, w - 0.25, text => frame.measure(text, font));
+    if (weather && weather.scale < 1) font = { ...font, cap: font.cap * weather.scale };
+    const clean = (weather?.s ?? value).replace(/\s+/gu, ' ').trim();
     const ellipsis = outline['2026'] !== undefined ? '…' : '...';
     const ellipsisWidth = frame.measure(ellipsis, font);
     const glyphs: { ch: string; width: number; bitmap?: string }[] = [];
@@ -249,7 +252,7 @@ function draw(ctx: HudContext, frame: HudStyleFrame): HudReport {
     const hasDesc = /[gjpqy,;]/u.test(drawnText);
     report.texts.push({ slot: slot.id, text: drawnText,
       x0: left, y0: baseline - (hasBitmap ? Math.max(10, font.cap) : font.cap),
-      x1: pen, y1: baseline + (hasBitmap ? 3 : hasDesc ? Math.ceil(font.cap / 3) : 0), clipped });
+      x1: pen, y1: baseline + (hasBitmap ? 3 : hasDesc ? Math.ceil(font.cap / 3) : 0), clipped: clipped || !!weather });
   }
 
   // Small urgent knockout pill (<= 60 x 16 px): crisp bright face with dark knocked-out lettering.

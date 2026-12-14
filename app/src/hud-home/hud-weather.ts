@@ -56,7 +56,8 @@ export function conditionOf(code: unknown): HudWeather['cond'] | undefined {
 export function forecastUrl(place: WeatherPlace, unit: WeatherUnit): string {
   const q = new URLSearchParams({
     latitude: round2(place.lat).toFixed(2), longitude: round2(place.lon).toFixed(2),
-    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation_probability',
+    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day',
+    hourly: 'precipitation_probability',
     daily: 'sunrise,sunset', timezone: 'auto', forecast_days: '1',
     temperature_unit: unit === 'f' ? 'fahrenheit' : 'celsius', wind_speed_unit: 'kmh',
   });
@@ -64,18 +65,26 @@ export function forecastUrl(place: WeatherPlace, unit: WeatherUnit): string {
 }
 
 // Open-Meteo's answer to the HUD's weather: every value checked; a missing one stays out (its slot dims).
-export function parseForecast(body: unknown): HudWeather | null {
+export function parseForecast(body: unknown, unit: WeatherUnit = 'c'): HudWeather | null {
   if (!body || typeof body !== 'object') return null;
-  const b = body as { current?: Record<string, unknown>; daily?: { sunrise?: unknown[]; sunset?: unknown[] } };
+  const b = body as { current?: Record<string, unknown>; daily?: { sunrise?: unknown[]; sunset?: unknown[] };
+    hourly?: { time?: unknown[]; precipitation_probability?: unknown[] } };
   const c = b.current ?? {};
+  const cond = conditionOf(c.weather_code);
+  // Current observations can be stamped at :15, :30 or :45. Match the local hour, without applying the phone's zone.
+  const hour = typeof c.time === 'string' ? c.time.slice(0, 13) : null;
+  const hourIndex = hour && Array.isArray(b.hourly?.time)
+    ? b.hourly.time.findIndex(t => typeof t === 'string' && t.slice(0, 13) === hour) : -1;
+  const rain = finite(c.precipitation_probability) ? c.precipitation_probability : b.hourly?.precipitation_probability?.[hourIndex];
   const hm = (v: unknown) => (typeof v === 'string' ? /T(\d{2}:\d{2})/.exec(v)?.[1] : undefined);
   const out: HudWeather = {
-    ...(finite(c.temperature_2m) && { temp: c.temperature_2m }),
+    ...(finite(c.temperature_2m) && { temp: c.temperature_2m, unit }),
     ...(finite(c.apparent_temperature) && { feels: c.apparent_temperature }),
     ...(finite(c.relative_humidity_2m) && { humidity: c.relative_humidity_2m }),
     ...(finite(c.wind_speed_10m) && { wind: c.wind_speed_10m }),
-    ...(finite(c.precipitation_probability) && { rain: c.precipitation_probability }),
-    ...(conditionOf(c.weather_code) && { cond: conditionOf(c.weather_code) }),
+    ...(finite(rain) && { rain }),
+    ...(cond && finite(c.weather_code) && { cond, code: c.weather_code }),
+    ...(cond && (c.is_day === 0 || c.is_day === 1) && { isDay: c.is_day === 1 }),
     ...(hm(b.daily?.sunrise?.[0]) && { sunrise: hm(b.daily!.sunrise![0]) }),
     ...(hm(b.daily?.sunset?.[0]) && { sunset: hm(b.daily!.sunset![0]) }),
   };
@@ -147,11 +156,12 @@ export function createHudWeather(deps: WeatherDeps) {
     // on the glasses through hud-feed's state).
     async read(): Promise<HudWeather | null> {
       if (!place) return null;
-      const key = `${place.lat},${place.lon},${unit}`;
+      const requestedUnit = unit;
+      const key = `${place.lat},${place.lon},${requestedUnit}`;
       if (kept && kept.key === key && deps.now() - kept.at < WEATHER_TTL_MS) return kept.value;
-      const response = await deps.fetch(forecastUrl(place, unit)).catch(() => null);
+      const response = await deps.fetch(forecastUrl(place, requestedUnit)).catch(() => null);
       if (!response?.ok) { lastError = 'failed'; return null; }
-      const value = parseForecast(await response.json().catch(() => null));
+      const value = parseForecast(await response.json().catch(() => null), requestedUnit);
       if (!value) { lastError = 'failed'; return null; }
       lastError = '';
       kept = { key, at: deps.now(), value };

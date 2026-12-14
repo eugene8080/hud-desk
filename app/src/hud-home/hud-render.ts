@@ -8,7 +8,8 @@ import { createHud, type HudContext, type HudData, type HudDesign, type HudRende
 import { designFontIds, hudPixelFontsFor, hudVectorFonts } from './hud-fonts';
 import { drawnDesign, useRealMarketHours } from './hud-data';
 import { crispHudContext, HUD_CRISP_START, hudMaskInk, writeHudMask } from './hud-crisp';
-import type { HudBandOrder, HudJarvisLook, HudTextSize, TextPerspective } from './hud-catalog';
+import { drawWeatherCluster } from './hud-weather-cluster';
+import { weatherClusterArea, type HudBandOrder, type HudJarvisLook, type HudTextSize, type TextPerspective } from './hud-catalog';
 import type { HudFontSpec, HudRail, HudStyle, HudStyleFrame } from './styles/types';
 
 export type HudCanvas = { ctx: HudContext & { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } };
@@ -106,7 +107,14 @@ export function renderStyleFrame(style: HudStyle, hud: HudRenderer, canvas: HudC
   canvas.ctx.fillStyle = '#000';
   canvas.ctx.fillRect(0, 0, SCREEN.width, SCREEN.height);
   canvas.ctx.restore();
-  const report = style.draw(crisp ? crispHudContext(canvas.ctx) : canvas.ctx, frame);
+  const ctx = crisp ? crispHudContext(canvas.ctx) : canvas.ctx;
+  const clusters = new Map(drawn.slots.flatMap(slot => {
+    const area = slot.show && slot.field === 'weather.cluster' ? weatherClusterArea(drawn, slot) : undefined;
+    return area ? [[slot, area] as const] : [];
+  }));
+  const baseFrame = clusters.size ? { ...frame, design: { ...drawn, slots: drawn.slots.filter(s => !clusters.has(s)) } } : frame;
+  const report = style.draw(ctx, baseFrame);
+  for (const [slot, area] of clusters) drawWeatherCluster(ctx, frame, report, slot, area, !!opts.night);
   const image = canvas.ctx.getImageData(0, 0, SCREEN.width, SCREEN.height);
   let pixels: Uint8ClampedArray;
   if (crisp) {

@@ -304,7 +304,7 @@ export function veilMeridian(_hud?: HudRenderer): HudStyle {
   };
 }
 
-type Piece = { text: string; level: number };
+type Piece = { text: string; level: number; weatherSlot?: string };
 
 function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const R: HudReport = { slots: [], texts: [], warnings: [] };
@@ -408,7 +408,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     warp?: TextWarpSpec,
     warpAnchorX?: number,
   ): number => {
-    const fitted = fitLocal(raw, font, maxW, f.hud, fallback);
+    const weather = f.hud.fitWeatherSummary(raw, maxW, text => measureLocal(text, font, f.hud, fallback));
+    if (weather && weather.scale < 1) font = { ...font, cap: font.cap * weather.scale };
+    const fitted = weather ?? fitLocal(raw, font, maxW, f.hud, fallback);
     const s = fitted.s;
     if (!s) return 0;
     const width = measureLocal(s, font, f.hud, fallback);
@@ -467,7 +469,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     warpAnchorX?: number,
   ): [number, number, number, number] => {
     const pieces = piecesInput
-      .map(p => ({ text: sanitizeText(p.text, font.family, f.hud, fallback), level: p.level }))
+      .map(p => ({ ...p, text: sanitizeText(p.text, font.family, f.hud, fallback) }))
       .filter(p => p.text.length > 0);
     if (!pieces.length) return [x, y - font.cap / 2, x, y + font.cap / 2];
 
@@ -499,7 +501,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     for (let i = 0; i < pieces.length; i++) {
       if (!pieces[i].text) continue;
       const beforeLen = R.texts.length;
-      drawText(pieces[i].text, pen, y, font, pieces[i].level, 'left', slotId, 0, warp, warpAnchorX ?? x);
+      drawText(pieces[i].text, pen, y, font, pieces[i].level, 'left', pieces[i].weatherSlot ?? slotId, 0, warp, warpAnchorX ?? x);
       if (R.texts.length > beforeLen) {
         const t = R.texts[R.texts.length - 1];
         bx0 = Math.min(bx0, t.x0); by0 = Math.min(by0, t.y0);
@@ -635,13 +637,20 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       if (meta.prefix && c.field === 'meeting.in') {
         val = r.value !== null ? `${meta.prefix}${val}` : val;
       } else if (
-        !['weather.temp', 'weather.feels', 'weather.cond', 'weather.humidity', 'meeting.in', 'meeting.title', 'time.clock', 'date'].includes(c.field) &&
+        !['weather.temp', 'weather.feels', 'weather.cond', 'weather.summary', 'weather.humidity', 'meeting.in', 'meeting.title', 'time.clock', 'date'].includes(c.field) &&
         r.short
       ) {
         val = `${r.short} ${val}`;
       }
-      if (idx > 0) pieces.push({ text: `${meta.sep ?? ' · '}${val}`, level: r.warn ? 15 : (c.brightness <= 6 ? c.brightness : 15) });
-      else pieces.push({ text: val, level: r.warn ? 15 : (c.brightness <= 6 ? c.brightness : 15) });
+      const separator = idx > 0 ? (meta.sep ?? ' · ') : '';
+      if (r.id === 'weather.summary') {
+        // Reserve the nominal width of each cell when this wing has multiple summaries.
+        const measure = (text: string) => measureLocal(text, font, f.hud, fallback);
+        const budget = entries.some(({ slot }) => slot.id !== c.id && slot.field === 'weather.summary') ? Number(c.w) : 70;
+        val = f.hud.fitWeatherSummary(val, budget - measure(separator), measure)?.s ?? val;
+      }
+      pieces.push({ text: `${separator}${val}`, level: r.warn ? 15 : (c.brightness <= 6 ? c.brightness : 15),
+        ...(r.id === 'weather.summary' && { weatherSlot: c.id }) });
     });
 
     const anchorX = isLeftWing ? 246 : 330;
@@ -704,7 +713,15 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       const sameShort = r0.short && r0.short === r1.short;
       const b0 = entries[0].slot.brightness;
       const b1 = entries[1].slot.brightness;
-      if (sameShort) {
+      if (r0.id === 'weather.summary' || r1.id === 'weather.summary') {
+        const left = entries[0].slot, right = entries[1].slot;
+        const measure = (text: string) => measureLocal(text, font, f.hud, fallback);
+        const leftText = r0.id === 'weather.summary' ? r0.full : `${r0.short} ${formatMarketVal(r0)}`;
+        const rightText = r1.id === 'weather.summary' ? r1.full : formatMarketVal(r1);
+        const leftBudget = Math.min(Math.max(rowW * 0.45, rowW - measure(rightText) - 3), rowW - 30);
+        const leftWidth = drawText(leftText, x0, y, font, b0, 'left', left.id, leftBudget, warp, x1);
+        drawText(rightText, x1, y, font, b1, 'right', right.id, rowW - leftWidth - 3, warp, x1);
+      } else if (sameShort) {
         let label = compactTickerLabel(r0.short);
         let chgStr = formatMarketVal(r1);
         let combined = `${formatCompactPrice(r0)} ${chgStr}`;

@@ -501,10 +501,31 @@ const HUD = (() => {
     return w * F.sc;
   }
   // Shorten text to maxW with the font's ellipsis. Returns the string to draw.
+  // A temperature with an explicit unit is one token. Use the weather source's short label
+  // before clipping, and ask outline renderers to scale down only if that token alone needs it.
+  function fitWeatherSummary(str, maxW, measure, ell = "…") {
+    if (!(maxW > 0)) return null;
+    const match = /^(?:WX )?(-?\d+°[CF])(?: (.+))?$/.exec(str.trim());
+    if (!match || measure(str) <= maxW) return null;
+    const [, temperature, condition] = match;
+    const scale = Math.min(1, maxW / measure(temperature));
+    if (condition && scale === 1) {
+      const short = /^partly cloudy$/i.test(condition) ? (/^[A-Z ]+$/.test(condition) ? "CLOUD" : "Cloud") : null;
+      if (short && measure(`${temperature} ${short}`) <= maxW) return { s: `${temperature} ${short}`, clipped: true, scale };
+      const chars = Array.from(condition);
+      while (chars.length && measure(`${temperature} ${chars.join("").trimEnd()}${ell}`) > maxW) chars.pop();
+      if (chars.length) return { s: `${temperature} ${chars.join("").trimEnd()}${ell}`, clipped: true, scale };
+      if (measure(`${temperature} ${ell}`) <= maxW) return { s: `${temperature} ${ell}`, clipped: true, scale };
+    }
+    return { s: temperature, clipped: true, scale };
+  }
+
   function fitText(str, F, maxW) {
     str = String(str);
     if (!(maxW > 0) || textW(str, F) <= maxW) return { s: str, clipped: false };
     const ell = (F.v ? vtable(F.id) : table(F.id)).ell, cs = Array.from(str);
+    const weather = fitWeatherSummary(str, maxW, s => textW(s, F), ell);
+    if (weather) return weather;
     while (cs.length && textW(cs.join("").trimEnd() + ell, F) > maxW) cs.pop();
     return { s: cs.length ? cs.join("").trimEnd() + ell : "", clipped: true };
   }
@@ -514,7 +535,9 @@ const HUD = (() => {
   function vtext(G, R, slot, str, x, y, F, align, maxW) {
     let Fs = F;
     if (F.shrink && maxW > 0) { const tw = textW(str, F); if (tw > maxW) Fs = Object.assign({}, F, { cap: Math.max(F.cap * 0.7, F.cap * maxW / tw) }); }
-    const fit = fitText(str, Fs, maxW), s = fit.s, w = textW(s, Fs), vf = VFONTS[F.id], em = emOf(Fs);
+    const fit = fitText(str, Fs, maxW);
+    if (fit.scale < 1) Fs = { ...Fs, cap: Fs.cap * fit.scale };
+    const s = fit.s, w = textW(s, Fs), vf = VFONTS[F.id], em = emOf(Fs);
     const x0 = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     const base = Math.round(y + Fs.cap / 2);
     if (s) G.text(s, x0, base, `${Math.round(Fs.wt || 400)} ${em.toFixed(2)}px "${vf.family}"`);
@@ -694,6 +717,15 @@ const HUD = (() => {
     else G.line(cx - 0.2 * s, cy, cx + 0.2 * s, cy);
   }
   const COND_TEXT = { sun: "SUN", cloud: "CLOUD", rain: "RAIN", storm: "STORM", fog: "FOG", snow: "SNOW" };
+  const formatTemperature = v => Math.round(v) + "°";
+  function weatherSummary(d) {
+    const w = d.weather || {};
+    const temp = isNum(w.temp) ? `${formatTemperature(w.temp)}${w.unit === "f" ? "F" : "C"}` : "";
+    const label = COND_TEXT[w.cond];
+    const condition = w.code === 0 ? "Clear" : w.code === 2 ? "Partly cloudy" :
+      w.code === 3 ? "Cloudy" : typeof label === "string" ? label[0] + label.slice(1).toLowerCase() : "";
+    return [temp, condition].filter(Boolean).join(" ") || null;
+  }
 
   // ---- Time and market helpers (sample-data maths; the glasses build uses real clocks) ----
   const DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -798,6 +830,9 @@ const HUD = (() => {
     { id: "weather.feels", group: "Weather", label: "Feels like", short: "FEEL", type: "temp", min: -10, max: 40, get: W_("feels") },
     { id: "weather.humidity", group: "Weather", label: "Humidity", short: "HUM", type: "pct", get: W_("humidity") },
     { id: "weather.cond", group: "Weather", label: "Conditions", short: "WX", type: "cond", get: (d) => (d.weather && d.weather.cond) || null },
+    { id: "weather.summary", group: "Weather", label: "Temperature and conditions", short: "WX", type: "text", get: weatherSummary },
+    { id: "weather.cluster", group: "Weather", label: "Weather cluster", short: "WX", type: "text",
+      get: d => weatherSummary(d) || (isNum(d.weather?.humidity) || isNum(d.weather?.rain) ? "WX" : null) },
     { id: "weather.wind", group: "Weather", label: "Wind speed", short: "WIND", type: "num", unit: "KMH", max: 60, dec: 0, get: W_("wind") },
     { id: "weather.rain", group: "Weather", label: "Chance of rain", short: "RAIN", type: "pct", get: W_("rain") },
 
@@ -853,7 +888,7 @@ const HUD = (() => {
       case "clock": out.text = out.full = fmtHM(v); break;
       case "num": out.text = v.toFixed(isNum(f.dec) ? f.dec : 1); out.full = out.text + (f.unit ? " " + f.unit : ""); break;
       case "chg": out.text = (v > 0 ? "+" : "") + v.toFixed(1); out.full = (v > 0 ? "+" : "") + v.toFixed(2) + "%"; break;
-      case "temp": out.text = out.full = Math.round(v) + "°"; break;
+      case "temp": out.text = out.full = formatTemperature(v); break;
       default: out.text = out.full = String(v);
     }
     if (f.zones && f.zones.hi) out.warn = v >= f.zones.hi[0];
@@ -1480,7 +1515,7 @@ const HUD = (() => {
     return out;
   }
 
-  return { W, H, VERSION, drawHud, applyGlow, resolveField, validateDesign, designText, stripJsonComments, fieldsFor, paramOptions, fitText, textW, inkAt, mirrorSlot, forceNodes, forceStep, forceSettle, FIELDS, FIELD, KINDS, EXCHANGES, CITIES, COND_TEXT, FONTS, VFONTS, FONT_IDS, fontName, isVector, isVariable, DEFAULT_FONT, DEFAULT_LABEL_FONT };
+  return { W, H, VERSION, drawHud, applyGlow, resolveField, validateDesign, designText, stripJsonComments, fieldsFor, paramOptions, fitText, fitWeatherSummary, textW, inkAt, mirrorSlot, forceNodes, forceStep, forceSettle, FIELDS, FIELD, KINDS, EXCHANGES, CITIES, COND_TEXT, FONTS, VFONTS, FONT_IDS, fontName, isVector, isVariable, DEFAULT_FONT, DEFAULT_LABEL_FONT };
 })();
 /* END HUD-PURE ============================================================================ */
 
@@ -1781,7 +1816,8 @@ const HUD_SAMPLES = (() => {
       if (!K2.accepts.includes(HUD.FIELD[x.field].type)) { x.field = K2.defField; x.params = {}; }
       for (const [k, d] of Object.entries(K2.size)) if (x[k] == null) x[k] = d;
     }, true)));
-    const fl = HUD.fieldsFor(s.kind);
+    // The app draws this two-row widget only in slots with a measured cluster area.
+    const fl = HUD.fieldsFor(s.kind).filter(f => f.id !== 'weather.cluster');
     if (fl.length > 1) {
       const groups = [];
       for (const f of fl) { let g = groups.find((x) => x.group === f.group); if (!g) groups.push((g = { group: f.group, items: [] })); g.items.push({ value: f.id, label: f.label }); }

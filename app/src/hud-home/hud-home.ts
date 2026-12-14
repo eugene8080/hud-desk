@@ -80,7 +80,7 @@ export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<Hu
       { from: 'tandem', text: 'Tab order fixed.' },
       { from: 'quartz', text: 'Chart fits mobile.' },
     ],
-    weather: { temp: 21, feels: 23, humidity: 78, cond: 'cloud', wind: 14, rain: 30, sunrise: '06:52', sunset: '17:41' },
+    weather: { temp: 21, feels: 23, humidity: 78, cond: 'cloud', code: 2, wind: 14, rain: 30, sunrise: '06:52', sunset: '17:41' },
     batteries: { glasses: 76, phone: 58 },
   };
 }
@@ -201,7 +201,7 @@ export function createHudHome(deps: HudHomeDeps) {
     if (deps.demo()) {
       const demo = hudDemoInputs(now, designMarkets(shown()));
       const f = (c?: number) => (c === undefined ? c : Math.round(c * 9 / 5 + 32));
-      if (deps.tempUnit?.() === 'f' && demo.weather) demo.weather = { ...demo.weather, temp: f(demo.weather.temp), feels: f(demo.weather.feels) };
+      if (deps.tempUnit?.() === 'f' && demo.weather) demo.weather = { ...demo.weather, unit: 'f', temp: f(demo.weather.temp), feels: f(demo.weather.feels) };
       return { ...baseInputs, ...demo };
     }
     const s = feed.state;
