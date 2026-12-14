@@ -11,6 +11,7 @@ import {
   ImageContainerProperty,
   ImageRawDataUpdate,
   ImageRawDataUpdateResult,
+  ImuReportPace,
   OsEventTypeList,
   RebuildPageContainer,
   TextContainerProperty,
@@ -33,6 +34,8 @@ import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorde
 import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
 import { guardErrorScreen } from './guard-error';
 import { runG2SpeedTest } from './g2-speed-test';
+import { createHeadMotionTest, mountHeadMotionTest } from './head-motion-test';
+import { createImuControl, createImuMotion, IMU_CENTER, IMU_STREAM_GAP_MS, imuVector, type ImuCalibration, type ImuVector } from './imu';
 import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
@@ -1346,6 +1349,7 @@ function startBootAnimation() {
 async function show(s: Screen, reloadText = false, repaint = false) {
   stopBootAnimation();
   stopG2SpeedTest();
+  stopHeadMotionTest();
   if (wakePrompt && !wakePrompt.dispatching && current === wakePrompt.owner) {
     if (s === current) return; // Leave the mounted overlay intact during background repaints.
     wakePrompt = undefined;
@@ -1393,6 +1397,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   }
   const previous = current;
   current = s;
+  syncHeadMotionHud();
   if (s.kind === 'text' && (repaint || (previous !== s && s.tickerView))) s.tiles = undefined;
   if (s.kind === 'text' && s.hud) {
     cancelHudJarvisAnimations();
@@ -4156,6 +4161,7 @@ const hudHome = createHudHome({
     readBatteries: hudBatteries,
   },
   tempUnit: () => hudWeather.unit(),
+  motion: () => headMotionOffset,
   changed: () => { if (current?.kind === 'text' && current.hud) void repaintHud(current); },
   // The page's own timers (a test harness replaces them): the minute clock.
   setTimer: (fn, ms) => setTimeout(fn, ms),
@@ -4197,6 +4203,7 @@ function hudNightModeShort(mode: HudNightMode): string {
 
 async function setHudStyle(id: Parameters<typeof hudHome.setStyle>[0]) {
   if (!hudHome.setStyle(id)) return;
+  syncHeadMotionHud(false);
   await prefs.set(HUD_STYLE_KEY, id).catch(e => diag((e as Error).message));
   phoneHud?.render();
   const s = current;
@@ -10448,6 +10455,16 @@ function wakePauseReason(): Key | undefined {
     || (current.kind === 'text' && current.voice)) return 'wakePausedBusy';
 }
 function reconcileWakeWord() {
+  if (headMotionSession && (!wakeForeground() || glassesAway())) {
+    const previous = stopHeadMotionTest();
+    if (previous) current = headMotionRestore = previous;
+  }
+  if (headMotionRestore && wakeForeground() && !glassesAway()) {
+    const previous = headMotionRestore;
+    headMotionRestore = undefined;
+    if (current === previous) resumeHeadMotionPage(previous);
+  }
+  syncHeadMotionHud();
   const allowed = wakeEnabled && wakeReady && !wakePauseReason();
   wakeWord.update(allowed);
   const mode = wakeBattery.mode();
@@ -11868,6 +11885,27 @@ function ensureKeyFocus() {
 
 function onEvent(e: EvenHubEvent, fromGlasses = true) {
   const systemType = e.sysEvent?.eventType;
+  if (systemType === OsEventTypeList.IMU_DATA_REPORT) {
+    const value = imuVector(e.sysEvent?.imuData);
+    if (value) {
+      const now = performance.now();
+      if (headMotionSession) headMotionSession.test.sample(now, value);
+      else sampleHeadMotionHud(now, value);
+    }
+    return;
+  }
+  if (headMotionSession) {
+    if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT
+      || systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
+      current = stopHeadMotionTest() ?? null;
+      if (systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) headMotionRestore = current ?? undefined;
+    } else {
+      if ([e.sysEvent, e.textEvent, e.listEvent].some(event => event?.eventType === OsEventTypeList.DOUBLE_CLICK_EVENT)) {
+        closeHeadMotionTest();
+      }
+      return;
+    }
+  }
   if (g2SpeedSession) {
     if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT
       || systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
@@ -11908,9 +11946,10 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
   if (!e.audioEvent) ensureKeyFocus();
   if (systemType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
     setWakeGlassesForeground('foreground', 'FOREGROUND_ENTER');
+    const restoringHeadMotion = headMotionRestore && current === headMotionRestore;
     reconcileWakeWord();
     // A cancelled recording is already returning to and repainting its underlying page.
-    if (voiceClosing) return;
+    if (voiceClosing || restoringHeadMotion) return;
     const screen = current;
     if (!screen) return;
     const writes = screen.kind === 'text' ? readerWrites : sessionCursorWrites;
@@ -12146,6 +12185,119 @@ function diag(line: string, retain = false, key?: string) {
   }
   const lines = retainedDiagnostics.map(entry => entry.line);
   $('diag').textContent = (retain ? lines : [...lines, line]).join('\n');
+}
+
+const HEAD_MOTION_KEY = 'hud-head-motion';
+const controlImu = createImuControl<ImuReportPace>((on, pace) => bridge.imuControl(on, pace));
+let headMotionGui: ReturnType<typeof mountHeadMotionTest>;
+let headMotionSession: { previous: Screen; test: ReturnType<typeof createHeadMotionTest> } | undefined;
+let headMotionRestore: Screen | undefined;
+let headMotionOn = false;
+let headMotionCalibration: { calibration: ImuCalibration; pace: ImuReportPace } | undefined;
+let headMotionOffset = IMU_CENTER;
+let headMotionHud: {
+  owner: TextScreen; move: ReturnType<typeof createImuMotion>; enabled: boolean;
+  deadline?: ReturnType<typeof setTimeout>;
+} | undefined;
+
+function syncHeadMotionHud(repaint = true) {
+  const s = current;
+  const config = headMotionCalibration;
+  const owner = headMotionOn && config && s?.kind === 'text' && s.hud && hudHome.style().id === 'sodium-haze'
+    && wakeForeground() && !glassesAway() && !headMotionSession ? s : undefined;
+  if (headMotionHud?.owner === owner) return;
+  const previous = headMotionHud;
+  headMotionHud = undefined;
+  if (previous) {
+    clearTimeout(previous.deadline);
+    void controlImu().catch(() => undefined);
+    if (headMotionOffset !== IMU_CENTER) {
+      headMotionOffset = IMU_CENTER;
+      if (repaint && s === previous.owner) void repaintHud(s);
+    }
+  }
+  if (!owner || !config) return;
+  const motion = { owner, move: createImuMotion(config.calibration), enabled: false };
+  headMotionHud = motion;
+  void controlImu(config.pace).then(accepted => { motion.enabled = accepted; }).catch(() => undefined);
+}
+
+function sampleHeadMotionHud(now: number, value: ImuVector) {
+  const motion = headMotionHud;
+  if (!motion?.enabled || current !== motion.owner || !motion.owner.hudPage) return;
+  const next = motion.move(now, value);
+  if (next) {
+    headMotionOffset = next;
+    void repaintHud(motion.owner);
+  }
+  clearTimeout(motion.deadline);
+  motion.deadline = setTimeout(() => {
+    if (headMotionHud !== motion || current !== motion.owner || !headMotionCalibration) return;
+    // Re-center on a lost stream and establish a fresh neutral if reports resume.
+    motion.move = createImuMotion(headMotionCalibration.calibration);
+    if (headMotionOffset !== IMU_CENTER) {
+      headMotionOffset = IMU_CENTER;
+      void repaintHud(motion.owner);
+    }
+  }, IMU_STREAM_GAP_MS);
+}
+
+function stopHeadMotionTest() {
+  const session = headMotionSession;
+  if (!session) return;
+  headMotionSession = undefined;
+  session.test.stop();
+  return session.previous;
+}
+
+function closeHeadMotionTest() {
+  const previous = stopHeadMotionTest();
+  if (previous) resumeHeadMotionPage(previous);
+}
+
+function resumeHeadMotionPage(previous: Screen) {
+  void show(previous, false, true).then(() => {
+    if (current === previous && previous.kind === 'text' && previous.hud) hudHome.start();
+  }).catch(error => diag(String(error)));
+}
+
+function toggleHeadMotionTest(pace: ImuReportPace) {
+  if (headMotionSession) { closeHeadMotionTest(); return; }
+  if (!headMotionGui) return;
+  if (!current || !wakeForeground() || glassesAway() || current.kind === 'text' && current.voice
+    || holding || composing || recording || cancelCapture) {
+    headMotionGui.status(tr('imuUnavailable'));
+    return;
+  }
+  const previous = current;
+  const write = <T,>(operation: () => Promise<T>): Promise<T> => {
+    const next = pageBuilds.then(() => {
+      if (headMotionSession?.test !== test) throw new Error('Head motion test ended');
+      return operation();
+    });
+    pageBuilds = next.catch(() => undefined);
+    return next;
+  };
+  const test = createHeadMotionTest(headMotionGui, {
+    rebuildPageContainer: page => write(() => glassesTransport.rebuildPageContainer(page)),
+    textContainerUpgrade: data => write(() => bridge.textContainerUpgrade(data)),
+  }, controlImu, pace, calibration => {
+    if (headMotionSession?.test !== test) return;
+    headMotionCalibration = calibration ? { calibration, pace } : undefined;
+    closeHeadMotionTest();
+  });
+  headMotionSession = { previous, test };
+  current = null;
+  cancelModuleSwitch();
+  cancelHudJarvisAnimations();
+  hudHome.stop();
+  stopPoll();
+  clearInterval(statusAnimation);
+  clearInterval(menuAnimation);
+  clearInterval(menuPoll);
+  reconcileWakeWord();
+  void Promise.allSettled([pageBuilds, readerWrites, panelWrites, sessionCursorWrites, listTileWrites, wakeCaptionWrites, micWrites])
+    .then(() => { if (headMotionSession?.test === test) void test.start(); });
 }
 
 let g2SpeedSession: { previous: Screen; abort: AbortController; finished: boolean } | undefined;
@@ -12838,6 +12990,7 @@ async function loadPreferences() {
   }, e => diag((e as Error).message));
   hudHome.setTextSize(parseHudTextSize(await prefs.get(HUD_TEXT_SIZE_KEY)));
   hudHome.setNightMode(parseHudNightMode(await prefs.get(HUD_NIGHT_MODE_KEY)));
+  headMotionOn = await prefs.get(HEAD_MOTION_KEY) === 'on';
   await hudWeather.load();
   phoneHud?.render();
   preferredReaderTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
@@ -12943,6 +13096,12 @@ async function main() {
     setTextSize: setHudTextSize,
     nightMode: () => hudHome.nightMode(),
     setNightMode: setHudNightMode,
+    headMotion: () => headMotionOn,
+    setHeadMotion: on => {
+      headMotionOn = on;
+      syncHeadMotionHud();
+      void prefs.set(HEAD_MOTION_KEY, on ? 'on' : 'off').catch(e => diag(String(e)));
+    },
     provider: () => (demoConnection ? 'demo' : deskMarkets.selectedProvider()),
     providerName: () => (demoConnection ? 'Demo data' : marketProviderName(deskMarkets.selectedProvider())),
     watchlist: async () => (await (demoConnection ? api.markets.settings() : deskMarkets.source.settings())).watchlist ?? [],
@@ -13523,6 +13682,7 @@ async function main() {
   });
   $('g2-speed-test').addEventListener('click', () => void openG2SpeedTest());
   $('g2-speed-copy').addEventListener('click', () => void copyG2SpeedResults());
+  headMotionGui = mountHeadMotionTest(document, toggleHeadMotionTest);
   bridge.onEvenHubEvent(event => onEvent(event));
   ensureKeyFocus();
   showKeyFocus();

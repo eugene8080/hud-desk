@@ -1665,6 +1665,20 @@
           <p id="g2-speed-status" class="note" role="status" hidden></p>
           <textarea id="g2-speed-results" aria-label="G2 display test results" readonly rows="10" hidden></textarea>
           <button type="button" id="g2-speed-copy" class="sec" hidden>Copy results</button>
+          <div id="imu-test">
+            <h5 data-i18n="imuTitle">Head motion test</h5>
+            <p class="note" data-i18n="imuBattery">Motion reporting can use more battery. Keep the app open during the test.</p>
+            <p class="note" data-i18n="imuGuide">Follow each prompt, look level when turning, then hold the pose until the next prompt.</p>
+            <label for="imu-pace" data-i18n="imuPace">Report pace</label>
+            <select id="imu-pace"></select>
+            <button type="button" id="imu-run" class="sec" data-i18n="imuRun">Start head motion test</button>
+            <p class="note" id="imu-status" role="status"></p>
+            <pre id="imu-live" dir="ltr"></pre>
+            <button type="button" id="imu-reveal" class="sec" data-i18n="imuShow" aria-expanded="false" aria-controls="imu-summary" hidden>Show summary</button>
+            <textarea id="imu-summary" data-i18n-aria="imuTitle" aria-label="Head motion test" readonly rows="12" dir="ltr" hidden></textarea>
+            <button type="button" id="imu-copy" class="sec" data-i18n="imuCopy" hidden>Copy summary</button>
+            <p class="note" id="imu-copy-status" role="status"></p>
+          </div>
         </details>
         </details>
       </div>

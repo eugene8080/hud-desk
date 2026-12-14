@@ -28,6 +28,7 @@ const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const wakeTargets = appLoader()('wake-targets');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
+const imu = appLoader()('imu');
 const wakeModules = ['wake-word', 'wake-word-battery', 'battery-log'].map(name => [name,
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
@@ -323,7 +324,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     validateEvenHubPageContainer: payload => { validated.push(payload); return validateEvenHubPageContainer(payload); },
     ImageRawDataUpdateResult: { success: 'success' }, waitForEvenAppBridge: async () => bridge, AudioInputSource: { Glasses: 0, Phone: 1 },
     OsEventTypeList: { CLICK_EVENT: 0, SCROLL_TOP_EVENT: 1, SCROLL_BOTTOM_EVENT: 2, DOUBLE_CLICK_EVENT: 3,
-      FOREGROUND_ENTER_EVENT: 4, FOREGROUND_EXIT_EVENT: 5, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 },
+      FOREGROUND_ENTER_EVENT: 4, FOREGROUND_EXIT_EVENT: 5, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, IMU_DATA_REPORT: 8,
+      LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 },
   }, { get: (target, key) => target[key] ?? Property });
   const wakeImports = Object.fromEntries(wakeModules.map(([name, source]) => {
     const exports = {};
@@ -364,6 +366,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './text': textExports,
     './page-limits': pageLimitsExports,
     './guard-error': guardError,
+    './imu': imu,
+    './head-motion-test': { mountHeadMotionTest: () => undefined },
     './reader-status': statusExports,
     './footer-hint': hintExports,
     './usage-reset': usageResetExports,
