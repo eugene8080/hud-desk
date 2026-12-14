@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.349 (app only, bridge 1.0.334): worker wx-combined (Codex GPT-6.2 Sol, 4ce2f00) merged, Eugene's request: field weather.summary (Temperature and conditions, e.g. 16°C Partly cloudy; the temperature is never cut, the condition shortens) and weather.cluster (Weather cluster, 52x17 px two rows: conditions icon and temperature, then humidity and chance of rain with icons; at Large/Larger rain chance then humidity drop first), nine languages, offered in weather-capable slots; Open-Meteo adds the hourly precipitation_probability for the current hour in the same request; defaults and goldens unchanged. Same day Eugene picked Sodium Haze option A (worker sodium-haze building) and worker even-agent-research started on Even AI custom agents and Chesly. Full suite 2,168 passed, 2 skipped (worker). Open: his G2 check.
+
 2026-12-14 UTC worker wx-combined (Codex GPT-6.2 Sol, task `task_211fde2d9091`, NOT merged). Added the Temperature
 and conditions field to every HUD readout. It uses the temperature field's rounding, the selected °C or °F and the
 existing English condition convention. Narrow slots keep the whole temperature and shorten the condition. Both new
