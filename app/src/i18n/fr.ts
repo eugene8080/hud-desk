@@ -964,6 +964,8 @@ export const fr: Record<Key, string> = {
   hudF_weather_feels: 'Ressenti',
   hudF_weather_humidity: 'Humidité',
   hudF_weather_cond: 'Conditions',
+  hudF_weather_summary: 'Température et conditions',
+  hudF_weather_cluster: 'Bloc météo',
   hudF_weather_wind: 'Vitesse du vent',
   hudF_weather_rain: 'Risque de pluie',
   hudF_sun_next: 'Temps avant lever / coucher du soleil',

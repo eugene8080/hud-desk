@@ -34,7 +34,7 @@ const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
 const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const crisp = load('hud-home/hud-crisp.ts', { '../fine-text': fine });
 const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts,
-  './hud-data': data, './hud-crisp': crisp });
+  './hud-data': data, './hud-crisp': crisp, './hud-catalog': catalog, './hud-weather-cluster': load('hud-home/hud-weather-cluster.ts') });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
 const track1Scaled = load('hud-home/styles/track1-scaled.ts');
@@ -217,7 +217,9 @@ test('weather: Open-Meteo with a rounded location, cached 30 minutes; GPS asked 
   const calls = [];
   const stored = new Map();
   let now = NOW, geoAsks = 0, geoAnswer = 'ok';
-  const answer = { current: { temperature_2m: 18.4, apparent_temperature: 17.1, relative_humidity_2m: 81, weather_code: 61, wind_speed_10m: 12.3, precipitation_probability: 70 },
+  const answer = { current: { time: '2026-12-11T06:45', temperature_2m: 18.4, apparent_temperature: 17.1,
+    relative_humidity_2m: 81, weather_code: 61, is_day: 0, wind_speed_10m: 12.3 },
+    hourly: { time: ['2026-12-11T05:00', '2026-12-11T06:00', '2026-12-11T07:00'], precipitation_probability: [45, 70, 54] },
     daily: { sunrise: ['2026-12-11T06:52'], sunset: ['2026-12-11T17:41'] } };
   const w = weather.createHudWeather({
     fetch: async url => { calls.push(String(url)); return { ok: true, json: async () => (String(url).includes('geocoding') ? { results: [{ name: 'Example Town', country: 'Exampleland', latitude: 51.50721, longitude: -0.12758 }] } : answer) }; },
@@ -233,10 +235,11 @@ test('weather: Open-Meteo with a rounded location, cached 30 minutes; GPS asked 
   assert.deepEqual([place.lat, place.lon], [22.28, 114.16]);
   assert.match(stored.get('hud-weather-place'), /"lat":22.28,"lon":114.16/);
   const got = plain(await w.read());
-  assert.deepEqual(got, { temp: 18.4, feels: 17.1, humidity: 81, wind: 12.3, rain: 70, cond: 'rain', sunrise: '06:52', sunset: '17:41' });
+  assert.deepEqual(got, { temp: 18.4, unit: 'f', feels: 17.1, humidity: 81, wind: 12.3, rain: 70, cond: 'rain', code: 61, isDay: false, sunrise: '06:52', sunset: '17:41' });
   assert.match(calls[0], /latitude=22\.28&longitude=114\.16/);
   assert.doesNotMatch(calls[0], /22\.2845|114\.1589/, 'only the rounded location leaves the phone');
   assert.match(calls[0], /temperature_unit=fahrenheit/);
+  assert.equal(new URL(calls[0]).searchParams.get('hourly'), 'precipitation_probability');
   await w.read(); now += 29 * MIN; await w.read();
   assert.equal(calls.length, 1, 'kept 30 minutes');
   now += 2 * MIN; await w.read();
@@ -260,6 +263,53 @@ test('weather: Open-Meteo with a rounded location, cached 30 minutes; GPS asked 
   assert.equal(weather.conditionOf(73), 'snow');
   assert.equal(weather.conditionOf(2), 'cloud');
   assert.equal(weather.parseForecast({ nothing: true }), null);
+});
+
+test('weather summary joins the existing rounded temperature and English conditions with partial data', () => {
+  const { hud } = controller();
+  const summary = { field: 'weather.summary', params: {} };
+  const slot = { ...hud.base.slots.find(s => s.id === 'nyse'), ...summary };
+  for (const [reading, expected] of [
+    [{ temp: 15.5, cond: 'cloud', code: 2 }, '16°C Partly cloudy'],
+    [{ temp: 2.4, cond: 'snow', code: 73 }, '2°C Snow'],
+    [{ temp: -3.2, unit: 'f', cond: 'sun', code: 0 }, '-3°F Clear'],
+    [{ temp: 0, unit: 'f' }, '0°F'],
+    [{ cond: 'rain' }, 'Rain'],
+    [null, '--'],
+  ]) {
+    const input = data.hudData(hud.base, { ...hud.inputs(), weather: reading });
+    assert.equal(hud.hud.resolveField(summary.field, {}, input).full, expected);
+    const drawn = data.drawnDesign({ ...hud.base, slots: [slot] }, input, hud.hud, false).slots[0];
+    assert.equal(drawn.brightness, expected === '--' ? data.dimLevel(slot.brightness) : slot.brightness);
+  }
+  const measure = text => [...text].length;
+  const fit = (text, width) => hud.hud.fitWeatherSummary(text, width, measure);
+  assert.equal(fit('16°C Partly cloudy', 25), null);
+  assert.equal(fit('16°C Partly cloudy', 10).s, '16°C Cloud');
+  assert.equal(fit('2°C Snow', 6).s, '2°C S…');
+  assert.equal(fit('-3°F Clear', 4).s, '-3°F');
+  assert.equal(fit('-3°F Clear', 3).scale, 0.75);
+  const demo = controller({ demo: () => true, tempUnit: () => 'f' }).hud;
+  assert.equal(demo.hud.resolveField(summary.field, {}, demo.data()).full, '70°F Partly cloudy');
+});
+
+test('every style accepts the weather summary in its readouts and gates the two-row cluster on available space', () => {
+  const { hud } = controller();
+  assert.equal(i18n.LANGS.length, 9);
+  for (const lang of i18n.LANGS) for (const field of ['weather.summary', 'weather.cluster']) {
+    const label = i18n.dictionaryFor(lang)[phoneHudMod.fieldKey(field)];
+    assert.ok(label && [...label].length <= 26, `${lang} ${field}`);
+  }
+  for (const style of hud.styles()) for (const slot of style.design.slots) {
+    const accepts = field => !!catalog.checkOverride(style.design, hud.hud, slot.id, { field });
+    assert.equal(accepts('weather.summary'), slot.kind === 'readout', `${style.id} ${slot.id}`);
+    const area = catalog.weatherClusterArea(style.design, slot);
+    assert.equal(accepts('weather.cluster'), !!area, `${style.id} ${slot.id}`);
+    if (area) {
+      const [x0, y0, x1, y1] = area;
+      assert.ok(x1 - x0 >= 52 && y1 - y0 >= 17);
+    }
+  }
 });
 
 test('text the fonts lack: Chinese draws from the shared CJK table, emoji are dropped, never a box', () => {

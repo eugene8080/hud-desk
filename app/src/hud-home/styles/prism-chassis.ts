@@ -444,7 +444,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     slotId: string,
     maxW = 0,
   ): number {
-    const fit = fitMixed(str, font, maxW);
+    const weather = f.hud.fitWeatherSummary(str, maxW, text => measureMixed(text, font));
+    if (weather && weather.scale < 1) font = { ...font, cap: font.cap * weather.scale };
+    const fit = weather ?? fitMixed(str, font, maxW);
     const s = fit.s;
     if (!s) return 0;
     const width = measureMixed(s, font);
@@ -763,7 +765,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 
     const inW = inStr ? measureMixed(inStr, font) : 0;
     const titleBudget = Math.max(24, avail - inW - sepW);
-    const fittedTitle = titleStr ? fitMixed(titleStr, font, titleBudget).s : '';
+    const fittedTitle = rTitle?.id === 'weather.summary' ?
+      f.hud.fitWeatherSummary(titleStr, titleBudget, text => measureMixed(text, font))?.s ?? titleStr
+      : titleStr ? fitMixed(titleStr, font, titleBudget).s : '';
     const titleW = fittedTitle ? measureMixed(fittedTitle, font) : 0;
     const totalW = Math.min(avail, inW + sepW + titleW);
     let pen = -totalW;

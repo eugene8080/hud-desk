@@ -957,6 +957,8 @@ export const ja: Record<Key, string> = {
   hudF_weather_feels: '体感温度',
   hudF_weather_humidity: '湿度',
   hudF_weather_cond: '天気',
+  hudF_weather_summary: '気温と天気',
+  hudF_weather_cluster: '天気セット',
   hudF_weather_wind: '風速',
   hudF_weather_rain: '降水確率',
   hudF_sun_next: '日の出・日の入りまで',

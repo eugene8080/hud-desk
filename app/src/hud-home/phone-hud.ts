@@ -7,7 +7,7 @@
 // place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
 import { t as tr, type Key } from '../i18n';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
-import { bandOrderOf, checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForKind, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, jarvisLookOf, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withBandOrder, withJarvisLook, withTextPerspective, type HudBandOrder, type HudJarvisLook, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
+import { bandOrderOf, checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForSlot, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, jarvisLookOf, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withBandOrder, withJarvisLook, withTextPerspective, type HudBandOrder, type HudJarvisLook, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
 
@@ -177,7 +177,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     else box.append(el('p', 'hud-slot-t', uniqueName));
     if (slot.kind === 'modules') return box;
     const controls = el('div', 'hud-ctls');
-    const fields = fieldsForKind(deps.hud(), slot.kind, deps.unavailable());
+    const fields = fieldsForSlot(deps.hud(), deps.design(), slot, deps.unavailable());
     controls.append(select(tr('hudShows'), fields.map(f => ({ value: f.field, text: f.available ? tr(fieldKey(f.field)) : `${tr(fieldKey(f.field))} ${tr('hudUnavailable')}`,
       disabled: !f.available })), shown.field, field => {
       if (WEATHER.test(field) && !deps.weather.place()) void askGps();

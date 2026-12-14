@@ -26,7 +26,7 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
   const crisp = load('hud-home/hud-crisp.ts', { '../fine-text': fine });
   const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts,
-    './hud-data': data, './hud-crisp': crisp });
+    './hud-data': data, './hud-crisp': crisp, './hud-catalog': catalog, './hud-weather-cluster': load('hud-home/hud-weather-cluster.ts', {}) });
   const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
   const design = load('hud-home/hud-design.ts', {});
   const track1Scaled = load('hud-home/styles/track1-scaled.ts', {});

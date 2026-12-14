@@ -965,6 +965,8 @@ export const zhHans: Record<Key, string> = {
   hudF_weather_feels: '体感温度',
   hudF_weather_humidity: '湿度',
   hudF_weather_cond: '天气',
+  hudF_weather_summary: '气温和天气',
+  hudF_weather_cluster: '天气组合',
   hudF_weather_wind: '风速',
   hudF_weather_rain: '降雨概率',
   hudF_sun_next: '距日出 / 日落',

@@ -60,6 +60,41 @@ function panelPng(pixels) {
   return sharp(pixels, { raw: { width, height, channels: 1 } }).toColourspace('b-w').png();
 }
 
+test('combined weather keeps the full Fahrenheit temperature on narrow readouts at every text size', () => {
+  for (const style of home.styles()) {
+    const slots = style.design.slots.filter(slot => slot.kind === 'readout' && /^weather\.(temp|cond)$/.test(slot.field));
+    if (!slots.length) slots.push(...style.design.slots.filter(slot => slot.id === 'nyse'));
+    for (const slot of slots) for (const textSize of ['normal', 'large', 'larger']) {
+      const design = { ...style.design, slots: style.design.slots.map(s => s.id === slot.id ? { ...s, field: 'weather.summary', params: {} } : s) };
+      const data = hudData(design, { ...home.inputs(), weather: { temp: -99.6, unit: 'f', cond: 'cloud', code: 2 } });
+      const ctx = createCanvas(width, height).getContext('2d');
+      const { report } = renderStyleFrame(style, home.hud, { ctx }, design, data, { bridge: false, demo: true, textSize, userLevel: 1 });
+      assert.ok(report.texts.some(t => t.slot === slot.id && t.text.includes('-100°F')), `${style.id} ${slot.id} ${textSize}`);
+    }
+  }
+});
+
+test('two-row weather cluster fits the top-right and ticker boxes in Day, Night and dimming 14', () => {
+  for (const [styleId, tickerId, tickerHeight] of [['vector-ledger', 'tcnt', 21], ['capital-maven', 'stk_1', 23]]) {
+    const style = home.styles().find(s => s.id === styleId);
+    for (const id of ['nyse', tickerId]) {
+      const design = { ...style.design, slots: style.design.slots.map(s => s.id === id ? { ...s, field: 'weather.cluster', params: {} } : s) };
+      const data = hudData(design, { ...home.inputs(), weather: { temp: 15.6, cond: 'cloud', code: 2, humidity: 100, rain: 98 } });
+      for (const textSize of ['normal', 'large', 'larger']) for (const mode of [{}, { night: true }, { userLevel: 1 }]) {
+        const ctx = createCanvas(width, height).getContext('2d');
+        const { report, tiles } = renderStyleFrame(style, home.hud, { ctx }, design, data, { ...mode, bridge: false, demo: true, textSize });
+        const [x0, y0, x1, y1] = report.slots.find(s => s.id === id).box;
+        assert.deepEqual([x1 - x0, y1 - y0], id === 'nyse' ? [52, 17] : [70, tickerHeight]);
+        const texts = report.texts.filter(t => t.slot === id);
+        assert.deepEqual(Array.from(texts, t => t.text), textSize === 'larger' ? ['16°', '100%'] : ['16°', '100%', '98%']);
+        assert.ok(texts[0].y1 < texts[1].y0);
+        assert.ok(texts.every(t => t.x0 >= x0 && t.x1 <= x1 && t.y0 >= y0 && t.y1 <= y1));
+        if (mode.userLevel) assert.deepEqual([...new Set(tiles.flat())].sort((a, b) => a - b), [0, 34]);
+      }
+    }
+  }
+});
+
 for (const style of home.styles()) {
   const { id } = style;
   test(`Unavailable and empty calendars are distinct in ${id}`, () => {

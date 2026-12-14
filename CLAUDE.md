@@ -116,11 +116,15 @@ Updated 2026-12-14 UTC from the newest worklog entries:
   heading compass + minute/value progress ring, mirrored side tick ladders + caret readouts, numeric trios with
   chevrons, inverted unread alert pill, bottom-centre bracketed module tick-strip, and bottom-left ringed dial framing
   the shared `fine-2` spinning Frosted Iris (19 swappable slots, 9-language Settings labels, Night/Dim-14 crisp via
-  `hud-crisp.ts`, Normal/Large/Larger text sizes, `0` lit `keepClear`, [docs/hud-home/styles/sodium-haze.md](docs/hud-home/styles/sodium-haze.md)).
-  Verified in official G2 Simulator `0.9.5` on merged `main` `a734749` (28 flattened captures + guarded 25-frame GIF
-  sent to Telegram labelled simulator speed; `Dim-14 L1 = 0`, `keepClear = 0`, 6-step swipe verified), `tsc`, app build,
-  and full suite (`2,174` passed, `2` skipped; 1 unrelated `reader-browser.test.mjs` timeout passed `17/17` standalone).
-  Open: physical G2 check and coordinator merge.
+  `hud-crisp.ts`, Normal/Large/Larger text sizes, `weather.summary` fitting, `0` lit `keepClear`,
+  [docs/hud-home/styles/sodium-haze.md](docs/hud-home/styles/sodium-haze.md)). Verified in official G2 Simulator `0.9.5`
+  on merged `main` `a734749` (28 flattened captures + guarded 25-frame GIF sent to Telegram labelled simulator speed;
+  `Dim-14 L1 = 0`, `keepClear = 0`, 6-step swipe verified), re-verified on merged `main` `a604941` (`tsc`, app build,
+  HUD & full suite). Open: physical G2 check and coordinator merge.
+- 2026-12-14 UTC worker wx-combined (Codex GPT-6.2 Sol, task `task_211fde2d9091`, NOT merged): HUD readouts can
+  show temperature with conditions in the selected unit. The separate two-row Weather cluster fits the top-right
+  readouts in Vector Ledger and Capital Maven and uses Open-Meteo's hourly rain probability. Demo previews sent
+  to Telegram. The coordinator merge and physical G2 check remain open.
 - 2026-12-14 UTC beta 1.0.348 (app only, bridge 1.0.334): Prism Chassis Jarvis iris below the dock.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_8b728b603061`, NOT merged): Prism Chassis option B
   places the fixed Frosted Iris below the module dock in `fine-2` and sends the steady `fine-3` caption on text

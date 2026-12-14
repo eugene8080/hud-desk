@@ -964,6 +964,8 @@ export const es: Record<Key, string> = {
   hudF_weather_feels: 'Sensación térmica',
   hudF_weather_humidity: 'Humedad',
   hudF_weather_cond: 'Condiciones',
+  hudF_weather_summary: 'Temperatura y condiciones',
+  hudF_weather_cluster: 'Grupo meteorológico',
   hudF_weather_wind: 'Velocidad del viento',
   hudF_weather_rain: 'Probabilidad de lluvia',
   hudF_sun_next: 'Tiempo hasta amanecer / atardecer',

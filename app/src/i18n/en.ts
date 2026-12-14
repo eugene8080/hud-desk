@@ -987,6 +987,8 @@ export const en = {
   hudF_weather_feels: 'Feels like',
   hudF_weather_humidity: 'Humidity',
   hudF_weather_cond: 'Conditions',
+  hudF_weather_summary: 'Temperature and conditions',
+  hudF_weather_cluster: 'Weather cluster',
   hudF_weather_wind: 'Wind speed',
   hudF_weather_rain: 'Chance of rain',
   hudF_sun_next: 'Sunrise / sunset countdown',
