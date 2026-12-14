@@ -111,6 +111,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker minimal-hud-concepts (Antigravity Gemini 4 Neon, task `task_1a98b2d745fd`, NOT merged): six
+  original minimalist 3-box HUD concepts (`01 Twin Bracket`, `02 Quiet Monolith`, `03 Horizon Slit`, `04 Sidecar Dial`,
+  `05 Whisper Margin`, `06 Dual Shard`) — 2 small static boxes + 1 animated `<= 192×96` box (`~8 fps`, `33.7–43.8 KB`
+  total `-74%` to `-80%`, `0` native text, `0 px` outside boxes or in `keepClear`, verified Extra dimming 14 crisp
+  strokes). Contact sheet + 6 per-direction boards sent to Telegram and exported to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD minimal concepts\`; specs in
+  [docs/hud-home/minimal-concepts.md](docs/hud-home/minimal-concepts.md). Open: Eugene's pick and merge.
 - 2026-12-14 UTC beta 1.0.342 (app only, bridge 1.0.334): crisp deep-dimming HUDs; Fast HUD trial removed; L1-L4 level chart.
 - 2026-12-14 UTC worker hud-corrupt follow-up (Codex GPT-6.2 Sol, task `task_98f52d5b7693`, NOT merged):
   Night mode and Extra dimming 10–14 draw all seven HUDs and their Jarvis captions as a solid pixel mask.

@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker minimal-hud-concepts (Antigravity Gemini 4 Neon, task `task_1a98b2d745fd`, NOT merged). Created
+concept art and hardware-exact 3-box G2 specs for six original minimalist HUD directions (**01 Twin Bracket**,
+**02 Quiet Monolith**, **03 Horizon Slit**, **04 Sidecar Dial**, **05 Whisper Margin**, **06 Dual Shard**), each using
+strictly two small static image boxes (`<= 288×144`, `11.8–20.7 KB`) plus one animated box (`<= 192×96`, `7.7–11.8 KB`,
+`~121–125 ms` / `~8 fps` per physical G2 measurements), zero native text containers, and `33.7–43.8 KB` total first-paint
+payload (`-74%` to `-80%` vs four full quadrants). Verified programmatically across all 62 rendered frames (Day 16-level
+and Extra dimming 14 / Night crisp-stroke compatible with `hud-crisp.ts` and `scaleGlassPixel(byte, 1)`): `0` pixels
+outside the three boxes, `0` pixels inside `180×110` `keepClear`, `0` `L1` pixels at Extra dimming 14 (`L0/L2/L3` only,
+`97.3–98.6%` clear glass, continuous `1 px` strokes, zero fills), and Demo/invented fixtures only. Sent the 6-direction
+contact sheet first and then all six per-direction boards (POV mood frame, 3-box map, 16-level Day, Extra dimming 14
+Night, and 5–6 frame animated box strips) to Telegram; exported all PNGs and offline gallery HTML to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD minimal concepts\` and documented box maps, update rates, animation
+budgets, and omissions in [docs/hud-home/minimal-concepts.md](hud-home/minimal-concepts.md). Concept work only on merged
+`main` `02740d2`: no app code changed, no beta, push, or merge. Open: Eugene's direction pick, coordinator merge.
+
 2026-12-14 UTC beta 1.0.342 (app only, bridge 1.0.334): workers hud-corrupt (Codex GPT-6.2 Sol, 7fd3ed2) and remove-fast-hud (Codex GPT-6.2 Sol, 76e68a9) merged. Eugene on 1.0.341: Prism fixed at dimming 14, every other HUD still showed random missing pixels in small text, orb and module labels; he asked to draw the dim HUDs from the ground up. Now a crisp render mode (app/src/hud-home/hud-crisp.ts) for Night and dimming 10-14: solid pixel masks, one level per element class (L2 at dimming 14 in the simulator), identical lit-pixel sets across the deep steps; the G2 display test adds a persistent L1-L4 chart so he can see which level his panel shows solidly. The Fast HUD (trial) is removed at his request; a saved opt-in opens the normal Vector Ledger. Full suite 2,127 passed, 2 skipped (worker). Open: his G2 check at 13-14 and Night, and the L1-L4 chart.
 
 2026-12-14 UTC worker hud-corrupt follow-up (Codex GPT-6.2 Sol, task `task_98f52d5b7693`, NOT merged). On beta
