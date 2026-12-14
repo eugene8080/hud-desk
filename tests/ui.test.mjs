@@ -6600,6 +6600,117 @@ test('Jarvis pixel lists and pixel text pages paint only the home tiles and leav
   assert.deepEqual(topAfter, topBefore, 'pixel reader body pixels stay byte-identical');
 });
 
+test('Jarvis text-page home keeps a constant x position across status texts of different lengths and progress updates (Native and pixel)', async () => {
+  const longReply = Array.from({ length: 120 }, (_, i) => `Line ${i + 1}: Coding output paragraph text.`).join('\n');
+  let activityReply = { state: 'waiting', elapsedSeconds: null };
+  let modelName = 'Opus5.5';
+  const makeHarness = async readerFont => {
+    const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+      ...wakePaging,
+      capabilities: { wakeWord: true },
+      storage: { 'wake-word-enabled': 'on', 'reader-text': readerFont },
+    });
+    h.api.thread = async () => ({ text: longReply, model: modelName });
+    h.api.activity = async () => activityReply;
+    await h.pick(2);
+    return h;
+  };
+  const triggerPoll = async h => {
+    const fns = [...h.timers.values()];
+    for (const fn of fns) await fn();
+    await h.flush();
+  };
+
+  // 1. Native font Coding reader: constant Jarvis x position across waiting, rotating working labels,
+  // long status/model text (clipped beside Jarvis), and page turns.
+  const hNative = await makeHarness('native');
+  const jarvisX = h => {
+    const box = container(h, 'jarvis-caption');
+    assert.equal(box.content.trim(), 'Jarvis');
+    const lead = box.content.slice(0, box.content.indexOf('Jarvis'));
+    return box.xPosition + Math.round(nativeWidth(lead));
+  };
+  const assertNoOverlapNative = (h, label) => {
+    const voice = container(h, 'voice');
+    const hint = container(h, 'hint');
+    const jx = jarvisX(h);
+    assert.ok(voice.xPosition + nativeWidth(voice.content) <= 254, `${label}: left status must clip before fixed Jarvis slot (x254), got ${voice.xPosition + nativeWidth(voice.content)}`);
+    const hintTrim = hint.content.trim();
+    const hintLead = hint.content.slice(0, hint.content.indexOf(hintTrim));
+    const hintStart = hint.xPosition + nativeWidth(hintLead);
+    assert.ok(hintStart >= 322, `${label}: right hint must stay after fixed Jarvis slot (x322), got ${hintStart}`);
+    return jx;
+  };
+
+  const baseX = assertNoOverlapNative(hNative, 'native-waiting');
+  const states = [
+    ['native-working-1', { state: 'working', elapsedSeconds: 5 }, 'Opus5.5'],
+    ['native-working-2', { state: 'working', elapsedSeconds: 65 }, 'Opus5.5'],
+    ['native-long-model-working', { state: 'working', elapsedSeconds: 145 }, 'claude-opus-4-6-extended-thinking'],
+    ['native-unknown', { state: 'unknown', elapsedSeconds: null }, ''],
+  ];
+  for (const [label, next, nextModel] of states) {
+    activityReply = next;
+    modelName = nextModel;
+    await triggerPoll(hNative);
+    const x = assertNoOverlapNative(hNative, label);
+    assert.equal(x, baseX, `${label}: Native Jarvis x position must stay constant`);
+    if (label === 'native-long-model-working') {
+      assert.match(container(hNative, 'voice').content, /…$/, 'long status/model text is clipped with ellipsis beside Jarvis');
+    }
+  }
+  await hNative.scroll('down');
+  assert.equal(assertNoOverlapNative(hNative, 'native-page-turn'), baseX, 'Native Jarvis x position stays constant on page turn');
+
+  // 2. Pixel font Coding reader (terminus & proportional helv14): Jarvis pixels in fixed slot stay bit-for-bit identical.
+  const { pixelTextWakeSlot } = wakeTargets;
+  const extractSlotPixels = (h, font) => {
+    const slot = pixelTextWakeSlot(font);
+    const full = new Uint8Array(576 * 288);
+    for (let i = 0; i < 4; i++) {
+      const img = h.images.findLast(item => item.containerName === `fine-${i}`);
+      const tx = (i % 2) * 288, ty = Math.floor(i / 2) * 144;
+      for (let y = 0; y < 144; y++) {
+        for (let x = 0; x < 288; x++) full[(ty + y) * 576 + tx + x] = img.imageData[y * 288 + x];
+      }
+    }
+    const patch = [];
+    let minLitX = 999, maxLitX = -1;
+    for (let y = slot.statusY; y < slot.statusY + slot.line; y++) {
+      for (let x = slot.x; x < slot.x + slot.width; x++) {
+        const v = full[y * 576 + x];
+        patch.push(v);
+        if (v > 0) {
+          if (x < minLitX) minLitX = x;
+          if (x > maxLitX) maxLitX = x;
+        }
+      }
+    }
+    return { patch, minLitX, maxLitX, slot };
+  };
+
+  for (const font of ['terminus', 'helv14']) {
+    activityReply = { state: 'waiting', elapsedSeconds: null };
+    modelName = 'Opus5.5';
+    const hPix = await makeHarness(font);
+    const base = extractSlotPixels(hPix, font);
+    assert.ok(base.minLitX >= base.slot.textX && base.maxLitX < base.slot.x + base.slot.width,
+      `${font}: Jarvis draws inside its fixed slot`);
+    for (const [label, next, nextModel] of states) {
+      activityReply = next;
+      modelName = nextModel;
+      await triggerPoll(hPix);
+      const cur = extractSlotPixels(hPix, font);
+      assert.deepEqual(cur.patch, base.patch, `${font} ${label}: Jarvis pixels inside fixed slot must stay bit-for-bit identical`);
+      assert.equal(cur.minLitX, base.minLitX, `${font} ${label}: Jarvis minX must stay constant`);
+      assert.equal(cur.maxLitX, base.maxLitX, `${font} ${label}: Jarvis maxX must stay constant`);
+    }
+    await hPix.scroll('down');
+    const turned = extractSlotPixels(hPix, font);
+    assert.deepEqual(turned.patch, base.patch, `${font} page-turn: Jarvis pixels stay bit-for-bit identical`);
+  }
+});
+
 test('foreground enter rebuilds the current reader page', async () => {
   const h = await harness();
   await h.pick(2);

@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker jarvis-home follow-up (Antigravity Gemini 4 Neon, task `task_88f6c86ffbdd`, NOT merged). Fixed
+Eugene's beta 1.0.335 bug where steady `Jarvis` in the bottom status bar of text pages (such as the Coding reader)
+shifted left and right as LLM thinking/working status text changed length. Root cause: `wakeInitialHomeContent`
+(Native) and `paintPixelTextWakeHome` (pixel fonts) previously centered `Jarvis` inside the moving gap between left
+status text and the right hint/page counter. Fixed both Native and pixel text pages to anchor steady `Jarvis` at a
+fixed bottom-middle column/pixel slot with fixed width (`WAKE_HOME_TEXT_SLOT_NATIVE` `x=254..322` in Native,
+`pixelTextWakeSlot(font)` centered on the font's grid in pixel fonts) in `app/src/wake-targets.ts` and
+`app/src/main.ts`, completely independent of left status text, spinner, model name, or right page counter; clipped
+left status (`readerStatusLeft`, `chatStatusMetrics`, `fineStatus`, `writePanel` fallback) strictly before the slot
+and shortened right hints (`readerHint`, `fineStatus`) strictly after it, and kept background `writePanel`/`inputHint`
+polls from overwriting an active `wakeCaption`. Added unit/UI coverage in `tests/ui.test.mjs` verifying constant
+`Jarvis` x position and bit-for-bit identical slot pixels across varying status lengths, rotating working labels,
+long model+working text, and page turns in Native, `terminus`, and proportional `helv14`. Verified `tsc`, Vite build,
+and full `npm test` on merged `main` (`2782257`): `2,088 passed, 2 skipped, 0 failed`. Did not push, merge to `main`,
+or upload beta. Open: physical G2 check, coordinator merge, and beta release.
+
 2026-12-14 UTC beta 1.0.335 (app only, bridge 1.0.334): worker jarvis-home (Antigravity Gemini 4 Neon, 03ddb21) merged. Jarvis homes: row 0 middle on lists, Reader paper lists and the Action Menu; the bottom status bar on text pages and Markets detail; steady listening marker; Not a command only after the initial wake (1.5 s, in place); follow-up chatter a dim ellipsis (Eugene: the screen kept flashing Not a command). HUD: Eugene's picks after two review rounds: Vector Ledger and Capital Maven the round-1 caliper bracket under the rail; Veil Meridian the round-1 text-only sub-canopy arc moved up, with JARVIS · LISTENING; Archival Index, Smoked Optics, Phosphor Strata and Prism Chassis the round-2 text-first aligned captions; one caption-tile repaint per state. Same day worker g2-animation (93fea1f, docs/g2-animation.md) studied OcuClaw and Glyph source and measured a five-step native text reveal at about 13 steps/s in the simulator. Full suite 2,080 passed, 2 skipped (worker). Open: his G2 check; the activation animation choice.
 
 2026-12-14 UTC worker jarvis-home (Antigravity Gemini 4 Neon, task `task_99d4af442dcc`, NOT merged). Gave Hey Jarvis one
