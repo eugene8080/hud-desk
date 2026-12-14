@@ -655,7 +655,8 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
           ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '', ...(selfName && { selfName }),
             shareLimit: shareLimits({ network: catalog.get(account) ?? network, capabilities }),
             ...((previewPdf || pdfChats.get(id)) && { hasPdf: true }),
-            ...(watch && { last: chatPreview(previewText, previewType, previewPdf), ...(pinned && { pinned: true }) }) })),
+            ...((watch || options?.evenAgent) && { last: chatPreview(previewText, previewType, previewPdf) }),
+            ...(watch && pinned && { pinned: true }) })),
         unread: matches.filter(item => item.unread).length, hasMore: end < matches.length || (partial && start < matches.length),
         // Row 0's '1-8 of 56' (Eugene, 2026-11-30): the chats matching the network filter. Exact once
         // every page of Beeper's chat list has been read; while the first read is still paging (or has

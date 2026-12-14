@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker even-agent (Codex GPT-6, task `task_bbfee61abe62`, NOT merged): private Hey Even
+  pilot reads Beeper and Gmail with a dedicated revocable key. Local fixture checks passed. Setup and on-device
+  checks are in docs/even-agent.md.
 - 2026-12-14 UTC beta 1.0.350 (app only, bridge 1.0.334): new HUD style Sodium Haze.
 - 2026-12-14 UTC worker sodium-haze (Antigravity Gemini 4 Neon, task `task_3f60f36afef8`, NOT merged): built ninth HUD
   style **Sodium Haze** (`sodium-haze`, approved Option A — Collimated Haze; Option B kept as image only) with top

@@ -2,7 +2,7 @@
 // Agent / Filter by Workspace selections the glasses use, and provider usage.
 // Session titles and workspace names come from the PC, so every value is set with
 // textContent, never innerHTML.
-import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type Workspace } from './api';
 import { filterAgents, agentFilterName, matchesAgent, originThreads, originLabel, SESSION_ORIGINS, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
 import { formatReset, RESET_MODES, usageProviders, usageSections, type ResetMode } from './usage-reset';
 import { CHAT_SORTS, CODING_SORTS, sortLabel, type ChatSort, type CodingSort } from './sort';
@@ -910,6 +910,16 @@ export function createPhone(deps: PhoneDeps) {
     cards.setOpen('conn-body', open);
   }
 
+  function renderEvenAgentUrl() {
+    let origin = 'https://<pc>.<tailnet>.ts.net:8443';
+    try {
+      const url = new URL(currentBase());
+      // The native agent is reachable on private Tailscale Serve, independent of the HUD Desk relay.
+      if (url.protocol === 'https:' && url.hostname.endsWith('.ts.net')) origin = url.origin;
+    } catch { /* The example remains visible before pairing. */ }
+    byId('even-agent-url').textContent = origin + '/even-agent/v1/chat/completions';
+  }
+
   // Opens every Settings fold (and any <details> disclosure) that holds the element, shows the Settings page,
   // then scrolls to the element. Anything that leads the user to a Settings element goes through here, so it is never
   // hidden in a folded card. Returns false if there is no such element.
@@ -966,6 +976,7 @@ export function createPhone(deps: PhoneDeps) {
     // Demo mode shows as a lens chip in the connection row, so sample data is never taken for real data.
     byId('conn-text').classList.toggle('chip', c.state === 'demo');
     byId('conn-meta').textContent = connectionMeta(c);
+    renderEvenAgentUrl();
     const usable = c.state === 'connected' || c.state === 'demo';
     mailRequest++;
     mailGroups = null;
@@ -1034,6 +1045,7 @@ export function createPhone(deps: PhoneDeps) {
     if (sharing) { const id = sharing.id; sharing = null; openSharePanel(id, false); }
     byId('conn-text').textContent = connectionText(lastConnection);
     byId('conn-meta').textContent = connectionMeta(lastConnection);
+    renderEvenAgentUrl();
     modes.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = tr(MODE_LABEL[button.dataset.mode as ResetMode]); });
     origins.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = originLabel(button.dataset.origin as SessionOrigin); });
     chatSorts.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = sortLabel(button.dataset.sort as ChatSort); });
