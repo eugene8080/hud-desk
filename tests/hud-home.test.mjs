@@ -43,9 +43,11 @@ const track1Scaled = load('hud-home/styles/track1-scaled.ts');
 const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design, './track1-scaled': track1Scaled });
 const rainArchiveMod = load('hud-home/styles/rain-archive.ts', { '../hud-data': data });
 // The style registry with every registered style, through the shared loader (tests/app-loader.mjs).
-const stylesMod = appLoader()('hud-home/styles/index.ts');
+const sharedLoader = appLoader();
+const stylesMod = sharedLoader('hud-home/styles/index.ts');
+const jarvisPanelMod = sharedLoader('hud-home/styles/jarvis-panel.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod });
+  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod });
 const weatherMod = load('hud-home/hud-weather.ts', {}, { URLSearchParams });
 
 const UTC = (s) => Date.parse(s);

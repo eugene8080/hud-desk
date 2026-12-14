@@ -16,6 +16,34 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker jarvis-home (Antigravity Gemini 4 Neon, task `task_99d4af442dcc`, NOT merged). Gave Hey Jarvis one
+fixed, non-flashing home on every glasses screen and removed the flashing "Jarvis not a command" behaviour. Part A
+(`app/src/wake-word.ts`, `app/src/wake-targets.ts`, `app/src/main.ts`): module lists, Reader paper headline lists,
+in-app Action Menu and pickers (Native and pixel fonts) place Jarvis in the Row 0 middle slot while Jarvis is on,
+preserving the left button and right count/Demo label with no floating overlays; text pages (Reader documents, Coding
+replies, Email and Messaging threads, AI Chat answers in Native and pixel fonts) and Markets detail views place Jarvis
+in the bottom status/footer bar left of `Pg X/Y`, leaving body text and charts untouched; steady `Jarvis` listening
+marker; follow-up unrecognised speech never flashes `Not a command` and never clears or repaints numbered targets
+(brief dim `…` in place while keeping the original deadline); initial-wake unmatched phrases hold `Not a command` in
+the home for 1.5 s without repainting anything outside the home. Part B (`app/src/hud-home/styles/jarvis-panel.ts`,
+`app/src/hud-home/hud-home.ts`): wired Eugene's approved per-style HUD picks across all seven styles — Vector Ledger
+and Capital Maven (Round 1 open caliper bracket under the module rail with centered `JARVIS` + 5 dots when listening
+and `JARVIS · LIVE` + words when active), Veil Meridian (Round 1 text-only sub-canopy curve shifted up to `y=45` bead
+/ `baseMid=56` with `JARVIS · LISTENING` and `JARVIS · <text> · LIVE`), and Round 2 text-first aligned designs for
+Archival Index (`y=32` baseline matching meeting/clock), Smoked Optics (`y=23` baseline + `IN 28M`-matched `y=15..26`
+micro-pill around `JARVIS`), Phosphor Strata (`y=28` baseline + `28M`-twin `y=18..32` `JARVIS` pill, outline in
+Listening/Night and L15 knockout in Day Active), and Prism Chassis (`yMid` tracking projected `BLADE_TL`/`TR` inner
+nose across `Off`/`Subtle`/`Full` with diamond pip and wing ticks). Kept listening->active as a single top-tile repaint
+(no animation added) for downstream `g2-animation` work. Sent proposal contact sheets, Round 1 concept/G2 boards, Round 2
+alignment-guide boards, and the final 28-frame official G2 simulator verification board (all 7 HUD styles × Day & Night
+× Listening & Active) to Telegram. Updated `docs/wake-word.md`, `tests/ui.test.mjs`, `tests/hud-complications.test.mjs`,
+`tests/hud-home.test.mjs`, `tests/hud-home-modules.mjs`, and added `tests/hud-jarvis-panel.test.mjs` (verifying 0
+`keepClear` px, 0 overlap with base HUD pixels, 0 `fine-2`/`fine-3` diffs, contrast >= 10, Night outlines-only, Text
+size `Large`/`Larger`, and `Off`/`Subtle`/`Full` perspective). Verified `npx --prefix app tsc -p app --noEmit`, Vite
+app build, all 7 Demo HUD goldens unchanged, and full `npm test` on merged `main` (`5665298`): `2,080 passed, 2 skipped,
+0 failed`. Did not touch `bridge/reader.mjs` or `extension/`, and did not push, merge to `main`, or upload beta. Open:
+physical G2 check, coordinator merge, and beta release.
+
 2026-12-14 UTC beta 1.0.333 (bridge 1.0.333): worker news-card (Codex GPT-6.2 Sol, 4d2f4dd + c3bf747) merged. Root cause of r/EvenRealities 0 posts (Eugene, 2026-12-14): a temporary diagnostic (applied to the live checkout with his extension reload, then reverted) captured r/canucks and r/evenrealities 9 s apart in Work Chrome with the same grant, sign-in, hidden tab and HTTP 200 HTML: canucks 598,033 bytes with 9 cards, evenrealities a 40,736-byte #shreddit-redirect shell naming /r/EvenRealities/hot/. The bridge now follows that same-community canonical path and remembers it on the feed. Eugene chose Work Chrome only for Reddit (no dedicated-profile route); the denied-job profile handoff stays generic. Isolated replay of the real shell: 25 fixture posts. Bridge restarted. Open: live r/EvenRealities posts after a refresh.
 
 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_88ed764eff91`, NOT merged). Compared two

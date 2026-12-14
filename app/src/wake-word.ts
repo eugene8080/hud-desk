@@ -21,7 +21,7 @@ type WakeDeps = {
   packet: (id: string, action: WakeAction, pcm: Uint8Array) => Promise<WakePacket>;
   transcribe: (pcm: Uint8Array, preview?: boolean) => Promise<string>;
   phaseChanged: (phase: WakePhase) => void | Promise<void>;
-  command: (command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string) => Promise<boolean | void>;
+  command: (command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string, inFollowUp: boolean) => Promise<boolean | void>;
   followUpMs?: () => number;
   followTick?: (seconds?: number) => void;
   caption?: (text: string) => void;
@@ -227,7 +227,8 @@ export function createWakeWord(deps: WakeDeps) {
       command = matchWakeCommand(text);
       const pageStart = performance.now();
       stages.match = pageStart - matchStart;
-      try { completed = (await deps.command(command, active, failed, text)) === true; }
+      const inFollowUp = owner.followUntil !== undefined;
+      try { completed = (await deps.command(command, active, failed, text, inFollowUp)) === true; }
       finally { stages.page = performance.now() - pageStart; }
     } catch (error) {
       if (active()) deps.error(error);

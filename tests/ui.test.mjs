@@ -6149,25 +6149,26 @@ async function sayWake(h, text) {
   await h.flush();
 }
 
-test('Jarvis idle overlays fit a native line on native and pixel pages, and long captions stay on one line', async () => {
+test('Jarvis home fits a native line on native lists/text, omits native overlays on pixel pages, and keeps long captions on one line', async () => {
   const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, capabilities: { wakeWord: true },
   });
-  const checkGeometry = () => {
-    for (const name of ['jarvis-caption', 'jarvis-hint']) {
-      const box = container(h, name);
-      assert.equal(box.content.trim(), '', name);
-      assert.equal(box.isEventCapture, 0, name);
-      assert.ok(mirrorExports.NATIVE_LINE <= box.height - 2 * box.paddingLength, name);
-    }
+  const checkNativeListHome = () => {
+    const box = container(h, 'jarvis-caption');
+    assert.equal(box.content.trim(), 'Jarvis', 'steady Jarvis marker in Row 0 middle');
+    assert.equal(box.xPosition, 185);
+    assert.equal(box.yPosition, 0);
+    assert.equal(box.isEventCapture, 0);
+    assert.ok(mirrorExports.NATIVE_LINE <= box.height - 2 * box.paddingLength);
+    assert.ok(h.pages.at(-1).textObject.every(item => item.containerName !== 'jarvis-hint'), 'no y230 hint overlay');
   };
-  checkGeometry();
+  checkNativeListHome();
   await sayWake(h, 'Wide words\nthat go past the available width. '.repeat(12));
   const caption = container(h, 'jarvis-caption');
-  assert.match(caption.content, /^\[Jarvis\] [^\n]+… · Not a command$/);
+  assert.equal(caption.content, 'Jarvis: Not a command');
   assert.ok(nativeWidth(caption.content) <= caption.width - 2 * caption.paddingLength);
   await h.phone().setMenuFont('terminus');
-  checkGeometry();
+  assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')), 'pixel list paints Jarvis directly in Row 0 middle');
   const toggle = h.elements.get('wake-word-enabled');
   toggle.checked = false;
   toggle.dispatchEvent({ type: 'change' });
@@ -6235,14 +6236,14 @@ test('Jarvis updates live words on top of numbered rows and confirms the exact q
   h.audio(5120); await h.flush();
   h.audio(5120); await h.flush();
   h.audio(5120); await h.flush();
-  assert.equal(container(h, 'jarvis-caption').content, '[Jarvis] Page ninety-nine.');
+  assert.equal(container(h, 'jarvis-caption').content, 'Jarvis: Page ninety-nine.');
   assert.match(container(h, 'body').content, /3\. Session 0/);
   assert.equal(container(h, 'menu-cursor').content, cursor);
   assert.equal(h.pages.length, builds);
   h.audio(5120); await h.flush();
   assert.deepEqual(requests, [[8320, 1600]], 'identical audio is only decoded once');
   assert.equal(h.pages.length, builds + 1);
-  assert.equal(container(h, 'jarvis-caption').content, '[Jarvis] Page ninety-nine. · Page 3 (last page)');
+  assert.match(container(h, 'jarvis-caption').content, /^Jarvis: .*Page 3 \(last page\)$/);
   assert.match(container(h, 'body').content, /Session 14/);
 });
 
@@ -6290,7 +6291,7 @@ test('Jarvis jumps to physical and rendered Reader pages, or to an exact percent
       assert.deepEqual(docs.calls.position.at(-1), [id, sourcePage]);
     }
     await sayWake(h, 'Eighty-five percent');
-    assert.match(container(h, 'jarvis-caption').content, /· 85%/);
+    assert.match(container(h, 'jarvis-caption').content, /85%/);
     await savePlace();
     assert.deepEqual(docs.calls.position.at(-1), [id, Math.round(text.length * 0.85)]);
     await sayWake(h, '99%');
@@ -6436,8 +6437,8 @@ test('Hey Jarvis resumes after 30 mixed commands, including a wake during a load
     await cue();
     h.audio(5120);
     await h.flush();
-    assert.equal(container(h, 'jarvis-caption').content, `[Jarvis] ${phrase} · ${note}`);
-    await runTimer(1100);
+    assert.equal(container(h, 'jarvis-caption').content, `Jarvis: ${note}`);
+    await runTimer(1500);
     assert.equal(pageText(), owner, 'failure returns to the source page');
     await runTimer(0);
     listening();
@@ -6504,6 +6505,99 @@ test('Jarvis numbers a Terminus list without rebuilding it and clears only the c
   await h.back();
   assert.equal(h.pages.length, before);
   assert.deepEqual(pixels(), original);
+});
+
+test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status bar on text pages without repainting outside the home', async () => {
+  const h = await harness(6, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true },
+  });
+  // Native list: Row 0 middle home (x185, y0), HUD Desk version omitted, right count intact.
+  const listHome = container(h, 'jarvis-caption');
+  assert.equal(listHome.xPosition, 185);
+  assert.equal(listHome.yPosition, 0);
+  assert.equal(listHome.content.trim(), 'Jarvis');
+  assert.doesNotMatch(container(h, 'head').content, /HUD Desk/);
+  const countBefore = container(h, 'menu-count').content;
+  const upgradesBefore = h.upgrades.length;
+  await sayWake(h, 'unmatched phrase');
+  const captionWrites = h.upgrades.slice(upgradesBefore);
+  assert.equal(container(h, 'menu-count').content, countBefore, 'list right count is never touched');
+  assert.ok(captionWrites.every(u => u.containerName !== 'menu-count'), 'menu-count never repaints during Jarvis');
+  assert.equal(container(h, 'jarvis-caption').content, 'Jarvis: Not a command');
+  // Action Menu: Row 0 middle home, items shifted to y32 so row 1 is never truncated.
+  await h.key(',', { ctrlKey: true });
+  const actionHome = container(h, 'jarvis-caption');
+  assert.equal(actionHome.xPosition, 185);
+  assert.equal(actionHome.yPosition, 0);
+  assert.equal(container(h, 'body').yPosition, 32);
+  await h.back();
+  // Native text page: bottom status bar home (y254), body untouched and Pg X/Y preserved.
+  await h.pick(2);
+  const textHome = container(h, 'jarvis-caption');
+  assert.equal(textHome.yPosition, 254);
+  assert.equal(textHome.xPosition, 16);
+  const bodyBefore = container(h, 'body').content;
+  const textUpgradesBefore = h.upgrades.length;
+  await sayWake(h, 'unmatched phrase');
+  const textWrites = h.upgrades.slice(textUpgradesBefore);
+  assert.equal(container(h, 'body').content, bodyBefore, 'reader body text is 100% untouched');
+  assert.ok(textWrites.every(u => u.containerName !== 'body' && u.containerName !== 'head'), 'body and head never repaint');
+  assert.equal(container(h, 'jarvis-caption').content, 'Jarvis: Not a command');
+  assert.match(container(h, 'hint').content, /Pg\d+\/\d+/);
+});
+
+test('Jarvis follow-up chatter shows dim ellipsis in the home without flashing Not a command or repainting targets', async () => {
+  let followOn = false;
+  let chatter = false;
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true, wakeFollowUp: true },
+    wakeWord: async (_id, action) => {
+      if (action === 'start') { followOn = false; return { detected: false }; }
+      if (action === 'score') return { detected: true, capture: true };
+      if (action === 'follow') { followOn = true; return { detected: false, capture: true }; }
+      if (action === 'capture') {
+        if (!followOn) return { detected: false, speechBytes: 2560, endBytes: 5120 };
+        if (chatter) { chatter = false; return { detected: false, startBytes: 0, speechBytes: 2560, endBytes: 5120 }; }
+      }
+      return { detected: false };
+    },
+  });
+  h.api.transcribe = async () => ({ text: 'Next.' });
+  h.audio(5120); await h.flush();
+  h.audio(5120); await h.flush();
+  assert.match(h.elements.get('wake-status').textContent, /^Listening · \d+s$/);
+  const numberedBody = container(h, 'body').content;
+  assert.match(numberedBody, /\d+\. Session/, 'targets are numbered in follow-up');
+  const pagesBefore = h.pages.length;
+  const upgradesBefore = h.upgrades.length;
+  // Unrecognised nearby chatter during follow-up:
+  h.api.transcribe = async () => ({ text: 'people talking nearby in the room' });
+  chatter = true;
+  h.audio(5120); await h.flush();
+  const chatterWrites = h.upgrades.slice(upgradesBefore);
+  assert.equal(h.pages.length, pagesBefore, 'no page rebuild on follow-up chatter');
+  assert.equal(container(h, 'body').content, numberedBody, 'numbered targets stay intact without flashing');
+  assert.ok(chatterWrites.every(u => u.containerName === 'jarvis-caption'), 'ONLY the Jarvis home updates on follow-up chatter');
+  assert.doesNotMatch(container(h, 'jarvis-caption').content, /Not a command/i, 'never flashes Not a command in follow-up');
+  assert.match(container(h, 'jarvis-caption').content, /…/, 'shows subtle ellipsis in the home');
+});
+
+test('Jarvis pixel lists and pixel text pages paint only the home tiles and leave body untouched', async () => {
+  const h = await harness(8, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true },
+    storage: { 'wake-word-enabled': 'on', 'list-text': 'terminus', 'reader-text': 'terminus' },
+  });
+  // Pixel list: top tiles carry steady Jarvis in Row 0 middle; bottom tiles untouched on caption update.
+  assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')));
+  await h.pick(2);
+  // Pixel text page: wake caption touches only bottom status tiles (fine-2, fine-3), never top body tiles (fine-0, fine-1).
+  const topBefore = ['fine-0', 'fine-1'].map(n => Array.from(h.images.findLast(i => i.containerName === n).imageData));
+  const imgCountBefore = h.images.length;
+  await sayWake(h, 'unmatched phrase');
+  const writtenNames = new Set(h.images.slice(imgCountBefore).map(i => i.containerName));
+  assert.ok(!writtenNames.has('fine-0') && !writtenNames.has('fine-1'), 'pixel reader top tiles never repaint for Jarvis');
+  const topAfter = ['fine-0', 'fine-1'].map(n => Array.from(h.images.findLast(i => i.containerName === n).imageData));
+  assert.deepEqual(topAfter, topBefore, 'pixel reader body pixels stay byte-identical');
 });
 
 test('foreground enter rebuilds the current reader page', async () => {
