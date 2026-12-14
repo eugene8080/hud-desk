@@ -2,6 +2,7 @@ import {
   ImageContainerProperty, ImageRawDataUpdate, ImageRawDataUpdateResult, RebuildPageContainer,
   TextContainerProperty, TextContainerUpgrade, type EvenAppBridge,
 } from '@evenrealities/even_hub_sdk';
+import { inkByte, SCREEN, Surface } from './fine-text';
 
 type TestBridge = Pick<EvenAppBridge, 'rebuildPageContainer' | 'textContainerUpgrade'>
   & Pick<ReturnType<typeof import('./glasses-transport').createGlassesTransport>, 'updateImageRawData'>;
@@ -48,6 +49,32 @@ const titleSlot = { containerID: 3, containerName: 'speed-title', xPosition: 8, 
 const textSlot = { containerID: 4, containerName: 'speed-text', xPosition: 235, yPosition: 130, width: 108, height: 32, zOrderIndex: 3 };
 const footerSlot = { containerID: 5, containerName: 'speed-footer', xPosition: 8, yPosition: 252, width: 560, height: 32, zOrderIndex: 4 };
 const captureSlot = { containerID: 1, containerName: 'speed-input', xPosition: 0, yPosition: 0, width, height, zOrderIndex: 0 };
+
+// Four copies of the same bitmap. The native labels are bright enough to identify a column
+// even if that column's image level is completely invisible on the panel.
+export function g2LevelProbe() {
+  const w = 124, h = 80;
+  const pattern = new Surface('terminus');
+  pattern.text('Jarvis 8:42', 8, 2, 18);
+  pattern.text('Market 2.5%', 8, 15, 18);
+  pattern.rect(8, 34, 108, 1);
+  pattern.rect(8, 46, 108, 2);
+  for (let x = 0; x < 48; x++) {
+    const y = 58 + Math.round(x / 3);
+    pattern.set(8 + x, y);
+    pattern.rect(68 + x, y, 1, 2);
+  }
+  return [1, 2, 3, 4].map((level, i) => {
+    const xPosition = 16 + i * 140;
+    const image = { containerID: [2, 6, 7, 8][i], containerName: `probe-${level}`, width: w, height: h,
+      xPosition, yPosition: 64, zOrderIndex: 1 + i };
+    const label = { containerID: 9 + i, containerName: `probe-label-${level}`, width: 94, height: 28,
+      xPosition: xPosition + 45, yPosition: 36, zOrderIndex: 6 + i };
+    const data = Array.from({ length: w * h }, (_, at) =>
+      pattern.pixels[Math.floor(at / w) * SCREEN.width + at % w] ? inkByte(level) : 0);
+    return { image, label, data, level };
+  });
+}
 
 export function speedImagePlacement([w, h]: ImageSize, position: Position) {
   return { ...imageSlot, width: w, height: h, xPosition: position === 'center' ? (width - w) / 2 : 8,
@@ -121,6 +148,14 @@ export async function runG2SpeedTest(bridge: TestBridge, signal: AbortSignal,
   const results: Result[] = [];
   let cachedSize: ImageSize | undefined;
   let images: number[][] = [];
+  async function writeImage(slot: { containerID: number; containerName: string }, imageData: number[]) {
+    signal.throwIfAborted();
+    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({
+      containerID: slot.containerID, containerName: slot.containerName, imageData,
+    }));
+    if (result === undefined) throw new Error('Image update skipped after the page changed');
+    if (result !== ImageRawDataUpdateResult.success) throw new Error(`Image update rejected (${result})`);
+  }
   for (const [index, test] of G2_SPEED_CASES.entries()) {
     if (signal.aborted) return;
     const title = `${index + 1}/${G2_SPEED_CASES.length}  ${speedLabel(test)}`;
@@ -131,11 +166,6 @@ export async function runG2SpeedTest(bridge: TestBridge, signal: AbortSignal,
       cachedSize = test.size;
       images = Array.from({ length: frameCount }, (_, frame) => speedWireframe(test.size, frame));
     }
-    async function writeImage(imageData: number[]) {
-      const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ ...imageSlot, imageData }));
-      if (result === undefined) throw new Error('Image update skipped after the page changed');
-      if (result !== ImageRawDataUpdateResult.success) throw new Error(`Image update rejected (${result})`);
-    }
     let timing: Timing;
     try {
       const textObject = [text(captureSlot, ' ', 1), text(titleSlot, title), text(footerSlot, 'Double tap to exit')];
@@ -145,10 +175,10 @@ export async function runG2SpeedTest(bridge: TestBridge, signal: AbortSignal,
         ...(image && { imageObject: [new ImageContainerProperty(image)] }),
       }))) throw new Error('Page setup rejected');
       if (signal.aborted) return;
-      if (image) await writeImage(test.kind === 'image' ? images[frameCount - 1] : speedWireframe([192, 96], 8));
+      if (image) await writeImage(image, test.kind === 'image' ? images[frameCount - 1] : speedWireframe([192, 96], 8));
       timing = await measureG2Updates(async frame => {
         if (test.kind === 'image') {
-          await writeImage(images[frame % frameCount]);
+          await writeImage(imageSlot, images[frame % frameCount]);
         } else {
           const accepted = await bridge.textContainerUpgrade(new TextContainerUpgrade({
             containerID: textSlot.containerID, containerName: textSlot.containerName,
@@ -165,11 +195,25 @@ export async function runG2SpeedTest(bridge: TestBridge, signal: AbortSignal,
     results.push({ test, timing });
     update(title, formatG2SpeedResults(results));
   }
-  const lines = sizes.map(([w, h], index) => `${w}x${h}    ${compactResult(results[index * 2])}    ${compactResult(results[index * 2 + 1])}`);
-  lines.push(`Text    ${compactResult(results[8])}`, `Overlay    ${compactResult(results[9])}`);
-  const report = [text(captureSlot, ' ', 1), text(titleSlot, 'FPS/ms    Center    Corner'),
-    text({ ...textSlot, xPosition: 8, yPosition: 40, width: 560, height: 195 }, lines.join('\n')),
-    text(footerSlot, 'Double tap to exit')];
-  const shown = await bridge.rebuildPageContainer(new RebuildPageContainer({ containerTotalNum: report.length, textObject: report }));
-  if (!signal.aborted) update(shown ? 'Complete. Double tap on glasses to exit.' : 'Complete. Glasses rejected the summary page.', formatG2SpeedResults(results));
+  const lines = sizes.map(([w, h], index) => `${w}x${h} ${compactResult(results[index * 2])} ${compactResult(results[index * 2 + 1])}`);
+  const summary = [`${lines[0]}     ${lines[1]}`, `${lines[2]}     ${lines[3]}`,
+    `Text ${compactResult(results[8])}     Overlay ${compactResult(results[9])}`].join('\n');
+  const probe = g2LevelProbe();
+  const report = [text(captureSlot, ' ', 1), text({ ...titleSlot, zOrderIndex: 5 }, 'Panel levels   Text and 1 px / 2 px lines'),
+    ...probe.map(({ label, level }) => text(label, `L${level}`)),
+    text({ ...textSlot, xPosition: 8, yPosition: 153, width: 560, height: 90, zOrderIndex: 10 }, summary),
+    text({ ...footerSlot, zOrderIndex: 11 }, 'Center / corner FPS/ms    Double tap to exit')];
+  const output = formatG2SpeedResults(results);
+  update('Showing the panel level check…', output);
+  try {
+    const shown = await bridge.rebuildPageContainer(new RebuildPageContainer({
+      containerTotalNum: report.length + probe.length, textObject: report,
+      imageObject: probe.map(({ image }) => new ImageContainerProperty(image)),
+    }));
+    if (!shown) throw new Error('Page setup rejected');
+    for (const { image, data } of probe) await writeImage(image, data);
+    if (!signal.aborted) update('Complete. Compare L1–L4 on the glasses and note the first level with solid text and lines. Double tap to exit.', output);
+  } catch (reason) {
+    if (!signal.aborted) update(`Complete. Panel level check unavailable (${errorText(reason)}). Double tap to exit.`, output);
+  }
 }

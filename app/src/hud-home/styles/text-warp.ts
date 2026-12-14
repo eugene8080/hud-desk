@@ -7,6 +7,7 @@
 // in that case fall back to Subtle for that run. Pure math/buffer helpers are exported so Node
 // tests verify warping, anti-aliasing and bounds without needing a DOM canvas.
 import type { HudContext } from '../hud-pure.mjs';
+import { isHudCrisp } from '../hud-crisp';
 import type { TextPerspective } from './types';
 
 export type { TextPerspective };
@@ -357,9 +358,10 @@ export function drawWarpedRun(opts: DrawWarpedRunOpts): [number, number, number,
   const dctx = dst.getContext('2d')!;
   const outImg = dctx.createImageData(dstW, dstH);
   const out = outImg.data;
-  const [r, g, b] = rgb;
+  const crisp = isHudCrisp(ctx);
+  const [r, g, b] = crisp ? [255, 255, 255] : rgb;
   for (let i = 0; i < cov.length; i++) {
-    const a = Math.round(cov[i] * 255);
+    const a = crisp ? (cov[i] >= 0.38 ? 255 : 0) : Math.round(cov[i] * 255);
     if (a <= 0) continue;
     const o = i * 4;
     out[o] = r;

@@ -45,10 +45,11 @@ The most direct stock-SDK comparison is Grok Bot's single centered image. Matrix
 
 ## Round 2 — display speed test in HUD Desk
 
-On the phone, open **Settings → Help → Advanced → Diagnostics → Run G2 display test** with the glasses connected and a HUD Desk page open. Keep the phone app in the foreground for about a minute. Ten cases run automatically and the glasses show a summary. Use **Copy results** on the phone for the full report. Double tap the glasses or use the phone button to return to the prior page. Stopping the test keeps completed results.
+On the phone, open **Settings → Help → Advanced → Diagnostics → Run G2 display test** with the glasses connected and a HUD Desk page open. Keep the phone app in the foreground for about a minute. Ten timing cases run automatically. The last page leaves the panel-level check and compact timing summary visible. Use **Copy results** on the phone for the full timing report. Double tap the glasses or use the phone button to return to the prior page. Stopping the test keeps completed results.
 
 - Eight bitmap cases use one slot each. The same small wireframe and orbit move in 64×64, 128×64, 192×96 and 288×144 containers, each centered and then at the upper-left at (8, 42). The unchanged artwork makes the trial about container size, black padding and position.
 - The text case reveals letters and changes a spinner in one 108×32 native slot. The overlay case mounts one centered 192×96 static picture behind that slot using `zOrderIndex`, then runs the same text sequence.
+- The panel-level check mounts four identical bitmaps side by side at raw levels L1, L2, L3 and L4. The native labels stay bright. Each bitmap has the same text, a 1 px horizontal line, a 2 px horizontal line and the same two thicknesses on diagonals. On the G2, record the first column whose text and each line look solid, and record any difference between vertical text stems and the horizontal or diagonal lines.
 - Each measurement starts after page and image setup. Every update awaits its SDK result. The reported rate divides accepted writes by wall time, including an acknowledgement that crosses the five-second boundary. Mean ms/update times those accepted calls. A setup or write rejection is identified for that case in the phone output. The SDK cannot report how many pictures the display actually presented. A short video or a manual count on worn glasses can measure visible fps.
 
 One official simulator run exercised all ten cases, text over visible pixels, the result copy path, double-tap restore and phone cancellation. Simulator acknowledgements are much faster than BLE and can outpace the display. The figures below verify the diagnostic and illustrate local serialization cost.
@@ -63,6 +64,24 @@ One official simulator run exercised all ten cases, text over visible pixels, th
 | Text over static image | 832.9 / 1.2 | — |
 
 The center and corner results are similar at a given size in this run. One sample per case cannot establish a placement effect. A repeat under concurrent PC test load had slower acknowledgements, including 14.9–16.3 ms for the 288×144 cases. The physical G2 repeat should compare acknowledged fps with visible fps and record the phone OS, Even app and G2 firmware versions. The diagnostic runs through HUD Desk's SDK bridge and uses Gray8 inputs, matching HUD Desk's input format.
+
+## Deepest HUD dimming follow-up (2026-12-14)
+
+On beta 1.0.341, Eugene reported that Prism Chassis was readable at dimming 14 apart from some Jarvis text. He still saw broken pixels in the six other styles. Prism Night's pixel-snapped outlines map to continuous L2 strokes. Prism Day also had the lowest share of one-pixel spans in a fixed Demo frame, at 23%. The last page of the display test compares which raw levels are legible on the physical panel.
+
+Night mode and Extra dimming 10–14 now render with the same crisp geometry. The renderer selects glyph pixels from coverage before assigning brightness, snaps strokes to the pixel grid, and omits panel fills and glow. It then lights that mask at a single level. Dimming 12, 13 and 14 use L4, L3 and L2. Each pixel in a full-brightness crisp render has the same on/off state at every deep setting. Prism's Jarvis caption uses bitmap glyphs when available and an integer-pixel pip. Text outside the bitmap font keeps browser shaping and uses the same crisp mask.
+
+These are framebuffer measurements before the G2 display, with Jarvis off. One-pixel share counts a lit pixel when its contiguous lit run along at least one axis is exactly one pixel. At dimming 14 the crisp result shares one mask between Day and Night and uses L2 throughout.
+
+| Style | Beta 1.0.341 L2 / L3 Day | Beta 1.0.341 L2 / L3 Night | Crisp L2 | Beta one-pixel share Day / Night | Crisp one-pixel share |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Vector Ledger | 3,114 / 881 | 3,114 / 881 | 5,854 | 80% / 80% | 77% |
+| Capital Maven | 4,223 / 982 | 4,223 / 982 | 8,442 | 59% / 59% | 46% |
+| Rain Archive | 787 / 334 | 787 / 334 | 3,807 | 75% / 75% | 41% |
+| Smoked Optics | 2,903 / 1,001 | 2,761 / 945 | 6,989 | 43% / 48% | 48% |
+| Phosphor Strata | 2,487 / 2,075 | 2,361 / 1,646 | 11,074 | 38% / 47% | 59% |
+| Veil Meridian | 1,698 / 2,593 | 1,698 / 2,593 | 6,397 | 46% / 46% | 43% |
+| Prism Chassis | 2,382 / 3,271 | 4,739 / 3,179 | 8,561 | 23% / 56% | 51% |
 
 ## Physical G2 results (beta 1.0.337, 2026-12-14)
 

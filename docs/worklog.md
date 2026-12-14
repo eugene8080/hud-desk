@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker hud-corrupt follow-up (Codex GPT-6.2 Sol, task `task_98f52d5b7693`, NOT merged). On beta
+1.0.341, Eugene found Prism Chassis readable at Extra dimming 14 apart from some Jarvis text. The other six HUD
+styles still showed broken strokes, including small fonts and the module rail. The renderer now draws Night and
+dimming 10–14 using a bright geometry mask before assigning any panel level. It snaps paths and glyph coverage,
+omits decorative fills and glow, and lights the same mask at a single level for each deep setting. Dimming 14 uses
+L2, the level used by Prism Night's continuous outlines. Prism's Jarvis caption snaps its pip and uses bitmap glyphs
+when available. Regression tests compare the lit pixels at full brightness and every deep setting for all styles and
+captions. The G2 display test ends on a labeled L1–L4 chart with identical text and 1 px / 2 px horizontal and diagonal
+lines. TypeScript and the production app build passed. Across the regression suite and the separately run Antigravity
+tests, 2,127 passed and 2 were skipped. The simulator verified all seven styles at Night dimming 12–14, the Jarvis
+caption, all ten timing cases, and the four diagnostic levels. Nine revised previews were sent. Physical G2
+verification and release are pending. [Framebuffer histograms, stroke widths and test directions](g2-animation.md#deepest-hud-dimming-follow-up-2026-12-14)
+
 2026-12-14 UTC worker remove-fast-hud (Codex GPT-6.2 Sol, task `task_be4415bab511`, NOT merged). Removed the Fast HUD
 trial for Vector Ledger, including its Settings switch in all nine languages, renderer, simulator scripts, and trial
 tests. The controller regression reproduced the trial layout before removal and now mounts and sends all four normal

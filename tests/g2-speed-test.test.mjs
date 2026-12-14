@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { formatEvenHubPageContainerValidationError, validateEvenHubPageContainer } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { appLoader } from './app-loader.mjs';
 
 class Payload {
@@ -10,7 +11,7 @@ const sdk = {
   RebuildPageContainer: Payload, TextContainerProperty: Payload, TextContainerUpgrade: Payload,
 };
 const stubs = { '@evenrealities/even_hub_sdk': sdk };
-const { measureG2Updates, speedImagePlacement, speedWireframe } = appLoader({ stubs })('g2-speed-test');
+const { g2LevelProbe, measureG2Updates, speedImagePlacement, speedWireframe } = appLoader({ stubs })('g2-speed-test');
 
 test('measures serial acknowledged frames, including a final update that crosses the deadline', async () => {
   let time = 0;
@@ -65,7 +66,7 @@ test('bitmap fixtures keep the same sparse artwork and move only the native cont
   assert.deepEqual([corner.xPosition, corner.yPosition], [8, 42]);
 });
 
-test('mounts the ten stock cases and updates only text above the static overlay image', async () => {
+test('mounts the ten timed cases and leaves the panel level check open at the end', async () => {
   let time = 0;
   const { runG2SpeedTest } = appLoader({ stubs, globals: { performance: { now: () => time } } })('g2-speed-test');
   const pages = [];
@@ -87,9 +88,37 @@ test('mounts the ten stock cases and updates only text above the static overlay 
   assert.deepEqual([overlay.imageWrites, overlay.textWrites], [1, 2]);
   const caption = overlay.page.textObject.find(slot => slot.containerName === 'speed-text');
   assert.ok(caption.zOrderIndex > overlay.page.imageObject[0].zOrderIndex);
-  assert.match(status, /^Complete/);
+  assert.equal(pages[10].page.containerTotalNum, 12);
+  const validation = validateEvenHubPageContainer(pages[10].page);
+  assert.ok(validation.valid, formatEvenHubPageContainerValidationError(validation));
+  assert.equal(pages[10].imageWrites, 4);
+  assert.deepEqual(Array.from(pages[10].page.textObject.filter(slot => slot.containerName.startsWith('probe-label')), slot => slot.content),
+    ['L1', 'L2', 'L3', 'L4']);
+  assert.match(status, /^Complete\. Compare L1–L4/);
   assert.equal(output.split('\n').length, 10);
   assert.match(output, /288x144 corner  0.4 fps, 2500.0 ms\/update/);
+});
+
+test('the panel columns send identical geometry at raw levels L1 to L4', () => {
+  const columns = g2LevelProbe();
+  const mask = Array.from(columns[0].data, Boolean);
+  for (const [index, { image, data, level }] of columns.entries()) {
+    const { width, height } = image;
+    const at = (x, y) => data[y * width + x];
+    assert.equal(level, index + 1);
+    assert.equal(data.length, width * height);
+    assert.deepEqual(new Set(data), new Set([0, 17 * level]));
+    assert.deepEqual(Array.from(data, Boolean), mask);
+    assert.ok(data.slice(0, 30 * width).some(Boolean), 'sample text is drawn in the same bitmap');
+    for (let x = 8; x < 116; x++) {
+      assert.equal(at(x, 33), 0);
+      assert.equal(at(x, 34), 17 * level);
+      assert.equal(at(x, 35), 0);
+      assert.equal(at(x, 46), 17 * level);
+      assert.equal(at(x, 47), 17 * level);
+      assert.equal(at(x, 48), 0);
+    }
+  }
 });
 
 test('keeps other cases measurable after an image page or seed frame is rejected', async () => {

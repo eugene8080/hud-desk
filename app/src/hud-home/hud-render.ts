@@ -2,10 +2,12 @@
 // drawn by the editor's renderer on a canvas, glow added on the finished pixels, snapped to the G2's 16 levels
 // (exactly the editor's 'Exact G2 levels' view), scaled to the user's brightness (Extra dimming), and cut into the
 // SDK's four 288x144 image tiles like every other picture page (fine-text.ts FINE_TILES).
+// Night and deep dimming make a crisp geometry mask during drawing and assign panel ink to that mask.
 import { FINE_TILES, inkByte, INK_MAX, scaleGlassPixel, SCREEN } from '../fine-text';
 import { createHud, type HudContext, type HudData, type HudDesign, type HudRenderer, type HudReport } from './hud-pure.mjs';
 import { designFontIds, hudPixelFontsFor, hudVectorFonts } from './hud-fonts';
 import { drawnDesign, useRealMarketHours } from './hud-data';
+import { crispHudContext, HUD_CRISP_START, hudMaskInk, writeHudMask } from './hud-crisp';
 import type { HudTextSize, TextPerspective } from './hud-catalog';
 import type { HudFontSpec, HudRail, HudStyle, HudStyleFrame } from './styles/types';
 
@@ -28,7 +30,7 @@ function inkChannel(hex: string): { channel: number; full: number } {
   return { channel, full: Math.max(1, rgb[channel]) };
 }
 
-// Snap the canvas to the editor's 16 levels, then apply the same Extra dimming curve as other image pages.
+// Snap the normal Day canvas to the editor's 16 levels, then apply the Extra dimming curve.
 export function panelPixels(rgba: Uint8ClampedArray, design: HudDesign, userLevel = INK_MAX): Uint8ClampedArray {
   const { channel, full } = inkChannel(design.global.ink);
   const brightness = Math.max(1, Math.min(INK_MAX, Math.round(userLevel)));
@@ -89,20 +91,30 @@ export function styleFrame(hud: HudRenderer, design: HudDesign, data: HudData, o
 
 // One frame of any style: dim missing slots, draw, the style's pixel pass, the 16-level snap, the four tiles.
 export function renderStyleFrame(style: HudStyle, hud: HudRenderer, canvas: HudCanvas, design: HudDesign, data: HudData,
-  opts: { bridge: boolean; demo?: boolean; userLevel?: number; now?: () => number; perspective?: TextPerspective; textSize?: HudTextSize; night?: boolean }): HudFrame {
+  opts: { bridge: boolean; demo?: boolean; userLevel?: number; now?: () => number; perspective?: TextPerspective;
+    textSize?: HudTextSize; night?: boolean; crisp?: boolean }): HudFrame {
   const now = opts.now ?? Date.now;
   const start = now();
+  const brightness = opts.userLevel ?? INK_MAX;
+  const crisp = opts.crisp || opts.night || brightness <= HUD_CRISP_START;
   const drawn = drawnDesign(design, data, hud, opts.bridge);
-  const frame = styleFrame(hud, drawn, data, { bridge: opts.bridge, demo: opts.demo, now: start, perspective: opts.perspective, textSize: opts.textSize, night: opts.night });
+  const frame = styleFrame(hud, drawn, data, { bridge: opts.bridge, demo: opts.demo, now: start,
+    perspective: opts.perspective, textSize: opts.textSize, night: crisp });
   canvas.ctx.save();
   canvas.ctx.fillStyle = '#000';
   canvas.ctx.fillRect(0, 0, SCREEN.width, SCREEN.height);
   canvas.ctx.restore();
-  const report = style.draw(canvas.ctx, frame);
+  const report = style.draw(crisp ? crispHudContext(canvas.ctx) : canvas.ctx, frame);
   const image = canvas.ctx.getImageData(0, 0, SCREEN.width, SCREEN.height);
-  style.post?.(image.data, SCREEN.width, SCREEN.height, frame);
-  const tiles = panelTiles(panelPixels(image.data, drawn, opts.userLevel ?? INK_MAX));
-  return { tiles, report, ms: now() - start };
+  let pixels: Uint8ClampedArray;
+  if (crisp) {
+    pixels = new Uint8ClampedArray(SCREEN.width * SCREEN.height);
+    writeHudMask(image.data, hudMaskInk(brightness, !!opts.night), pixels, SCREEN.width, SCREEN.height);
+  } else {
+    style.post?.(image.data, SCREEN.width, SCREEN.height, frame);
+    pixels = panelPixels(image.data, drawn, brightness);
+  }
+  return { tiles: panelTiles(pixels), report, ms: now() - start };
 }
 
 // Which of the four tiles differ from what the glasses show (all four when nothing is shown yet).

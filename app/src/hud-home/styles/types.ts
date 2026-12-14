@@ -8,8 +8,9 @@
 //   securities in Demo mode, and dims slots whose data is missing (lower `brightness`);
 // - reads the data the slots need (hud-feed.ts) and resolves it into `frame.data` (hud-data.ts hudData);
 // - calls `draw(ctx, frame)` on a black 576x288 canvas, then `post(rgba)` if the style has one (glow, bloom, fog: work
-//   on the finished pixels), then snaps the picture to the G2's 16 levels (round(green / ink * 15)), applies Extra
-//   dimming and sends the four tiles that changed.
+//   on the finished pixels), then snaps normal Day images to the G2's 16 levels. Night and deep dimming draw
+//   directly into a geometry mask using outline-only panels and solid glyphs. The app assigns panel ink and
+//   sends the four tiles that changed.
 //
 // What a style must do:
 // - draw ONLY from `frame` (no clock, network, DOM or storage reads; the same frame draws the same picture);

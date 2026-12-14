@@ -57,7 +57,7 @@ import { sharePictureNote, SHARE_FOOTER_KEY } from './share';
 import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat-share';
 import { syncPickRows } from './pick-rows';
 import { syncWidgetKey } from './widget-key';
-import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, INK_MAX, nativeTextColor, parseInk, scaleGlassPixel, scaleGlassPixels, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
+import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, INK_MAX, nativeTextColor, parseInk, scaleGlassPixels, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, stepModule, moduleStrip, stripText, stripLabels, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
@@ -90,6 +90,7 @@ import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
 import { changedTiles } from './hud-home/hud-render';
+import { HUD_CRISP_START, hudMaskInk } from './hud-home/hud-crisp';
 import { loadHudFonts } from './hud-home/hud-fonts-load';
 import { createHudJarvisAnimator, type HudJarvisAnimator } from './hud-home/hud-jarvis-anim';
 import {
@@ -4261,8 +4262,8 @@ async function paintHud(s: TextScreen): Promise<boolean> {
     return true;
   }
   if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
-  const frame = hudHome.frame();
-  const base = glassTiles(frame.tiles);
+  const frame = hudHome.frame(inkLevel);
+  const base = frame.tiles;
   if (isVlSingleTileJarvis(s)) s.vlBaseTile2 = base[2].slice();
   const tiles = isVlSingleTileJarvis(s) && s.vlJarvisState
     ? hudHome.paintJarvis(base, s.vlJarvisState, 1, inkLevel)
@@ -10181,7 +10182,7 @@ function wakeNativeText(screen: SessionMenuScreen, numbered: WakeListNumbers): [
 }
 
 function wakeHudTiles(tiles: number[][], add: (run: WakeTarget) => number) {
-  const { report } = hudHome.frame();
+  const { report } = hudHome.frame(inkLevel);
   const rail = report.slots.find(slot => slot.kind === 'modules');
   if (!rail) return tiles;
   const labels = hudHome.data().modules as string[];
@@ -10193,7 +10194,9 @@ function wakeHudTiles(tiles: number[][], add: (run: WakeTarget) => number) {
     const y0 = target?.y0 ?? top, y1 = target?.y1 ?? bottom;
     return { number: add(() => openFromHud(module)), x, y: y0 >= 16 ? y0 - 15 : y1 + 3 };
   });
-  return markWakeTiles(tiles, marks, scaleGlassPixel(255, inkLevel));
+  const night = hudHome.isNight();
+  const ink = night || inkLevel <= HUD_CRISP_START ? hudMaskInk(inkLevel, night) : glassPixels([255])[0];
+  return markWakeTiles(tiles, marks, ink);
 }
 
 function wakeTextActions(screen: TextScreen, add: (run: WakeTarget) => number) {

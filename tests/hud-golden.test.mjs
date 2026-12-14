@@ -12,6 +12,7 @@ const load = appLoader({
 });
 const { createHudHome } = load('hud-home/hud-home');
 const { renderStyleFrame } = load('hud-home/hud-render');
+const { HUD_CRISP_START, hudMaskInk } = load('hud-home/hud-crisp');
 const { hudData } = load('hud-home/hud-data');
 const { SCREEN, FINE_TILES, INK_MAX, scaleGlassPixels } = load('fine-text');
 const { width, height } = SCREEN;
@@ -37,9 +38,9 @@ for (const { id, family } of Object.values(home.hud.VFONTS)) {
   assert.ok(GlobalFonts.registerFromPath(fileURLToPath(font), family), `Failed to register HUD font ${id}`);
 }
 
-function renderPixels(id) {
+function renderPixels(id, ink = INK_MAX, crisp = false) {
   home.setStyle(id);
-  const { tiles } = home.frame();
+  const { tiles } = home.frame(ink, crisp);
   const pixels = Buffer.alloc(width * height);
   // Reassemble the same 16-level pixels that the app sends to the glasses.
   for (const [i, tile] of FINE_TILES.entries()) {
@@ -113,37 +114,48 @@ for (const style of home.styles()) {
     assert.fail(`${id}: ${changed} changed pixels out of ${actual.length}. See .local/golden-diff/${id}-{actual,diff}.png`);
   });
 
-  test(`Deep Extra dimming keeps two readable pixel levels in ${id}`, () => {
+  test(`The crisp ${id} HUD keeps the same pixel mask at full brightness and dimming 10 through 14`, () => {
     const full = [...renderPixels(id)];
     const previous14 = full.map(byte => Math.round(byte / 255) * 17);
     assert.deepEqual([...new Set(previous14)].sort((a, b) => a - b), [0, 17], 'the shipped maximum dimming put all surviving pixels at L1');
-    let prior = full;
-    for (const setting of [7, 12, 13, 14]) {
-      const pixels = scaleGlassPixels(full, INK_MAX - setting);
-      assert.ok(pixels.every((byte, i) => byte !== 17 && byte <= prior[i]), `dimming ${setting} is monotonic and skips level 1`);
-      assert.ok(pixels.some((byte, i) => byte < prior[i]), `dimming ${setting} changes visible ink`);
-      prior = pixels;
+    const mask = [...renderPixels(id, INK_MAX, true)];
+    assert.deepEqual([...new Set(mask)].sort((a, b) => a - b), [0, 255]);
+    const { report } = home.frame(INK_MAX, true);
+    const rail = report.slots.find(slot => slot.kind === 'modules');
+    const messageSlot = style.design.slots.find(slot => slot.field === 'feed.messages');
+    const smallRuns = report.texts.filter(run => run.slot === rail?.id || run.slot === messageSlot?.id);
+    assert.ok(smallRuns.some(run => run.slot === rail?.id), `${id} rail text is present`);
+    assert.ok(smallRuns.some(run => run.slot === messageSlot?.id), `${id} message text is present`);
+    for (const run of smallRuns) {
+      let lit = 0;
+      for (let y = Math.max(0, Math.floor(run.y0)); y < Math.min(height, Math.ceil(run.y1)); y++) {
+        for (let x = Math.max(0, Math.floor(run.x0)); x < Math.min(width, Math.ceil(run.x1)); x++) lit += Number(mask[y * width + x] !== 0);
+      }
+      assert.ok(lit > 0, `${id} ${run.slot} "${run.text}" has solid strokes`);
     }
-    assert.deepEqual([...new Set(prior)].sort((a, b) => a - b), [0, 34, 51], 'L2 edges and L3 strokes at dimming 14');
-    assert.ok(prior.every((byte, i) => byte === 0 || full[i] >= 8 * 17), 'low-coverage edges stay dark');
+    for (let level = HUD_CRISP_START; level >= 1; level--) {
+      const pixels = renderPixels(id, level);
+      assert.ok(pixels.every((byte, i) => byte === (mask[i] ? (level + 1) * 17 : 0)), `dimming ${INK_MAX - level}`);
+    }
   });
 
   test(`Night HUD stays visible at Extra dimming 12 through 14 in ${id}`, () => {
     home.setNightMode('on');
     const full = [...renderPixels(id)];
-    home.setNightMode('off');
     let prior = full;
     for (const setting of [12, 13, 14]) {
-      const pixels = scaleGlassPixels(full, INK_MAX - setting);
-      assert.ok(pixels.every((pixel, i) => pixel !== 17 && pixel <= prior[i]));
+      const pixels = [...renderPixels(id, INK_MAX - setting)];
+      assert.ok(pixels.every((pixel, i) => pixel === (prior[i] ? hudMaskInk(INK_MAX - setting, true) : 0)));
       assert.ok(pixels.some(pixel => pixel >= 34));
       prior = pixels;
     }
+    home.setNightMode('off');
     if (id === 'prism-chassis') {
       const { prismDockBounds, PRISM_NIGHT_OUTLINE_LEVEL } = load('hud-home/styles/prism-chassis');
       const { top } = prismDockBounds('full');
       // The dock's long edge and angled shoulder are a continuous one-pixel run even at setting 14.
-      const outline = PRISM_NIGHT_OUTLINE_LEVEL * 17;
+      const outline = hudMaskInk(INK_MAX, true);
+      assert.equal(PRISM_NIGHT_OUTLINE_LEVEL, 8);
       for (let x = 198; x <= 377; x++) assert.equal(full[Math.floor(top + 0.5) * width + x], outline);
       for (let step = 0; step <= 10; step++) {
         const offset = (Math.floor(top + 0.5) + step) * width + 377 + step;

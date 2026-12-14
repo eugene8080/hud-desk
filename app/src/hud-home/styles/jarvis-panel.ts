@@ -5,6 +5,7 @@ import { FINE_TILES, inkByte, INK_MAX, scaleGlassPixel, SCREEN, Surface } from '
 import { SCIENTIFICA } from '../../fonts/glyphs';
 import type { HudNightMode, HudTextSize, TextPerspective } from '../hud-catalog';
 import type { HudContext, HudDesign } from '../hud-pure.mjs';
+import { crispHudContext, HUD_CRISP_START, hudMaskInk, writeHudMask } from '../hud-crisp';
 import { PRISM_NIGHT_OUTLINE_LEVEL, prismHomography } from './prism-chassis';
 import type { HudStyleId } from './types';
 
@@ -21,6 +22,7 @@ export type HudJarvisOptions = {
   textSize?: HudTextSize;
   perspective?: TextPerspective;
   userLevel?: number;
+  crisp?: boolean;
   design?: HudDesign;
   // Opening/closing animation progress for Vector Ledger's bottom-left MSG-row Jarvis (0 = 1-row listening, 1 = 2-row open).
   progress?: number;
@@ -82,8 +84,6 @@ export function hudJarvisRect(
   }
   return HUD_JARVIS_RECTS[styleId] ?? HUD_JARVIS_RECTS['vector-ledger'];
 }
-
-const lvl = (n: number, userLevel = INK_MAX) => `rgb(0,${scaleGlassPixel(inkByte(n), userLevel)},0)`;
 
 type JarvisPalette = { label: number; body: number; rule: number; mark: number };
 
@@ -403,14 +403,14 @@ function drawVectorLedgerMsgJarvis(
 }
 
 // Draw a style's approved Jarvis element onto a 576 x 288 2D Canvas context.
-export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, state: HudJarvisState, opts: HudJarvisOptions = {}): void {
-  const { night = false, textSize = 'normal', perspective = 'full', userLevel = INK_MAX, progress } = opts;
+function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, state: HudJarvisState, opts: HudJarvisOptions): void {
+  const { night = false, crisp = false, textSize = 'normal', perspective = 'full', progress } = opts;
   const isListen = state.mode === 'listening';
   const dim = !!state.dim;
   const text = (state.text ?? '').trim();
   const right = (state.right ?? '').trim();
   const k = sizeScale(textSize);
-  const ink = (n: number) => lvl(n, userLevel);
+  const ink = (n: number) => `rgb(0,${inkByte(n)},0)`;
   const palette = hudJarvisPalette(styleId, night, opts.design);
   const tagLevel = palette.label;
   const bodyLevel = dim ? Math.max(palette.rule, palette.body - 3) : palette.body;
@@ -619,19 +619,30 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
     const bodyFont = fontCss('chivo', bodyCap, 500);
     const baseY = Math.round(yMid + bodyCap / 2);
     const optMid = baseY - bodyCap / 2;
+    const words = isListen ? 'LISTENING' : (text || 'SPEAK…').toUpperCase();
+    const rightStr = right ? ` · ${right.toUpperCase()}` : '';
+    // Small projected outline text loses thin stems after quantization. Use the existing integer-pixel
+    // glyphs here at the deepest settings, keeping the outline font for characters outside that bitmap.
+    const bitmapText = crisp && Array.from(`${words}${right}`).every(ch => getSciMap().has(ch.codePointAt(0)!));
+    const measure = (string: string) => bitmapText ? sciWidth(string) : Math.ceil(ctx.measureText(string).width);
+    const print = (string: string, x: number, level: number) => {
+      ctx.fillStyle = ink(level);
+      if (bitmapText) drawSciText(ctx, string, x, optMid, 'left', availW);
+      else ctx.fillText(string, x, baseY);
+    };
 
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     ctx.font = tagFont;
-    const tagW = Math.ceil(ctx.measureText('JARVIS').width);
+    const tagW = measure('JARVIS');
     const pipW = 8;
     const sepTxt = ' · ';
     ctx.font = bodyFont;
-    const sepW = Math.ceil(ctx.measureText(sepTxt).width);
-    const rightStr = right ? ` · ${right.toUpperCase()}` : '';
-    const rightW = rightStr ? Math.ceil(ctx.measureText(rightStr).width) : 0;
-    const bodyTxt = fitText(ctx, isListen ? 'LISTENING' : (text || 'SPEAK…').toUpperCase(), availW - pipW - tagW - sepW - rightW - 20);
-    const bodyW = Math.ceil(ctx.measureText(bodyTxt).width);
+    const sepW = measure(sepTxt);
+    const rightW = measure(rightStr);
+    const bodyWidth = availW - pipW - tagW - sepW - rightW - 20;
+    const bodyTxt = bitmapText ? fitSci(words, bodyWidth) : fitText(ctx, words, bodyWidth);
+    const bodyW = measure(bodyTxt);
 
     const totalW = pipW + tagW + sepW + bodyW + rightW;
     const x0 = Math.round(cx - totalW / 2);
@@ -643,36 +654,41 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
 
     // Faceted 4-point diamond pip (outline in Listening & Night, filled in Day Active)
     const dx = x0 + 2.5, dy = optMid, dr = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(dx, dy - dr);
-    ctx.lineTo(dx + dr, dy);
-    ctx.lineTo(dx, dy + dr);
-    ctx.lineTo(dx - dr, dy);
-    ctx.closePath();
-    if (!night && !isListen) {
+    if (crisp) {
+      const dotX = Math.round(dx), dotY = Math.round(dy);
       ctx.fillStyle = ink(palette.mark);
-      ctx.fill();
+      for (let row = -2; row <= 2; row++) {
+        const half = 2 - Math.abs(row);
+        if (!night && !isListen) ctx.fillRect(dotX - half, dotY + row, 2 * half + 1, 1);
+        else {
+          ctx.fillRect(dotX - half, dotY + row, 1, 1);
+          ctx.fillRect(dotX + half, dotY + row, 1, 1);
+        }
+      }
     } else {
-      ctx.strokeStyle = ink(palette.mark);
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - dr);
+      ctx.lineTo(dx + dr, dy);
+      ctx.lineTo(dx, dy + dr);
+      ctx.lineTo(dx - dr, dy);
+      ctx.closePath();
+      if (!night && !isListen) {
+        ctx.fillStyle = ink(palette.mark);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = ink(palette.mark);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
     }
 
     ctx.font = tagFont;
-    ctx.fillStyle = ink(tagLevel);
-    ctx.fillText('JARVIS', x0 + pipW, baseY);
+    print('JARVIS', x0 + pipW, tagLevel);
 
     ctx.font = bodyFont;
-    ctx.fillStyle = ink(palette.rule);
-    ctx.fillText(sepTxt, x0 + pipW + tagW, baseY);
-
-    ctx.fillStyle = ink(bodyLevel);
-    ctx.fillText(bodyTxt, x0 + pipW + tagW + sepW, baseY);
-
-    if (rightStr) {
-      ctx.fillStyle = ink(bodyLevel);
-      ctx.fillText(rightStr, x0 + pipW + tagW + sepW + bodyW, baseY);
-    }
+    print(sepTxt, x0 + pipW + tagW, palette.rule);
+    print(bodyTxt, x0 + pipW + tagW + sepW, bodyLevel);
+    if (rightStr) print(rightStr, x0 + pipW + tagW + sepW + bodyW, bodyLevel);
   }
   ctx.restore();
 }
@@ -715,6 +731,7 @@ export function paintHudJarvisTiles(
 ): number[][] {
   const full = tilesToFull(baseTiles);
   const userLevel = opts.userLevel ?? INK_MAX;
+  const crisp = opts.crisp || opts.night || userLevel <= HUD_CRISP_START;
   const textSize = opts.textSize ?? 'normal';
   const isVlIdleOneRow = styleId === 'vector-ledger'
     && state.mode === 'listening'
@@ -728,9 +745,13 @@ export function paintHudJarvisTiles(
     c2d.fillStyle = '#000000';
     c2d.fillRect(rect.x, rect.y, rect.w, rect.h);
     // The base tiles already carry their output levels. Dim only the newly rasterized caption.
-    drawHudJarvisPanel(c2d, styleId, state, { ...opts, userLevel: INK_MAX });
+    drawHudJarvisPanel(crisp ? crispHudContext(c2d) : c2d, styleId, state, { ...opts, crisp, night: crisp });
     c2d.restore();
     const rgba = c2d.getImageData(rect.x, rect.y, rect.w, rect.h).data;
+    if (crisp) {
+      writeHudMask(rgba, hudMaskInk(userLevel, !!opts.night), full, rect.w, rect.h, W, rect.y * W + rect.x);
+      return fullToTiles(full);
+    }
     let lit = 0;
     for (let y = 0; y < rect.h; y++) {
       for (let x = 0; x < rect.w; x++) {
@@ -744,7 +765,7 @@ export function paintHudJarvisTiles(
   }
   // Software fallback for headless unit-test stubs without a real 2D canvas rasterizer.
   const palette = hudJarvisPalette(styleId, opts.night ?? false, opts.design);
-  const ink = scaleGlassPixel(inkByte(palette.label), userLevel);
+  const ink = crisp ? hudMaskInk(userLevel, !!opts.night) : scaleGlassPixel(inkByte(palette.label), userLevel);
   const surface = new Surface('scientifica', ink);
   surface.pixels.set(full);
   surface.rect(rect.x, rect.y, rect.w, rect.h, 0);
