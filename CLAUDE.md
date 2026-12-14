@@ -111,6 +111,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker jarvis-home (Antigravity Gemini 4 Neon, task `task_99d4af442dcc`, NOT merged): fixed Jarvis home
+  on every glasses screen (Row 0 middle on lists/Reader papers/Action Menu, bottom footer bar on text pages & Markets
+  detail, and Eugene's approved per-style HUD homes across all seven HUD styles in `app/src/hud-home/styles/jarvis-panel.ts`),
+  steady `Jarvis` listening state, 1.5 s in-place initial-wake `Not a command`, and non-flashing dim `…` on follow-up
+  chatter. Verified in the official G2 simulator across all 7 HUD styles (Day & Night, Listening & Active), `tsc`, Vite
+  build, and full `npm test` (`2,080 passed, 2 skipped, 0 failed` pre-merge; re-verified on merged `main` `222edcd`). Open:
+  physical G2 check, merge, and beta release.
 - 2026-12-14 UTC worker g2-animation (Codex GPT-6.2 Sol, task `task_5a25b5c60ab6`, NOT merged): five native
   Jarvis reveal steps over the complete Veil Meridian HUD took 308 ms paced in the official simulator.
   Small-image and hybrid comparisons went to Telegram. See [docs/g2-animation.md](docs/g2-animation.md).

@@ -10,6 +10,7 @@ import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, typ
 import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
+import { paintHudJarvisTiles, type HudJarvisState } from './styles/jarvis-panel';
 import { hudTextFilter } from './hud-fonts';
 import { applyOverrides, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
 import { HUD_DESIGN } from './hud-design';
@@ -264,6 +265,16 @@ export function createHudHome(deps: HudHomeDeps) {
       return ball !== before;
     },
     ballModule: () => deps.modules()[(clampBall(), ball)],
+    paintJarvis(baseTiles: readonly (readonly number[])[], state: HudJarvisState): number[][] {
+      const canvas = deps.canvas();
+      const inp = inputs();
+      return paintHudJarvisTiles(baseTiles, canvas?.ctx, current.id, state, {
+        night: nightState(inp).night,
+        textSize,
+        perspective: textPerspectiveOf(overridesOf.get(current.id)),
+        userLevel: deps.inkLevel(),
+      });
+    },
     frame(): HudFrame {
       let canvas = deps.canvas();
       if (!canvas) canvas = fallback ??= softCanvas();
