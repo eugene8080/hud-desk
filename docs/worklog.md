@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.335 (app only, bridge 1.0.334): worker jarvis-home (Antigravity Gemini 4 Neon, 03ddb21) merged. Jarvis homes: row 0 middle on lists, Reader paper lists and the Action Menu; the bottom status bar on text pages and Markets detail; steady listening marker; Not a command only after the initial wake (1.5 s, in place); follow-up chatter a dim ellipsis (Eugene: the screen kept flashing Not a command). HUD: Eugene's picks after two review rounds: Vector Ledger and Capital Maven the round-1 caliper bracket under the rail; Veil Meridian the round-1 text-only sub-canopy arc moved up, with JARVIS · LISTENING; Archival Index, Smoked Optics, Phosphor Strata and Prism Chassis the round-2 text-first aligned captions; one caption-tile repaint per state. Same day worker g2-animation (93fea1f, docs/g2-animation.md) studied OcuClaw and Glyph source and measured a five-step native text reveal at about 13 steps/s in the simulator. Full suite 2,080 passed, 2 skipped (worker). Open: his G2 check; the activation animation choice.
+
 2026-12-14 UTC worker jarvis-home (Antigravity Gemini 4 Neon, task `task_99d4af442dcc`, NOT merged). Gave Hey Jarvis one
 fixed, non-flashing home on every glasses screen and removed the flashing "Jarvis not a command" behaviour. Part A
 (`app/src/wake-word.ts`, `app/src/wake-targets.ts`, `app/src/main.ts`): module lists, Reader paper headline lists,
