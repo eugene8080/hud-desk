@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC beta 1.0.352 (app only, bridge 1.0.351): Head motion test in Diagnostics; Sodium Haze head-motion test switch.
 - 2026-12-14 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_f2ed9088f79c`, NOT merged): added a
   seven-pose G2 head-motion probe and an optional Sodium Haze motion HUD. The official simulator rejected
   native IMU control. Synthetic reports verified the display flow. Physical G2 calibration is open.
@@ -1514,7 +1515,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.351. When Even Hub
+  1.0.352. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
