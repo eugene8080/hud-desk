@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.345**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-11. Current beta: **1.0.346**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -840,5 +840,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.345: Vector Ledger: a spinning frosted iris beside Jarvis: listening, bottom left; idle spin can be turned off in Hey Jarvis settings.
+1.0.346: Jarvis opening animation beside Starting HUD Desk while the app connects (Settings > Glasses display > Opening animation).
 <!-- whatsnew:end -->

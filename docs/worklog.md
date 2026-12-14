@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.346 (app only, bridge 1.0.334): worker boot-jarvis (Antigravity Gemini 4 Neon, 7d72e39) merged, Eugene approved the concept: the opening page shows Wireframe Resolve (a wireframe that draws itself and resolves into the Frosted Iris, 144x96 image) beside native Starting HUD Desk and Connecting while the app connects; the 2-container bootstrap page is unchanged and the animation is cut the moment the first real screen is ready; Settings > Glasses display > Opening animation (on by default, nine languages). The Even app's own pre-launch line Starting HUD Desk cannot be drawn into (no SDK API; zero lit pixels in the simulator before our startup page). Simulator start-to-first-screen with it off vs on: 107 vs 104 ms, 449 vs 448 ms, 885 vs 844 ms at 50 / 400 / 800 ms bridge delays. Full suite 2,151 passed, 2 skipped (worker). Open: his G2 check and the Diagnostics startup line.
+
 2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, task `task_c333f079b8c6`, NOT merged). Added an original
 Jarvis opening animation when HUD Desk starts on the G2 glasses (`app/src/boot-jarvis.ts`, `app/src/main.ts`,
 `app/index.html`, all 9 `app/src/i18n/*.ts`). Host launch screen finding: the `"Starting HUD Desk"` line Eugene sees
