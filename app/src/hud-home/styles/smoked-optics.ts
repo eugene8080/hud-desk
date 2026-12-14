@@ -587,20 +587,6 @@ function grainHash(x: number, y: number): number {
 }
 
 // ---- Formatting helpers ------------------------------------------------------------------
-const BAR_SHORT: Record<string, string> = {
-  'claude.5h': 'CL 5H',
-  'claude.week': 'CL 1W',
-  'claude.fable': 'CL FA',
-  'codex.5h': 'CX 5H',
-  'codex.week': 'CX',
-  'cursor.plan': 'CR',
-  'cursor.auto': 'CR AU',
-  'cursor.api': 'CR AP',
-  'agy.gemini.5h': 'AG 5H',
-  'agy.gemini.week': 'AG',
-  'agy.other.week': 'AG 1W',
-};
-
 function condLabel(cond: string | null, fallback: string): string {
   if (cond === 'cloud') return 'CLOUDY';
   if (cond === 'sun') return 'CLEAR';
@@ -983,12 +969,15 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
     if (!slot) continue;
     const f = frame.resolve(slot);
     const b = clampLevel(slot.brightness);
-    let lbl = BAR_SHORT[slot.field] ?? f.short.toUpperCase();
+    const usage = frame.hud.FIELD[slot.field]?.group === 'LLM usage';
+    let lbl = f.short.toUpperCase();
     const lblMaxW = barTrackX - barLabelX - 2;
-    if (size !== 'normal' && measureMixed(lbl, blexM, barCap, cjk) > lblMaxW) {
+    if ((usage || size !== 'normal') && measureMixed(lbl, blexM, barCap, cjk) > lblMaxW) {
       lbl = lbl.replace(/\s+/g, '');
     }
-    drawMixedText(ctx, report, frame, cjk, slot.id, lbl, barLabelX, row.y, { id: 'blexmono', cap: barCap, wt: 400 }, 'left', lblMaxW, b);
+    const labelWidth = measureMixed(lbl, blexM, barCap, cjk);
+    const labelCap = usage && labelWidth > lblMaxW ? barCap * (lblMaxW - 0.25) / labelWidth : barCap;
+    drawMixedText(ctx, report, frame, cjk, slot.id, lbl, barLabelX, row.y, { id: 'blexmono', cap: labelCap, wt: 400 }, 'left', lblMaxW, b);
 
     const trackLvl = scaleBright(b, 3, 15);
     drawCapsule(ctx, barTrackX, row.y - 1.1, barTrackW, 2.2, frame.ink(trackLvl));

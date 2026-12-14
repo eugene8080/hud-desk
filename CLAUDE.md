@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker usage-labels (Codex GPT-6.2 Sol, task `task_85484a121d11`, NOT merged): all seven HUD
+  styles use the shared provider and reset interval labels. Archival Index's official simulator screenshot went to
+  Telegram. [Usage label catalogue](docs/hud-home/README.md#field-catalogue)
 - 2026-12-14 UTC worker minimal-hud-concepts (Antigravity Gemini 4 Neon, task `task_1a98b2d745fd`, NOT merged): six
   original minimalist 3-box HUD concepts (`01 Twin Bracket`, `02 Quiet Monolith`, `03 Horizon Slit`, `04 Sidecar Dial`,
   `05 Whisper Margin`, `06 Dual Shard`) — 2 small static boxes + 1 animated `<= 192×96` box (`~8 fps`, `33.7–43.8 KB`

@@ -219,13 +219,6 @@ function getFallbackTable(hud: HudRenderer): ParsedFallback | null {
   return parsed;
 }
 
-const METER_LABEL: Record<string, string> = {
-  'claude.5h': 'CL 5H', 'claude.week': 'CL 1W', 'claude.fable': 'CL FA',
-  'codex.5h': 'CX 5H', 'codex.week': 'CX',
-  'cursor.plan': 'CR', 'cursor.auto': 'CR AU', 'cursor.api': 'CR API',
-  'agy.gemini.5h': 'AG 5H', 'agy.gemini.week': 'AG', 'agy.other.week': 'AG CG',
-};
-
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const lv = (b: number, d: number) => clamp(Math.round(b + d), 1, 15);
 const rgbInk = (inkHex: string): [number, number, number] => {
@@ -818,7 +811,7 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const ty = 88 + i * 23;
     const cap = capForFarFloor(+(4.9 * k).toFixed(2), leftH, u0 + rowU);
     const font: FontCfg = { kind: 'chivo', cap, wt: 550 };
-    let tag = (METER_LABEL[s.field] ?? r.short).toUpperCase();
+    let tag = r.short.toUpperCase();
     let valStr = r.full.toUpperCase();
     if (size !== 'normal' && measureMixed(tag, font) + 3.5 + measureMixed(valStr, font) > rowU) {
       tag = tag.replace(/\s+/g, '');

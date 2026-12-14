@@ -159,21 +159,6 @@ export function anchorHaloLevel(_x: number, _y: number, _cx: number, _cy: number
   return 0;
 }
 
-// Short labels tuned for Rain Archive's compact usage column while falling back cleanly to the field's own short label.
-const USAGE_SHORT: Record<string, string> = {
-  'claude.5h': 'CL 5H',
-  'claude.week': 'CL 1W',
-  'claude.fable': 'CL FA',
-  'codex.5h': 'CX 5H',
-  'codex.week': 'CX',
-  'cursor.plan': 'CR',
-  'cursor.auto': 'CR AU',
-  'cursor.api': 'CR AP',
-  'agy.gemini.5h': 'AG',
-  'agy.gemini.week': 'AG 1W',
-  'agy.other.week': 'AG CG',
-};
-
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const hasNonAscii = (s: string) => /[^\x20-\x7e\u00b0\u00b7\u2026]/.test(s);
 
@@ -693,21 +678,24 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
     const y = spec.barYs[i];
     const f = showVal(s);
     const ratio = fieldRatio(s, f, hud);
-    const warn = f.value !== null && /^(claude|codex|cursor|agy)\./.test(s.field) && f.value >= 80;
-    let lbl = (USAGE_SHORT[s.field] ?? f.short ?? '').toUpperCase();
+    const usage = hud.FIELD[s.field]?.group === 'LLM usage';
+    const warn = f.value !== null && usage && f.value >= 80;
+    let lbl = f.short.toUpperCase();
     const lv = warn ? 15 : s.brightness;
     let valTxt = f.type === 'pct' ? (f.full || f.text) : f.text;
     const barLblMax = spec.barX - spec.textLeft - 3;
-    if (isScaled && measureMixed(lbl, spec.barCap, 'blexmono', hud, pxFont) > barLblMax) {
+    if ((usage || isScaled) && measureMixed(lbl, spec.barCap, 'blexmono', hud, pxFont) > barLblMax) {
       lbl = lbl.replace(/\s+/g, '');
     }
+    const labelWidth = measureMixed(lbl, spec.barCap, 'blexmono', hud, pxFont);
+    const labelCap = usage && labelWidth > barLblMax ? spec.barCap * (barLblMax - 0.25) / labelWidth : spec.barCap;
     const barValMax = isScaled ? Math.max(16, spec.barValX - barRightEdge - 2) : 42;
     if (isScaled && valTxt.endsWith('%') && measureMixed(valTxt, spec.barCap, 'blexmono', hud, pxFont) > barValMax) {
       valTxt = valTxt.slice(0, -1);
     }
     const barLblLvl = scaledLvl(Math.max(2, lv - 2), lv);
     const barValLvl = scaledLvl(lv, lv);
-    drawMixedText(ctx, hud, ink, report, pxFont, s.id, lbl, spec.textLeft, y, spec.barCap, barLblMax, 'left', barLblLvl, 'blexmono', 400, scaledBoost(barLblLvl));
+    drawMixedText(ctx, hud, ink, report, pxFont, s.id, lbl, spec.textLeft, y, labelCap, barLblMax, 'left', barLblLvl, 'blexmono', 400, scaledBoost(barLblLvl));
     drawDotMatrixBar(ctx, ink, spec, spec.barX, y, ratio, lv);
     drawMixedText(ctx, hud, ink, report, pxFont, s.id, valTxt, spec.barValX, y, spec.barCap, barValMax, 'right', barValLvl, 'blexmono', 400, scaledBoost(barValLvl));
     rec(s, spec.textLeft, y - 4, spec.barValX, y + 4);

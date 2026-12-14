@@ -178,21 +178,6 @@ export const VEIL_MERIDIAN_DESIGN: HudDesign = {
   slots: VEIL_MERIDIAN_SLOTS,
 };
 
-// Concept-faithful compact labels for usage bars; any other field uses its catalogue short label.
-const METER_LABEL: Record<string, string> = {
-  'claude.5h': 'CL 5H',
-  'claude.week': 'CL 1W',
-  'claude.fable': 'CL FA',
-  'codex.5h': 'CX 5H',
-  'codex.week': 'CX',
-  'cursor.plan': 'CR',
-  'cursor.auto': 'CR AU',
-  'cursor.api': 'CR API',
-  'agy.gemini.5h': 'AG 5H',
-  'agy.gemini.week': 'AG',
-  'agy.other.week': 'AG CG',
-};
-
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const lv = (b: number, d: number) => clamp(Math.round(b + d), 1, 15);
 const dimTrack = (b: number) => clamp(Math.round(b * 0.25), 1, 4);
@@ -765,11 +750,16 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const barW = Math.min(meta.w ?? 72, 154 - x0);
     const meterCap = +(meta.cap * k).toFixed(2);
     const font: LocalFont = { family: 'blexmono', cap: meterCap };
-    let label = METER_LABEL[s.field] ?? (r.short || s.field).toUpperCase();
+    let label = (r.short || s.field).toUpperCase();
     let valStr = r.full;
-    const textY = sy - 3.5;
+    // Give scaled usage captions an extra pixel of clearance from the preceding track.
+    const scaledUsage = size !== 'normal' && f.hud.FIELD[s.field]?.group === 'LLM usage';
+    const textY = sy - (scaledUsage ? 2.5 : 3.5);
     const slope = crescentSlope(sy, 'left', mode);
     const textMaxW = size === 'normal' ? Math.max(barW, 88) : barW;
+    if (scaledUsage) {
+      label = label.replace(/ /g, '');
+    }
     if (size !== 'normal' && measureLocal(`${label} ${valStr}`, font, f.hud, fallback) > textMaxW) {
       label = label.replace(/\s+/g, '');
       if (measureLocal(`${label} ${valStr}`, font, f.hud, fallback) > textMaxW && valStr.endsWith('%')) {

@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker usage-labels (Codex GPT-6.2 Sol, task `task_85484a121d11`, NOT merged). All seven HUDs
+take their usage labels from the shared field catalogue. The bridge confirms five-hour and weekly windows,
+including Fable's weekly window, and monthly windows for the Cursor total and its two model buckets. Narrow
+columns keep the reset suffix by removing the space and fitting the label to the existing track. Veil Meridian
+shifts larger usage captions one pixel to clear the preceding track. Archival Index in Demo mode showed
+`CL 5H`, `CL 1W`, `CX 1W`, `CR MO` and `AG 5H` in the official G2 simulator. Its glasses WebView screenshot
+was sent to Telegram. Updated Demo goldens `capital-maven.png`, `phosphor-strata.png`, `prism-chassis.png`,
+`rain-archive.png`, `smoked-optics.png`, `vector-ledger.png` and `veil-meridian.png` in `tests/golden/hud/`.
+TypeScript, the production app build, all seven golden comparisons, and the full suite (2,128 passed, 2 skipped)
+passed. The fit regression exercised all 11 fields in the usage meters at Normal, Large and Larger, at normal
+brightness and dimming 14. Physical G2 verification, coordinator merge and beta release remain open.
+[Usage label catalogue](hud-home/README.md#field-catalogue)
+
 2026-12-14 UTC worker minimal-hud-concepts (Antigravity Gemini 4 Neon, task `task_1a98b2d745fd`, NOT merged). Created
 concept art and hardware-exact 3-box G2 specs for six original minimalist HUD directions (**01 Twin Bracket**,
 **02 Quiet Monolith**, **03 Horizon Slit**, **04 Sidecar Dial**, **05 Whisper Margin**, **06 Dual Shard**), each using

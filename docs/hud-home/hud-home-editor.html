@@ -734,23 +734,22 @@ const HUD = (() => {
   // ---- Field catalogue ("complications") -------------------------------------------------
   // type: pct | count | dur | clock | num | chg | temp | bool | cond | text | list | rose | modules
   // get(data, params) returns a number, null (no data), or { value, text, short } for special cases.
-  // Labels follow the Garmin faces where they match: "Claude 5-hour usage" / 5H, "Humidity",
-  // "Wind speed", "Chance of rain".
+  // The usage short labels are shared by all glasses styles. Their intervals follow the bridge's /api/usage windows.
   const U = (k) => (d) => (d.usage && isNum(d.usage[k]) ? d.usage[k] : null);
   const W_ = (k) => (d) => (d.weather && isNum(d.weather[k]) ? d.weather[k] : null);
   const usageZones = { hi: [80, 100] };
   const FIELDS = [
-    { id: "claude.5h", group: "LLM usage", label: "Claude 5-hour usage", short: "5H", type: "pct", zones: usageZones, get: U("claude5h") },
-    { id: "claude.week", group: "LLM usage", label: "Claude weekly usage", short: "1W", type: "pct", zones: usageZones, get: U("claudeWeek") },
-    { id: "claude.fable", group: "LLM usage", label: "Claude Fable weekly usage", short: "FA", type: "pct", zones: usageZones, get: U("claudeFable") },
-    { id: "codex.5h", group: "LLM usage", label: "Codex 5-hour usage", short: "CX5H", type: "pct", zones: usageZones, get: U("codex5h") },
-    { id: "codex.week", group: "LLM usage", label: "Codex weekly usage", short: "CX1W", type: "pct", zones: usageZones, get: U("codexWeek") },
-    { id: "cursor.plan", group: "LLM usage", label: "Cursor plan usage (monthly)", short: "PLAN", type: "pct", zones: usageZones, get: U("cursorPlan") },
-    { id: "cursor.auto", group: "LLM usage", label: "Cursor Auto usage", short: "AUTO", type: "pct", zones: usageZones, get: U("cursorAuto") },
-    { id: "cursor.api", group: "LLM usage", label: "Cursor API usage", short: "API", type: "pct", zones: usageZones, get: U("cursorApi") },
-    { id: "agy.gemini.5h", group: "LLM usage", label: "Antigravity Gemini 5-hour usage", short: "GM5H", type: "pct", zones: usageZones, get: U("agyGemini5h") },
-    { id: "agy.gemini.week", group: "LLM usage", label: "Antigravity Gemini weekly usage", short: "GM1W", type: "pct", zones: usageZones, get: U("agyGeminiWeek") },
-    { id: "agy.other.week", group: "LLM usage", label: "Antigravity Claude + GPT weekly usage", short: "AG1W", type: "pct", zones: usageZones, get: U("agyOtherWeek") },
+    { id: "claude.5h", group: "LLM usage", label: "Claude 5-hour usage", short: "CL 5H", type: "pct", zones: usageZones, get: U("claude5h") },
+    { id: "claude.week", group: "LLM usage", label: "Claude weekly usage", short: "CL 1W", type: "pct", zones: usageZones, get: U("claudeWeek") },
+    { id: "claude.fable", group: "LLM usage", label: "Claude Fable weekly usage", short: "CLF 1W", type: "pct", zones: usageZones, get: U("claudeFable") },
+    { id: "codex.5h", group: "LLM usage", label: "Codex 5-hour usage", short: "CX 5H", type: "pct", zones: usageZones, get: U("codex5h") },
+    { id: "codex.week", group: "LLM usage", label: "Codex weekly usage", short: "CX 1W", type: "pct", zones: usageZones, get: U("codexWeek") },
+    { id: "cursor.plan", group: "LLM usage", label: "Cursor plan usage (monthly)", short: "CR MO", type: "pct", zones: usageZones, get: U("cursorPlan") },
+    { id: "cursor.auto", group: "LLM usage", label: "Cursor Auto usage", short: "CRC MO", type: "pct", zones: usageZones, get: U("cursorAuto") },
+    { id: "cursor.api", group: "LLM usage", label: "Cursor API usage", short: "CRO MO", type: "pct", zones: usageZones, get: U("cursorApi") },
+    { id: "agy.gemini.5h", group: "LLM usage", label: "Antigravity Gemini 5-hour usage", short: "AG 5H", type: "pct", zones: usageZones, get: U("agyGemini5h") },
+    { id: "agy.gemini.week", group: "LLM usage", label: "Antigravity Gemini weekly usage", short: "AG 1W", type: "pct", zones: usageZones, get: U("agyGeminiWeek") },
+    { id: "agy.other.week", group: "LLM usage", label: "Antigravity Claude + GPT weekly usage", short: "AGO 1W", type: "pct", zones: usageZones, get: U("agyOtherWeek") },
 
     { id: "time.clock", group: "Time", label: "Time (hours and minutes)", short: "TIME", type: "clock", get: (d) => hm(d.time) },
     { id: "time.seconds", group: "Time", label: "Seconds", short: "SEC", type: "count", max: 60, get: (d) => (isNum(d.seconds) ? d.seconds : null) },

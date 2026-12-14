@@ -576,7 +576,9 @@ export function drawTrack1Scaled(
       const ly = y0 - 4 - th / 2;
       let lbl = up(f.short);
       let val = f.full;
-      if (textWidth(lbl, L, frame.hud, cjk) > w * 0.48 && lbl.includes(' ')) lbl = lbl.split(' ')[0];
+      if (textWidth(lbl, L, frame.hud, cjk) > w * 0.48 && lbl.includes(' ')) {
+        lbl = frame.hud.FIELD[s.field]?.group === 'LLM usage' ? lbl.replace(/ /g, '') : lbl.split(' ')[0];
+      }
       if (val.endsWith('%') && textWidth(val, V, frame.hud, cjk) > w * 0.50) val = val.slice(0, -1);
       drawOutText(ctx, frame, R, cjk, s.id, lbl, x0, ly, L, textLvl(b, 2), 'left', w * 0.48);
       drawOutText(ctx, frame, R, cjk, s.id, val, x0 + w, ly, V, textLvl(b, 3), 'right', w * 0.50);
