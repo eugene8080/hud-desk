@@ -1002,6 +1002,8 @@ export const ja: Record<Key, string> = {
   hudElReadout: '表示',
   hudElBlock: 'ブロック',
   hudElHeader: 'ヘッダー',
+  hudElLadder: '目盛り',
+  hudElPills: 'バッジ',
   hudElModuleBar: 'モジュールバー',
   hudSlotRow: '{0}{1}: {2}',
   hudStyleLabel: 'HUD スタイル',

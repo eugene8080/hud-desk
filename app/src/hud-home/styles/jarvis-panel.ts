@@ -18,6 +18,7 @@ import { drawWarpedRun, type TextWarpSpec } from './text-warp';
 import { leftArcX, veilMessageRows, veilSideWarp } from './veil-meridian';
 import { archivalMessageRows } from './rain-archive';
 import { smokedOpticsMessagePaneContains, smokedOpticsMessagePaneWash, smokedOpticsMessageRows } from './smoked-optics';
+import { sodiumHazeJarvisContains, sodiumHazeJarvisDayFill, sodiumHazeJarvisMetrics } from './sodium-haze';
 import type { HudStyleId } from './types';
 
 export type HudJarvisMode = 'listening' | 'live' | 'final' | 'followup';
@@ -66,6 +67,7 @@ export const HUD_JARVIS_RECTS: Record<HudStyleId, { x: number; y: number; w: num
   'veil-meridian':   veilJarvisLayout('normal', false, 'full').rect,
   'prism-chassis':   PRISM_JARVIS_BOUNDS,
   'smoked-twin':     smokedTwinLayout('fast-top').jarvisRect,
+  'sodium-haze':     sodiumHazeJarvisLayout('normal').rect,
 };
 
 // Exact Vector Ledger MSG list row geometry across Normal / Large / Larger (matches hud-pure.mjs & track1-scaled.ts).
@@ -109,6 +111,14 @@ function smokedOpticsJarvisLayout(textSize: HudTextSize, idle: boolean): MsgJarv
   return {
     ...layout, irisCy, rect: { x, y: top, w, h: 271 - top },
     dayFill: smokedOpticsMessagePaneWash, replaceAt: smokedOpticsMessagePaneContains,
+  };
+}
+
+function sodiumHazeJarvisLayout(textSize: HudTextSize): MsgJarvisLayout {
+  return {
+    ...sodiumHazeJarvisMetrics(textSize),
+    dayFill: sodiumHazeJarvisDayFill,
+    replaceAt: sodiumHazeJarvisContains,
   };
 }
 
@@ -178,6 +188,7 @@ const msgJarvisLayouts = new Map<HudStyleId, (size: HudTextSize, idle: boolean, 
   ['phosphor-strata', phosphorJarvisLayout],
   ['veil-meridian', veilJarvisLayout],
   ['smoked-optics', smokedOpticsJarvisLayout],
+  ['sodium-haze', sodiumHazeJarvisLayout],
 ]);
 
 export const hasBottomLeftJarvis = (styleId: HudStyleId): boolean => msgJarvisLayouts.has(styleId);
@@ -230,6 +241,8 @@ export function hudJarvisPalette(style: HudStyleId, night: boolean, design?: Hud
       return { label: 15, body: 14, rule: 8, mark: 12 };
     case 'smoked-twin':
       return { label: 15, body: 15, rule: night ? 10 : 6, mark: 15 };
+    case 'sodium-haze':
+      return { label: 15, body: 14, rule: 6, mark: 12 };
     default:
       return { label: 12, body: 12, rule: 6, mark: 8 };
   }

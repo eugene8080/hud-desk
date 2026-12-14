@@ -395,11 +395,11 @@ test('the rail ball starts on the module last open and wraps in both directions'
   assert.equal(d.module, 2, 'the module last open stays bracketed');
 });
 
-test('all eight HUD styles draw both ends of the rail after a wrap', () => {
+test('all nine HUD styles draw both ends of the rail after a wrap', () => {
   for (const modules of [['coding', 'email', 'chat', 'reader', 'ai', 'markets'], ['reader', 'ai', 'markets']]) {
     const { hud } = controller({ modules: () => modules, active: () => modules[0] });
     const styles = hud.styles();
-    assert.equal(styles.length, 8);
+    assert.equal(styles.length, 9);
     for (const style of styles) {
       hud.setStyle(style.id);
       hud.resetBall();

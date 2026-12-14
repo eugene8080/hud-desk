@@ -1009,6 +1009,8 @@ export const ko: Record<Key, string> = {
   hudElReadout: '표시',
   hudElBlock: '영역',
   hudElHeader: '상단',
+  hudElLadder: '눈금',
+  hudElPills: '배지',
   hudElModuleBar: '모듈 막대',
   hudSlotRow: '{0} {1}: {2}',
   hudStyleLabel: 'HUD 스타일',

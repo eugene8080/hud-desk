@@ -308,6 +308,7 @@ test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
     'veil-meridian': 0,
     'prism-chassis': 1,
     'smoked-twin': 2,
+    'sodium-haze': 2,
   };
   const smallSlotOf = {
     'vector-ledger': 'msgs',
@@ -318,6 +319,7 @@ test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
     'veil-meridian': 'msgs',
     'prism-chassis': 'msgs',
     'smoked-twin': 'wx_cond',
+    'sodium-haze': 'wx_cond',
   };
   const clockSlotOf = {
     'vector-ledger': 'time',
@@ -328,6 +330,7 @@ test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
     'veil-meridian': 'time',
     'prism-chassis': 'time',
     'smoked-twin': 'clock',
+    'sodium-haze': 'clock',
   };
 
   for (const style of home.styles()) {
@@ -411,7 +414,7 @@ test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
         // Small text strictly grows Normal -> Large -> Larger (measured per character so fixed-width ellipses
         // and tilted perspective bounding boxes do not mask the real glyph growth).
         const wpc = rep => {
-          const r = id === 'smoked-twin'
+          const r = id === 'smoked-twin' || id === 'sodium-haze'
             ? rep.texts.find(t => t.slot === smallSlotOf[id] && t.text.trim().length >= 4)
             : rep.texts.find(t => t.slot === smallSlotOf[id] && t.text.includes('Alex'));
           assert.ok(r, `${id}: expected small text run in ${smallSlotOf[id]}`);

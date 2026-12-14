@@ -319,12 +319,20 @@ test('Night mode Off matches all 7 Demo goldens byte-for-byte; Night strips pane
         assert.equal(r.inverted, false, `Phosphor Strata Night ${r.slot}("${r.text}") must not be an inverted knockout fill`);
         assert.equal(r.fill, 0, `Phosphor Strata Night ${r.slot}("${r.text}") interior must be L0`);
       }
-    } else if (id === 'smoked-optics' || id === 'smoked-twin') {
+    } else if (id === 'smoked-optics' || id === 'smoked-twin' || id === 'sodium-haze') {
       assertTextContrast(nightPixels, nightFrame.report, { width: W, height: H, minContrast: 8, maxFill: 0, label: `${id} Night` });
-      const headers = new Set(id === 'smoked-twin' ? ['clock', 'date', 'msg_cnt', 'code_cnt', 'modules'] : ['clock', 'date', 'mtg_title', 'mtg_in', 'modules']);
-      assertTextContrast(nightPixels, { ...nightFrame.report, texts: nightFrame.report.texts.filter(t => headers.has(t.slot)) }, {
+      const headers = new Set(id === 'smoked-twin' ? ['clock', 'date', 'msg_cnt', 'code_cnt', 'modules']
+        : id === 'sodium-haze' ? ['clock', 'date', 'mtg_title', 'mtg_in', 'alert', 'modules']
+          : ['clock', 'date', 'mtg_title', 'mtg_in', 'modules']);
+      const rows = assertTextContrast(nightPixels, { ...nightFrame.report, texts: nightFrame.report.texts.filter(t => headers.has(t.slot)) }, {
         width: W, height: H, minContrast: 10, maxFill: 0, label: `${id} Night headers`,
       });
+      if (id === 'sodium-haze') {
+        for (const r of rows) {
+          assert.equal(r.inverted, false, `Sodium Haze Night ${r.slot}("${r.text}") must not be an inverted knockout fill`);
+          assert.equal(r.fill, 0, `Sodium Haze Night ${r.slot}("${r.text}") interior must be L0`);
+        }
+      }
     } else {
       const rows = measureTextContrast(nightPixels, nightFrame.report, { width: W, height: H });
       for (const r of rows) assert.equal(r.fill, 0, `${id} Night ${r.slot} has L0 background`);
@@ -336,6 +344,7 @@ test('Night mode Off matches all 7 Demo goldens byte-for-byte; Night strips pane
   assert.ok(dayLit['smoked-optics'] > 0.20 && nightLit['smoked-optics'] < 0.08, `Smoked Optics lit share drops (${dayLit['smoked-optics']} -> ${nightLit['smoked-optics']})`);
   assert.ok(dayLit['smoked-twin'] > 0.12 && nightLit['smoked-twin'] < 0.05, `Smoked Twin lit share drops (${dayLit['smoked-twin']} -> ${nightLit['smoked-twin']})`);
   assert.ok(dayLit['prism-chassis'] > 0.25 && nightLit['prism-chassis'] < 0.10, `Prism Chassis lit share drops (${dayLit['prism-chassis']} -> ${nightLit['prism-chassis']})`);
+  assert.ok(dayLit['sodium-haze'] > 0.14 && nightLit['sodium-haze'] < 0.08, `Sodium Haze lit share drops (${dayLit['sodium-haze']} -> ${nightLit['sodium-haze']})`);
 
   // Sample empty interior points (where Day had L1 fill and no text sits) -> must be L0 in Night,
   // and verify perimeter outline pixels are lit (L3-L6 or L12-L15 on urgent pill) on every former filled panel!

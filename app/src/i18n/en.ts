@@ -1032,6 +1032,8 @@ export const en = {
   hudElReadout: 'readout',
   hudElBlock: 'block',
   hudElHeader: 'header',
+  hudElLadder: 'ladder',
+  hudElPills: 'pills',
   hudElModuleBar: 'Module bar',
   hudSlotRow: '{0} {1}: {2}',
   hudStyleLabel: 'HUD style',

@@ -1009,6 +1009,8 @@ export const fr: Record<Key, string> = {
   hudElReadout: 'affichage',
   hudElBlock: 'bloc',
   hudElHeader: 'en-tête',
+  hudElLadder: 'échelle',
+  hudElPills: 'pastilles',
   hudElModuleBar: 'Barre des modules',
   hudSlotRow: '{1} {0} : {2}',
   hudStyleLabel: 'Style du HUD',
