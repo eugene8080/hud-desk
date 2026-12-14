@@ -199,6 +199,7 @@ function glassText(containers?: TextContainerProperty[]): TextContainerProperty[
 }
 function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
   const run = pageBuilds.then(async () => {
+    const foregroundRevision = wakeForegroundRevision;
     const first = new RebuildPageContainer(page as never);
     first.textObject = glassText(first.textObject);
     const json = first.toJson() as PageLike;
@@ -215,18 +216,23 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
       reserved.textObject = [...reserved.textObject ?? [], ...overlays];
       reserved.containerTotalNum = layers.length + overlays.length;
       const overlayPage = RebuildPageContainer.fromJson(fitOutgoing(`rebuild (${kind})`, reserved));
-      if (await bridge.rebuildPageContainer(overlayPage)) return true;
+      if (await bridge.rebuildPageContainer(overlayPage)) {
+        confirmWakeForeground('page rebuild', foregroundRevision);
+        return true;
+      }
     }
     const fitted = fitOutgoing(`rebuild (${kind})`, json);
     const payload = fitted === json ? first : RebuildPageContainer.fromJson(fitted);
     const accepted = await bridge.rebuildPageContainer(payload);
     if (accepted === false) logPageRejection(`rebuild (${kind})`, payload.toJson());
+    if (accepted) confirmWakeForeground('page rebuild', foregroundRevision);
     return accepted;
   });
   pageBuilds = run.catch(() => false);
   return run;
 }
 async function upgradeText(payload: TextContainerUpgrade): Promise<boolean> {
+  const foregroundRevision = wakeForegroundRevision;
   const kind = pageKind(current);
   if (payload.textColor !== 0) payload.textColor = nativeTextColor(inkLevel);
   const json = payload.toJson() as { content?: string; containerName?: string };
@@ -235,6 +241,7 @@ async function upgradeText(payload: TextContainerUpgrade): Promise<boolean> {
   const accepted = await bridge.textContainerUpgrade(send);
   // An upgrade carries one text container. Its only SDK page rule is brightness.
   if (accepted === false) logPageRejection(`text upgrade (${kind}, ${payload.containerName})`, { textObject: [send.toJson()] }, true);
+  if (accepted) confirmWakeForeground('text upgrade', foregroundRevision);
   return accepted;
 }
 let poll: ReturnType<typeof setInterval> | undefined;
@@ -1289,8 +1296,10 @@ async function show(s: Screen, reloadText = false, repaint = false) {
         new TextContainerProperty({ ...BODY, content: tr('connectingOrca'), isEventCapture: 1 }),
       ] };
       const payload = new CreateStartUpPageContainer({ ...bootstrap, textObject: glassText(bootstrap.textObject) });
+      const foregroundRevision = wakeForegroundRevision;
       const result = await bridge.createStartUpPageContainer(payload);
-      if (result !== 0) {
+      if (result === 0) confirmWakeForeground('page startup', foregroundRevision);
+      else {
         logPageRejection(`startup (bootstrap, result ${result}, needed for the glasses microphone)`, payload.toJson());
         if (!await rebuildPage(bootstrap, 'bootstrap')) {
           throw new Error(`${sessionHeading()}: native startup failed (${result}); bootstrap recovery rejected.`);
@@ -8072,7 +8081,7 @@ function openNeighbor(delta: number) {
   cached.content.onPick(i);
 }
 
-const glassEvent = (eventType: OsEventTypeList) => onEvent({ sysEvent: { eventType } } as unknown as EvenHubEvent);
+const glassEvent = (eventType: OsEventTypeList) => onEvent({ sysEvent: { eventType } } as unknown as EvenHubEvent, false);
 
 // ---- The phone's 'On your glasses' preview as the ring (Eugene, 2026-12-10: "if I tap and hold it should bring up
 // the context menu if I double tap, it should also go back ... the glasses is mainly for viewing") ----
@@ -8157,7 +8166,7 @@ function previewTap(s: Screen, at: GlassesPoint): PreviewAnswer {
   if (!appListCursor(s)) {
     // A firmware list (New Session's steps, a Coding choice menu): the firmware owns its cursor, so the row goes in
     // the click, as the firmware sends it.
-    onEvent({ listEvent: { eventType: OsEventTypeList.CLICK_EVENT, currentSelectItemIndex: row.index } } as unknown as EvenHubEvent);
+    onEvent({ listEvent: { eventType: OsEventTypeList.CLICK_EVENT, currentSelectItemIndex: row.index } } as unknown as EvenHubEvent, false);
     return { row: band };
   }
   // A page or a module on its way: the ring's click is ignored then too.
@@ -9543,8 +9552,10 @@ let wakeFollowUpSeconds = parseWakeFollowUp(null);
 let wakeFollowSeconds: number | undefined;
 let wakeFollowCaptionTimer: ReturnType<typeof setTimeout> | undefined;
 let wakeLastResult: { heard: string; result: string; until: number } | undefined;
-let wakeGlassesForeground = true;
+let wakeGlassesForeground: 'foreground' | 'background' | 'exited' = 'foreground';
+let wakeForegroundRevision = 0;
 let wakePageActive = true;
+let wakePhoneVisible = document.visibilityState !== 'hidden';
 type WakeTile = { id: number; name: string; x: number; y: number; w: number; h: number; base?: number[]; painted?: number[] };
 type WakeText = { id: number; name: string; before: string; painted: string };
 type WakeTarget = () => unknown;
@@ -9639,7 +9650,30 @@ const wakeBattery = createWakeBattery(async () => {
 }, renderWakeBattery);
 
 function wakeForeground() {
-  return wakeGlassesForeground && wakePageActive && document.visibilityState !== 'hidden';
+  return !wakeForegroundPause();
+}
+function wakeForegroundPause(): Key | undefined {
+  if (wakeGlassesForeground === 'exited') return 'wakePausedAppClosed';
+  if (!wakePhoneVisible) return 'wakePausedPhoneHidden';
+  if (!wakePageActive) return 'wakePausedPageHidden';
+  if (wakeGlassesForeground === 'background') return 'wakePausedGlassesBackground';
+}
+function setWakeGlassesForeground(state: typeof wakeGlassesForeground, cause: string) {
+  if (wakeGlassesForeground === state) return;
+  wakeGlassesForeground = state;
+  diag(`Hey Jarvis foreground: glasses ${state} (${cause})`, true);
+}
+function confirmWakeForeground(cause: string, revision = wakeForegroundRevision) {
+  // An in-flight write can acknowledge the old page after the glasses left it.
+  // A real exit ends the session even if the host drains more input or writes.
+  if (revision !== wakeForegroundRevision || wakeGlassesForeground !== 'background') return;
+  setWakeGlassesForeground('foreground', cause);
+  reconcileWakeWord();
+}
+function setWakePageActive(active: boolean, cause: string) {
+  if (wakePageActive === active) return;
+  wakePageActive = active;
+  diag(`Hey Jarvis foreground: page ${active ? 'shown' : 'hidden'} (${cause})`, true);
 }
 function wakeGlassesDisconnected() {
   return glassesStatus?.connectType === DeviceConnectType.Connecting || glassesStatus?.connectType === DeviceConnectType.Disconnected
@@ -9647,7 +9681,8 @@ function wakeGlassesDisconnected() {
 }
 function wakePauseReason(): Key | undefined {
   if (wakeGlassesDisconnected()) return 'wakePausedDisconnected';
-  if (!wakeForeground()) return 'wakePausedBackground';
+  const foregroundPause = wakeForegroundPause();
+  if (foregroundPause) return foregroundPause;
   if (glassesStatus?.isWearing === false) return 'wakePausedNotWorn';
   if (!current || glassesAway()) return 'wakePausedGlasses';
   if (holding || wakeHoldPending || wakeDictationRequests || manualMicClosing || recording || cancelCapture || composing
@@ -10747,10 +10782,26 @@ function ensureKeyFocus() {
   } catch { /* A host without focus control: keys still arrive once the user taps the page. */ }
 }
 
-function onEvent(e: EvenHubEvent) {
+function onEvent(e: EvenHubEvent, fromGlasses = true) {
   const systemType = e.sysEvent?.eventType;
+  if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
+    wakeForegroundRevision++;
+    setWakeGlassesForeground('exited', systemType === OsEventTypeList.SYSTEM_EXIT_EVENT ? 'SYSTEM_EXIT' : 'ABNORMAL_EXIT');
+    wakeHoldPending = false;
+    if (current?.kind === 'text' && current.reader instanceof DocReader) void current.reader.flush();
+    cancelModuleSwitch();
+    stopPoll();
+    clearInterval(statusAnimation);
+    clearInterval(menuAnimation);
+    clearInterval(menuPoll);
+    current = null;
+    reconcileWakeWord();
+    cancelCapture?.();
+    return;
+  }
   if (systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
-    wakeGlassesForeground = false;
+    wakeForegroundRevision++;
+    if (wakeGlassesForeground !== 'exited') setWakeGlassesForeground('background', 'FOREGROUND_EXIT');
     wakeHoldPending = false;
     reconcileWakeWord();
     resetGlassHold();
@@ -10758,7 +10809,7 @@ function onEvent(e: EvenHubEvent) {
   }
   if (!e.audioEvent) ensureKeyFocus();
   if (systemType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
-    wakeGlassesForeground = true;
+    setWakeGlassesForeground('foreground', 'FOREGROUND_ENTER');
     reconcileWakeWord();
     // A cancelled recording is already returning to and repainting its underlying page.
     if (voiceClosing) return;
@@ -10771,6 +10822,7 @@ function onEvent(e: EvenHubEvent) {
     return;
   }
   if (e.menuItemClickEvent) {
+    if (fromGlasses) confirmWakeForeground('menu input');
     const screen = current;
     if (screen?.kind === 'list' && ((screen.module && !modulePending) || screen.listRedraw)) {
       const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
@@ -10784,21 +10836,8 @@ function onEvent(e: EvenHubEvent) {
     }
     return;
   }
-  if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
-    wakeGlassesForeground = false;
-    wakeHoldPending = false;
-    if (current?.kind === 'text' && current.reader instanceof DocReader) void current.reader.flush();
-    cancelModuleSwitch();
-    stopPoll();
-    clearInterval(statusAnimation);
-    clearInterval(menuAnimation);
-    clearInterval(menuPoll);
-    current = null;
-    reconcileWakeWord();
-    cancelCapture?.();
-    return;
-  }
   if (e.audioEvent) {
+    if (fromGlasses && e.audioEvent.source !== AudioInputSource.Phone) confirmWakeForeground('glasses audio');
     if (recording) recording.push(e.audioEvent.audioPcm);
     else wakeWord.audio(e.audioEvent.audioPcm);
     return;
@@ -10810,6 +10849,10 @@ function onEvent(e: EvenHubEvent) {
   if (!ev) return;
   // CLICK_EVENT(0) は既定値のため JSON から省かれて届くことがある
   const type = ev.eventType ?? OsEventTypeList.CLICK_EVENT;
+  if (fromGlasses && (e.listEvent || e.textEvent || type === OsEventTypeList.CLICK_EVENT
+    || type === OsEventTypeList.DOUBLE_CLICK_EVENT || type === OsEventTypeList.SCROLL_TOP_EVENT
+    || type === OsEventTypeList.SCROLL_BOTTOM_EVENT || type === OsEventTypeList.LONG_PRESS_EVENT
+    || type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT)) confirmWakeForeground('glasses input');
   if (type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) {
     wakeHoldPending = false;
     holding = false;
@@ -10838,7 +10881,7 @@ function onEvent(e: EvenHubEvent) {
       void closed.then(() => {
         const replay = wakeHoldPending && current === prompt.owner && wakeForeground();
         wakeHoldPending = false;
-        if (replay) onEvent(e);
+        if (replay) onEvent(e, false);
       }).catch(error => diag((error as Error).message)).finally(reconcileWakeWord);
     }
     return;
@@ -10860,7 +10903,7 @@ function onEvent(e: EvenHubEvent) {
       // the user actually left the glasses page.
       hudHome.stop();
       cancelModuleSwitch();
-      bridge.shutDownPageContainer(1);
+      void bridge.shutDownPageContainer(1).catch(error => diag((error as Error).message));
     }
     return;
   }
@@ -12245,7 +12288,7 @@ async function main() {
   document.getElementById('no-pc-test')?.addEventListener('change', event => {
     void setNoPcTest(event.target as HTMLInputElement).catch(e => diag((e as Error).message));
   });
-  bridge.onEvenHubEvent(onEvent);
+  bridge.onEvenHubEvent(event => onEvent(event));
   ensureKeyFocus();
   showKeyFocus();
   document.getElementById('key-focus')?.addEventListener('click', pressKeyButton);
@@ -12281,6 +12324,13 @@ async function main() {
   document.addEventListener?.('click', reconnectTap, true);
   document.addEventListener?.('visibilitychange', () => {
     const visible = document.visibilityState === 'visible';
+    const phoneVisible = document.visibilityState !== 'hidden';
+    if (wakePhoneVisible !== phoneVisible) {
+      wakePhoneVisible = phoneVisible;
+      diag(`Hey Jarvis foreground: phone ${phoneVisible ? 'visible' : 'hidden'} (visibilitychange)`, true);
+    }
+    // Either lifecycle signal can be missing when the Even WebView unlocks.
+    if (visible) setWakePageActive(true, 'visibilitychange');
     if (!visible) wakeHoldPending = false;
     reconcileWakeWord();
     // Shown again (the phone unlocked): the page takes the focus (ensureKeyFocus) and asks for the screen
@@ -12296,8 +12346,15 @@ async function main() {
     }
     awake.visibilityChanged(visible);
   });
-  window.addEventListener('pagehide', () => { wakePageActive = false; reconcileWakeWord(); });
-  window.addEventListener('pageshow', () => { wakePageActive = true; reconcileWakeWord(); });
+  window.addEventListener('pagehide', () => {
+    setWakePageActive(false, 'pagehide');
+    wakeHoldPending = false;
+    reconcileWakeWord();
+  });
+  window.addEventListener('pageshow', () => {
+    setWakePageActive(true, 'pageshow');
+    reconcileWakeWord();
+  });
   // Settings > Bluetooth keyboard: keep the screen on (saved on the phone, on unless switched off). Read after
   // the listeners above, so no key waits for the phone's storage.
   awake.setEnabled(await prefs.get(KEY_AWAKE_KEY) !== 'off');

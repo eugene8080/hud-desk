@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker jarvis-foreground (Codex GPT-6.2 Sol, task `task_b91266155702`, NOT merged). In 1.0.326,
+`FOREGROUND_EXIT` latched the glasses background flag until `FOREGROUND_ENTER`. Glasses input and an accepted page
+rebuild or text upgrade can now restore foreground, with a revision check for writes sent before a departure.
+System and abnormal exits keep listening paused. Phone visibility and WebView page visibility have distinct pause
+messages, and Diagnostics records each foreground transition with its cause. The SDK device status carries no
+displayed-app field. The G2 simulator verified native input recovery and fixture phone, page and exit events. The
+fixture kept the HUD mounted to represent a declined mode-1 exit confirmation. TypeScript and the app build passed.
+The full suite had 2,046 passes and two skips. Physical G2 verification remains open.
+See [docs/wake-word.md](wake-word.md).
+
 2026-12-14 UTC beta 1.0.326 (bridge 1.0.326, extension 1.0.15): worker reddit-feed follow-up (Codex GPT-6.2 Sol, a22f8bf) merged: bounded Reddit listing pagination (fixture 3 -> 25 posts; Eugene's r/canucks had 3), share links (`/r/<sub>/s/<code>`) and reddit.com/r URLs become subreddit feeds, Reddit feeds count as Chrome-read in Settings, image posts open their picture on the glasses (chat photo path) with gallery swipes, and a private front-page link that answers 404 says Reddit no longer serves it (Eugene's saved link returned an Atom 404). The flaky private-link test now waits for the save (20 repeats green). Full suites 2,044 passed, 2 skipped (worker, twice). Bridge restarted. Open: Eugene reloads extension 1.0.15 in Work Chrome; a full-page run in his signed-in Chrome.
 
 2026-12-14 UTC worker reddit-feed follow-up (Codex GPT-6.2 Sol, task `task_815d8ac28ba4`, NOT merged). Work Chrome's
