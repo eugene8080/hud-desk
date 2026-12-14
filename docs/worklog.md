@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.342 (app only, bridge 1.0.334): workers hud-corrupt (Codex GPT-6.2 Sol, 7fd3ed2) and remove-fast-hud (Codex GPT-6.2 Sol, 76e68a9) merged. Eugene on 1.0.341: Prism fixed at dimming 14, every other HUD still showed random missing pixels in small text, orb and module labels; he asked to draw the dim HUDs from the ground up. Now a crisp render mode (app/src/hud-home/hud-crisp.ts) for Night and dimming 10-14: solid pixel masks, one level per element class (L2 at dimming 14 in the simulator), identical lit-pixel sets across the deep steps; the G2 display test adds a persistent L1-L4 chart so he can see which level his panel shows solidly. The Fast HUD (trial) is removed at his request; a saved opt-in opens the normal Vector Ledger. Full suite 2,127 passed, 2 skipped (worker). Open: his G2 check at 13-14 and Night, and the L1-L4 chart.
+
 2026-12-14 UTC worker hud-corrupt follow-up (Codex GPT-6.2 Sol, task `task_98f52d5b7693`, NOT merged). On beta
 1.0.341, Eugene found Prism Chassis readable at Extra dimming 14 apart from some Jarvis text. The other six HUD
 styles still showed broken strokes, including small fonts and the module rail. The renderer now draws Night and
