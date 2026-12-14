@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker even-agent-research (Codex, task `task_a2bf8c0adaa1`, NOT merged). Compared the supplied IRIS screenshots,
+Even and Chesly public documentation, the installed Even Hub SDK 0.0.16 and the HUD Desk repository. Even documents private
+phone-to-agent reachability and two authenticated routes. Anonymous Chesly preflights echoed opaque and localhost origins and
+omitted allow-origin for the arbitrary HTTPS test origin. Recorded the private read-only Even AI pilot recommendation, Chesly
+API coverage, reply-all behavior, pricing, terms and open WebView authorization and distribution questions in
+`docs/even-ai-agent-and-chesly.md`. No app or bridge edits, account access, on-device checks or release in this research task.
 2026-12-14 UTC beta 1.0.349 (app only, bridge 1.0.334): worker wx-combined (Codex GPT-6.2 Sol, 4ce2f00) merged, Eugene's request: field weather.summary (Temperature and conditions, e.g. 16°C Partly cloudy; the temperature is never cut, the condition shortens) and weather.cluster (Weather cluster, 52x17 px two rows: conditions icon and temperature, then humidity and chance of rain with icons; at Large/Larger rain chance then humidity drop first), nine languages, offered in weather-capable slots; Open-Meteo adds the hourly precipitation_probability for the current hour in the same request; defaults and goldens unchanged. Same day Eugene picked Sodium Haze option A (worker sodium-haze building) and worker even-agent-research started on Even AI custom agents and Chesly. Full suite 2,168 passed, 2 skipped (worker). Open: his G2 check.
 
 2026-12-14 UTC worker wx-combined (Codex GPT-6.2 Sol, task `task_211fde2d9091`, NOT merged). Added the Temperature
