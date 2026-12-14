@@ -734,6 +734,27 @@ the Hermes Agent CLI (Cursor showed 'Conversation-only text is unavailable').
   bridge/reader-text.mjs cleans raw IDs for every reader; terminalModel() reads Cursor,
   OpenClaude ('GPT-5.6 Sol · ctx ... ● high') and OpenCode ('┃ Build · <model>') footers;
   Hermes reads carry the gateway session model ('Auto' for auto-routed sessions).
+
+### Coding provider support (2026-12-14 UTC)
+
+Saved conversation requires an exact local Orca pane and provider-session binding. A different
+worktree, PTY incarnation, or remote host never selects another local transcript. Files are read-only.
+When Orca has no saved binding, a rendered screen or the latest public Orca turn can still supply
+some conversation. The generic unavailable notice is reserved for formats outside the supported
+set. A supported reader can be empty when the source has no messages it can identify.
+
+| Agent | Orca identity | Source | Conversation | Progress | Model | Input ready | Verification |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Antigravity | `antigravity` (`agy` alias) | Bound `.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript_full.jsonl`, or rendered screen | Submitted prompts and public answers | Compact action or current step count and status | Footer such as `Gemini 4 Neon · high` | Empty bordered composer with no active work or queued input | Three live Orca panes read-only, active and idle, plus invented log/screen tests and official G2 simulator |
+| OpenCode | `opencode` | Bound legacy SQLite `session/message/part` or current store, then rendered screen | Visible text parts. Screen reads boxed prompts and replies that end at the turn footer | Visible actions or interrupt status | Store or Build footer | Empty editor with no interrupt status or known modal | Legacy schema inspected and tested with invented data. The installed v2 CLI also reports `opencode` |
+| OpenCode 2 | `opencode2`, also `opencode` from the installed launcher | Bound SQLite `session_v2/session_message`, then rendered screen | User and assistant text parts, or prompts and complete replies from the screen | Visible read/thinking activity or interrupt status | Store or Build footer | Empty editor with no interrupt status or known modal | A fresh pane using a local model supplied the invented conversation from both the screen and, once Orca recorded the binding, the transcript |
+| Pi | `pi` | Bound Pi JSONL current branch, or the exact live Orca pane's public turn | Saved history when bound. Latest prompt and completed public reply when unbound | Working state from Orca and visible interrupt status | Saved model or context footer | Empty bordered editor | Fresh Orca pane verified with an invented prompt, saved reply, model and ready state. Orca's public turn also exposed the reply before the binding appeared |
+| OpenClaude | `openclaude` | Bound Claude-format JSONL when available, then Claude-format rendered screen | User and assistant turns | Claude-style tool summaries | Transcript or OpenClaude context footer | Empty composer between rules | Invented screen. Prior live read-only reply check on 2026-11-09 |
+| Grok Build | `grok` (`grok-build` alias) | Exact local binding to `.grok/sessions/<workspace>/<id>/chat_history.jsonl`, or Orca's public turn or rendered screen | Bound chat history. The observed screen fallback reads submitted timestamped prompts | Orca working status when reported | Model and effort in the composer footer or saved model | Empty, bordered composer | Live model, composer, and submitted prompt verified. Grok's free usage limit prevented a live assistant reply and Orca supplied no saved binding in that pane. Stored log shape inspected and tested with invented data |
+| Hermes Agent | `hermes` gateway rows | Verified gateway session or its stored transcript | Public turns, with open questions shown as choice menus | Gateway working state | Gateway session model | Gateway waiting with no pending question | Live read-only gateway transcript, model and ready state. Working and question handling use synthetic gateway responses |
+
+Claude, Codex, and Cursor retain their existing transcript and screen readers. The Antigravity
+reader drops recognized tool details, reasoning, queued text and editor drafts.
 - Filter by Agent pages at nine rows (later pages start with '<-'); the page holding
   the current choice opens first.
 - The reader menu's 'Display test pattern' is replaced by 'Compare fonts': every small

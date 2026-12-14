@@ -46,13 +46,14 @@ test('only exact incarnation, session and profile binding inherits Orca workspac
 test('synthetic HTTP transport reads exact target and sends once; stale read/reply fail closed', async () => {
   const s = session('selected');
   let current = s.target, sends = 0;
+  let state = 'waiting';
   const server = createServer(async (req, res) => {
     let body = ''; for await (const part of req) body += part;
     const request = JSON.parse(body);
     if (request.action === 'list') return res.end(JSON.stringify({ sessions: [s] }));
     if (JSON.stringify(request.target) !== JSON.stringify(current)) { res.statusCode = 409; return res.end('{}'); }
     if (request.action === 'send') { sends++; assert.match(request.submissionId, /^[a-f0-9-]{36}$/); return res.end('{"accepted":true}'); }
-    res.end(JSON.stringify({ messages: [{ role: 'user', text: 'Synthetic question' }, { role: 'assistant', text: 'Synthetic answer' }] }));
+    res.end(JSON.stringify({ state, messages: [{ role: 'user', text: 'Synthetic question' }, { role: 'assistant', text: 'Synthetic answer' }] }));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
@@ -65,6 +66,11 @@ test('synthetic HTTP transport reads exact target and sends once; stale read/rep
     const handle = hermesHandle(s.target);
     const history = await adapter.read(handle);
     assert.equal(history.source, 'hermes-transcript'); assert.match(history.text, /> Synthetic answer/);
+    assert.equal(history.inputReady, true);
+    state = 'working';
+    const busy = await adapter.read(handle);
+    assert.equal(busy.inputReady, false);
+    assert.equal(busy.progress, 'Working…');
     assert.equal(sends, 0);
     await assert.rejects(adapter.send(handle, 'draft', false), /complete confirmed/);
     await adapter.send(handle, 'Confirmed synthetic reply', true);

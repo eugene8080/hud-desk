@@ -111,6 +111,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker coding-agy (Codex GPT-6.2 Sol, task `task_e6472aaf83c8`, NOT merged): Coding reads
+  Antigravity's Orca-bound transcript or rendered screen. OpenCode, Pi, OpenClaude, Grok Build and Hermes use
+  their supported sources and expose the reader fields documented in `docs/session-reader.md`. Antigravity,
+  OpenCode 2, Pi and Hermes checked live. Grok reached its free usage limit before a reply. Antigravity G2
+  simulator screenshot sent to Telegram.
 - 2026-12-14 UTC beta 1.0.333 (bridge 1.0.333): Reddit follows canonical subreddit names (r/EvenRealities); bridge restarted.
 - 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_88ed764eff91`, NOT merged): live Work Chrome
   captures identified EvenRealities' lowercase HTTP 200 client redirect shell. The bridge follows the canonical

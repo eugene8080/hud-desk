@@ -1,4 +1,12 @@
 import { canJoinProse, joinSoftLines, LIST_ITEM, reflowProse, trimBlankRows } from './unwrap-text.mjs';
+import { antigravityFrame, antigravityRows, isAntigravity } from './agy-screen.mjs';
+import { codingScreenMessages, codingScreenModel, isGrok, isOpenCode } from './coding-screen.mjs';
+
+export const UNAVAILABLE_CONVERSATION = 'Conversation-only text is unavailable for this terminal format.';
+const screenReaders = new Set(['claude', 'codex', 'cursor', 'openclaude', 'antigravity', 'agy',
+  'opencode', 'opencode2', 'pi', 'grok', 'grok-build', 'hermes']);
+export const codingConversation = (lines, provider, columns) => terminalConversation(lines, provider, columns) ||
+  (screenReaders.has(provider) ? '' : `> ${UNAVAILABLE_CONVERSATION}`);
 
 // Preserve role boundaries and hanging indentation without spacer rows between turns.
 // Preserve explicit paragraph/code line breaks. Native text uses a proportional
@@ -41,7 +49,10 @@ export function processingModelLabel(model) {
 
 // Codex prints 'GPT-6-Astra medium · <cwd> · <title>' in its footer. Read the
 // model from the bottom rows only when no saved transcript supplies it.
-export function terminalModel(lines) {
+export function terminalModel(lines, provider) {
+  if (isAntigravity(provider)) return antigravityFrame(lines).model;
+  const coding = codingScreenModel(lines || [], provider);
+  if (coding) return provider === 'pi' || (isOpenCode(provider) && !coding.includes(' ')) ? modelName(coding) : coding;
   for (const line of (lines || []).slice(-8).reverse()) {
     const match = /^\s*(gpt-[\w.-]+)\s+(minimal|low|medium|high|xhigh)\s+·\s/i.exec(line);
     if (match) return modelLabel(match[1].toLowerCase(), match[2].toLowerCase());
@@ -227,6 +238,12 @@ export function cursorConversation(lines, columns) {
 }
 
 export function terminalConversation(lines, provider, columns) {
+  if (isAntigravity(provider)) {
+    const width = columns || screenSpan(lines);
+    return formatMessages(antigravityRows(lines).map(({ role, rows }) => ({ role, text: terminalText(rows, width) })),
+      { preserveIndent: true });
+  }
+  if (isOpenCode(provider) || isGrok(provider)) return formatMessages(codingScreenMessages(lines, provider), { preserveIndent: true });
   if (provider === 'cursor') return cursorConversation(lines, columns);
   if (provider === 'openclaude') provider = 'claude'; // Claude Code fork, same screen
   const messages = [];
