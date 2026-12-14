@@ -111,6 +111,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker twin-band-concepts follow-up (Antigravity Gemini 4 Neon, task `task_48b8eba1ad55`, NOT merged):
+  added original `1 px` rotating wireframe Jarvis marks (zero OcuClaw octahedron/orbit: **Option A Tumbling Tri-Prism**,
+  **Option B Tri-Ring Gyroscope**, **Option C Spinning Hex Lattice**, plus **04 Tachy Wireframe Cube**; slow idle spin →
+  wake expand → live spin → settled lock, verified solid `L2` / `L1 = 0` at Dim-14) across all concepts + standalone
+  mark options sheet (`00b-jarvis-wireframe-marks.png`), and added **05 Wing Canopy** (OcuClaw-style 3-box full-width
+  top band `144+288+144` with only dead-centre `288×88` Fast Core redrawing + centred `288×56` bottom keel = 4 boxes,
+  `66.8 KB` `-59.7%`, `0 px` in `keepClear`, Hero Tri-Ring Gyroscope). Sent mark options sheet, 5-concept contact sheet,
+  and all 5 boards to Telegram; exported all PNGs & offline HTML gallery to
+  `%OneDrive%\Documents Personal\HUD Desk exports\HUD twin-band concepts\`; updated
+  [docs/hud-home/twin-band-concepts.md](docs/hud-home/twin-band-concepts.md). Open: Eugene's layout + mark pick and merge.
 - 2026-12-14 UTC worker twin-band-concepts (Antigravity Gemini 4 Neon, task `task_a69dc8777135`, NOT merged): four
   original aviation / Blade Runner / cyberpunk twin-band HUD concepts (`01 Vector Canopy`, `02 Spinner Deck`, `03 Meridian
   Reticle`, `04 Cyber Tachymeter`) — strictly 2 centred boxes (`Slow 288×88` with 7 swappable dials, 1–2 bars, msg/code

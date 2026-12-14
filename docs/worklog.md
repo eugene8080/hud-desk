@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker twin-band-concepts follow-up (Antigravity Gemini 4 Neon, task `task_48b8eba1ad55`, NOT merged).
+Extended the aviation / Blade Runner concept study with (1) **original `1 px` rotating wireframe symbols for Jarvis**
+(distinct from OcuClaw's octahedron + dotted orbit + satellite in `app/src/g2-speed-test.ts`) integrated into every
+concept's Fast band and Fast-band strips (slow idle spin while listening → faster expanding burst with flaring ticks on
+wake → steady spin beside spoken words → crisp settled lock on command land) plus a standalone **3-option Jarvis
+Wireframe Mark Sheet** (`00b-jarvis-wireframe-marks.png`: **Option A Tumbling Tri-Prism**, **Option B Tri-Ring
+Gyroscope**, **Option C Spinning Hex Lattice**, plus **04's Tachy Wireframe Cube** bonus strip at `4×` Day/Dim-14 `L2`
+and `2×`/`1×` G2 scale); and (2) **05 Wing Canopy**, an OcuClaw-style **3-box full-width top band + centred bottom
+keel (4 boxes total)** showing how `L-Wing (0,0,144,88)` + `Fast Core (144,0,288,88)` + `R-Wing (432,0,144,88)` spans
+all `576 px` with zero centre seam so **only the centre box redraws** (`~7.2 fps` at `288×88`, or `~8.0 fps` if narrowed
+to `192×88` / `~6.7–6.9 fps` up to `288×144`), paired with `Bottom Keel (144,232,288,56)` (`66,816 B` first paint
+`-59.7%`, `97.2%` clear, Hero Tri-Ring Gyroscope). Re-verified all five concepts programmatically across Day, Jarvis
+Live, Fast strips, and Extra dimming 14 (`hud-crisp.ts` solid `L2`): `0` px outside mounted boxes, `0` box overlap, `0`
+px inside `180 × 110` `keepClear` (`140–144 px` clear corridor), `0` `L1` px (`L2 = 3,229–4,596 px`), `0` native text,
+Demo data only. Sent the Jarvis Mark Options Sheet, the updated 5-concept G2 contact sheet, new `05 Wing Canopy` board,
+and updated `01`–`04` boards to Telegram (`7/7` sent); exported all assets and updated offline HTML gallery to
+`%OneDrive%\Documents Personal\HUD Desk exports\HUD twin-band concepts\`; updated
+[docs/hud-home/twin-band-concepts.md](hud-home/twin-band-concepts.md). Concept work only on merged `main` `edde0f5`: no
+app code changed, no beta, push, or merge. Open: Eugene's layout & Jarvis mark pick, coordinator merge.
+
 2026-12-14 UTC worker twin-band-concepts (Antigravity Gemini 4 Neon, task `task_a69dc8777135`, NOT merged). Created
 concept art and hardware-exact twin-band G2 specs for four original aviation / Blade Runner / cyberpunk HUD directions
 (**01 Vector Canopy**, **02 Spinner Deck**, **03 Meridian Reticle**, **04 Cyber Tachymeter**) in pure-stroke Vector
