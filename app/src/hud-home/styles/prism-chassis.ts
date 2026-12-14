@@ -132,6 +132,7 @@ export const PRISM_SUBTLE_K = 0.52;
 export const PRISM_MIN_WARP_CAP = 4.5;
 // Flat uniform panel background fill level matching Smoked Optics' measured L1 interior fill (no fade, gradient, or mesh).
 export const PRISM_PANEL_FILL_LEVEL = 1;
+export const PRISM_JARVIS_BOUNDS = { x: 196, y: 268, w: 192, h: 20 };
 
 export function prismHomography(side: 'left' | 'right', mode: TextPerspective): PlaneHomography {
   const perspK = mode === 'off' ? 0 : mode === 'subtle' ? PRISM_SUBTLE_K : 1;
@@ -163,8 +164,8 @@ export function projectedBlade(localPts: Pt[], hom: PlaneHomography): Pt[] {
 
 export function prismDockBounds(mode: TextPerspective, _size: HudTextSize = 'normal'): { top: number; bot: number; height: number } {
   const leftH = prismHomography('left', mode);
-  // Align dock bottom dead flush with the projected inner bottom corner of BLADE_BL & BLADE_BR.
-  const bot = Math.round(leftH.forward(158, 282)[1]);
+  // Keep the projected alignment where it leaves room for Jarvis. Raise the dock only as needed.
+  const bot = Math.min(Math.round(leftH.forward(158, 282)[1]), PRISM_JARVIS_BOUNDS.y - 1);
   const height = 26;
   return { top: bot - height, bot, height };
 }

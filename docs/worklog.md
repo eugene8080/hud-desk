@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_8b728b603061`, NOT merged). Implemented the approved
+Prism Chassis option B. The 18 px Frosted Iris stays under the module dock in `fine-2`. The steady Blex Mono
+caption extends into `fine-3`, which gets a caption write only when its pixels change. The module dock rises
+only where needed in Off/Subtle/Full, and the lower-left drawer retains all three message rows. The iris loop
+updates only its patch and preserves numbered wake targets on the dock. Updated only the Prism Chassis golden.
+Official G2 Simulator 0.9.5 on `main` `8b6d89d`: 57 flattened Day/Night/Dim-14 frames per perspective, three
+guarded 19-frame GIFs, nine `fine-3` caption writes per run for the three caption changes in each display mode,
+one SDK write in flight, zero Dim-14 L1 and zero lit `keepClear` pixels. Sent the full HUD with an incoming
+message and the Full-perspective GIF to Telegram. Physical G2 validation and coordinator merge remain open.
+
 2026-12-14 UTC beta 1.0.347 (app only, bridge 1.0.334): worker cm-iris (Codex GPT-6.2 Sol, through 3071c63) merged, Eugene's approvals of its Telegram mockups: Vector Ledger's Frosted Iris Jarvis (spinning iris, Jarvis: listening and dots) at a fixed bottom-left position that never moves when messages arrive, now also in Capital Maven (top-middle caliper removed), Archival Index, Phosphor Strata, Veil Meridian (warped with its list; top sub-canopy arc removed) and Smoked Optics (option A, the last message rows); Smoked Twin's iris spins in its fast band; one shared per-style capability; the Vector Ledger golden byte-identical. Same day the boot-jarvis follow-up (d4c7e1b) stops the opening animation when the app is hidden. Prism Chassis: Eugene picked mockup B (below the dock, the iris in the bottom-left quadrant, text under the dock), being built. Full suite 2,162 passed, 2 skipped (worker). Open: Prism Chassis, his G2 check.
 
 2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, tasks `task_c333f079b8c6` / `task_6983f06f9079`, NOT merged). Added an original

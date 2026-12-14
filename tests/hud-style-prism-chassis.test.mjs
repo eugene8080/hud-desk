@@ -290,7 +290,7 @@ test('compact scale matches Vector Ledger / Rain Archive reference range across 
   assert.ok(kc.w >= 260 && kc.h >= 140, `keepClear ${kc.w}x${kc.h} >= 260x140`);
 });
 
-test('all blades, gauges, dividers and text project via true 3D homography (flat in Off, converging in Subtle/Full) with flush dock alignment', () => {
+test('all blades, gauges, dividers and text project via true 3D homography with space under the dock', () => {
   const realLoad = appLoader({ globals: { document: { createElement: () => createCanvas(1, 1) } } });
   const rFonts = realLoad('hud-home/hud-fonts.ts');
   const rData = realLoad('hud-home/hud-data.ts');
@@ -383,11 +383,13 @@ test('all blades, gauges, dividers and text project via true 3D homography (flat
     });
     assert.deepEqual([...frame.report.warnings], [], `${label} warnings`);
     assert.equal(frame.report.texts.filter(t => t.clipped).length, 0, `${label} zero clipped Demo text`);
-    // Shorter module dock (26 px tall) aligns flush with projected inner bottom corner of BL/BR in every mode
+    // The dock keeps its fully projected alignment when it clears the fixed caption.
     const dockExpected = rPrism.prismDockBounds(perspective);
     const dockBox = frame.report.slots.find(s => s.id === 'modules').box;
     assert.equal(dockBox[3] - dockBox[1], 26, `${label} shorter dock height 26 px`);
-    assert.equal(dockBox[3], dockExpected.bot, `${label} dock bottom edge aligns flush at y=${dockExpected.bot}`);
+    const alignedBottom = Math.round(rPrism.prismHomography('left', perspective).forward(158, 282)[1]);
+    assert.equal(dockBox[3], dockExpected.bot, `${label} dock bottom edge`);
+    assert.equal(dockBox[3], Math.min(alignedBottom, rPrism.PRISM_JARVIS_BOUNDS.y - 1), `${label} raises dock only for caption clearance`);
 
     const pixels = tilesToScreen(frame.tiles);
     if (data === d) modePixels.set(perspective, pixels);
@@ -413,7 +415,7 @@ test('all blades, gauges, dividers and text project via true 3D homography (flat
     }
   }
 
-  // Verify ALL blade regions (clock, weather, LLM bars, markets + dividers, messages, coding, dock) update Off -> Subtle -> Full.
+  // All blade regions still converge Off -> Subtle -> Full. Only the dock can share its raised position.
   const pxOff = modePixels.get('off');
   const pxSub = modePixels.get('subtle');
   const pxFull = modePixels.get('full');
@@ -430,11 +432,15 @@ test('all blades, gauges, dividers and text project via true 3D homography (flat
     ['markets+dividers', 462, 72, 560, 202],
     ['messages', 16, 224, 174, 282],
     ['coding', 402, 224, 560, 282],
-    ['dock', 186, 236, 390, 284],
   ]) {
     const dOffSub = diffRect(pxOff, pxSub, x0, y0, x1, y1);
     const dSubFull = diffRect(pxSub, pxFull, x0, y0, x1, y1);
     assert.ok(dOffSub > 20, `${name} converges Off -> Subtle (${dOffSub} px)`);
     assert.ok(dSubFull > 20, `${name} converges further Subtle -> Full (${dSubFull} px)`);
+  }
+  for (const [first, second] of [['off', 'subtle'], ['subtle', 'full']]) {
+    const diff = diffRect(modePixels.get(first), modePixels.get(second), 188, 236, 388, 268);
+    const moves = rPrism.prismDockBounds(first).bot !== rPrism.prismDockBounds(second).bot;
+    assert.equal(diff > 20, moves, `${first} -> ${second} dock pixels follow the clamped placement`);
   }
 });

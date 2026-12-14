@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_8b728b603061`, NOT merged): Prism Chassis option B
+  places the fixed Frosted Iris below the module dock in `fine-2` and sends the steady `fine-3` caption on text
+  changes. The Messages drawer keeps all three rows. Guarded Off/Subtle/Full simulator captures passed and
+  the Full clip went to Telegram. Open: physical G2 validation and coordinator merge.
 - 2026-12-14 UTC beta 1.0.347 (app only, bridge 1.0.334): fixed bottom-left Jarvis iris in five more styles.
 - 2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, tasks `task_c333f079b8c6` / `task_6983f06f9079`, NOT merged): added an original
 - 2026-12-14 UTC beta 1.0.346 (app only, bridge 1.0.334): Jarvis opening animation beside Starting HUD Desk.

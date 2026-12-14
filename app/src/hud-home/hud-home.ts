@@ -10,7 +10,7 @@ import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, typ
 import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
-import { paintHudJarvisTiles, type HudJarvisState } from './styles/jarvis-panel';
+import { paintHudJarvisTiles, spinPrismJarvisTile, type HudJarvisState } from './styles/jarvis-panel';
 import { hudTextFilter } from './hud-fonts';
 import { applyOverrides, bandOrderOf, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, jarvisLookOf, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
 import { renderSmokedTwinFastBox, type SmokedTwinJarvisFrame } from './styles/smoked-twin';
@@ -269,6 +269,9 @@ export function createHudHome(deps: HudHomeDeps) {
     ballModule: () => deps.modules()[(clampBall(), ball)],
     bandOrder: () => bandOrderOf(overridesOf.get(current.id)),
     jarvisLook: () => jarvisLookOf(overridesOf.get(current.id)),
+    spinPrismIris(tile: readonly number[], state: HudJarvisState, userLevel: number, irisFrame: number) {
+      return spinPrismJarvisTile(tile, state, { night: nightState().night, userLevel, irisFrame });
+    },
     paintJarvis(baseTiles: readonly (readonly number[])[], state: HudJarvisState, progress?: number,
       userLevel = deps.inkLevel(), crisp = false, irisFrame?: number, idleAnimated?: boolean): number[][] {
       const canvas = deps.canvas();

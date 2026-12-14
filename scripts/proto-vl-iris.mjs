@@ -16,6 +16,7 @@ const CAPTURE_STYLES = {
   'phosphor-strata': { title: 'Phosphor Strata', folder: 'phosphor-iris', iris: { x: 51, y: 240, w: 20, h: 19 } },
   'veil-meridian': { title: 'Veil Meridian', folder: 'veil-iris', iris: { x: 56, y: 232, w: 20, h: 19 } },
   'smoked-optics': { title: 'Smoked Optics', folder: 'optics-iris', iris: { x: 32, y: 252, w: 20, h: 19 } },
+  'prism-chassis': { title: 'Prism Chassis', folder: 'prism-iris', iris: { x: 196, y: 268, w: 20, h: 20 } },
 };
 
 // Guard: fail immediately if any captured PNG is single-colour, blank, or missing the Frosted Iris.
@@ -103,7 +104,13 @@ async function runServer() {
   const styleId = process.env.HUD_IRIS_STYLE ?? 'vector-ledger';
   const captureStyle = CAPTURE_STYLES[styleId];
   assert.ok(captureStyle, `Unsupported HUD_IRIS_STYLE: ${styleId}`);
-  const { iris, title, folder } = captureStyle;
+  const perspective = process.env.HUD_IRIS_PERSPECTIVE ?? 'full';
+  assert.ok(['off', 'subtle', 'full'].includes(perspective), 'Unsupported HUD_IRIS_PERSPECTIVE');
+  const prism = styleId === 'prism-chassis';
+  const { iris } = captureStyle;
+  const title = prism ? `${captureStyle.title} (${perspective})` : captureStyle.title;
+  const folder = prism ? `${captureStyle.folder}-${perspective}` : captureStyle.folder;
+  const panelLeft = prism ? 144 : 0;
   const output = fileURLToPath(new URL(`../.local/${folder}-sim/out/`, import.meta.url));
   const root = fileURLToPath(new URL('../', import.meta.url));
   const frames = new Map();
@@ -156,13 +163,13 @@ async function runServer() {
     const cropBL = async (name, boost = false) => {
       let src = frames.get(name);
       if (boost) src = await boostDim14(src);
-      return sharp(src).extract({ left: 0, top: 144, width: 288, height: 144 }).png().toBuffer();
+      return sharp(src).extract({ left: panelLeft, top: 144, width: 288, height: 144 }).png().toBuffer();
     };
     const cropBar2x = async (name, boost = false) => {
       let src = frames.get(name);
       if (boost) src = await boostDim14(src);
       return sharp(src)
-        .extract({ left: 6, top: 207, width: 191, height: 77 })
+        .extract(prism ? { left: 188, top: 218, width: 206, height: 70 } : { left: 6, top: 207, width: 191, height: 77 })
         .resize(372, 124, { fit: "fill", kernel: 'nearest' })
         .png()
         .toBuffer();
@@ -171,9 +178,10 @@ async function runServer() {
     const composites = [];
     const texts = [];
 
+    const location = prism ? 'across fine-2 and fine-3' : 'fine-2';
     const topPanels = [
-      { name: 'day-idle-4', title: 'DAY (1× fine-2 · 288×144)', boost: false },
-      { name: 'night-idle-4', title: 'NIGHT (1× fine-2 · 288×144)', boost: false },
+      { name: 'day-idle-4', title: `DAY (1× ${location})`, boost: false },
+      { name: 'night-idle-4', title: `NIGHT (1× ${location})`, boost: false },
       { name: 'dim14-idle-4', title: 'DIM-14 CRISP (1× · L2 boosted for preview)', boost: true },
     ];
     for (let i = 0; i < topPanels.length; i++) {
@@ -218,7 +226,7 @@ async function runServer() {
     const bgSvg = Buffer.from(`<svg width="${BW}" height="${BH}" xmlns="http://www.w3.org/2000/svg">
       <rect width="${BW}" height="${BH}" fill="#080e0a"/>
       <text x="20" y="30" fill="#e6f7ec" font-size="20" font-weight="bold" font-family="Arial,sans-serif">${title} — Frosted Iris (Official G2 Simulator 0.9.5)</text>
-      <text x="20" y="49" fill="#8bb098" font-size="12" font-family="Consolas,monospace">SIMULATOR SPEED PREVIEW · Bottom-left fine-2 (288×144) · Flattened RGB verified · Day, Night &amp; Dim-14 crisp</text>
+      <text x="20" y="49" fill="#8bb098" font-size="12" font-family="Consolas,monospace">SIMULATOR SPEED PREVIEW · ${prism ? 'Iris on fine-2 · steady text crosses into fine-3' : 'Bottom-left fine-2 (288×144)'} · Flattened RGB verified</text>
       ${texts.join('\n      ')}
       <rect x="20" y="857" width="1160" height="54" rx="5" fill="#0d1711" stroke="#284634"/>
       ${footerLines.map((line, idx) => `<text x="32" y="${874 + idx * 14}" fill="#bfe3cb" font-size="10.4" font-family="Consolas,monospace">${line}</text>`).join('\n      ')}
@@ -242,7 +250,7 @@ def load_bl(name, boost=False):
         im = Image.alpha_composite(bg, im.convert("RGBA")).convert("RGB")
     else:
         im = im.convert("RGB")
-    crop = im.crop((0, 144, 288, 288))
+    crop = im.crop((${panelLeft}, 144, ${panelLeft + 288}, 288))
     if boost:
         arr = np.array(crop, dtype=np.uint16)
         lit = arr[:, :, 1] > 0
@@ -269,7 +277,7 @@ for d_name, n_name, m_name, status, dur in seq:
     canvas = Image.new("RGB", (W, H), (8, 14, 10))
     draw = ImageDraw.Draw(canvas)
     draw.text((12, 8), f"${title} · Official G2 Simulator 0.9.5 (SIMULATOR SPEED · 145ms/f ~6.9fps G2 target) | {status}", fill=(220, 245, 228))
-    labels = ["DAY (1.5x fine-2)", "NIGHT (1.5x fine-2)", "DIM-14 CRISP (L2 boosted, L1=0)"]
+    labels = ["DAY (1.5x ${location})", "NIGHT (1.5x ${location})", "DIM-14 CRISP (L2 boosted, L1=0)"]
     imgs = [load_bl(d_name, False), load_bl(n_name, False), load_bl(m_name, True)]
     for idx, (lab, im) in enumerate(zip(labels, imgs)):
         x = 12 + idx * (432 + 12)
@@ -300,8 +308,8 @@ for fi in range(check.n_frames):
         if uniq < 2 or dark < panel.shape[0] * panel.shape[1] * 0.5 or lit < 200:
             raise SystemExit(f"GIF GUARD FAILED frame {fi} {p_name}: uniq={uniq} dark={dark} lit={lit}")
         # Nearest-neighbour scaling preserves the exact crop coordinates up to rounding.
-        x1 = int(${iris.x} * 1.5)
-        x2 = int(${iris.x + iris.w} * 1.5)
+        x1 = int(${iris.x - panelLeft} * 1.5)
+        x2 = int(${iris.x + iris.w - panelLeft} * 1.5)
         y1 = int((${iris.y} - 144) * 1.5)
         y2 = int((${iris.y + iris.h} - 144) * 1.5)
         current = panel[y1:y2, x1:x2, 1]
@@ -321,6 +329,7 @@ print(f"GIF_GUARD_OK path={gif_path} bytes={os.path.getsize(gif_path)} frames={c
 
   const server = await createServer({
     root,
+    ...(prism && { cacheDir: `${output}/vite-cache` }),
     configFile: false,
     server: { host, port, strictPort: true, hmr: false, watch: { ignored: ['**/.local/**'] } },
     plugins: [{
@@ -332,7 +341,7 @@ print(f"GIF_GUARD_OK path={gif_path} bytes={os.path.getsize(gif_path)} frames={c
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
             res.end(`<!doctype html><meta charset="utf-8"><title>${title} Frosted Iris G2 Simulator</title>`
               + '<p id="status">Waiting for official G2 simulator…</p>'
-              + `<script>history.replaceState(null, '', '?style=${styleId}');</script>`
+              + `<script>history.replaceState(null, '', '?style=${styleId}&perspective=${perspective}');</script>`
               + '<script type="module" src="/scripts/vl-iris-fixture.mjs"></script>');
             return;
           }
@@ -348,6 +357,8 @@ print(f"GIF_GUARD_OK path={gif_path} bytes={os.path.getsize(gif_path)} frames={c
               for await (const chunk of req) chunks.push(chunk);
               const result = JSON.parse(Buffer.concat(chunks).toString());
               assert.equal(result.styleId, styleId);
+              assert.equal(result.perspective, perspective);
+              if (prism) assert.equal(result.companionWrites, 9, 'Three caption changes per display mode on fine-3');
               const motion = verifyMotionAcrossCaptures();
               await buildStripAndGif(result, motion);
               await writeFile(`${output}/results.json`, JSON.stringify({
