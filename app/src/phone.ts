@@ -1429,12 +1429,13 @@ export function createPhone(deps: PhoneDeps) {
         }, () => document.querySelector(`.ai-provider[data-engine="${engine.id}"] .prov-h`));
       });
       section.append(head, controls);
+      let defaultBar: HTMLDivElement | null = null;
       if (isDefault) {
-        const bar = el('div', 'ai-default-bar');
-        bar.append(el('p', 'ai-default-mark', tr('aiUsedForNewChats')));
-        controls.append(bar);
+        defaultBar = el('div', 'ai-default-bar');
+        defaultBar.append(el('p', 'ai-default-mark', tr('aiUsedForNewChats')));
+        controls.append(defaultBar);
       } else if (engine.available && deps.setAiDefaultEngine) {
-        const bar = el('div', 'ai-default-bar');
+        defaultBar = el('div', 'ai-default-bar');
         const useDefault = el('button', 'sec ai-use-default', tr('aiUseForNewChats'));
         useDefault.type = 'button';
         useDefault.addEventListener('click', () => {
@@ -1443,8 +1444,8 @@ export function createPhone(deps: PhoneDeps) {
             return settings;
           }, engine.id);
         });
-        bar.append(useDefault);
-        controls.append(bar);
+        defaultBar.append(useDefault);
+        controls.append(defaultBar);
       }
       const row = el('div', 'ai-model-row');
       controls.append(row);
@@ -1612,16 +1613,20 @@ export function createPhone(deps: PhoneDeps) {
       if (engine.id === 'codex') controls.append(rejection, el('p', 'note', tr('aiCodexModelNote')));
       if (engine.id === 'antigravity' && !engine.available) controls.append(el('p', 'note', tr('aiAntigravitySignIn')));
       if (engine.id === 'cursor' && engine.available) {
-        controls.append(button('aiCursorModels', () => { void changeAiSettings(async () => deps.aiSettings(await api.ai.cursorModels())); }));
+        const refreshBtn = button('aiCursorModels', () => { void changeAiSettings(async () => deps.aiSettings(await api.ai.cursorModels())); });
+        if (defaultBar) defaultBar.append(refreshBtn);
+        else controls.append(refreshBtn);
       }
       if (engine.id === 'gemini' && aiSettings?.keySources.gemini) {
-        controls.append(button('aiGeminiModels', () => { void changeAiSettings(async () => deps.aiSettings(await api.ai.geminiModels())); }));
+        const refreshBtn = button('aiGeminiModels', () => { void changeAiSettings(async () => deps.aiSettings(await api.ai.geminiModels())); });
+        if (defaultBar) defaultBar.append(refreshBtn);
+        else controls.append(refreshBtn);
       }
       if (pricing) {
         controls.append(priceNote, el('p', 'note ai-gemini-grounding', tr('aiGeminiGroundingPrice',
           currency.format(pricing.grounding.perThousand), number.format(1000), number.format(pricing.grounding.monthlyAllowance))));
       }
-      if (engine.id === 'openrouter') controls.append(el('p', 'note', tr('aiOpenRouterBridgeNote')), el('p', 'note', tr('aiOpenRouterWebCost')));
+      if (engine.id === 'openrouter') controls.append(el('p', 'note', `${tr('aiOpenRouterBridgeNote')} · ${tr('aiOpenRouterWebCost')}`));
       if (engine.id === PHONE_AI) controls.append(el('p', 'note', tr('aiOpenRouterWebCost')));
       const id = engine.id;
       const focusKeyInput = (engineId: AiEngineId) => {
@@ -1680,7 +1685,9 @@ export function createPhone(deps: PhoneDeps) {
         link.href = PHONE_AI_KEY_URL;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        controls.append(el('p', 'note', tr('aiPhoneTools')), keyLabel, keyField.root, link);
+        const keyLine = el('div', 'ai-key-line');
+        keyLine.append(keyLabel, keyField.root, link);
+        controls.append(keyLine, el('p', 'note', tr('aiPhoneTools')));
         if (engine.available) {
           const voice = el('select');
           const label = el('label', 'row pick-row');
@@ -1743,8 +1750,10 @@ export function createPhone(deps: PhoneDeps) {
         const sourceNote = source === 'phone' ? tr('aiKeyFromPhone', keyName) :
           source === 'file' ? tr('aiKeyFromFile', keyName, file) : tr('aiKeyMissing', keyName);
         const creditStatus = id === 'local' && source && aiSettings?.ollamaWebNeedsCredits ? ' · ' + tr('aiOllamaNoCredits') : '';
-        controls.append(keyLabel, keyField.root, el('p', 'note', sourceNote + creditStatus));
-        if (id === 'local') controls.append(el('p', 'note', tr('aiOllamaWebCost')));
+        const mergedHint = id === 'local' ? `${sourceNote}${creditStatus} · ${tr('aiOllamaWebCost')}` : `${sourceNote}${creditStatus}`;
+        const keyLine = el('div', 'ai-key-line');
+        keyLine.append(keyLabel, keyField.root);
+        controls.append(keyLine, el('p', 'note', mergedHint));
       }
       return section;
     });
@@ -2106,9 +2115,15 @@ export function createPhone(deps: PhoneDeps) {
     list.replaceChildren(...mailAccounts.flatMap(account => {
       const row = choice('mail-settings-account', accountName(account), account.id === current,
         async () => { await deps.selectMailAccount(account.id); renderMailAccounts(); renderMail(); }, providerTag(account));
-      const state = el('span', `account-state${account.ok ? '' : ' bad'}`, account.ok ? tr('mailAccountOk')
+      const state = el('span', `account-state${account.ok ? ' ok' : ' bad'}`, account.ok ? tr('mailAccountOk')
         : account.error === 'auth' ? account.provider === 'imap' ? tr('mailImapNeedsSignIn', account.id) : tr('mailNeedsSignIn', account.id)
           : tr('mailAccountError', account.error || 'network'));
+      if (account.ok) {
+        const tag = row.querySelector('.tag');
+        if (tag) row.insertBefore(state, tag);
+        else row.append(state);
+        return [row];
+      }
       return [row, state];
     }));
   }
@@ -2287,9 +2302,17 @@ export function createPhone(deps: PhoneDeps) {
         item.value = id;
         return item;
       };
+      const pickRow = (labelKey: Key, control: HTMLSelectElement) => {
+        const wrap = el('label', 'row pick-row');
+        wrap.append(el('span', 'row-l', tr(labelKey)), Object.assign(el('span', 'row-v'), { ariaHidden: 'true' }), chevron(), control);
+        return wrap;
+      };
       const engine = select('aiEngine');
       const model = select('aiModel');
       const effort = select('aiEffort');
+      const engineRow = pickRow('aiEngine', engine);
+      const modelRow = pickRow('aiModel', model);
+      const effortRow = pickRow('aiEffort', effort);
       engine.replaceChildren(...rows.map(row => option(row.id, aiEngineName(row.id))));
       engine.value = rows.some(row => row.id === current.engine) ? current.engine : rows[0].id;
       const fillModels = () => {
@@ -2303,17 +2326,20 @@ export function createPhone(deps: PhoneDeps) {
       const fillEfforts = () => {
         const row = rows.find(row => row.id === engine.value)!;
         const levels = aiEfforts(row, model.value);
+        effortRow.hidden = !levels.length;
         effort.hidden = !levels.length;
         effort.replaceChildren(...(levels.length ? [option('', aiEffortName()), ...levels.map(level => option(level, aiEffortName(level)))] : []));
         effort.value = row.id === current.engine && aiModelId(row, current.model) === model.value ? current.effort ?? ''
           : aiModelId(row, row.model) === model.value ? row.effort ?? '' : '';
+        syncPickRows(sheet);
       };
       fillModels();
       engine.addEventListener('change', fillModels);
       model.addEventListener('change', fillEfforts);
-      sheet.insertBefore(engine, status);
-      sheet.insertBefore(model, status);
-      sheet.insertBefore(effort, status);
+      effort.addEventListener('change', () => syncPickRows(sheet));
+      sheet.insertBefore(engineRow, status);
+      sheet.insertBefore(modelRow, status);
+      sheet.insertBefore(effortRow, status);
       status.textContent = '';
       save.hidden = false;
       save.addEventListener('click', async () => {
@@ -2695,11 +2721,10 @@ export function createPhone(deps: PhoneDeps) {
       for (const action of waiting || phoneCopy ? [] : deps.readerLinkActions(item)) pill(actionLabel(action), actionLabel(action), ask(action));
       if (engines.length) actions.append(el('span', 'doc-label', tr('docConvertLabel')));
       for (const engine of engines) pill(engineShort(engine), waiting ? choiceLabel(engine) : actionLabel(engine), ask(engine));
-      if (actions.children.length) row.append(actions);
-      // Keep on phone (2026-12-07; docs/reader.md 'Reading without the PC'): saved on this phone, never evicted automatically.
+      // Keep on phone (2026-12-07; docs/reader.md 'Reading without the PC'): inline in the same action row.
+      let keepNote = '';
       if (deps.copyAvailable?.() && item.status === 'ready' && item.length > 0) {
         const kept = !!deps.copyKept?.(item.id);
-        const keep = el('div', 'doc-actions doc-row');
         const button = el('button', 'doc-pill', tr(kept ? 'phoneCopyKept' : 'phoneCopyKeep'));
         button.type = 'button';
         button.setAttribute('aria-pressed', String(kept));
@@ -2710,11 +2735,11 @@ export function createPhone(deps: PhoneDeps) {
             else if (result === 'needs-pc' || result === 'off') keepNotes.set(item.id, tr(result === 'off' ? 'offlineNotOnPhone' : 'offlineNeedsPc'));
           }, e => { keepNotes.set(item.id, (e as Error).message || tr('readerNotDone')); }).then(() => renderDocs());
         });
-        keep.append(button);
-        row.append(keep);
-        const note = keepNotes.get(item.id);
-        if (note) row.append(el('div', 'muted', note));
+        actions.append(button);
+        keepNote = keepNotes.get(item.id) || '';
       }
+      if (actions.children.length) row.append(actions);
+      if (keepNote) row.append(el('div', 'muted', keepNote));
       return wrap();
     }
   }

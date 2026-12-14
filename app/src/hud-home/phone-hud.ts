@@ -243,15 +243,18 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
 
   function weatherPart(): HTMLElement {
     const part = el('div', 'hud-weather');
-    part.append(el('p', 'hud-slot-t', tr('hudWeatherTitle')));
+    const head = el('div', 'hud-weather-head');
+    head.append(el('p', 'hud-slot-t', tr('hudWeatherTitle')));
+    const gps = el('button', 'btn', tr('hudWeatherGps'));
+    gps.type = 'button';
+    gps.addEventListener('click', () => { void askGps(); });
+    head.append(gps);
+    part.append(head);
     const place = deps.weather.place();
     const err = deps.weather.error();
     part.append(el('p', 'note', place ? tr('hudWeatherAt', place.source === 'gps' ? tr('hudWeatherMyLocation') : place.name)
       : err === 'unavailable' || err === 'denied' || err === 'failed' ? tr('hudWeatherGpsDenied', tr(err === 'denied' ? 'hudGpsDenied' : 'hudGpsUnavailable'))
       : tr('hudWeatherNone')));
-    const gps = el('button', 'btn', tr('hudWeatherGps'));
-    gps.type = 'button';
-    gps.addEventListener('click', () => { void askGps(); });
     const row = el('div', 'row hud-type');
     const input = el('input');
     input.type = 'text'; input.maxLength = 80;
@@ -265,7 +268,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
         () => { statusSlot = '*weather*'; status = tr('hudWeatherNotFound', name.trim()); render(); });
     });
     row.append(input, find);
-    part.append(gps, row);
+    part.append(row);
     if (status && statusSlot === '*weather*') part.append(el('p', 'note', status));
     const unit = select(tr('hudWeatherUnit'), [{ value: 'c', text: tr('hudWeatherC') }, { value: 'f', text: tr('hudWeatherF') }], deps.weather.unit(),
       next => { void deps.weather.setUnit(next as WeatherUnit).then(() => { deps.weatherChanged(); render(); }); });

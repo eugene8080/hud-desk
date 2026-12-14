@@ -154,23 +154,28 @@ export function createPhoneLocalCloudAi(deps: PhoneLocalCloudDeps) {
     if (chosen?.leaves) notes.push(chosen.leaves);
     if (chosen?.latency) notes.push(chosen.latency);
     if (chosen && !chosen.available && chosen.why) notes.push(chosen.why);
+    let downloadBtn: HTMLButtonElement | null = null;
     if (row.task === 'voice') {
       const gpu = (row.choices || []).find(c => c.id === 'local-gpu') as LocalCloudChoice | undefined;
       if (gpu?.model && !gpu.model.installed) {
         const mb = String(Math.round((gpu.model.bytes || 0) / 1_048_576));
         if (gpu.model.downloadable) {
           notes.push(tr('localCloudVoiceModelNeed', mb));
-          const btn = el('button', 'sec', tr('localCloudVoiceModelDownload'));
-          btn.type = 'button';
-          btn.addEventListener('click', () => { void save({ download: 'voice-gpu-model' }); });
-          box.append(btn);
+          downloadBtn = el('button', 'sec', tr('localCloudVoiceModelDownload'));
+          downloadBtn.type = 'button';
+          downloadBtn.addEventListener('click', () => { void save({ download: 'voice-gpu-model' }); });
         } else {
           notes.push(tr('localCloudVoiceModelPlace', gpu.model.name || 'ggml-large-v3-turbo-q5_0.bin',
             gpu.model.folder || '.local/voice', mb));
         }
       }
     }
-    if (notes.length) box.append(el('p', 'note', notes.join(' ')));
+    if (notes.length || downloadBtn) {
+      const extra = el('div', 'local-cloud-extra');
+      if (notes.length) extra.append(el('p', 'note', notes.join(' ')));
+      if (downloadBtn) extra.append(downloadBtn);
+      box.append(extra);
+    }
     return box;
   }
 

@@ -236,6 +236,7 @@ export function createPhoneLibrary(deps: LibraryDeps, doc: Document = document) 
     rootList.replaceChildren();
     for (const root of roots?.roots ?? []) {
       const item = el(doc, 'div', 'library-root');
+      const meta = [root.client, !root.available && tr('readerBrowseMissing')].filter(Boolean).join(' · ');
       if (renaming === root.id) {
         const input = el(doc, 'input', 'library-rename');
         input.type = 'text';
@@ -256,13 +257,11 @@ export function createPhoneLibrary(deps: LibraryDeps, doc: Document = document) 
         const buttons = el(doc, 'div', 'btns');
         buttons.append(no, ok);
         item.append(input, buttons);
-      } else item.append(el(doc, 'div', 'doc-title', root.label));
-      const path = el(doc, 'code', 'chip folder-path', root.path);
-      path.dir = 'ltr';
-      item.append(path);
-      const meta = [root.client, !root.available && tr('readerBrowseMissing')].filter(Boolean).join(' · ');
-      if (meta) item.append(el(doc, 'p', 'note', meta));
-      if (renaming !== root.id) {
+      } else {
+        const head = el(doc, 'div', 'library-root-head');
+        const info = el(doc, 'div', 'library-root-info');
+        info.append(el(doc, 'div', 'doc-title', root.label));
+        if (meta) info.append(el(doc, 'p', 'note', meta));
         const rename = el(doc, 'button', 'sec', tr('libraryRename'));
         rename.type = 'button';
         rename.disabled = busy;
@@ -278,8 +277,13 @@ export function createPhoneLibrary(deps: LibraryDeps, doc: Document = document) 
         });
         const buttons = el(doc, 'div', 'btns');
         buttons.append(rename, remove);
-        item.append(buttons);
+        head.append(info, buttons);
+        item.append(head);
       }
+      const path = el(doc, 'code', 'chip folder-path', root.path);
+      path.dir = 'ltr';
+      item.append(path);
+      if (renaming === root.id && meta) item.append(el(doc, 'p', 'note', meta));
       rootList.append(item);
     }
     if (roots && !roots.roots.length) rootList.append(el(doc, 'p', 'note', tr('libraryNoneSettings')));

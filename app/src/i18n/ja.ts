@@ -52,7 +52,7 @@ export const ja: Record<Key, string> = {
   setupSteps: '<li>PC に Claude Code、Codex CLI、Orca のいずれかをインストール</li><li>Codex に「HUD Desk をセットアップして」と頼む(スキル: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>設定で接続バーをタップし、表示された接続コードを貼って保存</li>',
   opsTitle: 'グラスでの操作',
   opsList: '<li>会話画面: 長押ししてそのまま話し、離すと内容を確認できます。クリックで送信、ダブルクリックで中止します。返信メニューは不要です。録音中もダブルクリックで中止できます。</li><li>会話画面でのクリックは何もしません。ダブルクリックでセッション一覧に戻ります。</li><li>テキストはそのままスクロールできます。</li><li>スクロール中は更新が止まります。セッション一覧に戻って開き直すと再開します。</li>',
-  codeLabel: '接続コード(PC で <code>npm run pair</code> を実行)',
+  codeLabel: '接続コード',
   langLabel: '言語', // upstream
   langAuto: '自動',
   save: '保存して再接続', // upstream

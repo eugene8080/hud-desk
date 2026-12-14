@@ -52,7 +52,7 @@ export const de: Record<Key, string> = {
   setupSteps: '<li>Installiere Claude Code, Codex CLI oder Orca auf deinem PC</li><li>Bitte Codex: „Richte HUD Desk ein“ (Skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>Tippe in Optionen auf die Verbindungsleiste, füge den angezeigten Kopplungscode ein und speichere</li>',
   opsTitle: 'Gesten auf der Brille',
   opsList: '<li>Unterhaltung: halten und direkt sprechen; loslassen zum Prüfen. Tippen sendet, Doppeltippen bricht ab. Ein Antwortmenü ist nicht nötig. Doppeltippen während der Aufnahme bricht ab.</li><li>Einfaches Tippen in einer Unterhaltung bewirkt nichts. Doppeltippen führt zurück zu den Sitzungen.</li><li>Im Textblock ganz normal scrollen.</li><li>Scrollen hält die Aktualisierung an. Geh zurück zur Sitzungsliste und öffne die Sitzung erneut, um fortzufahren.</li>',
-  codeLabel: 'Kopplungscode (führe <code>npm run pair</code> auf deinem PC aus)',
+  codeLabel: 'Kopplungscode',
   langLabel: 'Sprache',
   langAuto: 'Automatisch',
   save: 'Speichern und neu verbinden',

@@ -114,8 +114,10 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     getKeyLink.href = isFmp ? FMP_SIGNUP_URL : TWELVE_DATA_SIGNUP_URL;
     getKeyLink.target = '_blank';
     getKeyLink.rel = 'noreferrer';
+    const keyHead = el(doc, 'div', 'key-head');
     const keyLinks = el(doc, 'div', 'mkt-key-links');
     keyLinks.append(getKeyLink);
+    keyHead.append(keyLabel, keyLinks);
 
     const panel: KeyPanel = {
       group, missingNote, form: keyForm, keyLabel, keyField: null as unknown as KeyFieldHandle, getKeyLink, replacing: false,
@@ -136,7 +138,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       onCancel: () => toggleReplace(false),
     });
 
-    keyForm.append(keyLabel, missingNote, panel.keyField.root, keyLinks);
+    keyForm.append(keyHead, missingNote, panel.keyField.root);
     group.append(keyForm);
 
     keyForm.addEventListener('submit', event => {
@@ -150,13 +152,16 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   const twelvePanel = createKeyPanel(TWELVE_DATA);
   const fmpPanel = createKeyPanel(FMP);
   const singleRows = el(doc, 'div', 'market-source-choices');
-  const thresholdBox = el(doc, 'div');
-  const thresholdLabel = el(doc, 'label');
+  const thresholdBox = el(doc, 'div', 'mkt-threshold-box');
+  const thresholdRow = el(doc, 'label', 'row');
+  thresholdRow.id = 'markets-threshold-row';
+  const thresholdLabel = el(doc, 'span', 'row-l');
   const thresholdSelect = el(doc, 'select');
   const markLegend = el(doc, 'p', 'note');
   thresholdSelect.id = 'markets-new-threshold';
-  thresholdLabel.htmlFor = thresholdSelect.id;
-  thresholdBox.append(thresholdLabel, thresholdSelect, markLegend);
+  thresholdRow.htmlFor = thresholdSelect.id;
+  thresholdRow.append(thresholdLabel, thresholdSelect);
+  thresholdBox.append(thresholdRow, markLegend);
   thresholdBox.hidden = true;
   const ownKeys = el(doc, 'p', 'note');
   ownKeys.id = 'markets-own-keys';

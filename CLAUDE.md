@@ -111,6 +111,15 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker settings-compact (Antigravity Gemini 4 Neon, task `task_90ceae688130`, NOT merged): compact
+  visual layout across every Settings card (excluding News feeds) and all six phone module pages — `30 px` select
+  controls inside `44 px` `label.row` tap targets, tighter AI Chat engine rows and one-row saved API key (`API key` +
+  `✓ Saved on PC` + `Replace · Remove key`, Ollama `467 -> 323 px`), inline label+input rows (`Connection`, `Email`
+  Labels/Compose, `Markets` Add/Keys/Threshold, `Reader` Offline/Export/Library), grouped inline actions, and zero
+  empty status gaps. Full Settings `3,650 -> 3,097 px` (`-553 px`) at `390 px` (dark & light, 9 languages incl. German,
+  `320 px` narrow phone, `0` overflow, `>= 44 px` tap targets); Telegram previews sent; added
+  `tests/phone-compact-layout.test.mjs`; `tsc`, app build, and full suite (`2,057 passed, 2 skipped, 0 failed`) passed
+  on merged `main` `7cafb72`. Physical phone check, merge, and beta remain open.
 - 2026-12-14 UTC beta 1.0.327 (bridge 1.0.327, extension 1.0.16): Reddit comment threads, compact News cards, one-tap Chrome; Jarvis background fix; bridge restarted.
 - 2026-12-14 UTC worker jarvis-foreground (Codex GPT-6.2 Sol, task `task_b91266155702`, NOT merged). Glasses input
   and accepted page writes can restore Hey Jarvis when the host omits `FOREGROUND_ENTER`. Real exits still pause.

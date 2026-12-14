@@ -52,7 +52,7 @@ export const en = {
   setupSteps: '<li>Install Claude Code, Codex CLI or Orca on your PC</li><li>Ask Codex to "set up HUD Desk" (skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>In Settings, tap the connection bar, paste the pairing code it gives you and save</li>',
   opsTitle: 'Gestures on the glasses',
   opsList: '<li>Conversation: hold to talk directly; release to review. Click to send or double-click to cancel. No Reply menu is required. Double-click while recording to cancel.</li><li>Single click in a conversation does nothing. Double-click to return to sessions.</li><li>Scroll naturally within the text block.</li><li>Scrolling pauses updates. Return to the session list and reopen the session to resume.</li>',
-  codeLabel: 'Pairing code (run <code>npm run pair</code> on your PC)',
+  codeLabel: 'Pairing code',
   langLabel: 'Language',
   // The phone Settings language list's first entry: follow the phone's own language (2026-11-30).
   langAuto: 'Automatic',
