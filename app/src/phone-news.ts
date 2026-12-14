@@ -39,7 +39,8 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, classN
 
 export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => doc.getElementById(id) as T;
-  const section = $('news-feeds'), list = $('news-list'), presets = $('news-presets'), presetNote = $('news-preset-note');
+  const section = $('news-feeds'), list = $('news-list'), suggested = $('news-suggested'), presetNote = $('news-preset-note');
+  const options = $('news-options');
   const addButton = $<HTMLButtonElement>('news-add'), form = $<HTMLFormElement>('news-form');
   const addFree = $<HTMLButtonElement>('news-add-free');
   const addFreeStatus = $('news-add-free-status');
@@ -352,7 +353,8 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     const pickedOption = optionsOf(presetSelect).find(option => option.getAttribute('value') === keep);
     if (pickedOption) pickedOption.selected = true;
     presetSelect.disabled = presetAdd.disabled = busy || full || !keep;
-    presets.hidden = !overview || !keep;
+    suggested.hidden = !overview || !keep;
+    options.hidden = !overview;
     showNote(keep);
     addButton.hidden = !form.hidden || !overview;
     addButton.disabled = busy || full;

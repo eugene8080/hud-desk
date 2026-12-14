@@ -47,7 +47,7 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
   // Every file it names exists; icons have their sizes.
   for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js',
     'lib/browser-jobs.js', 'lib/browser-sites.js', 'lib/browser-wake.js', 'lib/page-access.js']) assert.ok(existsSync(new URL(file, EXT)), file);
-  assert.equal(manifest.version, '1.0.16');
+  assert.equal(manifest.version, '1.0.17');
   for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
     const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
     assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);
@@ -538,32 +538,36 @@ test('linksStep: a height growth at the bottom restarts the quiet window', () =>
   assert.deepEqual(linksStep({ links: 10, scrolled: false, atBottom: true, height: 5200 }, grew), {});
 });
 
-test('Reddit links capture advances the last card’s cursor until the first page arrives', () => {
-  const posts = Array.from({ length: 3 }, (_, index) => ({
-    hasAttribute: attribute => attribute === 'more-posts-cursor' && index === 2,
+test('Reddit links capture exposes the last card, then scrolls past it to reach a separate loader', () => {
+  const posts = Array.from({ length: 9 }, (_, index) => ({
     scrollIntoView: () => moves.push(index),
   }));
   const moves = [];
-  const document = { readyState: 'complete', querySelectorAll: () => posts };
+  const document = { readyState: 'complete', querySelectorAll: () => posts, querySelector: () => null };
   const window = { innerHeight: 750, scrollBy: (_x, y) => moves.push(y) };
-  const probe = (previous, scrolls) => vm.runInNewContext(`(${linksProbe})(['reddit.com'], 'listing', ${JSON.stringify(previous)}, ${scrolls})`, { document, window });
+  const probe = (previous, scrolls, retry = false) => vm.runInNewContext(
+    `(${linksProbe})(['reddit.com'], 'listing', ${JSON.stringify(previous)}, ${scrolls}, ${retry})`, { document, window });
   let at = 1000;
   const hold = { reddit: 'listing', redditScrolls: 0, now: () => at, copyBy: 30000, linkCount: null, firstLinks: null, quietSince: null };
   const initial = probe(null, 0);
-  assert.deepEqual(moves, [2, 750]);
+  assert.deepEqual(moves, [8]);
   assert.equal(linksStep(initial, hold), null);
-  at += 3000;
-  assert.equal(linksStep(probe(3, 1), hold), null, 'give the cursor more than the generic quiet window');
-  assert.deepEqual(moves, [2, 750], 'do not keep scrolling the same sentinel');
-  posts.push(...Array.from({ length: 22 }, () => ({ hasAttribute: () => false })));
+  at += 1500;
+  assert.equal(linksStep(probe(9, 1, true), hold), null);
+  assert.deepEqual(moves, [8, 750]);
+  at += 1500;
+  assert.equal(linksStep(probe(9, 2), hold), null, 'wait for the loader after the generic quiet window');
+  assert.deepEqual(moves, [8, 750], 'do not keep scrolling the same list');
+  posts.push(...Array.from({ length: 16 }, () => ({})));
   at += 1000;
-  const full = probe(3, 1);
+  const full = probe(9, 2);
   assert.equal(full.links, 25);
   assert.equal(linksStep(full, hold), null);
   at += 2000;
   assert.deepEqual(linksStep(full, hold), {});
   assert.equal(hold.scrolledGrew, true);
-  assert.deepEqual(moves, [2, 750]);
+  assert.equal(hold.redditScrolls, 2);
+  assert.deepEqual(moves, [8, 750]);
 });
 
 test('Reddit thread capture copies JSON when complete and waits for late HTML comments', () => {

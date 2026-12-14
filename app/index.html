@@ -588,8 +588,14 @@
       .cv-quote p { font-family: var(--font-value); font-size: var(--s1); font-variant-numeric: tabular-nums; }
       .library-root .folder-path { display: block; margin-top: 4px; }
       .library-rename { width: 100%; }
-      #news-presets { display: flex; gap: var(--gap); align-items: center; margin: 8px 0; }
+      .news-section { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+      .news-section h6 { font-size: var(--s1); margin: 0 0 4px; }
+      #news-presets, .news-preload-row { display: flex; gap: var(--gap); align-items: center; margin: 4px 0; }
       #news-presets select { flex: 1; min-width: 0; }
+      .news-preload-row { justify-content: space-between; }
+      .news-preload-row label, .news-preload-row input { margin: 0; }
+      .news-preload-row input { width: 5em; }
+      #news-preset-note, #news-status { margin: 4px 0; }
       #news-kind { width: 100%; margin: 4px 0 8px; }
       #news-status, #news-add-free-status, #news-list .note { overflow-wrap: anywhere; }
       #news-list .news-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-block: 6px; }
@@ -1383,11 +1389,16 @@
           <div id="part-news-fold" hidden>
           <p class="note" data-i18n="newsFeedsNote">Read your papers in Reader under Feed or Metered.</p>
           <div id="news-list"></div>
+          <section class="news-section" id="news-suggested" aria-labelledby="news-suggested-title" hidden>
+          <h6 id="news-suggested-title" data-i18n="newsSuggestedFeeds">Suggested feeds</h6>
           <div id="news-presets">
             <select id="news-preset" aria-label="Add a news source" data-i18n-aria="newsAddSource"></select>
             <button type="button" class="sec" id="news-preset-add" data-i18n="newsAddButton">Add</button>
           </div>
           <p class="note" id="news-preset-note" hidden></p>
+          </section>
+          <section class="news-section" id="news-options" aria-labelledby="news-options-title" hidden>
+          <h6 id="news-options-title" data-i18n="newsFeedOptions">Feed options</h6>
           <div class="btns"><button type="button" class="sec" id="news-add" data-i18n="newsAddUrl" hidden>Add another feed</button></div>
           <form id="news-form" hidden>
             <label for="news-kind" data-i18n="newsKindLabel">Kind</label>
@@ -1414,8 +1425,11 @@
               <button type="submit" id="news-save" data-i18n="newsAddButton">Add</button>
             </div>
           </form>
-          <label for="news-preload" data-i18n="newsPreloadLabel">Articles kept ready per feed</label>
-          <input type="number" id="news-preload" min="0" max="20" step="1" inputmode="numeric">
+          <div class="news-preload-row">
+            <label for="news-preload" data-i18n="newsPreloadLabel">Articles kept ready per feed</label>
+            <input type="number" id="news-preload" min="0" max="20" step="1" inputmode="numeric">
+          </div>
+          </section>
           <p class="note" id="news-status" role="status"></p>
           </div>
         </div>

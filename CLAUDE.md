@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_9bcc118be005`, NOT merged): nine-language
+  Suggested feeds and Feed options sections, staged Chrome scroll attempts, Reddit JSON fallback, and a specific
+  verification-page error. The isolated bridge confirmed the live verification response. Signed-in Chrome capture
+  with extension 1.0.17 needs a live check after rollout.
 - 2026-12-14 UTC beta 1.0.329 (bridge 1.0.329): full Reddit comments, hanging indent, read marks; bridge restarted.
 - 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_1ba32b94d551`, NOT merged): full Reddit
   bodies, aligned paragraphs and dim continuation labels on page breaks. Reddit read marks follow the post document

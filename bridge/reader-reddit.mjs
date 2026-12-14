@@ -207,13 +207,30 @@ function payload(bytes) {
   return { document };
 }
 
-export function parseRedditListing(bytes, { privateFeed = false } = {}) {
-  const { json, rss, document } = payload(bytes);
+export function redditListingMatches(expected, actual) {
+  const url = urlOf(actual);
+  if (!url || !HOSTS.has(url.hostname) || hasRedditFeedKey(url.href)) return false;
+  url.pathname = url.pathname.replace(/\.json\/?$/i, '/');
+  return subredditFeed(url.href)?.url === expected;
+}
+
+export function parseRedditListing(bytes, { privateFeed = false, feedUrl } = {}) {
+  let content;
+  try { content = payload(bytes); } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+  const { json, rss, document } = content;
+  if (!privateFeed && document?.querySelector('input[name="js_challenge"], #challenge-form, [id^="cf-chl-"]')) {
+    return { items: [], verification: true };
+  }
   if (privateFeed && !rss && !Array.isArray(json?.data?.children)) return null; // A sign-in or error page is not the private front page.
-  if (!rss && !Array.isArray(json?.data?.children) && !document?.querySelector('shreddit-post, #siteTable, shreddit-feed')) return null;
+  if (!rss && !Array.isArray(json?.data?.children) && !document?.querySelector('shreddit-post, #siteTable')) return null;
   const items = rss ? rssItems(rss) : json ? (json.data?.children ?? []).filter(item => item.kind === 't3').map(item => jsonPost(item.data))
     : [...document.querySelectorAll('shreddit-post, #siteTable > .thing.link')].map(htmlPost);
-  return { items: items.filter(Boolean).slice(0, MAX_POSTS) };
+  const community = feedUrl && new URL(feedUrl).pathname.split('/')[2];
+  return { items: items.filter(item => item && (!community || new URL(item.link).pathname.split('/')[2] === community))
+    .slice(0, MAX_POSTS), html: !!document };
 }
 
 // Reddit returns Markdown escapes in JSON and entities in both JSON and HTML. Protect angle

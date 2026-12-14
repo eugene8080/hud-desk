@@ -102,6 +102,54 @@ test('search and share wrappers normalize before adding or editing Reddit and pr
   assert.ok(h.fetched.every(url => /reddit\.com/.test(new URL(url).hostname)), 'only the unwrapped source is fetched');
 });
 
+test('Reddit refresh recovers a sparse Chrome listing through JSON and identifies a verification page', async t => {
+  const h = await fixture(t, { paths: [] });
+  const jobs = '/api/reader/browser-jobs';
+  const route = '/api/reader/news';
+  const poll = () => h.send(jobs, { action: 'poll-profile', profileId: PROFILE });
+  const claim = async () => {
+    const pending = await until(async () => (await poll()).data.pending[0]);
+    return (await h.send(jobs, { action: 'claim', jobId: pending.id, profileId: PROFILE })).data.job;
+  };
+  const deliver = (job, url, html) => h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url, html });
+  await poll();
+  const { data: { feeds: [feed] } } = await h.post(`${route}/settings`, { add: { url: REDDIT_LIST } });
+  const compact = await claim();
+  const mixedCase = compact.url.replace('fixture_garden', 'Fixture_Garden');
+  const html = `<shreddit-feed>${Array.from({ length: 9 }, (_, i) => `<shreddit-post post-title="Compact ${i}"
+    permalink="/r/Fixture_Garden/comments/plant${i}/"></shreddit-post>`).join('')}</shreddit-feed>`;
+  assert.equal((await deliver(compact, mixedCase, html)).status, 200);
+  const json = await claim();
+  assert.equal(json.url, 'https://www.reddit.com/r/fixture_garden/new.json?limit=25&raw_json=1');
+  const children = Array.from({ length: 26 }, (_, i) => ({ kind: 't3', data: { title: `Plant ${i}`,
+    permalink: `/r/${i === 25 ? 'fictional_other' : 'fixture_garden'}/comments/plant${i}/` } }));
+  assert.equal((await deliver(json, json.url, `<html><body><pre>${JSON.stringify({ data: { children } })}</pre></body></html>`)).status, 200);
+  const page = await h.get(`${route}/list?feed=${feed.id}&size=40`);
+  assert.equal(page.data.total, 25);
+  assert.match(page.data.items[0].title, /^Plant /);
+
+  const { data: { feeds: [, blocked] } } = await h.post(`${route}/settings`, { add: { url: 'https://www.reddit.com/r/fixture_books/' } });
+  const gate = await claim();
+  assert.equal((await deliver(gate, gate.url, '<html><title>Reddit</title><form><input name="js_challenge"></form></html>')).status, 200);
+  const error = await until(async () => (await h.get(route)).data.feeds.find(row => row.id === blocked.id)?.error);
+  assert.equal(error, 'Reddit requires human verification');
+  assert.equal((await poll()).data.pending.length, 0);
+});
+
+test('public Reddit direct fetch permits canonical spelling redirects only for the same listing', async t => {
+  const h = await fixture(t, { paths: [], fetch: async (url, options) => {
+    const canonical = url.replace('fixture_garden', 'Fixture_Garden');
+    assert.equal(options.follow(canonical), true);
+    assert.equal(options.follow(canonical.replace('/new/', '/hot/')), false);
+    assert.equal(options.follow(canonical.replace('Fixture_Garden', 'fixture_books')), false);
+    assert.equal(options.follow(canonical.replace('www.reddit.com', 'example.org')), false);
+    return { url: canonical, status: 200, bytes: Buffer.from(JSON.stringify(REDDIT_LISTING)) };
+  } });
+  const route = '/api/reader/news';
+  const { data: { feeds: [feed] } } = await h.post(`${route}/settings`, { add: { url: REDDIT_LIST } });
+  assert.equal((await h.get(`${route}/list?feed=${feed.id}`)).data.total, 3);
+});
+
 test('one-tap Chrome add shares list validation and reports grants from any current profile', async t => {
   const h = await fixture(t, { paths: [] });
   const settings = '/api/reader/settings';

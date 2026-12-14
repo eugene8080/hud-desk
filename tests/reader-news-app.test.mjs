@@ -197,6 +197,21 @@ function phoneNews({ feeds = [], fail = null, starter = false, reddit = false } 
 }
 const FEED = { id: 'aaaaaaaaaaaaaaaa', name: 'Wire', url: 'https://example.com/feed.xml', site: 'example.com', onlyReadable: true, refreshedAt: Date.now() - 600_000, items: 20, ready: 10, subscriber: 3, failed: 1, fetching: 0, error: '', chrome: false };
 
+test('News separates existing feeds, suggestions and feed options in all nine languages', async () => {
+  const p = phoneNews({ feeds: [FEED] });
+  p.phone.render(true);
+  await settle();
+  assert.equal(p.$('news-list').nextElementSibling, p.$('news-suggested'));
+  assert.equal(p.$('news-suggested').nextElementSibling, p.$('news-options'));
+  assert.ok(p.$('news-suggested').contains(p.$('news-preset-note')));
+  assert.ok(p.$('news-options').contains(p.$('news-add')) && p.$('news-options').contains(p.$('news-preload')));
+  assert.equal(p.$('news-suggested').hidden || p.$('news-options').hidden, false);
+  const headings = LANGS.map(lang => [i18n.dictionaryFor(lang).newsSuggestedFeeds, i18n.dictionaryFor(lang).newsFeedOptions]);
+  assert.equal(new Set(headings.map(([heading]) => heading)).size, LANGS.length);
+  assert.ok(headings.every(([suggested, options]) => suggested && options && suggested !== options));
+  assert.equal(i18n.newsErrorText('Reddit requires human verification', 'en'), 'Reddit required human verification before showing the posts.');
+});
+
 test('phone News offers the starter action and a per-paper retry with localized pause text', async () => {
   i18n.setLang('en');
   for (const feeds of [[], [{ ...FEED, teaserPaused: true, site: 'example.com' }]]) {

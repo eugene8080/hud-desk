@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_9bcc118be005`, NOT merged). Settings > Reader >
+News feeds has separate Suggested feeds and Feed options sections in nine languages. Sent one phone-width preview with
+sample feeds to Telegram. The running 1.0.329 bridge reproduced a zero-post capture for r/EvenRealities and nine posts
+for r/canucks. The old `scrolled=no` field described link growth. Extension 1.0.17 now counts attempts separately, leaves
+the last card in view, and then scrolls to reach a loader below it. Sparse Chrome HTML can fall back to Reddit JSON for
+25 posts. Public direct requests can follow a canonical spelling redirect for the same listing. An isolated bridge
+made live requests to both subreddits and received Reddit's JavaScript verification page
+for both, which now produces a specific localized error. The browser-job fixture recovered 25 posts from nine HTML
+cards. The source of the zero-card response in the running Chrome profile and the signed-in post counts with 1.0.17
+remain to be verified after rollout. TypeScript, the app build, and 151 focused tests passed (one skipped).
+
 2026-12-14 UTC beta 1.0.329 (bridge 1.0.329): worker news-card follow-up (Codex GPT-6.2 Sol, 84a139b) merged: Reddit post and comment bodies in full (no ellipsis), hanging indent per depth (dashes under the parent, wrapped lines and later paragraphs aligned to the comment text, capped at 4 levels), a blank line between top-level threads, a dim (cont.) u/name line when a comment continues on the next page (Eugene chose this design 2026-12-14); Reddit read marks (o not built, / built, - opened) agree on the glasses and phone and survive a feed refresh and a bridge restart (live r/canucks text, image and video posts). Full suite 2,061 passed, 2 skipped (worker). Bridge restarted. Open: his G2 check of the indent.
 
 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_1ba32b94d551`, NOT merged). Reddit keeps
