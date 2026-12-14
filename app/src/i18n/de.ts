@@ -359,6 +359,8 @@ export const de: Record<Key, string> = {
   menuFontNativeFastest: '{0} (schnellste)',
   readerBackgroundLabel: 'Stil',
   readerHaloLabel: 'Halo um die Buchstaben',
+  bootAnimLabel: 'Startanimation',
+  startingHudDesk: 'HUD Desk wird gestartet',
   extraDimmingOff: 'Aus',
   extraDimmingNote: "Dimmt Text in HUD Desk über die Helligkeitseinstellung der Even-App hinaus.",
   extraDimmingNativeHint: 'Nativ: 4 Stufen. Pixelschriften dimmen stärker.',

@@ -360,6 +360,8 @@ export const ko: Record<Key, string> = {
   menuFontNativeFastest: '{0} (가장 빠름)',
   readerBackgroundLabel: '배경',
   readerHaloLabel: '글자 외곽선',
+  bootAnimLabel: '시작 애니메이션',
+  startingHudDesk: 'HUD Desk 시작 중',
   extraDimmingOff: '끔',
   extraDimmingNote: "Even 앱의 밝기 설정보다 HUD Desk 텍스트를 더 어둡게 합니다.",
   extraDimmingNativeHint: '기본 글꼴은 4단계. 픽셀 글꼴은 더 어둡게.',

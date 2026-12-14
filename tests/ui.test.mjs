@@ -27,6 +27,7 @@ const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const wakeTargets = appLoader()('wake-targets');
 const glassesTransport = appLoader()('glasses-transport');
+const bootJarvisExports = appLoader()('boot-jarvis');
 const wakeModules = ['wake-word', 'wake-word-battery', 'battery-log'].map(name => [name,
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
@@ -391,6 +392,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './black-cover': blackCoverExports,
     './glasses-mirror': mirrorExports,
     './glasses-transport': glassesTransport,
+    './boot-jarvis': bootJarvisExports,
     './glasses-strip': { ...stripExports, createGlassesStrip: deps => stripExports.createGlassesStrip({ ...deps,
       timers: { setTimeout: options.previewContext ? setImmediate : () => {} },
     }) },
@@ -15576,4 +15578,79 @@ test('page limits: a chat page the glasses reject with its menu opens with short
     assert.ok(h.diagPages.length >= 1 && h.diagPages.every(line => /^page rejected kind=/.test(line) && !/Antigravity|Hydrogen/.test(line)), h.diagPages.join(' | '));
     assert.equal(fake.chats.length, 1, 'the chat was kept');
   }
+});
+
+test('Jarvis opening animation: unchanged bootstrap, animates while connecting, stops at first screen, respects Dim-14, and switch off matches today', async () => {
+  // 1. Switch ON (default) during paired cold start with realistic network latency:
+  //    pages[0] = unchanged 2-container native bootstrap; pages[1] = 3-container boot animation;
+  //    boot-jarvis frames send during connect and stop cleanly as soon as the first real screen mounts.
+  const hOn = await moduleHarness({
+    paired: true,
+    capabilitiesDelay: 45,
+    capabilities: { modules: ['coding', 'email'] },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'coding', 'reader-ink': '1' },
+  });
+  const diagOn = await waitDiag(hOn, /\nThreads: 15\nh\d+ t\d+ c\d+ d\d+/);
+  assert.match(diagOn, /^OK \d+ms/);
+  assert.equal(hOn.elements.get('boot-anim').checked, true, 'Opening animation defaults on');
+
+  // Bootstrap page (pages[0]) is 100% unchanged: 2 native text containers (HEAD + BODY), no images.
+  assert.equal(hOn.pages[0].containerTotalNum, 2);
+  assert.equal(hOn.pages[0].imageObject, undefined);
+  assert.equal(hOn.pages[0].textObject.length, 2);
+  assert.equal(hOn.pages[0].textObject[1].content, 'Loading sessions…');
+  assert.ok(hOn.pages[0].textObject.every(c => c.textColor === 1), 'bootstrap respects Extra dimming');
+
+  // Single boot animation rebuild (pages[1]): 144x96 boot-jarvis image + Starting HUD Desk + Connecting...
+  const bootPage = hOn.pages.find(p => p.imageObject?.some(img => img.containerName === 'boot-jarvis'));
+  assert.ok(bootPage, 'boot animation page rebuilt once while connecting');
+  assert.equal(bootPage.containerTotalNum, 3);
+  assert.equal(bootPage.imageObject[0].width, 144);
+  assert.equal(bootPage.imageObject[0].height, 96);
+  assert.equal(bootPage.textObject[0].content, 'Starting HUD Desk');
+  assert.equal(bootPage.textObject[1].content, 'Connecting…');
+  assert.deepEqual([...pageLimitsExports.checkPage(bootPage)], []);
+
+  // Boot frames were sent during connect and respected Extra dimming 14 (solid L2 = 34, 0 L1 = 17).
+  const bootWritesBefore = hOn.images.filter(i => i.containerName === 'boot-jarvis');
+  assert.ok(bootWritesBefore.length >= 1, 'at least one boot frame sent while connecting');
+  for (const w of bootWritesBefore) {
+    assert.equal(w.imageData.length, 144 * 96);
+    assert.deepEqual([...new Set(w.imageData.filter(v => v > 0))], [34], 'Dim-14 boot frame uses solid L2 (34)');
+  }
+
+  // First real screen is now mounted, zero pending 125ms boot timers, and zero boot writes happen after!
+  assert.equal(hOn.pages.at(-1).containerTotalNum, 6, 'Coding list replaced boot animation');
+  const pendingBootTimers = [...hOn.timeouts.values()].filter(t => t.delay === 125);
+  assert.equal(pendingBootTimers.length, 0, 'no leaked boot animation timers after first screen');
+  await hOn.flush();
+  assert.equal(hOn.images.filter(i => i.containerName === 'boot-jarvis').length, bootWritesBefore.length,
+    'zero boot-jarvis image writes after first screen mounts');
+
+  // Settings switch toggles off and back on, persisting to storage.
+  const toggle = hOn.elements.get('boot-anim');
+  toggle.checked = false;
+  toggle.listeners.change();
+  await hOn.flush();
+  assert.equal(hOn.storage.get('boot-anim'), 'off');
+  toggle.checked = true;
+  toggle.listeners.change();
+  await hOn.flush();
+  assert.equal(hOn.storage.get('boot-anim'), 'on');
+
+  // 2. Switch OFF: 100% today's behaviour — no boot animation rebuild, no boot-jarvis frames.
+  const hOff = await moduleHarness({
+    paired: true,
+    capabilitiesDelay: 45,
+    capabilities: { modules: ['coding', 'email'] },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'coding', 'boot-anim': 'off' },
+  });
+  await waitDiag(hOff, /\nThreads: 15\nh\d+ t\d+ c\d+ d\d+/);
+  assert.equal(hOff.elements.get('boot-anim').checked, false);
+  assert.equal(hOff.pages[0].containerTotalNum, 2, 'bootstrap page unchanged');
+  assert.equal(hOff.pages.some(p => p.imageObject?.some(img => img.containerName === 'boot-jarvis')), false,
+    'switch off skips boot animation rebuild');
+  assert.equal(hOff.images.filter(i => i.containerName === 'boot-jarvis').length, 0,
+    'switch off sends zero boot-jarvis frames');
+  assert.equal(hOff.pages[1].containerTotalNum, 6, 'first real screen follows bootstrap directly');
 });

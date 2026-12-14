@@ -360,6 +360,8 @@ export const it: Record<Key, string> = {
   menuFontNativeFastest: '{0} (più veloce)',
   readerBackgroundLabel: 'Sfondo',
   readerHaloLabel: 'Alone intorno alle lettere',
+  bootAnimLabel: 'Animazione di apertura',
+  startingHudDesk: 'Avvio di HUD Desk',
   extraDimmingOff: 'No',
   extraDimmingNote: "Scurisce il testo di HUD Desk oltre il livello di luminosità dell’app Even.",
   extraDimmingNativeHint: 'Nativo: 4 livelli. I caratteri pixel si attenuano di più.',
