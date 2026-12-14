@@ -14,7 +14,7 @@ const { hudData } = load('hud-home/hud-data');
 const { hudRenderer, renderStyleFrame } = load('hud-home/hud-render');
 const { hudMaskInk } = load('hud-home/hud-crisp');
 const { drawFrostedIris, frostedIrisPose } = load('hud-home/styles/frosted-iris');
-const { prismChassis, prismHomography, LOCAL_BLADE_BL } = load('hud-home/styles/prism-chassis');
+const { prismChassis, prismDockBounds, prismHomography, LOCAL_BLADE_BL } = load('hud-home/styles/prism-chassis');
 const { smokedOptics } = load('hud-home/styles/smoked-optics');
 const { drawWarpedRun, homographyTextWarp } = load('hud-home/styles/text-warp');
 
@@ -118,6 +118,51 @@ async function prismPanel(mode, perspective, active) {
   return panelPng(base, layer, mode, { left: 8, top: 210, width: 184, height: 78 }, within);
 }
 
+async function prismBelowDock(mode, perspective, active) {
+  const base = renderDemo(prismChassis(home), { ...mode, perspective }, []);
+  const dock = prismDockBounds(perspective);
+  const tabBottom = 267;
+  const rise = Math.max(0, dock.bot - tabBottom);
+  if (rise) {
+    // The production dock occupies its own horizontal span. Move its complete rendered image in the mockup.
+    const left = 187, right = 390, top = dock.top - 1, bottom = dock.bot + 2;
+    const source = base.slice();
+    for (let y = top; y < bottom; y++) base.fill(0, y * W + left, y * W + right);
+    for (let y = top; y < bottom; y++) {
+      base.set(source.subarray(y * W + left, y * W + right), (y - rise) * W + left);
+    }
+  }
+  const layer = createCanvas(W, H).getContext('2d');
+  const crisp = mode.night || mode.userLevel === 1;
+  const ink = level => `rgb(0,${level * 17},0)`;
+  const markCy = 278;
+  drawFrostedIris(layer, 206, markCy, 8.8, frostedIrisPose(active ? 'live' : 'listening', 4),
+    { label: 15, body: 15, rule: 9, mark: 13 }, ink, crisp, { x0: 196, y0: 268, x1: 216, y1: 288 });
+  layer.fillStyle = ink(15);
+  text(layer, active ? 'Jarvis: Open Markets' : 'Jarvis: listening', 228, markCy, 6.5);
+  if (active) text(layer, 'LIVE', 351, markCy, 5.6);
+  const screen = layer.getImageData(0, 0, W, H).data;
+  let inRightQuadrant = 0;
+  for (let y = 268; y < H; y++) for (let x = 288; x < 388; x++) inRightQuadrant += Number(screen[(y * W + x) * 4 + 3] !== 0);
+  assert.ok(inRightQuadrant > 0, 'the steady caption should extend into fine-3');
+  return panelPng(base, layer, mode, { left: 184, top: 236, width: 208, height: 52 },
+    (x, y) => x >= 196 && x < 388 && y >= 268 && y < 288);
+}
+
+async function prismPair(mode, perspective, active) {
+  const a = await prismPanel(mode, perspective, active);
+  const b = await prismBelowDock(mode, perspective, active);
+  const labels = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="416" height="306">
+    <g fill="#c1d3c4" font-size="13" font-family="Arial,sans-serif">
+      <text x="6" y="19">A · Entire messages blade</text>
+      <text x="6" y="187">B · Below dock · spinning iris in fine-2, steady text in fine-3</text>
+    </g>
+  </svg>`);
+  return sharp({ create: { width: 416, height: 306, channels: 3, background: '#090e0b' } })
+    .composite([{ input: a, top: 20, left: 0 }, { input: b, top: 194, left: 0 }, { input: labels, top: 0, left: 0 }])
+    .png().toBuffer();
+}
+
 const smokedCrop = { left: 20, top: 173, width: 170, height: 103 };
 const smokedOptions = [
   { id: 'last', label: 'A · Last message row', cy: 261, hidden: ['msgs'], firstY: 235, count: 2 },
@@ -192,10 +237,10 @@ const which = process.argv[2] ?? 'all';
 assert.ok(['prism', 'smoked', 'all'].includes(which), 'Choose prism, smoked or all');
 if (which !== 'smoked') {
   await writeSheet({
-    title: 'Prism Chassis Jarvis mockup',
-    note: 'Full message drawer · 32 px iris before projection · 2× crops · low ink boosted for preview',
+    title: 'Prism Chassis Jarvis mockups A and B',
+    note: 'A: 32 px projected iris in the drawer · B: 18 px iris below the minimally raised dock · 2× crops · low ink boosted',
     columns: ['off', 'subtle', 'full'].map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
-    crop: { width: 184, height: 78 }, render: prismPanel, file: 'prism-chassis-jarvis.png',
+    crop: { width: 208, height: 153 }, render: prismPair, file: 'prism-chassis-jarvis-a-b.png',
   });
 }
 if (which !== 'prism') {

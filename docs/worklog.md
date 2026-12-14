@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Follow-up Prism Chassis
+sheet compares A (the whole projected Messages drawer) and B (below the centre dock). In B, the dock shifts up
+only where needed to clear the fixed 18 px iris. The iris sits entirely in `fine-2` and the caption crosses into
+`fine-3` with steady text, so an implementation needs to send `fine-3` only on text changes. All 36 crops use the
+real Demo renderer in Day, Night and Dim-14, idle and active, Off/Subtle/Full. Sent “Prism Chassis Jarvis mockups
+A and B” to Telegram. Prism Chassis app changes wait for the choice between A and B.
+
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Vector Ledger's
 list updates already kept Jarvis in place at a given text size. Large and Larger used higher caption coordinates,
 so both now share the shipped Normal iris anchor. The active lines still follow their text-size-specific pitch.

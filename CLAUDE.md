@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Prism Chassis A/B
+  sheet compares the whole Messages drawer with a caption below the dock. In B, only the `fine-2` iris needs
+  per-frame writes. Telegram sheet sent. Open: choose A or B before app integration.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Vector Ledger now keeps
   the Normal iris anchor when switching text sizes. Message-count tests passed and the Vector Ledger golden is
   byte-identical.
