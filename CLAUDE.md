@@ -111,6 +111,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker fast-vl2 (Antigravity Gemini 4 Neon, task `task_073cdcae7bd9`, NOT merged): moved normal **Vector
+  Ledger**'s Jarvis home into the last 1–2 rows of the bottom-left `MSG` list strictly inside `fine-2` (`x=10..188`,
+  exact list font & pitch across Normal/Large/Larger, zero popup/box, `0 px` in `keepClear`; Capital Maven, other 5
+  styles & Fast HUD trial v1 untouched) — 1-row idle listening (Row 7, leaves rows 1–6 free), 2-row active (`JARVIS ──── LIVE`
+  hairline + words, rows 6–7 yield and restore on close), and 5-pose `fine-2`-only opening animation (`1 × 288×144` =
+  `41,472 B`/frame `-50%`, `145 ms` pace `~6.8 fps` on G2) via `createHudJarvisAnimator` (deferring/coalescing other
+  quadrants, dropping stale frames, always landing final frame, superseding on new input). Official G2 simulator 0.9.5
+  verification board on merged `main` `37ac7b0` sent to Telegram ([docs/g2-animation.md](docs/g2-animation.md)); `tsc`,
+  Vite build, `tests/hud-vl-jarvis-anim.test.mjs`, and full suite (`2,103 passed, 2 skipped` + `3/3` standalone
+  `antigravity.test.mjs` = `2,106 passed, 2 skipped, 0 failed`) passed. Open: physical G2 check, merge, and beta release.
 - 2026-12-14 UTC beta 1.0.339 (app only, bridge 1.0.334): background Battery log for Jarvis drain.
 - 2026-12-14 UTC worker battery-log (Codex GPT-6.2 Sol, task `task_744dd6cd0c7b`, NOT merged):
   Settings → Hey Jarvis → Battery log (off by default), 14 days of phone-local readings, and three battery drain

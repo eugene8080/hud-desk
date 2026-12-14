@@ -95,6 +95,10 @@ import {
   fastHudPageSpec, HUD_FAST_TRIAL_KEY, parseHudFastTrial, renderFastHudFrame, renderFastRailTile, scaleFastHudFrame,
   type FastHudFrame, type FastTextEntry, type FastTextId,
 } from './hud-home/fast-vector-ledger';
+import { createHudJarvisAnimator, type HudJarvisAnimator } from './hud-home/hud-jarvis-anim';
+import {
+  VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_OPEN_STEPS, type HudJarvisState,
+} from './hud-home/styles/jarvis-panel';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
@@ -160,7 +164,7 @@ type Screen = (
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
       // The HUD home (2026-12-11): this text screen is the HUD picture (app/src/hud-home/hud-home.ts).
-      hud?: boolean; fastHud?: boolean; fastFrame?: FastHudFrame; fastMountedTexts?: Record<FastTextId, FastTextEntry>; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
+      hud?: boolean; fastHud?: boolean; fastFrame?: FastHudFrame; fastMountedTexts?: Record<FastTextId, FastTextEntry>; vlJarvisOpen?: boolean; vlJarvisState?: HudJarvisState; vlBaseTile2?: number[]; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
 let bridge: EvenAppBridge;
 let current: Screen | null = null;
@@ -1262,6 +1266,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   // The HUD home reads and redraws only while it is on the glasses.
   if (!(s.kind === 'text' && s.hud)) {
     cancelFastRailAnim();
+    cancelVlJarvisAnim();
     hudHome.stop();
   }
   // Find in a list (2026-12-02) ends when anything but its module's list is shown (an opened item, another
@@ -1299,9 +1304,13 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   const fastHud = s.kind === 'text' && !!s.hud && isFastHudActive();
   if (s.kind === 'text' && s.hud) {
     cancelFastRailAnim();
+    cancelVlJarvisAnim();
     s.fastHud = fastHud;
     s.fastFrame = undefined;
     s.fastMountedTexts = undefined;
+    s.vlJarvisOpen = false;
+    s.vlJarvisState = undefined;
+    s.vlBaseTile2 = undefined;
   }
   // A module list on the glasses is the page the phone's Sessions, Mail or Chats card shows.
   if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
@@ -4100,6 +4109,7 @@ async function setHudStyle(id: Parameters<typeof hudHome.setStyle>[0]) {
   phoneHud?.render();
   const s = current;
   if (s?.kind !== 'text' || !s.hud) return;
+  cancelVlJarvisAnim();
   await readerWrites;
   if (current !== s) return;
   s.menuActions = hudMenu();
@@ -4113,6 +4123,7 @@ async function setHudTextSize(size: HudTextSize) {
   phoneHud?.render();
   const s = current;
   if (s?.kind !== 'text' || !s.hud) return;
+  cancelVlJarvisAnim();
   await readerWrites;
   if (current !== s) return;
   s.menuActions = hudMenu();
@@ -4121,6 +4132,40 @@ async function setHudTextSize(size: HudTextSize) {
 
 let hudFastTrial = false;
 const isFastHudActive = () => hudFastTrial && hudHome.style().id === 'vector-ledger';
+const isVlSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
+  s?.kind === 'text' && !!s.hud && !s.fastHud && hudHome.style().id === 'vector-ledger';
+let vlJarvisAnimator: HudJarvisAnimator | undefined;
+let vlJarvisOwner: TextScreen | undefined;
+
+function cancelVlJarvisAnim() {
+  vlJarvisOwner = undefined;
+  vlJarvisAnimator?.cancel();
+}
+
+function ensureVlJarvisAnimator(s: TextScreen): HudJarvisAnimator {
+  if (!vlJarvisAnimator) {
+    vlJarvisAnimator = createHudJarvisAnimator({
+      async sendTile(tile2: number[]) {
+        const owner = vlJarvisOwner;
+        if (!owner || current !== owner || !isVlSingleTileJarvis(owner)) return false;
+        const tile = FINE_TILE_IDS[2];
+        const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tile2 }));
+        if (result !== ImageRawDataUpdateResult.success) {
+          throw new Error(`Glasses rejected HUD Jarvis tile 3 (${result}).`);
+        }
+        (owner.tiles ??= [])[2] = tile2;
+        return true;
+      },
+      onError: e => diag((e as Error).message),
+    });
+  }
+  if (vlJarvisOwner !== s) {
+    vlJarvisOwner = s;
+    vlJarvisAnimator.cancel();
+  }
+  return vlJarvisAnimator;
+}
+
 let fastRailAnimSeq = 0;
 let fastRailAnimTimer: ReturnType<typeof setTimeout> | undefined;
 let fastRailVisualPos: number | undefined;
@@ -4141,6 +4186,7 @@ async function setHudFastTrial(on: boolean) {
   const s = current;
   if (s?.kind !== 'text' || !s.hud) return;
   cancelFastRailAnim();
+  cancelVlJarvisAnim();
   await readerWrites;
   if (current !== s) return;
   s.menuActions = hudMenu();
@@ -4165,6 +4211,7 @@ async function setHudNightMode(mode: HudNightMode) {
   phoneHud?.render();
   const s = current;
   if (s?.kind !== 'text' || !s.hud) return;
+  cancelVlJarvisAnim();
   await readerWrites;
   if (current !== s) return;
   s.menuActions = hudMenu();
@@ -4337,18 +4384,28 @@ function moveHudRail(s: TextScreen, step: -1 | 1) {
 
 async function paintHud(s: TextScreen): Promise<boolean> {
   if (s.fastHud) return paintFastHud(s);
+  if (isVlSingleTileJarvis(s) && vlJarvisAnimator?.deferHudRepaint(() => { if (current === s) void repaintHud(s); })) {
+    return true;
+  }
   if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
   const frame = hudHome.frame();
   const base = glassTiles(frame.tiles);
-  const tiles = wakeHomeOn() && wakeWord.phase() === 'listening'
-    ? hudHome.paintJarvis(base, { mode: 'listening' }) : base;
+  if (isVlSingleTileJarvis(s)) s.vlBaseTile2 = base[2].slice();
+  const tiles = isVlSingleTileJarvis(s) && s.vlJarvisState
+    ? hudHome.paintJarvis(base, s.vlJarvisState, 1)
+    : wakeHomeOn() && wakeWord.phase() === 'listening'
+      ? hudHome.paintJarvis(base, { mode: 'listening' }) : base;
   let sent = 0;
   for (const i of changedTiles(s.tiles, tiles)) {
     if (current !== s) return false;
+    if (isVlSingleTileJarvis(s) && vlJarvisAnimator?.deferHudRepaint(() => { if (current === s) void repaintHud(s); })) {
+      return true;
+    }
     const tile = FINE_TILE_IDS[i];
     const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tiles[i] }));
     if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected HUD tile ${i + 1} (${result}).`);
     (s.tiles ??= [])[i] = tiles[i];
+    if (i === 2 && isVlSingleTileJarvis(s)) vlJarvisAnimator?.noteExternalTile(tiles[2]);
     sent++;
   }
   if (sent) diag(`HUD: drawn in ${frame.ms} ms, ${sent}/4 tile(s) sent`);
@@ -4364,6 +4421,7 @@ async function openFromHud(chosen?: GlassModule) {
   const next = chosen ?? hudHome.ballModule() as GlassModule | undefined;
   if (!next || !modules.includes(next)) return;
   cancelFastRailAnim();
+  cancelVlJarvisAnim();
   hudHome.stop();
   const revision = next !== activeModule || modulePending ? selectModule(next) : moduleRevision;
   await finishModuleSwitch(current, revision).catch(e => diag((e as Error).message));
@@ -10376,6 +10434,30 @@ function clearWakeCaption(restoreSteady = true) {
       }
     }
     if (caption.tiles?.length && glassesState.items === caption.page) {
+      if (isVlSingleTileJarvis(owner)) {
+        const wasOpen = !!owner.vlJarvisOpen;
+        owner.vlJarvisOpen = false;
+        owner.vlJarvisState = undefined;
+        const tile2Entry = caption.tiles.find(t => t.name === 'fine-2');
+        const cleanBase2 = owner.vlBaseTile2 ?? tile2Entry?.base;
+        if (cleanBase2) {
+          const bases: number[][] = FINE_TILES.map((_, i) => {
+            const found = caption.page.find(it => it.name === `fine-${i}`);
+            return i === 2 ? cleanBase2 : (found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(41472).fill(0));
+          });
+          const animator = ensureVlJarvisAnimator(owner);
+          if (wasOpen && restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening') {
+            const closeFrames = VECTOR_LEDGER_JARVIS_CLOSE_STEPS.map(p => hudHome.paintJarvis(bases, { mode: 'listening' }, p)[2]);
+            animator.animate(closeFrames);
+          } else {
+            const target2 = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening'
+              ? hudHome.paintJarvis(bases, { mode: 'listening' }, 0)[2]
+              : cleanBase2;
+            animator.sendImmediate(target2);
+          }
+          return;
+        }
+      }
       for (const tile of caption.tiles) {
         const item = caption.page.find(item => item.name === tile.name);
         if (item?.kind === 'image' && item.data && tile.painted && sameWakePixels(item.data, tile.painted)) {
@@ -10443,12 +10525,35 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
           ? wakeFollowSecondsUnit(wakeFollowSeconds).toUpperCase()
           : !expires && !st ? 'LIVE' : undefined;
         const body = msg ? (st ? `${msg} · ${st}` : msg) : (isFollow ? (dim ? '…' : tr('wakeListening')) : st ?? tr('wakeSpeak'));
-        nextTiles = hudHome.paintJarvis(bases, {
+        const jarvisState: HudJarvisState = {
           mode: isFollow ? 'followup' : expires ? 'final' : 'live',
           text: body,
           right: rightTag,
           dim,
-        });
+        };
+        // Normal Vector Ledger: Jarvis integrates into the last two MSG rows strictly inside bottom-left quadrant
+        // fine-2 -> 5-frame ~6.8 fps opening animation repainting ONLY fine-2 while deferring all other quadrants.
+        if (isVlSingleTileJarvis(owner)) {
+          owner.vlJarvisState = jarvisState;
+          const cleanBases = bases.slice();
+          if (owner.vlBaseTile2) cleanBases[2] = owner.vlBaseTile2;
+          const animator = ensureVlJarvisAnimator(owner);
+          animator.noteExternalTile(fineImgs[2].data);
+          let finalTile2: number[];
+          if (!owner.vlJarvisOpen) {
+            owner.vlJarvisOpen = true;
+            const openFrames = VECTOR_LEDGER_JARVIS_OPEN_STEPS.map(p => hudHome.paintJarvis(cleanBases, jarvisState, p)[2]);
+            finalTile2 = openFrames[openFrames.length - 1];
+            animator.animate(openFrames);
+          } else {
+            finalTile2 = hudHome.paintJarvis(cleanBases, jarvisState, 1)[2];
+            animator.sendImmediate(finalTile2);
+          }
+          caption.tiles = [{ ...fineImgs[2], base: cleanBases[2], painted: finalTile2 }];
+          if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+          return;
+        }
+        nextTiles = hudHome.paintJarvis(bases, jarvisState);
       } else if (owner?.kind === 'list' && owner.fine) {
         const line = formatWakeHomeText(heard, result, 256, fineMeasure(owner.fine));
         nextTiles = paintPixelListWakeHome(bases, owner.fine, line, inkByte(inkLevel), dim);
@@ -11501,6 +11606,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
       // Exit mode 1 opens a confirmation. Only a host exit event can tell us
       // the user actually left the glasses page.
       cancelFastRailAnim();
+      cancelVlJarvisAnim();
       hudHome.stop();
       cancelModuleSwitch();
       void bridge.shutDownPageContainer(1).catch(error => diag((error as Error).message));

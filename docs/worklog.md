@@ -16,6 +16,28 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker fast-vl2 (Antigravity Gemini 4 Neon, task `task_073cdcae7bd9`, NOT merged). Moved normal **Vector
+Ledger**'s Hey Jarvis home into the last 1–2 rows of the bottom-left `MSG` list strictly inside quadrant `fine-2`
+(`x=10..188`, `w=178`, exact list font & row pitch: `Normal` `scientifica` rows 6–7 `y=262..286`, `Large` `Blex Mono`
+rows 4–5 `y=249..279`, `Larger` rows 3–4 `y=240..274`; `100 px` clear of `x=288`, `0 px` in `keepClear`, zero floating
+popup/box) after Eugene rejected the 4-box retiled v2 draft and top-left placement and approved the MSG-row design on
+Telegram (`app/src/hud-home/styles/jarvis-panel.ts`, `app/src/hud-home/hud-jarvis-anim.ts`, `app/src/hud-home/hud-home.ts`,
+`app/src/main.ts`; Capital Maven, the other five HUD styles, and Fast HUD trial v1 untouched). Idle listening uses only
+1 row (Row 7: `Jarvis: listening ·····`, leaving rows 1–6 unobstructed); active replaces the last 2 rows (`JARVIS ──── LIVE`
+matching `MSG`'s hairline grammar + list-font words/countdown, yielding messages in rows 6–7 while active and restoring
+them from saved base `fine-2` on close). Waking Jarvis animates 5 poses (`0 -> 0.25 -> 0.55 -> 0.82 -> 1.0`) repainting
+only `fine-2` (`1 × 288×144` = `41,472 B` per frame, `-50%` vs the previous 2-quadrant `82,944 B`), paced at `145 ms`
+(`~6.7–6.9 fps` on physical G2) via `createHudJarvisAnimator` (drops stale intermediate frames on BLE lag, always lands
+final frame, supersedes immediately on new input, and defers/coalesces non-Jarvis repaints across all quadrants until
+the animation ends). Verified in the official G2 simulator 0.9.5 on merged `main` `37ac7b0` (`scripts/proto-vl-jarvis-anim.mjs`,
+10 repeats, Demo data: single update `1` call `41,472 B` `11.15 ms` sim; 5-frame open `4` calls `165,888 B` `451.35 ms`
+paced sim; 2-frame close `2` calls `82,944 B` `159.45 ms` paced sim; `0` other-quadrant writes during animation; final
+verification board sent to Telegram; recorded in [docs/g2-animation.md](g2-animation.md)). Added
+`tests/hud-vl-jarvis-anim.test.mjs` and updated `tests/hud-jarvis-panel.test.mjs`; `tsc`, Vite build, and full test
+suite on merged `main` `37ac7b0` passed (`2,103 passed, 2 skipped` in `npm test` + `3/3` in `tests/antigravity.test.mjs`
+rerun standalone after concurrent parallel stall = `2,106 passed, 2 skipped, 0 failed`). Did not push, merge to `main`,
+or upload beta. Open: physical G2 check, coordinator merge, and beta release.
+
 2026-12-14 UTC beta 1.0.339 (app only, bridge 1.0.334): worker battery-log (Codex GPT-6.2 Sol, bcdd873) merged: opt-in Battery log in the Hey Jarvis card (off by default): every 5 minutes and on state changes it records glasses and phone battery and the HUD Desk, Jarvis and wear state on the phone only (14 days); Diagnostics compares glasses drain per hour for Jarvis listening, HUD Desk open and not listening, and HUD Desk not in front, excluding charging and segments under 20 minutes. Eugene's glasses reached 10% the same day and he chose this over a 2 x 30-minute controlled test. Full suite 2,102 passed, 2 skipped (worker). Open: his data over a few days; Vector Ledger Jarvis-in-MSG-rows design awaiting his go (worker fast-vl2).
 
 2026-12-14 UTC worker battery-log (Codex GPT-6.2 Sol, task `task_744dd6cd0c7b`, NOT merged). Added an opt-in

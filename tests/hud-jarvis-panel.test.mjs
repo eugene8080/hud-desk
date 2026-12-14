@@ -53,10 +53,16 @@ function tilesToFull(tiles) {
 for (const style of home.styles()) {
   const { id } = style;
 
-  test(`Themed HUD Jarvis panel (${id}): keepClear 0 px, top tiles only, contrast >= 10, Night 0 fills, Large/Larger fixed`, () => {
+  test(`Themed HUD Jarvis panel (${id}): keepClear 0 px, quadrant bounds, contrast >= 10, Night 0 fills, Large/Larger fixed`, () => {
     home.setStyle(id);
     const rect = HUD_JARVIS_RECTS[id];
-    assert.ok(rect && rect.y + rect.h <= 84, `${id}: panel stays strictly in top half`);
+    const isVlBottomLeft = id === 'vector-ledger';
+    if (isVlBottomLeft) {
+      assert.ok(rect && rect.x >= 0 && rect.x + rect.w <= 288 && rect.y >= 144 && rect.y + rect.h <= 288,
+        `${id}: panel stays strictly inside bottom-left quadrant fine-2`);
+    } else {
+      assert.ok(rect && rect.y + rect.h <= 84, `${id}: panel stays strictly in top half`);
+    }
 
     const kc = style.design.global.keepClear;
     const kx0 = Math.floor((W - kc.w) / 2), kx1 = Math.ceil((W + kc.w) / 2);
@@ -69,10 +75,11 @@ for (const style of home.styles()) {
       assert.equal(lit, 0, `${id} ${label}: keepClear must stay 100% L0`);
     };
 
-    const checkBottomTilesIdentical = (baseTiles, nextTiles, label) => {
-      for (const ti of [2, 3]) {
+    const untouchedTiles = isVlBottomLeft ? [0, 1, 3] : [2, 3];
+    const checkUntouchedTilesIdentical = (baseTiles, nextTiles, label) => {
+      for (const ti of untouchedTiles) {
         for (let p = 0; p < baseTiles[ti].length; p++) {
-          assert.equal(nextTiles[ti][p], baseTiles[ti][p], `${id} ${label}: bottom tile fine-${ti} must not repaint`);
+          assert.equal(nextTiles[ti][p], baseTiles[ti][p], `${id} ${label}: tile fine-${ti} must not repaint`);
         }
       }
     };
@@ -97,7 +104,7 @@ for (const style of home.styles()) {
 
     for (const [label, tiles] of [['listen', listen], ['live', live], ['unmatched', unmatched], ['chatter', chatter]]) {
       checkKeepClearZero(tiles, label);
-      checkBottomTilesIdentical(dayBase, tiles, label);
+      checkUntouchedTilesIdentical(dayBase, tiles, label);
     }
 
     // Listening peak >= 10 (clearly visible on G2 glass) and Active contrast >= 10 (peak >= L14)
@@ -127,7 +134,7 @@ for (const style of home.styles()) {
     const nightBase = home.frame().tiles;
     const nightLive = home.paintJarvis(nightBase, { mode: 'live', text: 'open coding', right: 'LIVE' });
     checkKeepClearZero(nightLive, 'night');
-    checkBottomTilesIdentical(nightBase, nightLive, 'night');
+    checkUntouchedTilesIdentical(nightBase, nightLive, 'night');
     const nightFull = tilesToFull(nightLive);
     let nightPeak = 0, nightL1 = 0;
     for (let y = rect.y; y < rect.y + rect.h; y++) {
@@ -145,10 +152,11 @@ for (const style of home.styles()) {
     for (const sz of ['large', 'larger']) {
       home.setTextSize(sz);
       const szBase = home.frame().tiles;
-      checkRectCleanOnBase(szBase, rect, sz);
+      const szRect = hudJarvisRect(id, 'full', sz);
+      if (!isVlBottomLeft) checkRectCleanOnBase(szBase, szRect, sz);
       const szLive = home.paintJarvis(szBase, { mode: 'live', text: 'open coding', right: 'LIVE' });
       checkKeepClearZero(szLive, sz);
-      checkBottomTilesIdentical(szBase, szLive, sz);
+      checkUntouchedTilesIdentical(szBase, szLive, sz);
     }
 
     // Perspective variants for Veil Meridian & Prism Chassis (with zero overlap on each perspective's base)
@@ -162,7 +170,7 @@ for (const style of home.styles()) {
         const c = createCanvas(W, H).getContext('2d');
         const pLive = paintHudJarvisTiles(pBase, c, id, { mode: 'live', text: 'open coding', right: 'LIVE' }, { perspective: p });
         checkKeepClearZero(pLive, `perspective-${p}`);
-        checkBottomTilesIdentical(pBase, pLive, `perspective-${p}`);
+        checkUntouchedTilesIdentical(pBase, pLive, `perspective-${p}`);
       }
       home.setOverrides({ textPerspective: 'full' });
     }

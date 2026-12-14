@@ -4,6 +4,7 @@
 // zero pixel overlap with existing HUD elements, contrast >= 10, Night mode outline-only
 // (0 fills), Text size Normal/Large/Larger respected, and single-repaint updates (no animation).
 import { FINE_TILES, INK_MAX, SCREEN, Surface } from '../../fine-text';
+import { SCIENTIFICA } from '../../fonts/glyphs';
 import type { HudNightMode, HudTextSize, TextPerspective } from '../hud-catalog';
 import type { HudContext } from '../hud-pure.mjs';
 import { prismHomography } from './prism-chassis';
@@ -22,14 +23,24 @@ export type HudJarvisOptions = {
   textSize?: HudTextSize;
   perspective?: TextPerspective;
   userLevel?: number;
+  // Opening/closing animation progress for Vector Ledger's bottom-left MSG-row Jarvis (0 = 1-row listening, 1 = 2-row open).
+  progress?: number;
 };
+
+// Normal Vector Ledger single-quadrant (fine-2) Jarvis activation pacing:
+// Physical G2 beta 1.0.337 measured ~145–150 ms (~6.7–6.9 fps) per 288×144 quadrant.
+export const VECTOR_LEDGER_JARVIS_FRAME_MS = 145;
+export const VECTOR_LEDGER_JARVIS_OPEN_STEPS = [0.25, 0.55, 0.82, 1.0] as const;
+export const VECTOR_LEDGER_JARVIS_CLOSE_STEPS = [0.45, 0.0] as const;
 
 const W = SCREEN.width;
 const H = SCREEN.height;
 
-// Default (Full perspective) per-style caption bounds (all strictly in top half y < 84, outside keepClear).
+// Default (Full perspective, Normal text size) per-style caption bounds (all strictly outside keepClear).
+// Vector Ledger integrates into the last two rows of the bottom-left MSG list (x=10..188, y=262..286, fine-2 only).
+// The other six styles stay strictly in the top half (y < 84, fine-0/fine-1 only).
 export const HUD_JARVIS_RECTS: Record<HudStyleId, { x: number; y: number; w: number; h: number }> = {
-  'vector-ledger':   { x: 184, y: 42, w: 208, h: 30 },
+  'vector-ledger':   { x: 10, y: 262, w: 178, h: 24 },
   'capital-maven':   { x: 184, y: 38, w: 208, h: 30 },
   'rain-archive':    { x: 164, y: 21, w: 248, h: 20 },
   'smoked-optics':   { x: 184, y: 13, w: 208, h: 18 },
@@ -38,8 +49,30 @@ export const HUD_JARVIS_RECTS: Record<HudStyleId, { x: number; y: number; w: num
   'prism-chassis':   { x: 173, y: 31, w: 230, h: 20 },
 };
 
-// Perspective-aware caption clear rect (Prism Chassis tracks BLADE_TL/TR inner nose across Off/Subtle/Full).
-export function hudJarvisRect(styleId: HudStyleId, perspective: TextPerspective = 'full'): { x: number; y: number; w: number; h: number } {
+// Exact Vector Ledger MSG list row geometry across Normal / Large / Larger (matches hud-pure.mjs & track1-scaled.ts).
+// List slot 'msgs': x=99, y=240, w=178 (x0=10..188), lines=7, top=196, bottom=285.
+export function vectorLedgerMsgJarvisLayout(textSize: HudTextSize = 'normal') {
+  const x0 = 10;
+  const w = 178;
+  if (textSize === 'larger') {
+    // 4 rows starting at y=209, rowH=16 -> last two rows are rows 3 & 4 (y=241..256, y=257..272)
+    return { x0, w, rowH: 16, r1Top: 240, r1Cy: 244.4, r1RuleY: 245, r2Top: 256, r2Cy: 260.4, rect: { x: x0, y: 240, w, h: 34 }, row2Rect: { x: x0, y: 256, w, h: 18 } };
+  }
+  if (textSize === 'large') {
+    // 5 rows starting at y=208, rowH=14 -> last two rows are rows 4 & 5 (y=250..263, y=264..277)
+    return { x0, w, rowH: 14, r1Top: 249, r1Cy: 253, r1RuleY: 253, r2Top: 263, r2Cy: 267, rect: { x: x0, y: 249, w, h: 30 }, row2Rect: { x: x0, y: 263, w, h: 16 } };
+  }
+  // Normal: 7 rows starting at y=208, rowH=11 -> last two rows are rows 6 & 7 (y=263..273, y=274..285)
+  return { x0, w, rowH: 11, r1Top: 262, r1Cy: 266.5, r1RuleY: 267, r2Top: 273, r2Cy: 277.5, rect: { x: x0, y: 262, w, h: 24 }, row2Rect: { x: x0, y: 273, w, h: 13 } };
+}
+
+// Perspective & text-size aware caption clear rect (Vector Ledger tracks MSG's last two rows; Prism Chassis tracks blade nose).
+export function hudJarvisRect(
+  styleId: HudStyleId,
+  perspective: TextPerspective = 'full',
+  textSize: HudTextSize = 'normal',
+): { x: number; y: number; w: number; h: number } {
+  if (styleId === 'vector-ledger') return vectorLedgerMsgJarvisLayout(textSize).rect;
   if (styleId === 'prism-chassis') {
     const lh = prismHomography('left', perspective);
     const [innerLeftX, yMidRaw] = lh.forward(186, 21.5);
@@ -183,9 +216,165 @@ function drawCaliperJarvis(
   }
 }
 
+// Parsed Scientifica 5x11 bitmap font (matching Vector Ledger's Normal MSG list font pixel-for-pixel).
+type SciGlyph = { adv: number; w: number; h: number; rows: number[] };
+let sciMap: Map<number, SciGlyph> | undefined;
+function getSciMap(): Map<number, SciGlyph> {
+  if (sciMap) return sciMap;
+  const map = new Map<number, SciGlyph>();
+  const bytesPerRow = Math.ceil(SCIENTIFICA.width / 8);
+  const digits = bytesPerRow * 2;
+  for (const entry of SCIENTIFICA.glyphs.split(';')) {
+    if (!entry) continue;
+    const [hex, bits] = entry.split(':');
+    if (!bits) continue;
+    const rows: number[] = [];
+    for (let i = 0; i < SCIENTIFICA.height; i++) {
+      rows.push(parseInt(bits.slice(i * digits, i * digits + digits), 16) || 0);
+    }
+    map.set(parseInt(hex, 16), { adv: SCIENTIFICA.width, w: SCIENTIFICA.width, h: SCIENTIFICA.height, rows });
+  }
+  sciMap = map;
+  return map;
+}
+
+function sciWidth(text: string): number {
+  return Array.from(text).length * SCIENTIFICA.width;
+}
+
+function fitSci(text: string, maxW: number): string {
+  if (maxW <= 0 || sciWidth(text) <= maxW) return text;
+  const chars = Array.from(text);
+  const ell = getSciMap().has(0x2026) ? '…' : '...';
+  while (chars.length > 0 && sciWidth(chars.join('').trimEnd() + ell) > maxW) chars.pop();
+  return chars.length ? chars.join('').trimEnd() + ell : '';
+}
+
+function drawSciText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  yCenter: number,
+  align: 'left' | 'right',
+  maxW: number,
+): number {
+  const map = getSciMap();
+  const s = fitSci(text, maxW);
+  const w = sciWidth(s);
+  const x0 = Math.round(align === 'right' ? x - w : x);
+  // Scientifica 'H' cap ink occupies rows 2..8 of the 11 px cell -> capTop=2, capH=7 -> center at 5.5
+  const top = Math.round(yCenter - 5.5);
+  const shift = 8 * Math.ceil(SCIENTIFICA.width / 8) - 1;
+  let pen = x0;
+  for (const ch of Array.from(s)) {
+    const g = map.get(ch.codePointAt(0)!);
+    if (!g) { pen += SCIENTIFICA.width; continue; }
+    for (let r = 0; r < g.h; r++) {
+      const row = g.rows[r];
+      if (!row) continue;
+      for (let c = 0; c < g.w; c++) {
+        if (!((row >>> (shift - c)) & 1)) continue;
+        let e = c;
+        while (e + 1 < g.w && ((row >>> (shift - 1 - e)) & 1)) e++;
+        ctx.fillRect(pen + c, top + r, e - c + 1, 1);
+        c = e;
+      }
+    }
+    pen += g.adv;
+  }
+  return w;
+}
+
+// Vector Ledger bottom-left MSG-row Jarvis (strictly inside fine-2, zero popup/frame, matches MSG list geometry & font).
+// - Listening idle (progress <= 0.01): uses ONLY the last row (Row 7 in Normal), leaving rows 1-6 unobstructed.
+// - Active / opening: replaces the last two rows (Rows 6 & 7 in Normal) with MSG's hairline header grammar + list-font words.
+function drawVectorLedgerMsgJarvis(
+  ctx: CanvasRenderingContext2D,
+  state: HudJarvisState,
+  opts: { textSize: HudTextSize; ink: (n: number) => string; isListen: boolean; dim: boolean; text: string; right: string; progress?: number },
+): void {
+  const { textSize, ink, isListen, dim, text, right } = opts;
+  const p = Math.max(0, Math.min(1, opts.progress ?? (isListen ? 0 : 1)));
+  const L = vectorLedgerMsgJarvisLayout(textSize);
+  const { x0, w, r1Cy, r1RuleY, r2Cy } = L;
+  const x1 = x0 + w;
+  const useSci = textSize === 'normal';
+  const scaledCap = textSize === 'larger' ? 6.8 : 6.0;
+  const scaledFont = fontCss('blexmono', scaledCap, 400);
+
+  const drawRowText = (str: string, x: number, yCenter: number, align: 'left' | 'right', maxW: number, level: number): number => {
+    ctx.fillStyle = ink(level);
+    if (useSci) return drawSciText(ctx, str, x, yCenter, align, maxW);
+    ctx.font = scaledFont;
+    const fitted = fitText(ctx, str, maxW);
+    const tw = ctx.measureText(fitted).width;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    const tx = align === 'right' ? x - tw : x;
+    const base = Math.round(yCenter + scaledCap / 2);
+    ctx.fillText(fitted, tx, base);
+    return tw;
+  };
+
+  // Idle listening (progress 0): ONLY the very last row (1 row) — row above stays completely untouched!
+  if (p <= 0.01) {
+    const hw = drawRowText('Jarvis:', x0, r2Cy, 'left', w, 12);
+    const lw = drawRowText(' listening', x0 + hw, r2Cy, 'left', w - hw, 7);
+    const dotX0 = Math.round(x0 + hw + lw + 5);
+    ctx.fillStyle = ink(6);
+    for (let i = 0; i < 5; i++) {
+      if (dotX0 + i * 5 + 2 <= x1) ctx.fillRect(dotX0 + i * 5, Math.round(r2Cy) + 1, 2, 2);
+    }
+    return;
+  }
+
+  // Opening Step 1 (progress ~0.25): "JA" + leading hairline sweeping rightward; Row 2 bright cursor |
+  if (p < 0.40) {
+    const lw = drawRowText('JA', x0, r1Cy, 'left', w, 15);
+    const rx = Math.round(x0 + lw + 4);
+    const ruleW = Math.max(12, Math.min(x1 - rx - 4, Math.round((w - lw - 12) * 0.32)));
+    ctx.fillStyle = ink(9);
+    ctx.fillRect(rx, r1RuleY, ruleW, 1);
+    ctx.fillStyle = ink(15);
+    ctx.fillRect(rx + ruleW, r1RuleY, 4, 1);
+    ctx.fillRect(x0, Math.round(r2Cy) - 3, 2, 7);
+    return;
+  }
+
+  // Opening Step 2 (progress ~0.55): "JARVIS" + rule extending across list width; Row 2 scan pips
+  if (p < 0.70) {
+    const lw = drawRowText('JARVIS', x0, r1Cy, 'left', w * 0.55, 15);
+    const rx = Math.round(x0 + lw + 4);
+    const ruleW = Math.max(20, Math.min(x1 - rx - 4, Math.round((w - lw - 12) * 0.72)));
+    ctx.fillStyle = ink(7);
+    ctx.fillRect(rx, r1RuleY, ruleW, 1);
+    ctx.fillStyle = ink(15);
+    ctx.fillRect(rx + ruleW, r1RuleY, 4, 1);
+    ctx.fillStyle = ink(11);
+    ctx.fillRect(x0, Math.round(r2Cy), 2, 2);
+    ctx.fillRect(x0 + 6, Math.round(r2Cy), 2, 2);
+    ctx.fillRect(x0 + 12, Math.round(r2Cy), 2, 2);
+    return;
+  }
+
+  // Opening Step 3 (progress ~0.82) & Locked Open (1.0): full MSG-grammar header + list-font words!
+  const isReveal = p < 0.96;
+  const tag = right ? right.toUpperCase() : (state.mode === 'live' ? 'LIVE' : '');
+  const lw = drawRowText('JARVIS', x0, r1Cy, 'left', w * 0.55, 15);
+  const rw = tag ? drawRowText(tag, x1, r1Cy, 'right', w * 0.35, isReveal ? 10 : 13) : 0;
+  const rStart = Math.round(x0 + lw + 4);
+  const rEnd = Math.round(rw ? x1 - rw - 4 : x1);
+  if (rEnd > rStart) {
+    ctx.fillStyle = ink(isReveal ? 6 : 5);
+    ctx.fillRect(rStart, r1RuleY, rEnd - rStart, 1);
+  }
+  const bodyLevel = isReveal ? (dim ? 8 : 10) : (dim ? 10 : 15);
+  drawRowText(text || 'Speak…', x0, r2Cy, 'left', w, bodyLevel);
+}
+
 // Draw a style's approved Jarvis element onto a 576 x 288 2D Canvas context.
 export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, state: HudJarvisState, opts: HudJarvisOptions = {}): void {
-  const { night = false, textSize = 'normal', perspective = 'full', userLevel = INK_MAX } = opts;
+  const { night = false, textSize = 'normal', perspective = 'full', userLevel = INK_MAX, progress } = opts;
   const isListen = state.mode === 'listening';
   const dim = !!state.dim;
   const text = (state.text ?? '').trim();
@@ -197,8 +386,8 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
 
   ctx.save();
   if (styleId === 'vector-ledger') {
-    // Round 1 bracketed caliper under module rail (centered on x=288, y=46..68).
-    drawCaliperJarvis(ctx, 46, state, { k, ink, isListen, dim, text, right });
+    // Bottom-left MSG list last two rows (1 row while listening idle, 2 rows while active; fine-2 only).
+    drawVectorLedgerMsgJarvis(ctx, state, { textSize, ink, isListen, dim, text, right, progress });
   } else if (styleId === 'capital-maven') {
     // Same bracketed caliper under Capital Maven rail (centered on x=288, y=42..64 aligned to stk_1 readout top).
     drawCaliperJarvis(ctx, 42, state, { k, ink, isListen, dim, text, right });
@@ -483,8 +672,9 @@ function fullToTiles(full: Uint8Array): number[][] {
   });
 }
 
-// Composite the style's themed Jarvis element onto baseTiles strictly within hudJarvisRect(styleId, perspective)
-// (always top half y < 84, so fine-2 and fine-3 stay byte-identical and keepClear stays 100% L0).
+// Composite the style's themed Jarvis element onto baseTiles strictly within its caption rect.
+// Vector Ledger uses the last 1–2 rows of the bottom-left MSG list (fine-2 only: fine-0, fine-1, fine-3 stay
+// byte-identical); all other six styles stay in the top half (y < 84, fine-2 and fine-3 byte-identical).
 export function paintHudJarvisTiles(
   baseTiles: readonly (readonly number[])[],
   ctx: HudContext | null | undefined,
@@ -493,7 +683,13 @@ export function paintHudJarvisTiles(
   opts: HudJarvisOptions = {},
 ): number[][] {
   const full = tilesToFull(baseTiles);
-  const rect = hudJarvisRect(styleId, opts.perspective ?? 'full');
+  const textSize = opts.textSize ?? 'normal';
+  const isVlIdleOneRow = styleId === 'vector-ledger'
+    && state.mode === 'listening'
+    && (opts.progress === undefined || opts.progress <= 0.01);
+  const rect = isVlIdleOneRow
+    ? vectorLedgerMsgJarvisLayout(textSize).row2Rect
+    : hudJarvisRect(styleId, opts.perspective ?? 'full', textSize);
   const c2d = ctx as CanvasRenderingContext2D | null | undefined;
   if (c2d && typeof c2d.getImageData === 'function' && typeof c2d.beginPath === 'function' && typeof c2d.measureText === 'function') {
     c2d.save();
@@ -515,14 +711,19 @@ export function paintHudJarvisTiles(
   }
   // Software fallback for headless unit-test stubs without a real 2D canvas rasterizer.
   const userLevel = opts.userLevel ?? INK_MAX;
-  const ink = Math.max(17, Math.round((state.mode === 'listening' ? 11 : state.dim ? 10 : 15) * userLevel / INK_MAX) * 17);
+  const ink = Math.max(17, Math.round((state.mode === 'listening' ? 12 : state.dim ? 10 : 15) * userLevel / INK_MAX) * 17);
   const surface = new Surface('scientifica', ink);
   surface.pixels.set(full);
   surface.rect(rect.x, rect.y, rect.w, rect.h, 0);
-  const label = state.mode === 'listening'
-    ? 'JARVIS LISTENING'
+  const p = opts.progress;
+  const label = isVlIdleOneRow
+    ? 'Jarvis: listening'
     : state.right ? `JARVIS ${state.text ?? ''} ${state.right}`.trim() : `JARVIS ${state.text ?? ''}`.trim();
-  const cols = Math.max(1, Math.floor((rect.w - 8) / 5));
-  surface.text(label.slice(0, cols), rect.x + 4, rect.y + Math.floor((rect.h - 11) / 2), cols, ink);
+  const cols = Math.max(1, Math.floor((rect.w - 4) / 5));
+  surface.text(label.slice(0, cols), rect.x, rect.y + Math.max(0, Math.floor((rect.h - 11) / 2)), cols, ink);
+  if (typeof p === 'number' && styleId === 'vector-ledger' && !isVlIdleOneRow) {
+    const span = Math.max(12, Math.round((rect.w - 8) * Math.max(0.1, Math.min(1, p))));
+    surface.rect(rect.x, rect.y + 4, span, 1, ink);
+  }
   return surface.tiles();
 }
