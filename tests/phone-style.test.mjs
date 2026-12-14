@@ -113,8 +113,8 @@ test('every tap target is at least 44 px: buttons, fields, rows, segments, tabs,
   assert.equal(dark['--row'], '44px');
   assert.match(minHeight('button'), /min-height: var\(--tap\); min-width: var\(--tap\);/);
   assert.match(minHeight('input, select, textarea'), /min-height: var\(--tap\);/);
-  for (const selector of ['.tab', '.seg-item', '.check']) assert.match(minHeight(selector), /min-height: var\(--tap\);/, selector);
-  for (const selector of ['.status', '.row']) assert.match(minHeight(selector), /min-height: var\(--row\);/, selector);
+  for (const selector of ['.tab', '.seg-item', '.check', '.card-toggle']) assert.match(minHeight(selector), /min-height: var\(--tap\);/, selector);
+  for (const selector of ['.row']) assert.match(minHeight(selector), /min-height: var\(--row\);/, selector);
   assert.match(css, /summary \{ min-height: var\(--tap\);/);
   assert.match(css, /#docs-list \.doc-open \{[^}]*min-height: var\(--tap\);/);
   // Checkboxes and switches sit in a full-width 44 px row (label.check), which is the target.
@@ -141,7 +141,7 @@ test('chevrons are 20 px and turn with aria-expanded; selects show a 20 px down 
   assert.match(css, /var\(--chev-down\) no-repeat right 10px center \/ 20px 20px/);
   assert.match(dark['--chev-down'], /stroke='%23a8a8a8'/, 'dark: the muted colour');
   assert.match(light['--chev-down'], /stroke='%235b5b59'/, 'light: the muted colour');
-  assert.match(html, /<button type="button" id="conn-toggle" class="status" aria-expanded="false">[\s\S]*?<span id="conn-chevron" class="chev" aria-hidden="true"><\/span><\/button>/);
+  assert.match(html, /<button type="button" id="conn-toggle" class="card-toggle status" aria-expanded="false" aria-controls="conn-body">[\s\S]*?<span id="conn-chevron" class="chev" aria-hidden="true"><\/span><\/button>/);
   // Value rows (style lab): label, value, a 20 px chevron; the workspace row turns its chevron when open.
   assert.match(html, /<button type="button" id="ws-toggle" class="row pick-row" aria-expanded="false">[\s\S]*?<span class="chev" aria-hidden="true"><\/span><\/button>/);
   const pickRows = [...html.matchAll(/<label class="row pick-row">([\s\S]*?)<\/label>/g)].map(m => m[1]);
@@ -371,7 +371,7 @@ test('the module page and Settings follow the lab: order of the cards, the Help 
   const titles = [...settings.matchAll(/<h4[^>]*>(?:<button[^>]*>)?<span[^>]*data-i18n="(\w+)"/g)].map(m => m[1]);
   // Local or cloud AI (2026-12-05) sits before AI Chat. Calendars follows AI Chat. Bluetooth keyboard is a
   // phone choice, after the display sections and before the AI sections.
-  assert.deepEqual(titles, ['glassesPreviewTitle', 'hudHomeTitle', 'appearanceTitle', 'readerSettingsTitle', 'keyboardTitle', 'localCloudTitle',
+  assert.deepEqual(titles, ['glassesPreviewTitle', 'hudHomeTitle', 'connConnecting', 'appearanceTitle', 'readerSettingsTitle', 'keyboardTitle', 'localCloudTitle',
     'moduleAi', 'calTitle', 'mailAccountsTitle', 'messagingNetworksTitle', 'moduleReader', 'moduleMarkets', 'helpTitle']);
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.readerSettingsTitle, en.mailAccountsTitle, en.messagingNetworksTitle, en.helpTitle],

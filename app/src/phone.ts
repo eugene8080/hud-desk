@@ -32,6 +32,7 @@ import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, A
 import { syncPickRows, watchPickRows } from './pick-rows';
 import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
 import { createKeyField } from './phone-key-field';
+import { createCardController } from './phone-card';
 
 export type Connection =
   | { state: 'connected'; ms: number }
@@ -50,9 +51,9 @@ export type ListModule = 'coding' | 'email' | 'chat';
 export type GlassesRow = { key?: string; marker: string; title: string; suffix: string; right: string; busy: boolean; cursor: boolean };
 // count: row 0's range on the glasses ('1-7 of 23').
 export type GlassesList = { rows: GlassesRow[]; count: string };
-// Phone-only choices kept in the Even app's storage (loaded by main.ts at start; demo mode has its own):
-// the AI Chat section last opened, the module-page cards closed on this phone and the closed-by-default
-// cards opened on it (comma lists).
+// Phone-only choices kept in the Even app's storage (loaded by main.ts at start; demo mode has its own).
+// Fold state keys ('phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open') are kept in the
+// type union for backwards-compatible storage reads, while every card now starts closed and closes on return.
 // 'phone-share-footer' (2026-12-01): 'off' leaves the HUD Desk line off shared documents (share.ts).
 export type PhonePrefKey = 'phone-ai-open' | 'phone-closed' | 'phone-open' | 'phone-settings-open' | typeof SHARE_FOOTER_KEY;
 
@@ -291,33 +292,6 @@ const engineShort = (engine: ReaderConvertEngine) => engine === 'text' ? tr('doc
 const SHARE_SVG = iconSvg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>');
 const TRASH_SVG = iconSvg('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>');
 const providerTag = (account: MailAccount) => account.provider === 'imap' ? 'IMAP' : account.provider === 'gmail' ? 'Gmail' : '';
-// Collapsible module-page cards (Eugene, 2026-12-01: "that section should be collapsible and the usage
-// section should also be collapsible ... the labels section should be collapsible ... collapse networks"):
-// each has a title button '<name>-toggle' (aria-expanded, the 20 px chevron) over '<name>-fold'. Open by
-// default; the closed ones are saved on the phone ('phone-closed').
-export const FOLDS = ['sessions', 'usage', 'labels', 'mail', 'networks', 'chats'] as const;
-export type Fold = typeof FOLDS[number];
-export const parseFolds = (value: string | null | undefined) =>
-  new Set(String(value ?? '').split(',').filter((name): name is Fold => (FOLDS as readonly string[]).includes(name)));
-// The same pattern, closed by default (Eugene, 2026-12-03: "Filters section should be collapsible ... mailbox
-// section should be collapsible ... Add to reader should be collapsible"): Coding's Filters, Email's Mailbox
-// and Reader's Add to Reader. The ones opened are saved on the phone ('phone-open').
-export const CLOSED_FOLDS = ['filters', 'mailbox', 'docs-add'] as const;
-export type ClosedFold = typeof CLOSED_FOLDS[number];
-export const parseOpenFolds = (value: string | null | undefined) =>
-  new Set(String(value ?? '').split(',').filter((name): name is ClosedFold => (CLOSED_FOLDS as readonly string[]).includes(name)));
-// The Settings page's cards and the Reader card's parts fold the same way (Eugene, 2026-12-07: "our settings menu is
-// far too large now we need to make each section collapsible"). All closed by default; the ones opened are saved on the
-// phone ('phone-settings-open'). Toggle '<name>-toggle' over '<name>-fold'. The connection card is not in the list: its
-// own status button opens while the phone is not paired or connected.
-export const SETTINGS_FOLDS = ['set-appearance', 'set-display', 'set-preview', 'set-hud', 'set-keyboard', 'set-localcloud', 'set-ai', 'set-calendar',
-  'set-mailaccounts', 'set-chatnets', 'set-reader', 'set-markets', 'set-wake-word', 'set-help',
-  'part-library', 'part-news', 'part-offline', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'] as const;
-export type SettingsFold = typeof SETTINGS_FOLDS[number];
-export const parseSettingsFolds = (value: string | null | undefined) =>
-  new Set(String(value ?? '').split(',')
-    .map(name => name === 'set-language' ? 'set-appearance' : name)
-    .filter((name): name is SettingsFold => (SETTINGS_FOLDS as readonly string[]).includes(name)));
 // Keep the tapped fold / drop-down row at the same place on the screen while its body (or another body above it)
 // opens or closes (Eugene, 2026-12-08: expanding AI Chat providers and Settings folds shifted the page). Measure
 // the row's top, run the change, then scroll by the difference. `again` finds the row after a re-render that
@@ -328,20 +302,20 @@ export function keepInPlace(anchor: Element, change: () => void, again?: () => E
       ? (node as HTMLElement).getBoundingClientRect().top
       : null;
   const before = topOf(anchor);
-  const settings = anchor.closest?.<HTMLElement>('#page-settings');
+  const host = anchor.closest?.<HTMLElement>('main');
   change();
   if (before == null || typeof window === 'undefined') return;
-  if (settings) settings.style.paddingBottom = '';
+  if (host) host.style.paddingBottom = '';
   const after = topOf(again ? again() : anchor);
   if (after == null) return;
   const delta = after - before;
   if (!delta) return;
-  // Near the bottom, collapsing the last provider can shorten the page past the old
+  // Near the bottom, collapsing the last card or provider can shorten the page past the old
   // scroll position. Reserve only the space needed to keep the tapped row in place.
-  const scroller = settings?.ownerDocument.scrollingElement;
-  if (settings && scroller && delta > 0) {
+  const scroller = host?.ownerDocument.scrollingElement;
+  if (host && scroller && delta > 0) {
     const shortfall = window.scrollY + delta + window.innerHeight - scroller.scrollHeight;
-    if (shortfall > 0) settings.style.paddingBottom = Math.ceil(shortfall) + 'px';
+    if (shortfall > 0) host.style.paddingBottom = Math.ceil(shortfall) + 'px';
   }
   if (typeof window.scrollBy === 'function') window.scrollBy(0, delta);
   else if (typeof window.scrollTo === 'function') {
@@ -403,9 +377,8 @@ export function createPhone(deps: PhoneDeps) {
   let phoneAiCatalog: Awaited<ReturnType<PhoneAi['catalog']>>;
   let aiRequest = false;
   let aiConnection = 0;
-  // AI Chat sections open on this phone (null until the settings first arrive: then the last opened one,
-  // else the first with a problem).
-  let aiOpen: Set<AiEngineId> | null = null;
+  // AI Chat engine sections open in the current Settings visit (all start closed, reset on leaving Settings).
+  const aiOpen = new Set<AiEngineId>();
   const aiReplacing = new Set<AiEngineId>();
   // Settings > Email accounts (null = not read yet) and Home > AI Chat > Recent chats.
   let mailAccounts: MailAccount[] | null = null;
@@ -418,11 +391,10 @@ export function createPhone(deps: PhoneDeps) {
   // Recent chats while a reply is being made (2026-12-02): read again every 3 s while the card shows, as the glasses'
   // AI Chat list does, so the dot stops and the '/' shows when the reply is done.
   let aiChatsPoll: ReturnType<typeof setTimeout> | undefined;
-  // The closed module-page cards and the opened closed-by-default ones (null: read the saved ones again, after a
-  // connection that may switch to or from demo).
-  let closed: Set<Fold> | null = null;
-  let opened: Set<ClosedFold> | null = null;
-  let settingsOpen: Set<SettingsFold> | null = null;
+  // Shared collapsible-card controller for every card and inner fold (phone-card.ts): all start closed,
+  // no fold state is persisted across reloads, and leaving a page or switching modules closes them again.
+  const cards = createCardController(document, { keepInPlace });
+  let lastModule: GlassModule | null = null;
   // The page shown; the bar's buttons draw from it (2026-12-03).
   let page: PhonePage = 'home';
   // Sharing (2026-12-01): the document whose share panel is open (its node is kept across list redraws, so
@@ -527,6 +499,15 @@ export function createPhone(deps: PhoneDeps) {
     }
   };
 
+  function collapseHome() {
+    cards.collapseAll(byId('page-home'));
+    workspacesOpen = false;
+  }
+  function collapseSettings() {
+    cards.collapseAll(byId('page-settings'));
+    aiOpen.clear();
+  }
+
   // Pages (2026-12-03; the Home / Settings tabs at the top before): the bottom bar's module buttons show the
   // module page, its Settings button the Settings page. Showing Settings changes nothing on the glasses; a
   // module button also switches the glasses to that module (bar buttons are built in renderBar).
@@ -535,7 +516,12 @@ export function createPhone(deps: PhoneDeps) {
     page = next;
     byId('page-home').hidden = next !== 'home';
     byId('page-settings').hidden = next !== 'settings';
-    if (next !== 'settings') byId('page-settings').style.paddingBottom = '';
+    if (changed) {
+      byId('page-home').style.paddingBottom = '';
+      byId('page-settings').style.paddingBottom = '';
+      collapseHome();
+      collapseSettings();
+    }
     if (next === 'settings' && changed) {
       refreshFolder();
       loadExportFolder();
@@ -567,6 +553,10 @@ export function createPhone(deps: PhoneDeps) {
   function chooseModule(module: GlassModule) {
     const fromSettings = setPage('home');
     const sameModule = module === deps.modules().selected;
+    if (!sameModule) {
+      byId('page-home').style.paddingBottom = '';
+      collapseHome();
+    }
     // setModule switches the glasses (main.ts choosePhoneModule; nothing when it is already the module) and
     // draws the page again; the render below covers the same module chosen from Settings.
     void deps.setModule(module);
@@ -577,40 +567,7 @@ export function createPhone(deps: PhoneDeps) {
   byId('tab-settings').addEventListener('click', showSettings);
   byId('ai-default-row').addEventListener('click', () => { void pickDefaultAi(); });
   byId('ai-new-phone').addEventListener('click', () => { void deps.newAiChat(); });
-  byId('conn-toggle').addEventListener('click', () => {
-    keepInPlace(byId('conn-toggle'), () => setConnOpen(byId('conn-body').hidden));
-  });
   byId('ws-toggle').addEventListener('click', () => { workspacesOpen = !workspacesOpen; renderFilters(); });
-  for (const fold of FOLDS) {
-    byId(`${fold}-toggle`).addEventListener('click', () => {
-      keepInPlace(byId(`${fold}-toggle`), () => {
-        const now = folds();
-        if (now.has(fold)) now.delete(fold); else now.add(fold);
-        void deps.setPhonePref('phone-closed', FOLDS.filter(name => now.has(name)).join(','));
-        renderFolds();
-      });
-    });
-  }
-  for (const fold of CLOSED_FOLDS) {
-    byId(`${fold}-toggle`).addEventListener('click', () => {
-      keepInPlace(byId(`${fold}-toggle`), () => {
-        const now = openFolds();
-        if (now.has(fold)) now.delete(fold); else now.add(fold);
-        void deps.setPhonePref('phone-open', CLOSED_FOLDS.filter(name => now.has(name)).join(','));
-        renderFolds();
-      });
-    });
-  }
-  for (const fold of SETTINGS_FOLDS) {
-    byId(`${fold}-toggle`).addEventListener('click', () => {
-      keepInPlace(byId(`${fold}-toggle`), () => {
-        const now = settingsFolds();
-        if (now.has(fold)) now.delete(fold); else now.add(fold);
-        void deps.setPhonePref('phone-settings-open', SETTINGS_FOLDS.filter(name => now.has(name)).join(','));
-        renderFolds();
-      });
-    });
-  }
   byId('usage-refresh').addEventListener('click', () => { void load(); });
   // More dimming means a lower ink level.
   const dimmingStep = (direction: 1 | -1) => {
@@ -940,45 +897,25 @@ export function createPhone(deps: PhoneDeps) {
   }
 
   function setConnOpen(open: boolean) {
-    byId('conn-body').hidden = !open;
-    // The chevron is drawn by CSS and turns with aria-expanded (D Lens, 2026-12-01).
-    byId('conn-toggle').setAttribute('aria-expanded', String(open));
+    cards.setOpen('conn-body', open);
   }
 
-  const settingsFolds = () => settingsOpen ??= parseSettingsFolds(deps.phonePref('phone-settings-open'));
-  const folds = () => closed ??= parseFolds(deps.phonePref('phone-closed'));
-  const openFolds = () => opened ??= parseOpenFolds(deps.phonePref('phone-open'));
-  function renderFolds() {
-    const shut = folds();
-    const open = openFolds();
-    const show = (fold: string, expanded: boolean) => {
-      byId(`${fold}-toggle`).setAttribute('aria-expanded', String(expanded));
-      byId(`${fold}-fold`).hidden = !expanded;
-    };
-    for (const fold of FOLDS) show(fold, !shut.has(fold));
-    for (const fold of CLOSED_FOLDS) show(fold, open.has(fold));
-    const settings = settingsFolds();
-    for (const fold of SETTINGS_FOLDS) show(fold, settings.has(fold));
-  }
-
-  // Opens every Settings fold (and the 'Send to HUD Desk' disclosure) that holds the element, shows the Settings page,
+  // Opens every Settings fold (and any <details> disclosure) that holds the element, shows the Settings page,
   // then scrolls to the element. Anything that leads the user to a Settings element goes through here, so it is never
-  // hidden in a folded card. The opened folds are saved like the ones the user opens by hand. Returns false if there
-  // is no such element.
+  // hidden in a folded card. Returns false if there is no such element.
   function revealSetting(id: string): boolean {
     const target = document.getElementById(id);
     if (!target) return false;
-    const now = settingsFolds();
-    for (let node: HTMLElement | null = target; node; node = node.parentElement) {
-      const fold = SETTINGS_FOLDS.find(name => node!.id === `${name}-fold`);
-      if (fold) now.add(fold);
-      if (node.tagName === 'DETAILS') (node as HTMLDetailsElement).open = true;
-    }
-    void deps.setPhonePref('phone-settings-open', SETTINGS_FOLDS.filter(name => now.has(name)).join(','));
     if (setPage('settings')) render();
-    renderFolds();
+    cards.reveal(target);
     if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'center' });
     return true;
+  }
+
+  function revealCard(id: string): boolean {
+    const target = document.getElementById(id);
+    if (!target) return false;
+    return cards.reveal(target);
   }
 
   function connection(c: Connection) {
@@ -998,9 +935,9 @@ export function createPhone(deps: PhoneDeps) {
     mailAccountsLoading = false;
     aiChats = null;
     aiChatsRequest++;
-    closed = null;
-    opened = null;
-    settingsOpen = null;
+    collapseHome();
+    collapseSettings();
+    lastModule = null;
     for (const { list } of Object.values(LIST_CARDS)) delete byId(list).dataset.rows;
     aiSettings = undefined;
     aiRouterCatalog = undefined;
@@ -1034,6 +971,9 @@ export function createPhone(deps: PhoneDeps) {
     exportIssue = '';
     closeShot();
     if (!usable) sendPages.reset();
+    // Not paired: the app shows Settings, where the pairing form is (coordinator's default, 2026-12-03).
+    // Run before opening conn-body so switching pages does not collapse the pairing form.
+    if (c.state === 'unpaired' && setPage('settings')) toTop();
     if (c.state === 'unpaired' || c.state === 'offline') {
       setConnOpen(true);
       byId<HTMLDetailsElement>('conn-advanced').open = true;
@@ -1043,8 +983,6 @@ export function createPhone(deps: PhoneDeps) {
       byId<HTMLDetailsElement>('conn-advanced').open = false;
       if (deps.modules().selected === 'coding') void load();
     }
-    // Not paired: the app shows Settings, where the pairing form is (coordinator's default, 2026-12-03).
-    if (c.state === 'unpaired' && setPage('settings')) toTop();
     render();
     if (!byId('page-settings').hidden) { refreshFolder(); loadExportFolder(); }
     if (!byId('page-settings').hidden && (deps.aiSupported() || deps.phoneAiSettings())) void loadAiSettings();
@@ -1061,6 +999,11 @@ export function createPhone(deps: PhoneDeps) {
     // capabilities can arrive after connect (applyCapabilities → setBridgeUpdate).
     const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
     const { offered, selected } = deps.modules();
+    if (lastModule !== null && lastModule !== selected) {
+      byId('page-home').style.paddingBottom = '';
+      collapseHome();
+    }
+    lastModule = selected;
     renderBar(usable, offered, selected);
   }
 
@@ -1182,6 +1125,11 @@ export function createPhone(deps: PhoneDeps) {
     localCloudAi.render();
     const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
     const { offered, selected } = deps.modules();
+    if (lastModule !== null && lastModule !== selected) {
+      byId('page-home').style.paddingBottom = '';
+      collapseHome();
+    }
+    lastModule = selected;
     renderBar(usable, offered, selected);
     const email = usable && selected === 'email';
     const chat = usable && selected === 'chat';
@@ -1200,7 +1148,7 @@ export function createPhone(deps: PhoneDeps) {
     news.render(!byId('page-settings').hidden);
     markets.render(page !== 'settings' && selected === 'markets', page === 'settings', selected === 'markets');
     offlineCopy.render(!byId('page-settings').hidden);
-    renderFolds();
+    cards.sync();
     renderLists();
     renderSettingsCards(usable, offered);
     if (ai) {
@@ -1390,12 +1338,6 @@ export function createPhone(deps: PhoneDeps) {
     const settings = aiSettings;
     const savedDefault = deps.aiDefaultEngine?.() ?? null;
     const resolvedDefault = resolveAiDefault(settings.engines, savedDefault);
-    if (!aiOpen) {
-      // First view: the section last opened on this phone, else the first one that needs setting up.
-      const saved = deps.phonePref('phone-ai-open') as AiEngineId;
-      const first = settings.engines.find(engine => engineProblem(engine, settings));
-      aiOpen = new Set(settings.engines.some(engine => engine.id === saved) ? [saved] : first ? [first.id] : []);
-    }
     const rows = settings.engines.map(saved => {
       // The catalog and settings requests run in parallel. A cold catalog can arrive
       // just after the settings response, so use its model metadata as soon as it lands.
@@ -1405,7 +1347,7 @@ export function createPhone(deps: PhoneDeps) {
       section.dataset.engine = engine.id;
       const name = aiEngineName(engine.id);
       const cardName = engine.id === PHONE_AI ? 'OpenRouter' : name;
-      const open = aiOpen!.has(engine.id);
+      const open = aiOpen.has(engine.id);
       const controls = el('div', 'ai-provider-controls prov-b');
       controls.id = 'ai-provider-' + engine.id;
       controls.hidden = !open;
@@ -1422,9 +1364,7 @@ export function createPhone(deps: PhoneDeps) {
         el('span', 'tag', tr(badge)), chevron());
       head.addEventListener('click', () => {
         keepInPlace(head, () => {
-          if (aiOpen!.has(engine.id)) aiOpen!.delete(engine.id); else aiOpen!.add(engine.id);
-          const opened = aiOpen!.has(engine.id);
-          if (opened || deps.phonePref('phone-ai-open') === engine.id) void deps.setPhonePref('phone-ai-open', opened ? engine.id : '');
+          if (aiOpen.has(engine.id)) aiOpen.delete(engine.id); else aiOpen.add(engine.id);
           renderAiSettings();
         }, () => document.querySelector(`.ai-provider[data-engine="${engine.id}"] .prov-h`));
       });
@@ -3065,7 +3005,7 @@ export function createPhone(deps: PhoneDeps) {
 
   return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showSettings,
     // The glasses drew a Reader list (main.ts publishReaderMirror): the Documents card follows it.
-    setReaderMirror: (next: ReaderMirror | null) => { mirror = next; if (deps.modules().selected === 'reader') renderDocs(); }, showModulePage, revealSetting, page: () => page,
+    setReaderMirror: (next: ReaderMirror | null) => { mirror = next; if (deps.modules().selected === 'reader') renderDocs(); }, showModulePage, revealSetting, revealCard, page: () => page,
     swipeDeleteHides: deletions.hides, commitSwipeDelete: deletions.commit,
     refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); },
     refreshAiSettings: () => { aiSettings = undefined; if (deps.aiSupported() || deps.phoneAiSettings()) void loadAiSettings(); else renderAiDefault(); },

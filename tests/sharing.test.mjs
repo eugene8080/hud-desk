@@ -434,6 +434,7 @@ function phoneModule(document, navigator, clipboardItem) {
   modules['./markets-combined'] = load('markets-combined.ts', { require: name => modules[name] });
   modules['./markets'] = load('markets.ts', { Intl, require: name => name === './i18n' ? i18n : modules[name] });
   modules['./phone-key-field'] = load('phone-key-field.ts', {});
+  modules['./phone-card'] = load('phone-card.ts', { document });
   modules['./phone-markets'] = load('phone-markets.ts', { document, require: name => name === './i18n' ? i18n : modules[name] });
   // Offline reading (2026-12-07): app/src/phone-offline.ts and the store it reads its constants from.
   modules['./offline-store'] = load('offline-store.ts', { TextEncoder, URL, Intl, require: () => ({}) });

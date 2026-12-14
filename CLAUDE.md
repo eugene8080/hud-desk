@@ -111,6 +111,15 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cards-collapse (Antigravity Gemini 4 Neon, task `task_a02df26830a4`, NOT merged): one shared
+  collapsible-card component (`app/src/phone-card.ts`) across every Settings and module-page card (including Reader
+  Library/Feed, AI Chat Recent chats, Markets Watchlist, Coding, Email, Messaging, compose/event cards, and inner
+  Reader parts / AI engine folds); all start closed, stop persisting open fold state, and collapse again on leaving a
+  page or switching tabs (`On your glasses` stays open, `revealSetting` still opens/scrolls). Connection card title now
+  matches other card titles with the status dot right-aligned before ms/chevron and glasses status shown only when
+  expanded. Sent 390 px before/after previews to Telegram; added `tests/phone-cards-collapse.test.mjs`; `tsc`, app
+  build, and full suite (`2,067 passed, 2 skipped, 0 failed` on `44e2226`, re-checked on `fbddf8e`) passed. Physical
+  phone check, merge, and beta remain open.
 - 2026-12-14 UTC beta 1.0.330 (bridge 1.0.330, extension 1.0.17): Suggested feeds section, Reddit JSON fallback and verification error; bridge restarted.
 - 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_9bcc118be005`, NOT merged): nine-language
   Suggested feeds and Feed options sections, staged Chrome scroll attempts, Reddit JSON fallback, and a specific

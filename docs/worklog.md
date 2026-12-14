@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cards-collapse (Antigravity Gemini 4 Neon, task `task_a02df26830a4`, NOT merged). Added one shared
+collapsible-card component and controller (`app/src/phone-card.ts`, `createCollapsibleCard` / `createCardController`)
+wired across every `<section class="card">` in `app/index.html` and `app/src/phone.ts` (all Settings cards, Reader
+Library/Feed/Documents/Add to Reader, AI Chat Recent chats with subgrid-aligned `New chat` left of the chevron, Markets
+Watchlist, Coding Sessions/Filters/Usage, Email Mail/Mailbox/Labels, Messaging Chats/Networks, Add to calendar, Reply,
+and Email compose, plus inner Reader parts and AI Chat engine cards). Every card and inner fold starts closed by
+default, no fold state is persisted across reloads (dropping `phone-settings-open`, `phone-closed`, `phone-open`, and
+`phone-ai-open` writes/restores while keeping storage keys harmlessly readable), and leaving a page or switching modules
+(bottom bar, `Ctrl+1..6`, module strip) collapses all cards and `<details>` disclosures again; `On your glasses` stays
+open, `phone.revealSetting(id)` still opens the needed folds/disclosures and scrolls to the target, `focusComposeField`
+opens the active compose card before focusing, and `keepInPlace` preserves scroll position on both pages. Updated the
+Settings Connection card (`#conn-card`) to share `.card-toggle` inside `<h4 class="card-t">` so its title matches other
+card titles in size, weight, and left alignment, moved `#conn-dot` to the right side before `#conn-meta` and the
+chevron, and moved `#glasses-device-status` (`Glasses: connected · 81%`) inside `#conn-body` so it shows only when
+expanded. Sent three 390 px Demo before/after comparison sheets (Settings collapsed/expanded, Reader+Markets,
+Coding+AI Chat) to Telegram. Added `tests/phone-cards-collapse.test.mjs` (component unit tests, all-card HTML/DOM
+invariants, and 390 px headless browser Connection & AI Chat header geometry in `en`, `de`, `fr`) and updated existing
+fold/style tests; `npx --prefix app tsc -p app --noEmit`, Vite app build, full suite (`2,067 passed, 2 skipped, 0
+failed` on merged `main` `44e2226`), and post-fast-forward `tsc`, build, and phone tests on `main` `fbddf8e` passed.
+Physical phone check, merge, and beta release remain open.
+
 2026-12-14 UTC beta 1.0.330 (bridge 1.0.330, extension 1.0.17): worker news-card (Codex GPT-6.2 Sol, 8ad3170) merged, from Eugene's 1.0.329 check: r/evenrealities fetched no posts (links=0) and r/canucks stopped at 9. The installed bridge reproduced 0 and 9; an isolated live bridge saw a Reddit verification page. Now: separate News settings sections with a Suggested feeds heading and dividers (nine languages), Chrome scroll diagnostics, a Reddit JSON fallback, a specific verification error. Fixture 9 -> 25 posts. Bridge restarted. Open: Eugene reloads extension 1.0.17 in Work Chrome; live post counts and r/EvenRealities through signed-in Chrome.
 
 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_9bcc118be005`, NOT merged). Settings > Reader >

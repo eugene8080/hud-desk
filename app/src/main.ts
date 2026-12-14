@@ -7711,6 +7711,7 @@ function focusComposeField(c: Composing, field: ComposeField, atEnd: boolean) {
   c.focus = field;
   phone?.showModulePage?.();
   const el = fieldElement(c.draft, field);
+  if (el?.id) phone?.revealCard?.(el.id);
   el?.focus?.();
   if (atEnd && el) { try { el.setSelectionRange?.(el.value.length, el.value.length); } catch { /* not a text box */ } }
 }
