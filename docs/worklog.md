@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker g2-animation round 2 (Codex GPT-6.2 Sol, task `task_550902dd3cb2`, NOT merged). Added
+the G2 display test under phone Settings → Help → Advanced → Diagnostics. It runs four sparse bitmap sizes at
+the center and corner, one native text reveal and the same reveal over a static bitmap. The official simulator
+completed all ten cases and verified motion, layer order, the copy payload, phone cancellation and double-tap
+return. The production build passed. The full suite passed with 2,091 successes and two skips before the last
+rejection-handling addition, and all five focused tests passed after it. Documented 12 additional stock SDK
+projects and the approximately 4 visible fps counted on the wearer's G2 in OcuClaw. Its public source shows a
+picture plate and mesh payload, with the particular scene's client calls still unverified. No third-party app was
+installed or run. Beta release and a physical diagnostic run are open. See `docs/g2-animation.md`.
+
 2026-12-14 UTC beta 1.0.335 (app only, bridge 1.0.334): worker jarvis-home (Antigravity Gemini 4 Neon, 03ddb21) merged. Jarvis homes: row 0 middle on lists, Reader paper lists and the Action Menu; the bottom status bar on text pages and Markets detail; steady listening marker; Not a command only after the initial wake (1.5 s, in place); follow-up chatter a dim ellipsis (Eugene: the screen kept flashing Not a command). HUD: Eugene's picks after two review rounds: Vector Ledger and Capital Maven the round-1 caliper bracket under the rail; Veil Meridian the round-1 text-only sub-canopy arc moved up, with JARVIS · LISTENING; Archival Index, Smoked Optics, Phosphor Strata and Prism Chassis the round-2 text-first aligned captions; one caption-tile repaint per state. Same day worker g2-animation (93fea1f, docs/g2-animation.md) studied OcuClaw and Glyph source and measured a five-step native text reveal at about 13 steps/s in the simulator. Full suite 2,080 passed, 2 skipped (worker). Open: his G2 check; the activation animation choice.
 
 2026-12-14 UTC worker jarvis-home (Antigravity Gemini 4 Neon, task `task_99d4af442dcc`, NOT merged). Gave Hey Jarvis one

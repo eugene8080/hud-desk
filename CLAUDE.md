@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker g2-animation round 2 (Codex GPT-6.2 Sol, task `task_550902dd3cb2`, NOT merged):
+  [stock SDK source comparison and G2 display speed test](docs/g2-animation.md) in Settings → Help → Advanced →
+  Diagnostics. All ten cases, copy, cancellation and return checked in the official simulator. Beta and physical check are open.
 - 2026-12-14 UTC beta 1.0.335 (app only, bridge 1.0.334): Jarvis fixed homes and themed HUD captions; no flashing.
 - 2026-12-14 UTC worker jarvis-home (Antigravity Gemini 4 Neon, task `task_99d4af442dcc`, NOT merged): fixed Jarvis home
   on every glasses screen (Row 0 middle on lists/Reader papers/Action Menu, bottom footer bar on text pages & Markets
