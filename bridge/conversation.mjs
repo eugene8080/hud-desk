@@ -3,8 +3,11 @@
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
 import { open, readdir, realpath, stat } from 'node:fs/promises';
-import { basename, join, relative, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { formatMessages, modelLabel, modelName } from './reader-text.mjs';
+import { isAntigravity } from './agy-screen.mjs';
+import { isGrok, isOpenCode } from './coding-screen.mjs';
 import { unwrapUserText } from './unwrap-text.mjs';
 import { cursorChatsDir, opencodeDatabase, orcaProfileDir, orcaUserDataDir, piSessionRoots, transcriptRoots } from './platform.mjs';
 
@@ -146,12 +149,113 @@ export function cursorBinding(session, terminal) {
   if (!shape || !terminal.connected || terminal.orphaned ||
       (terminal.executionHostId && terminal.executionHostId !== 'local') ||
       session.terminalPtyIncarnationsByPaneKey?.[key] !== terminal.incarnationId ||
-      record?.agent !== terminal.agentIdentity || !BOUND_ORIGINS.has(record.origin) || record.worktreeId !== terminal.worktreeId ||
+      !record || (record.agent !== terminal.agentIdentity && !(isOpenCode(record.agent) && isOpenCode(terminal.agentIdentity))) ||
+      !BOUND_ORIGINS.has(record.origin) || record.worktreeId !== terminal.worktreeId ||
       record.paneKey !== key || !shape.test(record.providerSession?.id || '')) return null;
   const provider = { cursor: 'cursor', pi: 'pi' }[terminal.agentIdentity] || 'opencode';
   const path = typeof record.providerSession.transcriptPath === 'string' ? record.providerSession.transcriptPath : undefined;
   return { id: record.providerSession.id, provider, ...(path ? { path } : {}) };
 }
+
+function localCodingLogBinding(session, terminal, kind) {
+  const key = `${terminal.tabId}:${terminal.leafId}`;
+  const record = session.sleepingAgentSessionsByPaneKey?.[key];
+  const provider = record?.providerSession;
+  const matches = kind === 'antigravity' ? isAntigravity : isGrok;
+  if (!matches(terminal.agentIdentity) || !terminal.connected || terminal.orphaned ||
+      (terminal.executionHostId && terminal.executionHostId !== 'local') || !terminal.incarnationId ||
+      session.terminalPtyIncarnationsByPaneKey?.[key] !== terminal.incarnationId ||
+      !matches(record?.agent) || !BOUND_ORIGINS.has(record.origin) || record.worktreeId !== terminal.worktreeId ||
+      record.paneKey !== key || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(provider?.id || '')) return null;
+  if (kind === 'antigravity' && typeof provider.transcriptPath !== 'string') return null;
+  return { id: provider.id, path: provider.transcriptPath, provider: kind,
+    ...(kind === 'grok' ? { cwd: terminal.worktreePath } : {}) };
+}
+
+export function antigravityBinding(session, terminal) {
+  return localCodingLogBinding(session, terminal, 'antigravity');
+}
+
+const pathKey = path => process.platform === 'win32' ? path.toLowerCase() : path;
+async function exactHomeFile(home, parts) {
+  const expected = join(await realpath(home), ...parts);
+  const actual = await realpath(expected).catch(() => null);
+  return actual && pathKey(actual) === pathKey(expected) ? expected : null;
+}
+
+export async function antigravityTranscriptFile(binding, home = homedir()) {
+  const parts = ['.gemini', 'antigravity-cli', 'brain', binding.id, '.system_generated', 'logs', 'transcript_full.jsonl'];
+  // Check the declared path before touching it. Reject redirects anywhere beneath the current user's home.
+  if (pathKey(resolve(binding.path)) !== pathKey(join(home, ...parts))) return null;
+  return exactHomeFile(home, parts);
+}
+
+export async function grokTranscriptFile(binding, home = homedir()) {
+  if (typeof binding.cwd !== 'string' || !binding.cwd) return null;
+  const root = join(home, '.grok', 'sessions');
+  // Orca supplies a workspace and a provider ID from the same pane. Accept only
+  // the encoded directory for that workspace and the file for that exact ID.
+  const filename = 'chat_history.jsonl';
+  const workspace = encodeURIComponent(resolve(binding.cwd)).replace(/[!'()*]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
+  const path = typeof binding.path === 'string' ? binding.path : join(root, workspace, binding.id, filename);
+  if (!isAbsolute(path)) return null;
+  const [directory, id, name, ...extra] = relative(root, path).split(sep);
+  if (extra.length || id !== binding.id || name !== filename) return null;
+  let cwd;
+  try { cwd = decodeURIComponent(directory); } catch { return null; }
+  if (!isAbsolute(cwd) || pathKey(resolve(cwd)) !== pathKey(resolve(binding.cwd))) return null;
+  return exactHomeFile(home, ['.grok', 'sessions', directory, id, name]);
+}
+
+function antigravityMessage(row) {
+  const user = row?.source === 'USER_EXPLICIT' && row.type === 'USER_INPUT';
+  const assistant = row?.source === 'MODEL' && row.type === 'PLANNER_RESPONSE';
+  if (!user && !assistant) return null;
+  const model = assistant && (typeof row.model === 'string' ? row.model : '');
+  const effort = model && /^(.*)-(minimal|low|medium|high|xhigh|thinking)$/.exec(model);
+  const label = effort ? modelName(effort[1]).replaceAll('-', ' ') + ' · ' + effort[2] : modelName(model);
+  return { role: user ? 'user' : 'assistant', text: row.status === 'DONE' ? row.content : '', model: label };
+}
+
+function grokMessage(row) {
+  if (row?.type === 'assistant') return { role: 'assistant', text: row.content, model: modelLabel(row.model_id, row.reasoning_effort) };
+  if (row?.type !== 'user' || row.synthetic_reason || !Array.isArray(row.content)) return null;
+  const text = row.content.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('\n');
+  return { role: 'user', text: unwrapUserText(text) };
+}
+
+async function readCodingLog(file, decode, source) {
+  const fd = await open(file, 'r');
+  try {
+    const info = await fd.stat();
+    if (!info.isFile()) return null;
+    const start = Math.max(0, info.size - readLimit);
+    const { cut } = await recordBoundary(fd, start);
+    const data = await readRange(fd, start, info.size);
+    const lines = data.toString('utf8').split('\n');
+    const messages = [];
+    let model;
+    for (const line of lines.slice(cut ? 1 : 0)) {
+      let row;
+      try { row = JSON.parse(line); } catch { continue; }
+      const entry = decode(row);
+      if (entry?.model) model = entry.model;
+      if (typeof entry?.text === 'string' && entry.text.trim()) messages.push(entry);
+    }
+    let text = formatTranscript(messages);
+    const limited = start > 0 || text.length > MAX_TEXT;
+    if (text.length > MAX_TEXT) {
+      const next = /\n[/>] /g;
+      next.lastIndex = text.length - MAX_TEXT;
+      const boundary = next.exec(text);
+      text = boundary ? text.slice(boundary.index + 1) : '';
+    }
+    return { text, model, source, limited, messageCount: messages.length };
+  } finally { await fd.close(); }
+}
+
+export const readAntigravityTranscript = file => readCodingLog(file, antigravityMessage, 'antigravity-transcript');
+export const readGrokTranscript = file => readCodingLog(file, grokMessage, 'grok-transcript');
 
 // OpenCode 2 (opencode / opencode2 commands): one SQLite database. A session's
 // conversation is session_message rows in seq order: user { text }, assistant
@@ -243,14 +347,40 @@ export async function readPiSession(binding) {
   return { text: formatTranscript(kept), model: modelName(model) || undefined, source: 'pi-transcript', limited: over || kept.length !== messages.length, messageCount: kept.length };
 }
 
-async function readOpencodeStore(binding) {
-  const file = opencodeDatabase();
+function legacyOpencodeMessages(db, id) {
+  const messages = [];
+  let model;
+  const rows = db.prepare(`SELECT message.id, message.data, part.data AS part
+    FROM message LEFT JOIN part ON part.message_id = message.id AND part.session_id = message.session_id
+    WHERE message.session_id = ? ORDER BY message.time_created, message.id, part.time_created, part.id`).all(id);
+  for (const group of Object.values(Object.groupBy(rows, row => row.id))) {
+    let message;
+    try { message = JSON.parse(group[0].data); } catch { continue; }
+    if (!['assistant', 'user'].includes(message?.role)) continue;
+    if (message.role === 'assistant' && typeof message.modelID === 'string') model = message.modelID;
+    const text = group.flatMap(row => {
+      let part;
+      try { part = JSON.parse(row.part); } catch { return []; }
+      return part?.type === 'text' && !part.synthetic && typeof part.text === 'string' ? [part.text] : [];
+    }).join('\n');
+    if (text.trim()) messages.push({ role: message.role, text: message.role === 'user' ? unwrapUserText(text) : text.trim() });
+  }
+  return { messages, model };
+}
+
+export async function readOpencodeStore(binding, file = opencodeDatabase()) {
   if (!await stat(file).then(s => s.isFile(), () => false)) return null;
   const db = new DatabaseSync(file, { readOnly: true });
   try {
-    if (!db.prepare('SELECT 1 FROM session_v2 WHERE id = ?').get(binding.id)) return null; // unknown or older-format session: use the screen
-    const { messages, model } = opencodeMessages(db.prepare('SELECT type, data FROM session_message WHERE session_id = ? ORDER BY seq').all(binding.id));
-    const sessionModel = () => { try { return JSON.parse(db.prepare('SELECT model FROM session_v2 WHERE id = ?').get(binding.id)?.model || 'null')?.id; } catch { return undefined; } };
+    const table = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?");
+    const session = table.get('session_v2') && db.prepare('SELECT model FROM session_v2 WHERE id = ?').get(binding.id);
+    if (!session && !(table.get('session') && db.prepare('SELECT 1 FROM session WHERE id = ?').get(binding.id))) return null;
+    const { messages, model } = session
+      ? opencodeMessages(db.prepare('SELECT type, data FROM session_message WHERE session_id = ? ORDER BY seq').all(binding.id))
+      : legacyOpencodeMessages(db, binding.id);
+    const sessionModel = () => {
+      try { return JSON.parse(session?.model || 'null')?.id; } catch { return undefined; }
+    };
     let kept = messages, size = 0;
     for (let i = messages.length - 1; i >= 0; i--) { size += messages[i].text.length; if (size > MAX_TEXT) { kept = messages.slice(i + 1); break; } }
     return { text: formatTranscript(kept), model: modelName(model ?? sessionModel()) || undefined, source: 'opencode-transcript', limited: kept.length !== messages.length, messageCount: kept.length };
@@ -472,7 +602,7 @@ async function parseTranscript(file, binding) {
 // byte offset, so no image is kept in memory. Same identity checks as the history.
 export async function readTranscriptImage(terminal, index) {
   const found = await transcriptFile(terminal);
-  if (!found || ['cursor', 'opencode', 'pi'].includes(found.binding.provider)) throw new Error('No saved transcript with images for this terminal');
+  if (!found || ['antigravity', 'grok', 'cursor', 'opencode', 'pi'].includes(found.binding.provider)) throw new Error('No saved transcript with images for this terminal');
   const { file, binding } = found;
   return readTranscriptImageFile(file, binding, index);
 }
@@ -497,9 +627,19 @@ async function transcriptFile(terminal) {
   try {
     const row = db.prepare("SELECT payload FROM profile_state_documents WHERE domain = 'workspaceSession'").get();
     const session = row && JSON.parse(row.payload);
-    binding = session && (ID_ONLY[terminal.agentIdentity] ? cursorBinding(session, terminal) : transcriptBinding(session, terminal));
+    binding = session && (isAntigravity(terminal.agentIdentity) ? antigravityBinding(session, terminal)
+      : isGrok(terminal.agentIdentity) ? localCodingLogBinding(session, terminal, 'grok')
+      : ID_ONLY[terminal.agentIdentity] ? cursorBinding(session, terminal) : transcriptBinding(session, terminal));
   } finally { db.close(); }
   if (!binding || ['cursor', 'opencode', 'pi'].includes(binding.provider)) return binding ? { binding } : null;
+  if (binding.provider === 'antigravity') {
+    const file = await antigravityTranscriptFile(binding);
+    return file ? { file, binding } : null;
+  }
+  if (binding.provider === 'grok') {
+    const file = await grokTranscriptFile(binding);
+    return file ? { file, binding } : null;
+  }
   const file = await realpath(binding.path);
   const roots = transcriptRoots(binding.provider);
   const allowed = await Promise.all(roots.map(async root => {
@@ -519,6 +659,8 @@ export async function readConversation(terminal) {
   if (binding.provider === 'cursor') return readCursorStore(binding);
   if (binding.provider === 'opencode') return readOpencodeStore(binding);
   if (binding.provider === 'pi') return readPiSession(binding);
+  if (binding.provider === 'antigravity') return readAntigravityTranscript(file);
+  if (binding.provider === 'grok') return readGrokTranscript(file);
   return readTranscript(file, binding);
 }
 

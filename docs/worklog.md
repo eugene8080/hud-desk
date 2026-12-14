@@ -40,9 +40,33 @@ alignment-guide boards, and the final 28-frame official G2 simulator verificatio
 `tests/hud-home.test.mjs`, `tests/hud-home-modules.mjs`, and added `tests/hud-jarvis-panel.test.mjs` (verifying 0
 `keepClear` px, 0 overlap with base HUD pixels, 0 `fine-2`/`fine-3` diffs, contrast >= 10, Night outlines-only, Text
 size `Large`/`Larger`, and `Off`/`Subtle`/`Full` perspective). Verified `npx --prefix app tsc -p app --noEmit`, Vite
-app build, all 7 Demo HUD goldens unchanged, and full `npm test` on merged `main` (`5665298`): `2,080 passed, 2 skipped,
-0 failed`. Did not touch `bridge/reader.mjs` or `extension/`, and did not push, merge to `main`, or upload beta. Open:
-physical G2 check, coordinator merge, and beta release.
+app build, all 7 Demo HUD goldens unchanged, and full `npm test` (`2,080 passed, 2 skipped, 0 failed`; merged latest
+`main` `222edcd` and re-verified `tsc`, Vite build, and focused HUD/wake/UI/coding tests). Did not touch
+`bridge/reader.mjs` or `extension/`, and did not push, merge to `main`, or upload beta. Open: physical G2 check,
+coordinator merge, and beta release.
+
+2026-12-14 UTC worker g2-animation (Codex GPT-6.2 Sol, task `task_5a25b5c60ab6`, NOT merged). Inspected Glyph
+and OcuClaw public source without installing or running either. Ran Veil Meridian through SDK 0.0.16 and the official
+G2 simulator 0.9.5. Five native text steps kept all four HUD tiles and took 308 ms at the chosen pace (about
+13 frames/s, 16 content bytes). Three dedicated bitmap frames and a hybrid also rendered using a reduced backdrop
+within the four-image limit. A four-quadrant repaint took 53 ms in the simulator and sent 165,888 raw pixel bytes.
+The frame strip went to Telegram. Measured scenarios, source references and the native text recommendation are
+in `docs/g2-animation.md`. All 50 focused HUD, Veil Meridian and wake-word tests passed. The work is isolated to
+prototype scripts and documentation. App integration, physical G2 timing and merge remain open.
+
+2026-12-14 UTC beta 1.0.334 (bridge 1.0.334): worker coding-agy (Codex GPT-6.2 Sol, 2884bab) merged, from Eugene: Antigravity terminals showed 'Conversation-only text is unavailable for this terminal format', and every agent the Even Hub listing promises must work. Coding now reads Antigravity (its brain-folder transcript or the screen), OpenCode, OpenCode 2, Pi, OpenClaude, Grok Build and Hermes Agent; support matrix in docs/session-reader.md. Live read-only checks: Antigravity, OpenCode 2, Pi, Hermes; Grok Build live model and prompt but no reply (its free usage limit); OpenCode legacy and OpenClaude by invented fixtures. Full suite 2,077 passed, 2 skipped (worker). Bridge restarted. Open: his G2 check of an Antigravity session.
+
+2026-12-14 UTC worker coding-agy (Codex GPT-6.2 Sol, task `task_e6472aaf83c8`, NOT merged). Coding reads
+Antigravity's local, Orca-bound brain transcript, with a rendered-screen fallback for prompts, replies, compact
+actions and plan progress. Verified three live panes read-only, including a working pane and two idle composers.
+OpenCode supports both SQLite layouts and a screen fallback. A fresh OpenCode 2 pane using a local model read
+the invented conversation from the screen and then from the saved binding. Pi verified a fresh bound transcript,
+model and idle input. Hermes verified live gateway reads and idle input. OpenClaude covered by its previous live
+check and an invented screen. Grok Build's composer, model and submitted prompt were checked live. The free
+usage limit prevented a live reply, so the stored reply reader is covered by an invented log. Sent the official G2
+simulator screenshot with invented Antigravity text and progress to Telegram. TypeScript, the production app build
+and the full suite passed (2,077 passed, 2 skipped). The support matrix is in `docs/session-reader.md`. Merge,
+beta and physical G2 verification remain open.
 
 2026-12-14 UTC beta 1.0.333 (bridge 1.0.333): worker news-card (Codex GPT-6.2 Sol, 4d2f4dd + c3bf747) merged. Root cause of r/EvenRealities 0 posts (Eugene, 2026-12-14): a temporary diagnostic (applied to the live checkout with his extension reload, then reverted) captured r/canucks and r/evenrealities 9 s apart in Work Chrome with the same grant, sign-in, hidden tab and HTTP 200 HTML: canucks 598,033 bytes with 9 cards, evenrealities a 40,736-byte #shreddit-redirect shell naming /r/EvenRealities/hot/. The bridge now follows that same-community canonical path and remembers it on the feed. Eugene chose Work Chrome only for Reddit (no dedicated-profile route); the denied-job profile handoff stays generic. Isolated replay of the real shell: 25 fixture posts. Bridge restarted. Open: live r/EvenRealities posts after a refresh.
 

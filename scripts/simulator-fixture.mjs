@@ -86,7 +86,7 @@ export const api={
    read:(account,threadId)=>privateRequest('/api/mail/read',null,{account,threadId}),
   },
   // The Reader list from the demo's documents (2026-11-30, row 0 previews); reading a document is not served.
-  reader:{list:page=>privateRequest('/api/reader/list',{page})},
+  reader:{list:page=>privateRequest('/api/reader/list',{page}),exports:async()=>({folder:{path:'',source:'default',exists:false}})},
   // Markets (2026-12-10): the Demo data (app/src/markets-demo.ts) through the same routes the bridge has.
   markets:{
    settings:()=>privateRequest('/api/markets/settings'),

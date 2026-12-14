@@ -207,7 +207,8 @@ export function createHermesAdapter(transport = localTransport, { document = orc
       const text = [formatMessages(result.messages || []), menu ? '' : clarifyText(result.questions, open?.answerable)].filter(Boolean).join('\n');
       // The gateway lists each session's model; the status row shows it.
       const model = modelName(sessions.find(s => hermesHandle(s.target) === handle)?.model) || undefined;
-      return { text, model, source: 'hermes-transcript', limited: !!result.limited, messageCount: result.messages?.length || 0, menu, progress: '' };
+      return { text, model, source: 'hermes-transcript', limited: !!result.limited, messageCount: result.messages?.length || 0,
+        menu, progress: result.state === 'working' ? 'Working…' : '', inputReady: result.state === 'waiting' && !result.questions?.length };
     },
     async choose(handle, id, value) {
       if (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id) || typeof value !== 'string' || !/^[1-9]$/.test(value)) throw new Error('Unknown choice');

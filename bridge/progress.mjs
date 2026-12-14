@@ -1,7 +1,11 @@
+import { antigravityProgress, isAntigravity } from './agy-screen.mjs';
+import { codingScreenProgress } from './coding-screen.mjs';
+
 // Summarize the visible terminal activity, never internal reasoning or tool
 // arguments/results. The reader can stay useful during long tool-only runs.
 export function progressSummary(lines, provider) {
-  if (provider !== 'claude') return '';
+  if (isAntigravity(provider)) return antigravityProgress(lines);
+  if (provider !== 'claude' && provider !== 'openclaude') return codingScreenProgress(lines, provider);
   let fallback = '';
   for (const raw of [...lines].reverse()) {
     const line = raw.trim();

@@ -116,7 +116,18 @@ Updated 2026-12-14 UTC from the newest worklog entries:
   detail, and Eugene's approved per-style HUD homes across all seven HUD styles in `app/src/hud-home/styles/jarvis-panel.ts`),
   steady `Jarvis` listening state, 1.5 s in-place initial-wake `Not a command`, and non-flashing dim `…` on follow-up
   chatter. Verified in the official G2 simulator across all 7 HUD styles (Day & Night, Listening & Active), `tsc`, Vite
-  build, and full `npm test` (`2,080 passed, 2 skipped, 0 failed`). Open: physical G2 check, merge, and beta release.
+  build, and full `npm test` (`2,080 passed, 2 skipped, 0 failed` pre-merge; re-verified on merged `main` `222edcd`). Open:
+  physical G2 check, merge, and beta release.
+- 2026-12-14 UTC worker g2-animation (Codex GPT-6.2 Sol, task `task_5a25b5c60ab6`, NOT merged): five native
+  Jarvis reveal steps over the complete Veil Meridian HUD took 308 ms paced in the official simulator.
+  Small-image and hybrid comparisons went to Telegram. See [docs/g2-animation.md](docs/g2-animation.md).
+  The physical G2 check and app integration remain open.
+- 2026-12-14 UTC beta 1.0.334 (bridge 1.0.334): Coding reads Antigravity, OpenCode, Pi, OpenClaude, Grok Build, Hermes; bridge restarted.
+- 2026-12-14 UTC worker coding-agy (Codex GPT-6.2 Sol, task `task_e6472aaf83c8`, NOT merged): Coding reads
+  Antigravity's Orca-bound transcript or rendered screen. OpenCode, Pi, OpenClaude, Grok Build and Hermes use
+  their supported sources and expose the reader fields documented in `docs/session-reader.md`. Antigravity,
+  OpenCode 2, Pi and Hermes checked live. Grok reached its free usage limit before a reply. Antigravity G2
+  simulator screenshot sent to Telegram.
 - 2026-12-14 UTC beta 1.0.333 (bridge 1.0.333): Reddit follows canonical subreddit names (r/EvenRealities); bridge restarted.
 - 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_88ed764eff91`, NOT merged): live Work Chrome
   captures identified EvenRealities' lowercase HTTP 200 client redirect shell. The bridge follows the canonical
@@ -1299,7 +1310,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.333. When Even Hub
+  1.0.334. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
