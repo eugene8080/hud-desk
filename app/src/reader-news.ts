@@ -55,6 +55,7 @@ export function headlineRight(headline: Pick<NewsHeadline, 'state' | 'publishedA
 // the moving dots (busy) while it is fetched, and NEWS_NOT_FETCHED where no full article is here yet (not tried, 'When I open it'
 // feeds, summary rows, a failed fetch, a teaser). 'o' is plain ASCII, so the native font and every pixel font draw it, and it
 // reads as an empty place (Eugene, 2026-12-07: "a symbol for articles that are not yet fetched").
+// For Reddit the document is the whole post page. Listing metadata and media URLs do not count as a fetched page.
 export const NEWS_NOT_FETCHED = 'o';
 export function headlineMarker(headline: Pick<NewsHeadline, 'state' | 'opened'>): string {
   if (headline.state === 'fetching') return '';

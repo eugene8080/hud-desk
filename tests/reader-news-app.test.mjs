@@ -27,16 +27,28 @@ const inLang = (lang, fn) => { const before = i18n.getLang(); i18n.setLang(lang)
 const plain = value => JSON.parse(JSON.stringify(value));
 
 test('Reddit reply wrapping hangs under the author and survives page breaks in native and pixel layout', () => {
-  const prefix = '--u/sample {OP}: ';
-  const source = prefix + 'Two short sentences and more words to wrap.\n  Continued.\n-u/other: Right.';
+  const long = `Opening line. ${'Fresh soil and a cool afternoon make the seedlings easier to move. '.repeat(24)}Last line of this reply.`;
+  const first = '-u/gardener: First paragraph.\n  \n  This later paragraph belongs to the same author.';
+  const prefix = '    --u/sample {OP}: ';
+  const source = `${first}\n--u/sample {OP}: ${long}\n\n-u/other: Right.`;
   for (const measure of [canvasWidth, value => value.length * 10]) {
-    const pages = text.readerPages(source, measure, measure(prefix + 'Two short '), 2, Infinity, 0, false, true);
+    const width = measure(prefix + 'Two short sentences and more');
+    const pages = text.readerPages(source, measure, width, 7, Infinity, 0, false, true);
     const rows = pages.flatMap(page => page.text.split('\n'));
-    const hang = /^ +/.exec(rows[1])?.[0];
-    assert.ok(pages.length > 1 && hang);
+    const replyStart = rows.findIndex(row => row.startsWith(prefix));
+    const replyEnd = rows.findIndex(row => row.endsWith('reply.'));
+    const hang = /^ +/.exec(rows[replyStart + 1])?.[0];
+    assert.ok(pages.length > 1 && hang && replyEnd > replyStart);
     assert.ok(Math.abs(measure(hang) - measure(prefix)) <= measure(' '));
-    assert.ok(rows.slice(1, -1).every(row => row.startsWith(hang)));
-    assert.equal(rows.at(-1), '-u/other: Right.');
+    assert.ok(rows.slice(replyStart + 1, replyEnd + 1).every(row => row.startsWith(hang)));
+    const textBody = [rows[replyStart].slice(prefix.length), ...rows.slice(replyStart + 1, replyEnd + 1)].map(row => row.trim()).join(' ');
+    assert.equal(textBody, long);
+    assert.ok(pages.some(page => page.continuation === '    (cont.) u/sample'));
+    assert.ok(pages.every(page => page.text.split('\n').length + Number(!!page.continuation) <= 7));
+    assert.ok(Math.abs(measure(/^ +/.exec(rows[1])[0]) - measure('  -u/gardener: ')) <= measure(' '));
+    assert.match(rows[1], /^ +This later paragraph/);
+    assert.equal(rows.at(-1), '  -u/other: Right.');
+    assert.ok(!rows.join('\n').includes('…'));
   }
 });
 

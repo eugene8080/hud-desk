@@ -442,10 +442,16 @@ adds that subreddit. A share link uses **Hot** and the share code is discarded.
 
 Opening a post shows the author and post text or linked article, followed by up to 100 rows of replies
 in Reddit's top order. Dashes show reply depth, up to four, and `{OP}` marks replies by the original author.
-Deleted or removed comments are skipped and collapsed replies show their count. Long lines wrap beneath
-the author in both Native and pixel fonts. The bridge asks Reddit for the JSON thread and hands it to
+Deleted or removed comments are skipped and collapsed replies show their count. Post and reply bodies keep
+all their text. Wrapped lines and later paragraphs hang under the start of the reply in Native, pixel
+fonts and the phone mirror. A dim `(cont.) u/name` at a page break identifies the continuing reply.
+The bridge asks Reddit for the JSON thread and hands it to
 the PC's Chrome if the direct read fails, with the rendered page as a fallback. Reopening a post after
 its feed refreshes updates the discussion in the same document.
+
+The feed shows `o` until the post page is built, moving dots while it builds, `/` when the page is
+ready and unread, and `-` after it has been displayed. A listing's image or video metadata does not
+count as a built page. The phone and glasses use the same marks.
 Image and gallery posts have a picture row below the title. Tap the row to open the full-screen picture
 viewer, swipe through gallery pictures, and double-tap to return to the post and its comments. Videos
 and GIFs are marked as video and show a still. The phone preview mirrors the glasses. The PC reads the

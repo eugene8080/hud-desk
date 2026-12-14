@@ -722,7 +722,10 @@ export function createReader(input, options = {}) {
         : previous > 0 ? Math.min(record.length, Math.round(record.position * record.length / previous)) : 0;
       record.engine = result.engine;
       if (Array.isArray(result.redditMedia)) record.redditMedia = result.redditMedia;
-      if (Number.isSafeInteger(result.redditThreadAt)) record.redditThreadAt = result.redditThreadAt;
+      if (Number.isSafeInteger(result.redditThreadAt)) {
+        record.redditThreadAt = result.redditThreadAt;
+        record.redditThreadFull = true;
+      }
       if (result.title) record.title = result.title.slice(0, 200);
       // A link fetched again can come back as another kind (a page that is now a text file); a link
       // that was a PDF and is now a page drops its stored PDF.
@@ -2082,7 +2085,8 @@ export function createReader(input, options = {}) {
 
   function openRedditDoc({ item, feed, refreshedAt, refetch, labels }) {
     const existing = byId.get(item.recordId);
-    const record = existing && !existing.removed ? existing : newRecord({ source: 'text', kind: 'text',
+    const record = existing && !existing.removed && existing.source === 'text' && existing.news === feed
+      ? existing : newRecord({ source: 'text', kind: 'text',
       title: item.title, status: 'converting', engine: 'plain', news: feed });
     const before = record.status;
     record.status = 'converting';
@@ -2139,7 +2143,9 @@ export function createReader(input, options = {}) {
         return { status: busy || record.status === 'converting' ? 'converting' : record.status === 'failed' ? 'failed' : 'ready',
           partial: isPartial(record), chromeTeaser: record.chromeTeaser === true, paywalled: record.error === PAYWALLED,
           error: record.error ?? '', length: record.length,
-          opened: !!record.opened, free: record.accessibleForFree === true, redditThreadAt: record.redditThreadAt, ...(record.meter && { meter: record.meter }) };
+          opened: !!record.opened, free: record.accessibleForFree === true,
+          redditPost: Array.isArray(record.redditMedia), redditThreadAt: record.redditThreadFull ? record.redditThreadAt : undefined,
+          ...(record.meter && { meter: record.meter }) };
       },
       // Only a News record is ever removed here; the user's own documents and folder files are never touched.
       drop: dropNewsRecord,

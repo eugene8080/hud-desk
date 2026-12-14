@@ -250,6 +250,31 @@ test('native Reader titles and padded labels occupy separate columns on the same
   assert.equal(draws[2].line, ' An unlabelled row');
 });
 
+test('the native Reddit mirror keeps firmware row breaks, proportional indents and the dim continuation label', () => {
+  assert.ok(Buffer.byteLength(mirror.REDDIT_CONTINUATION_NAME) <= 15);
+  const state = mirror.emptyMirror();
+  const first = 'A line that fits in the proportional glasses font but not the phone font.';
+  mirror.applyPage(state, { textObject: [
+    { containerID: 1, containerName: mirror.REDDIT_CONTINUATION_NAME, xPosition: 8, yPosition: 4, width: 560, height: 284,
+      content: '    (cont.) u/fixture', textColor: 3 },
+    { containerID: 2, containerName: 'body', xPosition: 8, yPosition: 4, width: 560, height: 243,
+      content: `\n${' '.repeat(38)}${first}\n${' '.repeat(38)}The next row.`, textColor: 4 },
+  ] });
+  const draws = [];
+  const ctx = {
+    clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, strokeRect() {}, putImageData() {},
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    measureText: line => ({ width: line.length * 10 }),
+    fillText(line, x, y, width) { draws.push([line, x, y, width, this.fillStyle]); },
+  };
+  mirror.drawMirror(ctx, state, 'monospace');
+  assert.deepEqual(draws, [
+    ['(cont.) u/fixture', 28, 9, 540, 'rgba(0, 255, 0, 0.750)'],
+    [first, 198, 36, 370, 'rgba(0, 255, 0, 1.000)'],
+    ['The next row.', 198, 63, 370, 'rgba(0, 255, 0, 1.000)'],
+  ]);
+});
+
 // Row 0 with the module strip open (2026-12-10): one line from the left, whichever module has the brackets; a module
 // button followed by the version still splits into the button and the centred version.
 test('rowZeroLayout draws the module strip as one line and still centres the version after a module button', () => {

@@ -204,6 +204,79 @@ test('Reddit HTML fallback keeps nested replies and caps the first response at 1
   assert.equal(parseRedditThread(JSON.stringify(large)).comments.length, 100);
 });
 
+test('Reddit keeps full post and comment bodies from JSON and preserves paragraph breaks and HTML line breaks', () => {
+  const sample = structuredClone(THREADED_FIXTURE);
+  const op = `First paragraph.\n\n${'Full post body. '.repeat(1000)}Final post words.`;
+  const reply = `First reply paragraph.\n\n${'Full reply body. '.repeat(220)}Final reply words.`;
+  sample[0].data.children[0].data.selftext = op;
+  sample[1].data.children[0].data.body = reply;
+  const details = parseRedditThread(JSON.stringify(sample));
+  assert.equal(details.body, op);
+  assert.equal(details.comments[0].body, reply);
+  const doc = redditDocument({ title: 'Long fixture' }, details);
+  assert.ok(doc.includes(op.replaceAll('\n', '\n  ')));
+  assert.ok(doc.includes(reply.replaceAll('\n', '\n  ')));
+  assert.match(doc, /still here\.\n\n-u\/spring_planter:/);
+  const html = '<shreddit-post author="sample_grower"><div slot="text-body"><p>Line one<br>Line two</p><p>Another paragraph.</p></div></shreddit-post>';
+  assert.equal(parseRedditThread(html).body, 'Line one\nLine two\n\nAnother paragraph.');
+});
+
+test('Reddit text, image and video go from unbuilt to fetching to unread to opened, surviving refresh and restart', async t => {
+  const route = '/api/reader/news';
+  const dir = tempDir(t);
+  let now = Date.now();
+  const posts = [
+    { id: 'abc01', title: 'Text fixture', author: 'sample_grower', is_self: true, selftext: 'Original post' },
+    { id: 'abc02', title: 'Image fixture', author: 'sample_grower', is_self: false, url: 'https://i.redd.it/fixture.png' },
+    { id: 'abc03', title: 'Video fixture', author: 'sample_grower', is_self: false, is_video: true,
+      secure_media: { reddit_video: { fallback_url: 'https://v.redd.it/fixture/DASH_240.mp4' } } },
+  ].map(post => ({ kind: 't3', data: { ...post, subreddit: 'fixture_media', permalink: `/r/fixture_media/comments/${post.id}/` } }));
+  const listingOf = children => ({ kind: 'Listing', data: { children } });
+  let release;
+  const options = { dir, now: () => now, news: { staleMs: 1000 }, fetch: async url => {
+    const match = /\/comments\/(abc\d+)\.json/.exec(url);
+    if (match) await new Promise(resolve => { release = resolve; });
+    const listing = listingOf(match ? posts.filter(post => post.data.id === match[1]) : posts);
+    const value = match ? [listing, listingOf([])] : listing;
+    return { url, status: 200, bytes: Buffer.from(JSON.stringify(value)) };
+  } };
+  const h = await fixture(t, options);
+  const { data: { feeds: [feed] } } = await h.post(`${route}/settings`, { add: { url: 'https://www.reddit.com/r/fixture_media/new/' } });
+  const read = async bridge => (await bridge.get(`${route}/list?feed=${feed.id}`)).data.items;
+  const initial = await read(h);
+  assert.deepEqual(initial.map(item => [item.state, item.opened, item.id, item.reddit.image, !!item.reddit.video]),
+    [['unopened', undefined, undefined, false, false], ['unopened', undefined, undefined, true, false],
+      ['unopened', undefined, undefined, true, true]]);
+  const opened = [];
+  for (const row of initial) {
+    release = undefined;
+    const { data: { id } } = await h.post(`${route}/open`, { feed: feed.id, item: row.key });
+    try {
+      await until(() => release);
+      assert.equal((await read(h)).find(item => item.key === row.key).state, 'fetching');
+    } finally { release?.(); }
+    const doc = await until(async () => {
+      const result = await h.get(`/api/reader/doc?id=${id}`);
+      return result.status === 200 && result.data;
+    });
+    assert.equal(doc.redditThread, true);
+    assert.deepEqual((await read(h)).find(item => item.key === row.key), { ...row, state: 'ready', id });
+    assert.equal((await h.get(route)).data.unread, 1);
+    assert.equal((await h.post('/api/reader/position', { id, position: doc.position, length: doc.text.length })).status, 200);
+    assert.equal((await read(h)).find(item => item.key === row.key).opened, true);
+    assert.equal((await h.get(route)).data.unread, 0);
+    opened.push(id);
+  }
+  now += 1500;
+  await read(h);
+  await until(async () => (await h.get(route)).data.feeds[0].refreshedAt === now);
+  const expected = opened.map(id => [id, 'ready', true]);
+  assert.deepEqual((await read(h)).map(row => [row.id, row.state, row.opened]), expected);
+  await h.reader.close();
+  const restarted = await fixture(t, { ...options, fresh: true });
+  assert.deepEqual((await read(restarted)).map(row => [row.id, row.state, row.opened]), expected);
+});
+
 test('generic Reddit addresses become one canonical feed and saved share links migrate in place', async t => {
   const dir = tempDir(t);
   const savedId = 'dd00dd00dd00dd00';

@@ -14606,6 +14606,33 @@ test('News gutter: o draws in the native font and in every pixel font; a busy he
   }
 });
 
+test('Reddit phone tap changes the mirrored unread mark when the post is displayed, before returning to the list', async () => {
+  const docs = readerFixture();
+  withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'r/fixture', kind: 'reddit' }] });
+  const headline = { key: '2000000000000001', title: 'Fixture image', state: 'ready', id: 'doc-news-1',
+    reddit: { subreddit: 'fixture', score: 2, comments: 1, image: true } };
+  const video = { key: '2000000000000002', title: 'Fixture video', state: 'unopened',
+    reddit: { subreddit: 'fixture', score: 0, comments: 0, image: true, video: true } };
+  docs.texts['doc-news-1'] = 'u/invented_author: [Image 1]\n-u/sample_reply: Full comment.';
+  const item = docs.items.find(row => row.id === headline.id);
+  const list = async () => ({ ok: true, feed: { id: NEWS_FEED, name: 'r/fixture', kind: 'reddit' }, items: [
+    { ...headline, opened: item.opened }, video,
+  ], hasMore: false, total: 2, refreshedAt: Date.now() });
+  docs.reader.newsList = list;
+  const h = await newsHarness(docs);
+  await readerTabTo(h);
+  const marks = () => [...h.phoneState.mirror.rows].map(row => row.marker);
+  assert.deepEqual(marks(), ['/', 'o']);
+  assert.deepEqual(newsGutter(h).slice(2, 4), marks());
+  h.phoneState.mirror.rows[0].pick();
+  for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.ok(readerOpen(h));
+  assert.equal(item.opened, true);
+  assert.deepEqual(marks(), ['-', 'o']);
+  await h.back();
+  assert.deepEqual(newsGutter(h).slice(2, 4), marks());
+});
+
 test('News gutter offline: / and - from the phone copy under the News tab and in a feed\'s list', async () => {
   const seed = await seededPhoneCopy(async store => {
     await store.saveDoc({ item: savedItem('a1', 'Unread saved', { addedAt: Date.now() - 1000 }), doc: { text: 'Short article text.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
