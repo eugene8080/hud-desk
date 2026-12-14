@@ -5,7 +5,6 @@
 // - Listening idle uses ONLY 1 row (last row), leaving the 6th message row pixel-for-pixel intact;
 // - Active replaces the last 2 rows (rows 1–5 stay intact) and closing restores rows 6–7 bit-for-bit;
 // - Every opening & closing animation frame repaints ONLY quadrant fine-2 ([2]);
-// - Capital Maven & other styles + Fast HUD trial v1 stay untouched;
 // - createHudJarvisAnimator enforces 1 in-flight write, defers & coalesces other quadrants during animation,
 //   drops stale intermediate frames on BLE lag while always landing the final frame, and supersedes on new input.
 import assert from 'node:assert/strict';

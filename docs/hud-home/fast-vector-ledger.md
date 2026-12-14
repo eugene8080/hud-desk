@@ -2,6 +2,8 @@
 
 Updated: 2026-12-14 UTC
 
+Historical record of the removed trial. The implementation and simulator scripts below refer to commit `b2277af`.
+
 Opt-in container-retiled HUD rendering path for **Vector Ledger** behind **Settings > HUD home > Fast HUD (trial)** (`Off` by default; `hud-fast-trial`). The default 4-quadrant Vector Ledger path and the other six HUD styles are unchanged.
 
 ## Why

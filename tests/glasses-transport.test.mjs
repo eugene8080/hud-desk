@@ -44,8 +44,8 @@ test('queued images keep the newest frame per container and cannot cross a page 
 
 test('the SDK only receives payloads matching the mounted ID, name and raw pixel dimensions', async () => {
   const imageObject = [
-    slot(2, 'hud-art-l', 190, 144), slot(3, 'hud-art-r', 190, 144),
-    slot(4, 'hud-art-b', 180, 54), slot(5, 'hud-rail', 248, 26),
+    slot(2, 'sample-small', 64, 64), slot(3, 'sample-wide', 128, 64),
+    slot(4, 'sample-medium', 192, 96), slot(5, 'sample-quadrant', 288, 144),
   ];
   const state = emptyMirror(), calls = [];
   const bridge = mirrorBridge({
@@ -60,5 +60,5 @@ test('the SDK only receives payloads matching the mounted ID, name and raw pixel
     assert.equal(await transport.updateImageRawData(image({ ...container, containerID: 42 }, length)), undefined);
     assert.equal(await transport.updateImageRawData(image(container, length)), 'success');
   }
-  assert.deepEqual(calls.map(write => write.imageData.length), [27_360, 27_360, 9_720, 6_448]);
+  assert.deepEqual(calls.map(write => write.imageData.length), [4_096, 8_192, 18_432, 41_472]);
 });
