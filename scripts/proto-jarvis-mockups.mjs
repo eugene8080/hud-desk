@@ -15,6 +15,7 @@ const { hudRenderer, renderStyleFrame } = load('hud-home/hud-render');
 const { hudMaskInk } = load('hud-home/hud-crisp');
 const { drawFrostedIris, frostedIrisPose } = load('hud-home/styles/frosted-iris');
 const { prismChassis, prismHomography, LOCAL_BLADE_BL } = load('hud-home/styles/prism-chassis');
+const { smokedOptics } = load('hud-home/styles/smoked-optics');
 const { drawWarpedRun, homographyTextWarp } = load('hud-home/styles/text-warp');
 
 const { width: W, height: H } = SCREEN;
@@ -117,6 +118,44 @@ async function prismPanel(mode, perspective, active) {
   return panelPng(base, layer, mode, { left: 8, top: 210, width: 184, height: 78 }, within);
 }
 
+const smokedCrop = { left: 20, top: 173, width: 170, height: 103 };
+const smokedOptions = [
+  { id: 'last', label: 'A · Last message row', cy: 261, hidden: ['msgs'], firstY: 235, count: 2 },
+  { id: 'between', label: 'B · Between bars and messages', cy: 237, hidden: ['msgs'], firstY: 250, count: 2 },
+  { id: 'bar', label: 'C · Replace the fifth usage bar', cy: 226, hidden: ['msgs', 'use_ag'], firstY: 239, count: 3 },
+];
+
+async function smokedPanel(mode, id, active) {
+  const { cy, hidden, firstY, count } = smokedOptions.find(option => option.id === id);
+  const base = renderDemo(smokedOptics(home), mode, hidden);
+  const layer = createCanvas(W, H).getContext('2d');
+  const crisp = mode.night || mode.userLevel === 1;
+  const ink = level => `rgb(0,${level * 17},0)`;
+  drawFrostedIris(layer, 42, cy, 8.8, frostedIrisPose(active ? 'live' : 'listening', 4),
+    { label: 15, body: 15, rule: 9, mark: 13 }, ink, crisp, { x0: 32, y0: cy - 9, x1: 52, y1: cy + 10 });
+  layer.fillStyle = ink(15);
+  if (active) {
+    text(layer, 'JARVIS', 56, cy - 4.5, 4.8);
+    text(layer, 'Open Markets', 56, cy + 4.5, 5);
+    text(layer, 'LIVE', 154, cy - 4.5, 4.8);
+  } else {
+    text(layer, 'Jarvis: listening .....', 56, cy, 5.2);
+  }
+  const rows = hudDemoInputs(now).messages.slice(0, id === 'last' && active ? 1 : count);
+  layer.fillStyle = ink(14);
+  for (const [i, message] of rows.entries()) {
+    let line = `${message.from}: ${message.text}`;
+    layer.font = '400 7.16px "HUDF-blexmono"';
+    if (layer.measureText(line).width > 145) {
+      while (layer.measureText(`${line}…`).width > 145) line = line.slice(0, -1);
+      line += '…';
+    }
+    text(layer, line, 32, firstY + i * 12, 5);
+  }
+  // All options sit in the rectangular interior below the pane's upper chamfer.
+  return panelPng(base, layer, mode, smokedCrop, (x, y) => x >= 31 && x < 179 && y >= 216 && y < 271);
+}
+
 async function writeSheet({ title, note, columns, crop, render, file }) {
   const pad = 20, gap = 16, firstY = 92;
   const panelW = crop.width * 2, panelH = crop.height * 2;
@@ -149,9 +188,20 @@ async function writeSheet({ title, note, columns, crop, render, file }) {
   await writeFile(new URL(file, folder), await sharp(backdrop).composite(tiles).png().toBuffer());
 }
 
-await writeSheet({
-  title: 'Prism Chassis Jarvis mockup',
-  note: 'Full message drawer · 32 px iris before projection · 2× crops · low ink boosted for preview',
-  columns: ['off', 'subtle', 'full'].map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
-  crop: { width: 184, height: 78 }, render: prismPanel, file: 'prism-chassis-jarvis.png',
-});
+const which = process.argv[2] ?? 'all';
+assert.ok(['prism', 'smoked', 'all'].includes(which), 'Choose prism, smoked or all');
+if (which !== 'smoked') {
+  await writeSheet({
+    title: 'Prism Chassis Jarvis mockup',
+    note: 'Full message drawer · 32 px iris before projection · 2× crops · low ink boosted for preview',
+    columns: ['off', 'subtle', 'full'].map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
+    crop: { width: 184, height: 78 }, render: prismPanel, file: 'prism-chassis-jarvis.png',
+  });
+}
+if (which !== 'prism') {
+  await writeSheet({
+    title: 'Smoked Optics Jarvis options',
+    note: 'A keeps all five bars · B keeps five bars and two messages · C keeps three messages · low ink boosted for preview',
+    columns: smokedOptions, crop: smokedCrop, render: smokedPanel, file: 'smoked-optics-jarvis.png',
+  });
+}

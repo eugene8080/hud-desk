@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Smoked Optics mockup
+  compares three placements in the lower-left frosted pane in Day, Night and Dim-14. Telegram sheet sent.
+  App integration waits on the design choice.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Prism Chassis mockup
   fills the projected lower-left drawer with a 32 px iris and caption in Off/Subtle/Full. Telegram sheet sent.
   App integration waits on the design choice.

@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Rendered three Smoked
+Optics Jarvis mockups inside the existing frosted lower-left pane. A gives the last message row to Jarvis in
+idle and the last two while active. B gives Jarvis a row between all five usage bars and two messages. C replaces
+the fifth usage bar while retaining three messages. `scripts/proto-jarvis-mockups.mjs` generated all 18 samples in
+Day, Night and Dim-14 and checked the caption pixels stayed in the pane. Sent one sheet to Telegram as “Smoked
+Optics Jarvis options, pick one”. App integration waits on the design choice.
+
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Rendered the Prism Chassis
 Jarvis mockup over the existing Demo HUD. The full lower-left drawer holds a 32 px iris and the listening or live
 caption, projected through the drawer's PGL(3) homography in Off, Subtle and Full. The sheet has 18 real-renderer
