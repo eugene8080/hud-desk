@@ -16,6 +16,29 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker hud-retile (Antigravity Gemini 4 Neon, task `task_c7b2ca72443e`, NOT merged). Built an opt-in
+container-retiled rendering path for **Vector Ledger** (`app/src/hud-home/fast-vector-ledger.ts`, wired in
+`app/src/hud-home/hud-home.ts`, `app/src/hud-home/phone-hud.ts`, `app/src/main.ts`, and all 9 i18n files) behind
+**Settings > HUD home > Fast HUD (trial)** (`Off` by default, `hud-fast-trial`, visible for Vector Ledger only; the
+default 4-quadrant path, the other six HUD styles, Jarvis code, and Diagnostics speed test are untouched). Uses 12/12
+containers with zero overlap on `keepClear` (`180×110`): 3 static artwork boxes (`hud-art-l` `190×144`, `hud-art-r`
+`190×144`, `hud-art-b` `180×54` = `64,440 B`, sent once on mount), 1 animated rail box (`hud-rail` `248×26` = `6,448 B`,
+gliding the slanted rail ball across 4 ease-out steps at `210 ms/step` ~4.7 fps on swipe with cancel/coalesce), 7
+visible native G2 text containers (`hud-clock`, `hud-top-r`, `hud-mkt-l`, `hud-mkt-r`, `hud-list-l`, `hud-list-r`,
+`hud-arc-val`), and 1 blank `hud-events` capture container. Night mode dims static chrome (0 fills, 0 glow) and Extra
+dimming scales both images and native `textColor`; native firmware font ignores `HUD text size` (noted in Settings and
+docs). Sent the official G2 simulator 0.9.5 side-by-side comparison (`Today` vs `Fast HUD` + color-coded container map
+overlay + 5-frame rail animation strip + metrics, Demo data, 16-level) to Telegram via `scripts/proto-hud-retile.mjs`
+and documented full simulator results (noting simulator IPC is faster than G2 BLE) in
+[docs/hud-home/fast-vector-ledger.md](docs/hud-home/fast-vector-ledger.md): first paint `165,888 -> 70,888 B` (`-57%`,
+`48.3 -> 27.6 ms` sim), clock tick `82,944 B (2 img) -> 24 B (2 text, 0 img)`, price update `165,888 B (4 img) -> 71 B
+(2 text, 0 img)`, list update `41,472 B (1 img) -> 72 B (1 text, 0 img)`, rail move `41,472–82,944 B -> 6,448 B/step`
+(`25,792 B` for 4-frame ~4.7 fps slide). Added `tests/hud-fast-vector-ledger.test.mjs`; verified `tsc`, Vite production
+build, full suite (`2,092 passed, 2 skipped, 0 failed` on merged `main` `e6e3730`), and re-verified `tsc`, Vite build,
+and 542 focused tests (`hud-fast-vector-ledger`, all 7 `hud-golden`, `hud-home`, `g2-speed-test`, `ui`) on merged
+`main` `be8e003`. Did not push, merge to `main`, or upload beta. Open: physical G2 check, coordinator merge, and beta
+release.
+
 2026-12-14 UTC beta 1.0.336 (app only, bridge 1.0.334): worker jarvis-home follow-up (Antigravity Gemini 4 Neon, 94e79ca) merged: on text pages Jarvis keeps a fixed bottom-middle slot (Native x 254-322; pixel fonts per font), the left status / thinking text is clipped before it and right hints shortened after it, and background status polls no longer overwrite an active Jarvis caption (Eugene: Jarvis kept shifting in the Coding reader). Full suite 2,088 passed, 2 skipped (worker). Open: his G2 check. Running: g2-animation round 2 (GitHub stock-OS study, G2 speed test page) and hud-retile (fast Vector Ledger trial).
 
 2026-12-14 UTC worker g2-animation round 2 (Codex GPT-6.2 Sol, task `task_550902dd3cb2`, NOT merged). Added

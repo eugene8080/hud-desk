@@ -249,6 +249,8 @@ export function createHudHome(deps: HudHomeDeps) {
     hud,
     feed,
     inputs,
+    shownDesign: () => withTempUnit(shown(), deps.tempUnit?.() ?? 'c'),
+    renderCanvas: () => deps.canvas() ?? (fallback ??= softCanvas()),
     data: () => hudData(shown(), inputs()),
     overrides: () => overridesOf.get(current.id) ?? {},
     // The active style's changes (already checked: hud-catalog parseOverrides / checkOverride). The next tick reads
