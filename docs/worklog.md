@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.330 (bridge 1.0.330, extension 1.0.17): worker news-card (Codex GPT-6.2 Sol, 8ad3170) merged, from Eugene's 1.0.329 check: r/evenrealities fetched no posts (links=0) and r/canucks stopped at 9. The installed bridge reproduced 0 and 9; an isolated live bridge saw a Reddit verification page. Now: separate News settings sections with a Suggested feeds heading and dividers (nine languages), Chrome scroll diagnostics, a Reddit JSON fallback, a specific verification error. Fixture 9 -> 25 posts. Bridge restarted. Open: Eugene reloads extension 1.0.17 in Work Chrome; live post counts and r/EvenRealities through signed-in Chrome.
+
 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_9bcc118be005`, NOT merged). Settings > Reader >
 News feeds has separate Suggested feeds and Feed options sections in nine languages. Sent one phone-width preview with
 sample feeds to Telegram. The running 1.0.329 bridge reproduced a zero-post capture for r/EvenRealities and nine posts
