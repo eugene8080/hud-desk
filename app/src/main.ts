@@ -7442,7 +7442,11 @@ function workspaceOptions(page = 0, selected = WORKSPACE_DONE_ROW) {
   }, () => { void leavePage('workspaces', home); });
 }
 
-const codingHistorySources = new Set(['codex-transcript', 'claude-transcript', 'cursor-transcript', 'opencode-transcript', 'pi-transcript', 'hermes-transcript', 'orca-chat']);
+const codingHistorySources = new Set(['codex-transcript', 'claude-transcript', 'cursor-transcript', 'opencode-transcript', 'pi-transcript', 'antigravity-transcript', 'grok-transcript', 'hermes-transcript', 'orca-chat']);
+const codingWorkingLabels = new Set(['claude', 'openclaude', 'antigravity', 'agy', 'opencode', 'opencode2', 'pi', 'grok', 'grok-build', 'hermes']);
+const codingShowsProgress = (thread: Thread, progress?: string) => codingWorkingLabels.has(thread.agent) || !!progress;
+const codingReaderModel = (agent: string, live?: string, saved?: string) =>
+  (agent === 'antigravity' || agent === 'agy' ? live || saved : saved || live);
 
 // back (2026-12-02): where Back goes (the Coding list; a search's results list).
 function thread(t: Thread, note = '', back: () => unknown = home) {
@@ -7457,11 +7461,12 @@ function thread(t: Thread, note = '', back: () => unknown = home) {
       return { state: 'unknown', elapsedSeconds: null };
     });
     // dialog: a Claude Code question dialog the bridge could not read (a pane too narrow): say so, never offer typing.
-    const text = [readerContent(conversationText, snapshot.menu, snapshot.progress, t.agent === 'claude' && state.state === 'working', tr('askTypeSomething')),
+    const text = [readerContent(conversationText, snapshot.menu, snapshot.progress, state.state === 'working' && codingShowsProgress(t, snapshot.progress), tr('askTypeSomething')),
       snapshot.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
     if ('readOnly' in state && typeof state.readOnly === 'boolean') t.readOnly = state.readOnly;
     const codingReplyPending = state.state === 'working' && latestResponseStart(conversationText) >= 0;
-    return { text, conversationText, codingReplyPending, choiceMenu: snapshot.menu, model: (useSaved ? saved!.model : undefined) || snapshot.model || t.model, activityState: state.state, reportedSeconds: state.state === 'working' ? state.elapsedSeconds ?? null : null, activityLabel: activityLabel(state.state), savedHistory: useSaved };
+    const model = codingReaderModel(t.agent, snapshot.model, useSaved ? saved!.model : undefined) || t.model;
+    return { text, conversationText, codingReplyPending, choiceMenu: snapshot.menu, model, activityState: state.state, reportedSeconds: state.state === 'working' ? state.elapsedSeconds ?? null : null, activityLabel: activityLabel(state.state), savedHistory: useSaved };
   };
   const source = { title: `${t.title}${note ? `  ${note}` : ''}`, load, coding: t,
     hold: () => { if (!t.readOnly) void record({ thread: t }, true); },
@@ -9465,7 +9470,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     // A pending old-session read must never overwrite another screen or draft.
     if (r && current === screen && !screen.reading) {
       // A model switch mid-session updates the status row in place.
-      const model = ('model' in r ? r.model : undefined) || snapshot?.model;
+      const model = codingReaderModel(t.agent, snapshot?.model, 'model' in r ? r.model : undefined);
       if (model && model !== screen.model) {
         screen.model = model;
         // Native: the spinner image sits after the model name, and an image cannot
@@ -9484,7 +9489,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
       const codingReplyPending = working && start >= 0 && (changed || !!screen.codingReplyPending);
       const showReply = start >= 0 && !screen.choiceMenu && !snapshot?.dialog &&
         (newReply || (!working && (changed || screen.codingReplyPending)));
-      const text = [readerContent(conversationText, screen.choiceMenu, snapshot?.progress, t.agent === 'claude' && working, tr('askTypeSomething')),
+      const text = [readerContent(conversationText, screen.choiceMenu, snapshot?.progress, working && codingShowsProgress(t, snapshot?.progress), tr('askTypeSomething')),
         snapshot?.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
       if (text && (text !== screen.text || changed || showReply)) {
         try { await updateText(screen.title, text, undefined, showReply ? 'response' : 'live', { conversationText, codingReplyPending }); }
@@ -9503,7 +9508,7 @@ function history(t: Thread) {
   return guard(t.title, async () => {
     const r = await api.history(t.handle);
     if (current !== previous) return;
-    const title = ['codex-transcript', 'claude-transcript', 'cursor-transcript', 'opencode-transcript', 'pi-transcript', 'hermes-transcript'].includes(r.source || '') ? tr('conversationHistory') : tr('terminalOnly');
+    const title = codingHistorySources.has(r.source || '') ? tr('conversationHistory') : tr('terminalOnly');
     const text = r.text || r.reason || tr('noOlderOutput');
     await show({ kind: 'text', title, text, tail: true, reader: { title, load: async () => ({ text }), coding: t, hold: () => { if (!t.readOnly) void record({ thread: t }, true); } },
       onBack: () => thread(t) });

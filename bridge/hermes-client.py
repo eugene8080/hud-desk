@@ -278,8 +278,8 @@ async def operation(client, endpoint, home, request):
             menus = [m for m in (prompt_menu(p, questions) for p in prompts) if m]
             extra = {"promptChecked": True, "menu": menus[0] if len(menus) == 1 and len(prompts) == 1 else None,
                      "answerable": answerable(prompts)}
-        await checked(client, endpoint, expected)
-        return {**visible_messages(messages), "questions": questions, **extra}
+        current = await checked(client, endpoint, expected)
+        return {**visible_messages(messages), "questions": questions, "state": current["state"], **extra}
     if action == "answer":
         menu_id, value = request.get("menuId"), request.get("value")
         if not isinstance(menu_id, str) or len(menu_id) != 64 or not isinstance(value, str) or not value.isdigit():

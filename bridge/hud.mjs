@@ -9,6 +9,7 @@
 // GET /api/hud/coding-messages: short previews from the Coding list and conversation readers.
 import { pcZone, validZone, zoneParts } from './calendar.mjs';
 import { before } from './mail.mjs';
+import { UNAVAILABLE_CONVERSATION } from './reader-text.mjs';
 import { stripVTControlCharacters } from 'node:util';
 
 export const HUD_AGENDA_MAX = 8;
@@ -34,13 +35,13 @@ export function latestCodingMessage(text, source) {
     const line = lines[i];
     if (line.startsWith('> ')) {
       const start = line.slice(2);
-      if (source === 'hermes-transcript' && HERMES_READER_PROMPT.test(start)) {
+      if (start.trim() === UNAVAILABLE_CONVERSATION || (source === 'hermes-transcript' && HERMES_READER_PROMPT.test(start))) {
         continuation.length = 0;
         continue;
       }
       const message = [start, ...continuation.reverse()].join('\n')
         .replace(/<(tool_call|tool_use|tool_result|function_call)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '')
-        .replace(/\[Image \d+\]|(?:^|\n)\s*Conversation-only text is unavailable for this terminal format\.\s*(?=\n|$)/g, '');
+        .replace(/\[Image \d+\]/g, '');
       const cleaned = plainText(message);
       if (cleaned) return preview(cleaned, 280);
       continuation.length = 0;

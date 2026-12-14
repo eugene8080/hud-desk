@@ -9,7 +9,9 @@ import { orcaExecutable, orcaUserDataDir } from './platform.mjs';
 import { parseChoices, validateChoice, askDialogOnScreen, askMoveKeys, askFreeText, askShowsText, KEY_ENTER } from './choices.mjs';
 import { sessionTitles, sessionTitle } from './session-titles.mjs';
 import { activityState, agentAttention, orcaReadState, reportedElapsed } from './activity.mjs';
-import { screenSpan, terminalConversation, terminalModel } from './reader-text.mjs';
+import { codingConversation, formatMessages, screenSpan, terminalModel } from './reader-text.mjs';
+import { antigravityFrame, isAntigravity } from './agy-screen.mjs';
+import { codingInputReady, isGrok, isOpenCode } from './coding-screen.mjs';
 import { terminalProvider } from './terminal-provider.mjs';
 import { progressSummary } from './progress.mjs';
 import { workspaceLabels } from './workspace-label.mjs';
@@ -287,6 +289,34 @@ const terminalScreen = handle => readOrca('terminal.read', { terminal: handle, s
 // watch route keeps the screen text whenever the history does not end with it (bridge/watch.mjs).
 const NARROW_SCREEN = 40;
 const narrowScreen = lines => { const span = screenSpan(lines); return span > 0 && span < NARROW_SCREEN; };
+const prefersSavedConversation = agent => isAntigravity(agent) || isOpenCode(agent) || isGrok(agent) || agent === 'pi' || agent === 'openclaude';
+const usesReportedConversation = agent => agent === 'pi' || isGrok(agent);
+
+// Pi's screen puts reasoning and responses at the same indent. If the provider
+// log isn't bound, Orca's current pane status can supply the latest public turn.
+export function reportedPaneConversation(worktrees, terminal) {
+  if (!terminal.connected || terminal.orphaned || (terminal.executionHostId && terminal.executionHostId !== 'local') ||
+      !terminal.incarnationId || !usesReportedConversation(terminal.agentIdentity)) return '';
+  const workspace = worktrees.find(row => row.worktreeId === terminal.worktreeId);
+  const agent = workspace?.agents?.find(row => row.paneKey === `${terminal.tabId}:${terminal.leafId}` &&
+    row.hasLivePty === true && isOrcaSessionId(row.orcaSessionId) &&
+    (row.agentType === terminal.agentIdentity || (isGrok(row.agentType) && isGrok(terminal.agentIdentity))));
+  if (!agent) return '';
+  const messages = [];
+  if (typeof agent.prompt === 'string') messages.push({ role: 'user', text: agent.prompt });
+  if (activityState(agent) === 'waiting' && typeof agent.lastAssistantMessage === 'string') {
+    messages.push({ role: 'assistant', text: agent.lastAssistantMessage });
+  }
+  return formatMessages(messages, { preserveIndent: true });
+}
+
+async function reportedConversation(terminal) {
+  const { worktrees } = await readOrca('worktree.ps', {}, ['worktree', 'ps'], r => Array.isArray(r.worktrees));
+  const text = reportedPaneConversation(worktrees, terminal);
+  if (!text) return '';
+  const live = await requireLiveTerminal(terminal.handle);
+  return live.incarnationId === terminal.incarnationId ? text : '';
+}
 
 // The Orca session ID of the agent running in this terminal pane, from `orca agent list`: the same pane,
 // the same agent, on this PC. Identity is Orca's, never inferred from a folder or a time. null if none.
@@ -342,16 +372,34 @@ export async function readThread(handle) {
   // still be refused (bridge/server.mjs requireNoMenu).
   const dialog = !menu && askDialogOnScreen(lines);
   const agent = live.agentIdentity ?? null;
-  const saved = menu || !narrowScreen(lines) ? '' : await narrowText(live);
-  const answer = menu ? '' : saved || terminalConversation(lines, agent, terminal.columns ?? terminal.cols ?? live.columns ?? live.cols);
+  const transcriptFirst = prefersSavedConversation(agent);
+  const saved = !menu && transcriptFirst ? await savedConversation(live) : null;
+  const answer = menu ? '' : (saved?.text && latestTurn(saved.text)) ||
+    (usesReportedConversation(agent) ? await reportedConversation(live).catch(() => '') : '') ||
+    (agent === 'openclaude' && narrowScreen(lines) ? await orcaPaneText(live).catch(() => '') : '') ||
+    (!transcriptFirst && narrowScreen(lines) ? await narrowText(live) : '') ||
+    codingConversation(lines, agent, terminal.columns ?? terminal.cols ?? live.columns ?? live.cols);
   // Orca's agentIdentity can survive after Codex exits back to PowerShell.
   // Native voice must see a current Codex input row, never type into that shell.
   const bottom = lines.slice(-12);
-  const inputReady = bottom.some(l => /^\s*›(?:\s|$)/.test(l)) &&
-    !bottom.slice(-4).some(l => looksLikeShellPrompt(l));
+  const inputReady = agent === 'codex'
+    ? bottom.some(l => /^\s*›(?:\s|$)/.test(l)) && !bottom.slice(-4).some(looksLikeShellPrompt)
+    : !lines.filter(line => line.trim()).slice(-4).some(looksLikeShellPrompt) &&
+      (isAntigravity(agent) ? antigravityFrame(lines).inputReady : codingInputReady(lines, agent));
   // The selected ❯ 1. row is a menu cursor, not a new user message. Deliver
   // the prompt structurally and retain saved/previous chat in the reader.
-  return { text: menu ? '' : answer || (['codex', 'claude', 'cursor', 'openclaude'].includes(agent) ? '' : '> Conversation-only text is unavailable for this terminal format.'), menu, progress: menu ? '' : progressSummary(lines, agent), inputReady: inputReady && !dialog, ...(dialog ? { dialog: true } : {}), model: terminalModel(lines) || undefined };
+  return { text: answer, menu, progress: menu ? '' : progressSummary(lines, agent), inputReady: inputReady && !dialog,
+    ...(dialog ? { dialog: true } : {}), model: terminalModel(lines, agent) || saved?.model || undefined };
+}
+
+async function savedConversation(terminal) {
+  try {
+    const { readConversation } = await import('./conversation.mjs');
+    const saved = await readConversation(terminal);
+    if (!saved?.text) return saved;
+    const checked = await requireLiveTerminal(terminal.handle);
+    return checked.incarnationId === terminal.incarnationId ? saved : null;
+  } catch { return null; }
 }
 
 export async function readHistory(handle) {
@@ -370,6 +418,19 @@ export async function readHistory(handle) {
   } catch (e) { reason = `Saved conversation unavailable: ${e.message}`; }
   const fallback = await requireLiveTerminal(handle);
   if (fallback.incarnationId !== live.incarnationId) throw new Error('Terminal changed while loading history');
+  if (usesReportedConversation(fallback.agentIdentity)) {
+    const text = await reportedConversation(fallback).catch(() => '');
+    if (text) return { text, limited: true, source: 'orca-agent', reason };
+  }
+  if (prefersSavedConversation(fallback.agentIdentity)) {
+    const { terminal } = await terminalScreen(handle);
+    if (fallback.agentIdentity === 'openclaude' && narrowScreen(terminal.tail)) {
+      const text = await orcaPaneText(fallback).catch(() => '');
+      if (text) return { text, limited: true, source: 'orca-agent', reason };
+    }
+    const columns = terminal.columns ?? terminal.cols ?? fallback.columns ?? fallback.cols;
+    return { text: codingConversation(terminal.tail, fallback.agentIdentity, columns), limited: true, source: 'terminal-buffer', reason };
+  }
   const { terminal } = await readOrca('terminal.read', { terminal: handle, limit: 1000 },
     ['terminal', 'read', '--terminal', handle, '--limit', '1000'],
     r => r.terminal?.handle === handle && Array.isArray(r.terminal.tail));
@@ -380,7 +441,7 @@ export async function readHistory(handle) {
   }
   // This is bounded Orca scrollback, not an invented or inferred conversation.
   const columns = terminal.columns ?? terminal.cols ?? fallback.columns ?? fallback.cols;
-  return { text: terminalConversation(terminal.tail || [], fallback.agentIdentity, columns) || (['codex', 'claude', 'cursor', 'openclaude'].includes(fallback.agentIdentity) ? '' : '> Conversation-only text is unavailable for this terminal format.'), limited: true, source: 'terminal-buffer', reason };
+  return { text: codingConversation(terminal.tail || [], fallback.agentIdentity, columns), limited: true, source: 'terminal-buffer', reason };
 }
 
 // The bytes of image N of a session's saved transcript (Claude or Codex), for the glasses.
@@ -431,7 +492,9 @@ export async function activity(handle) {
   ]);
   const workspace = worktrees.find(w => w.worktreeId === terminal.worktreeId);
   const agent = workspace?.agents?.find(a => a.paneKey === `${terminal.tabId}:${terminal.leafId}`);
-  const state = activityState(agent);
+  const frame = isAntigravity(terminal.agentIdentity) && screen?.terminal?.source === 'screen' && antigravityFrame(screen.terminal.tail || []);
+  const reported = activityState(agent);
+  const state = reported === 'attention' ? reported : frame?.busy ? 'working' : frame?.inputReady ? 'waiting' : reported;
   return { state, elapsedSeconds: state === 'working' ? reportedElapsed(screen?.terminal?.tail || [], terminal.agentIdentity) : null };
 }
 
