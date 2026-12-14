@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.336 (app only, bridge 1.0.334): worker jarvis-home follow-up (Antigravity Gemini 4 Neon, 94e79ca) merged: on text pages Jarvis keeps a fixed bottom-middle slot (Native x 254-322; pixel fonts per font), the left status / thinking text is clipped before it and right hints shortened after it, and background status polls no longer overwrite an active Jarvis caption (Eugene: Jarvis kept shifting in the Coding reader). Full suite 2,088 passed, 2 skipped (worker). Open: his G2 check. Running: g2-animation round 2 (GitHub stock-OS study, G2 speed test page) and hud-retile (fast Vector Ledger trial).
+
 2026-12-14 UTC worker jarvis-home follow-up (Antigravity Gemini 4 Neon, task `task_88f6c86ffbdd`, NOT merged). Fixed
 Eugene's beta 1.0.335 bug where steady `Jarvis` in the bottom status bar of text pages (such as the Coding reader)
 shifted left and right as LLM thinking/working status text changed length. Root cause: `wakeInitialHomeContent`
