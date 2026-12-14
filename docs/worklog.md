@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.329 (bridge 1.0.329): worker news-card follow-up (Codex GPT-6.2 Sol, 84a139b) merged: Reddit post and comment bodies in full (no ellipsis), hanging indent per depth (dashes under the parent, wrapped lines and later paragraphs aligned to the comment text, capped at 4 levels), a blank line between top-level threads, a dim (cont.) u/name line when a comment continues on the next page (Eugene chose this design 2026-12-14); Reddit read marks (o not built, / built, - opened) agree on the glasses and phone and survive a feed refresh and a bridge restart (live r/canucks text, image and video posts). Full suite 2,061 passed, 2 skipped (worker). Bridge restarted. Open: his G2 check of the indent.
+
 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_1ba32b94d551`, NOT merged). Reddit keeps
 complete post and comment bodies. Reply depth, hanging indents and dim author labels show how replies carry across
 pages. Native and Terminus simulator screenshots went to Telegram. The phone mirror keeps the glasses' rows and
