@@ -185,41 +185,6 @@ test('public Reddit direct fetch permits canonical spelling redirects only for t
   assert.equal((await h.get(`${route}/list?feed=${feed.id}`)).data.total, 3);
 });
 
-test('a blocked Reddit capture hands the same job to another profile with a current Reddit grant', async t => {
-  const h = await fixture(t, { paths: [] });
-  const jobs = '/api/reader/browser-jobs';
-  const route = '/api/reader/news';
-  const other = '2'.repeat(32), unrelated = '3'.repeat(32);
-  const poll = profileId => h.send(jobs, { action: 'poll-profile', profileId });
-  const report = (profileId, sites) => h.send(jobs, { action: 'grants', profileId, sites });
-  const claim = async (profileId, jobId) => (await h.send(jobs, { action: 'claim', jobId, profileId })).data.job;
-  const deliver = (job, html) => h.send('/api/reader/page', {
-    jobId: job.id, claim: job.claim, url: job.url, html, diagnostics: true,
-  });
-  await poll(PROFILE);
-  const { data: { feeds: [feed] } } = await h.post(`${route}/settings`, { add: { url: REDDIT_LIST } });
-  await report(PROFILE, ['reddit.com']);
-  await report(other, ['reddit.com']);
-  await report(unrelated, ['other.example.org']);
-  const pending = await until(async () => (await poll(PROFILE)).data.pending[0]);
-  const first = await claim(PROFILE, pending.id);
-  const blocked = await deliver(first, "<html><body><div>You've been blocked by network security.</div></body></html>");
-  assert.equal(blocked.status, 200);
-  assert.equal(blocked.data.verdict.code, 'try-another-profile');
-  assert.equal((await poll(PROFILE)).data.pending.length, 0);
-  assert.equal((await poll(unrelated)).data.pending.length, 0);
-  const second = await claim(other, pending.id);
-  assert.equal(second.url, first.url);
-  assert.notEqual(second.claim, first.claim);
-  assert.equal((await deliver(first, '<html><body>Stale claim</body></html>')).status, 409);
-  const children = Array.from({ length: 25 }, (_, i) => ({ kind: 't3', data: {
-    title: `Plant ${i}`, permalink: `/r/fixture_garden/comments/plant${i}/`,
-  } }));
-  const received = await deliver(second, JSON.stringify({ kind: 'Listing', data: { children } }));
-  assert.equal(received.data.verdict.code, 'feed-captured');
-  assert.equal((await h.get(`${route}/list?feed=${feed.id}&size=40`)).data.total, 25);
-});
-
 test('one-tap Chrome add shares list validation and reports grants from any current profile', async t => {
   const h = await fixture(t, { paths: [] });
   const settings = '/api/reader/settings';

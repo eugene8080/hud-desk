@@ -111,10 +111,6 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
-- 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_88ed764eff91`, NOT merged): a Reddit
-  denial or unreadable listing can hand off to another open Chrome profile with a current Reddit grant. The
-  two-profile fixture returned 25 posts. Live verification needs the updated bridge and a grant in the
-  signed-in profile.
 - 2026-12-14 UTC beta 1.0.332 (bridge 1.0.332): Reddit indent under the username, more listing shapes, denial message; bridge restarted after the Signal cutover.
 - 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_23085d694881`, NOT merged): Reddit wraps
   under the first letter of the username. The listing parser reads wrapped JSON and standalone HTML titles. Reddit's

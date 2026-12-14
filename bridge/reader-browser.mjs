@@ -36,18 +36,16 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
       return false;
     }
     if (job.deadline <= now()) {
-      finish(job, job.teaser ?? job.listingFallback);
+      finish(job, job.teaser);
       return false;
     }
     return true;
   }
 
   function canClaim(job, profileId) {
-    return live(job) && !job.claim && job.attempted.size < MAX_PROFILES_PER_JOB && !job.attempted.has(profileId) &&
-      (!job.listingRetry || hasGrant(job.url, profileGrants.get(profileId)));
+    return live(job) && !job.claim && job.attempted.size < MAX_PROFILES_PER_JOB && !job.attempted.has(profileId);
   }
 
-  const hasGrant = (url, report) => !!report && now() - report.at < freshnessMs && allowedBrowserUrl(url, report.granted);
   const fresh = () => now() - lastPoll < freshnessMs;
 
   // A profile checked in: a poll, or (2026-12-05) its wake socket authenticated (bridge/reader-browser-wake.mjs). The
@@ -68,7 +66,7 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
       profileGrants.set(profileId, { at: now(), granted });
       if (profileGrants.size > MAX_GRANT_PROFILES) profileGrants.delete(profileGrants.keys().next().value);
     },
-    granted: url => [...profileGrants.values()].some(report => hasGrant(url, report)),
+    granted: url => [...profileGrants.values()].some(report => now() - report.at < freshnessMs && allowedBrowserUrl(url, report.granted)),
     fresh,
     checkIn,
     // tag (2026-12-05): why the Reader asked Chrome again ('returned', 'refetch', 'shared-again'), added to the job's
@@ -82,7 +80,7 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
         ...(typeof rule === 'string' && rule ? { rule } : {}),
         ...(typeof site === 'string' && site ? { site } : {}) };
       const result = new Promise(resolve => { job.resolve = resolve; });
-      job.timer = setTimeout(() => finish(job, job.teaser ?? job.listingFallback), deadlineMs);
+      job.timer = setTimeout(() => finish(job, job.teaser), deadlineMs);
       job.timer.unref?.();
       jobs.set(id, job);
       available();
@@ -116,16 +114,6 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
       if (teaser && (!job.teaser || teaser.length > job.teaser.length)) job.teaser = teaser;
       job.claim = null;
       if (job.attempted.size < MAX_PROFILES_PER_JOB) available();
-    },
-    retryListing(job, page) {
-      // A Reddit denial can depend on this profile. Keep the capture for the feed error if no other profile succeeds.
-      if (job.attempted.size >= MAX_PROFILES_PER_JOB || ![...profileGrants].some(([profile, report]) =>
-        !job.attempted.has(profile) && hasGrant(job.url, report))) return false;
-      job.listingFallback = page ?? job.listingFallback;
-      job.listingRetry = true;
-      job.claim = null;
-      available();
-      return true;
     },
     claimed(id, claim) {
       const job = jobs.get(id);

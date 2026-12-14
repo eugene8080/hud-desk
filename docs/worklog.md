@@ -16,15 +16,6 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_88ed764eff91`, NOT merged). The running
-1.0.332 bridge saw Reddit deny r/EvenRealities in the Work profile, while r/canucks returned nine HTML posts after two
-scroll attempts. Direct requests to both JSON listings returned 403, and old Reddit redirected to login. The dedicated
-Chrome profile has Reddit sign-in markers and the existing HUD Desk extension but has no Reddit domain grant. Work
-Chrome's Reddit sign-in state was unavailable. A blocked or unreadable listing now goes to another Chrome profile
-with a current Reddit grant, on the same job and deadline. The fixture confirmed that a second profile can return 25
-posts after the first profile was denied. Existing extension 1.0.17 supports the handoff. Live verification needs the
-updated bridge and a Reddit grant in the signed-in profile. TypeScript and the app build passed.
-
 2026-12-14 UTC beta 1.0.332 (bridge 1.0.332): worker news-card (Codex GPT-6.2 Sol, 3b07556) merged: Reddit wrapped lines and later paragraphs start under the username after u/ (Eugene: 'skating should line up with gretz182'); wrapped JSON and standalone HTML Reddit listings parse; a Reddit network denial delivered with HTTP 200 is reported in plain words (r/EvenRealities: Chrome captured hot/ and hot.json, the bridge found 0 posts). Held its release during the Signal cutover (Beeper session, same day: Cloud Signal replaced by on-device Signal; HUD Desk and HUD Watch Signal lists 200 with 5 chats, threads open; no restart needed by it). Coordinator suite 2,069 passed, 2 skipped. Bridge restarted after the cutover. Open: r/EvenRealities through signed-in Work Chrome; his G2 check of the indent.
 
 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_23085d694881`, NOT merged). Reddit wraps

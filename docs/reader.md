@@ -458,12 +458,10 @@ and GIFs are marked as video and show a still. The phone preview mirrors the gla
 picture on demand, converts it for the glasses locally, and can use Chrome when the image host refuses
 the bridge's own fetch. The Chrome extension offers the Reddit and image-host grants when needed.
 
-In the PC's Chrome profile where you're signed in to Reddit, allow `reddit.com`
+In the PC's Chrome profile that can open Reddit, reload Send to HUD Desk 1.0.15 and allow `reddit.com`
 from its extension options.
 The bridge offers the domain to the extension while a Reddit feed is configured. Public subreddit feeds
-use Reddit's Compact listing through Chrome when connected. If a profile returns a denial, verification page or
-unreadable listing, the bridge offers the same job to another open profile that has granted access to Reddit.
-If Reddit loads just a few cards,
+use Reddit's Compact listing through that Chrome profile when connected. If Reddit loads just a few cards,
 Chrome advances the loading cursor to collect a page of headlines. When Chrome is away, the bridge tries the public address
 directly with the HUD Desk user agent. After a refusal the previous list stays available.
 
