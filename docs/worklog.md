@@ -26,7 +26,9 @@ message arrivals and text sizes. Official G2 Simulator 0.9.5 on merged `main` `4
 captures and a 19-frame GIF with an incoming message. Day idle iris changed 76–100 px per frame, one image
 write was in flight, and Dim-14 L1 and lit `keepClear` pixels were both 0. Sent the guarded strip and GIF to
 Telegram. Updated the Smoked Optics golden. TypeScript, app build, and focused Jarvis, Smoked Optics and startup
-tests passed. Physical G2 check and coordinator merge remain open.
+tests passed. The full suite on merged startup code `4c46757` passed 2,162 with two skipped. After merging
+the `d639010` beta metadata, all 15 store, session-list and startup checks passed again, as did TypeScript and
+the production build. Physical G2 check and coordinator merge remain open.
 
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Follow-up Prism Chassis
 sheet compares A (the whole projected Messages drawer) and B (below the centre dock). In B, the dock shifts up
