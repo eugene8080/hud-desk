@@ -64,6 +64,30 @@ One official simulator run exercised all ten cases, text over visible pixels, th
 
 The center and corner results are similar at a given size in this run. One sample per case cannot establish a placement effect. A repeat under concurrent PC test load had slower acknowledgements, including 14.9–16.3 ms for the 288×144 cases. The physical G2 repeat should compare acknowledged fps with visible fps and record the phone OS, Even app and G2 firmware versions. The diagnostic runs through HUD Desk's SDK bridge and uses Gray8 inputs, matching HUD Desk's input format.
 
+## Physical G2 results (beta 1.0.337, 2026-12-14)
+
+Eugene ran Run G2 display test on his G2 with the phone app in the foreground. Each case ran about five seconds,
+awaiting every SDK call.
+
+| Case | fps | ms per update | Accepted |
+| --- | ---: | ---: | ---: |
+| Image 64x64, centre | 8.1 | 123.7 | 41 in 5.07 s |
+| Image 64x64, corner | 8.3 | 120.8 | 42 in 5.07 s |
+| Image 128x64, centre | 8.1 | 123.9 | 41 in 5.08 s |
+| Image 128x64, corner | 8.0 | 125.2 | 40 in 5.01 s |
+| Image 192x96, centre | 7.9 | 126.1 | 40 in 5.04 s |
+| Image 192x96, corner | 8.0 | 124.4 | 41 in 5.10 s |
+| Image 288x144, centre | 6.7 | 149.5 | 34 in 5.08 s |
+| Image 288x144, corner | 6.9 | 144.7 | 35 in 5.07 s |
+| Native text | 16.5 | 60.7 | 83 in 5.04 s |
+| Text over a static image | 16.2 | 61.8 | 81 in 5.01 s |
+
+Findings: an image update costs about 120-125 ms up to 192x96 regardless of size and position, and about
+145-150 ms at the full 288x144; a native text update costs about 61 ms (16 per second) and a static image under
+it does not slow it. So a small dedicated image box can animate at about 8 fps, twice the about 4 fps Eugene
+counted for OcuClaw's centred animation, and text at about 16 fps. Today's HUD repaints whole 288x144 quadrants
+(about 150 ms each, about 600 ms for all four), which is why it steps; the Fast HUD layout (static art, native
+text values, one small animated box) matches what the hardware is fast at.
 ## HUD Desk's round 1 baseline
 
 The renderer paints the 576×288 canvas, snaps the image to the G2's 16 intensity levels and cuts four 288×144 quadrants. At the round 1 baseline, `paintHud` added a rasterized `Listening` caption when needed, used `changedTiles` for a byte-for-byte comparison with accepted pixels, and awaited each changed quadrant's `updateImageRawData` call. A quadrant carries 41,472 raw Gray8 bytes even when just a caption changes. A fully changed HUD carries 165,888 bytes and takes four serial calls, so the quadrants can land at different times. The pixel HUD caption drew into one existing quadrant. [Baseline HUD paint](https://github.com/eugene8080/hud-desk/blob/855bcfea6a88cc16468ad38dd01c9361787db94e/app/src/main.ts#L4124-L4145) · [Rasterization and tile diff](../app/src/hud-home/hud-render.ts#L39-L117) · [Baseline Jarvis caption](https://github.com/eugene8080/hud-desk/blob/855bcfea6a88cc16468ad38dd01c9361787db94e/app/src/main.ts#L9955-L9984)
