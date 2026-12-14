@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.339 (app only, bridge 1.0.334): worker battery-log (Codex GPT-6.2 Sol, bcdd873) merged: opt-in Battery log in the Hey Jarvis card (off by default): every 5 minutes and on state changes it records glasses and phone battery and the HUD Desk, Jarvis and wear state on the phone only (14 days); Diagnostics compares glasses drain per hour for Jarvis listening, HUD Desk open and not listening, and HUD Desk not in front, excluding charging and segments under 20 minutes. Eugene's glasses reached 10% the same day and he chose this over a 2 x 30-minute controlled test. Full suite 2,102 passed, 2 skipped (worker). Open: his data over a few days; Vector Ledger Jarvis-in-MSG-rows design awaiting his go (worker fast-vl2).
+
 2026-12-14 UTC worker battery-log (Codex GPT-6.2 Sol, task `task_744dd6cd0c7b`, NOT merged). Added an opt-in
 Battery log in Settings → Hey Jarvis, with 14 days of phone-local samples. Existing reader timers and device
 status events supply checks when available. Diagnostics compares glasses battery percentage points per hour with
