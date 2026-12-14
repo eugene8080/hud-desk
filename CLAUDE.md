@@ -111,6 +111,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker sodium-haze-2 follow-up (Antigravity Gemini 4 Neon, task `task_43736af9fc02`, NOT merged): built
+  Sodium Haze Option A top-cap ladder tags, pitch-only side ladder pointers (no horizontal drift), midline default
+  centre wings with smoothed `±25°` artificial-horizon roll rotation (`app/src/imu.ts` `MotionOffset.roll`), and the
+  4th centre slot **Centre pointer** (`pointer`, 21 slots, default new catalogue field `sun.progress` "Daylight" in 9
+  languages — sweeps sunrise→noon→sunset along the 16-tick crown, parks dimmed left at night, hides when weather is
+  missing, never moved by head motion). Verified in official G2 Simulator `0.9.5` (20 guarded flattened captures,
+  `keepClear = 0`, Dim-14 `L1 = 0`; rotating wings strip & full HUD board sent to Telegram), `tsc && vite build`, and
+  full suite (`2,195` passed, `2` skipped, `0` failed). Open: physical G2 check and coordinator merge.
 - 2026-12-14 UTC beta 1.0.353 (app only, bridge 1.0.351): Sodium Haze Centre gauge (time, date, battery).
 - 2026-12-14 UTC worker sodium-haze-2 (Antigravity Gemini 4 Neon, task `task_ab8803383550`, NOT merged): split Sodium
   Haze's lower compass arc into an independent **Centre gauge** slot (`gauge`, `kind: 'arc'`, `group: 'centre:gauge'`,

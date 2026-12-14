@@ -53,8 +53,59 @@ test('gravity calibration works in g and m/s², and yaw alone leaves the HUD cen
       const offset = move(t, sample(6));
       if (offset) changes.push(plain(offset));
     }
-    assert.deepEqual(changes, [{ x: 12, y: 0 }]);
+    assert.deepEqual(changes, [{ x: 12, y: 0, roll: 22 }]);
   }
+});
+
+test('physical G2 10 Hz accelerometer poses calibrate gravity, clamp roll to +-25 deg, and return to neutral', () => {
+  // Exact means from docs/head-motion.md (Eugene's G2, beta 1.0.352, P100 10 Hz)
+  const g2 = [
+    [-0.221, -0.040, 0.975], // still (~13 deg neutral pitch)
+    [0.551, -0.236, 0.809],  // up
+    [-0.699, 0.145, 0.691],  // down
+    [-0.116, -0.019, 0.994], // turn left
+    [-0.171, -0.057, 0.985], // turn right
+    [-0.271, -0.548, 0.788], // tilt left
+    [-0.083, 0.439, 0.895],  // tilt right
+  ];
+  const probe = replay(step => g2[step]);
+  assert.equal(probe.reading, 'gravity');
+  assert.ok(probe.calibration && probe.calibration.kind === 'gravity');
+
+  const runPose = (pose) => {
+    const move = createImuMotion(probe.calibration);
+    for (let t = 0; t <= 1000; t += 100) move(t, g2[0]);
+    let settled;
+    for (let t = 1100; t <= 2600; t += 100) {
+      const next = move(t, pose);
+      if (next) settled = next;
+    }
+    let returned;
+    for (let t = 2700; t <= 4200; t += 100) {
+      const next = move(t, g2[0]);
+      if (next) returned = next;
+    }
+    return { settled: settled && plain(settled), returned: returned && plain(returned) };
+  };
+
+  const up = runPose(g2[1]);
+  assert.equal(up.settled.y, 8, 'look up reaches max pitch +8');
+  assert.deepEqual(up.returned, { x: 0, y: 0, roll: 0 });
+
+  const down = runPose(g2[2]);
+  assert.equal(down.settled.y, -8, 'look down reaches min pitch -8');
+  assert.deepEqual(down.returned, { x: 0, y: 0, roll: 0 });
+
+  const tiltLeft = runPose(g2[5]);
+  assert.equal(tiltLeft.settled.roll, -25, 'tilt left clamps to -25 deg');
+  assert.deepEqual(tiltLeft.returned, { x: 0, y: 0, roll: 0 });
+
+  const tiltRight = runPose(g2[6]);
+  assert.equal(tiltRight.settled.roll, 25, 'tilt right clamps to +25 deg');
+  assert.deepEqual(tiltRight.returned, { x: 0, y: 0, roll: 0 });
+
+  const turnRight = runPose(g2[4]);
+  assert.equal(turnRight.settled, undefined, 'yaw turn alone produces no settled drift');
 });
 
 test('transient-rate candidates, missing runs and constant data yield no pose calibration', () => {
@@ -77,7 +128,7 @@ test('motion filters spikes, waits for a held pose, clamps, limits writes and re
   assert.equal(seen.length, 2);
   assert.ok(seen[0][0] >= 1400);
   assert.ok(seen[1][0] - seen[0][0] >= 600);
-  assert.deepEqual(seen.map(([, p]) => p), [{ x: 12, y: 8 }, { x: 0, y: 0 }]);
+  assert.deepEqual(seen.map(([, p]) => p), [{ x: 12, y: 8, roll: 0 }, { x: 0, y: 0, roll: 0 }]);
 });
 
 test('stopping during a pending enable sends off after enable resolves', async () => {

@@ -74,6 +74,7 @@ const ELEMENT_KEY: Record<string, Key> = {
   ladder: 'hudElLadder',
   pills: 'hudElPills',
   gauge: 'hudElGauge',
+  pointer: 'hudElPointer',
 };
 function formatVisibleGroup(group: string): string | null {
   if (group === ':rail') return tr('hudElModuleBar');
@@ -84,7 +85,7 @@ function formatVisibleGroup(group: string): string | null {
   if (!band || !elem) return null;
   return tr('hudSlotGroup', tr(band), tr(elem));
 }
-const WEATHER = /^(weather\.|sun\.next$|day\.rose$)/;
+const WEATHER = /^(weather\.|sun\.(next|progress)$|day\.rose$)/;
 
 // What a slot shows, in words: the field and its choice ('Index move · S&P 500', 'Price · NVDA').
 export function slotShows(slot: Pick<HudSlot, 'field' | 'params'>): string {

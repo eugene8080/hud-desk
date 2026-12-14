@@ -21,7 +21,7 @@ export const FILLABLE_FIELDS = [
   'agy.gemini.5h', 'agy.gemini.week', 'agy.other.week',
   'messages.unread', 'mail.unread', 'coding.waiting', 'coding.done', 'meeting.in', 'meeting.title',
   'feed.messages', 'feed.codingMessages', 'feed.agenda', 'feed.coding', 'day.rose',
-  'weather.temp', 'weather.feels', 'weather.humidity', 'weather.cond', 'weather.summary', 'weather.cluster', 'weather.wind', 'weather.rain', 'sun.next',
+  'weather.temp', 'weather.feels', 'weather.humidity', 'weather.cond', 'weather.summary', 'weather.cluster', 'weather.wind', 'weather.rain', 'sun.next', 'sun.progress',
   'battery.glasses', 'battery.phone',
 ] as const;
 export const isTickerField = (field: string) => field === 'ticker.price' || field === 'ticker.change' || field === 'ticker.quote';

@@ -91,7 +91,7 @@ export function designNeeds(design: HudDesign) {
     usage: has(/^(claude|codex|cursor|agy)\./),
     mail: fields.has('mail.unread'),
     coding: fields.has('coding.waiting') || fields.has('coding.done') || fields.has('feed.coding'),
-    weather: has(/^(weather\.|sun\.next$|day\.rose$)/),
+    weather: has(/^(weather\.|sun\.(next|progress)$|day\.rose$)/),
     battery: has(/^battery\./),
   };
 }
@@ -171,7 +171,7 @@ export function drawnDesign(design: HudDesign, data: HudData, hud: HudRenderer, 
     let missing = !bridge && isBridgeField(s.field);
     if (/^(feed\.agenda|meeting\.)/.test(s.field)) missing = !hasCalendar(data);
     // A market, weather or battery value the source does not have: dim (a text or icon field, never).
-    if (!missing && /^(ticker\.|index\.|weather\.(temp|feels|humidity|wind|rain)$|battery\.|sun\.next$)/.test(s.field)) missing = hud.resolveField(s.field, s.params, data).value === null;
+    if (!missing && /^(ticker\.|index\.|weather\.(temp|feels|humidity|wind|rain)$|battery\.|sun\.(next|progress)$)/.test(s.field)) missing = hud.resolveField(s.field, s.params, data).value === null;
     if (!missing && s.field === 'weather.cond') missing = !(data.weather as { cond?: string } | undefined)?.cond;
     if (s.field === 'weather.summary' || s.field === 'weather.cluster') missing = hud.resolveField(s.field, s.params, data).text === '--';
     return missing ? { ...s, brightness: dimLevel(s.brightness) } : s;

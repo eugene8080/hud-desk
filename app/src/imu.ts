@@ -3,10 +3,11 @@ export const IMU_STEP_MS = 3000;
 export const IMU_SETTLE_MS = 400;
 export const IMU_REPAINT_MS = 600;
 export const IMU_STREAM_GAP_MS = 2200;
+export const IMU_MAX_ROLL_DEG = 25;
 export type ImuStep = typeof IMU_STEPS[number];
 export type ImuVector = readonly [number, number, number];
-export type MotionOffset = Readonly<{ x: number; y: number }>;
-export const IMU_CENTER: MotionOffset = { x: 0, y: 0 };
+export type MotionOffset = Readonly<{ x: number; y: number; roll?: number }>;
+export const IMU_CENTER: MotionOffset = { x: 0, y: 0, roll: 0 };
 const axes = [0, 1, 2] as const;
 type Axis = typeof axes[number];
 type Sample = { time: number; value: ImuVector };
@@ -139,21 +140,29 @@ export function createImuMotion(calibration: ImuCalibration) {
       return;
     }
     const delta = sub(filtered, neutral);
-    const gravityAngle = (direction: ImuVector) =>
-      (Math.atan2(dot(filtered!, direction), dot(filtered!, unit(neutral!)))
-        - Math.atan2(dot(neutral!, direction), length(neutral!))) / (Math.PI / 9);
-    const pitch = calibration.kind === 'gravity' ? gravityAngle(calibration.pitch)
+    const gravityRad = (direction: ImuVector) =>
+      Math.atan2(dot(filtered!, direction), dot(filtered!, unit(neutral!)))
+      - Math.atan2(dot(neutral!, direction), length(neutral!));
+    const pitch = calibration.kind === 'gravity' ? gravityRad(calibration.pitch) / (Math.PI / 9)
       : delta[calibration.pitch.axis] / calibration.pitch.span;
-    const horizontal = calibration.kind === 'gravity' ? gravityAngle(calibration.roll)
+    const horizontal = calibration.kind === 'gravity' ? gravityRad(calibration.roll) / (Math.PI / 9)
       : delta[calibration.yaw.axis] / calibration.yaw.span;
+    const rollRaw = calibration.kind === 'gravity' ? (gravityRad(calibration.roll) * 180) / Math.PI
+      : (delta[calibration.roll.axis] / calibration.roll.span) * IMU_MAX_ROLL_DEG;
     const pixel = (amount: number, cap: number) => Math.abs(amount) < 0.08 ? 0 : Math.round(clamp(amount * cap, cap));
-    const next = { x: pixel(horizontal, 12), y: pixel(pitch, 8) };
-    if (Math.abs(next.x - candidate.x) > 1 || Math.abs(next.y - candidate.y) > 1) {
+    const roll = Math.abs(rollRaw) < 2 ? 0 : Math.round(clamp(rollRaw, IMU_MAX_ROLL_DEG));
+    const next: MotionOffset = { x: pixel(horizontal, 12), y: pixel(pitch, 8), roll };
+    if (Math.abs(next.x - candidate.x) > 1 || Math.abs(next.y - candidate.y) > 1
+      || Math.abs(roll - (candidate.roll ?? 0)) > 1) {
       stableSince = time;
       candidate = next;
     }
-    const centered = next.x === 0 && next.y === 0;
-    const distance = Math.max(Math.abs(next.x - output.x), Math.abs(next.y - output.y));
+    const centered = next.x === 0 && next.y === 0 && roll === 0;
+    const distance = Math.max(
+      Math.abs(next.x - output.x),
+      Math.abs(next.y - output.y),
+      Math.abs(roll - (output.roll ?? 0)),
+    );
     if (time - stableSince < IMU_SETTLE_MS || time - painted < IMU_REPAINT_MS
       || distance < (centered ? 1 : 2)) return;
     painted = time;
