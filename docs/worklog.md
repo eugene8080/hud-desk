@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Smoked Twin's default
+Frosted Iris now uses the shared 18 px rasterizer in the fast band. It spins at 10° per idle frame and 18° per
+wake or live frame, with an aperture lock when settled. The idle switch and screen-off/HUD-hidden pause apply
+in both band orders. The iris and the listening caption hold a fixed fast-band position, and the slow band gets
+queued turns between continuous frames. Prism Gyro and Optical Wave still use their own rendering. The official
+G2 Simulator 0.9.5 guard verified flattened RGB captures and six consecutive idle frames with 72–92 changed iris
+pixels per transition. `hud-slow` landed between fast frames with one SDK write in flight. The fast-band strip went
+to Telegram. TypeScript, app build and the two focused idle/settled tests passed. Physical G2 check and coordinator
+merge remain open.
+
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Replaced Veil Meridian's
 top Jarvis caption with the fixed bottom-left Frosted Iris. The Blex Mono label, words, rule and dots follow
 the same Off/Subtle/Full warp as the left Messages rows. The iris stays unwarped and fixed while the list

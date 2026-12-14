@@ -4157,6 +4157,8 @@ let jarvisIrisFrame = 0;
 let jarvisLoopMode: string | undefined;
 let twinFastAnimator: HudJarvisAnimator | undefined;
 let twinFastOwner: TextScreen | undefined;
+let twinIrisFrame = 0;
+let twinLoopMode: 'idle' | 'active' | undefined;
 
 function cancelHudJarvisAnimations() {
   singleTileJarvisOwner = undefined;
@@ -4164,15 +4166,19 @@ function cancelHudJarvisAnimations() {
   jarvisIrisFrame = 0;
   singleTileJarvisAnimator?.cancel();
   twinFastOwner = undefined;
+  twinIrisFrame = 0;
+  twinLoopMode = undefined;
   twinFastAnimator?.cancel();
+}
+
+function hudJarvisVisible() {
+  return !glassesAway() && !wakeGlassesDisconnected() && wakeGlassesForeground === 'foreground'
+    && wakePhoneVisible && wakePageActive;
 }
 
 function canAnimateSingleTileJarvis(s: Screen | null | undefined): s is TextScreen {
   if (!isSingleTileJarvis(s) || current !== s || !s.hudPage || s.hudPage !== glassesState.items) return false;
-  if (!s.jarvisBaseTile2) return false;
-  if (glassesAway() || wakeGlassesDisconnected() || wakeGlassesForeground !== 'foreground'
-    || !wakePhoneVisible || !wakePageActive) return false;
-  return true;
+  return !!s.jarvisBaseTile2 && hudJarvisVisible();
 }
 
 function singleTileJarvisBases(s: TextScreen): number[][] {
@@ -4273,17 +4279,20 @@ function ensureTwinFastAnimator(s: TextScreen): HudJarvisAnimator {
         }
         return owner.hudPage === page && twinFastOwner === owner && current === owner;
       },
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: id => clearTimeout(id),
       onError: e => diag((e as Error).message),
     });
   }
   if (twinFastOwner !== s) {
     twinFastOwner = s;
+    twinLoopMode = undefined;
     twinFastAnimator.cancel();
   }
   return twinFastAnimator;
 }
 
-function twinJarvisFrameOf(s: TextScreen, state?: HudJarvisState, progress = 1): SmokedTwinJarvisFrame {
+function twinJarvisFrameOf(s: TextScreen, state?: HudJarvisState, progress = 1, advance = false): SmokedTwinJarvisFrame {
   const look = hudHome.jarvisLook();
   const active = state ?? s.twinJarvisState;
   if (active) {
@@ -4292,12 +4301,47 @@ function twinJarvisFrameOf(s: TextScreen, state?: HudJarvisState, progress = 1):
       : progress < 0.85
         ? 'wake'
         : active.mode;
-    return { look, mode, text: active.text, right: active.right, dim: active.dim, progress, phase: s.twinJarvisBeat ?? 0 };
+    const spinning = look === 'iris' && mode !== 'final' && (mode !== 'listening' || wakeIdleAnimOn);
+    const irisFrame = spinning && advance ? ++twinIrisFrame : spinning ? twinIrisFrame : 0;
+    return { look, mode, text: active.text, right: active.right, dim: active.dim, progress, phase: s.twinJarvisBeat ?? 0,
+      irisFrame, idleAnimated: wakeIdleAnimOn };
   }
   if (wakeHomeOn() && wakeWord.phase() === 'listening') {
-    return { look, mode: 'listening', progress: 0 };
+    const irisFrame = look === 'iris' && wakeIdleAnimOn ? (advance ? ++twinIrisFrame : twinIrisFrame) : 0;
+    return { look, mode: 'listening', progress: 0, irisFrame, idleAnimated: wakeIdleAnimOn };
   }
   return { look, mode: 'off', progress: 0 };
+}
+
+function twinIrisMode(s: Screen | null | undefined): 'idle' | 'active' | undefined {
+  if (s?.kind !== 'text' || !isTwoBandHud(s) || !s.hudPage || s.hudPage !== glassesState.items
+    || hudHome.jarvisLook() !== 'iris' || !hudJarvisVisible()) return;
+  const state = s.twinJarvisState;
+  if (state?.mode === 'live' || state?.mode === 'followup') return 'active';
+  if (!state && !wakePrompt && !wakeCaption && wakeIdleAnimOn && wakeHomeOn() && wakeWord.phase() === 'listening') return 'idle';
+}
+
+function syncTwinIrisLoop() {
+  const s = current;
+  const mode = twinIrisMode(s);
+  if (!mode || s?.kind !== 'text') {
+    twinLoopMode = undefined;
+    twinFastAnimator?.stopLoop();
+    return;
+  }
+  const animator = ensureTwinFastAnimator(s);
+  if (twinLoopMode === mode && animator.isLooping()) return;
+  twinLoopMode = mode;
+  animator.startLoop(() => {
+    if (current !== s || !twinIrisMode(s)) return null;
+    const jarvis = twinJarvisFrameOf(s, undefined, 1, true);
+    return hudHome.renderFastBox({ jarvis, numbered: !!s.twinWakeNumbered, userLevel: inkLevel });
+  }, { frameMs: SMOKED_TWIN_FAST_FRAME_MS, initialDelayMs: SMOKED_TWIN_FAST_FRAME_MS });
+}
+
+function syncHudIrisLoops() {
+  syncSingleTileJarvisLoop();
+  syncTwinIrisLoop();
 }
 
 function stepHudBall(s: TextScreen, step: -1 | 1): boolean {
@@ -4309,10 +4353,10 @@ function stepHudBall(s: TextScreen, step: -1 | 1): boolean {
   }
   const next = hudHome.ball();
   const layout = smokedTwinLayout(s.twinBandOrder ?? hudHome.bandOrder());
-  const jarvis = twinJarvisFrameOf(s);
   const numbered = !!s.twinWakeNumbered;
   const frames = SMOKED_TWIN_RAIL_GLIDE_STEPS.map(t => {
     const { x, trail } = interpolateRailOrb(prev, next, modules.length, t, layout.fast.xPosition, layout.fast.width);
+    const jarvis = twinJarvisFrameOf(s, undefined, 1, true);
     return hudHome.renderFastBox({ jarvis, orbX: x, orbTrail: trail, numbered, userLevel: inkLevel });
   });
   ensureTwinFastAnimator(s).animate(frames, { frameMs: SMOKED_TWIN_FAST_FRAME_MS });
@@ -4424,10 +4468,25 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   if (current !== s || page !== glassesState.items) return false;
   if (isTwoBandHud(s)) {
     const deferFast = () => twinFastAnimator?.deferHudRepaint(() => { if (s.hudPage === page && current === s) void repaintHud(s); });
-    if (deferFast()) return true;
-    if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
     const order = s.twinBandOrder ?? hudHome.bandOrder();
     const layout = smokedTwinLayout(order);
+    const animator = twinFastOwner === s ? twinFastAnimator : undefined;
+    if (animator?.isLooping() && !animator.isAnimating()) {
+      const { slow } = extractSmokedTwinBands(hudHome.frame(inkLevel).tiles, order);
+      animator.queueInterleaved('hud-slow', async () => {
+        if (current !== s || s.hudPage !== page || glassesState.items !== page) return;
+        const tile = layout.slow;
+        const item = page.find(item => item.kind === 'image' && item.name === tile.containerName);
+        if (item?.kind === 'image' && item.data && sameWakePixels(item.data, slow)) return;
+        const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: slow }), page);
+        if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
+          throw new Error(`Glasses rejected HUD ${tile.containerName} (${result}).`);
+        }
+      });
+      return true;
+    }
+    if (deferFast()) return true;
+    if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
     const frame = hudHome.frame(inkLevel);
     const bands = extractSmokedTwinBands(frame.tiles, order);
     const jarvis = twinJarvisFrameOf(s);
@@ -4450,6 +4509,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
       sent++;
     }
     if (sent) diag(`HUD (2-band): drawn in ${frame.ms} ms, ${sent}/2 band(s) sent`);
+    syncTwinIrisLoop();
     return current === s;
   }
   const defer = () => singleTileJarvisAnimator?.deferHudRepaint(() => { if (s.hudPage === page && current === s) void repaintHud(s); });
@@ -4472,7 +4532,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   const images = page.filter(item => item.kind === 'image');
   const before = FINE_TILE_IDS.map(tile => images.find(item => item.id === tile.containerID && item.name === tile.containerName)?.data);
   const dirty = changedTiles(before, tiles);
-  // While Vector Ledger's Frosted Iris is spinning continuously, interleave other-quadrant updates
+  // While a list caption's Frosted Iris spins, interleave other-quadrant updates
   // 1-for-1 between iris frames so clock, lists, prices and rail never starve while keeping 1 write in flight.
   if (isSingleTileJarvis(s) && singleTileJarvisAnimator?.isLooping() && singleTileJarvisOwner === s) {
     let queued = 0;
@@ -10287,7 +10347,7 @@ function reconcileWakeWord() {
     wakeBattery.interrupt();
   }
   renderWakeStatus();
-  syncSingleTileJarvisLoop();
+  syncHudIrisLoops();
 }
 
 function renderWakeStatus() {
@@ -10554,16 +10614,17 @@ function clearWakeCaption(restoreSteady = true) {
         const stayListening = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening';
         if (wasOpen && stayListening) {
           const closeFrames = SMOKED_TWIN_JARVIS_CLOSE_STEPS.map(p =>
-            hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, { mode: 'listening' }, p), numbered: false, userLevel: inkLevel }));
+            hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, { mode: 'listening' }, p, true), numbered: false, userLevel: inkLevel }));
           animator.animate(closeFrames, { frameMs: SMOKED_TWIN_FAST_FRAME_MS });
         } else {
           const rest = hudHome.renderFastBox({
-            jarvis: { look: hudHome.jarvisLook(), mode: stayListening ? 'listening' : 'off', progress: 0 },
+            jarvis: stayListening ? twinJarvisFrameOf(owner) : { look: hudHome.jarvisLook(), mode: 'off', progress: 0 },
             numbered: false,
             userLevel: inkLevel,
           });
           animator.sendImmediate(rest);
         }
+        syncTwinIrisLoop();
         return;
       }
       if (isSingleTileJarvis(owner)) {
@@ -10672,14 +10733,15 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
         if (!owner.twinJarvisOpen) {
           owner.twinJarvisOpen = true;
           const openFrames = SMOKED_TWIN_JARVIS_OPEN_STEPS.map(p =>
-            hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, jarvisState, p), numbered, userLevel: inkLevel }));
+            hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, jarvisState, p, true), numbered, userLevel: inkLevel }));
           finalFast = openFrames[openFrames.length - 1];
           animator.animate(openFrames, { frameMs: SMOKED_TWIN_FAST_FRAME_MS });
         } else {
-          finalFast = hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, jarvisState, 1), numbered, userLevel: inkLevel });
+          finalFast = hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, jarvisState, 1, true), numbered, userLevel: inkLevel });
           animator.sendImmediate(finalFast);
         }
         caption.tiles = [{ ...fastImg, base: Array.from(fastImg.data), painted: finalFast }];
+        syncTwinIrisLoop();
         if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
         return;
       }
@@ -10909,7 +10971,7 @@ function wakePhaseChanged(phase: WakePhase) {
     wakeChatterUntil = 0;
   }
   renderWakeStatus();
-  syncSingleTileJarvisLoop();
+  syncHudIrisLoops();
   if (!openingCue && !wakePrompt && current?.kind === 'text' && current.hud) void repaintHud(current);
   if (phase === 'listening' && !wakePrompt && !wakeCaption) void paintWakeSteadyHome();
   if (openingCue) {
@@ -12682,9 +12744,11 @@ async function main() {
     if (wakeIdleAnimOn === enabled) return;
     wakeIdleAnimOn = enabled;
     void prefs.set(WAKE_IDLE_ANIM_KEY, enabled ? 'on' : 'off').catch(error => diag((error as Error).message));
-    syncSingleTileJarvisLoop();
+    syncHudIrisLoops();
     const owner = current;
-    if (!enabled && isSingleTileJarvis(owner) && !owner.singleTileJarvisState && wakeHomeOn() && wakeWord.phase() === 'listening') {
+    const idleList = isSingleTileJarvis(owner) && !owner.singleTileJarvisState;
+    const idleTwin = owner?.kind === 'text' && isTwoBandHud(owner) && hudHome.jarvisLook() === 'iris' && !owner.twinJarvisState;
+    if (!enabled && (idleList || idleTwin) && owner?.kind === 'text' && wakeHomeOn() && wakeWord.phase() === 'listening') {
       void repaintHud(owner);
     }
   });

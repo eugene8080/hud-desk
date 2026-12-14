@@ -6653,6 +6653,46 @@ for (const styleId of ['vector-ledger', 'capital-maven', 'rain-archive']) {
   });
 }
 
+test('Smoked Twin idle iris uses only the fast band and pauses with the setting and foreground', async () => {
+  const h = await harness(3, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { modules: ['coding', 'email', 'chat'], wakeWord: true },
+    storage: { 'wake-word-enabled': 'on', 'hud-start': 'on', 'hud-style': 'smoked-twin' },
+    wakeWord: async () => ({ detected: false }),
+  });
+  const findTick = () => [...h.timeouts.entries()].find(([, t]) => t.delay <= 125);
+  const spin = async () => {
+    const tick = findTick();
+    assert.ok(tick, 'expected Fast-band iris timer');
+    h.timeouts.delete(tick[0]);
+    tick[1].fn();
+    await h.flush();
+  };
+  const start = h.images.length;
+  for (let i = 0; i < 6 && h.images.length < start + 2; i++) await spin();
+  const frames = h.images.slice(start);
+  assert.equal(frames.map(frame => frame.containerName).join(','), 'hud-fast,hud-fast');
+  assert.ok(frames[0].imageData.some((pixel, i) => pixel !== frames[1].imageData[i]), 'consecutive fast-band frames differ');
+
+  const toggle = h.elements.get('wake-idle-anim');
+  toggle.checked = false;
+  toggle.listeners.change();
+  await h.flush();
+  assert.ok(!findTick(), 'idle animation switch cancels the loop');
+  toggle.checked = true;
+  toggle.listeners.change();
+  await h.flush();
+  assert.ok(findTick());
+  await h.system(5);
+  await h.flush();
+  assert.ok(!findTick(), 'screen off cancels the loop');
+  await h.system(4);
+  await h.flush();
+  assert.ok(findTick());
+  await h.system(0);
+  await h.flush();
+  assert.ok(!findTick(), 'leaving the HUD cancels the loop');
+});
+
 test('Jarvis numbers the Action Menu and selects its first command', async () => {
   const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
     capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on' },
