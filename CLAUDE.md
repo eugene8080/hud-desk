@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker g2-animation (Codex GPT-6.2 Sol, task `task_5a25b5c60ab6`, NOT merged): five native
+  Jarvis reveal steps over the complete Veil Meridian HUD took 308 ms paced in the official simulator.
+  Small-image and hybrid comparisons went to Telegram. See [docs/g2-animation.md](docs/g2-animation.md).
+  The physical G2 check and app integration remain open.
 - 2026-12-14 UTC beta 1.0.334 (bridge 1.0.334): Coding reads Antigravity, OpenCode, Pi, OpenClaude, Grok Build, Hermes; bridge restarted.
 - 2026-12-14 UTC worker coding-agy (Codex GPT-6.2 Sol, task `task_e6472aaf83c8`, NOT merged): Coding reads
   Antigravity's Orca-bound transcript or rendered screen. OpenCode, Pi, OpenClaude, Grok Build and Hermes use

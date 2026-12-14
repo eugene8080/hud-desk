@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker g2-animation (Codex GPT-6.2 Sol, task `task_5a25b5c60ab6`, NOT merged). Inspected Glyph
+and OcuClaw public source without installing or running either. Ran Veil Meridian through SDK 0.0.16 and the official
+G2 simulator 0.9.5. Five native text steps kept all four HUD tiles and took 308 ms at the chosen pace (about
+13 frames/s, 16 content bytes). Three dedicated bitmap frames and a hybrid also rendered using a reduced backdrop
+within the four-image limit. A four-quadrant repaint took 53 ms in the simulator and sent 165,888 raw pixel bytes.
+The frame strip went to Telegram. Measured scenarios, source references and the native text recommendation are
+in `docs/g2-animation.md`. All 50 focused HUD, Veil Meridian and wake-word tests passed. The work is isolated to
+prototype scripts and documentation. App integration, physical G2 timing and merge remain open.
+
 2026-12-14 UTC beta 1.0.334 (bridge 1.0.334): worker coding-agy (Codex GPT-6.2 Sol, 2884bab) merged, from Eugene: Antigravity terminals showed 'Conversation-only text is unavailable for this terminal format', and every agent the Even Hub listing promises must work. Coding now reads Antigravity (its brain-folder transcript or the screen), OpenCode, OpenCode 2, Pi, OpenClaude, Grok Build and Hermes Agent; support matrix in docs/session-reader.md. Live read-only checks: Antigravity, OpenCode 2, Pi, Hermes; Grok Build live model and prompt but no reply (its free usage limit); OpenCode legacy and OpenClaude by invented fixtures. Full suite 2,077 passed, 2 skipped (worker). Bridge restarted. Open: his G2 check of an Antigravity session.
 
 2026-12-14 UTC worker coding-agy (Codex GPT-6.2 Sol, task `task_e6472aaf83c8`, NOT merged). Coding reads
