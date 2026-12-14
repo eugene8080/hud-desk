@@ -13,6 +13,7 @@
 // A gentle 3D tilt + precession breaks the 60-degree visual symmetry and gives depth parallax
 // between the outer bezel (z = 0) and the proud inner optical ring (z > 0).
 import type { HudJarvisMode } from './jarvis-panel';
+import type { HudContext } from '../hud-pure.mjs';
 
 export const FROSTED_IRIS_IDLE_STEP_DEG = 10;
 export const FROSTED_IRIS_ACTIVE_STEP_DEG = 18;
@@ -282,7 +283,7 @@ export function rasterizeFrostedIris(
 }
 
 export function drawFrostedIris(
-  ctx: CanvasRenderingContext2D,
+  ctx: Pick<HudContext, 'fillStyle' | 'fillRect'>,
   cx: number,
   cy: number,
   radius: number,

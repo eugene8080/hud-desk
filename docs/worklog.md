@@ -19,6 +19,100 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, tasks `task_c333f079b8c6` / `task_6983f06f9079`, NOT merged). Added an original
 2026-12-14 UTC beta 1.0.346 (app only, bridge 1.0.334): worker boot-jarvis (Antigravity Gemini 4 Neon, 7d72e39) merged, Eugene approved the concept: the opening page shows Wireframe Resolve (a wireframe that draws itself and resolves into the Frosted Iris, 144x96 image) beside native Starting HUD Desk and Connecting while the app connects; the 2-container bootstrap page is unchanged and the animation is cut the moment the first real screen is ready; Settings > Glasses display > Opening animation (on by default, nine languages). The Even app's own pre-launch line Starting HUD Desk cannot be drawn into (no SDK API; zero lit pixels in the simulator before our startup page). Simulator start-to-first-screen with it off vs on: 107 vs 104 ms, 449 vs 448 ms, 885 vs 844 ms at 50 / 400 / 800 ms bridge delays. Full suite 2,151 passed, 2 skipped (worker). Open: his G2 check and the Diagnostics startup line.
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Built approved Smoked
+Optics option A. The shared Frosted Iris and Blex Mono caption replace its last message row in idle and the last
+two while active, inside the lower-left frosted pane. All five usage bars stay visible. The caption keeps the Day
+pane tint and grain and the crisp Night/Dim-14 outline. The iris and last message row have fixed anchors across
+message arrivals and text sizes. Official G2 Simulator 0.9.5 on merged `main` `4c46757` verified 57 flattened
+captures and a 19-frame GIF with an incoming message. Day idle iris changed 76–100 px per frame, one image
+write was in flight, and Dim-14 L1 and lit `keepClear` pixels were both 0. Sent the guarded strip and GIF to
+Telegram. Updated the Smoked Optics golden. TypeScript, app build, and focused Jarvis, Smoked Optics and startup
+tests passed. The full suite on merged startup code `4c46757` passed 2,162 with two skipped. After merging
+the `d639010` beta metadata, all 15 store, session-list and startup checks passed again, as did TypeScript and
+the production build. Physical G2 check and coordinator merge remain open.
+
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Follow-up Prism Chassis
+sheet compares A (the whole projected Messages drawer) and B (below the centre dock). In B, the dock shifts up
+only where needed to clear the fixed 18 px iris. The iris sits entirely in `fine-2` and the caption crosses into
+`fine-3` with steady text, so an implementation needs to send `fine-3` only on text changes. All 36 crops use the
+real Demo renderer in Day, Night and Dim-14, idle and active, Off/Subtle/Full. Sent “Prism Chassis Jarvis mockups
+A and B” to Telegram. Prism Chassis app changes wait for the choice between A and B.
+
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Vector Ledger's
+list updates already kept Jarvis in place at a given text size. Large and Larger used higher caption coordinates,
+so both now share the shipped Normal iris anchor. The active lines still follow their text-size-specific pitch.
+Tests held the pose equal with zero, one, six and seven messages across all sizes and checked the position across
+the size switch. Normal caption rendering and `tests/golden/hud/vector-ledger.png` are byte-identical.
+
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Rendered three Smoked
+Optics Jarvis mockups inside the existing frosted lower-left pane. A gives the last message row to Jarvis in
+idle and the last two while active. B gives Jarvis a row between all five usage bars and two messages. C replaces
+the fifth usage bar while retaining three messages. `scripts/proto-jarvis-mockups.mjs` generated all 18 samples in
+Day, Night and Dim-14 and checked the caption pixels stayed in the pane. Sent one sheet to Telegram as “Smoked
+Optics Jarvis options, pick one”. App integration waits on the design choice.
+
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Rendered the Prism Chassis
+Jarvis mockup over the existing Demo HUD. The full lower-left drawer holds a 32 px iris and the listening or live
+caption, projected through the drawer's PGL(3) homography in Off, Subtle and Full. The sheet has 18 real-renderer
+samples across Day, Night and Dim-14. The renderer checked that the caption pixels stayed inside the projected
+drawer and that the post-warp cap stayed at least 4.5 px. Sent to Telegram as “Prism Chassis Jarvis mockup”. The
+prototype sits in `scripts/proto-jarvis-mockups.mjs`. App integration waits on the design choice.
+
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Smoked Twin's default
+Frosted Iris now uses the shared 18 px rasterizer in the fast band. It spins at 10° per idle frame and 18° per
+wake or live frame, with an aperture lock when settled. The idle switch and screen-off/HUD-hidden pause apply
+in both band orders. The iris and the listening caption hold a fixed fast-band position, and the slow band gets
+queued turns between continuous frames. Prism Gyro and Optical Wave still use their own rendering. The official
+G2 Simulator 0.9.5 guard verified flattened RGB captures and six consecutive idle frames with 72–92 changed iris
+pixels per transition. `hud-slow` landed between fast frames with one SDK write in flight. The fast-band strip went
+to Telegram. Kept `phase` as the fallback frame index for older callers, and all seven Smoked Twin tests pass.
+TypeScript, app build and the focused idle/settled tests passed. Physical G2 check and coordinator
+merge remain open.
+
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Replaced Veil Meridian's
+top Jarvis caption with the fixed bottom-left Frosted Iris. The Blex Mono label, words, rule and dots follow
+the same Off/Subtle/Full warp as the left Messages rows. The iris stays unwarped and fixed while the list
+rolls. The last row yields in idle and two yield when active. The caption preserves the side arc, `keepClear`
+and the three other quadrants. The Veil Meridian golden now includes the idle caption. Official G2 Simulator
+0.9.5 on `main` `aefc76a` verified 57 guarded Full-perspective captures and a 19-frame new-message GIF in Day,
+Night and Dim-14. Zero L1 in the Dim-14 caption and zero light in `keepClear`, one SDK write in flight. Sent
+the strip and GIF to Telegram labelled simulator speed. Focused tests verified all three perspective settings,
+the row restoration and the 4.5 px minimum post-warp cap. Physical G2 check and coordinator merge remain open.
+
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Moved Phosphor
+Strata's Jarvis from its top pill to the last rows in the lower-left Messages panel. The 18 px iris stays fixed
+across list updates, text sizes and animation states. The last row yields in idle and the last two yield when
+active. Both mirrored list panels are 10 px deeper, keeping the Day fill and Night/Dim-14 outlines. Official G2
+Simulator 0.9.5 on `main` `aefc76a`: 57 guarded captures and a 19-frame GIF with an incoming message. Day idle
+iris pixels changed 76–100 per frame, `fine-2` median 11.3 ms, one write in flight, Dim-14 caption L1 and
+keepClear lit pixels both 0. Sent strip and GIF to Telegram labelled simulator speed. TypeScript, the app build,
+Phosphor Strata's nine style tests and the focused typography checks passed. Full suite through Archival Index
+passed 2,148 with two skipped. Physical G2 check and coordinator merge remain open.
+
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Moved Archival Index's
+Jarvis from the top caption into the lower-left Blex Mono Messages rows. The iris stays anchored across animation
+states, incoming messages and all three text sizes. Normal has two rows above idle and one above active. Large
+and Larger have one above idle and give both rows to Jarvis when active. Official G2 Simulator 0.9.5 on `main`
+`aefc76a` captured 57 flattened frames in Day, Night and Extra dimming 14 and a 19-frame GIF with a message
+arriving during idle. Day idle iris changed 76–100 px per frame. Dim-14 L1 and keepClear lit pixels were both 0.
+The `fine-2` simulator median was 16.6 ms and there was one in-flight SDK write with fair interleaving. Updated
+the Archival Index golden. The guarded strip and GIF went to Telegram labelled simulator speed. Physical G2
+check and coordinator merge remain open.
+
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Moved Capital Maven's
+Jarvis from under the top rail into `fine-2`. The six usage bars stay above the message list. The Blex Mono
+caption takes the last message row while idle and the last two while waking, live or settled. Closing restores
+the penultimate row and turning off the listening home restores the full list. Moved the mirrored lists up 4 px
+to fit the 18 px iris with clearance at the bottom. Capital Maven and Vector Ledger now share the spinner,
+idle-animation switch, foreground pause and serialized quadrant writes. The Capital Maven golden shows the
+idle caption. Vector Ledger's golden is byte-identical. Official G2 Simulator 0.9.5 on `main` `aefc76a`: 57
+flattened captures across Day, Night and Extra dimming 14, plus a guarded 19-frame GIF. The follow-up anchors
+the iris across states and text sizes, tests the caption pixels with empty, one, nearly full and full message lists,
+and adds a message midway through the corrected GIF. Dim-14 caption and keepClear had zero L1 and zero lit
+pixels respectively. Simulator `fine-2` median 9.8 ms, with one SDK write in flight and other quadrants interleaved.
+The strip, GIF and corrected GIF went to Telegram labelled simulator speed. TypeScript, app build and the
+affected golden, row-placement and app tests passed. Physical G2 check and coordinator merge remain open.
+
 2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, task `task_c333f079b8c6`, NOT merged). Added an original
 Jarvis opening animation when HUD Desk starts on the G2 glasses (`app/src/boot-jarvis.ts`, `app/src/main.ts`,
 `app/index.html`, all 9 `app/src/i18n/*.ts`). Host launch screen finding: the `"Starting HUD Desk"` line Eugene sees

@@ -113,6 +113,39 @@ facts) and update this section in the same commit.
 Updated 2026-12-14 UTC from the newest worklog entries:
 - 2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, tasks `task_c333f079b8c6` / `task_6983f06f9079`, NOT merged): added an original
 - 2026-12-14 UTC beta 1.0.346 (app only, bridge 1.0.334): Jarvis opening animation beside Starting HUD Desk.
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): built approved
+  Smoked Optics option A with a fixed Frosted Iris in the last message rows and all five usage bars above it.
+  The Day wash and Night/Dim-14 outline remain visible. Guarded strip and GIF sent to Telegram.
+  Full suite passed 2,162 with two skipped on merged startup code. Open: physical G2 check and coordinator merge.
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Prism Chassis A/B
+  sheet compares the whole Messages drawer with a caption below the dock. In B, only the `fine-2` iris needs
+  per-frame writes. Telegram sheet sent. Open: choose A or B before app integration.
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Vector Ledger now keeps
+  the Normal iris anchor when switching text sizes. Message-count tests passed and the Vector Ledger golden is
+  byte-identical.
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Smoked Optics mockup
+  compares three placements in the lower-left frosted pane in Day, Night and Dim-14. Telegram sheet sent.
+  App integration waits on the design choice.
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Prism Chassis mockup
+  fills the projected lower-left drawer with a 32 px iris and caption in Off/Subtle/Full. Telegram sheet sent.
+  App integration waits on the design choice.
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Smoked Twin's fast band
+  uses the shared animated Frosted Iris. Guarded simulator captures confirmed visible idle rotation and fair slow-band
+  writes. Legacy `phase` callers still animate. Open: physical G2 check and coordinator merge.
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Veil Meridian Jarvis
+  moves to the bottom-left message rows. Caption follows the Off/Subtle/Full perspective, and the fixed iris
+  stays unwarped. Guarded simulator strip and GIF went to Telegram. Open: physical G2 check and coordinator merge.
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Phosphor Strata keeps a
+  fixed Frosted Iris in the lower-left Messages panel and preserves its Day fill and Night outline. Guarded
+  simulator strip and GIF went to Telegram. Open: physical G2 check and coordinator merge.
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Archival Index Jarvis
+  moves to fixed Blex Mono message rows with the shared Frosted Iris and `fine-2` animator. Guarded Day, Night
+  and Dim-14 frames and a new-message GIF went to Telegram. Open: physical G2 check and coordinator merge.
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Capital Maven Jarvis moves
+  to the bottom-left message rows, with the Frosted Iris, matching Blex Mono text and the shared `fine-2` animator.
+  The latest message row yields in idle, and the last two yield while active. Day, Night and Dim-14 simulator frames
+  and GIF passed the flattened-capture guard. The corrected Telegram clip shows a message arriving while the iris
+  keeps its fixed position. Open: physical G2 check and coordinator merge.
 - 2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, task `task_c333f079b8c6`, NOT merged): added an original
   Jarvis opening animation on G2 startup (`app/src/boot-jarvis.ts`, `app/src/main.ts`, `app/index.html`, 9 languages).
   Confirmed `"Starting HUD Desk"` comes from the Even app / firmware pre-WebView launch screen (SDK `0.0.16` and

@@ -6562,92 +6562,137 @@ test('HUD repaint, minute tick, Jarvis animation and battery poll share one SDK 
   }
 });
 
-test('Vector Ledger Frosted Iris spins idle, interleaves clock updates within <=2 frames, respects Animate idle Jarvis mark switch, and pauses when screen is off or HUD hides', async () => {
-  let now = Date.parse('2026-12-14T13:31:00Z');
+for (const styleId of ['vector-ledger', 'capital-maven', 'rain-archive']) {
+  test(`${styleId} Frosted Iris spins idle, interleaves HUD updates, respects the animation switch and pauses while hidden`, async () => {
+    let now = Date.parse('2026-12-14T13:31:00Z');
+    const h = await harness(3, true, 'tap', '', 0, false, '', '', '', {
+      Date: class extends Date { static now() { return now; } },
+      capabilities: { modules: ['coding', 'email', 'chat'], wakeWord: true },
+      storage: { 'wake-word-enabled': 'on', 'hud-start': 'on', 'hud-style': styleId },
+      wakeWord: async () => ({ detected: false }),
+    });
+
+    // 1. Default ON switch "Animate idle Jarvis mark"
+    const idleSwitch = h.elements.get('wake-idle-anim');
+    assert.equal(idleSwitch.checked, true, 'Animate idle Jarvis mark defaults to on');
+
+    const findIrisTimer = () => [...h.timeouts.entries()].find(([, t]) => t.delay <= 145);
+    const fireIrisTick = async () => {
+      const entry = findIrisTimer();
+      assert.ok(entry, 'expected scheduled Frosted Iris loop timer');
+      h.timeouts.delete(entry[0]);
+      entry[1].fn();
+      await h.flush();
+    };
+
+    // 2. Idle Frosted Iris spins continuously on fine-2 only, changing pixels every tick.
+    const beforeSpin = h.images.length;
+    await fireIrisTick();
+    await fireIrisTick();
+    const spinWrites = h.images.slice(beforeSpin);
+    assert.equal(spinWrites.length, 2, 'two idle iris ticks produce two fine-2 writes');
+    assert.deepEqual(spinWrites.map(w => w.containerName), ['fine-2', 'fine-2']);
+    assert.notDeepEqual(spinWrites[0].imageData, spinWrites[1].imageData, 'consecutive idle iris frames visibly advance');
+
+    // A rail move interleaves an update within two frames without starving the iris.
+    const beforeClock = h.images.length;
+    const minute = [...h.timeouts.entries()].find(([, t]) => t.delay === 60_050);
+    assert.ok(minute, 'minute timer is scheduled');
+    now += 60_000;
+    h.timeouts.delete(minute[0]);
+    minute[1].fn();
+    await h.flush();
+    for (let k = 0; k < 2; k++) {
+      const entry = findIrisTimer();
+      if (entry) { h.timeouts.delete(entry[0]); entry[1].fn(); await h.flush(); }
+    }
+    const afterClock = h.images.slice(beforeClock).map(w => w.containerName);
+    // The software canvas skips the outline-font clock used by Archival Index.
+    if (styleId !== 'rain-archive') {
+      assert.ok(afterClock.some(name => name !== 'fine-2'), `non-Jarvis quadrant interleaved within 2 frames (got ${afterClock.join(', ')})`);
+    }
+    assert.ok(afterClock.includes('fine-2'), `iris fine-2 kept spinning alongside update (got ${afterClock.join(', ')})`);
+
+    const beforeRail = h.images.length;
+    await h.scroll('down');
+    await h.flush();
+    for (let k = 0; k < 2; k++) {
+      const entry = findIrisTimer();
+      if (entry) { h.timeouts.delete(entry[0]); entry[1].fn(); await h.flush(); }
+    }
+    const afterRail = h.images.slice(beforeRail).map(w => w.containerName);
+    const otherRailTile = styleId === 'rain-archive' ? 'fine-3' : 'fine-0';
+    assert.ok(afterRail.includes(otherRailTile), `rail scroll ${otherRailTile} interleaved within 2 frames (got ${afterRail.join(', ')})`);
+    assert.ok(afterRail.includes('fine-2'), `iris fine-2 kept spinning alongside rail scroll (got ${afterRail.join(', ')})`);
+
+    // 4. Turning off "Animate idle Jarvis mark" stops the idle spin and saves 'off'.
+    idleSwitch.checked = false;
+    idleSwitch.listeners.change();
+    await h.flush();
+    assert.equal(h.storage.get('wake-idle-anim'), 'off');
+    assert.equal(findIrisTimer(), undefined, 'no idle iris timer scheduled while switch is off');
+
+    // Turning it back on resumes idle spinning and saves 'on'.
+    idleSwitch.checked = true;
+    idleSwitch.listeners.change();
+    await h.flush();
+    assert.equal(h.storage.get('wake-idle-anim'), 'on');
+    assert.ok(findIrisTimer(), 'idle iris timer resumes when switch turns back on');
+
+    // 5. Glasses screen off (FOREGROUND_EXIT = 5) pauses the spin immediately; FOREGROUND_ENTER = 4 resumes it.
+    await h.system(5);
+    await h.flush();
+    assert.equal(findIrisTimer(), undefined, 'iris spin pauses when glasses screen goes off / background');
+
+    await h.system(4);
+    await h.flush();
+    assert.ok(findIrisTimer(), 'iris spin resumes when glasses return to foreground');
+
+    // 6. Leaving the HUD (clicking to open a module) pauses/cancels the spin immediately.
+    await h.system(0);
+    await h.flush();
+    assert.equal(findIrisTimer(), undefined, 'iris spin stops when HUD is not shown');
+  });
+}
+
+test('Smoked Twin idle iris uses only the fast band and pauses with the setting and foreground', async () => {
   const h = await harness(3, true, 'tap', '', 0, false, '', '', '', {
-    Date: class extends Date { static now() { return now; } },
     capabilities: { modules: ['coding', 'email', 'chat'], wakeWord: true },
-    storage: { 'wake-word-enabled': 'on', 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    storage: { 'wake-word-enabled': 'on', 'hud-start': 'on', 'hud-style': 'smoked-twin' },
     wakeWord: async () => ({ detected: false }),
   });
-
-  // 1. Default ON switch "Animate idle Jarvis mark"
-  const idleSwitch = h.elements.get('wake-idle-anim');
-  assert.equal(idleSwitch.checked, true, 'Animate idle Jarvis mark defaults to on');
-
-  const findIrisTimer = () => [...h.timeouts.entries()].find(([, t]) => t.delay <= 145);
-  const fireIrisTick = async () => {
-    const entry = findIrisTimer();
-    assert.ok(entry, 'expected scheduled Frosted Iris loop timer');
-    h.timeouts.delete(entry[0]);
-    entry[1].fn();
+  const findTick = () => [...h.timeouts.entries()].find(([, t]) => t.delay <= 125);
+  const spin = async () => {
+    const tick = findTick();
+    assert.ok(tick, 'expected Fast-band iris timer');
+    h.timeouts.delete(tick[0]);
+    tick[1].fn();
     await h.flush();
   };
+  const start = h.images.length;
+  for (let i = 0; i < 6 && h.images.length < start + 2; i++) await spin();
+  const frames = h.images.slice(start);
+  assert.equal(frames.map(frame => frame.containerName).join(','), 'hud-fast,hud-fast');
+  assert.ok(frames[0].imageData.some((pixel, i) => pixel !== frames[1].imageData[i]), 'consecutive fast-band frames differ');
 
-  // 2. Idle Frosted Iris spins continuously on fine-2 only, changing pixels every tick.
-  const beforeSpin = h.images.length;
-  await fireIrisTick();
-  await fireIrisTick();
-  const spinWrites = h.images.slice(beforeSpin);
-  assert.equal(spinWrites.length, 2, 'two idle iris ticks produce two fine-2 writes');
-  assert.deepEqual(spinWrites.map(w => w.containerName), ['fine-2', 'fine-2']);
-  assert.notDeepEqual(spinWrites[0].imageData, spinWrites[1].imageData, 'consecutive idle iris frames visibly advance');
-
-  // 3. Interleaving: a minute tick (updates non-Jarvis quadrant fine-1 in softCanvas) and rail move (fine-0/fine-1)
-  // land within <= 2 frames without starving the iris!
-  const beforeClock = h.images.length;
-  const minute = [...h.timeouts.entries()].find(([, t]) => t.delay === 60_050);
-  assert.ok(minute, 'minute timer is scheduled');
-  now += 60_000;
-  h.timeouts.delete(minute[0]);
-  minute[1].fn();
+  const toggle = h.elements.get('wake-idle-anim');
+  toggle.checked = false;
+  toggle.listeners.change();
   await h.flush();
-  for (let k = 0; k < 2; k++) {
-    const entry = findIrisTimer();
-    if (entry) { h.timeouts.delete(entry[0]); entry[1].fn(); await h.flush(); }
-  }
-  const afterClock = h.images.slice(beforeClock).map(w => w.containerName);
-  assert.ok(afterClock.some(name => name !== 'fine-2'), `non-Jarvis quadrant interleaved within 2 frames (got ${afterClock.join(', ')})`);
-  assert.ok(afterClock.includes('fine-2'), `iris fine-2 kept spinning alongside update (got ${afterClock.join(', ')})`);
-
-  const beforeRail = h.images.length;
-  await h.scroll('down');
+  assert.ok(!findTick(), 'idle animation switch cancels the loop');
+  toggle.checked = true;
+  toggle.listeners.change();
   await h.flush();
-  for (let k = 0; k < 2; k++) {
-    const entry = findIrisTimer();
-    if (entry) { h.timeouts.delete(entry[0]); entry[1].fn(); await h.flush(); }
-  }
-  const afterRail = h.images.slice(beforeRail).map(w => w.containerName);
-  assert.ok(afterRail.includes('fine-0'), `rail scroll fine-0 interleaved within 2 frames (got ${afterRail.join(', ')})`);
-  assert.ok(afterRail.includes('fine-2'), `iris fine-2 kept spinning alongside rail scroll (got ${afterRail.join(', ')})`);
-
-  // 4. Turning off "Animate idle Jarvis mark" stops the idle spin and saves 'off'.
-  idleSwitch.checked = false;
-  idleSwitch.listeners.change();
-  await h.flush();
-  assert.equal(h.storage.get('wake-idle-anim'), 'off');
-  assert.equal(findIrisTimer(), undefined, 'no idle iris timer scheduled while switch is off');
-
-  // Turning it back on resumes idle spinning and saves 'on'.
-  idleSwitch.checked = true;
-  idleSwitch.listeners.change();
-  await h.flush();
-  assert.equal(h.storage.get('wake-idle-anim'), 'on');
-  assert.ok(findIrisTimer(), 'idle iris timer resumes when switch turns back on');
-
-  // 5. Glasses screen off (FOREGROUND_EXIT = 5) pauses the spin immediately; FOREGROUND_ENTER = 4 resumes it.
+  assert.ok(findTick());
   await h.system(5);
   await h.flush();
-  assert.equal(findIrisTimer(), undefined, 'iris spin pauses when glasses screen goes off / background');
-
+  assert.ok(!findTick(), 'screen off cancels the loop');
   await h.system(4);
   await h.flush();
-  assert.ok(findIrisTimer(), 'iris spin resumes when glasses return to foreground');
-
-  // 6. Leaving the HUD (clicking to open a module) pauses/cancels the spin immediately.
+  assert.ok(findTick());
   await h.system(0);
   await h.flush();
-  assert.equal(findIrisTimer(), undefined, 'iris spin stops when HUD is not shown');
+  assert.ok(!findTick(), 'leaving the HUD cancels the loop');
 });
 
 test('Jarvis numbers the Action Menu and selects its first command', async () => {

@@ -166,7 +166,18 @@ export function softCanvas(width = SCREEN.width, height = SCREEN.height) {
     },
     fillText(text: string, x: number, y: number) { texts.push({ text, x, y, font: ctx.font, fill }); },
     beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, closePath() {}, stroke() {}, fill() {},
-    getImageData() { return { data: new Uint8ClampedArray(data) }; },
+    getImageData(x = 0, y = 0, w = width, h = height) {
+      if (x === 0 && y === 0 && w === width && h === height) return { data: data.slice() };
+      const cropped = new Uint8ClampedArray(w * h * 4);
+      const left = Math.max(0, x), right = Math.min(width, x + w);
+      if (left < right) {
+        for (let sy = Math.max(0, y); sy < Math.min(height, y + h); sy++) {
+          const start = (sy * width + left) * 4;
+          cropped.set(data.subarray(start, start + (right - left) * 4), ((sy - y) * w + left - x) * 4);
+        }
+      }
+      return { data: cropped };
+    },
   };
   return { ctx, texts, data };
 }

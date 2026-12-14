@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import sharp from 'sharp';
 import { appLoader } from './app-loader.mjs';
+import { goldenHudTiles } from './hud-golden-fixture.mjs';
 
 const load = appLoader({
   // The perspective renderer uses scratch canvases for supersampled outlines.
@@ -38,9 +39,10 @@ for (const { id, family } of Object.values(home.hud.VFONTS)) {
   assert.ok(GlobalFonts.registerFromPath(fileURLToPath(font), family), `Failed to register HUD font ${id}`);
 }
 
-function renderPixels(id, ink = INK_MAX, crisp = false) {
+function renderPixels(id, ink = INK_MAX, crisp = false, listening = false) {
   home.setStyle(id);
-  const { tiles } = home.frame(ink, crisp);
+  const base = home.frame(ink, crisp).tiles;
+  const tiles = listening ? goldenHudTiles(home, base) : base;
   const pixels = Buffer.alloc(width * height);
   // Reassemble the same 16-level pixels that the app sends to the glasses.
   for (const [i, tile] of FINE_TILES.entries()) {
@@ -81,7 +83,7 @@ for (const style of home.styles()) {
   });
 
   test(`Demo HUD golden image: ${id}`, async () => {
-    const actual = renderPixels(id);
+    const actual = renderPixels(id, INK_MAX, false, true);
     const reference = new URL(`${id}.png`, target);
     if (update) {
       await mkdir(target, { recursive: true });

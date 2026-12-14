@@ -1,7 +1,7 @@
-// Official G2 simulator 0.9.5 verification server for Vector Ledger's spinning 3D Frosted Iris.
+// Official G2 simulator 0.9.5 verification server for the bottom-left spinning 3D Frosted Iris.
 // Captures real glasses screenshots via /api/screenshot/glasses, flattens simulator RGBA alpha
 // onto black (#000000) before saving, enforces single-colour & iris-motion pixel guards on every
-// PNG and every decoded GIF frame, and builds vl-iris-strip.png + vl-iris-spin.gif.
+// PNG and every decoded GIF frame, and builds a strip and GIF for the selected HUD style.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
@@ -9,8 +9,17 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
+const CAPTURE_STYLES = {
+  'vector-ledger': { title: 'Vector Ledger', folder: 'vl-iris', iris: { x: 10, y: 262, w: 20, h: 24 } },
+  'capital-maven': { title: 'Capital Maven', folder: 'cm-iris', iris: { x: 10, y: 258, w: 20, h: 30 } },
+  'rain-archive': { title: 'Archival Index', folder: 'archive-iris', iris: { x: 46, y: 254, w: 20, h: 19 } },
+  'phosphor-strata': { title: 'Phosphor Strata', folder: 'phosphor-iris', iris: { x: 51, y: 240, w: 20, h: 19 } },
+  'veil-meridian': { title: 'Veil Meridian', folder: 'veil-iris', iris: { x: 56, y: 232, w: 20, h: 19 } },
+  'smoked-optics': { title: 'Smoked Optics', folder: 'optics-iris', iris: { x: 32, y: 252, w: 20, h: 19 } },
+};
+
 // Guard: fail immediately if any captured PNG is single-colour, blank, or missing the Frosted Iris.
-export async function analyzeAndGuardCapture(name, flatPngBuf) {
+export async function analyzeAndGuardCapture(name, flatPngBuf, iris = CAPTURE_STYLES['vector-ledger'].iris) {
   const { data, info } = await sharp(flatPngBuf).raw().toBuffer({ resolveWithObject: true });
   assert.deepEqual([info.width, info.height, info.channels], [576, 288, 3],
     `${name}: expected opaque 576x288 RGB PNG flattened on black`);
@@ -31,7 +40,7 @@ export async function analyzeAndGuardCapture(name, flatPngBuf) {
       if (g === 0) darkPixels++;
       else {
         litPixels++;
-        if (x >= 10 && x < 30 && y >= 262 && y < 286) irisLitPixels++;
+        if (x >= iris.x && x < iris.x + iris.w && y >= iris.y && y < iris.y + iris.h) irisLitPixels++;
       }
     }
   }
@@ -61,10 +70,10 @@ export async function analyzeAndGuardCapture(name, flatPngBuf) {
   };
 }
 
-function diffIrisRegion(a, b) {
+function diffIrisRegion(a, b, iris) {
   let changed = 0;
-  for (let y = 262; y < 286; y++) {
-    for (let x = 10; x < 30; x++) {
+  for (let y = iris.y; y < iris.y + iris.h; y++) {
+    for (let x = iris.x; x < iris.x + iris.w; x++) {
       const idx = (y * 576 + x) * 3 + 1;
       if (a[idx] !== b[idx]) changed++;
     }
@@ -91,7 +100,11 @@ async function runServer() {
   const { address: host } = await lookup('localhost', { family: 4 });
   const port = Number(process.env.VL_IRIS_PROTO_PORT || 8827);
   const simulatorPort = Number(process.env.VL_IRIS_SIM_PORT || 9937);
-  const output = fileURLToPath(new URL('../.local/vl-iris-sim/out/', import.meta.url));
+  const styleId = process.env.HUD_IRIS_STYLE ?? 'vector-ledger';
+  const captureStyle = CAPTURE_STYLES[styleId];
+  assert.ok(captureStyle, `Unsupported HUD_IRIS_STYLE: ${styleId}`);
+  const { iris, title, folder } = captureStyle;
+  const output = fileURLToPath(new URL(`../.local/${folder}-sim/out/`, import.meta.url));
   const root = fileURLToPath(new URL('../', import.meta.url));
   const frames = new Map();
   const rawRgbCache = new Map();
@@ -115,7 +128,7 @@ async function runServer() {
       .png()
       .toBuffer();
 
-    const { data, stats } = await analyzeAndGuardCapture(name, flatPng);
+    const { data, stats } = await analyzeAndGuardCapture(name, flatPng, iris);
     frames.set(name, flatPng);
     rawRgbCache.set(name, data);
     captureStats[name] = stats;
@@ -124,20 +137,18 @@ async function runServer() {
 
   function verifyMotionAcrossCaptures() {
     const motion = {};
-    for (const [prefix, count] of [['day-idle', 12], ['night-idle', 8], ['dim14-idle', 8]]) {
-      const diffs = [];
-      for (let i = 1; i < count; i++) {
-        const d = diffIrisRegion(rawRgbCache.get(`${prefix}-${i - 1}`), rawRgbCache.get(`${prefix}-${i}`));
-        assert.ok(d >= 10, `GUARD FAILED: ${prefix}-${i - 1} -> ${prefix}-${i} iris region barely changed (${d} px)`);
-        diffs.push(d);
+    for (const mode of ['day', 'night', 'dim14']) {
+      for (const [state, count] of [['idle', 12], ['wake', 3], ['live', 3]]) {
+        const prefix = `${mode}-${state}`;
+        const diffs = [];
+        for (let i = 1; i < count; i++) {
+          const d = diffIrisRegion(rawRgbCache.get(`${prefix}-${i - 1}`), rawRgbCache.get(`${prefix}-${i}`), iris);
+          assert.ok(d >= 10, `GUARD FAILED: ${prefix}-${i - 1} -> ${prefix}-${i} iris region barely changed (${d} px)`);
+          diffs.push(d);
+        }
+        motion[prefix] = { minChangedPx: Math.min(...diffs), maxChangedPx: Math.max(...diffs) };
       }
-      motion[prefix] = { minChangedPx: Math.min(...diffs), maxChangedPx: Math.max(...diffs) };
     }
-    const wakeDiff = diffIrisRegion(rawRgbCache.get('day-idle-0'), rawRgbCache.get('day-wake-1'));
-    const liveDiff = diffIrisRegion(rawRgbCache.get('day-live-0'), rawRgbCache.get('day-live-1'));
-    assert.ok(wakeDiff >= 10, `GUARD FAILED: day-idle-0 -> day-wake-1 iris diff too small (${wakeDiff} px)`);
-    assert.ok(liveDiff >= 10, `GUARD FAILED: day-live-0 -> day-live-1 iris diff too small (${liveDiff} px)`);
-    motion['day-live'] = { changedPx: liveDiff };
     return motion;
   }
 
@@ -151,8 +162,8 @@ async function runServer() {
       let src = frames.get(name);
       if (boost) src = await boostDim14(src);
       return sharp(src)
-        .extract({ left: 6, top: 258, width: 186, height: 30 })
-        .resize(372, 60, { kernel: 'nearest' })
+        .extract({ left: 6, top: 207, width: 191, height: 77 })
+        .resize(372, 124, { fit: "fill", kernel: 'nearest' })
         .png()
         .toBuffer();
     };
@@ -174,53 +185,46 @@ async function runServer() {
     }
 
     const grid = [
-      { name: 'day-idle-0', label: 'DAY · IDLE F0 (0°)' },
-      { name: 'day-idle-2', label: 'DAY · IDLE F2 (20°)' },
-      { name: 'day-idle-4', label: 'DAY · IDLE F4 (40°)' },
-      { name: 'day-idle-6', label: 'DAY · IDLE F6 (60°)' },
-      { name: 'day-idle-8', label: 'DAY · IDLE F8 (80°)' },
-      { name: 'day-wake-1', label: 'DAY · WAKE (18°/f)' },
-      { name: 'day-live-2', label: 'DAY · LIVE (18°/f)' },
-      { name: 'day-settled', label: 'DAY · SETTLED (0°)' },
-      { name: 'night-idle-2', label: 'NIGHT · IDLE F2 (20°)' },
-      { name: 'night-live-0', label: 'NIGHT · LIVE (18°/f)' },
-      { name: 'night-settled', label: 'NIGHT · SETTLED' },
-      { name: 'dim14-idle-2', label: 'DIM-14 · IDLE F2 (L2)', boost: true },
-      { name: 'dim14-live-0', label: 'DIM-14 · LIVE (L2)', boost: true },
-      { name: 'dim14-settled', label: 'DIM-14 · SETTLED (L2)', boost: true },
-      { name: 'day-idle-10', label: 'DAY · IDLE F10 (100°)' },
-    ];
+      ['idle-2', 'IDLE (10°/f)'],
+      ['wake-1', 'WAKE (18°/f)'],
+      ['live-2', 'LIVE (18°/f)'],
+      ['settled', 'SETTLED (0°)'],
+    ].flatMap(([frame, state]) => [
+      { name: `day-${frame}`, label: `DAY · ${state}` },
+      { name: `night-${frame}`, label: `NIGHT · ${state}` },
+      { name: `dim14-${frame}`, label: `DIM-14 · ${state}`, boost: true },
+    ]);
 
     for (let i = 0; i < grid.length; i++) {
       const item = grid[i];
       const col = i % 3;
       const row = Math.floor(i / 3);
       const x = 20 + col * 392;
-      const y = 266 + row * 86;
+      const y = 266 + row * 150;
       composites.push({ input: await cropBar2x(item.name, !!item.boost), left: x, top: y });
       texts.push(`<text x="${x}" y="${y - 6}" fill="#bfe3cb" font-size="11.5" font-family="Consolas,monospace">${item.label}</text>`);
-      texts.push(`<rect x="${x - 1}" y="${y - 1}" width="374" height="62" fill="none" stroke="#22362a"/>`);
+      texts.push(`<rect x="${x - 1}" y="${y - 1}" width="374" height="126" fill="none" stroke="#22362a"/>`);
     }
 
     const m = result.metrics;
     const daySt = captureStats['day-idle-0'];
     const footerLines = [
-      `Official G2 Simulator 0.9.5 on main 9ec3af9 (SIMULATOR SPEED — physical G2 measured ~145–150 ms / ~6.7–6.9 fps per 288×144 fine-2 tile)`,
+      `Official G2 Simulator 0.9.5 (SIMULATOR SPEED — physical G2 measured ~145–150 ms / ~6.7–6.9 fps per 288×144 fine-2 tile)`,
       `Sim fine-2: median ${m.simFine2MedianMs} ms · Day distinct levels: ${daySt.distinctGreen} (${daySt.litPixels} lit px) · Iris diff/frame: ${motion['day-idle'].minChangedPx}–${motion['day-idle'].maxChangedPx} px · Dim-14 L1: ${m.dim14L1} px (L2: ${m.dim14L2} px) · keepClear: ${m.keepClearLit} px`,
       `Interleaving check: max concurrent = ${m.interleave.maxConcurrent} · sequence = ${m.interleave.order.join(' → ')} (other quadrants landed in &lt;= 2 frames)`,
     ];
 
-    const BW = 1200, BH = 768;
+    const BW = 1200, BH = 924;
     const bgSvg = Buffer.from(`<svg width="${BW}" height="${BH}" xmlns="http://www.w3.org/2000/svg">
       <rect width="${BW}" height="${BH}" fill="#080e0a"/>
-      <text x="20" y="30" fill="#e6f7ec" font-size="20" font-weight="bold" font-family="Arial,sans-serif">Vector Ledger — Spinning 3D Frosted Iris (Official G2 Simulator 0.9.5 · main 9ec3af9)</text>
+      <text x="20" y="30" fill="#e6f7ec" font-size="20" font-weight="bold" font-family="Arial,sans-serif">${title} — Frosted Iris (Official G2 Simulator 0.9.5)</text>
       <text x="20" y="49" fill="#8bb098" font-size="12" font-family="Consolas,monospace">SIMULATOR SPEED PREVIEW · Bottom-left fine-2 (288×144) · Flattened RGB verified · Day, Night &amp; Dim-14 crisp</text>
       ${texts.join('\n      ')}
-      <rect x="20" y="700" width="1160" height="54" rx="5" fill="#0d1711" stroke="#284634"/>
-      ${footerLines.map((line, idx) => `<text x="32" y="${717 + idx * 14}" fill="#bfe3cb" font-size="10.4" font-family="Consolas,monospace">${line}</text>`).join('\n      ')}
+      <rect x="20" y="857" width="1160" height="54" rx="5" fill="#0d1711" stroke="#284634"/>
+      ${footerLines.map((line, idx) => `<text x="32" y="${874 + idx * 14}" fill="#bfe3cb" font-size="10.4" font-family="Consolas,monospace">${line}</text>`).join('\n      ')}
     </svg>`);
 
-    await sharp(bgSvg).composite(composites).png().toFile(`${output}/vl-iris-strip.png`);
+    await sharp(bgSvg).composite(composites).png().toFile(`${output}/${folder}-strip.png`);
 
     // Build animated GIF from flattened opaque RGB PNGs (with explicit alpha_composite safety if RGBA)
     // and run a strict post-encode verification pass on every decoded GIF frame!
@@ -250,11 +254,12 @@ def load_bl(name, boost=False):
 
 seq = []
 for i in range(12):
-    seq.append((f"day-idle-{i}", f"night-idle-{i % 8}", f"dim14-idle-{i % 8}", f"IDLE 10deg/f ({i+1}/12)", 145))
+    label = "NEW MESSAGE" if i >= 6 else "IDLE"
+    seq.append((f"day-idle-{i}", f"night-idle-{i}", f"dim14-idle-{i}", f"{label} 10deg/f ({i+1}/12)", 145))
 for i in range(3):
-    seq.append((f"day-wake-{i}", f"night-idle-{(i+4) % 8}", f"dim14-idle-{(i+4) % 8}", f"WAKE 18deg/f ({i+1}/3)", 145))
+    seq.append((f"day-wake-{i}", f"night-wake-{i}", f"dim14-wake-{i}", f"WAKE 18deg/f ({i+1}/3)", 145))
 for i in range(3):
-    seq.append((f"day-live-{i}", "night-live-0", "dim14-live-0", "LIVE 18deg/f Open Markets", 145))
+    seq.append((f"day-live-{i}", f"night-live-{i}", f"dim14-live-{i}", "LIVE 18deg/f Open Markets", 145))
 seq.append(("day-settled", "night-settled", "dim14-settled", "SETTLED 0deg aperture lock", 1100))
 
 gif_frames = []
@@ -263,7 +268,7 @@ W, H = 432 * 3 + 48, 216 + 76
 for d_name, n_name, m_name, status, dur in seq:
     canvas = Image.new("RGB", (W, H), (8, 14, 10))
     draw = ImageDraw.Draw(canvas)
-    draw.text((12, 8), f"Official G2 Simulator 0.9.5 · main 9ec3af9 (SIMULATOR SPEED · 145ms/f ~6.9fps G2 target) | {status}", fill=(220, 245, 228))
+    draw.text((12, 8), f"${title} · Official G2 Simulator 0.9.5 (SIMULATOR SPEED · 145ms/f ~6.9fps G2 target) | {status}", fill=(220, 245, 228))
     labels = ["DAY (1.5x fine-2)", "NIGHT (1.5x fine-2)", "DIM-14 CRISP (L2 boosted, L1=0)"]
     imgs = [load_bl(d_name, False), load_bl(n_name, False), load_bl(m_name, True)]
     for idx, (lab, im) in enumerate(zip(labels, imgs)):
@@ -274,14 +279,14 @@ for d_name, n_name, m_name, status, dur in seq:
     gif_frames.append(canvas.convert("P", palette=Image.ADAPTIVE, colors=64))
     durations.append(dur)
 
-gif_path = os.path.join(out_dir, "vl-iris-spin.gif")
+gif_path = os.path.join(out_dir, "${folder}-spin.gif")
 gif_frames[0].save(gif_path, save_all=True, append_images=gif_frames[1:], duration=durations, loop=0, optimize=True)
 
 # Post-encode guard: re-open the written GIF and assert EVERY panel of EVERY frame has real non-flat HUD pixels
 # and that consecutive spinning frames change inside the iris region!
 check = Image.open(gif_path)
 assert getattr(check, "n_frames", 1) == len(seq), f"Expected {len(seq)} GIF frames"
-prev_day_iris = None
+prev_iris = [None, None, None]
 iris_diffs = []
 for fi in range(check.n_frames):
     check.seek(fi)
@@ -294,13 +299,18 @@ for fi in range(check.n_frames):
         lit = int((panel[:, :, 1] >= 40).sum())
         if uniq < 2 or dark < panel.shape[0] * panel.shape[1] * 0.5 or lit < 200:
             raise SystemExit(f"GIF GUARD FAILED frame {fi} {p_name}: uniq={uniq} dark={dark} lit={lit}")
-    day_iris = rgb[48+177:48+213, 12+15:12+45, 1]
-    if prev_day_iris is not None and fi < 12:
-        d = int((day_iris != prev_day_iris).sum())
-        if d < 15:
-            raise SystemExit(f"GIF GUARD FAILED frame {fi}: iris did not spin ({d} px diff)")
-        iris_diffs.append(d)
-    prev_day_iris = day_iris.copy()
+        # Nearest-neighbour scaling preserves the exact crop coordinates up to rounding.
+        x1 = int(${iris.x} * 1.5)
+        x2 = int(${iris.x + iris.w} * 1.5)
+        y1 = int((${iris.y} - 144) * 1.5)
+        y2 = int((${iris.y + iris.h} - 144) * 1.5)
+        current = panel[y1:y2, x1:x2, 1]
+        if prev_iris[p_idx] is not None and fi in (*range(1, 12), 13, 14, 16, 17):
+            d = int((current != prev_iris[p_idx]).sum())
+            if d < 15:
+                raise SystemExit(f"GIF GUARD FAILED frame {fi} {p_name}: iris did not spin ({d} px diff)")
+            iris_diffs.append(d)
+        prev_iris[p_idx] = current.copy()
     if fi in (0, 6, 16):
         check.convert("RGB").save(os.path.join(out_dir, f"gif-verify-frame-{fi}.png"))
 
@@ -320,8 +330,9 @@ print(f"GIF_GUARD_OK path={gif_path} bytes={os.path.getsize(gif_path)} frames={c
           const url = new URL(req.url, `http://${host}:${port}`);
           if (req.method === 'GET' && url.pathname === '/') {
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
-            res.end('<!doctype html><meta charset="utf-8"><title>Vector Ledger Frosted Iris G2 Simulator</title>'
+            res.end(`<!doctype html><meta charset="utf-8"><title>${title} Frosted Iris G2 Simulator</title>`
               + '<p id="status">Waiting for official G2 simulator…</p>'
+              + `<script>history.replaceState(null, '', '?style=${styleId}');</script>`
               + '<script type="module" src="/scripts/vl-iris-fixture.mjs"></script>');
             return;
           }
@@ -336,6 +347,7 @@ print(f"GIF_GUARD_OK path={gif_path} bytes={os.path.getsize(gif_path)} frames={c
               const chunks = [];
               for await (const chunk of req) chunks.push(chunk);
               const result = JSON.parse(Buffer.concat(chunks).toString());
+              assert.equal(result.styleId, styleId);
               const motion = verifyMotionAcrossCaptures();
               await buildStripAndGif(result, motion);
               await writeFile(`${output}/results.json`, JSON.stringify({

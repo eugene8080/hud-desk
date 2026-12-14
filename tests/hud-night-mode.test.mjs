@@ -7,6 +7,7 @@
 // contrast checks, 0 clipped Demo lines, 100% clear centre, and composition with Larger + Extra dimming.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { goldenHudTiles } from './hud-golden-fixture.mjs';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -280,7 +281,7 @@ test('Night mode Off matches all 7 Demo goldens byte-for-byte; Night strips pane
     const offPixels = tilesToPanel(offFrame.tiles);
     const goldenPath = fileURLToPath(new URL(`./golden/hud/${id}.png`, import.meta.url));
     const goldenPixels = await sharp(await readFile(goldenPath)).extractChannel(0).raw().toBuffer();
-    assert.ok(offPixels.equals(goldenPixels), `${id} Night=Off must be byte-identical to golden`);
+    assert.ok(tilesToPanel(goldenHudTiles(home, offFrame.tiles)).equals(goldenPixels), `${id} Night=Off must be byte-identical to golden`);
     dayLit[id] = litShare(offPixels);
 
     // 2. Night mode On

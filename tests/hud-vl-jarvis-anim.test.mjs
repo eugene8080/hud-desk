@@ -22,6 +22,7 @@ const load = appLoader({
 const { createHudHome, demoDesign, hudDemoInputs } = load('hud-home/hud-home');
 const { hudData } = load('hud-home/hud-data');
 const { changedTiles, renderStyleFrame } = load('hud-home/hud-render');
+const { leftArcX, veilMessageRows, veilSideWarp } = load('hud-home/styles/veil-meridian');
 const { createHudJarvisAnimator } = load('hud-home/hud-jarvis-anim');
 const {
   FROSTED_IRIS_ACTIVE_STEP_DEG,
@@ -93,8 +94,6 @@ test('Vector Ledger Jarvis sits inside bottom-left MSG last 2 rows (fine-2 only)
   assert.deepEqual(plain(rect), { x: 10, y: 262, w: 178, h: 24 });
   assert.ok(rect.x >= 0 && rect.x + rect.w <= 288 && rect.y >= 144 && rect.y + rect.h <= 288,
     'strictly inside bottom-left quadrant fine-2');
-  // Capital Maven remains untouched at its centered x=184 caliper.
-  assert.equal(HUD_JARVIS_RECTS['capital-maven'].x, 184);
 
   const home = makeHome();
   home.setStyle('vector-ledger');
@@ -186,7 +185,109 @@ test('Vector Ledger Jarvis sits inside bottom-left MSG last 2 rows (fine-2 only)
   }
 });
 
-test('createHudJarvisAnimator enforces 1 in-flight write, defers & coalesces other quadrants during animation, drops stale frames on lag, lands final frame, and supersedes on new input', async () => {
+test('Vector Ledger keeps its shipped iris anchor across message counts and text sizes', () => {
+  const home = makeHome();
+  home.setStyle('vector-ledger');
+  const style = home.style();
+  const design = demoDesign(style.design);
+  const ctx = createCanvas(W, H).getContext('2d');
+  let normalIris;
+  for (const textSize of ['normal', 'large', 'larger']) {
+    for (const mode of ['listening', 'live']) {
+      let initial;
+      for (const count of [0, 1, 6, 7]) {
+        const demo = hudDemoInputs(NOW);
+        const messages = Array.from({ length: count }, (_, row) => ({ from: 'Demo', text: `Message ${count - row}` }));
+        const data = hudData(design, { ...demo, messages, now: NOW, offsetMinutes: 60, modules: MODULES, active: 0, ball: 0 });
+        const { tiles } = renderStyleFrame(style, home.hud, { ctx }, design, data, {
+          bridge: true, demo: true, textSize, now: () => NOW,
+        });
+        const drawn = tilesToFull(paintHudJarvisTiles(tiles, ctx, style.id, { mode, text: 'Open Markets' }, { textSize, irisFrame: 4 }));
+        const rect = HUD_JARVIS_RECTS[style.id];
+        const caption = regionPixels(drawn, rect.x, rect.y + 2, rect.x + rect.w, rect.y + rect.h);
+        if (!initial) initial = caption;
+        assert.deepEqual(caption, initial, `${textSize} ${mode}: the caption is independent of the list`);
+        if (mode === 'listening') {
+          const iris = regionPixels(drawn, rect.x, rect.y + 2, rect.x + 20, rect.y + rect.h);
+          if (!normalIris) normalIris = iris;
+          assert.deepEqual(iris, normalIris, `${textSize}: same iris position as Normal`);
+        }
+      }
+    }
+  }
+});
+
+test('Veil Meridian warps the caption with the message rows while keeping the iris fixed', () => {
+  const { firstY, rowH, rows, cap } = veilMessageRows();
+  const lastY = firstY + (rows - 1) * rowH;
+  const x = Math.round(leftArcX(lastY) + 8);
+  const blank = FINE_TILES.map(tile => new Array(tile.width * tile.height).fill(0));
+  const ctx = createCanvas(W, H).getContext('2d');
+  const render = perspective => tilesToFull(paintHudJarvisTiles(blank, ctx, 'veil-meridian', { mode: 'listening' }, {
+    perspective, irisFrame: 4,
+  }));
+  const off = render('off');
+  const subtle = render('subtle');
+  const full = render('full');
+  for (const [mode, pixels] of [['subtle', subtle], ['full', full]]) {
+    const iris = image => regionPixels(image, x, lastY - 3, x + 20, lastY + 15);
+    assert.deepEqual(iris(pixels), iris(off), `${mode}: iris stays fixed and unwarped`);
+    const warp = veilSideWarp(mode, 'left', x, lastY, 0, 191 - x);
+    assert.ok(cap * warp.minScaleY >= 4.5, `${mode}: cap height stays legible`);
+  }
+  const text = pixels => regionPixels(pixels, x + 25, 208, 191, 249).join(',');
+  assert.equal(new Set([text(off), text(subtle), text(full)]).size, 3, 'all three text warps differ');
+});
+
+for (const [id, rowCounts] of [['capital-maven', [6, 5, 4]], ['rain-archive', [3, 2, 2]], ['phosphor-strata', [4, 3, 3]], ['veil-meridian', [7, 6, 5]], ['smoked-optics', [3, 2, 2]]]) {
+  test(`${id} yields one message row while idle and two while active`, () => {
+    const home = makeHome();
+    home.setStyle(id);
+    const style = home.style();
+    const design = demoDesign(style.design);
+    const ctx = createCanvas(W, H).getContext('2d');
+    for (const [i, textSize] of ['normal', 'large', 'larger'].entries()) {
+      const rowCount = rowCounts[i];
+      const baseWith = (changedRow = -1, count = rowCount) => {
+        const demo = hudDemoInputs(NOW);
+        const messages = Array.from({ length: count }, (_, row) => ({
+          from: '', text: row === changedRow ? '香港市場收盤' : `Budget briefing ${row + 1}`,
+        }));
+        const data = hudData(design, { ...demo, messages, now: NOW, offsetMinutes: 60, modules: MODULES, active: 0, ball: 0 });
+        return renderStyleFrame(style, home.hud, { ctx }, design, data, {
+          bridge: true, demo: true, textSize, now: () => NOW,
+        }).tiles;
+      };
+      const base = baseWith();
+      const penultimateDifferent = baseWith(rowCount - 2);
+      const lastDifferent = baseWith(rowCount - 1);
+      const listen = tiles => paintHudJarvisTiles(tiles, ctx, id, { mode: 'listening' }, { textSize });
+      const active = tiles => paintHudJarvisTiles(tiles, ctx, id, { mode: 'live', text: 'Open Markets' }, { textSize });
+      const idle = listen(base);
+      const rect = HUD_JARVIS_RECTS[id];
+      const box = tiles => regionPixels(tilesToFull(tiles), rect.x, rect.y + rect.h - 19, rect.x + rect.w, rect.y + rect.h);
+      const idleBox = box(idle);
+      assert.ok(idleBox.some(Boolean), `${textSize}: the fixed caption has visible ink`);
+      for (const count of [0, 1, rowCount - 1]) {
+        assert.deepEqual(box(listen(baseWith(-1, count))), idleBox, `${textSize}: caption position is independent of message count ${count}`);
+      }
+      assert.deepEqual(plain(changedTiles(base, idle)), [2], `${textSize}: idle changes only fine-2`);
+      const changed = (a, b) => Array.from(a[2]).flatMap((px, p) => px !== b[2][p] ? [p] : []);
+      const before = changed(base, penultimateDifferent);
+      assert.ok(before.length > 0, `${textSize}: penultimate row is populated`);
+      assert.equal(changed(idle, listen(lastDifferent)).length, 0, `${textSize}: idle clears the entire last row`);
+      assert.deepEqual(changed(idle, listen(penultimateDifferent)), before, `${textSize}: idle preserves the entire penultimate row`);
+      const live = active(base);
+      assert.deepEqual(plain(changedTiles(base, live)), [2], `${textSize}: live changes only fine-2`);
+      assert.equal(changed(live, active(penultimateDifferent)).length, 0, `${textSize}: live clears the penultimate row`);
+      assert.equal(changed(live, active(lastDifferent)).length, 0, `${textSize}: live clears the last row`);
+      const closing = paintHudJarvisTiles(base, ctx, id, { mode: 'listening' }, { textSize, progress: 0 });
+      assert.equal(changed(closing, idle).length, 0, `${textSize}: closing restores the penultimate row`);
+    }
+  });
+}
+
+test('createHudJarvisAnimator enforces 1 in-flight write, defers & coalesces other quadrants during animation, drops stale intermediate frames on BLE lag, lands final frame, and supersedes on new input', async () => {
   let clock = 0;
   let nextTimerId = 1;
   const timers = new Map();

@@ -127,6 +127,16 @@ function layoutFor(size: HudTextSize | undefined): LayoutSpec {
   };
 }
 
+export function archivalMessageRows(size: HudTextSize = 'normal') {
+  const spec = layoutFor(size);
+  const rows = size === 'normal' ? 3 : 2;
+  const lastY = LAYOUT.msgsY + 2 * LAYOUT.msgsPitch;
+  return {
+    x: spec.textLeft, w: spec.msgsMaxRight - spec.textLeft,
+    firstY: lastY - (rows - 1) * spec.msgsPitch, rowH: spec.msgsPitch, cap: spec.msgsCap, rows,
+  };
+}
+
 // Exported calibration constants (all glow/bloom/halo and dot-matrix values are 0 — crisp elements only):
 // - Clock: compact 9.75 px cap (50% of 19.5 px), zero glow.
 // - Option D structure: dot matrix removed (SIDE_VEIL_PEAK = 0, DATUM_THREAD_PEAK = 0); broken 1 px L1 vertical
@@ -704,10 +714,10 @@ export function drawRainArchive(ctx: HudContext, frame: HudStyleFrame): HudRepor
   // 5. Bottom-left: borderless rolling Messages (Normal 3 rows; Large/Larger 2 rows inside Normal vertical band)
   const msgsSlot = byId.get('msgs');
   if (msgsSlot) {
-    const capLines = isScaled ? 2 : 4;
-    const lines = Math.max(1, Math.min(capLines, Number(msgsSlot.lines ?? 3)));
+    const list = archivalMessageRows(frame.textSize);
+    const lines = Math.max(1, Math.min(list.rows, Number(msgsSlot.lines ?? list.rows)));
     const rows = resolveListRows(msgsSlot.field, data).slice(0, lines);
-    const msgsStartY = isScaled ? spec.msgsY + 1 : spec.msgsY;
+    const msgsStartY = list.firstY;
     if (!rows.length) {
       drawMixedText(ctx, hud, ink, report, pxFont, msgsSlot.id, emptyListText(msgsSlot.field, data), spec.textLeft, msgsStartY, spec.msgsCap, spec.msgsMaxRight - spec.textLeft, 'left', Math.max(2, msgsSlot.brightness - 7), 'blexmono', 400);
     } else {

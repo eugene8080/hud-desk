@@ -1,5 +1,5 @@
 // Browser fixture served to the official Even Hub G2 Simulator 0.9.5 by scripts/proto-vl-iris.mjs.
-// Renders Vector Ledger in Demo mode (Day, Night, Extra dimming 14; idle spinning iris, wake,
+// Renders the selected bottom-left Jarvis style in Demo mode (Day, Night, Extra dimming 14; idle spinning iris, wake,
 // live, and settled states) through the real Even Hub SDK and verifies live 1-for-1 quadrant interleaving.
 import {
   CreateStartUpPageContainer, ImageContainerProperty, ImageRawDataUpdate, ImageRawDataUpdateResult,
@@ -11,7 +11,8 @@ import { loadHudFonts } from '../app/src/hud-home/hud-fonts-load.ts';
 import { demoDesign, hudDemoInputs } from '../app/src/hud-home/hud-home.ts';
 import { changedTiles, hudRenderer, renderStyleFrame } from '../app/src/hud-home/hud-render.ts';
 import { createHudJarvisAnimator } from '../app/src/hud-home/hud-jarvis-anim.ts';
-import { vectorLedger } from '../app/src/hud-home/styles/vector-ledger.ts';
+import { HUD_STYLE_FACTORIES } from '../app/src/hud-home/styles/index.ts';
+import { HUD_DESIGN } from '../app/src/hud-home/hud-design.ts';
 import {
   HUD_JARVIS_RECTS, paintHudJarvisTiles, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS,
 } from '../app/src/hud-home/styles/jarvis-panel.ts';
@@ -20,8 +21,9 @@ import { checkPage } from '../app/src/page-limits.ts';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const assert = (value, message) => { if (!value) throw new Error(message); };
 
-const bootstrap = hudRenderer(vectorLedger({ validateDesign: d => d, FONTS: {}, VFONTS: {} }).design);
-const style = vectorLedger(bootstrap);
+const styleId = new URLSearchParams(location.search).get('style') ?? 'vector-ledger';
+const { factory } = HUD_STYLE_FACTORIES.find(({ id }) => id === styleId);
+const style = factory(hudRenderer(HUD_DESIGN));
 const design = demoDesign(style.design);
 const hud = hudRenderer(design);
 const baseNow = Date.UTC(2026, 11, 11, 13, 32);
@@ -33,8 +35,25 @@ canvas.width = SCREEN.width;
 canvas.height = SCREEN.height;
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-const makeBase = ({ night = false, userLevel = INK_MAX, now = baseNow } = {}) => {
+const makeBase = ({ night = false, userLevel = INK_MAX, now = baseNow, newMessage = false } = {}) => {
   const demo = hudDemoInputs(now);
+  if (styleId === 'capital-maven' || styleId === 'veil-meridian') {
+    demo.messages.push(
+      { from: 'Dana', text: 'Call moved to 16:00' },
+      { from: 'Liam', text: 'Build is ready' },
+      { from: 'Maya', text: 'Notes are in the folder' },
+    );
+    if (styleId === 'veil-meridian') demo.messages.push({ from: 'Noah', text: 'The build passed' });
+    demo.unread = demo.messages.length;
+  }
+  if (styleId === 'phosphor-strata') {
+    demo.messages.push({ from: 'Dana', text: 'Call moved to 16:00' });
+    demo.unread = demo.messages.length;
+  }
+  if (newMessage) {
+    demo.messages.unshift({ from: 'Sam', text: 'New message just arrived' });
+    demo.unread++;
+  }
   const data = hudData(design, { ...demo, now, offsetMinutes, modules, active: 0, ball: 0 });
   return renderStyleFrame(style, hud, { ctx }, design, data, {
     bridge: true, demo: true, night, userLevel, now: () => now,
@@ -94,8 +113,8 @@ const nightBase = makeBase({ night: true, userLevel: INK_MAX });
 const dim14Base = makeBase({ night: false, userLevel: 1 });
 const nextMinBase = makeBase({ night: false, userLevel: INK_MAX, now: baseNow + 60_000 });
 
-const rect = HUD_JARVIS_RECTS['vector-ledger'];
-const dim14Sample = paintHudJarvisTiles(dim14Base, ctx, 'vector-ledger', { mode: 'listening' }, { userLevel: 1, progress: 0, irisFrame: 4, idleAnimated: true });
+const rect = HUD_JARVIS_RECTS[styleId];
+const dim14Sample = paintHudJarvisTiles(dim14Base, ctx, styleId, { mode: 'listening' }, { userLevel: 1, progress: 0, irisFrame: 4, idleAnimated: true });
 let dim14L1 = 0, dim14L2 = 0, keepClearLit = 0;
 const fullDim = new Uint8Array(SCREEN.width * SCREEN.height);
 for (const [i, t] of FINE_TILES.entries()) {
@@ -117,60 +136,32 @@ for (let y = ky0; y < ky1; y++) for (let x = kx0; x < kx1; x++) if (fullDim[y * 
 
 await mountPage();
 
-// 1. DAY captures (12 idle frames + 3 wake + 3 live + settled)
+// Each mode shows the same progression and iris poses.
 const fine2Times = [];
-for (let i = 0; i < 4; i++) await sendTile(i, dayBase[i]);
-for (let f = 0; f < 12; f++) {
-  const tiles = paintHudJarvisTiles(dayBase, ctx, 'vector-ledger', { mode: 'listening' }, { userLevel: INK_MAX, progress: 0, irisFrame: f, idleAnimated: true });
-  assert(JSON.stringify(changedTiles(dayBase, tiles)) === '[2]', 'Only fine-2 may change');
-  fine2Times.push(await sendTile(2, tiles[2]));
-  await capture(`day-idle-${f}`);
-}
 const activeState = { mode: 'live', text: 'Open Markets', right: 'LIVE' };
-for (let i = 0; i < 3; i++) {
-  const p = VECTOR_LEDGER_JARVIS_OPEN_STEPS[i];
-  const tiles = paintHudJarvisTiles(dayBase, ctx, 'vector-ledger', activeState, { userLevel: INK_MAX, progress: p, irisFrame: 12 + i, idleAnimated: true });
-  await sendTile(2, tiles[2]);
-  await capture(`day-wake-${i}`);
+for (const [mode, base, night, userLevel] of [
+  ['day', dayBase, false, INK_MAX],
+  ['night', nightBase, true, INK_MAX],
+  ['dim14', dim14Base, false, 1],
+]) {
+  for (let i = 0; i < 4; i++) await sendTile(i, base[i]);
+  const paint = async (name, state, progress, irisFrame) => {
+    const currentBase = name.startsWith('idle-') && irisFrame < 6 ? base : makeBase({ night, userLevel, newMessage: true });
+    const tiles = paintHudJarvisTiles(currentBase, ctx, styleId, state, {
+      night, userLevel, progress, irisFrame, idleAnimated: true,
+    });
+    assert(JSON.stringify(changedTiles(currentBase, tiles)) === '[2]', 'Only fine-2 may change');
+    const ms = await sendTile(2, tiles[2]);
+    if (mode === 'day' && name.startsWith('idle-')) fine2Times.push(ms);
+    await capture(`${mode}-${name}`);
+  };
+  for (let f = 0; f < 12; f++) await paint(`idle-${f}`, { mode: 'listening' }, 0, f);
+  for (let f = 0; f < 3; f++) await paint(`wake-${f}`, activeState, VECTOR_LEDGER_JARVIS_OPEN_STEPS[f], 12 + f);
+  for (let f = 0; f < 3; f++) await paint(`live-${f}`, activeState, 1, 15 + f);
+  await paint('settled', { mode: 'final', text: 'Markets' }, 1, 0);
 }
-for (let i = 0; i < 3; i++) {
-  const tiles = paintHudJarvisTiles(dayBase, ctx, 'vector-ledger', activeState, { userLevel: INK_MAX, progress: 1, irisFrame: 15 + i, idleAnimated: true });
-  await sendTile(2, tiles[2]);
-  await capture(`day-live-${i}`);
-}
-const settledDay = paintHudJarvisTiles(dayBase, ctx, 'vector-ledger', { mode: 'final', text: 'Markets' }, { userLevel: INK_MAX, progress: 1, irisFrame: 0 });
-await sendTile(2, settledDay[2]);
-await capture('day-settled');
 
-// 2. NIGHT captures (8 idle + live + settled)
-for (let i = 0; i < 4; i++) await sendTile(i, nightBase[i]);
-for (let f = 0; f < 8; f++) {
-  const tiles = paintHudJarvisTiles(nightBase, ctx, 'vector-ledger', { mode: 'listening' }, { night: true, userLevel: INK_MAX, progress: 0, irisFrame: f, idleAnimated: true });
-  await sendTile(2, tiles[2]);
-  await capture(`night-idle-${f}`);
-}
-const nightLive = paintHudJarvisTiles(nightBase, ctx, 'vector-ledger', activeState, { night: true, userLevel: INK_MAX, progress: 1, irisFrame: 3, idleAnimated: true });
-await sendTile(2, nightLive[2]);
-await capture('night-live-0');
-const nightSettled = paintHudJarvisTiles(nightBase, ctx, 'vector-ledger', { mode: 'final', text: 'Markets' }, { night: true, userLevel: INK_MAX, progress: 1, irisFrame: 0 });
-await sendTile(2, nightSettled[2]);
-await capture('night-settled');
-
-// 3. DIM-14 CRISP captures (8 idle + live + settled)
-for (let i = 0; i < 4; i++) await sendTile(i, dim14Base[i]);
-for (let f = 0; f < 8; f++) {
-  const tiles = paintHudJarvisTiles(dim14Base, ctx, 'vector-ledger', { mode: 'listening' }, { userLevel: 1, progress: 0, irisFrame: f, idleAnimated: true });
-  await sendTile(2, tiles[2]);
-  await capture(`dim14-idle-${f}`);
-}
-const dim14Live = paintHudJarvisTiles(dim14Base, ctx, 'vector-ledger', activeState, { userLevel: 1, progress: 1, irisFrame: 3, idleAnimated: true });
-await sendTile(2, dim14Live[2]);
-await capture('dim14-live-0');
-const dim14Settled = paintHudJarvisTiles(dim14Base, ctx, 'vector-ledger', { mode: 'final', text: 'Markets' }, { userLevel: 1, progress: 1, irisFrame: 0 });
-await sendTile(2, dim14Settled[2]);
-await capture('dim14-settled');
-
-// 4. Live interleaving verification in the official simulator using createHudJarvisAnimator
+// Check live 1-for-1 interleaving through the official simulator SDK.
 for (let i = 0; i < 4; i++) await sendTile(i, dayBase[i]);
 let concurrent = 0, maxConcurrent = 0, irisTick = 0;
 const order = [];
@@ -207,7 +198,7 @@ await new Promise(resolve => {
         concurrent--;
       });
     }
-    return paintHudJarvisTiles(dayBase, ctx, 'vector-ledger', { mode: 'listening' }, { userLevel: INK_MAX, progress: 0, irisFrame: f, idleAnimated: true })[2];
+    return paintHudJarvisTiles(dayBase, ctx, styleId, { mode: 'listening' }, { userLevel: INK_MAX, progress: 0, irisFrame: f, idleAnimated: true })[2];
   }, { frameMs: 50 });
 });
 await animator.flush();
@@ -216,6 +207,7 @@ fine2Times.sort((a, b) => a - b);
 const med = fine2Times[Math.floor(fine2Times.length / 2)];
 document.getElementById('status').textContent = 'Done';
 await post('/results', JSON.stringify({
+  styleId,
   metrics: {
     simFine2MedianMs: Number(med.toFixed(2)),
     dim14L1,
