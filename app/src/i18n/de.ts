@@ -1206,6 +1206,7 @@ export const de: Record<Key, string> = {
   newsErrorPage: 'Diese Adresse liefert keine lesbare Seite.',
   newsErrorReddit: 'Reddit hat keine Beitragsliste zurückgegeben.',
   newsErrorRedditVerification: "Reddit verlangt eine Bestätigung, dass Sie ein Mensch sind, bevor es die Beiträge anzeigt.",
+  newsErrorRedditNetwork: "Reddits Netzwerkschutz hat diese Anfrage blockiert.",
   newsErrorPrivate: 'Reddit hat keinen privaten Feed zurückgegeben.',
   newsErrorSize: 'Der Feed ist zu groß.',
   newsErrorMissing: 'Die Feed-Adresse wurde nicht gefunden.',

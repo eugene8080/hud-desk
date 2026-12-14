@@ -1209,6 +1209,7 @@ export const zhHant: Record<Key, string> = {
   newsErrorPage: '此網址未傳回可讀取的網頁。',
   newsErrorReddit: 'Reddit 未傳回貼文清單。',
   newsErrorRedditVerification: "Reddit 要求驗證訪客是否為真人，之後才會顯示貼文。",
+  newsErrorRedditNetwork: "Reddit 的網路安全系統封鎖了這個請求。",
   newsErrorPrivate: 'Reddit 未傳回私人訂閱來源。',
   newsErrorSize: '訂閱來源太大，無法讀取。',
   newsErrorMissing: '找不到此訂閱網址。',

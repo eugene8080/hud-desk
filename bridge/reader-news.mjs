@@ -756,13 +756,14 @@ export function createNews(deps) {
               if (!page?.html) return { reason: page?.reason };
               const result = parseRedditListing(page.html, { feedUrl: feed.url });
               if (result?.verification) return { verification: true };
+              if (result?.denied) return { denied: true };
               if (page.url && !redditListingMatches(feed.url, page.url)) return { reason: 'wrong Reddit listing' };
               return { listing: result };
             };
             const compact = await read(listing.href);
             if (compact.verification) throw new FeedError('Reddit requires human verification');
             parsed = compact.listing;
-            let fallback;
+            let fallback, standard;
             if ((!parsed && !compact.reason) || (parsed?.html && parsed.items.length < 25)) {
               const json = new URL(feed.url);
               json.pathname = json.pathname.replace(/\/$/, '.json');
@@ -771,12 +772,13 @@ export function createNews(deps) {
               fallback = await read(json.href);
               if (!parsed || fallback.listing?.items.length > parsed.items.length) parsed = fallback.listing;
               if (!parsed && !fallback.verification && !compact.reason) {
-                const standard = await read(feed.url);
+                standard = await read(feed.url);
                 parsed = standard.listing;
                 if (standard.verification) throw new FeedError('Reddit requires human verification');
               }
             }
             if (!parsed && fallback?.verification) throw new FeedError('Reddit requires human verification');
+            if (!parsed && (compact.denied || fallback?.denied || standard?.denied)) throw new FeedError('Reddit blocked this browser request');
             if (!parsed && compact.reason) throw Object.assign(new Error('chrome'), { chromeReason: compact.reason });
             via = 'chrome';
             http = 200;
@@ -791,6 +793,7 @@ export function createNews(deps) {
             http = answer.status ?? 200;
             parsed = parseRedditListing(answer.bytes, { privateFeed, feedUrl: privateFeed ? undefined : feed.url });
             if (parsed?.verification) throw new FeedError('Reddit requires human verification');
+            if (parsed?.denied) throw new FeedError('Reddit blocked this browser request');
             via = 'fetch';
           }
           if (!parsed) throw new FeedError(privateFeed ? 'private Reddit feed unavailable' : 'Reddit returned no post list');

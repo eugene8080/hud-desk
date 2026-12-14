@@ -123,7 +123,7 @@ test('Reddit refresh recovers a sparse Chrome listing through JSON and identifie
   assert.equal(json.url, 'https://www.reddit.com/r/fixture_garden/new.json?limit=25&raw_json=1');
   const children = Array.from({ length: 26 }, (_, i) => ({ kind: 't3', data: { title: `Plant ${i}`,
     permalink: `/r/${i === 25 ? 'fictional_other' : 'fixture_garden'}/comments/plant${i}/` } }));
-  assert.equal((await deliver(json, json.url, `<html><body><pre>${JSON.stringify({ data: { children } })}</pre></body></html>`)).status, 200);
+  assert.equal((await deliver(json, json.url, `<html><body><section><pre><code>${JSON.stringify({ kind: 'Listing', data: { children } })}</code></pre></section></body></html>`)).status, 200);
   const page = await h.get(`${route}/list?feed=${feed.id}&size=40`);
   assert.equal(page.data.total, 25);
   assert.match(page.data.items[0].title, /^Plant /);
@@ -134,6 +134,41 @@ test('Reddit refresh recovers a sparse Chrome listing through JSON and identifie
   const error = await until(async () => (await h.get(route)).data.feeds.find(row => row.id === blocked.id)?.error);
   assert.equal(error, 'Reddit requires human verification');
   assert.equal((await poll()).data.pending.length, 0);
+});
+
+test('Reddit lists standalone post titles and reports network denial separately from the upload status', async t => {
+  const logs = [];
+  const h = await fixture(t, { paths: [], log: line => logs.push(line) });
+  const jobs = '/api/reader/browser-jobs';
+  const route = '/api/reader/news';
+  const poll = () => h.send(jobs, { action: 'poll-profile', profileId: PROFILE });
+  const deliver = async html => {
+    const pending = await until(async () => (await poll()).data.pending[0]);
+    const { job } = (await h.send(jobs, { action: 'claim', jobId: pending.id, profileId: PROFILE })).data;
+    const page = await h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: job.url, html });
+    assert.equal(page.status, 200);
+  };
+  const denied = "<html><body><div><div class='font-bold'>You've been blocked by network security.</div><a href='https://support.reddithelp.com/hc/en-us/requests/new'>Support</a></div></body></html>";
+  await poll();
+  const { data: { feeds: [feed] } } = await h.post(`${route}/settings`, { add: { url: REDDIT_LIST } });
+  await deliver(denied);
+  await deliver(denied);
+  const titles = `<html><body><main><h3><a href="${REDDIT_POST}">Garden notes</a></h3>
+    <a data-testid="post-title" href="${REDDIT_POST}">Duplicate</a>
+    <aside><h2><a href="/r/fixture_garden/comments/notice/">Sidebar</a></h2></aside>
+    <a slot="title" href="/r/fixture_books/comments/other/">Other community</a>
+    <a href="/r/fixture_garden/comments/thread/">Generic content link</a></main></body></html>`;
+  await deliver(titles);
+  const list = (await h.get(`${route}/list?feed=${feed.id}`)).data;
+  assert.deepEqual(list.items.map(item => item.title), ['Garden notes']);
+  assert.ok(logs.some(line => /listing=denied articles=0/.test(line)));
+
+  const { data: { feeds: [, blocked] } } = await h.post(`${route}/settings`, { add: { url: 'https://www.reddit.com/r/fixture_books/' } });
+  await deliver(denied);
+  await deliver(denied);
+  await deliver(denied);
+  const error = await until(async () => (await h.get(route)).data.feeds.find(row => row.id === blocked.id)?.error);
+  assert.equal(error, 'Reddit blocked this browser request');
 });
 
 test('public Reddit direct fetch permits canonical spelling redirects only for the same listing', async t => {

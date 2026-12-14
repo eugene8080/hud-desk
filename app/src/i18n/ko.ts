@@ -1207,6 +1207,7 @@ export const ko: Record<Key, string> = {
   newsErrorPage: '이 주소에서 읽을 수 있는 페이지를 가져오지 못했습니다.',
   newsErrorReddit: 'Reddit에서 게시물 목록을 가져오지 못했습니다.',
   newsErrorRedditVerification: "Reddit에서 게시물을 표시하기 전에 사람이 접속했는지 확인을 요청했습니다.",
+  newsErrorRedditNetwork: "Reddit 네트워크 보안이 이 요청을 차단했습니다.",
   newsErrorPrivate: 'Reddit에서 비공개 피드를 가져오지 못했습니다.',
   newsErrorSize: '피드가 너무 커서 읽을 수 없습니다.',
   newsErrorMissing: '피드 주소를 찾을 수 없습니다.',

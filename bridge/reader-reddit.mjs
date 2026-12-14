@@ -133,10 +133,11 @@ function htmlPost(node) {
   if (node.hasAttribute('is-promoted') || node.classList.contains('promoted')) return null;
   const old = node.classList.contains('link');
   const titleNode = node.querySelector(old ? 'a.title' : '[slot="title"], [slot="full-post-link"]');
+  const titleLink = titleNode?.matches('a[href]') ? titleNode : titleNode?.querySelector('a[href]');
   const type = attr(node, 'post-type');
   const destination = type === 'text' ? '' : attr(node, 'content-href') || (old ? attr(titleNode, 'href') : '');
   return postItem({ title: attr(node, 'post-title') || titleNode?.textContent,
-    permalink: attr(node, 'permalink') || attr(node, 'data-permalink') || attr(titleNode, 'href'),
+    permalink: attr(node, 'permalink') || attr(node, 'data-permalink') || attr(titleLink, 'href'),
     destination, media: htmlMedia(node, type, destination),
     subreddit: attr(node, 'subreddit-name') || attr(node, 'subreddit-prefixed-name') || attr(node, 'data-subreddit'),
     date: dateOf(attr(node, 'created-timestamp') || attr(node.querySelector('time'), 'datetime')),
@@ -202,9 +203,37 @@ function payload(bytes) {
   if (/^[\[{]/.test(source)) return { json: JSON.parse(source) };
   if (/^(?:<\?xml[^>]*>\s*)?<(?:rss|feed)\b/i.test(source) && !/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(source)) return { rss: source };
   const { document } = parseHTML(source);
-  const pre = document.querySelector('body > pre')?.textContent?.trim();
-  if (pre && /^[\[{]/.test(pre)) return { json: JSON.parse(pre) };
+  // The browser or a JSON viewer can put the response inside a display wrapper.
+  // Try the visible JSON text without letting an unrelated code sample suppress the HTML listing.
+  if (document.querySelector('shreddit-post, #siteTable, shreddit-comment')) return { document };
+  const isListing = value => value?.kind === 'Listing' || Array.isArray(value?.data?.children);
+  for (const node of document.querySelectorAll('body pre')) {
+    const candidate = node.textContent.replace(/^\ufeff/, '').trim();
+    if (!/^[\[{]/.test(candidate)) continue;
+    try {
+      const value = JSON.parse(candidate);
+      if (isListing(value) || (Array.isArray(value) && isListing(value[0])) || value?.error === 403) {
+        return { json: value };
+      }
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+  }
   return { document };
+}
+
+function htmlListing(document) {
+  const cards = [...document.querySelectorAll('shreddit-post, #siteTable > .thing.link')];
+  const items = cards.map(htmlPost).filter(Boolean);
+  if (items.length) return items;
+  const links = document.querySelectorAll('main a[slot="title"], main a[data-testid="post-title"], main a[slot="full-post-link"], main h2 a, main h3 a');
+  // A card can contain its own title, body links and a nested crosspost. Read standalone titles only.
+  for (const link of links) {
+    if (link.closest('shreddit-post, [is-promoted], .promoted, shreddit-comment, nav, aside')) continue;
+    const item = postItem({ title: link.textContent.trim() || attr(link, 'aria-label'), permalink: attr(link, 'href') });
+    if (item) items.push(item);
+  }
+  return items.length || document.querySelector('#siteTable') ? items : null;
 }
 
 export function redditListingMatches(expected, actual) {
@@ -225,12 +254,26 @@ export function parseRedditListing(bytes, { privateFeed = false, feedUrl } = {})
     return { items: [], verification: true };
   }
   if (privateFeed && !rss && !Array.isArray(json?.data?.children)) return null; // A sign-in or error page is not the private front page.
-  if (!rss && !Array.isArray(json?.data?.children) && !document?.querySelector('shreddit-post, #siteTable')) return null;
-  const items = rss ? rssItems(rss) : json ? (json.data?.children ?? []).filter(item => item.kind === 't3').map(item => jsonPost(item.data))
-    : [...document.querySelectorAll('shreddit-post, #siteTable > .thing.link')].map(htmlPost);
+  const items = rss ? rssItems(rss) : Array.isArray(json?.data?.children)
+    ? json.data.children.filter(item => item?.kind === 't3').map(item => jsonPost(item.data))
+    : document && htmlListing(document);
+  if (!items) {
+    // This is Reddit's rendered access page, which can be uploaded to the bridge with HTTP 200.
+    if (!privateFeed && (json?.error === 403 || (document?.body?.textContent ?? '').includes("You've been blocked by network security."))) {
+      return { items: [], denied: true };
+    }
+    return null;
+  }
   const community = feedUrl && new URL(feedUrl).pathname.split('/')[2];
-  return { items: items.filter(item => item && (!community || new URL(item.link).pathname.split('/')[2] === community))
-    .slice(0, MAX_POSTS), html: !!document };
+  const accepted = new Map();
+  for (const item of items) {
+    if (item && (!community || POST.exec(new URL(item.link).pathname)?.[1] === community) && !accepted.has(item.link)) {
+      accepted.set(item.link, item);
+    }
+    if (accepted.size === MAX_POSTS) break;
+  }
+  if (items.length && !accepted.size) return null;
+  return { items: [...accepted.values()], html: !!document, format: document ? 'html' : rss ? 'rss' : 'json' };
 }
 
 // Reddit returns Markdown escapes in JSON and entities in both JSON and HTML. Protect angle

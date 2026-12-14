@@ -1207,6 +1207,7 @@ export const it: Record<Key, string> = {
   newsErrorPage: 'Questo indirizzo non ha restituito una pagina leggibile.',
   newsErrorReddit: 'Reddit non ha restituito un elenco di post.',
   newsErrorRedditVerification: "Reddit richiede una verifica umana prima di mostrare i post.",
+  newsErrorRedditNetwork: "La sicurezza di rete di Reddit ha bloccato questa richiesta.",
   newsErrorPrivate: 'Reddit non ha restituito un feed privato.',
   newsErrorSize: 'Il feed è troppo grande.',
   newsErrorMissing: 'Impossibile trovare l’indirizzo del feed.',

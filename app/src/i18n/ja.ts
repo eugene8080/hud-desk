@@ -1200,6 +1200,7 @@ export const ja: Record<Key, string> = {
   newsErrorPage: 'このアドレスから読み取れるページが返りませんでした。',
   newsErrorReddit: 'Redditから投稿一覧が返りませんでした。',
   newsErrorRedditVerification: "Reddit は投稿を表示する前に、人間によるアクセスかどうかの確認を求めました。",
+  newsErrorRedditNetwork: "Reddit のネットワーク保護がこのリクエストをブロックしました。",
   newsErrorPrivate: 'Redditから非公開フィードが返りませんでした。',
   newsErrorSize: 'フィードが大きすぎて読み取れません。',
   newsErrorMissing: 'フィードのアドレスが見つかりませんでした。',
