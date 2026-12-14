@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker twin-band-concepts (Antigravity Gemini 4 Neon, task `task_a69dc8777135`, NOT merged). Created
+concept art and hardware-exact twin-band G2 specs for four original aviation / Blade Runner / cyberpunk HUD directions
+(**01 Vector Canopy**, **02 Spinner Deck**, **03 Meridian Reticle**, **04 Cyber Tachymeter**) in pure-stroke Vector
+Ledger / Capital Maven style (zero fills, zero native text containers). Each draws strictly inside two horizontally
+centred image boxes: one **Slow band** (`288 × 88` = `25,344 B`, `~140 ms`, holding time, date, weather, 7 swappable
+dials, 1 or 2 bars, and swappable message & code unread icons with zero text lists) and one **Fast band** (`192 × 54` to
+`192 × 60` = `10,368–11,520 B`, `~122 ms` / `~8.1 fps`, holding the animated module selector and Hey Jarvis listening,
+opening, live words, and result), balanced 2 Slow-Top/Fast-Bottom (`01`, `04`) and 2 Fast-Top/Slow-Bottom (`02`, `03`),
+totalling `35.7–36.9 KB` first paint (`-77.8%` to `-78.5%` vs four full quadrants). Verified programmatically across all
+rendered Day, Jarvis, Fast-band animation, and Deep Extra dimming 14 (`hud-crisp.ts` solid `L2`) frames: `0` pixels
+outside the two boxes, `0` pixels inside `180 × 110` `keepClear` (`140–144 px` continuous full-width central clear
+corridor, `97.3–98.1%` clear glass), `0` `L1` pixels at Dim-14 (`L2 = 3,196–4,424 px` using HUD Desk's own `scientifica`,
+`Gohu`, `Blex Mono 14`, and bundled OFL fonts), and Demo/invented fixtures only. Sent the G2-scale 2×2 contact sheet
+first and then all four per-concept presentation boards (POV waveguide mood frame, 2× 2-box map, 2× 16-level Day, 2×
+Deep Dimming 14 crisp, and dual 5-frame Module Move + Hey Jarvis Day/Dim-14 strips) to Telegram; exported all PNGs and
+an offline HTML gallery to `%OneDrive%\Documents Personal\HUD Desk exports\HUD twin-band concepts\` and documented box
+rectangles, placement, contents, and update rates in [docs/hud-home/twin-band-concepts.md](hud-home/twin-band-concepts.md).
+Concept work only on merged `main` `e3e0bf0`: no app code changed, no beta, push, or merge. Open: Eugene's direction
+pick, coordinator merge.
+
 2026-12-14 UTC beta 1.0.343 (app only, bridge 1.0.334): worker usage-labels (Codex GPT-6.2 Sol, 51fae2e) merged: one shared usage label map with the reset interval for all 11 usage fields in all seven styles (Eugene: Archival Index showed CX, CR and AG without their interval; Smoked Optics, Veil Meridian and Prism Chassis had the same gaps); seven HUD goldens refreshed. Same day: the minimalist three-box concepts were rejected and a two-band aviation concept worker (twin-band-concepts) started. Full suite 2,128 passed, 2 skipped (worker). Open: his G2 check.
 
 2026-12-14 UTC worker usage-labels (Codex GPT-6.2 Sol, task `task_85484a121d11`, NOT merged). All seven HUDs

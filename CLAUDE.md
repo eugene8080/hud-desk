@@ -111,6 +111,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker twin-band-concepts (Antigravity Gemini 4 Neon, task `task_a69dc8777135`, NOT merged): four
+  original aviation / Blade Runner / cyberpunk twin-band HUD concepts (`01 Vector Canopy`, `02 Spinner Deck`, `03 Meridian
+  Reticle`, `04 Cyber Tachymeter`) — strictly 2 centred boxes (`Slow 288×88` with 7 swappable dials, 1–2 bars, msg/code
+  icons, time/date/weather + `Fast <=192×60` at `~8.1 fps` with module selector & Hey Jarvis; 2 Slow-Top/Fast-Bottom, 2
+  Fast-Top/Slow-Bottom; `35.7–36.9 KB` total `-78%`, `0` fills, `0` native text, `0 px` outside boxes or in `keepClear`,
+  verified `hud-crisp.ts` Dim-14 solid `L2`, `L1 = 0`). G2 contact sheet + 4 per-concept boards sent to Telegram and
+  exported to `%OneDrive%\Documents Personal\HUD Desk exports\HUD twin-band concepts\`; specs in
+  [docs/hud-home/twin-band-concepts.md](docs/hud-home/twin-band-concepts.md). Open: Eugene's pick and merge.
 - 2026-12-14 UTC beta 1.0.343 (app only, bridge 1.0.334): usage labels show their reset period in every style.
 - 2026-12-14 UTC worker usage-labels (Codex GPT-6.2 Sol, task `task_85484a121d11`, NOT merged): all seven HUD
   styles use the shared provider and reset interval labels. Archival Index's official simulator screenshot went to
