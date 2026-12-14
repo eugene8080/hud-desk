@@ -15653,4 +15653,28 @@ test('Jarvis opening animation: unchanged bootstrap, animates while connecting, 
   assert.equal(hOff.images.filter(i => i.containerName === 'boot-jarvis').length, 0,
     'switch off sends zero boot-jarvis frames');
   assert.equal(hOff.pages[1].containerTotalNum, 6, 'first real screen follows bootstrap directly');
+
+  // 3. Diagnostics OK startup timing with simulated BLE startup latency: switch ON overlaps bootstrap
+  //    with network connect so start-to-first-screen is <= switch OFF (no startup slow-down).
+  const parseDiagOk = text => {
+    const m = /^OK (\d+)ms[\s\S]*\nh(\d+) t(\d+) c(\d+) d(\d+)/.exec(text);
+    assert.ok(m, `unexpected diagOk: ${text}`);
+    return { total: Number(m[1]), draw: Number(m[5]) };
+  };
+  const hTimedOff = await moduleHarness({
+    paired: true,
+    capabilitiesDelay: 110,
+    capabilities: { modules: ['coding', 'email'] },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'coding', 'boot-anim': 'off' },
+  });
+  const timedOff = parseDiagOk(await waitDiag(hTimedOff, /\nThreads: 15\nh\d+ t\d+ c\d+ d\d+/));
+  const hTimedOn = await moduleHarness({
+    paired: true,
+    capabilitiesDelay: 110,
+    capabilities: { modules: ['coding', 'email'] },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'coding', 'boot-anim': 'on' },
+  });
+  const timedOn = parseDiagOk(await waitDiag(hTimedOn, /\nThreads: 15\nh\d+ t\d+ c\d+ d\d+/));
+  assert.ok(timedOn.total <= timedOff.total + 30,
+    `Opening animation must not slow startup (ON=${timedOn.total}ms vs OFF=${timedOff.total}ms)`);
 });
