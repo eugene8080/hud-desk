@@ -796,6 +796,11 @@ const HUD = (() => {
         if (now < r) return { value: r - now, short: "RISE" };
         if (now < s) return { value: s - now, short: "SET" };
         return { value: 1440 - now + r, short: "RISE" }; } },
+    { id: "sun.progress", group: "Time", label: "Daylight", short: "SUN", type: "pct",
+      get: (d) => { const now = nowMin(d), r = hm(d.weather && d.weather.sunrise), s = hm(d.weather && d.weather.sunset);
+        if (r == null || s == null || s <= r) return null;
+        if (now < r || now > s) return { value: null, text: "NIGHT" };
+        return ((now - r) / (s - r)) * 100; } },
     { id: "day.rose", group: "Time", label: "Day rose (time of day, meetings, sunrise and sunset)", short: "DAY", type: "rose" },
 
     { id: "meeting.in", group: "Calendar", label: "Time to next meeting", short: "MTG", type: "dur", max: 60,

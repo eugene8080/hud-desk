@@ -85,6 +85,7 @@ the same usage labels from the field catalogue. Narrow label columns can omit th
 | `time.zone` | World clock | the city code | clock | 0-1440 min | `city`: NYC LAX LON PAR DXB SIN HKG TYO SYD UTC |
 | `date` | Date (`FRI 11 DEC`) | DATE | text | | |
 | `sun.next` | Sunrise / sunset countdown | RISE or SET | dur | 0-720 min | |
+| `sun.progress` | Daylight (sunrise to sunset) | SUN | pct | 0-100% | NIGHT after sunset / before sunrise |
 | `day.rose` | Day rose: time of day, meetings, sunrise and sunset (the `arc` kind only) | DAY | rose | | |
 | `meeting.in` | Time to next meeting | MTG | dur | 0-60 min | |
 | `meeting.title` | Next meeting | NEXT | text | | |
