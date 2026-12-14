@@ -184,7 +184,7 @@ test('Vector Ledger Jarvis sits inside bottom-left MSG last 2 rows (fine-2 only)
   }
 });
 
-for (const [id, rowCounts] of [['capital-maven', [6, 5, 4]]]) {
+for (const [id, rowCounts] of [['capital-maven', [6, 5, 4]], ['rain-archive', [3, 2, 2]]]) {
   test(`${id} yields one message row while idle and two while active`, () => {
     const home = makeHome();
     home.setStyle(id);

@@ -13,6 +13,7 @@ import {
 } from './frosted-iris';
 import { PRISM_NIGHT_OUTLINE_LEVEL, prismHomography } from './prism-chassis';
 import { DEFAULT_SMOKED_TWIN_BAND_ORDER, DEFAULT_SMOKED_TWIN_JARVIS_LOOK, drawSmokedTwinJarvis, smokedTwinLayout } from './smoked-twin-jarvis';
+import { archivalMessageRows } from './rain-archive';
 import type { HudStyleId } from './types';
 
 export type HudJarvisMode = 'listening' | 'live' | 'final' | 'followup';
@@ -55,7 +56,7 @@ const H = SCREEN.height;
 export const HUD_JARVIS_RECTS: Record<HudStyleId, { x: number; y: number; w: number; h: number }> = {
   'vector-ledger':   { x: 10, y: 262, w: 178, h: 24 },
   'capital-maven':   capitalMavenJarvisLayout('normal', false).rect,
-  'rain-archive':    { x: 164, y: 21, w: 248, h: 20 },
+  'rain-archive':    archivalJarvisLayout('normal', false).rect,
   'smoked-optics':   { x: 184, y: 13, w: 208, h: 18 },
   'phosphor-strata': { x: 184, y: 16, w: 208, h: 20 },
   'veil-meridian':   { x: 186, y: 42, w: 204, h: 22 },
@@ -86,6 +87,11 @@ function capitalMavenJarvisLayout(textSize: HudTextSize, idle: boolean) {
   return blexMsgJarvisLayout(x0, w, yTop + titleH + 3.5, rowH, capLines, cap, idle);
 }
 
+function archivalJarvisLayout(textSize: HudTextSize, idle: boolean) {
+  const { x, w, firstY, rowH, rows, cap } = archivalMessageRows(textSize);
+  return blexMsgJarvisLayout(x, w, firstY, rowH, rows, cap, idle);
+}
+
 function blexMsgJarvisLayout(x0: number, w: number, firstY: number, rowH: number, rows: number, cap: number, idle: boolean) {
   const r1Cy = firstY + (rows - 2) * rowH;
   const r2Cy = r1Cy + rowH;
@@ -109,6 +115,7 @@ const msgJarvisLayouts = new Map<HudStyleId, (size: HudTextSize, idle: boolean) 
     ...vectorLedgerMsgJarvisLayout(size), cap: size === 'normal' ? 0 : size === 'larger' ? 6.8 : 6,
   })],
   ['capital-maven', capitalMavenJarvisLayout],
+  ['rain-archive', archivalJarvisLayout],
 ]);
 
 export const hasBottomLeftJarvis = (styleId: HudStyleId): boolean => msgJarvisLayouts.has(styleId);
@@ -151,8 +158,11 @@ export function hudJarvisPalette(style: HudStyleId, night: boolean, design?: Hud
       return { label: scale(15), body: scale(14), rule: scale(5), mark: scale(11) };
     }
     case 'rain-archive': {
-      const title = slotInk('mtg_title', 14);
-      return { label: title, body: title, rule: Math.max(2, title - 4), mark: Math.max(2, title - 4) };
+      const messages = slotInk('msgs', 13);
+      return {
+        label: messages, body: Math.max(2, messages - 3),
+        rule: Math.max(2, messages - 8), mark: Math.max(2, messages - 2),
+      };
     }
     case 'smoked-optics': {
       const label = slotInk('mtg_in', 15);
@@ -453,42 +463,6 @@ function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, 
       ink, palette, isListen, dim, crisp, text, right, progress,
       irisFrame: opts.irisFrame, idleAnimated: opts.idleAnimated,
     });
-  } else if (styleId === 'rain-archive') {
-    // Round 2 Archival Index: borderless single line on baseline y=32 locked to DESIGN REVIEW · 28M (y=27..32) & clock 14:32 (y=33).
-    const cx = 288;
-    const baseY = 32;
-    const maxW = 240;
-    const cap = +(5.5 * k).toFixed(2);
-    ctx.font = fontCss('blexmono', cap, 400);
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-
-    const suffix = right ? ` · ${right.toUpperCase()}` : '';
-    const prefix = '— JARVIS · ';
-    const endDash = ' —';
-    const fixedW = ctx.measureText(prefix + suffix + endDash).width;
-    const bodyTxt = fitText(ctx, isListen ? 'LISTENING' : (text || 'SPEAK…').toUpperCase(), maxW - fixedW);
-    const fullW = ctx.measureText(`${prefix}${bodyTxt}${suffix}${endDash}`).width;
-    let pen = Math.round(cx - fullW / 2);
-
-    const drawSeg = (s: string, lv: number) => {
-      ctx.fillStyle = ink(lv);
-      ctx.fillText(s, pen, baseY);
-      const w = ctx.measureText(s).width;
-      pen += w;
-      return w;
-    };
-    drawSeg('— ', palette.rule);
-    const jStart = pen;
-    const jW = drawSeg('JARVIS', tagLevel);
-    // 1 px archival index underline strictly beneath JARVIS (echoing the bottom rail active underline)
-    ctx.fillStyle = ink(palette.rule);
-    ctx.fillRect(Math.round(jStart), baseY + 3, Math.round(jW), 1);
-
-    drawSeg(' · ', palette.mark);
-    drawSeg(bodyTxt, bodyLevel);
-    if (suffix) drawSeg(suffix, bodyLevel);
-    drawSeg(' —', palette.rule);
   } else if (styleId === 'smoked-optics') {
     // Round 2 Smoked Optics: text-first on baseline y=23 (DESIGN REVIEW / IN 28M / date); IN 28M-matched micro-pill y=15..26 around JARVIS only.
     const cx = 288;

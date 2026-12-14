@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Archival Index Jarvis
+  moves to fixed Blex Mono message rows with the shared Frosted Iris and `fine-2` animator. Guarded Day, Night
+  and Dim-14 frames and a new-message GIF went to Telegram. Open: physical G2 check and coordinator merge.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Capital Maven Jarvis moves
   to the bottom-left message rows, with the Frosted Iris, matching Blex Mono text and the shared `fine-2` animator.
   The latest message row yields in idle, and the last two yield while active. Day, Night and Dim-14 simulator frames

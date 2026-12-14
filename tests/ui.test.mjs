@@ -6560,7 +6560,7 @@ test('HUD repaint, minute tick, Jarvis animation and battery poll share one SDK 
   }
 });
 
-for (const styleId of ['vector-ledger', 'capital-maven']) {
+for (const styleId of ['vector-ledger', 'capital-maven', 'rain-archive']) {
   test(`${styleId} Frosted Iris spins idle, interleaves HUD updates, respects the animation switch and pauses while hidden`, async () => {
     let now = Date.parse('2026-12-14T13:31:00Z');
     const h = await harness(3, true, 'tap', '', 0, false, '', '', '', {
@@ -6605,7 +6605,10 @@ for (const styleId of ['vector-ledger', 'capital-maven']) {
       if (entry) { h.timeouts.delete(entry[0]); entry[1].fn(); await h.flush(); }
     }
     const afterClock = h.images.slice(beforeClock).map(w => w.containerName);
-    assert.ok(afterClock.some(name => name !== 'fine-2'), `non-Jarvis quadrant interleaved within 2 frames (got ${afterClock.join(', ')})`);
+    // The software canvas skips the outline-font clock used by Archival Index.
+    if (styleId !== 'rain-archive') {
+      assert.ok(afterClock.some(name => name !== 'fine-2'), `non-Jarvis quadrant interleaved within 2 frames (got ${afterClock.join(', ')})`);
+    }
     assert.ok(afterClock.includes('fine-2'), `iris fine-2 kept spinning alongside update (got ${afterClock.join(', ')})`);
 
     const beforeRail = h.images.length;
@@ -6616,7 +6619,8 @@ for (const styleId of ['vector-ledger', 'capital-maven']) {
       if (entry) { h.timeouts.delete(entry[0]); entry[1].fn(); await h.flush(); }
     }
     const afterRail = h.images.slice(beforeRail).map(w => w.containerName);
-    assert.ok(afterRail.includes('fine-0'), `rail scroll fine-0 interleaved within 2 frames (got ${afterRail.join(', ')})`);
+    const otherRailTile = styleId === 'rain-archive' ? 'fine-3' : 'fine-0';
+    assert.ok(afterRail.includes(otherRailTile), `rail scroll ${otherRailTile} interleaved within 2 frames (got ${afterRail.join(', ')})`);
     assert.ok(afterRail.includes('fine-2'), `iris fine-2 kept spinning alongside rail scroll (got ${afterRail.join(', ')})`);
 
     // 4. Turning off "Animate idle Jarvis mark" stops the idle spin and saves 'off'.

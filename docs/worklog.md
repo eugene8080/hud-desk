@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Moved Archival Index's
+Jarvis from the top caption into the lower-left Blex Mono Messages rows. The iris stays anchored across animation
+states, incoming messages and all three text sizes. Normal has two rows above idle and one above active. Large
+and Larger have one above idle and give both rows to Jarvis when active. Official G2 Simulator 0.9.5 on `main`
+`aefc76a` captured 57 flattened frames in Day, Night and Extra dimming 14 and a 19-frame GIF with a message
+arriving during idle. Day idle iris changed 76–100 px per frame. Dim-14 L1 and keepClear lit pixels were both 0.
+The `fine-2` simulator median was 16.6 ms and there was one in-flight SDK write with fair interleaving. Updated
+the Archival Index golden. The guarded strip and GIF went to Telegram labelled simulator speed. Physical G2
+check and coordinator merge remain open.
+
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Moved Capital Maven's
 Jarvis from under the top rail into `fine-2`. The six usage bars stay above the message list. The Blex Mono
 caption takes the last message row while idle and the last two while waking, live or settled. Closing restores
