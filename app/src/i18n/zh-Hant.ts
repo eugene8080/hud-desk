@@ -1009,6 +1009,8 @@ export const zhHant: Record<Key, string> = {
   hudElReadout: '讀數',
   hudElBlock: '區塊',
   hudElHeader: '頂欄',
+  hudElLadder: '刻度條',
+  hudElPills: '狀態膠囊',
   hudElModuleBar: '模組列',
   hudSlotRow: '{0}{1}：{2}',
   hudStyleLabel: 'HUD 風格',

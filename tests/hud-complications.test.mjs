@@ -474,7 +474,8 @@ test('styles: the picker switches style; each style keeps its own overrides and 
     [['vector-ledger', 'Vector Ledger', 1, 'v1.2'], ['capital-maven', 'Capital Maven', 1, 'Capital Maven'],
       ['rain-archive', 'Archival Index', 2, 'Archival Index'], ['smoked-optics', 'Smoked Optics', 2, 'Smoked Optics'],
       ['phosphor-strata', 'Phosphor Strata', 2, 'Phosphor Strata'], ['veil-meridian', 'Veil Meridian', 2, 'Veil Meridian'],
-      ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis'], ['smoked-twin', 'Smoked Twin', 2, 'Smoked Twin']]);
+      ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis'], ['smoked-twin', 'Smoked Twin', 2, 'Smoked Twin'],
+      ['sodium-haze', 'Sodium Haze', 2, 'Sodium Haze']]);
   hud.setOverrides({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
   assert.equal(hud.setStyle('rain-archive'), true);
   assert.equal(hud.base.name, 'Archival Index');
@@ -596,7 +597,7 @@ test('every registered HUD style groups repeated slots under one heading, number
       'hudKindDials', 'hudKindReadouts', 'hudKindBars', 'hudKindLists', 'hudKindArcs', 'hudSlotGroup',
       'hudBandUpperLeft', 'hudBandUpperRight', 'hudBandMiddleLeft', 'hudBandMiddleRight',
       'hudBandLowerLeft', 'hudBandLowerRight', 'hudBandLower', 'hudBandCentre',
-      'hudElBoxes', 'hudElClock', 'hudElReadout', 'hudElBlock', 'hudElHeader', 'hudElModuleBar',
+      'hudElBoxes', 'hudElClock', 'hudElReadout', 'hudElBlock', 'hudElHeader', 'hudElLadder', 'hudElPills', 'hudElModuleBar',
     ]) {
       assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `${lang}.${k}`);
     }
@@ -678,6 +679,16 @@ test('every registered HUD style groups repeated slots under one heading, number
       ['Module bar', ['modules']],
       ['Centre header', ['clock', 'date', 'wx_temp', 'wx_cond', 'msg_cnt', 'code_cnt']],
       ['Centre bars', ['bar_1', 'bar_2', 'bar_3', 'bar_4', 'bar_5', 'bar_6']],
+    ],
+    'sodium-haze': [
+      ['Centre clock', ['clock', 'date']],
+      ['Upper left bars', ['tl_1', 'tl_2', 'tl_3']],
+      ['Upper left box', ['wx_temp', 'wx_cond', 'wx_hum']],
+      ['Upper right pills', ['mtg_title', 'mtg_in', 'alert', 'mkt_ex', 'code_wait']],
+      ['Middle left ladder', ['tape_l']],
+      ['Middle right ladder', ['tape_r']],
+      ['Lower right bars', ['br_1', 'br_2', 'br_3']],
+      ['Module bar', ['modules']],
     ],
   };
 

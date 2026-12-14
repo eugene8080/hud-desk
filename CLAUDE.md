@@ -111,6 +111,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker sodium-haze (Antigravity Gemini 4 Neon, task `task_3f60f36afef8`, NOT merged): built ninth HUD
+  style **Sodium Haze** (`sodium-haze`, approved Option A — Collimated Haze; Option B kept as image only) with top
+  heading compass + minute/value progress ring, mirrored side tick ladders + caret readouts, numeric trios with
+  chevrons, inverted unread alert pill, bottom-centre bracketed module tick-strip, and bottom-left ringed dial framing
+  the shared `fine-2` spinning Frosted Iris (19 swappable slots, 9-language Settings labels, Night/Dim-14 crisp via
+  `hud-crisp.ts`, Normal/Large/Larger text sizes, `0` lit `keepClear`, [docs/hud-home/styles/sodium-haze.md](docs/hud-home/styles/sodium-haze.md)).
+  Verified in official G2 Simulator `0.9.5` on merged `main` `a734749` (28 flattened captures + guarded 25-frame GIF
+  sent to Telegram labelled simulator speed; `Dim-14 L1 = 0`, `keepClear = 0`, 6-step swipe verified), `tsc`, app build,
+  and full suite (`2,174` passed, `2` skipped; 1 unrelated `reader-browser.test.mjs` timeout passed `17/17` standalone).
+  Open: physical G2 check and coordinator merge.
 - 2026-12-14 UTC beta 1.0.348 (app only, bridge 1.0.334): Prism Chassis Jarvis iris below the dock.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_8b728b603061`, NOT merged): Prism Chassis option B
   places the fixed Frosted Iris below the module dock in `fine-2` and sends the steady `fine-3` caption on text
