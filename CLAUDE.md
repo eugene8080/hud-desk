@@ -115,6 +115,7 @@ Updated 2026-12-14 UTC from the newest worklog entries:
   places the fixed Frosted Iris below the module dock in `fine-2` and sends the steady `fine-3` caption on text
   changes. The Messages drawer keeps all three rows. Guarded Off/Subtle/Full simulator captures passed and
   the Full clip went to Telegram. Open: physical G2 validation and coordinator merge.
+- 2026-12-14 UTC beta 1.0.347 (app only, bridge 1.0.334): fixed bottom-left Jarvis iris in five more styles.
 - 2026-12-14 UTC worker boot-jarvis (Antigravity Gemini 4 Neon, tasks `task_c333f079b8c6` / `task_6983f06f9079`, NOT merged): added an original
 - 2026-12-14 UTC beta 1.0.346 (app only, bridge 1.0.334): Jarvis opening animation beside Starting HUD Desk.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): built approved
@@ -1484,7 +1485,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.346. When Even Hub
+  1.0.347. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
