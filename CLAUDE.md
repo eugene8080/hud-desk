@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC beta 1.0.331 (app only, bridge 1.0.330): every card folds, closed by default; HUD cold open shows Settings with the Glasses preview.
 - 2026-12-14 UTC worker cards-collapse (Antigravity Gemini 4 Neon, tasks `task_a02df26830a4` / `task_d48e1f580893`, NOT
   merged): one shared collapsible-card component (`app/src/phone-card.ts`) across every Settings and module-page card
   (including Reader Library/Feed, AI Chat Recent chats, Markets Watchlist, Coding, Email, Messaging, compose/event
@@ -1283,7 +1284,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.330. When Even Hub
+  1.0.331. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

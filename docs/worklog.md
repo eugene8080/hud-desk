@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.331 (app only, bridge 1.0.330): worker cards-collapse (Antigravity Gemini 4 Neon, a56e398 + eaa10aa) merged, from Eugene's 2026-12-14 requests: one shared collapsible card (app/src/phone-card.ts) on every Settings and module-page card, closed by default, not saved, closed again on page or tab return and reload (the module pages' On your glasses preview stays open; revealSetting still opens what it needs); Connection card title aligned with the others, status dot on the right, glasses status only when expanded; cold open with Start on the HUD On shows phone Settings with only Glasses preview expanded (Off: the glasses' module page). Eugene confirmed 1.0.317-1.0.319 work (recorded earlier). Same day the Beeper migration session (Signal from Beeper Cloud to on-device) asked for HUD Desk dependencies: none of the 3 saved Ask AI chats reference Messaging; bridge restarts held for its cutover; the cutover is paused before any change. Full suite 2,067 passed, 2 skipped (worker; one unrelated markets-cache temp-dir flake passed 14/14 on rerun). Open: his phone check.
+
 2026-12-14 UTC worker cards-collapse (Antigravity Gemini 4 Neon, tasks `task_a02df26830a4` / `task_d48e1f580893`, NOT
 merged). Added one shared collapsible-card component and controller (`app/src/phone-card.ts`, `createCollapsibleCard` /
 `createCardController`) wired across every `<section class="card">` in `app/index.html` and `app/src/phone.ts` (all
