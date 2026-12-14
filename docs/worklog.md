@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.332 (bridge 1.0.332): worker news-card (Codex GPT-6.2 Sol, 3b07556) merged: Reddit wrapped lines and later paragraphs start under the username after u/ (Eugene: 'skating should line up with gretz182'); wrapped JSON and standalone HTML Reddit listings parse; a Reddit network denial delivered with HTTP 200 is reported in plain words (r/EvenRealities: Chrome captured hot/ and hot.json, the bridge found 0 posts). Held its release during the Signal cutover (Beeper session, same day: Cloud Signal replaced by on-device Signal; HUD Desk and HUD Watch Signal lists 200 with 5 chats, threads open; no restart needed by it). Coordinator suite 2,069 passed, 2 skipped. Bridge restarted after the cutover. Open: r/EvenRealities through signed-in Work Chrome; his G2 check of the indent.
+
 2026-12-14 UTC worker news-card follow-up (Codex GPT-6.2 Sol, task `task_23085d694881`, NOT merged). Reddit wraps
 comments and later paragraphs under the first letter of each username, after the depth dashes and `u/`. Tests cover
 Native and pixel measurements. Sent one official Native G2 simulator screenshot with invented comments to Telegram.
