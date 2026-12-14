@@ -29,7 +29,7 @@ import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { createWakeWord, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
-import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE } from './wake-targets';
+import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
 import { guardErrorScreen } from './guard-error';
 import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
@@ -976,10 +976,13 @@ function chatStatusMetrics(s: TextScreen, pageIndex = s.offset ?? 0): { room: nu
   if (s.fine) {
     const font = s.fine;
     const measure = (value: string) => fineCells(value, font);
-    const room = Math.max(0, fineLayout(font).columns - measure(where) - measure(' '));
+    let room = Math.max(0, fineLayout(font).columns - measure(where) - measure(' '));
+    if (wakeHomeOn()) room = Math.min(room, pixelTextWakeSlot(font).leftMaxCells);
     return { room, measure, where };
   }
-  return { room: Math.max(0, VOICE.width - glassWidth(where) - 16), measure: glassWidth, where };
+  let room = Math.max(0, VOICE.width - glassWidth(where) - 16);
+  if (wakeHomeOn()) room = Math.min(room, wakeNativeStatusLeftMax());
+  return { room, measure: glassWidth, where };
 }
 
 // Left status text for a Chat reader page (Eugene's 2026-12-11 design):
@@ -1003,17 +1006,21 @@ function chatStatusForPage(s: TextScreen, pageIndex = s.offset ?? 0, metrics = c
   return clipToWidth(chatActionBarText(actions, selected), room, measure);
 }
 
+const wakeNativeStatusLeftMax = () => WAKE_HOME_TEXT_SLOT_NATIVE.x - VOICE.xPosition - 8;
+const wakeNativeStatusRightMax = () => (VOICE.xPosition + VOICE.width) - (WAKE_HOME_TEXT_SLOT_NATIVE.x + WAKE_HOME_TEXT_SLOT_NATIVE.width) - 8;
+const clipNativeStatusLeft = (text: string) => (wakeHomeOn() && text.trim() ? clipToWidth(text, wakeNativeStatusLeftMax(), glassWidth) : text);
+
 function readerStatusLeft(s: TextScreen, label?: string) {
-  if (voiceOffNotice?.screen === s && voiceOffNotice.full) return voiceOffNotice.note;
-  if (s.reader?.coding) return statusLeft(label ?? s.activityLabel!, s.model);
+  if (voiceOffNotice?.screen === s && voiceOffNotice.full) return clipNativeStatusLeft(voiceOffNotice.note);
+  if (s.reader?.coding) return clipNativeStatusLeft(statusLeft(label ?? s.activityLabel!, s.model));
   if (s.reader instanceof ChatReader) {
-    if (voiceOffNotice?.screen === s) return voiceOffNotice.note;
-    if (label !== undefined && label.trim()) return label;
+    if (voiceOffNotice?.screen === s) return clipNativeStatusLeft(voiceOffNotice.note);
+    if (label !== undefined && label.trim()) return clipNativeStatusLeft(label);
     bodyText(s);
     const raw = chatStatusForPage(s, s.offset ?? 0);
-    return raw || ' ';
+    return raw ? clipNativeStatusLeft(raw) : ' ';
   }
-  return label ?? s.activityLabel!;
+  return clipNativeStatusLeft(label ?? s.activityLabel!);
 }
 // A note in the status row (Find, Sent, Starred): two blank cells first, because a Coding reader
 // draws the first character as its activity icon and drops two characters (G2 1.0.82: "nd" for "Find").
@@ -1025,24 +1032,28 @@ const statusIconX = (model?: string) => Math.round(VOICE.xPosition + (model ? gl
 // and shrink the hint so the two parts never collide.
 function readerHint(s: TextScreen, seconds: number | null | undefined, compactForWake = false) {
   bodyText(s);
-  const document = documentLocation(s, s.offset!, text => glassWidth(text) <= HINT.width - 6);
+  const wakeRightRoom = wakeHomeOn() && !compactForWake ? Math.min(HINT.width - 6, wakeNativeStatusRightMax()) : HINT.width - 6;
+  const document = documentLocation(s, s.offset!, text => glassWidth(text) <= wakeRightRoom);
   if (document) return nativeRight(document, HINT.width);
   const page = s.refreshing ? tr('refreshing') : tr('pageCounter', s.offset! + 1, s.pages!.length);
   if (compactForWake) return nativeRight(page, HINT.width);
   if (voiceOffNotice?.screen === s) return voiceOffNotice.full ? ' ' : nativeRight(page, HINT.width);
   if (s.reader instanceof ChatReader) {
     if (chatStatusForPage(s, s.offset ?? 0)) return nativeRight(page, HINT.width);
-    return nativeRight(s.reader.hold ? statusRight(null, false, page, text => glassWidth(text) <= HINT.width - 6) : page, HINT.width);
+    return nativeRight(s.reader.hold ? statusRight(null, false, page, text => glassWidth(text) <= wakeRightRoom) : page, HINT.width);
   }
   if (!s.reader?.coding) return nativeRight(s.reader?.hold
-    ? statusRight(null, false, page, text => glassWidth(text) <= HINT.width - 6) : page, HINT.width);
+    ? statusRight(null, false, page, text => glassWidth(text) <= wakeRightRoom) : page, HINT.width);
+  if (wakeHomeOn()) {
+    // Fixed bottom-middle Jarvis home: right hint fits strictly to the right of WAKE_HOME_TEXT_SLOT_NATIVE,
+    // independent of left status length (left status clips before the slot).
+    return nativeRight(statusRight(seconds, !!s.choiceMenu, page, text => glassWidth(text) <= wakeRightRoom, !!s.reader.coding.readOnly), HINT.width);
+  }
   const left = s.activityState === 'working'
     ? Math.max(...(isAiHandle(s.reader.coding.handle) ? [tr('aiThinking')] : workingLabels())
       .map(word => glassWidth(statusLeft(`. ${word}...`, s.model))))
     : glassWidth(statusLeft(s.activityLabel || readerStatus('unknown'), s.model));
-  // When Jarvis is on, reserve a clean middle gap in the bottom status bar for the steady Jarvis home.
-  const wakeGap = wakeHomeOn() ? glassWidth('Jarvis') + 20 : 0;
-  const room = Math.min(VOICE.width - 6 - left - 10 - wakeGap, HINT.width - 6);
+  const room = Math.min(VOICE.width - 6 - left - 10, HINT.width - 6);
   return nativeRight(statusRight(seconds, !!s.choiceMenu, page, text => glassWidth(text) <= room, !!s.reader.coding.readOnly), HINT.width);
 }
 
@@ -1153,10 +1164,15 @@ function writePanel(activity: string, active: () => boolean = () => true) {
       } catch (e) {
         // A missing image renderer must not prevent the status text.
         diag((e as Error).message);
-        if (!(voiceOffNotice?.screen === owner && voiceOffNotice.full)) visible = owner.model ? `${owner.model} ${label}` : label;
+        if (!(voiceOffNotice?.screen === owner && voiceOffNotice.full)) visible = clipNativeStatusLeft(owner.model ? `${owner.model} ${label}` : label);
       }
     }
     if (!active()) return false;
+    // While an active Jarvis caption owns the full status bar, save the latest VOICE text for restore without overwriting the caption.
+    if (wakeCaption?.page === glassesState.items) {
+      const voiceEdit = wakeCaption.edits.find(e => e.name === VOICE.containerName);
+      if (voiceEdit) { voiceEdit.before = visible || ' '; return true; }
+    }
     return upgradeText(new TextContainerUpgrade({ containerID: VOICE.containerID, containerName: VOICE.containerName, content: visible || ' ' }));
   });
   panelWrites = write.then(() => {}, () => {});
@@ -1188,12 +1204,23 @@ async function inputHint(syncVoice = false) {
     if (syncVoice && owner.reader instanceof ChatReader) {
       const left = readerStatusLeft(owner);
       owner.activityLabel = left;
-      await upgradeText(new TextContainerUpgrade({ containerID: VOICE.containerID, containerName: VOICE.containerName,
-        content: left }));
+      const voiceEdit = wakeCaption?.page === glassesState.items ? wakeCaption.edits.find(e => e.name === VOICE.containerName) : undefined;
+      if (voiceEdit) voiceEdit.before = left;
+      else await upgradeText(new TextContainerUpgrade({ containerID: VOICE.containerID, containerName: VOICE.containerName, content: left }));
       if (current !== owner) return;
     }
+    const nextHint = readerHint(owner, owner.reportedSeconds);
+    const hintEdit = wakeCaption?.page === glassesState.items ? wakeCaption.edits.find(e => e.name === HINT.containerName) : undefined;
+    if (hintEdit) {
+      hintEdit.before = nextHint;
+      const compact = readerHint(owner, owner.reportedSeconds, true);
+      if (compact !== hintEdit.painted && await upgradeText(new TextContainerUpgrade({ containerID: HINT.containerID, containerName: HINT.containerName, content: compact }))) {
+        hintEdit.painted = compact;
+      }
+      return;
+    }
     await upgradeText(new TextContainerUpgrade({ containerID: HINT.containerID, containerName: HINT.containerName,
-      content: readerHint(owner, owner.reportedSeconds) }));
+      content: nextHint }));
   });
   panelWrites = write.then(() => {}, () => {});
   await write;
@@ -1461,36 +1488,46 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
 // [Tap&Hold for Input] Pg3/5' right. The timer shows whole minutes so the row
 // changes (and is re-sent) at most once a minute while idle text stays put.
 function fineStatus(s: TextScreen, page: number): FineStatus {
-  if (voiceOffNotice?.screen === s) return { left: voiceOffNotice.note,
+  const font = s.fine!;
+  const wakeSlot = wakeHomeOn() ? pixelTextWakeSlot(font) : undefined;
+  const measure = (value: string) => fineCells(value, font);
+  const clipLeft = (text: string, max = wakeSlot?.leftMaxCells) => (max !== undefined ? clipToWidth(text, max, measure) : text);
+  if (voiceOffNotice?.screen === s) return { left: clipLeft(voiceOffNotice.note),
     right: voiceOffNotice.full ? '' : tr('pageCounter', page + 1, readerLayout(s).length) };
   const label = s.fineLabel ?? s.activityLabel ?? readerStatus('unknown');
   if (s.reader instanceof ChatReader) {
     const metrics = chatStatusMetrics(s, page);
-    const { where, room, measure } = metrics;
+    const { where, room } = metrics;
     const raw = s.fineLabel?.trim() ? clipToWidth(s.fineLabel.trim(), room, measure) : chatStatusForPage(s, page, metrics);
-    if (raw) return { left: raw, right: where };
+    if (raw) return { left: clipLeft(raw), right: where };
+    const rightRoom = wakeSlot ? wakeSlot.rightMaxCells : fineLayout(font).columns;
     return { left: '', right: s.reader.hold
-      ? statusRight(null, false, where, text => fineCells(text, s.fine) <= fineLayout(s.fine!).columns) : where };
+      ? statusRight(null, false, where, text => fineCells(text, font) <= rightRoom) : where };
   }
   if (!s.reader?.coding) {
     const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(s).length);
-    const room = fineLayout(s.fine!).columns - fineCells(label, s.fine) - fineCells(' ', s.fine);
-    const fits = (text: string) => fineCells(text, s.fine) <= room;
-    return { left: label, right: documentLocation(s, page, fits) ?? (s.reader?.hold ? statusRight(null, false, where, fits) : where) };
+    const shownLeft = clipLeft(label);
+    const room = wakeSlot ? wakeSlot.rightMaxCells : fineLayout(font).columns - fineCells(shownLeft, font) - fineCells(' ', font);
+    const fits = (text: string) => fineCells(text, font) <= room;
+    return { left: shownLeft, right: documentLocation(s, page, fits) ?? (s.reader?.hold ? statusRight(null, false, where, fits) : where) };
   }
   // Working labels start with a Braille spinner frame; tile modes draw the
   // scanner sweep in its place, stepping with the same frame counter.
   const working = label[0] !== '/' && label.length > 2;
-  const words = working ? label.slice(2) : label;
-  const scannerUnits = working ? scannerCells(s.fine!) : 0;
-  const leftCells = (s.model ? fineCells(`${s.model} `, s.fine) : 0) + scannerUnits + fineCells(words, s.fine);
+  const rawWords = working ? label.slice(2) : label;
+  const scannerUnits = working ? scannerCells(font) : 0;
+  const modelCells = s.model ? fineCells(`${s.model} `, font) : 0;
+  const words = wakeSlot && working ? clipLeft(rawWords, Math.max(0, wakeSlot.leftMaxCells - modelCells - scannerUnits)) : rawWords;
+  const idleLeft = s.model ? `${s.model} ${label}` : label;
+  const shownIdleLeft = wakeSlot && !working ? clipLeft(idleLeft) : idleLeft;
+  const leftCells = working ? modelCells + scannerUnits + fineCells(words, font) : fineCells(shownIdleLeft, font);
   const pages = readerLayout(s).length;
   const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, pages);
   const minutes = s.activityState === 'working' && s.reportedSeconds != null ? `${Math.floor(s.reportedSeconds / 60)}m` : '';
-  const room = fineLayout(s.fine!).columns - leftCells - fineCells(' ', s.fine);
-  const right = [minutes, statusRight(null, !!s.choiceMenu, where, text => fineCells([minutes, text].filter(Boolean).join(' '), s.fine) <= room, !!s.reader.coding.readOnly)].filter(Boolean).join(' ');
+  const room = wakeSlot ? wakeSlot.rightMaxCells : fineLayout(font).columns - leftCells - fineCells(' ', font);
+  const right = [minutes, statusRight(null, !!s.choiceMenu, where, text => fineCells([minutes, text].filter(Boolean).join(' '), font) <= room, !!s.reader.coding.readOnly)].filter(Boolean).join(' ');
   return working ? { model: s.model, scanner: s.statusFrame || 0, left: words, right }
-    : { left: s.model ? `${s.model} ${label}` : label, right };
+    : { left: shownIdleLeft, right };
 }
 
 // Coalesced repaint of the current small-text page on status changes.
@@ -9680,25 +9717,19 @@ function wakeInitialHomeContent(screen: Screen | null): string {
     return wakeCentered('Jarvis', Math.min(222, wakeListHomeRoom(screen)));
   }
   if (screen.kind === 'text' && screen.reader && !screen.fine && !screen.voice) {
-    const leftText = readerStatusLeft(screen).trim();
-    const rightText = readerHint(screen, screen.reportedSeconds).trim();
-    const leftEnd = leftText ? glassWidth(leftText) + 12 : 0;
-    const rightStart = rightText ? VOICE.width - glassWidth(rightText) - 12 : WAKE_TEXT_HOME.width;
+    // Fixed bottom-middle column/pixel slot centered in WAKE_HOME_TEXT_SLOT_NATIVE (x254..322),
+    // independent of left status/progress text length and right page counter.
     const jarvisW = glassWidth('Jarvis');
-    if (!leftText) return 'Jarvis';
-    const gap = rightStart - leftEnd;
-    if (gap < jarvisW + 8) return ' ';
-    const offset = leftEnd + Math.floor((gap - jarvisW) / 2);
-    return ' '.repeat(Math.max(0, Math.floor(offset / glassWidth(' ')))) + 'Jarvis';
+    const targetX = WAKE_HOME_TEXT_SLOT_NATIVE.x + Math.floor((WAKE_HOME_TEXT_SLOT_NATIVE.width - jarvisW) / 2);
+    const offset = Math.max(0, targetX - WAKE_TEXT_HOME.xPosition);
+    return ' '.repeat(Math.floor(offset / glassWidth(' '))) + 'Jarvis';
   }
   return ' ';
 }
 
-function applyFineTextWakeHome(tiles: number[][], s: TextScreen, page: number): number[][] {
+function applyFineTextWakeHome(tiles: number[][], s: TextScreen, _page: number): number[][] {
   if (!wakeHomeOn() || wakeWord.phase() !== 'listening' || !s.fine || !s.reader) return tiles;
-  const st = fineStatus(s, page);
-  const leftText = st.scanner !== undefined ? `${st.model ? `${st.model} ` : ''}*** ${st.left}` : st.left;
-  return paintPixelTextWakeHome(tiles, s.fine, 'Jarvis', st.right, inkByte(INK_MAX), true, leftText.trim());
+  return paintPixelTextWakeHome(tiles, s.fine, 'Jarvis', '', inkByte(INK_MAX), true, true);
 }
 let wakeCue: Promise<void> | undefined;
 let wakeCueRevision = 0;
@@ -10091,6 +10122,18 @@ function paintWakeSteadyHome() {
     if (current !== owner || glassesState.items !== page || wakePrompt || wakeCaption || wakeWord.phase() !== 'listening') return;
     const homeItem = page.find(item => item.name === WAKE_LIST_HOME.containerName);
     if (homeItem?.kind === 'text') {
+      if (owner.kind === 'text' && owner.reader && !owner.fine && !owner.voice) {
+        const voiceItem = page.find(item => item.kind === 'text' && item.name === VOICE.containerName);
+        const nextLeft = readerStatusLeft(owner) || ' ';
+        if (voiceItem?.kind === 'text' && voiceItem.content !== nextLeft) {
+          await upgradeText(new TextContainerUpgrade({ containerID: voiceItem.id, containerName: voiceItem.name, content: nextLeft }));
+        }
+        const hintItem = page.find(item => item.kind === 'text' && item.name === HINT.containerName);
+        const nextHint = readerHint(owner, owner.reportedSeconds);
+        if (hintItem?.kind === 'text' && hintItem.content !== nextHint) {
+          await upgradeText(new TextContainerUpgrade({ containerID: hintItem.id, containerName: hintItem.name, content: nextHint }));
+        }
+      }
       const steady = wakeInitialHomeContent(owner);
       if (homeItem.content !== steady) {
         await upgradeText(new TextContainerUpgrade({ containerID: homeItem.id, containerName: homeItem.name, content: steady }));
