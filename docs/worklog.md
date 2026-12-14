@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.344 (app only, bridge 1.0.334): worker smoked-twin (Antigravity Gemini 4 Neon, e8d4bd2) merged: Smoked Twin, an eighth HUD style from Eugene's two-area brief in the Smoked Optics look: a fast 192x40 band (module rail orb glide and Hey Jarvis at about 8 fps, slow-band writes deferred during an animation) and a slow 288x60 band (time, date, weather, six 128 px capsule bars instead of seven dials, inline message and code unread badges; HSI, Claude 1W and Cursor MO dropped from the defaults to keep the bands thin, all 13 slots swappable); 3 image containers, 24,960 B per full paint; Jarvis look Frosted Iris (default), Prism Gyro or Optical Wave and a Band layout picker, nine languages; the seven existing styles and goldens unchanged. Same day vis-dev board 2 (worker hud-visboard, docs/hud-home/visboard-2.md) produced four free directions from Eugene's 20 references; worker vl-iris started on a spinning Frosted Iris for Vector Ledger's Jarvis. Full suite 2,140 passed, 2 skipped (worker). Open: his G2 check (simulator speed only so far).
+
 2026-12-14 UTC worker smoked-twin (Antigravity Gemini 4 Neon, task `task_02d6a0eae5a7`, NOT merged). Built and verified
 the eighth HUD style, **Smoked Twin** (`smoked-twin`, track 2, `twoBand: true`, `app/src/hud-home/styles/smoked-twin.ts`
 and `smoked-twin-jarvis.ts`), a working thin two-band HUD in Smoked Optics frosted mineral-glass language (zero changes

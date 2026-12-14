@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC beta 1.0.344 (app only, bridge 1.0.334): new HUD style Smoked Twin (thin fast and slow bands).
 - 2026-12-14 UTC worker smoked-twin (Antigravity Gemini 4 Neon, task `task_02d6a0eae5a7`, NOT merged): implemented the
   eighth HUD style **Smoked Twin** (`smoked-twin`, track 2, `twoBand: true`) — thin two-band Smoked Optics HUD (`hud-fast`
   `192 × 40` = `7,680 B` + `hud-slow` `288 × 60` = `17,280 B` = `24,960 B` `-85.0%` vs 4 quadrants, 3 containers total,
@@ -1410,7 +1411,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.343. When Even Hub
+  1.0.344. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
