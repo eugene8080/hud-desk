@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC beta 1.0.340 (app only, bridge 1.0.334): Vector Ledger Jarvis in the MSG rows with an opening animation.
 - 2026-12-14 UTC worker fast-vl2 (Antigravity Gemini 4 Neon, task `task_073cdcae7bd9`, NOT merged): moved normal **Vector
   Ledger**'s Jarvis home into the last 1–2 rows of the bottom-left `MSG` list strictly inside `fine-2` (`x=10..188`,
   exact list font & pitch across Normal/Large/Larger, zero popup/box, `0 px` in `keepClear`; Capital Maven, other 5
@@ -1346,7 +1347,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.339. When Even Hub
+  1.0.340. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

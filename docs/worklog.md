@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC beta 1.0.340 (app only, bridge 1.0.334): worker fast-vl2 (Antigravity Gemini 4 Neon, 1b5ab9b) merged, Eugene's design after two rejected layouts (a four-box v2 and a top-left spot): Vector Ledger's Jarvis uses the last MSG list rows in the bottom-left quadrant (1 row while listening, 2 rows active with the JARVIS header hairline and the words row; messages in those rows yield and return); a 5-pose opening repaints only that quadrant at the acknowledgement pace (about 6.7-6.9 fps on his G2 per the 1.0.337 test), other quadrants deferred and coalesced during it. Capital Maven, the other styles and the Fast HUD trial unchanged. Simulator: 1 tile per Jarvis update (41,472 B, half the old 2-quadrant cost). Full suite 2,106 passed, 2 skipped (worker). Open: his G2 check of the animation.
+
 2026-12-14 UTC worker fast-vl2 (Antigravity Gemini 4 Neon, task `task_073cdcae7bd9`, NOT merged). Moved normal **Vector
 Ledger**'s Hey Jarvis home into the last 1–2 rows of the bottom-left `MSG` list strictly inside quadrant `fine-2`
 (`x=10..188`, `w=178`, exact list font & row pitch: `Normal` `scientifica` rows 6–7 `y=262..286`, `Large` `Blex Mono`
