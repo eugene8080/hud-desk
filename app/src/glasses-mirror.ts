@@ -337,9 +337,11 @@ export function mirrorBridge<T extends Bridgeish>(bridge: T, state: MirrorState,
       if (key === 'shutDownPageContainer') {
         return async (...args: unknown[]) => {
           const result = await (value as (...a: unknown[]) => unknown).apply(target, args);
-          state.items = [];
-          state.version++;
-          changed();
+          // Mode 1 opens the host's confirmation. Its exit event clears the page if the user accepts.
+          if (args[0] !== 1 && result === true) {
+            applyPage(state, undefined);
+            changed();
+          }
           return result;
         };
       }

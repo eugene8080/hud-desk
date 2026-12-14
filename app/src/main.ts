@@ -47,7 +47,8 @@ import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type Awake
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
 import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
-import { emptyMirror, isBlank, mirrorBridge, NATIVE_LINE, REDDIT_CONTINUATION_NAME } from './glasses-mirror';
+import { applyPage as applyMirrorPage, emptyMirror, isBlank, mirrorBridge, NATIVE_LINE, REDDIT_CONTINUATION_NAME, type MirrorState } from './glasses-mirror';
+import { createGlassesTransport } from './glasses-transport';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
 import { createGlassesStrip, type Scene } from './glasses-strip';
 import { sceneUrl } from './scene-assets';
@@ -56,7 +57,7 @@ import { sharePictureNote, SHARE_FOOTER_KEY } from './share';
 import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat-share';
 import { syncPickRows } from './pick-rows';
 import { syncWidgetKey } from './widget-key';
-import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, INK_MAX, nativeTextColor, parseInk, scaleGlassPixels, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
+import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, INK_MAX, nativeTextColor, parseInk, scaleGlassPixel, scaleGlassPixels, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, stepModule, moduleStrip, stripText, stripLabels, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
@@ -164,9 +165,10 @@ type Screen = (
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
       // The HUD home (2026-12-11): this text screen is the HUD picture (app/src/hud-home/hud-home.ts).
-      hud?: boolean; fastHud?: boolean; fastFrame?: FastHudFrame; fastMountedTexts?: Record<FastTextId, FastTextEntry>; vlJarvisOpen?: boolean; vlJarvisState?: HudJarvisState; vlBaseTile2?: number[]; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
+      hud?: boolean; hudPage?: MirrorState['items']; fastHud?: boolean; fastFrame?: FastHudFrame; fastMountedTexts?: Record<FastTextId, FastTextEntry>; vlJarvisOpen?: boolean; vlJarvisState?: HudJarvisState; vlBaseTile2?: number[]; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
 let bridge: EvenAppBridge;
+let glassesTransport: ReturnType<typeof createGlassesTransport>;
 let current: Screen | null = null;
 let started = false;
 let compactMenuOnly = false;
@@ -236,14 +238,14 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
       reserved.textObject = [...reserved.textObject ?? [], overlay];
       reserved.containerTotalNum = layers.length + 1;
       const overlayPage = RebuildPageContainer.fromJson(fitOutgoing(`rebuild (${kind})`, reserved));
-      if (await bridge.rebuildPageContainer(overlayPage)) {
+      if (await glassesTransport.rebuildPageContainer(overlayPage)) {
         confirmWakeForeground('page rebuild', foregroundRevision);
         return true;
       }
     }
     const fitted = fitOutgoing(`rebuild (${kind})`, json);
     const payload = fitted === json ? first : RebuildPageContainer.fromJson(fitted);
-    const accepted = await bridge.rebuildPageContainer(payload);
+    const accepted = await glassesTransport.rebuildPageContainer(payload);
     if (accepted === false) logPageRejection(`rebuild (${kind})`, payload.toJson());
     if (accepted) confirmWakeForeground('page rebuild', foregroundRevision);
     return accepted;
@@ -456,7 +458,7 @@ function leavePage(page: UpPage, fallback: Up): unknown {
 // their reader shows None.
 const backgroundFor = (s: TextScreen): TurnBackground =>
   turnBackground === 'dimreplies' && (s.reader?.mail || s.reader instanceof DocReader) ? 'none' : turnBackground;
-// Extra dimming sets the app's visible ink from panel level 1 through 15. 15 is full white.
+// Extra dimming stores a setting from 1 through 15. The pixel curve maps it to the panel levels.
 let inkLevel = INK_MAX;
 // The optional mail signature (2026-12-01; Settings > Email accounts): off unless saved 'on'.
 let mailSignatureOn = false;
@@ -1183,7 +1185,7 @@ function writePanel(activity: string, active: () => boolean = () => true) {
     let visible = readerStatusLeft(owner, label);
     if (owner.reader.coding) {
       try {
-        await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: STATUS_ICON.containerID, containerName: STATUS_ICON.containerName,
+        await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: STATUS_ICON.containerID, containerName: STATUS_ICON.containerName,
           imageData: glassPixels(statusPixels(label[0] !== '/' ? label[0] : '')) }));
       } catch (e) {
         // A missing image renderer must not prevent the status text.
@@ -1305,6 +1307,8 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   if (s.kind === 'text' && s.hud) {
     cancelFastRailAnim();
     cancelVlJarvisAnim();
+    s.hudPage = undefined;
+    s.tiles = undefined;
     s.fastHud = fastHud;
     s.fastFrame = undefined;
     s.fastMountedTexts = undefined;
@@ -1406,7 +1410,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
       ] };
       const payload = new CreateStartUpPageContainer({ ...bootstrap, textObject: glassText(bootstrap.textObject) });
       const foregroundRevision = wakeForegroundRevision;
-      const result = await bridge.createStartUpPageContainer(payload);
+      const result = await glassesTransport.createStartUpPageContainer(payload);
       if (result === 0) confirmWakeForeground('page startup', foregroundRevision);
       else {
         logPageRejection(`startup (bootstrap, result ${result}, needed for the glasses microphone)`, payload.toJson());
@@ -1465,8 +1469,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     if (s.kind === 'list' && s.module) document.getElementById('menu-layout')!.textContent = s.fine ? tr('usingFont', fineMenuLabel(s.fine))
       : s.compat ? tr('menuLayoutCompact') : tr('menuLayoutAligned');
     if (s.kind === 'list' && s.fine) {
-      // In place: the tiles on the glasses are the previous list's (the same array, so a write of the
-      // previous list still in flight is counted). After a rebuild every tile is blank.
+      // In place, both lists share the acknowledged-pixel cache for the mounted page. A rebuild blanks every tile.
       s.tiles = inPlace && previous?.kind === 'list' ? previous.tiles : undefined;
       s.fineBase = undefined;
       try { await paintFineList(s); }
@@ -1486,12 +1489,15 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     if (s.kind === 'list' && s.module === 'coding' && !s.compat) startMenuSpinner(s);
     else if (s.kind === 'list' && (s.module || s.pickHead)) syncLoadingDots(s);
     if (s.kind === 'list' && s.dimmingSaved !== undefined && current === s) {
-      await bridge.updateImageRawData(new ImageRawDataUpdate({ ...DIMMING_CHECK, imageData: glassPixels(statusPixels('✓')) }))
+      await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...DIMMING_CHECK, imageData: glassPixels(statusPixels('✓')) }))
         .catch(e => diag((e as Error).message));
     }
     if (s.kind === 'text') {
-      if (fine && !s.voice) await paintFine(s, s.offset ?? 0);
-      else if (s.reader?.coding) await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: STATUS_ICON.containerID, containerName: STATUS_ICON.containerName, imageData: glassPixels(statusPixels(s.activityLabel![0] === '/' ? '' : s.activityLabel![0])) })).catch(e => diag((e as Error).message));
+      if (s.hud && current === s) {
+        s.hudPage = glassesState.items;
+        await repaintHud(s, true);
+      } else if (fine && !s.voice) await paintFine(s, s.offset ?? 0);
+      else if (s.reader?.coding) await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: STATUS_ICON.containerID, containerName: STATUS_ICON.containerName, imageData: glassPixels(statusPixels(s.activityLabel![0] === '/' ? '' : s.activityLabel![0])) })).catch(e => diag((e as Error).message));
       if (s.reader) startReaderUpdates(s);
     }
   } catch (e) {
@@ -1521,12 +1527,14 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
         pageFindMarks(readerLayout(snapshot)[page]?.text ?? '', snapshot.findMarks)),
       snapshot, page));
   let sent = 0;
+  const mounted = glassesState.items;
   for (let i = 0; i < tiles.length; i++) {
-    if (current !== s) return false;
+    if (current !== s || mounted !== glassesState.items) return false;
     const before = s.tiles?.[i];
     if (before && before.length === tiles[i].length && before.every((v, p) => v === tiles[i][p])) continue;
     const tile = FINE_TILE_IDS[i];
-    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.containerID, containerName: tile.containerName, imageData: tiles[i] }));
+    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.containerID, containerName: tile.containerName, imageData: tiles[i] }), mounted);
+    if (result === undefined) continue;
     if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected small-text tile ${i + 1} (${result}).`);
     (s.tiles ??= [])[i] = tiles[i];
     sent++;
@@ -2263,6 +2271,7 @@ function paintFineList(s: SessionMenuScreen): Promise<number> {
   if (wakePrompt?.owner === s && !wakePrompt.dispatching) return Promise.resolve(0);
   const run = listTileWrites.then(async () => {
     if (current !== s || !s.fine) return 0;
+    const mounted = glassesState.items;
     const t0 = Date.now();
     // What a swipe, a dot step, a toast, a module switch or a strip move on row 0 changes.
     const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${s.readerTabChoice ?? ''}|${inkLevel}`;
@@ -2278,20 +2287,20 @@ function paintFineList(s: SessionMenuScreen): Promise<number> {
     let sent = 0;
     for (let k = 0; k < order.length; k++) {
       const i = order[k];
-      if (current !== s) break;
+      if (current !== s || mounted !== glassesState.items) break;
       // A swipe or a dot step arrived during the previous write: the rest of the old drawing is
       // dropped, not sent; draw the newest state and send what differs from the glasses (2026-11-30).
       if (state() !== drawn) { drawn = state(); tiles = fineListScreenTiles(s); order = tileOrder(); k = -1; continue; }
       const before = s.tiles?.[i];
       if (before && before.length === tiles[i].length && before.every((v, p) => v === tiles[i][p])) continue;
       const tile = FINE_TILE_IDS[i];
-      // Recorded before the write returns: a later comparison counts the write in flight.
-      (s.tiles ??= [])[i] = tiles[i];
-      const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.containerID, containerName: tile.containerName, imageData: tiles[i] }));
+      const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.containerID, containerName: tile.containerName, imageData: tiles[i] }), mounted);
+      if (result === undefined) continue;
       if (result !== ImageRawDataUpdateResult.success) {
-        s.tiles[i] = []; // unknown now: sent again next time
+        (s.tiles ??= [])[i] = []; // unknown now: sent again next time
         throw new Error(`Glasses rejected list tile ${i + 1} (${result}).`);
       }
+      (s.tiles ??= [])[i] = tiles[i];
       sent++;
     }
     if (sent) diag(`List (${s.fine}): ${sent} tile(s) in ${Date.now() - t0} ms`);
@@ -4148,13 +4157,15 @@ function ensureVlJarvisAnimator(s: TextScreen): HudJarvisAnimator {
       async sendTile(tile2: number[]) {
         const owner = vlJarvisOwner;
         if (!owner || current !== owner || !isVlSingleTileJarvis(owner)) return false;
+        const page = owner.hudPage;
+        if (page !== glassesState.items) return false;
         const tile = FINE_TILE_IDS[2];
-        const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tile2 }));
+        const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tile2 }), page);
+        if (result === undefined) return false;
         if (result !== ImageRawDataUpdateResult.success) {
           throw new Error(`Glasses rejected HUD Jarvis tile 3 (${result}).`);
         }
-        (owner.tiles ??= [])[2] = tile2;
-        return true;
+        return owner.hudPage === page && vlJarvisOwner === owner && current === owner;
       },
       onError: e => diag((e as Error).message),
     });
@@ -4304,7 +4315,7 @@ async function showHud() {
   if (current === screen) hudHome.start();
 }
 // Draw the HUD and send the tiles whose pixels changed (none: nothing is sent).
-async function paintFastHud(s: TextScreen): Promise<boolean> {
+async function paintFastHud(s: TextScreen, page: MirrorState['items']): Promise<boolean> {
   if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
   const raw = fastHudFrameNow(fastRailVisualPos);
   const next = scaleFastHudFrame(raw, inkLevel);
@@ -4313,7 +4324,7 @@ async function paintFastHud(s: TextScreen): Promise<boolean> {
   let textSent = 0;
   let imageSent = 0;
   for (const t of diff.texts) {
-    if (current !== s || !s.fastHud) return false;
+    if (current !== s || !s.fastHud || s.hudPage !== page || glassesState.items !== page) return false;
     const mounted = firstPaint ? s.fastMountedTexts?.[t.name] : undefined;
     if (mounted && mounted.content === t.content && mounted.textColor === t.textColor) continue;
     const ok = await upgradeText(new TextContainerUpgrade({
@@ -4323,13 +4334,15 @@ async function paintFastHud(s: TextScreen): Promise<boolean> {
     textSent++;
   }
   for (const img of diff.images) {
-    if (current !== s || !s.fastHud) return false;
-    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({
+    if (current !== s || !s.fastHud || s.hudPage !== page || glassesState.items !== page) return false;
+    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({
       containerID: img.id, containerName: img.name, imageData: img.data,
-    }));
+    }), page);
+    if (result === undefined) return false;
     if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected Fast HUD image ${img.name} (${result}).`);
     imageSent++;
   }
+  if (s.hudPage !== page || glassesState.items !== page) return false;
   s.fastFrame = next;
   s.fastMountedTexts = undefined;
   if (textSent || imageSent) diag(`Fast HUD: drawn in ${raw.ms} ms, ${textSent} text + ${imageSent}/${FAST_HUD_IMAGES.length} img sent`);
@@ -4337,6 +4350,8 @@ async function paintFastHud(s: TextScreen): Promise<boolean> {
 }
 
 function animateFastHudRail(s: TextScreen, from: number, to: number) {
+  const page = s.hudPage;
+  if (page !== glassesState.items) return;
   const startPos = fastRailVisualPos ?? from;
   const seq = ++fastRailAnimSeq;
   clearTimeout(fastRailAnimTimer);
@@ -4349,13 +4364,14 @@ function animateFastHudRail(s: TextScreen, from: number, to: number) {
     fastRailVisualPos = pos;
     const startedAt = Date.now();
     readerWrites = readerWrites.then(async () => {
-      if (seq !== fastRailAnimSeq || current !== s || !s.fastHud) return;
+      if (seq !== fastRailAnimSeq || current !== s || !s.fastHud || s.hudPage !== page || glassesState.items !== page) return;
       const tile = renderFastRailTile(hudHome.hud, hudHome.renderCanvas(), hudHome.shownDesign(), hudHome.data(), {
         ballPos: pos, night: hudHome.isNight(), userLevel: inkLevel,
       });
-      const result = await bridge.updateImageRawData(new ImageRawDataUpdate({
+      const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({
         containerID: tile.id, containerName: tile.name, imageData: tile.data,
-      }));
+      }), page);
+      if (result === undefined || seq !== fastRailAnimSeq) return;
       if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected Fast HUD rail (${result}).`);
       if (s.fastFrame) s.fastFrame = { ...s.fastFrame, images: { ...s.fastFrame.images, 'hud-rail': tile } };
       if (seq !== fastRailAnimSeq || current !== s || !s.fastHud) return;
@@ -4383,8 +4399,11 @@ function moveHudRail(s: TextScreen, step: -1 | 1) {
 }
 
 async function paintHud(s: TextScreen): Promise<boolean> {
-  if (s.fastHud) return paintFastHud(s);
-  if (isVlSingleTileJarvis(s) && vlJarvisAnimator?.deferHudRepaint(() => { if (current === s) void repaintHud(s); })) {
+  const page = s.hudPage;
+  if (current !== s || page !== glassesState.items) return false;
+  if (s.fastHud) return paintFastHud(s, page);
+  const defer = () => vlJarvisAnimator?.deferHudRepaint(() => { if (s.hudPage === page && current === s) void repaintHud(s); });
+  if (isVlSingleTileJarvis(s) && defer()) {
     return true;
   }
   if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
@@ -4392,28 +4411,36 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   const base = glassTiles(frame.tiles);
   if (isVlSingleTileJarvis(s)) s.vlBaseTile2 = base[2].slice();
   const tiles = isVlSingleTileJarvis(s) && s.vlJarvisState
-    ? hudHome.paintJarvis(base, s.vlJarvisState, 1)
+    ? hudHome.paintJarvis(base, s.vlJarvisState, 1, inkLevel)
     : wakeHomeOn() && wakeWord.phase() === 'listening'
-      ? hudHome.paintJarvis(base, { mode: 'listening' }) : base;
+      ? hudHome.paintJarvis(base, { mode: 'listening' }, undefined, inkLevel) : base;
+  // Captions and numbered Jarvis targets also paint these containers. Diff against the acknowledged
+  // pixels from every producer, including after remounts, so a stale HUD cache cannot hide a dirty tile.
+  const images = page.filter(item => item.kind === 'image');
+  const before = FINE_TILE_IDS.map(tile => images.find(item => item.id === tile.containerID && item.name === tile.containerName)?.data);
   let sent = 0;
-  for (const i of changedTiles(s.tiles, tiles)) {
-    if (current !== s) return false;
-    if (isVlSingleTileJarvis(s) && vlJarvisAnimator?.deferHudRepaint(() => { if (current === s) void repaintHud(s); })) {
+  for (const i of changedTiles(before, tiles)) {
+    if (current !== s || s.hudPage !== page || glassesState.items !== page) return false;
+    if (isVlSingleTileJarvis(s) && defer()) {
       return true;
     }
     const tile = FINE_TILE_IDS[i];
-    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tiles[i] }));
+    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tiles[i] }), page);
+    if (result === undefined) continue;
     if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected HUD tile ${i + 1} (${result}).`);
-    (s.tiles ??= [])[i] = tiles[i];
-    if (i === 2 && isVlSingleTileJarvis(s)) vlJarvisAnimator?.noteExternalTile(tiles[2]);
+    if (i === 2 && s.hudPage === page && isVlSingleTileJarvis(s)) vlJarvisAnimator?.noteExternalTile(tiles[2]);
     sent++;
   }
   if (sent) diag(`HUD: drawn in ${frame.ms} ms, ${sent}/4 tile(s) sent`);
   return current === s;
 }
-function repaintHud(s: TextScreen) {
-  readerWrites = readerWrites.then(async () => { if (current === s) await paintHud(s); }).catch(e => diag((e as Error).message));
-  return readerWrites;
+function repaintHud(s: TextScreen, mounting = false) {
+  const page = s.hudPage;
+  const paint = readerWrites.then(async () => {
+    if (current === s && s.hudPage === page) await paintHud(s);
+  });
+  readerWrites = paint.catch(e => { if (!mounting) diag((e as Error).message); });
+  return mounting ? paint : readerWrites;
 }
 // A click on the HUD (or Enter, a phone-bar pick, Ctrl+1..5): open the module under the ball (or the one named), at
 // its kept page and row.
@@ -4844,6 +4871,7 @@ function tickerTiles(s: TextScreen, index: number): number[][] {
 
 async function paintTickerTiles(s: TextScreen, page: number): Promise<boolean> {
   const company = s.tickerView!;
+  const mounted = glassesState.items;
   const wasIncomplete = company.pendingPage !== undefined;
   const start = Date.now(), tiles = glassTiles(tickerTiles(s, page));
   const renderMs = Date.now() - start;
@@ -4857,13 +4885,13 @@ async function paintTickerTiles(s: TextScreen, page: number): Promise<boolean> {
   let sent = 0, rejected = false;
   try {
     for (const [i, imageData] of tiles.entries()) {
-      if (current !== s) return false;
+      if (current !== s || mounted !== glassesState.items) return false;
       const before = s.tiles?.[i];
       if (before?.every((pixel, at) => pixel === imageData[at])) continue;
       const tile = new ImageRawDataUpdate({ ...FINE_TILE_IDS[i], imageData });
-      const send = () => bridge.updateImageRawData(tile).catch(() => undefined);
+      const send = () => glassesTransport.updateImageRawData(tile, mounted).catch(() => null);
       let result = await send();
-      if (result !== ImageRawDataUpdateResult.success && current === s) result = await send();
+      if (result !== undefined && result !== ImageRawDataUpdateResult.success && current === s) result = await send();
       if (result !== ImageRawDataUpdateResult.success) { rejected = true; continue; }
       (s.tiles ??= [])[i] = imageData;
       sent++;
@@ -10018,7 +10046,7 @@ const wakeWord = createWakeWord({
 });
 const wakeBattery = createWakeBattery(async () => {
   const before = glassesStatus;
-  const [info, levels] = await Promise.all([bridge.getDeviceInfo?.().catch(() => undefined), hudBatteries()]);
+  const [info, levels] = await Promise.all([glassesTransport.getDeviceInfo().catch(() => undefined), hudBatteries()]);
   const level = info?.status?.batteryLevel;
   // A newer status event takes precedence over a slow response to the poll.
   const glasses = before === glassesStatus && info?.model !== DeviceModel.Ring1
@@ -10063,7 +10091,7 @@ const batteryLog = createBatteryRecorder({
     const before = batteryDevice;
     if (before && Date.now() - before.time < BATTERY_SAMPLE_MS
       && (batteryPercent(before.status.batteryLevel) !== null || wakeGlassesDisconnected(before.status))) return;
-    const info = await bridge.getDeviceInfo?.().catch(() => undefined);
+    const info = await glassesTransport.getDeviceInfo().catch(() => undefined);
     if (active() && batteryDevice === before && info?.status && info.model !== DeviceModel.Ring1) {
       batteryDevice = { status: info.status, time: Date.now() };
     }
@@ -10312,7 +10340,7 @@ function wakeHudTiles(tiles: number[][], add: (run: WakeTarget) => number) {
     const y0 = target?.y0 ?? top, y1 = target?.y1 ?? bottom;
     return { number: add(() => openFromHud(module)), x, y: y0 >= 16 ? y0 - 15 : y1 + 3 };
   });
-  return markWakeTiles(tiles, marks, inkByte(inkLevel));
+  return markWakeTiles(tiles, marks, scaleGlassPixel(255, inkLevel));
 }
 
 function wakeTextActions(screen: TextScreen, add: (run: WakeTarget) => number) {
@@ -10364,8 +10392,9 @@ async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>) {
     if (wakePrompt !== prompt || prompt.closing || glassesState.items !== prompt.page) return;
     const pixels = tiles[i];
     if (sameWakePixels(pixels, tile.base!)) continue;
-    const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id,
-      containerName: tile.name, imageData: pixels }));
+    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id,
+      containerName: tile.name, imageData: pixels }), prompt.page);
+    if (result === undefined) continue;
     if (result !== ImageRawDataUpdateResult.success) throw new Error('Glasses rejected Jarvis numbers');
     tile.painted = pixels;
   }
@@ -10447,11 +10476,11 @@ function clearWakeCaption(restoreSteady = true) {
           });
           const animator = ensureVlJarvisAnimator(owner);
           if (wasOpen && restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening') {
-            const closeFrames = VECTOR_LEDGER_JARVIS_CLOSE_STEPS.map(p => hudHome.paintJarvis(bases, { mode: 'listening' }, p)[2]);
+            const closeFrames = VECTOR_LEDGER_JARVIS_CLOSE_STEPS.map(p => hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel)[2]);
             animator.animate(closeFrames);
           } else {
             const target2 = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening'
-              ? hudHome.paintJarvis(bases, { mode: 'listening' }, 0)[2]
+              ? hudHome.paintJarvis(bases, { mode: 'listening' }, 0, inkLevel)[2]
               : cleanBase2;
             animator.sendImmediate(target2);
           }
@@ -10461,7 +10490,7 @@ function clearWakeCaption(restoreSteady = true) {
       for (const tile of caption.tiles) {
         const item = caption.page.find(item => item.name === tile.name);
         if (item?.kind === 'image' && item.data && tile.painted && sameWakePixels(item.data, tile.painted)) {
-          await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id, containerName: tile.name, imageData: tile.base }));
+          await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id, containerName: tile.name, imageData: tile.base }), caption.page);
         }
       }
     }
@@ -10505,6 +10534,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
   const actionHint = wakePrompt?.owner === owner ? wakePrompt.actionHint ?? '' : '';
   return queueWakeCaption(async () => {
     if (current !== owner || glassesState.items !== page) return;
+    if (owner?.kind === 'text' && owner.hud && owner.hudPage !== page) return;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
 
     // 1. Pixel pages (pixel lists, pixel text pages, Markets detail, HUD)
@@ -10542,39 +10572,40 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
           let finalTile2: number[];
           if (!owner.vlJarvisOpen) {
             owner.vlJarvisOpen = true;
-            const openFrames = VECTOR_LEDGER_JARVIS_OPEN_STEPS.map(p => hudHome.paintJarvis(cleanBases, jarvisState, p)[2]);
+            const openFrames = VECTOR_LEDGER_JARVIS_OPEN_STEPS.map(p => hudHome.paintJarvis(cleanBases, jarvisState, p, inkLevel)[2]);
             finalTile2 = openFrames[openFrames.length - 1];
             animator.animate(openFrames);
           } else {
-            finalTile2 = hudHome.paintJarvis(cleanBases, jarvisState, 1)[2];
+            finalTile2 = hudHome.paintJarvis(cleanBases, jarvisState, 1, inkLevel)[2];
             animator.sendImmediate(finalTile2);
           }
           caption.tiles = [{ ...fineImgs[2], base: cleanBases[2], painted: finalTile2 }];
           if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
           return;
         }
-        nextTiles = hudHome.paintJarvis(bases, jarvisState);
+        nextTiles = hudHome.paintJarvis(bases, jarvisState, undefined, inkLevel);
       } else if (owner?.kind === 'list' && owner.fine) {
         const line = formatWakeHomeText(heard, result, 256, fineMeasure(owner.fine));
-        nextTiles = paintPixelListWakeHome(bases, owner.fine, line, inkByte(inkLevel), dim);
+        nextTiles = paintPixelListWakeHome(bases, owner.fine, line, inkByte(), dim, inkLevel);
       } else if (owner?.kind === 'text' && owner.tickerView) {
         const line = formatWakeHomeText(heard, result, 560, s => s.length * 6, actionHint);
-        nextTiles = paintMarketWakeHome(bases, line, inkByte(inkLevel), dim);
+        nextTiles = paintMarketWakeHome(bases, line, inkByte(), dim, false, inkLevel);
       } else if (owner?.kind === 'text' && owner.fine && owner.reader) {
         const right = wakePageRightCounter(owner);
         const layout = fineLayout(owner.fine);
         const unit = Math.round(layout.textWidth / layout.columns);
         const avail = Math.max(40, layout.textWidth - (right ? (fineCells(right, owner.fine) + 1) * unit : 0));
         const line = formatWakeHomeText(heard, result, avail, fineMeasure(owner.fine), actionHint);
-        nextTiles = paintPixelTextWakeHome(bases, owner.fine, line, right, inkByte(inkLevel), dim);
+        nextTiles = paintPixelTextWakeHome(bases, owner.fine, line, right, inkByte(), dim, false, inkLevel);
       }
       if (nextTiles) {
         const updated: WakeTile[] = [];
         for (let i = 0; i < 4; i++) {
+          if (current !== owner || glassesState.items !== page) return;
           const img = fineImgs[i];
           const prev = oldMap.get(img.name);
           if (!sameWakePixels(img.data, nextTiles[i])) {
-            const outcome = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: img.id, containerName: img.name, imageData: nextTiles[i] }));
+            const outcome = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: img.id, containerName: img.name, imageData: nextTiles[i] }), page);
             if (outcome === ImageRawDataUpdateResult.success) updated.push({ ...img, base: bases[i], painted: nextTiles[i] });
             else if (prev) updated.push(prev);
           } else if (prev) {
@@ -10696,9 +10727,9 @@ async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
     if (!isMounted()) return;
     const actual = prompt.page.find(item => item.name === tile.name);
     if (tile.painted && tile.base && actual?.kind === 'image' && actual.data && sameWakePixels(actual.data, tile.painted)) {
-      await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id,
-        containerName: tile.name, imageData: tile.base }));
-      tile.painted = undefined;
+      const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id,
+        containerName: tile.name, imageData: tile.base }), prompt.page);
+      if (result === ImageRawDataUpdateResult.success) tile.painted = undefined;
     }
   }
   prompt.texts.length = 0;
@@ -11499,6 +11530,8 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     clearInterval(menuAnimation);
     clearInterval(menuPoll);
     current = null;
+    applyMirrorPage(glassesState, undefined);
+    strip?.changed();
     reconcileWakeWord();
     cancelCapture?.();
     return;
@@ -11609,7 +11642,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
       cancelVlJarvisAnim();
       hudHome.stop();
       cancelModuleSwitch();
-      void bridge.shutDownPageContainer(1).catch(error => diag((error as Error).message));
+      void glassesTransport.shutDownPageContainer(1).catch(error => diag((error as Error).message));
     }
     return;
   }
@@ -11810,8 +11843,8 @@ async function openG2SpeedTest() {
   try {
     await Promise.allSettled([pageBuilds, readerWrites, panelWrites, sessionCursorWrites, listTileWrites, wakeCaptionWrites, micWrites]);
     await runG2SpeedTest({
-      rebuildPageContainer: page => write(() => bridge.rebuildPageContainer(page)),
-      updateImageRawData: data => write(() => bridge.updateImageRawData(data)),
+      rebuildPageContainer: page => write(() => glassesTransport.rebuildPageContainer(page)),
+      updateImageRawData: data => write(() => glassesTransport.updateImageRawData(data)),
       textContainerUpgrade: data => write(() => bridge.textContainerUpgrade(data)),
     }, signal, (message, results) => {
       status.textContent = message;
@@ -11910,7 +11943,7 @@ async function watchGlassesStatus() {
     eventReceived = true;
     updateGlassesStatus(status);
   });
-  const info = await bridge.getDeviceInfo?.();
+  const info = await glassesTransport.getDeviceInfo();
   // A delayed initial read cannot overwrite a newer event. The phone can also have a ring.
   if (!eventReceived && info?.status && info.model !== DeviceModel.Ring1) updateGlassesStatus(info.status);
 }
@@ -12456,6 +12489,7 @@ async function main() {
   // Every page, text and image the glasses accept is copied for the phone's 'On your glasses' strip
   // (glasses-mirror.ts, 2026-12-01).
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
+  glassesTransport = createGlassesTransport(bridge, glassesState);
   const wakeCommands = $('wake-command-list');
   if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, 'select N / N', 'page N', 'N percent'].join(' · ');
   $('battery-log-enabled')?.addEventListener('change', () => {

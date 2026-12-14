@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker hud-corrupt (Codex GPT-6.2 Sol, task `task_7bd97be6bf03`, NOT merged): fixed Extra dimming 14's
+  L1-only pixel output with a shared luminance curve, continuous Prism Chassis Night outlines, and theme-matched Jarvis ink.
+  HUD Desk now waits for one SDK image acknowledgement at a time, including across Jarvis, page rebuilds and battery polls.
+  Demo histograms, before/after Telegram boards and G2 simulator checks cover all seven styles. Physical G2 verification is open.
 - 2026-12-14 UTC beta 1.0.340 (app only, bridge 1.0.334): Vector Ledger Jarvis in the MSG rows with an opening animation.
 - 2026-12-14 UTC worker fast-vl2 (Antigravity Gemini 4 Neon, task `task_073cdcae7bd9`, NOT merged): moved normal **Vector
   Ledger**'s Jarvis home into the last 1–2 rows of the bottom-left `MSG` list strictly inside `fine-2` (`x=10..188`,

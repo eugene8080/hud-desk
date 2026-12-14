@@ -267,14 +267,16 @@ export function createHudHome(deps: HudHomeDeps) {
       return ball !== before;
     },
     ballModule: () => deps.modules()[(clampBall(), ball)],
-    paintJarvis(baseTiles: readonly (readonly number[])[], state: HudJarvisState, progress?: number): number[][] {
+    paintJarvis(baseTiles: readonly (readonly number[])[], state: HudJarvisState, progress?: number,
+      userLevel = deps.inkLevel()): number[][] {
       const canvas = deps.canvas();
       const inp = inputs();
       return paintHudJarvisTiles(baseTiles, canvas?.ctx, current.id, state, {
         night: nightState(inp).night,
+        design: shown(),
         textSize,
         perspective: textPerspectiveOf(overridesOf.get(current.id)),
-        userLevel: deps.inkLevel(),
+        userLevel,
         progress,
       });
     },

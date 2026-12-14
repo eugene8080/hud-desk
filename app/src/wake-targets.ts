@@ -1,4 +1,4 @@
-import { FINE_TILES, Surface, fineCells, fineLayout, fineListLayout, type FineFont } from './fine-text';
+import { FINE_TILES, INK_MAX, Surface, fineCells, fineLayout, fineListLayout, scaleGlassPixel, type FineFont } from './fine-text';
 
 export type WakeMark = { number: number; x: number; y: number };
 
@@ -62,14 +62,15 @@ function clipFine(text: string, maxPx: number, font: FineFont): string {
   return chars.join('').trimEnd() + '…';
 }
 
-function wakeTone(ink: number, dim: boolean): number {
-  return dim ? Math.max(17, Math.round(ink * 0.55)) : ink;
+function wakeTone(ink: number, dim: boolean, userLevel: number): number {
+  return scaleGlassPixel(dim ? Math.max(17, Math.round(ink * 0.55)) : ink, userLevel);
 }
 
 // Pixel-font module/paper list home: Row 0 middle (x168..428, y=L.top), replacing HUD Desk version.
 // Only top tiles (fine-0, fine-1) can change; bottom tiles and all list rows remain untouched.
-export function paintPixelListWakeHome(base: readonly (readonly number[])[], font: FineFont, text: string, ink: number, dim = false): number[][] {
-  const surface = new Surface(font, ink);
+export function paintPixelListWakeHome(base: readonly (readonly number[])[], font: FineFont, text: string, ink: number, dim = false,
+  userLevel = INK_MAX): number[][] {
+  const surface = new Surface(font, scaleGlassPixel(ink, userLevel));
   copyTiles(surface, base);
   const L = fineListLayout(font);
   const { x, width } = WAKE_HOME_LIST_PIXEL;
@@ -79,7 +80,7 @@ export function paintPixelListWakeHome(base: readonly (readonly number[])[], fon
     const unit = Math.round(fineLayout(font).textWidth / fineLayout(font).columns);
     const textW = fineCells(shown, font) * unit;
     const tx = x + Math.max(2, Math.floor((width - textW) / 2));
-    surface.text(shown, tx, L.top, Math.floor(width / unit), wakeTone(ink, dim));
+    surface.text(shown, tx, L.top, Math.floor(width / unit), wakeTone(ink, dim, userLevel));
     surface.applyFallback();
   }
   return surface.tiles();
@@ -90,12 +91,12 @@ export function paintPixelListWakeHome(base: readonly (readonly number[])[], fon
 // (pixelTextWakeSlot(font)), completely independent of left status text and right page counter.
 // Only bottom tiles (fine-2, fine-3) can change; all body lines above dividerY remain untouched.
 export function paintPixelTextWakeHome(base: readonly (readonly number[])[], font: FineFont, text: string, rightKeep: string, ink: number, dim = false,
-  steadySlot = false): number[][] {
-  const surface = new Surface(font, ink);
+  steadySlot = false, userLevel = INK_MAX): number[][] {
+  const surface = new Surface(font, scaleGlassPixel(ink, userLevel));
   copyTiles(surface, base);
   const { line, columns, textX, textWidth, statusY } = fineLayout(font);
   const unit = Math.round(textWidth / columns);
-  const tone = wakeTone(ink, dim);
+  const tone = wakeTone(ink, dim, userLevel);
   if (steadySlot) {
     const slot = pixelTextWakeSlot(font);
     const label = text.trim();
@@ -114,7 +115,7 @@ export function paintPixelTextWakeHome(base: readonly (readonly number[])[], fon
   const rightCells = Math.min(fineCells(rightKeep, font), columns);
   const rightX = textX + (columns - rightCells) * unit;
   surface.rect(textX, statusY, textWidth, line, 0);
-  if (rightKeep) surface.text(rightKeep, rightX, statusY, rightCells, ink);
+  if (rightKeep) surface.text(rightKeep, rightX, statusY, rightCells);
   const availPx = Math.max(0, rightX - textX - (rightKeep ? unit : 0));
   if (text.trim() && availPx > unit) {
     const shown = clipFine(text.trim(), availPx, font);
@@ -125,11 +126,12 @@ export function paintPixelTextWakeHome(base: readonly (readonly number[])[], fon
 }
 
 // Markets detail home: bottom footer bar (y271..285 inside frame). Chart, axes and header stay 100% untouched.
-export function paintMarketWakeHome(base: readonly (readonly number[])[], text: string, ink: number, dim = false, rightAligned = false): number[][] {
-  const surface = new Surface('terminus', ink);
+export function paintMarketWakeHome(base: readonly (readonly number[])[], text: string, ink: number, dim = false, rightAligned = false,
+  userLevel = INK_MAX): number[][] {
+  const surface = new Surface('terminus', scaleGlassPixel(ink, userLevel));
   copyTiles(surface, base);
   const { x, y, width, height } = WAKE_HOME_MARKET_BAR;
-  const tone = wakeTone(ink, dim);
+  const tone = wakeTone(ink, dim, userLevel);
   if (rightAligned && text.trim()) {
     const shown = text.trim();
     const tw = shown.length * 6;

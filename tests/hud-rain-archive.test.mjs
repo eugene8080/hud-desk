@@ -107,12 +107,13 @@ test('Rain Archive renders cleanly on 576x288: zero warnings, 100% clear 180x110
   assert.ok(codingFill, 'coding feed drawn via fillText (smooth Blex Mono)');
   assert.match(codingFill.font, /HUDF-blexmono/, `expected Blex Mono outline font, got ${codingFill.font}`);
 
-  // Extra dimming scales bright pixels cleanly without turning any lit pixel off.
+  // Extra dimming leaves stronger strokes visible and drops faint pixels.
   const dim = makeHud({ inkLevel: () => 5 });
   dim.setStyle('rain-archive');
   const dimFrame = dim.frame();
-  assert.ok(dimFrame.tiles.flat().reduce((m, v) => Math.max(m, v), 0) <= 5 * 17);
-  assert.equal(dimFrame.tiles.flat().filter(v => v > 0).length, frame.tiles.flat().filter(v => v > 0).length);
+  const dimPixels = dimFrame.tiles.flat();
+  assert.ok(dimPixels.every(v => v <= 5 * 17 && v !== 17));
+  assert.ok(dimPixels.filter(v => v > 0).length < frame.tiles.flat().filter(v => v > 0).length);
 
   // Moving the archival index selector from CODE (01, tile 2) to MKTS (06, tile 3) changes only the bottom tiles (2 & 3).
   assert.ok(frame.report.texts.some(t => t.slot === 'modules' && t.text === '01'), 'selected slot 1 shows archival index 01');

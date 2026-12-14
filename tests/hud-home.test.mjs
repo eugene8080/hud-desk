@@ -260,8 +260,10 @@ test('the frame is four 288x144 tiles in 16 panel levels, scaled by Extra dimmin
   for (const v of levels) assert.equal(v % 17, 0, `${v} is a panel level`);
   assert.ok(frame.tiles.every(tile => tile.some(v => v > 0)), 'every quarter has something lit');
   const dim = controller({ inkLevel: () => 5 }).hud.frame();
-  assert.ok(dim.tiles.flat().reduce((m, v) => Math.max(m, v), 0) <= 5 * 17, 'Extra dimming caps the brightest level');
-  assert.ok(dim.tiles.flat().filter(v => v > 0).length === frame.tiles.flat().filter(v => v > 0).length, 'a lit pixel never turns off');
+  const dimPixels = dim.tiles.flat();
+  assert.ok(dimPixels.every(v => v <= 5 * 17 && v !== 17), 'Extra dimming caps ink and removes L1');
+  const fullPixels = frame.tiles.flat();
+  assert.ok(dimPixels.every((v, i) => v <= fullPixels[i]), 'dimming never adds light');
   // The same frame again sends nothing; the ball one step right (Coding to Email, both left of the centre) only tile 1.
   assert.deepEqual(plain(render.changedTiles(frame.tiles, hud.frame().tiles)), []);
   hud.cycleBall(1);

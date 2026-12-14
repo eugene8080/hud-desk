@@ -26,6 +26,7 @@ import * as chatLang from '../app/src/chat-lang.mjs';
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const wakeTargets = appLoader()('wake-targets');
+const glassesTransport = appLoader()('glasses-transport');
 const wakeModules = ['wake-word', 'wake-word-battery', 'battery-log'].map(name => [name,
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
@@ -337,6 +338,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const imports = {
     ...wakeImports,
     ...hudModules,
+    ...(options.hudJarvisAnimator && { './hud-home/hud-jarvis-anim': options.hudJarvisAnimator,
+      './hud-home/styles/jarvis-panel': appLoader()('hud-home/styles/jarvis-panel') }),
     ...(options.hudPhone && { './hud-home/phone-hud': { createPhoneHud: options.hudPhone } }),
     ...marketModules,
     './markets-desk': { ...marketModules['./markets-desk'], createDeskMarkets: (...args) =>
@@ -387,6 +390,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './key-awake': keyAwakeExports,
     './black-cover': blackCoverExports,
     './glasses-mirror': mirrorExports,
+    './glasses-transport': glassesTransport,
     './glasses-strip': { ...stripExports, createGlassesStrip: deps => stripExports.createGlassesStrip({ ...deps,
       timers: { setTimeout: options.previewContext ? setImmediate : () => {} },
     }) },
@@ -415,7 +419,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   };
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
-    exports: {}, require: name => imports[name], document: pageDocument, Event, performance,
+    exports: {}, require: name => imports[name], document: pageDocument, Event, performance, Date: options.Date ?? Date,
     location: { search: '' }, window: { addEventListener(name, fn) { windowListeners.set(name, fn); } }, URLSearchParams, Uint8Array, TextEncoder, atob,
     navigator: options.navigator,
     setInterval: (fn, delay) => { (delay === 200 ? animations : timers).set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
@@ -2833,7 +2837,7 @@ test('HUD style and Extra dimming are reachable from the HUD menu and redraw the
       assert.ok(h.pages.at(-1).menuObject.menuItems.some(action => /HUD style: Archival Index/.test(action.itemName)));
     }
     const levels = [];
-    for (const [dim, expected] of [[0, 255], [7, 136], [14, 17]]) {
+    for (const [dim, expected] of [[0, 255], [7, 136], [14, 51]]) {
       await h.menu(menuAction('Extra dimming'));
       await h.pickRow(dim + 1);
       assert.ok(isHudPage(h.pages.at(-1)));
@@ -2997,7 +3001,7 @@ test('Extra dimming reaches native lists and content pages of all six modules, i
       assert.equal(tiles.length, 4);
       const pixels = tiles.flatMap(tile => tile.imageData);
       if (ink === 15) original = pixels;
-      assert.deepEqual(pixels, original.map(byte => Math.round(byte / 17 * ink / 15) * 17), 'scale finished chart exactly once');
+      assert.deepEqual(pixels, fineExports.scaleGlassPixels(original, ink), 'scale finished chart exactly once');
     }
   }
 });
@@ -3015,7 +3019,7 @@ test('Extra dimming reaches the module strip, settings and action pages, scrolla
   await h.back();
   await h.menu(1006);
   assert.equal(container(h, 'body').textColor, 1, 'dimming settings');
-  assert.equal(h.images.findLast(image => image.containerName === 'dimming-check').imageData.reduce((a, b) => Math.max(a, b)), 17);
+  assert.equal(h.images.findLast(image => image.containerName === 'dimming-check').imageData.reduce((a, b) => Math.max(a, b)), 51);
   await h.back();
   h.api.providers = async () => { throw new Error('Fixture unavailable'); };
   await h.menu(1002);
@@ -6471,6 +6475,81 @@ test('Jarvis numbers the mounted HUD rail, and double-click restores the same pa
   assert.equal(h.pages.length, before + 1);
   assert.match(h.pages.at(-1).textObject[0].content, /Coding/);
   assert.deepEqual(h.sends, []);
+});
+
+test('HUD repaint, minute tick, Jarvis animation and battery poll share one SDK transfer', { timeout: 10_000 }, async () => {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const animator = appLoader()('hud-home/hud-jarvis-anim');
+  let now = Date.parse('2026-12-14T13:31:00Z');
+  let animationSubmitted = false;
+  let activeImageWrites = 0, activeDeviceReads = 0;
+  let peakImages = 0, peakTransfers = 0, batteryPolls = 0;
+  const firstRepaint = Promise.withResolvers();
+  const openingFrame = Promise.withResolvers();
+  const h = await harness(3, true, 'tap', '', 0, false, '', '', '', {
+    Date: class extends Date { static now() { return now; } },
+    capabilities: { modules: ['coding', 'email', 'chat'], wakeWord: true },
+    storage: { 'wake-word-enabled': 'on', 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    wakeWord: async (_id, action) => ({ detected: action === 'score' }),
+    hudJarvisAnimator: {
+      createHudJarvisAnimator: deps => animator.createHudJarvisAnimator({
+        ...deps, sendTile: pixels => { animationSubmitted = true; return deps.sendTile(pixels); },
+      }),
+    },
+  });
+  const send = h.bridge.updateImageRawData;
+  const sizes = new Map(h.pages.at(-1).imageObject.map(i => [i.containerName, i.width * i.height]));
+  const payloads = [];
+  h.bridge.updateImageRawData = async image => {
+    activeImageWrites++;
+    peakImages = Math.max(peakImages, activeImageWrites);
+    peakTransfers = Math.max(peakTransfers, activeImageWrites + activeDeviceReads);
+    payloads.push(image);
+    firstRepaint.resolve();
+    if (animationSubmitted && image.containerName === 'fine-2') openingFrame.resolve();
+    await wait(150);
+    const result = await send(image);
+    activeImageWrites--;
+    return result;
+  };
+  h.bridge.getDeviceInfo = async () => {
+    batteryPolls++;
+    activeDeviceReads++;
+    peakTransfers = Math.max(peakTransfers, activeImageWrites + activeDeviceReads);
+    await wait(20);
+    activeDeviceReads--;
+    return null;
+  };
+
+  const minute = [...h.timeouts].find(([, timer]) => timer.delay === 60_050);
+  assert.ok(minute, 'the mounted HUD schedules its minute boundary');
+  await h.scroll('down');
+  assert.ok(await Promise.race([firstRepaint.promise.then(() => true), wait(1000).then(() => false)]), 'the rail initiates a HUD repaint');
+  h.audio(5120);
+  now += 60_000;
+  h.timeouts.delete(minute[0]);
+  minute[1].fn();
+  assert.ok(await Promise.race([openingFrame.promise.then(() => true), wait(3000).then(() => false)]),
+    `the Jarvis animator starts its fine-2 transfer: ${h.elements.get('diag').textContent}`);
+  const battery = h.elements.get('battery-log-enabled');
+  battery.checked = true;
+  battery.listeners.change();
+  // Cancel during an acknowledged-paced opening. Clearing the numbered rail also writes image tiles.
+  await h.back();
+  const until = Date.now() + 5000;
+  while ((activeImageWrites || activeDeviceReads || !batteryPolls) && Date.now() < until) {
+    await wait(25);
+    await h.flush();
+  }
+  assert.equal(batteryPolls, 1, 'the enabled battery log polls the SDK');
+  assert.equal(activeImageWrites + activeDeviceReads, 0, 'all SDK transfers settled');
+  assert.equal(peakImages, 1, 'only one image reaches the SDK before acknowledgement');
+  assert.equal(peakTransfers, 1, 'the device poll also waits for the image acknowledgement');
+  assert.ok(payloads.some(image => image.containerName === 'fine-0') && payloads.some(image => image.containerName === 'fine-2'));
+  for (const image of payloads) {
+    assert.equal(image.imageData.length, sizes.get(image.containerName), image.containerName);
+    assert.ok(image.imageData.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255 && byte % 17 === 0));
+  }
 });
 
 test('Jarvis numbers the Action Menu and selects its first command', async () => {
@@ -10221,7 +10300,7 @@ test('Backgrounds menu: Compare backgrounds draws each band in its row, Dim repl
   assert.equal(tilePixel(tube, right - 1, 5) + tilePixel(tube, right, 5), 0);
   assert.equal(tilePixel(tube, 0, 5), 153); // the whole screen is scanned: frame at step 9 on y = 5
   assert.equal(tilePixel(tube, 0, 4), 255);
-  // At Extra dimming 14 no background is drawn: no step below Ink 1 text.
+  // The faint background stays dark at Extra dimming 14.
   const dim = await moduleHarness({ storage: { 'reader-text': 'terminus', 'reader-ink': '1', 'reader-turn-bg': 'ink58' } });
   dim.api.thread = async () => ({ text });
   await dim.pick(2);
@@ -10932,7 +11011,7 @@ test('images: Chat photos are numbered rows and open from the page; Coding scree
   await h.phone().setReaderInk(8);
   assert.equal(tilePixel(shownTiles(h), 10, 10), 85, 'photo pixels are scaled once and snapped to Gray4');
   await h.phone().setReaderInk(1);
-  assert.equal(tilePixel(shownTiles(h), 10, 10), 17);
+  assert.equal(tilePixel(shownTiles(h), 10, 10), 34);
   assert.equal(wanted.length, 1, 'dimming the open photo reuses the decoded source');
   // Coding: an [Image N] row in the saved history.
   const c = await harness(2);
@@ -14992,7 +15071,7 @@ test('News article, headline and Reader module tiles carry Off, 7 and 14 in ever
   withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
   const h = await readerHarness(docs, { storage: { 'reader-tab': 'saved' }, options: { capabilities: { modules: ['coding', 'reader'], readerNews: 2 } } });
   const checkInk = async (view, font) => {
-    for (const [ink, expected] of [[15, 255], [8, 136], [1, 17]]) {
+    for (const [ink, expected] of [[15, 255], [8, 136], [1, 51]]) {
       const before = h.images.length;
       await h.phone().setReaderInk(ink);
       const tiles = h.images.slice(before).filter(image => /^fine-\d$/.test(image.containerName));

@@ -229,9 +229,19 @@ export function inkByte(level = INK_MAX): number {
   const n = Math.max(0, Math.min(INK_MAX, Math.round(level)));
   return n * 17;
 }
-// Scale the finished panel image once. Keep zero clear and snap the result to Gray4 levels.
-const outputInk = Array.from({ length: INK_MAX }, (_, level) =>
-  Array.from({ length: 256 }, (_, byte) => inkByte(Math.round(byte / 17) * level / INK_MAX)));
+// Extra dimming 14 used to funnel visible detail into panel level 1, which appears patchy on G2.
+// Give the deepest setting peaks of L3 for strokes and L2 for stronger edges. Drop pixels that
+// would land below L2 so dim halos do not turn into solid fill. Join the original curve at L6.
+const outputInk = Array.from({ length: INK_MAX }, (_, level) => {
+  const peak = level === 0 ? 0 : level <= 3 ? level + 2 : level < 6 ? 5 + (level - 3) / 5 : level;
+  return Array.from({ length: 256 }, (_, byte) => {
+    const scaled = Math.round(Math.round(byte / 17) * peak / INK_MAX);
+    return scaled < 2 ? 0 : inkByte(scaled);
+  });
+});
+export function scaleGlassPixel(byte: number, level: number): number {
+  return level === INK_MAX ? byte : outputInk[level][byte];
+}
 export function scaleGlassPixels(pixels: number[], level: number): number[] {
   if (level === INK_MAX) return pixels;
   const lookup = outputInk[level];

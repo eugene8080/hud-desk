@@ -99,6 +99,8 @@ test('the bridge wrapper records only what the glasses accepted and passes every
   assert.equal(await wrapped.getLocalStorage('lang'), 'value of lang');
   bridge.getLocalStorage = async () => 'replaced';
   assert.equal(await wrapped.getLocalStorage('lang'), 'replaced');
+  await wrapped.shutDownPageContainer(1);
+  assert.notEqual(state.items.length, 0, 'the confirmation keeps the current page mounted');
   await wrapped.shutDownPageContainer();
   assert.equal(state.items.length, 0);
   assert.equal(changes, 3, 'create, one accepted image, shutdown');
