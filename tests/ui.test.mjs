@@ -26,7 +26,7 @@ import * as chatLang from '../app/src/chat-lang.mjs';
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const wakeTargets = appLoader()('wake-targets');
-const wakeModules = ['wake-word', 'wake-word-battery'].map(name => [name,
+const wakeModules = ['wake-word', 'wake-word-battery', 'battery-log'].map(name => [name,
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
 const marketModules = Object.create(null);

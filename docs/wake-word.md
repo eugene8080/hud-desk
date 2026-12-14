@@ -145,6 +145,16 @@ Run `node scripts/benchmark-wake-word-round2.mjs --captions` with the same gener
 
 In the official G2 simulator, a live **page nine** caption appeared over the numbered Coding rows with no page rebuild. The final **Page 9000** command produced one destination rebuild and the caption confirmed **Page 5 (last page)**. Both captures were sent to Telegram. Both builds completed a separate 34-command replay with an 800 ms fixture delay for list loads. In back-to-back commands, the native numbering cue took about 5–6 ms before and 13–14 ms with captions. Numbering on the HUD took 29 and 50 ms. Transcript to destination took about 3–5 ms for cached HUD transitions and 818–823 ms for delayed Coding list turns in both builds. Physical G2 timing and battery measurements remain open.
 
+## Battery log during normal use
+
+Turn on **Battery log** under **Settings → Hey Jarvis**. HUD Desk saves readings in its on-phone WebView storage for 14 days. It records UTC time, glasses battery, charging and in-case status when the host reports them, phone battery where supported, and whether HUD Desk is in front on the glasses, Jarvis is enabled or listening, the phone app is visible and the glasses are worn. Turning the switch off stops new readings. Demo mode has its own log.
+
+The log records state changes and aims for a reading every five minutes while the WebView can run. It uses the reader's existing timer when available and a five-minute timer on other screens. It reuses glasses status events when they supply a recent reading and otherwise asks the SDK for device info. A host that suspends the WebView or stops delivering battery readings can leave gaps.
+
+Open **Settings → Help → Advanced → Diagnostics** to compare rates for Hey Jarvis listening, HUD Desk in front with Jarvis off or paused, and HUD Desk out of the foreground. Each rate is percentage points of glasses battery lost per hour. The calculation sums the observed loss and measured time within each category, using only stretches of at least 20 minutes in the same state. It excludes charging and in-case periods, breaks at gaps or restarts, and discards a stretch before a measured rise in battery level. Charging and other unavailable status fields remain unknown. If the host omits charging status, an unobserved charge can still affect the estimate.
+
+Rates use whole percentage readings. A rate is marked low confidence when it covers less than two hours or its segment endpoints could add more than about one percentage point per hour of rounding uncertainty. Normal use varies by display activity and other conditions, so the comparison is observational. **Copy battery summary** puts only aggregate rates, hours, and explanatory text on the clipboard.
+
 ## Battery test on glasses and phone
 
 1. With the glasses worn and HUD Desk in the foreground, turn Hey Jarvis off. Open **Settings → Hey Jarvis → Wake-word battery test** and select **Start battery test**. Keep the glasses and phone unplugged and use the same display brightness throughout both runs.

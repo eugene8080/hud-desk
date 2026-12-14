@@ -789,6 +789,7 @@
       #page-settings details + details, #pdf-card + details { border-top: 1px solid var(--line); }
       #page-settings details[open] { padding-bottom: 8px; }
       #page-settings details > p + p, #page-settings details > p + ol, #page-settings details > p + ul { margin-top: 8px; }
+      #battery-log-summary { word-break: normal; overflow-wrap: anywhere; }
       /* Send to HUD Desk (2026-12-04): its three parts (bookmark, Android share sheet, desktop extension). */
       .send-part { font-size: var(--s1); font-weight: 600; margin: 8px 0 0; }
       .send-part + .note { margin-top: 4px; }
@@ -1610,6 +1611,8 @@
           <label class="row hud-pick" id="wake-follow-up-row"><span class="row-l" data-i18n="wakeFollowUp">Follow-up window</span><select id="wake-follow-up"
             data-i18n-aria="wakeFollowUp" aria-label="Follow-up window"><option value="off" data-i18n="hudStartOff">Off</option><option value="5">5 s</option><option value="8" selected>8 s</option><option value="15">15 s</option></select></label>
           <p class="note" id="wake-command-list" lang="en"></p>
+          <label class="check"><input type="checkbox" role="switch" id="battery-log-enabled" aria-describedby="battery-log-hint"><span data-i18n="batteryLogTitle">Battery log</span></label>
+          <p class="note" id="battery-log-hint" data-i18n="batteryLogHint">Keeps 14 days of readings on this phone. Compare glasses drain in Diagnostics.</p>
           <details>
             <summary data-i18n="wakeBatteryTitle">Wake-word battery test</summary>
             <p class="note" data-i18n="wakeBatteryHint">Run once with Hey Jarvis on and once with it off. Keep the glasses on and HUD Desk in the foreground. Samples are taken every five minutes.</p>
@@ -1634,12 +1637,19 @@
         </details>
         <details class="settings-advanced">
           <summary data-i18n="settingsAdvanced">Advanced</summary>
-        <details>
+        <details id="phone-diagnostics">
           <summary data-i18n="diagTitle">Diagnostics</summary>
           <p id="menu-layout" aria-live="polite"></p>
           <p id="share-diag" class="note"></p>
           <label data-i18n="diagLabel"></label>
           <pre id="diag">…</pre>
+          <h5 data-i18n="batteryLogTitle">Battery log</h5>
+          <p class="note" id="battery-log-status"></p>
+          <pre id="battery-log-summary"></pre>
+          <p class="note" data-i18n="batteryLogMethod">Glasses report whole percentages. Estimates use periods of 20 minutes or more and skip charging, time in the case and gaps.</p>
+          <button type="button" class="sec" id="battery-log-copy" data-i18n="batteryLogCopy" disabled>Copy battery summary</button>
+          <textarea id="battery-log-copy-text" data-i18n-aria="batteryLogTitle" aria-label="Battery log" readonly rows="6" hidden></textarea>
+          <p class="note" id="battery-log-copy-status" role="status"></p>
           <button type="button" id="g2-speed-test" class="sec">Run G2 display test</button>
           <p id="g2-speed-status" class="note" role="status" hidden></p>
           <textarea id="g2-speed-results" aria-label="G2 display test results" readonly rows="10" hidden></textarea>

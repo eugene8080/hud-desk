@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker battery-log (Codex GPT-6.2 Sol, task `task_744dd6cd0c7b`, NOT merged). Added an opt-in
+Battery log in Settings → Hey Jarvis, with 14 days of phone-local samples. Existing reader timers and device
+status events supply checks when available. Diagnostics compares glasses battery percentage points per hour with
+Jarvis listening, HUD Desk in front with Jarvis off or paused, and HUD Desk out of the foreground. It shows measured
+hours and confidence, excludes charging, in-case time and short or interrupted segments, and copies only aggregate
+results. The manual 30-minute test was kept. All nine app languages include the feature. TypeScript, the app build
+and the full suite passed (2,102 passed, 2 skipped). The official simulator verified default off, opt-in, phone visibility, persistence across reload,
+expiry, Diagnostics, aggregate copy with clipboard fallback, and stopping. The phone preview went to Telegram with
+invented readings. The physical G2 battery comparison and coordinator review remain open. The feature is on the
+local worker branch. [Battery log documentation](wake-word.md)
+
 2026-12-14 UTC Eugene's physical G2 display test on beta 1.0.337: image updates about 121-126 ms (8 fps) up to 192x96 in any position, 145-150 ms (about 7 fps) at 288x144; native text 61 ms (16.5 fps), unchanged over a static image. Recorded in docs/g2-animation.md 'Physical G2 results'. Open: his check of Fast HUD (trial) on 1.0.338, then the decision on re-tiling the other HUD styles.
 
 2026-12-14 UTC beta 1.0.338 (app only, bridge 1.0.334): worker hud-retile (Antigravity Gemini 4 Neon, b2277af) merged: opt-in Fast HUD (trial) for Vector Ledger in Settings > HUD home (off by default; nine languages): 3 static art boxes sent once, 1 animated rail box (4-step ball glide, about 4.7 fps), 7 native text containers for changing values, 1 blank event layer. Simulator: first paint 165,888 -> 70,888 B; clock tick 82,944 B (2 images) -> 24 B (2 text); price update 165,888 B -> 71 B; list update 41,472 B -> 72 B; rail move 6,448 B per step. Native text uses the firmware font (HUD text size not applied in the trial). Details in docs/hud-home/fast-vector-ledger.md. Open: Eugene compares it with the normal Vector Ledger on his G2 and runs the 1.0.337 display test.
