@@ -24,6 +24,26 @@ After a probe run finds a usable pose, set **Settings → HUD home → Sodium Ha
 
 The HUD smooths the samples. After about 400 ms with a stable offset, the heading brackets, caret and two side value boxes move by up to 12 px horizontally and 8 px vertically. They recenter after a return to neutral or a missing stream. A motion-driven repaint is requested at most every 600 ms. The normal HUD diff sends changed quadrants through its existing serialized image path and gives Jarvis animation priority. The centre keep-clear area stays blank and the Off state matches the shipped Sodium Haze golden.
 
+## Physical G2 results (beta 1.0.352, 2026-12-14)
+
+Eugene ran the Head motion test on his G2 at pace P100: 10.0 Hz, n = 210. The readings are an accelerometer in g
+(|g| = 1.000 while still; jitter SD 0.010 / 0.008 / 0.004 g, about 0.5 degrees).
+
+| Pose | X | Y | Z |
+| --- | ---: | ---: | ---: |
+| Hold still, facing forward | -0.221 | -0.040 | 0.975 |
+| Look up | 0.551 | -0.236 | 0.809 |
+| Look down | -0.699 | 0.145 | 0.691 |
+| Turn left | -0.116 | -0.019 | 0.994 |
+| Turn right | -0.171 | -0.057 | 0.985 |
+| Tilt left (ear toward shoulder) | -0.271 | -0.548 | 0.788 |
+| Tilt right (ear toward shoulder) | -0.083 | 0.439 | 0.895 |
+
+Findings: X is pitch (up positive, down negative), Y is roll (tilt left negative, right positive), Z is the vertical
+remainder. Turning left or right barely changes any axis, so yaw is not measurable: the glasses report gravity only.
+His neutral is not level (X = -0.221, about 13 degrees), so the HUD must calibrate neutral, as it does. The poses
+spanned about +33 to -44 degrees of pitch and -33 to +26 degrees of roll from neutral. At P100 the rate is 10 Hz,
+enough for drift and settle; a plane-style heading that follows turning cannot be driven by this sensor.
 ## Simulator
 
 Official Even Hub Simulator 0.9.5 rejected the native `imuControl` call as an unknown method and emitted zero IMU reports. A separate simulator run injected synthetic 10 Hz system events into the app's event handler. It exercised the guided phone and glasses displays, calibrated three signed axes, moved the requested indicators and returned them to the original image. These captures measure rendering only. Physical report pace, signal meaning, BLE repaint timing and battery impact remain to be checked on the glasses.
