@@ -65,6 +65,20 @@ export function crescentSlope(y: number, side: 'left' | 'right', mode: TextPersp
   return fullSlope * k;
 }
 
+export function veilSideWarp(mode: TextPerspective, side: 'left' | 'right', x: number, y: number,
+  uMin: number, uMax: number): TextWarpSpec | undefined {
+  if (mode === 'off') return undefined;
+  const taperY = (side === 'left' ? -0.00024 : 0.00024) * (mode === 'subtle' ? SUBTLE_K : 1);
+  return bladeWarp(x, y, { slope: crescentSlope(y, side, mode), skewX: 0, taperY, uMin, uMax });
+}
+
+export function veilMessageRows(size: HudTextSize = 'normal') {
+  const rowH = size === 'larger' ? 17.5 : size === 'large' ? 15 : 13;
+  const rows = Math.floor(78 / rowH) + 1;
+  const scale = size === 'larger' ? 1.3 : size === 'large' ? 1.15 : 1;
+  return { firstY: 236 - (rows - 1) * rowH, rowH, rows, cap: +(5 * scale).toFixed(2) };
+}
+
 // ---- Default slot layout (design-v2 shape, compact scale matching Vector Ledger / Rain Archive) ---
 type VeilRole = 'clock' | 'date' | 'canopy' | 'meter' | 'market' | 'list' | 'rail';
 type VeilSlotMeta = {
@@ -308,18 +322,8 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
 
   // Build side-curve perspective warp for any left/right side element (bars, labels, markets, lists).
   // Strictly vertical stems (skewX = 0) and gentle projective taper keeping post-warp cap >= 4.5 px everywhere.
-  const makeSideWarp = (
-    side: 'left' | 'right',
-    ax: number,
-    ay: number,
-    uMin: number,
-    uMax: number,
-  ): TextWarpSpec | undefined => {
-    if (perspK === 0) return undefined;
-    const slope = crescentSlope(ay, side, mode);
-    const taperY = (side === 'left' ? -0.00024 : 0.00024) * perspK;
-    return bladeWarp(ax, ay, { slope, skewX: 0, taperY, uMin, uMax });
-  };
+  const makeSideWarp = (side: 'left' | 'right', x: number, y: number, uMin: number, uMax: number) =>
+    veilSideWarp(mode, side, x, y, uMin, uMax);
 
   const px = (x: number, y: number, w: number, h: number, level: number) => {
     ctx.fillStyle = f.ink(level);
@@ -859,14 +863,15 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
     const font: LocalFont = { family: 'blexmono', cap: listCap };
     const items = listItems(s.field, f.data);
     const isRight = meta.align === 'right';
-    const baseY = s.y;
+    const messageLayout = s.id === 'msgs' ? veilMessageRows(size) : undefined;
+    const baseY = messageLayout?.firstY ?? s.y;
     const normalLines = meta.lines ?? (isRight ? 6 : 7);
     const normalStep = meta.step ?? 13;
-    const step = size === 'normal' ? normalStep : isLarger ? 17.5 : 15;
+    const step = messageLayout?.rowH ?? (size === 'normal' ? normalStep : isLarger ? 17.5 : 15);
     const normalSpan = (normalLines - 1) * normalStep;
-    const maxLines = size === 'normal'
+    const maxLines = messageLayout?.rows ?? (size === 'normal'
       ? (meta.lines ?? 3)
-      : Math.max(1, Math.min(normalLines, Math.floor(normalSpan / step) + 1));
+      : Math.max(1, Math.min(normalLines, Math.floor(normalSpan / step) + 1)));
 
     let minX = W;
     let maxX = 0;

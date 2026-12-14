@@ -14,6 +14,7 @@ const CAPTURE_STYLES = {
   'capital-maven': { title: 'Capital Maven', folder: 'cm-iris', iris: { x: 10, y: 258, w: 20, h: 30 } },
   'rain-archive': { title: 'Archival Index', folder: 'archive-iris', iris: { x: 46, y: 254, w: 20, h: 19 } },
   'phosphor-strata': { title: 'Phosphor Strata', folder: 'phosphor-iris', iris: { x: 51, y: 240, w: 20, h: 19 } },
+  'veil-meridian': { title: 'Veil Meridian', folder: 'veil-iris', iris: { x: 56, y: 232, w: 20, h: 19 } },
 };
 
 // Guard: fail immediately if any captured PNG is single-colour, blank, or missing the Frosted Iris.
@@ -160,8 +161,8 @@ async function runServer() {
       let src = frames.get(name);
       if (boost) src = await boostDim14(src);
       return sharp(src)
-        .extract({ left: 6, top: 226, width: 186, height: 62 })
-        .resize(372, 124, { kernel: 'nearest' })
+        .extract({ left: 6, top: 207, width: 191, height: 77 })
+        .resize(372, 124, { fit: "fill", kernel: 'nearest' })
         .png()
         .toBuffer();
     };

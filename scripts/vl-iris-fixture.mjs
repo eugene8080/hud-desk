@@ -37,12 +37,13 @@ const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
 const makeBase = ({ night = false, userLevel = INK_MAX, now = baseNow, newMessage = false } = {}) => {
   const demo = hudDemoInputs(now);
-  if (styleId === 'capital-maven') {
+  if (styleId === 'capital-maven' || styleId === 'veil-meridian') {
     demo.messages.push(
       { from: 'Dana', text: 'Call moved to 16:00' },
       { from: 'Liam', text: 'Build is ready' },
       { from: 'Maya', text: 'Notes are in the folder' },
     );
+    if (styleId === 'veil-meridian') demo.messages.push({ from: 'Noah', text: 'The build passed' });
     demo.unread = demo.messages.length;
   }
   if (styleId === 'phosphor-strata') {

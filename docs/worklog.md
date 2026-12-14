@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Replaced Veil Meridian's
+top Jarvis caption with the fixed bottom-left Frosted Iris. The Blex Mono label, words, rule and dots follow
+the same Off/Subtle/Full warp as the left Messages rows. The iris stays unwarped and fixed while the list
+rolls. The last row yields in idle and two yield when active. The caption preserves the side arc, `keepClear`
+and the three other quadrants. The Veil Meridian golden now includes the idle caption. Official G2 Simulator
+0.9.5 on `main` `aefc76a` verified 57 guarded Full-perspective captures and a 19-frame new-message GIF in Day,
+Night and Dim-14. Zero L1 in the Dim-14 caption and zero light in `keepClear`, one SDK write in flight. Sent
+the strip and GIF to Telegram labelled simulator speed. Focused tests verified all three perspective settings,
+the row restoration and the 4.5 px minimum post-warp cap. Physical G2 check and coordinator merge remain open.
+
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Moved Phosphor
 Strata's Jarvis from its top pill to the last rows in the lower-left Messages panel. The 18 px iris stays fixed
 across list updates, text sizes and animation states. The last row yields in idle and the last two yield when

@@ -22,6 +22,7 @@ const load = appLoader({
 const { createHudHome, demoDesign, hudDemoInputs } = load('hud-home/hud-home');
 const { hudData } = load('hud-home/hud-data');
 const { changedTiles, renderStyleFrame } = load('hud-home/hud-render');
+const { leftArcX, veilMessageRows, veilSideWarp } = load('hud-home/styles/veil-meridian');
 const { createHudJarvisAnimator } = load('hud-home/hud-jarvis-anim');
 const {
   FROSTED_IRIS_ACTIVE_STEP_DEG,
@@ -184,7 +185,29 @@ test('Vector Ledger Jarvis sits inside bottom-left MSG last 2 rows (fine-2 only)
   }
 });
 
-for (const [id, rowCounts] of [['capital-maven', [6, 5, 4]], ['rain-archive', [3, 2, 2]], ['phosphor-strata', [4, 3, 3]]]) {
+test('Veil Meridian warps the caption with the message rows while keeping the iris fixed', () => {
+  const { firstY, rowH, rows, cap } = veilMessageRows();
+  const lastY = firstY + (rows - 1) * rowH;
+  const x = Math.round(leftArcX(lastY) + 8);
+  const blank = FINE_TILES.map(tile => new Array(tile.width * tile.height).fill(0));
+  const ctx = createCanvas(W, H).getContext('2d');
+  const render = perspective => tilesToFull(paintHudJarvisTiles(blank, ctx, 'veil-meridian', { mode: 'listening' }, {
+    perspective, irisFrame: 4,
+  }));
+  const off = render('off');
+  const subtle = render('subtle');
+  const full = render('full');
+  for (const [mode, pixels] of [['subtle', subtle], ['full', full]]) {
+    const iris = image => regionPixels(image, x, lastY - 3, x + 20, lastY + 15);
+    assert.deepEqual(iris(pixels), iris(off), `${mode}: iris stays fixed and unwarped`);
+    const warp = veilSideWarp(mode, 'left', x, lastY, 0, 191 - x);
+    assert.ok(cap * warp.minScaleY >= 4.5, `${mode}: cap height stays legible`);
+  }
+  const text = pixels => regionPixels(pixels, x + 25, 208, 191, 249).join(',');
+  assert.equal(new Set([text(off), text(subtle), text(full)]).size, 3, 'all three text warps differ');
+});
+
+for (const [id, rowCounts] of [['capital-maven', [6, 5, 4]], ['rain-archive', [3, 2, 2]], ['phosphor-strata', [4, 3, 3]], ['veil-meridian', [7, 6, 5]]]) {
   test(`${id} yields one message row while idle and two while active`, () => {
     const home = makeHome();
     home.setStyle(id);

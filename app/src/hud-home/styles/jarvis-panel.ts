@@ -14,6 +14,8 @@ import {
 import { phosphorMessageRows } from './phosphor-strata';
 import { PRISM_NIGHT_OUTLINE_LEVEL, prismHomography } from './prism-chassis';
 import { DEFAULT_SMOKED_TWIN_BAND_ORDER, DEFAULT_SMOKED_TWIN_JARVIS_LOOK, drawSmokedTwinJarvis, smokedTwinLayout } from './smoked-twin-jarvis';
+import { drawWarpedRun, type TextWarpSpec } from './text-warp';
+import { leftArcX, veilMessageRows, veilSideWarp } from './veil-meridian';
 import { archivalMessageRows } from './rain-archive';
 import type { HudStyleId } from './types';
 
@@ -60,7 +62,7 @@ export const HUD_JARVIS_RECTS: Record<HudStyleId, { x: number; y: number; w: num
   'rain-archive':    archivalJarvisLayout('normal', false).rect,
   'smoked-optics':   { x: 184, y: 13, w: 208, h: 18 },
   'phosphor-strata': phosphorJarvisLayout('normal', false).rect,
-  'veil-meridian':   { x: 186, y: 42, w: 204, h: 22 },
+  'veil-meridian':   veilJarvisLayout('normal', false, 'full').rect,
   'prism-chassis':   { x: 173, y: 31, w: 230, h: 20 },
   'smoked-twin':     smokedTwinLayout('fast-top').jarvisRect,
 };
@@ -98,6 +100,31 @@ function phosphorJarvisLayout(textSize: HudTextSize, idle: boolean) {
   return { ...blexMsgJarvisLayout(x, w, firstY, rowH, rows, cap, idle), dayFill: 1 };
 }
 
+function veilJarvisLayout(textSize: HudTextSize, idle: boolean, perspective: TextPerspective): MsgJarvisLayout {
+  const { firstY, rowH, rows, cap } = veilMessageRows(textSize);
+  const r1Cy = Math.round(firstY + (rows - 2) * rowH);
+  const r2Cy = Math.round(firstY + (rows - 1) * rowH);
+  const markX = Math.round(leftArcX(r2Cy) + 8);
+  const boundaryRow = idle ? r2Cy : r1Cy;
+  const x0 = Math.round(leftArcX(boundaryRow) + 8) - 1;
+  const right = 191;
+  const w = right - x0;
+  const textWarp = (y: number) => {
+    const x = Math.round(leftArcX(y) + 8);
+    return veilSideWarp(perspective, 'left', x, y, 0, right - x);
+  };
+  const boundaryWarp = textWarp(boundaryRow);
+  const startY = (x: number) => Math.ceil(boundaryWarp?.forward(x - x0 - 1, -rowH / 2)[1] ?? boundaryRow - rowH / 2);
+  const top = Math.min(startY(x0), startY(right));
+  const irisCy = r2Cy + 5;
+  return {
+    x0, w, r1Cy, r1RuleY: r1Cy, r2Cy, cap, irisCy, markX,
+    rect: { x: x0, y: top, w, h: irisCy + 10 - top },
+    // The list lies inside the arc. Keep the arc itself behind the unwarped iris.
+    textWarp, replaceAt: (x, y) => y >= startY(x) && x >= Math.ceil(leftArcX(y) + 2),
+  };
+}
+
 function blexMsgJarvisLayout(x0: number, w: number, firstY: number, rowH: number, rows: number, cap: number, idle: boolean) {
   const r1Cy = firstY + (rows - 2) * rowH;
   const r2Cy = r1Cy + rowH;
@@ -112,17 +139,21 @@ function blexMsgJarvisLayout(x0: number, w: number, firstY: number, rowH: number
 
 type MsgJarvisLayout = {
   x0: number; w: number; r1Cy: number; r1RuleY: number; r2Cy: number; cap: number; irisCy?: number; dayFill?: number;
+  markX?: number;
+  textWarp?: (y: number) => TextWarpSpec | undefined;
+  replaceAt?: (x: number, y: number) => boolean;
   rect: { x: number; y: number; w: number; h: number };
 };
 
 // A list layout opts the style into the shared Frosted Iris renderer and fine-2 animator.
-const msgJarvisLayouts = new Map<HudStyleId, (size: HudTextSize, idle: boolean) => MsgJarvisLayout>([
+const msgJarvisLayouts = new Map<HudStyleId, (size: HudTextSize, idle: boolean, perspective: TextPerspective) => MsgJarvisLayout>([
   ['vector-ledger', (size: HudTextSize) => ({
     ...vectorLedgerMsgJarvisLayout(size), cap: size === 'normal' ? 0 : size === 'larger' ? 6.8 : 6,
   })],
   ['capital-maven', capitalMavenJarvisLayout],
   ['rain-archive', archivalJarvisLayout],
   ['phosphor-strata', phosphorJarvisLayout],
+  ['veil-meridian', veilJarvisLayout],
 ]);
 
 export const hasBottomLeftJarvis = (styleId: HudStyleId): boolean => msgJarvisLayouts.has(styleId);
@@ -135,7 +166,7 @@ export function hudJarvisRect(
   bandOrder: HudBandOrder = DEFAULT_SMOKED_TWIN_BAND_ORDER,
 ): { x: number; y: number; w: number; h: number } {
   const msgLayout = msgJarvisLayouts.get(styleId);
-  if (msgLayout) return msgLayout(textSize, false).rect;
+  if (msgLayout) return msgLayout(textSize, false, perspective).rect;
   if (styleId === 'smoked-twin') return smokedTwinLayout(bandOrder).jarvisRect;
   if (styleId === 'prism-chassis') {
     const lh = prismHomography('left', perspective);
@@ -178,7 +209,7 @@ export function hudJarvisPalette(style: HudStyleId, night: boolean, design?: Hud
     case 'phosphor-strata':
       return { label: 15, body: 15, rule: 7, mark: 11 };
     case 'veil-meridian':
-      return { label: slotInk('date', 15), body: slotInk('date', 15), rule: 8, mark: 9 };
+      return { label: slotInk('msgs', 15), body: slotInk('msgs', 15), rule: 8, mark: 11 };
     case 'prism-chassis':
       return { label: slotInk('mtg1', 15), body: slotInk('mtg2', 15), rule: night ? PRISM_NIGHT_OUTLINE_LEVEL : 7, mark: 8 };
     case 'smoked-twin':
@@ -229,40 +260,6 @@ function drawRoundedRectPath(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.lineTo(x, y + r);
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
-}
-
-function drawCurvedBaselineText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  cx: number,
-  baseMid: number,
-  baseEdge: number,
-  halfSpan: number,
-  font: string,
-  color: string,
-): void {
-  ctx.save();
-  ctx.font = font;
-  ctx.fillStyle = color;
-  ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'center';
-  const chars = Array.from(text);
-  const widths = chars.map(ch => ctx.measureText(ch).width);
-  const total = widths.reduce((a, b) => a + b, 0);
-  let cursor = -total / 2;
-  for (let i = 0; i < chars.length; i++) {
-    const xOff = cursor + widths[i] / 2;
-    cursor += widths[i];
-    const u = Math.max(-1, Math.min(1, xOff / halfSpan));
-    const y = baseMid - (baseMid - baseEdge) * (u * u);
-    const dyDx = -2 * (baseMid - baseEdge) * u / halfSpan;
-    ctx.save();
-    ctx.translate(cx + xOff, y);
-    ctx.rotate(Math.atan(dyDx));
-    ctx.fillText(chars[i], 0, 0);
-    ctx.restore();
-  }
-  ctx.restore();
 }
 
 // Parsed Scientifica 5x11 bitmap font (matching Vector Ledger's Normal MSG list font pixel-for-pixel).
@@ -365,15 +362,16 @@ function drawMsgJarvis(
   const scaledFont = fontCss('blexmono', cap, 400);
 
   // Left: 3D Frosted Iris mark (~18-19 px diameter, centered vertically in the 2-row Jarvis home).
-  const irisCx = x0 + 9.5;
+  const markX = layout.markX ?? x0;
+  const irisCx = markX + 9.5;
   const irisCy = layout.irisCy ?? Math.round(rect.y + rect.h / 2);
-  const irisClip = { x0, y0: rect.y, x1: x0 + FROSTED_IRIS_BOX_W, y1: rect.y + rect.h };
+  const irisClip = { x0: markX, y0: rect.y, x1: markX + FROSTED_IRIS_BOX_W, y1: rect.y + rect.h };
   const irisMode: HudJarvisMode = p <= 0.01 && isListen ? 'listening' : state.mode;
   const pose = frostedIrisPose(irisMode, opts.irisFrame ?? 0, p);
   drawFrostedIris(ctx, irisCx, irisCy, FROSTED_IRIS_RADIUS, pose, palette, ink, crisp, irisClip);
 
   // Right: text area beside the Frosted Iris (x=34..188, w=154 px).
-  const tx0 = x0 + FROSTED_IRIS_BOX_W + FROSTED_IRIS_TEXT_GAP;
+  const tx0 = markX + FROSTED_IRIS_BOX_W + FROSTED_IRIS_TEXT_GAP;
   const tw = Math.max(40, x1 - tx0);
 
   const drawRowText = (str: string, x: number, yCenter: number, align: 'left' | 'right', maxW: number, level: number): number => {
@@ -385,14 +383,45 @@ function drawMsgJarvis(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     const tx = align === 'right' ? x - measured : x;
+    const warp = layout.textWarp?.(yCenter);
+    if (warp) {
+      const u0 = warp.inverse(tx, yCenter)[0];
+      drawWarpedRun({
+        ctx: ctx as unknown as HudContext, canvasW: W, canvasH: H,
+        u0, u1: u0 + measured, v0: -cap / 2, v1: cap / 2 + 2,
+        warp, rgb: [0, inkByte(level), 0],
+        renderAt4x(target) {
+          target.fillStyle = '#ffffff';
+          target.font = scaledFont;
+          target.fillText(fitted, u0, cap / 2);
+        },
+        fallbackDraw() {
+          const [px, py] = warp.forward(u0, cap / 2);
+          ctx.fillText(fitted, px, py);
+        },
+      });
+      return measured;
+    }
     const base = Math.round(yCenter + cap / 2);
     ctx.fillText(fitted, tx, base);
     return measured;
   };
 
+  const rowRect = (x: number, y: number, w: number, h: number, center: number) => {
+    const warp = layout.textWarp?.(center);
+    if (!warp) {
+      ctx.fillRect(x, y, w, h);
+      return;
+    }
+    for (let px = x; px < x + w; px++) {
+      const u = warp.inverse(px, center)[0];
+      ctx.fillRect(px, Math.round(warp.forward(u, y - center)[1]), 1, h);
+    }
+  };
+
   // Idle listening (progress 0): spinning Frosted Iris + "Jarvis: listening" + animated dots ('.' to '.....').
   if (p <= 0.01) {
-    const lineCy = irisCy;
+    const lineCy = layout.textWarp ? r2Cy : irisCy;
     const hw = drawRowText('Jarvis:', tx0, lineCy, 'left', tw, palette.label);
     const lw = drawRowText(' listening', tx0 + hw, lineCy, 'left', tw - hw, palette.body);
     const dotX0 = Math.round(tx0 + hw + lw + 4);
@@ -400,7 +429,7 @@ function drawMsgJarvis(
     const dotCount = frostedIrisListeningDots(opts.irisFrame ?? 0, animated);
     ctx.fillStyle = ink(palette.mark);
     for (let i = 0; i < dotCount; i++) {
-      if (dotX0 + i * 5 + 2 <= x1) ctx.fillRect(dotX0 + i * 5, Math.round(lineCy) + 1, 2, 2);
+      if (dotX0 + i * 5 + 2 <= x1) rowRect(dotX0 + i * 5, Math.round(lineCy) + 1, 2, 2, lineCy);
     }
     return;
   }
@@ -411,10 +440,10 @@ function drawMsgJarvis(
     const rx = Math.round(tx0 + lw + 4);
     const ruleW = Math.max(10, Math.min(x1 - rx - 4, Math.round((tw - lw - 12) * 0.32)));
     ctx.fillStyle = ink(palette.rule);
-    ctx.fillRect(rx, r1RuleY, ruleW, 1);
+    rowRect(rx, r1RuleY, ruleW, 1, r1Cy);
     ctx.fillStyle = ink(palette.mark);
-    ctx.fillRect(rx + ruleW, r1RuleY, 4, 1);
-    ctx.fillRect(tx0, Math.round(r2Cy) - 3, 2, 7);
+    rowRect(rx + ruleW, r1RuleY, 4, 1, r1Cy);
+    rowRect(tx0, Math.round(r2Cy) - 3, 2, 7, r2Cy);
     return;
   }
 
@@ -424,12 +453,12 @@ function drawMsgJarvis(
     const rx = Math.round(tx0 + lw + 4);
     const ruleW = Math.max(16, Math.min(x1 - rx - 4, Math.round((tw - lw - 12) * 0.72)));
     ctx.fillStyle = ink(palette.rule);
-    ctx.fillRect(rx, r1RuleY, ruleW, 1);
+    rowRect(rx, r1RuleY, ruleW, 1, r1Cy);
     ctx.fillStyle = ink(palette.mark);
-    ctx.fillRect(rx + ruleW, r1RuleY, 4, 1);
-    ctx.fillRect(tx0, Math.round(r2Cy), 2, 2);
-    ctx.fillRect(tx0 + 6, Math.round(r2Cy), 2, 2);
-    ctx.fillRect(tx0 + 12, Math.round(r2Cy), 2, 2);
+    rowRect(rx + ruleW, r1RuleY, 4, 1, r1Cy);
+    rowRect(tx0, Math.round(r2Cy), 2, 2, r2Cy);
+    rowRect(tx0 + 6, Math.round(r2Cy), 2, 2, r2Cy);
+    rowRect(tx0 + 12, Math.round(r2Cy), 2, 2, r2Cy);
     return;
   }
 
@@ -442,7 +471,7 @@ function drawMsgJarvis(
   const rEnd = Math.round(rw ? x1 - rw - 4 : x1);
   if (rEnd > rStart) {
     ctx.fillStyle = ink(palette.rule);
-    ctx.fillRect(rStart, r1RuleY, rEnd - rStart, 1);
+    rowRect(rStart, r1RuleY, rEnd - rStart, 1, r1Cy);
   }
   const bodyLevel = isReveal || dim ? Math.max(palette.rule, palette.body - 1) : palette.body;
   drawRowText(text || 'Speak…', tx0, r2Cy, 'left', tw, bodyLevel);
@@ -548,43 +577,6 @@ function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, 
       textSize,
       ink,
     });
-  } else if (styleId === 'veil-meridian') {
-    // Round 1 text-only curved look shifted UP for a clearer center (28px above keepClear y=84) + visible JARVIS · LISTENING.
-    const cx = 288;
-    const baseMid = 56;
-    const fullDrop = 5.6; // matches topCanopyY curvature 0.00062/px over halfSpan=95
-    const curveDrop = perspective === 'off' ? 0 : perspective === 'subtle' ? fullDrop * 0.52 : fullDrop;
-    const baseEdge = baseMid - curveDrop;
-    const halfSpan = 95;
-    const cap = +(5.0 * k).toFixed(2);
-    const font = fontCss('blexmono', cap, 400);
-
-    // Solid pearl bead on apex symmetry axis x=288, y=45 (5px below date baseline y=40)
-    ctx.fillStyle = ink(palette.mark);
-    ctx.beginPath();
-    ctx.arc(cx, 45, isListen ? 1.8 : 2.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.font = font;
-    const maxW = 192;
-    let shown: string;
-    if (isListen) {
-      shown = 'JARVIS · LISTENING';
-    } else {
-      const suffix = ` · ${right || 'LIVE'}`;
-      const prefix = 'JARVIS · ';
-      const bodyTxt = fitText(ctx, text || 'Speak…', maxW - ctx.measureText(prefix + suffix).width);
-      shown = `${prefix}${bodyTxt}${suffix}`;
-    }
-
-    if (curveDrop === 0) {
-      ctx.fillStyle = ink(bodyLevel);
-      ctx.textBaseline = 'alphabetic';
-      ctx.textAlign = 'center';
-      ctx.fillText(shown, cx, baseMid);
-    } else {
-      drawCurvedBaselineText(ctx, shown, cx, baseMid, baseEdge, halfSpan, font, ink(bodyLevel));
-    }
   } else {
     // Round 2 Prism Chassis: centered on dock axis x=288; yMid tracks projected BLADE_TL/TR inner nose center (Off 21.5 / Subtle 32.5 / Full 41.0).
     const cx = 288;
@@ -713,7 +705,7 @@ export function paintHudJarvisTiles(
   const crisp = opts.crisp || opts.night || userLevel <= HUD_CRISP_START;
   const textSize = opts.textSize ?? 'normal';
   const idle = state.mode === 'listening' && (opts.progress === undefined || opts.progress <= 0.01);
-  const msgLayout = msgJarvisLayouts.get(styleId)?.(textSize, idle);
+  const msgLayout = msgJarvisLayouts.get(styleId)?.(textSize, idle, opts.perspective ?? 'full');
   const rect = msgLayout?.rect ?? hudJarvisRect(styleId, opts.perspective, textSize, opts.bandOrder);
   const dayFill = inkByte(msgLayout?.dayFill ?? 0);
   const c2d = ctx as CanvasRenderingContext2D | null | undefined;
@@ -725,17 +717,20 @@ export function paintHudJarvisTiles(
     drawHudJarvisPanel(crisp ? crispHudContext(c2d) : c2d, styleId, state, { ...opts, crisp, night: crisp }, msgLayout);
     c2d.restore();
     const rgba = c2d.getImageData(rect.x, rect.y, rect.w, rect.h).data;
-    if (crisp) {
+    if (crisp && !msgLayout?.replaceAt) {
       writeHudMask(rgba, hudMaskInk(userLevel, !!opts.night), full, rect.w, rect.h, W, rect.y * W + rect.x);
       return fullToTiles(full);
     }
     let lit = 0;
     for (let y = 0; y < rect.h; y++) {
       for (let x = 0; x < rect.w; x++) {
+        const px = rect.x + x, py = rect.y + y;
+        if (msgLayout?.replaceAt && !msgLayout.replaceAt(px, py)) continue;
         const g = rgba[(y * rect.w + x) * 4 + 1];
-        const q = Math.round(g / 17) * 17;
-        if (q > 0) lit++;
-        full[(rect.y + y) * W + (rect.x + x)] = scaleGlassPixel(Math.max(q, dayFill), userLevel);
+        const level = crisp ? (g >= 128 ? hudMaskInk(userLevel, !!opts.night) : 0)
+          : scaleGlassPixel(Math.max(Math.round(g / 17) * 17, dayFill), userLevel);
+        if (g >= (crisp ? 128 : 9)) lit++;
+        full[py * W + px] = level;
       }
     }
     if (lit > 0) return fullToTiles(full);
@@ -747,13 +742,14 @@ export function paintHudJarvisTiles(
   surface.pixels.set(full);
   surface.rect(rect.x, rect.y, rect.w, rect.h, crisp ? 0 : scaleGlassPixel(dayFill, userLevel));
   const p = opts.progress;
-  const textX = msgLayout ? rect.x + FROSTED_IRIS_BOX_W + FROSTED_IRIS_TEXT_GAP : rect.x;
+  const markX = msgLayout?.markX ?? rect.x;
+  const textX = msgLayout ? markX + FROSTED_IRIS_BOX_W + FROSTED_IRIS_TEXT_GAP : rect.x;
   const textW = Math.max(20, rect.x + rect.w - textX);
   if (msgLayout) {
     const pose = frostedIrisPose(state.mode, opts.irisFrame ?? 0, p);
-    const irisClip = { x0: rect.x, y0: rect.y, x1: rect.x + FROSTED_IRIS_BOX_W, y1: rect.y + rect.h };
+    const irisClip = { x0: markX, y0: rect.y, x1: markX + FROSTED_IRIS_BOX_W, y1: rect.y + rect.h };
     rasterizeFrostedIris(
-      rect.x + 9.5,
+      markX + 9.5,
       msgLayout.irisCy ?? Math.round(rect.y + rect.h / 2),
       FROSTED_IRIS_RADIUS,
       pose,
@@ -775,6 +771,13 @@ export function paintHudJarvisTiles(
   if (typeof p === 'number' && msgLayout && !idle) {
     const span = Math.max(12, Math.round((textW - 8) * Math.max(0.1, Math.min(1, p))));
     surface.rect(textX, rect.y + 4, span, 1, ink);
+  }
+  if (msgLayout?.replaceAt) {
+    for (let y = rect.y; y < rect.y + rect.h; y++) {
+      for (let x = rect.x; x < rect.x + rect.w; x++) {
+        if (!msgLayout.replaceAt(x, y)) surface.pixels[y * W + x] = full[y * W + x];
+      }
+    }
   }
   return surface.tiles();
 }

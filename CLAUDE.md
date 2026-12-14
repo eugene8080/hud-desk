@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Veil Meridian Jarvis
+  moves to the bottom-left message rows. Caption follows the Off/Subtle/Full perspective, and the fixed iris
+  stays unwarped. Guarded simulator strip and GIF went to Telegram. Open: physical G2 check and coordinator merge.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Phosphor Strata keeps a
   fixed Frosted Iris in the lower-left Messages panel and preserves its Day fill and Night outline. Guarded
   simulator strip and GIF went to Telegram. Open: physical G2 check and coordinator merge.
