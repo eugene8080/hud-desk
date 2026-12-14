@@ -456,6 +456,8 @@ export type OfflineLink = {
 export class DocReader implements ReaderSource {
   readonly title: string;
   readonly document = true;
+  readonly imageWithoutReadout = true;
+  image?: ReaderSource['image'];
   // The text on screen is the document's own (not a note): positions apply.
   real = false;
   structure?: ReaderStructure;
@@ -486,6 +488,7 @@ export class DocReader implements ReaderSource {
   async load(): Promise<ReaderContent> {
     let doc: ReaderDocument;
     this.fromPhone = false;
+    this.image = undefined;
     if (this.link?.offline()) {
       const local = await this.link.read(this.item.id);
       if (!local) { this.real = false; return { text: t('offlineNotOnPhone') }; }
@@ -505,6 +508,7 @@ export class DocReader implements ReaderSource {
       }
       throw e;
     }
+    if (doc.redditImages) this.image = (n, request) => api.reader.newsImage(doc.id, n, request);
     if (doc.text?.trim()) this.link?.keep(this.item, doc);
     return this.take(doc, false);
   }

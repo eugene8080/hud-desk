@@ -326,6 +326,7 @@ const IMAGE_VIEW_LABEL = { fit: 'imageViewFit', labels: 'imageViewLabels', zoom:
 // picture whose labels have been read (the next answer for it is quick, so no "Reading" note);
 // noText: the picture the AI read and found no printed text in.
 type ImageView = ProcessingModel & { n: number; count: number; numbers: number[]; load: (n: number, request?: ImageRequest) => Promise<ImageAnswer>;
+  withoutReadout?: boolean;
   mode: ImageMode; region: number; regions: number; image?: GlassImage; text?: string; textPage: number; invert?: boolean; note: string;
   style?: string; labelled?: number; noText?: number; engine?: PictureEngine; loadId?: symbol };
 // Read is offered when the bridge has a vision model (bridges before 1.0.83 do not say: offered).
@@ -335,7 +336,7 @@ let imageLabelsOffered = false;
 // The views a click cycles through for this picture. AI Labels for every picture with printed text
 // (2026-11-28; it was charts only, by the flat-tone test, and Eugene's text-heavy infographic on a grey
 // gradient counted as a photo): offered until the AI's reading found no text in this picture.
-const imageModes = (view: ImageView) => IMAGE_VIEWS.filter(mode => (mode !== 'read' || imageReadOffered) &&
+const imageModes = (view: ImageView): ImageMode[] => view.withoutReadout ? ['fit', 'zoom'] : IMAGE_VIEWS.filter(mode => (mode !== 'read' || imageReadOffered) &&
   (mode !== 'labels' || (imageLabelsOffered && (!view.engine || view.engine === 'local') && view.noText !== view.n)));
 type Comparison = 'fonts' | 'backgrounds';
 const DEFAULT_SMALL_FONT: FineFont = 'terminus';
@@ -1748,7 +1749,8 @@ function openPageImage(s: Screen | null, onFail?: (reason: unknown) => void): bo
   const load = s.reader.image;
   const reader = s;
   reader.reading = true;
-  const view: ImageView = { n, count: numbers.length, numbers, load, mode: 'fit', region: 0, regions: 1, textPage: 0, note: '' };
+  const view: ImageView = { n, count: numbers.length, numbers, load, withoutReadout: s.reader.imageWithoutReadout,
+    mode: 'fit', region: 0, regions: 1, textPage: 0, note: '' };
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: reader.fine ?? smallFont, imageView: view,
     onBack: () => {
       Object.assign(reader, { reading: false });
@@ -7437,6 +7439,7 @@ async function openReader<T extends ReaderContent>(source: ReaderSource<T> & { c
   if (onDelete) screen.onDelete = () => onDelete(screen);
   if (source instanceof DocReader) {
     screen.onDelete = () => askDelete(source.item, () => show(screen));
+    if (source.image) screen.onClick ??= () => { openPageImage(screen); };
     if (source.real) Object.assign(screen, { tail: false, openAtResponse: false, openAtPosition: source.position });
   }
   await show(screen);

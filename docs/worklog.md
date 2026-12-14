@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker reddit-feed follow-up (Codex GPT-6.2 Sol, task `task_815d8ac28ba4`, NOT merged). Work Chrome's
+r/canucks capture had three valid posts and a loading cursor on the last card. Extension 1.0.15 requests Reddit's
+Compact listing and scrolls sparse listings to advance that cursor, with a bounded wait. A fixture grew from 3 to
+25 posts. The generic feed field accepts subreddit and share URLs, migrates saved share feeds in place, and shows
+Reddit's automatic Chrome status. Reddit posts open pictures and swipe through galleries in the existing glasses
+viewer. Videos and GIFs show a still. The bridge tries the image host directly, with a Chrome asset job after a refusal.
+An isolated bridge replayed the three captured r/canucks posts and fetched a live meme from Reddit's image host.
+The G2 simulator rendered the meme and its matching phone preview, both sent to Telegram. The saved private RSS URL
+returned an Atom 404 with zero posts. Its query order and host are retained, and 404 or 410 shows a message to add a
+subreddit. Private-link values were kept out of the report. The flaky persistence check waited for the state file and
+passed 20 consecutive runs. The app build and TypeScript passed, and both full suites had 2,044 passes and 2 skips.
+Live full-page capture with extension 1.0.15 and a signed-in Chrome test of private RSS remain open.
+See [docs/reader.md](reader.md).
+
 2026-12-13 UTC beta 1.0.325 (bridge 1.0.325): worker jarvis-2 (Codex GPT-6.2 Sol, 64a1271 + 90fc531) merged. Corner bar: since 1.0.323 every page reserved a 27 px Jarvis caption text container (too short for a native line, so the firmware drew its scroll indicator top right), and it was reserved whenever the bridge offered the wake word, even with the switch off (Eugene, 2026-12-13); now reserved only with the switch on and sized to fit. Follow-up window: after a command Jarvis keeps listening without the wake word (Off / 5 / 8 / 15 s, default 8, restarts per command; stop / done / thanks or double-click ends it; countdown in the caption); ten turns from one wake = ten transcriptions, none during silence. Coordinator same day: replaced Eugene's share-link feed with r/canucks (Reddit kind, through Chrome; only 3 posts on the first job, sent back to worker reddit-feed with image posts). Full suite 2,040 passed, 2 skipped (worker); coordinator run 2,039 passed, 1 failed: tests/reader-news-bridge.test.mjs 'private Reddit Atom link ...' ENOENT news.json, flaky (1 of 3 alone), from worker reddit-feed, sent back to it. Bridge restarted. Open: his G2 check and battery run.
 
 2026-12-13 UTC worker jarvis-2 follow-up (Codex GPT-6.2 Sol, task `task_0797dbdab13b`, NOT merged). A successful Jarvis

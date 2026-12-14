@@ -420,7 +420,7 @@ export function createBridge({
   const privateHostAllowed = allowPrivateHost(privateHosts);
   const markets = marketsConfig || marketsOptions ? createMarkets({ config: marketsConfig ?? {}, ...(marketsOptions ?? {}) }) : null;
   // allowedHost: a 'Send to HUD Desk' bookmark may point only at a host the private-host gate allows.
-  const reader = createReader(readerConfig, { localAgents: localAgentsConfig, allowedHost: host => privateHostAllowed({ host }), ...readerOptions });
+  const reader = createReader(readerConfig, { imaging, localAgents: localAgentsConfig, allowedHost: host => privateHostAllowed({ host }), ...readerOptions });
   // Google Calendar for AI Chat (2026-12-02, bridge/calendar.mjs): the calendars of the Gmail API accounts after
   // npm run calendar:connect. Tests pass aiOptions.calendar (a module with stubbed Google, or null for none).
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
@@ -1012,7 +1012,7 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       ? send(res, error.status, errorShape(error.code)) : send(res, 500, errorShape('internal'));
     // Reader answers carry ok: false with the reason (the contract in docs/reader.md).
     if (module === 'reader') {
-      return error instanceof ReaderError && error.status
+      return (error instanceof ReaderError || error instanceof ImageError) && error.status
         ? send(res, error.status, { ok: false, error: error.code, ...(error.folderIssue && { folderIssue: error.folderIssue }) })
         : send(res, 500, { ok: false, error: 'internal' });
     }

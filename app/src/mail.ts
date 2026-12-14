@@ -14,6 +14,7 @@ export type ReaderSource<Content extends ReaderContent = ReaderContent> = {
   mail?: MailThread;
   // Image N of the text's [Image N] / [Photo N] / [Sticker N] rows (2026-11-27).
   image?: (n: number, request?: ImageRequest) => Promise<ImageAnswer>;
+  imageWithoutReadout?: boolean;
   // The text's '[PDF: name]' attachments (2026-11-30), each with the text line its tag is on; open()
   // adds it to the Reader (Chat and Email readers).
   pdfs?: () => ReaderPdf[];

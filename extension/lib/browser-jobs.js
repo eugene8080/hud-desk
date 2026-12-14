@@ -60,21 +60,33 @@ const COPY_RESERVE_MS = 3000;
 // copies as soon as the document is complete (send-core.js).
 const LINKS_QUIET_MS = 2000;
 const LINKS_BOTTOM_QUIET_MS = 4000;
+const REDDIT_LISTING_QUIET_MS = 8000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Injected into the fetch tab for a links job. One scroll step + the current same-site link count.
 // Returns { loading }, { xml, complete }, or { links, scrolled, atBottom, height }.
-export function linksProbe(sites, reddit) {
+export function linksProbe(sites, reddit, previousCount, scrolls) {
   if (document.readyState === 'loading') return { loading: true };
   if (/xml/i.test(String(document.contentType || ''))) {
     return { xml: true, complete: document.readyState === 'complete', links: 0 };
   }
-  // Capture only the initial Reddit response. Scrolling a listing can load another page; scrolling a thread can
-  // expand branches that the Reader does not use. Count the relevant nodes while Reddit fills the initial DOM.
-  if (reddit) {
-    var selector = reddit === 'thread' ? 'shreddit-comment, .commentarea .thing.comment'
-      : 'shreddit-post, #siteTable > .thing.link';
-    return { links: document.querySelectorAll(selector).length, complete: document.readyState === 'complete' };
+  if (reddit === 'thread') {
+    return { links: document.querySelectorAll('shreddit-comment, .commentarea .thing.comment').length,
+      complete: document.readyState === 'complete' };
+  }
+  if (reddit === 'listing') {
+    // Reddit may send three initial cards and use the last card as the load-more sentinel. Let the tab load
+    // a first page of headlines through its own scroll handler, without opening other listing URLs.
+    var posts = Array.from(document.querySelectorAll('shreddit-post[permalink]:not([is-promoted]), #siteTable > .thing.link[data-permalink]'));
+    var tail = posts.at(-1);
+    var more = posts.length < 25 && !!tail?.hasAttribute('more-posts-cursor');
+    var scrolled = more && scrolls < 3 && previousCount !== posts.length;
+    if (scrolled) {
+      tail.scrollIntoView({ block: 'end' });
+      // The loading placeholder follows the final card, even when its image makes the card tall.
+      window.scrollBy(0, Math.max(window.innerHeight || 0, 400));
+    }
+    return { links: posts.length, more, scrolled, complete: document.readyState === 'complete' };
   }
   var count = 0;
   var anchors = document.querySelectorAll('a[href]');
@@ -165,7 +177,7 @@ async function capture(chrome, url, sites, signal, delay, { now, budgetMs, links
   // Links: linkCount / quietSince / firstLinks / scrolledGrew / everScrolled / bottomHeight (front page only).
   const hold = { now, copyBy: now() + budgetMs - COPY_RESERVE_MS, since: null, partChars: null, quietSince: null,
     placeholderSince: null, placeholderQuietSince: null, complete: false, links, reddit,
-    linkCount: null, firstLinks: null, scrolledGrew: false, everScrolled: false, bottomHeight: null };
+    linkCount: null, firstLinks: null, scrolledGrew: false, everScrolled: false, bottomHeight: null, redditScrolls: 0 };
   let opened;
   let tabId;
   let ruleIds;
@@ -303,6 +315,7 @@ export function linksStep(probe, hold) {
   const at = hold.now();
   const count = Number.isFinite(probe.links) ? probe.links : 0;
   if (hold.reddit && count === 0 && probe.complete !== true && at < hold.copyBy) return null;
+  if (hold.reddit === 'listing' && probe.scrolled) hold.redditScrolls++;
   const height = Number.isFinite(probe.height) ? probe.height : 0;
   const atBottom = probe.atBottom === true;
   if (probe.scrolled === true) hold.everScrolled = true;
@@ -328,7 +341,8 @@ export function linksStep(probe, hold) {
     hold.bottomHeight = null;
   }
   // After a scroll (or a height growth at the bottom), require the longer quiet so a late list can land.
-  const quietMs = atBottom && hold.everScrolled ? LINKS_BOTTOM_QUIET_MS : LINKS_QUIET_MS;
+  const quietMs = hold.reddit === 'listing' && probe.more ? REDDIT_LISTING_QUIET_MS
+    : atBottom && hold.everScrolled ? LINKS_BOTTOM_QUIET_MS : LINKS_QUIET_MS;
   if (hold.quietSince !== null && at - hold.quietSince >= quietMs) return {};
   if (at >= hold.copyBy) return {};
   return null;
@@ -375,7 +389,8 @@ async function copyReadyPage(chrome, tabId, sites, hold) {
 // Front page / Chrome-feed job: scroll lazy lists, settle on same-site link count, then copy.
 async function copyLinksPage(chrome, tabId, sites, hold) {
   try {
-    const [probe] = await chrome.scripting.executeScript({ target: { tabId }, func: linksProbe, args: hold.reddit ? [sites, hold.reddit] : [sites] });
+    const args = hold.reddit ? [sites, hold.reddit, hold.linkCount, hold.redditScrolls] : [sites];
+    const [probe] = await chrome.scripting.executeScript({ target: { tabId }, func: linksProbe, args });
     if (linksStep(probe?.result, hold) === null) return null;
     const [shot] = await chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
       args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites, true] });
@@ -384,6 +399,30 @@ async function copyLinksPage(chrome, tabId, sites, hold) {
   } catch (error) {
     return scriptError(error);
   }
+}
+
+// The bridge only queues an asset after its own read was refused. Read it through this Chrome's granted
+// host permission and keep the reply within the existing Chrome page endpoint's body budget.
+async function copyRedditAsset(fetch, url, signal) {
+  const response = await fetch(url, { signal, redirect: 'error', credentials: 'omit' }).catch(() => null);
+  const type = response?.headers.get('content-type') ?? '';
+  if (!response?.ok || !response.body || !/^(?:image\/(?:png|jpeg|gif|webp|avif)|video\/mp4)(?:\s*;|$)/i.test(type)) {
+    return { error: 'navigation-failed' };
+  }
+  const limit = Math.floor(MAX_PAGE_HTML_BYTES / 4) * 3;
+  const reader = response.body.getReader();
+  let length = 0;
+  const chunks = [];
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > limit) { await reader.cancel(); return { error: 'page-too-large' }; }
+      for (let i = 0; i < value.length; i += 16384) chunks.push(String.fromCharCode(...value.subarray(i, i + 16384)));
+    }
+  } finally { reader.releaseLock(); }
+  return length ? { url, type, data: btoa(chunks.join('')) } : { error: 'script-failed' };
 }
 
 export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fetch(...args),
@@ -482,15 +521,17 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
     };
     // A settings edit can remove a site between polling and claiming. Intersect with the new list.
     const stillListed = browserSites(sites) ?? [];
-    const reddit = ['listing', 'thread'].includes(job.reddit) ? job.reddit : undefined;
-    const captureSites = permitted.filter(site => stillListed.includes(site) && (!reddit || site === 'reddit.com'));
+    const reddit = ['listing', 'thread', 'media'].includes(job.reddit) ? job.reddit : undefined;
+    const captureSites = permitted.filter(site => stillListed.includes(site) && (!reddit ||
+      (reddit === 'media' ? ['redd.it', 'i.imgur.com'].includes(site) : site === 'reddit.com')));
     if (!allowedBrowserUrl(job.url, stillListed)) return await fail('navigation-blocked');
     if (!allowedBrowserUrl(job.url, captureSites)) return await fail('no-host-access');
     if (!Number.isSafeInteger(job.remainingMs) || job.remainingMs <= 0) return await fail('load-timeout');
     const budgetMs = Math.min(CAPTURE_MS, job.remainingMs);
     const signal = timeout(budgetMs);
     const links = job.links === true;
-    const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs, links, reddit }).catch(() => ({ error: 'script-failed' }));
+    const copied = await (reddit === 'media' ? copyRedditAsset(fetch, job.url, signal) :
+      capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs, links, reddit })).catch(() => ({ error: 'script-failed' }));
     captureMs = now() - at;
     if (copied.error) return await fail(copied.error);
     if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('navigation-blocked');
@@ -501,7 +542,9 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
         linksGrew: copied.linksGrew === true } : {}),
     };
     const sent = await bridgePost(fetch, setup, '/api/reader/page',
-      { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html, diagnostics: true, ...waited }, signal);
+      { jobId, claim: job.claim, url: copied.url,
+        ...(reddit === 'media' ? { data: copied.data, type: copied.type } : { title: copied.title, html: copied.html }),
+        diagnostics: true, ...waited }, signal);
     postMs = now() - at - captureMs;
     if (sent.status === 413) await fail('page-too-large', undefined, 413);
     else if (!sent.ok) await fail('post-failed', sent.status || undefined);

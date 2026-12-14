@@ -184,9 +184,12 @@ export function readNews(value) {
   if (Array.isArray(input.feeds)) {
     for (const entry of input.feeds) {
       if (!entry || typeof entry !== 'object' || !ID.test(entry.id) || feeds.some(feed => feed.id === entry.id)) continue;
-      if (isRedditFeed(entry)) {
-        const fields = entry.kind === 'reddit-private' ? privateRedditFeed(entry.url) : subredditFeed(entry.url, entry.sort);
-        if (fields) feeds.push(newFeed({ ...fields, mode: 'open', access: 'free' }, entry.id,
+      const reddit = !isRedditFeed(entry) && subredditFeed(entry.url);
+      if (reddit || isRedditFeed(entry)) {
+        const fields = reddit || (entry.kind === 'reddit-private' ? privateRedditFeed(entry.url) : subredditFeed(entry.url, entry.sort));
+        const oldName = cleanName(entry.name);
+        const name = oldName && !/(?:^|\.)reddit\.com$/i.test(oldName) && fields?.kind === 'reddit' ? oldName : fields?.name;
+        if (fields) feeds.push(newFeed({ ...fields, name, mode: 'open', access: 'free' }, entry.id,
           Number.isSafeInteger(entry.addedAt) && entry.addedAt >= 0 ? entry.addedAt : 0));
         if (feeds.length >= MAX_FEEDS) break;
         continue;
@@ -708,7 +711,11 @@ export function createNews(deps) {
         if (isRedditFeed(feed)) {
           const privateFeed = feed.kind === 'reddit-private';
           if (!privateFeed && hooks.redditChromeReady?.(feed.url)) {
-            const page = await hooks.fetchPage(feed.url, { reddit: 'listing' });
+            // Compact puts a first page of posts in a much shorter document and keeps the sort in the URL.
+            // The extension can still advance a sparse first response using Reddit's loading cursor.
+            const listing = new URL(feed.url);
+            listing.searchParams.set('feedViewType', 'compactView');
+            const page = await hooks.fetchPage(listing.href, { reddit: 'listing' });
             if (!page?.html) throw Object.assign(new Error('chrome'), { chromeReason: page?.reason || 'no page' });
             parsed = parseRedditListing(page.html);
             via = 'chrome';
@@ -769,7 +776,7 @@ export function createNews(deps) {
       } catch (error) {
         if (!feedById(feedId)) return false;
         fs.http = Number.isInteger(error?.status) ? error.status : http;
-        fs.error = reasonOf(error);
+        fs.error = feed.kind === 'reddit-private' && [404, 410].includes(fs.http) ? 'reddit-private-retired' : reasonOf(error);
         log(`news feed=${feedId} http=${fs.http || '-'} failed (${fs.error})`);
         await save();
         return false;
@@ -992,6 +999,8 @@ export function createNews(deps) {
     return counts;
   }
 
+  const feedError = (feed, fs) => feed.kind === 'reddit-private' && [404, 410].includes(fs.http) ? 'reddit-private-retired' : fs.error || '';
+
   function feedAnswer(feed) {
     const fs = feedState(feed.id);
     const sample = fs.order.map(key => fs.items[key]).find(Boolean);
@@ -1000,14 +1009,14 @@ export function createNews(deps) {
     const access = accessOf(feed);
     const allowance = allowanceOf(feed);
     const meter = meterAnswer(feed);
-    return { id: feed.id, name: feed.name, url: feed.kind === 'reddit-private' ? 'https://www.reddit.com/.rss?••••••••' : feed.url,
+    return { id: feed.id, name: feed.name, url: feed.kind === 'reddit-private' ? `${new URL(feed.url).origin}/.rss?••••••••` : feed.url,
       kind: kindOf(feed), ...(feed.sort && { sort: feed.sort }), preloadMode: modeOf(feed), access,
       ...(modeOf(feed) !== 'open' && teaserPaused(fs) && { teaserPaused: true, site }),
       ...(allowance !== null && { allowance }), ...(meter && { meter }),
       summary: modeOf(feed) !== 'open' && !teaserPaused(fs) && summaryMode(fs), ...(feed.preset && { preset: feed.preset }), onlyReadable: feed.onlyReadable,
-      refreshedAt: fs.refreshedAt || 0, ...countsOf(feed), error: fs.error || '',
+      refreshedAt: fs.refreshedAt || 0, ...countsOf(feed), error: feedError(feed, fs),
       // false: the articles' site is not on 'Fetch through the PC's Chrome' (only the bridge's own fetch reads it).
-      ...(feed.kind !== 'reddit-private' && { chrome: feed.kind === 'reddit' || !!hooks.chromeListed(probe) }) };
+      ...(feed.kind !== 'reddit-private' && { chrome: feed.kind === 'reddit' ? !!hooks.redditChromeListed?.(feed.url) : !!hooks.chromeListed(probe) }) };
   }
 
   async function overview() {
@@ -1045,7 +1054,8 @@ export function createNews(deps) {
       const state = !onDemand && summaries && (status === 'subscriber' || status === 'failed' || status === 'new') ? 'summary'
         : onDemand && status === 'new' ? 'unopened' : status;
       return { key: item.key, title: item.title, state, ...(item.date && { publishedAt: item.date }),
-        ...(item.reddit && { reddit: { subreddit: item.reddit.subreddit, score: item.reddit.score, comments: item.reddit.comments, image: item.reddit.image } }),
+        ...(item.reddit && { reddit: { subreddit: item.reddit.subreddit, score: item.reddit.score, comments: item.reddit.comments,
+          image: item.reddit.image, ...(item.reddit.video && { video: true }) } }),
         ...(item.recordId && { id: item.recordId }), ...(item.free && status === 'ready' && { free: true }),
         // opened: the article's Reader record was opened (the tab row's unread count is the ready ones without it). Older bridges send none.
         ...(status === 'ready' && item.recordId && hooks.info(item.recordId)?.opened && { opened: true }) };
@@ -1056,7 +1066,7 @@ export function createNews(deps) {
     return { ok: true, feed: { id: feed.id, name: feed.name, ...(isRedditFeed(feed) && { kind: feed.kind }), access, teaserPaused: !onOpen && teaserPaused(fs),
       ...(allowance !== null && { allowance }), ...(meter && { meter }) },
       items: rows, hasMore: (page + 1) * size < shown.length, total: shown.length,
-      refreshedAt: fs.refreshedAt || 0, ...(fs.error && !shown.length && { error: fs.error }) };
+      refreshedAt: fs.refreshedAt || 0, ...(fs.error && !shown.length && { error: feedError(feed, fs) }) };
   }
 
   // A headline the user opened: its article now, ahead of the preload (the preload waits while it is fetched). An
@@ -1075,7 +1085,8 @@ export function createNews(deps) {
       return true;
     };
     const retryTeaser = teaserPaused(fs) && (status === 'partial' || status === 'subscriber' || status === 'failed');
-    if (item.recordId && (status === 'fetching' || (!refetch && !retryTeaser && status !== 'failed' && status !== 'new'))) {
+    const needsPictures = item.reddit && isRedditFeed(feed) && !hooks.info(item.recordId)?.redditMediaKnown;
+    if (item.recordId && (status === 'fetching' || (!refetch && !retryTeaser && !needsPictures && status !== 'failed' && status !== 'new'))) {
       return { ok: true, id: item.recordId, state: status };
     }
     if (inFlight.has(item.key)) throw fail('converting', 409);
@@ -1191,13 +1202,20 @@ export function createNews(deps) {
         mode = found.mode;
         access = found.access;
       } else {
-        url = feedUrl(input.url);
-        if (!url || hasRedditFeedKey(url)) throw fail('https feed address only', 400);
-        try { await deps.checkPublic(url); } catch { throw fail('address refused: public https sites only', 400); }
-        name = cleanName(input.name) || new URL(url).hostname;
         if (input.kind !== undefined && input.kind !== 'rss' && input.kind !== 'page') throw fail('bad request', 400);
-        kind = input.kind === 'page' ? 'page' : 'rss';
-        access = presetForUrl(url)?.access ?? 'free';
+        const reddit = subredditFeed(input.url);
+        if (reddit) {
+          ({ url, name, kind, sort } = reddit);
+          name = cleanName(input.name) || name;
+          mode = 'open';
+        } else {
+          url = feedUrl(input.url);
+          if (!url || hasRedditFeedKey(url)) throw fail('https feed address only', 400);
+          try { await deps.checkPublic(url); } catch { throw fail('address refused: public https sites only', 400); }
+          name = cleanName(input.name) || new URL(url).hostname;
+          kind = input.kind === 'page' ? 'page' : 'rss';
+          access = presetForUrl(url)?.access ?? 'free';
+        }
       }
       if (next.feeds.length >= MAX_FEEDS && !next.feeds.some(feed => feed.url === url && preset && !feed.preset)) throw fail(`at most ${MAX_FEEDS} feeds`, 400);
       const same = next.feeds.find(feed => feed.url === url || (kind === 'reddit-private' && feed.kind === kind));

@@ -11,6 +11,7 @@ import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
+import { ImageError, MAX_IMAGE_BYTES, readView } from './image.mjs';
 import { archiveTeaserWhy, countWords, declaredFull, decodeHtml, decodeText, fullLengthText, hostOf, MAX_HTML_BYTES, teaserOf, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { bookmarkLabel, findInDocument, markerPages, moveBookmarks, pdfHeadingStructure, STRUCTURE_VERSION, structureFor, textDigest } from './reader-structure.mjs';
@@ -30,7 +31,7 @@ import { createBrowserWake } from './reader-browser-wake.mjs';
 import { createLibrary, libraryRel, readLibraryRoots } from './reader-library.mjs';
 // News feeds (2026-12-07): bridge/reader-news.mjs.
 import { createNews, DEFAULT_PRELOAD, isRedditFeed, parseMeter, parsePage, readNews, starterNews } from './reader-news.mjs';
-import { parseRedditListing, parseRedditThread, REDDIT_AGENT, redditDocument, redditPostUrl } from './reader-reddit.mjs';
+import { parseRedditListing, parseRedditThread, REDDIT_AGENT, redditDocument, redditMedia, redditMediaUrl, redditPostUrl } from './reader-reddit.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -303,8 +304,10 @@ export function createReader(input, options = {}) {
     checkedIn: () => browser.checkIn('wake') });
   // Reddit's optional Chrome host grant is advertised while a Reddit feed is configured. The user's paper site list
   // remains independent, so adding Reddit does not change how manually shared links are handled.
-  const jobSites = () => prefs.browserSites.length < 40 && prefs.news?.feeds.some(isRedditFeed) && !prefs.browserSites.includes('reddit.com')
-    ? [...prefs.browserSites, 'reddit.com'] : prefs.browserSites;
+  const jobSites = () => {
+    if (!prefs.news?.feeds.some(isRedditFeed)) return prefs.browserSites;
+    return [...new Set([...prefs.browserSites, 'reddit.com', 'redd.it', 'i.imgur.com'])].slice(0, 40);
+  };
   const browser = createBrowserJobs({ sites: jobSites, now, log, available: browserWake.available,
     returned: how => chromeReturned(how), freshnessMs: options.browserFreshnessMs, deadlineMs: options.browserDeadlineMs });
   // Chrome's returns (2026-12-05): chromeVisit counts them; triedOnVisit holds, per record id, the return its last
@@ -718,6 +721,7 @@ export function createReader(input, options = {}) {
       record.position = fromStart ? Math.min(record.position, record.length)
         : previous > 0 ? Math.min(record.length, Math.round(record.position * record.length / previous)) : 0;
       record.engine = result.engine;
+      if (Array.isArray(result.redditMedia)) record.redditMedia = result.redditMedia;
       if (result.title) record.title = result.title.slice(0, 200);
       // A link fetched again can come back as another kind (a page that is now a text file); a link
       // that was a PDF and is now a page drops its stored PDF.
@@ -1539,6 +1543,15 @@ export function createReader(input, options = {}) {
     const job = claimedBrowserJob(input);
     job.pageAt ??= now();
     try {
+      if (job.reddit === 'media') {
+        if (redditMediaUrl(input.url) !== job.url || !redditAssetType(input.type) ||
+            typeof input.data !== 'string' || input.data.length > MAX_PAGE_HTML_BYTES || !/^[A-Za-z0-9+/]+={0,2}$/.test(input.data)) {
+          throw bad('bad Reddit picture');
+        }
+        browser.finish(job, { bytes: Buffer.from(input.data, 'base64') });
+        const verdict = browserVerdict(job, 'full', 'feed-captured', input);
+        return { ok: true, ...(input.diagnostics === true && { verdict }) };
+      }
       const sites = job.reddit ? ['reddit.com'] : prefs.browserSites;
       if (!allowedBrowserUrl(input.url, sites)) throw bad('browser page not allowed');
       // A News front-page job (2026-12-07): take the HTML for links, make no Reader document. Home pages often have
@@ -1979,6 +1992,35 @@ export function createReader(input, options = {}) {
   // The articles are link records flagged `news: <feed id>`, fetched by linkIn (the PC's Chrome for a listed site, the
   // bridge's own fetch, the Wayback copy, the paywall rules). They stay out of the main list, search and unread count.
   const newFeedId = () => randomBytes(8).toString('hex');
+  const redditAssetType = type => typeof type === 'string' && /^(?:image\/(?:png|jpeg|gif|webp|avif)|video\/mp4)(?:\s*;|$)/i.test(type);
+
+  async function redditAsset(url) {
+    try {
+      const answer = await fetchFn(url, { accept: redditAssetType, maxBytes: MAX_IMAGE_BYTES,
+        follow: candidate => !!redditMediaUrl(candidate), headers: { 'user-agent': REDDIT_AGENT, accept: 'image/*, video/mp4' } });
+      if (!answer.bytes?.length) throw new ImageError('image-unavailable', 404);
+      return answer.bytes;
+    } catch (error) {
+      if (![401, 403, 415, 429].includes(error?.status) || !browser.eligible(url)) throw new ImageError('image-failed', 502);
+      await checkPublic(url).catch(() => { throw new ImageError('image-failed', 502); });
+      const { page } = await browser.enqueue({ id: `n${randomBytes(8).toString('hex')}`, url }, { reddit: 'media', tag: 'reddit-media' });
+      if (!page?.bytes?.length) throw new ImageError('image-failed', 502);
+      return page.bytes;
+    }
+  }
+
+  async function redditPicture(input) {
+    await load();
+    const record = visible(input?.id);
+    const index = input?.index;
+    if (!Number.isSafeInteger(index) || index < 1) throw bad('bad picture index');
+    const url = redditMediaUrl(record.redditMedia?.[index - 1]?.url);
+    if (!url) throw new ImageError('image-unavailable', 404);
+    if (!options.imaging) throw new ImageError('images-unavailable', 503);
+    const view = readView(key => input[key]);
+    if (view.view !== 'fit' && view.view !== 'zoom') throw bad('bad picture view');
+    return options.imaging.render(`reddit:${record.id}:${url}`, () => redditAsset(url), { ...view, prefetchPicture: false });
+  }
   async function fetchNewsPage(url, { rule, site, reddit } = {}) {
     if (!browser.eligible(url)) return { reason: browserWhy(url, reddit ? jobSites() : prefs.browserSites) };
     try { await checkPublic(url); } catch { return { reason: 'address not public' }; }
@@ -2020,7 +2062,7 @@ export function createReader(input, options = {}) {
     const before = record.status;
     record.status = 'converting';
     if (before === 'ready') record.prior = before;
-    const post = { title: item.title, image: item.reddit.image, external: item.reddit.external, body: item.desc };
+    const post = { title: item.title, image: item.reddit.image, media: item.reddit.media, external: item.reddit.external, body: item.desc };
     // Keep the post's place and comments in its own document. The linked article uses the usual Reader fetch, with
     // its own News record so opening the same article in another feed cannot attach this post's comments to it.
     const articleText = async () => {
@@ -2034,7 +2076,9 @@ export function createReader(input, options = {}) {
     };
     void schedule(record, work => work(), () => convert(record, before, async () => {
       const [article, details] = await Promise.all([articleText().catch(() => ''), fetchRedditThread(item.link).catch(() => null)]);
-      return { engine: 'plain', markdown: redditDocument(post, details, article, labels) };
+      // The full post can carry gallery members that were omitted from its listing card.
+      const media = redditMedia([...(details?.media ?? []), ...(post.media ?? [])]);
+      return { engine: 'plain', markdown: redditDocument({ ...post, media }, details, article, labels), redditMedia: media };
     }, 'reddit post'));
     save();
     return record.id;
@@ -2057,6 +2101,7 @@ export function createReader(input, options = {}) {
     hooks: {
       fetchArticle: async ({ url, title, feed, refetch }) => (await linkIn(url, { title, publicOnly: true, news: feed, refetch })).id,
       redditChromeReady: url => browser.eligible(url),
+      redditChromeListed: url => allowedBrowserUrl(url, jobSites()),
       redditDoc: openRedditDoc,
       settle: (id, ms) => settle(id, ms),
       recheck: async () => { await load(); return recheckPartials(); },
@@ -2067,7 +2112,7 @@ export function createReader(input, options = {}) {
         return { status: busy || record.status === 'converting' ? 'converting' : record.status === 'failed' ? 'failed' : 'ready',
           partial: isPartial(record), chromeTeaser: record.chromeTeaser === true, paywalled: record.error === PAYWALLED,
           error: record.error ?? '', length: record.length,
-          opened: !!record.opened, free: record.accessibleForFree === true, ...(record.meter && { meter: record.meter }) };
+          opened: !!record.opened, free: record.accessibleForFree === true, redditMediaKnown: Array.isArray(record.redditMedia), ...(record.meter && { meter: record.meter }) };
       },
       // Only a News record is ever removed here; the user's own documents and folder files are never touched.
       drop: dropNewsRecord,
@@ -2116,6 +2161,7 @@ export function createReader(input, options = {}) {
     },
     'POST /api/reader/news/open': async (_q, body) => { await load(); return news.open(body?.feed, body?.item, false, body?.labels); },
     'POST /api/reader/news/refetch': async (_q, body) => { await load(); return news.open(body?.feed, body?.item, true, body?.labels); },
+    'POST /api/reader/news/image': (_q, body) => redditPicture(body),
     'POST /api/reader/news/dismiss': async (_q, body) => { await load(); return news.dismiss(body?.feed, body?.item); },
     'POST /api/reader/news/preview': async (_q, body) => { await load(); return news.preview(body?.feed, body?.item, body?.label); },
     'GET /api/reader/search': async q => {
@@ -2188,7 +2234,8 @@ export function createReader(input, options = {}) {
       // url (2026-12-01): a web article's address, for the source line of a shared copy.
       const text = await readText(record.id);
       return { ok: true, id: record.id, title: record.title, text, ...(text && { structure: await readStructure(record, text) }), engine: record.engine ?? null,
-        position: record.position, kind: record.kind, ...(record.source === 'link' && typeof record.url === 'string' && { url: record.url }) };
+        position: record.position, kind: record.kind, ...(record.redditMedia?.length && { redditImages: record.redditMedia.length }),
+        ...(record.source === 'link' && typeof record.url === 'string' && { url: record.url }) };
     },
     'GET /api/reader/find': async q => {
       await load();
