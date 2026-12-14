@@ -566,6 +566,25 @@ test('Reddit links capture advances the last card’s cursor until the first pag
   assert.deepEqual(moves, [2, 750]);
 });
 
+test('Reddit thread capture copies JSON when complete and waits for late HTML comments', () => {
+  let at = 1000, count = 0;
+  const document = { readyState: 'interactive', contentType: 'application/json',
+    querySelectorAll: () => Array(count), querySelector: () => ({ getAttribute: () => '15' }) };
+  const probe = () => vm.runInNewContext(`(${linksProbe})(['reddit.com'], 'thread')`, { document });
+  const hold = { reddit: 'thread', now: () => at, copyBy: 20_000, linkCount: null, firstLinks: null, quietSince: null };
+  assert.equal(linksStep(probe(), hold), null);
+  document.readyState = 'complete';
+  assert.deepEqual(linksStep(probe(), hold), {});
+  document.contentType = 'text/html';
+  assert.equal(linksStep(probe(), hold), null);
+  at += 5000;
+  assert.equal(linksStep(probe(), hold), null);
+  count = 15;
+  assert.equal(linksStep(probe(), hold), null);
+  at += 2000;
+  assert.deepEqual(linksStep(probe(), hold), {});
+});
+
 // ---- A declared paywall (extension 1.0.6, 2026-12-05) ------------------------------------------------------------
 // 2026-12-05 05:49 UTC: a subscriber's Chrome profile sent teasers (624 and 670 characters) for two articles; the
 // same articles sent by hand from that profile, after the text showed, came in full. 1.0.5 copied before the site's
@@ -886,10 +905,12 @@ test('only the granted Chrome profile claims a job on a shared bridge', async t 
   await allowed.run();
   await share();
   await ungranted.run();
-  assert.deepEqual(ungranted.calls.map(([, data]) => data.action), ['poll-profile']);
+  assert.deepEqual(ungranted.calls.map(([, data]) => data.action), ['poll-profile', 'grants']);
+  assert.deepEqual(ungranted.calls.find(([, data]) => data.action === 'grants')[1].sites, []);
   assert.deepEqual(ungranted.tabs, []);
   await allowed.run();
   await reader.idle();
+  assert.deepEqual(allowed.calls.find(([, data]) => data.action === 'grants')[1].sites, ['example.test']);
   assert.equal(allowed.calls.filter(([, data]) => data.action === 'claim').length, 1);
   assert.equal((await items())[0].engine, 'browser');
 });

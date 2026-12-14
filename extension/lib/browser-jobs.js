@@ -71,8 +71,11 @@ export function linksProbe(sites, reddit, previousCount, scrolls) {
     return { xml: true, complete: document.readyState === 'complete', links: 0 };
   }
   if (reddit === 'thread') {
-    return { links: document.querySelectorAll('shreddit-comment, .commentarea .thing.comment').length,
-      complete: document.readyState === 'complete' };
+    const complete = document.readyState === 'complete';
+    if (/json/i.test(String(document.contentType || ''))) return { json: true, complete };
+    const links = document.querySelectorAll('shreddit-comment, .commentarea .thing.comment').length;
+    const expected = Number(document.querySelector('shreddit-post[comment-count]')?.getAttribute('comment-count'));
+    return { links, more: links === 0 && expected > 0, complete };
   }
   if (reddit === 'listing') {
     // Reddit may send three initial cards and use the last card as the load-more sentinel. Let the tab load
@@ -312,6 +315,7 @@ export function linksStep(probe, hold) {
   if (probe.loading === true) return null;
   // RSS/Atom through Chrome: no lazy list; copy as soon as the XML document is complete.
   if (probe.xml) return probe.complete ? {} : null;
+  if (probe.json) return probe.complete ? {} : null;
   const at = hold.now();
   const count = Number.isFinite(probe.links) ? probe.links : 0;
   if (hold.reddit && count === 0 && probe.complete !== true && at < hold.copyBy) return null;
@@ -341,7 +345,7 @@ export function linksStep(probe, hold) {
     hold.bottomHeight = null;
   }
   // After a scroll (or a height growth at the bottom), require the longer quiet so a late list can land.
-  const quietMs = hold.reddit === 'listing' && probe.more ? REDDIT_LISTING_QUIET_MS
+  const quietMs = hold.reddit && probe.more ? REDDIT_LISTING_QUIET_MS
     : atBottom && hold.everScrolled ? LINKS_BOTTOM_QUIET_MS : LINKS_QUIET_MS;
   if (hold.quietSince !== null && at - hold.quietSince >= quietMs) return {};
   if (at >= hold.copyBy) return {};
@@ -459,7 +463,7 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
       for (let count = 0; count < MAX_JOBS_PER_DRAIN; count++) {
         if (pushPending) wake = 'push';
         pushPending = false;
-        if (!await takeOne(setup, jobRequest, profileId, wake, attempted)) break;
+        if (!await takeOne(setup, jobRequest, profileId, wake, attempted, count === 0)) break;
       }
     } finally {
       running = false;
@@ -471,13 +475,16 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
     }
   }
 
-  async function takeOne(setup, jobRequest, profileId, wake, attempted) {
+  async function takeOne(setup, jobRequest, profileId, wake, attempted, reportGrants) {
     const answer = await jobRequest({ action: 'poll-profile', profileId });
-    if (!answer.ok || !Array.isArray(answer.data.pending) || !answer.data.pending.length) return;
+    if (!answer.ok || !Array.isArray(answer.data.pending)) return;
+    const report = reportGrants && answer.data.acceptsGrants === true;
+    if (!answer.data.pending.length && !report) return;
     const sites = browserSites(answer.data.sites) ?? [];
     const grants = await Promise.all(sites.map(site =>
       chrome.permissions.contains({ origins: [sitePattern(site)] }).catch(() => false)));
     const permitted = sites.filter((_, i) => grants[i]);
+    if (report) void jobRequest({ action: 'grants', profileId, sites: permitted }).catch(() => {});
     for (const pending of answer.data.pending) {
       const { id: jobId, host } = pending ?? {};
       if (typeof jobId !== 'string' || attempted.has(jobId) ||

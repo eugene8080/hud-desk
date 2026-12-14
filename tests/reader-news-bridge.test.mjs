@@ -6,7 +6,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createImaging } from '../bridge/image.mjs';
+import { parseRedditThread, redditDocument } from '../bridge/reader-reddit.mjs';
 import { ARTICLE_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './reader-helpers.mjs';
+import { thread as THREADED_FIXTURE } from './fixtures/reader/reddit-thread.mjs';
 
 const FEED_URL = 'https://feeds.bloomberg.com/news.rss';
 const TEASER = new URL('./fixtures/reader/paywall-jsonld.html', import.meta.url);
@@ -22,14 +24,7 @@ const REDDIT_LISTING = { kind: 'Listing', data: { children: [
   { kind: 't3', data: { subreddit: 'Fixture_Garden', title: 'Seed tray photo', permalink: '/r/fixture_garden/comments/cab32/tray/',
     url: 'https://i.redd.it/example.png', post_hint: 'image' } },
 ] } };
-const REDDIT_THREAD = [REDDIT_LISTING, { kind: 'Listing', data: { children: [
-  { kind: 't1', data: { body: 'Small pots work well too.', score: 10 } },
-  { kind: 'more', data: { children: ['abc'] } },
-  { kind: 't1', data: { body: 'Start in early spring.', score: 42 } },
-  { kind: 't1', data: { body: `A long suggestion ${'sprout '.repeat(90)}`, score: 12 } },
-  { kind: 't1', data: { body: 'Pinned rules', score: 99, stickied: true } },
-  { kind: 't1', data: { body: 'Fourth comment', score: 1 } },
-] } }];
+const REDDIT_THREAD_URL = `${REDDIT_POST.slice(0, -1)}.json?sort=top&limit=100&raw_json=1`;
 const PRIVATE_LINK = 'https://old.reddit.com/.rss?feed=fixture_only_abc123&user=fixture_account';
 const REDDIT_ATOM = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Fixture front page</title>
   <link rel="self" href="${PRIVATE_LINK.replaceAll('&', '&amp;')}"/><entry><title>Seeds &amp; soils</title>
@@ -55,9 +50,85 @@ async function fixture(t, { paths, html = ARTICLE_HTML, dir = tempDir(t), fresh 
   return { ...h, capabilities, fetched, token, send: (path, body) => h.call(path, { method: 'POST', body, token }) };
 }
 
-test('Reddit Chrome listing and thread carry post stats, linked article text and the top three comments', async t => {
+test('editing a feed preserves its settings and expires the old headlines and documents', async t => {
+  const newUrl = 'https://example.org/replacement.xml';
+  const h = await fixture(t, { paths: [], fetch: async url => ({ url, status: 200, bytes: Buffer.from(
+    url === FEED_URL ? feedXml(['original']) : url === newUrl ? feedXml(['replacement']) : ARTICLE_HTML),
+  contentType: url.endsWith('.rss') || url.endsWith('.xml') ? 'application/rss+xml' : 'text/html' }) });
+  const route = '/api/reader/news';
+  const change = body => h.post(`${route}/settings`, body);
+  await change({ preload: 0 });
+  const { data: { feeds: [feed] } } = await change({ add: { preset: 'bloomberg' } });
+  const { data: { feeds: [, other] } } = await change({ add: { url: 'https://example.org/other.xml', name: 'Other' } });
+  await change({ preloadMode: { id: feed.id, value: 'open' } });
+  await change({ onlyReadable: { id: feed.id, value: false } });
+  const listed = () => h.get(`${route}/list?feed=${feed.id}`);
+  const { data: { items: [old] } } = await listed();
+  const { data: preview } = await h.post(`${route}/preview`, { feed: feed.id, item: old.key });
+  assert.equal((await h.get(`/api/reader/doc?id=${preview.id}`)).status, 200);
+  const changeUrl = url => change({ edit: { id: feed.id, url } });
+  assert.equal((await changeUrl('https://example.org/other.xml')).status, 409);
+  assert.equal((await changeUrl('http://example.org/invalid')).status, 400);
+  const { status, data } = await changeUrl(`https://www.linkedin.com/safety/go?url=${encodeURIComponent(newUrl)}`);
+  assert.equal(status, 200);
+  assert.deepEqual(data.feeds.map(entry => entry.id), [feed.id, other.id]);
+  const [edited] = data.feeds;
+  assert.deepEqual([edited.url, edited.access, edited.preloadMode, edited.onlyReadable, edited.preset],
+    [newUrl, 'subscription', 'open', false, undefined]);
+  assert.equal((await h.get(`/api/reader/doc?id=${preview.id}`)).status, 404);
+  const { data: { items } } = await listed();
+  assert.equal(items.length, 1);
+  assert.notEqual(items[0].key, old.key);
+});
+
+test('search and share wrappers normalize before adding or editing Reddit and private feeds', async t => {
+  const h = await fixture(t, { paths: [] });
+  const change = body => h.post('/api/reader/news/settings', body);
+  const listing = 'https://www.reddit.com/r/fixture_garden/new/';
+  const bing = `https://www.bing.com/ck/a?u=a1${Buffer.from(listing).toString('base64url')}`;
+  const wrapper = `http://www.google.com/url?sa=t&source=${bing}`;
+  const { data: { feeds: [feed] } } = await change({ add: { url: wrapper } });
+  assert.deepEqual([feed.kind, feed.sort, feed.url], ['reddit', 'new', listing]);
+  const { data: { feeds: [edited] } } = await change({ edit: { id: feed.id, url: 'fixture_seeds' } });
+  assert.deepEqual([edited.id, edited.name, edited.sort, edited.url],
+    [feed.id, 'r/fixture_seeds', 'new', 'https://www.reddit.com/r/fixture_seeds/new/']);
+  const { data: { feeds } } = await change({ add: { kind: 'reddit-private', url: `https://l.facebook.com/l.php?u=${encodeURIComponent(PRIVATE_LINK)}` } });
+  const privateId = feeds[1].id;
+  const replacement = PRIVATE_LINK.replace('fixture_only_abc123', 'replacement_secret');
+  const { status, data } = await change({ edit: { id: privateId, url: `https://www.google.com/url?q=${encodeURIComponent(replacement)}` } });
+  assert.equal(status, 200);
+  assert.deepEqual([data.feeds[1].id, data.feeds[1].kind, data.feeds[1].url], [privateId, 'reddit-private', 'https://old.reddit.com/.rss?••••••••']);
+  assert.doesNotMatch(JSON.stringify(data), /replacement_secret|fixture_account/);
+  assert.ok(h.fetched.every(url => /reddit\.com/.test(new URL(url).hostname)), 'only the unwrapped source is fetched');
+});
+
+test('one-tap Chrome add shares list validation and reports grants from any current profile', async t => {
+  const h = await fixture(t, { paths: [] });
+  const settings = '/api/reader/settings';
+  const route = '/api/reader/news';
+  await h.post(`${route}/settings`, { add: { preset: 'hockeyNews' } });
+  const domains = Array.from({ length: 38 }, (_, i) => `paper${i}.example.org`);
+  await h.post(settings, { browserSites: domains });
+  const added = await Promise.all(['thehockeynews.com', 'example.com'].map(addBrowserSite => h.post(settings, { addBrowserSite })));
+  assert.ok(added.every(result => result.status === 200));
+  assert.deepEqual((await h.get(settings)).data.browserSites, [...domains, 'thehockeynews.com', 'example.com']);
+  assert.equal((await h.post(settings, { addBrowserSite: 'www.thehockeynews.com' })).status, 200, 'covered by a parent even at the limit');
+  assert.equal((await h.post(settings, { addBrowserSite: 'example.net' })).status, 400);
+  assert.equal((await h.post(settings, { addBrowserSite: 'https://example.com' })).status, 400);
+  const feed = async () => (await h.get(route)).data.feeds[0];
+  assert.deepEqual([(await feed()).chrome, (await feed()).chromeGranted], [true, false]);
+  const report = (profileId, sites) => h.send('/api/reader/browser-jobs', { action: 'grants', profileId, sites });
+  assert.equal((await report(PROFILE, ['thehockeynews.com'])).status, 200);
+  assert.equal((await report('2'.repeat(32), [])).status, 200);
+  assert.equal((await feed()).chromeGranted, true);
+  assert.equal((await report(PROFILE, [])).status, 200);
+  assert.equal((await feed()).chromeGranted, false);
+});
+
+test('Reddit Chrome list and JSON fallback keep the post and nested replies in one document and refresh on reopen', async t => {
   const logs = [], requests = [];
-  const h = await fixture(t, { paths: [], log: line => logs.push(line), fetch: async (url, options) => {
+  let now = Date.now();
+  const h = await fixture(t, { paths: [], now: () => now, news: { staleMs: 1000 }, log: line => logs.push(line), fetch: async (url, options) => {
     requests.push({ url, options });
     if (url === LINKED_ARTICLE) return { bytes: Buffer.from(ARTICLE_HTML), contentType: 'text/html', url, status: 200 };
     throw new Error('fixture: Chrome should have read Reddit');
@@ -90,20 +161,47 @@ test('Reddit Chrome listing and thread carry post stats, linked article text and
   assert.ok(items.every(row => row.state === 'unopened'));
   assert.equal((await poll()).data.pending.length, 0);
   assert.deepEqual(requests, [], 'no plain Reddit attempt or article preload');
-  const { data: opened } = await h.post(`${route}/open`, { feed: feed.id, item: items[0].key, labels: { comments: 'Best replies' } });
+  const open = () => h.post(`${route}/open`, { feed: feed.id, item: items[0].key, labels: { moreReplies: '… {0} extra replies' } });
+  const { data: opened } = await open();
   const thread = await claim('thread');
-  assert.equal(thread.url, `${REDDIT_POST}?sort=top`);
-  assert.equal((await deliver(thread, REDDIT_THREAD)).status, 200);
-  const doc = await until(async () => {
+  assert.equal(thread.url, REDDIT_THREAD_URL);
+  assert.equal((await deliver(thread, THREADED_FIXTURE)).status, 200);
+  const read = () => until(async () => {
     const result = await h.get(`/api/reader/doc?id=${opened.id}`);
     return result.status === 200 && result.data;
   });
-  assert.match(doc.text, /^# Seeds for the playground/);
-  assert.match(doc.text, /## Best replies\n\n\[42↑\] Start in early spring\.[\s\S]*\[12↑\] A long suggestion[^\n]*…\n\n\[10↑\] Small pots/);
-  assert.doesNotMatch(doc.text, /Pinned rules|Fourth comment|unavailable/i);
-  assert.deepEqual(requests.map(({ url }) => url), [LINKED_ARTICLE]);
+  const doc = await read();
+  assert.equal(doc.redditThread, true);
+  assert.match(doc.text, /^# Seeds for the playground\nu\/sample_grower: Good spot for our #3 bed & carrots\./);
+  assert.match(doc.text, /-u\/small_pots: Small pots[\s\S]*--u\/sample_grower \{OP\}: Thanks \*for the tip\* &[\s\S]*---u\/frost_line:[\s\S]*----u\/frame_builder:[\s\S]*----u\/deep_reply:[\s\S]*----u\/deepest_reply:[\s\S]*---… 37 extra replies[\s\S]*--u\/kept_reply:[\s\S]*-u\/spring_planter:/);
+  assert.doesNotMatch(doc.text, /-----u\/|Pinned rules|\[removed\]|unavailable/i);
+  assert.deepEqual(requests.map(({ url }) => url).sort(), [LINKED_ARTICLE, REDDIT_THREAD_URL].sort());
+  assert.equal((await open()).data.state, 'ready');
+  assert.equal((await poll()).data.pending.length, 0);
+  now += 1500;
+  await h.get(`${route}/list?feed=${feed.id}`);
+  assert.equal((await deliver(await claim('listing'), REDDIT_LISTING)).status, 200);
+  await until(async () => (await h.get(route)).data.feeds[0].refreshedAt === now);
+  assert.equal((await open()).data.id, opened.id);
+  const updated = structuredClone(THREADED_FIXTURE);
+  updated[1].data.children.at(-2).data.body = 'Now planting this weekend.';
+  assert.equal((await deliver(await claim('thread'), updated)).status, 200);
+  assert.match((await read()).text, /Now planting this weekend/);
   assert.equal((await h.get('/api/reader/list')).data.items.length, 0);
   assert.ok(logs.some(line => /items=3 .*via=chrome/.test(line)));
+});
+
+test('Reddit HTML fallback keeps nested replies and caps the first response at 100 rows', () => {
+  const html = `<shreddit-post author="sample_grower"><div slot="text-body"><p>Original</p></div></shreddit-post>
+    <shreddit-comment author="small_pots"><div slot="comment"><p>Parent &amp; friend</p></div>
+      <shreddit-comment author="sample_grower"><p slot="comment-body">Nested</p></shreddit-comment>
+      <shreddit-more-comments count="22"></shreddit-more-comments>
+    </shreddit-comment>`;
+  const parsed = parseRedditThread(html);
+  assert.match(redditDocument({ title: 'HTML fixture' }, parsed), /-u\/small_pots: Parent & friend\n--u\/sample_grower \{OP\}: Nested\n--… 22 more replies/);
+  const large = structuredClone(THREADED_FIXTURE);
+  large[1].data.children = Array(110).fill(large[1].data.children[2]);
+  assert.equal(parseRedditThread(JSON.stringify(large)).comments.length, 100);
 });
 
 test('generic Reddit addresses become one canonical feed and saved share links migrate in place', async t => {

@@ -4,13 +4,15 @@ const ORIGIN = 'https://www.reddit.com';
 const HOSTS = new Set(['reddit.com', 'www.reddit.com', 'old.reddit.com', 'rss.reddit.com']);
 const redditHost = host => /(?:^|\.)reddit\.com\.?$/i.test(host);
 const SUBREDDIT = /^[a-z0-9_]{2,21}$/i;
-const POST = /^\/r\/([a-z0-9_]{2,21})\/comments\/([a-z0-9]+)(?:\/|$)/i;
+const POST = /^\/r\/([a-z0-9_]{2,21})\/comments\/([a-z0-9]+)(?:\.json)?(?:\/|$)/i;
 const IMAGE = /\.(?:png|jpe?g|gif|webp|avif)(?:$|[?#])|^https:\/\/(?:i|preview)\.redd\.it\//i;
 const MEDIA_HOST = /^(?:(?:i|v|media|preview|external-preview)\.redd\.it|i\.imgur\.com)$/i;
 const VIDEO = /\.(?:mp4|gif|gifv)(?:$|[?#])|[?&]format=mp4(?:&|$)/i;
 const MAX_MEDIA = 20;
 const SORTS = new Set(['hot', 'new', 'top']);
 const MAX_POSTS = 100;
+const MAX_COMMENTS = 100;
+const MAX_THREAD_DEPTH = 64;
 export const REDDIT_AGENT = 'HUD Desk Reader/1.0';
 
 function urlOf(value, base) {
@@ -95,7 +97,9 @@ const attr = (node, name) => node?.getAttribute(name) || '';
 const integer = value => /^-?\d+$/.test(String(value ?? '').trim()) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
 const dateOf = value => Number.isFinite(value) && value > 0 ? value * 1000 : Date.parse(value) || 0;
 
-function postItem({ title: titleText, permalink, destination, subreddit, date, body, score, comments, image, media = [] }) {
+const userName = value => typeof value === 'string' && /^[\w-]{1,32}$/.test(value) ? value : '';
+
+function postItem({ title: titleText, permalink, destination, subreddit, date, body, author, score, comments, image, media = [] }) {
   const link = redditPostUrl(permalink);
   const title = single(titleText, 240);
   if (!link || !title) return null;
@@ -104,7 +108,7 @@ function postItem({ title: titleText, permalink, destination, subreddit, date, b
   const images = media.length ? media : redditMedia([destination]);
   const isImage = image || images.length > 0 || !!(url && IMAGE.test(url.href));
   const external = url && !isImage && !redditHost(url.hostname) && !/(?:^|\.)redd\.it$/.test(url.hostname) ? url.href : '';
-  return { title, link, date: date || 0, desc: bodyText(body, 12000), author: '',
+  return { title, link, date: date || 0, desc: bodyText(body, 12000), author: userName(author),
     reddit: { subreddit: SUBREDDIT.test(community) ? community : POST.exec(new URL(link).pathname)[1],
       score: integer(score), comments: integer(comments), image: !!isImage,
       ...(images.length && { media: images }), ...(images[0]?.video && { video: true }), ...(external && { external }) } };
@@ -121,7 +125,7 @@ function jsonPost(post) {
   const media = gallery.length ? redditMedia(gallery) : redditMedia([clip?.fallback_url, destination], !!clip);
   if (!media.length && (clip || post.post_hint === 'image')) media.push(...redditMedia([post.preview?.images?.[0]?.source?.url], !!clip));
   return postItem({ title: post.title, permalink: post.permalink, destination, media,
-    subreddit: post.subreddit, date: dateOf(post.created_utc), body: post.selftext, score: post.score, comments: post.num_comments,
+    subreddit: post.subreddit, date: dateOf(post.created_utc), body: post.selftext, author: post.author, score: post.score, comments: post.num_comments,
     image: post.post_hint === 'image' || post.is_gallery === true });
 }
 
@@ -136,7 +140,7 @@ function htmlPost(node) {
     destination, media: htmlMedia(node, type, destination),
     subreddit: attr(node, 'subreddit-name') || attr(node, 'subreddit-prefixed-name') || attr(node, 'data-subreddit'),
     date: dateOf(attr(node, 'created-timestamp') || attr(node.querySelector('time'), 'datetime')),
-    body: prose(node.querySelector('[slot="text-body"], .expando .md')),
+    body: prose(node.querySelector('[slot="text-body"], .expando .md')), author: attr(node, 'author') || text(node, 'a.author'),
     score: attr(node, 'score') || attr(node, 'data-score'), comments: attr(node, 'comment-count') || attr(node, 'data-comments-count'),
     image: /^(?:image|gallery)$/i.test(type) || node.classList.contains('image') });
 }
@@ -177,7 +181,8 @@ function rssItems(source) {
     const category = entry.querySelector('category');
     return postItem({ title: text(entry, 'title'), permalink, destination,
       subreddit: attr(category, 'term') || category?.textContent, date: dateOf(text(entry, 'published, updated, pubDate')),
-      body: prose(document.querySelector('.md')), score: text(entry, 'score'), comments: text(entry, 'num_comments'),
+      body: prose(document.querySelector('.md')), author: text(entry, 'author > name').replace(/^\/?u\//, ''),
+      score: text(entry, 'score'), comments: text(entry, 'num_comments'),
       image: !!destination && IMAGE.test(destination) });
   });
 }
@@ -187,7 +192,7 @@ function payload(bytes) {
   if (/^[\[{]/.test(source)) return { json: JSON.parse(source) };
   if (/^(?:<\?xml[^>]*>\s*)?<(?:rss|feed)\b/i.test(source) && !/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(source)) return { rss: source };
   const { document } = parseHTML(source);
-  const pre = document.querySelector('body > pre:only-child')?.textContent?.trim();
+  const pre = document.querySelector('body > pre')?.textContent?.trim();
   if (pre && /^[\[{]/.test(pre)) return { json: JSON.parse(pre) };
   return { document };
 }
@@ -201,44 +206,100 @@ export function parseRedditListing(bytes, { privateFeed = false } = {}) {
   return { items: items.filter(Boolean).slice(0, MAX_POSTS) };
 }
 
-function comment(body, score) {
-  if (typeof body !== 'string' || /^\[(?:deleted|removed)\]$/.test(body.trim())) return null;
-  const cleaned = single(body, 401);
-  if (!cleaned) return null;
-  return { score: integer(score), body: cleaned.length > 400 ? `${cleaned.slice(0, 399).trimEnd()}…` : cleaned };
+// Reddit returns Markdown escapes in JSON and entities in both JSON and HTML. Protect angle
+// brackets before using the HTML parser so pasted tags are displayed as text.
+function redditText(value, max) {
+  if (typeof value !== 'string') return '';
+  const plain = value.slice(0, max * 2).replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g, '$1');
+  const safe = plain.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  return bodyText(parseHTML(`<p>${safe}</p>`).document.documentElement.textContent, max);
+}
+
+function comment(body, author, op, depth) {
+  const cleaned = redditText(body, 2000);
+  const name = userName(author);
+  if (!name || !cleaned || /^\[(?:deleted|removed)\]$/i.test(cleaned)) return null;
+  return { author: name, op, depth, body: cleaned };
+}
+
+function jsonComments(rows, author) {
+  const comments = [];
+  function walk(children, depth) {
+    if (!Array.isArray(children) || depth >= MAX_THREAD_DEPTH) return;
+    for (const item of children) {
+      if (comments.length >= MAX_COMMENTS) break;
+      const data = item?.data;
+      if (item?.kind === 'more') {
+        const count = integer(data?.count) ?? data?.children?.length ?? 0;
+        if (count > 0) comments.push({ more: count, depth });
+      } else if (item?.kind === 't1' && data) {
+        const row = !data.stickied && comment(data.body, data.author, data.is_submitter === true || data.author === author, depth);
+        if (row) comments.push(row);
+        walk(data.replies?.data?.children, depth + 1);
+      }
+    }
+  }
+  walk(rows, 1);
+  return comments;
+}
+
+function htmlComments(document, author) {
+  const selector = 'shreddit-comment, .commentarea .thing.comment';
+  const rows = [];
+  for (const node of document.querySelectorAll(`${selector}, .commentarea .morechildren, shreddit-more-comments`)) {
+    if (rows.length >= MAX_COMMENTS) break;
+    let depth = 1;
+    for (let parent = node.parentElement?.closest(selector); parent && depth < MAX_THREAD_DEPTH; parent = parent.parentElement?.closest(selector)) depth++;
+    if (!node.matches('shreddit-comment, .thing.comment')) {
+      const count = integer(attr(node, 'count') || /\b\d+\b/.exec(node.textContent)?.[0]);
+      if (count > 0) rows.push({ more: count, depth });
+      continue;
+    }
+    const own = candidate => candidate.closest(selector) === node;
+    const name = attr(node, 'author') || [...node.querySelectorAll('a.author')].find(own)?.textContent;
+    const body = [...node.querySelectorAll('[slot="comment"], [slot="comment-body"], .usertext-body .md')].find(own);
+    const row = !node.hasAttribute('stickied') && !node.classList.contains('stickied') &&
+      comment(prose(body), name, node.hasAttribute('is-op') || name === author, depth);
+    if (row) rows.push(row);
+  }
+  return rows;
 }
 
 export function parseRedditThread(bytes) {
   const { json, document } = payload(bytes);
   const post = json ? jsonPost(json[0]?.data?.children?.[0]?.data) : null;
   const data = json?.[1]?.data?.children;
-  const comments = Array.isArray(data) ? data.filter(item => item.kind === 't1' && !item.data?.stickied).map(item => comment(item.data?.body, item.data?.score))
-    : [...(document?.querySelectorAll('shreddit-comment, .commentarea .thing.comment') ?? [])].flatMap(node => {
-      if (node.parentElement?.closest('shreddit-comment, .thing.comment') || node.hasAttribute('stickied') || node.classList.contains('stickied')) return [];
-      return [comment(prose(node.querySelector('[slot="comment"], [slot="comment-body"], .usertext-body .md')), attr(node, 'score') || attr(node, 'data-score') || attr(node.querySelector('.score.unvoted'), 'title'))];
-    });
   const pagePost = document?.querySelector('shreddit-post, .sitetable .thing.link');
+  if (!pagePost && !Array.isArray(data)) return null;
+  const author = post?.author || userName(attr(pagePost, 'author') || text(pagePost, 'a.author'));
   const body = post?.desc || prose(pagePost?.querySelector('[slot="text-body"], .usertext-body .md'));
   const media = post?.reddit?.media ?? htmlMedia(pagePost, attr(pagePost, 'post-type'), attr(pagePost, 'content-href'));
-  return { body: bodyText(body, 12000), media, comments: comments.filter(Boolean).sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity)).slice(0, 3) };
+  const comments = Array.isArray(data) ? jsonComments(data, author) : htmlComments(document, author);
+  return { author, body, media, comments };
 }
 
-const escapeMarkdown = value => value.replace(/[\\`*_{}\[\]<>|#]/g, '\\$&');
-const label = (value, fallback) => escapeMarkdown(single(value, 60) || fallback);
+const label = (value, fallback) => single(value, 60) || fallback;
 
 export function redditDocument(post, details, article, labels) {
-  const blocks = [`# ${escapeMarkdown(post.title)}`];
+  const blocks = [`# ${redditText(post.title, 240)}`];
+  const author = details?.author || post.author;
+  const body = redditText(details?.body || post.body, 12000).replaceAll('\n', '\n  ');
+  const content = [];
   if (post.media?.length) {
-    blocks.push(post.media.map((item, i) => item.video ? `[Image ${i + 1} · ${label(labels?.video, 'video')}]` : `[Image ${i + 1}]`).join('\n'));
-  } else if (post.image) blocks.push(`[${label(labels?.image, 'image')}]`);
+    content.push(post.media.map((item, i) => item.video ? `[Image ${i + 1} · ${label(labels?.video, 'video')}]` : `[Image ${i + 1}]`).join(author ? '\n  ' : '\n'));
+  } else if (post.image) content.push(`[${label(labels?.image, 'image')}]`);
+  if (body) content.push(body);
+  if (content.length || author) blocks.push(`${author ? `u/${author}: ` : ''}${content.join(' ') || label(labels?.postUnavailable, 'Post text unavailable')}`);
   if (article) blocks.push(article);
   else if (post.external) blocks.push(label(labels?.articleUnavailable, 'Linked article unavailable'));
-  const body = details?.body || post.body;
-  if (body) blocks.push(escapeMarkdown(body));
   if (details?.comments.length) {
-    blocks.push(`## ${label(labels?.comments, 'Top comments')}`);
-    for (const { body, score } of details.comments) blocks.push(`${score === null ? '' : `[${score}↑] `}${escapeMarkdown(body)}`);
+    const rows = details.comments.map(row => {
+      const depth = '-'.repeat(Math.min(4, row.depth));
+      if (row.more) return `${depth}${label(labels?.moreReplies, '… {0} more replies').replace('{0}', String(row.more))}`;
+      return `${depth}u/${row.author}${row.op ? ' {OP}' : ''}: ${row.body.replaceAll('\n', '\n  ')}`;
+    });
+    blocks.push(rows.join('\n'));
   }
   if (blocks.length === 1) blocks.push(label(labels?.postUnavailable, 'Post text unavailable'));
-  return blocks.join('\n\n');
+  return blocks.join('\n');
 }

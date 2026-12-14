@@ -11,7 +11,7 @@
 //   a feed       'Wire                    [Subscribed]'  access type, or for metered '2/5' / '2 used' / 'Used up'
 import type { NewsAccess, NewsFeed, NewsHeadline, NewsMeter, RedditLabels } from './api';
 import type { NewsTab } from './reader-tabs';
-import { t } from './i18n';
+import { newsErrorText, t } from './i18n';
 import { glassWidth, moduleButton, type SessionColumns } from './session-list';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -63,7 +63,8 @@ export function headlineMarker(headline: Pick<NewsHeadline, 'state' | 'opened'>)
 }
 
 export const redditLabels = (): RedditLabels => ({ comments: t('newsRedditComments'), image: t('newsRedditImage'), video: t('newsRedditVideo'),
-  articleUnavailable: t('newsRedditArticleUnavailable'), postUnavailable: t('newsRedditPostUnavailable') });
+  articleUnavailable: t('newsRedditArticleUnavailable'), postUnavailable: t('newsRedditPostUnavailable'),
+  moreReplies: t('newsRedditMoreReplies', '{0}') });
 
 export function headlineColumns(headline: NewsHeadline, now = Date.now()): SessionColumns {
   const row = { marker: headlineMarker(headline), title: headline.title, right: headlineRight(headline, now),
@@ -144,8 +145,6 @@ export function feedStatus(feed: NewsFeed, now = Date.now()): string[] {
     lines.push(meterStatus(feed, now));
     if (feed.meter?.exhausted) lines.push(t('newsMeterExhausted'));
   }
-  if (feed.error === 'reddit-private-retired') lines.push(t('newsRedditPrivateRetired'));
-  else if (feed.error) lines.push(t('newsError', feed.error));
-  if (feed.chrome === false && feed.kind !== 'reddit' && feed.kind !== 'reddit-private') lines.push(t('newsNoChrome'));
+  if (feed.error) lines.push(newsErrorText(feed.error));
   return lines;
 }

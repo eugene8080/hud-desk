@@ -249,7 +249,7 @@ export type OfflineDocInfo = {
   newsFeed?: string; inFeed?: boolean;
   status: 'ready';
 };
-export type OfflineDoc = OfflineDocInfo & { text: string; structure?: ReaderStructure; bookmarks: ReaderBookmark[]; url?: string };
+export type OfflineDoc = OfflineDocInfo & { text: string; structure?: ReaderStructure; bookmarks: ReaderBookmark[]; url?: string; redditThread?: boolean };
 export type OfflineHeadline = Pick<NewsHeadline, 'key' | 'title' | 'publishedAt' | 'reddit'> & { id: string };
 export type OfflineFeedDetails = Pick<NewsFeed, 'id' | 'name' | 'access' | 'allowance' | 'meter' | 'teaserPaused'>;
 export type OfflineFeed = OfflineFeedDetails & { refreshedAt: number; headlines: OfflineHeadline[] };
@@ -266,7 +266,7 @@ export type OfflineStatus = {
 
 export type SaveInput = {
   item: Pick<ReaderItem, 'id' | 'title' | 'kind' | 'source' | 'engine' | 'addedAt' | 'opened' | 'position' | 'length'>;
-  doc: Pick<ReaderDocument, 'text' | 'structure' | 'position' | 'url'>;
+  doc: Pick<ReaderDocument, 'text' | 'structure' | 'position' | 'url' | 'redditThread'>;
   sourceLabel?: string; newsFeed?: string; inFeed?: boolean; pinned?: boolean; used?: boolean;
   // Documents this save must not evict (the sync's own batch: a feed's current articles).
   keep?: readonly string[];
@@ -390,6 +390,7 @@ export class OfflineStore {
         ...(input.newsFeed ?? old?.newsFeed ? { newsFeed: input.newsFeed ?? old?.newsFeed } : {}),
         ...(input.inFeed ?? old?.inFeed ? { inFeed: input.inFeed ?? old?.inFeed } : {}),
         text, ...(input.doc.structure ? { structure: input.doc.structure } : {}), bookmarks: [], ...(input.doc.url ? { url: input.doc.url } : {}),
+        ...(input.doc.redditThread && { redditThread: true }),
       };
       // A newer place made on the phone (queued, not yet sent) is kept over the bridge's older one.
       const queued = this.queue.positions[doc.id];

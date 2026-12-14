@@ -26,6 +26,20 @@ const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const inLang = (lang, fn) => { const before = i18n.getLang(); i18n.setLang(lang); try { return fn(); } finally { i18n.setLang(before); } };
 const plain = value => JSON.parse(JSON.stringify(value));
 
+test('Reddit reply wrapping hangs under the author and survives page breaks in native and pixel layout', () => {
+  const prefix = '--u/sample {OP}: ';
+  const source = prefix + 'Two short sentences and more words to wrap.\n  Continued.\n-u/other: Right.';
+  for (const measure of [canvasWidth, value => value.length * 10]) {
+    const pages = text.readerPages(source, measure, measure(prefix + 'Two short '), 2, Infinity, 0, false, true);
+    const rows = pages.flatMap(page => page.text.split('\n'));
+    const hang = /^ +/.exec(rows[1])?.[0];
+    assert.ok(pages.length > 1 && hang);
+    assert.ok(Math.abs(measure(hang) - measure(prefix)) <= measure(' '));
+    assert.ok(rows.slice(1, -1).every(row => row.startsWith(hang)));
+    assert.equal(rows.at(-1), '-u/other: Right.');
+  }
+});
+
 test('rows: the age (minutes, hours, days) or the state on the right; a feed shows its access type', () => {
   inLang('en', () => {
     const now = Date.UTC(2026, 11, 7, 12);
@@ -125,23 +139,30 @@ const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resol
 
 function phoneNews({ feeds = [], fail = null, starter = false, reddit = false } = {}) {
   const { document } = parseHTML(INDEX);
-  const calls = { news: 0, change: [], changed: 0, reveal: [] };
+  const calls = { news: 0, change: [], changed: 0, reveal: [], chrome: [] };
   const state = { feeds: feeds.map(feed => ({ ...feed })), preload: 10 };
   const answer = () => ({ ok: true, preload: state.preload, feeds: state.feeds.map(feed => ({ ...feed })),
-    ...(reddit && { canAddReddit: true }),
+    ...(reddit && { canAddReddit: true }), canMoveFeeds: true,
     ...(starter && { canAddFreePapers: !state.feeds.some(feed => feed.preset === 'bbc') }),
     presets: [{ id: 'bloomberg', name: 'Bloomberg front page', kind: 'rss', paper: 'Bloomberg', paywall: true }, { id: 'nyt', name: 'New York Times top stories', kind: 'rss', paper: 'The New York Times', paywall: true },
       { id: 'cnn', name: 'CNN front page', kind: 'page', paper: 'CNN', paywall: false }] });
   const api = {
     news: async () => { calls.news++; return answer(); },
+    addBrowserSite: async site => {
+      calls.chrome.push(site);
+      state.feeds = state.feeds.map(feed => feed.site === site ? { ...feed, chrome: true, chromeGranted: false } : feed);
+    },
     changeNews: async change => {
       calls.change.push(plain(change));
       if (fail) throw new Error(fail);
+      if (change.add?.url === 'http://example.com/plain') throw new Error('https feed address only');
       if (change.add) state.feeds.push({ id: `${state.feeds.length}`.padStart(16, '0'), name: change.add.name ?? 'Added',
         url: change.add.kind === 'reddit-private' ? 'https://www.reddit.com/.rss?••••••••' : change.add.url ?? 'https://example.com/preset', preset: change.add.preset,
         kind: change.add.kind ?? (change.add.preset === 'cnn' ? 'page' : 'rss'),
         onlyReadable: true, refreshedAt: 0, items: 0, ready: 0, subscriber: 0, failed: 0, fetching: 0, error: '' });
       if (change.remove) state.feeds = state.feeds.filter(feed => feed.id !== change.remove);
+      if (change.edit) state.feeds = state.feeds.map(feed => feed.id === change.edit.id ? { ...feed,
+        url: feed.kind === 'reddit-private' ? 'https://www.reddit.com/.rss?••••••••' : change.edit.url } : feed);
       if (change.addFreePapers) state.feeds.push({ ...FEED, id: 'bbbbbbbbbbbbbbbb', name: 'BBC', preset: 'bbc' });
       if (change.retry) state.feeds = state.feeds.map(feed => feed.id === change.retry ? { ...feed, teaserPaused: false } : feed);
       if (change.preload !== undefined) state.preload = change.preload;
@@ -162,7 +183,7 @@ function phoneNews({ feeds = [], fail = null, starter = false, reddit = false } 
   const press = label => click([...document.querySelectorAll('#news-feeds button')].find(button => button.textContent === label));
   return { document, phone, calls, $, click, buttons, press };
 }
-const FEED = { id: 'aaaaaaaaaaaaaaaa', name: 'Wire', url: 'https://example.com/feed.xml', onlyReadable: true, refreshedAt: Date.now() - 600_000, items: 20, ready: 10, subscriber: 3, failed: 1, fetching: 0, error: '', chrome: false };
+const FEED = { id: 'aaaaaaaaaaaaaaaa', name: 'Wire', url: 'https://example.com/feed.xml', site: 'example.com', onlyReadable: true, refreshedAt: Date.now() - 600_000, items: 20, ready: 10, subscriber: 3, failed: 1, fetching: 0, error: '', chrome: false };
 
 test('phone News offers the starter action and a per-paper retry with localized pause text', async () => {
   i18n.setLang('en');
@@ -195,7 +216,7 @@ test('phone News offers the starter action and a per-paper retry with localized 
   refused.click(refused.$('news-add-free'));
   await settle();
   assert.equal(refused.$('news-add-free').hidden, false);
-  assert.equal(refused.$('news-add-free-status').textContent, 'Could not add these feeds');
+  assert.equal(refused.$('news-add-free-status').textContent, i18n.t('newsErrorUnavailable'));
 });
 
 test('phone News hides Add free papers with all starters present, at the feed limit or on an older bridge', async () => {
@@ -221,7 +242,7 @@ test('phone Settings > Reader > News feeds: presets with one tap, the status lin
   assert.equal(root.querySelector('strong').textContent, 'Wire');
   const notes = [...root.querySelectorAll('.note')].map(note => note.textContent);
   assert.match(notes[0], /^Read 10m · 20 items · 10 ready · 3 subscriber only · 1 failed$/);
-  assert.match(notes[1], /not on "Fetch through the PC's Chrome"/, 'a site that is not on the Chrome list is said so');
+  assert.ok(root.querySelector('.news-paper-head').textContent.includes('↑↓Remove'));
   assert.ok(p.buttons().includes('Add') && p.buttons().includes('Add another feed'));
   assert.ok(!p.buttons().includes('Add Bloomberg front page'), 'presets are a compact select, not one button each');
   const options = [...p.$('news-preset').querySelectorAll('option')].map(option => option.getAttribute('value'));
@@ -248,8 +269,7 @@ test('phone Settings > Reader > News feeds: presets with one tap, the status lin
   p.$('news-url').value = 'http://example.com/plain';
   p.$('news-form').dispatchEvent(new p.document.defaultView.Event('submit', { cancelable: true }));
   await settle();
-  assert.equal(p.calls.change.filter(change => change.add?.url).length, 0, 'http is refused on the phone');
-  assert.notEqual(p.$('news-error').textContent, '');
+  assert.equal(p.$('news-error').textContent, 'Use a public HTTPS feed address.');
   p.$('news-url').value = 'https://example.org/atom.xml';
   p.$('news-name').value = 'Harbour Post';
   p.$('news-form').dispatchEvent(new p.document.defaultView.Event('submit', { cancelable: true }));
@@ -287,21 +307,65 @@ test('phone News feeds: a refusal shows the bridge\'s reason', async () => {
   await settle();
   p.click(p.$('news-preset-add'));
   await settle();
-  assert.equal(p.$('news-status').textContent, 'feed already added');
+  assert.equal(p.$('news-status').textContent, 'This feed is already on your list.');
 });
 
-test('a feed whose site is not on the Chrome list has a button that opens that Settings part', async () => {
+test('the Chrome action adds one domain and shows the grant reminder only when needed', async () => {
   i18n.setLang('en');
-  const p = phoneNews({ feeds: [FEED, { ...FEED, id: 'bbbbbbbbbbbbbbbb', name: 'Listed', chrome: true }] });
+  const p = phoneNews({ feeds: [FEED, { ...FEED, site: 'example.org', id: 'bbbbbbbbbbbbbbbb', name: 'Listed', chrome: true, chromeGranted: true }] });
   p.phone.render(true);
   await settle();
-  const open = [...p.document.querySelectorAll('#news-list .news-open-chrome')];
-  assert.equal(open.length, 1, 'only the feed that is not on the list');
-  assert.equal(open[0].closest('.library-root').querySelector('strong').textContent, 'Wire');
-  assert.equal(open[0].textContent, 'Open “Fetch through the PC\'s Chrome”');
-  p.click(open[0]);
+  const add = [...p.document.querySelectorAll('#news-list .news-add-chrome')];
+  assert.equal(add.length, 1);
+  assert.equal(add[0].textContent, 'Add example.com to PC’s Chrome');
+  p.click(add[0]);
+  await settle();
+  assert.deepEqual(p.calls.chrome, ['example.com']);
+  const [first, second] = p.$('news-list').querySelectorAll('.news-card');
+  assert.match(first.textContent, /Fetched through the PC’s Chrome.*Allow this site in the desktop extension/);
+  assert.doesNotMatch(second.textContent, /Allow this site/);
+  p.click([...first.querySelectorAll('button')].find(button => button.textContent === 'Chrome sites'));
   assert.deepEqual(p.calls.reveal, ['send-browser-sites'], 'asks for the site list');
   assert.ok(p.$('send-browser-sites'), 'and that element exists on the page');
+});
+
+test('the inline address editor can cancel and save while private Reddit links stay masked', async () => {
+  const p = phoneNews({ feeds: [FEED, { ...FEED, id: 'bbbbbbbbbbbbbbbb', kind: 'reddit-private', url: 'https://www.reddit.com/.rss?••••••••' }] });
+  p.phone.render(true);
+  await settle();
+  const edit = id => p.click(p.$(`news-edit-${id}`));
+  const input = () => p.document.querySelector('.news-edit-url');
+  const submit = () => input().closest('form').dispatchEvent(new p.document.defaultView.Event('submit', { cancelable: true }));
+  edit(FEED.id);
+  assert.equal(input().value, FEED.url);
+  p.click(input().closest('form').querySelector('button[type=button]'));
+  assert.equal(input(), null);
+  assert.equal(p.calls.change.length, 0);
+  edit(FEED.id);
+  input().value = 'https://example.com/new.xml';
+  submit();
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { edit: { id: FEED.id, url: 'https://example.com/new.xml' } });
+  assert.match(p.$('news-list').textContent, /new\.xml/);
+  edit('bbbbbbbbbbbbbbbb');
+  assert.equal(input().type, 'password');
+  assert.equal(input().value, '');
+  input().value = 'https://www.reddit.com/.rss?feed=example_secret&user=example_account';
+  submit();
+  await settle();
+  assert.doesNotMatch(p.$('news-list').textContent, /example_secret|example_account/);
+});
+
+test('feed errors resolve to localized sentences for all nine languages', () => {
+  for (const lang of i18n.LANGS) {
+    i18n.setLang(lang);
+    for (const [code, key] of [['reddit-private-retired', 'newsRedditPrivateRetired'], ['not a feed', 'newsErrorFeed'],
+      ['HTTP 403', 'newsErrorDenied'], ['HTTP 404', 'newsErrorMissing'], ['HTTP 429', 'newsErrorBusy'],
+      ['Chrome did not read the page (load-timeout:status-loading)', 'newsErrorTimeout'], ['unknown-for-test', 'newsErrorUnavailable']]) {
+      assert.equal(news.feedStatus({ ...FEED, error: code }).at(-1), i18n.dictionaryFor(lang)[key]);
+    }
+  }
+  i18n.setLang('en');
 });
 
 test('phone News feeds: presets grouped by newspaper with a paywall note, the preload mode select per feed, the no-subscription status line', async () => {

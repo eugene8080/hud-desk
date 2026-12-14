@@ -1,11 +1,10 @@
 // News feeds on the phone: Settings > Reader > 'News feeds' (2026-12-07; capabilities.readerNews; docs/reader.md 'News feeds').
-// - Each feed: its name, its address, a status line (when it was read, the items, how many are ready, subscriber only, failed,
-//   the last error, and that its site is not on 'Fetch through the PC's Chrome'), the switch 'Only articles I can read', Remove.
+// - Each feed: its name and order, editable address, status, Chrome site, access and preload.
 // - Add: one select of presets not yet added, then Add; or an address (RSS/Atom, or a front page).
 // - 'Articles kept ready per feed' (0 to 20).
 // The paper order is shared with the phone and glasses Reader lists. Every value from the PC or a feed is textContent.
 import { api, type NewsAccess, type NewsChange, type NewsFeed, type NewsOverview, type RedditSort } from './api';
-import { t as tr } from './i18n';
+import { newsErrorText, t as tr } from './i18n';
 import { feedStatus, newsTabOf } from './reader-news';
 import type { MirrorPaper } from './reader-mirror';
 
@@ -24,6 +23,7 @@ export type NewsDeps = {
   changed(overview: NewsOverview): void;
   // Opens the Settings folds that hold an element, and scrolls to it (phone.ts revealSetting).
   reveal?(id: string): void;
+  chromeListChanged?(): void;
 };
 
 const MAX_FEEDS = 30;
@@ -56,6 +56,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   let generation = 0;
   let session = 0;
   let presetPick = '';
+  let editor: { id: string; url: string; error: string } | null = null;
 
   async function load() {
     const current = ++generation;
@@ -66,14 +67,14 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
       overview = answer;
       loadError = '';
     } catch (e) {
-      if (current === generation) loadError = (e as Error).message || tr('readerUnavailable');
+      if (current === generation) loadError = newsErrorText((e as Error).message ?? '');
     } finally {
       if (current === generation) { loading = false; draw(); }
     }
   }
 
   // One change; the answer is the new overview. A refusal shows the bridge's reason.
-  async function change(body: NewsChange, feedback = status): Promise<void> {
+  async function update(request: () => Promise<NewsOverview>, feedback = status, reload = false, saved?: () => void): Promise<void> {
     if (busy) return;
     const owner = session;
     busy = true;
@@ -81,7 +82,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     addFreeStatus.textContent = '';
     draw();
     try {
-      const answer = await api.reader.changeNews(body);
+      const answer = await request();
       if (owner !== session) return;
       // A GET issued before the write may finish after it with the old order.
       generation++;
@@ -89,14 +90,77 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
       loadError = '';
       overview = answer;
       feedback.textContent = tr('newsSaved');
+      saved?.();
       deps.changed(overview);
       // The new feed's first read takes a moment: its status line is read again after it.
-      if ('add' in body || 'addFreePapers' in body || 'retry' in body) setTimeout(() => { if (shown) void load(); }, 4000);
+      if (reload) setTimeout(() => { if (shown && session === owner) void load(); }, 4000);
     } finally {
       if (owner === session) { busy = false; draw(); }
     }
   }
-  const run = (body: NewsChange, target: HTMLElement = status) => change(body, target).catch(e => { target.textContent = (e as Error).message || tr('readerNotDone'); });
+  const change = (body: NewsChange, feedback = status, saved?: () => void) => update(() => api.reader.changeNews(body), feedback,
+    'add' in body || 'addFreePapers' in body || 'retry' in body || 'edit' in body, saved);
+  const showError = (error: unknown, target: HTMLElement) => { target.textContent = newsErrorText((error as Error).message ?? ''); };
+  const run = (body: NewsChange, target: HTMLElement = status) => change(body, target).catch(error => showError(error, target));
+
+  function smallButton(text: string, handler: () => void, className = 'news-link') {
+    const button = el(doc, 'button', className, text);
+    button.type = 'button';
+    button.disabled = busy;
+    button.addEventListener('click', handler);
+    return button;
+  }
+
+  function addressEditor(feed: NewsFeed, draft: NonNullable<typeof editor>) {
+    const editForm = el(doc, 'form', 'news-address-editor');
+    const input = el(doc, 'input', 'news-edit-url');
+    const privateFeed = feed.kind === 'reddit-private';
+    input.type = privateFeed ? 'password' : 'text';
+    input.autocomplete = privateFeed ? 'new-password' : 'off';
+    input.setAttribute('autocapitalize', 'off');
+    input.spellcheck = false;
+    input.dir = 'ltr';
+    input.maxLength = 4096;
+    input.disabled = busy;
+    input.value = draft.url;
+    input.setAttribute('aria-label', tr(privateFeed ? 'newsRedditPrivateUrl' : feed.kind === 'reddit' ? 'newsRedditSubreddit'
+      : feed.kind === 'page' ? 'newsPageUrlLabel' : 'newsUrlLabel'));
+    const message = el(doc, 'p', 'note', draft.error);
+    message.id = `news-edit-error-${feed.id}`;
+    message.setAttribute('role', 'status');
+    input.setAttribute('aria-describedby', message.id);
+    if (draft.error) input.setAttribute('aria-invalid', 'true');
+    input.addEventListener('input', () => {
+      draft.url = input.value;
+      draft.error = message.textContent = '';
+      input.removeAttribute('aria-invalid');
+    });
+    const buttons = el(doc, 'div', 'news-actions');
+    const submit = el(doc, 'button', 'sec news-small', tr('newsSave'));
+    submit.type = 'submit';
+    submit.disabled = busy;
+    buttons.append(submit, smallButton(tr('cancel'), () => {
+      editor = null;
+      draw();
+      $(`news-edit-${feed.id}`)?.focus();
+    }));
+    editForm.append(input, buttons, message);
+    editForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (busy || editor !== draft) return;
+      const url = draft.url = input.value.trim();
+      try {
+        await change({ edit: { id: feed.id, url } }, status, () => { editor = null; });
+        $(`news-edit-${feed.id}`)?.focus();
+      } catch (error) {
+        if (editor !== draft) return;
+        draft.error = newsErrorText((error as Error).message ?? '');
+        draw();
+        list.querySelector<HTMLInputElement>('.news-edit-url')?.focus();
+      }
+    });
+    return editForm;
+  }
 
   function moveControls(paper: MirrorPaper, feedback = status, redraw = () => {}) {
     const actions = el(doc, 'div', 'mkt-actions');
@@ -118,39 +182,57 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   }
 
   function drawFeed(feed: NewsFeed) {
-    const item = el(doc, 'div', 'library-root');
+    const item = el(doc, 'div', 'library-root news-card');
     const head = el(doc, 'div', 'news-paper-head');
     head.append(el(doc, 'strong', '', feed.name));
+    let actions = el(doc, 'div', 'news-actions');
     if (overview?.canMoveFeeds === true) {
       const siblings = overview.feeds.filter(other => newsTabOf(other) === newsTabOf(feed));
-      head.append(moveControls({ id: feed.id, name: feed.name, first: siblings[0]?.id === feed.id, last: siblings.at(-1)?.id === feed.id }));
+      actions = moveControls({ id: feed.id, name: feed.name, first: siblings[0]?.id === feed.id, last: siblings.at(-1)?.id === feed.id });
     }
+    actions.append(smallButton(tr('newsRemove'), () => { void run({ remove: feed.id }); }));
+    head.append(actions);
     item.append(head);
-    const url = el(doc, 'span', 'muted folder-path', feed.url);
-    url.dir = 'ltr';
-    item.append(url);
-    for (const line of feedStatus(feed)) item.append(el(doc, 'p', 'note', line));
-    if (feed.kind === 'reddit' || feed.kind === 'reddit-private') {
-      if (feed.kind === 'reddit') {
-        const label = feed.sort === 'top' ? 'newsRedditTop' : feed.sort === 'new' ? 'newsRedditNew' : 'newsRedditHot';
-        item.append(el(doc, 'p', 'note', tr(label)), el(doc, 'p', 'note', tr('newsRedditChrome')));
+    if (editor?.id === feed.id) item.append(addressEditor(feed, editor));
+    else {
+      const row = el(doc, 'div', 'news-address');
+      const url = el(doc, 'span', 'muted folder-path', feed.url);
+      url.dir = 'ltr';
+      const edit = smallButton(tr('newsEditAddress'), () => {
+        editor = { id: feed.id, url: feed.kind === 'reddit-private' ? '' : feed.url, error: '' };
+        draw();
+        list.querySelector<HTMLInputElement>('.news-edit-url')?.focus();
+      });
+      edit.id = `news-edit-${feed.id}`;
+      row.append(url, edit);
+      item.append(row);
+    }
+    const [counts, ...details] = feedStatus(feed);
+    const sort = feed.kind === 'reddit' ? tr(feed.sort === 'top' ? 'newsRedditTop' : feed.sort === 'new' ? 'newsRedditNew' : 'newsRedditHot') : '';
+    item.append(el(doc, 'p', 'note', [counts, sort].filter(Boolean).join(' · ')));
+    if (details.length) item.append(el(doc, 'p', 'note', details.join(' · ')));
+    if (feed.kind !== 'reddit-private') {
+      const chrome = el(doc, 'div', 'news-actions');
+      const site = feed.site;
+      if (feed.chrome === false && site && feed.kind !== 'reddit') {
+        chrome.append(smallButton(tr('newsAddChrome', site), () => {
+          void update(async () => {
+            await api.reader.addBrowserSite(site);
+            deps.chromeListChanged?.();
+            return api.reader.news();
+          }, status, true)
+            .catch(error => showError(error, status));
+        }, 'sec news-small news-add-chrome'));
+      } else if (feed.chrome || (feed.kind === 'reddit' && feed.chrome === undefined)) {
+        chrome.append(el(doc, 'span', 'note', tr('newsChromeFetched')));
       }
-      item.append(removeFeed(feed));
-      return item;
+      if (deps.reveal) chrome.append(smallButton(tr('newsChromeList'), () => deps.reveal?.('send-browser-sites')));
+      if (chrome.childElementCount) item.append(chrome);
+      if (feed.chrome && feed.chromeGranted === false) item.append(el(doc, 'p', 'note', tr('newsChromeGrant')));
     }
+    if (feed.kind === 'reddit' || feed.kind === 'reddit-private') return item;
     if (feed.teaserPaused) {
-      const retry = el(doc, 'button', 'sec news-retry', tr('newsRetry'));
-      retry.type = 'button';
-      retry.disabled = busy;
-      retry.addEventListener('click', () => { void run({ retry: feed.id }); });
-      item.append(retry);
-    }
-    // A feed whose site is not on 'Fetch through the PC's Chrome': the button opens that part.
-    if (feed.chrome === false && deps.reveal) {
-      const open = el(doc, 'button', 'sec news-open-chrome', tr('newsOpenChromeList'));
-      open.type = 'button';
-      open.addEventListener('click', () => deps.reveal?.('send-browser-sites'));
-      item.append(open);
+      item.append(smallButton(tr('newsRetry'), () => { void run({ retry: feed.id }); }, 'sec news-small news-retry'));
     }
     // Access type: subscription / metered / free stories / free; metered also has the monthly allowance.
     const accessLabel = el(doc, 'label', 'news-access');
@@ -214,18 +296,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     box.addEventListener('change', () => { void run({ onlyReadable: { id: feed.id, value: box.checked } }); });
     label.append(box, el(doc, 'span', '', tr('newsOnlyReadable')));
     item.append(label);
-    item.append(removeFeed(feed));
     return item;
-  }
-
-  function removeFeed(feed: NewsFeed) {
-    const buttons = el(doc, 'div', 'btns');
-    const remove = el(doc, 'button', 'sec', tr('newsRemove'));
-    remove.type = 'button';
-    remove.disabled = busy;
-    remove.addEventListener('click', () => { void run({ remove: feed.id }); });
-    buttons.append(remove);
-    return buttons;
   }
 
   // The picked preset's note: a paywalled paper's full text needs a subscription in the PC's Chrome.
@@ -237,7 +308,15 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   function draw() {
     if (!shown) return;
     const feeds = overview?.feeds ?? [];
+    if (editor && !feeds.some(feed => feed.id === editor?.id)) editor = null;
+    const active = doc.activeElement?.classList.contains('news-edit-url') ? doc.activeElement as HTMLInputElement : null;
+    const selection = active ? [active.selectionStart, active.selectionEnd] as const : null;
     list.replaceChildren(...feeds.map(drawFeed));
+    if (selection && !busy) {
+      const input = list.querySelector<HTMLInputElement>('.news-edit-url');
+      input?.focus({ preventScroll: true });
+      if (selection[0] !== null && selection[1] !== null) input?.setSelectionRange(selection[0], selection[1]);
+    }
     if (overview && !feeds.length) list.append(el(doc, 'p', 'note', tr('newsNone')));
     if (loadError && !overview) list.append(el(doc, 'p', 'note', loadError));
     // The presets not added yet, as one select + Add; the address form for anything else.
@@ -345,7 +424,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
       if (/^(?:(?:www|old)\.)?reddit\.com\/r\//i.test(entered)) url = `https://${entered}`;
       else if (/^\/?r\//i.test(entered)) url = `https://www.reddit.com/${entered.replace(/^\//, '')}`;
     }
-    if (kind === 'reddit' ? !url : !/^https:\/\//i.test(url)) {
+    if (!url) {
       error.textContent = urlLabel.textContent;
       urlInput.setAttribute('aria-invalid', 'true');
       return;
@@ -356,7 +435,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
       : kind === 'reddit-private' ? { kind, url }
       : { url, ...(name && { name }), ...(kind === 'page' && { kind: 'page' as const }) };
     void change({ add }).then(() => { form.hidden = true; urlInput.value = ''; error.textContent = ''; draw(); }, e => {
-      error.textContent = (e as Error).message || tr('readerNotDone');
+      showError(e, error);
       urlInput.setAttribute('aria-invalid', 'true');
     });
   });
@@ -365,10 +444,10 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     if (!Number.isInteger(value) || value < 0 || value > 20) { draw(); return; }
     if (overview && value !== overview.preload) void run({ preload: value });
   });
-
   return {
     offered: () => deps.offered(),
     moveControls,
+    refresh: () => { if (shown && !busy && !loading) void load(); },
     // settingsShown: the Settings page is on screen. Reads the feeds once when it first shows.
     render(settingsShown: boolean) {
       const offered = deps.offered();
@@ -384,6 +463,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
       session++;
       generation++;
       overview = null;
+      editor = null;
       loading = busy = false;
       loadError = '';
       form.hidden = true;

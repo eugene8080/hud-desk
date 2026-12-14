@@ -115,6 +115,10 @@ Updated 2026-12-14 UTC from the newest worklog entries:
   and accepted page writes can restore Hey Jarvis when the host omits `FOREGROUND_ENTER`. Real exits still pause.
   Settings names the glasses, phone or WebView pause, and Diagnostics records the lifecycle cause. The G2 simulator
   verified recovery with native input and fixture lifecycle events. Physical G2 verification remains open.
+- 2026-12-14 UTC worker news-card (Codex GPT-6.2 Sol, task `task_0f2b2035b274`, NOT merged): compact News feed cards,
+  one-tap Chrome site addition with permission status, inline address edits, pasted redirect links and localized errors.
+  Reddit posts show threaded replies and refresh them on reopen after a feed read. The G2 simulator checked Native,
+  Terminus, the phone preview and Jarvis page navigation.
 - 2026-12-14 UTC beta 1.0.326 (bridge 1.0.326, extension 1.0.15): Reddit full lists, pictures, share links; bridge restarted.
 - 2026-12-14 UTC worker reddit-feed (Codex GPT-6.2 Sol, task `task_815d8ac28ba4`, NOT merged): Reddit listings
   use Compact view and advance the loading cursor. The generic feed field accepts subreddit share links. Reddit posts

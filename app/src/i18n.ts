@@ -94,6 +94,36 @@ export function t(key: Key, ...args: (string | number)[]): string {
   return dict[lang][key].replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)] ?? ''));
 }
 
+// Bridges predating localized feed errors send English reasons, including nested Chrome diagnostics.
+// Match the wire codes and use a generic sentence for newer or unknown reasons.
+export function newsErrorText(reason: string, language = lang): string {
+  const messages = dict[language];
+  const code = reason.toLowerCase();
+  const chrome = /^chrome did not read the page \((.+)\)$/.exec(code)?.[1];
+  if (code === 'reddit-private-retired') return messages.newsRedditPrivateRetired;
+  if (code === 'not a feed' || code === 'feed not accepted') return messages.newsErrorFeed;
+  if (code === 'not a page') return messages.newsErrorPage;
+  if (code === 'reddit returned no post list') return messages.newsErrorReddit;
+  if (code === 'private reddit feed unavailable') return messages.newsErrorPrivate;
+  if (code === 'feed too large' || code === 'http 413' || chrome === 'page-too-large') return messages.newsErrorSize;
+  if (code === 'http 404' || code === 'http 410' || code === 'not found') return messages.newsErrorMissing;
+  if (code === 'http 401' || code === 'http 403' || chrome === 'login-or-challenge' || chrome === 'login or challenge') return messages.newsErrorDenied;
+  if (code === 'http 429' || chrome === 'chrome queue full') return messages.newsErrorBusy;
+  if (code === 'http 408' || code === 'http 504' || chrome?.startsWith('load-timeout') || chrome === 'timeout') return messages.newsErrorTimeout;
+  if (chrome === 'chrome not connected') return messages.newsErrorChromeOffline;
+  if (chrome === 'no-host-access' || chrome === 'no access' || chrome === 'no chrome profile took the job') return messages.newsChromeGrant;
+  if (chrome === 'site not on the chrome list') return messages.newsNoChrome;
+  if (code === 'address refused' || code.startsWith('address refused:') || code === 'https feed address only' || chrome === 'address not public') return messages.newsErrorAddress;
+  if (chrome) return messages.newsErrorChrome;
+  if (code === 'invalid subreddit or sort') return messages.newsErrorSubreddit;
+  if (code === 'invalid reddit front-page rss link') return messages.newsErrorPrivateAddress;
+  if (code === 'feed already added') return messages.newsErrorDuplicate;
+  if (/^at most \d+ feeds$/.test(code)) return messages.newsLimit;
+  if (code === 'invalid browser domains') return messages.readerBrowserInvalid;
+  if (code === 'setting not saved' || code === 'bad request' || code === 'unknown setting' || code === 'unknown preset' || /^(?:allowance|preload) \d/.test(code)) return messages.readerNotDone;
+  return messages.newsErrorUnavailable;
+}
+
 // Stored ink counts up to full brightness. The displayed dimming counts down from it.
 export const extraDimmingLabel = (ink: number): string => ink === 15 ? t('extraDimmingOff') : String(15 - ink);
 

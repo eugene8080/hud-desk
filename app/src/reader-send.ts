@@ -138,6 +138,7 @@ export function createSendPages(deps: SendPagesDeps, byId: (id: SendId) => HTMLE
   });
 
   return {
+    refreshBrowserSites: () => { if (setup) void browserList(); },
     // The Reader card is on screen; offered = the bridge has the page routes.
     show(offered: boolean) {
       section.hidden = !offered;

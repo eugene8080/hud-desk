@@ -414,7 +414,6 @@
       .mkt-px { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; text-align: right; font-family: var(--font-value); font-variant-numeric: tabular-nums; }
       .mkt-px .muted { font-size: var(--s1); }
       .mkt-chg.up { color: var(--ok); } .mkt-chg.down { color: var(--bad-text); }
-      .news-paper-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
       .mkt-actions { display: flex; gap: 4px; flex: none; }
       .mkt-actions .mkt-btn { margin: 0; padding: 0; width: var(--tap); }
       .mkt-add { display: flex; gap: 8px; align-items: center; }
@@ -531,6 +530,21 @@
       #news-presets select { flex: 1; min-width: 0; }
       #news-kind { width: 100%; margin: 4px 0 8px; }
       #news-status, #news-add-free-status, #news-list .note { overflow-wrap: anywhere; }
+      #news-list .news-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-block: 6px; }
+      #news-list .note { margin: 0; }
+      .news-paper-head, .news-address, .news-card > label:not(.check) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .news-paper-head strong { min-width: 0; overflow-wrap: anywhere; }
+      .news-address .folder-path { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .news-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+      .news-card .news-link { flex: none; padding: 0 4px; border: 0; background: transparent; color: var(--accent); font-size: var(--s1); text-decoration: underline; }
+      .news-card .news-small { justify-self: start; padding-inline: 8px; font-size: var(--s1); white-space: normal; }
+      .news-card > label:not(.check) { margin: 0; padding-block: 2px; }
+      .news-card > label > select, .news-card > label > input[type=number] { width: auto; max-width: 72%; margin: 0; }
+      .news-card > label > select { field-sizing: content; }
+      .news-card > label > input[type=number] { width: 8ch; }
+      .news-card > .check { padding-block: 2px; gap: 8px; }
+      .news-address-editor .note:empty { display: none; }
+      .news-address-editor .note { color: var(--bad-text); }
       #news-add-free-status:empty { margin: 0; }
       #news-add-free.link { background: transparent; border: 0; padding: 4px 0; color: inherit; font-size: var(--s1); text-decoration: underline; }
       #library-suggestions button { display: block; width: 100%; margin: 4px 0; text-align: left; overflow-wrap: anywhere; }

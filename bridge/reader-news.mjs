@@ -165,6 +165,40 @@ export const presetForUrl = url => Object.values(PRESETS).find(entry => feedUrl(
 
 const cleanName = value => String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 
+// Read known search/share wrappers without ever requesting the redirector. The result still goes
+// through the same feed and public-address checks as a directly pasted URL.
+export function unwrapFeedAddress(value) {
+  if (typeof value !== 'string' || value.length > 4096) return value;
+  let address = value.trim();
+  for (let depth = 0; depth < 4; depth++) {
+    let wrapper;
+    try { wrapper = new URL(address); } catch { break; }
+    if (!['http:', 'https:'].includes(wrapper.protocol) || wrapper.username || wrapper.password || wrapper.port) break;
+    const host = wrapper.hostname;
+    const path = wrapper.pathname;
+    const google = /^(?:www\.)?google\.(?:com|[a-z]{2}|(?:com|co)\.[a-z]{2})$/.test(host) && path === '/url';
+    const bing = /^(?:www\.)?bing\.com$/.test(host) && /^\/(?:ck\/a|aclick|url|alink\/link)$/.test(path);
+    const facebook = /^(?:(?:www|m|l|lm)\.)?facebook\.com$/.test(host) && path === '/l.php';
+    const linkedin = /^(?:www\.)?linkedin\.com$/.test(host) && /^\/(?:redir\/redirect(?:-orig)?|safety\/go\/?|redirect\/?)$/.test(path);
+    if (!google && !bing && !facebook && !linkedin) break;
+    const candidates = ['url', 'q', 'u'].map(key => wrapper.searchParams.get(key) ?? '');
+    if (bing && /^a1[A-Za-z0-9_-]+={0,2}$/.test(candidates[2])) {
+      candidates[2] = Buffer.from(candidates[2].slice(2), 'base64url').toString('utf8');
+    }
+    // Some copied search links lose the parameter boundary but retain the embedded address.
+    const nested = [...candidates, wrapper.search.slice(1)].map(candidate => {
+      if (/^https:\/\/\S+$/i.test(candidate)) return candidate;
+      const decoded = candidate.replace(/https%3a%2f%2f[^\s&]*/ig, encoded => {
+        try { return decodeURIComponent(encoded); } catch { return encoded; }
+      });
+      return decoded.match(/^https:\/\/\S+$/i)?.[0] ?? decoded.match(/https:\/\/[^\s&]+/i)?.[0];
+    }).find(Boolean);
+    if (!nested || nested === address) return '';
+    address = nested;
+  }
+  return address;
+}
+
 // An https feed address: no user name or password, up to 4096 characters. Returns the normalized href or null.
 export function feedUrl(value) {
   if (typeof value !== 'string' || value.length > 4096) return null;
@@ -648,8 +682,8 @@ export function createNews(deps) {
   // PC's Chrome got) | 'new' (no document yet).
   function stateOf(item) {
     const info = item.recordId ? hooks.info(item.recordId) : null;
-    if (!info) return inFlight.has(item.key) ? 'fetching' : 'new';
-    if (info.status === 'converting' || inFlight.has(item.key)) return 'fetching';
+    if (!info) return inFlight.has(item) ? 'fetching' : 'new';
+    if (info.status === 'converting' || inFlight.has(item)) return 'fetching';
     if (info.status === 'failed') return info.partial ? (info.chromeTeaser ? 'subscriber' : 'partial') : 'failed';
     return 'ready';
   }
@@ -700,6 +734,7 @@ export function createNews(deps) {
       await load();
       // Saved partials that are whole (reader.mjs recheckPartials) become ready before this refresh judges them.
       await hooks.recheck?.().catch(() => {});
+      if (feedById(feedId)?.url !== feed.url) return false;
       const fs = feedState(feedId);
       fs.checkedAt = now();
       let parsed;
@@ -774,14 +809,14 @@ export function createNews(deps) {
           }
         }
       } catch (error) {
-        if (!feedById(feedId)) return false;
+        if (state.feeds[feedId] !== fs || feedById(feedId)?.url !== feed.url) return false;
         fs.http = Number.isInteger(error?.status) ? error.status : http;
         fs.error = feed.kind === 'reddit-private' && [404, 410].includes(fs.http) ? 'reddit-private-retired' : reasonOf(error);
         log(`news feed=${feedId} http=${fs.http || '-'} failed (${fs.error})`);
         await save();
         return false;
       }
-      if (!feedById(feedId)) return false;
+      if (state.feeds[feedId] !== fs || feedById(feedId)?.url !== feed.url) return false;
       fs.http = http;
       fs.error = '';
       // A page feed whose HTML had no article links (Sportsnet bottom list still loading, 2026-12-07): keep the
@@ -893,7 +928,7 @@ export function createNews(deps) {
       const due = Object.values(fs.items).find(item => item.retryDue && item.inFeed && !item.dismissed && !tried.get(feed.id)?.has(item.key));
       const limited = cold(fs) && (attempts.get(feed.id) ?? 0) >= COLD_TRIES;
       const probeItems = probe ? fs.order.map(key => fs.items[key]).filter(item => item?.inFeed && !item.dismissed && !item.gone &&
-        !inFlight.has(item.key) && stateOf(item) !== 'ready' && stateOf(item) !== 'fetching') : [];
+        !inFlight.has(item) && stateOf(item) !== 'ready' && stateOf(item) !== 'fetching') : [];
       const first = probe ? probeItems.find(item => stateOf(item) === 'new') ?? probeItems[0] : due ?? (limited ? null : pending(feed)[0]);
       if (!first) continue;
       if (fs.fetches >= capPerDay) {
@@ -923,15 +958,20 @@ export function createNews(deps) {
         fs.fetches++;
         item.attempts = (item.attempts ?? 0) + 1;
         delete item.retryDue;
-        inFlight.add(item.key);
+        inFlight.add(item);
         let fetched = false;
         try {
           item.recordId = await hooks.fetchArticle({ url: item.link, title: item.title, feed: feed.id, ...(probe && { refetch: true }) });
+          if (state.feeds[feed.id] !== fs || feedById(feed.id)?.url !== feed.url) {
+            await hooks.drop(item.recordId).catch(() => {});
+            continue;
+          }
           await hooks.settle(item.recordId, SETTLE_MS);
           fetched = true;
         } catch (error) {
           log(`news feed=${feed.id} fetch refused (${error?.message ?? 'error'})`);
-        } finally { inFlight.delete(item.key); }
+        } finally { inFlight.delete(item); }
+        if (state.feeds[feed.id] !== fs || feedById(feed.id)?.url !== feed.url) continue;
         const result = fetched ? stateOf(item) : 'failed';
         const info = fetched && item.recordId ? hooks.info(item.recordId) : null;
         const teaser = info?.status === 'failed' && (info.chromeTeaser || info.paywalled);
@@ -1004,19 +1044,21 @@ export function createNews(deps) {
   function feedAnswer(feed) {
     const fs = feedState(feed.id);
     const sample = fs.order.map(key => fs.items[key]).find(Boolean);
-    const site = siteOf(feed);
-    const probe = sample?.link ?? (site ? `https://${site}/` : feed.url);
+    const site = !feed.preset && !isRedditFeed(feed) && sample?.link ? siteOf({ url: sample.link }) : siteOf(feed);
+    const probe = site ? `https://${site}/` : feed.url;
+    const chrome = feed.kind === 'reddit' ? !!hooks.redditChromeListed?.(feed.url)
+      : !!hooks.chromeListed(probe);
     const access = accessOf(feed);
     const allowance = allowanceOf(feed);
     const meter = meterAnswer(feed);
     return { id: feed.id, name: feed.name, url: feed.kind === 'reddit-private' ? `${new URL(feed.url).origin}/.rss?••••••••` : feed.url,
       kind: kindOf(feed), ...(feed.sort && { sort: feed.sort }), preloadMode: modeOf(feed), access,
-      ...(modeOf(feed) !== 'open' && teaserPaused(fs) && { teaserPaused: true, site }),
+      ...(modeOf(feed) !== 'open' && teaserPaused(fs) && { teaserPaused: true }),
       ...(allowance !== null && { allowance }), ...(meter && { meter }),
       summary: modeOf(feed) !== 'open' && !teaserPaused(fs) && summaryMode(fs), ...(feed.preset && { preset: feed.preset }), onlyReadable: feed.onlyReadable,
       refreshedAt: fs.refreshedAt || 0, ...countsOf(feed), error: feedError(feed, fs),
       // false: the articles' site is not on 'Fetch through the PC's Chrome' (only the bridge's own fetch reads it).
-      ...(feed.kind !== 'reddit-private' && { chrome: feed.kind === 'reddit' ? !!hooks.redditChromeListed?.(feed.url) : !!hooks.chromeListed(probe) }) };
+      ...(feed.kind !== 'reddit-private' && { site, chrome, ...(chrome && { chromeGranted: hooks.chromeGranted?.(probe) ?? false }) }) };
   }
 
   async function overview() {
@@ -1085,25 +1127,31 @@ export function createNews(deps) {
       return true;
     };
     const retryTeaser = teaserPaused(fs) && (status === 'partial' || status === 'subscriber' || status === 'failed');
-    const needsPictures = item.reddit && isRedditFeed(feed) && !hooks.info(item.recordId)?.redditMediaKnown;
-    if (item.recordId && (status === 'fetching' || (!refetch && !retryTeaser && !needsPictures && status !== 'failed' && status !== 'new'))) {
+    const reddit = item.reddit && isRedditFeed(feed);
+    const threadAt = reddit ? hooks.info(item.recordId)?.redditThreadAt : undefined;
+    const staleThread = reddit && (!Number.isSafeInteger(threadAt) || threadAt < fs.refreshedAt);
+    if (item.recordId && (status === 'fetching' || (!refetch && !retryTeaser && !staleThread && status !== 'failed' && status !== 'new'))) {
       return { ok: true, id: item.recordId, state: status };
     }
-    if (inFlight.has(item.key)) throw fail('converting', 409);
-    inFlight.add(item.key);
+    if (inFlight.has(item)) throw fail('converting', 409);
+    inFlight.add(item);
     try {
       item.gone = false;
-      item.recordId = item.reddit && isRedditFeed(feed)
-        ? await hooks.redditDoc({ item, feed: feed.id, refetch, labels })
+      item.recordId = reddit
+        ? await hooks.redditDoc({ item, feed: feed.id, refreshedAt: fs.refreshedAt, refetch, labels })
         : await hooks.fetchArticle({ url: item.link, title: item.title, feed: feed.id, refetch: refetch || retryTeaser });
     } catch (error) {
       throw fail(error?.code ?? 'address refused: public https sites only', error?.status ?? 400);
-    } finally { inFlight.delete(item.key); }
+    } finally { inFlight.delete(item); }
+    if (state.feeds[feedId] !== fs || feedById(feedId)?.url !== feed.url) {
+      await hooks.drop(item.recordId).catch(() => {});
+      throw fail('not found', 404);
+    }
     // Meter count once the article is ready (a user open does not wait on settle; the preload path already does).
     const id = item.recordId;
     if (id) {
       void hooks.settle(id, SETTLE_MS).then(async () => {
-        if (item.recordId === id && stateOf(item) === 'ready') {
+        if (state.feeds[feedId] === fs && item.recordId === id && stateOf(item) === 'ready') {
           delete item.subscriberAt;
           noteArticle(feed, item, hooks.info(id));
           const resumed = openedFull();
@@ -1137,6 +1185,10 @@ export function createNews(deps) {
     const text = [`# ${word}: ${item.title}`, item.author && `${item.author}`, item.desc || item.title, `[${word}] ${new URL(item.link).hostname}`]
       .filter(Boolean).join('\n\n');
     item.previewId = await hooks.previewDoc({ title: `${word}: ${item.title}`.slice(0, 200), text, feed: feed.id });
+    if (state.feeds[feedId]?.items[key] !== item || feedById(feedId)?.url !== feed.url) {
+      await hooks.drop(item.previewId).catch(() => {});
+      throw fail('not found', 404);
+    }
     await save();
     return { ok: true, id: item.previewId };
   }
@@ -1151,7 +1203,7 @@ export function createNews(deps) {
   async function applyChange(body) {
     await load();
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail('bad request', 400);
-    const keys = ['add', 'addFreePapers', 'retry', 'remove', 'move', 'preload', 'onlyReadable', 'preloadMode', 'access', 'allowance'].filter(name => Object.hasOwn(body, name));
+    const keys = ['add', 'edit', 'addFreePapers', 'retry', 'remove', 'move', 'preload', 'onlyReadable', 'preloadMode', 'access', 'allowance'].filter(name => Object.hasOwn(body, name));
     if (keys.length !== 1) throw fail('unknown setting', 400);
     if (keys[0] === 'retry') {
       const id = body.retry;
@@ -1171,6 +1223,7 @@ export function createNews(deps) {
     const next = { ...current, feeds: current.feeds.map(feed => ({ ...feed })) };
     const added = [];
     let removed = null;
+    let edited = null;
     const append = fields => {
       const feed = newFeed(fields, deps.newId(), now());
       next.feeds.push(feed);
@@ -1189,7 +1242,7 @@ export function createNews(deps) {
       if (!input || typeof input !== 'object') throw fail('bad request', 400);
       let url, name, preset, sort, kind = 'rss', mode = 'ahead', access = 'free';
       if (isRedditFeed(input)) {
-        const fields = input.kind === 'reddit' ? subredditFeed(input.subreddit, input.sort) : privateRedditFeed(input.url);
+        const fields = input.kind === 'reddit' ? subredditFeed(unwrapFeedAddress(input.subreddit), input.sort) : privateRedditFeed(unwrapFeedAddress(input.url));
         if (!fields) throw fail(input.kind === 'reddit' ? 'invalid subreddit or sort' : 'invalid Reddit front-page RSS link', 400);
         ({ url, name, kind, sort } = fields);
         mode = 'open';
@@ -1203,15 +1256,14 @@ export function createNews(deps) {
         access = found.access;
       } else {
         if (input.kind !== undefined && input.kind !== 'rss' && input.kind !== 'page') throw fail('bad request', 400);
-        const reddit = subredditFeed(input.url);
+        const address = unwrapFeedAddress(input.url);
+        const reddit = subredditFeed(address);
         if (reddit) {
           ({ url, name, kind, sort } = reddit);
           name = cleanName(input.name) || name;
           mode = 'open';
         } else {
-          url = feedUrl(input.url);
-          if (!url || hasRedditFeedKey(url)) throw fail('https feed address only', 400);
-          try { await deps.checkPublic(url); } catch { throw fail('address refused: public https sites only', 400); }
+          url = await publicFeedUrl(address);
           name = cleanName(input.name) || new URL(url).hostname;
           kind = input.kind === 'page' ? 'page' : 'rss';
           access = presetForUrl(url)?.access ?? 'free';
@@ -1231,6 +1283,27 @@ export function createNews(deps) {
         return overview();
       }
       append({ url, name, preset, kind, mode, access, sort });
+    } else if (keys[0] === 'edit') {
+      const { id, url: input } = body.edit ?? {};
+      const target = next.feeds.find(feed => feed.id === id);
+      if (!target) throw fail('not found', 404);
+      const address = unwrapFeedAddress(input);
+      const reddit = target.kind === 'reddit-private' ? privateRedditFeed(address) : subredditFeed(address, target.sort ?? null);
+      if (isRedditFeed(target) && !reddit) throw fail(target.kind === 'reddit' ? 'invalid subreddit or sort' : 'invalid Reddit front-page RSS link', 400);
+      const url = reddit?.url ?? await publicFeedUrl(address);
+      if (url === target.url) return overview();
+      if (next.feeds.some(feed => feed.id !== id && feed.url === url)) throw fail('feed already added', 409);
+      // Preset URL rules belong to the address. Keep the user's feed preferences and its slot.
+      const oldPreset = PRESETS[target.preset];
+      const defaultName = target.kind === 'reddit' ? subredditFeed(target.url)?.name : oldPreset?.name ?? new URL(target.url).hostname;
+      delete target.preset;
+      if (reddit) {
+        target.kind = reddit.kind;
+        if (reddit.sort) target.sort = reddit.sort;
+      }
+      if (target.name === defaultName) target.name = reddit?.name ?? presetForUrl(url)?.name ?? new URL(url).hostname;
+      target.url = url;
+      edited = id;
     } else if (keys[0] === 'remove') {
       if (typeof body.remove !== 'string' || !ID.test(body.remove) || !next.feeds.some(feed => feed.id === body.remove)) throw fail('not found', 404);
       removed = body.remove;
@@ -1276,24 +1349,38 @@ export function createNews(deps) {
     }
     await deps.saveNews(next);
     if (removed) await forget(removed);
+    if (edited) {
+      await forget(edited);
+      // A previous read may still be waiting on the network. Refresh after it releases its slot.
+      const id = edited;
+      if (refreshing.has(id)) void refreshing.get(id).then(() => refresh(id), () => refresh(id));
+      else void refresh(id);
+    }
     if (added.length) for (const id of added) void refresh(id);
     else if (keys[0] === 'preload' || keys[0] === 'preloadMode') void pump();
     return overview();
   }
 
+  async function publicFeedUrl(address) {
+    const url = feedUrl(address);
+    if (!url || hasRedditFeedKey(url)) throw fail('https feed address only', 400);
+    try { await deps.checkPublic(url); } catch { throw fail('address refused: public https sites only', 400); }
+    return url;
+  }
+
   // A removed feed: its items and their documents go (only records that carry `news`), its state with them.
   async function forget(feedId) {
     const fs = state.feeds[feedId];
-    if (!fs) return;
-    for (const item of Object.values(fs.items)) {
-      if (item.recordId) await hooks.drop(item.recordId).catch(() => {});
-      if (item.previewId) await hooks.drop(item.previewId).catch(() => {});
-    }
     delete state.feeds[feedId];
     tried.delete(feedId);
     paused.delete(feedId);
     manualProbes.delete(feedId);
     attempts.delete(feedId);
+    if (!fs) return;
+    for (const item of Object.values(fs.items)) {
+      if (item.recordId) await hooks.drop(item.recordId).catch(() => {});
+      if (item.previewId) await hooks.drop(item.previewId).catch(() => {});
+    }
     await save();
   }
 

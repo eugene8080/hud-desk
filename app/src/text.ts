@@ -206,10 +206,11 @@ export const NO_ROWS = '\u2029';
 // fromEnd: fill pages from the last row back, so the newest page is full and the oldest page is
 // the short one (Chat and Email, 2026-11-28). Default: from the first row, as Coding pages.
 export function readerPages(text: string, measure: (text: string) => number, width = 550, rowsPerPage = 6, byteLimit = 900,
-  startLine = 0, fromEnd = false): ReaderPage[] {
+  startLine = 0, fromEnd = false, redditThread = false): ReaderPage[] {
   const rows: { text: string; turn: number; lineIndex: number }[] = [];
   const fits = (candidate: string) => measure(candidate) <= width && enc.encode(candidate).length <= byteLimit;
   let userTurn = 0, lastTurn = 0;
+  let redditPrefix = '';
   for (const [index, line] of text.split('\n').entries()) {
     const lineIndex = index + startLine;
     // Checked before the role: such a line neither starts nor ends a turn.
@@ -224,20 +225,23 @@ export function readerPages(text: string, measure: (text: string) => number, wid
     // The indent is the run of spaces closest in width to that prefix: exactly
     // two cells in a monospace font, nearest match in the proportional native font.
     // A list marker after it ('- ', '* ', '• ', '1. ', '2) ') extends the hang to the item text.
-    const prefix = /^(?:[/>] | {2})(?:\s*(?:[-*•]|\d{1,3}[.)]) )?/u.exec(line.split(ROW_BREAK, 1)[0])?.[0] ?? '';
+    const continuation = redditThread && redditPrefix && line.startsWith('  ');
+    if (redditThread && !continuation) redditPrefix = /^-{0,4}u\/[\w-]{1,32}(?: \{OP\})?: /.exec(line)?.[0] ?? '';
+    const prefix = redditPrefix || /^(?:[/>] | {2})(?:\s*(?:[-*•]|\d{1,3}[.)]) )?/u.exec(line.split(ROW_BREAK, 1)[0])?.[0] || '';
     let indent = '';
     if (prefix) {
-      const target = measure(prefix);
-      for (let k = 1; k <= 12; k++) {
+      const target = redditPrefix ? Math.min(measure(prefix), width * 0.65) : measure(prefix);
+      const max = redditPrefix ? 60 : 12;
+      for (let k = 1; k <= max; k++) {
         const spaces = ' '.repeat(k);
         if (!indent || Math.abs(measure(spaces) - target) < Math.abs(measure(indent) - target)) indent = spaces;
       }
     }
-    let row = '';
+    let row = continuation ? indent : '';
     const wrap = () => { rows.push({ text: row.trimEnd(), turn: userTurn, lineIndex }); row = indent; }; // drop the space before a wrap point
     // A fitted table's segments already fit the width and carry their own leading blank, so each one
     // starts its row as written; one that still does not fit wraps like any other text.
-    for (const [k, segment] of line.split(ROW_BREAK).entries()) {
+    for (const [k, segment] of (continuation ? line.slice(2) : line).split(ROW_BREAK).entries()) {
       if (k) { rows.push({ text: row, turn: userTurn, lineIndex }); row = ''; }
       for (const token of segment.match(WRAP_TOKENS) || []) {
         if (fits(row + token)) { row += token; continue; }

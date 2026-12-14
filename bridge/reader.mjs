@@ -722,6 +722,7 @@ export function createReader(input, options = {}) {
         : previous > 0 ? Math.min(record.length, Math.round(record.position * record.length / previous)) : 0;
       record.engine = result.engine;
       if (Array.isArray(result.redditMedia)) record.redditMedia = result.redditMedia;
+      if (Number.isSafeInteger(result.redditThreadAt)) record.redditThreadAt = result.redditThreadAt;
       if (result.title) record.title = result.title.slice(0, 200);
       // A link fetched again can come back as another kind (a page that is now a text file); a link
       // that was a PDF and is now a page drops its stored PDF.
@@ -1514,7 +1515,13 @@ export function createReader(input, options = {}) {
       case 'poll': return { ok: true, sites: jobSites(), pending: [] };
       case 'poll-profile': {
         if (!isBrowserProfileId(input.profileId)) throw bad('bad browser profile');
-        return { ok: true, sites: jobSites(), pending: browser.poll(input.profileId) };
+        return { ok: true, sites: jobSites(), pending: browser.poll(input.profileId), acceptsGrants: true };
+      }
+      case 'grants': {
+        const granted = browserSites(input.sites);
+        if (!isBrowserProfileId(input.profileId) || !granted) throw bad('invalid browser domains');
+        browser.reportGrants(input.profileId, granted.filter(site => jobSites().includes(site)));
+        return { ok: true };
       }
       case 'claim': {
         const job = typeof input.jobId === 'string' && isBrowserProfileId(input.profileId)
@@ -1909,10 +1916,18 @@ export function createReader(input, options = {}) {
     await load();
     const changingFolder = Object.hasOwn(body ?? {}, 'folder');
     const changingPdf = Object.hasOwn(body ?? {}, 'pdfEngine');
-    const changingBrowser = Object.hasOwn(body ?? {}, 'browserSites');
+    const addingBrowser = Object.hasOwn(body ?? {}, 'addBrowserSite');
+    const replacingBrowser = Object.hasOwn(body ?? {}, 'browserSites');
+    const changingBrowser = addingBrowser || replacingBrowser;
     if (!changingFolder && !changingPdf && !changingBrowser) throw bad('unknown setting');
     const next = { ...prefs };
-    if (changingBrowser) {
+    if (addingBrowser) {
+      const sites = browserSites([body.addBrowserSite]);
+      if (replacingBrowser || !sites) throw bad('invalid browser domains');
+      next.browserSites = allowedBrowserUrl(`https://${sites[0]}/`, prefs.browserSites)
+        ? prefs.browserSites : browserSites([...prefs.browserSites, ...sites]);
+      if (!next.browserSites) throw bad('invalid browser domains');
+    } else if (replacingBrowser) {
       next.browserSites = browserSites(body.browserSites);
       if (!next.browserSites) throw bad('invalid browser domains');
     }
@@ -2033,13 +2048,23 @@ export function createReader(input, options = {}) {
   async function fetchRedditThread(link) {
     const thread = redditPostUrl(link);
     if (!thread) return null;
-    const url = `${thread}?sort=top`;
-    if (browser.eligible(url)) {
-      const page = await fetchNewsPage(url, { reddit: 'thread' });
-      return page.html ? parseRedditThread(page.html) : null;
+    const url = `${thread.slice(0, -1)}.json?sort=top&limit=100&raw_json=1`;
+    try {
+      const page = await fetchFn(url, { redirects: 0, headers: { 'user-agent': REDDIT_AGENT, accept: 'application/json' }, maxBytes: MAX_PAGE_HTML_BYTES });
+      const details = parseRedditThread(page.bytes);
+      if (details) return details;
+    } catch { /* Reddit may refuse the bridge; use the signed-in Chrome profile. */ }
+    if (!browser.eligible(url)) return null;
+    const json = await fetchNewsPage(url, { reddit: 'thread' });
+    if (!json.html && ['no Chrome profile took the job', 'Chrome not connected', 'Chrome queue full'].includes(json.reason)) return null;
+    if (json.html) {
+      try {
+        const details = parseRedditThread(json.html);
+        if (details) return details;
+      } catch { /* The rendered thread is the fallback when Chrome did not get JSON. */ }
     }
-    const page = await fetchFn(url, { redirects: 0, headers: { 'user-agent': REDDIT_AGENT, accept: 'text/html' }, maxBytes: MAX_PAGE_HTML_BYTES });
-    return parseRedditThread(page.bytes);
+    const page = await fetchNewsPage(`${thread}?sort=top`, { reddit: 'thread' });
+    return page.html ? parseRedditThread(page.html) : null;
   }
 
   async function dropNewsRecord(id) {
@@ -2055,14 +2080,14 @@ export function createReader(input, options = {}) {
     return true;
   }
 
-  function openRedditDoc({ item, feed, refetch, labels }) {
+  function openRedditDoc({ item, feed, refreshedAt, refetch, labels }) {
     const existing = byId.get(item.recordId);
     const record = existing && !existing.removed ? existing : newRecord({ source: 'text', kind: 'text',
       title: item.title, status: 'converting', engine: 'plain', news: feed });
     const before = record.status;
     record.status = 'converting';
     if (before === 'ready') record.prior = before;
-    const post = { title: item.title, image: item.reddit.image, media: item.reddit.media, external: item.reddit.external, body: item.desc };
+    const post = { title: item.title, image: item.reddit.image, media: item.reddit.media, external: item.reddit.external, body: item.desc, author: item.author };
     // Keep the post's place and comments in its own document. The linked article uses the usual Reader fetch, with
     // its own News record so opening the same article in another feed cannot attach this post's comments to it.
     const articleText = async () => {
@@ -2076,9 +2101,11 @@ export function createReader(input, options = {}) {
     };
     void schedule(record, work => work(), () => convert(record, before, async () => {
       const [article, details] = await Promise.all([articleText().catch(() => ''), fetchRedditThread(item.link).catch(() => null)]);
+      if (!details && Number.isSafeInteger(record.redditThreadAt)) throw new ReaderError('Reddit discussion unavailable', 502);
       // The full post can carry gallery members that were omitted from its listing card.
       const media = redditMedia([...(details?.media ?? []), ...(post.media ?? [])]);
-      return { engine: 'plain', markdown: redditDocument({ ...post, media }, details, article, labels), redditMedia: media };
+      return { engine: 'plain', markdown: redditDocument({ ...post, media }, details, article, labels), redditMedia: media,
+        ...(details && { redditThreadAt: refreshedAt }) };
     }, 'reddit post'));
     save();
     return record.id;
@@ -2112,7 +2139,7 @@ export function createReader(input, options = {}) {
         return { status: busy || record.status === 'converting' ? 'converting' : record.status === 'failed' ? 'failed' : 'ready',
           partial: isPartial(record), chromeTeaser: record.chromeTeaser === true, paywalled: record.error === PAYWALLED,
           error: record.error ?? '', length: record.length,
-          opened: !!record.opened, free: record.accessibleForFree === true, redditMediaKnown: Array.isArray(record.redditMedia), ...(record.meter && { meter: record.meter }) };
+          opened: !!record.opened, free: record.accessibleForFree === true, redditThreadAt: record.redditThreadAt, ...(record.meter && { meter: record.meter }) };
       },
       // Only a News record is ever removed here; the user's own documents and folder files are never touched.
       drop: dropNewsRecord,
@@ -2126,6 +2153,7 @@ export function createReader(input, options = {}) {
         return record.id;
       },
       chromeListed: url => allowedBrowserUrl(url, prefs.browserSites),
+      chromeGranted: url => browser.granted(url),
       chromeCanFix: id => {
         const record = typeof id === 'string' ? byId.get(id) : null;
         return !!record && !record.removed && chromeCanFix(record);
@@ -2234,7 +2262,8 @@ export function createReader(input, options = {}) {
       // url (2026-12-01): a web article's address, for the source line of a shared copy.
       const text = await readText(record.id);
       return { ok: true, id: record.id, title: record.title, text, ...(text && { structure: await readStructure(record, text) }), engine: record.engine ?? null,
-        position: record.position, kind: record.kind, ...(record.redditMedia?.length && { redditImages: record.redditMedia.length }),
+        position: record.position, kind: record.kind, ...(Array.isArray(record.redditMedia) && { redditThread: true }),
+        ...(record.redditMedia?.length && { redditImages: record.redditMedia.length }),
         ...(record.source === 'link' && typeof record.url === 'string' && { url: record.url }) };
     },
     'GET /api/reader/find': async q => {
