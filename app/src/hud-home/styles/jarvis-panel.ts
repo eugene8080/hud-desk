@@ -17,6 +17,7 @@ import { DEFAULT_SMOKED_TWIN_BAND_ORDER, DEFAULT_SMOKED_TWIN_JARVIS_LOOK, drawSm
 import { drawWarpedRun, type TextWarpSpec } from './text-warp';
 import { leftArcX, veilMessageRows, veilSideWarp } from './veil-meridian';
 import { archivalMessageRows } from './rain-archive';
+import { smokedOpticsMessagePaneContains, smokedOpticsMessagePaneWash, smokedOpticsMessageRows } from './smoked-optics';
 import type { HudStyleId } from './types';
 
 export type HudJarvisMode = 'listening' | 'live' | 'final' | 'followup';
@@ -60,7 +61,7 @@ export const HUD_JARVIS_RECTS: Record<HudStyleId, { x: number; y: number; w: num
   'vector-ledger':   { x: 10, y: 262, w: 178, h: 24 },
   'capital-maven':   capitalMavenJarvisLayout('normal', false).rect,
   'rain-archive':    archivalJarvisLayout('normal', false).rect,
-  'smoked-optics':   { x: 184, y: 13, w: 208, h: 18 },
+  'smoked-optics':   smokedOpticsJarvisLayout('normal', false).rect,
   'phosphor-strata': phosphorJarvisLayout('normal', false).rect,
   'veil-meridian':   veilJarvisLayout('normal', false, 'full').rect,
   'prism-chassis':   { x: 173, y: 31, w: 230, h: 20 },
@@ -98,6 +99,17 @@ function archivalJarvisLayout(textSize: HudTextSize, idle: boolean) {
 function phosphorJarvisLayout(textSize: HudTextSize, idle: boolean) {
   const { x, w, firstY, rowH, rows, cap } = phosphorMessageRows(textSize);
   return { ...blexMsgJarvisLayout(x, w, firstY, rowH, rows, cap, idle), dayFill: 1 };
+}
+
+function smokedOpticsJarvisLayout(textSize: HudTextSize, idle: boolean): MsgJarvisLayout {
+  const { x, w, firstY, rowH, rows, cap } = smokedOpticsMessageRows(textSize);
+  const layout = blexMsgJarvisLayout(x, w, firstY, rowH, rows, cap, idle);
+  const irisCy = 261;
+  const top = Math.min(layout.rect.y, irisCy - 9);
+  return {
+    ...layout, irisCy, rect: { x, y: top, w, h: 271 - top },
+    dayFill: smokedOpticsMessagePaneWash, replaceAt: smokedOpticsMessagePaneContains,
+  };
 }
 
 function veilJarvisLayout(textSize: HudTextSize, idle: boolean, perspective: TextPerspective): MsgJarvisLayout {
@@ -138,7 +150,8 @@ function blexMsgJarvisLayout(x0: number, w: number, firstY: number, rowH: number
 }
 
 type MsgJarvisLayout = {
-  x0: number; w: number; r1Cy: number; r1RuleY: number; r2Cy: number; cap: number; irisCy?: number; dayFill?: number;
+  x0: number; w: number; r1Cy: number; r1RuleY: number; r2Cy: number; cap: number; irisCy?: number;
+  dayFill?: number | ((x: number, y: number) => number);
   markX?: number;
   textWarp?: (y: number) => TextWarpSpec | undefined;
   replaceAt?: (x: number, y: number) => boolean;
@@ -164,6 +177,7 @@ const msgJarvisLayouts = new Map<HudStyleId, (size: HudTextSize, idle: boolean, 
   ['rain-archive', archivalJarvisLayout],
   ['phosphor-strata', phosphorJarvisLayout],
   ['veil-meridian', veilJarvisLayout],
+  ['smoked-optics', smokedOpticsJarvisLayout],
 ]);
 
 export const hasBottomLeftJarvis = (styleId: HudStyleId): boolean => msgJarvisLayouts.has(styleId);
@@ -213,8 +227,8 @@ export function hudJarvisPalette(style: HudStyleId, night: boolean, design?: Hud
       };
     }
     case 'smoked-optics': {
-      const label = slotInk('mtg_in', 15);
-      return { label, body: slotInk('mtg_title', 15), rule: Math.round(label * 6 / 15), mark: Math.round(label * 6 / 15) };
+      const messages = slotInk('msgs', 15);
+      return { label: messages, body: messages, rule: Math.round(messages * 6 / 15), mark: Math.round(messages * 11 / 15) };
     }
     case 'phosphor-strata':
       return { label: 15, body: 15, rule: 7, mark: 11 };
@@ -256,20 +270,6 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): str
   const chars = Array.from(text);
   while (chars.length > 1 && ctx.measureText(chars.join('') + '…').width > maxW) chars.pop();
   return chars.join('').trimEnd() + '…';
-}
-
-function drawRoundedRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
 }
 
 // Parsed Scientifica 5x11 bitmap font (matching Vector Ledger's Normal MSG list font pixel-for-pixel).
@@ -508,65 +508,6 @@ function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, 
       ink, palette, isListen, dim, crisp, text, right, progress,
       irisFrame: opts.irisFrame, idleAnimated: opts.idleAnimated,
     });
-  } else if (styleId === 'smoked-optics') {
-    // Round 2 Smoked Optics: text-first on baseline y=23 (DESIGN REVIEW / IN 28M / date); IN 28M-matched micro-pill y=15..26 around JARVIS only.
-    const cx = 288;
-    const baseY = 23;
-    const pillTop = 15;
-    const pillH = 11;
-    const maxTotalW = 204;
-    const tagCap = +(5.2 * Math.min(k, 1.08)).toFixed(2);
-    const bodyCap = +(5.0 * k).toFixed(2);
-    const tagFont = fontCss('chakra', tagCap, 600);
-    const bodyFont = fontCss('blexmono', bodyCap, 400);
-
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-    ctx.font = tagFont;
-    const tagW = Math.ceil(ctx.measureText('JARVIS').width);
-    const orbSpace = 8;
-    const padX = 4;
-    const pillW = Math.ceil(padX + orbSpace + tagW + padX);
-
-    const gap = 6;
-    const rightStr = right ? ` · ${right}` : '';
-    ctx.font = bodyFont;
-    const rightW = rightStr ? Math.ceil(ctx.measureText(rightStr).width) : 0;
-    const bodyTxt = fitText(ctx, isListen ? 'LISTENING' : (text || 'Speak…'), maxTotalW - pillW - gap - rightW);
-    const bodyW = Math.ceil(ctx.measureText(bodyTxt).width);
-    const totalW = pillW + gap + bodyW + rightW;
-    const x0 = Math.round(cx - totalW / 2);
-
-    // Small IN 28M-matched micro-pill strictly around JARVIS (0 fill in Night & Listening; subtle L1 fill in Day Active)
-    drawRoundedRectPath(ctx, x0 + 0.5, pillTop + 0.5, pillW - 1, pillH - 1, 2.5);
-    if (!night && !isListen) {
-      ctx.fillStyle = ink(1);
-      ctx.fill();
-    }
-    ctx.strokeStyle = ink(palette.rule);
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Smoked Optics tiny optical orb dot inside micro-tag
-    const orbX = x0 + padX + 2;
-    const orbY = Math.round(pillTop + pillH / 2);
-    ctx.fillStyle = ink(palette.mark);
-    ctx.beginPath();
-    ctx.arc(orbX, orbY, isListen ? 1.5 : 2.0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.font = tagFont;
-    ctx.fillStyle = ink(tagLevel);
-    ctx.fillText('JARVIS', x0 + padX + orbSpace, baseY);
-
-    ctx.font = bodyFont;
-    ctx.fillStyle = ink(bodyLevel);
-    ctx.fillText(bodyTxt, x0 + pillW + gap, baseY);
-
-    if (rightStr) {
-      ctx.fillStyle = ink(bodyLevel);
-      ctx.fillText(rightStr, x0 + pillW + gap + bodyW, baseY);
-    }
   } else if (styleId === 'smoked-twin') {
     const layout = smokedTwinLayout(opts.bandOrder ?? DEFAULT_SMOKED_TWIN_BAND_ORDER);
     const look = opts.jarvisLook ?? DEFAULT_SMOKED_TWIN_JARVIS_LOOK;
@@ -717,7 +658,8 @@ export function paintHudJarvisTiles(
   const idle = state.mode === 'listening' && (opts.progress === undefined || opts.progress <= 0.01);
   const msgLayout = msgJarvisLayouts.get(styleId)?.(textSize, idle, opts.perspective ?? 'full');
   const rect = msgLayout?.rect ?? hudJarvisRect(styleId, opts.perspective, textSize, opts.bandOrder);
-  const dayFill = inkByte(msgLayout?.dayFill ?? 0);
+  const fill = msgLayout?.dayFill ?? 0;
+  const dayFill = typeof fill === 'number' ? inkByte(fill) : 0;
   const c2d = ctx as CanvasRenderingContext2D | null | undefined;
   if (c2d && typeof c2d.getImageData === 'function' && typeof c2d.beginPath === 'function' && typeof c2d.measureText === 'function') {
     c2d.save();
@@ -737,8 +679,9 @@ export function paintHudJarvisTiles(
         const px = rect.x + x, py = rect.y + y;
         if (msgLayout?.replaceAt && !msgLayout.replaceAt(px, py)) continue;
         const g = rgba[(y * rect.w + x) * 4 + 1];
+        const wash = !crisp && typeof fill === 'function' ? inkByte(fill(px, py)) : dayFill;
         const level = crisp ? (g >= 128 ? hudMaskInk(userLevel, !!opts.night) : 0)
-          : scaleGlassPixel(Math.max(Math.round(g / 17) * 17, dayFill), userLevel);
+          : scaleGlassPixel(Math.max(Math.round(g / 17) * 17, wash), userLevel);
         if (g >= (crisp ? 128 : 9)) lit++;
         full[py * W + px] = level;
       }
@@ -751,6 +694,11 @@ export function paintHudJarvisTiles(
   const surface = new Surface('scientifica', ink);
   surface.pixels.set(full);
   surface.rect(rect.x, rect.y, rect.w, rect.h, crisp ? 0 : scaleGlassPixel(dayFill, userLevel));
+  if (!crisp && typeof fill === 'function') {
+    for (let y = rect.y; y < rect.y + rect.h; y++) {
+      for (let x = rect.x; x < rect.x + rect.w; x++) surface.pixels[y * W + x] = scaleGlassPixel(inkByte(fill(x, y)), userLevel);
+    }
+  }
   const p = opts.progress;
   const markX = msgLayout?.markX ?? rect.x;
   const textX = msgLayout ? markX + FROSTED_IRIS_BOX_W + FROSTED_IRIS_TEXT_GAP : rect.x;

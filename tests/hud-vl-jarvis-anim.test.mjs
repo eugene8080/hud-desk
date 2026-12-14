@@ -239,7 +239,7 @@ test('Veil Meridian warps the caption with the message rows while keeping the ir
   assert.equal(new Set([text(off), text(subtle), text(full)]).size, 3, 'all three text warps differ');
 });
 
-for (const [id, rowCounts] of [['capital-maven', [6, 5, 4]], ['rain-archive', [3, 2, 2]], ['phosphor-strata', [4, 3, 3]], ['veil-meridian', [7, 6, 5]]]) {
+for (const [id, rowCounts] of [['capital-maven', [6, 5, 4]], ['rain-archive', [3, 2, 2]], ['phosphor-strata', [4, 3, 3]], ['veil-meridian', [7, 6, 5]], ['smoked-optics', [3, 2, 2]]]) {
   test(`${id} yields one message row while idle and two while active`, () => {
     const home = makeHome();
     home.setStyle(id);

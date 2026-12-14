@@ -3,7 +3,7 @@
 // IBM Plex Mono typography, luminous usage pills, and a frosted bottom module rail with a glowing optical orb.
 import type { HudContext, HudData, HudDesign, HudPixelFont, HudRenderer, HudReport, HudSlot } from '../hud-pure.mjs';
 import { emptyListText } from '../hud-data';
-import type { HudStyle, HudStyleFrame, ResolvedSlot } from './types';
+import type { HudStyle, HudStyleFrame, HudTextSize, ResolvedSlot } from './types';
 import { CHAKRA_FAMILY, loadSmokedOpticsFont } from './smoked-optics/font';
 
 export { loadSmokedOpticsFont };
@@ -586,6 +586,31 @@ function grainHash(x: number, y: number): number {
   return ((h & 0xffff) / 32767.5) - 1;
 }
 
+function frostedWashLevel(x: number, y: number, vertical: number, current: number): number {
+  const base = 1.22 - 0.26 * vertical;
+  const grain = grainHash(x, y);
+  const delta = grain > 0.84 ? 0.52 : grain * 0.14;
+  return Math.max(0.85, Math.min(1.95, (current > 0.4 ? current * 0.35 + base * 0.65 : base) + delta));
+}
+
+export function smokedOpticsMessagePaneContains(x: number, y: number): boolean {
+  return paneSdf(x + 0.5, y + 0.5, PANES.bl) <= -1;
+}
+
+export function smokedOpticsMessagePaneWash(x: number, y: number): number {
+  const vertical = (y - PANES.bl.y0) / (PANES.bl.y1 - PANES.bl.y0);
+  // The caption sits in the lower gradient segment, below the 35% stop.
+  const tint = 1.12 + (0.95 - 1.12) * (vertical - 0.35) / 0.65;
+  return frostedWashLevel(x, y, vertical, tint);
+}
+
+export function smokedOpticsMessageRows(size: HudTextSize = 'normal') {
+  const rowH = size === 'larger' ? 17 : size === 'large' ? 16 : 12;
+  const rows = size === 'normal' ? 3 : 2;
+  const cap = size === 'larger' ? 6.5 : size === 'large' ? 5.75 : 5;
+  return { x: 32, w: 149, firstY: 258 - (rows - 1) * rowH, rowH, rows, cap };
+}
+
 // ---- Formatting helpers ------------------------------------------------------------------
 function condLabel(cond: string | null, fallback: string): string {
   if (cond === 'cloud') return 'CLOUDY';
@@ -1002,13 +1027,8 @@ function drawSmokedOptics(ctx: HudContext, frame: HudStyleFrame): HudReport {
 
   const msgsSlot = byId.get('msgs');
   if (msgsSlot) {
-    if (size === 'normal') {
-      drawWingList(ctx, report, frame, cjk, msgsSlot, 32, 237, 149, 12, 3, 5.0);
-    } else if (size === 'large') {
-      drawWingList(ctx, report, frame, cjk, msgsSlot, 32, 240, 149, 16, 2, 5.75);
-    } else {
-      drawWingList(ctx, report, frame, cjk, msgsSlot, 32, 240, 149, 17, 2, 6.5);
-    }
+    const { x, w, firstY, rowH, rows, cap } = smokedOpticsMessageRows(size);
+    drawWingList(ctx, report, frame, cjk, msgsSlot, x, firstY, w, rowH, rows, cap);
   }
 
   // ---- 4. Bottom-Right Coding Chamber (Joined to Rail, fixed Normal box) -----------------
@@ -1198,8 +1218,6 @@ function postSmokedOptics(rgba: Uint8ClampedArray, width: number, height: number
     const ph = Math.max(1, by1 - by0);
     for (let y = y0; y <= y1; y++) {
       const vt = (y - by0) / ph;
-      // Dark smoked vertical wash: L1.22 near top edge fading to L0.96 downward (quantizes to L1 with sparse L2 grain).
-      const baseWash = 1.22 - 0.26 * vt;
       for (let x = x0; x <= x1; x++) {
         const d = sdfAt(x + 0.5, y + 0.5);
         if (d > -1.0) continue; // preserve anti-aliased bevel rim and clear exterior
@@ -1207,10 +1225,7 @@ function postSmokedOptics(rgba: Uint8ClampedArray, width: number, height: number
         const cur = (rgba[idx + ch] / full) * 15;
         // Only grain the dark frosted background wash (never muddy crisp text or bars).
         if (cur > 2.2) continue;
-        const g = grainHash(x, y);
-        const delta = g > 0.84 ? 0.52 : g * 0.14;
-        const next = Math.max(0.85, Math.min(1.95, (cur > 0.4 ? (cur * 0.35 + baseWash * 0.65) : baseWash) + delta));
-        setLevel(idx, next);
+        setLevel(idx, frostedWashLevel(x, y, vt, cur));
       }
     }
   };

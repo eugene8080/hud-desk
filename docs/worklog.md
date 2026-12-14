@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Built approved Smoked
+Optics option A. The shared Frosted Iris and Blex Mono caption replace its last message row in idle and the last
+two while active, inside the lower-left frosted pane. All five usage bars stay visible. The caption keeps the Day
+pane tint and grain and the crisp Night/Dim-14 outline. The iris and last message row have fixed anchors across
+message arrivals and text sizes. Official G2 Simulator 0.9.5 on merged `main` `4c46757` verified 57 flattened
+captures and a 19-frame GIF with an incoming message. Day idle iris changed 76–100 px per frame, one image
+write was in flight, and Dim-14 L1 and lit `keepClear` pixels were both 0. Sent the guarded strip and GIF to
+Telegram. Updated the Smoked Optics golden. TypeScript, app build, and focused Jarvis, Smoked Optics and startup
+tests passed. Physical G2 check and coordinator merge remain open.
+
 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged). Follow-up Prism Chassis
 sheet compares A (the whole projected Messages drawer) and B (below the centre dock). In B, the dock shifts up
 only where needed to clear the fixed 18 px iris. The iris sits entirely in `fine-2` and the caption crosses into

@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): built approved
+  Smoked Optics option A with a fixed Frosted Iris in the last message rows and all five usage bars above it.
+  The Day wash and Night/Dim-14 outline remain visible. Guarded strip and GIF sent to Telegram.
+  Open: physical G2 check and coordinator merge.
 - 2026-12-14 UTC worker cm-iris (Codex GPT-6.2 Sol, task `task_caf558a81255`, NOT merged): Prism Chassis A/B
   sheet compares the whole Messages drawer with a caption below the dock. In B, only the `fine-2` iris needs
   per-frame writes. Telegram sheet sent. Open: choose A or B before app integration.
