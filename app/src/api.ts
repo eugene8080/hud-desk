@@ -302,7 +302,8 @@ export type ReaderStructure = {
 };
 export type ReaderBookmark = { id: string; offset: number; label: string };
 export type ReaderMatch = { offset: number; snippet: string; page?: number; section?: string };
-export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind; url?: string; structure?: ReaderStructure };
+export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind;
+  url?: string; structure?: ReaderStructure; redditImages?: number };
 // Save on the PC (2026-12-01; capabilities.readerExport): the export folder and where the choice came from.
 export type ReaderExportFolder = { path: string; source: 'phone' | 'config' | 'default'; exists: boolean };
 export type ReaderExportSettings = { ok?: boolean; folder: ReaderExportFolder };
@@ -358,8 +359,8 @@ export type LibraryRecent = { ok?: boolean; items: ReaderItem[]; hasMore: boolea
 // summary: the feed has no readable article, so the row opens the feed's description (the Preview document).
 export type NewsState = 'ready' | 'fetching' | 'failed' | 'partial' | 'subscriber' | 'new' | 'summary' | 'unopened';
 // opened: the article's Reader record was opened (older bridges send none: treated as unopened).
-export type RedditHeadline = { subreddit: string; score: number | null; comments: number | null; image: boolean };
-export type RedditLabels = { comments: string; image: string; articleUnavailable: string; postUnavailable: string };
+export type RedditHeadline = { subreddit: string; score: number | null; comments: number | null; image: boolean; video?: boolean };
+export type RedditLabels = { comments: string; image: string; video: string; articleUnavailable: string; postUnavailable: string };
 export type NewsHeadline = { key: string; title: string; state: NewsState; publishedAt?: number; id?: string; free?: boolean; opened?: boolean; reddit?: RedditHeadline };
 export type RedditSort = 'hot' | 'new' | 'top';
 export type NewsKind = 'rss' | 'page' | 'reddit' | 'reddit-private';
@@ -519,9 +520,12 @@ export const api = {
     changeNews: (change: NewsChange) => call<NewsOverview>('POST', '/api/reader/news/settings', change, 20000).then(localizeNewsOverview),
     newsList: (feed: string, page: number, size?: number) => call<NewsList>('GET',
       `/api/reader/news/list?${new URLSearchParams({ feed, page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`, undefined, 20000)
-      .then(answer => ({ ...answer, feed: localizeNewsFeed(answer.feed) })),
+      .then(answer => ({ ...answer, feed: localizeNewsFeed(answer.feed), ...(answer.error === 'reddit-private-retired' && {
+        error: dictionaryFor(lang).newsRedditPrivateRetired }) })),
     newsOpen: (feed: string, item: string, labels?: RedditLabels) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/open', { feed, item, labels }, 30000),
     newsRefetch: (feed: string, item: string, labels?: RedditLabels) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/refetch', { feed, item, labels }, 30000),
+    newsImage: (id: string, index: number, request: ImageRequest = {}) =>
+      call<ImageAnswer>('POST', '/api/reader/news/image', { id, index, ...request }, 200000),
     newsDismiss: (feed: string, item: string) => call<{ ok: boolean }>('POST', '/api/reader/news/dismiss', { feed, item }),
     newsPreview: (feed: string, item: string, label: string) => call<{ ok: boolean; id: string }>('POST', '/api/reader/news/preview', { feed, item, label }, 15000),
     recent: (page: number, size?: number) => call<LibraryRecent>('GET', `/api/reader/recent?${new URLSearchParams({ page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),

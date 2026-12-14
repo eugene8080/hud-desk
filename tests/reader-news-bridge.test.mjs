@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import sharp from 'sharp';
+import { createImaging } from '../bridge/image.mjs';
 import { ARTICLE_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './reader-helpers.mjs';
 
 const FEED_URL = 'https://feeds.bloomberg.com/news.rss';
@@ -71,13 +73,13 @@ test('Reddit Chrome listing and thread carry post stats, linked article text and
     const { data: { job, sites } } = await h.send(jobs, { action: 'claim', jobId: pending.id, profileId: PROFILE });
     assert.equal(job.reddit, kind);
     assert.equal(job.links, true);
-    assert.deepEqual(sites, ['reddit.com']);
+    assert.deepEqual(sites, ['reddit.com', 'redd.it', 'i.imgur.com']);
     return job;
   };
   const deliver = (job, data) => h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: job.url,
     html: `<html><body><pre>${JSON.stringify(data)}</pre></body></html>` });
   const listing = await claim('listing');
-  assert.equal(listing.url, REDDIT_LIST);
+  assert.equal(listing.url, `${REDDIT_LIST}?feedViewType=compactView`);
   assert.equal((await deliver(listing, REDDIT_LISTING)).status, 200);
   const { data: { items } } = await h.get(`${route}/list?feed=${feed.id}`);
   assert.deepEqual(items.map(row => row.reddit), [
@@ -104,6 +106,79 @@ test('Reddit Chrome listing and thread carry post stats, linked article text and
   assert.ok(logs.some(line => /items=3 .*via=chrome/.test(line)));
 });
 
+test('generic Reddit addresses become one canonical feed and saved share links migrate in place', async t => {
+  const dir = tempDir(t);
+  const savedId = 'dd00dd00dd00dd00';
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ news: { feeds: [
+    { id: savedId, name: 'reddit.com', url: 'https://www.reddit.com/r/fixture_garden/s/exampleCode', kind: 'page', addedAt: 100 },
+  ] } }));
+  const h = await fixture(t, { dir, fresh: true, start: false, fetch: async () => { throw new Error('no remote fetch needed'); } });
+  const { feeds: [saved] } = (await h.get('/api/reader/news')).data;
+  assert.deepEqual([saved.id, saved.name, saved.url, saved.kind, saved.chrome],
+    [savedId, 'r/fixture_garden', 'https://www.reddit.com/r/fixture_garden/hot/', 'reddit', true]);
+  const settings = (await h.get('/api/reader/settings')).data;
+  assert.deepEqual(settings.browserSites, []);
+  const route = '/api/reader/news/settings';
+  assert.equal((await h.post(route, { add: { url: 'reddit.com/r/Fixture_Garden' } })).status, 409);
+  const share = await h.post(route, { add: { url: 'https://www.reddit.com/r/fixture_books/s/inventedCode?ref=example', kind: 'page', name: 'Books' } });
+  assert.equal(share.status, 200);
+  const added = share.data.feeds.find(feed => feed.name === 'Books');
+  assert.deepEqual([added.url, added.kind, added.access, added.preloadMode, added.chrome],
+    ['https://www.reddit.com/r/fixture_books/hot/', 'reddit', 'free', 'open', true]);
+  const sorted = await h.post(route, { add: { url: 'reddit.com/r/fixture_books/new/' } });
+  assert.deepEqual(sorted.data.feeds.map(feed => feed.sort), ['hot', 'hot', 'new']);
+  assert.doesNotMatch(await readFile(join(dir, 'settings.json'), 'utf8'), /inventedCode|exampleCode/);
+});
+
+test('a Reddit gallery reuses the picture renderer, with a Chrome asset job after a plain refusal', async t => {
+  const first = 'https://media.redd.it/v1/fixture-image';
+  const second = 'https://i.imgur.com/Fixture.gif';
+  const bitmap = await sharp({ create: { width: 32, height: 24, channels: 3, background: '#9aaf39' } }).png().toBuffer();
+  const imaging = createImaging({ codec: { decode: async bytes => {
+    const { data, info } = await sharp(bytes).greyscale().raw().toBuffer({ resolveWithObject: true });
+    return { width: info.width, height: info.height, pixels: data };
+  } }, prefetch: false });
+  const listing = { kind: 'Listing', data: { children: [{ kind: 't3', data: { title: 'Fixture planting gallery',
+    subreddit: 'fixture_garden', permalink: REDDIT_POST, is_gallery: true,
+    gallery_data: { items: [{ media_id: 'first' }, { media_id: 'second' }] },
+    media_metadata: { first: { s: { u: first } }, second: { s: { gif: second } } }, score: 18, num_comments: 1 } }] } };
+  const asked = [];
+  const h = await fixture(t, { imaging, fetch: async url => {
+    asked.push(url);
+    if (url === second) throw Object.assign(new Error('remote-failed'), { status: 403 });
+    const bytes = url === first ? bitmap : Buffer.from(JSON.stringify(url.includes('/comments/') ? [listing, { data: { children: [] } }] : listing));
+    return { bytes, url, status: 200 };
+  } });
+  const route = '/api/reader/news';
+  const { feeds: [feed] } = (await h.post(`${route}/settings`, { add: { url: 'https://www.reddit.com/r/fixture_garden' } })).data;
+  const { items: [post] } = (await h.get(`${route}/list?feed=${feed.id}`)).data;
+  assert.equal(post.reddit.image, true);
+  assert.equal(Object.hasOwn(post.reddit, 'media'), false);
+  const { id } = (await h.post(`${route}/open`, { feed: feed.id, item: post.key, labels: { video: 'moving image' } })).data;
+  const doc = await until(async () => {
+    const result = await h.get(`/api/reader/doc?id=${id}`);
+    return result.status === 200 && result.data;
+  });
+  assert.equal(doc.redditImages, 2);
+  assert.match(doc.text, /\[Image 1\]\n\[Image 2 · moving image\]/);
+  assert.ok(!asked.includes(first) && !asked.includes(second), 'opening the text leaves pictures on demand');
+  const picture = await h.post(`${route}/image`, { id, index: 1 });
+  assert.equal(picture.status, 200);
+  assert.equal(Buffer.from(picture.data.data, 'base64').length, 576 * 288 / 2);
+  assert.equal((await h.post(`${route}/image`, { id, index: 3 })).status, 404);
+  const jobs = '/api/reader/browser-jobs';
+  const poll = () => h.send(jobs, { action: 'poll-profile', profileId: PROFILE });
+  await poll();
+  const fallback = h.post(`${route}/image`, { id, index: 2 });
+  const pending = await until(async () => (await poll()).data.pending[0]);
+  const { job } = (await h.send(jobs, { action: 'claim', profileId: PROFILE, jobId: pending.id })).data;
+  assert.equal(job.reddit, 'media');
+  assert.equal(job.url, second);
+  assert.equal((await h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: second, type: 'image/png', data: bitmap.toString('base64') })).status, 200);
+  assert.equal((await fallback).status, 200);
+  assert.deepEqual(asked.filter(url => [first, second].includes(url)), [first, second]);
+});
+
 test('private Reddit Atom link is write-only, stays in settings and is fetched once without redirects', async t => {
   const dir = tempDir(t), logs = [], requests = [];
   const h = await fixture(t, { dir, paths: [], log: line => logs.push(line), fetch: async (url, options) => {
@@ -125,10 +200,30 @@ test('private Reddit Atom link is write-only, stays in settings and is fetched o
   assert.equal(requests[0].url, PRIVATE_LINK);
   assert.equal(requests[0].options.redirects, 0);
   assert.match(requests[0].options.headers['user-agent'], /HUD Desk/);
-  assert.doesNotMatch(JSON.stringify([list.data, await h.get(route), logs, await readFile(join(dir, 'news.json'), 'utf8')]), /fixture_only_abc123|fixture_account/);
+  // The listing can be served from memory while its atomic state write is still running.
+  const newsState = await until(() => readFile(join(dir, 'news.json'), 'utf8').catch(error => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }));
+  assert.doesNotMatch(JSON.stringify([list.data, await h.get(route), logs, newsState]), /fixture_only_abc123|fixture_account/);
   assert.match(await readFile(join(dir, 'settings.json'), 'utf8'), /fixture_only_abc123/);
   const reopened = await fixture(t, { dir, fresh: true, start: false });
   assert.equal((await reopened.get(route)).data.feeds[0].url, feed.url);
+});
+
+test('a private Reddit 404 reports the retired feed and keeps the exact query order on the requested host', async t => {
+  const url = 'https://old.reddit.com/.rss?user=fixture_account&feed=fixture_only_abc123';
+  const requests = [];
+  const h = await fixture(t, { fetch: async (address, options) => {
+    requests.push({ address, redirects: options.redirects });
+    throw Object.assign(new Error('remote-failed'), { status: 404 });
+  } });
+  const route = '/api/reader/news';
+  const { feeds: [feed] } = (await h.post(`${route}/settings`, { add: { kind: 'reddit-private', url } })).data;
+  assert.equal(feed.url, 'https://old.reddit.com/.rss?••••••••');
+  assert.equal((await h.get(`${route}/list?feed=${feed.id}`)).data.error, 'reddit-private-retired');
+  assert.deepEqual(requests, [{ address: url, redirects: 0 }]);
+  assert.equal((await h.get(route)).data.feeds[0].error, 'reddit-private-retired');
 });
 
 test('fresh News is seeded once on disk, and removing every starter survives reopening the Reader', async t => {

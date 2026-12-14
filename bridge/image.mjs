@@ -507,7 +507,7 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
     // Whether a model call is running or waiting (measurements, tests).
     busy: () => prefetching > 0 || !queue.idle,
     // key: a stable id for the source (chat message, mail part) or null (not cached).
-    async render(key, load, { view: asked = 'fit', region = 0, negative, expectedEngine, expectedModel } = {}) {
+    async render(key, load, { view: asked = 'fit', region = 0, negative, expectedEngine, expectedModel, prefetchPicture = true } = {}) {
       const view = RETIRED_VIEWS[asked] ?? asked;
       if (!VIEWS.has(view) || !Number.isSafeInteger(region) || region < 0 || region > 99) throw new ImageError('bad request', 400);
       const engine = await selectedEngine();
@@ -530,7 +530,7 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
       // charts were (pictureStyle 'graphic'), and only charts had AI Labels: an infographic on a smooth
       // grey gradient (a newsletter in Eugene's mail: 65 % of pixels in the three main greys, the cut is
       // 70 %) counted as a photo and got none. Whether a picture has text is now the model's reading.
-      const ahead = () => { if (prefetch && model) void prefetchFor(picture, engine, view === 'read' ? target : undefined); };
+      const ahead = () => { if (prefetchPicture && prefetch && model) void prefetchFor(picture, engine, view === 'read' ? target : undefined); };
       // Lines found, once the labels reading is done (undefined before): the app drops AI Labels at 0.
       const counted = answer => {
         const count = engine === 'local' ? readings.get(picture.hash)?.labelCount : undefined;

@@ -434,20 +434,27 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
 In Settings > Reader > News feeds, choose **Reddit** under **Add a news source**. Enter a subreddit name,
 `r/name` or a Reddit URL, then choose **Hot**, **New**, or **Top today**. Reddit feeds appear under **Feed**
 with the same order arrows as the papers. Headlines show the subreddit, score and comment count where
-Reddit supplies them. Image and gallery posts display an image marker. Opening a post loads its text or
-the linked article through the Reader, then up to three top-level comments in score order. The bridge
-does these post reads on demand.
+Reddit supplies them. Pasting a Reddit subreddit URL or share link into the ordinary feed field also
+adds that subreddit. A share link uses **Hot** and the share code is discarded.
 
-In the PC's Chrome profile that can open Reddit, reload Send to HUD Desk 1.0.14 and allow `reddit.com`
+Opening a post loads its text or linked article, then up to three top-level comments in score order.
+Image and gallery posts have a picture row below the title. Tap the row to open the full-screen picture
+viewer, swipe through gallery pictures, and double-tap to return to the post and its comments. Videos
+and GIFs are marked as video and show a still. The phone preview mirrors the glasses. The PC reads the
+picture on demand, converts it for the glasses locally, and can use Chrome when the image host refuses
+the bridge's own fetch. The Chrome extension offers the Reddit and image-host grants when needed.
+
+In the PC's Chrome profile that can open Reddit, reload Send to HUD Desk 1.0.15 and allow `reddit.com`
 from its extension options.
 The bridge offers the domain to the extension while a Reddit feed is configured. Public subreddit feeds
-use the regular Reddit page through that Chrome profile when connected, with one listing load per refresh
-and no scrolling to load additional results. When Chrome is away, the bridge tries the public address
+use Reddit's Compact listing through that Chrome profile when connected. If Reddit loads just a few cards,
+Chrome advances the loading cursor to collect a page of headlines. When Chrome is away, the bridge tries the public address
 directly with the HUD Desk user agent. After a refusal the previous list stays available.
 
 **Your Reddit front page** accepts the private front-page RSS link from `reddit.com/prefs/feeds` if Reddit
 still issues and serves one for your account. Reddit announced the end of general RSS support on
-November 13, 2026. The private link is masked on the phone after setup. The bridge keeps it in local
+November 13, 2026. When Reddit answers that the link is gone, the phone explains that Reddit no longer
+serves it and suggests adding a subreddit. The private link is masked on the phone after setup. The bridge keeps it in local
 Reader settings and fetches it directly from Reddit without following redirects. Chrome jobs and article
 fetches use ordinary links. HUD Desk does not collect Reddit session cookies or passwords.
 

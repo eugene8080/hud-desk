@@ -110,7 +110,11 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-13 UTC from the newest worklog entries:
+Updated 2026-12-14 UTC from the newest worklog entries:
+- 2026-12-14 UTC worker reddit-feed (Codex GPT-6.2 Sol, task `task_815d8ac28ba4`, NOT merged): Reddit listings
+  use Compact view and advance the loading cursor. The generic feed field accepts subreddit share links. Reddit posts
+  open pictures in the glasses viewer, and a private RSS 404 or 410 shows the subreddit alternative. A public
+  r/canucks meme rendered in the simulator. Live full-page capture through extension 1.0.15 remains open.
 - 2026-12-13 UTC beta 1.0.325 (bridge 1.0.325): corner bar fixed; Jarvis follow-up window; bridge restarted.
 - 2026-12-13 UTC worker jarvis-2 follow-up (Codex GPT-6.2 Sol, task `task_0797dbdab13b`, NOT merged): Jarvis accepts
   a chain of commands under one wake. The follow-up window defaults to eight seconds and has an off setting and

@@ -338,8 +338,13 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (busy) return;
-    const url = urlInput.value.trim();
     const kind = formKind();
+    const entered = urlInput.value.trim();
+    let url = entered;
+    if (kind === 'rss' || kind === 'page') {
+      if (/^(?:(?:www|old)\.)?reddit\.com\/r\//i.test(entered)) url = `https://${entered}`;
+      else if (/^\/?r\//i.test(entered)) url = `https://www.reddit.com/${entered.replace(/^\//, '')}`;
+    }
     if (kind === 'reddit' ? !url : !/^https:\/\//i.test(url)) {
       error.textContent = urlLabel.textContent;
       urlInput.setAttribute('aria-invalid', 'true');

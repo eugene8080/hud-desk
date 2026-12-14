@@ -62,7 +62,7 @@ export function headlineMarker(headline: Pick<NewsHeadline, 'state' | 'opened'>)
   return NEWS_NOT_FETCHED;
 }
 
-export const redditLabels = (): RedditLabels => ({ comments: t('newsRedditComments'), image: t('newsRedditImage'),
+export const redditLabels = (): RedditLabels => ({ comments: t('newsRedditComments'), image: t('newsRedditImage'), video: t('newsRedditVideo'),
   articleUnavailable: t('newsRedditArticleUnavailable'), postUnavailable: t('newsRedditPostUnavailable') });
 
 export function headlineColumns(headline: NewsHeadline, now = Date.now()): SessionColumns {
@@ -71,7 +71,7 @@ export function headlineColumns(headline: NewsHeadline, now = Date.now()): Sessi
   const reddit = headline.reddit;
   if (!reddit) return row;
   const counts = `[${reddit.score ?? '–'}↑ ${reddit.comments ?? '–'}c]`;
-  const image = reddit.image ? ` [${t('newsRedditImage')}]` : '';
+  const image = reddit.image ? ` [${t(reddit.video ? 'newsRedditVideo' : 'newsRedditImage')}]` : '';
   return { ...row, title: `r/${reddit.subreddit} ${counts}${image} ${headline.title}`,
     right: headline.state === 'fetching' || headline.state === 'failed' ? row.right : '' };
 }
@@ -144,7 +144,8 @@ export function feedStatus(feed: NewsFeed, now = Date.now()): string[] {
     lines.push(meterStatus(feed, now));
     if (feed.meter?.exhausted) lines.push(t('newsMeterExhausted'));
   }
-  if (feed.error) lines.push(t('newsError', feed.error));
-  if (feed.chrome === false) lines.push(t('newsNoChrome'));
+  if (feed.error === 'reddit-private-retired') lines.push(t('newsRedditPrivateRetired'));
+  else if (feed.error) lines.push(t('newsError', feed.error));
+  if (feed.chrome === false && feed.kind !== 'reddit' && feed.kind !== 'reddit-private') lines.push(t('newsNoChrome'));
   return lines;
 }
