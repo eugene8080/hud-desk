@@ -2,7 +2,7 @@
 // drawn by the editor's renderer on a canvas, glow added on the finished pixels, snapped to the G2's 16 levels
 // (exactly the editor's 'Exact G2 levels' view), scaled to the user's brightness (Extra dimming), and cut into the
 // SDK's four 288x144 image tiles like every other picture page (fine-text.ts FINE_TILES).
-import { FINE_TILES, inkByte, INK_MAX, SCREEN } from '../fine-text';
+import { FINE_TILES, inkByte, INK_MAX, scaleGlassPixel, SCREEN } from '../fine-text';
 import { createHud, type HudContext, type HudData, type HudDesign, type HudRenderer, type HudReport } from './hud-pure.mjs';
 import { designFontIds, hudPixelFontsFor, hudVectorFonts } from './hud-fonts';
 import { drawnDesign, useRealMarketHours } from './hud-data';
@@ -28,15 +28,14 @@ function inkChannel(hex: string): { channel: number; full: number } {
   return { channel, full: Math.max(1, rgb[channel]) };
 }
 
-// RGBA (the canvas after glow) -> one panel byte per pixel: the editor's 16-level snap (round(value / ink * 15)),
-// then the user's brightness: a level scales by level/15 and a lit pixel never drops to off.
+// Snap the canvas to the editor's 16 levels, then apply the same Extra dimming curve as other image pages.
 export function panelPixels(rgba: Uint8ClampedArray, design: HudDesign, userLevel = INK_MAX): Uint8ClampedArray {
   const { channel, full } = inkChannel(design.global.ink);
-  const scale = Math.max(1, Math.min(INK_MAX, Math.round(userLevel))) / INK_MAX;
+  const brightness = Math.max(1, Math.min(INK_MAX, Math.round(userLevel)));
   const out = new Uint8ClampedArray(SCREEN.width * SCREEN.height);
   for (let i = 0; i < out.length; i++) {
     const level = Math.round(Math.min(1, rgba[i * 4 + channel] / full) * INK_MAX);
-    out[i] = level ? inkByte(Math.max(1, Math.round(level * scale))) : 0;
+    out[i] = scaleGlassPixel(inkByte(level), brightness);
   }
   return out;
 }
@@ -107,7 +106,7 @@ export function renderStyleFrame(style: HudStyle, hud: HudRenderer, canvas: HudC
 }
 
 // Which of the four tiles differ from what the glasses show (all four when nothing is shown yet).
-export function changedTiles(before: number[][] | undefined, next: number[][]): number[] {
+export function changedTiles(before: readonly (ArrayLike<number> | null | undefined)[] | undefined, next: number[][]): number[] {
   return next.map((tile, i) => i).filter(i => {
     const old = before?.[i];
     if (!old || old.length !== next[i].length) return true;

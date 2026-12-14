@@ -282,6 +282,23 @@ function tracePoly(ctx: HudContext, pts: Pt[]) {
   ctx.closePath();
 }
 
+// L8 is the faintest full-coverage pixel that maps to L2 at Extra dimming 14.
+export const PRISM_NIGHT_OUTLINE_LEVEL = 8;
+
+function pixelPolyline(ctx: HudContext, points: Pt[], closed = false) {
+  const vertices = points.map(([x, y]) => [Math.floor(x), Math.floor(y)]);
+  for (let i = 0; i < vertices.length - Number(!closed); i++) {
+    const [x0, y0] = vertices[i];
+    const [x1, y1] = vertices[(i + 1) % vertices.length];
+    const steps = Math.max(1, Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let j = 0; j <= steps; j++) {
+      const x = Math.round(x0 + (x1 - x0) * j / steps);
+      const y = Math.round(y0 + (y1 - y0) * j / steps);
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+}
+
 // ---- Factory -------------------------------------------------------------------------------------------------------
 export function prismChassis(_hud?: HudRenderer): HudStyle {
   return {
@@ -516,13 +533,9 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   ) {
     ctx.save();
     if (night) {
-      // Night mode: pure L0 see-through interior (no fill, no bevel quads, no specular glints), clean 1 px dim outline.
-      ctx.strokeStyle = col(4.5);
-      ctx.lineWidth = 1.0;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-      tracePoly(ctx, pts);
-      ctx.stroke();
+      // Project first, then rasterize a continuous one-pixel outline at full coverage.
+      ctx.fillStyle = col(PRISM_NIGHT_OUTLINE_LEVEL);
+      pixelPolyline(ctx, pts, true);
       ctx.restore();
       return;
     }
@@ -878,6 +891,11 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
   const drawPlaneDivider = (yWorld: number) => {
     const [xA, yA] = rightH.forward(mrUFar, yWorld);
     const [xB, yB] = rightH.forward(mrUNear, yWorld);
+    if (night) {
+      ctx.fillStyle = col(PRISM_NIGHT_OUTLINE_LEVEL);
+      pixelPolyline(ctx, [[xA, yA], [xB, yB]]);
+      return;
+    }
     ctx.strokeStyle = col(4.2);
     ctx.lineWidth = 0.85;
     ctx.beginPath();
@@ -1077,10 +1095,15 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       ctx.fillStyle = col(PRISM_PANEL_FILL_LEVEL);
       ctx.fill();
     }
-    ctx.strokeStyle = col(night ? 4.0 : 3.2);
-    ctx.lineWidth = 0.85;
-    tracePoly(ctx, trackPoly);
-    ctx.stroke();
+    if (night) {
+      ctx.fillStyle = col(PRISM_NIGHT_OUTLINE_LEVEL);
+      pixelPolyline(ctx, trackPoly, true);
+    } else {
+      ctx.strokeStyle = col(3.2);
+      ctx.lineWidth = 0.85;
+      tracePoly(ctx, trackPoly);
+      ctx.stroke();
+    }
     if (!night) {
       ctx.strokeStyle = col(7.0);
       ctx.lineWidth = 0.95;
@@ -1148,11 +1171,19 @@ function draw(ctx: HudContext, f: HudStyleFrame): HudReport {
       }
     }
 
+    if (night) {
+      ctx.fillStyle = col(15);
+      pixelPolyline(ctx, [top, right, bot, left], true);
+      ctx.fillStyle = col(PRISM_NIGHT_OUTLINE_LEVEL);
+      pixelPolyline(ctx, [left, tLeft, tRight, right]);
+      pixelPolyline(ctx, [top, tTop, tBot, bot]);
+      return;
+    }
     ctx.strokeStyle = col(15);
-    ctx.lineWidth = night ? 1.0 : 0.8;
+    ctx.lineWidth = 0.8;
     tracePoly(ctx, [top, right, bot, left]);
     ctx.stroke();
-    ctx.strokeStyle = col(night ? 10.5 : 13.5);
+    ctx.strokeStyle = col(13.5);
     ctx.lineWidth = 0.6;
     ctx.beginPath();
     ctx.moveTo(left[0], left[1]); ctx.lineTo(tLeft[0], tLeft[1]); ctx.lineTo(tRight[0], tRight[1]); ctx.lineTo(right[0], right[1]);

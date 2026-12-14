@@ -9,8 +9,8 @@ const load = appLoader({
   globals: { document: { createElement: () => createCanvas(1, 1) } },
 });
 const { createHudHome } = load('hud-home/hud-home');
-const { HUD_JARVIS_RECTS, hudJarvisRect, paintHudJarvisTiles } = load('hud-home/styles/jarvis-panel');
-const { SCREEN, FINE_TILES, INK_MAX } = load('fine-text');
+const { HUD_JARVIS_RECTS, hudJarvisRect, hudJarvisPalette, paintHudJarvisTiles } = load('hud-home/styles/jarvis-panel');
+const { SCREEN, FINE_TILES, INK_MAX, scaleGlassPixel, scaleGlassPixels } = load('fine-text');
 const { width: W, height: H } = SCREEN;
 const now = Date.parse('2026-12-11T13:32:00Z');
 
@@ -53,7 +53,7 @@ function tilesToFull(tiles) {
 for (const style of home.styles()) {
   const { id } = style;
 
-  test(`Themed HUD Jarvis panel (${id}): keepClear 0 px, quadrant bounds, contrast >= 10, Night 0 fills, Large/Larger fixed`, () => {
+  test(`Themed HUD Jarvis panel (${id}): matching ink, quadrant bounds, Night outlines, Large/Larger fixed`, () => {
     home.setStyle(id);
     const rect = HUD_JARVIS_RECTS[id];
     const isVlBottomLeft = id === 'vector-ledger';
@@ -107,44 +107,20 @@ for (const style of home.styles()) {
       checkUntouchedTilesIdentical(dayBase, tiles, label);
     }
 
-    // Listening peak >= 10 (clearly visible on G2 glass) and Active contrast >= 10 (peak >= L14)
-    const listenFull = tilesToFull(listen);
-    let listenPeak = 0;
-    for (let y = rect.y; y < rect.y + rect.h; y++) {
-      for (let x = rect.x; x < rect.x + rect.w; x++) {
-        const lv = listenFull[y * W + x] / 17;
-        if (lv > listenPeak) listenPeak = lv;
-      }
-    }
-    assert.ok(listenPeak >= 10, `${id}: Day listening peak ${listenPeak} >= 10`);
-
-    const liveFull = tilesToFull(live);
-    let dayPeak = 0;
-    for (let y = rect.y; y < rect.y + rect.h; y++) {
-      for (let x = rect.x; x < rect.x + rect.w; x++) {
-        const lv = liveFull[y * W + x] / 17;
-        assert.equal(liveFull[y * W + x] % 17, 0, `${id}: strict 16-level G2 quantization`);
-        if (lv > dayPeak) dayPeak = lv;
-      }
-    }
-    assert.ok(dayPeak >= 14, `${id}: Day active peak ${dayPeak} >= 14`);
-
-    // Night mode: 0 fills (outlines only), contrast >= 10, keepClear 0
+    // Night mode uses outlines and preserves the clear center and other quadrants.
     home.setNightMode('on');
     const nightBase = home.frame().tiles;
     const nightLive = home.paintJarvis(nightBase, { mode: 'live', text: 'open coding', right: 'LIVE' });
     checkKeepClearZero(nightLive, 'night');
     checkUntouchedTilesIdentical(nightBase, nightLive, 'night');
     const nightFull = tilesToFull(nightLive);
-    let nightPeak = 0, nightL1 = 0;
+    let nightL1 = 0;
     for (let y = rect.y; y < rect.y + rect.h; y++) {
       for (let x = rect.x; x < rect.x + rect.w; x++) {
         const lv = nightFull[y * W + x] / 17;
-        if (lv > nightPeak) nightPeak = lv;
         if (lv === 1) nightL1++;
       }
     }
-    assert.ok(nightPeak >= 14, `${id}: Night active peak ${nightPeak} >= 14`);
     assert.ok(nightL1 < rect.w * rect.h * 0.08, `${id}: Night mode has no panel fill (L1 ${nightL1}/${rect.w * rect.h})`);
 
     // Text size Large & Larger (+15% / +30%) keep panel strictly inside fixed rect & keepClear 0
@@ -176,5 +152,36 @@ for (const style of home.styles()) {
     }
 
     home.setTextSize('normal');
+  });
+
+  test(`Jarvis uses ${id}'s theme ink at Off, 7, 13 and 14 in Day and Night`, () => {
+    home.setStyle(id);
+    home.setTextSize('normal');
+    home.setOverrides({ textPerspective: 'full' });
+    const peak = tiles => tiles.reduce((max, tile) => tile.reduce((a, b) => Math.max(a, b), max), 0);
+    for (const night of [false, true]) {
+      home.setNightMode(night ? 'on' : 'off');
+      const base = home.frame().tiles;
+      const blank = base.map(tile => tile.map(() => 0));
+      const palette = hudJarvisPalette(id, night, home.shownDesign());
+      const maxThemeInk = Math.max(palette.label, palette.body, palette.rule, palette.mark) * 17;
+      for (const state of [{ mode: 'listening' }, { mode: 'live', text: 'open coding', right: 'LIVE' }]) {
+        const full = home.paintJarvis(blank, state);
+        assert.ok(peak(full) <= maxThemeInk, `${id} ${state.mode} only uses theme levels`);
+        for (const level of [15, 8, 2, 1]) {
+          const scaled = home.paintJarvis(blank, state, undefined, level);
+          const expected = scaleGlassPixel(peak(full), level);
+          assert.equal(peak(scaled), expected, `${state.mode}, panel ink setting ${level}`);
+          assert.ok(expected >= 34, `${id} ${state.mode} stays visible at setting ${level}`);
+          assert.ok(scaled.every(tile => tile.every(byte => byte % 17 === 0 && (level === 15 || byte !== 17))));
+          const dimmedBase = base.map(tile => scaleGlassPixels(tile, level));
+          const composited = home.paintJarvis(dimmedBase, state, undefined, level);
+          const changed = id === 'vector-ledger' ? [2] : [0, 1];
+          for (const [i, tile] of dimmedBase.entries()) {
+            if (!changed.includes(i)) assert.ok(tile.every((byte, p) => byte === composited[i][p]));
+          }
+        }
+      }
+    }
   });
 }

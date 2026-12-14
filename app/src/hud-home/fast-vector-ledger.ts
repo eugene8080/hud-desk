@@ -12,7 +12,7 @@
 //
 // Trade-off: native text uses the G2 stock firmware font (fixed ~15–16 px cap height, 27 px line pitch), so HUD
 // text size (Normal/Large/Larger) does not scale native text; Night mode dims static chrome and keeps 0 fills/0 glow.
-import { inkByte, INK_MAX, nativeTextColor, SCREEN } from '../fine-text';
+import { INK_MAX, nativeTextColor, scaleGlassPixels, SCREEN } from '../fine-text';
 import { glassTextWidth } from '../text';
 import type { HudData, HudDesign, HudPixelFont, HudRenderer, HudSlot } from './hud-pure.mjs';
 import { drawnDesign, emptyListText } from './hud-data';
@@ -775,14 +775,11 @@ export function diffFastHudFrames(before: FastHudFrame | undefined, next: FastHu
 // Scale a FastHudFrame's image containers by the user's Extra dimming level (mirrors glassTiles() in main.ts).
 export function scaleFastHudFrame(frame: FastHudFrame, userLevel: number): FastHudFrame {
   if (userLevel >= INK_MAX) return frame;
-  const scale = Math.max(1, Math.min(INK_MAX, Math.round(userLevel))) / INK_MAX;
-  const scalePx = (pixels: number[]) => pixels.map(v => {
-    if (!v) return 0;
-    const lvl = Math.round(v / 17);
-    return inkByte(Math.max(1, Math.round(lvl * scale)));
-  });
+  const brightness = Math.max(1, Math.round(userLevel));
+  const scale = brightness / INK_MAX;
   const images = Object.fromEntries(
-    FAST_HUD_IMAGES.map(spec => [spec.name, { ...frame.images[spec.name], data: scalePx(frame.images[spec.name].data) }]),
+    FAST_HUD_IMAGES.map(spec => [spec.name, { ...frame.images[spec.name],
+      data: scaleGlassPixels(frame.images[spec.name].data, brightness) }]),
   ) as Record<FastImageId, FastImageEntry>;
   const texts = Object.fromEntries(
     FAST_HUD_VISIBLE_TEXTS.map(spec => {

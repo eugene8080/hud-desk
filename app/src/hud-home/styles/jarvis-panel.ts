@@ -1,13 +1,11 @@
 // Per-style themed Hey Jarvis HUD caption (576 x 288, 16-level monochrome green G2).
-// Each of the 7 registered HUD styles draws a Jarvis element native to its design language
-// strictly in the upper half (tiles fine-0/fine-1 only), keeping keepClear 100% L0,
-// zero pixel overlap with existing HUD elements, contrast >= 10, Night mode outline-only
-// (0 fills), Text size Normal/Large/Larger respected, and single-repaint updates (no animation).
-import { FINE_TILES, INK_MAX, SCREEN, Surface } from '../../fine-text';
+// Vector Ledger uses its bottom-left message rows. The other styles draw their own upper-half
+// caption, keeping the clear center dark. Captions follow the HUD's text sizes and Night palettes.
+import { FINE_TILES, inkByte, INK_MAX, scaleGlassPixel, SCREEN, Surface } from '../../fine-text';
 import { SCIENTIFICA } from '../../fonts/glyphs';
 import type { HudNightMode, HudTextSize, TextPerspective } from '../hud-catalog';
-import type { HudContext } from '../hud-pure.mjs';
-import { prismHomography } from './prism-chassis';
+import type { HudContext, HudDesign } from '../hud-pure.mjs';
+import { PRISM_NIGHT_OUTLINE_LEVEL, prismHomography } from './prism-chassis';
 import type { HudStyleId } from './types';
 
 export type HudJarvisMode = 'listening' | 'live' | 'final' | 'followup';
@@ -23,6 +21,7 @@ export type HudJarvisOptions = {
   textSize?: HudTextSize;
   perspective?: TextPerspective;
   userLevel?: number;
+  design?: HudDesign;
   // Opening/closing animation progress for Vector Ledger's bottom-left MSG-row Jarvis (0 = 1-row listening, 1 = 2-row open).
   progress?: number;
 };
@@ -84,10 +83,42 @@ export function hudJarvisRect(
   return HUD_JARVIS_RECTS[styleId] ?? HUD_JARVIS_RECTS['vector-ledger'];
 }
 
-const lvl = (n: number, userLevel = INK_MAX) => {
-  const q = Math.max(0, Math.min(15, Math.round(n * userLevel / INK_MAX)));
-  return `rgb(0,${q * 17},0)`;
-};
+const lvl = (n: number, userLevel = INK_MAX) => `rgb(0,${scaleGlassPixel(inkByte(n), userLevel)},0)`;
+
+type JarvisPalette = { label: number; body: number; rule: number; mark: number };
+
+export function hudJarvisPalette(style: HudStyleId, night: boolean, design?: HudDesign): JarvisPalette {
+  const slotInk = (id: string, fallback: number) => design?.slots.find(slot => slot.id === id)?.brightness ?? fallback;
+  switch (style) {
+    case 'vector-ledger': {
+      // MSG rows use the same sender, body, header rule and marker steps as drawList in hud-pure.
+      const messages = slotInk('msgs', 15);
+      const rule = Math.max(1, Math.round(messages * 0.4));
+      return { label: Math.max(1, messages - 3), body: rule + 3, rule, mark: Math.max(1, messages - 4) };
+    }
+    case 'capital-maven': {
+      const small = Math.round(slotInk('mkt_clock', 15) * 11 / 15);
+      return { label: small, body: small, rule: 6, mark: 8 };
+    }
+    case 'rain-archive': {
+      const title = slotInk('mtg_title', 14);
+      return { label: title, body: title, rule: Math.max(2, title - 4), mark: Math.max(2, title - 4) };
+    }
+    case 'smoked-optics': {
+      const label = slotInk('mtg_in', 15);
+      return { label, body: slotInk('mtg_title', 15), rule: Math.round(label * 6 / 15), mark: Math.round(label * 6 / 15) };
+    }
+    case 'phosphor-strata':
+      // The countdown pill uses L15 in day and an L13 outline at night.
+      return { label: 15, body: slotInk('meeting-title', 15), rule: night ? 13 : 4, mark: 7 };
+    case 'veil-meridian':
+      return { label: slotInk('date', 15), body: slotInk('date', 15), rule: 8, mark: 9 };
+    case 'prism-chassis':
+      return { label: slotInk('mtg1', 15), body: slotInk('mtg2', 15), rule: night ? PRISM_NIGHT_OUTLINE_LEVEL : 7, mark: 8 };
+    default:
+      return { label: 12, body: 12, rule: 6, mark: 8 };
+  }
+}
 
 // Convert cap height (px) to CSS font size (em) matching each bundled font's exact cap/upm ratio.
 const CAP_RATIO = {
@@ -171,15 +202,15 @@ function drawCaliperJarvis(
   ctx: CanvasRenderingContext2D,
   y: number,
   state: HudJarvisState,
-  opts: { k: number; ink: (n: number) => string; isListen: boolean; dim: boolean; text: string; right: string },
+  opts: { k: number; ink: (n: number) => string; palette: JarvisPalette; isListen: boolean; dim: boolean; text: string; right: string },
 ): void {
-  const { k, ink, isListen, dim, text, right } = opts;
+  const { k, ink, palette, isListen, dim, text, right } = opts;
   const x = 188, w = 200, h = 22, cx = x + w / 2; // centered on rail axis x=288
   const tag = isListen ? 'JARVIS' : (right ? `JARVIS · ${right}` : 'JARVIS · LIVE');
   ctx.font = '500 7px "HUDF-robotomono", monospace';
   const gap = Math.ceil(ctx.measureText(tag).width) + 10;
 
-  ctx.strokeStyle = ink(isListen ? 6 : 12);
+  ctx.strokeStyle = ink(palette.rule);
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(x + 0.5, y + (isListen ? 7 : h));
@@ -195,23 +226,23 @@ function drawCaliperJarvis(
   ctx.stroke();
 
   // Registration ticks on caliper shoulders
-  ctx.fillStyle = ink(isListen ? 5 : 8);
+  ctx.fillStyle = ink(palette.mark);
   ctx.fillRect(x + 6, y - 2, 1, 5);
   ctx.fillRect(x + w - 7, y - 2, 1, 5);
 
-  ctx.fillStyle = ink(isListen ? 12 : 15);
+  ctx.fillStyle = ink(palette.label);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(tag, cx, y + 1);
 
   if (isListen) {
     // 5-dot quiet listening indicator centered under JARVIS
-    ctx.fillStyle = ink(7);
+    ctx.fillStyle = ink(palette.mark);
     for (let i = -2; i <= 2; i++) ctx.fillRect(cx + i * 7 - 1, y + 11, 2, 2);
   } else {
     const px = Math.min(12.2, Math.round(9.2 * k * 10) / 10);
     ctx.font = `400 ${px}px "HUDF-blexmono", monospace`;
-    ctx.fillStyle = ink(dim ? 10 : 15);
+    ctx.fillStyle = ink(dim ? palette.mark : palette.body);
     ctx.fillText(fitText(ctx, text || 'Speak…', w - 16), cx, y + 13.5);
   }
 }
@@ -291,9 +322,9 @@ function drawSciText(
 function drawVectorLedgerMsgJarvis(
   ctx: CanvasRenderingContext2D,
   state: HudJarvisState,
-  opts: { textSize: HudTextSize; ink: (n: number) => string; isListen: boolean; dim: boolean; text: string; right: string; progress?: number },
+  opts: { textSize: HudTextSize; ink: (n: number) => string; palette: JarvisPalette; isListen: boolean; dim: boolean; text: string; right: string; progress?: number },
 ): void {
-  const { textSize, ink, isListen, dim, text, right } = opts;
+  const { textSize, ink, palette, isListen, dim, text, right } = opts;
   const p = Math.max(0, Math.min(1, opts.progress ?? (isListen ? 0 : 1)));
   const L = vectorLedgerMsgJarvisLayout(textSize);
   const { x0, w, r1Cy, r1RuleY, r2Cy } = L;
@@ -318,10 +349,10 @@ function drawVectorLedgerMsgJarvis(
 
   // Idle listening (progress 0): ONLY the very last row (1 row) — row above stays completely untouched!
   if (p <= 0.01) {
-    const hw = drawRowText('Jarvis:', x0, r2Cy, 'left', w, 12);
-    const lw = drawRowText(' listening', x0 + hw, r2Cy, 'left', w - hw, 7);
+    const hw = drawRowText('Jarvis:', x0, r2Cy, 'left', w, palette.label);
+    const lw = drawRowText(' listening', x0 + hw, r2Cy, 'left', w - hw, palette.body);
     const dotX0 = Math.round(x0 + hw + lw + 5);
-    ctx.fillStyle = ink(6);
+    ctx.fillStyle = ink(palette.mark);
     for (let i = 0; i < 5; i++) {
       if (dotX0 + i * 5 + 2 <= x1) ctx.fillRect(dotX0 + i * 5, Math.round(r2Cy) + 1, 2, 2);
     }
@@ -330,12 +361,12 @@ function drawVectorLedgerMsgJarvis(
 
   // Opening Step 1 (progress ~0.25): "JA" + leading hairline sweeping rightward; Row 2 bright cursor |
   if (p < 0.40) {
-    const lw = drawRowText('JA', x0, r1Cy, 'left', w, 15);
+    const lw = drawRowText('JA', x0, r1Cy, 'left', w, palette.label);
     const rx = Math.round(x0 + lw + 4);
     const ruleW = Math.max(12, Math.min(x1 - rx - 4, Math.round((w - lw - 12) * 0.32)));
-    ctx.fillStyle = ink(9);
+    ctx.fillStyle = ink(palette.rule);
     ctx.fillRect(rx, r1RuleY, ruleW, 1);
-    ctx.fillStyle = ink(15);
+    ctx.fillStyle = ink(palette.mark);
     ctx.fillRect(rx + ruleW, r1RuleY, 4, 1);
     ctx.fillRect(x0, Math.round(r2Cy) - 3, 2, 7);
     return;
@@ -343,14 +374,13 @@ function drawVectorLedgerMsgJarvis(
 
   // Opening Step 2 (progress ~0.55): "JARVIS" + rule extending across list width; Row 2 scan pips
   if (p < 0.70) {
-    const lw = drawRowText('JARVIS', x0, r1Cy, 'left', w * 0.55, 15);
+    const lw = drawRowText('JARVIS', x0, r1Cy, 'left', w * 0.55, palette.label);
     const rx = Math.round(x0 + lw + 4);
     const ruleW = Math.max(20, Math.min(x1 - rx - 4, Math.round((w - lw - 12) * 0.72)));
-    ctx.fillStyle = ink(7);
+    ctx.fillStyle = ink(palette.rule);
     ctx.fillRect(rx, r1RuleY, ruleW, 1);
-    ctx.fillStyle = ink(15);
+    ctx.fillStyle = ink(palette.mark);
     ctx.fillRect(rx + ruleW, r1RuleY, 4, 1);
-    ctx.fillStyle = ink(11);
     ctx.fillRect(x0, Math.round(r2Cy), 2, 2);
     ctx.fillRect(x0 + 6, Math.round(r2Cy), 2, 2);
     ctx.fillRect(x0 + 12, Math.round(r2Cy), 2, 2);
@@ -360,15 +390,15 @@ function drawVectorLedgerMsgJarvis(
   // Opening Step 3 (progress ~0.82) & Locked Open (1.0): full MSG-grammar header + list-font words!
   const isReveal = p < 0.96;
   const tag = right ? right.toUpperCase() : (state.mode === 'live' ? 'LIVE' : '');
-  const lw = drawRowText('JARVIS', x0, r1Cy, 'left', w * 0.55, 15);
-  const rw = tag ? drawRowText(tag, x1, r1Cy, 'right', w * 0.35, isReveal ? 10 : 13) : 0;
+  const lw = drawRowText('JARVIS', x0, r1Cy, 'left', w * 0.55, palette.label);
+  const rw = tag ? drawRowText(tag, x1, r1Cy, 'right', w * 0.35, palette.body) : 0;
   const rStart = Math.round(x0 + lw + 4);
   const rEnd = Math.round(rw ? x1 - rw - 4 : x1);
   if (rEnd > rStart) {
-    ctx.fillStyle = ink(isReveal ? 6 : 5);
+    ctx.fillStyle = ink(palette.rule);
     ctx.fillRect(rStart, r1RuleY, rEnd - rStart, 1);
   }
-  const bodyLevel = isReveal ? (dim ? 8 : 10) : (dim ? 10 : 15);
+  const bodyLevel = isReveal || dim ? Math.max(palette.rule, palette.body - 1) : palette.body;
   drawRowText(text || 'Speak…', x0, r2Cy, 'left', w, bodyLevel);
 }
 
@@ -381,16 +411,17 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
   const right = (state.right ?? '').trim();
   const k = sizeScale(textSize);
   const ink = (n: number) => lvl(n, userLevel);
-  const bodyLevel = isListen ? 11 : dim ? 10 : 15;
-  const tagLevel = isListen ? 12 : 15;
+  const palette = hudJarvisPalette(styleId, night, opts.design);
+  const tagLevel = palette.label;
+  const bodyLevel = dim ? Math.max(palette.rule, palette.body - 3) : palette.body;
 
   ctx.save();
   if (styleId === 'vector-ledger') {
     // Bottom-left MSG list last two rows (1 row while listening idle, 2 rows while active; fine-2 only).
-    drawVectorLedgerMsgJarvis(ctx, state, { textSize, ink, isListen, dim, text, right, progress });
+    drawVectorLedgerMsgJarvis(ctx, state, { textSize, ink, palette, isListen, dim, text, right, progress });
   } else if (styleId === 'capital-maven') {
     // Same bracketed caliper under Capital Maven rail (centered on x=288, y=42..64 aligned to stk_1 readout top).
-    drawCaliperJarvis(ctx, 42, state, { k, ink, isListen, dim, text, right });
+    drawCaliperJarvis(ctx, 42, state, { k, ink, palette, isListen, dim, text, right });
   } else if (styleId === 'rain-archive') {
     // Round 2 Archival Index: borderless single line on baseline y=32 locked to DESIGN REVIEW · 28M (y=27..32) & clock 14:32 (y=33).
     const cx = 288;
@@ -416,17 +447,17 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
       pen += w;
       return w;
     };
-    drawSeg('— ', isListen ? 6 : 9);
+    drawSeg('— ', palette.rule);
     const jStart = pen;
-    const jW = drawSeg('JARVIS', isListen ? 13 : 15);
+    const jW = drawSeg('JARVIS', tagLevel);
     // 1 px archival index underline strictly beneath JARVIS (echoing the bottom rail active underline)
-    ctx.fillStyle = ink(isListen ? 5 : 13);
+    ctx.fillStyle = ink(palette.rule);
     ctx.fillRect(Math.round(jStart), baseY + 3, Math.round(jW), 1);
 
-    drawSeg(' · ', isListen ? 6 : 9);
+    drawSeg(' · ', palette.mark);
     drawSeg(bodyTxt, bodyLevel);
-    if (suffix) drawSeg(suffix, 12);
-    drawSeg(' —', isListen ? 6 : 9);
+    if (suffix) drawSeg(suffix, bodyLevel);
+    drawSeg(' —', palette.rule);
   } else if (styleId === 'smoked-optics') {
     // Round 2 Smoked Optics: text-first on baseline y=23 (DESIGN REVIEW / IN 28M / date); IN 28M-matched micro-pill y=15..26 around JARVIS only.
     const cx = 288;
@@ -462,14 +493,14 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
       ctx.fillStyle = ink(1);
       ctx.fill();
     }
-    ctx.strokeStyle = ink(isListen ? 6 : 12);
+    ctx.strokeStyle = ink(palette.rule);
     ctx.lineWidth = 1;
     ctx.stroke();
 
     // Smoked Optics tiny optical orb dot inside micro-tag
     const orbX = x0 + padX + 2;
     const orbY = Math.round(pillTop + pillH / 2);
-    ctx.fillStyle = ink(isListen ? 10 : 15);
+    ctx.fillStyle = ink(palette.mark);
     ctx.beginPath();
     ctx.arc(orbX, orbY, isListen ? 1.5 : 2.0, 0, Math.PI * 2);
     ctx.fill();
@@ -483,7 +514,7 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
     ctx.fillText(bodyTxt, x0 + pillW + gap, baseY);
 
     if (rightStr) {
-      ctx.fillStyle = ink(12);
+      ctx.fillStyle = ink(bodyLevel);
       ctx.fillText(rightStr, x0 + pillW + gap + bodyW, baseY);
     }
   } else if (styleId === 'phosphor-strata') {
@@ -516,10 +547,10 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
 
     const knockout = !night && !isListen;
     if (knockout) {
-      ctx.fillStyle = ink(15);
+      ctx.fillStyle = ink(tagLevel);
       ctx.fillRect(x0, pillTop, pillW, pillH);
     } else {
-      ctx.strokeStyle = ink(isListen ? 6 : 13);
+      ctx.strokeStyle = ink(palette.rule);
       ctx.lineWidth = 1;
       ctx.strokeRect(x0 + 0.5, pillTop + 0.5, pillW - 1, pillH - 1);
     }
@@ -534,7 +565,7 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
     ctx.fillText(bodyTxt, x0 + pillW + gap, baseY);
 
     if (rightStr) {
-      ctx.fillStyle = ink(12);
+      ctx.fillStyle = ink(bodyLevel);
       ctx.fillText(rightStr, x0 + pillW + gap + bodyW, baseY);
     }
   } else if (styleId === 'veil-meridian') {
@@ -549,7 +580,7 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
     const font = fontCss('blexmono', cap, 400);
 
     // Solid pearl bead on apex symmetry axis x=288, y=45 (5px below date baseline y=40)
-    ctx.fillStyle = ink(isListen ? 12 : 15);
+    ctx.fillStyle = ink(palette.mark);
     ctx.beginPath();
     ctx.arc(cx, 45, isListen ? 1.8 : 2.2, 0, Math.PI * 2);
     ctx.fill();
@@ -567,12 +598,12 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
     }
 
     if (curveDrop === 0) {
-      ctx.fillStyle = ink(isListen ? 12 : bodyLevel);
+      ctx.fillStyle = ink(bodyLevel);
       ctx.textBaseline = 'alphabetic';
       ctx.textAlign = 'center';
       ctx.fillText(shown, cx, baseMid);
     } else {
-      drawCurvedBaselineText(ctx, shown, cx, baseMid, baseEdge, halfSpan, font, ink(isListen ? 12 : bodyLevel));
+      drawCurvedBaselineText(ctx, shown, cx, baseMid, baseEdge, halfSpan, font, ink(bodyLevel));
     }
   } else {
     // Round 2 Prism Chassis: centered on dock axis x=288; yMid tracks projected BLADE_TL/TR inner nose center (Off 21.5 / Subtle 32.5 / Full 41.0).
@@ -606,7 +637,7 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
     const x0 = Math.round(cx - totalW / 2);
 
     // Whisper-thin 8 px alignment ticks pointing outward toward blade noses on optical midline (no box!)
-    ctx.fillStyle = ink(isListen ? 4 : 7);
+    ctx.fillStyle = ink(palette.rule);
     ctx.fillRect(x0 - 12, Math.round(optMid), 8, 1);
     ctx.fillRect(x0 + totalW + 4, Math.round(optMid), 8, 1);
 
@@ -619,10 +650,10 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
     ctx.lineTo(dx - dr, dy);
     ctx.closePath();
     if (!night && !isListen) {
-      ctx.fillStyle = ink(15);
+      ctx.fillStyle = ink(palette.mark);
       ctx.fill();
     } else {
-      ctx.strokeStyle = ink(isListen ? 9 : 14);
+      ctx.strokeStyle = ink(palette.mark);
       ctx.lineWidth = 1;
       ctx.stroke();
     }
@@ -632,14 +663,14 @@ export function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudSt
     ctx.fillText('JARVIS', x0 + pipW, baseY);
 
     ctx.font = bodyFont;
-    ctx.fillStyle = ink(isListen ? 7 : 10);
+    ctx.fillStyle = ink(palette.rule);
     ctx.fillText(sepTxt, x0 + pipW + tagW, baseY);
 
     ctx.fillStyle = ink(bodyLevel);
     ctx.fillText(bodyTxt, x0 + pipW + tagW + sepW, baseY);
 
     if (rightStr) {
-      ctx.fillStyle = ink(12);
+      ctx.fillStyle = ink(bodyLevel);
       ctx.fillText(rightStr, x0 + pipW + tagW + sepW + bodyW, baseY);
     }
   }
@@ -683,6 +714,7 @@ export function paintHudJarvisTiles(
   opts: HudJarvisOptions = {},
 ): number[][] {
   const full = tilesToFull(baseTiles);
+  const userLevel = opts.userLevel ?? INK_MAX;
   const textSize = opts.textSize ?? 'normal';
   const isVlIdleOneRow = styleId === 'vector-ledger'
     && state.mode === 'listening'
@@ -695,7 +727,8 @@ export function paintHudJarvisTiles(
     c2d.save();
     c2d.fillStyle = '#000000';
     c2d.fillRect(rect.x, rect.y, rect.w, rect.h);
-    drawHudJarvisPanel(c2d, styleId, state, opts);
+    // The base tiles already carry their output levels. Dim only the newly rasterized caption.
+    drawHudJarvisPanel(c2d, styleId, state, { ...opts, userLevel: INK_MAX });
     c2d.restore();
     const rgba = c2d.getImageData(rect.x, rect.y, rect.w, rect.h).data;
     let lit = 0;
@@ -704,14 +737,14 @@ export function paintHudJarvisTiles(
         const g = rgba[(y * rect.w + x) * 4 + 1];
         const q = Math.round(g / 17) * 17;
         if (q > 0) lit++;
-        full[(rect.y + y) * W + (rect.x + x)] = q;
+        full[(rect.y + y) * W + (rect.x + x)] = scaleGlassPixel(q, userLevel);
       }
     }
     if (lit > 0) return fullToTiles(full);
   }
   // Software fallback for headless unit-test stubs without a real 2D canvas rasterizer.
-  const userLevel = opts.userLevel ?? INK_MAX;
-  const ink = Math.max(17, Math.round((state.mode === 'listening' ? 12 : state.dim ? 10 : 15) * userLevel / INK_MAX) * 17);
+  const palette = hudJarvisPalette(styleId, opts.night ?? false, opts.design);
+  const ink = scaleGlassPixel(inkByte(palette.label), userLevel);
   const surface = new Surface('scientifica', ink);
   surface.pixels.set(full);
   surface.rect(rect.x, rect.y, rect.w, rect.h, 0);

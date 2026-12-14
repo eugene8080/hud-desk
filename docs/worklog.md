@@ -16,6 +16,32 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-14 UTC worker hud-corrupt (Codex GPT-6.2 Sol, task `task_7bd97be6bf03`, NOT merged). Eugene isolated the
+missing pixels on beta 1.0.340 to Extra dimming 14 with Jarvis off. Across all seven Day HUDs the release mapped every
+surviving pixel to panel level 1. The shared pixel curve now emits levels 2 and 3 at 14 and gives deeper settings
+monotonically less ink. The same Day pixels remain lit at 14 with the corrected levels. Faint edges that would land at
+level 1 drop to black. The curve serves the HUD, Fast HUD, Jarvis captions, pixel fonts and Markets. Prism Chassis
+Night blade, dock and divider outlines use continuous one-pixel paths, and Jarvis artwork uses the style's corresponding
+text, mark and rule tones. The official G2 simulator 0.9.5 checked seven Night styles at 12, 13 and 14, with Jarvis
+both off and listening at 14. It also checked the four Fast HUD image sizes and rail animation at Night 14,
+then completed all ten display speed test cases and returned to the HUD.
+Ten before/after boards went to Telegram. TypeScript and the production build passed. The full suite passed in two
+runs (2,126 passed and 2 skipped, plus 3 Antigravity tests run separately after the combined run stalled in that file).
+Physical G2 verification is open.
+
+The 150 ms SDK regression reproduced two concurrent image writes on beta 1.0.340. The Vector Ledger opening animation
+could overlap the writes that remove numbered rail marks, and the battery log could issue a device read during an image
+write. The same independent write paths existed for the regular HUD, captions, other pixel pages and page rebuilds.
+One acknowledged SDK queue now serves these paths and the speed test. It keeps the latest pending write per mounted
+container, skips stale page writes and checks every raw packet's byte count against the mounted dimensions.
+
+For a hardware version comparison, 1.0.334 is the baseline (`855bcfe`). 1.0.335 added themed HUD caption tiles and
+numbered Jarvis targets (`03ddb21`). 1.0.336 fixed the Jarvis status bar on text pages (`94e79ca`). 1.0.337 added the
+diagnostic display test (`70c9777`). 1.0.338 added the opt-in Fast Vector Ledger layout (`b2277af`). 1.0.339 added
+opt-in background device-info polling for the Battery log (`bcdd873`). 1.0.340 added the Vector Ledger single-tile
+Jarvis animator (`1b5ab9b`). The base four-quadrant renderer, tile dimensions and Gray8 packing are identical across
+that range.
+
 2026-12-14 UTC beta 1.0.340 (app only, bridge 1.0.334): worker fast-vl2 (Antigravity Gemini 4 Neon, 1b5ab9b) merged, Eugene's design after two rejected layouts (a four-box v2 and a top-left spot): Vector Ledger's Jarvis uses the last MSG list rows in the bottom-left quadrant (1 row while listening, 2 rows active with the JARVIS header hairline and the words row; messages in those rows yield and return); a 5-pose opening repaints only that quadrant at the acknowledgement pace (about 6.7-6.9 fps on his G2 per the 1.0.337 test), other quadrants deferred and coalesced during it. Capital Maven, the other styles and the Fast HUD trial unchanged. Simulator: 1 tile per Jarvis update (41,472 B, half the old 2-quadrant cost). Full suite 2,106 passed, 2 skipped (worker). Open: his G2 check of the animation.
 
 2026-12-14 UTC worker fast-vl2 (Antigravity Gemini 4 Neon, task `task_073cdcae7bd9`, NOT merged). Moved normal **Vector

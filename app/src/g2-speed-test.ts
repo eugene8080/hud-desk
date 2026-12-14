@@ -3,7 +3,8 @@ import {
   TextContainerProperty, TextContainerUpgrade, type EvenAppBridge,
 } from '@evenrealities/even_hub_sdk';
 
-type TestBridge = Pick<EvenAppBridge, 'rebuildPageContainer' | 'updateImageRawData' | 'textContainerUpgrade'>;
+type TestBridge = Pick<EvenAppBridge, 'rebuildPageContainer' | 'textContainerUpgrade'>
+  & Pick<ReturnType<typeof import('./glasses-transport').createGlassesTransport>, 'updateImageRawData'>;
 type ImageSize = readonly [number, number];
 type Position = 'center' | 'corner';
 type SpeedCase = { kind: 'image'; size: ImageSize; position: Position } | { kind: 'text' | 'overlay' };
@@ -132,6 +133,7 @@ export async function runG2SpeedTest(bridge: TestBridge, signal: AbortSignal,
     }
     async function writeImage(imageData: number[]) {
       const result = await bridge.updateImageRawData(new ImageRawDataUpdate({ ...imageSlot, imageData }));
+      if (result === undefined) throw new Error('Image update skipped after the page changed');
       if (result !== ImageRawDataUpdateResult.success) throw new Error(`Image update rejected (${result})`);
     }
     let timing: Timing;

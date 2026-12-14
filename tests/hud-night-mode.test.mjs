@@ -406,14 +406,15 @@ test('Night mode composes cleanly with Larger text size and Extra dimming across
     assert.deepEqual(plain(frame.report.warnings), [], `${style.id} Night+Larger+Dim: 0 warnings`);
     const badClip = frame.report.texts.filter(t => t.clipped && !t.text.endsWith('…') && !t.text.endsWith('..'));
     assert.deepEqual(plain(badClip), [], `${style.id} Night+Larger+Dim: 0 hard-clipped lines (only deliberate ellipses)`);
-    // Extra dimming scales lit pixels <= level 5 while keeping L0 pure 0
+    // This setting leaves peak ink at L5, dropping edges that would land at L1.
     let maxLvl = 0, zeros = 0;
     for (let i = 0; i < pixels.length; i++) {
       const lvl = Math.round(pixels[i] / 17);
+      assert.notEqual(lvl, 1, style.id);
       if (lvl === 0) zeros++;
       if (lvl > maxLvl) maxLvl = lvl;
     }
-    assert.ok(maxLvl <= 5 && maxLvl >= 1, `${style.id} Night+Larger+Dim max level ${maxLvl} within 1..5`);
+    assert.ok(maxLvl <= 5 && maxLvl >= 2, `${style.id} Night+Larger+Dim max level ${maxLvl} within 2..5`);
     assert.ok(zeros > pixels.length * 0.85, `${style.id} Night+Larger+Dim stays >= 85% transparent L0`);
   }
 });
