@@ -17,8 +17,9 @@ import { openRouterCatalog } from './openrouter-models.mjs';
 import { googleQuota, quotaLog, routerQuota } from './ai-quota.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
 import { claudeEfforts, geminiEfforts, geminiThinking, localEfforts, modelGroups, orderedEfforts } from './ai-effort.mjs';
-import { claudeWorkspaceArgs, hookCommand, newestWorkspaceFiles, workingFolder, workspaceCodeEnv, workspaceOutput, workspaceSettings,
-  WORKSPACE_ENGINE } from './ai-workspace.mjs';
+import { claudeWorkspaceArgs, codexHome, codexWindowsSandbox, codexWorkspaceArgs, codexWorkspaceOutput, CODEX_WORKSPACE_ENGINE,
+  handoffText, hookCommand, newestWorkspaceFiles, workingFolder, workspaceCodeEnv, workspaceOutput, workspaceSettings,
+  WORKSPACE_ENGINE, WORKSPACE_ENGINES } from './ai-workspace.mjs';
 
 // Key order is the DISPLAY order of the engine lists (phone Settings > AI Chat follows engines()'s order, which
 // follows ENGINE_IDS). Since 2026-12-06 the two Google engines sit together at the bottom (Eugene: "group
@@ -26,11 +27,14 @@ import { claudeWorkspaceArgs, hookCommand, newestWorkspaceFiles, workingFolder, 
 // bridge validates ids with includes(), engines() probes all of them in parallel, and capabilities.ai is used
 // only for whether AI Chat is offered. app/src/ai-chat.ts `names` repeats this order for the glasses and phone
 // pickers; keep the two in step (tests/ai-engine-order.test.mjs).
-export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', [WORKSPACE_ENGINE]: 'Claude (workspace)', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
+export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', [WORKSPACE_ENGINE]: 'Claude (workspace)', codex: 'Codex',
+  [CODEX_WORKSPACE_ENGINE]: 'Codex (workspace)', cursor: 'Cursor', openrouter: 'OpenRouter',
   antigravity: 'Antigravity', gemini: 'Gemini' };
 export const ENGINE_IDS = Object.keys(ENGINE_NAMES);
 // Engines whose catalog lists every usable model (Claude takes any alias, Gemini's list is a cache).
-export const CATALOG_ENGINES = new Set(['local', 'codex', 'cursor', 'openrouter']);
+export const CATALOG_ENGINES = new Set(['local', 'codex', CODEX_WORKSPACE_ENGINE, 'cursor', 'openrouter']);
+// Codex and Codex (workspace) share the CLI, its model cache and its effort levels.
+const isCodex = id => id === 'codex' || id === CODEX_WORKSPACE_ENGINE;
 // calendar (2026-12-02, bridge/calendar.mjs): { text, rules } when the chat's Calendar switch is on. Its rules
 // (how to read it, the one-event proposal block, no web searches with calendar details) follow the web rule.
 // mail (2026-12-15, bridge/ai-mail.mjs): { text, rules, ... } when the chat's Mail and messages switch is on: its rules
@@ -59,7 +63,7 @@ const CURSOR_PROMPT_LIMIT = 12_000;
 const ANTIGRAVITY_CATALOG_TIMEOUT_MS = 7_000;
 const OUTPUT_TOKENS = 4096;
 // Engines that get the mail tools through the local MCP server (bridge/ai-mail-mcp.mjs).
-const MCP_ENGINES = new Set(['claude', WORKSPACE_ENGINE, 'codex']);
+const MCP_ENGINES = new Set(['claude', WORKSPACE_ENGINE, 'codex', CODEX_WORKSPACE_ENGINE]);
 const ROUTER_TOOL_ROUNDS = 8;
 // The bearer secret's environment variable for Codex (mcp_servers.<id>.bearer_token_env_var).
 const CODEX_MCP_TOKEN_ENV = 'HUD_MAIL_MCP_TOKEN';
@@ -76,7 +80,8 @@ const WEB_TOOLS = [
 // https://platform.claude.com/docs/en/build-with-claude/context-windows
 // https://developers.openai.com/api/docs/models/gpt-5.3-codex
 // https://antigravity.google/docs/models/
-const CLI_WINDOWS = { claude: 200_000, [WORKSPACE_ENGINE]: 200_000, codex: 200_000, antigravity: 128_000 };
+const CLI_WINDOWS = { claude: 200_000, [WORKSPACE_ENGINE]: 200_000, codex: 200_000, [CODEX_WORKSPACE_ENGINE]: 200_000,
+  antigravity: 128_000 };
 const GEMINI_FALLBACK_INPUT = 32_768;
 const ROUTER_FALLBACK_WINDOW = 8192;
 const cursorPermissions = web => ({ allow: web ? ['WebFetch(*)'] : [],
@@ -97,6 +102,8 @@ const AI_FAILURES = new Set(['context too large', 'source unavailable', 'proxy u
   // A turn with the calendar on (2026-12-02, bridge/calendar.mjs) that could not read it.
   'calendar not connected', 'calendar sign-in expired', 'calendar api off', 'calendar unavailable', 'calendar busy',
   'calendar refused', 'workspace folder unavailable', 'workspace transcript unavailable',
+  // Codex (workspace) could not start or resume its Codex thread (2026-12-15).
+  'codex session unavailable',
   // Mail and messages switched on where the bridge has no mail or Beeper (2026-12-15, bridge/ai-mail.mjs).
   'mail unavailable']);
 
@@ -574,6 +581,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   const cloud = createCloudRoute({ cloudProxy: readerConfig?.cloudProxy }, proxyOptions);
   const command = id => {
     if (id === WORKSPACE_ENGINE) id = 'claude';
+    if (id === CODEX_WORKSPACE_ENGINE) id = 'codex';
     if (commands) return commands[id];
     if (id === 'cursor') return cursorCommand();
     if (id === 'antigravity') return antigravityCommand();
@@ -618,7 +626,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   async function models(id, key, codex) {
     if (id === 'local') return localModels();
     if (id === 'claude' || id === WORKSPACE_ENGINE) return ['sonnet', 'opus', 'haiku'];
-    if (id === 'codex') {
+    if (isCodex(id)) {
       return ['auto', ...new Set(codex.filter(row => row.visibility === 'list' &&
         typeof row.slug === 'string' && row.slug !== 'auto').map(row => row.slug))];
     }
@@ -639,11 +647,11 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         return { id, model: settings[id] || 'auto', models: ['auto', ...new Set(catalog.map(row => row.id))],
           available: catalog.length > 0, web: true, ...(groups.length && { groups }) };
       }
-      const codex = id === 'codex' ? await codexModels() : [];
+      const codex = isCodex(id) ? await codexModels() : [];
       const catalog = await models(id, keys[id], codex);
       const preferred = { local: 'qwen3.8:27b', gemini: 'gemini-flash-lite-latest' }[id];
-      const fallback = { codex: 'auto', cursor: 'auto', gemini: 'gemini-flash-lite-latest' }[id] ?? '';
-      const defaultModel = id === 'codex' || id === 'cursor' ? fallback : catalog.includes(preferred) ? preferred : catalog[0] || fallback;
+      const fallback = { codex: 'auto', [CODEX_WORKSPACE_ENGINE]: 'auto', cursor: 'auto', gemini: 'gemini-flash-lite-latest' }[id] ?? '';
+      const defaultModel = isCodex(id) || id === 'cursor' ? fallback : catalog.includes(preferred) ? preferred : catalog[0] || fallback;
       // A saved model that left the catalog (an Ollama model removed, a CLI model retired) must not hide the
       // engine: the app drops unavailable engines, so the user could not pick another model (2026-12-07).
       // Only engines whose catalog is a full list and non-empty; an empty or failed catalog changes nothing.
@@ -657,14 +665,15 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         if (id === 'gemini') ready = geminiTextId(model) && !!keys[id];
         else if (id === 'openrouter') ready = !!model && !!keys[id];
         else ready = !!command(id);
-        if (ready && id === WORKSPACE_ENGINE) ready = !!await workingFolder(workspaceSettings(settings.claudeWorkspace, workspaceEnv).folder);
+        // Both workspace engines use the one working folder from Settings (claudeWorkspace.folder).
+        if (ready && WORKSPACE_ENGINES.has(id)) ready = !!await workingFolder(workspaceSettings(settings.claudeWorkspace, workspaceEnv).folder);
       }
       const web = id === 'local' && ready && !!keys.local && !route.invalid && localToolModels.has(model);
       const efforts = Object.fromEntries([...new Set([model, ...catalog])].flatMap(modelId => {
         if (!modelId) return [];
         const reasoning = codex.find(row => row.slug === modelId)?.supported_reasoning_levels;
         const options = id === 'claude' || id === WORKSPACE_ENGINE ? claudeEfforts(modelId)
-          : id === 'codex' ? orderedEfforts(Array.isArray(reasoning) ? reasoning.map(row => row?.effort) : [])
+          : isCodex(id) ? orderedEfforts(Array.isArray(reasoning) ? reasoning.map(row => row?.effort) : [])
           : id === 'gemini' ? geminiEfforts(cachedGemini(keys[id])?.aliases.get(modelId) ?? modelId)
           : id === 'openrouter' ? routerCatalog?.efforts.get(modelId)
           : id === 'local' ? localThinking.get(modelId) : null;
@@ -766,6 +775,39 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     if (result?.is_error) throw new AiError(cliFailure({ stdout: result.result || '', stderr: '' }), 502);
     if (!result || result.session_id !== workspace.sessionId) throw new AiError('workspace transcript unavailable', 502);
     return { content: result.result, workspaceFiles: await newestWorkspaceFiles(cwd, written) };
+  }
+
+  // Codex (workspace) (2026-12-15, bridge/ai-workspace.mjs codexWorkspaceArgs): the installed Codex CLI in the chat's
+  // working folder, `codex exec --json` for a new thread and `codex exec resume <thread id>` after it. The answer is
+  // the last agent message; the thread id comes from thread.started. A failed turn's message is mapped to a known
+  // reason (never shown raw). mcpTools: the bridge's mail MCP server, its secret in an environment variable.
+  async function runCodexWorkspace(model, prompt, env, web, effort, workspace, onStatus, mcpTools = null) {
+    const found = command(CODEX_WORKSPACE_ENGINE);
+    if (!found) throw new AiError('engine unavailable', 503);
+    const cwd = await workingFolder(workspace?.folder);
+    if (!cwd || cwd !== workspace.folder) throw new AiError('workspace folder unavailable', 503);
+    const code = workspace.code ?? null;
+    if (code) env = { ...env, ...workspaceCodeEnv(cwd, code.scratch) };
+    if (mcpTools) env = { ...env, [CODEX_MCP_TOKEN_ENV]: mcpTools.token };
+    const windowsSandbox = process.platform === 'win32' ? await codexWindowsSandbox(codexHome(workspaceEnv, home)) : null;
+    const threadId = workspace.threadId ?? null;
+    const args = codexWorkspaceArgs({ model, effort, web, threadId, code, windowsSandbox,
+      mcp: mcpTools && { name: mcpTools.name, url: mcpTools.url, tools: mcpTools.tools, tokenEnv: CODEX_MCP_TOKEN_ENV } });
+    const output = codexWorkspaceOutput(onStatus);
+    let runError;
+    try {
+      await run({ file: found.file, args: [...(found.args ?? []), ...args] },
+        { cwd, input: prompt, env, timeoutMs: AGENT_TIMEOUT_MS, name: ENGINE_NAMES[CODEX_WORKSPACE_ENGINE],
+          onStdout: output.chunk, failureCode: cliFailure });
+    } catch (error) { runError = error; }
+    const result = output.finish();
+    // With --json the CLI reports a failed turn on stdout (turn.failed / error), not stderr.
+    if (result.failure) throw new AiError(cliFailure({ stdout: '', stderr: result.failure }), 502);
+    if (runError) throw runError;
+    // A resumed thread keeps its id; a new one must report one, or the next turn could not resume it.
+    const id = result.threadId ?? threadId;
+    if (!id || (threadId && id !== threadId)) throw new AiError('codex session unavailable', 502);
+    return { content: result.content, threadId: id, workspaceFiles: await newestWorkspaceFiles(cwd, result.written) };
   }
 
   async function runAntigravity(model, prompt, env, web = false, quietDiagnostics = false) {
@@ -929,7 +971,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       return Math.max(0, (limit ?? ROUTER_FALLBACK_WINDOW - OUTPUT_TOKENS - 1024) - (web ? 1024 : 0));
     }
     let window = CLI_WINDOWS[id];
-    if (id === 'codex' && model !== 'auto') {
+    if (isCodex(id) && model !== 'auto') {
       const row = (await codexModels()).find(row => row.slug === model);
       if (positiveLimit(row?.context_window)) {
         const percent = positiveLimit(row.effective_context_window_percent) ? Math.min(row.effective_context_window_percent, 100) : 95;
@@ -1042,8 +1084,12 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     quietDiagnostics = false, effort, workspace, onStatus }) {
     const turn = async web => {
       if (id === 'local') return answerLocal({ model, key, source, calendar, mail, history, webEnabled: web, setOllamaWebNeedsCredits, effort });
-      const messages = id === WORKSPACE_ENGINE
-        ? [...dataMessages(source, calendar, mail), ...(calendar ? [{ role: 'user', content: calendar.rules }] : []),
+      // Workspace engines: the data, then (handoff from another engine) the folder's documents, then the rules and
+      // the turns this engine's session has not seen.
+      const messages = WORKSPACE_ENGINES.has(id)
+        ? [...dataMessages(source, calendar, mail),
+          ...(workspace?.handoff ? [{ role: 'user', content: handoffText(workspace.handoff.state, workspace.handoff.omitted) }] : []),
+          ...(calendar ? [{ role: 'user', content: calendar.rules }] : []),
           ...(mail ? [{ role: 'user', content: mail.rules }] : []), ...history]
         : turnMessages(source, web, calendar, history, mail);
       const prompt = JSON.stringify(messages);
@@ -1052,6 +1098,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       const mcpTools = mail?.mcp && MCP_ENGINES.has(id) ? await mail.mcp() : null;
       try {
         if (id === WORKSPACE_ENGINE) return await runWorkspace(model, prompt, env, web, effort, workspace, onStatus, mcpTools);
+        if (id === CODEX_WORKSPACE_ENGINE) return await runCodexWorkspace(model, prompt, env, web, effort, workspace, onStatus, mcpTools);
         if ((id === 'gemini' || id === 'openrouter') && !key) throw new AiError('engine unavailable', 503);
         if (id === 'openrouter') {
           const body = {
@@ -1073,7 +1120,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         const result = await turn(web);
         const content = typeof result === 'string' ? result : result?.content;
         if (typeof content !== 'string' || !content.trim()) throw new AiError('engine gave no answer', 502);
-        if (id === WORKSPACE_ENGINE) return { ...result, content: content.trim() };
+        if (WORKSPACE_ENGINES.has(id)) return { ...result, content: content.trim() };
         return result?.model ? { content: content.trim(), model: result.model } : content.trim();
       } catch (error) {
         if (error instanceof AiError) throw error;
