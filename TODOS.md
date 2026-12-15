@@ -1,62 +1,36 @@
 # Orca Glass TODOs
-Updated: 2026-12-10
+Updated: 2026-12-15
 
-Current beta: **1.0.243**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
-v1.0.199). 1.0.178 Approved, not public.
+Current beta: **1.0.364**. Public: **1.0.300** (published on Even Hub 2026-12-15; GitHub release
+v1.0.300).
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
 ## Open work
 
-- [x] **DONE 2026-12-15 (beta 1.0.364): private repository created, two styles moved, public history rewritten and force-pushed (main eaabdbd5); GitHub may serve the orphaned commits by SHA until it purges them.** **Hold back Smoked Twin and Sodium Haze (Eugene, 2026-12-15, approved).** He publishes the approved 1.0.300
-  (seven styles) for the Finance entry; public builds offer those seven (worker offer-seven); Smoked Twin and Sodium
-  Haze sit behind a developer switch. APPROVED by Eugene in chat 2026-12-15: create a private GitHub repository for
-  held-back and future styles, move the two styles there, and remove them from the public repository's history
-  (git filter-repo + force push) after offer-seven is merged and no worker branch is open. Billing is NOT planned
-  (docs/market-research.md: keep HUD Desk free; FMP affiliate later; hosted trial study: worker hosted-feasibility).
+### High priority
 
-- [ ] **Premium HUD plan (Eugene, 2026-12-15).** Let 1.0.300 (Finance entry, in review since 2026-12-12) be
-  approved and published; the upload after it ships only Vector Ledger as a free HUD; the other styles move to a
-  private repository built only into the store app, unlocked by an emailed key (docs/premium-styles-research.md:
-  Gumroad, signed offline key, ask Even first about checkout links and key storage under section 4.2). Removing
-  them from GitHub history needs git filter-repo and a force push: hold for Eugene's explicit yes at that moment;
-  it does not recall copies already cloned or the styles inside published Even Hub builds (1.0.300). Clean-room
-  rewrite of the remaining upstream Orca Glass code: spec by worker upstream-prd (docs/clean-room/).
+- [ ] **Opening animation not visible on the G2 (Eugene, 2026-12-15).** Beta 1.0.346's Jarvis animation beside
+  Starting HUD Desk shows in the simulator but not on his glasses. Worker boot-fix is finding the cause
+  with startup timing evidence and making it visible (a short guaranteed display time).
+
+- [ ] **Promo videos for public 1.0.300 (Eugene, 2026-12-15).** Tour (16:9) and Short (9:16) of HUD home and
+  Markets, captured from tag v1.0.300 with Demo data; worker video-300g (Gemini). Then Eugene uploads to
+  YouTube. Goal: traffic for the Finance entry and FMP sign-ups.
+
 - [ ] **Hey Even read-only pilot (2026-12-14).** After integration, check Custom Agent Save, summaries,
   a follow-up, revocation and switching back to Even Agent on the paired phone and G2. See docs/even-agent.md.
 
-- [ ] **Windows temp-file races in tests (2026-12-11).** Under full parallel load with workers running suites:
-  tests/markets.test.mjs fails cleanup with ENOTEMPTY (rmdir of a markets-cache temp folder while cache writes
-  are still settling) and tests/self-host.test.mjs with EPERM (rename of config.local.json.*.tmp). Both pass alone
-  3/3. Fix: await the cache's flush before removing the folder; retry the rename in the test helper as the
-  product code does.
+- [ ] **FMP affiliate link (Eugene, 2026-12-15).** Eugene joins FMP's affiliate programme and sends the link;
+  then FMP_SIGNUP_URL (app/src/markets-fmp.ts) and the video descriptions use it, with an "affiliate link"
+  disclosure.
 
-- [ ] **Weather privacy: website done, portal PDF open (2026-12-11).** Eugene OK'd the paragraph; it is live on
-  site/privacy.html and in store/privacy-and-terms.md (22c90b5). Open: replace the portal's Privacy PDF with the build
-  that goes public, and tell him that build adds the Location permission.
-- [ ] **Claude Code question dialog from the G2 (worker coding-ask-dialog, 2026-12-11; beta 1.0.268): Eugene's G2 check.**
-  After the merge and beta: in Coding, on a Claude session showing an AskUserQuestion dialog, (1) click an option: it
-  is selected (not typed); (2) a multiSelect question: clicks tick rows, 'Submit' submits; (3) 'Type something…' ->
-  dictate or type in the phone's reply box -> review -> the text appears in the dialog's row and is submitted; (4) with
-  the session in Orca's chat view (narrow pane) the dialog still reads, or the glasses say the pane is too narrow and
-  refuse typed text. Not checked live by the worker (synthetic fixtures only). docs/session-reader.md
+- [ ] **G2 checks of recent betas (2026-12-15).** Head-motion wings and Calibrate (Sodium Haze, unreleased
+  switch), the iris Jarvis on all styles, Claude (workspace) in AI Chat, the Coding Board (1.0.364), and a
+  Battery log day with the idle iris spin on, then a day with it off.
 
-- [ ] **Held until after the Finance contest entry (Eugene's Orca Kanban, 2026-12-11):** Capital IQ in Markets,
-  8BitDo Micro support, FMP affiliate in the app and website. For the affiliate task: the 'Get a free key' links
-  come from one constant per provider (FMP_SIGNUP_URL and the Twelve Data one added by worker
-  markets-settings-split); change those rather than adding links. A site/ push publishes the website: Eugene's OK.
-- [ ] **AI Chat from the phone.** After coordinator integration and the first beta, check typed chat, voice with an
-  audio model, and Ask AI on an offline Reader copy with a real OpenRouter key on the phone and G2.
-- [ ] **Phone preview as the ring (worker preview-gestures, 2026-12-10): Eugene's phone check.** On the phone's 'On your
-  glasses' preview: tap a list row (it opens), double-tap (back), hold (the long-press menu as a list; talks on a Coding,
-  Messaging or AI Chat conversation), swipe up/down (cursor) and left/right (pages), in native text and one pixel font. Report
-  whether rows are big enough to hit (about 15 CSS px native, 7 px Terminus on a 360 px phone) and whether the 280 ms
-  tap wait feels slow. docs/session-list.md 'The phone's preview as the ring'.
-- [ ] **Module strip on row 0 (worker module-strip, 2026-12-10): Eugene's G2 check.** Click row 0 of a list: row 0
-  shows the modules in the phone bar's order with the one on screen in brackets; swipe to another, click to switch;
-  click the same one or double-click to close. Check in native text and one pixel font, and with a keyboard (Enter on
-  row 0, Left/Right, Enter, Esc). Also open: site/index.html still says 'Row 0 of the glasses switches modules' (a
-  site change needs his OK). docs/session-list.md 'Module strip'.
+- [ ] **Finance entry status (2026-12-15).** 1.0.300 is public and entry 22 stays on v1.0.300,
+  awaiting Even's campaign eligibility review; nothing to submit. Older notes on the entry follow.
 
 - [ ] **HUD Desk enters Even's 'Daily Utility' contest in the Finance track, with its Markets module (Eugene,
   2026-12-10: "i want to win it"; then "switch to finance and drop HUD market entry").** SUBMITTED 2026-12-11 16:22 UTC by Eugene: build 1.0.273, Finance track, entry text in store/listing.md; the portal replaced the Routines entry (one entry: Finance, v1.0.273, In review). Open: Even's review, then he publishes 1.0.273 before 20 Dec 16:00 UTC. The separate HUD Markets app
@@ -106,13 +80,58 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Earlier the same day (superseded): one codebase, two apps, HUD Desk kept in Routines and HUD Markets in Finance.
   No real Bloomberg data in the repo, screenshots or store material.
 
+- [ ] **Monetisation (2026-12-15).** Keep HUD Desk free (docs/market-research.md); the two unreleased styles
+  live in the private repository (done, see Completed). Next: FMP affiliate (above), a 2-4 week demand
+  test, and a hosted trial only if Eugene decides (docs/hosted-feasibility.md).
+
+### Other open work
+
+- [ ] **Windows temp-file races in tests (2026-12-11).** Under full parallel load with workers running suites:
+  tests/markets.test.mjs fails cleanup with ENOTEMPTY (rmdir of a markets-cache temp folder while cache writes
+  are still settling) and tests/self-host.test.mjs with EPERM (rename of config.local.json.*.tmp). Both pass alone
+  3/3. Fix: await the cache's flush before removing the folder; retry the rename in the test helper as the
+  product code does.
+
+- [ ] **Weather privacy: website done, portal PDF open (2026-12-11).** Eugene OK'd the paragraph; it is live on
+  site/privacy.html and in store/privacy-and-terms.md (22c90b5). Open: replace the portal's Privacy PDF with the build
+  that goes public, and tell him that build adds the Location permission.
+
+- [ ] **Claude Code question dialog from the G2 (worker coding-ask-dialog, 2026-12-11; beta 1.0.268): Eugene's G2 check.**
+  After the merge and beta: in Coding, on a Claude session showing an AskUserQuestion dialog, (1) click an option: it
+  is selected (not typed); (2) a multiSelect question: clicks tick rows, 'Submit' submits; (3) 'Type something…' ->
+  dictate or type in the phone's reply box -> review -> the text appears in the dialog's row and is submitted; (4) with
+  the session in Orca's chat view (narrow pane) the dialog still reads, or the glasses say the pane is too narrow and
+  refuse typed text. Not checked live by the worker (synthetic fixtures only). docs/session-reader.md
+
+- [ ] **Held until after the Finance contest entry (Eugene's Orca Kanban, 2026-12-11):** Capital IQ in Markets,
+  8BitDo Micro support, FMP affiliate in the app and website. For the affiliate task: the 'Get a free key' links
+  come from one constant per provider (FMP_SIGNUP_URL and the Twelve Data one added by worker
+  markets-settings-split); change those rather than adding links. A site/ push publishes the website: Eugene's OK.
+
+- [ ] **AI Chat from the phone.** After coordinator integration and the first beta, check typed chat, voice with an
+  audio model, and Ask AI on an offline Reader copy with a real OpenRouter key on the phone and G2.
+
+- [ ] **Phone preview as the ring (worker preview-gestures, 2026-12-10): Eugene's phone check.** On the phone's 'On your
+  glasses' preview: tap a list row (it opens), double-tap (back), hold (the long-press menu as a list; talks on a Coding,
+  Messaging or AI Chat conversation), swipe up/down (cursor) and left/right (pages), in native text and one pixel font. Report
+  whether rows are big enough to hit (about 15 CSS px native, 7 px Terminus on a 360 px phone) and whether the 280 ms
+  tap wait feels slow. docs/session-list.md 'The phone's preview as the ring'.
+
+- [ ] **Module strip on row 0 (worker module-strip, 2026-12-10): Eugene's G2 check.** Click row 0 of a list: row 0
+  shows the modules in the phone bar's order with the one on screen in brackets; swipe to another, click to switch;
+  click the same one or double-click to close. Check in native text and one pixel font, and with a keyboard (Enter on
+  row 0, Left/Right, Enter, Esc). Also open: site/index.html still says 'Row 0 of the glasses switches modules' (a
+  site change needs his OK). docs/session-list.md 'Module strip'.
+
 - [ ] **HUD Watch: little context for a session waiting on a question.** 2026-12-08 live check (beta 1.0.235):
   for a Claude session at a choice menu the screen read is empty (the menu covers it) and /api/history gives 6
   lines, so the watch shows about 10 lines and cannot page back, exactly when Eugene must choose 1-5. Sessions
   with screen text page fine (up to 313 lines). Options: keep the last non-empty screen text per handle from
   before the menu opened, or read the agent's own saved transcript for Orca terminals running Claude Code or
   Codex. Check what the glasses show for the same session first.
+
 - [ ] **A reply typed into a non-empty agent input box is appended to it.** 2026-12-08: Eugene's first reply from HUD Watch (POST /api/watch/coding/say) reached a Claude session as 'wat' + his text: the session's input box already held 'wat' (a draft typed at the PC), and sendToThread types the text and presses Enter. The glasses' /api/say and quick replies use the same path. Decide: refuse with 'input box not empty' (show the draft) or clear it first; never delete a PC draft silently.
+
 - [ ] **HUD Watch bridge API.** Merged and live since beta 1.0.234 (2026-12-08; bridge restarted, live checks in docs/worklog.md; watch key made). First request from the watch itself: PASSED 2026-12-08 (Bridge check through Garmin Connect and the phone's Tailscale: Bridge 1.0.234, Coding, Chat, Voice yes). Watch paging merged (beta 1.0.235). Watch photos merged (beta 1.0.236): `photo: true`, POST `/api/watch/chat/photo` -> one-time `/api/watch/img/<token>` (60 s, 3 fetches). Live 2026-12-09: the watch got 404 because Garmin's image servers fetch `makeImageRequest` and cannot reach the tailnet-only bridge. Worker watch-public-img (Cursor) merged, beta 1.0.237, Funnel on since 2026-12-09 (Eugene approved; :10000 first, moved to 443 the same day because Garmin's image servers never reached :10000; live checks through Funnel's ingress in docs/worklog.md): optional public image listener (`watch.publicImages` `{ port, origin }`, off by default) on `127.0.0.1` for GET/HEAD `/api/watch/img/<token>` only; absolute `url` when on; HEAD does not spend a fetch; private-host gate refuses `tailscale-funnel-request`; Funnel command documented for the coordinator after Eugene confirms. Photo through Garmin's servers on 443: PASSED 2026-12-10 (one GET 200, 40,250 B, UA Apache-HttpClient). Beta 1.0.239 (bridge 1.0.239): workers watch-crop (Claude; `src` in every photo answer, optional `crop` in source pixels, 5-minute source cache) and watch-who (Cursor; `who`/`join` per coding thread line for chat bubbles) merged. Zoom with crops on the watch: PASSED 2026-12-10 ("photos work zoom works"; log in docs/worklog.md). Open: a dictation from the watch (M1): tactix 8 firmware 24.20 reports Connect IQ 6.0.1; mic API needs 6.0.3. Before HUD Watch M4 (glance): summary still near its 2.7 s deadline (cached 3 s snapshot). Watch side: hud-watch (accepts absolute URL whose host matches the bridge host). [API contract](docs/watch-api.md)
 
 - [ ] **Chat links to the Reader (Eugene, 2026-12-06: "when someone sends an article link like this to my WhatsApp
@@ -281,15 +300,6 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   lead rows that many tests and the News code depend on); worker reader-tabs (Cursor, merged, beta 1.0.219; his G2 check of the tab row open). His test of
   offline reading (airplane mode) is in the worklog entry of reader-offline.
 
-- [x] **News headline markers (Eugene, 2026-12-07: "the news articles are missing the moving dots when processing / for
-  unread - for read ... we need a symbol for articles that are not yet fetched").** headlineColumns had marker ''.
-  Worker news-markers (Claude, merged, beta 1.0.221): '/' fetched unopened, '-' opened, moving dots while fetching,
-  'o' not fetched (ASCII, every font), offline list too. His G2 check open.
-
-- [x] **Fonts in the News lists (Eugene, 2026-12-07: "each of the newspaper submenus to have options to use our
-  fonts").** The News feed list and headline lists (pickHead lists) lack the module lists' long-press rows 'Using
-  font' and 'Extra dimming' (main.ts showModuleList adds them). Worker news-fonts (Claude, merged, beta 1.0.223);
-  also the library browser lists. His G2 check open.
 - [ ] **AI Chat list fails with Antigravity chats (2026-12-07).** 'AI chat failed' on the glasses = aiHome's catch
   (tr('aiUnavailable')); the bridge got no POST .../messages for those chats. Worker ai-list-fail (Cursor, merged,
   beta 1.0.222): the page now shows 'AI chat failed: <reason>' and keeps New chat; a per-row fallback. Its cause
@@ -309,10 +319,6 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Work Chrome even with extension 1.0.11 (links=391 scrolled=yes articles=0): the list loads only in a visible tab
   (a background tab is not drawn). Those feeds were removed; Iain MacIntyre's insider page (works) stays.
 
-- [x] **Phone Reader card follows the glasses (Eugene, 2026-12-07: "I want the document section of the reader module in
-  the even app to reflect the articles that I have up on my G2 screen").** Worker phone-mirror-reader (Claude,
-  started): the Documents card shows the glasses' tab and place (Clipped / Feed · paper / PC Library · folder), its
-  rows, taps open on the glasses, a tab switch on the phone moves the glasses.
 - [ ] **Archive copies of paywall pages counted as articles (2026-12-07).** FT 'The bond yield that rules the world'
   listed ready: engine=archive, 164 words with 'Subscribe to unlock this article' (3 of 5 FT ready items). Worker
   archive-teaser (Cursor, merged, beta 1.0.226): archive copies pass the teaser check; saved ones demoted.
@@ -327,15 +333,6 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   converting, PC Library downloading, Feed fetching): worker reader-busy (Claude). (d) Antigravity new chat still 'AI
   chat failed' on 1.0.229; the bridge created the chat (POST /api/ai/chats 52 ms), no message sent; waits on the text
   after 'AI chat failed:' (or the phone's 'AI Chat list: ...' line).
-
-- [x] **New Antigravity chat: 'AI chat failed HUD Desk 1.0.230: glasses rejected the screen update' (Eugene,
-  2026-12-08).** Bridge side fine (available 9/9 over 90 s, chat created). He also asked: a failed start must not
-  leave a chat row. Worker ai-page-reject (Cursor, started). His 1.0.230 checks passed: paper Location both ways,
-  Reader dots, phone folds steady. Stale empty folder phone-mirror-reader stays locked by a process (harmless).
-  CLOSED 2026-12-08: Eugene on beta 1.0.232: 'antigravity works now'; Settings engine cards 'good now'. No '[app] page
-  rejected' report reached the bridge, so the first page was accepted: the fix was the AI engine menu name cap of 24
-  bytes (1.0.231's 32-byte cap was not enough). Fact for later pages: the G2 menu-name limit is below the documented
-  32 bytes in practice; keep menu names at 24 bytes or less.
 
 - [ ] **Public listing 1.0.232 (Eugene, 2026-12-08: 'update store listing from 1.0.199 to the latest 1.0.232').**
   1.0.199 is already public (no withdraw needed; GitHub release v1.0.199 done 2026-12-08). Ready on main:
@@ -388,12 +385,6 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   3,840 on 24.23.0. Open: the laptop (check `node -v`; if below 24.16.0, `nvm install 24.23.0`, `nvm use
   24.23.0`, then reinstall the global tools listed by `npm ls -g --depth=0` under the old version). Details:
   docs/worklog.md 2026-12-05 'worker flaky-tests-2' and 'Node 24.23.0 on the bridge PC'.
-
-- [x] **Flaky under load: 'Reader engines: an unavailable engine is 409; a failed or timed-out conversion keeps the
-  earlier text' (tests/reader-convert.test.mjs).** Closed 2026-12-07 by worker flaky-convert (Cursor): cause was the
-  real 700 ms agent timeout plus up to 10 s kill-wait racing `Date.now()-started < 10_000` under full-suite load.
-  Seams on `runProcess` / `createEngines.processOptions`; test uses a held fake child and injected timers. Proof:
-  30/30 file runs with other tests in parallel; two full `npm test` 1369 / 1366 pass / 0 fail / 3 skipped.
 
 - [ ] **Load-only test failures (2026-12-05).** Worker flaky-tests-2 (Claude, merged 2026-12-05): the
   tests/reader-chrome-retry.test.mjs:236 race fixed (jobs end by the injected clock; assertion failures 4 of 14
@@ -552,6 +543,43 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   testing remains prohibited without explicit authorization.
 
 ## Completed / confirmed
+
+- [x] **DONE 2026-12-15 (beta 1.0.364): private repository created, two styles moved, public history rewritten and force-pushed (main eaabdbd5); GitHub may serve the orphaned commits by SHA until it purges them.** **Hold back Smoked Twin and Sodium Haze (Eugene, 2026-12-15, approved).** He publishes the approved 1.0.300
+  (seven styles) for the Finance entry; public builds offer those seven (worker offer-seven); Smoked Twin and Sodium
+  Haze sit behind a developer switch. APPROVED by Eugene in chat 2026-12-15: create a private GitHub repository for
+  held-back and future styles, move the two styles there, and remove them from the public repository's history
+  (git filter-repo + force push) after offer-seven is merged and no worker branch is open. Billing is NOT planned
+  (docs/market-research.md: keep HUD Desk free; FMP affiliate later; hosted trial study: worker hosted-feasibility).
+
+- [x] **News headline markers (Eugene, 2026-12-07: "the news articles are missing the moving dots when processing / for
+  unread - for read ... we need a symbol for articles that are not yet fetched").** headlineColumns had marker ''.
+  Worker news-markers (Claude, merged, beta 1.0.221): '/' fetched unopened, '-' opened, moving dots while fetching,
+  'o' not fetched (ASCII, every font), offline list too. His G2 check open.
+
+- [x] **Fonts in the News lists (Eugene, 2026-12-07: "each of the newspaper submenus to have options to use our
+  fonts").** The News feed list and headline lists (pickHead lists) lack the module lists' long-press rows 'Using
+  font' and 'Extra dimming' (main.ts showModuleList adds them). Worker news-fonts (Claude, merged, beta 1.0.223);
+  also the library browser lists. His G2 check open.
+
+- [x] **Phone Reader card follows the glasses (Eugene, 2026-12-07: "I want the document section of the reader module in
+  the even app to reflect the articles that I have up on my G2 screen").** Worker phone-mirror-reader (Claude,
+  started): the Documents card shows the glasses' tab and place (Clipped / Feed · paper / PC Library · folder), its
+  rows, taps open on the glasses, a tab switch on the phone moves the glasses.
+
+- [x] **New Antigravity chat: 'AI chat failed HUD Desk 1.0.230: glasses rejected the screen update' (Eugene,
+  2026-12-08).** Bridge side fine (available 9/9 over 90 s, chat created). He also asked: a failed start must not
+  leave a chat row. Worker ai-page-reject (Cursor, started). His 1.0.230 checks passed: paper Location both ways,
+  Reader dots, phone folds steady. Stale empty folder phone-mirror-reader stays locked by a process (harmless).
+  CLOSED 2026-12-08: Eugene on beta 1.0.232: 'antigravity works now'; Settings engine cards 'good now'. No '[app] page
+  rejected' report reached the bridge, so the first page was accepted: the fix was the AI engine menu name cap of 24
+  bytes (1.0.231's 32-byte cap was not enough). Fact for later pages: the G2 menu-name limit is below the documented
+  32 bytes in practice; keep menu names at 24 bytes or less.
+
+- [x] **Flaky under load: 'Reader engines: an unavailable engine is 409; a failed or timed-out conversion keeps the
+  earlier text' (tests/reader-convert.test.mjs).** Closed 2026-12-07 by worker flaky-convert (Cursor): cause was the
+  real 700 ms agent timeout plus up to 10 s kill-wait racing `Date.now()-started < 10_000` under full-suite load.
+  Seams on `runProcess` / `createEngines.processOptions`; test uses a held fake child and injected timers. Proof:
+  30/30 file runs with other tests in parallel; two full `npm test` 1369 / 1366 pass / 0 fail / 3 skipped.
 
 - [x] Workspace picker without title, ten rows, Recent workspaces first, cursor skips
   headings -- user confirms beta1.0.35 on G2, 2026-11-05. (Its Hermes-only list did not
