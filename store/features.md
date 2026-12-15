@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.360**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-15. Current beta: **1.0.361**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -827,5 +827,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.360: PC bridge: HUD Watch can reply to a chosen message and add an emoji reaction.
+1.0.361: HUD home offers the seven released styles again; two unreleased styles sit behind a developer switch.
 <!-- whatsnew:end -->

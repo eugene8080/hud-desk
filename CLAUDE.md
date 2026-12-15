@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC beta 1.0.361 (app only, bridge 1.0.360): seven released styles; two unreleased behind a developer switch.
 - 2026-12-15 UTC worker offer-seven (Codex GPT-6, task `task_e312cb07deeb`, NOT merged) restored the seven
   styles from 1.0.300 with Vector Ledger as default. Help > Advanced can show Smoked Twin and Sodium Haze.
   The Finance publication uses approved 1.0.300 and the `store/screenshots/portal-1298/` gallery.
@@ -1579,7 +1580,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.360. When Even Hub
+  1.0.361. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
