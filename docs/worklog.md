@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.379 (bridge 1.0.379): worker voice-intent fix (Codex GPT-6.2 Sol, b2871dc4) merged: Eugene got No stock found for every spoken lookup on 1.0.376; the bridge Bloomberg search dropped instrument ids with angle brackets. Live read-only check now returns AVAV US Equity and ORCL US Equity first for tickers and names; fallback to other configured sources; lookup lines in the bridge log. Bridge restarted. Open: his G2 voice check.
+
 2026-12-15 UTC worker voice-intent stock lookup (Codex GPT-6.2 Sol, task `task_59f3b24e1591`, `937def55`).
 The running PC bridge selected Bloomberg and returned zero entries for AVAV and ORCL. Bloomberg returned stock IDs
 such as `AVAV US<equity>` and `ORCL US<equity>`, which the bridge dropped before ranking. The bridge now converts
