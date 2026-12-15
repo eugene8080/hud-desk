@@ -132,7 +132,7 @@ test('glasses widths in nine languages: menu rows, the review instructions, stat
   const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
   for (const lang of LANGS) inLang(lang, () => {
     // Long-press rows: 210 px and 32 bytes; 180 px, as the simulator cut a 209 px German row (2026-12-02).
-    for (const label of ['aiCalendarOn', 'aiCalendarOff', 'aiEventReviewMenu'].map(key => i18n.t(key))) {
+    for (const label of ['aiCalendarOn', 'aiCalendarOff', 'aiEventReviewMenu', 'aiMailOn', 'aiMailOff'].map(key => i18n.t(key))) {
       expect(w(label) <= 180 && utf8(label) <= 32, `${lang}: menu '${label}' ${w(label)} px ${utf8(label)} B`);
     }
     // The review page's instruction row, native and in every pixel font.
@@ -142,7 +142,7 @@ test('glasses widths in nine languages: menu rows, the review instructions, stat
         expect(fine.fineCells(hint, font) <= fine.fineLayout(font).columns - fine.fineCells(' ', font), `${lang} ${font}: '${hint}'`);
       }
     }
-    for (const note of ['aiCalendarOn', 'aiCalendarOff', 'aiEventAddedNote', 'aiEventCancelledNote', 'aiEventAlreadyAdded'].map(key => i18n.t(key))) {
+    for (const note of ['aiCalendarOn', 'aiCalendarOff', 'aiEventAddedNote', 'aiEventCancelledNote', 'aiEventAlreadyAdded', 'aiMailOn', 'aiMailOff'].map(key => i18n.t(key))) {
       expect(w(`  ${note}`) <= noteRoom(), `${lang}: note '${note}' ${w(`  ${note}`)} of ${noteRoom()} px`);
     }
     expect(w(cal.calendarMark()) <= 140, `${lang}: mark '${cal.calendarMark()}'`);

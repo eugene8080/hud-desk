@@ -347,6 +347,10 @@ let localCloudAiOffered = false;
 let aiChatEngineOffered = false;
 type AiCalendarView = { chatId: string; on: boolean; available: boolean; event: AiEvent | null };
 let aiCalendarView: AiCalendarView | null = null;
+// Mail and messages in AI Chat (2026-12-15; docs/ai-chat.md): capabilities.aiMail, and the open chat's switch and
+// whether the bridge has mail or Beeper (from each read of its detail, like the Calendar view).
+let aiMailOffered = false;
+let aiMailView: { chatId: string; on: boolean; available: boolean } | null = null;
 // Proposals whose review page has opened by itself once: it does not open again; the menu reopens it.
 const aiEventsOpened = new Set<string>();
 // The review of one proposed event, shared by the glasses page and the phone card: one send ID for both, so a
@@ -725,7 +729,7 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiMail?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
 
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
@@ -736,6 +740,7 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
     .filter((id): id is GlassModule => ['coding', 'email', 'chat', 'reader', 'ai'].includes(id)));
   // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
   if (capabilities && (capabilities.aiCalendar === true) !== aiCalendarOffered) { aiCalendarOffered = capabilities.aiCalendar === true; phone?.render(); }
+  if (capabilities) aiMailOffered = capabilities.aiMail === true;
   if (capabilities && (capabilities.localCloudAi === true) !== localCloudAiOffered) {
     localCloudAiOffered = capabilities.localCloudAi === true;
     phone?.render();
@@ -1739,7 +1744,7 @@ function readerMenu(screen: TextScreen) {
       ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }]
       : bridgeAway && aiSource(screen) ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => needsPcNotice(screen, tr('aiAsk'), up) }] : []),
     ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
-      ? [...aiEngineMenu(screen), ...aiCalendarMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
+      ? [...aiEngineMenu(screen), ...aiCalendarMenu(screen), ...aiMailMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
   ];
   // The firmware accepts at most ten items and 32 UTF-8 bytes per name (AI Chat included:
   // 'Engine: Antigravity Gemini 4 Hydrogen · Low' is 44 bytes and the glasses reject the page).
@@ -5882,6 +5887,7 @@ function confirmAiDelete(chat: AiSummary, back: () => void, deleted: () => void)
 // (Its state is declared near the top, with aiSupported: the phone may read it during start-up.)
 
 function noteAiCalendar(chatId: string, chat: AiDetail, showOnGlasses = true) {
+  aiMailView = { chatId, on: chat.mail === true, available: chat.mailAvailable === true };
   const event = pendingEvent(chat.history);
   const next: AiCalendarView = { chatId, on: chat.calendar === true, available: chat.calendarAvailable === true, event };
   aiCalendarView = next;
@@ -5926,6 +5932,27 @@ function aiCalendarMenu(screen: TextScreen) {
   ];
 }
 const AI_CALENDAR_MENU_ID = 1130, AI_EVENT_MENU_ID = 1131;
+
+// Mail and messages (2026-12-15): the chat's switch, offered while the bridge has mail or Beeper (or to switch an
+// 'on' chat off). The next question then searches the user's mail and chats, read only (bridge/ai-mail.mjs).
+function aiMailMenu(screen: TextScreen) {
+  const chatId = screen.reader!.coding!.handle.slice(3);
+  const view = aiMailView?.chatId === chatId ? aiMailView : null;
+  if (!aiMailOffered || !view || (!view.available && !view.on)) return [];
+  return [{ id: AI_MAIL_MENU_ID, label: tr(view.on ? 'aiMailOn' : 'aiMailOff'), run: () => toggleAiMail(screen, chatId, !view.on) }];
+}
+const AI_MAIL_MENU_ID = 1134;
+async function toggleAiMail(screen: TextScreen, chatId: string, on: boolean) {
+  let note: string;
+  try {
+    const chat = await aiDesk.chatMail(chatId, on);
+    aiMailView = { chatId, on: chat.mail === true, available: chat.mailAvailable === true };
+    note = tr(on ? 'aiMailOn' : 'aiMailOff');
+  } catch (e) { note = aiError((e as Error).message); }
+  if (current !== screen) return;
+  await show(screen);
+  if (current === screen) void writePanel(statusNote(note), () => current === screen);
+}
 
 // The switch applies to the next question; the page is shown again so the menu row says the new state.
 async function toggleAiCalendar(screen: TextScreen, chatId: string, on: boolean) {

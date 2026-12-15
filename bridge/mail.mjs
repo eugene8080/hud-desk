@@ -66,6 +66,22 @@ export function pdfParts(payload) {
   return found;
 }
 
+// The other named attachments of a message (2026-12-15, AI Chat's read_mail tool: bridge/ai-mail.mjs): name and MIME
+// type of each part with a file name that is neither a picture nor a PDF (those are listed as images and pdfs). Names only;
+// nothing is downloaded.
+export function otherAttachments(payload) {
+  const found = [];
+  (function walk(part) {
+    if (!part || found.length >= 20) return;
+    if (part.filename && !isPdfPart(part) && !/^image\//i.test(part.mimeType ?? '')) {
+      found.push({ name: cleanName(part.filename).split(/[\\/]/).at(-1) || 'attachment',
+        type: String(part.mimeType ?? '').replace(/[^\w.+/-]/g, '').slice(0, 80) || 'application/octet-stream' });
+    }
+    for (const child of part.parts ?? []) walk(child);
+  })(payload);
+  return found;
+}
+
 // A message's pictures and its text with [[img:N]] where they appear (Eugene, 2026-11-27:
 // newsletter images did not show). N indexes the returned list: attached and inline (cid:) parts,
 // then pictures the HTML links to (remote: K, the K-th <img> tag). Pictures the HTML marks as 48 px
@@ -522,9 +538,11 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
         subject: header(messages[0] ?? {}, 'subject'),
         messages: messages.map(m => {
           const { text, images, pdfs } = messageWithPictures(m.payload, header(m, 'subject'));
+          const files = otherAttachments(m.payload);
           return {
             id: m.id, from: parseFrom(header(m, 'from')), to: header(m, 'to'), cc: header(m, 'cc'),
             date: dateOf(m), text, ...(images.length && { images }), ...(pdfs.length && { pdfs }),
+            ...(files.length && { attachments: files }),
           };
         }),
       };

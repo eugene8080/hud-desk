@@ -118,7 +118,11 @@ const errors = new Map<string, Key>([
   ['calendar not connected', 'aiCalendarNotConnected'], ['calendar sign-in expired', 'aiCalendarSignIn'],
   ['calendar api off', 'aiCalendarApiOff'], ['calendar unavailable', 'aiCalendarUnavailable'], ['calendar busy', 'aiCalendarBusy'],
   ['calendar refused', 'aiCalendarRefused'],
+  // Mail and messages (2026-12-15): switched on where the bridge has no mail or Beeper, or in a phone-only chat.
+  ['mail unavailable', 'aiMailUnavailable'],
 ]);
+// '[Mail]', before a question that carried Mail and messages (2026-12-15), after any '[Calendar]'.
+export const mailMark = () => `[${t('aiMailMark')}]`;
 // A code the app knows gets its own sentence. Any other message (a network failure, an HTTP status, an exception
 // from the reader) keeps its reason after 'AI chat failed', so the glasses never show the bare title (2026-12-08:
 // a new Antigravity chat opened with 'AI chat failed' and no reason).
@@ -193,7 +197,7 @@ export function aiTranscript(chat: AiDetail, showEngineChange = false) {
       text += t('aiEngineNow', aiStatusModel(changes[changeIndex++]));
     }
   };
-  for (const [index, { role, content, engine, model, effort, modelLabel, notice, webFallbackReason, calendar, event, eventError, documentMode, autoModel }] of chat.history.entries()) {
+  for (const [index, { role, content, engine, model, effort, modelLabel, notice, webFallbackReason, calendar, mail, event, eventError, documentMode, autoModel }] of chat.history.entries()) {
     addChanges(index);
     if (text) text += '\n\n';
     // Use the stored role so Markdown quotes inside a question or answer never become reply anchors.
@@ -217,7 +221,7 @@ export function aiTranscript(chat: AiDetail, showEngineChange = false) {
     }
     // Calendar (2026-12-02): a question that carried the calendar starts with '[Calendar]'; an answer that proposed
     // an event ends with the event and what became of it (or why the bridge refused it).
-    const mark = role === 'user' && calendar ? calendarMark() + ' ' : '';
+    const mark = (role === 'user' && calendar ? calendarMark() + ' ' : '') + (role === 'user' && mail ? mailMark() + ' ' : '');
     const tail = role !== 'assistant' ? '' : event ? eventTranscriptLine(event) : eventError ? eventRefusedLine(eventError) : '';
     const byline = role === 'assistant' && engine ? aiEngineModelLabel({ engine, model: model ?? '', effort, modelLabel }) : '';
     text += `${role === 'user' ? '/' : '>'} ${mark}${note}${[content, tail, byline].filter(Boolean).join('\n')}`;
@@ -225,7 +229,7 @@ export function aiTranscript(chat: AiDetail, showEngineChange = false) {
   addChanges(chat.history.length);
   if (chat.pending) {
     const progress = aiDocumentProgress(chat);
-    text += (text ? '\n\n' : '') + '/ ' + (chat.pendingCalendar ? calendarMark() + ' ' : '') +
+    text += (text ? '\n\n' : '') + '/ ' + (chat.pendingCalendar ? calendarMark() + ' ' : '') + (chat.pendingMail ? mailMark() + ' ' : '') +
       chat.pending + (progress ? '\n' + progress : '');
   }
   if (chat.error) text += (text ? '\n\n' : '') + aiTurnFailure(chat);
