@@ -507,7 +507,7 @@ test('watch quotes the selected message and sends only the offered reactions', a
   const { post, writes, logs } = await serve(t);
   const target = { id: 'chat-2', msg: '$fixture:example.test' };
   const text = 'Private fixture reply 😀';
-  const keys = ['👍', '🙏', '🙂', '😄', '😂', '😉', '😞', '😢'];
+  const keys = ['👍', '🙏', '🙂', '😄', '😂', '😉', '😞', '😢', '👆'];
   assert.deepEqual(WATCH_REACTION_KEYS, keys);
   const reply = { ...target, text: `  ${text}  ` };
   assert.equal((await post('chat/reply', reply, { bearer: '' })).status, 401);
@@ -522,6 +522,7 @@ test('watch quotes the selected message and sends only the offered reactions', a
     ['react', { ...target, msg: '..', key: keys[0] }],
     ['react', { ...target, key: '😭' }],
     ['react', { ...target, key: '👍🏽' }],
+    ['react', { ...target, key: '👆️' }],
     ['react', { ...target, key: ['👍'] }],
     ['react', { ...target, extra: true }],
   ]) {

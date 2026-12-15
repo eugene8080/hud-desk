@@ -239,7 +239,7 @@ Send `{ "id": "<chat id>", "msg": "<message id>", "text": "<reply>" }` to quote 
 
 ### `POST /api/watch/chat/react`
 
-Send `{ "id": "<chat id>", "msg": "<message id>", "key": "👍" }`. The allowed keys in picker order are 👍 🙏 🙂 😄 😂 😉 😞 😢. Any other key returns 400 `bad-request`. The bridge sends `{ "reactionKey": "<key>" }` to Beeper's `POST /v1/chats/{chatID}/messages/{messageID}/reactions`. The response is `{ "ok": true }` once Beeper confirms it queued the reaction.
+Send `{ "id": "<chat id>", "msg": "<message id>", "key": "👍" }`. The allowed keys in picker order are 👍 🙏 🙂 😄 😂 😉 😞 😢 👆 (U+1F446, no variation selector). Any other key returns 400 `bad-request`. The bridge sends `{ "reactionKey": "<key>" }` to Beeper's `POST /v1/chats/{chatID}/messages/{messageID}/reactions`. The response is `{ "ok": true }` once Beeper confirms it queued the reaction.
 
 ### `POST /api/watch/chat/read`
 
