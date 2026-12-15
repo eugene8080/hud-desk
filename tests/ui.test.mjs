@@ -193,6 +193,9 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-s
 const readerNewsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-news.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: readerNewsExports, require: name => ({ './i18n': i18nExports, './session-list': listExports })[name] });
+const newsViewExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/news-view.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: newsViewExports, require: () => i18nExports });
 // Reader list tabs (2026-12-07): '[Saved {n}]  News {n}  PC'.
 const readerTabsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-tabs.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
@@ -420,6 +423,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './reader-news': readerNewsExports,
     './reader-tabs': readerTabsExports,
     './reader-mirror': readerMirrorExports,
+    './news-view': newsViewExports,
     './offline-store': offlineStoreExports,
     './offline-sync': offlineSyncExports,
     './slash': slashExports,
@@ -14250,6 +14254,47 @@ test('Reader feed counts sum to the tab count and fall after opening a ready art
   assertCounts(undefined, 2);
 });
 
+test('Reader Sort / Filter uses the same persisted feed view on the glasses and phone', async () => {
+  const docs = readerFixture();
+  const papers = [
+    { id: NEWS_FEED, name: 'Zeta Wire', access: 'subscription', unread: 0, ready: 3, refreshedAt: 3 },
+    { id: NEWS_FEED_2, name: 'Alpha Gazette', access: 'free-stories', unread: 3, ready: 3, refreshedAt: 1 },
+    { id: 'cccccccccccccccc', name: 'Coastal Daily', access: 'free', unread: 0, ready: 0, refreshedAt: 2 },
+    { id: 'dddddddddddddddd', name: 'Metered Post', access: 'metered', unread: 1, ready: 1 },
+  ];
+  withNews(docs, { feeds: papers });
+  const read = docs.reader.news;
+  docs.reader.news = async () => {
+    const data = await read();
+    return { ...data, canMoveFeeds: true, feeds: data.feeds.map((feed, i) => ({ ...feed, ...papers[i] })) };
+  };
+  const h = await moduleHarness({ capabilities: { modules: ['reader'], readerNews: 4 },
+    storage: { module: 'reader' }, reader: docs.reader });
+  const mirror = () => h.phoneState.mirror;
+  const names = () => Array.from(mirror().rows, row => row.title);
+  assert.deepEqual(names(), ['Zeta Wire', 'Alpha Gazette', 'Coastal Daily']);
+  await h.menu(1149);
+  await h.pickRow(1); // Sort feeds
+  await h.pickRow(2); // Most unread
+  assert.deepEqual(names(), ['Alpha Gazette', 'Zeta Wire', 'Coastal Daily']);
+  assert.equal(mirror().rows[0].paper, undefined);
+  assert.equal(mirror().tabs[0].count, 3);
+  assert.equal(JSON.parse(h.storage.get('reader-news-view')).feedSort, 'unread');
+  await mirror().newsControls.apply({ feedSort: 'fetched', feedFilter: 'ready' });
+  assert.deepEqual(names(), ['Zeta Wire', 'Alpha Gazette']);
+  assert.deepEqual(readerRows(h).slice(1), ['Zeta Wire', 'Alpha Gazette {3}']);
+  await mirror().newsControls.apply({ feedSort: 'name', feedFilter: 'free' });
+  assert.deepEqual(names(), ['Alpha Gazette', 'Coastal Daily']);
+  await mirror().newsControls.apply({ feedFilter: 'subscription' });
+  assert.deepEqual(names(), ['Zeta Wire']);
+  await mirror().newsControls.apply({ feedFilter: 'metered' });
+  assert.equal(mirror().tab, 'metered');
+  assert.deepEqual(Array.from(mirror().newsControls.fields), ['feedSort', 'feedFilter', 'headlineSort', 'headlineFilter']);
+  await mirror().newsControls.apply({ headlineSort: 'unread', headlineFilter: 'ready' });
+  assert.equal(JSON.parse(h.storage.get('reader-news-view')).headlineFilter, 'ready');
+  assert.deepEqual(names().slice(-1), ['Markets open higher'], 'older bridge fallback filters before paging');
+});
+
 test('offline Reader keeps cached metered headlines in their own tab', async () => {
   const seed = await seededPhoneCopy(async store => {
     for (const [id, title] of [['wire', 'Wire headline'], ['post', 'Post headline']]) {
@@ -15337,7 +15382,7 @@ test('News headline list: long-press has Font, Extra dimming and Fetch again; Ba
   await readerTabTo(h); // Saved -> News
   await h.pickRow(2); // the Wire feed: its headline list (a pickHead list)
   assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, [1115, 'Fetch again'], KEYS_MENU_ROW]);
+  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, [1115, 'Fetch again'], [1149, 'Sort / Filter'], KEYS_MENU_ROW]);
   for (let i = 0; i < 3; i++) await h.scroll('down');
   assert.equal(cursorRow(h), 4, 'the cursor is on the fourth headline');
   // Back out of Compare fonts: the same list, the same row.

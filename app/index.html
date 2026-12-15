@@ -905,6 +905,11 @@
       .card-h.has-tool { position: relative; }
       .card-toggle .tool-slot { flex: none; width: var(--tap); height: var(--tap); }
       .card-h.has-tool > .card-tool { position: absolute; top: 50%; right: calc(20px + 8px); transform: translateY(-50%); z-index: 1; }
+      #docs-card .card-h:has(#docs-news-view:not([hidden])) .tool-slot { width: calc(2 * var(--tap) + 4px); }
+      #docs-card .card-h > #docs-news-view { right: calc(20px + 12px + var(--tap)); }
+      #docs-news-view.on { background: var(--sel-bg); color: var(--sel-ink); }
+      .news-view-sheet label { display: grid; gap: 4px; margin-block: var(--gap); }
+      .news-view-sheet select { min-height: var(--tap); margin: 0; }
       .card-toggle {
         display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); margin: 0; padding: 0;
         color: var(--text); background: none; border: 0; border-radius: var(--r-ctl); font: inherit; text-align: left;
@@ -1117,7 +1122,7 @@
            per PDF the conversions the bridge offers (Claude and Codex ask first). phone.ts fills it; every
            value from the PC is textContent. -->
       <section class="card" id="docs-card" aria-labelledby="docs-title" hidden>
-        <header class="card-h has-tool"><h4 class="card-t"><button type="button" class="card-toggle" id="docs-toggle" aria-expanded="false" aria-controls="docs-fold"><span class="card-tt" id="docs-title">Documents</span><span class="tool-slot" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="docs-refresh" class="icon-btn card-tool" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <header class="card-h has-tool"><h4 class="card-t"><button type="button" class="card-toggle" id="docs-toggle" aria-expanded="false" aria-controls="docs-fold"><span class="card-tt" id="docs-title">Documents</span><span class="tool-slot" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="docs-news-view" class="icon-btn card-tool" aria-label="Sort / Filter" data-i18n-aria="newsSortFilter" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button><button type="button" id="docs-refresh" class="icon-btn card-tool" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
         <div id="docs-fold" hidden>
           <!-- phone-mirror-reader (2026-12-07): the glasses' Reader tabs (Clipped / Feed / PC Library) and the page range; phone.ts fills both. -->
           <div id="docs-tabs" class="seg" role="tablist" hidden></div>

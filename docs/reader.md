@@ -216,6 +216,13 @@ screen." The phone's Reader page Documents card shows the list the glasses' Read
   unread count, access label or budget, and move arrows. The access label uses its short form when space is tight,
   then the name shortens if needed. The range of the glasses page (`1-7 of 23`) is under the title.
   The card shows the glasses' page only; the glasses' page turns move it.
+- **Sort / Filter**: use the button beside Refresh on the phone or the long-press action on the glasses. The phone
+  saves the choices and both surfaces use them. Sort papers by your saved order, most unread, last successful feed fetch,
+  or name. Filter to papers with unread articles, with at least one ready article, or by access. Choosing Metered
+  opens the Metered tab when available. Subscribed and Free open Feed. Free includes papers offering free stories.
+  The move arrows are available in the unfiltered saved order. Inside a paper, choose feed order, newest first,
+  or unread first, and show all, unread, or ready headlines. An unread headline is ready and has never been opened.
+  A single paper shown directly under the tab offers both sets of controls. The tab's unread total covers all its feeds.
 - **Tap**: a document row opens on the glasses (as before). Any other row runs the click the glasses run (open a paper, a
   folder, a headline, a library file). The glasses go to the Reader module first when they are elsewhere.
 - **Tabs**: a segmented control with the glasses' order, counts and allowance (`Feed 5`, `Metered 3/10`, `Clipped 2`, `PC Library`); tabs the glasses
@@ -1916,8 +1923,10 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
     browser freshness window.
   - `GET /api/reader/news/list?feed=<id>&page=<n>[&size=1..40]` -> `{ ok: true, feed: { id, name }, items: [{ key, title,
     state: 'ready'|'fetching'|'failed'|'partial'|'subscriber'|'new', publishedAt?, id? }], hasMore, total, refreshedAt,
-    error? }`: the feed's order; items that left the feed and, with 'Only articles I can read', subscriber-only items
-    are not listed. `id`: the Reader document (`GET /api/reader/item`, `/doc`, the position routes work on it).
+    error?, viewApplied? }`. The default keeps the feed's order. Optional `sort=unread|newest` and `filter=unread|ready`
+    run before pagination and the response includes `viewApplied: true`. The app can apply the same view to the
+    bounded feed listing from an older bridge. Items that left the feed and, with 'Only articles I can read',
+    subscriber-only items are omitted. `id` identifies the Reader document (`GET /api/reader/item`, `/doc`, the position routes).
   - `POST /api/reader/news/open` `{ feed, item }` -> `{ ok: true, id, state }`: the headline's document; one with none, or a
     failed one, is fetched now (ahead of the preload). 404 `not found`.
   - `POST /api/reader/news/preview` `{ feed, item, label }` -> `{ ok: true, id }`: the feed's description as a short text
