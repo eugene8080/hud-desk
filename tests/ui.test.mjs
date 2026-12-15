@@ -7836,7 +7836,7 @@ test('phone keyboard button: red from the start, dashed wait when armed, green w
   // 2026-11-30 (Eugene: "next to the home button ... just make it go from grey to green"); 2026-12-07:
   // red fill whenever keys are not arriving, from the first start. The button is a
   // header tab whose label is an icon; the state text is its title (and aria-label), and the hint
-  // shows it while armed and for a few seconds once keys arrive.
+  // shows it while armed and briefly when keys start or stop arriving.
   const h = await harness(2);
   const button = h.elements.get('key-focus');
   const hint = h.elements.get('key-hint');
@@ -7864,8 +7864,13 @@ test('phone keyboard button: red from the start, dashed wait when armed, green w
   h.blur();
   assert.equal(button.className, 'tab key warn', 'off again on blur: red');
   assert.equal(button.title, 'BT keyboard not connected: tap');
-  assert.equal(hint.hidden, true);
-  assert.ok(![...h.timeouts.values()].some(t => t.delay === 4000), 'no hint timer left');
+  assert.equal(hint.hidden, false, 'the warning is visible after keys stop');
+  assert.equal(hint.textContent, button.title, 'the warning fits in the same status row');
+  const [warningId, hideWarning] = [...h.timeouts].find(([, t]) => t.delay === 4000);
+  h.timeouts.delete(warningId);
+  hideWarning.fn();
+  assert.equal(hint.hidden, true, 'the warning goes after 4 s');
+  assert.equal(button.className, 'tab key warn', 'the button keeps the warning color');
   // A key that arrives without a press also shows it works.
   await h.keyup('k');
   assert.equal(button.className, 'tab key on');
