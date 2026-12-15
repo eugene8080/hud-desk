@@ -110,9 +110,10 @@ test('every language has every English key, the same {N} placeholders, HTML tags
       assert.equal(tags(d[key]), tags(en[key]), `${where} HTML tags`);
       for (const name of NAMES) if (en[key].includes(name)) assert.ok(d[key].includes(name), `${where} keeps '${name}'`);
       // The keys page writes arrows for the arrow keys in some languages ('↓ ↑' for 'Down Up').
-      // The browser-site hint uses “Enter” as a verb.
+      // The browser-site hint and licence button use “Enter” as a verb.
       if (key !== 'keysAll') {
-        const keyCopy = value => key === 'readerBrowserHelp' ? value.replace(/^Enter one domain /, 'One domain ') : value;
+        const keyCopy = value => key === 'readerBrowserHelp' ? value.replace(/^Enter one domain /, 'One domain ')
+          : key === 'hudLicenceEnterKey' ? value.replace(/^Enter /, '') : value;
         assert.equal(keyNames(keyCopy(d[key])), keyNames(keyCopy(en[key])), `${where} key names`);
       }
     }

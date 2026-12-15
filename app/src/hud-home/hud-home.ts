@@ -9,7 +9,7 @@ import type { HudDesign, HudRenderer } from './hud-pure.mjs';
 import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, type QuotaLike } from './hud-feed';
 import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
-import { DEFAULT_HUD_STYLE, OFFERED_HUD_STYLES, UNRELEASED_HUD_STYLES, hudStyles, type HudStyle, type HudStyleId } from './styles';
+import { DEFAULT_HUD_STYLE, OFFERED_HUD_STYLES, PREMIUM_HUD_STYLES, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { paintHudJarvisTiles, spinPrismJarvisTile, type HudJarvisState } from './styles/jarvis-panel';
 import { hudTextFilter } from './hud-fonts';
 import { applyOverrides, bandOrderOf, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, jarvisLookOf, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
@@ -133,8 +133,9 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
   const bootstrap = hudRenderer(HUD_DESIGN as HudDesign);
   const hud: HudRenderer = hudRenderer(bootstrap.validateDesign(HUD_DESIGN));
   const textFilter = hudTextFilter(Object.values(hud.FONTS));
-  const installed = hudStyles(hud, styleIds ?? [...OFFERED_HUD_STYLES, ...UNRELEASED_HUD_STYLES]);
+  const installed = hudStyles(hud, styleIds ?? [...OFFERED_HUD_STYLES, ...PREMIUM_HUD_STYLES]);
   const released = styleIds ? installed : installed.slice(0, OFFERED_HUD_STYLES.length);
+  const releasedIds = new Set(released.map(s => s.id));
   let available = released;
   const overridesOf = new Map<HudStyleId, HudOverrides>(installed.map(s => [s.id, {}]));
   let current: HudStyle = available.find(s => s.id === DEFAULT_HUD_STYLE) ?? available[0];
@@ -228,8 +229,13 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
     design: () => design,
     styles: () => available,
     installedStyles: () => installed,
-    setShowUnreleasedStyles(on: boolean) {
-      available = on ? installed : released;
+    premiumStyles: () => installed.filter(s => !releasedIds.has(s.id)),
+    setUnlockedPremiumStyles(ids: readonly HudStyleId[]) {
+      const unlocked = new Set(ids);
+      available = [
+        ...released,
+        ...installed.filter(s => !releasedIds.has(s.id) && unlocked.has(s.id)),
+      ];
       return !available.includes(current) && setStyle(DEFAULT_HUD_STYLE);
     },
     style: () => current,
@@ -330,6 +336,34 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
         textSize,
         userLevel: opts.userLevel ?? deps.inkLevel(),
         inkHex: current.design.global.ink,
+      });
+    },
+    previewStyle(id: HudStyleId): HudFrame | null {
+      const target = installed.find(s => s.id === id);
+      if (!target) return null;
+      let canvas = deps.canvas();
+      if (!canvas) canvas = fallback ??= softCanvas();
+      const now = deps.now();
+      const modules = deps.modules();
+      clampBall();
+      const active = modules.indexOf(deps.active());
+      const demoBase = demoDesign(target.design);
+      const drawn = withTempUnit(demoBase, deps.tempUnit?.() ?? 'c');
+      const demo = hudDemoInputs(now, designMarkets(drawn));
+      if (deps.tempUnit?.() === 'f' && demo.weather) {
+        const f = (c?: number) => (c === undefined ? c : Math.round(c * 9 / 5 + 32));
+        demo.weather = { ...demo.weather, unit: 'f', temp: f(demo.weather.temp), feels: f(demo.weather.feels) };
+      }
+      const inp: HudInputs = { now, offsetMinutes: deps.offsetMinutes(), modules, ball: 0, textFilter, ...(active >= 0 && { active }), ...demo };
+      const ov = overridesOf.get(id);
+      return renderStyleFrame(target, hud, canvas, drawn, hudData(drawn, inp), {
+        bridge: true, demo: true, userLevel: 15, now: deps.now,
+        perspective: textPerspectiveOf(ov),
+        bandOrder: bandOrderOf(ov),
+        jarvisLook: jarvisLookOf(ov),
+        textSize,
+        night: nightState(inp).night,
+        crisp: false,
       });
     },
     frame(userLevel = deps.inkLevel(), crisp = false): HudFrame {

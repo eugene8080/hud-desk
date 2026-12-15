@@ -50,7 +50,11 @@ import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
-import { DEMO_CODE, SHOW_UNRELEASED_HUD_STYLES_KEY, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
+import { DEMO_CODE, HUD_LICENCE_KEY, HUD_LICENCE_PICKS_KEY, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
+import {
+  PREMIUM_BUY_URL, PREMIUM_PACK_PRICES, parseLicencePicks, premiumStylePrice,
+  serializeLicencePicks, togglePackPick, verifyLicence, type LicenceResult,
+} from './licence';
 import { applyPage as applyMirrorPage, emptyMirror, isBlank, mirrorBridge, NATIVE_LINE, REDDIT_CONTINUATION_NAME, type MirrorState } from './glasses-mirror';
 import { createGlassesTransport } from './glasses-transport';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
@@ -91,7 +95,7 @@ import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
 import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
-import { HUD_STYLE_KEY, UNRELEASED_HUD_STYLES, hudStylePickerName, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
+import { HUD_STYLE_KEY, PREMIUM_HUD_STYLES, isPremiumHudStyle, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
@@ -511,6 +515,11 @@ let phone: ReturnType<typeof createPhone> | null = null;
 // The phone page's Appearance: Light, Dark or System (app/src/theme.ts), set up once the bridge is up.
 let theme: ReturnType<typeof createTheme> | null = null;
 declare const __APP_VERSION__: string;
+declare const __PUBLIC_ONLY_BUILD__: boolean | undefined;
+const PUBLIC_ONLY_BUILD = typeof __PUBLIC_ONLY_BUILD__ !== 'undefined' && __PUBLIC_ONLY_BUILD__;
+const hasPremiumHudStyles = () => !PUBLIC_ONLY_BUILD && PREMIUM_HUD_STYLES.length > 0;
+let hudLicenceResult: LicenceResult | null = null;
+let hudLicencePicks: string[] = [];
 
 // A phone change redraws whichever filter-dependent glasses page is showing.
 function refreshGlasses() {
@@ -4353,24 +4362,90 @@ async function redrawHudStyle() {
   await show(s, false, true);
 }
 
-async function setShowUnreleasedHudStyles(toggle: HTMLInputElement) {
-  const on = toggle.checked;
-  toggle.disabled = true;
-  try {
-    const fellBack = hudHome.setShowUnreleasedStyles(on);
-    const saveFallback = fellBack ? prefs.set(HUD_STYLE_KEY, hudHome.style().id) : Promise.resolve();
-    if (!on && headMotionSession) closeHeadMotionTest();
-    syncHeadMotionHud(false);
-    const refreshPicker = hudStylePicker && current === hudStylePicker.screen ? hudStylePicker.refresh() : undefined;
-    await Promise.all([
-      saveFallback.catch(e => diag(String(e))),
-      prefs.set(SHOW_UNRELEASED_HUD_STYLES_KEY, on ? 'on' : 'off').catch(e => diag(String(e))),
-      refreshPicker,
-      redrawHudStyle(),
-    ]);
-  } finally {
-    toggle.disabled = false;
+async function applyHudEntitlements(result: LicenceResult | null, picks: string[]) {
+  hudLicenceResult = result;
+  hudLicencePicks = picks;
+  const unlocked = hasPremiumHudStyles() && result?.ok ? result.unlockedStyles : [];
+  const fellBack = hudHome.setUnlockedPremiumStyles(unlocked);
+  const saveFallback = fellBack ? prefs.set(HUD_STYLE_KEY, hudHome.style().id) : Promise.resolve();
+  if (headMotionSession && !privateHudStyle(hudHome.style().id)?.motion) closeHeadMotionTest();
+  syncHeadMotionHud(false);
+  const refreshPicker = hudStylePicker && current === hudStylePicker.screen ? hudStylePicker.refresh() : undefined;
+  await Promise.all([
+    saveFallback.catch(e => diag(String(e))),
+    refreshPicker,
+    redrawHudStyle(),
+  ]);
+}
+
+async function activateHudLicence(raw: string): Promise<LicenceResult> {
+  if (!hasPremiumHudStyles()) return { ok: false, error: 'unavailable' };
+  const cleaned = raw.replace(/\s+/g, '');
+  if (!cleaned) return { ok: false, error: 'empty' };
+  const res = await verifyLicence(cleaned, {
+    installedPremiumIds: PREMIUM_HUD_STYLES,
+    picks: hudLicencePicks,
+  });
+  if (!res.ok) return res;
+  const nextPicks = res.mode === 'pack' ? res.picks : [];
+  await prefs.set(HUD_LICENCE_KEY, cleaned).catch(() => {});
+  await prefs.set(HUD_LICENCE_PICKS_KEY, serializeLicencePicks(nextPicks)).catch(() => {});
+  await applyHudEntitlements(res, nextPicks);
+  return res;
+}
+
+async function removeHudLicence(): Promise<void> {
+  await prefs.set(HUD_LICENCE_KEY, '').catch(() => {});
+  await prefs.set(HUD_LICENCE_PICKS_KEY, '').catch(() => {});
+  await applyHudEntitlements(null, []);
+}
+
+async function toggleHudPackPick(styleId: string): Promise<{ ok: boolean; reason?: 'limit' | 'unknown' }> {
+  if (!hasPremiumHudStyles() || !hudLicenceResult?.ok || hudLicenceResult.mode !== 'pack') {
+    return { ok: false, reason: 'unknown' };
   }
+  const toggled = togglePackPick(hudLicencePicks, styleId, hudLicenceResult.packCount, PREMIUM_HUD_STYLES);
+  if (!toggled.ok) return { ok: false, reason: toggled.reason };
+  await prefs.set(HUD_LICENCE_PICKS_KEY, serializeLicencePicks(toggled.picks)).catch(() => {});
+  const nextResult: LicenceResult = {
+    ...hudLicenceResult,
+    picks: toggled.picks,
+    unlockedStyles: toggled.picks,
+  };
+  await applyHudEntitlements(nextResult, toggled.picks);
+  return { ok: true };
+}
+
+function phoneHudLicenceView() {
+  if (!hasPremiumHudStyles()) return null;
+  if (!hudLicenceResult) {
+    return {
+      status: 'none' as const,
+      unlockedIds: [] as readonly string[],
+      buyUrl: PREMIUM_BUY_URL,
+      packPrices: PREMIUM_PACK_PRICES,
+    };
+  }
+  if (!hudLicenceResult.ok) {
+    return {
+      status: 'error' as const,
+      error: hudLicenceResult.error,
+      unlockedIds: [] as readonly string[],
+      buyUrl: PREMIUM_BUY_URL,
+      packPrices: PREMIUM_PACK_PRICES,
+    };
+  }
+  return {
+    status: 'active' as const,
+    shortId: hudLicenceResult.shortId,
+    mode: hudLicenceResult.mode,
+    unlockedIds: hudLicenceResult.unlockedStyles,
+    packCount: hudLicenceResult.packCount,
+    picks: hudLicenceResult.picks,
+    expiresAt: hudLicenceResult.payload.exp,
+    buyUrl: PREMIUM_BUY_URL,
+    packPrices: PREMIUM_PACK_PRICES,
+  };
 }
 
 async function setHudTextSize(size: HudTextSize) {
@@ -4665,8 +4740,7 @@ function showHudStyles(owner: Screen, up?: Up) {
   const styles = hudHome.styles();
   if (styles.length < 2) return;
   const selected = styles.findIndex(style => style.id === hudHome.style().id);
-  const unreleased = tr('hudStyleUnreleased');
-  const labels = styles.map((style, i) => `${i === selected ? '[x]' : '[ ]'} ${hudStylePickerName(style, unreleased)}`);
+  const labels = styles.map((style, i) => `${i === selected ? '[x]' : '[ ]'} ${style.name}`);
   let choosing = false;
   const shown = showTextPicker(owner, labels, selected, i => {
     const picker = current;
@@ -13223,13 +13297,25 @@ async function loadPreferences() {
   const bootAnimSwitch = $('boot-anim');
   if (bootAnimSwitch) bootAnimSwitch.checked = bootAnimOn;
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
-  const showUnreleased = await prefs.get(SHOW_UNRELEASED_HUD_STYLES_KEY) === 'on';
-  const unreleasedSwitch = document.getElementById('show-unreleased-hud-styles') as HTMLInputElement | null;
-  if (unreleasedSwitch) {
-    unreleasedSwitch.parentElement?.toggleAttribute('hidden', UNRELEASED_HUD_STYLES.length === 0);
-    unreleasedSwitch.checked = showUnreleased;
+  hudLicenceResult = null;
+  hudLicencePicks = [];
+  if (hasPremiumHudStyles()) {
+    try {
+      const savedLicence = (await prefs.get(HUD_LICENCE_KEY))?.trim() ?? '';
+      hudLicencePicks = parseLicencePicks(await prefs.get(HUD_LICENCE_PICKS_KEY));
+      if (savedLicence) {
+        const res = await verifyLicence(savedLicence, {
+          installedPremiumIds: PREMIUM_HUD_STYLES,
+          picks: hudLicencePicks,
+        });
+        hudLicenceResult = res;
+        if (res.ok && res.mode === 'pack') hudLicencePicks = res.picks;
+      }
+    } catch {
+      hudLicenceResult = { ok: false, error: 'unavailable' };
+    }
   }
-  hudHome.setShowUnreleasedStyles(showUnreleased);
+  hudHome.setUnlockedPremiumStyles(hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : []);
   await restoreHudStylePrefs(prefs, hudHome.installedStyles(), {
     setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
     setStyle: id => { hudHome.setStyle(id); },
@@ -13338,6 +13424,29 @@ async function main() {
     overrides: () => hudHome.overrides(),
     save: saveHudOverrides,
     styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand })),
+    allStyles: () => {
+      if (!hasPremiumHudStyles()) {
+        return hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand }));
+      }
+      const unlocked = new Set(hudHome.styles().map(s => s.id));
+      return hudHome.installedStyles().map(s => {
+        const premium = isPremiumHudStyle(s.id);
+        return {
+          id: s.id,
+          name: s.name,
+          resetLabel: s.resetLabel,
+          perspective: s.perspective,
+          twoBand: s.twoBand,
+          ...(premium && { premium: true, locked: !unlocked.has(s.id), price: premiumStylePrice(s.id) }),
+        };
+      });
+    },
+    previewStyle: id => (hasPremiumHudStyles() ? hudHome.previewStyle(id) : null),
+    licence: phoneHudLicenceView,
+    activateLicence: activateHudLicence,
+    removeLicence: removeHudLicence,
+    togglePackPick: toggleHudPackPick,
+    revealLicence: () => { phone?.revealCard?.('part-licence-fold'); },
     style: () => hudHome.style().id,
     setStyle: setHudStyle,
     textSize: () => hudHome.textSize(),
@@ -13937,9 +14046,6 @@ async function main() {
   });
   document.getElementById('no-pc-test')?.addEventListener('change', event => {
     void setNoPcTest(event.target as HTMLInputElement).catch(e => diag((e as Error).message));
-  });
-  document.getElementById('show-unreleased-hud-styles')?.addEventListener('change', event => {
-    void setShowUnreleasedHudStyles(event.target as HTMLInputElement).catch(e => diag(String(e)));
   });
   $('g2-speed-test').addEventListener('click', () => void openG2SpeedTest());
   $('g2-speed-copy').addEventListener('click', () => void copyG2SpeedResults());
