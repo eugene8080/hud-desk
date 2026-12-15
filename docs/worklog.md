@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.381 (bridge 1.0.381): worker stock-lookup-2 (Codex GPT-6.2 Sol, 4746e25c) merged: glued exchange codes repaired (live Bloomberg: googus -> GOOG US Equity), the selected Markets source always wins (another source only with consent), phonetic name matching and Whisper hints from the watchlist, guided numbered choice, Understanding provider picks among candidates; generated-speech ranking 14/22 -> 21/22. Bridge restarted. Open: Eugene's G2 voice check.
+
 2026-12-15 UTC worker stock-lookup-2 (Codex GPT-6.2 Sol, task `task_c38e3a70b491`). Jarvis now checks the
 selected Markets source first, repairs verified ticker and market joins such as `googus`, and can accept a spoken
 source override or ask a follow-up question. The watchlist, recent opens and a monthly on-demand phone directory help
