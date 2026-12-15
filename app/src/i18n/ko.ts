@@ -377,6 +377,7 @@ export const ko: Record<Key, string> = {
   readerBackgroundLabel: '배경',
   readerHaloLabel: '글자 외곽선',
   bootAnimLabel: '시작 애니메이션',
+  bootAnimNote: '시작 애니메이션으로 첫 화면이 표시되기까지 최대 1.5초가 더 걸릴 수 있습니다.',
   startingHudDesk: 'HUD Desk 시작 중',
   extraDimmingOff: '끔',
   extraDimmingNote: "Even 앱의 밝기 설정보다 HUD Desk 텍스트를 더 어둡게 합니다.",

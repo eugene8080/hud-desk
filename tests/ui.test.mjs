@@ -240,7 +240,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   // The HUD home (2026-12-11) is the start screen by default; these controller tests start on the module list as before
   // (Settings > HUD home off), in both namespaces, unless a test sets 'hud-start' itself.
   const hudDefault = Object.hasOwn(options.storage ?? {}, 'hud-start') ? [] : fixtureDemo ? [['demo:hud-start', 'off']] : [['hud-start', 'off'], ['demo:hud-start', 'off']];
-  const storage = new Map([...hudDefault, ...Object.entries(options.storage ?? {}).map(([key, value]) => [fixtureKey(key), value])]);
+  // Exercise startup animation explicitly. Other controller fixtures use the supported instant-start preference.
+  const bootDefault = options.bootTest ? [] : [[fixtureKey('boot-anim'), 'off']];
+  const storage = new Map([...hudDefault, ...bootDefault, ...Object.entries(options.storage ?? {}).map(([key, value]) => [fixtureKey(key), value])]);
   const stored = fixtureDemo ? {
     get: key => storage.get(fixtureKey(key)),
     *[Symbol.iterator]() { for (const [key, value] of storage) yield [key.replace(/^demo:/, ''), value]; },
@@ -259,8 +261,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const apiTrace = options.apiTrace;
   const trace = name => { apiTrace?.push(name); };
   const diagPages = [];
+  const bootDiagnostics = [];
+  const captureDiag = line => (line.startsWith('[diag] Opening animation') ? bootDiagnostics : diagPages).push(line);
   const stubApi = {
-    diagPage: async line => { diagPages.push(line); return { ok: true }; },
+    diagPage: async line => { captureDiag(line); return { ok: true }; },
     activity: async () => ({ state: 'unknown' }),
     threads: async () => { trace('threads'); return threads; },
     workspaces: async () => options.workspaces ?? [],
@@ -294,10 +298,22 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
     vm.runInNewContext(source, { exports: bridgeClient, require: key => marketModules[key] ?? {}, TextEncoder,
       Uint8Array, URLSearchParams, AbortController, AbortSignal, fetch: options.bridgeFetch });
+    const requestDiagnostic = bridgeClient.api.diagPage;
+    bridgeClient.api.diagPage = line => {
+      if (!line.startsWith('[diag] Opening animation')) return requestDiagnostic(line);
+      captureDiag(line);
+      return Promise.resolve({ ok: true });
+    };
   }
   const { api } = bridgeClient;
   const bridge = {
-    updateImageRawData: async value => { images.push(value); return 'success'; },
+    updateImageRawData: async value => {
+      images.push(value);
+      if (value.containerName === 'boot-jarvis' && options.bootTest?.imageMs) {
+        await new Promise(resolve => setTimeout(resolve, options.bootTest.imageMs));
+      }
+      return 'success';
+    },
     getLocalStorage: async key => {
       const pref = fixtureDemo ? key.replace(/^demo:/, '') : key;
       return storage.get(key) ?? (key === 'code' ? 'demo' : pref === 'recording-mode' ? mode : pref === 'lang' ? 'en' : pref === 'view-provider' ? savedView : pref === 'view-workspaces' ? savedWorkspaces : pref === 'usage-reset-mode' ? savedUsage : pref === 'open-thread' ? savedOpen : '');
@@ -405,7 +421,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './black-cover': blackCoverExports,
     './glasses-mirror': mirrorExports,
     './glasses-transport': glassesTransport,
-    './boot-jarvis': bootJarvisExports,
+    './boot-jarvis': options.bootTest ? {
+      ...bootJarvisExports,
+      createBootJarvisRunner: deps => bootJarvisExports.createBootJarvisRunner({ ...deps, setTimer: setTimeout, clearTimer: clearTimeout }),
+    } : bootJarvisExports,
     './glasses-strip': { ...stripExports, createGlassesStrip: deps => stripExports.createGlassesStrip({ ...deps,
       timers: { setTimeout: options.previewContext ? setImmediate : () => {} },
     }) },
@@ -445,7 +464,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const flush = () => new Promise(resolve => setImmediate(resolve));
   await flush();
   const pickRow = async i => { event({ listEvent: { currentSelectItemIndex: i, eventType: 0 } }); await flush(); };
-  return { api, diagPages, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, bridgeUpdates, storage: stored, timeouts, exited: () => exited, pickRow,
+  return { api, diagPages, bootDiagnostics, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, bridgeUpdates, storage: stored, timeouts, exited: () => exited, pickRow,
     focused: () => focus.id, phoneState, pendingDeletes, validated,
     statusSubscriptions: () => statusSubscriptions,
     deviceStatus: async raw => { deviceStatus(Status.fromJson(raw)); await flush(); },
@@ -15631,18 +15650,20 @@ test('page limits: a chat page the glasses reject with its menu opens with short
   }
 });
 
-test('Jarvis opening animation: unchanged bootstrap, animates while connecting, stops at first screen, respects Dim-14, and switch off matches today', async () => {
-  // 1. Switch ON (default) during paired cold start with realistic network latency:
-  //    pages[0] = unchanged 2-container native bootstrap; pages[1] = 3-container boot animation;
-  //    boot-jarvis frames send during connect and stop cleanly as soon as the first real screen mounts.
+test('Jarvis opening animation keeps the native bootstrap, respects Dim-14, and can be turned off', async () => {
   const hOn = await moduleHarness({
     paired: true,
+    bootTest: { imageMs: 120 },
     capabilitiesDelay: 45,
     capabilities: { modules: ['coding', 'email'] },
     storage: { code: 'eho1.fixture.code', lang: 'en', module: 'coding', 'reader-ink': '1' },
   });
-  const diagOn = await waitDiag(hOn, /\nThreads: 15\nh\d+ t\d+ c\d+ d\d+/);
-  assert.match(diagOn, /^OK \d+ms/);
+  await hOn.visibility('hidden');
+  hOn.pagehide();
+  const diagOn = await waitDiag(hOn, /\nThreads: 15\nh\d+ t\d+ c\d+ d\d+/, { timeout: 2500 });
+  assert.match(diagOn, /^OK \d+ms/m);
+  assert.match(diagOn, /\[diag\] Opening animation target=list .*ack=[1-9]\d* .*stop=first-screen .*phone=visible,visibility-hidden,pagehide/);
+  assert.equal(hOn.bootDiagnostics.length, 1);
   assert.equal(hOn.elements.get('boot-anim').checked, true, 'Opening animation defaults on');
 
   // Bootstrap page (pages[0]) is 100% unchanged: 2 native text containers (HEAD + BODY), no images.
@@ -15689,7 +15710,7 @@ test('Jarvis opening animation: unchanged bootstrap, animates while connecting, 
   await hOn.flush();
   assert.equal(hOn.storage.get('boot-anim'), 'on');
 
-  // 2. Switch OFF: 100% today's behaviour — no boot animation rebuild, no boot-jarvis frames.
+  // With the switch off, the bootstrap goes straight to the real page.
   const hOff = await moduleHarness({
     paired: true,
     capabilitiesDelay: 45,
@@ -15704,30 +15725,25 @@ test('Jarvis opening animation: unchanged bootstrap, animates while connecting, 
   assert.equal(hOff.images.filter(i => i.containerName === 'boot-jarvis').length, 0,
     'switch off sends zero boot-jarvis frames');
   assert.equal(hOff.pages[1].containerTotalNum, 6, 'first real screen follows bootstrap directly');
+  assert.match(hOff.bootDiagnostics[0], /stop=setting-off/);
+});
 
-  // 3. Diagnostics OK startup timing with simulated BLE startup latency: switch ON overlaps bootstrap
-  //    with network connect so start-to-first-screen is <= switch OFF (no startup slow-down).
-  const parseDiagOk = text => {
-    const m = /^OK (\d+)ms[\s\S]*\nh(\d+) t(\d+) c(\d+) d(\d+)/.exec(text);
-    assert.ok(m, `unexpected diagOk: ${text}`);
-    return { total: Number(m[1]), draw: Number(m[5]) };
-  };
-  const hTimedOff = await moduleHarness({
+test('Start on the HUD waits for visible boot frames with a fast bridge', async () => {
+  const trace = [];
+  const h = await moduleHarness({
     paired: true,
-    capabilitiesDelay: 110,
-    capabilities: { modules: ['coding', 'email'] },
-    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'coding', 'boot-anim': 'off' },
+    apiTrace: trace,
+    bootTest: { imageMs: 120 },
+    capabilities: { modules: ['coding'] },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'coding', 'hud-start': 'on' },
   });
-  const timedOff = parseDiagOk(await waitDiag(hTimedOff, /\nThreads: 15\nh\d+ t\d+ c\d+ d\d+/));
-  const hTimedOn = await moduleHarness({
-    paired: true,
-    capabilitiesDelay: 110,
-    capabilities: { modules: ['coding', 'email'] },
-    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'coding', 'boot-anim': 'on' },
-  });
-  const timedOn = parseDiagOk(await waitDiag(hTimedOn, /\nThreads: 15\nh\d+ t\d+ c\d+ d\d+/));
-  assert.ok(timedOn.total <= timedOff.total + 30,
-    `Opening animation must not slow startup (ON=${timedOn.total}ms vs OFF=${timedOff.total}ms)`);
+  await waitDiag(h, /^OK \d+ms/m, { timeout: 2500 });
+  assert.equal(trace.includes('threads'), false);
+  assert.ok(isHudPage(h.pages.at(-1)));
+  const line = h.bootDiagnostics[0];
+  assert.match(line, /target=hud .*rebuild=\d+ms sent=\d+ ack=[1-9]\d* firstAck=\d+ms .*stop=first-screen/);
+  const [, ack, ready] = /firstAck=(\d+)ms .*ready=(\d+)ms/.exec(line);
+  assert.ok(Number(ready) < Number(ack), line);
 });
 
 // Optional integration cases can reuse this controller harness from the local style checkout.

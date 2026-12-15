@@ -377,6 +377,7 @@ export const es: Record<Key, string> = {
   readerBackgroundLabel: 'Fondo',
   readerHaloLabel: 'Halo alrededor de las letras',
   bootAnimLabel: 'Animación de inicio',
+  bootAnimNote: 'La animación de inicio puede retrasar hasta 1,5 segundos la aparición de la primera pantalla.',
   startingHudDesk: 'Iniciando HUD Desk',
   extraDimmingOff: 'No',
   extraDimmingNote: "Oscurece el texto de HUD Desk más allá del ajuste de brillo de Even.",

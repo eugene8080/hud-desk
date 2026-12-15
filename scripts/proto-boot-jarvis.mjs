@@ -48,7 +48,7 @@ export async function analyzeAndGuardBootCapture(name, flatPngBuf) {
     assert.ok(litPixels >= 100,
       `GUARD FAILED (${name}): blank capture (only ${litPixels} lit px across display)`);
   }
-  if (/^(day|night|dim14)-f\d+$/.test(name)) {
+  if (/^(day|night|dim14|slow)-f\d+$/.test(name)) {
     assert.ok(markLitPixels >= 20,
       `GUARD FAILED (${name}): Jarvis mark missing in 144x96 boot box (${markLitPixels} lit px)`);
     assert.ok(textLitPixels >= 40,
@@ -110,7 +110,7 @@ async function runServer() {
   await mkdir(output, { recursive: true });
 
   async function screenshot(name) {
-    assert.match(name, /^(pre-startup|bootstrap|first-screen|(day|night|dim14)-f\d+)$/);
+    assert.match(name, /^(pre-startup|bootstrap|first-screen|slow-hud|(day|night|dim14|slow)-f\d+)$/);
     const response = await fetch(`http://${host}:${simulatorPort}/api/screenshot/glasses`);
     assert.ok(response.ok, `Simulator screenshot ${name}: ${response.status}`);
     const rawBytes = Buffer.from(await response.arrayBuffer());
@@ -175,7 +175,7 @@ async function runServer() {
     composites.push({ input: heroRight, left: 620, top: 86 });
     texts.push(`<text x="24" y="76" fill="#d8f5e0" font-size="13" font-weight="bold" font-family="Consolas,monospace">BOOT ANIMATION · DAY F8 (576×288 1× · 144×96 mark + native text)</text>`);
     texts.push(`<rect x="23" y="85" width="578" height="290" fill="none" stroke="#2c4435"/>`);
-    texts.push(`<text x="620" y="76" fill="#d8f5e0" font-size="13" font-weight="bold" font-family="Consolas,monospace">FIRST REAL SCREEN HANDOFF (replaces boot animation immediately)</text>`);
+    texts.push(`<text x="620" y="76" fill="#d8f5e0" font-size="13" font-weight="bold" font-family="Consolas,monospace">FIRST REAL SCREEN HANDOFF</text>`);
     texts.push(`<rect x="619" y="85" width="578" height="290" fill="none" stroke="#2c4435"/>`);
 
     // Middle grid: 3×3 progression strips (384×120 lockup crops) across Day, Night, and Dim-14 crisp!
@@ -202,11 +202,11 @@ async function runServer() {
     }
 
     const m = result.metrics;
-    const benchSummary = m.timings.map(t => `${t.delayMs}ms net: OFF ${t.offMedianMs}ms vs ON ${t.onMedianMs}ms (${t.onFrames}f)`).join(' · ');
+    const benchSummary = m.timings.map(t => `${t.mode} ${t.startupMs}ms (${t.frames} boot frames)`).join(' · ');
     const footerLines = [
       `Official G2 Simulator 0.9.5 (SIMULATOR SPEED — physical G2 &lt;=192×96 measured ~120–125 ms / ~8 fps; pre-startup screen lit px: ${captureStats['pre-startup'].litPixels})`,
       `Sim 144×96 write: median ${m.simFrameMedianMs} ms · Day mark diff/frame: ${motion.dayMinChangedPx}–${motion.dayMaxChangedPx} px · Dim-14 L1: ${m.dim14L1} px (L2: ${m.dim14L2} px) · maxConcurrent: ${m.maxConcurrent}`,
-      `Start-to-first-screen (sim): ${benchSummary} · Zero frames sent after first screen`,
+      `Simulated timing (${m.bridgeMs} ms bridge, ${m.imageDelayMs} ms injected per image): ${benchSummary}`,
     ];
 
     const bgSvg = Buffer.from(`<svg width="${BW}" height="${BH}" xmlns="http://www.w3.org/2000/svg">
@@ -220,7 +220,7 @@ async function runServer() {
 
     await sharp(bgSvg).composite(composites).png().toFile(`${output}/boot-jarvis-strip.png`);
 
-    // Build animated GIF from flattened opaque RGB PNGs (full 576x288 G2 glasses view, 125ms/frame)
+    // Build the GIF from the measured slow-write run (full 576x288 glasses view).
     // and verify EVERY decoded frame for non-flat HUD content and real mark motion!
     const pyScript = `
 import os
@@ -238,11 +238,13 @@ def load_rgb(name):
         im = im.convert("RGB")
     return im
 
-seq = [("bootstrap", "BOOTSTRAP (unchanged 2-slot native startup)", 240)]
-for i in range(14):
-    phase = "PLOT" if i <= 3 else "TUMBLE + TWIST" if i <= 7 else "IRIS RESOLVE" if i <= 10 else "FROSTED IRIS"
-    seq.append((f"day-f{i}", f"BOOT ANIM F{i}/13 · {phase} ({i*125} ms)", 125))
-seq.append(("first-screen", "FIRST REAL SCREEN (HUD replaces boot immediately)", 1100))
+acks = ${JSON.stringify(m.timings.find(t => t.mode === 'bounded').writes.filter(w => w.captureFrame).map(w => w.ackMs))}
+assert len(acks) >= 5, f"Expected at least five visible slow-write frames, got {len(acks)}"
+seq = [("bootstrap", "Native startup page", acks[0])]
+for i, ack in enumerate(acks):
+    duration = acks[i + 1] - ack if i + 1 < len(acks) else ${m.timings.find(t => t.mode === 'bounded').handoffMs + m.bridgeMs} - ack
+    seq.append((f"slow-f{i}", f"Opening frame {i + 1}/{len(acks)} acknowledged at {ack} ms", max(20, duration)))
+seq.append(("slow-hud", "First screen: Vector Ledger HUD", 1100))
 
 W, H = 576 + 24, 288 + 56
 gif_frames = []
@@ -250,7 +252,7 @@ durations = []
 for name, label, dur in seq:
     canvas = Image.new("RGB", (W, H), (8, 14, 10))
     draw = ImageDraw.Draw(canvas)
-    draw.text((12, 8), "Official G2 Simulator 0.9.5 (SIMULATOR SPEED · 125ms/f ~8fps G2 target)", fill=(220, 245, 228))
+    draw.text((12, 8), "G2 SIMULATED TIMING · 50 ms bridge · 120 ms injected per image", fill=(220, 245, 228))
     draw.text((12, 26), label, fill=(145, 220, 168))
     draw.rectangle((11, 43, 12 + 576, 44 + 288), outline=(44, 72, 54))
     canvas.paste(load_rgb(name), (12, 44))
@@ -274,7 +276,7 @@ for fi in range(check.n_frames):
     lit = int((panel[:, :, 1] >= 40).sum())
     if uniq < 2 or dark < panel.shape[0] * panel.shape[1] * 0.5 or lit < 100:
         raise SystemExit(f"GIF GUARD FAILED frame {fi}: uniq={uniq} dark={dark} lit={lit}")
-    if 1 <= fi <= 14:
+    if 1 <= fi <= len(acks):
         mark = panel[96:192, 96:240, 1]
         if prev_mark is not None:
             d = int((mark != prev_mark).sum())
@@ -282,7 +284,7 @@ for fi in range(check.n_frames):
                 raise SystemExit(f"GIF GUARD FAILED frame {fi}: mark did not animate ({d} px diff)")
             mark_diffs.append(d)
         prev_mark = mark.copy()
-    if fi in (1, 7, 13, 15):
+    if fi in (1, len(acks), len(acks) + 1):
         check.convert("RGB").save(os.path.join(out_dir, f"gif-verify-frame-{fi}.png"))
 
 print(f"GIF_GUARD_OK path={gif_path} bytes={os.path.getsize(gif_path)} frames={check.n_frames} mark_diff_px={min(mark_diffs)}..{max(mark_diffs)}")
