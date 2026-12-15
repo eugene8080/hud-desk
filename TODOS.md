@@ -90,6 +90,17 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ### Other open work
 
+- [ ] **Switch agents mid-session (Eugene, 2026-12-15).** Orca 1.4.302+ can move a chat to another installed agent
+  from its composer (Eugene updated Orca to the latest, 1.4.310). (1) Check whether the new Orca CLI or local pipe exposes
+  the switch; if so add "Switch agent" to the Coding long-press menu on the glasses. (2) A Codex workspace engine for
+  AI Chat (same folder, mail tools, Codex's own scratch) so the engine menu can switch Claude <-> Codex mid-chat.
+  Held: Eugene wants to try Orca's own switch first.
+
+- [ ] **Promo videos for 1.0.300 (2026-12-15).** Tour approved (synced, B-Normal); 4K in %OneDrive%\Documents
+  Personal\HUD Desk exports\Promo 1.0.300\ with youtube-description.txt. Open: Eugene uploads to YouTube; add the
+  link to the FMP draft and the description; FMP affiliate link into the description when FMP sends it; the Short
+  (re-render in B-Normal with synced cuts) when he asks.
+
 - [ ] **Windows temp-file races in tests (2026-12-11).** Under full parallel load with workers running suites:
   tests/markets.test.mjs fails cleanup with ENOTEMPTY (rmdir of a markets-cache temp folder while cache writes
   are still settling) and tests/self-host.test.mjs with EPERM (rename of config.local.json.*.tmp). Both pass alone
