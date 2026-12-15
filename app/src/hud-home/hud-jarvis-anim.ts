@@ -46,13 +46,17 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
   const clearT = deps.clearTimer ?? (id => clearTimeout(id));
   const defaultFrameMs = deps.frameMs ?? VECTOR_LEDGER_JARVIS_FRAME_MS;
 
+  type FrameSource = readonly number[][] | { readonly length: number; at(index: number): number[] };
+
   type AnimState = {
     seq: number;
-    frames: readonly number[][];
+    length: number;
+    frameAt: (index: number) => number[];
     nextIndex: number;
     frameMs: number;
     startedAt: number | null;
     timer: ReturnType<typeof setTimeout> | undefined;
+    onComplete?: () => void;
   };
 
   type LoopState = {
@@ -152,25 +156,32 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
       return { kind: 'immediate', tile };
     }
 
-    // Priority 1b: active finite Jarvis transition (only fine-2; other quadrants stay deferred)
+    // Priority 1b: active finite Jarvis transition (only target tile; other tiles stay deferred)
     if (anim) {
       if (anim.timer !== undefined) return undefined;
       if (anim.startedAt === null) anim.startedAt = now();
       const idx = anim.nextIndex;
-      if (idx >= anim.frames.length) {
+      if (idx >= anim.length) {
+        const done = anim.onComplete;
         anim = undefined;
+        if (done) try { done(); } catch (err) { deps.onError?.(err); }
         return pickNext();
       }
       // Ack-paced catch-up: drop skipped intermediate frames if BLE lagged, ALWAYS landing the final frame.
       const elapsed = Math.max(0, now() - anim.startedAt);
-      const dueIdx = Math.min(anim.frames.length - 1, Math.floor(elapsed / anim.frameMs));
+      const dueIdx = Math.min(anim.length - 1, Math.floor(elapsed / anim.frameMs));
       const chosen = Math.max(idx, dueIdx);
       if (chosen > idx) droppedFrames += chosen - idx;
       anim.nextIndex = chosen + 1;
-      const tile = anim.frames[chosen];
-      const isFinal = chosen === anim.frames.length - 1;
+      const tile = anim.frameAt(chosen);
+      const isFinal = chosen === anim.length - 1;
       if (samePixels(lastAcked, tile)) {
-        if (isFinal) { anim = undefined; return pickNext(); }
+        if (isFinal) {
+          const done = anim.onComplete;
+          anim = undefined;
+          if (done) try { done(); } catch (err) { deps.onError?.(err); }
+          return pickNext();
+        }
         return pickNext();
       }
       return { kind: 'anim', tile, animRef: anim };
@@ -282,12 +293,14 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
       .finally(() => {
         inFlight = false;
         if (next.kind === 'anim' && anim && anim.seq === activeSeq) {
-          if (anim.nextIndex >= anim.frames.length) {
+          if (anim.nextIndex >= anim.length) {
+            const done = anim.onComplete;
             anim = undefined;
+            if (done) try { done(); } catch (err) { deps.onError?.(err); }
           } else {
             const elapsed = now() - (anim.startedAt ?? writeStart);
             const targetNext = anim.nextIndex * anim.frameMs;
-            const waitMs = Math.max(0, targetNext - elapsed);
+            const waitMs = Math.min(anim.frameMs, Math.max(0, targetNext - elapsed));
             if (waitMs > 0) {
               const seq = anim.seq;
               anim.timer = setT(() => {
@@ -313,19 +326,28 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
   }
 
   return {
-    // Run a multi-frame single-quadrant opening/closing animation (supersedes any previous finite animation).
-    animate(frames: readonly number[][], opts: { frameMs?: number } = {}) {
+    // Run a multi-frame single-quadrant animation (supersedes any previous finite animation).
+    // Accepts either a pre-rendered array or a lazy frame source so skipped frames incur zero render cost.
+    animate(frames: FrameSource, opts: { frameMs?: number; onComplete?: () => void } = {}) {
       stopAnim();
       pendingImmediate = undefined;
-      if (!frames.length) { pump(); return; }
+      if (!frames.length) {
+        opts.onComplete?.();
+        pump();
+        return;
+      }
       const seq = ++animSeq;
+      const isArray = Array.isArray(frames);
+      const copy = isArray ? (frames as readonly number[][]).slice() : undefined;
       anim = {
         seq,
-        frames: frames.slice(),
+        length: frames.length,
+        frameAt: copy ? (i => copy[i]) : (i => (frames as { at(index: number): number[] }).at(i)),
         nextIndex: 0,
         frameMs: Math.max(1, opts.frameMs ?? defaultFrameMs),
         startedAt: null,
         timer: undefined,
+        onComplete: opts.onComplete,
       };
       pump();
     },

@@ -28,7 +28,7 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { createWakeWord, parseWakeFollowUp, POWER_LEVEL_OVERLOAD, powerLevelJitterSamples, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
 import { intentMessages, parseUnderstanding, understandVoice, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
@@ -11482,7 +11482,7 @@ function clearWakeCaption(restoreSteady = true) {
           if (hideIdle) {
             animator.stopLoop();
             jarvisLoopMode = undefined;
-            if (wasOpen) {
+            if (wasOpen && restoreSteady) {
               const closeFrames = [
                 pickTile(hudHome.paintJarvis(bases, { mode: 'live', text: '' }, VECTOR_LEDGER_JARVIS_CLOSE_STEPS[0], inkLevel, false, ++jarvisIrisFrame, true)),
                 cleanBase2,
@@ -11772,42 +11772,51 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number) {
     const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
     const jIdx = singleTileJarvisIndex();
     const cleanMounted = fineImgs.map((img, i) => (i === jIdx && owner.jarvisBaseTile2 ? owner.jarvisBaseTile2 : Array.from(img.data)));
+    owner.jarvisBaseTile2 ??= cleanMounted[jIdx];
     const cleanFull = customHud ? composeHudTiles(cleanMounted, defs) : cleanMounted;
     const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
     const frameMs = hudJarvisFrameMs(hudHome.style().id);
-    const overload = value >= POWER_LEVEL_OVERLOAD;
-    const frames: number[][] = [];
-    for (const sample of powerLevelJitterSamples(8)) {
-      frames.push(pickTile(hudHome.paintJarvis(cleanFull, {
-        mode: 'live',
-        power: { phase: 'scan', value: sample },
-      }, 1, inkLevel, false, ++jarvisIrisFrame, true)));
-    }
-    const finalState: HudJarvisState = overload
-      ? { mode: 'final', power: { phase: 'overload', value, flash: true } }
-      : { mode: 'final', power: { phase: 'lock', value } };
-    if (overload) {
-      for (let i = 0; i < 6; i++) {
-        frames.push(pickTile(hudHome.paintJarvis(cleanFull, {
-          mode: 'live',
-          power: { phase: 'overload', value, flash: i % 2 === 0 },
-        }, 1, inkLevel, false, ++jarvisIrisFrame, true)));
-      }
-    } else {
-      frames.push(pickTile(hudHome.paintJarvis(cleanFull, finalState, 1, inkLevel, false, ++jarvisIrisFrame, true)));
-      frames.push(pickTile(hudHome.paintJarvis(cleanFull, finalState, 1, inkLevel, false, ++jarvisIrisFrame, true)));
-    }
-    const finalTile = frames[frames.length - 1];
+    const timeline = buildPowerLevelTimeline(value);
+    const stateAt = (index: number): HudJarvisState => {
+      const f = timeline[index];
+      return {
+        mode: f.phase === 'scan' ? 'live' : 'final',
+        power: {
+          phase: f.phase,
+          value: f.value,
+          progress: f.progress,
+          spin: f.spin,
+          triangles: f.triangles,
+          flash: f.flash,
+        },
+      };
+    };
+    const finalState = stateAt(timeline.length - 1);
     owner.singleTileJarvisOpen = true;
     owner.singleTileJarvisState = finalState;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
-    caption.tiles = [{ ...fineImgs[jIdx], base: cleanMounted[jIdx], painted: finalTile }];
+    caption.tiles = [{ ...fineImgs[jIdx], base: cleanMounted[jIdx] }];
     const animator = ensureSingleTileJarvisAnimator(owner);
     animator.stopLoop();
     jarvisLoopMode = undefined;
     animator.noteExternalTile(fineImgs[jIdx].data);
-    animator.animate(frames, { frameMs });
-    wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, frames.length * frameMs + 2200);
+    // Lazy frame rendering: skips dropped intermediate frames without paying render cost or lagging behind ~10 s.
+    animator.animate({
+      length: timeline.length,
+      at: index => {
+        const tile = pickTile(hudHome.paintJarvis(cleanFull, stateAt(index), 1, inkLevel, false, ++jarvisIrisFrame, true));
+        if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
+        return tile;
+      },
+    }, {
+      frameMs,
+      onComplete: () => {
+        if (wakeCaption === caption && current === owner && glassesState.items === page) {
+          clearTimeout(wakeCaptionTimer);
+          wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, POWER_LEVEL_HOLD_MS);
+        }
+      },
+    });
   });
 }
 
@@ -13107,8 +13116,13 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
   if (s.kind === 'text' && s.hud) {
     if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
       stepHudBall(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
-    } else if (type === OsEventTypeList.CLICK_EVENT) void openFromHud();
-    else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
+    } else if (type === OsEventTypeList.CLICK_EVENT) {
+      if (s.singleTileJarvisState?.power) {
+        void clearWakeCaption(false);
+        return;
+      }
+      void openFromHud();
+    } else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       // Exit mode 1 opens a confirmation. Only a host exit event can tell us
       // the user actually left the glasses page.
       cancelHudJarvisAnimations();
