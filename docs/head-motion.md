@@ -14,6 +14,8 @@ The phone shows raw X, Y and Z, sample count, arrival rate and initial still-pos
 
 **Settings → Help → Advanced → Diagnostics** shows the latest IMU start result and the number of reports received since that request. A positive count confirms that events reached the app even if the host gave no positive acknowledgement.
 
+The app pauses motion when you leave the HUD, hide the phone page, or disconnect the glasses. If the host misses a foreground event, a newly acknowledged HUD tile can resume motion. Calibrate can open its prompt after a missed foreground event when the host acknowledges the calibration page. The paired bridge log records the pause reason, start result and report counts. It receives no raw motion readings or calibration data.
+
 Each neutral is compared with the mean of the other four. The summary flags any hold that differs by at least 8° and keeps the previous calibration. A successful run saves the pitch and roll mapping, magnitude, report pace and date locally. The gravity sensor measures pitch and roll. Turning about the gravity axis leaves the readings unchanged, so turns are absent from the calibration.
 
 ## Physical G2 results (beta 1.0.352, 2026-12-14)

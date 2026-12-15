@@ -373,10 +373,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     ...(options.hudJarvisAnimator && { './hud-home/hud-jarvis-anim': options.hudJarvisAnimator,
       './hud-home/styles/jarvis-panel': appLoader()('hud-home/styles/jarvis-panel') }),
     ...(options.hudPhone && { './hud-home/phone-hud': { createPhoneHud: options.hudPhone } }),
-    ...(options.motionStyle && { './hud-home/styles/private-registry': {
+    ...(options.motionStyles && { './hud-home/styles/private-registry': {
       ...hudModules['./hud-home/styles/private-registry'],
-      privateHudStyles: [options.motionStyle],
-      privateHudStyle: id => id === options.motionStyle.id ? options.motionStyle : undefined,
+      privateHudStyles: options.motionStyles,
+      privateHudStyle: id => options.motionStyles.find(style => style.id === id),
     } }),
     ...marketModules,
     './markets-desk': { ...marketModules['./markets-desk'], createDeskMarkets: (...args) =>
@@ -403,7 +403,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './page-limits': pageLimitsExports,
     './guard-error': guardError,
     './imu': imu,
-    './head-motion-test': { mountHeadMotionTest: () => undefined },
+    './head-motion-test': options.headMotionTest ?? { mountHeadMotionTest: () => undefined },
     './reader-status': statusExports,
     './footer-hint': hintExports,
     './usage-reset': usageResetExports,
@@ -2876,7 +2876,7 @@ test('Diagnostics tracks the IMU start result and counts reports even without a 
   const start = Promise.withResolvers();
   const h = await moduleHarness({
     storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger' },
-    motionStyle: { id: 'vector-ledger', motion: { createStream: imu.createImuHudStream } },
+    motionStyles: [{ id: 'vector-ledger', motion: { createStream: imu.createImuHudStream } }],
     imuControl: (...args) => { calls.push(args); return start.promise; },
     hudPhone: (_doc, deps) => {
       motion = deps;
@@ -2894,7 +2894,95 @@ test('Diagnostics tracks the IMU start result and counts reports even without a 
   await h.flush();
   assert.equal(diagnostics.textContent, 'IMU start (P100): no positive acknowledgement\nIMU reports received: 1');
   assert.equal(motion.headMotionStatus(), 'active');
+  for (let i = 0; i < 5; i++) await h.system(8, { imuData: { x: 0, y: 0, z: 1 } });
+  assert.equal(h.diagPages.length, 3, 'request, first report and acknowledgement, with no per-report POST');
   motion.setHeadMotion(false);
+  await h.flush();
+  assert.match(h.diagPages.at(-1), /IMU reports received: 6$/);
+});
+
+test('HUD motion starts on cold open, resumes after leaving the module and follows both style pickers', async () => {
+  const motion = { createStream: imu.createImuHudStream };
+  const motionStyles = [{ id: 'vector-ledger', motion }, {
+    id: 'rain-archive', motion,
+    tiles: [
+      { containerID: 2, containerName: 'band-0', xPosition: 0, yPosition: 72, width: 288, height: 144 },
+      { containerID: 3, containerName: 'band-1', xPosition: 288, yPosition: 72, width: 288, height: 144 },
+    ],
+  }];
+  const requests = [];
+  let phone;
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger', 'hud-head-motion': 'on' },
+    motionStyles,
+    imuControl: async (on, pace) => { requests.push([on, pace, phone.style()]); return true; },
+    hudPhone: (_doc, deps) => { phone = deps; return { render() {}, async refreshWatchlist() {} }; },
+  });
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.deepEqual(requests, [[true, 100, 'vector-ledger']]);
+  await h.deviceStatus({ connectType: 'connected', isWearing: true });
+  await h.deviceStatus({ connectType: 'connected', isWearing: false });
+  assert.equal(requests.length, 1, 'a wear sensor update cannot veto an acknowledged HUD');
+  await h.tap();
+  await h.debounce();
+  assert.equal(requests.at(-1)[0], false);
+  await h.back();
+  assert.deepEqual(requests.at(-1), [true, 100, 'vector-ledger']);
+  await phone.setStyle('rain-archive');
+  await h.flush();
+  assert.equal(h.pages.at(-1).imageObject.length, 2);
+  assert.deepEqual(requests.slice(-2).map(([on, pace]) => [on, pace]), [[false, undefined], [true, 100]]);
+  const menu = h.pages.at(-1).menuObject.menuItems.find(item => item.itemName.startsWith('HUD style'));
+  await h.menu(menu.itemID);
+  assert.equal(requests.at(-1)[0], false);
+  await h.pickRow(1);
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.deepEqual(requests.at(-1), [true, 100, 'vector-ledger']);
+
+  await h.system(5);
+  assert.equal(phone.headMotionStatus(), 'paused');
+  const writes = h.images.length;
+  await phone.save({ nyse: { field: 'mail.unread', params: {} } });
+  await h.flush();
+  assert.ok(h.images.length > writes, 'the complication override repaints a HUD tile');
+  assert.equal(phone.headMotionStatus(), 'waiting', 'a new HUD image acknowledgement recovers a missed foreground event');
+  assert.match(h.diagPages.join('\n'), /paused: awaiting glasses foreground/);
+  phone.setHeadMotion(false);
+});
+
+test('Calibrate probes the mounted HUD when the glasses missed foreground enter', async () => {
+  let calibrate, phone, probeStarts = 0;
+  const calibrationStatuses = [];
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    motionStyles: [{ id: 'vector-ledger', motion: { createStream: imu.createImuHudStream } }],
+    imuControl: async () => true,
+    hudPhone: (_doc, deps) => { phone = deps; return { render() {}, async refreshWatchlist() {} }; },
+    headMotionTest: {
+      mountHeadMotionTest(_doc, toggle) { calibrate = toggle; return { status: status => calibrationStatuses.push(status) }; },
+      createHeadMotionTest(_gui, platform) {
+        return { stop() {}, async start() {
+          await platform.rebuildPageContainer({ containerTotalNum: 0 });
+          probeStarts++;
+        } };
+      },
+    },
+  });
+  await h.system(5);
+  h.pagehide();
+  calibrate(100);
+  await h.flush();
+  assert.equal(probeStarts, 1);
+  assert.deepEqual(calibrationStatuses, []);
+  assert.match(h.diagPages.at(-1), /calibration page accepted$/);
+  calibrate(100);
+  await h.flush();
+  await h.system(7);
+  calibrate(100);
+  await h.flush();
+  assert.equal(probeStarts, 1);
+  assert.match(h.diagPages.at(-1), /calibration blocked: glasses app exited$/);
+  assert.equal(phone.headMotionStatus(), 'off');
 });
 
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
