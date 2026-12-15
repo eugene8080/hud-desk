@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker coding-switch (Codex GPT-6.2 Sol, task `task_fa4408ded205`). Checked Orca 1.4.310's CLI schema,
+published API, releases, packaged handlers, and local Windows pipe. The native composer stages a target with
+`agentSession.setTargetSelection` and applies it on the next send. Empty pipe probes confirmed the internal handlers
+without opening or changing a chat. There is no supported integration command for the picker action. Recorded the
+required Orca interface in docs/session-reader.md and TODOS.md. Documentation only, with no beta or bridge restart.
+
 2026-12-15 UTC beta 1.0.378 (app only, bridge 1.0.377): worker sodium-band (Antigravity Gemini 4 Neon, 13e06c32; private 577d99e) merged: 10 s power-level build-up (69 frames, left container only, ~6.8 fps est. on G2), lit readout, 3 flashing inward triangles on high readings; display names Sodium Visor (id sodium-band) and Sodium Port (id sodium-band-left). Open: his G2 check.
 
 2026-12-15 UTC beta 1.0.377 (bridge 1.0.377): worker voice-intent follow-up (Codex GPT-6.2 Sol, 84c28203) merged: TypeSafe Jev as a Jarvis Understanding provider through the PC bridge, key saved on the PC as OcuClaw does, call counter, fallback to the phrase table. Bridge restarted. Open: live check with Eugene's key.

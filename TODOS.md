@@ -91,10 +91,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 ### Other open work
 
 - [ ] **Switch agents mid-session (Eugene, 2026-12-15).** Orca 1.4.302+ can move a chat to another installed agent
-  from its composer (Eugene updated Orca to the latest, 1.4.310). (1) Check whether the new Orca CLI or local pipe exposes
-  the switch; if so add "Switch agent" to the Coding long-press menu on the glasses. (2) A Codex workspace engine for
-  AI Chat (same folder, mail tools, Codex's own scratch) so the engine menu can switch Claude <-> Codex mid-chat.
-  Held: Eugene wants to try Orca's own switch first.
+  from its composer. Checked 1.4.310. The CLI and plugin API have no switch operation. The local pipe's internal
+  native-chat picker stages a target and the next send applies it. Add "Switch agent" to Coding on the glasses and
+  phone when Orca exposes a supported chat-only selection operation. [Investigation](docs/session-reader.md#switching-the-agent-in-an-orca-chat-2026-12-15-utc)
+  The separate Codex workspace engine for AI Chat (same folder, mail tools, Codex's own scratch) is held while
+  Eugene tries Orca's own switch.
 
 - [ ] **Promo videos for 1.0.300 (2026-12-15).** Tour approved (synced, B-Normal); 4K in %OneDrive%\Documents
   Personal\HUD Desk exports\Promo 1.0.300\ with youtube-description.txt. Open: Eugene uploads to YouTube; add the
