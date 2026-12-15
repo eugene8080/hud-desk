@@ -194,3 +194,35 @@ Status key: **Have** (shipped and functional) · **Partial** (limited scope, pil
 3. **Add AI Chat Modes, Saved Prompts, and Scheduled Briefings (Morning Brief, Pre-Meeting Brief, and To-Dos)** — Combines data HUD Desk already fetches (Calendar, Email, Beeper, Markets, Weather, News) into high-value proactive routines and situational modes with modest bridge-only effort.
 4. **Ship a Local HUD Desk MCP Server on the PC bridge (+ optional Chrome ChatGPT/Claude chat sync in `extension/`)** — Matches IRIS Pro's headline `"Your tools"` workflow with full local privacy, letting Claude Desktop/Code/Codex query your HUD Desk mail, chats, Reader library, and sessions while making synced web chats searchable on G2.
 5. **Add a Guided First-Run Experience ("Things to try" one-tap starters, visual lens preview, and contextual Settings help) + Glasses Calendar & Coding Approval Cards** — Cuts onboarding friction for new Even Hub installs ahead of paid packs/Cloud while strengthening HUD Desk's differentiation for daily utility and developer users.
+
+## 5. OcuClaw phone app, from Eugene's screen recording (2026-12-15)
+
+Source: a 6-minute recording of OcuClaw v2.2 in the Even app on his phone, indexed with the Eyes skill (frames
+sampled every few seconds; the recording itself stays outside the repo). OcuClaw is a phone and glasses client for
+the user's own Hermes Agent running on their own computer (a gateway on the PC, reachable locally or over
+Tailscale); it does not host the agent.
+
+- **Chat:** sessions as tabs, one per agent profile; per-chat model picker covering local Ollama models, Cursor,
+  OpenRouter, Anthropic and OpenAI models through Hermes; a thinking-level slider and Fast mode; show reasoning and
+  tool detail; voice input; attach photo; a session list with search, pinned, and sessions from other surfaces
+  (Desktop, terminal) with an Even AI tab.
+- **Agent settings (Hermes):** personality, model, tool access (web search, files, terminal), health and usage,
+  approvals (smart command approvals with an explainer model, time to answer, deny unattended scheduled jobs,
+  one-shot runs and webhook runs, remembered grants, blocked commands), 65 installed skills (Office files, PDF,
+  Obsidian, research, coding delegation to Claude Code / OpenCode), asks-other-agents, scheduled jobs, machines and
+  profiles.
+- **Waiting on you:** prompts from other surfaces (Desktop, terminal, Telegram) appear on the glasses, and
+  approvals and questions can be answered from the glasses.
+- **LiveUI cards:** the agent builds small glasses apps on request from templates: quick tools (interval timer,
+  scorekeeper, tip splitter, tally counter), games (snake, trivia, a 3D dungeon crawl, tower stack, marble tilt),
+  lists and steps (packing list, recipe steps, flashcards, gym sets), live and nearby (weather, next train, sunset
+  countdown); plan shown on the glasses, confirm, then saved to a library. Also Tasks.
+- **Task board:** Kanban lanes (Triage, Ready, Running, Needs you, Failed) with a worker assignment; Hermes only
+  starts a card once it is moved to Ready.
+- **Other modules:** Display, Shortcuts, Voice, Even AI integration, Video player, 3D model viewer.
+- **Onboarding:** Help with how-to, "Things to try" starters (get to know me, make a task, build me an app or game,
+  3D viewer, video), optional setup (voice, Even AI, a TypeSafe key), Discord, and a Buy-me-a-coffee link.
+
+Implications for HUD Desk: OcuClaw validates the self-hosted agent model (no hosting needed), and its strongest
+ideas for us are glasses-side approvals for agent prompts (Coding already shows Claude Code's question dialog),
+agent-built mini apps (LiveUI), a task board for agent work, and guided starters on first run.
