@@ -111,6 +111,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker market-research (task `task_2ae4e2e5b846`, NOT merged) documented the G2 market,
+  payment precedents, revenue scenarios and a priced demand test in `docs/market-research.md`.
 - 2026-12-15 UTC beta 1.0.359 (app only, bridge 1.0.358): Vector Ledger and Capital Maven only; the Finance submission build (replaces 1.0.357).
 - 2026-12-15 UTC worker free-set (task `task_7cc7d374b144`, NOT merged): prepared 1.0.359 for Finance with
   Vector Ledger by default and Capital Maven as the second HUD style. Verified both style pickers on the official
