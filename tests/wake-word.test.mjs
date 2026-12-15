@@ -32,9 +32,11 @@ test('wake matching accepts all commands, handles punctuation and small errors, 
 
 test('Jarvis lists short aliases and distinguishes page, percentage and row numbers', () => {
   assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES), ['coding', 'email', 'messaging', 'reader', 'ai chat', 'markets',
-    'back to hud', 'next', 'previous', 'new chat', 'refresh', 'stop']);
+    'back to hud', 'next', 'previous', 'new chat', 'refresh', 'stop',
+    'back', 'next module', 'previous module', 'menu', 'recent', 'commands', 'archive', 'star']);
   assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES, matchWakeCommand),
-    ['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'next', 'previous', 'newChat', 'refresh', 'stop']);
+    ['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'next', 'previous', 'newChat', 'refresh', 'stop',
+      'back', 'nextModule', 'previousModule', 'menu', 'recent', 'commands', 'archive', 'star']);
   assert.equal(matchWakeCommand('HUD'), 'hud');
   assert.equal(matchWakeCommand('chat'), undefined);
   for (const [phrase, page] of [['Page 165.', 165], ['Page one hundred and sixty-five', 165], ['page 9,999', 9999],
@@ -48,6 +50,24 @@ test('Jarvis lists short aliases and distinguishes page, percentage and row numb
   }
   assert.equal(matchWakeCommand('eighty-five')?.select, 85);
   for (const phrase of ['page zero', 'page 10000', 'page one thousand hundred', 'page 33%', 'one hundred one percent', '5 % remaining']) {
+    assert.equal(matchWakeCommand(phrase), undefined, phrase);
+  }
+});
+
+// Keyboard-to-voice additions (2026-12-15, docs/voice-commands.md): short fixed phrases, every alias, and no near
+// miss of an older command or a longer sentence that mentions one.
+test('Jarvis voice additions match their aliases and reject near misses and sentences', () => {
+  const expected = {
+    'Back.': 'back', 'go back': 'back', 'Hey Jarvis, next module': 'nextModule', 'previous module please': 'previousModule',
+    'Menu': 'menu', 'open menu': 'menu', 'recent': 'recent', 'Recent places.': 'recent', 'commands': 'commands',
+    'Voice commands': 'commands', 'help': 'commands', 'Archive!': 'archive', 'archives': 'archive', 'Star.': 'star',
+  };
+  for (const [phrase, command] of Object.entries(expected)) assert.equal(matchWakeCommand(phrase), command, phrase);
+  // Older commands keep their meaning: 'last page' is still the previous page, 'back to hud' the HUD.
+  assert.equal(matchWakeCommand('last page'), 'previous');
+  assert.equal(matchWakeCommand('back to hud'), 'hud');
+  for (const phrase of ['start', 'stars', 'many', 'go back to sleep', 'archive this email', 'star the message', 'next modules please now',
+    'the menu', 'help me', 'recently']) {
     assert.equal(matchWakeCommand(phrase), undefined, phrase);
   }
 });

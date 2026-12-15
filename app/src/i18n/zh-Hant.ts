@@ -496,7 +496,12 @@ export const zhHant: Record<Key, string> = {
   findNotLoaded: '尋找: {0} · 不在這些頁面中',
   findOlderMessages: '尋找: {0} · 在較舊的訊息中',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# 移動\n下一列、上一列\tj k · ↓ ↑\n翻頁、說話\tSpace · hold Space\n下一頁、上一頁\t→ ← · PgDn PgUp\n第一頁、最後一頁\tCtrl+Home · Ctrl+End\n開啟、返回\to Enter · u Esc\n模組列\t第 0 列 Enter\n下一個 / 上一個模組\tTab / Shift+Tab\nHUD、模組、設定\tCtrl+0-5 · 6\n刪除閱讀器 / AI 對話項目\tDel\n# 郵件\n撰寫\tc\n回覆、全部回覆\tr · a\n轉寄\tf\n封存、刪除\te · # · Del\n未讀、已讀\tShift+U · Shift+I\n星號、復原\ts · z\n# 草稿\n下一個欄位\tTab\n確認郵件\tCtrl+Enter\n確認回覆\tEnter\n傳送、關閉\tEnter · Esc\n# 程式、訊息和 AI 對話\n回覆、命令\tr · /\n開啟圖片、連結\tEnter\n# 圖片\n下一個檢視\tEnter\n區塊、圖片\t滑動 · j k\n負片\tn\n# IDE\n選單\tCtrl+,\n快速開啟\tCtrl+P\n命令\tCtrl+Shift+P\n最近\tCtrl+E · Ctrl+Tab\n尋找、下一個\tCtrl+F · F3\n上一個符合\tShift+F3 · Shift+Enter\n搜尋內容\tCtrl+F, Enter\n重新整理、新增\tCtrl+R · Ctrl+N\n返回、前進\tAlt+← · Alt+→\n本頁\t?',
+  keysAll: '# 移動\n下一列、上一列\tj k · ↓ ↑\n翻頁、說話\tSpace · hold Space\n下一頁、上一頁\t→ ← · PgDn PgUp\n第一頁、最後一頁\tCtrl+Home · Ctrl+End\n開啟、返回\to Enter · u Esc\n模組列\t第 0 列 Enter\n下一個 / 上一個模組\tTab / Shift+Tab\nHUD、模組、設定\tCtrl+0-5 · 6\n刪除閱讀器 / AI 對話項目\tDel\n# 郵件\n撰寫\tc\n回覆、全部回覆\tr · a\n轉寄\tf\n封存、刪除\te · # · Del\n未讀、已讀\tShift+U · Shift+I\n星號、復原\ts · z\n# 草稿\n下一個欄位\tTab\n確認郵件\tCtrl+Enter\n確認回覆\tEnter\n傳送、關閉\tEnter · Esc\n# 程式、訊息和 AI 對話\n回覆、命令\tr · /\n開啟圖片、連結\tEnter\n# 圖片\n下一個檢視\tEnter\n區塊、圖片\t滑動 · j k\n負片\tn\n# IDE\n選單\tCtrl+,\n快速開啟\tCtrl+P\n命令\tCtrl+Shift+P\n最近\tCtrl+E · Ctrl+Tab\n尋找、下一個\tCtrl+F · F3\n上一個符合\tShift+F3 · Shift+Enter\n搜尋內容\tCtrl+F, Enter\n重新整理、新增\tCtrl+R · Ctrl+N\n返回、前進\tAlt+← · Alt+→\n按鍵、語音命令\t? · →',
+  // '?' page 2 (voice-commands.ts): one label per Hey Jarvis row, in VOICE_JARVIS_ORDER. The spoken phrase beside it
+  // comes from wake-word.ts and stays English (the matcher is English).
+  // Long-press menu item opening the '?' page (keys, then voice commands); at most 32 bytes (firmware menu).
+  keysMenu: '按鍵和語音命令',
+  voiceJarvisRows: '選編號\n跳到頁\n文件位置\n下一頁\n上一頁\n返回\nHUD 主頁\n程式\n郵件\n訊息\n閱讀\nAI 對話\n行情\n下一個模組\n上一個模組\n新 AI 對話\n重新整理\n操作選單\n最近\n封存郵件\n星號郵件\n本頁\n結束聆聽',
   imageViewFit: '原始圖片',
   imageViewZoom: '放大',
   imageViewRead: 'AI 判讀',

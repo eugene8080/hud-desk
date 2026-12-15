@@ -664,7 +664,7 @@ export function createBridge({
   const keptChatFeatures = chat?.features ? keptValue(() => chat.features(), 60_000) : null;
   const keptCloudProxy = reader ? keptValue(() => reader.cloudProxy(), 30_000) : null;
   const capabilities = async () => {
-    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo, readerNews] = await Promise.all([
+    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo, readerNews, evenAgentOn] = await Promise.all([
       keptImageRead(),
       ai ? ai.available().catch(() => []) : Promise.resolve([]),
       orcaKnown(),
@@ -672,6 +672,7 @@ export function createBridge({
       keptCloudProxy ? keptCloudProxy() : Promise.resolve(undefined),
       markets ? markets.capabilities().catch(() => null) : Promise.resolve(null),
       reader?.newsFeeds().catch(() => 0),
+      evenAgent ? evenAgent.configured() : Promise.resolve(false),
     ]);
     return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
       // localCloudAi (2026-12-05): GET/POST /api/local-cloud-ai (Local or cloud AI in phone Settings).
@@ -691,6 +692,9 @@ export function createBridge({
       // the field, and the HUD dims its agenda list.
       ...(hud.routes['GET /api/hud/agenda'] && { hudAgenda: true }),
       hudCodingMessages: true,
+      // evenAgent (2026-12-15; bridge/even-agent.mjs): the private Hey Even pilot has a key. Absent otherwise and on
+      // bridges before it; the glasses' '?' voice page then leaves out the Hey Even section.
+      ...(evenAgentOn && { evenAgent: true }),
       orca: orcaOn, codingBoard: !!(orcaOn && orcaClient.readBoardWorkspaces), localAgents: agents.capabilities(),
       // search (2026-12-02; bridge/search.mjs): the modules whose content Enter on a list's Ctrl+F query can
       // search (GET /api/<module>/search). Bridges before it omit the field; the app then says to update the

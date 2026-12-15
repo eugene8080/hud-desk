@@ -28,7 +28,8 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContinue, aiDefaultFallbackLine, ai
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { createWakeWord, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { createWakeWord, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { voiceCommandRows } from './voice-commands';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
 import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
@@ -37,7 +38,7 @@ import { runG2SpeedTest } from './g2-speed-test';
 import { createHeadMotionTest, mountHeadMotionTest } from './head-motion-test';
 import { createImuControl, DEFAULT_G2_IMU, IMU_CALIBRATION_KEY, IMU_CENTER,
   imuHudAvailability, imuVector, restoreImuConfig, type ImuHudStreamFactory, type ImuConfig, type ImuHudStatus, type ImuVector } from './imu';
-import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
+import { checkPage, describePage, fitPage, PAGE_LIMITS, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
@@ -167,7 +168,7 @@ type Screen = (
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
       strip?: GlassModule; readerTabChoice?: ReaderTab; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; keysVoice?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
@@ -534,6 +535,9 @@ const originToggleLabel = () => originToggleRow(viewOrigin);
 let codingSort: CodingSort = 'recent';
 let codingSortBridge = false;
 let codingBoardOffered = false;
+// Hey Even (2026-12-15): the bridge has a key for the private Even AI custom-agent pilot (capabilities.evenAgent);
+// only then does the '?' voice page list its questions.
+let evenAgentOffered = false;
 const codingSortNow = (): CodingSort => codingSortBridge ? codingSort : 'recent';
 // The session under the Coding list's cursor (none on row 0 or a filter row).
 const codingCursorHandle = () => lastLists.coding?.rowKeys?.[positions.coding.cursor - 1];
@@ -721,10 +725,11 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
 
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
+  if (capabilities) evenAgentOffered = capabilities.evenAgent === true;
   // The '/' picker (2026-12-03): the agents whose commands this bridge lists; none from an older bridge.
   if (capabilities) slashAgentsOffered = slashAgents(capabilities.slashCommands);
   if (capabilities) searchModules = new Set((Array.isArray(capabilities.search) ? capabilities.search : [])
@@ -1447,6 +1452,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     content: continuation || clipBytes(screenTitle(s), TEXT_BYTES), isEventCapture: nativeReader ? 1 : 0 });
   // Firmware retains Display off, Brightness and Close alongside these actions.
   // menuFallback: set when the glasses refused this screen's menu (see below); later redraws of the screen keep it.
+  if (s.menuActions) s.menuActions = withKeysMenu(s, s.menuActions);
   const shortName = (label: string) => clipBytes(label, 20).replace(/[^ -~]/g, '.');
   const menu = s.menuActions && !(s.kind === 'text' && s.menuFallback === 'none') ? { menuObject: new MenuContainerProperty({
     menuItems: s.menuActions!.map(action => new MenuItemProperty({ itemID: action.id,
@@ -1612,7 +1618,7 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
   if (s.tickerView) return paintTickerTiles(s, page);
   if (s.hud) return paintHud(s);
   const t0 = Date.now();
-  const tiles = glassTiles(s.keysPage ? renderKeysPage(tr('keysAll').split('\n'), s.fine!)
+  const tiles = glassTiles(s.keysPage ? renderKeysPage(s.keysVoice ? voiceCommandRows(evenAgentOffered) : tr('keysAll').split('\n'), s.fine!)
     : s.usagePage ? renderUsagePage(s.usagePage, s.fine!)
     : s.sharePage ? shareTiles(s, page)
     : s.imageView ? imageViewTiles(s.imageView)
@@ -9692,9 +9698,9 @@ function showActionMenu(origin: Screen | null = current, selected = 0) {
   const s = origin;
   if (!s || composing || (s.kind === 'list' && s.textPicker) || (s.kind === 'text' && s.voice && s !== marketDetailScreen)) return;
   // A reader's labels name the current font and background: rebuild them, a page may have changed one.
-  if (s.kind === 'text' && s.reader) s.menuActions = readerMenu(s);
+  if (s.kind === 'text' && s.reader) s.menuActions = withKeysMenu(s, readerMenu(s));
   const redraw = s.kind === 'list' ? s.listRedraw : undefined;
-  const actions = (s.menuActions ?? []).map(action =>
+  const actions = (s.menuActions ? withKeysMenu(s, s.menuActions) : []).map(action =>
     action.id === LIST_DIMMING_ACTION && s.kind === 'list' ? extraDimmingAction(LIST_DIMMING_ACTION, redraw ?? showModule) : action);
   if (!actions.length) return;
   const back = () => redraw ? redraw() : s.kind === 'list' && s.module ? showModule() : s.kind === 'text' && s.hud ? showHud() : show(s);
@@ -9718,8 +9724,9 @@ function showActionMenu(origin: Screen | null = current, selected = 0) {
 
 
 // ?: the keys on the glasses; any key or gesture back returns (to the command palette when it
-// opened the page: `up`).
-function showKeys(up?: Up) {
+// opened the page: `up`). Page 2 (2026-12-15) lists the voice commands (voice-commands.ts): a swipe, Right or PgDn
+// turns to it, Left or PgUp back; `voice` opens on it (Hey Jarvis 'commands').
+function showKeys(up?: Up, voice = false) {
   const back = current;
   if (!back || composing || (back.kind === 'text' && back.voice)) return;
   if (back.kind === 'text') back.reading = true;
@@ -9729,7 +9736,18 @@ function showKeys(up?: Up) {
     if (back.kind === 'text') Object.assign(back, { reading: false });
     void show(back).catch(e => diag((e as Error).message));
   };
-  void show({ kind: 'text', title: ' ', text: '', fine: smallFont, keysPage: true, onBack: leave, onClick: leave });
+  return show({ kind: 'text', title: ' ', text: '', fine: smallFont, keysPage: true, keysVoice: voice, onBack: leave, onClick: leave });
+}
+
+// 'Keys and voice commands' in every long-press menu (Eugene, 2026-12-15: "can you make the ? menu appear in the
+// context menu too?"): the '?' page, page 1 keys and page 2 voice commands. Back returns to the screen (or, from the
+// Ctrl+, list, to that list: `up`). Appended last, so each screen's own actions keep their places; left out of
+// pickers (their menus are their own rows), the '?' page itself, and a menu already at the firmware's item limit.
+const KEYS_MENU_ACTION = 1099;
+function withKeysMenu(s: Screen, actions: NonNullable<TextScreen['menuActions']>): NonNullable<TextScreen['menuActions']> {
+  if (actions.some(action => action.id === KEYS_MENU_ACTION) || actions.length >= PAGE_LIMITS.menuItems) return actions;
+  if ((s.kind === 'list' && s.textPicker) || (s.kind === 'text' && (s.keysPage || s.voice))) return actions;
+  return [...actions, { id: KEYS_MENU_ACTION, label: tr('keysMenu'), run: (up?: Up) => showKeys(up) }];
 }
 
 // The Gmail key map outside text boxes. Returns true when the key was used.
@@ -9773,7 +9791,16 @@ function armSpaceDown(shift: boolean) {
 
 function spaceShortPage(shift: boolean) {
   const s = current;
+  if (s?.kind === 'text' && s.keysPage) { void turnKeysPage(s, !shift).catch(e => diag((e as Error).message)); return; }
   if (s?.kind === 'text' && s.reader && !s.voice && !s.comparison) flipReader(s, shift ? -1 : 1);
+}
+
+// The '?' screen has two pages: keys (1) and voice commands (2). Returns true when the page changed.
+async function turnKeysPage(s: TextScreen, voice: boolean): Promise<boolean> {
+  if (!s.keysPage || !!s.keysVoice === voice) return false;
+  s.keysVoice = voice;
+  if (current !== s) return false;
+  return paintFine(s, 0);
 }
 
 // Finish the old cursor writes before the next page reuses the native containers.
@@ -11467,6 +11494,7 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
     case 'next': case 'previous': {
       const step = command === 'next' ? 1 : -1;
       if (s.kind === 'list') return turnListPage(s, step);
+      if (s.keysPage) return turnKeysPage(s, step > 0);
       if (s.imageView) return moveImage(s, step, remount);
       if (s.comparison) { await moveComparison(s, step, remount); return true; }
       if (s.sharePage) return moveSharePage(s, step, remount);
@@ -11489,6 +11517,39 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
       if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
       await startDefaultAiChat(() => { void aiHome(); });
       return changed();
+    // Esc / u / double-click: back, or the HUD from a page with no way back. Already on the HUD: nothing to do.
+    case 'back':
+      if (s.kind === 'text' && s.hud) return false;
+      if (s.onBack) await Promise.resolve(s.onBack());
+      else await showHud();
+      return changed();
+    // Tab / Shift+Tab from anywhere: the next or previous module's list (the keyboard does it on a module list).
+    case 'nextModule': case 'previousModule': {
+      const target = stepModule(modules, activeModule, command === 'nextModule' ? 1 : -1);
+      if (target === activeModule || modulePending) return false;
+      await finishModuleSwitch(s, selectModule(target));
+      return changed();
+    }
+    // Ctrl+, and Ctrl+E: lists whose rows the follow-up window then numbers ('menu', then 'three').
+    case 'menu':
+      await showActionMenu(s);
+      return changed();
+    case 'recent':
+      await showRecent(1, undefined, s);
+      return changed();
+    // ?: the voice commands page itself.
+    case 'commands':
+      if (s.kind === 'text' && s.keysPage) return turnKeysPage(s, true);
+      await showKeys(undefined, true);
+      return changed();
+    // e and s on an open mail only (never a list row: a spoken command must not act on a row the user did not open).
+    case 'archive': case 'star': {
+      const mail = activeModule === 'email' && s.kind === 'text' && !s.voice ? s.reader?.mail : undefined;
+      if (!mail) return false;
+      const starred = mail.starred;
+      await mailAction(mail, command === 'archive' ? 'archive' : starred ? 'unstar' : 'star');
+      return command === 'archive' ? changed() : mail.starred !== starred;
+    }
     case 'coding': case 'email': case 'chat': case 'reader': case 'ai': case 'markets':
       if (!modules.includes(command)) return false;
       if (activeModule === command && !modulePending) await showModule(undefined, true);
@@ -12120,13 +12181,13 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     if (fromGlasses) confirmWakeForeground('menu input');
     const screen = current;
     if (screen?.kind === 'list' && ((screen.module && !modulePending) || screen.listRedraw)) {
-      const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
+      const action = (screen.menuActions && withKeysMenu(screen, screen.menuActions))?.find(a => a.id === e.menuItemClickEvent!.itemID);
       if (action) {
         closeReaderTabStrip(screen);
         void sessionCursorWrites.then(() => { if (current === screen) action.run(); });
       }
     } else if (screen?.kind === 'text' && ((screen.reader && !screen.voice) || screen === marketDetailScreen || screen === marketCompanyScreen || screen.hud)) {
-      const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
+      const action = (screen.menuActions && withKeysMenu(screen, screen.menuActions))?.find(a => a.id === e.menuItemClickEvent!.itemID);
       if (action) void readerWrites.then(() => { if (current === screen) return action.run(); }).catch(err => diag((err as Error).message));
     }
     return;
@@ -12235,6 +12296,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     return;
   }
   if (s.kind === 'text' && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
+    if (s.keysPage) { void turnKeysPage(s, type === OsEventTypeList.SCROLL_BOTTOM_EVENT).catch(e => diag((e as Error).message)); return; }
     if (s.imageView || s.comparison || s.sharePage || s.tickerView || s.reader) {
       void turnGlassPage(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1, true);
     } else s.reading = true;
@@ -13209,7 +13271,7 @@ async function main() {
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
   glassesTransport = createGlassesTransport(bridge, glassesState);
   const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, 'select N / N', 'page N', 'N percent'].join(' · ');
+  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES)].join(' · ');
   $('battery-log-enabled')?.addEventListener('change', () => {
     const enabled = $('battery-log-enabled').checked;
     setBatteryLog(enabled);

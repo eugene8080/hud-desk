@@ -12,7 +12,9 @@ The foreground simulator check uses `ORCA_GLASS_WAKE_FOREGROUND=1` with `scripts
 
 | Navigation | Actions on the current view |
 | --- | --- |
-| Coding, Email, Messaging, Reader, AI Chat, Markets, Back to HUD or HUD | Next, Previous, New chat, Refresh, Select N or N, Page N, N percent |
+| Coding, Email, Messaging, Reader, AI Chat, Markets, Back to HUD or HUD, Back, Next module, Previous module, Menu, Recent, Commands | Next, Previous, New chat, Refresh, Select N or N, Page N, N percent, Archive and Star (an open mail) |
+
+The glasses' **?** page lists every command on its second page, generated from the same table as the matcher (**Commands** opens it). The 2026-12-15 additions and the keyboard-to-voice review are in [voice-commands.md](voice-commands.md).
 
 New chat opens a new AI Chat with the configured default. Say **AI Chat** for that module and **Messaging** for messages. Earlier forms such as **Open Coding** and **Next page** still work. Commands can tolerate one small spelling error in a longer word. The app matches the whole phrase and accepts no dictated messages or arbitrary actions as wake commands.
 

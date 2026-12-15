@@ -368,15 +368,27 @@ export function createWakeWord(deps: WakeDeps) {
   };
 }
 
-const COMMANDS = {
+// The whole-phrase grammar. The first alias of each command is the one the phone's Hey Jarvis card and the
+// glasses' voice commands page (voice-commands.ts, '?' page 2) show, so those lists come from this table.
+// Voice additions of 2026-12-15 (docs/voice-commands.md, keyboard-to-voice review): back, next / previous module,
+// menu, recent, commands, archive and star. Each is a short fixed phrase with no free text; 'star' and 'menu' are
+// four letters, so the one-edit tolerance below never turns 'start' or 'many' into them.
+export const WAKE_COMMANDS = {
   coding: ['coding', 'code', 'open coding', 'open code'], email: ['email', 'e mail', 'open email', 'open e mail'],
   chat: ['messaging', 'messages', 'open messaging', 'open messages'], reader: ['reader', 'open reader'],
   ai: ['ai chat', 'a i chat', 'open ai chat', 'open a i chat'], markets: ['markets', 'open markets'],
   hud: ['back to hud', 'hud', 'h u d', 'back to h u d'], next: ['next', 'next page'],
   previous: ['previous', 'previous page', 'last page'], newChat: ['new chat'],
   refresh: ['refresh'], stop: ['stop', 'done', 'thanks'],
+  back: ['back', 'go back'], nextModule: ['next module'], previousModule: ['previous module'],
+  menu: ['menu', 'open menu'], recent: ['recent', 'recent places'], commands: ['commands', 'voice commands', 'help'],
+  archive: ['archive'], star: ['star'],
 } as const;
-export type WakeCommand = keyof typeof COMMANDS | { select: number } | { page: number } | { percent: number };
+const COMMANDS = WAKE_COMMANDS;
+export type WakeCommandName = keyof typeof WAKE_COMMANDS;
+export type WakeCommand = WakeCommandName | { select: number } | { page: number } | { percent: number };
+// The numbered forms, as the phone card and the voice commands page write them.
+export const WAKE_NUMBER_PHRASES = { select: 'N · select N', page: 'page N', percent: 'N percent' } as const;
 export const WAKE_COMMAND_PHRASES = Object.values(COMMANDS).map(([phrase]) => phrase);
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];

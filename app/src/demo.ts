@@ -228,6 +228,8 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
         slashCommands: ['claude', 'codex'],
         // Local or cloud AI (2026-12-05): sample Settings card.
         localCloudAi: true,
+        // Hey Even (2026-12-15): the '?' voice page shows its section; the demo answers no Even agent route.
+        evenAgent: true,
         // Markets (2026-12-10): the demo provider (app/src/markets-demo.ts).
         markets: { providers: [DEMO_MARKETS_PROVIDER] } };
     case 'GET /api/coding/board': {
