@@ -193,6 +193,9 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-s
 const readerNewsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-news.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: readerNewsExports, require: name => ({ './i18n': i18nExports, './session-list': listExports })[name] });
+const newsViewExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/news-view.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: newsViewExports, require: () => i18nExports });
 // Reader list tabs (2026-12-07): '[Saved {n}]  News {n}  PC'.
 const readerTabsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-tabs.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
@@ -420,6 +423,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './reader-news': readerNewsExports,
     './reader-tabs': readerTabsExports,
     './reader-mirror': readerMirrorExports,
+    './news-view': newsViewExports,
     './offline-store': offlineStoreExports,
     './offline-sync': offlineSyncExports,
     './slash': slashExports,
@@ -2995,7 +2999,7 @@ test('HUD style and Extra dimming are reachable from the HUD menu and redraw the
     const chosen = styles.findIndex(style => style.id === id);
     await h.menu(menuAction('HUD style'));
     assert.deepEqual(menuItems(h).slice(1).map(label => label.slice(4)),
-      Array.from(styles, style => style.name));
+      Array.from(styles, style => style.name).slice(0, 9));
     assert.equal(menuItems(h).slice(1).findIndex(label => label.startsWith('[x]')), styles.findIndex(style => style.id === (h.storage.get('hud-style') ?? 'vector-ledger')));
     await h.pickRow(chosen + 1);
     assert.ok(isHudPage(h.pages.at(-1)));
@@ -3585,6 +3589,29 @@ test('AI Chat glasses page: Calendar appears once in the status bar, never as a 
   await h.flush(); await h.flush();
   assert.equal(calChat.calendar, false);
   assert.doesNotMatch(container(h, 'hint').content, /Calendar/, 'Calendar clears from status bar when toggled off');
+});
+
+test('AI Chat shows the Gmail draft receipt in the glasses footer and phone reply status', async () => {
+  const chat = chatRecord({ id: 'draft-chat', title: 'Quarterly packet', mail: true, mailAvailable: true,
+    working: true, pending: 'Save a reply draft.' });
+  const fake = fakeAi([chat]);
+  const h = await moduleHarness({ capabilities: { ...aiCaps, ai: ['claude'], aiMail: true },
+    storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(3);
+  assert.doesNotMatch(container(h, 'hint').content, /Draft saved/);
+  Object.assign(chat, { working: false, pending: undefined, draftSaved: true, history: [
+    { role: 'user', content: 'Save a reply draft.' },
+    { role: 'assistant', content: 'Saved in Drafts (work), unsent. To: leah@example.com. Subject: Quarterly packet.' },
+  ] });
+  const poll = async () => { await Promise.all([...h.timers.values()].map(fn => fn())); await h.flush(); };
+  await poll();
+  assert.match(container(h, 'hint').content, /Draft saved/);
+  assert.match(container(h, 'body').content, /Saved in Drafts \(work\), unsent/);
+  assert.equal(h.elements.get('reply-status').textContent, 'Draft saved');
+  Object.assign(chat, { working: true, pending: 'Next question', draftSaved: undefined });
+  await poll();
+  assert.doesNotMatch(container(h, 'hint').content, /Draft saved/);
+  assert.notEqual(h.elements.get('reply-status').textContent, 'Draft saved');
 });
 
 test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', async () => {
@@ -14343,6 +14370,47 @@ test('Reader feed counts sum to the tab count and fall after opening a ready art
   assertCounts(undefined, 2);
 });
 
+test('Reader Sort / Filter uses the same persisted feed view on the glasses and phone', async () => {
+  const docs = readerFixture();
+  const papers = [
+    { id: NEWS_FEED, name: 'Zeta Wire', access: 'subscription', unread: 0, ready: 3, refreshedAt: 3 },
+    { id: NEWS_FEED_2, name: 'Alpha Gazette', access: 'free-stories', unread: 3, ready: 3, refreshedAt: 1 },
+    { id: 'cccccccccccccccc', name: 'Coastal Daily', access: 'free', unread: 0, ready: 0, refreshedAt: 2 },
+    { id: 'dddddddddddddddd', name: 'Metered Post', access: 'metered', unread: 1, ready: 1 },
+  ];
+  withNews(docs, { feeds: papers });
+  const read = docs.reader.news;
+  docs.reader.news = async () => {
+    const data = await read();
+    return { ...data, canMoveFeeds: true, feeds: data.feeds.map((feed, i) => ({ ...feed, ...papers[i] })) };
+  };
+  const h = await moduleHarness({ capabilities: { modules: ['reader'], readerNews: 4 },
+    storage: { module: 'reader' }, reader: docs.reader });
+  const mirror = () => h.phoneState.mirror;
+  const names = () => Array.from(mirror().rows, row => row.title);
+  assert.deepEqual(names(), ['Zeta Wire', 'Alpha Gazette', 'Coastal Daily']);
+  await h.menu(1149);
+  await h.pickRow(1); // Sort feeds
+  await h.pickRow(2); // Most unread
+  assert.deepEqual(names(), ['Alpha Gazette', 'Zeta Wire', 'Coastal Daily']);
+  assert.equal(mirror().rows[0].paper, undefined);
+  assert.equal(mirror().tabs[0].count, 3);
+  assert.equal(JSON.parse(h.storage.get('reader-news-view')).feedSort, 'unread');
+  await mirror().newsControls.apply({ feedSort: 'fetched', feedFilter: 'ready' });
+  assert.deepEqual(names(), ['Zeta Wire', 'Alpha Gazette']);
+  assert.deepEqual(readerRows(h).slice(1), ['Zeta Wire', 'Alpha Gazette {3}']);
+  await mirror().newsControls.apply({ feedSort: 'name', feedFilter: 'free' });
+  assert.deepEqual(names(), ['Alpha Gazette', 'Coastal Daily']);
+  await mirror().newsControls.apply({ feedFilter: 'subscription' });
+  assert.deepEqual(names(), ['Zeta Wire']);
+  await mirror().newsControls.apply({ feedFilter: 'metered' });
+  assert.equal(mirror().tab, 'metered');
+  assert.deepEqual(Array.from(mirror().newsControls.fields), ['feedSort', 'feedFilter', 'headlineSort', 'headlineFilter']);
+  await mirror().newsControls.apply({ headlineSort: 'unread', headlineFilter: 'ready' });
+  assert.equal(JSON.parse(h.storage.get('reader-news-view')).headlineFilter, 'ready');
+  assert.deepEqual(names().slice(-1), ['Markets open higher'], 'older bridge fallback filters before paging');
+});
+
 test('offline Reader keeps cached metered headlines in their own tab', async () => {
   const seed = await seededPhoneCopy(async store => {
     for (const [id, title] of [['wire', 'Wire headline'], ['post', 'Post headline']]) {
@@ -15430,7 +15498,7 @@ test('News headline list: long-press has Font, Extra dimming and Fetch again; Ba
   await readerTabTo(h); // Saved -> News
   await h.pickRow(2); // the Wire feed: its headline list (a pickHead list)
   assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, [1115, 'Fetch again'], KEYS_MENU_ROW]);
+  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, [1115, 'Fetch again'], [1149, 'Sort / Filter'], KEYS_MENU_ROW]);
   for (let i = 0; i < 3; i++) await h.scroll('down');
   assert.equal(cursorRow(h), 4, 'the cursor is on the fourth headline');
   // Back out of Compare fonts: the same list, the same row.
@@ -15615,9 +15683,9 @@ test('Library roots and Recently opened lists: the same two long-press rows', as
   assert.match(container(h, 'head').content, /^\[Recently opened\]/);
 });
 
-test('Offline News headline list: the same two long-press rows, back to the same row', async () => {
+test('Offline News headline list: Sort / Filter and display settings, back to the same row', async () => {
   const seed = await seededPhoneCopy(async store => {
-    await store.saveDoc({ item: savedItem('a1', 'First saved', { addedAt: Date.now() - 1000 }), doc: { text: 'One.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
+    await store.saveDoc({ item: savedItem('a1', 'First saved', { addedAt: Date.now() - 1000, opened: true }), doc: { text: 'One.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
     await store.saveDoc({ item: savedItem('a2', 'Second saved', { addedAt: Date.now() - 2000 }), doc: { text: 'Two.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
     await store.saveDoc({ item: savedItem('b1', 'Other paper', { addedAt: Date.now() - 3000 }), doc: { text: 'Three.', position: 0 }, sourceLabel: 'Post', newsFeed: 'f2', inFeed: true });
     await store.setFeeds([{ id: 'f1', name: 'Wire', refreshedAt: 1, headlines: [
@@ -15629,7 +15697,7 @@ test('Offline News headline list: the same two long-press rows, back to the same
   await readerTabTo(h); // Saved -> News (two feeds)
   await h.pickRow(2); // Wire: its headline list
   assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, KEYS_MENU_ROW]);
+  assert.deepEqual(menuRows(h), [[1149, 'Sort / Filter'], ...LIST_MENU_ROWS, KEYS_MENU_ROW]);
   await h.scroll('down');
   const row = cursorRow(h);
   assert.equal(row, 2);
@@ -15642,6 +15710,8 @@ test('Offline News headline list: the same two long-press rows, back to the same
   await h.tap();
   assert.equal(h.pages.at(-1).containerTotalNum, 5, 'drawn in the pixel font');
   assert.equal(h.storage.get('list-text'), fineExports.FONTS_BY_SIZE[0]);
+  await h.phoneState.mirror.newsControls.apply({ headlineFilter: 'unread' });
+  assert.deepEqual(Array.from(h.phoneState.mirror.rows, headline => headline.title), ['Second saved']);
 });
 
 test('Offline Saved tab lists shared links only; News articles show under the News tab (Eugene, 2026-12-07)', async () => {

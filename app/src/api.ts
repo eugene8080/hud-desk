@@ -160,18 +160,20 @@ export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role:
   size?: { sourceTokens: number; sourceCharacters?: number; unit: 'tokens' | 'characters'; limit: number;
     maxCalls?: number; alternative?: { engine: AiEngineId; model: string } };
   progress?: { done: number; total: number };
-  toolStatus?: { kind: 'read' | 'web' | 'connector' } | { kind: 'write'; file: string };
-  files?: { record: string; folder?: string | null; transcript?: string | null; recent?: string[] };
+  // python / command / skill (2026-12-15): Claude (workspace) with Run code and skills on.
+  toolStatus?: { kind: 'read' | 'web' | 'connector' | 'python' | 'command' } | { kind: 'write'; file: string } | { kind: 'skill'; name: string };
+  // scratch, moved (2026-12-15): the turn's scratch folder and the code files the bridge moved out of a synced folder.
+  files?: { record: string; folder?: string | null; transcript?: string | null; recent?: string[]; scratch?: string; moved?: string[] };
   calendarAvailable?: boolean;
   // mailAvailable (2026-12-15, bridges with capabilities.aiMail): the bridge has mail or Beeper for the switch.
   mailAvailable?: boolean; draftSaved?: boolean };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource>;
-  ollamaWebNeedsCredits?: boolean; claudeWorkspace?: { folder: string | null; connectors: boolean };
+  ollamaWebNeedsCredits?: boolean; claudeWorkspace?: { folder: string | null; connectors: boolean; code?: boolean; libreOffice?: string | null };
   // mail (2026-12-15): present when the bridge can search mail or Beeper; newChats = Mail and messages on in new chats.
   mail?: { available: boolean; newChats: boolean } };
 export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; efforts?: Partial<Record<AiEngineId, string | null>>;
   webSearch?: Partial<Record<AiEngineId, boolean>>;
-  claudeWorkspace?: { folder?: string | null; connectors?: boolean }; mailNewChats?: boolean;
+  claudeWorkspace?: { folder?: string | null; connectors?: boolean; code?: boolean }; mailNewChats?: boolean;
   openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
@@ -392,7 +394,7 @@ export type NewsPreset = { id: string; name: string; site?: string; kind?: NewsK
 // unread: ready articles not yet opened across feeds (Reader tab row; older bridges omit it).
 export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: NewsPreset[]; unread?: number; canAddFreePapers?: boolean; canMoveFeeds?: boolean; canAddReddit?: boolean };
 export type NewsList = { ok?: boolean; feed: { id: string; name: string; kind?: NewsKind; access?: NewsAccess; allowance?: number; meter?: NewsMeter; teaserPaused?: boolean };
-  items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string };
+  items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string; viewApplied?: true };
 export type NewsChange = { add: { preset: string } | { url: string; name?: string; kind?: 'rss' | 'page' | 'reddit-private' }
   | { kind: 'reddit'; subreddit: string; sort: RedditSort } } | { remove: string } | { preload: number }
   | { move: { id: string; direction: 'up' | 'down' } } | { edit: { id: string; url: string } }
@@ -536,8 +538,8 @@ export const api = {
     // (fetched now when it has none), the feed's description as a short document, and the settings.
     news: () => call<NewsOverview>('GET', '/api/reader/news', undefined, 20000).then(localizeNewsOverview),
     changeNews: (change: NewsChange) => call<NewsOverview>('POST', '/api/reader/news/settings', change, 20000).then(localizeNewsOverview),
-    newsList: (feed: string, page: number, size?: number) => call<NewsList>('GET',
-      `/api/reader/news/list?${new URLSearchParams({ feed, page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`, undefined, 20000)
+    newsList: (feed: string, page: number, size?: number, view?: import('./news-view').HeadlineView) => call<NewsList>('GET',
+      `/api/reader/news/list?${new URLSearchParams({ feed, page: String(page), ...(size === undefined ? {} : { size: String(size) }), ...view })}`, undefined, 20000)
       .then(answer => ({ ...answer, feed: localizeNewsFeed(answer.feed), ...(answer.error && { error: newsErrorText(answer.error, lang) }) })),
     newsOpen: (feed: string, item: string, labels?: RedditLabels) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/open', { feed, item, labels }, 30000),
     newsRefetch: (feed: string, item: string, labels?: RedditLabels) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/refetch', { feed, item, labels }, 30000),

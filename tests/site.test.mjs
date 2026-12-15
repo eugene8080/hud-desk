@@ -174,12 +174,16 @@ const PREMIUM_DRAFT_DISCLOSURE = '**Premium HUD styles (DRAFT — for review bef
 // Mail and messages in AI Chat (2026-12-15): a DRAFT store paragraph; the website page waits for approval.
 const MAIL_DISCLOSURE = "**Mail and messages in AI Chat (draft, 2026-12-15).** Off by default. When you turn on Mail and messages for an AI chat (per chat on the glasses, or for new chats in Settings → AI Chat), the bridge on your PC searches and reads the Email module's mailboxes and your Beeper chats for that chat's questions. Matching messages, sender details, dates, subjects, attachment names and the text of PDFs it reads go to the engine you picked. A cloud engine receives that data. Ollama processes it on your PC. Claude (workspace) can save a PDF attachment into its working folder on request. On request, Claude, Claude (workspace), Codex and bridge-connected OpenRouter can list, create or edit unsent drafts in your selected Gmail mailbox. The bridge uploads the draft text, recipients and chosen attachments to Gmail. New attachments come from the source email or, in Claude (workspace), from that chat's working folder. Draft confirmations are stored with the chat. AI Chat cannot send email.";
 
+// Run code and skills for Claude (workspace) (2026-12-15): a DRAFT store paragraph; the website page waits for approval.
+const WORKSPACE_CODE_DISCLOSURE = "**Claude (workspace) runs code (draft, 2026-12-15).** With Run code and skills on (the default), Claude (workspace) can run Python, shell commands and your installed Claude skills on your PC, with your Windows or macOS user's rights, to do what you ask in a chat. That code can read and change anything your user account can, not only the working folder. Scripts and temporary files go to a scratch folder in your PC's temporary folder; when the working folder syncs to OneDrive, Google Drive or Dropbox, HUD Desk moves new code files out of it into that scratch folder (it never deletes them). What Claude reads or produces while doing so is sent to Anthropic under your Claude account, as for any Claude chat. Turn it off in Settings → AI Chat → Claude (workspace).";
+
 function publishedPolicy(markdown, page) {
   // These store disclosures can ship before their separately approved website updates.
   const news = page.includes(PUBLISHED_NEWS_DISCLOSURE) ? markdown.replace(STARTER_NEWS_DISCLOSURE, PUBLISHED_NEWS_DISCLOSURE) : markdown;
   const gap = news.includes('\r\n') ? '\r\n\r\n' : '\n\n';
   const mail = page.includes('<strong>Mail and messages in AI Chat') ? news : news.replace(MAIL_DISCLOSURE + gap, '');
-  const reddit = page.includes('<strong>Reddit in Reader.</strong>') ? mail : mail.replace(REDDIT_DISCLOSURE + gap, '');
+  const code = page.includes('<strong>Claude (workspace) runs code') ? mail : mail.replace(gap + WORKSPACE_CODE_DISCLOSURE, '');
+  const reddit = page.includes('<strong>Reddit in Reader.</strong>') ? code : code.replace(REDDIT_DISCLOSURE + gap, '');
   return page.includes('Premium HUD styles') ? reddit : reddit.replace(gap + PREMIUM_DRAFT_DISCLOSURE, '');
 }
 

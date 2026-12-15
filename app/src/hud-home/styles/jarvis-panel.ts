@@ -21,11 +21,17 @@ import type { HudStyleId } from './types';
 import { privateHudStyle, privateHudStyles, type MsgJarvisLayout, type JarvisPalette } from './private-registry';
 
 export type HudJarvisMode = 'listening' | 'live' | 'final' | 'followup';
+export type HudJarvisPower = {
+  phase: 'scan' | 'lock' | 'overload';
+  value: number;
+  flash?: boolean;
+};
 export type HudJarvisState = {
   mode: HudJarvisMode;
   text?: string;
   right?: string;
   dim?: boolean;
+  power?: HudJarvisPower;
 };
 export type HudJarvisOptions = {
   night?: boolean;
@@ -174,13 +180,22 @@ for (const { id, jarvis } of privateHudStyles) {
   if (jarvis?.layout) {
     msgJarvisLayouts.set(id, jarvis.layout);
     HUD_JARVIS_RECTS[id] = jarvis.layout('normal', false, 'full').rect;
+  } else if (jarvis?.rect) {
+    HUD_JARVIS_RECTS[id] = jarvis.rect;
   }
 }
 for (const { id, bands } of privateHudStyles) {
   if (bands) HUD_JARVIS_RECTS[id] = bands.layout('fast-top').jarvisRect;
 }
 
-export const hasBottomLeftJarvis = (styleId: HudStyleId): boolean => msgJarvisLayouts.has(styleId);
+export const hasBottomLeftJarvis = (styleId: HudStyleId): boolean =>
+  msgJarvisLayouts.has(styleId) || !!privateHudStyle(styleId)?.jarvis?.rect;
+export const hudJarvisHideWhenIdle = (styleId: HudStyleId): boolean =>
+  !!privateHudStyle(styleId)?.jarvis?.hideWhenIdle;
+export const hudJarvisFrameMs = (styleId: HudStyleId): number =>
+  privateHudStyle(styleId)?.jarvis?.frameMs ?? VECTOR_LEDGER_JARVIS_FRAME_MS;
+export const hudJarvisSupportsPower = (styleId: HudStyleId): boolean =>
+  !!privateHudStyle(styleId)?.jarvis?.draw && !!privateHudStyle(styleId)?.jarvis?.rect;
 
 // Perspective and text size determine the caption's clear rectangle.
 export function hudJarvisRect(
@@ -191,6 +206,8 @@ export function hudJarvisRect(
 ): { x: number; y: number; w: number; h: number } {
   const msgLayout = msgJarvisLayouts.get(styleId);
   if (msgLayout) return msgLayout(textSize, false, perspective).rect;
+  const customRect = privateHudStyle(styleId)?.jarvis?.rect;
+  if (customRect) return customRect;
   const bands = privateHudStyle(styleId)?.bands;
   if (bands) return bands.layout(bandOrder).jarvisRect;
   return HUD_JARVIS_RECTS[styleId] ?? HUD_JARVIS_RECTS['vector-ledger'];
@@ -610,11 +627,12 @@ export function paintHudJarvisTiles(
   opts: HudJarvisOptions = {},
 ): number[][] {
   if (styleId === 'prism-chassis') return paintPrismJarvisTiles(baseTiles, ctx, state, opts);
+  const idle = state.mode === 'listening' && (opts.progress === undefined || opts.progress <= 0.01);
+  if (idle && hudJarvisHideWhenIdle(styleId)) return baseTiles.map(tile => tile.slice());
   const full = tilesToFull(baseTiles);
   const userLevel = opts.userLevel ?? INK_MAX;
   const crisp = opts.crisp || opts.night || userLevel <= HUD_CRISP_START;
   const textSize = opts.textSize ?? 'normal';
-  const idle = state.mode === 'listening' && (opts.progress === undefined || opts.progress <= 0.01);
   const msgLayout = msgJarvisLayouts.get(styleId)?.(textSize, idle, opts.perspective ?? 'full');
   const rect = msgLayout?.rect ?? hudJarvisRect(styleId, opts.perspective, textSize, opts.bandOrder);
   const fill = msgLayout?.dayFill ?? 0;
@@ -679,9 +697,15 @@ export function paintHudJarvisTiles(
     );
   }
   const dots = '.'.repeat(frostedIrisListeningDots(opts.irisFrame ?? 0, opts.idleAnimated ?? (opts.irisFrame !== undefined)));
-  const label = msgLayout && idle
-    ? `Jarvis: listening ${dots}`
-    : state.right ? `JARVIS ${state.text ?? ''} ${state.right}`.trim() : `JARVIS ${state.text ?? ''}`.trim();
+  const label = state.power
+    ? state.power.phase === 'overload'
+      ? `OVERLOAD ${state.power.value.toLocaleString('en-US')}`
+      : state.power.phase === 'scan'
+        ? `SCANNING ${state.power.value.toLocaleString('en-US')}`
+        : `POWER LEVEL ${state.power.value.toLocaleString('en-US')}`
+    : msgLayout && idle
+      ? `Jarvis: listening ${dots}`
+      : state.right ? `JARVIS ${state.text ?? ''} ${state.right}`.trim() : `JARVIS ${state.text ?? ''}`.trim();
   const cols = Math.max(1, Math.floor((textW - 4) / 5));
   const textTop = msgLayout?.irisCy !== undefined && idle ? msgLayout.irisCy - 5 : rect.y + Math.max(0, Math.floor((rect.h - 11) / 2));
   surface.text(label.slice(0, cols), textX, textTop, cols, ink);

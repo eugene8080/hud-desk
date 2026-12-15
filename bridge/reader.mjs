@@ -2198,7 +2198,10 @@ export function createReader(input, options = {}) {
     'GET /api/reader/news/list': async q => {
       await load();
       const { page, size } = newsPage(q);
-      return news.list(q.get('feed'), page, size);
+      const sort = q.get('sort') ?? 'source';
+      const filter = q.get('filter') ?? 'all';
+      if (!['source', 'unread', 'newest'].includes(sort) || !['all', 'unread', 'ready'].includes(filter)) throw bad('bad news view');
+      return news.list(q.get('feed'), page, size, { sort, filter });
     },
     'POST /api/reader/news/open': async (_q, body) => { await load(); return news.open(body?.feed, body?.item, false, body?.labels); },
     'POST /api/reader/news/refetch': async (_q, body) => { await load(); return news.open(body?.feed, body?.item, true, body?.labels); },

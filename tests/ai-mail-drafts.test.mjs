@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, realpath, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { simpleParser } from 'mailparser';
 import { createMail } from '../bridge/mail.mjs';
 import { createMailContext } from '../bridge/ai-mail.mjs';
+import { createMailMcp } from '../bridge/ai-mail-mcp.mjs';
 import { DRAFT_BYTES } from '../bridge/ai-mail-drafts.mjs';
 import { createGmail, TOKEN_URL } from '../bridge/gmail.mjs';
 import { serve, tempDir, until } from './reader-helpers.mjs';
@@ -189,4 +190,48 @@ test('AI chat reports a Gmail receipt and status with Mail and messages enabled,
   assert.equal(saved.draftSaved, true);
   assert.equal(writes.length, 1);
   assert.match(saved.history.at(-1).content, /^Saved in Drafts \(work\), unsent\. To: leah@example.com\. Subject: Packet\. Attachments: \(none\)/);
+});
+
+test('Mail-enabled workspace chat uses draft-only MCP even when code and external connectors are enabled in settings', async t => {
+  const dir = tempDir(t), folder = join(dir, 'workspace');
+  await mkdir(folder);
+  await writeFile(join(folder, 'Field list.txt'), 'Customer number');
+  const { mail, writes } = fixture(t);
+  const mcp = createMailMcp();
+  t.after(() => mcp.close());
+  const mailContext = createMailContext({ mail, mcp, log: () => {} });
+  let cliChecked = false;
+  const bridge = await serve(t, { readerConfig: false, aiOptions: { dir, mailContext, calendar: null,
+    workspaceEnv: { CLAUDE_CONFIG_DIR: dir }, commands: { claude: { file: 'fixture-claude' } },
+    readerConfig: { cloudProxy: false }, proxyOptions: { routeFile: null },
+    run: async ({ args }) => {
+      const value = key => args[args.indexOf(key) + 1];
+      assert.ok(args.includes('--strict-mcp-config'));
+      assert.ok(JSON.parse(value('--settings')).disableClaudeAiConnectors);
+      assert.ok(!/Bash|PowerShell|Skill/.test(value('--tools')));
+      assert.ok(!args.includes('--add-dir'));
+      const { url, headers } = JSON.parse(await readFile(value('--mcp-config'), 'utf8')).mcpServers.hud_mail;
+      const call = (name, args) => fetch(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
+        .then(response => response.json());
+      assert.match(JSON.stringify(await call('send_draft', { id: 'work:d1' })), /Unknown tool/i);
+      const result = await call('create_draft', { mode: 'reply', mailId: 'work:packet', body: 'See attached.',
+        attachments: [{ path: 'Field list.txt' }] });
+      assert.match(result.result.content[0].text, /Saved in Drafts/);
+      cliChecked = true;
+      // A CLI failure after the write must leave the receipt visible in chat.
+      throw new Error('fixture CLI stopped');
+    },
+  } });
+  assert.equal((await bridge.post('/api/ai/settings', { claudeWorkspace: { folder, connectors: true, code: true } })).status, 200);
+  const chat = (await bridge.post('/api/ai/chats', { engine: 'claude-workspace', mail: true })).data;
+  const url = `/api/ai/chats/${chat.id}`;
+  await bridge.post(url + '/messages', { text: 'Save a reply draft in my work mailbox. Attach Field list.txt.' });
+  await until(async () => !(await bridge.get(url)).data.working);
+  const saved = (await bridge.get(url)).data;
+  assert.equal(cliChecked, true);
+  assert.equal(saved.draftSaved, true);
+  assert.match(saved.history.at(-1).content, /Saved in Drafts.*Attachments: Field list\.txt/);
+  assert.deepEqual(writes.map(write => `${write.method} ${write.path}`), ['POST /drafts']);
+  assert.equal(mcp.active(), 0);
 });
