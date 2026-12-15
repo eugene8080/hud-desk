@@ -15,6 +15,7 @@
     "pair": "node scripts/pair.mjs",
     "watch:key": "node scripts/watch-key.mjs",
     "even-agent:key": "node scripts/even-agent-key.mjs",
+    "licence:keygen": "node scripts/licence-keygen.mjs",
     "doctor": "node scripts/doctor.mjs",
     "mail:connect": "node scripts/mail-auth.mjs",
     "calendar:connect": "node scripts/calendar-auth.mjs",
