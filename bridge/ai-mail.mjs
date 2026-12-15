@@ -8,12 +8,12 @@
 // mailbox or a chat: Gmail's threads.get does not mark a thread read (the app's POST /api/mail/read does), and
 // Beeper's message list sets no read mark (POST /api/chat/read does). No send, archive, label or mark-read route is
 // ever looked up here. Gmail draft operations use a separate mailbox-bound interface.
-// save_attachment is for Claude (workspace) only: a PDF attachment saved into a
+// save_attachment is for the workspace engines only (Claude (workspace), Codex (workspace)): a PDF attachment saved into a
 // bridge-chosen folder inside the chat's working folder, never a path the model names.
 //
 // Two ways the model gets the data (docs/ai-chat.md, "Mail and messages"):
-//   * tools: search_mail, read_mail, search_chats, read_chat (and save_attachment for Claude (workspace)), offered
-//     through a localhost MCP server (bridge/ai-mail-mcp.mjs) to Claude, Claude (workspace) and Codex, and as
+//   * tools: search_mail, read_mail, search_chats, read_chat (and save_attachment for the workspace engines), offered
+//     through a localhost MCP server (bridge/ai-mail-mcp.mjs) to Claude, Codex and both workspace engines, and as
 //     function calling to OpenRouter;
 //   * a pre-step for every engine: when the question asks about mail or messages, the bridge runs one search itself
 //     and adds the top matches as a labelled data message. Engines without tools (Ollama, Gemini, Cursor, Antigravity)
@@ -104,7 +104,7 @@ export function mailToolDefinitions({ save = false, drafts = false } = {}) {
       sourceMailId: string('Mail id from search_mail/read_mail for attachments on a new message. Replies already have a source thread.'),
       attachments: { type: 'array', maxItems: 8, items: { oneOf: [
         ...(save ? [{ type: 'object', additionalProperties: false, required: ['path'], properties: {
-          path: string('File path relative to this Claude (workspace) chat’s working folder.'),
+          path: string('File path relative to this workspace chat’s working folder.'),
         } }] : []),
         { type: 'object', additionalProperties: false, required: ['name'], properties: {
           name: string('One attachment name exactly as read_mail lists it in the source thread.'),
@@ -385,7 +385,7 @@ export function createMailContext({ mail = null, chat = null, pdfText = null, mc
     return { text: [`Chat id=${id} | ${messages.length} message(s) read${messages.length > shown.length ? `, the newest ${shown.length} shown` : ''}`, ...rows].join('\n'), count: shown.length };
   }
 
-  // ---- save_attachment (Claude (workspace) only) ----
+  // ---- save_attachment (workspace engines only) ----
   async function saveAttachment(input, { folder, question }) {
     if (!asksToSave(question)) return { error: 'Not saved: the user did not ask to save an attachment in this message.' };
     const match = MAIL_ID.exec(String(input?.id ?? '').trim());
@@ -431,7 +431,8 @@ export function createMailContext({ mail = null, chat = null, pdfText = null, mc
   //   call(name, args) -> string (bounded per turn), mcp(): registers the turn on the MCP server -> { url, token, close }.
   async function turn({ engine, question, folder = null, toolEngine = true, previousDraft = null, canWrite = () => true }) {
     const list = await accounts().catch(() => []);
-    const workspace = engine === 'claude-workspace' ? folder : null;
+    // Both workspace engines (Claude and, since 2026-12-15, Codex) work in the chat's folder.
+    const workspace = engine === 'claude-workspace' || engine === 'codex-workspace' ? folder : null;
     const save = Boolean(workspace) && hasMail && Boolean(mail?.pdf);
     const drafts = hasMail && list.length > 0 && typeof mail.aiDrafts === 'function';
     const definitions = toolEngine ? mailToolDefinitions({ save, drafts }) : [];

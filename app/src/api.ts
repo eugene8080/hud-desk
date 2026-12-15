@@ -108,7 +108,7 @@ export type BoardLane = { id: string | null; label: string; movable: boolean; ca
 export type CodingBoard = { lanes: BoardLane[] };
 // AI Chat, under the same authenticated private routes as Reader, Email and Messaging.
 // A POST to messages accepts one question. Poll detail for the answer or a localized error code.
-export type AiEngineId = 'local' | 'claude' | 'claude-workspace' | 'codex' | 'cursor' | 'openrouter' | 'openrouter-phone' | 'antigravity' | 'gemini';
+export type AiEngineId = 'local' | 'claude' | 'claude-workspace' | 'codex' | 'codex-workspace' | 'cursor' | 'openrouter' | 'openrouter-phone' | 'antigravity' | 'gemini';
 export type AiKeySource = 'phone' | 'file' | null;
 export type AiGeminiPrice = { input: number; output: number; paidOnly?: boolean; long?: { above: number; input: number; output: number } };
 export type AiGeminiPricing = { source: string; asOf: string; models: Record<string, AiGeminiPrice>;
@@ -165,7 +165,7 @@ export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role:
   // python / command / skill (2026-12-15): Claude (workspace) with Run code and skills on.
   toolStatus?: { kind: 'read' | 'web' | 'connector' | 'python' | 'command' } | { kind: 'write'; file: string } | { kind: 'skill'; name: string };
   // scratch, moved (2026-12-15): the turn's scratch folder and the code files the bridge moved out of a synced folder.
-  files?: { record: string; folder?: string | null; transcript?: string | null; recent?: string[]; scratch?: string; moved?: string[] };
+  files?: { record: string; folder?: string | null; transcript?: string | null; codexTranscript?: string | null; recent?: string[]; scratch?: string; moved?: string[] };
   calendarAvailable?: boolean;
   // mailAvailable (2026-12-15, bridges with capabilities.aiMail): the bridge has mail or Beeper for the switch.
   mailAvailable?: boolean; draftSaved?: boolean };

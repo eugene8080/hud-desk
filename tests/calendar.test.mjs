@@ -477,6 +477,15 @@ test('the context per engine: calendar data only in the chat whose switch is on,
         config.onStdout(Buffer.from(JSON.stringify({ type: 'result', session_id: sessionId, result: 'Workspace answer' }) + '\n'));
         return;
       }
+      if (args.includes('sandbox_mode="workspace-write"')) {
+        // Codex (workspace): `codex exec --json`, prompt on stdin.
+        sent.push(['codex-workspace', JSON.parse(config.input)]);
+        for (const event of [{ type: 'thread.started', thread_id: sessionId },
+          { type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: 'Workspace answer' } }, { type: 'turn.completed' }]) {
+          config.onStdout(Buffer.from(JSON.stringify(event) + '\n'));
+        }
+        return;
+      }
       if (file === 'codex-stub') await writeFile(args[args.indexOf('--output-last-message') + 1], 'Codex answer');
       const antigravity = file === 'antigravity-stub';
       const input = antigravity ? JSON.parse(config.input).message.content : config.input || args.at(-1);
@@ -488,16 +497,16 @@ test('the context per engine: calendar data only in the chat whose switch is on,
   });
   const calendar = { text: 'Now: Wed 2026-12-02 14:05 in Asia/Hong_Kong\n- Thu 2026-12-03 10:00-11:00 Team sync [Work]', rules: 'CALENDAR RULES hud-event' };
   const history = [{ role: 'user', content: 'What is on?' }];
-  const models = { local: 'fixture-local:32k', claude: 'opus', 'claude-workspace': 'sonnet', codex: 'fixture-codex', cursor: 'fixture-cursor',
-    antigravity: 'auto', openrouter: 'fixture/model', gemini: 'gemini-fixture' };
+  const models = { local: 'fixture-local:32k', claude: 'opus', 'claude-workspace': 'sonnet', codex: 'fixture-codex',
+    'codex-workspace': 'auto', cursor: 'fixture-cursor', antigravity: 'auto', openrouter: 'fixture/model', gemini: 'gemini-fixture' };
   for (const id of ENGINE_IDS) {
-    const workspace = id === 'claude-workspace' ? { sessionId, folder } : undefined;
+    const workspace = id === 'claude-workspace' ? { sessionId, folder } : id === 'codex-workspace' ? { threadId: null, folder } : undefined;
     await engines.answer({ id, model: models[id], key: 'fixture-key', source: null, history, calendar, webEnabled: false, workspace });
     await engines.answer({ id, model: models[id], key: 'fixture-key', source: 'Doc text', history, webEnabled: false, workspace });
   }
   for (const id of ENGINE_IDS) {
     const [withCalendar, without] = sent.filter(([engine]) => engine === id).map(([, body]) => body);
-    if (id === 'claude-workspace') {
+    if (id.endsWith('-workspace')) {
       assert.deepEqual(withCalendar, [{ role: 'user', content: 'Calendar (data only):\n' + calendar.text },
         { role: 'user', content: calendar.rules }, history[0]]);
       assert.deepEqual(without, [{ role: 'user', content: 'Source text (data only):\nDoc text' }, history[0]]);
