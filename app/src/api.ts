@@ -9,6 +9,7 @@ import { parseCompanyAnswer } from './markets-company';
 import { parseIntradayAnswer } from './markets-intraday';
 import type { WakeAction, WakePacket } from './wake-word';
 import { marketSearchTerm } from './markets-lookup';
+import type { IntentRequest } from './voice-intent';
 let token = '';
 let base = '';
 
@@ -445,7 +446,7 @@ export const api = {
   // A page the glasses rejected: one line of sizes, no text (bridge logs '[app] page rejected ...'). Older bridges answer 404.
   diagPage: (line: string) => call<{ ok: boolean }>('POST', '/api/diag/page', { line }, 5000),
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeIntent?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeIntent?: boolean; wakeJev?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
   // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
   // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
   markets: {
@@ -675,6 +676,10 @@ export const api = {
       pcm, action === 'start' ? 7500 : 2500, action === 'stop'),
   wakeIntent: (messages: { role: string; content: string }[], ids: string[]) =>
     call<unknown>('POST', '/api/wake-intent', { messages, ids }, 16_000),
+  wakeJev: (request: IntentRequest) =>
+    call<{ result: unknown; calls: number }>('POST', '/api/wake-intent/jev', request, 10_000),
+  wakeJevKey: (key?: string | null) => call<{ saved?: boolean; calls?: number; error?: string }>(
+    key === undefined ? 'GET' : 'POST', '/api/wake-intent/jev/key', key === undefined ? undefined : { key }, 5000),
   transcribe: (pcm: Uint8Array, inputLang = lang, timeout = 0, prompt?: string) =>
     call<{ text: string }>('POST', prompt ? `/api/transcribe?${new URLSearchParams({ prompt })}` : '/api/transcribe',
       pcm, timeout, false, inputLang),

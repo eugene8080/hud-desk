@@ -32,8 +32,9 @@ provider. Choices use the same IDs as the help list and are filtered against the
 refer to visible targets. A page or percentage choice requires a spoken number in range. Private row titles are
 excluded. For example, “take me back to where I saw my holdings” can open Markets when that module is offered.
 
-The providers return two ranked IDs and bounded integer scores under a JSON schema. General-purpose models report
-their own scores. The app validates both IDs and scores before acting. A score
+The app checks the two highest-ranked IDs and their scores before acting. Ollama and OpenRouter use constrained
+JSON with model-reported scores. For Jev, the bridge converts the two highest Choice probabilities to the same
+0–100 scale. A score
 of at least 94 with a margin of at least 30 can run a command. Close actionable scores (top score at least 42 and
 margin at most 20) open a two-choice picker. Inferred numbered selections, mail archive/star, new chats and inferred
 actions during a follow-up window require confirmation even at a high score. Use the ring to select a row or say its
@@ -42,27 +43,26 @@ ask for another attempt. **Send unmatched questions to AI Chat** is off by defau
 FALLBACK_CHAT on the initial command starts a new question with the configured AI Chat engine. A request for an
 unsupported view such as “show me what's overdue” can only go to AI Chat if classified as an information question.
 
-- **Local model (PC).** The private, paired bridge sends the classifier input to loopback Ollama, using the smallest
-  installed completion model by default. Set `HUD_DESK_VOICE_INTENT_MODEL` on the bridge PC to select another
-  installed model. Ollama cloud tags are excluded. The classifier input stays on the PC. The separate transcription
-  setting still controls where the original audio goes.
-- **OpenRouter.** The phone uses the key configured under **AI Chat → On this phone** and requests
-  `openai/gpt-4.1-nano` with strict structured output. OpenRouter and the model provider receive the unmatched
-  transcript and command choices. With no PC bridge, tap **Speak a command** in the Hey Jarvis card. The phone's
-  configured OpenRouter transcription model also receives the audio. Passive wake detection uses the PC bridge
-  because the current pretrained wake weights are local non-commercial assets. [OpenRouter model and pricing](https://openrouter.ai/openai/gpt-4.1-nano)
-- **Off.** The built-in phrases, stock grammar and visible-number correction still work.
+| Provider | Where Understanding runs | Key |
+| --- | --- | --- |
+| **Local model (PC)** | On the paired PC in loopback Ollama. Uses the smallest installed completion model by default. | None |
+| **TypeSafe Jev (through your PC)** | The paired bridge sends unmatched transcripts, screen context and available command choices to TypeSafe. | Paste a TypeSafe key into the Hey Jarvis card and choose **Save on PC**. The phone shows **Saved on PC** with **Replace** and **Remove key**. |
+| **OpenRouter (phone)** | The phone sends unmatched transcripts and command choices to OpenRouter and its model provider, using `openai/gpt-4.1-nano`. | **AI Chat → On this phone** |
+| **Off** | Built-in phrases, stock grammar and visible-number correction remain available. | None |
 
-TypeSafe Jev was evaluated for direct BYOK. Its bearer-authenticated `POST /v1/systemone` accepts `state`, a model
-and a Choice question with up to 255 options. It returns a choice, per-option probabilities and confidence. As
-checked on 2026-12-15, the listed rate was $0.042 per million input tokens, with free output. The API rejected
-preflights from the Even Hub origin, the local simulator origin and opaque WebView origin `null` with HTTP 400.
-The public site terms and quick start do not establish a supported BYOK arrangement for a distributed WebView
-client. A direct Jev option would need vendor-supported browser access and key handling or a separately agreed
-server integration. No TypeSafe key is collected.
-[TypeSafe quick start](https://docs.typesafe.ai/introduction/quickstart) ·
+Set `HUD_DESK_VOICE_INTENT_MODEL` on the bridge to choose another installed Ollama model. The separate
+transcription setting controls where the audio goes. With no PC bridge, **Speak a command** can send audio to
+the configured OpenRouter transcription model. Passive wake detection uses the bridge.
+
+Jev is offered on a compatible directly paired PC. The bridge stores the credential in its private local
+folder and exposes only a saved status and call count to the phone. It uses bearer authentication and sends
+one Choice question with up to 255 options to `POST https://api.typesafe.ai/v1/systemone` using `jev-latest`.
+The bridge validates the returned choice and probability distribution. The Settings card counts outbound
+attempts since bridge start, including failed attempts. A seven-second timeout or invalid response leaves
+Jarvis on the built-in command path. A missing key makes no call. TypeSafe lists $0.042 per million input
+tokens with free output as of 2026-12-15. [TypeSafe API](https://docs.typesafe.ai/api/system-one) ·
 [Choice](https://docs.typesafe.ai/primitives/choice) · [Pricing](https://typesafe.ai/pricing) ·
-[Terms](https://typesafe.ai/legal/terms)
+[OpenRouter model and pricing](https://openrouter.ai/openai/gpt-4.1-nano)
 
 ### Classifier measurement
 
@@ -75,6 +75,8 @@ decision latency and false actions on invented transcripts. It does not establis
 OpenRouter was checked with a strict-schema fake response and a successful browser preflight. No existing key
 was available to the benchmark runner, so live OpenRouter latency and accuracy remain open. The same runner
 accepts `--openrouter` with an explicitly configured `OPENROUTER_API_KEY` to run the paid replay.
+Jev's request, ranking, credential controls, call counting and error paths were checked against a fake HTTP
+server. Live Jev measurements await a TypeSafe key.
 
 ## Open a stock by voice
 

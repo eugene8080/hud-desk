@@ -2,7 +2,10 @@ import { jarvisPhrase, VOICE_JARVIS_ORDER, type VoiceJarvisId } from './voice-co
 import { matchWakeCommand, wakeNumberCorrection, type WakeCommand } from './wake-word';
 
 export const VOICE_INTENT_MODEL = 'openai/gpt-4.1-nano';
-export type Understanding = 'local' | 'openrouter' | 'off';
+export type Understanding = 'local' | 'jev' | 'openrouter' | 'off';
+export function parseUnderstanding(value: string | null | undefined): Understanding {
+  return value === 'jev' || value === 'off' || value === 'openrouter' ? value : 'local';
+}
 export type IntentRequest = {
   transcript: string;
   module: string;
