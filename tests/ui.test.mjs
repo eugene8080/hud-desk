@@ -310,6 +310,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     onDeviceStatusChanged: fn => { deviceStatus = fn; statusSubscriptions++; },
     getDeviceInfo: async () => options.deviceInfo?.(raw => Status.fromJson(raw)) ?? null,
     audioControl: async on => { mic.push(on); return true; },
+    imuControl: options.imuControl,
   };
   class Property {
     constructor(value) { Object.assign(this, value); }
@@ -2826,6 +2827,29 @@ test('HUD home: Tab and Shift+Tab move the rail ball and Enter opens the selecte
   await h.key('Tab', { shiftKey: true });
   await h.key('Enter'); await h.debounce();
   assert.equal(h.storage.get('module'), 'coding', 'Shift+Tab moved the ball left');
+});
+
+test('Sodium Haze uses P100 on a fresh launch and the saved probe pace after restart, with a visible refusal', async () => {
+  const settings = { code: 'demo', 'demo:hud-start': 'on', 'demo:hud-style': 'sodium-haze', 'demo:hud-head-motion': 'on' };
+  const saved = JSON.stringify({ pace: 300, calibration: {
+    kind: 'gravity', pitch: [-1, 0, 0], roll: [0, 1, 0], magnitude: 9.81,
+  } });
+  for (const pace of [100, 300]) {
+    const calls = [];
+    let motionSettings;
+    const h = await moduleHarness({
+      storage: pace === 100 ? settings : { ...settings, 'hud-head-motion-calibration': saved },
+      hudPhone: (_doc, deps) => { motionSettings = deps; return { render() {}, async refreshWatchlist() {} }; },
+      imuControl: async (on, value) => { calls.push([on, value]); return false; },
+    });
+    assert.ok(isHudPage(h.pages.at(-1)));
+    assert.deepEqual(calls, [[true, pace]]);
+    assert.equal(motionSettings.headMotionStatus(), 'refused');
+    assert.match(h.elements.get('diag').textContent, /\[diag\] Head-motion HUD: IMU reporting refused/);
+    await motionSettings.setStyle('vector-ledger');
+    assert.equal(motionSettings.headMotionStatus(), 'style');
+    assert.deepEqual(calls, [[true, pace], [false, undefined]]);
+  }
 });
 
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {

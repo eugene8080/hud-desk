@@ -85,7 +85,7 @@ export function mountHeadMotionTest(doc: Document, toggle: (pace: ImuReportPace)
 }
 
 export function createHeadMotionTest(gui: NonNullable<Gui>, platform: Platform,
-  control: (pace?: ImuReportPace) => Promise<boolean>, pace: ImuReportPace,
+  control: (pace?: ImuReportPace) => Promise<boolean | void>, pace: ImuReportPace,
   ended: (calibration?: ImuCalibration) => void) {
   let stopped = false, enabling = false, writing = false;
   let previousLine = '';
@@ -155,7 +155,7 @@ export function createHeadMotionTest(gui: NonNullable<Gui>, platform: Platform,
         if (stopped) return;
         if (!shown) { finish(t('imuUnavailable')); return; }
         enabling = true;
-        if (!await control(pace).catch(() => false)) {
+        if (await control(pace).catch(() => false) === false) {
           if (!stopped) finish(t('imuRejected'));
           return;
         }

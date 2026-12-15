@@ -6,6 +6,7 @@
 // saved on this phone over the design and drawn on the glasses at once; 'Reset to v1.2' (the bundled design) clears them. The weather
 // place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
 import { t as tr, type Key } from '../i18n';
+import type { ImuHudDebug, ImuHudStatus } from '../imu';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
 import { bandOrderOf, checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForSlot, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, jarvisLookOf, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withBandOrder, withJarvisLook, withTextPerspective, type HudBandOrder, type HudJarvisLook, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
@@ -25,6 +26,8 @@ export type PhoneHudDeps = {
   nightMode?(): HudNightMode;
   setNightMode?(mode: HudNightMode): Promise<void>; // shared phone-wide HUD night mode path
   headMotion?(): boolean;
+  headMotionStatus?(): ImuHudStatus;
+  headMotionDebug?(): ImuHudDebug;
   setHeadMotion?(on: boolean): void;
   provider(): string;             // the selected Markets source ('demo' in Demo mode)
   providerName(): string;
@@ -36,6 +39,11 @@ export type PhoneHudDeps = {
   weatherChanged(): void;         // the place or unit changed: the HUD reads the weather again
   keepInPlace?: typeof import('../phone').keepInPlace;
 };
+
+const motionStatusKey = {
+  active: 'imuHudActive', style: 'imuHudStyle', paused: 'imuHudPaused',
+  waiting: 'imuHudWaiting', refused: 'imuHudRefused', noReports: 'imuHudNoReports',
+} satisfies Record<Exclude<ImuHudStatus, 'off'>, Key>;
 
 // The i18n key of a field's name, a position, a kind.
 export const fieldKey = (field: string) => (`hudF_${field.replace(/\./g, '_')}`) as Key;
@@ -313,12 +321,17 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       if (nightMode === 'auto' && !deps.weather?.place()) {
         rows.push(el('p', 'note hud-night-note', tr('hudNightModeFallbackNote')));
       }
-      if (active?.id === 'sodium-haze' && deps.setHeadMotion) {
+      if (deps.setHeadMotion && (active?.id === 'sodium-haze' || deps.headMotion?.())) {
         rows.push(select(tr('imuHudSwitch'), [
           { value: 'off', text: tr('hudNightModeOff') },
           { value: 'on', text: tr('hudNightModeOn') },
         ], deps.headMotion?.() ? 'on' : 'off', next => deps.setHeadMotion?.(next === 'on')));
-        rows.push(el('p', 'note', tr('imuHudHint')));
+        const motionStatus = el('p', 'note');
+        motionStatus.id = 'hud-motion-status';
+        motionStatus.setAttribute('role', 'status');
+        const debug = el('p', 'note');
+        debug.id = 'hud-motion-debug';
+        rows.push(motionStatus, debug, el('p', 'note', tr('imuHudHint')));
       }
       if (active?.perspective) {
         rows.push(select(tr('hudPerspectiveLabel'), [
@@ -345,6 +358,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
         }));
       }
       style.replaceChildren(...rows);
+      renderHeadMotionStatus();
     }
     const host = byId('hud-slots');
     if (!host) return;
@@ -379,6 +393,24 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     }
   }
 
+  function renderHeadMotionStatus() {
+    const line = byId('hud-motion-status');
+    if (!line) return;
+    const status = deps.headMotionStatus?.() ?? 'off';
+    line.hidden = status === 'off';
+    const label = status === 'off' ? '' : tr(motionStatusKey[status]);
+    if (line.textContent !== label) line.textContent = label;
+    const debug = byId('hud-motion-debug');
+    const data = deps.headMotionDebug?.();
+    if (!debug) return;
+    debug.hidden = status === 'off' || !data;
+    if (data && !debug.hidden) {
+      const { y, roll = 0 } = data.offset;
+      const enabled = data.enabled === undefined ? '…' : tr(data.enabled ? 'hudNightModeOn' : 'hudNightModeOff');
+      debug.textContent = tr('imuHudDebug', data.samples, enabled, `${y} px / ${roll}°`);
+    }
+  }
+
   function render() {
     // Saving any choice redraws this section. Carry the focus to the same picker
     // without asking the WebView to scroll it into view a second time.
@@ -405,6 +437,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
 
   return {
     render,
+    renderHeadMotionStatus,
     // The watchlist changed (Markets) or the source did: offer its symbols.
     async refreshWatchlist() { watch = await deps.watchlist().catch(() => []); render(); },
   };
