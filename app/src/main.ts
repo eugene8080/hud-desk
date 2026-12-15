@@ -32,7 +32,7 @@ import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL
 import { intentMessages, parseUnderstanding, understandVoice, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
-import { rankedMarketMatches, type MarketLookup, type MarketMatch } from './markets-lookup';
+import { resolveMarketLookup, type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
 import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
@@ -5067,7 +5067,7 @@ const marketPrefetcher = createMarketPrefetcher({
     const revision = marketsRevision;
     const view = await source.company(symbol, provider);
     if (revision !== marketsRevision) return;
-    const key = 'company:' + symbol;
+    const key = `${provider}:company:${symbol}`;
     const prior = marketSecurities.get(key) ?? marketsCache.getSecurity(provider, 'company', symbol);
     const merged: MarketSecurity = prior ? { ...prior, view } : { view };
     marketSecurities.set(key, merged);
@@ -5552,9 +5552,9 @@ function moveTickerPage(s: TextScreen, step: number, remount?: () => Promise<voi
 }
 
 async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, phoneRead?: Promise<MarketSecurity>,
-  lookup?: { view: MarketLookup['view']; name: string; active: () => boolean }) {
+  lookup?: { view: MarketLookup['view']; name: string; provider: string; active: () => boolean }) {
   const owner = current, revision = moduleRevision, dataRevision = marketsRevision;
-  const provider = currentMarketProvider();
+  const provider = lookup?.provider ?? currentMarketProvider();
   const providers = provider === 'demo' ? [DEMO_MARKETS_PROVIDER] : marketsProviders;
   const profile = providers.find(entry => entry.id === provider);
   const source = marketsSource();
@@ -5563,15 +5563,15 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const company = lookup?.view !== 'chart' && companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, providers);
   const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision && (!lookup || lookup.active());
   const savedOf = (isCompany: boolean) => {
-    const key = (isCompany ? 'company:' : 'detail:') + symbol;
+    const key = `${provider}:${isCompany ? 'company' : 'detail'}:${symbol}`;
     return marketSecurities.get(key) ?? marketsCache.getSecurity(provider, isCompany ? 'company' : 'detail', symbol);
   };
   const load = async (isCompany: boolean, request?: Promise<MarketSecurity>, includeIntraday = true, force = false) => {
-    const key = (isCompany ? 'company:' : 'detail:') + symbol;
+    const key = `${provider}:${isCompany ? 'company' : 'detail'}:${symbol}`;
     const prior = savedOf(isCompany);
     const result = await (request ?? readMarketSecurity(source, symbol, provider, isCompany, prior, includeIntraday, force ? { refresh: true } : undefined));
     if (dataRevision === marketsRevision && includeIntraday && (!('error' in result) || result.intraday || result.daily || result.standIn)) {
-      const resultKey = 'error' in result ? key : ('view' in result ? 'company:' : 'detail:') + symbol;
+      const resultKey = 'error' in result ? key : `${provider}:${'view' in result ? 'company' : 'detail'}:${symbol}`;
       marketSecurities.set(resultKey, result);
       if (!('error' in result)) marketsCache.setSecurity(provider, 'view' in result ? 'company' : 'detail', symbol, result);
     }
@@ -5674,19 +5674,21 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
 }
 
 function marketLookupActions(screen: TextScreen, symbol: string, provider?: string): NonNullable<TextScreen['menuActions']> {
-  if (!provider) return [];
+  const watchlistProvider = currentMarketProvider();
+  if (!provider || provider !== watchlistProvider &&
+    !(isPhoneMarketsProvider(provider) && isPhoneMarketsProvider(watchlistProvider))) return [];
   let added = false;
   let saving = false;
   return [{ id: 1110, label: tr('wakeStockAdd'), run: async up => {
-    if (saving || added || currentMarketProvider() !== provider) return;
+    if (saving || added || currentMarketProvider() !== watchlistProvider) return;
     saving = true;
     try {
       const source = marketsSource();
       const settings = await source.settings();
-      if (currentMarketProvider() !== provider) return;
+      if (currentMarketProvider() !== watchlistProvider) return;
       if (!settings.watchlist.includes(symbol)) {
         if (settings.watchlist.length >= settings.max) throw new Error('too many symbols');
-        const next = await source.saveSettings({ provider, watchlist: [...settings.watchlist, symbol] });
+        const next = await source.saveSettings({ provider: watchlistProvider, watchlist: [...settings.watchlist, symbol] });
         seedMarketsWatchlist(next);
         moduleCache.delete('markets');
         phone?.reloadMarkets();
@@ -12078,14 +12080,20 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
   const source = marketsSource(), provider = currentMarketProvider(), revision = marketsRevision;
   const valid = () => active() && wakePrompt === prompt && current === prompt.owner && !prompt.closing
     && provider === currentMarketProvider() && revision === marketsRevision && !wakePauseReason();
-  const open = async (match: MarketMatch, alive: () => boolean) => {
+  const trace = ({ provider: searched, query, stage, count, error }: MarketLookupTrace) => {
+    const line = `Stock lookup ${stage} provider=${searched} query=[${query}] count=${count} error=${error}`;
+    diag(line, true, 'stock-lookup');
+    if (!demoConnection) void api.diagPage(line).catch(() => {});
+  };
+  const open = async (match: MarketMatch, resolvedProvider: string, alive: () => boolean) => {
     const origin = wakePrompt;
     if (!origin || !alive() || provider !== currentMarketProvider() || revision !== marketsRevision) return false;
     origin.dispatching = true;
     try {
       if (activeModule !== 'markets') { selectModule('markets'); cancelModuleSwitch(); }
       const stillValid = () => alive() && wakePrompt === origin && !origin.closing && !wakePauseReason();
-      await openMarketSecurity(match.symbol, () => marketsHome(), undefined, undefined, { view: lookup.view, name: match.name, active: stillValid });
+      await openMarketSecurity(match.symbol, () => marketsHome(), undefined, undefined,
+        { view: lookup.view, name: match.name, provider: resolvedProvider, active: stillValid });
       const opened = current !== origin.owner && stillValid();
       if (!opened && current === origin.owner && activeModule !== origin.module) { selectModule(origin.module); cancelModuleSwitch(); }
       if (wakePrompt === origin) await closeWakePrompt(origin, true);
@@ -12101,14 +12109,15 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
     } finally { origin.dispatching = false; }
   };
   try {
-    const rows = modules.includes('markets') && source.lookup ? await source.lookup(lookup, provider) : [];
+    const result = !modules.includes('markets') ? undefined : demoConnection
+      ? await resolveMarketLookup(lookup, [{ id: provider, search: request => source.lookup?.(request, provider) ?? Promise.resolve([]) }], trace, valid)
+      : await deskMarkets.lookupSpoken(lookup, provider, valid, trace);
     if (!valid()) return false;
-    const matches = rankedMarketMatches(lookup, rows);
-    if (matches.length > 1) return offerWakeChoice(prompt, matches.map(match => `${match.symbol} · ${match.name}`),
-      active, (i, alive) => open(matches[i], alive));
-    if (matches.length === 1) {
+    if (result && result.matches.length > 1) return offerWakeChoice(prompt, result.matches.map(match => `${match.symbol} · ${match.name}`),
+      active, (i, alive) => open(result.matches[i], result.provider, alive));
+    if (result?.matches.length === 1) {
       // Switching modules changes the current module during the open.
-      return await open(matches[0], active);
+      return await open(result.matches[0], result.provider, active);
     }
     await closeWakePrompt(prompt, true);
     if (active()) await showWakeResult('', tr('wakeStockMissing'));

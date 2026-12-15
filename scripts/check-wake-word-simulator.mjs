@@ -179,7 +179,7 @@ try {
     const before = original.filter(symbol => symbol !== 'RLCD US Equity');
     await saveWatchlist(before);
     try {
-      for (const [utterance, view] of [['Open the stock chart for Relecloud', 'chart'], ['Open the stock page for RLCD US Equity', 'page']]) {
+      for (const [utterance, view] of [['Hey Jarvis, bring me the stock chart for R L C D', 'chart'], ['Open the stock page for RLCD US Equity', 'page']]) {
         const since = await mark();
         await trigger(utterance);
         await until(async () => (await logs(since)).some(entry => entry.message === 'Jarvis fixture stock lookup ' + view), `stock ${view} lookup`);
