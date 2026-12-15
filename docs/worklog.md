@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.355 (app only, bridge 1.0.351): worker head-motion fix (Codex GPT-6.2 Sol, 1aa6067) merged, Eugene: the Head-motion HUD switch did nothing on 1.0.354, also right after a probe. Causes: (1) the calibration lived only in memory, so a restart left the switch inert; (2) the SDK normalises the glasses' empty imuControl acknowledgement to false, so the HUD never marked motion enabled and dropped every report (19 per probe order in the reproduction) and made no fresh enable call after the probe. Fixes: the measured P100 gravity mapping is the default, probe results are saved and restored, IMU is enabled after the HUD mounts and reports are accepted without the acknowledgement, and the switch shows Active or a reason plus live samples, enabled state and pitch/roll offsets (nine languages). Full suite 2,199 passed, 2 skipped (worker). Open: his G2 check.
+
 2026-12-15 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_32d1bf458e81`, NOT merged). Fixed beta
 1.0.354's session-only calibration gate and its truthy-acknowledgement gate for HUD reports. In the simulator,
 the old controller made no enable call on a fresh launch and discarded 19 reports in each probe order after
