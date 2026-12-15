@@ -1589,7 +1589,32 @@ export function createPhone(deps: PhoneDeps) {
           })), engine.id);
         });
         connectorLabel.append(toggle, el('span', '', tr('aiWorkspaceConnectors')));
-        controls.append(form, el('p', 'note', tr('aiWorkspaceFolderNote')), connectorLabel,
+        // Run code and skills (2026-12-15): on unless turned off; an older bridge sends no field and shows no switch.
+        const codeControls: HTMLElement[] = [];
+        if (workspace.code !== undefined) {
+          const codeLabel = el('label', 'check ai-web-switch');
+          const codeToggle = el('input');
+          codeToggle.type = 'checkbox';
+          codeToggle.setAttribute('role', 'switch');
+          codeToggle.checked = workspace.code;
+          codeToggle.addEventListener('change', () => {
+            if (aiRequest) { codeToggle.checked = workspace.code !== false; return; }
+            codeToggle.disabled = true;
+            void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({
+              claudeWorkspace: { code: codeToggle.checked },
+            })), engine.id);
+          });
+          codeLabel.append(codeToggle, el('span', '', tr('aiWorkspaceCode')));
+          codeControls.push(codeLabel, el('p', 'note', tr('aiWorkspaceCodeNote')));
+          // Where the bridge found LibreOffice (Office conversions and PDF export); absent on older bridges.
+          if (workspace.libreOffice !== undefined) {
+            const office = el('p', 'note', workspace.libreOffice ? tr('aiWorkspaceLibreOffice', workspace.libreOffice)
+              : tr('aiWorkspaceNoLibreOffice'));
+            office.style.overflowWrap = 'anywhere';
+            codeControls.push(office);
+          }
+        }
+        controls.append(form, el('p', 'note', tr('aiWorkspaceFolderNote')), ...codeControls, connectorLabel,
           el('p', 'note', tr('aiWorkspaceConnectorsNote')));
       }
       // The saved model left the engine's catalog: the bridge uses its current model until one is picked.
@@ -2374,6 +2399,11 @@ export function createPhone(deps: PhoneDeps) {
         add('aiWorkspaceTranscript', chat.files.transcript ?? tr('aiWorkspaceNoTranscript'));
         add('aiWorkspaceFiles', chat.files.recent?.join('\n') || tr('aiWorkspaceNoFiles'));
         (files.lastElementChild as HTMLElement).style.whiteSpace = 'pre-line';
+        if (chat.files.scratch) add('aiWorkspaceScratch', chat.files.scratch);
+        if (chat.files.moved?.length) {
+          add('aiWorkspaceMoved', chat.files.moved.join('\n'));
+          (files.lastElementChild as HTMLElement).style.whiteSpace = 'pre-line';
+        }
       }
     } catch (error) { status.textContent = aiError((error as Error).message); }
   }

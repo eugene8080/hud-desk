@@ -181,6 +181,9 @@ function aiDocumentProgress(chat: AiDetail) {
   if (tool?.kind === 'read') return t('aiWorkspaceRead');
   if (tool?.kind === 'connector') return t('aiWorkspaceUsingConnector');
   if (tool?.kind === 'write') return t('aiWorkspaceWrite', tool.file);
+  if (tool?.kind === 'python') return t('aiWorkspacePython');
+  if (tool?.kind === 'command') return t('aiWorkspaceCommand');
+  if (tool?.kind === 'skill') return t('aiWorkspaceSkill', tool.name);
   if (!chat.progress) return '';
   const { done, total } = chat.progress;
   return done === total ? t('aiDocumentCombining') : t('aiDocumentProgress', String(done), String(total));
