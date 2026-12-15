@@ -34,11 +34,12 @@ const fine = load('fine-text.ts', { './i18n': i18n, './text': text, './fonts/gly
 const metrics = load('hud-home/vector-metrics.ts');
 const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fonts/proportional': prop, './vector-metrics': metrics });
 const exchanges = load('hud-home/exchanges.ts');
-const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
+const privateRegistry = appLoader()('hud-home/styles/private-registry.ts');
+const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges, './styles/private-registry': privateRegistry });
 const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const crisp = load('hud-home/hud-crisp.ts', { '../fine-text': fine });
 const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts,
-  './hud-data': data, './hud-crisp': crisp, './hud-catalog': catalog, './hud-weather-cluster': load('hud-home/hud-weather-cluster.ts') });
+  './hud-data': data, './hud-crisp': crisp, './hud-catalog': catalog, './styles/private-registry': privateRegistry, './hud-weather-cluster': load('hud-home/hud-weather-cluster.ts') });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
 const track1Scaled = load('hud-home/styles/track1-scaled.ts');
@@ -48,9 +49,8 @@ const rainArchiveMod = load('hud-home/styles/rain-archive.ts', { '../hud-data': 
 const sharedLoader = appLoader();
 const stylesMod = sharedLoader('hud-home/styles/index.ts');
 const jarvisPanelMod = sharedLoader('hud-home/styles/jarvis-panel.ts');
-const smokedTwinMod = sharedLoader('hud-home/styles/smoked-twin.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/smoked-twin': smokedTwinMod });
+  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/private-registry': privateRegistry });
 const weatherMod = load('hud-home/hud-weather.ts', {}, { URLSearchParams });
 
 const UTC = (s) => Date.parse(s);
@@ -395,11 +395,11 @@ test('the rail ball starts on the module last open and wraps in both directions'
   assert.equal(d.module, 2, 'the module last open stays bracketed');
 });
 
-test('all nine HUD styles draw both ends of the rail after a wrap', () => {
+test('all released HUD styles draw both ends of the rail after a wrap', () => {
   for (const modules of [['coding', 'email', 'chat', 'reader', 'ai', 'markets'], ['reader', 'ai', 'markets']]) {
     const { hud } = controller({ modules: () => modules, active: () => modules[0] });
     const styles = hud.styles();
-    assert.equal(styles.length, 9);
+    assert.equal(styles.length, 7);
     for (const style of styles) {
       hud.setStyle(style.id);
       hud.resetBall();

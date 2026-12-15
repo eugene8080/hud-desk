@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker private-styles (`task_b83c8702fe7c`, NOT merged): two unreleased styles moved to a private repository. Public builds offer seven styles. See `docs/hud-home/README.md` for the local library and public-only build option. Integration and the history scrub are with the coordinator.
 - 2026-12-15 UTC beta 1.0.362 (bridge 1.0.362): HUD Watch pointing-up reaction; bridge restarted.
 - 2026-12-15 UTC beta 1.0.361 (app only, bridge 1.0.360): seven released styles; two unreleased behind a developer switch.
 - 2026-12-15 UTC worker offer-seven (Codex GPT-6, task `task_e312cb07deeb`, NOT merged) restored the seven

@@ -2835,84 +2835,6 @@ test('HUD home: Tab and Shift+Tab move the rail ball and Enter opens the selecte
   assert.equal(h.storage.get('module'), 'coding', 'Shift+Tab moved the ball left');
 });
 
-test('Sodium Haze uses P100 on a fresh launch and the saved probe pace after restart, with a visible refusal', async () => {
-  const settings = { code: 'demo', 'demo:hud-start': 'on', 'demo:hud-style': 'sodium-haze', 'demo:hud-head-motion': 'on' };
-  const saved = JSON.stringify({ pace: 300, calibration: {
-    kind: 'gravity', pitch: [-1, 0, 0], roll: [0, 1, 0], magnitude: 9.81,
-  } });
-  for (const pace of [100, 300]) {
-    const calls = [];
-    let motionSettings;
-    const h = await moduleHarness({
-      storage: pace === 100 ? settings : { ...settings, 'hud-head-motion-calibration': saved },
-      hudPhone: (_doc, deps) => { motionSettings = deps; return { render() {}, async refreshWatchlist() {} }; },
-      imuControl: async (on, value) => { calls.push([on, value]); return false; },
-    });
-    assert.ok(isHudPage(h.pages.at(-1)));
-    assert.deepEqual(calls, [[true, pace]]);
-    assert.equal(motionSettings.headMotionStatus(), 'refused');
-    assert.match(h.elements.get('diag').textContent, /\[diag\] Head-motion HUD: IMU reporting refused/);
-    await motionSettings.setStyle('vector-ledger');
-    assert.equal(motionSettings.headMotionStatus(), 'style');
-    assert.deepEqual(calls, [[true, pace], [false, undefined]]);
-  }
-});
-
-test('the store HUD restores Vector Ledger and the developer switch updates the glasses picker', async () => {
-  const overrides = JSON.stringify({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
-  const parkedOverrides = JSON.stringify({ clock: { field: 'date', params: {} } });
-  let phone;
-  const h = await moduleHarness({
-    storeHud: true,
-    storage: {
-      'hud-start': 'on', 'hud-style': 'sodium-haze', 'hud-head-motion': 'on', 'hud-text-size': 'larger',
-      'hud-overrides': overrides, 'hud-overrides-sodium-haze': parkedOverrides,
-    },
-    hudPhone: (_doc, deps) => { phone = deps; return { render() {}, async refreshWatchlist() {} }; },
-    imuControl: async () => assert.fail('Sodium Haze motion must not start'),
-  });
-  assert.ok(isHudPage(h.pages.at(-1)));
-  assert.deepEqual(Array.from(phone.styles(), ({ id }) => id), [
-    'vector-ledger', 'capital-maven', 'rain-archive', 'smoked-optics', 'phosphor-strata', 'veil-meridian', 'prism-chassis',
-  ]);
-  assert.equal(phone.style(), 'vector-ledger');
-  assert.equal(phone.textSize(), 'larger');
-  assert.equal(phone.overrides().nyse.params.exchange, 'TSE');
-  assert.equal(h.storage.get('hud-style'), 'vector-ledger');
-  assert.equal(h.storage.get('hud-overrides-sodium-haze'), parkedOverrides);
-  await phone.setStyle('sodium-haze');
-  assert.equal(phone.style(), 'vector-ledger');
-  assert.equal(h.storage.get('hud-style'), 'vector-ledger');
-  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, ({ itemName }) => itemName.split(':')[0]),
-    ['Extra dimming', 'HUD style', 'Text size', 'Night mode', 'Edit on phone']);
-  const action = h.pages.at(-1).menuObject.menuItems.find(({ itemName }) => itemName.startsWith('HUD style'));
-  await h.menu(action.itemID);
-  assert.deepEqual(menuItems(h).slice(1), [
-    '[x] Vector Ledger', '[ ] Capital Maven', '[ ] Archival Index', '[ ] Smoked Optics',
-    '[ ] Phosphor Strata', '[ ] Veil Meridian', '[ ] Prism Chassis',
-  ]);
-  await h.pickRow(2);
-  assert.ok(isHudPage(h.pages.at(-1)));
-  assert.equal(phone.style(), 'capital-maven');
-  assert.equal(phone.textSize(), 'larger');
-  assert.equal(h.storage.get('hud-style'), 'capital-maven');
-
-  const toggle = h.elements.get('show-unreleased-hud-styles');
-  assert.equal(toggle.checked, false);
-  await h.menu(action.itemID);
-  toggle.checked = true;
-  toggle.dispatchEvent({ type: 'change', target: toggle });
-  await h.flush();
-  assert.equal(h.storage.get('show-unreleased-hud-styles'), 'on');
-  assert.equal(menuItems(h).slice(1).length, 9);
-  assert.deepEqual(menuItems(h).slice(-2), ['[ ] Smoked Twin (Unreleased)', '[ ] Sodium Haze (Unreleased)']);
-  toggle.checked = false;
-  toggle.dispatchEvent({ type: 'change', target: toggle });
-  await h.flush();
-  assert.equal(h.storage.get('show-unreleased-hud-styles'), 'off');
-  assert.equal(menuItems(h).slice(1).length, 7);
-});
-
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
   let phoneStyle, registeredStyles;
   const h = await moduleHarness({ storage: { 'hud-start': 'on' }, hudPhone: (_doc, { style, styles }) => {
@@ -6775,46 +6697,6 @@ test('Prism Chassis sends the steady second tile on cue changes and spins only f
   await h.back();
   await h.flush();
   assert.ok(h.images.slice(beforeClose).some(frame => frame.containerName === 'fine-3'), 'closing restores the steady caption');
-});
-
-test('Smoked Twin idle iris uses only the fast band and pauses with the setting and foreground', async () => {
-  const h = await harness(3, true, 'tap', '', 0, false, '', '', '', {
-    capabilities: { modules: ['coding', 'email', 'chat'], wakeWord: true },
-    storage: { 'wake-word-enabled': 'on', 'hud-start': 'on', 'hud-style': 'smoked-twin' },
-    wakeWord: async () => ({ detected: false }),
-  });
-  const findTick = () => [...h.timeouts.entries()].find(([, t]) => t.delay <= 125);
-  const spin = async () => {
-    const tick = findTick();
-    assert.ok(tick, 'expected Fast-band iris timer');
-    h.timeouts.delete(tick[0]);
-    tick[1].fn();
-    await h.flush();
-  };
-  const start = h.images.length;
-  for (let i = 0; i < 6 && h.images.length < start + 2; i++) await spin();
-  const frames = h.images.slice(start);
-  assert.equal(frames.map(frame => frame.containerName).join(','), 'hud-fast,hud-fast');
-  assert.ok(frames[0].imageData.some((pixel, i) => pixel !== frames[1].imageData[i]), 'consecutive fast-band frames differ');
-
-  const toggle = h.elements.get('wake-idle-anim');
-  toggle.checked = false;
-  toggle.listeners.change();
-  await h.flush();
-  assert.ok(!findTick(), 'idle animation switch cancels the loop');
-  toggle.checked = true;
-  toggle.listeners.change();
-  await h.flush();
-  assert.ok(findTick());
-  await h.system(5);
-  await h.flush();
-  assert.ok(!findTick(), 'screen off cancels the loop');
-  await h.system(4);
-  await h.flush();
-  assert.ok(findTick());
-  await h.system(0);
-  await h.flush();
-  assert.ok(!findTick(), 'leaving the HUD cancels the loop');
 });
 
 test('Jarvis numbers the Action Menu and selects its first command', async () => {
@@ -15845,3 +15727,9 @@ test('Jarvis opening animation: unchanged bootstrap, animates while connecting, 
   assert.ok(timedOn.total <= timedOff.total + 30,
     `Opening animation must not slow startup (ON=${timedOn.total}ms vs OFF=${timedOff.total}ms)`);
 });
+
+// Optional integration cases can reuse this controller harness from the local style checkout.
+if (process.env.HUD_PRIVATE_STYLES === '1') {
+  const { register } = await import('./private-hud/ui-cases.mjs');
+  register({ test, assert, harness, moduleHarness, isHudPage, menuItems });
+}

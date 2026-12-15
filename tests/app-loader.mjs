@@ -8,7 +8,7 @@
 // - i18n.ts is the real dictionary (tests/load-i18n.mjs), the same object for every module;
 // - Vite asset imports ('./font.ttf?inline') resolve to an empty data URL (no FontFace in the VM);
 // - stubs: { '<path from app/src without extension>': exports } replace a module (a test's fake).
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import vm from 'node:vm';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
@@ -44,7 +44,16 @@ export function appLoader({ stubs = {}, globals = {} } = {}) {
     if (modules.has(file)) return modules.get(file);
     const exports = {};
     modules.set(file, exports); // before running: an import cycle gets the partial exports, as in CommonJS
-    const { outputText } = ts.transpileModule(readFileSync(new URL(file, src), 'utf8'), {
+    let source = readFileSync(new URL(file, src), 'utf8');
+    if (file === 'hud-home/styles/private-registry.ts') {
+      const folder = new URL('./hud-home/styles/private/', src);
+      const entries = process.env.HUD_PRIVATE_STYLES === '1' && existsSync(folder)
+        ? readdirSync(folder).filter(name => name.endsWith('.style.ts')).sort() : [];
+      // Match Vite's eager default imports in the CommonJS test VM.
+      const modules = entries.map(name => 'require(' + JSON.stringify('./private/' + name) + ').default');
+      source = source.replace(/import\.meta\.glob<PrivateHudStyle>\([^\n]+\)/, '[' + modules.join(', ') + ']');
+    }
+    const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     });
     vm.runInNewContext(outputText, {

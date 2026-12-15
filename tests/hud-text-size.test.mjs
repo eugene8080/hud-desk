@@ -117,9 +117,6 @@ function countNonTextChromeDiff(styleId, normalFrame, normalPixels, scaledFrame,
   } else if (styleId === 'smoked-optics') {
     // Tiny inline cloud icon inside the TL weather text strip (TL pane rim & chamfer remain UNMASKED!).
     paintMask(130, 28, 152, 39);
-  } else if (styleId === 'smoked-twin') {
-    // Tiny inline cloud icon inside the Slow-band weather text strip (pod rims & bar tracks remain UNMASKED!).
-    paintMask(292, 233, 338, 244);
   } else if (styleId === 'rain-archive') {
     // 3 px flanking dashes hugging the "01" index digits at y=274 (rail divider ticks & dashes remain UNMASKED!).
     paintMask(190, 272, 216, 276);
@@ -154,10 +151,6 @@ function assertTextInsideElements(styleId, normalFrame, scaledFrame, keepClear, 
       bl: [26, 176, 184, 272],
       br: [378, 206, 550, 272],
       rail: [199, 256, 378, 272],
-    },
-    'smoked-twin': {
-      fast: [192, 0, 384, 40],
-      slow: [144, 228, 432, 288],
     },
   };
   const smokedGroupOf = slot => {
@@ -197,12 +190,6 @@ function assertTextInsideElements(styleId, normalFrame, scaledFrame, keepClear, 
           `${label}: ${t.slot} "${t.text}" leaves Normal pane ${g} [${box.join(',')}]`,
         );
       }
-    } else if (styleId === 'smoked-twin') {
-      const box = fixedContainers['smoked-twin'][t.slot === 'modules' ? 'fast' : 'slow'];
-      assert.ok(
-        t.x0 >= box[0] && t.x1 <= box[2] && t.y0 >= box[1] && t.y1 <= box[3],
-        `${label}: ${t.slot} "${t.text}" leaves Normal band [${box.join(',')}]`,
-      );
     } else if (styleId === 'vector-ledger' || styleId === 'capital-maven') {
       if (['nvda', 'tcnt', 'stk_1', 'stk_2', 'stk_3', 'stk_4', 'stk_5', 'stk_6', 'msgs', 'agenda', 'coding'].includes(t.slot)) {
         const box = normalBoxes.get(t.slot);
@@ -261,85 +248,12 @@ const releasedStyles = [
   ['prism-chassis', 'Prism Chassis'],
 ];
 
-test('HUD Settings shows seven released styles and the developer switch adds two labelled styles', async () => {
-  const { document } = parseHTML(await readFile(new URL('../app/index.html', import.meta.url), 'utf8'));
+test('HUD Settings offers the seven released styles when no private styles are installed', () => {
   const home = makeHome({}, null);
-  const toggle = document.querySelector('#help-card details.settings-advanced #show-unreleased-hud-styles');
-  assert.ok(toggle, 'developer switch belongs in Help > Advanced');
-  assert.equal(toggle.hasAttribute('checked'), false);
   assert.deepEqual(plain(stylesMod.OFFERED_HUD_STYLES), releasedStyles.map(([id]) => id));
   assert.equal(home.style().id, 'vector-ledger');
-  const card = phoneHudMod.createPhoneHud(document, {
-    design: () => home.design(), hud: () => home.hud, overrides: () => home.overrides(),
-    styles: () => home.styles(), style: () => home.style().id,
-    setHeadMotion: () => {},
-    headMotion: () => true,
-    provider: () => 'demo', providerName: () => 'Demo',
-    unavailable: () => new Set(),
-    weather: { place: () => null, error: () => null, unit: () => 'c' },
-  });
-  const options = () => Array.from(document.querySelector('#hud-style select').options, o => [o.value, o.textContent]);
-  const motion = document.getElementById('imu-test');
-  const calibrate = document.getElementById('imu-run');
-  card.render();
-  const controls = Array.from(document.querySelectorAll('#hud-style select'));
-  assert.deepEqual(controls.map(el => el.getAttribute('aria-label')), ['HUD style', 'HUD text size', 'Night mode']);
-  assert.equal(document.getElementById('hud-motion-switch').closest('[hidden]').id, 'imu-test');
-  assert.deepEqual(options(), releasedStyles);
-  assert.equal(motion.hidden, true, 'hidden even with motion saved on');
-  assert.equal(calibrate.hidden, true);
-  assert.equal(home.setStyle('sodium-haze'), false);
-
-  assert.equal(home.setShowUnreleasedStyles(true), false, 'enabling keeps the active released style');
-  assert.equal(home.setStyle('sodium-haze'), true);
-  card.render();
-  assert.deepEqual(options(), [
-    ...releasedStyles, ['smoked-twin', 'Smoked Twin (Unreleased)'], ['sodium-haze', 'Sodium Haze (Unreleased)'],
-  ]);
-  assert.equal(motion.hidden, false);
-  assert.equal(calibrate.hidden, false);
-
-  assert.equal(home.setShowUnreleasedStyles(false), true, 'disabling falls back from an unreleased style');
-  card.render();
-  assert.equal(home.style().id, 'vector-ledger');
-  assert.deepEqual(options(), releasedStyles);
-  assert.equal(motion.hidden, true);
-  assert.equal(calibrate.hidden, true);
-
-  for (const lang of i18n.LANGS) {
-    const dict = i18n.dictionaryFor(lang);
-    assert.ok(dict.showUnreleasedHudStyles.trim(), lang);
-    assert.ok(dict.hudStyleUnreleased.trim(), lang);
-  }
-});
-
-test('saved unreleased HUD choices fall back while keeping the saved layouts and global HUD preferences', async () => {
-  for (const id of ['smoked-twin', 'sodium-haze']) {
-    const home = makeHome({}, null);
-    home.setTextSize('large');
-    home.setNightMode('on');
-    const releasedLayout = JSON.stringify({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
-    const unreleasedLayout = JSON.stringify({ time: { field: 'time.clock', params: {} } });
-    const store = new Map([
-      [stylesMod.HUD_STYLE_KEY, id],
-      [stylesMod.overridesKey('vector-ledger'), releasedLayout],
-      [stylesMod.overridesKey(id), unreleasedLayout],
-    ]);
-    const chosen = await stylesMod.restoreHudStylePrefs({
-      get: async key => store.get(key),
-      set: async (key, value) => store.set(key, value),
-    }, home.installedStyles(), {
-      setOverridesFor: (styleId, raw, style) => home.setOverridesFor(styleId, catalog.parseOverrides(raw, style.design, home.hud)),
-      setStyle: home.setStyle,
-    }, undefined, home.styles());
-    assert.equal(chosen, 'vector-ledger');
-    assert.equal(home.style().id, 'vector-ledger');
-    assert.equal(store.get(stylesMod.HUD_STYLE_KEY), 'vector-ledger');
-    assert.equal(store.get(stylesMod.overridesKey(id)), unreleasedLayout);
-    assert.equal(home.design().slots.find(slot => slot.id === 'nyse').params.exchange, 'TSE');
-    assert.equal(home.textSize(), 'large');
-    assert.equal(home.nightMode(), 'on');
-  }
+  assert.equal(home.setShowUnreleasedStyles(true), false);
+  assert.deepEqual(plain(home.styles().map(({ id }) => id)), releasedStyles.map(([id]) => id));
 });
 
 test('Phone Settings > HUD home shows HUD text size directly under HUD style and persists across styles', async () => {
@@ -385,7 +299,7 @@ test('Phone Settings > HUD home shows HUD text size directly under HUD style and
   assert.equal([...after[1].options].find(o => o.selected).value, 'larger');
 });
 
-test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 10 contrast, and 0 non-ellipsis clipping across Normal/Large/Larger (Day and Night)', async () => {
+test('all released HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 10 contrast, and 0 non-ellipsis clipping across Normal/Large/Larger (Day and Night)', async () => {
   const home = makeHome();
   const maxFillOf = {
     'vector-ledger': 0,
@@ -395,8 +309,6 @@ test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
     'phosphor-strata': 2,
     'veil-meridian': 0,
     'prism-chassis': 1,
-    'smoked-twin': 2,
-    'sodium-haze': 2,
   };
   const smallSlotOf = {
     'vector-ledger': 'msgs',
@@ -406,8 +318,6 @@ test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
     'phosphor-strata': 'messages',
     'veil-meridian': 'msgs',
     'prism-chassis': 'msgs',
-    'smoked-twin': 'wx_cond',
-    'sodium-haze': 'wx_cond',
   };
   const clockSlotOf = {
     'vector-ledger': 'time',
@@ -417,8 +327,6 @@ test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
     'phosphor-strata': 'clock',
     'veil-meridian': 'time',
     'prism-chassis': 'time',
-    'smoked-twin': 'clock',
-    'sodium-haze': 'clock',
   };
 
   for (const style of home.styles()) {
@@ -502,9 +410,7 @@ test('all 8 HUD styles keep fixed Normal boxes/outlines/fills, clear centre, >= 
         // Small text strictly grows Normal -> Large -> Larger (measured per character so fixed-width ellipses
         // and tilted perspective bounding boxes do not mask the real glyph growth).
         const wpc = rep => {
-          const r = id === 'smoked-twin' || id === 'sodium-haze'
-            ? rep.texts.find(t => t.slot === smallSlotOf[id] && t.text.trim().length >= 4)
-            : rep.texts.find(t => t.slot === smallSlotOf[id] && t.text.includes('Alex'));
+          const r = rep.texts.find(t => t.slot === smallSlotOf[id] && t.text.includes('Alex'));
           assert.ok(r, `${id}: expected small text run in ${smallSlotOf[id]}`);
           return (r.x1 - r.x0) / r.text.length;
         };

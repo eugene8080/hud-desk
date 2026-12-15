@@ -1,37 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { posix } from 'node:path';
-import vm from 'node:vm';
-import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { fileURLToPath } from 'node:url';
-import * as pure from '../app/src/hud-home/hud-pure.mjs';
 import { assertTextContrast } from './hud-contrast.mjs';
+import { appLoader } from './app-loader.mjs';
 
-const modules = new Map([['hud-home/hud-pure.mjs', pure]]);
-function load(file) {
-  if (modules.has(file)) return modules.get(file);
-  const exports = {};
-  const path = new URL(`../app/src/${file}`, import.meta.url);
-  const { outputText } = ts.transpileModule(readFileSync(path, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  });
-  vm.runInNewContext(outputText, {
-    exports, Intl, Date, TextEncoder,
-    require: name => {
-      // Vite asset imports (fonts as data URLs): nothing to load in the VM.
-      if (name.includes('?inline')) return { default: '' };
-      const dependency = posix.join(posix.dirname(file), name);
-      if (name.endsWith('.mjs')) return load(dependency);
-      return load(existsSync(new URL(`../app/src/${dependency}.ts`, import.meta.url))
-        ? `${dependency}.ts` : `${dependency}/index.ts`);
-    },
-  }, { filename: file });
-  modules.set(file, exports);
-  return exports;
-}
-
+const load = appLoader();
 const { phosphorStrata: style } = load('hud-home/styles/phosphor-strata.ts');
 const { styleFrame, hudRenderer, softCanvas, panelPixels } = load('hud-home/hud-render.ts');
 const { hudData, drawnDesign } = load('hud-home/hud-data.ts');

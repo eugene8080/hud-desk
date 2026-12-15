@@ -97,7 +97,7 @@ for (const style of home.styles()) {
     };
 
     // Day Normal: listening, live, final Not a command, follow-up dim chatter
-    const isIntegratedPod = id === 'smoked-twin';
+    const isIntegratedPod = style.twoBand;
     home.setNightMode('off');
     home.setTextSize('normal');
     home.setOverrides({ textPerspective: 'full' });

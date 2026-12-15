@@ -35,8 +35,8 @@ import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelT
 import { guardErrorScreen } from './guard-error';
 import { runG2SpeedTest } from './g2-speed-test';
 import { createHeadMotionTest, mountHeadMotionTest } from './head-motion-test';
-import { createImuControl, createImuHudStream, DEFAULT_G2_IMU, IMU_CALIBRATION_KEY, IMU_CENTER,
-  imuHudAvailability, imuVector, restoreImuConfig, type ImuConfig, type ImuHudStatus, type ImuVector } from './imu';
+import { createImuControl, DEFAULT_G2_IMU, IMU_CALIBRATION_KEY, IMU_CENTER,
+  imuHudAvailability, imuVector, restoreImuConfig, type ImuHudStreamFactory, type ImuConfig, type ImuHudStatus, type ImuVector } from './imu';
 import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
@@ -89,7 +89,7 @@ import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
 import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
-import { HUD_STYLE_KEY, hudStylePickerName, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
+import { HUD_STYLE_KEY, UNRELEASED_HUD_STYLES, hudStylePickerName, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
@@ -104,10 +104,7 @@ import { createHudJarvisAnimator, type HudJarvisAnimator } from './hud-home/hud-
 import {
   VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS, hasBottomLeftJarvis, type HudJarvisState,
 } from './hud-home/styles/jarvis-panel';
-import {
-  extractSmokedTwinBands, interpolateRailOrb, SMOKED_TWIN_FAST_FRAME_MS, SMOKED_TWIN_JARVIS_CLOSE_STEPS,
-  SMOKED_TWIN_JARVIS_OPEN_STEPS, SMOKED_TWIN_RAIL_GLIDE_STEPS, smokedTwinLayout, type SmokedTwinJarvisFrame,
-} from './hud-home/styles/smoked-twin';
+import { mountPrivateHudMotionControls, privateHudStyle, privateHudStyles, type BandJarvisFrame } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
@@ -1476,7 +1473,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
         };
   const fineList = s.kind === 'list' && !!s.fine;
   if (s.kind === 'text' && s.hud && isTwoBandHud(s)) {
-    const twinLayout = smokedTwinLayout(hudHome.bandOrder());
+    const twinLayout = hudBands().layout(hudHome.bandOrder());
     s.twinBandOrder = twinLayout.order;
     page = {
       containerTotalNum: 3,
@@ -4258,7 +4255,12 @@ async function setHudTextSize(size: HudTextSize) {
 const isSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
   s?.kind === 'text' && !!s.hud && (hasBottomLeftJarvis(hudHome.style().id) || hudHome.style().id === 'prism-chassis');
 const isTwoBandHud = (s: Screen | null | undefined): boolean =>
-  s?.kind === 'text' && !!s.hud && !!hudHome.style().twoBand;
+  s?.kind === 'text' && !!s.hud && !!privateHudStyle(hudHome.style().id)?.bands;
+function hudBands() {
+  const bands = privateHudStyle(hudHome.style().id)?.bands;
+  if (!bands) throw new Error('Active HUD style has no image bands');
+  return bands;
+}
 let singleTileJarvisAnimator: HudJarvisAnimator | undefined;
 let singleTileJarvisOwner: TextScreen | undefined;
 let jarvisIrisFrame = 0;
@@ -4410,13 +4412,13 @@ function syncSingleTileJarvisLoop(initialDelayMs = VECTOR_LEDGER_JARVIS_FRAME_MS
 function ensureTwinFastAnimator(s: TextScreen): HudJarvisAnimator {
   if (!twinFastAnimator) {
     twinFastAnimator = createHudJarvisAnimator({
-      frameMs: SMOKED_TWIN_FAST_FRAME_MS,
+      frameMs: hudBands().frameMs,
       async sendTile(fastTile: number[]) {
         const owner = twinFastOwner;
         if (!owner || current !== owner || !isTwoBandHud(owner)) return false;
         const page = owner.hudPage;
         if (page !== glassesState.items) return false;
-        const fast = smokedTwinLayout(owner.twinBandOrder ?? hudHome.bandOrder()).fast;
+        const fast = hudBands().layout(owner.twinBandOrder ?? hudHome.bandOrder()).fast;
         const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...fast, imageData: fastTile }), page);
         if (result === undefined) return false;
         if (result !== ImageRawDataUpdateResult.success) {
@@ -4437,7 +4439,7 @@ function ensureTwinFastAnimator(s: TextScreen): HudJarvisAnimator {
   return twinFastAnimator;
 }
 
-function twinJarvisFrameOf(s: TextScreen, state?: HudJarvisState, progress = 1, advance = false): SmokedTwinJarvisFrame {
+function twinJarvisFrameOf(s: TextScreen, state?: HudJarvisState, progress = 1, advance = false): BandJarvisFrame {
   const look = hudHome.jarvisLook();
   const active = state ?? s.twinJarvisState;
   if (active) {
@@ -4481,7 +4483,7 @@ function syncTwinIrisLoop() {
     if (current !== s || !twinIrisMode(s)) return null;
     const jarvis = twinJarvisFrameOf(s, undefined, 1, true);
     return hudHome.renderFastBox({ jarvis, numbered: !!s.twinWakeNumbered, userLevel: inkLevel });
-  }, { frameMs: SMOKED_TWIN_FAST_FRAME_MS, initialDelayMs: SMOKED_TWIN_FAST_FRAME_MS });
+  }, { frameMs: hudBands().frameMs, initialDelayMs: hudBands().frameMs });
 }
 
 function syncHudIrisLoops() {
@@ -4497,14 +4499,14 @@ function stepHudBall(s: TextScreen, step: -1 | 1): boolean {
     return true;
   }
   const next = hudHome.ball();
-  const layout = smokedTwinLayout(s.twinBandOrder ?? hudHome.bandOrder());
+  const layout = hudBands().layout(s.twinBandOrder ?? hudHome.bandOrder());
   const numbered = !!s.twinWakeNumbered;
-  const frames = SMOKED_TWIN_RAIL_GLIDE_STEPS.map(t => {
-    const { x, trail } = interpolateRailOrb(prev, next, modules.length, t, layout.fast.xPosition, layout.fast.width);
+  const frames = hudBands().railSteps.map(t => {
+    const { x, trail } = hudBands().interpolateOrb(prev, next, modules.length, t, layout.fast.xPosition, layout.fast.width);
     const jarvis = twinJarvisFrameOf(s, undefined, 1, true);
     return hudHome.renderFastBox({ jarvis, orbX: x, orbTrail: trail, numbered, userLevel: inkLevel });
   });
-  ensureTwinFastAnimator(s).animate(frames, { frameMs: SMOKED_TWIN_FAST_FRAME_MS });
+  ensureTwinFastAnimator(s).animate(frames, { frameMs: hudBands().frameMs });
   return true;
 }
 
@@ -4622,10 +4624,10 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   if (isTwoBandHud(s)) {
     const deferFast = () => twinFastAnimator?.deferHudRepaint(() => { if (s.hudPage === page && current === s) void repaintHud(s); });
     const order = s.twinBandOrder ?? hudHome.bandOrder();
-    const layout = smokedTwinLayout(order);
+    const layout = hudBands().layout(order);
     const animator = twinFastOwner === s ? twinFastAnimator : undefined;
     if (animator?.isLooping() && !animator.isAnimating()) {
-      const { slow } = extractSmokedTwinBands(hudHome.frame(inkLevel).tiles, order);
+      const { slow } = hudBands().extract(hudHome.frame(inkLevel).tiles, order);
       animator.queueInterleaved('hud-slow', async () => {
         if (current !== s || s.hudPage !== page || glassesState.items !== page) return;
         const tile = layout.slow;
@@ -4641,7 +4643,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
     if (deferFast()) return true;
     if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
     const frame = hudHome.frame(inkLevel);
-    const bands = extractSmokedTwinBands(frame.tiles, order);
+    const bands = hudBands().extract(frame.tiles, order);
     const jarvis = twinJarvisFrameOf(s);
     const fastTile = jarvis.mode === 'off' && !s.twinWakeNumbered
       ? bands.fast
@@ -10772,9 +10774,9 @@ function clearWakeCaption(restoreSteady = true) {
         const animator = ensureTwinFastAnimator(owner);
         const stayListening = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening';
         if (wasOpen && stayListening) {
-          const closeFrames = SMOKED_TWIN_JARVIS_CLOSE_STEPS.map(p =>
+          const closeFrames = hudBands().closeSteps.map(p =>
             hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, { mode: 'listening' }, p, true), numbered: false, userLevel: inkLevel }));
-          animator.animate(closeFrames, { frameMs: SMOKED_TWIN_FAST_FRAME_MS });
+          animator.animate(closeFrames, { frameMs: hudBands().frameMs });
         } else {
           const rest = hudHome.renderFastBox({
             jarvis: stayListening ? twinJarvisFrameOf(owner) : { look: hudHome.jarvisLook(), mode: 'off', progress: 0 },
@@ -10871,7 +10873,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
     if (owner?.kind === 'text' && owner.hud && owner.hudPage !== page) return;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
 
-    // 0. Two-band HUD (Smoked Twin): animate & update ONLY the 192x40 hud-fast container at ~8 fps.
+    // 0. Two-band HUD caption animation updates only the fast image container.
     if (owner?.kind === 'text' && owner.hud && isTwoBandHud(owner)) {
       const fastImg = page.find(item => item.kind === 'image' && item.name === 'hud-fast');
       if (fastImg?.kind === 'image' && fastImg.data) {
@@ -10896,10 +10898,10 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
         let finalFast: number[];
         if (!owner.twinJarvisOpen) {
           owner.twinJarvisOpen = true;
-          const openFrames = SMOKED_TWIN_JARVIS_OPEN_STEPS.map(p =>
+          const openFrames = hudBands().openSteps.map(p =>
             hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, jarvisState, p, true), numbered, userLevel: inkLevel }));
           finalFast = openFrames[openFrames.length - 1];
-          animator.animate(openFrames, { frameMs: SMOKED_TWIN_FAST_FRAME_MS });
+          animator.animate(openFrames, { frameMs: hudBands().frameMs });
         } else {
           finalFast = hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, jarvisState, 1, true), numbered, userLevel: inkLevel });
           animator.sendImmediate(finalFast);
@@ -12230,14 +12232,14 @@ let headMotionOn = false;
 let headMotionCalibration = DEFAULT_G2_IMU;
 let headMotionStatus: ImuHudStatus = 'off';
 let headMotionOffset = IMU_CENTER;
-let headMotionHud: { owner: TextScreen; config: ImuConfig; stream: ReturnType<typeof createImuHudStream> } | undefined;
+let headMotionHud: { owner: TextScreen; config: ImuConfig; stream: ReturnType<ImuHudStreamFactory> } | undefined;
 
 function publishHeadMotionStatus(status: ImuHudStatus) {
   if (headMotionStatus === status) return;
   headMotionStatus = status;
   phoneHud?.renderHeadMotionStatus?.();
   const reason = {
-    style: 'Select Sodium Haze', paused: 'Open Sodium Haze on the connected glasses',
+    style: 'Select a HUD style with motion support', paused: 'Open the HUD on the connected glasses',
     refused: 'IMU reporting refused', noReports: 'No IMU reports within 2 s', active: 'Active',
     waiting: 'Waiting for IMU reports', off: 'Off',
   }[status];
@@ -12250,7 +12252,8 @@ function syncHeadMotionHud(repaint = true) {
   // The host must have acknowledged the HUD page before the HUD takes over from the probe.
   const visibleHud = s?.kind === 'text' && !!s.hudPage && s.hudPage === glassesState.items
     && wakeForeground() && !glassesAway() && !headMotionSession;
-  const unavailable = imuHudAvailability(headMotionOn, hudHome.style().id === 'sodium-haze', visibleHud);
+  const motion = privateHudStyle(hudHome.style().id)?.motion;
+  const unavailable = imuHudAvailability(headMotionOn, !!motion, visibleHud);
   const owner = !unavailable && visibleHud ? s : undefined;
   if (owner && headMotionHud?.owner === owner && headMotionHud.config === config) return;
   const previous = headMotionHud;
@@ -12263,11 +12266,11 @@ function syncHeadMotionHud(repaint = true) {
       if (repaint && s === previous.owner) void repaintHud(s);
     }
   }
-  if (!owner) {
+  if (!owner || !motion) {
     if (unavailable) publishHeadMotionStatus(unavailable);
     return;
   }
-  const stream = createImuHudStream(config.calibration, publishHeadMotionStatus, next => {
+  const stream = motion.createStream(config.calibration, publishHeadMotionStatus, next => {
     if (headMotionOffset === next) return;
     headMotionOffset = next;
     if (current === owner && owner.hudPage) void repaintHud(owner);
@@ -12310,7 +12313,7 @@ function resumeHeadMotionPage(previous: Screen) {
 function toggleHeadMotionTest(pace: ImuReportPace) {
   if (headMotionSession) { closeHeadMotionTest(); return; }
   if (!headMotionGui) return;
-  if (hudHome.style().id !== 'sodium-haze' || !current || !wakeForeground() || glassesAway() || current.kind === 'text' && current.voice
+  if (!current || !wakeForeground() || glassesAway() || current.kind === 'text' && current.voice
     || holding || composing || recording || cancelCapture) {
     headMotionGui.status(tr('imuUnavailable'));
     return;
@@ -13037,7 +13040,10 @@ async function loadPreferences() {
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
   const showUnreleased = await prefs.get(SHOW_UNRELEASED_HUD_STYLES_KEY) === 'on';
   const unreleasedSwitch = document.getElementById('show-unreleased-hud-styles') as HTMLInputElement | null;
-  if (unreleasedSwitch) unreleasedSwitch.checked = showUnreleased;
+  if (unreleasedSwitch) {
+    unreleasedSwitch.parentElement?.toggleAttribute('hidden', UNRELEASED_HUD_STYLES.length === 0);
+    unreleasedSwitch.checked = showUnreleased;
+  }
   hudHome.setShowUnreleasedStyles(showUnreleased);
   await restoreHudStylePrefs(prefs, hudHome.installedStyles(), {
     setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
@@ -13045,7 +13051,7 @@ async function loadPreferences() {
   }, e => diag((e as Error).message), hudHome.styles());
   hudHome.setTextSize(parseHudTextSize(await prefs.get(HUD_TEXT_SIZE_KEY)));
   hudHome.setNightMode(parseHudNightMode(await prefs.get(HUD_NIGHT_MODE_KEY)));
-  headMotionOn = await prefs.get(HEAD_MOTION_KEY) === 'on';
+  headMotionOn = privateHudStyles.some(style => style.motion) && await prefs.get(HEAD_MOTION_KEY) === 'on';
   syncHeadMotionHud(false);
   await hudWeather.load();
   phoneHud?.render();
@@ -13140,6 +13146,7 @@ async function main() {
   positions = prefs === demoPrefs ? demoPositions : realPositions;
   drafts = prefs === demoPrefs ? demoDrafts : realDrafts;
   // Settings > HUD home's slot rows (app/src/hud-home/phone-hud.ts); a stub page without DOM building has none.
+  mountPrivateHudMotionControls(document);
   if (typeof document.createElement === 'function') phoneHud = createPhoneHud(document, {
     design: () => hudHome.base,
     hud: () => hudHome.hud,
@@ -13162,7 +13169,7 @@ async function main() {
     setHeadMotion: on => {
       headMotionOn = on;
       syncHeadMotionHud();
-      if (hudHome.style().id !== 'sodium-haze') phoneHud?.render();
+      if (!privateHudStyle(hudHome.style().id)?.motion) phoneHud?.render();
       void prefs.set(HEAD_MOTION_KEY, on ? 'on' : 'off').catch(e => diag(String(e)));
     },
     provider: () => (demoConnection ? 'demo' : deskMarkets.selectedProvider()),

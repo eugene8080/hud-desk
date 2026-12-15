@@ -13,7 +13,7 @@ import { DEFAULT_HUD_STYLE, OFFERED_HUD_STYLES, UNRELEASED_HUD_STYLES, hudStyles
 import { paintHudJarvisTiles, spinPrismJarvisTile, type HudJarvisState } from './styles/jarvis-panel';
 import { hudTextFilter } from './hud-fonts';
 import { applyOverrides, bandOrderOf, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, jarvisLookOf, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
-import { renderSmokedTwinFastBox, type SmokedTwinJarvisFrame } from './styles/smoked-twin';
+import { privateHudStyle, type BandJarvisFrame } from './styles/private-registry';
 import { HUD_DESIGN } from './hud-design';
 
 // The start-screen preference: 'off' starts on the module list; anything else (unset included) on the HUD.
@@ -301,7 +301,7 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
       });
     },
     renderFastBox(opts: {
-      jarvis: Omit<SmokedTwinJarvisFrame, 'look'> & { look?: SmokedTwinJarvisFrame['look'] };
+      jarvis: Omit<BandJarvisFrame, 'look'> & { look?: BandJarvisFrame['look'] };
       orbX?: number;
       orbTrail?: [number, number][];
       numbered?: boolean;
@@ -313,7 +313,9 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
       const inp = inputs();
       const ov = overridesOf.get(current.id);
       const dataNow = hudData(withTempUnit(shown(), deps.tempUnit?.() ?? 'c'), inp);
-      return renderSmokedTwinFastBox(canvas, {
+      const bands = privateHudStyle(current.id)?.bands;
+      if (!bands) throw new Error('Active HUD style has no fast image band');
+      return bands.renderFast(canvas, {
         hud,
         order: bandOrderOf(ov),
         modules: Array.isArray(dataNow.modules) ? (dataNow.modules as string[]) : [],
@@ -345,7 +347,7 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
         textSize,
         night: nightState(inp).night,
         crisp,
-        motion: current.id === 'sodium-haze' ? deps.motion?.() : undefined,
+        motion: privateHudStyle(current.id)?.motion ? deps.motion?.() : undefined,
       });
     },
     // The minute clock and the reads run only while the HUD is on screen (Demo mode: the clock only).

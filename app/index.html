@@ -1210,29 +1210,7 @@
              and per-slot pickers under Advanced; filled at start. -->
         <!-- The bundled design's style name (a proper name, not translated; app/src/hud-home/hud-design.ts). -->
         <div class="hud-style" id="hud-style"></div>
-        <div id="imu-test" hidden>
-          <div id="hud-motion-row">
-            <label class="row hud-pick" for="hud-motion-switch"><span class="row-l" data-i18n="imuHudSwitch">Head-motion HUD (test)</span><select id="hud-motion-switch"><option value="off" data-i18n="hudNightModeOff">Off</option><option value="on" data-i18n="hudNightModeOn">On</option></select></label>
-            <button type="button" id="imu-run" class="sec" data-i18n="imuRun">Calibrate</button>
-          </div>
-          <p id="hud-motion-calibration" class="note"></p>
-          <p id="hud-motion-status" class="note" role="status"></p>
-          <p id="hud-motion-debug" class="note"></p>
-          <p id="hud-motion-hint" class="note" data-i18n="imuHudHint">Look straight ahead when opening the HUD. Motion reporting can use more battery.</p>
-          <details id="imu-pace-options">
-            <summary data-i18n="imuPace">Report pace</summary>
-            <select id="imu-pace" data-i18n-aria="imuPace" aria-label="Report pace"></select>
-          </details>
-          <div id="imu-test-results" hidden>
-            <p class="note" data-i18n="imuGuide">Follow each prompt and hold the pose until the next prompt.</p>
-            <p class="note" id="imu-status" role="status"></p>
-            <pre id="imu-live" dir="ltr"></pre>
-            <button type="button" id="imu-reveal" class="sec" data-i18n="imuShow" aria-expanded="false" aria-controls="imu-summary" hidden>Show summary</button>
-            <textarea id="imu-summary" data-i18n-aria="imuTitle" aria-label="Head motion calibration" readonly rows="12" dir="ltr" hidden></textarea>
-            <button type="button" id="imu-copy" class="sec" data-i18n="imuCopy" hidden>Copy summary</button>
-            <p class="note" id="imu-copy-status" role="status" hidden></p>
-          </div>
-        </div>
+        <div id="hud-motion-slot"></div>
         <label class="row hud-pick" id="hud-start-row"><span class="row-l" data-i18n="hudStartLabel">Start on the HUD</span><select id="hud-start" aria-label="Start on the HUD" data-i18n-aria="hudStartLabel"><option value="on" data-i18n="hudStartOn" selected>On</option><option value="off" data-i18n="hudStartOff">Off</option></select></label>
         <details class="settings-advanced">
           <summary data-i18n="settingsAdvanced">Advanced</summary>
@@ -1670,7 +1648,7 @@
         </details>
         <details class="settings-advanced">
           <summary data-i18n="settingsAdvanced">Advanced</summary>
-        <label class="check"><input type="checkbox" role="switch" id="show-unreleased-hud-styles"><span data-i18n="showUnreleasedHudStyles">Show unreleased HUD styles</span></label>
+        <label class="check" hidden><input type="checkbox" role="switch" id="show-unreleased-hud-styles"><span data-i18n="showUnreleasedHudStyles">Show unreleased HUD styles</span></label>
         <details>
           <summary data-i18n="evenAgentTitle">Hey Even (test)</summary>
           <p data-i18n="evenAgentIntro"></p>
@@ -1680,6 +1658,22 @@
         </details>
         <details id="phone-diagnostics">
           <summary data-i18n="diagTitle">Diagnostics</summary>
+        <div id="imu-test">
+            <button type="button" id="imu-run" class="sec" data-i18n="imuRun">Calibrate</button>
+          <details id="imu-pace-options">
+            <summary data-i18n="imuPace">Report pace</summary>
+            <select id="imu-pace" data-i18n-aria="imuPace" aria-label="Report pace"></select>
+          </details>
+          <div id="imu-test-results" hidden>
+            <p class="note" data-i18n="imuGuide">Follow each prompt and hold the pose until the next prompt.</p>
+            <p class="note" id="imu-status" role="status"></p>
+            <pre id="imu-live" dir="ltr"></pre>
+            <button type="button" id="imu-reveal" class="sec" data-i18n="imuShow" aria-expanded="false" aria-controls="imu-summary" hidden>Show summary</button>
+            <textarea id="imu-summary" data-i18n-aria="imuTitle" aria-label="Head motion calibration" readonly rows="12" dir="ltr" hidden></textarea>
+            <button type="button" id="imu-copy" class="sec" data-i18n="imuCopy" hidden>Copy summary</button>
+            <p class="note" id="imu-copy-status" role="status" hidden></p>
+          </div>
+        </div>
           <p id="menu-layout" aria-live="polite"></p>
           <p id="share-diag" class="note"></p>
           <label data-i18n="diagLabel"></label>

@@ -379,7 +379,7 @@ test('the module page and Settings follow the lab: order of the cards, the Help 
   // Help keeps setup and gestures at the top, with the Even pilot and Diagnostics under Advanced.
   const help = settings.slice(settings.indexOf('id="help-title"'));
   assert.deepEqual([...help.matchAll(/<summary data-i18n="(\w+)"/g)].map(m => m[1]),
-    ['setupTitle', 'opsTitle', 'settingsAdvanced', 'evenAgentTitle', 'diagTitle']);
+    ['setupTitle', 'opsTitle', 'settingsAdvanced', 'evenAgentTitle', 'diagTitle', 'imuPace']);
   assert.deepEqual([en.setupTitle, en.opsTitle, en.diagTitle], ['Getting started on your PC', 'Gestures on the glasses', 'Diagnostics']);
   assert.match(help, /id="even-agent-url"/);
   assert.match(help, /id="diag"/);
