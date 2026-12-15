@@ -839,14 +839,25 @@
         display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
       .swipe-undo button { flex: none; width: auto; margin: 0; padding-inline: 12px; }
       #ai-recent-list .swipe-delete + .swipe-delete { border-top: 1px solid var(--line); }
+      #ai-recent-list .ai-chat { display: flex; align-items: center; flex-wrap: nowrap; min-height: var(--row); gap: 8px; }
       #ai-recent-list .ai-chat > .pick-row { width: 100%; }
-      #ai-recent-list .ai-chat-switchable { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: center; }
-      #ai-recent-list .ai-chat-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-      #ai-recent-list .ai-chat-engine { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
-      #ai-recent-list .row-v { flex: none; max-width: none; }
+      #ai-recent-list .ai-chat-switchable > .pick-row { flex: 1 1 0; width: auto; min-width: 0; }
+      #ai-recent-list .pick-row { flex-wrap: nowrap; gap: 8px; }
+      /* Fixed-width marker column overrides `.row > span` so every row's title shares one left edge. */
+      #ai-recent-list .pick-row > .glist-m { flex: none; width: 16px; display: inline-flex; align-items: center; justify-content: center; margin: 0; }
+      #ai-recent-list.has-marks .pick-row.no-mark { padding-left: 24px; }
+      #ai-recent-list .pick-row > .row-l { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+      #ai-recent-list .pick-row > .row-v { flex: 0 0 auto; min-width: 0; max-width: 38%; font-size: var(--s1); color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #ai-recent-list .ai-chat-engine {
+        display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; flex: 0 0 auto;
+        min-width: var(--tap); min-height: var(--tap); max-width: 38%; margin: 0; padding: 0 0 0 4px;
+        background: none; border: 0; border-radius: 0; font-size: var(--s1); font-weight: 400; line-height: 1.4;
+        color: var(--muted); text-align: right;
+      }
+      #ai-recent-list .ai-chat-engine-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       /* The glasses' marks before the title (2026-12-02): '/', '-' or the dot; the title bold while unread. */
-      #ai-recent-list .pick-row > .glist-m { margin-right: 4px; }
       #ai-recent-list .pick-row.unread .row-l { font-weight: 650; }
+      .folder-sheet .ai-chat-files-row { width: 100%; border-top: 1px solid var(--line); }
 
       /* ---- Sharing (2026-12-01): a Reader document's share panel in its row, the glasses picture's sheet, the
          export folder in Settings > Reader. A warning in the warning colour; a saved path as a lens chip. */

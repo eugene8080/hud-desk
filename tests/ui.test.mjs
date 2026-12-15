@@ -3421,6 +3421,49 @@ test('AI Chat Antigravity new-chat flow with effort reaches send', async () => {
   assert.deepEqual(messages, [['ai:new', 'A voice test.']]);
 });
 
+test('AI Chat glasses page: Calendar appears once in the status bar, never as a [Calendar] prefix on messages, and clears when turned off', async () => {
+  const calChat = chatRecord({
+    id: 'cal-chat', engine: 'claude', model: 'sonnet', title: 'Tomorrow schedule',
+    calendar: true, calendarAvailable: true, updatedAt: Date.now(), working: false, unread: false,
+    history: [
+      { role: 'user', content: 'Can you check my calendar for tomorrow?', calendar: true },
+      { role: 'assistant', content: 'You are free after 16:00.', engine: 'claude', model: 'sonnet' },
+      { role: 'user', content: 'What about Friday?', calendar: true },
+      { role: 'assistant', content: 'Open all morning.', engine: 'claude', model: 'sonnet' },
+    ],
+  });
+  const fake = fakeAi([calChat]);
+  fake.api.chatCalendar = async (id, on) => {
+    calChat.calendar = on;
+    return structuredClone(calChat);
+  };
+  const h = await moduleHarness({
+    capabilities: { ...aiCaps, aiChatEngine: true, aiCalendar: true, ai: ['claude'], voice: true },
+    storage: { module: 'ai' },
+    ai: fake.api,
+  });
+  await h.pickRow(3); // open the calendar chat (after Select models and New chat)
+  await h.flush(); await h.flush();
+  assert.match(container(h, 'hint').content, /Calendar · Pg\d+\/\d+$/, 'Calendar shown once in the footer status bar');
+  // Reopening jumps to the latest answer; scroll back to read the user questions too.
+  const seen = [container(h, 'body').content];
+  for (let i = 0; i < 3; i++) {
+    await h.scroll('up');
+    await h.flush();
+    seen.push(container(h, 'body').content);
+  }
+  const allBody = seen.join('\n');
+  assert.match(allBody, /\/ Can you check my calendar for tomorrow\?/);
+  assert.match(allBody, /\/ What about Friday\?/);
+  assert.doesNotMatch(allBody, /\[Calendar\]/, 'no [Calendar] prefix on user messages');
+  assert.match(container(h, 'hint').content, /Calendar · Pg\d+\/\d+$/, 'Calendar stays in the footer status bar');
+  // Toggle Calendar off via long-press menu (menuID 1130) -> removed from status bar.
+  await h.menu(1130);
+  await h.flush(); await h.flush();
+  assert.equal(calChat.calendar, false);
+  assert.doesNotMatch(container(h, 'hint').content, /Calendar/, 'Calendar clears from status bar when toggled off');
+});
+
 test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', async () => {
   const fake = fakeAi();
   fake.engines[2].available = false;
