@@ -1687,10 +1687,13 @@
           <label class="row hud-pick"><span class="row-l" data-i18n="wakeUnderstanding">Understanding</span>
             <select id="wake-understanding" aria-describedby="wake-understanding-hint">
               <option id="wake-understanding-local" value="local" data-i18n="wakeIntentLocal">Local model (PC)</option>
-              <option value="openrouter">OpenRouter</option>
+              <option value="openrouter">OpenRouter (phone)</option>
               <option value="off" data-i18n="hudStartOff">Off</option>
             </select></label>
           <p class="note" id="wake-understanding-hint"></p>
+          <p class="note" id="wake-jev-unavailable" data-i18n="wakeIntentJevUnavailable" hidden>TypeSafe Jev needs a compatible paired PC bridge to hold your key.</p>
+          <div id="wake-jev-key" hidden></div>
+          <p class="note" id="wake-jev-status" role="status" hidden></p>
           <label class="check"><input type="checkbox" id="wake-chat-fallback"><span data-i18n="wakeIntentFallback">Send unmatched questions to AI Chat</span></label>
           <button class="sec" id="wake-phone-talk" type="button" data-i18n="wakeIntentTalk" hidden>Speak a command</button>
           <label class="row hud-pick" id="wake-follow-up-row"><span class="row-l" data-i18n="wakeFollowUp">Follow-up window</span><select id="wake-follow-up"

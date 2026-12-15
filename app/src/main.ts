@@ -29,7 +29,8 @@ import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } fro
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { createWakeWord, parseWakeFollowUp, POWER_LEVEL_OVERLOAD, powerLevelJitterSamples, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
-import { intentMessages, understandVoice, type IntentScreen, type Understanding } from './voice-intent';
+import { intentMessages, parseUnderstanding, understandVoice, type IntentScreen, type Understanding } from './voice-intent';
+import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
 import { rankedMarketMatches, type MarketLookup, type MarketMatch } from './markets-lookup';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
@@ -10715,6 +10716,12 @@ const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
 const WAKE_CHAT_FALLBACK_KEY = 'wake-chat-fallback';
 let wakeUnderstanding: Understanding = 'local';
 let wakeIntentReady = false;
+let wakeJevReady = false;
+let wakeJevKey: { saved: boolean; calls: number } | undefined;
+let wakeJevField: KeyFieldHandle | undefined;
+let wakeJevBusy = false;
+let wakeJevReplacing = false;
+let wakeJevError = false;
 let wakeChatFallback = false;
 let wakeEnabled = false;
 let wakeIdleAnimOn = true;
@@ -10757,19 +10764,89 @@ const phoneWakeAvailable = () => wakeUnderstanding === 'openrouter' && !wakeRead
 function renderVoiceUnderstanding() {
   const local = document.getElementById('wake-understanding-local') as HTMLOptionElement | null;
   if (local) local.disabled = !wakeIntentReady;
+  const select = document.getElementById('wake-understanding') as HTMLSelectElement | null;
+  if (select) {
+    const jev = select.querySelector?.<HTMLOptionElement>('option[value="jev"]');
+    // The Even WebView's native picker can draw a radio for a disabled row.
+    // Only put Jev in the select when the direct bridge supports it.
+    if (wakeJevReady) {
+      const option = jev ?? select.ownerDocument.createElement('option');
+      option.value = 'jev';
+      option.textContent = tr('wakeIntentJev');
+      if (!jev) select.insertBefore(option, select.options[1] ?? null);
+    } else jev?.remove();
+    select.value = wakeUnderstanding === 'jev' && !wakeJevReady ? 'off' : wakeUnderstanding;
+  }
+  const unavailable = $('wake-jev-unavailable');
+  if (unavailable) unavailable.hidden = wakeJevReady;
   const hint = $('wake-understanding-hint');
   if (hint) hint.textContent = tr(wakeUnderstanding === 'local'
     ? wakeIntentReady ? 'wakeIntentLocalHint' : 'wakeIntentLocalUnavailable'
     : wakeUnderstanding === 'openrouter'
       ? phoneAiAvailable() ? 'wakeIntentRouterHint' : 'wakeIntentRouterKey'
-      : 'wakeIntentOffHint');
+      : wakeUnderstanding === 'jev' && wakeJevReady ? 'wakeIntentJevHint' : 'wakeIntentOffHint');
   const talk = $('wake-phone-talk') as HTMLButtonElement | null;
   if (talk) {
     talk.hidden = !phoneWakeAvailable();
     talk.disabled = wakeWord.phase() !== 'idle' && wakeWord.phase() !== 'unavailable';
   }
   const fallback = $('wake-chat-fallback') as HTMLInputElement | null;
-  if (fallback) fallback.disabled = wakeUnderstanding === 'off';
+  if (fallback) fallback.disabled = wakeUnderstanding === 'off' || wakeUnderstanding === 'jev' && !wakeJevReady;
+}
+
+function renderWakeJevKey() {
+  const container = document.getElementById('wake-jev-key');
+  const status = $('wake-jev-status');
+  const visible = wakeUnderstanding === 'jev' && wakeJevReady;
+  if (status) {
+    status.hidden = !visible || !wakeJevError && !wakeJevKey?.saved;
+    status.textContent = wakeJevError ? tr('wakeJevKeyError') : wakeJevKey?.saved ? tr('wakeJevCalls', wakeJevKey.calls) : '';
+  }
+  if (!container) return;
+  container.hidden = !visible || !wakeJevKey && wakeJevBusy;
+  if (!visible) return;
+  if (!wakeJevField) {
+    wakeJevField = createKeyField(container.ownerDocument, {
+      onSave: key => { void updateWakeJevKey(key); },
+      onRemove: () => { void updateWakeJevKey(null); },
+      onReplace: () => { wakeJevReplacing = true; renderWakeJevKey(); wakeJevField?.focusInput(); },
+      onCancel: () => { wakeJevReplacing = false; wakeJevError = false; renderWakeJevKey(); },
+    });
+    container.append(wakeJevField.root);
+  }
+  wakeJevField.update({
+    saved: wakeJevKey?.saved === true, replacing: wakeJevReplacing, storedOnPc: true, canRemove: true,
+    disabled: wakeJevBusy, inputId: 'wake-typesafe-key', autocomplete: 'off',
+    placeholder: tr('wakeJevApiKey'), ariaLabel: tr('wakeJevApiKey'),
+    labels: { saved: tr('keySaved'), savedOnPc: tr('keySavedOnPc'), save: tr('wakeJevSaveKey'),
+      replace: tr('aiReplaceKey'), remove: tr('aiRemoveKey'), cancel: tr('cancel') },
+  });
+}
+
+async function updateWakeJevKey(key?: string | null) {
+  if (!wakeJevReady || wakeJevBusy || wakeUnderstanding !== 'jev') return;
+  const revision = connectionRevision;
+  wakeJevBusy = true;
+  wakeJevError = false;
+  if (key !== undefined) {
+    wakeWord.interrupt();
+    if (wakeChoice) void finishWakeChoice(wakeChoice, -1);
+  }
+  renderWakeJevKey();
+  try {
+    const result = await api.wakeJevKey(key);
+    if (revision !== connectionRevision) return;
+    if (typeof result.saved !== 'boolean' || typeof result.calls !== 'number') throw new Error('Invalid TypeSafe status');
+    wakeJevKey = { saved: result.saved, calls: result.calls };
+    wakeJevReplacing = false;
+  } catch {
+    if (revision === connectionRevision) wakeJevError = true;
+  } finally {
+    if (revision === connectionRevision) {
+      wakeJevBusy = false;
+      renderWakeJevKey();
+    }
+  }
 }
 
 const wakeHomeOn = () => wakeReady && wakeEnabled || phoneWakeAvailable()
@@ -12061,15 +12138,24 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   const parsed = command;
   const mode = wakeUnderstanding;
   if (!resolved && !command && !failed && heard.trim()
-    && (mode === 'local' && wakeIntentReady || mode === 'openrouter' && phoneAiAvailable())) {
+    && (mode === 'local' && wakeIntentReady || mode === 'jev' && wakeJevReady && wakeJevKey?.saved
+      || mode === 'openrouter' && phoneAiAvailable())) {
     understood = true;
     const stillCurrent = () => active() && wakePrompt === prompt && !prompt.closing && current === prompt.owner
       && glassesState.items === prompt.page && activeModule === prompt.module && mode === wakeUnderstanding && !wakePauseReason();
     const start = performance.now();
+    const bridgeRevision = connectionRevision;
     try {
       const verdict = await understandVoice(heard, wakeIntentScreen(prompt),
         mode === 'local' ? request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id))
-          : request => phoneAi.voiceIntent(request), wakeChatFallback && modules.includes('ai'), inFollowUp);
+          : mode === 'jev' ? async request => {
+            const result = await api.wakeJev(request);
+            if (bridgeRevision === connectionRevision && wakeJevKey) {
+              wakeJevKey.calls = Math.max(wakeJevKey.calls, result.calls);
+              renderWakeJevKey();
+            }
+            return result.result;
+          } : request => phoneAi.voiceIntent(request), wakeChatFallback && modules.includes('ai'), inFollowUp);
       if (!stillCurrent()) return;
       diag(`Hey Jarvis understanding ${mode} ${verdict.kind} ${Math.round(performance.now() - start)}ms`, true, 'wake-word-timing');
       if (verdict.kind === 'confirm') return offerWakeChoice(prompt, verdict.choices.map(choice => wakeIntentLabel(choice.action!)),
@@ -13690,6 +13776,10 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   const revision = ++connectionRevision;
   wakeWord.interrupt();
   wakeIntentReady = false;
+  wakeJevReady = wakeJevBusy = wakeJevError = wakeJevReplacing = false;
+  wakeJevKey = undefined;
+  wakeJevField?.clear();
+  renderWakeJevKey();
   wakeReady = false;
   reconcileWakeWord();
   const active = () => revision === connectionRevision;
@@ -13900,6 +13990,8 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   voiceAvailable = capabilities?.voice === true;
   wakeReady = voiceAvailable && capabilities?.wakeWord === true;
   wakeIntentReady = wakeReady && capabilities?.wakeIntent === true;
+  wakeJevReady = !demoConnection && wakeReady && capabilities?.wakeJev === true;
+  if (wakeJevReady && wakeUnderstanding === 'jev') void updateWakeJevKey();
   wakeFollowUpReady = wakeReady && capabilities?.wakeFollowUp === true;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
   marketsProviders = capabilities?.markets?.providers ?? [];
@@ -13975,6 +14067,7 @@ function useLang(saved: string | null | undefined) {
   applyPage();
   renderGlassesStatus();
   renderWakeStatus();
+  renderWakeJevKey();
   void renderBatteryLog();
   showCodeOrigin(parseCode($('code').value));
   $('code').placeholder = tr('pairPlaceholder');
@@ -14067,7 +14160,7 @@ async function loadPreferences() {
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
   const understanding = await prefs.get(WAKE_UNDERSTANDING_KEY);
-  wakeUnderstanding = understanding === 'off' || understanding === 'openrouter' ? understanding : 'local';
+  wakeUnderstanding = parseUnderstanding(understanding);
   wakeChatFallback = (await prefs.get(WAKE_CHAT_FALLBACK_KEY)) === 'on';
   const wakeUnderstandingSelect = document.getElementById('wake-understanding') as HTMLSelectElement | null;
   if (wakeUnderstandingSelect) wakeUnderstandingSelect.value = wakeUnderstanding;
@@ -14153,10 +14246,14 @@ async function main() {
   });
   $('wake-understanding')?.addEventListener('change', () => {
     const value = (document.getElementById('wake-understanding') as HTMLSelectElement | null)?.value;
-    wakeUnderstanding = value === 'off' || value === 'openrouter' ? value : 'local';
+    wakeUnderstanding = parseUnderstanding(value);
+    wakeJevField?.clear();
+    wakeJevReplacing = false;
     wakeWord.interrupt();
     if (wakeChoice) void finishWakeChoice(wakeChoice, -1);
     renderVoiceUnderstanding();
+    renderWakeJevKey();
+    if (wakeUnderstanding === 'jev') void updateWakeJevKey();
     void prefs.set(WAKE_UNDERSTANDING_KEY, wakeUnderstanding).catch(() => {});
   });
   $('wake-chat-fallback')?.addEventListener('change', () => {

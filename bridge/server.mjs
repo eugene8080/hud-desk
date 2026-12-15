@@ -23,6 +23,7 @@ import { patientConnections } from './network.mjs';
 import { leaveOnStop } from './lifecycle.mjs';
 import { createWakeWord, MAX_WAKE_WORD_BYTES, WakeWordError } from './wake-word.mjs';
 import { createVoiceIntent } from './voice-intent.mjs';
+import { createJevIntent } from './jev-intent.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 import { createAi, createItemContext } from './ai-chat.mjs';
 import { createMailContext } from './ai-mail.mjs';
@@ -419,7 +420,7 @@ export function createBridge({
   // (below) passes config.local.json `markets` (default {}): a test bridge must not look for Python or blpapi. Tests
   // pass marketsOptions.providers (fake providers) and marketsOptions.dir (a temporary settings folder).
   marketsConfig = null, marketsOptions = null,
-  wakeWordFactory = createWakeWord, voiceIntent = createVoiceIntent(),
+  wakeWordFactory = createWakeWord, voiceIntent = createVoiceIntent(), jevIntent = createJevIntent(),
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
   const { routes, listThreads, readHistory, orcaAvailable, orcaKnown, orcaRows, peekOrcaRow, summaryThreads } =
@@ -778,6 +779,9 @@ export function createBridge({
     if (choice === 'local-cpu' || choice === 'local-gpu') await warmWhisper(choice);
   } });
   routes['POST /api/wake-intent'] = (_q, input) => voiceIntent(input);
+  routes['POST /api/wake-intent/jev'] = (_q, input) => jevIntent.decide(input);
+  routes['GET /api/wake-intent/jev/key'] = () => jevIntent.settings();
+  routes['POST /api/wake-intent/jev/key'] = (_q, input) => jevIntent.save(input);
   const direct = (req, res) => {
     // Native Even AI uses the private listener only. The relay and public image handlers never get this route.
     if (isEvenAgentPath(req.url)) {
@@ -785,7 +789,8 @@ export function createBridge({
     }
     return handle(req, res, token, routes, async () => ({
       ...await capabilities(),
-      ...(privateHostAllowed(req.headers) && wakeWord.available() && { wakeWord: true, wakeFollowUp: true, wakeIntent: true }),
+      ...(privateHostAllowed(req.headers) && wakeWord.available() &&
+        { wakeWord: true, wakeFollowUp: true, wakeIntent: true, wakeJev: true }),
     }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord);
   };
   const server = createServer(direct);
@@ -948,10 +953,19 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     if (url.pathname === '/healthz') return send(res, 200, { ok: true });
     if (url.pathname.startsWith('/api/')) {
       if (!authorized(req, token)) return send(res, 401, { error: 'unauthorized' });
-      if (key === 'POST /api/wake-intent') {
+      if (url.pathname === '/api/wake-intent' || url.pathname.startsWith('/api/wake-intent/')) {
         if (!wakeWord || !privateHostAllowed(req.headers)) return send(res, 403, { error: 'private-route' });
-        if (req.headers['content-type']?.split(';')[0] !== 'application/json') return send(res, 415, { error: 'Expected JSON' });
         res.setHeader('cache-control', 'no-store');
+        const route = routes[key];
+        if (!route) return send(res, 404, { error: 'not found' });
+        if (req.method === 'POST' && req.headers['content-type']?.split(';')[0] !== 'application/json') {
+          return send(res, 415, { error: 'Expected JSON' });
+        }
+        let input;
+        try { if (req.method === 'POST') input = await body(req); }
+        catch { return send(res, 400, { error: 'Invalid JSON' }); }
+        try { return send(res, 200, await route(url.searchParams, input)); }
+        catch { return send(res, 500, { error: 'Understanding unavailable' }); }
       }
       if (key === 'POST /api/wake-word' && wakeWord) {
         if (!privateHostAllowed(req.headers)) return send(res, 403, { error: 'private-route' });

@@ -6,6 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseHTML } from 'linkedom';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { DeviceConnectType, DeviceModel, DeviceStatus, formatEvenHubPageContainerValidationError, validateEvenHubPageContainer } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { loadI18n } from './load-i18n.mjs';
@@ -216,7 +217,7 @@ const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: functio
 // Exercise the real controller with a simulated Even bridge: no agent input,
 // microphone access, network, or hardware claims.
 async function harness(count = 2, voice = false, mode = 'tap', savedView = '', startupResult = 0, rejectAlignedMenu = false, savedWorkspaces = '', savedUsage = '', savedOpen = '', options = {}) {
-  const elements = new Map();
+  const elements = new Map(Object.entries(options.elements ?? {}));
   // focused: the id of the stub element with the focus (2026-12-03: focus() and blur() fire the element's own
   // listener, as the page does; dispatchEvent runs the listener of the event's type).
   const focus = { id: null };
@@ -293,6 +294,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     search: options.search,
     wakeWord: options.wakeWord,
     wakeIntent: options.wakeIntent,
+    wakeJev: options.wakeJev,
+    wakeJevKey: options.wakeJevKey,
     transcribe: async (pcm, lang) => { transcriptions.push(pcm); return { text: lang === 'en' && options.wakeText || 'A voice test.' }; },
     imageIdle: async () => { imageIdles.push(Date.now()); return { ok: true }; },
     say: async (handle, text) => { sends.push({ handle, text }); return { sent: text }; },
@@ -6493,6 +6496,76 @@ test('Jarvis Understanding skips exact commands and executes a valid high-confid
   assert.ok(calls[0].ids.includes('previous'));
   assert.ok(!calls[0].ids.includes('archive'));
   assert.doesNotMatch(JSON.stringify(calls[0].request.choices), /Session 0/);
+});
+
+function jevSettingsFixture() {
+  const { document, window } = parseHTML('<select id="wake-understanding"><option value="local">Local</option>'
+    + '<option value="openrouter">OpenRouter</option><option value="off">Off</option></select><div id="wake-jev-key"></div>');
+  const mount = document.getElementById('wake-jev-key');
+  const select = document.getElementById('wake-understanding');
+  Object.defineProperty(select, 'value', { value: 'local', writable: true });
+  return { mount, select, window, elements: { 'wake-jev-key': mount, 'wake-understanding': select } };
+}
+
+test('Jarvis shows bridge-held TypeSafe key controls and only sends unmatched speech to Jev', async () => {
+  const { mount, select, window, elements } = jevSettingsFixture();
+  const writes = [], transcripts = [];
+  let saved = false;
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, paired: true,
+    storage: { ...wakePaging.storage, code: 'eho1.fixture.code', 'wake-understanding': 'jev' },
+    elements,
+    capabilities: { wakeWord: true, wakeIntent: true, wakeJev: true },
+    wakeJevKey: async key => {
+      if (key !== undefined) { writes.push(key); saved = key !== null; }
+      return { saved, calls: transcripts.length };
+    },
+    wakeJev: async request => {
+      transcripts.push(request.transcript);
+      return { calls: transcripts.length, result: { first: 'previous', second: 'UNKNOWN', confidence: 98, alternative: 2 } };
+    },
+  });
+  const press = async name => {
+    const button = [...mount.querySelectorAll('button')].find(item => item.textContent === name);
+    assert.ok(button, name);
+    button.dispatchEvent(new window.Event('click'));
+    await h.flush();
+  };
+  assert.match(select.querySelector('option[value="jev"]').textContent, /TypeSafe Jev/);
+  assert.equal(h.elements.get('wake-jev-unavailable').hidden, true);
+  const fixtureKey = 'fixture-typesafe-app-key';
+  mount.querySelector('input').value = fixtureKey;
+  await press('Save on PC');
+  assert.match(mount.textContent, /Saved on PC/);
+  assert.equal(mount.querySelector('input'), null);
+  assert.ok(!mount.innerHTML.includes(fixtureKey));
+  assert.ok(!JSON.stringify([...h.storage]).includes(fixtureKey));
+  // Key changes retire a recording and schedule the wake listener anew.
+  await h.debounce();
+  await sayWake(h, 'Next page.');
+  assert.equal(transcripts.length, 0);
+  await sayWake(h, 'Turn back one sheet.');
+  assert.deepEqual(transcripts, ['Turn back one sheet.']);
+  assert.match(h.elements.get('wake-jev-status').textContent, /: 1$/);
+  await press('Replace');
+  assert.equal(mount.querySelector('input').value, '');
+  await press('Cancel');
+  await press('Remove key');
+  assert.deepEqual(writes, [fixtureKey, null]);
+  assert.ok(mount.querySelector('input'));
+});
+
+test('Jarvis hides Jev on an unpaired phone and leaves the saved preference available for reconnect', async () => {
+  const { select, elements } = jevSettingsFixture();
+  const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+    storage: { code: '', 'wake-understanding': 'jev' },
+    elements,
+    wakeJevKey: () => assert.fail('no bridge key request on an unpaired phone'),
+  });
+  assert.equal(select.querySelector('option[value="jev"]'), null);
+  assert.equal(h.elements.get('wake-understanding').value, 'off');
+  assert.equal(h.elements.get('wake-jev-unavailable').hidden, false);
+  assert.equal(h.storage.get('wake-understanding'), 'jev');
 });
 
 async function sayWake(h, text) {
