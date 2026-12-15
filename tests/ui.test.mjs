@@ -38,6 +38,7 @@ const wakeModules = ['wake-word', 'wake-word-battery', 'battery-log'].map(name =
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
 const marketModules = Object.create(null);
 marketModules['./markets-lookup'] = appLoader()('markets-lookup');
+marketModules['./markets-voice-directory'] = appLoader()('markets-voice-directory');
 marketModules['./markets-synthetic.mjs'] = synthetic;
 for (const name of ['coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};

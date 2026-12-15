@@ -101,6 +101,12 @@ Twelve Data reference feed receives exchange names for the download. The phoneti
 Demo uses invented securities. The combined phone source checks FMP before Twelve Data. FMP can debit a second
 search for a name fallback, and Twelve Data debits one credit per symbol search.
 
+For close listings, the configured Understanding provider receives the spoken request and up to 12 verified
+candidates with names, markets, tickers, and whether each was watched or opened recently. A high-confidence
+choice opens the listing. A rejection, low score, or unavailable provider leaves the numbered list. With
+Understanding off, Jarvis uses the local ranking. Stock calls are counted in the lookup diagnostics and Jev
+stock calls also count in the existing Jev counter. A switch to another data source still requires your confirmation.
+
 “Chart” opens the price chart on page one. “Page” starts at the company overview where the source supports it.
 The lookup and opening leave the watchlist alone. The security's **Add to watchlist** menu action saves it
 explicitly when the listing belongs to the selected watchlist. The sources searched see the lookup text and

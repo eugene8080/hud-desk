@@ -1,6 +1,6 @@
 export type SpokenMarketProvider = 'bloomberg' | 'twelve-data' | 'fmp';
 export type MarketLookup = { query: string; ticker: boolean; exchange?: string; source?: SpokenMarketProvider; view: 'chart' | 'page' };
-export type MarketMatch = { symbol: string; name: string; exchange?: string };
+export type MarketMatch = { symbol: string; name: string; exchange?: string; depositary?: boolean };
 export type MarketLookupTrace = { provider: string; query: string; count: number; error: string; stage: 'search' | 'direct' };
 export type MarketLookupResult = {
   provider: string;
@@ -8,8 +8,10 @@ export type MarketLookupResult = {
   lookup: MarketLookup;
   fallbackFrom?: string;
   phonetic?: boolean;
+  preferences?: MarketPreferences;
 };
 export type MarketPreferences = { watchlist?: readonly string[]; recent?: readonly string[] };
+export const STOCK_CHOICE_LIMIT = 12;
 export type MarketLookupProvider = {
   id: string;
   search: (lookup: MarketLookup) => Promise<MarketMatch[]>;
@@ -25,6 +27,7 @@ const venues: Record<string, { fmp: string; twelve: string; names: RegExp }> = {
   AU: { fmp: '.AX', twelve: 'ASX', names: /^(AU|ASX|XASX|AUSTRALIA)$/i },
   GR: { fmp: '.DE', twelve: 'XETR', names: /^(GR|XETR|XETRA|GERMANY)$/i },
   FP: { fmp: '.PA', twelve: 'EURONEXT', names: /^(FP|PAR|XPAR|EURONEXT PARIS|FRANCE)$/i },
+  NA: { fmp: '.AS', twelve: 'XAMS', names: /^(NA|AMS|XAMS|EURONEXT AMSTERDAM|NETHERLANDS)$/i },
   SW: { fmp: '.SW', twelve: 'SIX', names: /^(SW|SIX|XSWX|SWITZERLAND|SIX SWISS EXCHANGE)$/i },
   CT: { fmp: '.TO', twelve: 'TSX', names: /^(CT|TSX|XTSE|TORONTO)$/i },
   SP: { fmp: '.SI', twelve: 'SGX', names: /^(SP|SGX|XSES|SINGAPORE)$/i },
@@ -38,8 +41,9 @@ const tickerKey = (text: string) => /^\d+$/.test(text) ? String(Number(text)) : 
 export const spokenMarketSources = { bloomberg: 'Bloomberg', 'twelve-data': 'Twelve Data', fmp: 'FMP' } as const;
 const sourcePhrase = /(?:[, ]+)(?:on|from) (bloomberg|twelve data|12 data|f[ .-]*m[ .-]*p)$/i;
 const exchangeNames: Record<string, string> = {
-  'UNITED STATES': 'US', 'U S A': 'US', USA: 'US', 'HONG KONG': 'HK', 'UNITED KINGDOM': 'LN', LONDON: 'LN',
-  JAPAN: 'JP', CANADA: 'CN', GERMANY: 'GR', FRANCE: 'FP', SWITZERLAND: 'SW', AUSTRALIA: 'AU',
+  'UNITED STATES': 'US', 'U S A': 'US', USA: 'US', NASDAQ: 'US', NYSE: 'US', 'HONG KONG': 'HK', HKEX: 'HK',
+  'UNITED KINGDOM': 'LN', LONDON: 'LN', LSE: 'LN', TSX: 'CN', SIX: 'SW',
+  JAPAN: 'JP', CANADA: 'CN', GERMANY: 'GR', FRANCE: 'FP', NETHERLANDS: 'NA', SWITZERLAND: 'SW', AUSTRALIA: 'AU',
 };
 const nato = 'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu'.split(' ');
 
@@ -160,8 +164,7 @@ function sameMarket(actual: string | undefined, wanted: string) {
   return actual === wanted || (wanted === 'CT' || wanted === 'CN') && (actual === 'CT' || actual === 'CN');
 }
 
-export function rankedMarketMatches(lookup: MarketLookup, matches: readonly MarketMatch[], preferences: MarketPreferences = {},
-  includeAlternatives = false) {
+export function rankedMarketMatches(lookup: MarketLookup, matches: readonly MarketMatch[], preferences: MarketPreferences = {}) {
   const wanted = normalize(lookup.query), wantedTicker = tickerKey(lookup.query);
   if (!wanted) return [];
   const unique = new Map<string, { match: MarketMatch; score: number }>();
@@ -173,11 +176,11 @@ export function rankedMarketMatches(lookup: MarketLookup, matches: readonly Mark
     const name = normalize(match.name);
     const exactTicker = ticker === wantedTicker || root === wantedTicker;
     const issuer = normalize(match.name.replace(/\s*\([^()]+\)$/, '')
-      .replace(/(?:\s+(?:inc\.?|corp\.?|corporation|company|ltd\.?|limited))+$/i, ''));
-    const depositary = /depositary|depository|\b[AG]DR\b|unsponsored/i.test(match.name);
+      .replace(/(?:[,\s]+(?:inc\.?|corp\.?|corporation|company|holdings?|group|ltd\.?|limited|plc))+$/i, ''));
+    const depositary = match.depositary || /depositary|depository|\b[AG]DR\b|unsponsored/i.test(match.name);
     // A domestic ordinary share is preferred to a receipt. Among equally plausible
     // equity listings, prioritize US, the watchlist, and then opening history.
-    const relevance = lookup.ticker && exactTicker ? 105 : name === wanted || issuer === wanted ? 98
+    const relevance = lookup.ticker && exactTicker ? 105 : name === wanted || issuer === wanted ? 104
       : name.startsWith(wanted) ? 90 : exactTicker ? 87 : name.includes(wanted) ? 76 : ticker.startsWith(wanted) ? 65 : 0;
     if (!relevance) continue;
     const preferredUS = !lookup.exchange && market === 'US' && !depositary;
@@ -191,9 +194,9 @@ export function rankedMarketMatches(lookup: MarketLookup, matches: readonly Mark
   // venues. Preserve distinct issuers and foreign listings.
   const listingKey = (match: MarketMatch) => match.symbol.split(' ')[0] + ':' + normalize(match.name.replace(/\s*\([^()]+\)$/, ''));
   const us = new Set(ranked.filter(({ match }) => / US Equity$/.test(match.symbol)).map(({ match }) => listingKey(match)));
-  return ranked.filter(({ match, score }) => (includeAlternatives || score >= (ranked[0]?.score ?? 0) - 9)
+  return ranked.filter(({ match, score }) => score >= (ranked[0]?.score ?? 0) - 9
     && !(/ U[NWQAPV] Equity$/.test(match.symbol) && us.has(listingKey(match))))
-    .slice(0, 3).map(({ match }) => match);
+    .slice(0, STOCK_CHOICE_LIMIT).map(({ match }) => match);
 }
 
 function directMarketSymbol(lookup: MarketLookup, provider: string) {
@@ -292,12 +295,12 @@ export async function resolveMarketLookup(lookup: MarketLookup, providers: reado
       }
       if (candidates.size) {
         for (const match of result?.matches ?? []) candidates.set(match.symbol, match);
-        result = { provider: provider.id, matches: [...candidates.values()].slice(0, 3),
+        result = { provider: provider.id, matches: [...candidates.values()].slice(0, STOCK_CHOICE_LIMIT),
           lookup: corrections.length === 1 ? corrections[0] : lookup, phonetic: true };
       }
     }
     if (!result) continue;
-    if (provider === primary) return result;
+    if (provider === primary) return { ...result, preferences: options.preferences?.(provider.id) };
     const translated = new Map<string, MarketMatch>();
     for (const match of result.matches) {
       const exchange = result.lookup.exchange ?? marketMatchExchange(match);
@@ -310,7 +313,8 @@ export async function resolveMarketLookup(lookup: MarketLookup, providers: reado
       if (!active()) return;
       for (const item of found) translated.set(item.symbol, item);
     }
-    return translated.size ? { ...result, provider: primary.id, matches: [...translated.values()].slice(0, 3) }
+    return translated.size ? { ...result, provider: primary.id, matches: [...translated.values()].slice(0, STOCK_CHOICE_LIMIT),
+      preferences: options.preferences?.(primary.id) }
       : { ...result, fallbackFrom: primary.id };
   }
 }

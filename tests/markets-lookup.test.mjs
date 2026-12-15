@@ -288,6 +288,38 @@ test('Twelve Data symbol discovery preserves a foreign venue and debits one cred
   assert.equal(reader.creditsToday(), 1);
 });
 
+test('company names resolve across Bloomberg, FMP and Twelve Data', async () => {
+  const { createFmpReader } = load('markets-fmp');
+  const { createTwelveDataReader } = load('markets-twelve-data');
+  for (const [name, ticker, country, market, exchange] of [
+    ['Alphabet', 'GOOG', 'United States', 'US', 'NASDAQ'], ['AeroVironment', 'AVAV', 'United States', 'US', 'NASDAQ'],
+    ['Oracle', 'ORCL', 'United States', 'US', 'NYSE'], ['Tencent', '0700', 'Hong Kong', 'HK', 'HKEX'],
+  ]) {
+    const { query, ...lookup } = parseMarketLookup(`stock chart for ${name}`);
+    const company = `${name} ${market === 'HK' ? 'Holdings Limited' : 'Inc'}`;
+    const fmpSymbol = market === 'HK' ? ticker + '.HK' : ticker;
+    const fmp = createFmpReader(async url => {
+      const request = new URL(url);
+      assert.equal(request.pathname, '/stable/search-name');
+      assert.equal(request.searchParams.get('query'), name);
+      return Response.json([{ symbol: fmpSymbol, name: company, exchangeShortName: exchange }]);
+    });
+    const twelve = createTwelveDataReader(async url => {
+      assert.equal(new URL(url).searchParams.get('symbol'), name);
+      return Response.json({ data: [
+        { symbol: ticker, instrument_name: company, exchange, country, instrument_type: 'Common Stock' },
+        ...(name === 'Tencent' ? [{ symbol: 'TCEHY', instrument_name: company, exchange: 'OTC', instrument_type: 'American Depositary Receipt' }] : []),
+      ] });
+    });
+    const request = { ...lookup, query };
+    assert.equal(rankedMarketMatches(request, await fmp.lookup(request, 'fake-fmp-key'))[0].symbol, fmpSymbol);
+    assert.equal(rankedMarketMatches(request, await twelve.lookup(request, 'fake-twelve-key'))[0].symbol,
+      market === 'HK' ? ticker + ':HKEX' : ticker);
+    assert.equal(rankedMarketMatches(request, [bloombergStockListing({ symbol: `${ticker} ${market}<equity>`, name: company })])[0].symbol,
+      `${ticker} ${market} Equity`);
+  }
+});
+
 test('bridge lookup asks the selected provider once and leaves its watchlist unchanged', async () => {
   const calls = [];
   const dir = await mkdtemp(join(tmpdir(), 'jarvis-markets-'));

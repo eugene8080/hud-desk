@@ -4,7 +4,7 @@ import type { MarketsCache } from './markets-cache';
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const feeds = {
   NASDAQ: 'US', NYSE: 'US', HKEX: 'HK', LSE: 'LN', JPX: 'JP', TSX: 'CN',
-  XETR: 'GR', 'Euronext Paris': 'FP', SIX: 'SW', ASX: 'AU',
+  XETR: 'GR', XPAR: 'FP', XAMS: 'NA', SIX: 'SW', ASX: 'AU', SSE: 'CH',
 };
 type Entry = [symbol: string, name: string, exchange: string];
 type Snapshot = { refreshed: number; rows: Entry[] };
@@ -21,7 +21,7 @@ export function createVoiceMarketDirectory(cache: MarketsCache, request: typeof 
   const read = (venue: string) => cache.getJson<Snapshot>('voice-directory:' + venue);
   const refresh = (venue: string, exchange: string): Promise<Entry[]> => {
     const saved = read(venue);
-    if (saved && now() - saved.refreshed < MONTH_MS || now() < retryAt) return Promise.resolve(saved?.rows ?? []);
+    if ((saved && now() - saved.refreshed < MONTH_MS) || now() < retryAt) return Promise.resolve(saved?.rows ?? []);
     let task = pending.get(venue);
     if (!task) {
       const query = new URLSearchParams({ exchange: venue, type: 'Common Stock' });

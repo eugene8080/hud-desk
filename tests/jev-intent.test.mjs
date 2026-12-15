@@ -38,9 +38,10 @@ async function fixture(t, { timeoutMs, keyFile } = {}) {
       return;
     }
     const probabilities = Object.fromEntries(Object.keys(body.questions.command.criteria).map(id => [id, 0]));
-    Object.assign(probabilities, preset === 'close' ? { markets: .52, reader: .46, UNKNOWN: .02 }
+    Object.assign(probabilities, preset === 'stock' ? { STOCK_1: .98, STOCK_2: .01, NONE_OF_THE_ABOVE: .01 }
+      : preset === 'close' ? { markets: .52, reader: .46, UNKNOWN: .02 }
       : { markets: .98, reader: .01, UNKNOWN: .01 });
-    const answer = { type: 'choice', choice: preset === 'wrong-id' ? 'delete' : 'markets',
+    const answer = { type: 'choice', choice: preset === 'stock' ? 'STOCK_1' : preset === 'wrong-id' ? 'delete' : 'markets',
       probabilities, confidence: preset === 'close' ? .31 : .95 };
     if (preset === 'invalid-distribution') answer.probabilities.reader = .8;
     res.setHeader('content-type', 'application/json');
@@ -90,6 +91,23 @@ test('Jev sends one authenticated Choice and keeps the key and call count on the
   assert.deepEqual(await restarted.save({ key: null }), { saved: false, calls: 1 });
   assert.deepEqual(await restarted.decide(request), { result: null, calls: 1 });
   await assert.rejects(readFile(file), { code: 'ENOENT' });
+});
+
+test('Jev counts a stock listing Choice with the same saved key and its own none option', async t => {
+  const { jev, requests, choosePreset } = await fixture(t);
+  await jev.save({ key });
+  choosePreset('stock');
+  const { understandStock } = appLoader()('voice-intent');
+  const alphabet = { symbol: 'GOOG US Equity', name: 'Alphabet Class C' };
+  assert.equal(await understandStock('Alphabet class C', [alphabet, { symbol: 'GOOGL US Equity', name: 'Alphabet Class A' }],
+    { watchlist: [alphabet.symbol] }, async input => (await jev.decide(input)).result), alphabet);
+  assert.deepEqual(await jev.settings(), { saved: true, calls: 1 });
+  const { state, questions } = requests[0].body;
+  assert.equal(state.transcript, 'Alphabet class C');
+  assert.equal(questions.command.type, 'choice');
+  assert.match(questions.command.instructions, /NONE_OF_THE_ABOVE/);
+  assert.match(questions.command.criteria.STOCK_1, /GOOG US Equity.*watchlist yes/);
+  assert.equal(Object.keys(questions.command.criteria).length, 3);
 });
 
 test('Jev rejects requests outside the Choice limit and falls back on malformed replies, denial or timeout', async t => {

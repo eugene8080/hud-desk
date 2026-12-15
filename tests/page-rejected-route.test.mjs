@@ -34,9 +34,12 @@ test('the page-rejected route needs the token, logs one sanitized line and answe
     assert.deepEqual(answer.data, { ok: true });
     const long = await post(port, { line: 'x'.repeat(5000) }, 'bridge-fixture');
     assert.equal(long.status, 200);
+    const stock = await post(port, { line: 'Stock decision chosen raw=[騰訊\nHK] query=[700 HK] order=[bloomberg] listing=[700 HK Equity]' }, 'bridge-fixture');
+    assert.equal(stock.status, 200);
   } finally { console.log = original; }
   const lines = logged.filter(line => line.startsWith('[app] '));
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 3);
   assert.match(lines[0], /^\[app\] page rejected kind=voice text:body=10B \| menu name bytes 32>24\?\?script>secret text\?\/script>$/);
   assert.ok(lines[1].length <= 6 + 600);
+  assert.equal(lines[2], '[app] Stock decision chosen raw=[騰訊?HK] query=[700 HK] order=[bloomberg] listing=[700 HK Equity]');
 });
