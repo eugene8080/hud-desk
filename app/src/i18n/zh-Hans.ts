@@ -1105,6 +1105,7 @@ export const zhHans: Record<Key, string> = {
   hudTextSizeNormal: '标准',
   hudTextSizeLarge: '较大',
   hudTextSizeLarger: '更大',
+  imuHudSwitch: "头部动作联动 HUD",
   imuTitle: "头部动作校准",
   imuGuide: "请按提示缓慢倾头，并保持姿势到下一条提示。",
   imuPace: "上报频率设置",

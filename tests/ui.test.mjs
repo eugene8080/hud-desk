@@ -370,6 +370,11 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     ...(options.hudJarvisAnimator && { './hud-home/hud-jarvis-anim': options.hudJarvisAnimator,
       './hud-home/styles/jarvis-panel': appLoader()('hud-home/styles/jarvis-panel') }),
     ...(options.hudPhone && { './hud-home/phone-hud': { createPhoneHud: options.hudPhone } }),
+    ...(options.motionStyle && { './hud-home/styles/private-registry': {
+      ...hudModules['./hud-home/styles/private-registry'],
+      privateHudStyles: [options.motionStyle],
+      privateHudStyle: id => id === options.motionStyle.id ? options.motionStyle : undefined,
+    } }),
     ...marketModules,
     './markets-desk': { ...marketModules['./markets-desk'], createDeskMarkets: (...args) =>
       marketModules['./markets-desk'].createDeskMarkets(...args, options.marketFetch ?? (() => { throw new Error('Unexpected fetch'); })) },
@@ -475,7 +480,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     deviceStatus: async raw => { deviceStatus(Status.fromJson(raw)); await flush(); },
     debounce: async () => { for (const [id, { fn }] of timeouts) { timeouts.delete(id); fn(); } await flush(); },
     menu: async id => { event({ menuItemClickEvent: { itemID: id } }); await flush(); },
-    system: async type => { event({ sysEvent: { eventType: type } }); await flush(); },
+    system: async (type, data) => { event({ sysEvent: { eventType: type, ...data } }); await flush(); },
     press: () => { event({ sysEvent: { eventType: 9 } }); },
     release: () => { event({ sysEvent: { eventType: 10 } }); },
     audio: (bytes = 32000, source = 0) => { event({ audioEvent: { audioPcm: new Uint8Array(bytes), source } }); },
@@ -2859,6 +2864,33 @@ test('HUD home: Tab and Shift+Tab move the rail ball and Enter opens the selecte
   await h.key('Tab', { shiftKey: true });
   await h.key('Enter'); await h.debounce();
   assert.equal(h.storage.get('module'), 'coding', 'Shift+Tab moved the ball left');
+});
+
+test('Diagnostics tracks the IMU start result and counts reports even without a positive acknowledgement', async () => {
+  let motion;
+  const calls = [];
+  const start = Promise.withResolvers();
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    motionStyle: { id: 'vector-ledger', motion: { createStream: imu.createImuHudStream } },
+    imuControl: (...args) => { calls.push(args); return start.promise; },
+    hudPhone: (_doc, deps) => {
+      motion = deps;
+      return { render() {}, async refreshWatchlist() {} };
+    },
+  });
+  motion.setHeadMotion(true);
+  await h.flush();
+  assert.deepEqual(calls, [[true, 100]]);
+  const diagnostics = h.elements.get('imu-diagnostics');
+  assert.equal(diagnostics.hidden, false);
+  assert.equal(diagnostics.textContent, 'IMU start (P100): pending\nIMU reports received: 0');
+  await h.system(8, { imuData: { x: 0, y: 0, z: 1 } });
+  start.resolve(false);
+  await h.flush();
+  assert.equal(diagnostics.textContent, 'IMU start (P100): no positive acknowledgement\nIMU reports received: 1');
+  assert.equal(motion.headMotionStatus(), 'active');
+  motion.setHeadMotion(false);
 });
 
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
