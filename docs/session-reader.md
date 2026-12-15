@@ -1,5 +1,46 @@
 # Session reader
 
+## Switching the agent in an Orca chat (2026-12-15 UTC)
+
+Orca 1.4.310 supports switching from the native chat composer's agent picker. The
+next message applies the selection in the same chat. A message for a different
+agent queues behind an active turn, and Orca preserves the chat's approval
+setting. The picker arrived in 1.4.302. Version 1.4.307 fixed forks from earlier
+replies after a switch, and 1.4.308 added explanations for unavailable choices.
+[1.4.302 release notes](https://github.com/stablyai/orca/releases/tag/v1.4.302) ·
+[1.4.307 release notes](https://github.com/stablyai/orca/releases/tag/v1.4.307) ·
+[1.4.308 release notes](https://github.com/stablyai/orca/releases/tag/v1.4.308)
+
+- **CLI.** The installed 1.4.310 `orca agent-context --json` registry and CLI help
+  expose `agent installed` and `agent models` for launch choices, `agent launch`
+  for a new session, and `agent list`, `show`, `read`, `send`, and `wait`
+  for existing sessions. `agent send` takes a session ID and text, with no agent
+  or model argument. `chat rename` changes the tab name. The documented CLI and
+  plugin host API expose no chat switch operation.
+  [CLI reference](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/cli/reference.mdx) ·
+  [Plugin host API](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-host-api.md)
+- **Local pipe.** `bridge/orca.mjs` uses Orca's authenticated Windows pipe for
+  runtime reads such as `agent.list`, `agent.read`, and `terminal.list`. Read-only
+  inspection of the installed `app.asar` found internal native-chat handlers on
+  the same runtime. `agentSession.setTargetSelection` stages the agent and
+  options for a structured chat. `agentSession.send` can carry the selection or
+  inherit it from the chat's staged selection. `agentSession.modelCatalog` reads
+  a catalog. These methods use Orca's own client protocol. Orca removed its
+  earlier `agentSession.switchProvider` RPC when it re-enabled switching and
+  moved the handoff into message submission.
+  [Switch re-enable](https://github.com/stablyai/orca/pull/56200) ·
+  [Send and queue behavior](https://github.com/stablyai/orca/pull/59971)
+- **Live check.** `terminal.list` succeeded. Empty, untargeted calls to the three
+  `agentSession.*` methods returned `invalid_argument`, confirming that the pipe
+  recognizes them. `agent.switch` returned `method_not_found`. This verified
+  registration and validation without opening or modifying a chat.
+
+Coding needs a documented Orca command or versioned RPC for choosing the agent
+and optional model on an existing structured chat without submitting a message.
+It should expose whether a chat and target are eligible, reject terminal panes
+and stale targets, and report when a selection has been staged or applied. The
+glasses and phone can then offer the action after confirmation.
+
 ## Claude Code question dialog (AskUserQuestion) — 2026-12-11 UTC (worker coding-ask-dialog, NOT merged)
 
 Eugene's G2 report (2026-12-11): in Coding, answering a Claude Code question dialog from the glasses, no option click
