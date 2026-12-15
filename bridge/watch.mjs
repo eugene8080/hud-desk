@@ -397,6 +397,7 @@ export function createWatch({
   const chatReply = Boolean(chat?.watchReply), chatReact = Boolean(chat?.watchReact);
   const summary = summaryRoute(summaryThreads, () => chat ? chat.watchUnread() : 0, now, summaryWaitMs);
   const failedPhotos = new Map();
+  const photoDownloads = new Map();
   const photoKey = (chatId, messageId) => JSON.stringify([chatId, messageId]);
   return {
     'GET /api/watch/hello': async () => {
@@ -518,7 +519,7 @@ export function createWatch({
     // Prepare a PNG for inline decoding or a JPEG behind a one-time link.
     // Optional crop (2026-12-10, zoom and pan): { x, y, w, h } in source pixels after EXIF rotation, the space of
     // the answer's src. The answer then also carries the clamped rectangle actually used.
-    [`POST ${CHAT_PHOTO_PATH}`]: async (_params, input, timing) => {
+    [`POST ${CHAT_PHOTO_PATH}`]: async (_params, input, timing = {}) => {
       const chatId = id(input.id), messageId = id(input.msg);
       const inline = Object.hasOwn(input, 'png');
       const side = input.png;
@@ -529,24 +530,31 @@ export function createWatch({
       // Checked before the download: no Beeper read when the picture could not be converted anyway.
       if (!photos?.available()) throw new WatchError('images-unavailable', 503);
       const key = photoKey(chatId, messageId);
-      // A picture downloaded in the last 5 minutes is reused (memory only): each zoom or pan step asks for a crop of
-      // the same picture. A failed download throws before set(), so it is never kept.
-      let source = photos.sources.get(key);
-      if (!source) {
-        const bytes = await chat.watchPhoto(chatId, messageId);
-        if (!bytes) throw new WatchError('photo-unavailable', 404);
-        source = photos.sources.set(key, bytes);
-      }
+      const source = await timed(timing, 'source', async () => {
+        const kept = photos.sources.get(key);
+        if (kept) return kept;
+        // Requests for a cold source must share the entry too, so they can reuse its conversion.
+        let pending = photoDownloads.get(key);
+        if (!pending) {
+          pending = (async () => {
+            const bytes = await chat.watchPhoto(chatId, messageId);
+            if (!bytes) throw new WatchError('photo-unavailable', 404);
+            return photos.sources.set(key, bytes);
+          })().finally(() => photoDownloads.delete(key));
+          photoDownloads.set(key, pending);
+        }
+        return pending;
+      });
       let photo;
       const options = inline ? { format: 'png', side, maxBytes: INLINE_PNG_BYTES } : undefined;
-      try { photo = await photos.prepare(source, crop, options); }
+      try { photo = await photos.prepare(source, crop, options, timing); }
       catch (error) {
         if (error?.code === 'image-failed') {
           failedPhotos.delete(key);
           failedPhotos.set(key, true);
           if (failedPhotos.size > FAILED_PHOTOS) failedPhotos.delete(failedPhotos.keys().next().value);
           // Its chat row no longer offers the photo, so the picture is not kept either.
-          photos.sources.delete(key);
+          photos.sources.delete(key, source);
         }
         throw error;
       }
@@ -797,6 +805,10 @@ export async function handleWatch(req, res, url, route, {
         if (engine) stages += ` engine=${engine}`;
       } else if (chatPhoto) {
         if (timing.pngSide) stages = ` png=${timing.pngSide} bytes=${timing.pngBytes} colours=${timing.pngColours}`;
+        if (timing.cache) stages += ` cache=${timing.cache}`;
+        for (const stage of ['source', 'queue', 'convert']) {
+          if (timing[stage] !== undefined) stages += ` ${stage}=${timing[stage]}ms`;
+        }
       } else if (timing) stages = ` list=${timing.list}ms thread=${timing.thread}ms history=${timing.history}ms build=${timing.build}ms revision=${timing.revision}ms cache=${timing.cache}`;
       log(`[watch] ${path} ${res.statusCode} count=${count} ${ms}ms${stages}`);
     }
