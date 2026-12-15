@@ -18,6 +18,11 @@ import * as textMatch from '../app/src/text-match.mjs';
 import * as chatArticle from '../app/src/chat-article.mjs';
 import * as chatLang from '../app/src/chat-lang.mjs';
 
+// Renderer tests can exercise the complete registry independently of the store's offered list.
+export function registeredHudStyleIds(load) {
+  return load('hud-home/styles/index.ts').HUD_STYLE_FACTORIES.map(({ id }) => id);
+}
+
 const src = new URL('../app/src/', import.meta.url);
 const exists = p => existsSync(new URL(p, src));
 

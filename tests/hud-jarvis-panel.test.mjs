@@ -3,7 +3,7 @@ import test from 'node:test';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
-import { appLoader } from './app-loader.mjs';
+import { appLoader, registeredHudStyleIds } from './app-loader.mjs';
 
 const load = appLoader({
   globals: { document: { createElement: () => createCanvas(1, 1) } },
@@ -36,7 +36,7 @@ const home = createHudHome({
   canvas: () => ({ ctx: createCanvas(W, H).getContext('2d') }),
   readers: {},
   changed() {},
-});
+}, registeredHudStyleIds(load));
 
 function tilesToFull(tiles) {
   const full = new Uint8Array(W * H);

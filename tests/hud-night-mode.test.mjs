@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import sharp from 'sharp';
-import { appLoader } from './app-loader.mjs';
+import { appLoader, registeredHudStyleIds } from './app-loader.mjs';
 import { assertTextContrast, measureTextContrast } from './hud-contrast.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
@@ -52,7 +52,7 @@ function makeHome(over = {}) {
     setTimer: () => 0,
     clearTimer() {},
     ...over,
-  });
+  }, registeredHudStyleIds(load));
   for (const { id, family } of Object.values(home.hud.VFONTS)) {
     const fontPath = fileURLToPath(new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url));
     GlobalFonts.registerFromPath(fontPath, family);

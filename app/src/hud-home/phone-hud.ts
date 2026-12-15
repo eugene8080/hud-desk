@@ -302,10 +302,6 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       const active = styles.find(s => s.id === deps.style());
       const nightMode = deps.nightMode?.() ?? DEFAULT_HUD_NIGHT_MODE;
       const rows: HTMLElement[] = [
-        select(tr('hudStyleLabel'), styles.map(s => ({ value: s.id, text: s.name })), deps.style(), id => {
-          typing = ''; status = '';
-          void deps.setStyle(id);
-        }),
         select(tr('hudTextSizeLabel'), HUD_TEXT_SIZES.map(size => ({
           value: size,
           text: tr(size === 'large' ? 'hudTextSizeLarge' : size === 'larger' ? 'hudTextSizeLarger' : 'hudTextSizeNormal'),
@@ -319,6 +315,12 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
           void deps.setNightMode?.(parseHudNightMode(next));
         }),
       ];
+      if (styles.length > 1) {
+        rows.unshift(select(tr('hudStyleLabel'), styles.map(s => ({ value: s.id, text: s.name })), deps.style(), id => {
+          typing = ''; status = '';
+          void deps.setStyle(id);
+        }));
+      }
       if (nightMode === 'auto' && !deps.weather?.place()) {
         rows.push(el('p', 'note hud-night-note', tr('hudNightModeFallbackNote')));
       }
@@ -350,7 +352,8 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       const motion = byId('imu-test');
       if (motion && motionSwitch) {
         const sodium = active?.id === 'sodium-haze';
-        motion.hidden = !deps.setHeadMotion || (!sodium && !deps.headMotion?.());
+        const sodiumOffered = styles.some(s => s.id === 'sodium-haze');
+        motion.hidden = !deps.setHeadMotion || !sodiumOffered || (!sodium && !deps.headMotion?.());
         for (const option of Array.from(motionSwitch.options)) {
           option.selected = option.value === (deps.headMotion?.() ? 'on' : 'off');
         }

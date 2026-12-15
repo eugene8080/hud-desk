@@ -4500,6 +4500,7 @@ async function setHudNightMode(mode: HudNightMode) {
 
 function showHudStyles(owner: Screen, up?: Up) {
   const styles = hudHome.styles();
+  if (styles.length < 2) return;
   const selected = styles.findIndex(style => style.id === hudHome.style().id);
   const labels = styles.map((style, i) => `${i === selected ? '[x]' : '[ ]'} ${style.name}`);
   let choosing = false;
@@ -4561,8 +4562,10 @@ function hudMenu(): NonNullable<TextScreen['menuActions']> {
   const enc = new TextEncoder();
   return [
     { ...extraDimmingAction(LIST_DIMMING_ACTION, showHud), run: (up?: Up) => showExtraDimming(up ?? showHud, showHud) },
-    { id: HUD_STYLE_ACTION, label: enc.encode(styleLabel).length <= 32 ? styleLabel : tr('hudStyleLabel'),
-      run: (up?: Up) => current && showHudStyles(current, up) },
+    ...(hudHome.styles().length > 1
+      ? [{ id: HUD_STYLE_ACTION, label: enc.encode(styleLabel).length <= 32 ? styleLabel : tr('hudStyleLabel'),
+        run: (up?: Up) => { if (current) return showHudStyles(current, up); } }]
+      : []),
     { id: HUD_TEXT_SIZE_ACTION, label: enc.encode(sizeLabel).length <= 24 ? sizeLabel : tr('hudTextSizeTitle'),
       run: (up?: Up) => current && showHudTextSizes(current, up) },
     { id: HUD_NIGHT_MODE_ACTION, label: enc.encode(nightLabel).length <= 24 ? nightLabel : tr('hudNightModeTitle'),

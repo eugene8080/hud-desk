@@ -383,8 +383,8 @@ async function capture(browser, origin) {
   }
   await browser.evaluate(async () => {
     document.querySelector('#theme-switch [data-theme-pref="light"]').click();
-    const picker = document.querySelector('#hud-style select');
-    if ([...picker.options].some(option => option.value === 'prism-chassis')) {
+    const picker = document.querySelector('#hud-style select:has(option[value="prism-chassis"])');
+    if (picker) {
       picker.value = 'prism-chassis';
       picker.dispatchEvent(new Event('change', { bubbles: true }));
     }

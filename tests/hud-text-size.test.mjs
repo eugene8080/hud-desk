@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import sharp from 'sharp';
-import { appLoader } from './app-loader.mjs';
+import { appLoader, registeredHudStyleIds } from './app-loader.mjs';
 import { assertTextContrast } from './hud-contrast.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
@@ -33,7 +33,7 @@ const { width: W, height: H } = SCREEN;
 const NOW = Date.parse('2026-12-11T13:32:00Z');
 const plain = v => JSON.parse(JSON.stringify(v));
 
-function makeHome(over = {}) {
+function makeHome(over = {}, styleIds = registeredHudStyleIds(load)) {
   const home = homeMod.createHudHome({
     now: () => NOW,
     offsetMinutes: () => 60,
@@ -53,7 +53,7 @@ function makeHome(over = {}) {
     setTimer: () => 0,
     clearTimer() {},
     ...over,
-  });
+  }, styleIds);
   for (const { id, family } of Object.values(home.hud.VFONTS)) {
     const fontPath = fileURLToPath(new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url));
     GlobalFonts.registerFromPath(fontPath, family);
@@ -252,6 +252,26 @@ test('HUD text size preference defaults to Normal, parses safely, and localizes 
       assert.ok(enc.encode(rendered).length <= 24, `${lang} menu "${rendered}" (${enc.encode(rendered).length}B) <= 24B`);
     }
   }
+});
+
+test('store HUD Settings hides the style picker and motion controls even with motion saved on', async () => {
+  const { document } = parseHTML(await readFile(new URL('../app/index.html', import.meta.url), 'utf8'));
+  const home = makeHome({}, load('hud-home/styles/index.ts').OFFERED_HUD_STYLES);
+  const card = phoneHudMod.createPhoneHud(document, {
+    design: () => home.design(), hud: () => home.hud, overrides: () => home.overrides(),
+    styles: () => home.styles(), style: () => home.style().id,
+    setHeadMotion: async () => assert.fail('hidden motion change'),
+    headMotion: () => true,
+    provider: () => 'demo', providerName: () => 'Demo',
+    unavailable: () => new Set(),
+    weather: { place: () => null, error: () => null, unit: () => 'c' },
+  });
+  card.render();
+  assert.deepEqual(Array.from(document.querySelectorAll('#hud-style select'), el => el.getAttribute('aria-label')),
+    ['HUD text size', 'Night mode']);
+  assert.equal(document.getElementById('hud-motion-switch').closest('[hidden]').id, 'imu-test');
+  assert.equal(document.getElementById('imu-run').closest('[hidden]').id, 'imu-run');
+  assert.equal(document.getElementById('imu-test').hidden, true);
 });
 
 test('Phone Settings > HUD home shows HUD text size directly under HUD style and persists across styles', async () => {

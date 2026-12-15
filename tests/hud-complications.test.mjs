@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
-import { appLoader } from './app-loader.mjs';
+import { appLoader, registeredHudStyleIds } from './app-loader.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
@@ -66,7 +66,7 @@ function controller(over = {}) {
     changed: () => {}, setTimer: () => 0, clearTimer: () => {},
     ...over,
   };
-  return { hud: home.createHudHome(deps), asked };
+  return { hud: home.createHudHome(deps, registeredHudStyleIds(sharedLoader)), asked };
 }
 
 test('overrides: only field and params change; bad entries are dropped; mirror pairs keep layout but own fields', () => {

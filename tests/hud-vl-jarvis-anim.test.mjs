@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import sharp from 'sharp';
-import { appLoader } from './app-loader.mjs';
+import { appLoader, registeredHudStyleIds } from './app-loader.mjs';
 import { analyzeAndGuardCapture } from '../scripts/proto-vl-iris.mjs';
 
 const load = appLoader({
@@ -68,7 +68,7 @@ function makeHome() {
     canvas: () => ({ ctx: createCanvas(W, H).getContext('2d') }),
     readers: {},
     changed() {},
-  });
+  }, registeredHudStyleIds(load));
 }
 
 function tilesToFull(tiles) {

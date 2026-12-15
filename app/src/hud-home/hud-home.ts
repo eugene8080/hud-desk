@@ -9,7 +9,7 @@ import type { HudDesign, HudRenderer } from './hud-pure.mjs';
 import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, type QuotaLike } from './hud-feed';
 import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
-import { DEFAULT_HUD_STYLE, hudStyles, type HudStyle, type HudStyleId } from './styles';
+import { DEFAULT_HUD_STYLE, OFFERED_HUD_STYLES, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { paintHudJarvisTiles, spinPrismJarvisTile, type HudJarvisState } from './styles/jarvis-panel';
 import { hudTextFilter } from './hud-fonts';
 import { applyOverrides, bandOrderOf, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, jarvisLookOf, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
@@ -128,13 +128,12 @@ export function hudQuote(q: { last?: number; change?: number; changePct?: number
   return { price: q.last, ...(typeof pct === 'number' && Number.isFinite(pct) && { changePct: pct }) };
 }
 
-export function createHudHome(deps: HudHomeDeps) {
+export function createHudHome(deps: HudHomeDeps, styleIds: readonly HudStyleId[] = OFFERED_HUD_STYLES) {
   // The design is validated by the renderer itself (an invalid file fails here, at start, not on the glasses).
   const bootstrap = hudRenderer(HUD_DESIGN as HudDesign);
   const hud: HudRenderer = hudRenderer(bootstrap.validateDesign(HUD_DESIGN));
   const textFilter = hudTextFilter(Object.values(hud.FONTS));
-  // Every registered style (styles/index.ts), each with this phone's own overrides; one is on the glasses.
-  const styles: HudStyle[] = hudStyles(hud);
+  const styles = hudStyles(hud, styleIds);
   const overridesOf = new Map<HudStyleId, HudOverrides>(styles.map(s => [s.id, {}]));
   let current: HudStyle = styles.find(s => s.id === DEFAULT_HUD_STYLE) ?? styles[0];
   let design = current.design;
