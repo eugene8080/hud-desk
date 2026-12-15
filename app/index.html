@@ -125,7 +125,7 @@
          the pages are the bottom bar's buttons now. app/src/phone-header.ts fitHeader sets data-word and
          data-black-word per step; the values in the markup are its step 0 (both words), which fits at 360 px
          in every language while the Black screen button is hidden (keys not in use). */
-      .top { position: relative; display: flex; align-items: center; justify-content: space-between; column-gap: 8px; min-height: var(--tap); margin-bottom: var(--gap); }
+      .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; row-gap: 4px; column-gap: 8px; min-height: var(--tap); margin-bottom: var(--gap); }
       .top h3 { flex: none; white-space: nowrap; display: flex; flex-direction: column; font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--s4); line-height: 1.1; }
       .top h3 .ver { font-family: var(--font-body); font-weight: 400; font-size: var(--s1); line-height: 1.3; color: var(--muted); }
       .tabs { display: flex; flex: none; align-items: center; gap: 8px; }
@@ -147,11 +147,10 @@
       #black-screen svg { flex: none; width: 12px; height: 20px; }
       .top[data-word="off"] .key-word, .top[data-black-word="off"] .black-word { display: none; }
       .top[data-word="off"] .tab.key, .top[data-black-word="off"] .tab.tool { padding: 0; }
-      /* The keyboard state's hint under the header's right end, over the page (nothing below moves). */
+      /* Give the translated status its own row so it can wrap above the page cards. */
       .key-hint {
-        position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; max-width: 100%; margin: 0; padding: 8px 12px;
-        font-size: var(--s1); line-height: 1.4; color: var(--text); background: var(--surface-2);
-        border: 1px solid var(--ctl-line); border-radius: var(--r-ctl); pointer-events: none; white-space: pre-line;
+        flex: 0 0 100%; min-width: 0; margin: 0; text-align: end;
+        font-size: var(--s1); line-height: 1.4; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere;
       }
 
       /* ---- Cards ------------------------------------------------------------------------------------ */
