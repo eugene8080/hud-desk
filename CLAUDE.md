@@ -35,7 +35,7 @@ your own once an hour during long sessions") and send new workers to the agents 
 `orca account list --json` -> `result.rateLimits` (Claude 5-hour and weekly, Codex weekly, Cursor monthly; never
 print the account email) and `agy usage` (Antigravity, percent remaining). 2026-12-10 21:40 UTC: Claude 12% 5-hour /
 39% weekly, Codex 3% weekly, Cursor 31% monthly, Antigravity 0%.
-Graphics go to Gemini (Eugene, 2026-12-11, after an A/B of two Rain Archive HUD builds: "Keep the gemini one, discard the
+Video production also goes to Gemini (Eugene, 2026-12-15: "video goes to gemini"). Graphics go to Gemini (Eugene, 2026-12-11, after an A/B of two Rain Archive HUD builds: "Keep the gemini one, discard the
 opus one. And use Gemini for graphics from now on, it's much much better"): visual and art work (HUD styles, concept
 art, screenshots, rendering) goes to Antigravity on Gemini 4 Neon (`worker-start --agent antigravity --model
 gemini-4-neon-xhigh` or `-high`), not Claude or Codex. Graphics workers send image previews to Eugene's Telegram as
