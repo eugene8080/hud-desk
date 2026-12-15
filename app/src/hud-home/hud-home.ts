@@ -288,7 +288,7 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
       return spinPrismJarvisTile(tile, state, { night: nightState().night, userLevel, irisFrame });
     },
     paintJarvis(baseTiles: readonly (readonly number[])[], state: HudJarvisState, progress?: number,
-      userLevel = deps.inkLevel(), crisp = false, irisFrame?: number, idleAnimated?: boolean): number[][] {
+      userLevel = deps.inkLevel(), crisp = false, irisFrame?: number, idleAnimated?: boolean, standbyLabel?: string): number[][] {
       const canvas = deps.canvas();
       const inp = inputs();
       const ov = overridesOf.get(current.id);
@@ -304,6 +304,7 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
         progress,
         ...(irisFrame !== undefined && { irisFrame }),
         ...(idleAnimated !== undefined && { idleAnimated }),
+        ...(standbyLabel !== undefined && { standbyLabel }),
       });
     },
     renderFastBox(opts: {

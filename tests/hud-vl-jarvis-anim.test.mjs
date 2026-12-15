@@ -457,11 +457,11 @@ test('Frosted Iris rotation step stays under 30 deg for 60-deg symmetry, precess
   assert.equal(settled.tiltDeg, 0);
   assert.equal(settled.pupil, 'lock');
 
-  // Listening dots cycle 1..5 when animated, and stay 5 when static.
+  // Standby dots cycle 1..3 ('.'..'...') when animated, and stay 3 ('...') when static.
   const dotSeq = Array.from({ length: 12 }, (_, f) => frostedIrisListeningDots(f, true));
-  assert.deepEqual(dotSeq, [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 1, 1]);
-  assert.equal(frostedIrisListeningDots(0, false), 5);
-  assert.equal(frostedIrisListeningDots(3, false), 5);
+  assert.deepEqual(dotSeq, [1, 1, 2, 2, 3, 3, 1, 1, 2, 2, 3, 3]);
+  assert.equal(frostedIrisListeningDots(0, false), 3);
+  assert.equal(frostedIrisListeningDots(3, false), 3);
 
   // Crisp mode verification: Extra dimming 14 (userLevel = 1 -> solid L2 = 34, 0 L1 pixels) & Night mode, 0 px in keepClear.
   const home = makeHome();

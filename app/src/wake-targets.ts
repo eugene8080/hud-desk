@@ -7,7 +7,7 @@ export const WAKE_HOME_LIST_NATIVE = { x: 185, y: 0, width: 280, height: 28 } as
 export const WAKE_HOME_TEXT_NATIVE = { x: 16, y: 254, width: 464, height: 28 } as const;
 // Fixed steady Jarvis slot in the bottom middle of Native text pages (centered on x=288).
 // Left status (VOICE) clips before x - 8; right hint/page (HINT) fits right of x + width + 8.
-export const WAKE_HOME_TEXT_SLOT_NATIVE = { x: 254, width: 68 } as const;
+export const WAKE_HOME_TEXT_SLOT_NATIVE = { x: 230, width: 116 } as const;
 export const WAKE_HOME_LIST_PIXEL = { x: 168, width: 260 } as const;
 export const WAKE_HOME_MARKET_BAR = { x: 4, y: 271, width: 568, height: 14 } as const;
 
@@ -30,7 +30,7 @@ export type PixelTextWakeSlot = {
 export function pixelTextWakeSlot(font: FineFont): PixelTextWakeSlot {
   const { line, columns, textX, textWidth, statusY } = fineLayout(font);
   const unit = Math.round(textWidth / columns);
-  const jarvisCells = fineCells('Jarvis', font);
+  const jarvisCells = fineCells('[Hey Jarvis]', font);
   const padCells = Math.max(1, Math.ceil(4 / unit));
   const gapCells = Math.max(1, Math.ceil(6 / unit));
   const slotCells = jarvisCells + 2 * padCells;
@@ -106,7 +106,7 @@ export function paintPixelTextWakeHome(base: readonly (readonly number[])[], fon
       const maxCells = Math.max(1, Math.floor(slot.width / slot.unit));
       const shown = labelCells <= maxCells ? label : clipFine(label, slot.width - 2, font);
       const shownCells = fineCells(shown, font);
-      const tx = label === 'Jarvis' ? slot.textX : slot.x + Math.max(0, Math.floor((slot.width - shownCells * slot.unit) / 2));
+      const tx = label === '[Hey Jarvis]' ? slot.textX : slot.x + Math.max(0, Math.floor((slot.width - shownCells * slot.unit) / 2));
       surface.text(shown, tx, slot.statusY, maxCells, tone);
     }
     surface.applyFallback();

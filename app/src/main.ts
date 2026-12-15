@@ -36,7 +36,7 @@ import { marketLookupText, marketMatchExchange, parseMarketLookup, resolveMarket
   type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
-import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
+import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_LIST_PIXEL, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
 import { guardErrorScreen } from './guard-error';
 import { runG2SpeedTest } from './g2-speed-test';
 import { createHeadMotionTest, mountHeadMotionTest } from './head-motion-test';
@@ -115,7 +115,8 @@ import { loadHudFonts } from './hud-home/hud-fonts-load';
 import { createHudJarvisAnimator, type HudJarvisAnimator } from './hud-home/hud-jarvis-anim';
 import {
   VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS,
-  hasBottomLeftJarvis, hudJarvisFrameMs, hudJarvisHideWhenIdle, hudJarvisRect, hudJarvisSupportsPower, type HudJarvisState,
+  hasBottomLeftJarvis, hudJarvisCloseSteps, hudJarvisFrameMs, hudJarvisHideWhenIdle, hudJarvisIdleFrameMs,
+  hudJarvisRect, hudJarvisSupportsPower, type HudJarvisState,
 } from './hud-home/styles/jarvis-panel';
 import { mountPrivateHudMotionControls, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
@@ -145,6 +146,7 @@ const DIVIDER = { containerID: 5, containerName: 'divider', xPosition: 16, yPosi
 const HINT = { containerID: 6, containerName: 'hint', xPosition: 280, yPosition: STATUS_ROW_Y, width: 280, height: 28 };
 const STATUS_ICON = { containerID: 7, containerName: 'status-icon', xPosition: 16, yPosition: STATUS_ROW_Y, width: 20, height: 28 };
 const DIMMING_CHECK = { containerID: 4, containerName: 'dimming-check', width: 20, height: 28 };
+const PICKER_RIGHT = { containerID: 4, containerName: 'body-right', xPosition: 288, yPosition: 32, width: 288, height: 252 };
 const DIMMING_LEFT_ROWS = 8; // Off through 7.
 const PICKER_TOP = 4;
 const PICKER_ROW_HEIGHT = 27;
@@ -169,7 +171,7 @@ const POLL_MS = 1000;
 const GLASSES_AWAY_POLL_MS = 30_000;
 
 type Screen = (
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; twoColLeftRows?: number; paintedRightCol?: string; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
       // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
@@ -1814,11 +1816,11 @@ function readerMenu(screen: TextScreen) {
   } }];
 }
 
-// Ten native rows. At a page edge, a swipe opens the adjacent page.
+// Ten native rows (nine when the top wake header is active). At a page edge, a swipe opens the adjacent page.
 const TEXT_PICKER_ROWS = 10;
 function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string, onHold?: () => void) {
   const headerRows = heading ? 1 : 0;
-  const rows = TEXT_PICKER_ROWS - headerRows;
+  const rows = (wakeHomeOn() ? 9 : TEXT_PICKER_ROWS) - headerRows;
   const pageCount = Math.max(1, Math.ceil(labels.length / rows));
   const open = (page: number, cursor: number): Promise<void> => {
     const start = page * rows;
@@ -2418,7 +2420,8 @@ function fineListScreenTiles(s: SessionMenuScreen): number[][] {
   if (s.fineBase?.key !== key) s.fineBase = { key, pixels: fineListBase(model, s.fine!) };
   let tiles = fineListTiles(model, s.fine!, INK_MAX, s.selected ?? 0, s.menuFrame ?? 0, s.fineBase.pixels);
   if (wakeHomeOn() && wakeWord.phase() === 'listening' && (s.module || s.pickHead) && !hideListWakeHome(s)) {
-    tiles = paintPixelListWakeHome(tiles, s.fine!, 'Jarvis', inkByte(INK_MAX), true);
+    const label = wakeStandbyForRoom(WAKE_HOME_LIST_PIXEL.width - 4, fineMeasure(s.fine!));
+    tiles = paintPixelListWakeHome(tiles, s.fine!, label, inkByte(INK_MAX), true);
   }
   return glassTiles(tiles);
 }
@@ -2479,11 +2482,44 @@ function sameFineListPage(previous: Screen | null, next: SessionMenuScreen): boo
   return menu(previous) === menu(next);
 }
 
+function twoColColumnText(screen: SessionMenuScreen, col: 0 | 1, selected = screen.selected || 0, numbered?: WakeListNumbers) {
+  const leftRows = screen.twoColLeftRows ?? 0;
+  const choices = screen.items.slice(1);
+  const start = col === 0 ? 0 : leftRows;
+  const end = col === 0 ? Math.min(leftRows, choices.length) : choices.length;
+  const maxW = col === 0 ? 276 : 280;
+  const rows: string[] = [];
+  for (let i = start; i < end; i++) {
+    const label = wakeRowTitle(screen, i + 1, choices[i], numbered);
+    rows.push(clipToWidth(`${i + 1 === selected ? '> ' : '   '}${label}`, maxW, glassWidth));
+  }
+  return rows.length ? rows.join('\n') : ' ';
+}
+
 function compatibilityMenu(screen: SessionMenuScreen, menu: object) {
   // Pickers fit ten 27px rows in the body, including any heading.
   const picker = explicitPicker(screen);
   const plain = plainList(screen);
   const saved = screen.dimmingSaved;
+  if (screen.twoColLeftRows !== undefined) {
+    const withWake = wakeHomeOn();
+    const leftText = twoColColumnText(screen, 0);
+    const rightText = twoColColumnText(screen, 1);
+    screen.paintedCursor = leftText;
+    screen.paintedRightCol = rightText;
+    return { containerTotalNum: 4, ...menu, textObject: [
+      new TextContainerProperty({ ...HEAD,
+        ...(withWake ? { xPosition: 28, yPosition: 0, width: WAKE_LIST_HOME.xPosition - 32, height: 28 }
+          : { xPosition: 0, yPosition: PICKER_TOP, width: 576, height: 28 }),
+        content: clipToWidth(screen.title.trim() || screen.items[0] || ' ', withWake ? WAKE_LIST_HOME.xPosition - 34 : 570, glassWidth),
+        isEventCapture: 0, zOrderIndex: 1 }),
+      new TextContainerProperty({ ...BODY, xPosition: 0, yPosition: 32, width: 284, height: 252,
+        content: leftText, isEventCapture: 0, zOrderIndex: 2 }),
+      new TextContainerProperty({ ...PICKER_RIGHT, content: rightText, isEventCapture: 0, zOrderIndex: 3 }),
+      new TextContainerProperty({ containerID: 3, containerName: 'menu-input', xPosition: 0, yPosition: 0,
+        width: 576, height: 288, content: ' ', isEventCapture: 1, zOrderIndex: 0 }),
+    ] };
+  }
   // The native font can omit ✓. Put the bitmap beside the saved label, even as the cursor moves.
   const imageObject = saved === undefined ? undefined : [new ImageContainerProperty({ ...DIMMING_CHECK,
     xPosition: (saved > DIMMING_LEFT_ROWS ? BODY.width / 2 : 0) + glassWidth('   ' + screen.items[saved]) + 6,
@@ -2606,11 +2642,30 @@ async function updateSessionCursor(screen: SessionMenuScreen) {
     if (screen.fine) { while (current === screen && await paintFineList(screen) > 0) { /* newer state: paint again */ } return; }
     // Coalesce rapid swipes to the newest position instead of queuing redraws.
     while (current === screen) {
-      const content = screen.compat ? compatibilityText(screen) : menuCursorText(screen.columns!, screen.selected || 0, screen.menuFrame || 0);
+      const selected = screen.selected || 0;
+      if (screen.compat && screen.twoColLeftRows !== undefined) {
+        if (screen.paintedSelection === selected) break;
+        const leftContent = twoColColumnText(screen, 0, selected);
+        const rightContent = twoColColumnText(screen, 1, selected);
+        if (leftContent !== screen.paintedCursor) {
+          if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content: leftContent }))) {
+            throw new Error('Session menu text update rejected');
+          }
+          screen.paintedCursor = leftContent;
+        }
+        if (current === screen && rightContent !== screen.paintedRightCol) {
+          if (!await upgradeText(new TextContainerUpgrade({ containerID: PICKER_RIGHT.containerID, containerName: PICKER_RIGHT.containerName, content: rightContent }))) {
+            throw new Error('Session menu text update rejected');
+          }
+          screen.paintedRightCol = rightContent;
+        }
+        screen.paintedSelection = selected;
+        continue;
+      }
+      const content = screen.compat ? compatibilityText(screen) : menuCursorText(screen.columns!, selected, screen.menuFrame || 0);
       // A results list (2026-12-02): its status row (in the body's text) follows the cursor, after the cursor.
       const status = screen.statusRow && !screen.compat ? menuNativeText(shownColumns(screen)) : undefined;
       if (screen.compat ? screen.paintedSelection === screen.selected : screen.paintedCursor === content && (status === undefined || screen.paintedStatus === status)) break;
-      const selected = screen.selected || 0;
       if (screen.compat || screen.paintedCursor !== content) {
         const accepted = await upgradeText(new TextContainerUpgrade(screen.compat
           ? { containerID: BODY.containerID, containerName: BODY.containerName, content: compatibilityText(screen, selected) }
@@ -4393,6 +4448,7 @@ const HUD_EDIT_ACTION = 1601;
 const HUD_STYLE_ACTION = 1602;
 const HUD_TEXT_SIZE_ACTION = 1603;
 const HUD_NIGHT_MODE_ACTION = 1604;
+const HUD_POWER_LEVEL_ACTION = 1605;
 
 function hudTextSizeName(size: HudTextSize): string {
   return tr(size === 'large' ? 'hudTextSizeLarge' : size === 'larger' ? 'hudTextSizeLarger' : 'hudTextSizeNormal');
@@ -4651,7 +4707,7 @@ function showPrismJarvis(s: TextScreen, page: NonNullable<TextScreen['hudPage']>
     for (const i of [2, 3]) base[i] = wakePrompt.tiles[i]?.painted ?? base[i];
   }
   const frame = state?.mode === 'listening' && !wakeIdleAnimOn ? 0 : jarvisIrisFrame;
-  const tiles = state ? hudHome.paintJarvis(base, state, undefined, inkLevel, false, frame) : base;
+  const tiles = state ? hudHome.paintJarvis(base, state, undefined, inkLevel, false, frame, wakeIdleAnimOn, tr('wakeStandby')) : base;
   s.prismJarvisCaption2 = tiles[2];
   const animator = ensureSingleTileJarvisAnimator(s);
   animator.sendImmediate(tiles[2]);
@@ -4665,7 +4721,7 @@ function nextHudIrisTile(s: TextScreen, state: HudJarvisState, progress: number)
   if (hudHome.style().id === 'prism-chassis' && s.prismJarvisCaption2) {
     return hudHome.spinPrismIris(s.prismJarvisCaption2, state, inkLevel, jarvisIrisFrame);
   }
-  const painted = hudHome.paintJarvis(singleTileJarvisBases(s), state, progress, inkLevel, false, jarvisIrisFrame, true);
+  const painted = hudHome.paintJarvis(singleTileJarvisBases(s), state, progress, inkLevel, false, jarvisIrisFrame, true, tr('wakeStandby'));
   return isCustomTileHud() ? sliceHudTiles(painted, hudTileDefs())[singleTileJarvisIndex()] : painted[2];
 }
 
@@ -4677,12 +4733,12 @@ function syncSingleTileJarvisLoop(initialDelayMs?: number) {
     return;
   }
   const styleId = hudHome.style().id;
-  const frameMs = hudJarvisFrameMs(styleId);
   const hideIdle = hudJarvisHideWhenIdle(styleId);
   const activeState = s.singleTileJarvisState;
   const shouldSpinActive = !!activeState && (activeState.mode === 'live' || activeState.mode === 'followup') && !activeState.power;
   const shouldSpinIdle = !hideIdle && !activeState && !wakePrompt && !wakeCaption && wakeIdleAnimOn
     && wakeHomeOn() && wakeWord.phase() === 'listening';
+  const frameMs = shouldSpinActive ? hudJarvisFrameMs(styleId) : hudJarvisIdleFrameMs(styleId);
   if (!shouldSpinActive && !shouldSpinIdle) {
     jarvisLoopMode = undefined;
     singleTileJarvisAnimator?.stopLoop();
@@ -4745,21 +4801,24 @@ function ensureTwinFastAnimator(s: TextScreen): HudJarvisAnimator {
 
 function twinJarvisFrameOf(s: TextScreen, state?: HudJarvisState, progress = 1, advance = false): BandJarvisFrame {
   const look = hudHome.jarvisLook();
+  const standbyLabel = tr('wakeStandby');
   const active = state ?? s.twinJarvisState;
   if (active) {
-    const mode = active.mode === 'listening' && progress <= 0.01
-      ? 'listening'
-      : progress < 0.85
-        ? 'wake'
-        : active.mode;
+    const mode = active.power
+      ? (active.power.phase === 'scan' ? 'live' : 'final')
+      : active.mode === 'listening' && progress <= 0.01
+        ? 'listening'
+        : progress < 0.85
+          ? 'wake'
+          : active.mode;
     const spinning = look === 'iris' && mode !== 'final' && (mode !== 'listening' || wakeIdleAnimOn);
     const irisFrame = spinning && advance ? ++twinIrisFrame : spinning ? twinIrisFrame : 0;
     return { look, mode, text: active.text, right: active.right, dim: active.dim, progress, phase: s.twinJarvisBeat ?? 0,
-      irisFrame, idleAnimated: wakeIdleAnimOn };
+      irisFrame, idleAnimated: wakeIdleAnimOn, standbyLabel, ...(active.power && { power: active.power }) };
   }
   if (wakeHomeOn() && wakeWord.phase() === 'listening') {
     const irisFrame = look === 'iris' && wakeIdleAnimOn ? (advance ? ++twinIrisFrame : twinIrisFrame) : 0;
-    return { look, mode: 'listening', progress: 0, irisFrame, idleAnimated: wakeIdleAnimOn };
+    return { look, mode: 'listening', progress: 0, irisFrame, idleAnimated: wakeIdleAnimOn, standbyLabel };
   }
   return { look, mode: 'off', progress: 0 };
 }
@@ -4768,7 +4827,7 @@ function twinIrisMode(s: Screen | null | undefined): 'idle' | 'active' | undefin
   if (s?.kind !== 'text' || !isTwoBandHud(s) || !s.hudPage || s.hudPage !== glassesState.items
     || hudHome.jarvisLook() !== 'iris' || !hudJarvisVisible()) return;
   const state = s.twinJarvisState;
-  if (state?.mode === 'live' || state?.mode === 'followup') return 'active';
+  if ((state?.mode === 'live' || state?.mode === 'followup') && !state.power) return 'active';
   if (!state && !wakePrompt && !wakeCaption && wakeIdleAnimOn && wakeHomeOn() && wakeWord.phase() === 'listening') return 'idle';
 }
 
@@ -4833,17 +4892,31 @@ let hudStylePicker: { screen: Screen | null; refresh: () => Promise<void> | unde
 function showHudStyles(owner: Screen, up?: Up) {
   const styles = hudHome.styles();
   if (styles.length < 2) return;
-  const selected = styles.findIndex(style => style.id === hudHome.style().id);
+  const selected = Math.max(0, styles.findIndex(style => style.id === hudHome.style().id));
   const labels = styles.map((style, i) => `${i === selected ? '[x]' : '[ ]'} ${style.name}`);
+  const title = tr('hudStyleLabel');
   let choosing = false;
-  const shown = showTextPicker(owner, labels, selected, i => {
+  const pick = (i: number) => {
     const picker = current;
     if (!styles[i] || choosing) return;
     choosing = true;
     void setHudStyle(styles[i].id).then(() => {
       if (current === picker) return showHud();
     }).catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
-  }, up ?? showHud, tr('hudStyleLabel'));
+  };
+  let shown: Promise<void>;
+  if (styles.length > 8) {
+    const at = selected + 1;
+    const screen: SessionMenuScreen = {
+      kind: 'list', textPicker: true, twoColLeftRows: Math.ceil(styles.length / 2), title,
+      items: [title, ...labels], headings: [0], selected: at, paintedSelection: at,
+      onPick: i => { if (i >= 1 && i <= styles.length) pick(i - 1); },
+      onBack: () => { void Promise.resolve((up ?? showHud)()).catch(e => diag((e as Error).message)); },
+    };
+    shown = show(screen);
+  } else {
+    shown = showTextPicker(owner, labels, selected, pick, up ?? showHud, title);
+  }
   hudStylePicker = { screen: current, refresh: () => showHudStyles(owner, up) };
   return shown;
 }
@@ -4895,6 +4968,14 @@ function hudMenu(): NonNullable<TextScreen['menuActions']> {
   const nightLabel = tr('hudNightModeMenu', hudNightModeShort(hudHome.nightMode()));
   const enc = new TextEncoder();
   return [
+    {
+      id: HUD_POWER_LEVEL_ACTION,
+      label: tr('hudDetectPowerLevel'),
+      run: async () => {
+        if (current?.kind !== 'text' || !current.hud) await showHud();
+        if (current?.kind === 'text' && current.hud) void runPowerLevelEasterEgg(current, randomPowerLevel());
+      },
+    },
     { ...extraDimmingAction(LIST_DIMMING_ACTION, showHud), run: (up?: Up) => showExtraDimming(up ?? showHud, showHud) },
     ...(hudHome.styles().length > 1
       ? [{ id: HUD_STYLE_ACTION, label: enc.encode(styleLabel).length <= 32 ? styleLabel : tr('hudStyleLabel'),
@@ -4999,10 +5080,10 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   const jarvisIdleFrame = wakeIdleAnimOn ? jarvisIrisFrame : 0;
   const hideIdle = hudJarvisHideWhenIdle(hudHome.style().id);
   const tiles = isSingleTileJarvis(s) && s.singleTileJarvisState
-    ? hudHome.paintJarvis(base, s.singleTileJarvisState, 1, inkLevel, false, jarvisIrisFrame, true)
+    ? hudHome.paintJarvis(base, s.singleTileJarvisState, 1, inkLevel, false, jarvisIrisFrame, true, tr('wakeStandby'))
     : !hideIdle && wakeHomeOn() && wakeWord.phase() === 'listening'
       ? hudHome.paintJarvis(base, { mode: 'listening' }, isSingleTileJarvis(s) ? 0 : undefined, inkLevel, false,
-          isSingleTileJarvis(s) ? jarvisIdleFrame : undefined, isSingleTileJarvis(s) ? wakeIdleAnimOn : undefined)
+          isSingleTileJarvis(s) ? jarvisIdleFrame : undefined, isSingleTileJarvis(s) ? wakeIdleAnimOn : undefined, tr('wakeStandby'))
       : base;
   if (prism) s.prismJarvisCaption2 = tiles[2];
   const mountedTiles = custom ? sliceHudTiles(tiles, defs) : tiles;
@@ -5015,9 +5096,16 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   // 1-for-1 between iris frames so clock, lists, prices and rail never starve while keeping 1 write in flight.
   if (isSingleTileJarvis(s) && singleTileJarvisAnimator?.isLooping() && singleTileJarvisOwner === s) {
     if (prism && !dirty.includes(3)) queueHudQuadrant(singleTileJarvisAnimator, s, page, 3, mountedTiles[3]);
+    const slowIdle = !s.singleTileJarvisState && hudJarvisIdleFrameMs(hudHome.style().id) > 500;
     let queued = 0;
     for (const i of dirty) {
-      if (i === jIdx) continue; // Jarvis tile picks up the updated s.jarvisBaseTile2 on the very next iris tick.
+      if (i === jIdx) {
+        if (slowIdle) {
+          singleTileJarvisAnimator.sendImmediate(mountedTiles[i]);
+          queued++;
+        }
+        continue; // Fast-ticking Jarvis loops pick up the updated s.jarvisBaseTile2 on the very next iris tick.
+      }
       queueHudQuadrant(singleTileJarvisAnimator, s, page, i, mountedTiles[i]);
       queued++;
     }
@@ -9314,8 +9402,8 @@ function previewTap(s: Screen, at: GlassesPoint): PreviewAnswer {
   }
   // A page or a module on its way: the ring's click is ignored then too.
   if (s.paging || (s.module && modulePending)) return;
-  // A heading, or Extra dimming's title row: nothing to choose.
-  if (!listRowSelectable(s, row.index) || (s.dimmingSaved !== undefined && row.index < 1)) return;
+  // A heading, or Extra dimming / two-column picker's title row: nothing to choose.
+  if (!listRowSelectable(s, row.index) || ((s.dimmingSaved !== undefined || s.twoColLeftRows !== undefined) && row.index < 1)) return;
   if (s.selected !== row.index) {
     s.selected = row.index;
     if (s.module) { positions[s.module].cursor = row.index; phone?.renderLists(); }
@@ -9348,18 +9436,28 @@ function previewRow(s: SessionMenuScreen, at: GlassesPoint): { index: number; to
       height = NATIVE_LINE;
     }
   } else if (s.compat) {
-    // The compact menu and the native pickers: one text body, rows 27 px from its top (PICKER_TOP for a picker).
-    const plain = plainList(s);
-    const first = explicitPicker(s) ? PICKER_TOP : plain ? BODY.yPosition : 0;
-    const line = Math.floor((at.y - first) / PICKER_ROW_HEIGHT);
-    if (line < 0 || (plain && line >= plainListRows)) return;
-    top = first + line * PICKER_ROW_HEIGHT;
-    height = PICKER_ROW_HEIGHT;
-    index = plain ? plainListStart(s.selected ?? 0) + line : line;
-    // Extra dimming: the title, then two columns (Off-7 on the left, 8-14 on the right; compatibilityText).
-    if (s.dimmingSaved !== undefined && line >= 1) {
-      if (line > DIMMING_LEFT_ROWS) return;
-      if (at.x >= BODY.width / 2) index += DIMMING_LEFT_ROWS;
+    // Two-column picker: title in head, left column in body (x=0..284, y=32..284), right column in body-right (x=288..576, y=32..284).
+    if (s.twoColLeftRows !== undefined) {
+      const line = Math.floor((at.y - 32) / PICKER_ROW_HEIGHT);
+      if (line < 0 || line >= s.twoColLeftRows) return;
+      top = 32 + line * PICKER_ROW_HEIGHT;
+      height = PICKER_ROW_HEIGHT;
+      index = (at.x >= BODY.width / 2 ? 1 + s.twoColLeftRows : 1) + line;
+    } else {
+      // The compact menu and the native pickers: one text body, rows 27 px from its top (PICKER_TOP for a picker).
+      const plain = plainList(s);
+      const actionHead = wakeHomeOn() && s.dimmingSaved === undefined && (explicitPicker(s) || plain);
+      const first = actionHead ? 32 : explicitPicker(s) ? PICKER_TOP : plain ? BODY.yPosition : 0;
+      const line = Math.floor((at.y - first) / PICKER_ROW_HEIGHT);
+      if (line < 0 || (plain && line >= plainListRows)) return;
+      top = first + line * PICKER_ROW_HEIGHT;
+      height = PICKER_ROW_HEIGHT;
+      index = plain ? plainListStart(s.selected ?? 0) + line : line;
+      // Extra dimming: the title, then two columns (Off-7 on the left, 8-14 on the right; compatibilityText).
+      if (s.dimmingSaved !== undefined && line >= 1) {
+        if (line > DIMMING_LEFT_ROWS) return;
+        if (at.x >= BODY.width / 2) index += DIMMING_LEFT_ROWS;
+      }
     }
   } else {
     // A firmware list in BODY: the preview draws its items 27 px apart from BODY's top (the glasses scroll a long one
@@ -10920,26 +11018,36 @@ function writeWakeHome(item: MirrorState['items'][number] | undefined, content: 
   return upgradeText(new TextContainerUpgrade({ containerID: item.id, containerName: item.name, content }));
 }
 
+const WAKE_PHRASE_SHORT = '[Hey Jarvis]';
+function wakeStandbyForRoom(maxPx: number, measure: (s: string) => number): string {
+  const full = tr('wakeStandby');
+  if (measure(full) <= maxPx) return full;
+  if (measure(WAKE_PHRASE_SHORT) <= maxPx) return WAKE_PHRASE_SHORT;
+  return 'Jarvis';
+}
+
 function wakeInitialHomeContent(screen: Screen | null): string {
   if (!wakeHomeOn() || wakeWord.phase() !== 'listening' || !screen) return ' ';
   if (screen.kind === 'list') {
     if (hideListWakeHome(screen)) return ' ';
-    return wakeCentered('Jarvis', Math.min(222, wakeListHomeRoom(screen)));
+    const room = Math.min(256, wakeListHomeRoom(screen));
+    return wakeCentered(wakeStandbyForRoom(room, glassWidth), room);
   }
   if (screen.kind === 'text' && screen.reader && !screen.fine && !screen.voice) {
-    // Fixed bottom-middle column/pixel slot centered in WAKE_HOME_TEXT_SLOT_NATIVE (x254..322),
+    // Fixed bottom-middle column/pixel slot centered in WAKE_HOME_TEXT_SLOT_NATIVE (x230..346),
     // independent of left status/progress text length and right page counter.
-    const jarvisW = glassWidth('Jarvis');
+    const label = WAKE_PHRASE_SHORT;
+    const jarvisW = glassWidth(label);
     const targetX = WAKE_HOME_TEXT_SLOT_NATIVE.x + Math.floor((WAKE_HOME_TEXT_SLOT_NATIVE.width - jarvisW) / 2);
     const offset = Math.max(0, targetX - WAKE_TEXT_HOME.xPosition);
-    return ' '.repeat(Math.floor(offset / glassWidth(' '))) + 'Jarvis';
+    return ' '.repeat(Math.floor(offset / glassWidth(' '))) + label;
   }
   return ' ';
 }
 
 function applyFineTextWakeHome(tiles: number[][], s: TextScreen, _page: number): number[][] {
   if (!wakeHomeOn() || wakeWord.phase() !== 'listening' || !s.fine || !s.reader) return tiles;
-  return paintPixelTextWakeHome(tiles, s.fine, 'Jarvis', '', inkByte(INK_MAX), true, true);
+  return paintPixelTextWakeHome(tiles, s.fine, WAKE_PHRASE_SHORT, '', inkByte(INK_MAX), true, true);
 }
 let wakeCue: Promise<void> | undefined;
 let wakeCueRevision = 0;
@@ -11206,18 +11314,20 @@ function renderWakeStatus() {
   const phase = wakeWord.phase();
   const manual = phoneWakeAvailable() && phase !== 'idle';
   const listening = phase === 'listening' || phase === 'followup';
-  const follow = phase === 'followup' && wakeFollowSeconds !== undefined ? wakeFollowLabel(wakeFollowSeconds) : tr('wakeListening');
+  const statusText = phase === 'followup'
+    ? (wakeFollowSeconds !== undefined ? wakeFollowLabel(wakeFollowSeconds) : tr('wakeListening'))
+    : tr('wakeStandby');
   const badge = $('wake-indicator');
   if (badge) {
     badge.hidden = !listening && phase !== 'command' && phase !== 'transcribing';
-    badge.textContent = listening ? follow
+    badge.textContent = listening ? statusText
       : tr(phase === 'command' ? 'wakeSpeak' : 'transcribing');
   }
   const note = $('wake-status');
   if (note) {
     note.hidden = !wakeEnabled && !manual;
     note.classList.toggle('wake-alert', phase === 'unavailable' || wakeEnabled && !manual && (!wakeReady || phase === 'idle'));
-    note.textContent = listening ? follow : tr(!wakeReady && !manual || phase === 'unavailable' ? 'wakeUnavailable'
+    note.textContent = listening ? statusText : tr(!wakeReady && !manual || phase === 'unavailable' ? 'wakeUnavailable'
       : phase === 'command' ? 'wakeSpeak'
       : phase === 'transcribing' ? 'transcribing' : phase === 'starting' ? 'connConnecting' : wakePauseReason() ?? 'wakePaused');
   }
@@ -11283,7 +11393,8 @@ function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget, label
   };
   if (screen.readerTabChoice !== undefined) { addTabs(); return numbered; }
   const first = !screen.fine && screen.compat && plainList(screen) ? plainListStart(screen.selected ?? 0) : 0;
-  const rows = screen.dimmingSaved !== undefined ? screen.items.length : screen.fine ? fineListLayout(screen.fine).rows
+  const rows = (screen.dimmingSaved !== undefined || screen.twoColLeftRows !== undefined) ? screen.items.length
+    : screen.fine ? fineListLayout(screen.fine).rows
     : first || plainList(screen) ? plainListRows : 10;
   for (let row = first; row < Math.min(first + rows, screen.items.length); row++) {
     if (row === 1 && tabs) {
@@ -11300,7 +11411,15 @@ function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget, label
 }
 
 function wakeNativeText(screen: SessionMenuScreen, numbered: WakeListNumbers): [string, string][] {
-  if (screen.compat) return [[BODY.containerName, compatibilityText(screen, screen.selected, numbered)]];
+  if (screen.compat) {
+    if (screen.twoColLeftRows !== undefined) {
+      return [
+        [BODY.containerName, twoColColumnText(screen, 0, screen.selected, numbered)],
+        [PICKER_RIGHT.containerName, twoColColumnText(screen, 1, screen.selected, numbered)],
+      ];
+    }
+    return [[BODY.containerName, compatibilityText(screen, screen.selected, numbered)]];
+  }
   const result: [string, string][] = [];
   if (numbered.rows.has(0)) result.push([HEAD.containerName, wakeHead(screen.pickHead ?? rowZeroText(screen), numbered.rows.get(0))]);
   if (numbered.rows.size || numbered.tabs.size) result.push([BODY.containerName,
@@ -11437,7 +11556,7 @@ function formatWakeHomeText(heard: string, result: string | undefined, maxPx: nu
   return clipToWidth(label + (status || message), maxPx, measure);
 }
 
-function clearWakeCaption(restoreSteady = true) {
+function clearWakeCaption(restoreSteady = true, immediate = false) {
   clearTimeout(wakeCaptionTimer);
   clearTimeout(wakeChatterTimer);
   return queueWakeCaption(async () => {
@@ -11469,7 +11588,7 @@ function clearWakeCaption(restoreSteady = true) {
         owner.twinWakeNumbered = false;
         const animator = ensureTwinFastAnimator(owner);
         const stayListening = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening';
-        if (wasOpen && stayListening) {
+        if (wasOpen && stayListening && !immediate) {
           const closeFrames = hudBands().closeSteps.map(p =>
             hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, { mode: 'listening' }, p, true), numbered: false, userLevel: inkLevel }));
           animator.animate(closeFrames, { frameMs: hudBands().frameMs });
@@ -11514,29 +11633,39 @@ function clearWakeCaption(restoreSteady = true) {
           const styleId = hudHome.style().id;
           const hideIdle = hudJarvisHideWhenIdle(styleId);
           const frameMs = hudJarvisFrameMs(styleId);
+          const closeSteps = hudJarvisCloseSteps(styleId);
+          const standbyLabel = tr('wakeStandby');
+          const stayListening = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening';
           if (hideIdle) {
             animator.stopLoop();
             jarvisLoopMode = undefined;
-            if (wasOpen && restoreSteady) {
+            if (wasOpen && restoreSteady && !immediate) {
               const closeFrames = [
-                pickTile(hudHome.paintJarvis(bases, { mode: 'live', text: '' }, VECTOR_LEDGER_JARVIS_CLOSE_STEPS[0], inkLevel, false, ++jarvisIrisFrame, true)),
+                pickTile(hudHome.paintJarvis(bases, { mode: 'live', text: '' }, closeSteps[0], inkLevel, false, ++jarvisIrisFrame, true, standbyLabel)),
                 cleanBase2,
               ];
               animator.animate(closeFrames, { frameMs });
             } else {
               animator.sendImmediate(cleanBase2);
             }
-          } else if (wasOpen && restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening') {
-            const closeFrames = VECTOR_LEDGER_JARVIS_CLOSE_STEPS.map(p => {
+          } else if (wasOpen && !immediate && stayListening) {
+            const closeFrames = closeSteps.map(p => {
               const f = wakeIdleAnimOn ? ++jarvisIrisFrame : 0;
-              return pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, f, wakeIdleAnimOn));
+              return pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, f, wakeIdleAnimOn, standbyLabel));
             });
             animator.animate(closeFrames, { frameMs });
+          } else if (wasOpen && !immediate && restoreSteady && closeSteps.length > 2) {
+            const shrinkFrames = closeSteps.filter(p => p > 0).map(p =>
+              pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, ++jarvisIrisFrame, false, standbyLabel)));
+            shrinkFrames.push(cleanBase2);
+            animator.stopLoop();
+            jarvisLoopMode = undefined;
+            animator.animate(shrinkFrames, { frameMs });
           } else {
             animator.stopLoop();
             jarvisLoopMode = undefined;
-            const target2 = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening'
-              ? pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, 0, inkLevel, false, wakeIdleAnimOn ? jarvisIrisFrame : 0, wakeIdleAnimOn))
+            const target2 = stayListening
+              ? pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, 0, inkLevel, false, wakeIdleAnimOn ? jarvisIrisFrame : 0, wakeIdleAnimOn, standbyLabel))
               : cleanBase2;
             animator.sendImmediate(target2);
           }
@@ -11693,7 +11822,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             owner.singleTileJarvisOpen = true;
             const openFrames = VECTOR_LEDGER_JARVIS_OPEN_STEPS.map(p => {
               const f = jarvisState.mode === 'final' ? 0 : ++jarvisIrisFrame;
-              return pickTile(hudHome.paintJarvis(cleanFull, jarvisState, p, inkLevel, false, f, true));
+              return pickTile(hudHome.paintJarvis(cleanFull, jarvisState, p, inkLevel, false, f, true, tr('wakeStandby')));
             });
             finalTile2 = openFrames[openFrames.length - 1];
             animator.animate(openFrames, { frameMs });
@@ -11703,7 +11832,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
               animator.stopLoop();
               jarvisLoopMode = undefined;
             }
-            finalTile2 = pickTile(hudHome.paintJarvis(cleanFull, jarvisState, 1, inkLevel, false, f, true));
+            finalTile2 = pickTile(hudHome.paintJarvis(cleanFull, jarvisState, 1, inkLevel, false, f, true, tr('wakeStandby')));
             animator.sendImmediate(finalTile2);
           }
           syncSingleTileJarvisLoop();
@@ -11711,7 +11840,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
           if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
           return;
         }
-        const painted = hudHome.paintJarvis(customHud ? composeHudTiles(bases, captionDefs) : bases, jarvisState, undefined, inkLevel);
+        const painted = hudHome.paintJarvis(customHud ? composeHudTiles(bases, captionDefs) : bases, jarvisState, undefined, inkLevel, false, undefined, undefined, tr('wakeStandby'));
         nextTiles = customHud ? sliceHudTiles(painted, captionDefs) : painted;
       } else if (owner?.kind === 'list' && owner.fine) {
         const line = formatWakeHomeText(heard, result, 256, fineMeasure(owner.fine));
@@ -11799,18 +11928,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number) {
   const page = glassesState.items;
   return queueWakeCaption(async () => {
     if (current !== owner || glassesState.items !== page || owner.hudPage !== page) return;
-    if (!isSingleTileJarvis(owner) || !hudJarvisSupportsPower(hudHome.style().id)) return;
-    const customHud = isCustomTileHud();
-    const defs = customHud ? hudTileDefs() : FINE_TILE_IDS;
-    const images = defs.map(tile => page.find(item => item.name === tile.containerName));
-    if (!images.every(img => img?.kind === 'image' && img.data)) return;
-    const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
-    const jIdx = singleTileJarvisIndex();
-    const cleanMounted = fineImgs.map((img, i) => (i === jIdx && owner.jarvisBaseTile2 ? owner.jarvisBaseTile2 : Array.from(img.data)));
-    owner.jarvisBaseTile2 ??= cleanMounted[jIdx];
-    const cleanFull = customHud ? composeHudTiles(cleanMounted, defs) : cleanMounted;
-    const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
-    const frameMs = hudJarvisFrameMs(hudHome.style().id);
+    const styleId = hudHome.style().id;
     const timeline = buildPowerLevelTimeline(value);
     const stateAt = (index: number): HudJarvisState => {
       const f = timeline[index];
@@ -11827,31 +11945,92 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number) {
       };
     };
     const finalState = stateAt(timeline.length - 1);
+    const scheduleAutoHide = (caption: WakeCaption) => {
+      if (wakeCaption === caption && current === owner && glassesState.items === page) {
+        clearTimeout(wakeCaptionTimer);
+        wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, POWER_LEVEL_HOLD_MS);
+      }
+    };
+
+    if (isTwoBandHud(owner)) {
+      const fastImg = page.find(item => item.kind === 'image' && item.name === 'hud-fast');
+      if (!fastImg || fastImg.kind !== 'image' || !fastImg.data) return;
+      owner.twinJarvisOpen = true;
+      owner.twinJarvisState = finalState;
+      const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+      caption.tiles = [{ ...fastImg, base: Array.from(fastImg.data) }];
+      const animator = ensureTwinFastAnimator(owner);
+      animator.stopLoop();
+      twinLoopMode = undefined;
+      animator.noteExternalTile(Array.from(fastImg.data));
+      animator.animate({
+        length: timeline.length,
+        at: index => {
+          owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
+          const tile = hudHome.renderFastBox({
+            jarvis: twinJarvisFrameOf(owner, stateAt(index), 1, true),
+            numbered: false,
+            userLevel: inkLevel,
+          });
+          if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
+          return tile;
+        },
+      }, { frameMs: hudBands().frameMs, onComplete: () => scheduleAutoHide(caption) });
+      return;
+    }
+
+    if (!isSingleTileJarvis(owner) || !hudJarvisSupportsPower(styleId)) return;
+    const customHud = isCustomTileHud();
+    const defs = customHud ? hudTileDefs() : FINE_TILE_IDS;
+    const images = defs.map(tile => page.find(item => item.name === tile.containerName));
+    if (!images.every(img => img?.kind === 'image' && img.data)) return;
+    const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
+    const jIdx = singleTileJarvisIndex();
+    const cleanMounted = fineImgs.map((img, i) => (i === jIdx && owner.jarvisBaseTile2 ? owner.jarvisBaseTile2 : Array.from(img.data)));
+    owner.jarvisBaseTile2 ??= cleanMounted[jIdx];
+    const prism = styleId === 'prism-chassis';
+    if (prism) {
+      owner.prismJarvisBase3 ??= Array.from(fineImgs[3].data);
+      cleanMounted[3] = owner.prismJarvisBase3;
+    }
+    const cleanFull = customHud ? composeHudTiles(cleanMounted, defs) : cleanMounted;
+    const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
+    const frameMs = hudJarvisFrameMs(styleId);
+    const wasOpen = !!owner.singleTileJarvisOpen;
     owner.singleTileJarvisOpen = true;
     owner.singleTileJarvisState = finalState;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
-    caption.tiles = [{ ...fineImgs[jIdx], base: cleanMounted[jIdx] }];
+    caption.tiles = prism
+      ? [2, 3].map(i => ({ ...fineImgs[i], base: cleanMounted[i] }))
+      : [{ ...fineImgs[jIdx], base: cleanMounted[jIdx] }];
     const animator = ensureSingleTileJarvisAnimator(owner);
     animator.stopLoop();
     jarvisLoopMode = undefined;
     animator.noteExternalTile(fineImgs[jIdx].data);
+    let lastPrismRight: number[] | undefined;
+    const expandCurve = [0.28, 0.58, 0.85];
+    const standbyLabel = tr('wakeStandby');
     // Lazy frame rendering: skips dropped intermediate frames without paying render cost or lagging behind ~10 s.
     animator.animate({
       length: timeline.length,
       at: index => {
-        const tile = pickTile(hudHome.paintJarvis(cleanFull, stateAt(index), 1, inkLevel, false, ++jarvisIrisFrame, true));
-        if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
+        const progress = !wasOpen && index < expandCurve.length ? expandCurve[index] : 1;
+        const painted = hudHome.paintJarvis(cleanFull, stateAt(index), progress, inkLevel, false, ++jarvisIrisFrame, true, standbyLabel);
+        const tile = pickTile(painted);
+        if (prism) {
+          owner.prismJarvisCaption2 = tile;
+          if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
+          if (caption.tiles?.[1]) caption.tiles[1].painted = painted[3];
+          if (!lastPrismRight || !sameWakePixels(lastPrismRight, painted[3])) {
+            lastPrismRight = painted[3];
+            queueHudQuadrant(animator, owner, page, 3, painted[3]);
+          }
+        } else if (caption.tiles?.[0]) {
+          caption.tiles[0].painted = tile;
+        }
         return tile;
       },
-    }, {
-      frameMs,
-      onComplete: () => {
-        if (wakeCaption === caption && current === owner && glassesState.items === page) {
-          clearTimeout(wakeCaptionTimer);
-          wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, POWER_LEVEL_HOLD_MS);
-        }
-      },
-    });
+    }, { frameMs, onComplete: () => scheduleAutoHide(caption) });
   });
 }
 
@@ -12454,7 +12633,7 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
     case 'stop': return true;
     case 'powerLevel': {
       const value = randomPowerLevel();
-      if (s.kind === 'text' && s.hud && isSingleTileJarvis(s) && hudJarvisSupportsPower(hudHome.style().id)) return value;
+      if (s.kind === 'text' && s.hud && (isSingleTileJarvis(s) || isTwoBandHud(s))) return value;
       const formatted = value.toLocaleString('en-US');
       return value >= POWER_LEVEL_OVERLOAD ? `POWER LEVEL ${formatted} · OVERLOAD` : `POWER LEVEL ${formatted}`;
     }
@@ -13228,8 +13407,8 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
       stepHudBall(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
     } else if (type === OsEventTypeList.CLICK_EVENT) {
-      if (s.singleTileJarvisState?.power) {
-        void clearWakeCaption(false);
+      if (s.singleTileJarvisState?.power || s.twinJarvisState?.power) {
+        void clearWakeCaption(true, true);
         return;
       }
       void openFromHud();
@@ -13261,7 +13440,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
       void turnListPage(s, step);
       return;
     }
-    if (s.dimmingSaved !== undefined) {
+    if (s.dimmingSaved !== undefined || s.twoColLeftRows !== undefined) {
       // Skip the title when wrapping, and repaint only the cursor on the same page.
       if (next < 1) next = s.items.length - 1;
       else if (next >= s.items.length) next = 1;
