@@ -1,0 +1,46 @@
+import { ollamaJson } from './ollama.mjs';
+
+export function createVoiceIntent({ transport = fetch, model = process.env.HUD_DESK_VOICE_INTENT_MODEL } = {}) {
+  let catalog;
+  let busy = false;
+  async function findModel() {
+    const { models } = await ollamaJson('/api/tags', undefined, transport, 2500);
+    const rows = (models ?? []).filter(row => typeof row.name === 'string' && !row.name.endsWith('-cloud'));
+    rows.sort((a, b) => (a.size ?? Infinity) - (b.size ?? Infinity));
+    for (const row of rows.filter(row => !model || row.name === model || row.name === model + ':latest')) {
+      const info = await ollamaJson('/api/show', { model: row.name }, transport, 2500).catch(() => null);
+      if (info?.model_info?.['general.architecture'] && !info.remote_host && !info.remote_model
+        && (!Array.isArray(info.capabilities) || info.capabilities.includes('completion'))) return row.name;
+    }
+  }
+
+  return async input => {
+    const { messages, ids } = input ?? {};
+    if (!Array.isArray(messages) || messages.length !== 2 || !Array.isArray(ids) || ids.length < 2 || ids.length > 255
+      || new Set(ids).size !== ids.length || !ids.includes('UNKNOWN')
+      || ids.some(id => typeof id !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(id))
+      || messages.some((m, i) => m?.role !== (i === 0 ? 'system' : 'user') || typeof m.content !== 'string'
+        || !m.content.length || m.content.length > 16_000)) return { error: 'invalid intent request' };
+    if (busy) return { error: 'local intent busy' };
+    busy = true;
+    try {
+      if (!catalog || Date.now() - catalog.at > 60_000) catalog = { at: Date.now(), model: await findModel() };
+      if (!catalog.model) return { error: 'local intent model unavailable' };
+      const choice = { type: 'string', enum: ids };
+      const score = { type: 'integer' };
+      const result = await ollamaJson('/api/chat', {
+        model: catalog.model, stream: false, think: false, messages: messages.map(({ role, content }) => ({ role, content })),
+        options: { temperature: 0, num_ctx: 2048, num_predict: 96 },
+        format: { type: 'object', additionalProperties: false, required: ['first', 'second', 'confidence', 'alternative'],
+          properties: { first: choice, second: choice, confidence: score, alternative: score } },
+      }, transport, 10_000);
+      const content = result.message?.content;
+      return result.done_reason === 'stop' && typeof content === 'string' && content.length <= 4096
+        ? JSON.parse(content) : { error: 'local intent incomplete' };
+    } catch {
+      return { error: 'local intent unavailable' };
+    } finally {
+      busy = false;
+    }
+  };
+}

@@ -17,7 +17,8 @@ import { openRouterCatalog } from './openrouter-models.mjs';
 import { googleQuota, quotaLog, routerQuota } from './ai-quota.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
 import { claudeEfforts, geminiEfforts, geminiThinking, localEfforts, modelGroups, orderedEfforts } from './ai-effort.mjs';
-import { claudeWorkspaceArgs, newestWorkspaceFiles, workingFolder, workspaceOutput, workspaceSettings, WORKSPACE_ENGINE } from './ai-workspace.mjs';
+import { claudeWorkspaceArgs, hookCommand, newestWorkspaceFiles, workingFolder, workspaceCodeEnv, workspaceOutput, workspaceSettings,
+  WORKSPACE_ENGINE } from './ai-workspace.mjs';
 
 // Key order is the DISPLAY order of the engine lists (phone Settings > AI Chat follows engines()'s order, which
 // follows ENGINE_IDS). Since 2026-12-06 the two Google engines sit together at the bottom (Eugene: "group
@@ -748,8 +749,12 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     if (!found) throw new AiError('engine unavailable', 503);
     const cwd = await workingFolder(workspace?.folder);
     if (!cwd || cwd !== workspace.folder) throw new AiError('workspace folder unavailable', 503);
+    // Run code and skills (2026-12-15): workspace.code = { scratch, synced } from bridge/ai-chat.mjs. The hook and the
+    // scratch folder reach the CLI through its environment and arguments.
+    const code = workspace.code ? { ...workspace.code, hook: hookCommand() } : null;
+    if (code) env = { ...env, ...workspaceCodeEnv(cwd, code.scratch) };
     const args = claudeWorkspaceArgs({ model, effort, web, sessionId: workspace.sessionId,
-      resume: !!workspace.transcript, connectors: workspace.connectors, mcp });
+      resume: !!workspace.transcript, connectors: workspace.connectors, mcp, code });
     const streamInput = workspace.connectors === true;
     const input = streamInput ? JSON.stringify({ type: 'user', message: { role: 'user', content: prompt },
       parent_tool_use_id: null, session_id: workspace.sessionId }) + '\n' : prompt;

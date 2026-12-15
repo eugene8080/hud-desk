@@ -877,6 +877,13 @@ export function createBloombergProvider({
     normalize: bloombergSecurity,
     // Usable on this PC at all: a Python with blpapi exists (the Terminal may still be closed).
     available: async () => !!await locate(),
+    async lookup(query) {
+      const { results } = await run({ op: 'lookup', query });
+      return (Array.isArray(results) ? results : []).slice(0, 12).flatMap(row => {
+        const symbol = bloombergSecurity(row?.symbol);
+        return symbol?.endsWith(' Equity') && typeof row?.name === 'string' ? [{ symbol, name: row.name.slice(0, 96) }] : [];
+      });
+    },
     async quote(symbols) {
       const { data, utc } = await bdp(symbols, QUOTE_FIELDS);
       const asOf = nowIso();

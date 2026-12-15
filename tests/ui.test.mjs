@@ -6,6 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseHTML } from 'linkedom';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { DeviceConnectType, DeviceModel, DeviceStatus, formatEvenHubPageContainerValidationError, validateEvenHubPageContainer } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { loadI18n } from './load-i18n.mjs';
@@ -28,6 +29,7 @@ const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const codingBoardExports = appLoader({ stubs: { i18n: i18nExports } })('coding-board');
 const wakeTargets = appLoader()('wake-targets');
 const voiceCommandsExports = appLoader({ stubs: { i18n: i18nExports } })('voice-commands');
+const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-intent');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
 const imu = appLoader()('imu');
@@ -35,6 +37,7 @@ const wakeModules = ['wake-word', 'wake-word-battery', 'battery-log'].map(name =
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
 const marketModules = Object.create(null);
+marketModules['./markets-lookup'] = appLoader()('markets-lookup');
 marketModules['./markets-synthetic.mjs'] = synthetic;
 for (const name of ['coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
@@ -186,13 +189,17 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-s
   { exports: offlineStoreExports, TextEncoder, URL, Intl });
 const aiPhoneExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-phone.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-  { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, btoa, require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : offlineStoreExports });
+  { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, btoa,
+    require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : name === './voice-intent' ? voiceIntentExports : offlineStoreExports });
 const offlineSyncExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-sync.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: offlineSyncExports, setTimeout, require: () => offlineStoreExports });
 const readerNewsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-news.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: readerNewsExports, require: name => ({ './i18n': i18nExports, './session-list': listExports })[name] });
+const newsViewExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/news-view.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: newsViewExports, require: () => i18nExports });
 // Reader list tabs (2026-12-07): '[Saved {n}]  News {n}  PC'.
 const readerTabsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-tabs.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
@@ -210,7 +217,7 @@ const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: functio
 // Exercise the real controller with a simulated Even bridge: no agent input,
 // microphone access, network, or hardware claims.
 async function harness(count = 2, voice = false, mode = 'tap', savedView = '', startupResult = 0, rejectAlignedMenu = false, savedWorkspaces = '', savedUsage = '', savedOpen = '', options = {}) {
-  const elements = new Map();
+  const elements = new Map(Object.entries(options.elements ?? {}));
   // focused: the id of the stub element with the focus (2026-12-03: focus() and blur() fire the element's own
   // listener, as the page does; dispatchEvent runs the listener of the event's type).
   const focus = { id: null };
@@ -286,6 +293,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     ai: options.ai,
     search: options.search,
     wakeWord: options.wakeWord,
+    wakeIntent: options.wakeIntent,
+    wakeJev: options.wakeJev,
+    wakeJevKey: options.wakeJevKey,
     transcribe: async (pcm, lang) => { transcriptions.push(pcm); return { text: lang === 'en' && options.wakeText || 'A voice test.' }; },
     imageIdle: async () => { imageIdles.push(Date.now()); return { ok: true }; },
     say: async (handle, text) => { sends.push({ handle, text }); return { sent: text }; },
@@ -350,7 +360,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const wakeImports = Object.fromEntries(wakeModules.map(([name, source]) => {
     const exports = {};
     vm.runInNewContext(source, {
-      exports, Uint8Array, crypto: globalThis.crypto, performance,
+      exports, Uint8Array, crypto: globalThis.crypto, performance, require: key => marketModules[key],
       setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; },
       clearTimeout: id => timeouts.delete(id),
       setInterval: (fn, delay) => { timers.set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
@@ -370,10 +380,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     ...(options.hudJarvisAnimator && { './hud-home/hud-jarvis-anim': options.hudJarvisAnimator,
       './hud-home/styles/jarvis-panel': appLoader()('hud-home/styles/jarvis-panel') }),
     ...(options.hudPhone && { './hud-home/phone-hud': { createPhoneHud: options.hudPhone } }),
-    ...(options.motionStyle && { './hud-home/styles/private-registry': {
+    ...(options.motionStyles && { './hud-home/styles/private-registry': {
       ...hudModules['./hud-home/styles/private-registry'],
-      privateHudStyles: [options.motionStyle],
-      privateHudStyle: id => id === options.motionStyle.id ? options.motionStyle : undefined,
+      privateHudStyles: options.motionStyles,
+      privateHudStyle: id => options.motionStyles.find(style => style.id === id),
     } }),
     ...marketModules,
     './markets-desk': { ...marketModules['./markets-desk'], createDeskMarkets: (...args) =>
@@ -382,6 +392,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './api': bridgeClient,
     // The '?' page 2 rows (2026-12-15), against the same dictionary as the app.
     './voice-commands': voiceCommandsExports,
+    './voice-intent': voiceIntentExports,
     './ai-chat': aiExports,
     './ai-calendar': aiCalendarExports,
     './ai-phone': options.phoneAiBackend ? {
@@ -400,7 +411,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './page-limits': pageLimitsExports,
     './guard-error': guardError,
     './imu': imu,
-    './head-motion-test': { mountHeadMotionTest: () => undefined },
+    './head-motion-test': options.headMotionTest ?? { mountHeadMotionTest: () => undefined },
     './reader-status': statusExports,
     './footer-hint': hintExports,
     './usage-reset': usageResetExports,
@@ -420,6 +431,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './reader-news': readerNewsExports,
     './reader-tabs': readerTabsExports,
     './reader-mirror': readerMirrorExports,
+    './news-view': newsViewExports,
     './offline-store': offlineStoreExports,
     './offline-sync': offlineSyncExports,
     './slash': slashExports,
@@ -2872,7 +2884,7 @@ test('Diagnostics tracks the IMU start result and counts reports even without a 
   const start = Promise.withResolvers();
   const h = await moduleHarness({
     storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger' },
-    motionStyle: { id: 'vector-ledger', motion: { createStream: imu.createImuHudStream } },
+    motionStyles: [{ id: 'vector-ledger', motion: { createStream: imu.createImuHudStream } }],
     imuControl: (...args) => { calls.push(args); return start.promise; },
     hudPhone: (_doc, deps) => {
       motion = deps;
@@ -2890,7 +2902,95 @@ test('Diagnostics tracks the IMU start result and counts reports even without a 
   await h.flush();
   assert.equal(diagnostics.textContent, 'IMU start (P100): no positive acknowledgement\nIMU reports received: 1');
   assert.equal(motion.headMotionStatus(), 'active');
+  for (let i = 0; i < 5; i++) await h.system(8, { imuData: { x: 0, y: 0, z: 1 } });
+  assert.equal(h.diagPages.length, 3, 'request, first report and acknowledgement, with no per-report POST');
   motion.setHeadMotion(false);
+  await h.flush();
+  assert.match(h.diagPages.at(-1), /IMU reports received: 6$/);
+});
+
+test('HUD motion starts on cold open, resumes after leaving the module and follows both style pickers', async () => {
+  const motion = { createStream: imu.createImuHudStream };
+  const motionStyles = [{ id: 'vector-ledger', motion }, {
+    id: 'rain-archive', motion,
+    tiles: [
+      { containerID: 2, containerName: 'band-0', xPosition: 0, yPosition: 72, width: 288, height: 144 },
+      { containerID: 3, containerName: 'band-1', xPosition: 288, yPosition: 72, width: 288, height: 144 },
+    ],
+  }];
+  const requests = [];
+  let phone;
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger', 'hud-head-motion': 'on' },
+    motionStyles,
+    imuControl: async (on, pace) => { requests.push([on, pace, phone.style()]); return true; },
+    hudPhone: (_doc, deps) => { phone = deps; return { render() {}, async refreshWatchlist() {} }; },
+  });
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.deepEqual(requests, [[true, 100, 'vector-ledger']]);
+  await h.deviceStatus({ connectType: 'connected', isWearing: true });
+  await h.deviceStatus({ connectType: 'connected', isWearing: false });
+  assert.equal(requests.length, 1, 'a wear sensor update cannot veto an acknowledged HUD');
+  await h.tap();
+  await h.debounce();
+  assert.equal(requests.at(-1)[0], false);
+  await h.back();
+  assert.deepEqual(requests.at(-1), [true, 100, 'vector-ledger']);
+  await phone.setStyle('rain-archive');
+  await h.flush();
+  assert.equal(h.pages.at(-1).imageObject.length, 2);
+  assert.deepEqual(requests.slice(-2).map(([on, pace]) => [on, pace]), [[false, undefined], [true, 100]]);
+  const menu = h.pages.at(-1).menuObject.menuItems.find(item => item.itemName.startsWith('HUD style'));
+  await h.menu(menu.itemID);
+  assert.equal(requests.at(-1)[0], false);
+  await h.pickRow(1);
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.deepEqual(requests.at(-1), [true, 100, 'vector-ledger']);
+
+  await h.system(5);
+  assert.equal(phone.headMotionStatus(), 'paused');
+  const writes = h.images.length;
+  await phone.save({ nyse: { field: 'mail.unread', params: {} } });
+  await h.flush();
+  assert.ok(h.images.length > writes, 'the complication override repaints a HUD tile');
+  assert.equal(phone.headMotionStatus(), 'waiting', 'a new HUD image acknowledgement recovers a missed foreground event');
+  assert.match(h.diagPages.join('\n'), /paused: awaiting glasses foreground/);
+  phone.setHeadMotion(false);
+});
+
+test('Calibrate probes the mounted HUD when the glasses missed foreground enter', async () => {
+  let calibrate, phone, probeStarts = 0;
+  const calibrationStatuses = [];
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    motionStyles: [{ id: 'vector-ledger', motion: { createStream: imu.createImuHudStream } }],
+    imuControl: async () => true,
+    hudPhone: (_doc, deps) => { phone = deps; return { render() {}, async refreshWatchlist() {} }; },
+    headMotionTest: {
+      mountHeadMotionTest(_doc, toggle) { calibrate = toggle; return { status: status => calibrationStatuses.push(status) }; },
+      createHeadMotionTest(_gui, platform) {
+        return { stop() {}, async start() {
+          await platform.rebuildPageContainer({ containerTotalNum: 0 });
+          probeStarts++;
+        } };
+      },
+    },
+  });
+  await h.system(5);
+  h.pagehide();
+  calibrate(100);
+  await h.flush();
+  assert.equal(probeStarts, 1);
+  assert.deepEqual(calibrationStatuses, []);
+  assert.match(h.diagPages.at(-1), /calibration page accepted$/);
+  calibrate(100);
+  await h.flush();
+  await h.system(7);
+  calibrate(100);
+  await h.flush();
+  assert.equal(probeStarts, 1);
+  assert.match(h.diagPages.at(-1), /calibration blocked: glasses app exited$/);
+  assert.equal(phone.headMotionStatus(), 'off');
 });
 
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
@@ -3497,6 +3597,29 @@ test('AI Chat glasses page: Calendar appears once in the status bar, never as a 
   await h.flush(); await h.flush();
   assert.equal(calChat.calendar, false);
   assert.doesNotMatch(container(h, 'hint').content, /Calendar/, 'Calendar clears from status bar when toggled off');
+});
+
+test('AI Chat shows the Gmail draft receipt in the glasses footer and phone reply status', async () => {
+  const chat = chatRecord({ id: 'draft-chat', title: 'Quarterly packet', mail: true, mailAvailable: true,
+    working: true, pending: 'Save a reply draft.' });
+  const fake = fakeAi([chat]);
+  const h = await moduleHarness({ capabilities: { ...aiCaps, ai: ['claude'], aiMail: true },
+    storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(3);
+  assert.doesNotMatch(container(h, 'hint').content, /Draft saved/);
+  Object.assign(chat, { working: false, pending: undefined, draftSaved: true, history: [
+    { role: 'user', content: 'Save a reply draft.' },
+    { role: 'assistant', content: 'Saved in Drafts (work), unsent. To: leah@example.com. Subject: Quarterly packet.' },
+  ] });
+  const poll = async () => { await Promise.all([...h.timers.values()].map(fn => fn())); await h.flush(); };
+  await poll();
+  assert.match(container(h, 'hint').content, /Draft saved/);
+  assert.match(container(h, 'body').content, /Saved in Drafts \(work\), unsent/);
+  assert.equal(h.elements.get('reply-status').textContent, 'Draft saved');
+  Object.assign(chat, { working: true, pending: 'Next question', draftSaved: undefined });
+  await poll();
+  assert.doesNotMatch(container(h, 'hint').content, /Draft saved/);
+  assert.notEqual(h.elements.get('reply-status').textContent, 'Draft saved');
 });
 
 test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', async () => {
@@ -6355,6 +6478,95 @@ const wakePaging = {
   wakeWord: async (_id, action) => action === 'score' ? { detected: true, capture: true }
     : { detected: false, ...(action === 'capture' && { endBytes: 5120 }) },
 };
+
+test('Jarvis Understanding skips exact commands and executes a valid high-confidence choice', async () => {
+  const calls = [];
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true, wakeIntent: true },
+    wakeIntent: async (messages, ids) => {
+      calls.push({ request: JSON.parse(messages[1].content), ids: [...ids] });
+      return { first: 'previous', second: 'UNKNOWN', confidence: 97, alternative: 3 };
+    },
+  });
+  await sayWake(h, 'Next page.');
+  assert.equal(calls.length, 0);
+  await sayWake(h, 'Turn back one sheet.');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].request.transcript, 'Turn back one sheet.');
+  assert.ok(calls[0].ids.includes('previous'));
+  assert.ok(!calls[0].ids.includes('archive'));
+  assert.doesNotMatch(JSON.stringify(calls[0].request.choices), /Session 0/);
+});
+
+function jevSettingsFixture() {
+  const { document, window } = parseHTML('<select id="wake-understanding"><option value="local">Local</option>'
+    + '<option value="openrouter">OpenRouter</option><option value="off">Off</option></select><div id="wake-jev-key"></div>');
+  const mount = document.getElementById('wake-jev-key');
+  const select = document.getElementById('wake-understanding');
+  Object.defineProperty(select, 'value', { value: 'local', writable: true });
+  return { mount, select, window, elements: { 'wake-jev-key': mount, 'wake-understanding': select } };
+}
+
+test('Jarvis shows bridge-held TypeSafe key controls and only sends unmatched speech to Jev', async () => {
+  const { mount, select, window, elements } = jevSettingsFixture();
+  const writes = [], transcripts = [];
+  let saved = false;
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, paired: true,
+    storage: { ...wakePaging.storage, code: 'eho1.fixture.code', 'wake-understanding': 'jev' },
+    elements,
+    capabilities: { wakeWord: true, wakeIntent: true, wakeJev: true },
+    wakeJevKey: async key => {
+      if (key !== undefined) { writes.push(key); saved = key !== null; }
+      return { saved, calls: transcripts.length };
+    },
+    wakeJev: async request => {
+      transcripts.push(request.transcript);
+      return { calls: transcripts.length, result: { first: 'previous', second: 'UNKNOWN', confidence: 98, alternative: 2 } };
+    },
+  });
+  const press = async name => {
+    const button = [...mount.querySelectorAll('button')].find(item => item.textContent === name);
+    assert.ok(button, name);
+    button.dispatchEvent(new window.Event('click'));
+    await h.flush();
+  };
+  assert.match(select.querySelector('option[value="jev"]').textContent, /TypeSafe Jev/);
+  assert.equal(h.elements.get('wake-jev-unavailable').hidden, true);
+  const fixtureKey = 'fixture-typesafe-app-key';
+  mount.querySelector('input').value = fixtureKey;
+  await press('Save on PC');
+  assert.match(mount.textContent, /Saved on PC/);
+  assert.equal(mount.querySelector('input'), null);
+  assert.ok(!mount.innerHTML.includes(fixtureKey));
+  assert.ok(!JSON.stringify([...h.storage]).includes(fixtureKey));
+  // Key changes retire a recording and schedule the wake listener anew.
+  await h.debounce();
+  await sayWake(h, 'Next page.');
+  assert.equal(transcripts.length, 0);
+  await sayWake(h, 'Turn back one sheet.');
+  assert.deepEqual(transcripts, ['Turn back one sheet.']);
+  assert.match(h.elements.get('wake-jev-status').textContent, /: 1$/);
+  await press('Replace');
+  assert.equal(mount.querySelector('input').value, '');
+  await press('Cancel');
+  await press('Remove key');
+  assert.deepEqual(writes, [fixtureKey, null]);
+  assert.ok(mount.querySelector('input'));
+});
+
+test('Jarvis hides Jev on an unpaired phone and leaves the saved preference available for reconnect', async () => {
+  const { select, elements } = jevSettingsFixture();
+  const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+    storage: { code: '', 'wake-understanding': 'jev' },
+    elements,
+    wakeJevKey: () => assert.fail('no bridge key request on an unpaired phone'),
+  });
+  assert.equal(select.querySelector('option[value="jev"]'), null);
+  assert.equal(h.elements.get('wake-understanding').value, 'off');
+  assert.equal(h.elements.get('wake-jev-unavailable').hidden, false);
+  assert.equal(h.storage.get('wake-understanding'), 'jev');
+});
 
 async function sayWake(h, text) {
   h.api.transcribe = async () => ({ text });
@@ -14255,6 +14467,47 @@ test('Reader feed counts sum to the tab count and fall after opening a ready art
   assertCounts(undefined, 2);
 });
 
+test('Reader Sort / Filter uses the same persisted feed view on the glasses and phone', async () => {
+  const docs = readerFixture();
+  const papers = [
+    { id: NEWS_FEED, name: 'Zeta Wire', access: 'subscription', unread: 0, ready: 3, refreshedAt: 3 },
+    { id: NEWS_FEED_2, name: 'Alpha Gazette', access: 'free-stories', unread: 3, ready: 3, refreshedAt: 1 },
+    { id: 'cccccccccccccccc', name: 'Coastal Daily', access: 'free', unread: 0, ready: 0, refreshedAt: 2 },
+    { id: 'dddddddddddddddd', name: 'Metered Post', access: 'metered', unread: 1, ready: 1 },
+  ];
+  withNews(docs, { feeds: papers });
+  const read = docs.reader.news;
+  docs.reader.news = async () => {
+    const data = await read();
+    return { ...data, canMoveFeeds: true, feeds: data.feeds.map((feed, i) => ({ ...feed, ...papers[i] })) };
+  };
+  const h = await moduleHarness({ capabilities: { modules: ['reader'], readerNews: 4 },
+    storage: { module: 'reader' }, reader: docs.reader });
+  const mirror = () => h.phoneState.mirror;
+  const names = () => Array.from(mirror().rows, row => row.title);
+  assert.deepEqual(names(), ['Zeta Wire', 'Alpha Gazette', 'Coastal Daily']);
+  await h.menu(1149);
+  await h.pickRow(1); // Sort feeds
+  await h.pickRow(2); // Most unread
+  assert.deepEqual(names(), ['Alpha Gazette', 'Zeta Wire', 'Coastal Daily']);
+  assert.equal(mirror().rows[0].paper, undefined);
+  assert.equal(mirror().tabs[0].count, 3);
+  assert.equal(JSON.parse(h.storage.get('reader-news-view')).feedSort, 'unread');
+  await mirror().newsControls.apply({ feedSort: 'fetched', feedFilter: 'ready' });
+  assert.deepEqual(names(), ['Zeta Wire', 'Alpha Gazette']);
+  assert.deepEqual(readerRows(h).slice(1), ['Zeta Wire', 'Alpha Gazette {3}']);
+  await mirror().newsControls.apply({ feedSort: 'name', feedFilter: 'free' });
+  assert.deepEqual(names(), ['Alpha Gazette', 'Coastal Daily']);
+  await mirror().newsControls.apply({ feedFilter: 'subscription' });
+  assert.deepEqual(names(), ['Zeta Wire']);
+  await mirror().newsControls.apply({ feedFilter: 'metered' });
+  assert.equal(mirror().tab, 'metered');
+  assert.deepEqual(Array.from(mirror().newsControls.fields), ['feedSort', 'feedFilter', 'headlineSort', 'headlineFilter']);
+  await mirror().newsControls.apply({ headlineSort: 'unread', headlineFilter: 'ready' });
+  assert.equal(JSON.parse(h.storage.get('reader-news-view')).headlineFilter, 'ready');
+  assert.deepEqual(names().slice(-1), ['Markets open higher'], 'older bridge fallback filters before paging');
+});
+
 test('offline Reader keeps cached metered headlines in their own tab', async () => {
   const seed = await seededPhoneCopy(async store => {
     for (const [id, title] of [['wire', 'Wire headline'], ['post', 'Post headline']]) {
@@ -15342,7 +15595,7 @@ test('News headline list: long-press has Font, Extra dimming and Fetch again; Ba
   await readerTabTo(h); // Saved -> News
   await h.pickRow(2); // the Wire feed: its headline list (a pickHead list)
   assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, [1115, 'Fetch again'], KEYS_MENU_ROW]);
+  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, [1115, 'Fetch again'], [1149, 'Sort / Filter'], KEYS_MENU_ROW]);
   for (let i = 0; i < 3; i++) await h.scroll('down');
   assert.equal(cursorRow(h), 4, 'the cursor is on the fourth headline');
   // Back out of Compare fonts: the same list, the same row.
@@ -15527,9 +15780,9 @@ test('Library roots and Recently opened lists: the same two long-press rows', as
   assert.match(container(h, 'head').content, /^\[Recently opened\]/);
 });
 
-test('Offline News headline list: the same two long-press rows, back to the same row', async () => {
+test('Offline News headline list: Sort / Filter and display settings, back to the same row', async () => {
   const seed = await seededPhoneCopy(async store => {
-    await store.saveDoc({ item: savedItem('a1', 'First saved', { addedAt: Date.now() - 1000 }), doc: { text: 'One.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
+    await store.saveDoc({ item: savedItem('a1', 'First saved', { addedAt: Date.now() - 1000, opened: true }), doc: { text: 'One.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
     await store.saveDoc({ item: savedItem('a2', 'Second saved', { addedAt: Date.now() - 2000 }), doc: { text: 'Two.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
     await store.saveDoc({ item: savedItem('b1', 'Other paper', { addedAt: Date.now() - 3000 }), doc: { text: 'Three.', position: 0 }, sourceLabel: 'Post', newsFeed: 'f2', inFeed: true });
     await store.setFeeds([{ id: 'f1', name: 'Wire', refreshedAt: 1, headlines: [
@@ -15541,7 +15794,7 @@ test('Offline News headline list: the same two long-press rows, back to the same
   await readerTabTo(h); // Saved -> News (two feeds)
   await h.pickRow(2); // Wire: its headline list
   assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, KEYS_MENU_ROW]);
+  assert.deepEqual(menuRows(h), [[1149, 'Sort / Filter'], ...LIST_MENU_ROWS, KEYS_MENU_ROW]);
   await h.scroll('down');
   const row = cursorRow(h);
   assert.equal(row, 2);
@@ -15554,6 +15807,8 @@ test('Offline News headline list: the same two long-press rows, back to the same
   await h.tap();
   assert.equal(h.pages.at(-1).containerTotalNum, 5, 'drawn in the pixel font');
   assert.equal(h.storage.get('list-text'), fineExports.FONTS_BY_SIZE[0]);
+  await h.phoneState.mirror.newsControls.apply({ headlineFilter: 'unread' });
+  assert.deepEqual(Array.from(h.phoneState.mirror.rows, headline => headline.title), ['Second saved']);
 });
 
 test('Offline Saved tab lists shared links only; News articles show under the News tab (Eugene, 2026-12-07)', async () => {

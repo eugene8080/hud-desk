@@ -9,7 +9,7 @@
 //
 // Both recognisers are English only (the wake word matcher reads English words; the Even agent's patterns are
 // English), so the spoken phrases stay English in every language.
-import { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, type WakeCommandName } from './wake-word';
+import { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommandName } from './wake-word';
 import { t } from './i18n';
 
 export type VoiceJarvisId = WakeCommandName | keyof typeof WAKE_NUMBER_PHRASES;
@@ -49,6 +49,7 @@ export function voiceCommandRows(even: boolean): string[] {
     throw new Error(`voiceJarvisRows has ${labels.length} lines; the page needs ${VOICE_JARVIS_ORDER.length}.`);
   }
   const rows = ['# Hey Jarvis', ...VOICE_JARVIS_ORDER.map((id, i) => `${labels[i]}\t${jarvisPhrase(id)}`)];
+  rows.push(`# ${t('wakeStock')}`, ...WAKE_STOCK_PHRASES);
   if (even) rows.push('# Hey Even', ...EVEN_PHRASES);
   return rows;
 }

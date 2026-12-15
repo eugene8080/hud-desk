@@ -1,0 +1,16 @@
+{
+  "pairs": [
+    {"short": "one", "long": "number one"},
+    {"short": "two", "long": "number two"},
+    {"short": "three", "long": "number three"},
+    {"short": "four", "long": "number four"},
+    {"short": "five", "long": "number five"},
+    {"short": "six", "long": "number six"},
+    {"short": "seven", "long": "number seven"},
+    {"short": "eight", "long": "number eight"},
+    {"short": "nine", "long": "number nine"},
+    {"short": "ten", "long": "number ten"},
+    {"short": "eleven", "long": "number eleven"},
+    {"short": "twelve", "long": "number twelve"}
+  ]
+}

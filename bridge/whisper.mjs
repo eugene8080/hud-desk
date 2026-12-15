@@ -173,7 +173,7 @@ export async function transcribe(pcm, lang, options) {
   return (await transcribeWithEngine(pcm, lang, options)).text;
 }
 
-export async function transcribeWithEngine(pcm, lang = 'en', { mode = 'local-cpu', waitMs, timing } = {}) {
+export async function transcribeWithEngine(pcm, lang = 'en', { mode = 'local-cpu', waitMs, timing, prompt = '' } = {}) {
   if (lang !== 'en' && lang !== 'ja') throw new Error('Unsupported transcription language');
   if (!voiceAvailable() && mode === 'local-cpu') throw new Error('Local speech recognition is not configured');
   if (!Buffer.isBuffer(pcm) || pcm.length % 2 || pcm.length > 16000 * 2 * 90) throw new Error('Invalid microphone PCM');
@@ -202,6 +202,9 @@ export async function transcribeWithEngine(pcm, lang = 'en', { mode = 'local-cpu
       form.set('language', lang);
       form.set('response_format', 'json');
       form.set('temperature', '0');
+      // Clear the prompt on ordinary dictation too. Older server builds can
+      // retain multipart parameter values between inference requests.
+      form.set('prompt', prompt);
       const response = await fetch(`${worker.base}/inference`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
       if (!response.ok) throw new Error(`Local transcription failed (${response.status})`);
       const result = await response.json();
