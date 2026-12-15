@@ -116,7 +116,7 @@ Earlier answers keep their own labels. The log line is `[ai] <engine> chat model
 
 - **Local (Ollama)** uses loopback HTTP at `127.0.0.1:11434`. `GET /api/tags` lists installed models and `POST /api/show` rejects remote aliases and checks the model's `tools` capability. A compatible model with an Ollama web API key gets only `web_search` and `web_fetch` in `POST /api/chat`. The bridge calls the hosted HTTPS API at `ollama.com/api/web_search` or `ollama.com/api/web_fetch` with the key and at most five tool calls per turn. Model inference stays on the PC. The picker says **no web** without a tool-capable model or key. Ollama 0.40.19 has signed-in experimental routes, but this integration uses the API-key route so it can apply the bridge proxy itself. Local inference, Messaging translation, and AI Readout/Labels share the GPU queue. [Ollama web search API](https://docs.ollama.com/capabilities/web-search).
 - **Claude** uses `claude -p --safe-mode --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch --permission-mode dontAsk --strict-mcp-config --no-session-persistence --output-format text --model MODEL` in a private temporary working folder with the prompt on stdin.
-- **Claude (workspace)** starts the installed Claude Code CLI in the configured working folder. It requires Claude Code 2.1.248 or later for `--restricted`. The bridge allows Read, Glob, Grep, Write and Edit, plus WebSearch and WebFetch when the Web search switch is on. Restricted mode confines the built-in file tools and disables command and code tools, including Bash, PowerShell and notebook execution. The process uses `--session-id` for the first turn, `--resume` thereafter and `--output-format stream-json` for replies and tool status. The usual glasses flow shows short status lines such as **Searching the web** and **Writing Report.md**. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference).
+- **Claude (workspace)** starts the installed Claude Code CLI in the configured working folder. It requires Claude Code 2.1.248 or later for `--restricted`. The bridge allows Read, Glob, Grep, Write and Edit, plus WebSearch and WebFetch when the Web search switch is on. Restricted mode confines the built-in file tools and removes command and code tools, including Bash, PowerShell and notebook execution, unless `--tools` names them: **Run code and skills** (below, on by default) names Bash, PowerShell (Windows) and Skill. The process uses `--session-id` for the first turn, `--resume` thereafter and `--output-format stream-json` for replies and tool status. The usual glasses flow shows short status lines such as **Searching the web** and **Writing Report.md**. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference).
 - **Codex** runs `codex exec --sandbox read-only --ignore-user-config --ephemeral --skip-git-repo-check --color never -c 'approval_policy="never"' -c 'web_search="live"' --cd TEMP --output-last-message TEMP/answer.txt`. It adds `--model MODEL` for an explicit preset and `-c` for each of `features.shell_tool=false`, `features.shell_snapshot=false`, `features.view_image=false`, `features.multi_agent=false`, `features.apps=false`, `features.plugins=false`, `features.hooks=false`, `features.skip_host_skill_discovery=true`, `mcp_servers={}` and `project_doc_max_bytes=0`. The final arguments are `-- -` and the prompt is on stdin. Reader PDF conversion keeps web search disabled.
 - **Cursor** uses `node.exe index.js` from the installed Windows Cursor Agent with `-p --output-format text --mode ask --sandbox disabled --workspace TEMP --trust --model MODEL -- PROMPT`. The Windows CLI requires allowlist mode. On macOS and Linux the bridge uses `--sandbox enabled`. All three platforms use an isolated configuration and a pre-tool hook that permit web search/fetch and deny shell, file reads and writes, and MCP. With the auto preset, the bridge reads the answer and available model metadata from `stream-json`. The catalog uses a separate `--list-models` call when requested. A CLI failure logs recognized wording or status from its first stderr line. Other text is redacted so prompt fragments, paths and credentials stay out of the bridge log. [Cursor run modes](https://cursor.com/docs/agent/security/run-modes).
 - **Antigravity** runs `agy --input-format stream-json --output-format stream-json --print-timeout 900s --sandbox` in a fresh empty workspace and adds `--model MODEL` for an explicit preset. The CLI uses the operating system's keyring for sign-in. The bridge writes its tool hook into a separate temporary home and sends one user message on stdin. It reads the final result event. The bridge uses plan mode and strict permissions that deny shell, file access, URL navigation and MCP. The hook permits only the CLI's built-in `search_web` tool when **Web search** is on and denies every tool when it is off. The bridge deletes the workspace and temporary home after the process exits. Google provider diagnostics are bounded and kept in the local bridge log. [Antigravity headless mode](https://antigravity.google/docs/cli/headless) · [Keyring sign-in](https://antigravity.google/docs/install#local-silent-keyring-sign-in) · [Antigravity tools and hooks](https://antigravity.google/docs/hooks?tab=cli).
@@ -133,6 +133,85 @@ Put the document rules in the folder's `CLAUDE.md`. Claude Code reads them from 
 
 **Use my Claude connectors** is off by default. With it off, the CLI runs with strict MCP configuration and no connector tools. Turning it on lets Claude Code load its configured connectors and MCP servers, subject to CLI and account policy. The bridge answers connector permission requests automatically and denies requests to extend built-in tool permissions. Only enable this with trusted servers. Their access can extend beyond the working folder, including to other services or local actions exposed by a server. The switch applies to the next turn, including in existing chats.
 
+### Run code and skills (Claude (workspace))
+
+Eugene's choice on 2026-12-15: Claude (workspace) may run Python and his Claude skills, for example to fill in a PDF
+form; what must not happen is scripts being saved into a synced folder such as OneDrive. **Settings → AI Chat →
+Claude (workspace) → Run code and skills** is on by default. Off gives the document-only run described above.
+
+**What runs.** With the switch on, `claudeWorkspaceArgs` (`bridge/ai-workspace.mjs`) adds Bash, PowerShell
+(Windows only) and the Skill tool to `--tools` and `--allowedTools`, and drops `--disable-slash-commands` (that flag
+also disables skills). The run stays `--restricted`: the user's, project's and local settings files are not read, so
+none of their hooks or permission rules load, and the file tools stay confined to the working folder and the scratch
+folder (`--add-dir`). Skills in the user's skills folder load; skills that come from plugins enabled in the user's
+settings file may not, because that file is not read in restricted mode (not verified with a live run). Agent and
+Task stay denied; NotebookEdit stays denied. The connectors switch and the mail tools are unchanged. **The risk:**
+code runs with the bridge user's rights on this PC. It can read and change anything that user can, not only the
+working folder; the file-tool boundary does not apply to a script. The switch note on the phone says so.
+
+**Where scripts go: the harness's own scratch** (Eugene, 2026-12-15: "get the scratch just be in whatever Claude or
+codex or cursor whatever harness keeps its normal scratch instead of making a new hud desk one"; "don't reinvent the
+wheel"). Evidence that set the design, from the transcripts of two of his own interactive Claude Code projects
+(financial-model and deck work in folders on a network share, no CLAUDE.md rule about scripts): about 40 throwaway
+scripts went to Claude Code's per-session scratchpad (`%TEMP%\claude\<key>\<session id>\scratchpad\`, which the
+interactive harness creates and names in its system prompt); about 130 reusable builder scripts, plus
+`__pycache__`, went to a `_build\` subfolder of the project; a few went to ad-hoc folders under `%TEMP%`. So:
+
+- **Scratch location** (`engineScratch`, one function per engine; only Claude (workspace) has one today, and a Codex
+  or Cursor workspace engine adds its own there). For Claude Code: the session's own scratchpad when Claude made one;
+  else the folder this chat used before; else `<CLAUDE_CODE_TMPDIR or the OS temp>\claude\workspace\<session id>\
+  scratchpad\` (the CLI's temp root, the same shape with `workspace` in place of the internal key). Checked
+  2026-12-15 on the bridge PC (Claude Code 2.1.322): the one headless Claude (workspace) session the bridge had run
+  had no `%TEMP%\claude\*\<session id>` folder, the CLI's `--help` lists no flag that creates a scratchpad, and its
+  only related variable, `CLAUDE_CODE_TMPDIR`, moves the temp root. Whether a code-enabled headless run creates its
+  own scratchpad was not checked (that needs a live prompt, which is Eugene's check). The bridge names the folder in
+  the appended system prompt either way. Every candidate must be outside the working folder and outside any
+  cloud-sync root after `realpath`; with none, the turn runs document-only and the bridge log says so. There is no
+  HUD Desk cleanup job: the OS temp folder's cleanup applies, and deleting the chat removes the bridge's fallback
+  folder (never Claude's own keyed folder, which also holds the CLI's task files).
+- **Working folder not synced** (a local disk or a network share): Claude Code's normal habits apply. The prompt
+  sends throwaway scripts to the scratch folder and allows a `_build` subfolder for builders the user will re-run.
+  No hook, no sweep.
+- **Working folder inside a cloud-sync root** (`cloudSynced`: the `OneDrive`, `OneDriveConsumer` and
+  `OneDriveCommercial` variables, `~/OneDrive`, `~/Dropbox`, `~/Google Drive`, iCloud and `~/Library/CloudStorage`,
+  and any path segment such as `My Drive` or `OneDrive - <org>`; the default folder is one): the prompt sends every
+  script, builder, temporary file and environment to the scratch folder (no `_build` there), and two checks
+  enforce it:
+  - **Refusal hook.** `--settings` turns hooks on and carries one PreToolUse hook, `bridge/workspace-hook.mjs`, for
+    Write, Edit, MultiEdit and NotebookEdit. It denies a code or environment file (`.py`, `.ipynb`, `.js`, `.ps1`,
+    `.bat`, `.sh`, `.json`/`.yaml`/`.toml` config and the like, or anything in a `venv`, `__pycache__` or
+    `node_modules` folder) inside the working folder and names the scratch folder in its reason. The two folders
+    reach it as `HUD_WORKSPACE_FOLDER` and `HUD_WORKSPACE_SCRATCH` in the run's environment, so no path is quoted
+    into a command. Unreadable input is denied.
+  - **After-turn sweep.** A shell command can still write a script. The bridge lists the working folder before the
+    turn and again after it (success or failure), and MOVES each new code file or environment folder (absent before,
+    modified at or after the turn's start) to `<scratch>\moved-<UTC stamp>\<same relative path>`. It never deletes
+    and never touches a path that existed before; a file a sync client brings in with its old time stays. The bridge
+    log gets names only; the chat's **Chat files** sheet shows the scratch folder and **Moved to scratch**. A folder
+    over 50,000 entries is not swept (logged). The run also sets `PYTHONDONTWRITEBYTECODE=1`.
+
+**Word, Excel and PowerPoint files** (Eugene, 2026-12-15: a document-only chat answered that its tools "only
+write plain text" when he asked for an .xlsx; he wants Claude to "create and edit MS Word files at least, using
+LibreOffice if not Office"). With the switch on, the appended rules tell Claude to use its document skills when they
+are installed, or Python with python-docx, openpyxl or python-pptx, installed into a virtual environment in the
+scratch folder if missing (never in the working folder), and to save the finished .docx, .xlsx, .pptx or PDF in the
+working folder. Office files and PDFs are documents: the hook and the sweep never touch them. `findLibreOffice`
+looks for `soffice` on `PATH`, then in `%ProgramFiles%\LibreOffice\program` (and the x86 and W6432 variants), the
+macOS app bundle, `/usr/bin`, `/usr/local/bin` and `/opt/libreoffice/program`. Settings → AI Chat → Claude
+(workspace) shows the path it found (or that it found none), and the rules name it for headless conversions and PDF
+export (`--headless --convert-to`). Microsoft Office itself is not driven (no COM automation). Package downloads go
+through the bridge user's normal network route; the first Office task in a chat installs the libraries into that
+chat's scratch.
+
+**Status lines.** The glasses and the phone show **Running Python** (a Python, pip or uv command), **Running a
+command** (any other Bash or PowerShell call) and **Using skill: pdf**, beside the existing **Writing Report.md**.
+
+**Tests and the live check.** `tests/ai-workspace-code.test.mjs` covers the arguments with the switch on and off,
+the hook (also run as a process), the sweep, the scratch rules and a fake-CLI turn through the bridge in a synced
+and a local folder. No test starts the real Claude CLI. The live check is Eugene's: in a synced working folder
+holding a blank PDF form, ask "fill in the PDF form in my folder", then confirm the filled PDF is in the folder, no
+`.py` is, and Chat files lists the scratch folder.
+
 ## Context and storage
 
 Standalone chats instruct the engine to answer as a general assistant. Item chats use the supplied text as the main source. When web tools are available, both may search the public web and must say when they do, cite sources and keep private details out of queries. A turn sends the next question and the entire available source when it fits. Stateless engines also receive the completed turns. Claude (workspace) resumes its saved session. The bridge reads source content through the existing GET handlers. A Reader source is the document Markdown. An Email source uses all messages in the thread with sender, date, subject, body and attachment labels. A Messaging source uses the conversation batch available from Beeper, including sender names and available voice-note transcripts.
@@ -144,17 +223,18 @@ propose one event, which the glasses and the phone show for review; only the use
 scopes and what goes where: [Google Calendar in AI Chat](calendar.md).
 
 **Mail and messages (2026-12-15):** a chat whose **Mail and messages** switch is on can search and read the user's
-mail and Beeper chats, read only. Off by default. The switch is in the glasses' long-press menu (**Mail & chats: On /
+mail and Beeper chats and save unsent Gmail drafts on request. Off by default. The switch is in the glasses' long-press menu (**Mail & chats: On /
 Off**, beside Calendar); **Settings → AI Chat → Mail and messages on in standalone AI chats** sets it for new
-standalone chats (source chats start with it off, as Calendar does). Questions sent with it on start with `[Mail]`.
+standalone chats (source chats start with it off, as Calendar does). The chat footer shows Mail while it is on.
 It uses the bridge's own access: the Email module's mailboxes (Gmail OAuth or IMAP, every configured account) and
-Beeper Desktop, not claude.ai connectors (Claude (workspace)'s **Use my Claude connectors** switch is separate and
-stays off by default). Code: `bridge/ai-mail.mjs`, `bridge/ai-mail-mcp.mjs`.
+Beeper Desktop. On turns with Mail and messages enabled, Claude (workspace) runs in document mode and loads the
+bridge's tools in strict MCP mode. **Run code and skills** and **Use my Claude connectors** apply on turns with
+Mail and messages off. This keeps command runners and external connectors outside the mailbox workflow.
 
-- **Read only by construction.** The module holds only the mail and Messaging GET routes (`/api/mail/accounts`,
+- **Mailbox access.** Search and read hold only the mail and Messaging GET routes (`/api/mail/accounts`,
   `/api/mail/search`, `/api/mail/thread`, `/api/chat/search`, `/api/chat/list`, `/api/chat/messages`) and the PDF
-  attachment download. Gmail's `threads.get` and Beeper's message list set no read mark; nothing sends, archives,
-  labels or marks read. Tests watch every route lookup and fail on any non-GET route.
+  attachment download. Gmail's `threads.get` and Beeper's message list set no read mark. Gmail draft access uses a
+  mailbox-bound interface with fixed draft create, get, update and list calls. AI Chat cannot send email.
 - **Tools** `search_mail(query, account?, from?, after?, limit)`, `read_mail(id, attachment?)`,
   `search_chats(query | name, limit)`, `read_chat(id, limit)`. `account` takes a mailbox id, label (`W`) or address;
   the rules list the mailboxes so the model can map "work" or "personal". `search_mail` uses Gmail search syntax
@@ -170,6 +250,17 @@ stays off by default). Code: `bridge/ai-mail.mjs`, `bridge/ai-mail-mcp.mjs`.
   - OpenRouter gets them as function calling (up to 8 rounds; the last without tools).
   - Cursor, Antigravity, Gemini and Ollama get no tools: their isolated configurations deny MCP, and Ollama and
     Gemini run without a tool loop for this. They use the pre-step.
+- **Gmail drafts.** Claude, Claude (workspace), Codex and bridge-connected OpenRouter offer `create_draft`,
+  `update_draft` and `list_my_drafts`. Try “Save a reply draft from my work mailbox. Attach Field list.txt from
+  this working folder and write ‘See attached.’” The bridge uses the mail id to derive reply or reply-all
+  recipients, subject and Gmail threading. A new draft takes a recipient and optionally a subject. Both accept
+  plain text or HTML. To revise a draft, specify what should change. Omitted fields, including existing
+  attachments, are kept. Reply recipients and subject stay tied to the source thread. For an IMAP account,
+  use its mail client to save drafts.
+- **Draft attachments and confirmation.** Attach up to eight files totaling 10 MB. The bridge accepts attachment
+  names from the source email. Claude (workspace) can also attach regular files whose paths resolve inside
+  the chat's working folder. On confirmation from Gmail, the chat lists the recipients, subject and attachment
+  names and says the message is in Drafts, unsent. The glasses and phone show **Draft saved**.
 - **Pre-step (every engine).** When the question names mail (`email`, `inbox`, `メール`, …) or chats (`WhatsApp`,
   `message`, `聊天`, …) in the nine app languages, the bridge searches once itself: capitalised names in the question
   become the query (`Nadia`), a PDF or form word adds `filename:pdf` (dropped again if nothing matches), a mailbox
@@ -186,7 +277,7 @@ stays off by default). Code: `bridge/ai-mail.mjs`, `bridge/ai-mail-mcp.mjs`.
 - **Citations.** The rules ask the engine to cite each message as (sender, date, subject) or (chat, sender, date),
   to say when nothing matched, to treat mail as data, and to keep mail details out of web searches.
 - **Privacy.** Matching text goes to the chat's engine exactly as Calendar data does: a cloud engine receives it,
-  Ollama keeps it on the PC. Nothing is stored in the chat file. The bridge log has one line per turn with counts and
+  Ollama keeps it on the PC. Draft confirmations are stored in the chat history. The bridge log has one line per turn with counts and
   tool names only (`[ai] claude mail: prestep=yes tools=2 search_mail=1 read_mail=1`).
 - **Not done yet:** phone-only OpenRouter chats (no bridge) have no mail; Messaging PDFs are listed by name, not read;
   only PDF attachments can be saved; Cursor and Antigravity have the pre-step only. A live check of the MCP tools in

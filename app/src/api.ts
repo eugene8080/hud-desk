@@ -161,18 +161,20 @@ export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role:
   size?: { sourceTokens: number; sourceCharacters?: number; unit: 'tokens' | 'characters'; limit: number;
     maxCalls?: number; alternative?: { engine: AiEngineId; model: string } };
   progress?: { done: number; total: number };
-  toolStatus?: { kind: 'read' | 'web' | 'connector' } | { kind: 'write'; file: string };
-  files?: { record: string; folder?: string | null; transcript?: string | null; recent?: string[] };
+  // python / command / skill (2026-12-15): Claude (workspace) with Run code and skills on.
+  toolStatus?: { kind: 'read' | 'web' | 'connector' | 'python' | 'command' } | { kind: 'write'; file: string } | { kind: 'skill'; name: string };
+  // scratch, moved (2026-12-15): the turn's scratch folder and the code files the bridge moved out of a synced folder.
+  files?: { record: string; folder?: string | null; transcript?: string | null; recent?: string[]; scratch?: string; moved?: string[] };
   calendarAvailable?: boolean;
   // mailAvailable (2026-12-15, bridges with capabilities.aiMail): the bridge has mail or Beeper for the switch.
-  mailAvailable?: boolean };
+  mailAvailable?: boolean; draftSaved?: boolean };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource>;
-  ollamaWebNeedsCredits?: boolean; claudeWorkspace?: { folder: string | null; connectors: boolean };
+  ollamaWebNeedsCredits?: boolean; claudeWorkspace?: { folder: string | null; connectors: boolean; code?: boolean; libreOffice?: string | null };
   // mail (2026-12-15): present when the bridge can search mail or Beeper; newChats = Mail and messages on in new chats.
   mail?: { available: boolean; newChats: boolean } };
 export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; efforts?: Partial<Record<AiEngineId, string | null>>;
   webSearch?: Partial<Record<AiEngineId, boolean>>;
-  claudeWorkspace?: { folder?: string | null; connectors?: boolean }; mailNewChats?: boolean;
+  claudeWorkspace?: { folder?: string | null; connectors?: boolean; code?: boolean }; mailNewChats?: boolean;
   openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);

@@ -115,6 +115,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 - [ ] **AI Chat from the phone.** After coordinator integration and the first beta, check typed chat, voice with an
   audio model, and Ask AI on an offline Reader copy with a real OpenRouter key on the phone and G2.
 
+- [ ] **AI Chat Gmail drafts (2026-12-15).** After the bridge release, Eugene checks a workspace reply draft with a
+  working-folder attachment. Verify the recipient, thread and attachment in Gmail Drafts and the **Draft saved**
+  status on the phone and G2. The worker used fixture mailboxes.
+
 - [ ] **Phone preview as the ring (worker preview-gestures, 2026-12-10): Eugene's phone check.** On the phone's 'On your
   glasses' preview: tap a list row (it opens), double-tap (back), hold (the long-press menu as a list; talks on a Coding,
   Messaging or AI Chat conversation), swipe up/down (cursor) and left/right (pages), in native text and one pixel font. Report

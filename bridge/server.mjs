@@ -443,7 +443,7 @@ export function createBridge({
   // npm run calendar:connect. Tests pass aiOptions.calendar (a module with stubbed Google, or null for none).
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
   const hud = createHud({ calendar, coding: { listThreads, readHistory } });
-  // Mail and messages in AI Chat (2026-12-15, bridge/ai-mail.mjs): read-only search of the Email module's mailboxes
+  // Mail and messages in AI Chat (2026-12-15, bridge/ai-mail.mjs): search and Gmail drafts in the Email module's mailboxes
   // and Beeper, with a localhost MCP server for the CLI engines. PDF text through the Reader's worker conversion.
   // Tests pass aiOptions.mailContext (or null for none).
   const mailContext = aiOptions && ('mailContext' in aiOptions ? aiOptions.mailContext : (mail || chat) ? createMailContext({

@@ -5,6 +5,7 @@ import { createImapAccount } from './mail-imap.mjs';
 import { bodyHtml, bodyText, header, htmlImages, parseFrom } from './mail-text.mjs';
 import { fetchPublicImage } from './remote-image.mjs';
 import { outgoing, readDraft, replyFields } from './mail-compose.mjs';
+import { gmailAiDrafts } from './ai-mail-drafts.mjs';
 import { readView } from './image.mjs';
 import { MAX_RESULTS, readSearch, resultCache, snippetOf } from './search.mjs';
 
@@ -701,9 +702,20 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       return result;
     }
 
+    const aiDrafts = gmailAiDrafts({
+      address: account.address, drafts: call.drafts,
+      getThread: async key => messagesOf(await gmail('GET', `/threads/${threadId(key)}`, { query: {
+        format: 'full', fields: 'messages(id,internalDate,labelIds,payload)',
+      } })).filter(message => !message.labelIds?.includes('DRAFT')),
+      getAttachment: async (message, attachment) => (await gmail('GET',
+        `/messages/${threadId(message)}/attachments/${threadId(attachment)}`, { query: { fields: 'data' } })).data,
+      getHeaders: key => gmail('GET', `/messages/${threadId(key)}`, { query: {
+        format: 'metadata', fields: 'payload(headers)',
+      } }),
+    });
     return [account.id, {
       id: account.id, short: account.short, address: account.address, health, labels, labelCatalog, categoryCounts, labelIndex, order, unread, recentlyRead,
-      summary, open, mark, sortDate, selections, act, compose, send, image, pdf, pdfs, search: searchThreads,
+      summary, open, mark, sortDate, selections, act, compose, send, image, pdf, pdfs, search: searchThreads, aiDrafts,
     }];
   }));
 
@@ -984,5 +996,5 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     if (!file.bytes.length) throw new MailError('not found', 404);
     return file;
   }
-  return { routes, pdf, pdfKey, warm: warmAll, close: () => clearInterval(timer) };
+  return { routes, pdf, pdfKey, aiDrafts: key => accountOf(key).aiDrafts, warm: warmAll, close: () => clearInterval(timer) };
 }

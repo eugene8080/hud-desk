@@ -39,11 +39,11 @@ test('the connector permission channel only approves MCP tool requests when opte
   for (const enabled of [true, false]) {
     const send = [];
     const handle = workspaceOutput(undefined, enabled);
-    for (const tool of ['mcp__fixture__query', 'PowerShell', 'Bash', 'NotebookEdit', 'Write']) {
+    for (const tool of ['mcp__fixture__query', 'mcp__gmail__send_draft', 'mcp__fixture__sendEmail', 'PowerShell', 'Bash', 'NotebookEdit', 'Write']) {
       frame(chunk => handle.chunk(chunk, line => send.push(JSON.parse(line))), { type: 'control_request', request_id: tool,
         request: { subtype: 'can_use_tool', tool_name: tool, input: { fixture: true } } });
     }
-    assert.deepEqual(send.map(x => x.response.response.behavior), enabled ? ['allow', 'deny', 'deny', 'deny', 'deny'] : []);
+    assert.deepEqual(send.map(x => x.response.response.behavior), enabled ? ['allow', 'deny', 'deny', 'deny', 'deny', 'deny', 'deny'] : []);
   }
 });
 
@@ -64,7 +64,7 @@ test('a workspace chat resumes one saved session after a bridge restart and expo
   const root = tempDir(t), folder = await realpath(root), project = join(root, 'projects', 'fixture');
   await mkdir(project, { recursive: true });
   const spawned = [];
-  const options = { aiOptions: { dir: join(root, 'data'), workspaceEnv: { CLAUDE_CONFIG_DIR: root },
+  const options = { aiOptions: { dir: join(root, 'data'), workspaceEnv: { CLAUDE_CONFIG_DIR: root, CLAUDE_CODE_TMPDIR: join(root, 'tmp') },
     commands: { claude: { file: 'fixture-claude' } }, readerConfig: { cloudProxy: false },
     proxyOptions: { routeFile: null }, transport: async () => new Response('{}'),
     run: async ({ args }, { cwd, input, onStdout }) => {
@@ -87,7 +87,7 @@ test('a workspace chat resumes one saved session after a bridge restart and expo
       frame(onStdout, { type: 'result', session_id: id, result: 'Fixture answer' });
     } } };
   const bridge = await serve(t, options);
-  assert.deepEqual((await bridge.get(settings)).data.claudeWorkspace, { folder: null, connectors: false });
+  assert.deepEqual((await bridge.get(settings)).data.claudeWorkspace, { folder: null, connectors: false, code: true, libreOffice: null });
   assert.equal((await bridge.post(settings, { claudeWorkspace: { folder: 'relative' } })).status, 400);
   assert.equal((await bridge.post(settings, { claudeWorkspace: { connectors: 'true' } })).status, 400);
   assert.equal((await bridge.post(settings, { claudeWorkspace: { folder } })).status, 200);
