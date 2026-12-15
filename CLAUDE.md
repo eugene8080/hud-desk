@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker premium-research (task `task_4e5b0807bb48`, NOT merged): docs/premium-styles-research.md
+  records the Even Hub policy and payment research, repository options, and 2,080 upstream-attributed text lines
+  plus one identical binary at `d7fa22e`. Open: Even's review position on the proposed HUD pack.
 - 2026-12-15 UTC beta 1.0.356 (app only, bridge 1.0.351): head motion moves only the wings, full roll, Calibrate by the switch.
 - 2026-12-15 UTC worker head-motion (task `task_0b5e3df77faf`, NOT merged): Sodium Haze moves only the
   centre wings with pitch and full-circle roll. Calibration lives beside the switch and guides nine steps

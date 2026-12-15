@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker premium-research (Codex, task `task_4e5b0807bb48`, NOT merged). Checked Even Hub's public
+terms and QA rules, existing paid G2 offers, five checkout providers, SDK 0.0.16, and GitHub visibility and
+history rules. Git blame at `d7fa22e` attributed 2,080 of 254,724 text lines in 35 files to the eight upstream
+commits, with zero attributed lines in the style directory and one exact upstream binary match. Public main lists
+nine selectable styles, and the GitHub API identifies the repo as a public fork with zero downstream forks and
+three stars. docs/premium-styles-research.md recommends keeping the existing fork public and testing a new pack
+from a private source repo if Even confirms the off-store checkout and app-only licence flow. Even confirmation and
+runtime UID stability were outside this public research. No code, release, repo setting, history, push or merge to main.
+
 2026-12-15 UTC beta 1.0.356 (app only, bridge 1.0.351): worker head-motion round 3 (Codex GPT-6.2 Sol, 00db842) merged, Eugene's G2 feedback: the side ladder value boxes show only their data (no head motion); the centre wings alone move, with full-circle roll (upside down when the head is) and bounded pitch; Calibrate beside the Sodium Haze switch, status Default for G2 or Calibrated with the date; the guide is centre, up, neutral, down, neutral, left, neutral, right, neutral, with 30-degree targets, live angle and progress, timed acceptance and neutral drift; no turn poses (yaw is not measurable). Full suite 2,201 passed, 2 skipped (worker). Open: his G2 check.
 
 2026-12-15 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_0b5e3df77faf`, NOT merged). Fixed both
