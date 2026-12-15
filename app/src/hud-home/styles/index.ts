@@ -28,10 +28,14 @@ export const OFFERED_HUD_STYLES: readonly [HudStyleId, ...HudStyleId[]] = [
   'vector-ledger', 'capital-maven', 'rain-archive', 'smoked-optics',
   'phosphor-strata', 'veil-meridian', 'prism-chassis',
 ];
-export const UNRELEASED_HUD_STYLES: readonly HudStyleId[] = privateHudStyles.map(({ id }) => id);
-export function hudStylePickerName(style: { id: string; name: string }, unreleasedLabel: string) {
-  const unreleased = UNRELEASED_HUD_STYLES.some(id => id === style.id);
-  return unreleased ? `${style.name} (${unreleasedLabel})` : style.name;
+export const PREMIUM_HUD_STYLES: readonly HudStyleId[] = privateHudStyles.map(({ id }) => id);
+export const isPremiumHudStyle = (id: string) => PREMIUM_HUD_STYLES.some(p => p === id);
+export function hudStylePickerName(
+  style: { id: string; name: string },
+  premiumLabel: string,
+  locked = false,
+) {
+  return locked ? `🔒 ${style.name} · ${premiumLabel}` : style.name;
 }
 export const DEFAULT_HUD_STYLE = OFFERED_HUD_STYLES[0];
 export const HUD_STYLE_KEY = 'hud-style';
