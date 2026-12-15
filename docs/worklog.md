@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.370 (app only, bridge 1.0.369): worker anr-lines (Codex GPT-6.2 Sol, bb4fd81a) merged: Eugene picked mock-up 04 (recommendation bars at L1-L3, Target thick bright and Price thin solid above) after the dotted Price line broke up on his NVDA page. Open: his live Bloomberg and G2 check; the promo videos re-record the analyst scene.
+
 2026-12-15 UTC worker anr-lines (Codex GPT-6.2 Sol, task `task_436622b03faa`). Implemented option 04 from the 12-variant ANR
 board. The glasses chart uses Buy/Hold/Sell levels 3/2/1 and solid 2 px Target and 1 px Price traces with matching
 legend marks. At maximum Extra dimming, the chart keeps Target at level 5 and Price at level 4 to preserve all five
