@@ -172,7 +172,10 @@ also shows its own usage. **Clipped** holds what the user sent (Android share pa
 the app), and **PC Library** shows the PC's library folders.
 
 Square brackets mark the selected tab. Curly braces count documents never opened in Clipped and ready, unopened articles
-in Feed or Metered. A zero count has no braces. The two news tabs appear when they have feeds (offline, when they have
+in Feed or Metered. Each paper row shows its share of that count after its name, on the glasses and phone. Only ready,
+unopened headlines currently listed in a feed count toward its total. With the bridge offline or the tab set to
+*Only on phone*, the counts use the saved phone copies and their local open status. A zero count has no braces.
+The two news tabs appear when they have feeds (offline, when they have
 saved articles). PC Library appears when the bridge offers library folders. With only Clipped, there is no row 1 and
 row 0 shows `[Reader {n}]`. With a tab row, row 0 shows `[Reader]` and the module switch keeps the Clipped unread count.
 
@@ -1894,8 +1897,9 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
     set by each save.
 - News feeds (2026-12-07; `capabilities.readerNews`: the number of feeds set, a number whenever the routes exist;
   `bridge/reader-news.mjs`):
-  - `GET /api/reader/news` -> `{ ok: true, preload, feeds: [{ id, name, url, kind, preset?, onlyReadable, refreshedAt, items,
-    ready, subscriber, failed, fetching, error, chrome?, chromeGranted?, summary, preloadMode, access, allowance?, meter?, teaserPaused?, site? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }], canAddFreePapers, canMoveFeeds }`.
+  - `GET /api/reader/news` -> `{ ok: true, preload, unread, feeds: [{ id, name, url, kind, preset?, onlyReadable, refreshedAt, items,
+    ready, unread, subscriber, failed, fetching, error, chrome?, chromeGranted?, summary, preloadMode, access, allowance?, meter?, teaserPaused?, site? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }], canAddFreePapers, canMoveFeeds }`.
+    Each feed's `unread` counts ready, unopened headlines. The overview's `unread` is the sum across Feed and Metered.
     `access`: `subscription`|`metered`|`free-stories`|`free`. `meter` (metered only): `{ used, total?, source: 'site'|'count', seenAt?, exhausted? }`.
     `summary: true`: no readable article in the feed (the list shows summary rows). `kind` is `rss` or `page`. `chrome: false`:
     the articles' site is not on the Chrome list.

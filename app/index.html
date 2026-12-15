@@ -465,6 +465,9 @@
          360 px for up to three engines (tests/phone-style.test.mjs). */
       .doc-head { display: flex; align-items: flex-start; gap: 8px; }
       .doc-head .doc-title { flex: 1 1 auto; min-width: 0; }
+      .doc-title-with-suffix { display: flex; align-items: baseline; gap: .3em; white-space: nowrap; }
+      .doc-title-name { overflow: hidden; text-overflow: ellipsis; }
+      .doc-title-suffix { flex: none; }
       .doc-row { align-items: center; gap: 4px; margin-top: 4px; }
       .doc-row .doc-label { font-size: var(--s1); color: var(--muted); margin-right: 2px; }
       .doc-row .doc-pill { margin: 0; min-height: var(--tap); min-width: var(--tap); padding: 0 6px; font-size: var(--s1); font-weight: 500;

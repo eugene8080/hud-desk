@@ -85,7 +85,7 @@ import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type Of
 import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf, redditLabels } from './reader-news';
 import { mirrorRows, mirrorTabs, type MirrorHeadline, type MirrorPaper, type ReaderMirror } from './reader-mirror';
 import { buildReaderTabRow, isNewsTab, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, selectedReaderTab, serializePhoneOnly, type NewsTab, type PhoneOnly, type ReaderTab, type TabRowCounts } from './reader-tabs';
-import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeedDetails } from './offline-store';
+import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeed, type OfflineFeedDetails } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 import { detailLines, displaySymbol, marketChoiceLabel, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
@@ -3770,8 +3770,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
       const pageCount = Math.max(1, Math.ceil(offlineFeeds.length / size));
       page = Math.max(0, Math.min(page, pageCount - 1));
       const shownFeeds = offlineFeeds.slice(page * size, (page + 1) * size);
-      const body: SessionColumns[] = shownFeeds.map(feed => tab === 'metered' || feed.teaserPaused ? feedColumns(feed)
-        : { marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false });
+      const body = shownFeeds.map(offlineFeedColumns);
       const columns = [tabRow!, ...body];
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
         mirror: { tab, place: '', lead }, count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
@@ -3889,10 +3888,7 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
   const first = state.feedPage * size;
   const shown = feeds.slice(first, first + size);
   const head = moduleButton(tr('newsFeedsHead'));
-  // Offline (merge with news-allowance, 2026-12-07): the phone copy has no access type; the right column shows how many
-  // headlines are saved on the phone.
-  const columns: SessionColumns[] = shown.map(feed => state.tab === 'metered' || feed.teaserPaused ? feedColumns(feed)
-    : { marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false });
+  const columns = shown.map(offlineFeedColumns);
   const items = [head, ...columns.map(compactRow)];
   const cursor = Math.max(1, Math.min(state.feedCursor, items.length - 1));
   state.feedCursor = cursor;
@@ -7149,12 +7145,23 @@ function selectReaderTab(tab: ReaderTab) {
   positions.reader.page = 0;
   return readerHome(0, 1);
 }
-function offlineNewsCounts(feeds: ReturnType<OfflineStore['feeds']>): Pick<TabRowCounts, 'news' | 'metered'> {
-  const counts = { news: 0, metered: 0 };
-  for (const feed of feeds) counts[newsTabOf(feed)] += feed.headlines.filter(headline => {
+function offlineFeedUnread(feed: OfflineFeed): number {
+  return feed.headlines.filter(headline => {
     const copy = offlineStore?.info(headline.id);
     return copy && !copy.opened;
   }).length;
+}
+
+function offlineFeedColumns(feed: OfflineFeed): SessionColumns {
+  const row = feedColumns({ ...feed, unread: offlineFeedUnread(feed) });
+  // Keep the saved-headline total on the right for non-metered phone copies.
+  if (newsTabOf(feed) === 'news' && !feed.teaserPaused) row.right = `[${feed.headlines.length}]`;
+  return row;
+}
+
+function offlineNewsCounts(feeds: readonly OfflineFeed[]): Pick<TabRowCounts, 'news' | 'metered'> {
+  const counts = { news: 0, metered: 0 };
+  for (const feed of feeds) counts[newsTabOf(feed)] += offlineFeedUnread(feed);
   return counts;
 }
 
@@ -7476,7 +7483,7 @@ async function openNews(back: () => unknown, tab: NewsTab = 'news') {
   return showNewsFeeds(state);
 }
 
-// Several feeds: one row each, '[ready/items]' on the right, newsPageSize() rows a page (2026-12-07: ten feeds overflowed the
+// Several feeds: one row each, newsPageSize() rows a page (2026-12-07: ten feeds overflowed the
 // screen with a scroll bar; Eugene: "it's okay if you have a second page"). Row 0 is never the cursor.
 async function showNewsFeeds(state: NewsView) {
   const owner = current;
