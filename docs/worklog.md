@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.377 (bridge 1.0.377): worker voice-intent follow-up (Codex GPT-6.2 Sol, 84c28203) merged: TypeSafe Jev as a Jarvis Understanding provider through the PC bridge, key saved on the PC as OcuClaw does, call counter, fallback to the phrase table. Bridge restarted. Open: live check with Eugene's key.
+
 2026-12-15 UTC worker voice-intent Jev follow-up (Codex GPT-6.2 Sol, task `task_7274b1b4dcd2`). Settings → Hey Jarvis
 offers TypeSafe Jev on a direct compatible PC pairing. The bridge saves the key in its private local folder and
 returns only saved status and a process-local attempt count. Replace and Remove share the existing Saved on PC key
