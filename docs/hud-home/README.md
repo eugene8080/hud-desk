@@ -315,11 +315,8 @@ remain in the registry. Each style keeps
 its own overrides (`hud-overrides` for Vector Ledger, `hud-overrides-<id>` for the others) and its own reset.
 The selected style is stored as `hud-style`.
 
-On the phone, **Settings → Help → Advanced → Show unreleased HUD styles** is off by default. Turn it on
-to add Smoked Twin and Sodium Haze to both pickers, marked **Unreleased**, and to access the head-motion
-controls for Sodium Haze. Turning it off while either style is active selects Vector Ledger and keeps the
-style's slot settings. The package contains both renderers and their assets. The switch controls UI
-availability only.
+Builds with a local private style library expose **Show unreleased HUD styles** under **Help → Advanced**.
+It is off by default. Turning it off while an unreleased style is active selects Vector Ledger and retains the installed style's slot overrides.
 
 The HUD's long-press menu also offers **Extra dimming**. HUD Desk scales the finished HUD tiles at the same
 output stage as charts, pixel-font pages and pictures.
@@ -620,3 +617,37 @@ and "we should always be able to select standard things no matter the style we c
   list; exact mode has at most 16 levels.
   `--previews` redraws `docs/hud-home/previews/`.
   Browser: `CHROME_PATH`, else Playwright's headless shell under `%LOCALAPPDATA%\ms-playwright`, else Chrome.
+
+
+## Local HUD styles
+
+Link or copy a private style library into the ignored directory
+`app/src/hud-home/styles/private/`. Vite loads each top-level `*.style.ts` entry by its
+default export. Each entry satisfies `PrivateHudStyle` from
+`app/src/hud-home/styles/private-registry.ts`. Give it a unique stable `id` and a
+`factory(hud)` that returns a `HudStyle` with that ID. Use a different suffix for helpers.
+The empty directory and a missing directory both yield the seven released styles.
+
+Optional `settings` declare selectors with localized labels and functions to read and
+write style overrides. Optional `fields` add catalogue fields to that style's slot pickers.
+Use unique field IDs and a `hudF_<field_id>` translation key, replacing dots with
+underscores. `strings` maps language tags to translations, with English fallback.
+The same contract supplies optional Jarvis rendering, separate image bands, and
+HUD motion support. The generic calibration probe remains available in Diagnostics
+in builds without a private motion style.
+
+`npm run beta:update -- "What changed"` uses the installed style library by default.
+For a store package from a checkout with the library linked, set
+`HUD_PRIVATE_STYLES=0`. For example, in PowerShell:
+
+```powershell
+$env:HUD_PRIVATE_STYLES = '0'
+try {
+  npm run beta:pack
+} finally {
+  Remove-Item Env:HUD_PRIVATE_STYLES
+}
+```
+
+The same variable applies when running `beta:update`. The public package builder
+uses `app/tsconfig.public.json` and removes the Vite glob before import expansion.

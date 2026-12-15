@@ -4,7 +4,7 @@ Date: 2026-12-14 (UTC)
 
 ## Brief & Creative Pivot
 
-After two constraint-first rounds (`minimal-concepts.md` and `twin-band-concepts.md`) applied a no-fills rule to narrow bands and produced bare 1 px line art with undifferentiated dials, Eugene redirected the exploration to a **free visual development board first**—no G2 pixel or box limits yet, no app code, and no premature G2 distillation:
+After two constraint-first rounds (including `minimal-concepts.md`) applied a no-fills rule to narrow bands and produced bare 1 px line art with undifferentiated dials, Eugene redirected the exploration to a **free visual development board first**—no G2 pixel or box limits yet, no app code, and no premature G2 distillation:
 
 - **Fills are allowed**: smoked translucent glass washes, armored bevel fills, radial sweep gradients, horizontal CRT scanlines, stippled/dither dial wells, 45-degree louver hatching, etched coordinate micro-grids, glowing gradient-decay crests, and focused optical glow.
 - **Bands are free width**: most artwork sits in a wide top-centre band and a wide bottom-centre band with the central sightline completely unobstructed; one band anchors the module selector and Jarvis.

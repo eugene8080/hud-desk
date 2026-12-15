@@ -13,13 +13,12 @@ import {
 } from './frosted-iris';
 import { phosphorMessageRows } from './phosphor-strata';
 import { PRISM_JARVIS_BOUNDS } from './prism-chassis';
-import { DEFAULT_SMOKED_TWIN_BAND_ORDER, DEFAULT_SMOKED_TWIN_JARVIS_LOOK, drawSmokedTwinJarvis, smokedTwinLayout } from './smoked-twin-jarvis';
 import { drawWarpedRun, type TextWarpSpec } from './text-warp';
 import { leftArcX, veilMessageRows, veilSideWarp } from './veil-meridian';
 import { archivalMessageRows } from './rain-archive';
 import { smokedOpticsMessagePaneContains, smokedOpticsMessagePaneWash, smokedOpticsMessageRows } from './smoked-optics';
-import { sodiumHazeJarvisContains, sodiumHazeJarvisDayFill, sodiumHazeJarvisMetrics } from './sodium-haze';
 import type { HudStyleId } from './types';
+import { privateHudStyle, privateHudStyles, type MsgJarvisLayout, type JarvisPalette } from './private-registry';
 
 export type HudJarvisMode = 'listening' | 'live' | 'final' | 'followup';
 export type HudJarvisState = {
@@ -66,8 +65,6 @@ export const HUD_JARVIS_RECTS: Record<HudStyleId, { x: number; y: number; w: num
   'phosphor-strata': phosphorJarvisLayout('normal', false).rect,
   'veil-meridian':   veilJarvisLayout('normal', false, 'full').rect,
   'prism-chassis':   PRISM_JARVIS_BOUNDS,
-  'smoked-twin':     smokedTwinLayout('fast-top').jarvisRect,
-  'sodium-haze':     sodiumHazeJarvisLayout('normal').rect,
 };
 
 // Exact Vector Ledger MSG list row geometry across Normal / Large / Larger (matches hud-pure.mjs & track1-scaled.ts).
@@ -114,14 +111,6 @@ function smokedOpticsJarvisLayout(textSize: HudTextSize, idle: boolean): MsgJarv
   };
 }
 
-function sodiumHazeJarvisLayout(textSize: HudTextSize): MsgJarvisLayout {
-  return {
-    ...sodiumHazeJarvisMetrics(textSize),
-    dayFill: sodiumHazeJarvisDayFill,
-    replaceAt: sodiumHazeJarvisContains,
-  };
-}
-
 function veilJarvisLayout(textSize: HudTextSize, idle: boolean, perspective: TextPerspective): MsgJarvisLayout {
   const { firstY, rowH, rows, cap } = veilMessageRows(textSize);
   const r1Cy = Math.round(firstY + (rows - 2) * rowH);
@@ -159,15 +148,6 @@ function blexMsgJarvisLayout(x0: number, w: number, firstY: number, rowH: number
   };
 }
 
-type MsgJarvisLayout = {
-  x0: number; w: number; r1Cy: number; r1RuleY: number; r2Cy: number; cap: number; irisCy?: number;
-  dayFill?: number | ((x: number, y: number) => number);
-  markX?: number;
-  textWarp?: (y: number) => TextWarpSpec | undefined;
-  replaceAt?: (x: number, y: number) => boolean;
-  rect: { x: number; y: number; w: number; h: number };
-};
-
 // A list layout opts the style into the shared Frosted Iris renderer and fine-2 animator.
 const msgJarvisLayouts = new Map<HudStyleId, (size: HudTextSize, idle: boolean, perspective: TextPerspective) => MsgJarvisLayout>([
   ['vector-ledger', (size: HudTextSize) => {
@@ -188,8 +168,17 @@ const msgJarvisLayouts = new Map<HudStyleId, (size: HudTextSize, idle: boolean, 
   ['phosphor-strata', phosphorJarvisLayout],
   ['veil-meridian', veilJarvisLayout],
   ['smoked-optics', smokedOpticsJarvisLayout],
-  ['sodium-haze', sodiumHazeJarvisLayout],
 ]);
+
+for (const { id, jarvis } of privateHudStyles) {
+  if (jarvis?.layout) {
+    msgJarvisLayouts.set(id, jarvis.layout);
+    HUD_JARVIS_RECTS[id] = jarvis.layout('normal', false, 'full').rect;
+  }
+}
+for (const { id, bands } of privateHudStyles) {
+  if (bands) HUD_JARVIS_RECTS[id] = bands.layout('fast-top').jarvisRect;
+}
 
 export const hasBottomLeftJarvis = (styleId: HudStyleId): boolean => msgJarvisLayouts.has(styleId);
 
@@ -198,17 +187,18 @@ export function hudJarvisRect(
   styleId: HudStyleId,
   perspective: TextPerspective = 'full',
   textSize: HudTextSize = 'normal',
-  bandOrder: HudBandOrder = DEFAULT_SMOKED_TWIN_BAND_ORDER,
+  bandOrder: HudBandOrder = 'fast-top',
 ): { x: number; y: number; w: number; h: number } {
   const msgLayout = msgJarvisLayouts.get(styleId);
   if (msgLayout) return msgLayout(textSize, false, perspective).rect;
-  if (styleId === 'smoked-twin') return smokedTwinLayout(bandOrder).jarvisRect;
+  const bands = privateHudStyle(styleId)?.bands;
+  if (bands) return bands.layout(bandOrder).jarvisRect;
   return HUD_JARVIS_RECTS[styleId] ?? HUD_JARVIS_RECTS['vector-ledger'];
 }
 
-type JarvisPalette = { label: number; body: number; rule: number; mark: number };
-
 export function hudJarvisPalette(style: HudStyleId, night: boolean, design?: HudDesign): JarvisPalette {
+  const palette = privateHudStyle(style)?.jarvis?.palette;
+  if (palette) return palette(night, design);
   const slotInk = (id: string, fallback: number) => design?.slots.find(slot => slot.id === id)?.brightness ?? fallback;
   switch (style) {
     case 'vector-ledger': {
@@ -239,10 +229,6 @@ export function hudJarvisPalette(style: HudStyleId, night: boolean, design?: Hud
       return { label: slotInk('msgs', 15), body: slotInk('msgs', 15), rule: 8, mark: 11 };
     case 'prism-chassis':
       return { label: 15, body: 14, rule: 8, mark: 12 };
-    case 'smoked-twin':
-      return { label: 15, body: 15, rule: night ? 10 : 6, mark: 15 };
-    case 'sodium-haze':
-      return { label: 15, body: 14, rule: 6, mark: 12 };
     default:
       return { label: 12, body: 12, rule: 6, mark: 8 };
   }
@@ -510,26 +496,8 @@ function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, 
       ink, palette, isListen, dim, crisp, text, right, progress,
       irisFrame: opts.irisFrame, idleAnimated: opts.idleAnimated,
     });
-  } else if (styleId === 'smoked-twin') {
-    const layout = smokedTwinLayout(opts.bandOrder ?? DEFAULT_SMOKED_TWIN_BAND_ORDER);
-    const look = opts.jarvisLook ?? DEFAULT_SMOKED_TWIN_JARVIS_LOOK;
-    const rect = layout.jarvisRect;
-    if (!night) {
-      ctx.fillStyle = ink(1);
-      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    }
-    const mode = state.mode === 'listening' && (progress === undefined || progress <= 0.01)
-      ? 'listening'
-      : progress !== undefined && progress < 0.85
-        ? 'wake'
-        : state.mode;
-    drawSmokedTwinJarvis(ctx as unknown as HudContext, {
-      layout,
-      state: { look, mode, text: state.text, right: state.right, dim: state.dim, progress, phase: opts.phase },
-      night,
-      textSize,
-      ink,
-    });
+  } else {
+    privateHudStyle(styleId)?.jarvis?.draw?.(ctx as unknown as HudContext, state, opts, ink);
   }
   ctx.restore();
 }

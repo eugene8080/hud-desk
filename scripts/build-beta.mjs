@@ -30,7 +30,8 @@ function run(args) {
 }
 
 // Call Node entrypoints directly so Windows needs no shell argument expansion.
-run([join(app, 'node_modules/typescript/bin/tsc')]);
+const tsconfig = process.env.HUD_PRIVATE_STYLES === '0' ? 'tsconfig.public.json' : 'tsconfig.json';
+run([join(app, 'node_modules/typescript/bin/tsc'), '-p', tsconfig]);
 run([join(app, 'node_modules/vite/bin/vite.js'), 'build']);
 const cli = JSON.parse(readFileSync(join(app, 'node_modules/@evenrealities/evenhub-cli/package.json'), 'utf8'));
 const executable = typeof cli.bin === 'string' ? cli.bin : cli.bin.evenhub;

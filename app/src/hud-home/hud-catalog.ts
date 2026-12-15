@@ -9,6 +9,7 @@
 //   position, size, look and mirror partner stay the design's, so a mirror pair keeps its layout but each side
 //   shows its own field.
 import { EXCHANGE_IDS, isExchange, type ExchangeId } from './exchanges';
+import { privateHudStyles } from './styles/private-registry';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
 
 // ---- Fields ----
@@ -31,7 +32,7 @@ export const isTickerField = (field: string) => field === 'ticker.price' || fiel
 export const NOT_YET_FIELDS = [] as readonly string[];
 export type FillableField = typeof FILLABLE_FIELDS[number];
 const FILLABLE = new Set<string>(FILLABLE_FIELDS);
-export const isFillable = (field: string) => FILLABLE.has(field);
+export const isFillable = (field: string) => FILLABLE.has(field) || privateHudStyles.some(style => style.fields?.some(item => item.id === field));
 
 // The fields a kind can draw: the renderer's field types against KINDS[kind].accepts. modules: only the rail.
 export function fieldsForKind(hud: HudRenderer, kind: string, unavailable: ReadonlySet<string> = new Set()): { field: string; available: boolean }[] {
@@ -58,8 +59,13 @@ const CLUSTER_AREAS: Record<string, Record<string, WeatherClusterArea>> = {
 export const weatherClusterArea = (design: HudDesign, slot: HudSlot): WeatherClusterArea | undefined =>
   slot.kind === 'readout' ? CLUSTER_AREAS[design.name]?.[slot.id] : undefined;
 
-export function fieldsForSlot(hud: HudRenderer, design: HudDesign, slot: HudSlot, unavailable?: ReadonlySet<string>) {
-  return fieldsForKind(hud, slot.kind, unavailable).filter(({ field }) => field !== 'weather.cluster' || weatherClusterArea(design, slot));
+export function fieldsForSlot(hud: HudRenderer, design: HudDesign, slot: HudSlot, unavailable?: ReadonlySet<string>, styleId?: string) {
+  const fields = fieldsForKind(hud, slot.kind, unavailable);
+  const accepts = (hud.KINDS[slot.kind] as { accepts?: string[] } | undefined)?.accepts ?? [];
+  for (const field of privateHudStyles.find(style => style.id === styleId)?.fields ?? []) {
+    if (accepts.includes(field.type)) fields.push({ field: field.id, available: !unavailable?.has(field.id) });
+  }
+  return fields.filter(({ field }) => field !== 'weather.cluster' || weatherClusterArea(design, slot));
 }
 
 // ---- Indices ----
@@ -153,7 +159,7 @@ export function parseTextPerspective(value: unknown): TextPerspective | null {
   return value === 'off' || value === 'subtle' || value === 'full' ? value : null;
 }
 
-// Per-style two-band HUD options (Smoked Twin): band order (Fast top vs Slow top) and Jarvis presence look.
+// Per-style two-band HUD options: band order (Fast top vs Slow top) and Jarvis presence look.
 // Stored alongside slot overrides under reserved '_bandOrder' and '_jarvisLook' keys.
 export type HudBandOrder = 'fast-top' | 'slow-top';
 export const HUD_BAND_ORDERS: readonly HudBandOrder[] = ['fast-top', 'slow-top'];

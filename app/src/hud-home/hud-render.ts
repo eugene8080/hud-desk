@@ -10,6 +10,7 @@ import { drawnDesign, useRealMarketHours } from './hud-data';
 import { crispHudContext, HUD_CRISP_START, hudMaskInk, writeHudMask } from './hud-crisp';
 import { drawWeatherCluster } from './hud-weather-cluster';
 import { weatherClusterArea, type HudBandOrder, type HudJarvisLook, type HudTextSize, type TextPerspective } from './hud-catalog';
+import { privateHudStyles } from './styles/private-registry';
 import type { HudFontSpec, HudRail, HudStyle, HudStyleFrame } from './styles/types';
 
 export type HudCanvas = { ctx: HudContext & { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } };
@@ -18,6 +19,13 @@ export type HudCanvas = { ctx: HudContext & { getImageData(x: number, y: number,
 // exchange calendar.
 export function hudRenderer(design: HudDesign): HudRenderer {
   const hud = createHud(hudPixelFontsFor(designFontIds(design)), hudVectorFonts());
+  for (const style of privateHudStyles) {
+    for (const field of style.fields ?? []) {
+      if (Object.hasOwn(hud.FIELD, field.id)) throw new Error('Duplicate HUD field: ' + field.id);
+      hud.FIELD[field.id] = field;
+      hud.FIELDS.push(field);
+    }
+  }
   useRealMarketHours(hud);
   return hud;
 }

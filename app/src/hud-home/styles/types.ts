@@ -79,7 +79,7 @@ export type HudStyle = {
   resetLabel: string;
   // True when the style offers 'Text perspective: Off / Subtle / Full' in Settings > HUD home.
   perspective?: boolean;
-  // True when the style mounts two dedicated Slow + Fast image containers (Smoked Twin).
+  // True when the style mounts two dedicated Slow + Fast image containers.
   twoBand?: boolean;
   draw(ctx: HudContext, frame: HudStyleFrame): HudReport;
   // Optional pass on the finished RGBA pixels before the 16-level snap (glow, bloom pillows, fog).

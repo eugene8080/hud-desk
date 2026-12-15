@@ -30,11 +30,12 @@ const fine = load('fine-text.ts', { './i18n': i18n, './text': text, './fonts/gly
 const metrics = load('hud-home/vector-metrics.ts');
 const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fonts/proportional': prop, './vector-metrics': metrics });
 const exchanges = load('hud-home/exchanges.ts');
-const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
+const privateRegistry = appLoader()('hud-home/styles/private-registry.ts');
+const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges, './styles/private-registry': privateRegistry });
 const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const crisp = load('hud-home/hud-crisp.ts', { '../fine-text': fine });
 const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts,
-  './hud-data': data, './hud-crisp': crisp, './hud-catalog': catalog, './hud-weather-cluster': load('hud-home/hud-weather-cluster.ts') });
+  './hud-data': data, './hud-crisp': crisp, './hud-catalog': catalog, './styles/private-registry': privateRegistry, './hud-weather-cluster': load('hud-home/hud-weather-cluster.ts') });
 const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
 const design = load('hud-home/hud-design.ts');
 const track1Scaled = load('hud-home/styles/track1-scaled.ts');
@@ -44,11 +45,10 @@ const rainArchiveMod = load('hud-home/styles/rain-archive.ts', { '../hud-data': 
 const sharedLoader = appLoader();
 const stylesMod = sharedLoader('hud-home/styles/index.ts');
 const jarvisPanelMod = sharedLoader('hud-home/styles/jarvis-panel.ts');
-const smokedTwinMod = sharedLoader('hud-home/styles/smoked-twin.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/smoked-twin': smokedTwinMod });
+  './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/private-registry': privateRegistry });
 const weather = load('hud-home/hud-weather.ts');
-const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges, './hud-design': design, './styles': stylesMod });
+const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges, './hud-design': design, './styles': stylesMod, './styles/private-registry': privateRegistry });
 
 const plain = v => JSON.parse(JSON.stringify(v));
 const UTC = s => Date.parse(s);
@@ -524,8 +524,7 @@ test('styles: the picker switches style; each style keeps its own overrides and 
     [['vector-ledger', 'Vector Ledger', 1, 'v1.2'], ['capital-maven', 'Capital Maven', 1, 'Capital Maven'],
       ['rain-archive', 'Archival Index', 2, 'Archival Index'], ['smoked-optics', 'Smoked Optics', 2, 'Smoked Optics'],
       ['phosphor-strata', 'Phosphor Strata', 2, 'Phosphor Strata'], ['veil-meridian', 'Veil Meridian', 2, 'Veil Meridian'],
-      ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis'], ['smoked-twin', 'Smoked Twin', 2, 'Smoked Twin'],
-      ['sodium-haze', 'Sodium Haze', 2, 'Sodium Haze']]);
+      ['prism-chassis', 'Prism Chassis', 2, 'Prism Chassis']]);
   hud.setOverrides({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
   assert.equal(hud.setStyle('rain-archive'), true);
   assert.equal(hud.base.name, 'Archival Index');
@@ -647,7 +646,7 @@ test('every registered HUD style groups repeated slots under one heading, number
       'hudKindDials', 'hudKindReadouts', 'hudKindBars', 'hudKindLists', 'hudKindArcs', 'hudSlotGroup',
       'hudBandUpperLeft', 'hudBandUpperRight', 'hudBandMiddleLeft', 'hudBandMiddleRight',
       'hudBandLowerLeft', 'hudBandLowerRight', 'hudBandLower', 'hudBandCentre',
-      'hudElBoxes', 'hudElClock', 'hudElReadout', 'hudElBlock', 'hudElHeader', 'hudElLadder', 'hudElPills', 'hudElGauge', 'hudElPointer', 'hudElModuleBar',
+      'hudElBoxes', 'hudElClock', 'hudElReadout', 'hudElBlock', 'hudElHeader', 'hudElModuleBar',
     ]) {
       assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `${lang}.${k}`);
     }
@@ -723,23 +722,6 @@ test('every registered HUD style groups repeated slots under one heading, number
       ['Middle right box', ['mr1', 'mr2', 'mr3', 'mr4', 'mr5']],
       ['Lower left box', ['msgs']],
       ['Lower right box', ['code']],
-      ['Module bar', ['modules']],
-    ],
-    'smoked-twin': [
-      ['Module bar', ['modules']],
-      ['Centre header', ['clock', 'date', 'wx_temp', 'wx_cond', 'msg_cnt', 'code_cnt']],
-      ['Centre bars', ['bar_1', 'bar_2', 'bar_3', 'bar_4', 'bar_5', 'bar_6']],
-    ],
-    'sodium-haze': [
-      ['Centre clock', ['clock', 'date']],
-      ['Centre gauge', ['gauge']],
-      ['Centre pointer', ['pointer']],
-      ['Upper left bars', ['tl_1', 'tl_2', 'tl_3']],
-      ['Upper left box', ['wx_temp', 'wx_cond', 'wx_hum']],
-      ['Upper right pills', ['mtg_title', 'mtg_in', 'alert', 'mkt_ex', 'code_wait']],
-      ['Middle left ladder', ['tape_l']],
-      ['Middle right ladder', ['tape_r']],
-      ['Lower right bars', ['br_1', 'br_2', 'br_3']],
       ['Module bar', ['modules']],
     ],
   };
@@ -854,7 +836,6 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
   const { document } = parseHTML(html);
   const { hud } = controller();
   let activeId = 'veil-meridian';
-  let calibration;
   const card = phoneHudMod.createPhoneHud(document, {
     design: () => hud.styles().find(s => s.id === activeId).design,
     hud: () => hud.hud,
@@ -863,8 +844,6 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
     styles: () => hud.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective })),
     style: () => activeId,
     setStyle: async id => { activeId = id; card.render(); },
-    setHeadMotion() {},
-    headMotionCalibration: () => calibration,
     provider: () => 'demo', providerName: () => 'Demo', watchlist: async () => [],
     checkTicker: async () => true, unavailable: () => new Set(),
     weather: { place: () => null, error: () => null, unit: () => 'c', useGps: async () => {}, findPlace: async () => {}, setUnit: async () => {} },
@@ -875,7 +854,9 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
   card.render();
   const fold = document.getElementById('set-hud-fold');
   assert.equal(fold.children[0].id, 'hud-style', 'HUD style container is the first child under HUD home title');
-  assert.equal(fold.children[1].id, 'imu-test', 'Calibration lives beside the motion switch in HUD home');
+  assert.equal(fold.children[1].id, 'hud-motion-slot');
+  assert.equal(fold.querySelector('#hud-motion-switch'), null);
+  assert.ok(document.querySelector('#phone-diagnostics #imu-run'));
   assert.equal(fold.children[2].id, 'hud-start-row');
   assert.equal(fold.children[3].tagName, 'DETAILS', 'Advanced disclosure sits directly after Start on the HUD');
   assert.equal(document.getElementById('hud-start-hint'), null, 'Start on the HUD hint text is removed');
@@ -892,20 +873,8 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
   activeId = 'vector-ledger';
   card.render();
   assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Start on the HUD']);
-  assert.equal(fold.children[1].hidden, true, 'calibration stays hidden outside Sodium Haze');
   assert.equal(fold.children[2].id, 'hud-start-row');
   assert.equal(fold.children[3].tagName, 'DETAILS');
-
-  activeId = 'sodium-haze';
-  card.render();
-  assert.equal(fold.children[1].hidden, false);
-  assert.ok(document.getElementById('hud-motion-row').querySelector('#hud-motion-switch'));
-  assert.ok(document.getElementById('hud-motion-row').querySelector('#imu-run'));
-  assert.equal(document.getElementById('phone-diagnostics').querySelector('#imu-run'), null);
-  assert.equal(document.getElementById('hud-motion-calibration').textContent, 'Default for G2');
-  calibration = { calibratedAt: Date.parse('2026-12-15T12:00:00Z') };
-  card.render();
-  assert.match(document.getElementById('hud-motion-calibration').textContent, /^Calibrated .*2026/);
 
   // All 9 languages translate Start on the HUD label and On/Off choices, and drop hudStartHint.
   for (const lang of i18n.LANGS) {

@@ -16,6 +16,7 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker private-styles (Codex GPT-6, task `task_b83c8702fe7c`, NOT merged). Two unreleased styles moved to a private repository. With the local library linked, the developer switch adds the installed styles to both pickers. A public build offers seven styles and keeps the IMU calibration probe under Diagnostics. TypeScript, linked and unlinked production builds, the public-only pack with the library linked, and 38 private tests passed. The unlinked public suite passed 2,180 tests with two skips. Local path inventories identify the files for the coordinator's history scrub. Repository publication, integration, history changes and beta upload are with the coordinator.
 2026-12-15 UTC Eugene published 1.0.300 on Even Hub (Approved 2026-12-15 01:04, now Public; package listed at 1,007,002 bytes). Finance track entry 22 (submitted 2026-12-12 20:54) stays on v1.0.300, status Entry received, awaiting campaign eligibility review; nothing more to submit. GitHub release v1.0.300 published by the coordinator (tag at 4e6d481, hud-desk-1.0.300.ehpk, 1,006,978 bytes, SHA-256 a0f3d671...e2fe9), marked Latest.
 
 2026-12-15 UTC beta 1.0.363 (bridge 1.0.363): coordinator, at the HUD Watch session's request: reaction keys U+2764 U+FE0F (Love) and U+2705 (Done) appended to WATCH_REACTION_KEYS after pointing up; the mock Beeper test covers them and refuses a bare U+2764; docs/watch-api.md updated. Bridge restarted.

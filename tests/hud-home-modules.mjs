@@ -22,24 +22,24 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const metrics = load('hud-home/vector-metrics.ts', {});
   const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fonts/proportional': prop, './vector-metrics': metrics });
   const exchanges = load('hud-home/exchanges.ts', {});
-  const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges });
+  const sharedLoader = appLoader();
+  const privateRegistry = sharedLoader('hud-home/styles/private-registry.ts');
+  const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges, './styles/private-registry': privateRegistry });
   const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });
   const crisp = load('hud-home/hud-crisp.ts', { '../fine-text': fine });
   const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts,
-    './hud-data': data, './hud-crisp': crisp, './hud-catalog': catalog, './hud-weather-cluster': load('hud-home/hud-weather-cluster.ts', {}) });
+    './hud-data': data, './hud-crisp': crisp, './hud-catalog': catalog, './styles/private-registry': privateRegistry, './hud-weather-cluster': load('hud-home/hud-weather-cluster.ts', {}) });
   const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
   const design = load('hud-home/hud-design.ts', {});
   const track1Scaled = load('hud-home/styles/track1-scaled.ts', {});
   const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design, './track1-scaled': track1Scaled });
   const rainArchiveMod = load('hud-home/styles/rain-archive.ts', { '../hud-data': data });
   // The style registry with every registered style, through the shared loader (tests/app-loader.mjs).
-  const sharedLoader = appLoader();
   const stylesMod = sharedLoader('hud-home/styles/index.ts');
   const jarvisPanelMod = sharedLoader('hud-home/styles/jarvis-panel.ts');
   const jarvisAnimMod = sharedLoader('hud-home/hud-jarvis-anim.ts');
-  const smokedTwinMod = sharedLoader('hud-home/styles/smoked-twin.ts');
   const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
-    './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/smoked-twin': smokedTwinMod });
+    './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/private-registry': privateRegistry });
   const weather = load('hud-home/hud-weather.ts', {});
   return {
     './hud-home/hud-home': home,
@@ -49,7 +49,7 @@ export function hudHomeModules({ fine, glyphs, prop }) {
     './hud-home/hud-jarvis-anim': jarvisAnimMod,
     './hud-home/styles': stylesMod,
     './hud-home/styles/jarvis-panel': jarvisPanelMod,
-    './hud-home/styles/smoked-twin': smokedTwinMod,
+    './hud-home/styles/private-registry': { ...privateRegistry, mountPrivateHudMotionControls() {} },
     './hud-home/hud-data': data,
     './hud-home/hud-weather': weather,
     // The phone card needs a DOM; the controller harness's stub page has none (tests/hud-home.test.mjs covers it).

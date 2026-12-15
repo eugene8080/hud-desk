@@ -275,13 +275,15 @@ type ImuStreamStatus = 'waiting' | 'refused' | 'noReports' | 'active';
 export type ImuHudStatus = ImuStreamStatus | 'off' | 'style' | 'paused';
 export type ImuHudDebug = { samples: number; enabled?: boolean; offset: MotionOffset };
 
-export function imuHudAvailability(on: boolean, sodiumHaze: boolean, visibleHud: boolean): ImuHudStatus | undefined {
+export function imuHudAvailability(on: boolean, motionStyle: boolean, visibleHud: boolean): ImuHudStatus | undefined {
   if (!on) return 'off';
-  if (!sodiumHaze) return 'style';
+  if (!motionStyle) return 'style';
   if (!visibleHud) return 'paused';
 }
 
 // The report deadline starts with the request, so an unresponsive SDK call also gets a visible status.
+export type ImuHudStreamFactory = typeof createImuHudStream;
+
 export function createImuHudStream(calibration: ImuCalibration, onStatus: (status: ImuStreamStatus) => void,
   offset: (value: MotionOffset) => void) {
   let enabled: boolean | undefined;

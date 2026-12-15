@@ -1,6 +1,6 @@
 # Minimalist 3-Box HUD Concepts
 
-> **Rejected 2026-12-14.** Eugene: "the minimalist HUDs were no good, scrap them". Kept for reference only; the follow-up is the two-band aviation / Blade Runner brief in docs/hud-home/twin-band-concepts.md.
+> **Rejected 2026-12-14.** Eugene: "the minimalist HUDs were no good, scrap them". Kept for reference only; the follow-up is the two-band aviation / Blade Runner brief kept with the unreleased style materials.
 
 Date: 2026-12-14 UTC
 

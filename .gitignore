@@ -26,3 +26,8 @@ even-terminal-*.log
 # HUD Desk Personal widget key (bridge/secrets.mjs WIDGET_KEY_FILE)
 bridge/.widget-key
 bridge/.widget-key.*.tmp
+
+# Optional proprietary HUD styles and their local checks.
+/app/src/hud-home/styles/private/
+/tests/private-hud/
+/scripts/private-hud/

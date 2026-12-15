@@ -8,8 +8,7 @@ import { smokedOptics } from './smoked-optics';
 import { phosphorStrata } from './phosphor-strata';
 import { veilMeridian } from './veil-meridian';
 import { prismChassis } from './prism-chassis';
-import { smokedTwin } from './smoked-twin';
-import { sodiumHaze } from './sodium-haze';
+import { privateHudStyles } from './private-registry';
 
 export type HudStyleFactory = (hud: HudRenderer) => HudStyle;
 
@@ -23,14 +22,13 @@ export const HUD_STYLE_FACTORIES: { id: HudStyleId; factory: HudStyleFactory }[]
   { id: 'phosphor-strata', factory: () => phosphorStrata },
   { id: 'veil-meridian', factory: hud => veilMeridian(hud) },
   { id: 'prism-chassis', factory: hud => prismChassis(hud) },
-  { id: 'smoked-twin', factory: hud => smokedTwin(hud) },
-  { id: 'sodium-haze', factory: hud => sodiumHaze(hud) },
+  ...privateHudStyles,
 ];
 export const OFFERED_HUD_STYLES: readonly [HudStyleId, ...HudStyleId[]] = [
   'vector-ledger', 'capital-maven', 'rain-archive', 'smoked-optics',
   'phosphor-strata', 'veil-meridian', 'prism-chassis',
 ];
-export const UNRELEASED_HUD_STYLES: readonly HudStyleId[] = ['smoked-twin', 'sodium-haze'];
+export const UNRELEASED_HUD_STYLES: readonly HudStyleId[] = privateHudStyles.map(({ id }) => id);
 export function hudStylePickerName(style: { id: string; name: string }, unreleasedLabel: string) {
   const unreleased = UNRELEASED_HUD_STYLES.some(id => id === style.id);
   return unreleased ? `${style.name} (${unreleasedLabel})` : style.name;

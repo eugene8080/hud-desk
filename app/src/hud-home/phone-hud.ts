@@ -8,9 +8,10 @@
 import { getLang, t as tr, type Key } from '../i18n';
 import type { ImuHudDebug, ImuHudStatus } from '../imu';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
-import { bandOrderOf, checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForSlot, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, jarvisLookOf, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withBandOrder, withJarvisLook, withTextPerspective, type HudBandOrder, type HudJarvisLook, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
+import { checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForSlot, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withTextPerspective, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
+import { privateHudStyle, privateHudStyles, privateHudText } from './styles/private-registry';
 import { hudStylePickerName } from './styles';
 
 export type PhoneHudDeps = {
@@ -42,13 +43,17 @@ export type PhoneHudDeps = {
   keepInPlace?: typeof import('../phone').keepInPlace;
 };
 
+const styleText = (key: string, ...args: (string | number)[]) => privateHudText(getLang(), key, ...args);
+
 const motionStatusKey = {
   active: 'imuHudActive', style: 'imuHudStyle', paused: 'imuHudPaused',
   waiting: 'imuHudWaiting', refused: 'imuHudRefused', noReports: 'imuHudNoReports',
-} satisfies Record<Exclude<ImuHudStatus, 'off'>, Key>;
+} satisfies Record<Exclude<ImuHudStatus, 'off'>, string>;
 
 // The i18n key of a field's name, a position, a kind.
 export const fieldKey = (field: string) => (`hudF_${field.replace(/\./g, '_')}`) as Key;
+const privateFieldNames = new Map(privateHudStyles.flatMap(style => (style.fields ?? []).map(field => [field.id, field.label])));
+const fieldName = (field: string) => styleText(fieldKey(field)) || (privateFieldNames.get(field) ?? tr(fieldKey(field)));
 const POSITION_KEY: Record<string, Key> = {
   topLeft: 'hudPosTopLeft', top: 'hudPosTop', topRight: 'hudPosTopRight', upperLeft: 'hudPosUpperLeft', upper: 'hudPosUpper',
   upperRight: 'hudPosUpperRight', lowerLeft: 'hudPosLowerLeft', lower: 'hudPosLower', lowerRight: 'hudPosLowerRight',
@@ -81,25 +86,23 @@ const ELEMENT_KEY: Record<string, Key> = {
   block: 'hudElBlock',
   header: 'hudElHeader',
   arc: 'hudKindArc',
-  ladder: 'hudElLadder',
-  pills: 'hudElPills',
-  gauge: 'hudElGauge',
-  pointer: 'hudElPointer',
 };
 function formatVisibleGroup(group: string): string | null {
   if (group === ':rail') return tr('hudElModuleBar');
   const sep = group.indexOf(':');
   if (sep <= 0) return null;
   const band = BAND_KEY[group.slice(0, sep)];
-  const elem = ELEMENT_KEY[group.slice(sep + 1)];
-  if (!band || !elem) return null;
-  return tr('hudSlotGroup', tr(band), tr(elem));
+  const element = group.slice(sep + 1);
+  const publicKey = ELEMENT_KEY[element];
+  const privateKey = 'hudEl' + element.slice(0, 1).toUpperCase() + element.slice(1);
+  const label = publicKey ? tr(publicKey) : styleText(privateKey);
+  return band && label ? tr('hudSlotGroup', tr(band), label) : null;
 }
 const WEATHER = /^(weather\.|sun\.(next|progress)$|day\.rose$)/;
 
 // What a slot shows, in words: the field and its choice ('Index move · S&P 500', 'Price · NVDA').
 export function slotShows(slot: Pick<HudSlot, 'field' | 'params'>): string {
-  const field = tr(fieldKey(slot.field));
+  const field = fieldName(slot.field);
   const p = slot.params ?? {};
   if (p.exchange) return `${field} · ${EXCHANGES[p.exchange as ExchangeId]?.short ?? p.exchange}`;
   if (p.index) return `${field} · ${INDICES.find(i => i.id === p.index)?.name ?? p.index}`;
@@ -191,8 +194,8 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     else box.append(el('p', 'hud-slot-t', uniqueName));
     if (slot.kind === 'modules') return box;
     const controls = el('div', 'hud-ctls');
-    const fields = fieldsForSlot(deps.hud(), deps.design(), slot, deps.unavailable());
-    controls.append(select(tr('hudShows'), fields.map(f => ({ value: f.field, text: f.available ? tr(fieldKey(f.field)) : `${tr(fieldKey(f.field))} ${tr('hudUnavailable')}`,
+    const fields = fieldsForSlot(deps.hud(), deps.design(), slot, deps.unavailable(), deps.style());
+    controls.append(select(tr('hudShows'), fields.map(f => ({ value: f.field, text: f.available ? fieldName(f.field) : `${fieldName(f.field)} ${tr('hudUnavailable')}`,
       disabled: !f.available })), shown.field, field => {
       if (WEATHER.test(field) && !deps.weather.place()) void askGps();
       void set(slot, { field, params: defaultParams(field, shown.params, watch, deps.provider()) });
@@ -335,40 +338,35 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
           void deps.save(withTextPerspective(deps.overrides(), next as TextPerspective));
         }));
       }
-      if (active?.twoBand) {
-        rows.push(select(tr('hudBandOrderLabel'), [
-          { value: 'fast-top', text: tr('hudBandOrderFastTop') },
-          { value: 'slow-top', text: tr('hudBandOrderSlowTop') },
-        ], bandOrderOf(deps.overrides()), next => {
-          void deps.save(withBandOrder(deps.overrides(), next as HudBandOrder));
-        }));
-        rows.push(select(tr('hudJarvisLookLabel'), [
-          { value: 'iris', text: tr('hudJarvisLookIris') },
-          { value: 'gyro', text: tr('hudJarvisLookGyro') },
-          { value: 'wave', text: tr('hudJarvisLookWave') },
-        ], jarvisLookOf(deps.overrides()), next => {
-          void deps.save(withJarvisLook(deps.overrides(), next as HudJarvisLook));
+      for (const control of privateHudStyle(deps.style())?.settings ?? []) {
+        rows.push(select(styleText(control.label), control.options.map(({ value, label }) => ({
+          value, text: styleText(label),
+        })), control.read(deps.overrides()), next => {
+          void deps.save(control.write(deps.overrides(), next));
         }));
       }
       style.replaceChildren(...rows);
       const motion = byId('imu-test');
       if (motion && motionSwitch) {
-        const sodium = active?.id === 'sodium-haze';
-        const sodiumOffered = styles.some(s => s.id === 'sodium-haze');
-        motion.hidden = !deps.setHeadMotion || !sodiumOffered || (!sodium && !deps.headMotion?.());
+        const motionActive = !!(active && privateHudStyle(active.id)?.motion);
+        const motionOffered = styles.some(s => privateHudStyle(s.id)?.motion);
+        motion.hidden = !deps.setHeadMotion || !motionOffered || (!motionActive && !deps.headMotion?.());
         for (const option of Array.from(motionSwitch.options)) {
           option.selected = option.value === (deps.headMotion?.() ? 'on' : 'off');
         }
-        motion.toggleAttribute('data-other-style', !sodium);
+        for (const label of Array.from(motion.querySelectorAll<HTMLElement>('[data-hud-style-text]'))) {
+          label.textContent = styleText(label.dataset.hudStyleText ?? '');
+        }
+        motion.toggleAttribute('data-other-style', !motionActive);
         for (const id of ['imu-run', 'imu-pace-options', 'hud-motion-hint', 'hud-motion-calibration']) {
           const node = byId(id);
-          if (node) node.hidden = !sodium;
+          if (node) node.hidden = !motionActive;
         }
         const source = byId('hud-motion-calibration');
         const calibration = deps.headMotionCalibration?.();
-        if (source) source.textContent = !calibration ? tr('imuDefaultG2') : calibration.calibratedAt
-          ? tr('imuCalibratedDate', new Intl.DateTimeFormat(getLang(), { dateStyle: 'medium' }).format(calibration.calibratedAt))
-          : tr('imuCalibratedUndated');
+        if (source) source.textContent = !calibration ? styleText('imuDefaultG2') : calibration.calibratedAt
+          ? styleText('imuCalibratedDate', new Intl.DateTimeFormat(getLang(), { dateStyle: 'medium' }).format(calibration.calibratedAt))
+          : styleText('imuCalibratedUndated');
       }
       renderHeadMotionStatus();
     }
@@ -410,7 +408,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     if (!line) return;
     const status = deps.headMotionStatus?.() ?? 'off';
     line.hidden = status === 'off';
-    const label = status === 'off' ? '' : tr(motionStatusKey[status]);
+    const label = status === 'off' ? '' : styleText(motionStatusKey[status]);
     if (line.textContent !== label) line.textContent = label;
     const debug = byId('hud-motion-debug');
     const data = deps.headMotionDebug?.();
@@ -419,7 +417,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     if (data && !debug.hidden) {
       const { y, roll = 0 } = data.offset;
       const enabled = data.enabled === undefined ? '…' : tr(data.enabled ? 'hudNightModeOn' : 'hudNightModeOff');
-      debug.textContent = tr('imuHudDebug', data.samples, enabled, `${y} px / ${roll}°`);
+      debug.textContent = styleText('imuHudDebug', data.samples, enabled, `${y} px / ${roll}°`);
     }
   }
 

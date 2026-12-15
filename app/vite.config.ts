@@ -14,7 +14,16 @@ if (relayOrigin) {
 // .ehpk として Even App 内から開かれる時もファイルを辿れるよう相対パスで出力する
 export default defineConfig(({ mode }) => ({
   base: './',
+  resolve: { preserveSymlinks: true },
   plugins: [{
+    name: 'public-hud-build',
+    enforce: 'pre',
+    transform(code, id) {
+      // Remove the glob before Vite expands its eager imports so the private files are never loaded.
+      if (process.env.HUD_PRIVATE_STYLES !== '0' || !id.endsWith('/hud-home/styles/private-registry.ts')) return;
+      return code.replace(/import\.meta\.glob<PrivateHudStyle>\([^\n]+\)/, '{} as Record<string, PrivateHudStyle>');
+    },
+  }, {
     name: 'include-upstream-license',
     // The distributable must retain the upstream copyright and MIT terms, not
     // only link back to a repository that might later move or disappear.

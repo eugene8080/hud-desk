@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker private-styles (`task_b83c8702fe7c`, NOT merged): two unreleased styles moved to a private repository. Public builds offer seven styles. See `docs/hud-home/README.md` for the local library and public-only build option. Integration and the history scrub are with the coordinator.
 - 2026-12-15 UTC 1.0.300 PUBLIC on Even Hub (Eugene published it); Finance entry 22 on v1.0.300 awaiting campaign eligibility review; GitHub release v1.0.300 published (tag at 4e6d481).
 - 2026-12-15 UTC beta 1.0.363 (bridge 1.0.363): HUD Watch Love and Done reactions; bridge restarted.
 - 2026-12-15 UTC beta 1.0.362 (bridge 1.0.362): HUD Watch pointing-up reaction; bridge restarted.
