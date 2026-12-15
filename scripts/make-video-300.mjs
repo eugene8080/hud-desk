@@ -99,6 +99,15 @@ const scenes = [
   },
   {
     id: '02', slug: 'hud-styles-menu', chapter: '7 Styles', note: DEMO_NOTE,
+    // Voice-synced to scene-02.mp3 (+0.25 s lead): "Hold"@2.85, "seven styles"@3.42
+    syncCues: [
+      { at: 0.00, src: 0.00, caption: 'Live HUD edges — clear center view' },
+      { at: 2.77, src: 0.80, badge: 'hold', caption: 'Hold for the HUD menu' },
+      { at: 3.10, src: 2.20, badge: 'down', caption: 'Pick HUD style' },
+      { at: 3.33, src: 3.80, badge: 'tap', caption: 'Seven built-in styles in 1.0.300' },
+      { at: 5.00, src: 5.60, caption: 'Switch to Capital Maven' },
+      { at: 5.33, src: 6.20, badge: 'tap', caption: 'Switch to Capital Maven' },
+    ],
     setup: async h => { await h.load(); await h.ensureHud(); },
     run: async h => {
       await h.step('hold', 'Hold for the HUD menu', () => h.input('context_menu'), 1200, 1.4);
@@ -112,6 +121,17 @@ const scenes = [
   },
   {
     id: '03', slug: 'hud-styles-tour', chapter: '7 Styles', note: DEMO_NOTE,
+    // Voice-synced to scene-03.mp3 (+0.25 s lead); each style cuts ~0.10 s (3 frames) before Noah starts its name:
+    // Vector 0.27, Capital 1.53, Archival 2.81, Smoked 4.33, Phosphor 5.83, Veil 7.22, Prism 8.94 (holds to 14.93 s).
+    syncCues: [
+      { at: 0.00, src: 0.50, caption: STYLES_300[0].caption },
+      { at: 1.43, src: 2.50, caption: STYLES_300[1].caption },
+      { at: 2.70, src: 5.20, caption: STYLES_300[2].caption },
+      { at: 4.23, src: 7.80, caption: STYLES_300[3].caption },
+      { at: 5.73, src: 10.50, caption: STYLES_300[4].caption },
+      { at: 7.13, src: 13.20, caption: STYLES_300[5].caption },
+      { at: 8.83, src: 16.00, caption: STYLES_300[6].caption },
+    ],
     setup: async h => {
       await h.load({ 'hud-style': 'vector-ledger' });
       await h.ensureHud();
@@ -131,6 +151,12 @@ const scenes = [
   },
   {
     id: '04', slug: 'hud-swap-phone', chapter: 'Customize', phone: true, note: DEMO_NOTE,
+    // Voice-synced to scene-04.mp3 (+0.25 s lead): "market opening times"@7.23, "Redrawn live"@8.79
+    syncCues: [
+      { at: 0.00, src: 0.70, badge: 'phone', caption: 'Customize every HUD slot from your phone' },
+      { at: 7.13, src: 3.20, badge: 'phone', touchIdx: 0, caption: 'Swap an exchange or ticker — glasses redraw live' },
+      { at: 8.70, src: 7.30, badge: 'phone', touchIdx: 1, caption: 'Swap another complication — instant live update' },
+    ],
     setup: async h => {
       await h.load({ 'hud-style': 'vector-ledger' });
       await h.ensureHud();
@@ -152,6 +178,14 @@ const scenes = [
   },
   {
     id: '05', slug: 'hud-dimming', chapter: 'Extra Dimming', note: DEMO_NOTE,
+    // Voice-synced to scene-05.mp3 (+0.25 s lead): "Extra dimming"@1.47, "drops below"@2.62, "while keeping every edge readout sharp"@4.17
+    syncCues: [
+      { at: 0.00, src: 0.00, caption: 'Normal brightness HUD' },
+      { at: 1.37, src: 0.85, badge: 'hold', caption: 'Hold -> Extra dimming for dark rooms' },
+      { at: 1.93, src: 2.40, badge: 'tap', caption: 'Choose Extra dimming (levels 1-14)' },
+      { at: 2.50, src: 3.82, srcEnd: 5.55, badge: 'down', caption: 'Swipe down to level 13' },
+      { at: 4.07, src: 6.70, badge: 'tap', caption: 'Night-friendly dimmed HUD — still crisp' },
+    ],
     setup: async h => { await h.load({ 'hud-style': 'vector-ledger', 'reader-ink': 'none' }); await h.ensureHud(); },
     run: async h => {
       await h.step('hold', 'Hold -> Extra dimming for dark rooms', () => h.input('context_menu'), 1100, 1.3);
@@ -164,6 +198,13 @@ const scenes = [
   },
   {
     id: '06', slug: 'markets-watchlist', chapter: 'Markets', note: DEMO_NOTE,
+    // Voice-synced to scene-06.mp3 (+0.25 s lead): "swipe the rail"@1.49, "markets module"@2.97, "watchlist"@4.30
+    syncCues: [
+      { at: 0.00, src: 0.00, caption: 'Live prices on your HUD edges' },
+      { at: 1.40, src: 0.50, srcEnd: 1.50, badge: 'down', caption: 'Swipe the HUD rail to Markets' },
+      { at: 2.87, src: 2.70, badge: 'tap', caption: 'Markets watchlist on G2 (HUD Desk 1.0.300)' },
+      { at: 4.90, src: 5.25, srcEnd: 6.10, badge: 'down', caption: 'Swipe to FBKM US · Fabrikam Instruments' },
+    ],
     setup: async h => { await h.load({ 'hud-style': 'capital-maven', 'reader-ink': 'none' }); await h.ensureHud(); },
     run: async h => {
       await h.step('down', 'Swipe the HUD rail to Markets', async () => {
@@ -209,6 +250,13 @@ const scenes = [
   },
   {
     id: '10', slug: 'markets-segments', chapter: 'Company View', note: DEMO_NOTE,
+    // Voice-synced to scene-10.mp3 (+0.25 s lead): "annual earnings bars"@1.22, "segment breakdowns, showing revenue"@2.93, "operating profit"@5.39
+    syncCues: [
+      { at: 0.00, src: 0.00, caption: 'Fiscal years summary (Pg4/10)' },
+      { at: 1.13, src: 0.65, badge: 'down', caption: 'Annual EPS chart: actuals, LTM & hollow estimates' },
+      { at: 2.83, src: 3.65, badge: 'down', caption: 'Revenue by segment (stacked bars)' },
+      { at: 5.27, src: 6.90, badge: 'down', caption: 'EBIT by segment (including Corporate)' },
+    ],
     setup: async h => {
       await h.load();
       await h.openFabrikamPage(3); // on Pg4/10 Fiscal years
@@ -224,6 +272,11 @@ const scenes = [
   },
   {
     id: '11', slug: 'markets-analysts', chapter: 'Analysts', note: DEMO_NOTE,
+    // Voice-synced to scene-11.mp3 (+0.25 s lead): "Check Wall Street consensus ... two-year price targets"@0.31-6.37, "individual broker calls"@6.70
+    syncCues: [
+      { at: 0.00, src: 0.55, badge: 'down', caption: 'ANR-style consensus: 4.50, $150 target, 2Y spread' },
+      { at: 6.57, src: 5.20, badge: 'down', caption: 'Per-broker ratings, price targets & dates' },
+    ],
     setup: async h => {
       await h.load();
       await h.openFabrikamPage(7); // on Pg8/10 EBIT by segment
@@ -235,6 +288,11 @@ const scenes = [
   },
   {
     id: '12', slug: 'markets-phone', chapter: 'Phone & Sources', phone: true, note: DEMO_NOTE,
+    // Voice-synced to scene-12.mp3 (+0.25 s lead): "Bring your own FMP or Twelve Data key, both with free plans, no PC needed"@0.37-5.60, "or connect Bloomberg through your PC"@6.10
+    syncCues: [
+      { at: 0.00, src: 7.90, badge: 'phone', caption: 'Settings -> Markets: free Twelve Data + FMP keys (no PC needed)' },
+      { at: 6.03, src: 6.95, badge: 'phone', caption: 'Or connect Bloomberg Terminal through your PC' },
+    ],
     setup: async h => {
       // Synthetic local-fixture pairing code (invented example.ts.net, hits only the local fixture):
       // makes Settings > Markets show all four real 1.0.300 sources (Twelve Data + FMP, FMP,
@@ -265,6 +323,16 @@ const scenes = [
   },
   {
     id: '13', slug: 'other-modules', chapter: 'Six Modules',
+    // Voice-synced to scene-13.mp3 (+0.25 s lead): "coding agents"@1.23, "email"@2.24, "messaging with translation"@2.93, "reader"@4.57, "AI chat"@5.51, "Six modules"@6.55
+    syncCues: [
+      { at: 0.00, src: 0.00, badge: 'key:Ctrl+1', caption: 'Coding: watch Claude & Codex live, answer questions' },
+      { at: 1.13, src: 5.10, caption: 'Coding: watch Claude & Codex live, answer questions' },
+      { at: 2.13, src: 11.65, badge: 'key:Ctrl+2', caption: 'Email: newsletters & replies on the glasses' },
+      { at: 2.83, src: 18.10, badge: 'key:Ctrl+3', caption: 'Messaging: WhatsApp, Signal, Telegram + translation' },
+      { at: 4.47, src: 23.95, badge: 'key:Ctrl+4', caption: 'Reader: clipped web articles, PDFs & books' },
+      { at: 5.40, src: 25.85, badge: 'key:Ctrl+5', caption: 'AI Chat: local Ollama or cloud models' },
+      { at: 6.47, src: 26.60, caption: 'Six modules built into one app' },
+    ],
     setup: async h => { await h.load(); await h.module(1); },
     run: async h => {
       await h.step('key:Ctrl+1', 'Coding: watch Claude & Codex live, answer questions', async () => {

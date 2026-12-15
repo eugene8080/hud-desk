@@ -434,6 +434,51 @@ class Retime:
         return self.end
 
 
+class CueTimeline:
+    """Explicit voice-synced cue schedule mapping output scene seconds directly to capture timestamps."""
+    def __init__(self, cues: list[dict], total_seconds: float):
+        self.cues = sorted(cues, key=lambda c: float(c["at"]))
+        self.length = total_seconds
+
+    def _window(self, idx: int) -> tuple[float, float]:
+        a = float(self.cues[idx]["at"])
+        b = float(self.cues[idx + 1]["at"]) if idx + 1 < len(self.cues) else self.length
+        return a, b
+
+    def inv(self, u: float) -> float:
+        for i, c in enumerate(self.cues):
+            a, b = self._window(i)
+            if u < b or i == len(self.cues) - 1:
+                src0 = float(c["src"])
+                src1 = c.get("srcEnd")
+                if isinstance(src1, (int, float)) and float(src1) > src0 and b > a:
+                    frac = min(1.0, max(0.0, (u - a) / (b - a)))
+                    return src0 + frac * (float(src1) - src0)
+                return src0
+        return float(self.cues[-1]["src"])
+
+    def caption_rows(self) -> list[tuple[float, float, str]]:
+        rows: list[tuple[float, float, str]] = []
+        for i, c in enumerate(self.cues):
+            cap = c.get("caption", "")
+            if cap:
+                a, b = self._window(i)
+                rows.append((a, b, cap))
+        return rows
+
+    def badges(self) -> list[tuple[float, str]]:
+        return [(float(c["at"]), c["badge"]) for c in self.cues if c.get("badge")]
+
+    def touches(self, tl: Timeline) -> list[tuple[float, dict]]:
+        raw = [e["touch"] for e in tl.events if e.get("touch")]
+        out: list[tuple[float, dict]] = []
+        for c in self.cues:
+            idx = c.get("touchIdx")
+            if isinstance(idx, int) and 0 <= idx < len(raw):
+                out.append((float(c["at"]), raw[idx]))
+        return out
+
+
 def srt_time(s: float) -> str:
     ms = int(round(s * 1000))
     return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
@@ -671,7 +716,14 @@ class Renderer:
         total_frames = round(seconds * FPS)
         self.bg.start_scene(int(sid))
 
-        if tl and retime:
+        cues = scene.get("syncCues")
+        if tl and cues:
+            cue_tl = CueTimeline(cues, seconds)
+            retime = cue_tl
+            caption_rows = cue_tl.caption_rows()
+            badges = cue_tl.badges()
+            touches = cue_tl.touches(tl)
+        elif tl and retime:
             steps = step_events(tl)
             caption_rows = []
             for i, e in enumerate(steps):
@@ -680,21 +732,21 @@ class Renderer:
                 cap = e.get("caption", "")
                 if cap:
                     caption_rows.append((a, b, cap))
-        else:
-            caption_rows = [(0.0, seconds, scene.get("caption", ""))] if scene.get("caption") else []
-
-        stem = f"{sid}-{scene['slug']}"
-        clip, clean = folder / f"{stem}.mp4", folder / f"{stem}-clean.mp4"
-        write_srt(folder / f"{stem}.srt", caption_rows)
-
-        badges = []
-        touches = []
-        if tl and retime:
+            badges = []
+            touches = []
             for e in tl.events:
                 if e.get("badge"):
                     badges.append((retime.fwd(e["t"]), e["badge"]))
                 elif e.get("touch"):
                     touches.append((retime.fwd(e["t"]), e["touch"]))
+        else:
+            caption_rows = [(0.0, seconds, scene.get("caption", ""))] if scene.get("caption") else []
+            badges = []
+            touches = []
+
+        stem = f"{sid}-{scene['slug']}"
+        clip, clean = folder / f"{stem}.mp4", folder / f"{stem}-clean.mp4"
+        write_srt(folder / f"{stem}.srt", caption_rows)
 
         enc_a = encoder(self.ffmpeg, clip, self.w, self.h, seconds, crf=self.crf)
         enc_b = encoder(self.ffmpeg, clean, self.w, self.h, seconds, crf=self.crf)
@@ -826,7 +878,7 @@ class Renderer:
                 if lay["showGlasses"] and tl.frames:
                     light = self.light_u8(at(tl.frames, src_t), lay)
                     region = frame[lay["y"]:lay["y"] + lay["gh"], lay["x"]:lay["x"] + lay["gw"]]
-                    cv2.add(region, light[:region.shape[0], :region.shape[1]], dst=region)
+                    screen_blend_inplace(region, light[:region.shape[0], :region.shape[1]])
                 if lay["showPhone"] and tl.phone:
                     blend_u8(frame, self.phone_overlay(at(tl.phone, src_t), lay), lay["px"], lay["py"])
                     for e in tl.events:
