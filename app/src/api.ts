@@ -166,7 +166,7 @@ export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role:
   files?: { record: string; folder?: string | null; transcript?: string | null; recent?: string[]; scratch?: string; moved?: string[] };
   calendarAvailable?: boolean;
   // mailAvailable (2026-12-15, bridges with capabilities.aiMail): the bridge has mail or Beeper for the switch.
-  mailAvailable?: boolean };
+  mailAvailable?: boolean; draftSaved?: boolean };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource>;
   ollamaWebNeedsCredits?: boolean; claudeWorkspace?: { folder: string | null; connectors: boolean; code?: boolean; libreOffice?: string | null };
   // mail (2026-12-15): present when the bridge can search mail or Beeper; newChats = Mail and messages on in new chats.

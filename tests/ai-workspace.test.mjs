@@ -39,11 +39,11 @@ test('the connector permission channel only approves MCP tool requests when opte
   for (const enabled of [true, false]) {
     const send = [];
     const handle = workspaceOutput(undefined, enabled);
-    for (const tool of ['mcp__fixture__query', 'PowerShell', 'Bash', 'NotebookEdit', 'Write']) {
+    for (const tool of ['mcp__fixture__query', 'mcp__gmail__send_draft', 'mcp__fixture__sendEmail', 'PowerShell', 'Bash', 'NotebookEdit', 'Write']) {
       frame(chunk => handle.chunk(chunk, line => send.push(JSON.parse(line))), { type: 'control_request', request_id: tool,
         request: { subtype: 'can_use_tool', tool_name: tool, input: { fixture: true } } });
     }
-    assert.deepEqual(send.map(x => x.response.response.behavior), enabled ? ['allow', 'deny', 'deny', 'deny', 'deny'] : []);
+    assert.deepEqual(send.map(x => x.response.response.behavior), enabled ? ['allow', 'deny', 'deny', 'deny', 'deny', 'deny', 'deny'] : []);
   }
 });
 

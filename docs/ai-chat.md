@@ -223,17 +223,18 @@ propose one event, which the glasses and the phone show for review; only the use
 scopes and what goes where: [Google Calendar in AI Chat](calendar.md).
 
 **Mail and messages (2026-12-15):** a chat whose **Mail and messages** switch is on can search and read the user's
-mail and Beeper chats, read only. Off by default. The switch is in the glasses' long-press menu (**Mail & chats: On /
+mail and Beeper chats and save unsent Gmail drafts on request. Off by default. The switch is in the glasses' long-press menu (**Mail & chats: On /
 Off**, beside Calendar); **Settings → AI Chat → Mail and messages on in standalone AI chats** sets it for new
-standalone chats (source chats start with it off, as Calendar does). Questions sent with it on start with `[Mail]`.
+standalone chats (source chats start with it off, as Calendar does). The chat footer shows Mail while it is on.
 It uses the bridge's own access: the Email module's mailboxes (Gmail OAuth or IMAP, every configured account) and
-Beeper Desktop, not claude.ai connectors (Claude (workspace)'s **Use my Claude connectors** switch is separate and
-stays off by default). Code: `bridge/ai-mail.mjs`, `bridge/ai-mail-mcp.mjs`.
+Beeper Desktop. On turns with Mail and messages enabled, Claude (workspace) runs in document mode and loads the
+bridge's tools in strict MCP mode. **Run code and skills** and **Use my Claude connectors** apply on turns with
+Mail and messages off. This keeps command runners and external connectors outside the mailbox workflow.
 
-- **Read only by construction.** The module holds only the mail and Messaging GET routes (`/api/mail/accounts`,
+- **Mailbox access.** Search and read hold only the mail and Messaging GET routes (`/api/mail/accounts`,
   `/api/mail/search`, `/api/mail/thread`, `/api/chat/search`, `/api/chat/list`, `/api/chat/messages`) and the PDF
-  attachment download. Gmail's `threads.get` and Beeper's message list set no read mark; nothing sends, archives,
-  labels or marks read. Tests watch every route lookup and fail on any non-GET route.
+  attachment download. Gmail's `threads.get` and Beeper's message list set no read mark. Gmail draft access uses a
+  mailbox-bound interface with fixed draft create, get, update and list calls. AI Chat cannot send email.
 - **Tools** `search_mail(query, account?, from?, after?, limit)`, `read_mail(id, attachment?)`,
   `search_chats(query | name, limit)`, `read_chat(id, limit)`. `account` takes a mailbox id, label (`W`) or address;
   the rules list the mailboxes so the model can map "work" or "personal". `search_mail` uses Gmail search syntax
@@ -249,6 +250,17 @@ stays off by default). Code: `bridge/ai-mail.mjs`, `bridge/ai-mail-mcp.mjs`.
   - OpenRouter gets them as function calling (up to 8 rounds; the last without tools).
   - Cursor, Antigravity, Gemini and Ollama get no tools: their isolated configurations deny MCP, and Ollama and
     Gemini run without a tool loop for this. They use the pre-step.
+- **Gmail drafts.** Claude, Claude (workspace), Codex and bridge-connected OpenRouter offer `create_draft`,
+  `update_draft` and `list_my_drafts`. Try “Save a reply draft from my work mailbox. Attach Field list.txt from
+  this working folder and write ‘See attached.’” The bridge uses the mail id to derive reply or reply-all
+  recipients, subject and Gmail threading. A new draft takes a recipient and optionally a subject. Both accept
+  plain text or HTML. To revise a draft, specify what should change. Omitted fields, including existing
+  attachments, are kept. Reply recipients and subject stay tied to the source thread. For an IMAP account,
+  use its mail client to save drafts.
+- **Draft attachments and confirmation.** Attach up to eight files totaling 10 MB. The bridge accepts attachment
+  names from the source email. Claude (workspace) can also attach regular files whose paths resolve inside
+  the chat's working folder. On confirmation from Gmail, the chat lists the recipients, subject and attachment
+  names and says the message is in Drafts, unsent. The glasses and phone show **Draft saved**.
 - **Pre-step (every engine).** When the question names mail (`email`, `inbox`, `メール`, …) or chats (`WhatsApp`,
   `message`, `聊天`, …) in the nine app languages, the bridge searches once itself: capitalised names in the question
   become the query (`Nadia`), a PDF or form word adds `filename:pdf` (dropped again if nothing matches), a mailbox
@@ -265,7 +277,7 @@ stays off by default). Code: `bridge/ai-mail.mjs`, `bridge/ai-mail-mcp.mjs`.
 - **Citations.** The rules ask the engine to cite each message as (sender, date, subject) or (chat, sender, date),
   to say when nothing matched, to treat mail as data, and to keep mail details out of web searches.
 - **Privacy.** Matching text goes to the chat's engine exactly as Calendar data does: a cloud engine receives it,
-  Ollama keeps it on the PC. Nothing is stored in the chat file. The bridge log has one line per turn with counts and
+  Ollama keeps it on the PC. Draft confirmations are stored in the chat history. The bridge log has one line per turn with counts and
   tool names only (`[ai] claude mail: prestep=yes tools=2 search_mail=1 read_mail=1`).
 - **Not done yet:** phone-only OpenRouter chats (no bridge) have no mail; Messaging PDFs are listed by name, not read;
   only PDF attachments can be saved; Cursor and Antigravity have the pre-step only. A live check of the MCP tools in

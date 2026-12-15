@@ -3591,6 +3591,29 @@ test('AI Chat glasses page: Calendar appears once in the status bar, never as a 
   assert.doesNotMatch(container(h, 'hint').content, /Calendar/, 'Calendar clears from status bar when toggled off');
 });
 
+test('AI Chat shows the Gmail draft receipt in the glasses footer and phone reply status', async () => {
+  const chat = chatRecord({ id: 'draft-chat', title: 'Quarterly packet', mail: true, mailAvailable: true,
+    working: true, pending: 'Save a reply draft.' });
+  const fake = fakeAi([chat]);
+  const h = await moduleHarness({ capabilities: { ...aiCaps, ai: ['claude'], aiMail: true },
+    storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(3);
+  assert.doesNotMatch(container(h, 'hint').content, /Draft saved/);
+  Object.assign(chat, { working: false, pending: undefined, draftSaved: true, history: [
+    { role: 'user', content: 'Save a reply draft.' },
+    { role: 'assistant', content: 'Saved in Drafts (work), unsent. To: leah@example.com. Subject: Quarterly packet.' },
+  ] });
+  const poll = async () => { await Promise.all([...h.timers.values()].map(fn => fn())); await h.flush(); };
+  await poll();
+  assert.match(container(h, 'hint').content, /Draft saved/);
+  assert.match(container(h, 'body').content, /Saved in Drafts \(work\), unsent/);
+  assert.equal(h.elements.get('reply-status').textContent, 'Draft saved');
+  Object.assign(chat, { working: true, pending: 'Next question', draftSaved: undefined });
+  await poll();
+  assert.doesNotMatch(container(h, 'hint').content, /Draft saved/);
+  assert.notEqual(h.elements.get('reply-status').textContent, 'Draft saved');
+});
+
 test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', async () => {
   const fake = fakeAi();
   fake.engines[2].available = false;
