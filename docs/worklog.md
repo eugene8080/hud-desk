@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.376 (bridge 1.0.376): worker voice-intent (Codex GPT-6.2 Sol, 47bdea5a) merged: Jarvis Understanding step (local Ollama ranked 70 of 83 loose phrasings with zero wrong automatic actions), open a stock by name or ticker via the Markets source search, Whisper prompted with screen vocabulary (bare numbers 224 -> 244 of 288) plus a homophone map. Direct Jev from the phone is blocked by WebView CORS. Bridge restarted. Open: live OpenRouter check, Eugene's G2 voice check.
+
 2026-12-15 UTC worker voice-intent (Codex, task `task_b64f7cb513e0`). Hey Jarvis checks built-in phrases before
 its screen-constrained classifier. The local provider uses loopback Ollama through the private bridge. The phone
 option uses OpenRouter BYOK and can capture a command without a PC via **Speak a command**. Ambiguous intents,
