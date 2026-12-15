@@ -259,8 +259,8 @@ test('stopping during a pending enable sends off after enable resolves', async (
     return Promise.resolve(true);
   });
   const uiEvents = [];
-  const gui = { start: () => uiEvents.push('start'), end: () => uiEvents.push('end') };
-  const bridge = { rebuildPageContainer: async () => true };
+  const gui = { start: () => uiEvents.push('start'), update() {}, end: () => uiEvents.push('end') };
+  const bridge = { rebuildPageContainer: async () => true, textContainerUpgrade: async () => true };
   const probe = createHeadMotionTest(gui, bridge, control, sdk.ImuReportPace.P100, () => assert.fail('cancel should not finish'));
   const started = probe.start();
   await enableSent.promise;

@@ -28,8 +28,10 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { createWakeWord, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
-import { voiceCommandRows } from './voice-commands';
+import { createWakeWord, parseWakeFollowUp, POWER_LEVEL_OVERLOAD, powerLevelJitterSamples, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { intentMessages, understandVoice, type IntentScreen, type Understanding } from './voice-intent';
+import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
+import { rankedMarketMatches, type MarketLookup, type MarketMatch } from './markets-lookup';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
 import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
@@ -82,10 +84,11 @@ import { SETUP_ADDRESS } from './reader-send';
 import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle, nextSort as nextBrowseSort, parentPath, parseLastFolders, parseSort, recentColumns, rootColumns, shortenLeft, sortRowLabel } from './reader-browse';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
-import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf, redditLabels } from './reader-news';
-import { mirrorRows, mirrorTabs, type MirrorHeadline, type MirrorPaper, type ReaderMirror } from './reader-mirror';
+import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf, phonePaperLabels, redditLabels } from './reader-news';
+import { mirrorRows, mirrorTabs, type MirrorHeadline, type MirrorPaper, type PaperLabels, type ReaderMirror, type ReaderNewsControls } from './reader-mirror';
+import { DEFAULT_NEWS_VIEW, NEWS_VIEW_FIELDS, NEWS_VIEW_KEY, NEWS_VIEW_OPTIONS, headlineView, parseNewsView, visibleFeeds, visibleHeadlines, type NewsViewField } from './news-view';
 import { buildReaderTabRow, isNewsTab, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, selectedReaderTab, serializePhoneOnly, type NewsTab, type PhoneOnly, type ReaderTab, type TabRowCounts } from './reader-tabs';
-import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeedDetails } from './offline-store';
+import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeed, type OfflineFeedDetails } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 import { detailLines, displaySymbol, marketChoiceLabel, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
@@ -95,12 +98,12 @@ import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from '
 import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
-import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
+import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, textPerspectiveOf, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
 import { HUD_STYLE_KEY, PREMIUM_HUD_STYLES, isPremiumHudStyle, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
-import { changedTiles } from './hud-home/hud-render';
+import { changedTiles, composeHudTiles, sliceHudTiles } from './hud-home/hud-render';
 import { HUD_CRISP_START, hudMaskInk } from './hud-home/hud-crisp';
 import {
   BOOT_ANIM_KEY, BOOT_BODY, BOOT_HEAD, BOOT_IMAGE, bootAnimEnabled,
@@ -109,9 +112,10 @@ import {
 import { loadHudFonts } from './hud-home/hud-fonts-load';
 import { createHudJarvisAnimator, type HudJarvisAnimator } from './hud-home/hud-jarvis-anim';
 import {
-  VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS, hasBottomLeftJarvis, type HudJarvisState,
+  VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS,
+  hasBottomLeftJarvis, hudJarvisFrameMs, hudJarvisHideWhenIdle, hudJarvisRect, hudJarvisSupportsPower, type HudJarvisState,
 } from './hud-home/styles/jarvis-panel';
-import { mountPrivateHudMotionControls, privateHudStyle, privateHudStyles, type BandJarvisFrame } from './hud-home/styles/private-registry';
+import { mountPrivateHudMotionControls, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
@@ -172,12 +176,13 @@ type Screen = (
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
       strip?: GlassModule; readerTabChoice?: ReaderTab; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; aiSources?: AiContextSource[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; keysVoice?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; aiSources?: AiContextSource[]; aiDraftSaved?: boolean; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; keysVoice?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
       // The HUD home (2026-12-11): this text screen is the HUD picture (app/src/hud-home/hud-home.ts).
-      hud?: boolean; hudPage?: MirrorState['items']; singleTileJarvisOpen?: boolean; singleTileJarvisState?: HudJarvisState; jarvisBaseTile2?: number[];
+      hud?: boolean; hudPage?: MirrorState['items']; hudPageStyle?: string;
+      singleTileJarvisOpen?: boolean; singleTileJarvisState?: HudJarvisState; jarvisBaseTile2?: number[];
       prismJarvisBase3?: number[]; prismJarvisCaption2?: number[];
       twinBandOrder?: HudBandOrder; twinJarvisOpen?: boolean; twinJarvisState?: HudJarvisState; twinJarvisBeat?: number; twinWakeNumbered?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
@@ -242,10 +247,10 @@ function rebuildPage(page: object, kind = pageKind(current), shouldRun?: () => b
     const json = first.toJson() as PageLike;
     // Reserve one fixed Jarvis home container on native pages (lists: Row 0 middle; text pages: bottom status bar).
     // Pixel pages (lists, readers, Markets detail, HUD) paint Jarvis directly into their own pixel home with no native overlay.
-    const isPixelPage = (first.imageObject?.length ?? 0) >= 4;
+    const isPixelPage = (first.imageObject?.length ?? 0) >= 4 || (current?.kind === 'text' && !!current.hud);
     const isNativeReader = current?.kind === 'text' && !!current.reader && !current.fine && !current.voice;
     const available = Math.min(8 - (first.textObject?.length ?? 0), 12 - (first.containerTotalNum ?? 0));
-    if (kind !== 'boot' && wakeReady && wakeEnabled && !isPixelPage && available > 0) {
+    if (kind !== 'boot' && wakeHomeOn() && !isPixelPage && available > 0) {
       const reserved = first.toJson() as PageLike;
       const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
       const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
@@ -646,7 +651,7 @@ let priorAiReplyFailure = '';
 function showAiReplyFailure(chat: AiDetail) {
   if (replyTarget?.key !== 'ai:' + chat.id) return;
   const status = document.getElementById('reply-status')!;
-  const failure = aiTurnFailure(chat);
+  const failure = chat.draftSaved ? tr('aiDraftSaved') : aiTurnFailure(chat);
   if (failure || status.textContent === priorAiReplyFailure) status.textContent = failure;
   priorAiReplyFailure = failure;
 }
@@ -700,8 +705,9 @@ const readerTabsNow = () => bridgeAway
 // drawn, and the last list published. A phone tap on a row without a document behind it runs the glasses' click.
 let readerTabsShown: ReturnType<typeof mirrorTabs> = [];
 let readerMirror: ReaderMirror | null = null;
-function publishReaderMirror(tab: ReaderTab, place: string, rows: ReaderMirror['rows'], count: string, tabsShown = true) {
-  readerMirror = { tab, place, phoneOnly: phoneFilterOn(tab), tabs: tabsShown ? readerTabsShown : [], rows, count };
+let newsViewPrefs = { ...DEFAULT_NEWS_VIEW };
+function publishReaderMirror(tab: ReaderTab, place: string, rows: ReaderMirror['rows'], count: string, tabsShown = true, newsControls?: ReaderNewsControls) {
+  readerMirror = { tab, place, phoneOnly: phoneFilterOn(tab), tabs: tabsShown ? readerTabsShown : [], rows, count, ...(newsControls && { newsControls }) };
   phone?.setReaderMirror(readerMirror);
 }
 // The glasses go to the Reader module if they are elsewhere, as an open from the phone does, then the click runs.
@@ -1110,13 +1116,14 @@ function readerHint(s: TextScreen, seconds: number | null | undefined, compactFo
   }
   if (!s.reader?.coding) return nativeRight(s.reader?.hold
     ? statusRight(null, false, page, text => glassWidth(text) <= wakeRightRoom) : page, HINT.width);
-  const sources = !s.refreshing ? aiContextLabel(s.aiSources) : '';
+  const sources = s.aiDraftSaved ? tr('aiDraftSaved') : !s.refreshing ? aiContextLabel(s.aiSources) : '';
   const rightStatus = (room: number) => {
     const fits = (text: string) => glassWidth(text) <= room;
     const readOnly = !!s.reader!.coding!.readOnly;
     if (sources) {
       const withSources = statusRight(seconds, !!s.choiceMenu, `${sources} · ${page}`, fits, readOnly);
       if (fits(withSources)) return withSources;
+      if (s.aiDraftSaved && fits(sources)) return sources;
     }
     return statusRight(seconds, !!s.choiceMenu, page, fits, readOnly);
   };
@@ -1394,6 +1401,10 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   }
   stopG2SpeedTest();
   stopHeadMotionTest();
+  if (wakeChoice && wakeChoice.picker === current && s !== current) {
+    clearWakeChoice(wakeChoice);
+    wakeWord.interrupt();
+  }
   if (wakePrompt && !wakePrompt.dispatching && current === wakePrompt.owner) {
     if (s === current) return; // Leave the mounted overlay intact during background repaints.
     wakePrompt = undefined;
@@ -1436,7 +1447,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   if (s.kind === 'list') {
     s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
     // Firmware list items have no text colour field. At reduced ink the app draws those choices itself.
-    if (plainList(s)) s.compat = inkLevel < INK_MAX || wakeEnabled && wakeReady;
+    if (plainList(s)) s.compat = inkLevel < INK_MAX || wakeHomeOn();
     snapListCursor(s);
   }
   const previous = current;
@@ -1457,6 +1468,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     s.twinWakeNumbered = false;
   }
   syncHeadMotionHud(false);
+  const mountingHudStyle = s.kind === 'text' && s.hud ? hudHome.style().id : undefined;
   // A module list on the glasses is the page the phone's Sessions, Mail or Chats card shows.
   if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
   // These views own their page index. bodyText clamps an ordinary text screen's offset to its text sections.
@@ -1530,6 +1542,14 @@ async function show(s: Screen, reloadText = false, repaint = false) {
         new ImageContainerProperty({ ...twinLayout.slow, zOrderIndex: 1 }),
         new ImageContainerProperty({ ...twinLayout.fast, zOrderIndex: 2 }),
       ],
+    } as unknown as typeof page;
+  } else if (s.kind === 'text' && s.hud && isCustomTileHud()) {
+    const tileDefs = hudTileDefs();
+    page = {
+      containerTotalNum: 1 + tileDefs.length,
+      ...menu,
+      textObject: [new TextContainerProperty({ ...FINE_CAPTURE, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 })],
+      imageObject: tileDefs.map((tile, i) => new ImageContainerProperty({ ...tile, zOrderIndex: i + 1 })),
     } as unknown as typeof page;
   } else if (fine || fineList) page = { containerTotalNum: s.kind === 'text' && (s.comparison === 'fonts' || s.tickerView) ? 6 : 5, ...menu,
     textObject: [new TextContainerProperty({ ...FINE_CAPTURE, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
@@ -1620,6 +1640,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     if (s.kind === 'text') {
       if (s.hud && current === s) {
         s.hudPage = glassesState.items;
+        s.hudPageStyle = mountingHudStyle;
         syncHeadMotionHud();
         await repaintHud(s, true);
       } else if (fine && !s.voice) await paintFine(s, s.offset ?? 0);
@@ -1710,13 +1731,14 @@ function fineStatus(s: TextScreen, page: number): FineStatus {
   const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, pages);
   const minutes = s.activityState === 'working' && s.reportedSeconds != null ? `${Math.floor(s.reportedSeconds / 60)}m` : '';
   const room = wakeSlot ? wakeSlot.rightMaxCells : fineLayout(font).columns - leftCells - fineCells(' ', font);
-  const sources = !s.refreshing ? aiContextLabel(s.aiSources) : '';
+  const sources = s.aiDraftSaved ? tr('aiDraftSaved') : !s.refreshing ? aiContextLabel(s.aiSources) : '';
   const fits = (text: string) => fineCells([minutes, text].filter(Boolean).join(' '), font) <= room;
   const readOnly = !!s.reader.coding.readOnly;
   const rightPart = (() => {
     if (sources) {
       const withSources = statusRight(null, !!s.choiceMenu, `${sources} · ${where}`, fits, readOnly);
       if (fits(withSources)) return withSources;
+      if (s.aiDraftSaved && fits(sources)) return sources;
     }
     return statusRight(null, !!s.choiceMenu, where, fits, readOnly);
   })();
@@ -2307,7 +2329,7 @@ type ListColumns = SessionColumns & { readerTabs?: readonly ReaderTab[] };
 type ListStride = { size: number; limit: number; first: number };
 // mirror (phone-mirror-reader, 2026-12-07): a Reader list publishes what it shows to the phone's Documents card: its tab,
 // the place in the tab (a paper's name), the tab row's lead (columns the card skips) and the documents behind the rows.
-type ReaderMirrorSpec = { tab: ReaderTab; place: string; lead: number; items?: readonly (ReaderItem | undefined)[]; headlines?: readonly MirrorHeadline[]; papers?: readonly MirrorPaper[] };
+type ReaderMirrorSpec = { tab: ReaderTab; place: string; lead: number; items?: readonly (ReaderItem | undefined)[]; headlines?: readonly MirrorHeadline[]; papers?: readonly MirrorPaper[]; paperLabels?: readonly PaperLabels[]; newsControls?: ReaderNewsControls };
 type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'> & { stride?: ListStride; mirror?: ReaderMirrorSpec };
 const moduleCache = new Map<GlassModule, { page: number; content: ModuleListContent }>();
 const moduleStrides: Partial<Record<GlassModule, ListStride>> = {};
@@ -2887,8 +2909,8 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   if (module === 'reader' && screen.mirror) {
     const spec = screen.mirror;
     publishReaderMirror(spec.tab, spec.place, mirrorRows(screen.columns ?? [], { skip: spec.lead, firstItem: screen.firstItem ?? 0,
-      itemCount: screen.itemCount ?? 0, items: spec.items, headlines: spec.headlines, papers: spec.papers,
-      pick: index => pickFromPhone(() => screen.onPick(index)) }), screen.count ?? '', spec.lead > 0);
+      itemCount: screen.itemCount ?? 0, items: spec.items, headlines: spec.headlines, papers: spec.papers, paperLabels: spec.paperLabels,
+      pick: index => pickFromPhone(() => screen.onPick(index)) }), screen.count ?? '', spec.lead > 0, spec.newsControls);
   }
   const items = [rowZeroButton(module, screen as SessionMenuScreen), ...screen.items];
   // keepRow: a refresh that moved the row under the cursor (the Reader: a new document on top).
@@ -3714,7 +3736,8 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   const owner = current;
   const revision = moduleRevision;
   const fontRevision = listFontRevision;
-  const active = () => (mounted ? current === mounted : current === owner) && revision === moduleRevision && fontRevision === listFontRevision;
+  const view = newsViewPrefs;
+  const active = () => (mounted ? current === mounted : current === owner) && revision === moduleRevision && fontRevision === listFontRevision && view === newsViewPrefs;
   const store = await openOffline();
   if (!active()) return;
   // Saved holds what he sent (share sheet, Chrome extension, links added in the app), never News articles: those are copies
@@ -3723,7 +3746,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   const copies = store?.feeds().filter(feed => feed.headlines.length > 0) ?? [];
   const tabs = bridgeAway ? readerTabsFor(copies) : readerTabsNow();
   readerTab = selectedReaderTab(tabs, preferredReaderTab);
-  const offlineFeeds = copies.filter(feed => newsTabOf(feed) === readerTab);
+  const tabFeeds = copies.filter(feed => newsTabOf(feed) === readerTab);
   const lead = tabs.length > 1 ? 1 : 0;
   // 'Only on phone' online (called from readerHome): rows get the phone mark, the long-press menu can switch it off, the PC
   // Library tab lists the library documents that have a copy, and Refresh/delete behave as online.
@@ -3750,25 +3773,28 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   // News tab: saved feeds, or one feed's saved headlines (same rules as online).
   if (lead && isNewsTab(readerTab)) {
     const tab = readerTab;
+    const offlineFeeds = visibleOfflineFeeds(tabFeeds);
+    const controls = readerNewsControls(tabFeeds.length === 1 && offlineFeeds.length ? inlineNewsViewFields : feedViewFields, () => readerHome(0, 1));
+    const viewMenu = newsViewMenu(controls);
     if (!offlineFeeds.length) {
-      const columns = [tabRow!, { marker: '', title: tr('offlineNewsEmpty'), right: '' }];
-      const shown = await showModuleList('reader', 0, selected, { columns, mirror: { tab, place: '', lead },
+      const columns = [tabRow!, { marker: '', title: tr(tabFeeds.length ? 'newsNoMatches' : 'offlineNewsEmpty'), right: '' }];
+      const shown = await showModuleList('reader', 0, selected, { columns, mirror: { tab, place: '', lead, newsControls: controls },
         count: '', unread: savedUnread, omitUnread: true, firstItem: lead, itemCount: 0, items: columns.map(compactRow),
-        headings: [1 + lead], menuActions: [refresh, ...phoneMenu], onPick: () => {} }, mounted);
+        headings: [1 + lead], menuActions: [refresh, ...phoneMenu, viewMenu], onPick: () => {} }, mounted);
       probeAfter(shown);
       return;
     }
-    if (offlineFeeds.length > 1) {
+    if (tabFeeds.length > 1) {
       const pageCount = Math.max(1, Math.ceil(offlineFeeds.length / size));
       page = Math.max(0, Math.min(page, pageCount - 1));
       const shownFeeds = offlineFeeds.slice(page * size, (page + 1) * size);
-      const body: SessionColumns[] = shownFeeds.map(feed => tab === 'metered' || feed.teaserPaused ? feedColumns(feed)
-        : { marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false });
+      const body = shownFeeds.map(offlineFeedColumns);
+      const paperLabels = body.map((row, i) => offlinePaperLabels(shownFeeds[i], row.right));
       const columns = [tabRow!, ...body];
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-        mirror: { tab, place: '', lead }, count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
+        mirror: { tab, place: '', lead, paperLabels, newsControls: controls }, count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
         pageJump: listPageJump(page, size, offlineFeeds.length, target => readerOfflineHome(target, readerFirstRow + lead)),
-        firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
+        firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu, viewMenu],
         onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
         onNextPage: (page + 1) * size < offlineFeeds.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
         onPick: i => {
@@ -3786,22 +3812,22 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
     const hasHeading = tab === 'metered' || feed.teaserPaused === true;
     const first = lead + Number(hasHeading);
     const headlineSize = size - Number(hasHeading);
-    const headlines = feed.headlines.filter(h => store?.has(h.id)).sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
+    const headlines = savedNewsHeadlines(feed, store);
     const pageCount = Math.max(1, Math.ceil(headlines.length / headlineSize));
     page = Math.max(0, Math.min(page, pageCount - 1));
-    const shownHeadlines = headlines.slice(page * headlineSize, (page + 1) * headlineSize).map(h => phoneNewsHeadline(feed.id, h, store));
+    const shownHeadlines = headlines.slice(page * headlineSize, (page + 1) * headlineSize);
     const now = Date.now();
     const body: SessionColumns[] = shownHeadlines.length
       ? shownHeadlines.map(h => markRow(headlineColumns(h, now), filtered))
-      : [{ marker: '', title: tr('offlineNewsEmpty'), right: '' }];
+      : [{ marker: '', title: noHeadlinesLabel('offlineNewsEmpty'), right: '' }];
     const heading = { marker: '', title: newsListHead(feed), right: '', preserveSuffix: false };
     const columns = [tabRow!, ...(hasHeading ? [heading] : []), ...body];
     const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(headlineSize, readerFirstRow + first),
-      mirror: { tab, place: feed.name, lead, headlines: filtered ? mirrorNewsHeadlines(feed.id, shownHeadlines, refreshVisibleNews) : undefined },
+      mirror: { tab, place: feed.name, lead, newsControls: controls, headlines: filtered ? mirrorNewsHeadlines(feed.id, shownHeadlines, refreshVisibleNews) : undefined },
       count: rangeLabel(page * headlineSize, shownHeadlines.length, headlines.length), unread: savedUnread, omitUnread: true,
       pageJump: listPageJump(page, headlineSize, headlines.length, target => readerOfflineHome(target, readerFirstRow + first)),
       firstItem: first, itemCount: shownHeadlines.length, items: columns.map(compactRow),
-      headings: [...(hasHeading ? [1 + lead] : []), ...(shownHeadlines.length ? [] : [1 + first])], menuActions: [refresh, ...phoneMenu,
+      headings: [...(hasHeading ? [1 + lead] : []), ...(shownHeadlines.length ? [] : [1 + first])], menuActions: [refresh, ...phoneMenu, viewMenu,
         ...(filtered ? newsRefetchMenu(feed.id, () => shownHeadlines[positions.reader.cursor - first - 1],
           () => readerOfflineHome(page, positions.reader.cursor)) : [])],
       onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
@@ -3873,24 +3899,22 @@ async function openNewsOffline(back: () => unknown, tab: NewsTab = 'news') {
 const leaveOfflineNews = (state: OfflineNewsView) => { void Promise.resolve(state.back()).catch(e => diag((e as Error).message)); };
 
 async function showOfflineNewsFeeds(state: OfflineNewsView) {
-  const feeds = (offlineStore?.feeds() ?? []).filter(feed => feed.headlines.length && newsTabOf(feed) === state.tab);
-  if (!feeds.length) return newsNotice(tr('offlineNewsEmpty'), state.back);
+  const feeds = visibleOfflineFeeds((offlineStore?.feeds() ?? []).filter(feed => feed.headlines.length && newsTabOf(feed) === state.tab));
+  const controls = readerNewsControls(feedViewFields, () => readerHome(0, 1));
   const size = newsPageSize();
   const pages = Math.max(1, Math.ceil(feeds.length / size));
   state.feedPage = Math.max(0, Math.min(state.feedPage, pages - 1));
   const first = state.feedPage * size;
   const shown = feeds.slice(first, first + size);
   const head = moduleButton(tr('newsFeedsHead'));
-  // Offline (merge with news-allowance, 2026-12-07): the phone copy has no access type; the right column shows how many
-  // headlines are saved on the phone.
-  const columns: SessionColumns[] = shown.map(feed => state.tab === 'metered' || feed.teaserPaused ? feedColumns(feed)
-    : { marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false });
+  const columns: SessionColumns[] = shown.length ? shown.map(offlineFeedColumns) : [{ marker: '', title: tr('newsNoMatches'), right: '' }];
   const items = [head, ...columns.map(compactRow)];
-  const cursor = Math.max(1, Math.min(state.feedCursor, items.length - 1));
+  const cursor = shown.length ? Math.max(1, Math.min(state.feedCursor, items.length - 1)) : -1;
   state.feedCursor = cursor;
   state.feed = undefined;
   const stay = async () => {};
-  const screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
+  const screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: shown.length ? [0] : [0, 1], selected: cursor, paintedSelection: cursor,
+    menuActions: [newsViewMenu(controls)],
     count: rangeLabel(first, shown.length, feeds.length), onBack: () => leaveOfflineNews(state),
     pageJump: listPageJump(state.feedPage, size, feeds.length, target => {
       state.feedPage = target; state.feedCursor = 1; return showOfflineNewsFeeds(state);
@@ -3903,8 +3927,9 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
       state.feedCursor = i;
       void showOfflineNewsList({ ...state, feed: feed.id, page: 0, cursor: 1, back: () => showOfflineNewsFeeds(state) });
     } }, row => { const at = repage(state.feedPage, row, size, newsPageSize()); state.feedPage = at.page; state.feedCursor = at.row; return showOfflineNewsFeeds(state); });
-  publishReaderMirror(state.tab, '', mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length,
-    pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
+  publishReaderMirror(state.tab, '', mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: shown.length,
+    paperLabels: shown.map((feed, i) => offlinePaperLabels(feed, columns[i].right)),
+    pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '', true, controls);
   await show(screen);
 }
 
@@ -3925,23 +3950,24 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   const store = offlineStore;
   const feed = store?.feeds().find(entry => entry.id === state.feed);
   if (!store || !feed) return showOfflineNewsFeeds(state);
-  const headlines = feed.headlines.filter(h => store.has(h.id)).sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
-  if (!headlines.length) return showOfflineNewsFeeds(state);
+  const headlines = savedNewsHeadlines(feed, store);
+  const controls = readerNewsControls(headlineViewFields, () => { state.page = 0; state.cursor = 1; return showOfflineNewsList(state); });
   const size = newsPageSize();
   const pages = Math.max(1, Math.ceil(headlines.length / size));
   state.page = Math.max(0, Math.min(state.page, pages - 1));
   const first = state.page * size;
-  const shown = headlines.slice(first, first + size).map(h => phoneNewsHeadline(feed.id, h, store));
+  const shown = headlines.slice(first, first + size);
   const now = Date.now();
   const head = newsListHead(feed);
-  const columns: SessionColumns[] = shown.map(h => markRow(headlineColumns(h, now), !bridgeAway));
+  const columns: SessionColumns[] = shown.length ? shown.map(h => markRow(headlineColumns(h, now), !bridgeAway))
+    : [{ marker: '', title: noHeadlinesLabel('offlineNewsEmpty'), right: '' }];
   const items = [head, ...columns.map(compactRow)];
-  const cursor = state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
+  const cursor = !shown.length ? -1 : state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
   state.cursor = cursor;
   const stay = async () => {};
   const backToList = () => { void showOfflineNewsList(state); };
-  const screen: Extract<Screen, { kind: 'list' }> = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
-    count: rangeLabel(first, shown.length, headlines.length), menuActions: offlineNewsLocationMenu(state),
+  const screen: Extract<Screen, { kind: 'list' }> = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: shown.length ? [0] : [0, 1], selected: cursor, paintedSelection: cursor,
+    count: rangeLabel(first, shown.length, headlines.length), menuActions: [...offlineNewsLocationMenu(state), newsViewMenu(controls)],
     pageJump: listPageJump(state.page, size, headlines.length, target => {
       state.page = target; state.cursor = 1; return showOfflineNewsList(state);
     }),
@@ -3958,9 +3984,9 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   const refresh = () => { state.cursor = screen.selected ?? 1; return showOfflineNewsList(state); };
   if (!bridgeAway) screen.menuActions?.push(...newsRefetchMenu(feed.id, () => shown[(screen.selected ?? 0) - 1], refresh));
   withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showOfflineNewsList(state); });
-  publishReaderMirror(state.tab, feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length,
+  publishReaderMirror(state.tab, feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: shown.length,
     headlines: bridgeAway ? undefined : mirrorNewsHeadlines(feed.id, shown, () => current === screen ? refresh() : undefined),
-    pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
+    pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '', true, controls);
   await show(screen);
 }
 
@@ -4055,6 +4081,7 @@ const withPhoneAiModule = (offered: GlassModule[], bridgeOffers: boolean) =>
 
 async function updatePhoneAiKey(key: string | null) {
   await phoneAi.setKey(key);
+  renderVoiceUnderstanding();
   modules = withPhoneAiModule(modules, bridgeAiAvailable);
   moduleCache.delete('ai');
   if (listFinding?.module === 'ai') listFinding.pages.clear();
@@ -4492,6 +4519,20 @@ const isSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
   s?.kind === 'text' && !!s.hud && (hasBottomLeftJarvis(hudHome.style().id) || hudHome.style().id === 'prism-chassis');
 const isTwoBandHud = (s: Screen | null | undefined): boolean =>
   s?.kind === 'text' && !!s.hud && !!privateHudStyle(hudHome.style().id)?.bands;
+const isCustomTileHud = (styleId = hudHome.style().id): boolean =>
+  !!privateHudStyle(styleId)?.tiles?.length;
+function hudTileDefs(styleId = hudHome.style().id): readonly HudImageTile[] {
+  return privateHudStyle(styleId)?.tiles ?? FINE_TILE_IDS;
+}
+function singleTileJarvisIndex(styleId = hudHome.style().id): number {
+  const defs = hudTileDefs(styleId);
+  if (defs === FINE_TILE_IDS) return 2;
+  const rect = hudJarvisRect(styleId, textPerspectiveOf(hudHome.overrides()), hudHome.textSize(), hudHome.bandOrder());
+  const idx = defs.findIndex(t =>
+    rect.x >= t.xPosition && rect.y >= t.yPosition
+    && rect.x + rect.w <= t.xPosition + t.width && rect.y + rect.h <= t.yPosition + t.height);
+  return idx >= 0 ? idx : 0;
+}
 function hudBands() {
   const bands = privateHudStyle(hudHome.style().id)?.bands;
   if (!bands) throw new Error('Active HUD style has no image bands');
@@ -4529,6 +4570,20 @@ function canAnimateSingleTileJarvis(s: Screen | null | undefined): s is TextScre
 
 function singleTileJarvisBases(s: TextScreen): number[][] {
   const page = s.hudPage ?? [];
+  const defs = hudTileDefs();
+  const jIdx = singleTileJarvisIndex();
+  if (isCustomTileHud()) {
+    const promptTile = wakePrompt?.owner === s && !wakePrompt.closing
+      ? wakePrompt.tiles.find(t => t.name === defs[jIdx].containerName)?.painted
+      : undefined;
+    const mounted = defs.map((tile, i) => {
+      if (i === jIdx && promptTile) return promptTile;
+      if (i === jIdx && s.jarvisBaseTile2) return s.jarvisBaseTile2;
+      const found = page.find(it => it.kind === 'image' && it.name === tile.containerName);
+      return found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(tile.width * tile.height).fill(0);
+    });
+    return composeHudTiles(mounted, defs);
+  }
   return FINE_TILES.map((_, i) => {
     if (i === 2 && s.jarvisBaseTile2) return s.jarvisBaseTile2;
     if (i === 3 && s.prismJarvisBase3) return s.prismJarvisBase3;
@@ -4545,11 +4600,13 @@ function ensureSingleTileJarvisAnimator(s: TextScreen): HudJarvisAnimator {
         if (!owner || current !== owner || !isSingleTileJarvis(owner)) return false;
         const page = owner.hudPage;
         if (page !== glassesState.items) return false;
-        const tile = FINE_TILE_IDS[2];
+        const defs = hudTileDefs();
+        const jIdx = singleTileJarvisIndex();
+        const tile = defs[jIdx];
         const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tile2 }), page);
         if (result === undefined) return false;
         if (result !== ImageRawDataUpdateResult.success) {
-          throw new Error(`Glasses rejected HUD Jarvis tile 3 (${result}).`);
+          throw new Error(`Glasses rejected HUD Jarvis tile ${jIdx + 1} (${result}).`);
         }
         return owner.hudPage === page && singleTileJarvisOwner === owner && current === owner;
       },
@@ -4570,7 +4627,7 @@ function queueHudQuadrant(animator: HudJarvisAnimator, s: TextScreen, page: NonN
   quadrant: number, pixels: number[]) {
   animator.queueInterleaved(`tile-${quadrant}`, async () => {
     if (current !== s || s.hudPage !== page || glassesState.items !== page) return;
-    const tile = FINE_TILE_IDS[quadrant];
+    const tile = hudTileDefs()[quadrant];
     const currentTile = page.find(item => item.kind === 'image' && item.name === tile.containerName);
     if (currentTile?.kind === 'image' && currentTile.data && sameWakePixels(currentTile.data, pixels)) return;
     const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: pixels }), page);
@@ -4601,19 +4658,23 @@ function nextHudIrisTile(s: TextScreen, state: HudJarvisState, progress: number)
   if (hudHome.style().id === 'prism-chassis' && s.prismJarvisCaption2) {
     return hudHome.spinPrismIris(s.prismJarvisCaption2, state, inkLevel, jarvisIrisFrame);
   }
-  return hudHome.paintJarvis(singleTileJarvisBases(s), state, progress, inkLevel, false, jarvisIrisFrame, true)[2];
+  const painted = hudHome.paintJarvis(singleTileJarvisBases(s), state, progress, inkLevel, false, jarvisIrisFrame, true);
+  return isCustomTileHud() ? sliceHudTiles(painted, hudTileDefs())[singleTileJarvisIndex()] : painted[2];
 }
 
-function syncSingleTileJarvisLoop(initialDelayMs = VECTOR_LEDGER_JARVIS_FRAME_MS) {
+function syncSingleTileJarvisLoop(initialDelayMs?: number) {
   const s = current;
   if (!canAnimateSingleTileJarvis(s)) {
     jarvisLoopMode = undefined;
     singleTileJarvisAnimator?.stopLoop();
     return;
   }
+  const styleId = hudHome.style().id;
+  const frameMs = hudJarvisFrameMs(styleId);
+  const hideIdle = hudJarvisHideWhenIdle(styleId);
   const activeState = s.singleTileJarvisState;
-  const shouldSpinActive = !!activeState && (activeState.mode === 'live' || activeState.mode === 'followup');
-  const shouldSpinIdle = !activeState && !wakePrompt && !wakeCaption && wakeIdleAnimOn
+  const shouldSpinActive = !!activeState && (activeState.mode === 'live' || activeState.mode === 'followup') && !activeState.power;
+  const shouldSpinIdle = !hideIdle && !activeState && !wakePrompt && !wakeCaption && wakeIdleAnimOn
     && wakeHomeOn() && wakeWord.phase() === 'listening';
   if (!shouldSpinActive && !shouldSpinIdle) {
     jarvisLoopMode = undefined;
@@ -4631,18 +4692,18 @@ function syncSingleTileJarvisLoop(initialDelayMs = VECTOR_LEDGER_JARVIS_FRAME_MS
     }
     const st = s.singleTileJarvisState;
     if (st) {
-      if (st.mode === 'final') {
+      if (st.mode === 'final' || st.power) {
         jarvisLoopMode = undefined;
         return null;
       }
       return nextHudIrisTile(s, st, 1);
     }
-    if (!wakeIdleAnimOn || !wakeHomeOn() || wakeWord.phase() !== 'listening' || wakePrompt || wakeCaption) {
+    if (hudJarvisHideWhenIdle(hudHome.style().id) || !wakeIdleAnimOn || !wakeHomeOn() || wakeWord.phase() !== 'listening' || wakePrompt || wakeCaption) {
       jarvisLoopMode = undefined;
       return null;
     }
     return nextHudIrisTile(s, { mode: 'listening' }, 0);
-  }, { frameMs: VECTOR_LEDGER_JARVIS_FRAME_MS, initialDelayMs });
+  }, { frameMs, initialDelayMs: initialDelayMs ?? frameMs });
 }
 
 function ensureTwinFastAnimator(s: TextScreen): HudJarvisAnimator {
@@ -4855,7 +4916,19 @@ async function showHud() {
 // Draw the HUD and send the tiles whose pixels changed (none: nothing is sent).
 async function paintHud(s: TextScreen): Promise<boolean> {
   const page = s.hudPage;
-  if (current !== s || page !== glassesState.items) return false;
+  if (current !== s || page !== glassesState.items || s.hudPageStyle !== hudHome.style().id) return false;
+  const send = async (tile: HudImageTile, pixels: number[]) => {
+    const revision = wakeForegroundRevision;
+    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: pixels }), page);
+    if (result === ImageRawDataUpdateResult.success && revision === wakeForegroundRevision
+      && wakeGlassesForeground === 'background' && current === s && s.hudPage === page && page === glassesState.items
+      && s.hudPageStyle === hudHome.style().id && privateHudStyle(s.hudPageStyle)?.motion) {
+      // This acknowledgement is evidence for motion on this HUD only. It does not resume the microphone.
+      motionForegroundRevision = revision;
+      syncHeadMotionHud();
+    }
+    return result;
+  };
   if (isTwoBandHud(s)) {
     const deferFast = () => twinFastAnimator?.deferHudRepaint(() => { if (s.hudPage === page && current === s) void repaintHud(s); });
     const order = s.twinBandOrder ?? hudHome.bandOrder();
@@ -4868,7 +4941,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
         const tile = layout.slow;
         const item = page.find(item => item.kind === 'image' && item.name === tile.containerName);
         if (item?.kind === 'image' && item.data && sameWakePixels(item.data, slow)) return;
-        const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: slow }), page);
+        const result = await send(tile, slow);
         if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
           throw new Error(`Glasses rejected HUD ${tile.containerName} (${result}).`);
         }
@@ -4892,7 +4965,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
       if (current !== s || s.hudPage !== page || glassesState.items !== page) return false;
       if (deferFast()) return true;
       const tile = bandDefs[i];
-      const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: bandPixels[i] }), page);
+      const result = await send(tile, bandPixels[i]);
       if (result === undefined) continue;
       if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected HUD ${tile.containerName} (${result}).`);
       if (i === 1 && s.hudPage === page && isTwoBandHud(s)) twinFastAnimator?.noteExternalTile(bandPixels[1]);
@@ -4909,30 +4982,36 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
   const frame = hudHome.frame(inkLevel);
   const base = frame.tiles;
-  if (isSingleTileJarvis(s)) s.jarvisBaseTile2 = base[2].slice();
+  const defs = hudTileDefs();
+  const custom = isCustomTileHud();
+  const jIdx = singleTileJarvisIndex();
+  const mountedBase = custom ? sliceHudTiles(base, defs) : base;
+  if (isSingleTileJarvis(s)) s.jarvisBaseTile2 = mountedBase[jIdx].slice();
   const prism = hudHome.style().id === 'prism-chassis';
   if (prism) s.prismJarvisBase3 = base[3];
   const jarvisIdleFrame = wakeIdleAnimOn ? jarvisIrisFrame : 0;
+  const hideIdle = hudJarvisHideWhenIdle(hudHome.style().id);
   const tiles = isSingleTileJarvis(s) && s.singleTileJarvisState
     ? hudHome.paintJarvis(base, s.singleTileJarvisState, 1, inkLevel, false, jarvisIrisFrame, true)
-    : wakeHomeOn() && wakeWord.phase() === 'listening'
+    : !hideIdle && wakeHomeOn() && wakeWord.phase() === 'listening'
       ? hudHome.paintJarvis(base, { mode: 'listening' }, isSingleTileJarvis(s) ? 0 : undefined, inkLevel, false,
           isSingleTileJarvis(s) ? jarvisIdleFrame : undefined, isSingleTileJarvis(s) ? wakeIdleAnimOn : undefined)
       : base;
   if (prism) s.prismJarvisCaption2 = tiles[2];
+  const mountedTiles = custom ? sliceHudTiles(tiles, defs) : tiles;
   // Captions and numbered Jarvis targets also paint these containers. Diff against the acknowledged
   // pixels from every producer, including after remounts, so a stale HUD cache cannot hide a dirty tile.
   const images = page.filter(item => item.kind === 'image');
-  const before = FINE_TILE_IDS.map(tile => images.find(item => item.id === tile.containerID && item.name === tile.containerName)?.data);
-  const dirty = changedTiles(before, tiles);
+  const before = defs.map(tile => images.find(item => item.id === tile.containerID && item.name === tile.containerName)?.data);
+  const dirty = changedTiles(before, mountedTiles);
   // While a list caption's Frosted Iris spins, interleave other-quadrant updates
   // 1-for-1 between iris frames so clock, lists, prices and rail never starve while keeping 1 write in flight.
   if (isSingleTileJarvis(s) && singleTileJarvisAnimator?.isLooping() && singleTileJarvisOwner === s) {
-    if (prism && !dirty.includes(3)) queueHudQuadrant(singleTileJarvisAnimator, s, page, 3, tiles[3]);
+    if (prism && !dirty.includes(3)) queueHudQuadrant(singleTileJarvisAnimator, s, page, 3, mountedTiles[3]);
     let queued = 0;
     for (const i of dirty) {
-      if (i === 2) continue; // fine-2 picks up the updated s.jarvisBaseTile2 on the very next iris tick.
-      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, tiles[i]);
+      if (i === jIdx) continue; // Jarvis tile picks up the updated s.jarvisBaseTile2 on the very next iris tick.
+      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, mountedTiles[i]);
       queued++;
     }
     if (queued) diag(`HUD: drawn in ${frame.ms} ms, ${queued} tile(s) interleaved`);
@@ -4944,14 +5023,14 @@ async function paintHud(s: TextScreen): Promise<boolean> {
     if (isSingleTileJarvis(s) && singleTileJarvisAnimator?.isAnimating() && defer()) {
       return true;
     }
-    const tile = FINE_TILE_IDS[i];
-    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tiles[i] }), page);
+    const tile = defs[i];
+    const result = await send(tile, mountedTiles[i]);
     if (result === undefined) continue;
     if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected HUD tile ${i + 1} (${result}).`);
-    if (i === 2 && s.hudPage === page && isSingleTileJarvis(s)) singleTileJarvisAnimator?.noteExternalTile(tiles[2]);
+    if (i === jIdx && s.hudPage === page && isSingleTileJarvis(s)) singleTileJarvisAnimator?.noteExternalTile(mountedTiles[jIdx]);
     sent++;
   }
-  if (sent) diag(`HUD: drawn in ${frame.ms} ms, ${sent}/4 tile(s) sent`);
+  if (sent) diag(`HUD: drawn in ${frame.ms} ms, ${sent}/${defs.length} tile(s) sent`);
   if (isSingleTileJarvis(s) && current === s && s.hudPage === page) syncSingleTileJarvisLoop();
   return current === s;
 }
@@ -5238,7 +5317,7 @@ function quoteTicker(symbol: string, result: MarketSecurity): TickerScreen {
 }
 
 async function openMarketDetail(symbol: string, first: MarketSecurity, read: (force?: boolean) => Promise<MarketSecurity>, back: () => unknown,
-  opened?: (result: MarketSecurity) => void, background?: Promise<MarketSecurity>, startedAt?: number) {
+  opened?: (result: MarketSecurity) => void, background?: Promise<MarketSecurity>, startedAt?: number, lookupProvider?: string) {
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', tickerView: quoteTicker(symbol, first) };
   marketDetailScreen = screen;
   let reading = !!background;
@@ -5262,7 +5341,8 @@ async function openMarketDetail(symbol: string, first: MarketSecurity, read: (fo
       await applyDetail(next);
     } finally { reading = false; }
   };
-  const actions = [{ id: 1001, label: tr('refresh'), run: async (up?: Up) => { if (up) await show(screen); await refresh(); } }];
+  const actions = [{ id: 1001, label: tr('refresh'), run: async (up?: Up) => { if (up) await show(screen); await refresh(); } },
+    ...marketLookupActions(screen, symbol, lookupProvider)];
   screen.onClick = () => retryTickerPage(screen, refresh);
   screen.onBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
   await showMarketTicker(screen, actions);
@@ -5470,7 +5550,8 @@ function moveTickerPage(s: TextScreen, step: number, remount?: () => Promise<voi
   return run;
 }
 
-async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, phoneRead?: Promise<MarketSecurity>) {
+async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, phoneRead?: Promise<MarketSecurity>,
+  lookup?: { view: MarketLookup['view']; name: string; active: () => boolean }) {
   const owner = current, revision = moduleRevision, dataRevision = marketsRevision;
   const provider = currentMarketProvider();
   const providers = provider === 'demo' ? [DEMO_MARKETS_PROVIDER] : marketsProviders;
@@ -5478,8 +5559,8 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const source = marketsSource();
   const t0 = Date.now();
   // An absent capability record is inconclusive. Probe the route once on ticker open.
-  const company = companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, providers);
-  const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision;
+  const company = lookup?.view !== 'chart' && companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, providers);
+  const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision && (!lookup || lookup.active());
   const savedOf = (isCompany: boolean) => {
     const key = (isCompany ? 'company:' : 'detail:') + symbol;
     return marketSecurities.get(key) ?? marketsCache.getSecurity(provider, isCompany ? 'company' : 'detail', symbol);
@@ -5504,26 +5585,27 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const leave = up ?? back;
   if (company) {
     const quotes = marketsWatchlist.answer?.provider === provider ? marketsWatchlist.answer : undefined;
-    const name = quotes?.items.find(item => item.symbol === symbol)?.name;
+    const name = lookup?.name ?? quotes?.items.find(item => item.symbol === symbol)?.name;
     const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider === FMP ? FMP_SOURCE : provider === COMBINED ? COMBINED_SOURCE : provider);
     const identity: CompanyRead = { symbol, name, source: label, delayNote: quotes?.delayNote ?? profile?.delayNote, units: 'millions', asOf: '' };
-    return openMarketCompany(identity, provider, request, load, leave, opened, saved, savedOf, t0);
+    return openMarketCompany(identity, provider, request, load, leave, opened, saved, savedOf, t0, lookup?.active);
   }
   if (saved && 'detail' in saved) {
-    return openMarketDetail(symbol, saved, force => load(false, undefined, true, force), leave, opened, request, t0);
+    return openMarketDetail(symbol, saved, force => load(false, undefined, true, force), leave, opened, request, t0, lookup && provider);
   }
   if (owner?.kind === 'list' && owner.module === 'markets') listToast(tr('loadingShort'));
   const first = await request;
   if (!active()) return;
   const kind = 'view' in first ? 'company' : first.daily ? 'daily' : first.intraday ? 'intraday' : 'quote';
   diag(formatMarketTiming(`${displaySymbol(symbol)} ${kind}`, null, Date.now() - t0), true, 'markets-ticker');
-  if (!('view' in first)) return openMarketDetail(symbol, first, force => load(false, undefined, true, force), leave, opened);
-  return openMarketCompany(first.view, provider, Promise.resolve(first), load, leave, opened, first, savedOf, t0);
+  if (!('view' in first)) return openMarketDetail(symbol, first, force => load(false, undefined, true, force), leave, opened, undefined, undefined, lookup && provider);
+  return openMarketCompany(first.view, provider, Promise.resolve(first), load, leave, opened, first, savedOf, t0, lookup?.active);
 }
 
 async function openMarketCompany(identity: CompanyRead, provider: string, first: Promise<MarketSecurity>,
   load: (company: boolean, request?: Promise<MarketSecurity>, includeIntraday?: boolean, force?: boolean) => Promise<MarketSecurity>, back: () => unknown,
-  opened: (result: MarketSecurity) => void, saved?: MarketSecurity, savedOf?: (isCompany: boolean) => MarketSecurity | undefined, startedAt = Date.now()) {
+  opened: (result: MarketSecurity) => void, saved?: MarketSecurity, savedOf?: (isCompany: boolean) => MarketSecurity | undefined,
+  startedAt = Date.now(), lookupActive?: () => boolean) {
   const symbol = identity.symbol, revision = marketsRevision;
   const notice = (message: string, result?: MarketSecurity): TickerScreen => {
     const company = companyScreenOf(identity, provider, result);
@@ -5537,21 +5619,24 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   const initialTicker = hasSaved
     ? companyScreenOf(saved.view, provider, saved)
     : notice(tr('marketsCompanyLoading', displaySymbol(symbol)));
-  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: 0, tickerView: initialTicker };
+  const overview = (ticker: TickerScreen) => Math.max(0, ticker.pages.findIndex(page => page.kind === 'overview'));
+  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: lookupActive ? overview(initialTicker) : 0, tickerView: initialTicker };
   marketCompanyScreen = screen;
   let reading = true;
   const apply = async (request: Promise<MarketSecurity>, opening = false, savedMs: number | null = null, t0 = startedAt) => {
     try {
       const next = await request;
-      if (revision !== marketsRevision) return;
+      if (revision !== marketsRevision || opening && lookupActive && !lookupActive()) return;
       diag(formatMarketTiming(`${displaySymbol(symbol)} company`, savedMs, Date.now() - t0), true, 'markets-ticker');
       if ('detail' in next) {
-        if (current === screen) await openMarketDetail(symbol, next, force => load(false, undefined, true, force), back, opening ? opened : undefined);
+        if (current === screen) await openMarketDetail(symbol, next, force => load(false, undefined, true, force), back,
+          opening ? opened : undefined, undefined, undefined, lookupActive && provider);
         return;
       }
       const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error), next);
       company.pendingPage = screen.tickerView?.pendingPage;
       screen.tickerView = company;
+      if (opening && lookupActive) screen.offset = overview(company);
       await repaintTicker(screen);
       if (opening && current === screen) opened(next);
     } finally { reading = false; }
@@ -5564,6 +5649,7 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   };
   const actions: NonNullable<TextScreen['menuActions']> = [
     { id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } },
+    ...marketLookupActions(screen, symbol, lookupActive && provider),
     // The detail page's double-click restores the company page and its data time.
     { id: MARKETS_COMPANY_DETAIL_ID, label: tr('marketsCoDetail'), run: async up => {
       const owner = current;
@@ -5584,6 +5670,34 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   await showMarketTicker(screen, actions);
   const savedMs = hasSaved ? Date.now() - startedAt : null;
   await apply(first, true, savedMs, startedAt);
+}
+
+function marketLookupActions(screen: TextScreen, symbol: string, provider?: string): NonNullable<TextScreen['menuActions']> {
+  if (!provider) return [];
+  let added = false;
+  let saving = false;
+  return [{ id: 1110, label: tr('wakeStockAdd'), run: async up => {
+    if (saving || added || currentMarketProvider() !== provider) return;
+    saving = true;
+    try {
+      const source = marketsSource();
+      const settings = await source.settings();
+      if (currentMarketProvider() !== provider) return;
+      if (!settings.watchlist.includes(symbol)) {
+        if (settings.watchlist.length >= settings.max) throw new Error('too many symbols');
+        const next = await source.saveSettings({ provider, watchlist: [...settings.watchlist, symbol] });
+        seedMarketsWatchlist(next);
+        moduleCache.delete('markets');
+        phone?.reloadMarkets();
+        void phoneHud?.refreshWatchlist();
+      }
+      added = true;
+      if (up) await show(screen);
+    } catch (error) {
+      if (up) await show(screen);
+      if (current === screen) showVoiceOff(screen, marketsErrorText((error as Error).message), true);
+    } finally { saving = false; }
+  } }];
 }
 
 // A phone tap may switch modules, which reads the watchlist once. The ticker request is shared with the card.
@@ -5640,7 +5754,8 @@ async function askAi(screen: TextScreen, up?: Up) {
   } catch (error) { if (current === owner) await aiNotice(error, cancel); }
 }
 
-async function startDefaultAiChat(back: () => void, source: AiSource | null = null, cancel: () => void = back) {
+async function startDefaultAiChat(back: () => void, source: AiSource | null = null, cancel: () => void = back,
+  question?: string, active = () => true) {
   if (aiStarting) return;
   const owner = current;
   if (!owner) return;
@@ -5648,7 +5763,7 @@ async function startDefaultAiChat(back: () => void, source: AiSource | null = nu
   aiStarting = true;
   try {
     const { engines } = await aiDesk.engines();
-    if (current !== owner || revision !== moduleRevision) return;
+    if (current !== owner || revision !== moduleRevision || !active()) return;
     const resolved = resolveAiDefault(engines, aiDefaultEngine);
     if (!resolved.engine) {
       if (wakeDispatching()) throw new Error(tr('aiNoEngines'));
@@ -5666,9 +5781,18 @@ async function startDefaultAiChat(back: () => void, source: AiSource | null = nu
     const effort = (aiChatEngineOffered || engine.id === PHONE_AI) ? engine.effort : undefined;
     const chat = await aiDesk.create(engine.id, source?.item ?? null, source?.title, model, effort, source?.phoneText);
     if (isPhoneAi(chat.id)) phone?.refreshAiChats();
-    if (current !== owner || revision !== moduleRevision) return;
+    if (current !== owner || revision !== moduleRevision || !active()) {
+      if (question) await aiDesk.delete(chat.id).catch(() => {});
+      return;
+    }
     const notice = resolved.fallback && resolved.saved ? aiDefaultFallbackLine(resolved.saved, engine.id) : undefined;
     const result = await openAi(chat.id, back, chat, notice);
+    if (result === 'opened' && question && active()) {
+      const thread = selectedThread;
+      if (thread?.handle !== 'ai:' + chat.id) return;
+      void sayToThread(thread, question).catch(() => diag('Hey Jarvis: AI Chat question failed', true, 'wake-word'));
+      return true;
+    }
     if (result !== 'failed') return;
     if ((chat.history?.length ?? 0) > 0 || chat.pending || chat.working) return;
     await aiDesk.delete(chat.id).catch(e => diag((e as Error).message));
@@ -5901,7 +6025,8 @@ async function openAi(id: string, back: () => void, known?: AiDetail, notice?: s
       if (snapshot !== chat) t.model = aiPanelModel(aiStatusModel(snapshot));
       const activityState = snapshot.working ? 'working' : 'waiting';
       const transcript = aiTranscript(snapshot, showEngineChange);
-      return { ...transcript, model: t.model, aiModelLabel: aiStatusModel(snapshot), aiSources: aiContextSources(snapshot), activityState, reportedSeconds: snapshot.elapsedSeconds,
+      return { ...transcript, model: t.model, aiModelLabel: aiStatusModel(snapshot), aiSources: aiContextSources(snapshot),
+        aiDraftSaved: snapshot.draftSaved === true, activityState, reportedSeconds: snapshot.elapsedSeconds,
         activityLabel: readerStatus(activityState, 0, 0, true) };
     };
     const source = { title: t.title, coding: t, load,
@@ -6159,7 +6284,8 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   const owner = current;
   const revision = moduleRevision;
   const fontRevision = listFontRevision;
-  const active = () => current === owner && revision === moduleRevision && fontRevision === listFontRevision;
+  const view = newsViewPrefs;
+  const active = () => current === owner && revision === moduleRevision && fontRevision === listFontRevision && view === newsViewPrefs;
   const refresh = { id: 1001, label: tr('refresh'), run: () => readerHome() };
   // The engines can change while the app runs (Marker installed, a CLI signed in): read them again
   // in the background, as Chat does for its features; the next document's menu uses them.
@@ -6194,8 +6320,8 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     // ---- News tab: feeds or (one feed) headlines under the tab row ----
     if (lead && isNewsTab(tab)) {
       if (newsError) throw newsError;
-      const feeds = readerNewsOverview?.feeds.filter(feed => newsTabOf(feed) === tab) ?? [];
-      if (!feeds.length) {
+      const tabFeeds = readerNewsOverview?.feeds.filter(feed => newsTabOf(feed) === tab) ?? [];
+      if (!tabFeeds.length) {
         readerNewsFeeds = 0;
         return readerHome(page, selected, mounted, snapshot);
       }
@@ -6207,20 +6333,27 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         if (!active()) return;
       } catch { /* keep the last module unread */ }
       const tabRow = readerTabColumns(tabs, onlineReaderCounts(savedUnread));
-      if (feeds.length > 1) {
+      const feeds = visibleFeeds(tabFeeds, newsViewPrefs);
+      const controls = readerNewsControls(tabFeeds.length === 1 && feeds.length ? inlineNewsViewFields : feedViewFields, () => readerHome(0, 1));
+      const viewMenu = newsViewMenu(controls);
+      if (tabFeeds.length > 1 || !feeds.length) {
         const pageCount = Math.max(1, Math.ceil(feeds.length / size));
         page = Math.max(0, Math.min(page, pageCount - 1));
         const first = page * size;
         const shownFeeds = feeds.slice(first, first + size);
-        const papers = readerNewsOverview?.canMoveFeeds === true ? shownFeeds.map(({ id, name }, index) => ({
+        const papers = readerNewsOverview?.canMoveFeeds === true && newsViewPrefs.feedSort === 'order' && newsViewPrefs.feedFilter === 'all'
+          ? shownFeeds.map(({ id, name }, index) => ({
           id, name, first: first + index === 0, last: first + index === feeds.length - 1,
         })) : undefined;
         const body = shownFeeds.map(feedColumns);
-        const columns = [tabRow, ...body];
+        const paperLabels = body.map((row, i) => phonePaperLabels(shownFeeds[i], row.right));
+        const columns = [tabRow, ...(body.length ? body : [{ marker: '', title: tr('newsNoMatches'), right: '' }])];
         const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-          mirror: { tab, place: '', lead, papers }, count: rangeLabel(first, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
+          mirror: { tab, place: '', lead, papers, paperLabels, newsControls: controls }, count: rangeLabel(first, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
           pageJump: listPageJump(page, size, feeds.length, target => readerHome(target, readerFirstRow + lead)),
-          firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
+          firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), headings: body.length ? undefined : [1 + lead],
+          ...keepNewsRow(mounted, [undefined, ...shownFeeds.map(feed => feed.id)]),
+          menuActions: [refresh, ...phoneMenu, viewMenu],
           onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
           onNextPage: (page + 1) * size < feeds.length ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
           onPick: i => {
@@ -6242,7 +6375,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       const budget = feed.access === 'metered' || feed.teaserPaused === true;
       const headlineSize = size - Number(budget);
       let result: Awaited<ReturnType<typeof api.reader.newsList>>;
-      try { result = await api.reader.newsList(feed.id, page, headlineSize); }
+      try { result = await readNewsHeadlines(feed.id, page, headlineSize); }
       catch (e) {
         if (!mounted && active() && isUnreachable(e) && offlineUsable()) { markReaderBridgeAway(e); return readerOfflineHome(page, selected); }
         throw e;
@@ -6252,7 +6385,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       const now = Date.now();
       const head = budget ? newsListHead({ ...feed, ...result.feed, name: result.feed.name || feed.name }) : null;
       const body: SessionColumns[] = result.items.length ? result.items.map(item => markRow(headlineColumns(item, now), onPhoneCopy(item.id)))
-        : [{ marker: '', title: result.error ? tr('error', result.error) : tr('newsEmpty'), right: '' }];
+        : [{ marker: '', title: result.error ? tr('error', result.error) : noHeadlinesLabel('newsEmpty'), right: '' }];
       const headRow: SessionColumns | null = head ? { marker: '', title: head, right: '', preserveSuffix: false } : null;
       const columns = [tabRow, ...(headRow ? [headRow] : []), ...body];
       const headOffset = headRow ? 1 : 0;
@@ -6264,12 +6397,13 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         }
       };
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(headlineSize, readerFirstRow + first),
-        mirror: { tab, place: result.feed.name || feed.name, lead, headlines: mirrorNewsHeadlines(feed.id, result.items, redraw) },
+        mirror: { tab, place: result.feed.name || feed.name, lead, newsControls: controls, headlines: mirrorNewsHeadlines(feed.id, result.items, redraw) },
         count: rangeLabel(page * headlineSize, result.items.length, result.total), unread: savedUnread, omitUnread: true,
         pageJump: listPageJump(page, headlineSize, result.total, target => readerHome(target, readerFirstRow + first)),
         firstItem: first, itemCount: result.items.length, items: columns.map(compactRow),
+        ...keepNewsRow(mounted, [...Array<string | undefined>(first).fill(undefined), ...result.items.map(item => item.key)]),
         headings: [...(headRow ? [1 + lead] : []), ...(result.items.length ? [] : [1 + lead + headOffset])],
-        menuActions: [refresh, ...phoneMenu, ...newsRefetchMenu(feed.id, () => result.items[positions.reader.cursor - first - 1],
+        menuActions: [refresh, ...phoneMenu, viewMenu, ...newsRefetchMenu(feed.id, () => result.items[positions.reader.cursor - first - 1],
           () => readerHome(page, positions.reader.cursor))],
         onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
         onNextPage: result.hasMore ? () => readerHome(page + 1, readerFirstRow + first) : undefined,
@@ -7109,12 +7243,27 @@ function selectReaderTab(tab: ReaderTab) {
   positions.reader.page = 0;
   return readerHome(0, 1);
 }
-function offlineNewsCounts(feeds: ReturnType<OfflineStore['feeds']>): Pick<TabRowCounts, 'news' | 'metered'> {
-  const counts = { news: 0, metered: 0 };
-  for (const feed of feeds) counts[newsTabOf(feed)] += feed.headlines.filter(headline => {
+function offlineFeedUnread(feed: OfflineFeed): number {
+  return feed.headlines.filter(headline => {
     const copy = offlineStore?.info(headline.id);
     return copy && !copy.opened;
   }).length;
+}
+
+function offlineFeedColumns(feed: OfflineFeed): SessionColumns {
+  const row = feedColumns({ ...feed, unread: offlineFeedUnread(feed) });
+  // Keep the saved-headline total on the right for non-metered phone copies.
+  if (newsTabOf(feed) === 'news' && !feed.teaserPaused) row.right = `[${feed.headlines.length}]`;
+  return row;
+}
+
+function offlinePaperLabels(feed: OfflineFeed, full: string): PaperLabels {
+  return newsTabOf(feed) === 'metered' ? phonePaperLabels(feed, full) : [full, full];
+}
+
+function offlineNewsCounts(feeds: readonly OfflineFeed[]): Pick<TabRowCounts, 'news' | 'metered'> {
+  const counts = { news: 0, metered: 0 };
+  for (const feed of feeds) counts[newsTabOf(feed)] += offlineFeedUnread(feed);
   return counts;
 }
 
@@ -7292,6 +7441,76 @@ async function openWhenReady(id: string, returnTo?: () => void) {
 }
 
 // ---- News feeds (2026-12-07; app/src/reader-news.ts, bridge/reader-news.mjs) ----
+const feedViewFields = ['feedSort', 'feedFilter'] as const;
+const headlineViewFields = ['headlineSort', 'headlineFilter'] as const;
+const inlineNewsViewFields = [...feedViewFields, ...headlineViewFields] as const;
+
+function keepNewsRow(mounted: SessionMenuScreen | undefined, rowKeys: (string | undefined)[]) {
+  const key = mounted?.rowKeys?.[(mounted.selected ?? 0) - 1];
+  const kept = key === undefined ? -1 : rowKeys.indexOf(key);
+  return { rowKeys, ...(kept >= 0 && { keepRow: kept + 1 }) };
+}
+
+function readerNewsControls(fields: readonly NewsViewField[], redraw: () => Promise<void>): ReaderNewsControls {
+  return { fields, preferences: newsViewPrefs, apply: async changes => {
+    const next = parseNewsView({ ...newsViewPrefs, ...changes });
+    const filterChanged = next.feedFilter !== newsViewPrefs.feedFilter;
+    newsViewPrefs = next;
+    // The access choices link the two existing tabs. Other filters stay on the current tab.
+    if (filterChanged) {
+      const target = next.feedFilter === 'metered' ? 'metered' : next.feedFilter === 'subscription' || next.feedFilter === 'free' ? 'news' : null;
+      if (target && readerTabsNow().includes(target)) saveReaderTab(target);
+    }
+    void prefs.set(NEWS_VIEW_KEY, JSON.stringify(next)).catch(e => diag((e as Error).message));
+    await redraw();
+  } };
+}
+
+function newsViewMenu(controls: ReaderNewsControls) {
+  return { id: 1149, label: tr('newsSortFilter'), run: (up?: Up) => {
+    const origin = current;
+    if (!origin) return;
+    const heading = moduleButton(tr('newsSortFilter'));
+    const groups = () => showTextPicker(origin, controls.fields.map(field => tr(NEWS_VIEW_FIELDS[field])), 0, index => {
+      const field = controls.fields[index];
+      const options = Object.entries(NEWS_VIEW_OPTIONS[field]);
+      const selected = options.findIndex(([option]) => option === newsViewPrefs[field]);
+      return showTextPicker(origin, options.map(([, label]) => tr(label)), selected,
+        pick => controls.apply({ [field]: options[pick][0] }), groups, moduleButton(tr(NEWS_VIEW_FIELDS[field])));
+    }, up, heading);
+    return groups();
+  } };
+}
+
+async function readNewsHeadlines(feed: string, page: number, size: number): Promise<NewsList> {
+  const view = headlineView(newsViewPrefs);
+  if (view.sort === 'source' && view.filter === 'all') return api.reader.newsList(feed, page, size);
+  const result = await api.reader.newsList(feed, page, size, view);
+  if (result.viewApplied) return result;
+  // Bridges before the view options ignore the new query fields. Their feed listing has at most 100 rows.
+  const bulkSize = 40;
+  const first = await api.reader.newsList(feed, 0, bulkSize);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, Math.min(2, Math.ceil(first.total / bulkSize) - 1)) },
+    (_, i) => api.reader.newsList(feed, i + 1, bulkSize)));
+  const unique = new Map([...first.items, ...rest.flatMap(part => part.items)].map(item => [item.key, item]));
+  const shown = visibleHeadlines([...unique.values()], view);
+  return { ...first, items: shown.slice(page * size, (page + 1) * size), total: shown.length, hasMore: (page + 1) * size < shown.length };
+}
+
+function savedNewsHeadlines(feed: OfflineFeed, store: OfflineStore | null | undefined): NewsHeadline[] {
+  const copies = feed.headlines.filter(item => store?.has(item.id)).map(item => phoneNewsHeadline(feed.id, item, store));
+  const view = headlineView(newsViewPrefs);
+  return visibleHeadlines(copies, { ...view, sort: view.sort === 'source' ? 'newest' : view.sort });
+}
+
+function visibleOfflineFeeds(feeds: readonly OfflineFeed[]): OfflineFeed[] {
+  return visibleFeeds(feeds.map(feed => ({ ...feed, unread: offlineFeedUnread(feed),
+    ready: feed.headlines.filter(item => offlineStore?.has(item.id)).length })), newsViewPrefs);
+}
+
+const noHeadlinesLabel = (empty: 'newsEmpty' | 'offlineNewsEmpty') =>
+  tr(newsViewPrefs.headlineFilter === 'all' ? empty : 'newsNoMatches');
+
 // Eugene: full-length articles from his subscriptions, preloaded, in a list he can scroll and select; an Even Widget cannot.
 // The Reader list's 'News' row (after 'Browse PC folders') opens the headline list of the feed, or a list of feeds when there
 // are several. A headline's row: the title, and on the right the age or its state (Fetching, Failed, Preview, Subscriber).
@@ -7436,7 +7655,7 @@ async function openNews(back: () => unknown, tab: NewsTab = 'news') {
   return showNewsFeeds(state);
 }
 
-// Several feeds: one row each, '[ready/items]' on the right, newsPageSize() rows a page (2026-12-07: ten feeds overflowed the
+// Several feeds: one row each, newsPageSize() rows a page (2026-12-07: ten feeds overflowed the
 // screen with a scroll bar; Eugene: "it's okay if you have a second page"). Row 0 is never the cursor.
 async function showNewsFeeds(state: NewsView) {
   const owner = current;
@@ -7474,24 +7693,25 @@ async function showNewsFeeds(state: NewsView) {
     } }, row => { const at = repage(state.feedPage, row, size, newsPageSize()); state.feedPage = at.page; state.feedCursor = at.row; return showNewsFeeds(state); }));
 }
 
-async function showNewsList(state: NewsView): Promise<void> {
+async function showNewsList(state: NewsView, keepKey?: string): Promise<void> {
   const owner = current;
+  const view = newsViewPrefs;
   const feed = state.feed;
   if (!feed) return showNewsFeeds(state);
   const size = newsPageSize();
   // Open the phone copy before the long-press row and |P marks (online). The filter uses the same store.
   if (!bridgeAway) {
     await openOffline();
-    if (newsBrowsing !== state || current !== owner) return;
+    if (newsBrowsing !== state || current !== owner || view !== newsViewPrefs) return;
     if (phoneFilterOn(state.tab)) return showNewsListOnPhone(state, feed);
   }
   let result: NewsList;
-  try { result = await api.reader.newsList(feed.id, state.page, size); }
+  try { result = await readNewsHeadlines(feed.id, state.page, size); }
   catch (e) {
-    if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), () => leaveNews(state));
+    if (newsBrowsing === state && current === owner && view === newsViewPrefs) await newsNotice(tr('error', (e as Error).message), () => leaveNews(state));
     return;
   }
-  if (newsBrowsing !== state || current !== owner) return;
+  if (newsBrowsing !== state || current !== owner || view !== newsViewPrefs) return;
   // A page emptied since (items left the feed): the page before it.
   if (state.page > 0 && !result.items.length) {
     state.page--;
@@ -7503,9 +7723,11 @@ async function showNewsList(state: NewsView): Promise<void> {
   state.feed = newsFeedDetails({ ...feed, ...result.feed });
   const head = newsListHead(state.feed);
   const columns: SessionColumns[] = result.items.length ? result.items.map(item => markRow(headlineColumns(item, now), onPhoneCopy(item.id)))
-    : [{ marker: '', title: result.error ? tr('error', result.error) : tr('newsEmpty'), right: '' }];
+    : [{ marker: '', title: result.error ? tr('error', result.error) : noHeadlinesLabel('newsEmpty'), right: '' }];
   const items = [head, ...columns.map(compactRow)];
-  const cursor = !result.items.length ? -1 : state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
+  const kept = keepKey ? result.items.findIndex(item => item.key === keepKey) : -1;
+  const cursor = kept >= 0 ? kept + 1
+    : !result.items.length ? -1 : state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
   state.cursor = cursor;
   const stay = async () => {};
   const screen: Screen = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 1],
@@ -7524,16 +7746,21 @@ async function showNewsList(state: NewsView): Promise<void> {
       void openNewsItem(state, headline);
     } };
   const refreshHeadlines = () => { state.cursor = screen.selected ?? 1; return showNewsList(state); };
+  const controls = readerNewsControls(headlineViewFields, () => { state.page = 0; state.cursor = 1; return showNewsList(state); });
   screen.menuActions = newsPhoneMenu(state);
   withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showNewsList(state); });
-  screen.menuActions?.push(...newsRefetchMenu(feed.id, () => result.items[(screen.selected ?? 0) - 1], refreshHeadlines));
+  screen.menuActions?.push(...newsRefetchMenu(feed.id, () => result.items[(screen.selected ?? 0) - 1], refreshHeadlines), newsViewMenu(controls));
   publishReaderMirror(state.tab, result.feed.name || feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: result.items.length,
     headlines: mirrorNewsHeadlines(feed.id, result.items, () => current === screen ? refreshHeadlines() : undefined),
-    pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
+    pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '', true, controls);
   await show(screen);
   // Articles being fetched change state on the bridge: read again in place while this list is on screen.
   if (result.items.some(item => item.state === 'fetching')) {
-    setTimeout(() => { if (current === screen && newsBrowsing === state && !screen.paging) void showNewsList(state); }, NEWS_POLL_MS);
+    setTimeout(() => {
+      if (current !== screen || newsBrowsing !== state || screen.paging) return;
+      state.cursor = screen.selected ?? 1;
+      void showNewsList(state, result.items[state.cursor - 1]?.key);
+    }, NEWS_POLL_MS);
   }
 }
 
@@ -7553,17 +7780,18 @@ async function showNewsListOnPhone(state: NewsView, feed: OfflineFeedDetails): P
   const owner = current;
   const store = offlineStore;
   const stored = store?.feeds().find(entry => entry.id === feed.id);
-  const headlines = (stored?.headlines ?? []).filter(h => store?.has(h.id)).sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
+  const headlines = stored ? savedNewsHeadlines(stored, store) : [];
+  const controls = readerNewsControls(headlineViewFields, () => { state.page = 0; state.cursor = 1; return showNewsList(state); });
   const size = newsPageSize();
   state.page = Math.max(0, Math.min(state.page, Math.max(1, Math.ceil(headlines.length / size)) - 1));
   const first = state.page * size;
-  const shown = headlines.slice(first, first + size).map(h => phoneNewsHeadline(feed.id, h, store));
+  const shown = headlines.slice(first, first + size);
   const now = Date.now();
   // The paper's own head (budget included) is not known here; the name is, and the mark must fit beside it.
   const head = markHead(newsListHead(feed), true);
   const columns: SessionColumns[] = shown.length
     ? shown.map(h => markRow(headlineColumns(h, now), true))
-    : [{ marker: '', title: tr('offlineNewsEmpty'), right: '' }];
+    : [{ marker: '', title: noHeadlinesLabel('offlineNewsEmpty'), right: '' }];
   const items = [head, ...columns.map(compactRow)];
   const cursor = !shown.length ? -1 : state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
   state.cursor = cursor;
@@ -7584,14 +7812,14 @@ async function showNewsListOnPhone(state: NewsView, feed: OfflineFeedDetails): P
       state.cursor = i;
       void openDocument(infoToItem(info), backToList, false, () => refetchNewsOnGlasses(feed.id, headline, backToList));
     },
-    menuActions: newsPhoneMenu(state) };
+    menuActions: [...newsPhoneMenu(state), newsViewMenu(controls)] };
   const refresh = () => { state.cursor = screen.selected ?? 1; return showNewsList(state); };
   screen.menuActions?.push(...newsRefetchMenu(feed.id, () => shown[(screen.selected ?? 0) - 1], refresh));
   withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showNewsList(state); });
   if (newsBrowsing !== state || current !== owner) return;
   publishReaderMirror(state.tab, feed.name, mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: shown.length,
     headlines: mirrorNewsHeadlines(feed.id, shown, () => current === screen ? refresh() : undefined),
-    pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
+    pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '', true, controls);
   await show(screen);
 }
 
@@ -10323,6 +10551,10 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
             screen.aiSources = sources;
             statusChanged = true;
           }
+          if (screen.aiDraftSaved !== (chat.draftSaved === true)) {
+            screen.aiDraftSaved = chat.draftSaved === true;
+            statusChanged = true;
+          }
           if (statusChanged) {
             await inputHint();
             if (current !== screen) return;
@@ -10479,6 +10711,11 @@ const MAX_REC_SEC = 60;
 const WAKE_WORD_KEY = 'wake-word-enabled';
 const WAKE_FOLLOW_UP_KEY = 'wake-follow-up';
 const WAKE_IDLE_ANIM_KEY = 'wake-idle-anim';
+const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
+const WAKE_CHAT_FALLBACK_KEY = 'wake-chat-fallback';
+let wakeUnderstanding: Understanding = 'local';
+let wakeIntentReady = false;
+let wakeChatFallback = false;
 let wakeEnabled = false;
 let wakeIdleAnimOn = true;
 let wakeReady = false;
@@ -10509,9 +10746,34 @@ let wakeChatterTimer: ReturnType<typeof setTimeout> | undefined;
 let wakeChatterUntil = 0;
 const wakeReaderRows = new WeakMap<SessionColumns, { tabs: ReaderTab[]; selected: ReaderTab; counts: TabRowCounts; flags: Partial<PhoneOnly> }>();
 let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.items; tiles: WakeTile[]; texts: WakeText[]; targets: WakeTarget[];
-  actionHint?: string; writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
+  targetLabels: string[]; actionHint?: string; writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
+type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; timer?: ReturnType<typeof setTimeout>;
+  run: (index: number, active: () => boolean) => Promise<boolean | void>; labels: string[] };
+let wakeChoice: WakeChoice | undefined;
 
-const wakeHomeOn = () => wakeReady && wakeEnabled;
+const phoneWakeAvailable = () => wakeUnderstanding === 'openrouter' && !wakeReady && phoneAiAvailable()
+  && !['off', 'bridge'].includes(phoneAi.transcriber ?? '');
+
+function renderVoiceUnderstanding() {
+  const local = document.getElementById('wake-understanding-local') as HTMLOptionElement | null;
+  if (local) local.disabled = !wakeIntentReady;
+  const hint = $('wake-understanding-hint');
+  if (hint) hint.textContent = tr(wakeUnderstanding === 'local'
+    ? wakeIntentReady ? 'wakeIntentLocalHint' : 'wakeIntentLocalUnavailable'
+    : wakeUnderstanding === 'openrouter'
+      ? phoneAiAvailable() ? 'wakeIntentRouterHint' : 'wakeIntentRouterKey'
+      : 'wakeIntentOffHint');
+  const talk = $('wake-phone-talk') as HTMLButtonElement | null;
+  if (talk) {
+    talk.hidden = !phoneWakeAvailable();
+    talk.disabled = wakeWord.phase() !== 'idle' && wakeWord.phase() !== 'unavailable';
+  }
+  const fallback = $('wake-chat-fallback') as HTMLInputElement | null;
+  if (fallback) fallback.disabled = wakeUnderstanding === 'off';
+}
+
+const wakeHomeOn = () => wakeReady && wakeEnabled || phoneWakeAvailable()
+  && ['command', 'transcribing', 'followup'].includes(wakeWord.phase());
 
 function wakeListHeadLeft(text: string): string {
   if (!wakeHomeOn()) return text;
@@ -10613,8 +10875,15 @@ function closeManualMic() {
 const wakeWord = createWakeWord({
   mic: wakeMic,
   packet: (...args) => api.wakeWord(...args),
-  transcribe: async (pcm, preview) => (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000)).text.trim(),
-  followUpMs: () => wakeFollowUpReady ? wakeFollowUpSeconds * 1000 : 0,
+  transcribe: async (pcm, preview) => {
+    await wakeCue;
+    if (!wakeReady && !pcm.some(sample => sample !== 0)) return '';
+    const prompt = wakeChoice ? wakeVocabulary(new Set(['stop']), wakeChoice.labels.length)
+      : wakePrompt ? wakeVocabulary(wakeIntentScreen(wakePrompt).commands, wakePrompt.targets.length) : undefined;
+    return (wakeReady ? (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000, prompt)).text
+      : await wakeDeadline(phoneAi.transcribe(pcm, prompt), 25_000, 'Phone transcription timed out')).trim();
+  },
+  followUpMs: () => wakeFollowUpReady ? wakeChoice ? 12_000 : wakeFollowUpSeconds * 1000 : 0,
   followTick: updateWakeFollowCaption,
   caption: text => {
     const ready = wakeCue;
@@ -10797,11 +11066,11 @@ function wakePauseReason(): Key | undefined {
     || (current.kind === 'text' && current.voice)) return 'wakePausedBusy';
 }
 function reconcileWakeWord() {
-  if (headMotionSession && (!wakeForeground() || glassesAway())) {
+  if (headMotionSession && motionPause(headMotionSession.mounting)) {
     const previous = stopHeadMotionTest();
     if (previous) current = headMotionRestore = previous;
   }
-  if (headMotionRestore && wakeForeground() && !glassesAway()) {
+  if (headMotionRestore && !motionPause()) {
     const previous = headMotionRestore;
     headMotionRestore = undefined;
     if (current === previous) resumeHeadMotionPage(previous);
@@ -10809,6 +11078,8 @@ function reconcileWakeWord() {
   syncHeadMotionHud();
   const allowed = wakeEnabled && wakeReady && !wakePauseReason();
   wakeWord.update(allowed);
+  if (wakePauseReason() && !wakeReady && wakeWord.phase() !== 'idle') wakeWord.interrupt();
+  if (wakeChoice && wakePauseReason()) void finishWakeChoice(wakeChoice, -1);
   const mode = wakeBattery.mode();
   if ((mode === 'on' && !allowed) || (mode === 'off' && (wakeEnabled || !wakeForeground() || wakeGlassesDisconnected() || glassesAway()))) {
     wakeBattery.interrupt();
@@ -10818,8 +11089,10 @@ function reconcileWakeWord() {
 }
 
 function renderWakeStatus() {
+  renderVoiceUnderstanding();
   batteryLog.observe();
   const phase = wakeWord.phase();
+  const manual = phoneWakeAvailable() && phase !== 'idle';
   const listening = phase === 'listening' || phase === 'followup';
   const follow = phase === 'followup' && wakeFollowSeconds !== undefined ? wakeFollowLabel(wakeFollowSeconds) : tr('wakeListening');
   const badge = $('wake-indicator');
@@ -10830,9 +11103,9 @@ function renderWakeStatus() {
   }
   const note = $('wake-status');
   if (note) {
-    note.hidden = !wakeEnabled;
-    note.classList.toggle('wake-alert', wakeEnabled && (!wakeReady || phase === 'unavailable' || phase === 'idle'));
-    note.textContent = listening ? follow : tr(!wakeReady || phase === 'unavailable' ? 'wakeUnavailable'
+    note.hidden = !wakeEnabled && !manual;
+    note.classList.toggle('wake-alert', phase === 'unavailable' || wakeEnabled && !manual && (!wakeReady || phase === 'idle'));
+    note.textContent = listening ? follow : tr(!wakeReady && !manual || phase === 'unavailable' ? 'wakeUnavailable'
       : phase === 'command' ? 'wakeSpeak'
       : phase === 'transcribing' ? 'transcribing' : phase === 'starting' ? 'connConnecting' : wakePauseReason() ?? 'wakePaused');
   }
@@ -10886,7 +11159,7 @@ function wakeRowTitle(screen: SessionMenuScreen, row: number, title: string, num
   return number ? `${number}. ${title}` : title;
 }
 
-function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => number): WakeListNumbers {
+function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget, label?: string) => number): WakeListNumbers {
   const numbered: WakeListNumbers = { rows: new Map(), tabs: new Map() };
   const tabs = screen.columns && wakeReaderRows.get(screen.columns[0]);
   const addTabs = () => {
@@ -10894,7 +11167,7 @@ function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => nu
     for (const tab of tabs.tabs) numbered.tabs.set(tab, add(() => {
       closeReaderTabStrip(screen);
       if (tab !== readerTab) return selectReaderTab(tab);
-    }));
+    }, tab));
   };
   if (screen.readerTabChoice !== undefined) { addTabs(); return numbered; }
   const first = !screen.fine && screen.compat && plainList(screen) ? plainListStart(screen.selected ?? 0) : 0;
@@ -10908,7 +11181,8 @@ function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => nu
     if (!listRowSelectable(screen, row) || (row === 0 && screen.pickHead && !screen.module) ||
         (row === screen.items.length - 1 && screen.statusRow)) continue;
     if (row === 0 && screen.module && modules.length < 2) continue;
-    numbered.rows.set(row, add(() => pickGlassListRow(screen, row)));
+    // Settings and picker labels are app UI. A session, document or mail title can be private.
+    numbered.rows.set(row, add(() => pickGlassListRow(screen, row), row === 0 ? 'Module picker' : undefined));
   }
   return numbered;
 }
@@ -10922,27 +11196,32 @@ function wakeNativeText(screen: SessionMenuScreen, numbered: WakeListNumbers): [
   return result;
 }
 
-function wakeHudTiles(tiles: number[][], add: (run: WakeTarget) => number) {
+function wakeHudTiles(tiles: number[][], add: (run: WakeTarget, label?: string) => number) {
   const { report } = hudHome.frame(inkLevel);
   const rail = report.slots.find(slot => slot.kind === 'modules');
   if (!rail) return tiles;
   const labels = hudHome.data().modules as string[];
   const [left, top, right, bottom] = rail.box;
-  const step = (right - left) / modules.length;
+  const vertical = (bottom - top) > (right - left);
+  const step = (vertical ? bottom - top : right - left) / modules.length;
   const marks = modules.map((module, i) => {
     const target = report.texts.find(text => text.slot === rail.id && text.text === labels[i]);
+    const y0 = target?.y0 ?? (vertical ? top + step * i : top);
+    const y1 = target?.y1 ?? (vertical ? top + step * (i + 1) : bottom);
+    if (vertical) {
+      return { number: add(() => openFromHud(module), module), x: right + 8, y: Math.round((y0 + y1) / 2 - 7) };
+    }
     const x = target ? (target.x0 + target.x1) / 2 : left + step * (i + 0.5);
-    const y0 = target?.y0 ?? top, y1 = target?.y1 ?? bottom;
-    return { number: add(() => openFromHud(module)), x, y: y0 >= 16 ? y0 - 15 : y1 + 3 };
+    return { number: add(() => openFromHud(module), module), x, y: y0 >= 16 ? y0 - 15 : y1 + 3 };
   });
   const night = hudHome.isNight();
   const ink = night || inkLevel <= HUD_CRISP_START ? hudMaskInk(inkLevel, night) : glassPixels([255])[0];
   return markWakeTiles(tiles, marks, ink);
 }
 
-function wakeTextActions(screen: TextScreen, add: (run: WakeTarget) => number) {
+function wakeTextActions(screen: TextScreen, add: (run: WakeTarget, label?: string) => number) {
   const labels: string[] = [];
-  const addAction = (label: string, run: WakeTarget) => labels.push(`${add(run)} ${label}`);
+  const addAction = (label: string, run: WakeTarget) => labels.push(`${add(run, label)} ${label}`);
   const reader = screen.reader;
   const actions = reader instanceof ChatReader ? chatPageActions(screen) : [];
   if (reader instanceof ChatReader && actions.length) {
@@ -10959,7 +11238,11 @@ function sameWakePixels(a: ArrayLike<number>, b: ArrayLike<number>) {
 }
 
 async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>) {
-  const add = (run: WakeTarget) => { prompt.targets.push(run); return prompt.targets.length; };
+  const add = (run: WakeTarget, label = '') => {
+    prompt.targets.push(run);
+    prompt.targetLabels.push(label.slice(0, 80));
+    return prompt.targets.length;
+  };
   const owner = prompt.owner;
   let texts: [string, string][] = [];
   let tiles: number[][] | undefined;
@@ -10970,8 +11253,12 @@ async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>) {
       tiles = glassTiles(fineListTiles(model, owner.fine, INK_MAX, owner.selected ?? 0, owner.menuFrame ?? 0));
     } else texts = wakeNativeText(owner, numbered);
   } else if (owner.hud && isTwoBandHud(owner)) {
-    for (const module of modules) add(() => openFromHud(module));
+    for (const module of modules) add(() => openFromHud(module), module);
     owner.twinWakeNumbered = true;
+  } else if (owner.hud && isCustomTileHud() && prompt.tiles.length === hudTileDefs().length) {
+    const defs = hudTileDefs();
+    const full = composeHudTiles(prompt.tiles.map(tile => tile.base!), defs);
+    tiles = sliceHudTiles(wakeHudTiles(full, add), defs);
   } else if (owner.hud && prompt.tiles.length === 4) {
     tiles = wakeHudTiles(prompt.tiles.map(tile => tile.base!), add);
   } else {
@@ -11094,25 +11381,50 @@ function clearWakeCaption(restoreSteady = true) {
           showPrismJarvis(owner, caption.page, listening ? { mode: 'listening' } : undefined);
           return;
         }
-        const tile2Entry = caption.tiles.find(t => t.name === 'fine-2');
+        const defs = hudTileDefs();
+        const custom = isCustomTileHud();
+        const jIdx = singleTileJarvisIndex();
+        const tile2Entry = caption.tiles.find(t => t.name === defs[jIdx].containerName);
         const cleanBase2 = owner.jarvisBaseTile2 ?? tile2Entry?.base;
         if (cleanBase2) {
-          const bases: number[][] = FINE_TILES.map((_, i) => {
-            const found = caption.page.find(it => it.name === `fine-${i}`);
-            return i === 2 ? cleanBase2 : (found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(41472).fill(0));
-          });
+          const bases: number[][] = custom
+            ? composeHudTiles(defs.map((tile, i) => {
+                if (i === jIdx) return cleanBase2;
+                const found = caption.page.find(it => it.name === tile.containerName);
+                return found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(tile.width * tile.height).fill(0);
+              }), defs)
+            : FINE_TILES.map((_, i) => {
+                const found = caption.page.find(it => it.name === `fine-${i}`);
+                return i === 2 ? cleanBase2 : (found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(41472).fill(0));
+              });
+          const pickTile = (painted: number[][]) => (custom ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
           const animator = ensureSingleTileJarvisAnimator(owner);
-          if (wasOpen && restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening') {
+          const styleId = hudHome.style().id;
+          const hideIdle = hudJarvisHideWhenIdle(styleId);
+          const frameMs = hudJarvisFrameMs(styleId);
+          if (hideIdle) {
+            animator.stopLoop();
+            jarvisLoopMode = undefined;
+            if (wasOpen) {
+              const closeFrames = [
+                pickTile(hudHome.paintJarvis(bases, { mode: 'live', text: '' }, VECTOR_LEDGER_JARVIS_CLOSE_STEPS[0], inkLevel, false, ++jarvisIrisFrame, true)),
+                cleanBase2,
+              ];
+              animator.animate(closeFrames, { frameMs });
+            } else {
+              animator.sendImmediate(cleanBase2);
+            }
+          } else if (wasOpen && restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening') {
             const closeFrames = VECTOR_LEDGER_JARVIS_CLOSE_STEPS.map(p => {
               const f = wakeIdleAnimOn ? ++jarvisIrisFrame : 0;
-              return hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, f, wakeIdleAnimOn)[2];
+              return pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, f, wakeIdleAnimOn));
             });
-            animator.animate(closeFrames);
+            animator.animate(closeFrames, { frameMs });
           } else {
             animator.stopLoop();
             jarvisLoopMode = undefined;
             const target2 = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening'
-              ? hudHome.paintJarvis(bases, { mode: 'listening' }, 0, inkLevel, false, wakeIdleAnimOn ? jarvisIrisFrame : 0, wakeIdleAnimOn)[2]
+              ? pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, 0, inkLevel, false, wakeIdleAnimOn ? jarvisIrisFrame : 0, wakeIdleAnimOn))
               : cleanBase2;
             animator.sendImmediate(target2);
           }
@@ -11215,7 +11527,9 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
     }
 
     // 1. Pixel pages (pixel lists, pixel text pages, Markets detail, HUD)
-    const images = FINE_TILES.map((_, i) => page.find(item => item.name === `fine-${i}`));
+    const customHud = owner?.kind === 'text' && !!owner.hud && isCustomTileHud();
+    const captionDefs = customHud ? hudTileDefs() : FINE_TILE_IDS;
+    const images = captionDefs.map(tile => page.find(item => item.name === tile.containerName));
     if (images.every(img => img?.kind === 'image' && img.data)) {
       const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
       const oldMap = new Map((caption.tiles ?? []).map(t => [t.name, t]));
@@ -11250,34 +11564,43 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
             return;
           }
-          const cleanBases = bases.slice();
-          if (owner.jarvisBaseTile2) cleanBases[2] = owner.jarvisBaseTile2;
+          const jIdx = singleTileJarvisIndex();
+          const promptTile = customHud && wakePrompt?.owner === owner && !wakePrompt.closing
+            ? wakePrompt.tiles.find(t => t.name === captionDefs[jIdx].containerName)?.painted
+            : undefined;
+          const cleanMounted = bases.slice();
+          if (promptTile) cleanMounted[jIdx] = promptTile;
+          else if (owner.jarvisBaseTile2) cleanMounted[jIdx] = owner.jarvisBaseTile2;
+          const cleanFull = customHud ? composeHudTiles(cleanMounted, captionDefs) : cleanMounted;
+          const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, captionDefs)[jIdx] : painted[2]);
           const animator = ensureSingleTileJarvisAnimator(owner);
-          animator.noteExternalTile(fineImgs[2].data);
+          const frameMs = hudJarvisFrameMs(hudHome.style().id);
+          animator.noteExternalTile(fineImgs[jIdx].data);
           let finalTile2: number[];
           if (!owner.singleTileJarvisOpen) {
             owner.singleTileJarvisOpen = true;
             const openFrames = VECTOR_LEDGER_JARVIS_OPEN_STEPS.map(p => {
               const f = jarvisState.mode === 'final' ? 0 : ++jarvisIrisFrame;
-              return hudHome.paintJarvis(cleanBases, jarvisState, p, inkLevel, false, f, true)[2];
+              return pickTile(hudHome.paintJarvis(cleanFull, jarvisState, p, inkLevel, false, f, true));
             });
             finalTile2 = openFrames[openFrames.length - 1];
-            animator.animate(openFrames);
+            animator.animate(openFrames, { frameMs });
           } else {
             const f = jarvisState.mode === 'final' ? 0 : ++jarvisIrisFrame;
             if (jarvisState.mode === 'final') {
               animator.stopLoop();
               jarvisLoopMode = undefined;
             }
-            finalTile2 = hudHome.paintJarvis(cleanBases, jarvisState, 1, inkLevel, false, f, true)[2];
+            finalTile2 = pickTile(hudHome.paintJarvis(cleanFull, jarvisState, 1, inkLevel, false, f, true));
             animator.sendImmediate(finalTile2);
           }
           syncSingleTileJarvisLoop();
-          caption.tiles = [{ ...fineImgs[2], base: cleanBases[2], painted: finalTile2 }];
+          caption.tiles = [{ ...fineImgs[jIdx], base: owner.jarvisBaseTile2 ?? cleanMounted[jIdx], painted: finalTile2 }];
           if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
           return;
         }
-        nextTiles = hudHome.paintJarvis(bases, jarvisState, undefined, inkLevel);
+        const painted = hudHome.paintJarvis(customHud ? composeHudTiles(bases, captionDefs) : bases, jarvisState, undefined, inkLevel);
+        nextTiles = customHud ? sliceHudTiles(painted, captionDefs) : painted;
       } else if (owner?.kind === 'list' && owner.fine) {
         const line = formatWakeHomeText(heard, result, 256, fineMeasure(owner.fine));
         nextTiles = paintPixelListWakeHome(bases, owner.fine, line, inkByte(), dim, inkLevel);
@@ -11294,7 +11617,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
       }
       if (nextTiles) {
         const updated: WakeTile[] = [];
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < fineImgs.length; i++) {
           if (current !== owner || glassesState.items !== page) return;
           const img = fineImgs[i];
           const prev = oldMap.get(img.name);
@@ -11357,6 +11680,58 @@ function wakeFollowSecondsUnit(seconds: number) {
 
 function wakeFollowLabel(seconds: number) {
   return `${tr('wakeListening')} · ${wakeFollowSecondsUnit(seconds)}`;
+}
+
+function runPowerLevelEasterEgg(owner: TextScreen, value: number) {
+  clearTimeout(wakeCaptionTimer);
+  const page = glassesState.items;
+  return queueWakeCaption(async () => {
+    if (current !== owner || glassesState.items !== page || owner.hudPage !== page) return;
+    if (!isSingleTileJarvis(owner) || !hudJarvisSupportsPower(hudHome.style().id)) return;
+    const customHud = isCustomTileHud();
+    const defs = customHud ? hudTileDefs() : FINE_TILE_IDS;
+    const images = defs.map(tile => page.find(item => item.name === tile.containerName));
+    if (!images.every(img => img?.kind === 'image' && img.data)) return;
+    const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
+    const jIdx = singleTileJarvisIndex();
+    const cleanMounted = fineImgs.map((img, i) => (i === jIdx && owner.jarvisBaseTile2 ? owner.jarvisBaseTile2 : Array.from(img.data)));
+    const cleanFull = customHud ? composeHudTiles(cleanMounted, defs) : cleanMounted;
+    const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
+    const frameMs = hudJarvisFrameMs(hudHome.style().id);
+    const overload = value >= POWER_LEVEL_OVERLOAD;
+    const frames: number[][] = [];
+    for (const sample of powerLevelJitterSamples(8)) {
+      frames.push(pickTile(hudHome.paintJarvis(cleanFull, {
+        mode: 'live',
+        power: { phase: 'scan', value: sample },
+      }, 1, inkLevel, false, ++jarvisIrisFrame, true)));
+    }
+    const finalState: HudJarvisState = overload
+      ? { mode: 'final', power: { phase: 'overload', value, flash: true } }
+      : { mode: 'final', power: { phase: 'lock', value } };
+    if (overload) {
+      for (let i = 0; i < 6; i++) {
+        frames.push(pickTile(hudHome.paintJarvis(cleanFull, {
+          mode: 'live',
+          power: { phase: 'overload', value, flash: i % 2 === 0 },
+        }, 1, inkLevel, false, ++jarvisIrisFrame, true)));
+      }
+    } else {
+      frames.push(pickTile(hudHome.paintJarvis(cleanFull, finalState, 1, inkLevel, false, ++jarvisIrisFrame, true)));
+      frames.push(pickTile(hudHome.paintJarvis(cleanFull, finalState, 1, inkLevel, false, ++jarvisIrisFrame, true)));
+    }
+    const finalTile = frames[frames.length - 1];
+    owner.singleTileJarvisOpen = true;
+    owner.singleTileJarvisState = finalState;
+    const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+    caption.tiles = [{ ...fineImgs[jIdx], base: cleanMounted[jIdx], painted: finalTile }];
+    const animator = ensureSingleTileJarvisAnimator(owner);
+    animator.stopLoop();
+    jarvisLoopMode = undefined;
+    animator.noteExternalTile(fineImgs[jIdx].data);
+    animator.animate(frames, { frameMs });
+    wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, frames.length * frameMs + 2200);
+  });
 }
 
 function showWakeResult(heard: string, result: string) {
@@ -11459,6 +11834,10 @@ function wakePhaseChanged(phase: WakePhase) {
   syncHudIrisLoops();
   if (!openingCue && !wakePrompt && current?.kind === 'text' && current.hud) void repaintHud(current);
   if (phase === 'listening' && !wakePrompt && !wakeCaption) void paintWakeSteadyHome();
+  if (wakeChoice) {
+    if ((phase === 'idle' || phase === 'unavailable') && wakeReady) void finishWakeChoice(wakeChoice, -1);
+    if (openingCue) return;
+  }
   if (openingCue) {
     wakeBattery.interrupt();
     // Returning to follow-up on the exact same mounted prompt keeps numbered targets untouched (zero flash!).
@@ -11483,11 +11862,15 @@ function wakePhaseChanged(phase: WakePhase) {
       if (owner.kind === 'list' && plainList(owner) && !owner.fine && !owner.compat) await show(owner, false, true);
       if (revision !== wakeCueRevision || current !== owner) return;
       const page = glassesState.items;
+      const customNames = owner.kind === 'text' && owner.hud && isCustomTileHud()
+        ? new Set(hudTileDefs().map(t => t.containerName))
+        : null;
       const tiles: WakeTile[] = page.flatMap(item => {
         if (item.kind !== 'image') return [];
-        return (item.name.startsWith('fine-') || item.name === 'hud-fast') && item.data ? [{ ...item, base: Array.from(item.data) }] : [];
+        return (item.name.startsWith('fine-') || item.name === 'hud-fast' || !!customNames?.has(item.name)) && item.data
+          ? [{ ...item, base: Array.from(item.data) }] : [];
       });
-      const prompt: NonNullable<typeof wakePrompt> = { owner, module: activeModule, page, tiles, texts: [], targets: [], writes: Promise.resolve() };
+      const prompt: NonNullable<typeof wakePrompt> = { owner, module: activeModule, page, tiles, texts: [], targets: [], targetLabels: [], writes: Promise.resolve() };
       wakePrompt = prompt;
       prompt.writes = paintWakeTargets(prompt);
       await prompt.writes;
@@ -11498,7 +11881,7 @@ function wakePhaseChanged(phase: WakePhase) {
     wakeCueRevision++;
     wakeCue = undefined;
     if (wakePrompt) void closeWakePrompt(wakePrompt).catch(error => diag((error as Error).message));
-    else if (wakeCaption && (phase === 'unavailable' || !wakeHomeOn() || wakePauseReason())) void clearWakeCaption(false);
+    else if (wakeCaption && (phase === 'unavailable' || !wakeHomeOn() && !wakeLastResult || wakePauseReason())) void clearWakeCaption(false);
   }
   if (phase === 'unavailable') wakeBattery.interrupt();
 }
@@ -11511,10 +11894,216 @@ function wakeOwnsTargets(screen: Screen) {
   return wakePrompt?.owner === screen && !wakePrompt.dispatching && !wakePrompt.closing;
 }
 
-async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string, inFollowUp = false) {
+function wakeIntentScreen(prompt: NonNullable<typeof wakePrompt>): IntentScreen {
+  const s = prompt.owner;
+  const allowed = new Set<VoiceJarvisId>(['recent', 'stop']);
+  if (s.kind !== 'text' || !s.keysPage || !s.keysVoice) allowed.add('commands');
+  if (s.menuActions?.length && !(s.kind === 'list' && s.textPicker)) allowed.add('menu');
+  const hud = s.kind === 'text' && !!s.hud;
+  if (!hud) { allowed.add('back'); allowed.add('hud'); }
+  for (const id of modules) allowed.add(id);
+  if (modules.length > 1 && !modulePending) { allowed.add('nextModule'); allowed.add('previousModule'); }
+  if (modules.includes('ai')) allowed.add('newChat');
+  if (prompt.targets.length) allowed.add('select');
+  if (s.menuActions?.some(action => action.id === 1001)) allowed.add('refresh');
+  let lastPage: number | undefined;
+  let page: string;
+  if (s.kind === 'list') {
+    if (s.onNextPage && !s.paging) allowed.add('next');
+    if (s.onPreviousPage && !s.paging) allowed.add('previous');
+    lastPage = s.pageJump?.last === undefined ? undefined : s.pageJump.last + 1;
+    page = s.textPicker ? 'picker' : s.module ? 'module list' : 'list';
+  } else {
+    const doc = s.reader instanceof DocReader ? s.reader : undefined;
+    if (!s.voice && (s.hud || s.reader?.coding || s.reader?.refreshOnEnd)) allowed.add('refresh');
+    if (!s.voice && s.reader?.mail && activeModule === 'email') { allowed.add('archive'); allowed.add('star'); }
+    if (!s.voice && doc?.real && doc.structure) allowed.add('percent');
+    const readerCount = s.reader && !s.voice ? readerLayout(s).length : undefined;
+    lastPage = s.tickerView?.pages.length ?? (s.sharePage ? sharePages(s).length : undefined)
+      ?? (doc?.structure?.pages.length || undefined)
+      ?? readerCount;
+    const offset = s.pageTarget ?? s.offset ?? 0;
+    const renderedCount = readerCount ?? lastPage;
+    if (s.keysPage && !s.keysVoice || s.imageView || s.comparison || (renderedCount !== undefined && offset + 1 < renderedCount)) allowed.add('next');
+    if (s.keysPage && s.keysVoice || s.imageView || s.comparison || offset > 0) allowed.add('previous');
+    page = hud ? 'HUD home' : s.tickerView ? 'stock detail' : s.imageView ? 'image' : s.reader?.mail ? 'open mail'
+      : doc ? 'document' : s.keysPage ? 'command help' : s.reader ? 'reader page' : 'text page';
+  }
+  if (lastPage && lastPage > 1) allowed.add('page');
+  const targets = prompt.targetLabels;
+  return { module: hud ? 'hud' : prompt.module, page, commands: allowed, targets, lastPage };
+}
+
+function clearWakeChoice(choice: WakeChoice) {
+  if (wakeChoice !== choice) return;
+  clearTimeout(choice.timer);
+  wakeChoice = undefined;
+}
+
+async function finishWakeChoice(choice: WakeChoice, index: number, voiceActive?: () => boolean) {
+  const { prompt, picker } = choice;
+  if (wakeChoice !== choice || current !== picker) return false;
+  clearWakeChoice(choice);
+  if (!voiceActive) wakeWord.interrupt();
+  const revision = connectionRevision;
+  const moduleAtPick = activeModule;
+  await show(prompt.owner, false, true);
+  if (prompt.owner.kind === 'text' && prompt.owner.hud && current === prompt.owner) hudHome.start();
+  const valid = () => (!voiceActive || voiceActive()) && revision === connectionRevision
+    && !wakePauseReason() && (wakeEnabled || phoneWakeAvailable());
+  if (index < 0 || !valid() || current !== prompt.owner || activeModule !== moduleAtPick) return false;
+  // The picker replaced the page. The numbered actions still refer to the
+  // captured owner, never to the picker's rows or a later module screen.
+  wakePrompt = { ...prompt, page: glassesState.items, closing: false, dispatching: false,
+    tiles: [], texts: [], writes: Promise.resolve() };
+  wakeCue = undefined;
+  return choice.run(index, valid);
+}
+
+async function offerWakeChoice(prompt: NonNullable<typeof wakePrompt>, labels: string[],
+  active: () => boolean, run: WakeChoice['run']) {
+  await closeWakePrompt(prompt);
+  if (!active() || current !== prompt.owner) return false;
+  const choice: WakeChoice = { prompt, labels, run };
+  wakeChoice = choice;
+  const opened = showTextPicker(prompt.owner, labels.map((label, i) => `${i + 1}. ${label}`), 0,
+    i => finishWakeChoice(choice, i), () => finishWakeChoice(choice, -1), tr('wakeIntentConfirm'));
+  // show() sets current before painting. The picker must own all ring input.
+  choice.picker = current ?? undefined;
+  await opened;
+  if (!active() || wakeChoice !== choice || current !== choice.picker) {
+    clearWakeChoice(choice);
+    return false;
+  }
+  choice.timer = setTimeout(() => { void finishWakeChoice(choice, -1); }, 12_000);
+  return true;
+}
+
+function wakeIntentLabel(command: WakeCommand | 'FALLBACK_CHAT') {
+  if (command === 'FALLBACK_CHAT') return tr('wakeIntentChat');
+  if (typeof command === 'string') {
+    const index = VOICE_JARVIS_ORDER.indexOf(command as VoiceJarvisId);
+    if (index >= 0) return tr('voiceJarvisRows').split('\n')[index];
+  }
+  return wakeCommandLabel(command);
+}
+
+async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof wakePrompt>, active: () => boolean) {
+  const source = marketsSource(), provider = currentMarketProvider(), revision = marketsRevision;
+  const valid = () => active() && wakePrompt === prompt && current === prompt.owner && !prompt.closing
+    && provider === currentMarketProvider() && revision === marketsRevision && !wakePauseReason();
+  const open = async (match: MarketMatch, alive: () => boolean) => {
+    const origin = wakePrompt;
+    if (!origin || !alive() || provider !== currentMarketProvider() || revision !== marketsRevision) return false;
+    origin.dispatching = true;
+    try {
+      if (activeModule !== 'markets') { selectModule('markets'); cancelModuleSwitch(); }
+      const stillValid = () => alive() && wakePrompt === origin && !origin.closing && !wakePauseReason();
+      await openMarketSecurity(match.symbol, () => marketsHome(), undefined, undefined, { view: lookup.view, name: match.name, active: stillValid });
+      const opened = current !== origin.owner && stillValid();
+      if (!opened && current === origin.owner && activeModule !== origin.module) { selectModule(origin.module); cancelModuleSwitch(); }
+      if (wakePrompt === origin) await closeWakePrompt(origin, true);
+      if (opened) void showWakeResult('', displaySymbol(match.symbol));
+      return opened;
+    } catch (error) {
+      if (wakePrompt === origin) await closeWakePrompt(origin, true);
+      if (alive() && current === origin.owner) {
+        if (activeModule !== origin.module) { selectModule(origin.module); cancelModuleSwitch(); }
+        void showWakeResult('', marketsErrorText((error as Error).message));
+      }
+      return false;
+    } finally { origin.dispatching = false; }
+  };
+  try {
+    const rows = modules.includes('markets') && source.lookup ? await source.lookup(lookup, provider) : [];
+    if (!valid()) return false;
+    const matches = rankedMarketMatches(lookup, rows);
+    if (matches.length > 1) return offerWakeChoice(prompt, matches.map(match => `${match.symbol} · ${match.name}`),
+      active, (i, alive) => open(matches[i], alive));
+    if (matches.length === 1) {
+      // Switching modules changes the current module during the open.
+      return await open(matches[0], active);
+    }
+    await closeWakePrompt(prompt, true);
+    if (active()) await showWakeResult('', tr('wakeStockMissing'));
+  } catch (error) {
+    if (wakePrompt === prompt && current === prompt.owner && active()) {
+      if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
+      await closeWakePrompt(prompt, true);
+      if (active()) await showWakeResult('', marketsErrorText((error as Error).message));
+    }
+  }
+  return false;
+}
+
+async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string,
+  inFollowUp = false, resolved = false): Promise<boolean | void> {
   await wakeCue;
+  if (wakeChoice && current === wakeChoice.picker) {
+    const choice = wakeChoice;
+    const words = heard.trim().toLowerCase().replace(/[.!?]+$/, '');
+    const index = typeof command === 'object' && 'select' in command
+      ? choice.labels.length === 1 && choice.labels[0] === String(command.select) ? 0 : command.select - 1
+      : ['first', 'second', 'third'].indexOf(words);
+    if (command === 'stop' || command === 'back' || words === 'cancel') return finishWakeChoice(choice, -1, active);
+    if (index >= 0 && index < choice.labels.length) return finishWakeChoice(choice, index, active);
+    return false;
+  }
   const prompt = wakePrompt;
   if (!prompt || !active() || prompt.closing || current !== prompt.owner) return;
+  if (command && typeof command === 'object' && 'stock' in command) return runSpokenStock(command.stock, prompt, active);
+  if (!command && !failed) {
+    const target = wakeNumberCorrection(heard, prompt.targets.length);
+    if (target) return offerWakeChoice(prompt, [String(target)], active,
+      (_index, valid) => runWakeCommand({ select: target }, valid, false, '', false, true));
+  }
+  let understood = false;
+  const parsed = command;
+  const mode = wakeUnderstanding;
+  if (!resolved && !command && !failed && heard.trim()
+    && (mode === 'local' && wakeIntentReady || mode === 'openrouter' && phoneAiAvailable())) {
+    understood = true;
+    const stillCurrent = () => active() && wakePrompt === prompt && !prompt.closing && current === prompt.owner
+      && glassesState.items === prompt.page && activeModule === prompt.module && mode === wakeUnderstanding && !wakePauseReason();
+    const start = performance.now();
+    try {
+      const verdict = await understandVoice(heard, wakeIntentScreen(prompt),
+        mode === 'local' ? request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id))
+          : request => phoneAi.voiceIntent(request), wakeChatFallback && modules.includes('ai'), inFollowUp);
+      if (!stillCurrent()) return;
+      diag(`Hey Jarvis understanding ${mode} ${verdict.kind} ${Math.round(performance.now() - start)}ms`, true, 'wake-word-timing');
+      if (verdict.kind === 'confirm') return offerWakeChoice(prompt, verdict.choices.map(choice => wakeIntentLabel(choice.action!)),
+        active, (i, valid) => runWakeCommand(verdict.choices[i].action as WakeCommand, valid, false, '', false, true));
+      if (verdict.kind === 'run') {
+        if (verdict.choice.action === 'FALLBACK_CHAT') {
+          if (!wakeChatFallback) return false;
+          prompt.dispatching = true;
+          try {
+            if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
+            const sent = await startDefaultAiChat(() => { void aiHome(); }, null, undefined, heard,
+              () => active() && wakeChatFallback && wakePrompt === prompt && !prompt.closing && !wakePauseReason());
+            if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
+            if (active()) {
+              if (!sent && current === prompt.owner && activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
+              void showWakeResult('', tr(sent ? 'wakeIntentChat' : 'wakeFailed'));
+            }
+            return !!sent;
+          } catch {
+            if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
+            if (active() && current === prompt.owner) {
+              if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
+              void showWakeResult('', tr('wakeFailed'));
+            }
+            return false;
+          } finally { prompt.dispatching = false; }
+        }
+        command = verdict.choice.action;
+      }
+    } catch {
+      if (!stillCurrent()) return;
+      diag(`Hey Jarvis understanding ${mode} unavailable`, true, 'wake-word-timing');
+    }
+  }
   if (command && (typeof command !== 'object' || !('select' in command) || prompt.targets[command.select - 1])) {
     prompt.dispatching = true;
     try {
@@ -11522,10 +12111,17 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
       if (!active() || prompt.closing || current !== prompt.owner) return;
       const changed = await wakeDeadline(dispatchWakeCommand(command, prompt, active), 15_000, 'Command page load timed out');
       if (!active() || wakePrompt !== prompt) return;
-      if (changed) {
+      if (changed || changed === 0) {
         await closeWakePrompt(prompt, true);
         if (!active()) return false;
+        if (command === 'powerLevel' && prompt.owner.kind === 'text' && prompt.owner.hud
+          && isSingleTileJarvis(prompt.owner) && hudJarvisSupportsPower(hudHome.style().id)
+          && typeof changed === 'number') {
+          void runPowerLevelEasterEgg(prompt.owner, changed);
+          return true;
+        }
         void showWakeResult(heard, typeof changed === 'string' ? changed : wakeCommandLabel(command));
+        if (command === 'stop' && parsed !== 'stop') wakeWord.interrupt();
         return true;
       }
       failed = true;
@@ -11545,11 +12141,12 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
   // In the follow-up window, unrecognised nearby speech never flashes "Not a command" and never closes targets.
   if (inFollowUp && !failed) {
-    showWakeFollowChatter();
+    if (understood) void showWakeResult('', tr('wakeIntentRetry'));
+    else showWakeFollowChatter();
     return false;
   }
   // Initial wake unmatched (or failed command): clear numbered marks and show note in the home for 1.5 s without flashing.
-  const note = tr(failed ? 'wakeFailed' : 'wakeUnknown');
+  const note = tr(failed ? 'wakeFailed' : understood ? 'wakeIntentRetry' : 'wakeUnknown');
   await closeWakePrompt(prompt, true);
   if (active()) await showWakeResult('', note);
   return false;
@@ -11628,13 +12225,14 @@ async function jumpWakePage(screen: Screen, requested: number, active: () => boo
   return clampNote(target + 1);
 }
 
-async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>, active: () => boolean): Promise<boolean | string> {
+async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>, active: () => boolean): Promise<boolean | string | number> {
   const s = prompt.owner;
   const changed = () => current !== s || glassesState.items !== prompt.page;
   const remount = async () => {
     if (wakeDispatching() && wakePrompt === prompt) await show(s, false, true);
   };
   if (typeof command === 'object') {
+    if ('stock' in command) return false;
     if ('select' in command) {
       await prompt.targets[command.select - 1]();
       return true;
@@ -11648,6 +12246,12 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
   }
   switch (command) {
     case 'stop': return true;
+    case 'powerLevel': {
+      const value = randomPowerLevel();
+      if (s.kind === 'text' && s.hud && isSingleTileJarvis(s) && hudJarvisSupportsPower(hudHome.style().id)) return value;
+      const formatted = value.toLocaleString('en-US');
+      return value >= POWER_LEVEL_OVERLOAD ? `POWER LEVEL ${formatted} · OVERLOAD` : `POWER LEVEL ${formatted}`;
+    }
     case 'hud': await showHud(); return true;
     case 'next': case 'previous': {
       const step = command === 'next' ? 1 : -1;
@@ -12107,12 +12711,11 @@ function confirm(w: Workspace, p: Provider, model: string, prompt: number, label
 // keyboard is not connected"; option 1, red fill; then "it just needs to be red even if 'never connected'"):
 // off is red on every phone from the first start (Settings switch on by default; off gives quiet grey);
 // armed is a green dashed outline; working is the accent fill.
-// Its full state text is its aria-label and title; the armed text ('press any key') shows in a hint
-// under the header for the whole armed state, the working text ('tap again if keys stop') for
-// KEY_HINT_MS after keys start to arrive.
+// Its full state text is its aria-label and title. The header status stays visible while armed
+// and briefly reports when keys start or stop arriving.
 let keyState: KeyState = 'off';
 const KEY_HINT_MS = 4000;
-let keyHintTimer: ReturnType<typeof setTimeout> | undefined; // set while the working hint shows
+let keyHintTimer: ReturnType<typeof setTimeout> | undefined;
 let keyWarnOn = true; // Settings switch: red when keys stop (on unless saved 'off')
 // Keeping the screen on while the keyboard is in use (Eugene, 2026-12-02: the keys stopped the moment the
 // phone's screen went off; app/src/key-awake.ts says why only a screen kept on helps). Every key and the
@@ -12206,7 +12809,9 @@ function setKeyState(next: KeyState) {
   if (next === keyState) return;
   keyState = next;
   if (keyHintTimer !== undefined) { clearTimeout(keyHintTimer); keyHintTimer = undefined; }
-  if (next === 'working') keyHintTimer = setTimeout(() => { keyHintTimer = undefined; showKeyFocus(); }, KEY_HINT_MS);
+  if (next === 'working' || (next === 'off' && keyWarnOn)) {
+    keyHintTimer = setTimeout(() => { keyHintTimer = undefined; showKeyFocus(); }, KEY_HINT_MS);
+  }
   showKeyFocus();
 }
 function showKeyFocus() {
@@ -12227,10 +12832,10 @@ function showKeyFocus() {
   }
   const hint = document.getElementById('key-hint');
   if (!hint) return;
-  const shown = keyState === 'armed' || (keyState === 'working' && keyHintTimer !== undefined);
+  const shown = keyState === 'armed' || (keyHintTimer !== undefined && (keyState === 'working' || lookWarn));
   // Second line: how the screen is held once a key or the press has tried (wake lock, video, not available),
   // so a phone test shows which one the Even app's WebView allows.
-  const held = awakeStatus === 'wakeLock' || awakeStatus === 'video' || awakeStatus === 'none';
+  const held = keyState !== 'off' && (awakeStatus === 'wakeLock' || awakeStatus === 'video' || awakeStatus === 'none');
   hint.textContent = shown ? (held ? `${text}\n${tr(AWAKE_TEXT[awakeStatus])}` : text) : '';
   hint.hidden = !shown;
 }
@@ -12263,6 +12868,11 @@ function ensureKeyFocus() {
 function onEvent(e: EvenHubEvent, fromGlasses = true) {
   const systemType = e.sysEvent?.eventType;
   if (systemType === OsEventTypeList.IMU_DATA_REPORT) {
+    if (imuStart) {
+      imuStart.reports++;
+      renderImuDiagnostics();
+      if (imuStart.reports === 1 || Date.now() - imuStart.lastLog >= 10_000) logImuStart();
+    }
     const value = imuVector(e.sysEvent?.imuData);
     if (value) {
       const now = performance.now();
@@ -12566,15 +13176,66 @@ function diag(line: string, retain = false, key?: string) {
 }
 
 const HEAD_MOTION_KEY = 'hud-head-motion';
-const controlImu = createImuControl<ImuReportPace>((on, pace) => bridge.imuControl(on, pace));
+let imuStart: { pace: ImuReportPace; result: string; reports: number; lastLog: number } | undefined;
+function logMotion(line: string) {
+  void api.diagPage(`[diag] Head motion: ${line}`).catch(() => {});
+}
+function logImuStart() {
+  if (!imuStart) return;
+  imuStart.lastLog = Date.now();
+  logMotion(`IMU start (P${imuStart.pace}): ${imuStart.result} | IMU reports received: ${imuStart.reports}`);
+}
+function renderImuDiagnostics() {
+  const output = document.getElementById('imu-diagnostics');
+  if (!output || !imuStart) return;
+  output.hidden = false;
+  output.textContent = `IMU start (P${imuStart.pace}): ${imuStart.result}\nIMU reports received: ${imuStart.reports}`;
+}
+const controlImu = createImuControl<ImuReportPace>(async (on, pace) => {
+  if (pace === undefined) {
+    logImuStart();
+    return bridge.imuControl(on, pace);
+  }
+  imuStart = { pace, result: 'pending', reports: 0, lastLog: 0 };
+  renderImuDiagnostics();
+  logImuStart();
+  try {
+    const accepted = await bridge.imuControl(on, pace);
+    // The SDK maps a missing host acknowledgement to false. Report that separately from a rejected call.
+    imuStart.result = accepted === true ? 'accepted' : 'no positive acknowledgement';
+    return accepted;
+  } catch (error) {
+    imuStart.result = 'error';
+    throw error;
+  } finally {
+    renderImuDiagnostics();
+    logImuStart();
+  }
+});
 let headMotionGui: ReturnType<typeof mountHeadMotionTest>;
-let headMotionSession: { previous: Screen; test: ReturnType<typeof createHeadMotionTest> } | undefined;
+let headMotionSession: { previous: Screen; test: ReturnType<typeof createHeadMotionTest>; mounting: boolean } | undefined;
 let headMotionRestore: Screen | undefined;
 let headMotionOn = false;
 let headMotionCalibration = DEFAULT_G2_IMU;
 let headMotionStatus: ImuHudStatus = 'off';
 let headMotionOffset = IMU_CENTER;
+let motionForegroundRevision: number | undefined;
 let headMotionHud: { owner: TextScreen; config: ImuConfig; stream: ReturnType<ImuHudStreamFactory> } | undefined;
+
+function motionPause(allowBackgroundProbe = false) {
+  if (wakeGlassesForeground === 'exited') return 'glasses app exited';
+  if (document.visibilityState === 'hidden' || !wakePageActive) return 'phone page hidden';
+  if (wakeGlassesDisconnected() || glassesStatus?.isInCase === true) return 'glasses disconnected or in case';
+  // Wear detection can disagree with a connected host actively displaying a page.
+  if (!allowBackgroundProbe && wakeGlassesForeground === 'background' && motionForegroundRevision !== wakeForegroundRevision) {
+    return 'awaiting glasses foreground';
+  }
+}
+
+function refreshMotionPhoneForeground() {
+  // An action in visible Settings is also evidence of a resumed WebView if pageshow was missed.
+  if (document.visibilityState === 'visible') setWakePageActive(true, 'motion settings');
+}
 
 function publishHeadMotionStatus(status: ImuHudStatus) {
   if (headMotionStatus === status) return;
@@ -12588,13 +13249,21 @@ function publishHeadMotionStatus(status: ImuHudStatus) {
   diag(`[diag] Head-motion HUD: ${reason}`, true, HEAD_MOTION_KEY);
 }
 
+let motionBlock: string | undefined;
 function syncHeadMotionHud(repaint = true) {
   const s = current;
   const config = headMotionCalibration;
+  const style = hudHome.style().id;
   // The host must have acknowledged the HUD page before the HUD takes over from the probe.
-  const visibleHud = s?.kind === 'text' && !!s.hudPage && s.hudPage === glassesState.items
-    && wakeForeground() && !glassesAway() && !headMotionSession;
-  const motion = privateHudStyle(hudHome.style().id)?.motion;
+  const block = motionPause() ?? (headMotionSession ? 'calibrating' :
+    s?.kind !== 'text' || !s.hudPage || s.hudPage !== glassesState.items || s.hudPageStyle !== style ? 'HUD page not mounted' : undefined);
+  const visibleHud = !block && s?.kind === 'text';
+  const motion = privateHudStyle(style)?.motion;
+  const nextBlock = headMotionOn && motion ? block : undefined;
+  if (nextBlock !== motionBlock) {
+    motionBlock = nextBlock;
+    if (nextBlock) logMotion(`paused: ${nextBlock}`);
+  }
   const unavailable = imuHudAvailability(headMotionOn, !!motion, visibleHud);
   const owner = !unavailable && visibleHud ? s : undefined;
   if (owner && headMotionHud?.owner === owner && headMotionHud.config === config) return;
@@ -12655,8 +13324,11 @@ function resumeHeadMotionPage(previous: Screen) {
 function toggleHeadMotionTest(pace: ImuReportPace) {
   if (headMotionSession) { closeHeadMotionTest(); return; }
   if (!headMotionGui) return;
-  if (!current || !wakeForeground() || glassesAway() || current.kind === 'text' && current.voice
-    || holding || composing || recording || cancelCapture) {
+  refreshMotionPhoneForeground();
+  const blocked = motionPause(true) ?? (!current ? 'no current page' :
+    (current.kind === 'text' && current.voice || holding || composing || recording || cancelCapture) ? 'input in progress' : undefined);
+  if (!current || blocked) {
+    logMotion(`calibration blocked: ${blocked}`);
     headMotionGui.status(tr('imuUnavailable'));
     return;
   }
@@ -12670,7 +13342,16 @@ function toggleHeadMotionTest(pace: ImuReportPace) {
     return next;
   };
   const test = createHeadMotionTest(headMotionGui, {
-    rebuildPageContainer: page => write(() => glassesTransport.rebuildPageContainer(page)),
+    rebuildPageContainer: page => write(async () => {
+      const revision = wakeForegroundRevision;
+      const accepted = await glassesTransport.rebuildPageContainer(page);
+      if (headMotionSession?.test === test) {
+        headMotionSession.mounting = false;
+        if (accepted && revision === wakeForegroundRevision) motionForegroundRevision = revision;
+      }
+      logMotion(accepted ? 'calibration page accepted' : 'calibration page refused');
+      return accepted;
+    }),
     textContainerUpgrade: data => write(() => bridge.textContainerUpgrade(data)),
   }, controlImu, pace, calibration => {
     if (headMotionSession?.test !== test) return;
@@ -12683,7 +13364,8 @@ function toggleHeadMotionTest(pace: ImuReportPace) {
     }
     closeHeadMotionTest();
   });
-  headMotionSession = { previous, test };
+  // A user-requested calibration can probe a mounted page after a missed FOREGROUND_ENTER.
+  headMotionSession = { previous, test, mounting: true };
   current = null;
   cancelModuleSwitch();
   cancelHudJarvisAnimations();
@@ -13006,6 +13688,8 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   if (current?.kind === 'text') reconnectScreen = current.hud ? 'hud' : 'resume';
   phone?.commitSwipeDelete();
   const revision = ++connectionRevision;
+  wakeWord.interrupt();
+  wakeIntentReady = false;
   wakeReady = false;
   reconcileWakeWord();
   const active = () => revision === connectionRevision;
@@ -13215,6 +13899,7 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   aiConnection = connection.state === 'demo' ? 'demo' : 'connected';
   voiceAvailable = capabilities?.voice === true;
   wakeReady = voiceAvailable && capabilities?.wakeWord === true;
+  wakeIntentReady = wakeReady && capabilities?.wakeIntent === true;
   wakeFollowUpReady = wakeReady && capabilities?.wakeFollowUp === true;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
   marketsProviders = capabilities?.markets?.providers ?? [];
@@ -13381,6 +14066,12 @@ async function loadPreferences() {
   aiDefaultEngine = parseAiDefaultEngine(await prefs.get(AI_DEFAULT_ENGINE_KEY));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
+  const understanding = await prefs.get(WAKE_UNDERSTANDING_KEY);
+  wakeUnderstanding = understanding === 'off' || understanding === 'openrouter' ? understanding : 'local';
+  wakeChatFallback = (await prefs.get(WAKE_CHAT_FALLBACK_KEY)) === 'on';
+  const wakeUnderstandingSelect = document.getElementById('wake-understanding') as HTMLSelectElement | null;
+  if (wakeUnderstandingSelect) wakeUnderstandingSelect.value = wakeUnderstanding;
+  ($('wake-chat-fallback') as HTMLInputElement).checked = wakeChatFallback;
   wakeIdleAnimOn = (await prefs.get(WAKE_IDLE_ANIM_KEY)) !== 'off';
   bootAnimOn = bootAnimEnabled(await prefs.get(BOOT_ANIM_KEY));
   setBatteryLog((await prefs.get(BATTERY_LOG_KEY)) === 'on');
@@ -13426,6 +14117,7 @@ async function loadPreferences() {
   preferredReaderTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
   readerTab = preferredReaderTab ?? 'saved';
   readerPhoneOnly = parsePhoneOnly(await prefs.get(PHONE_ONLY_KEY));
+  newsViewPrefs = parseNewsView(await prefs.get(NEWS_VIEW_KEY));
   useLang(pref);
   $('lang').value = langPref;
 }
@@ -13441,7 +14133,7 @@ async function main() {
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
   glassesTransport = createGlassesTransport(bridge, glassesState);
   const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES)].join(' · ');
+  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES), ...WAKE_STOCK_PHRASES].join(' · ');
   $('battery-log-enabled')?.addEventListener('change', () => {
     const enabled = $('battery-log-enabled').checked;
     setBatteryLog(enabled);
@@ -13458,6 +14150,21 @@ async function main() {
     wakeFollowUpSeconds = parseWakeFollowUp(selected);
     if (wakeWord.following()) wakeWord.interrupt();
     void prefs.set(WAKE_FOLLOW_UP_KEY, selected).catch(error => diag((error as Error).message));
+  });
+  $('wake-understanding')?.addEventListener('change', () => {
+    const value = (document.getElementById('wake-understanding') as HTMLSelectElement | null)?.value;
+    wakeUnderstanding = value === 'off' || value === 'openrouter' ? value : 'local';
+    wakeWord.interrupt();
+    if (wakeChoice) void finishWakeChoice(wakeChoice, -1);
+    renderVoiceUnderstanding();
+    void prefs.set(WAKE_UNDERSTANDING_KEY, wakeUnderstanding).catch(() => {});
+  });
+  $('wake-chat-fallback')?.addEventListener('change', () => {
+    wakeChatFallback = ($('wake-chat-fallback') as HTMLInputElement).checked;
+    void prefs.set(WAKE_CHAT_FALLBACK_KEY, wakeChatFallback ? 'on' : 'off').catch(() => {});
+  });
+  $('wake-phone-talk')?.addEventListener('click', () => {
+    if (phoneWakeAvailable() && !wakePauseReason()) void wakeWord.activate();
   });
   $('wake-idle-anim')?.addEventListener('change', () => {
     const enabled = $('wake-idle-anim').checked;
@@ -13558,8 +14265,15 @@ async function main() {
       offset: headMotionOffset,
     }),
     setHeadMotion: on => {
+      refreshMotionPhoneForeground();
       headMotionOn = on;
       syncHeadMotionHud();
+      const s = current;
+      if (on && s?.kind === 'text' && s.hudPage === glassesState.items && privateHudStyle(hudHome.style().id)?.motion
+        && wakeGlassesForeground === 'background' && !motionPause(true) && motionPause()) {
+        // A still clock frame may have nothing to repaint. An explicit On can revalidate the mounted HUD immediately.
+        void show(s, false, true).catch(e => diag(String(e)));
+      }
       if (!privateHudStyle(hudHome.style().id)?.motion) phoneHud?.render();
       void prefs.set(HEAD_MOTION_KEY, on ? 'on' : 'off').catch(e => diag(String(e)));
     },

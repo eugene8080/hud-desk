@@ -6,6 +6,7 @@ import { createFmpReader, FMP, FMP_DEFAULT_WATCHLIST, FMP_DELAY, FMP_NAME, FMP_S
 import { COMBINED, COMBINED_MAX, combinedSymbol, createCombinedReader } from './markets-combined';
 import { maskApiKey } from './phone-key-field';
 import type { sampleMarkets } from './markets-demo';
+import { rankedMarketMatches } from './markets-lookup';
 
 type Storage = { get(key: string): Promise<string>; set(key: string, value: string): Promise<void> };
 const SOURCE = 'markets-source';
@@ -162,6 +163,24 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
 
   const source: MarketsSource = {
     settings,
+    async lookup(request, selected = selectedProvider()) {
+      if (selected === 'demo' && sample) return sample.lookup();
+      if (selected === FMP) return fmpReader.lookup(request, fmpKey);
+      if (selected === TWELVE_DATA) return twelveReader.lookup(request, twelveKey);
+      if (selected === COMBINED) {
+        // Prefer FMP's symbols when both phone providers are enabled, since FMP
+        // serves this source's company pages. Only try Twelve Data if needed.
+        const matches = fmpKey ? await fmpReader.lookup(request, fmpKey).catch(error => {
+          if (!twelveKey) throw error;
+          return [];
+        }) : [];
+        if (!twelveKey || rankedMarketMatches(request, matches).length) return matches;
+        return twelveReader.lookup(request, twelveKey);
+      }
+      const remote = needBridge();
+      if (!remote.lookup) throw new Error('not-supported');
+      return remote.lookup(request, selected);
+    },
     async saveSettings(change) {
       const next = change.provider ?? selectedProvider();
       if (next !== provider && !isPhoneMarketsProvider(next) && !(await settings()).providers.some(item => item.id === next)) {

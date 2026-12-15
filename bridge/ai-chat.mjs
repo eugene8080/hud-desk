@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { AiError, CATALOG_ENGINES, createAiEngines, ENGINE_IDS, estimateTokens, safeAiFailure, sourceCost, tooLarge } from './ai-engines.mjs';
 import { answerFromDocument, cacheableDocument, documentSize, indexDocument, wholeDocumentRequest } from './ai-long-document.mjs';
 import { quotaLog, safeQuota } from './ai-quota.mjs';
-import { transcriptFolder, validWorkspaceFolder, workingFolder, workspaceProjects, workspaceSettings,
-  workspaceTranscript, WORKSPACE_ENGINE } from './ai-workspace.mjs';
+import { cloudSynced, engineScratch, findLibreOffice, removeWorkspaceScratch, snapshotFolder, sweepNewCode, transcriptFolder,
+  validWorkspaceFolder, workingFolder, workspaceProjects, workspaceSettings, workspaceTranscript,
+  WORKSPACE_ENGINE } from './ai-workspace.mjs';
 import { pcZone, validZone } from './calendar.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, snippetOf } from './search.mjs';
 
@@ -259,7 +260,9 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   async function phoneSettings() {
     // Fresh: key files and ollamaWebNeedsCredits can change without a cache invalidate (a turn sets the
     // credit flag; a PC key file can change on disk). Capabilities still uses the SWR path via available().
-    const result = { ...await engineSettings({ fresh: true }), claudeWorkspace: configuredWorkspace(),
+    // libreOffice (2026-12-15): where the bridge found soffice for Claude (workspace)'s Office conversions, or null.
+    const result = { ...await engineSettings({ fresh: true }),
+      claudeWorkspace: { ...configuredWorkspace(), libreOffice: findLibreOffice(workspaceEnv) },
       ...(mailContext?.available() && { mail: { available: true, newChats: settings.mailNewChats === true } }) };
     const codex = result.engines.find(engine => engine.id === 'codex');
     if (!codex) return result;
@@ -305,14 +308,19 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   }
   function detail(record) {
     const run = pending.get(record.id);
-    const { error, quota, size, longDocument, claudeWorkspace, ...fields } = record;
+    const { error, quota, size, longDocument, claudeWorkspace, draftSaved: lastDraftSaved, ...fields } = record;
     const safe = error === 'rate limited' || error === 'quota used up' ? safeQuota(quota) : undefined;
     const files = { record: resolve(folder, record.id + '.json'),
       ...(claudeWorkspace || record.engine === WORKSPACE_ENGINE ? {
         folder: claudeWorkspace?.folder ?? configuredWorkspace().folder,
         transcript: transcriptFolder(claudeWorkspace?.transcript), recent: claudeWorkspace?.recent ?? [],
+        // Run code and skills (2026-12-15): the turn's scratch folder and the code files the sweep moved into it.
+        ...(claudeWorkspace?.scratch && { scratch: claudeWorkspace.scratch }),
+        ...(claudeWorkspace?.moved?.length && { moved: claudeWorkspace.moved }),
       } : {}) };
-    return { ...fields, unread: isUnread(record), working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
+    const draftSaved = run ? Boolean(run.draftReceipts?.length) : lastDraftSaved === true;
+    return { ...fields, ...(draftSaved && { draftSaved: true }),
+      unread: isUnread(record), working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
       files,
       ...(run ? { pending: run.text, ...(run.calendar && { pendingCalendar: true }), ...(run.mail && { pendingMail: true }),
         ...(run.progress && { progress: run.progress }),
@@ -391,7 +399,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     // The send acknowledgement is immediate. Polling works on both private HTTP and the relay,
     // even when an engine or the local GPU queue takes longer than the request timeout.
     void (async () => {
-      let size, turn, mailTurn;
+      let size, turn, mailTurn, question, moved = [];
       // Summary work is isolated until the turn saves against the latest record.
       let document = record.longDocument && { ...record.longDocument };
       try {
@@ -414,7 +422,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const source = record.item ? document?.text ?? (await context(record.item, record.title)).text : null;
         // Read fresh for every turn (cached a minute in bridge/calendar.mjs): never stored in the chat file.
         const calendarText = withCalendar ? await calendar.context({ zone, at: now() }) : null;
-        const question = { role: 'user', content: text, ...(withCalendar && { calendar: true }), ...(withMail && { mail: true }) };
+        question = { role: 'user', content: text, ...(withCalendar && { calendar: true }), ...(withMail && { mail: true }) };
         const history = [...record.history, question];
         let workspace;
         if (record.engine === WORKSPACE_ENGINE) {
@@ -431,14 +439,26 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
           const { sessionId, historyCount } = record.claudeWorkspace;
           const transcript = await workspaceTranscript(projects, cwd, sessionId);
           if (historyCount > 0 && !transcript) throw new AiError('workspace transcript unavailable', 502);
-          const connectors = workspaceConfig.connectors;
+          // Mail turns run with only the built-in document tools, web tools and the bridge MCP.
+          // A third-party connector or command runner could bypass the draft-only interface.
+          const connectors = workspaceConfig.connectors && !withMail;
           workspace = { folder: cwd, sessionId, transcript, connectors };
+          // Run code and skills (2026-12-15): the engine's own scratch (bridge/ai-workspace.mjs engineScratch). A
+          // cloud-synced working folder also gets the refusal hook and the after-turn sweep. No usable scratch: the
+          // turn runs document-only.
+          if (workspaceConfig.code && !withMail) {
+            const scratch = await engineScratch(WORKSPACE_ENGINE, { sessionId, cwd, stored: record.claudeWorkspace.scratch,
+              env: workspaceEnv });
+            if (scratch) workspace.code = { scratch, synced: cloudSynced(cwd, workspaceEnv), libreOffice: findLibreOffice(workspaceEnv) };
+            else console.log('[ai] claude-workspace: no scratch folder outside the working folder and cloud sync; running without code');
+          }
         }
-        // Searched fresh for every turn (bridge/ai-mail.mjs): never stored in the chat file. save_attachment is offered
-        // only to Claude (workspace), into its working folder.
+        // Mail search runs fresh. Draft receipts come from Gmail, independently of the model's answer.
         if (withMail) {
           mailTurn = await mailContext.turn({ engine: record.engine, question: text,
-            folder: workspace?.folder ?? null, toolEngine: MAIL_TOOL_ENGINES.has(record.engine) });
+            folder: workspace?.folder ?? null, toolEngine: MAIL_TOOL_ENGINES.has(record.engine),
+            previousDraft: record.history.at(-1)?.draftId, canWrite: () => records.get(id)?.mail === true });
+          run.draftReceipts = mailTurn.draftReceipts;
         }
         turn = { id: record.engine, model: record.model, key: keyForTurn, source, webEnabled,
           ...(record.effort && { effort: record.effort }),
@@ -466,20 +486,38 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
             throw tooLarge(size);
           }
         }
+        // The sweep's before listing is taken just before the engine starts and compared after it ends, whether the
+        // turn succeeded or failed. Real clock: file times come from the file system, not from the injected now().
+        const guard = workspace?.code?.synced ? { startedAt: Date.now(), before: await snapshotFolder(workspace.folder) } : null;
+        if (guard?.before.truncated) console.log('[ai] claude-workspace: working folder too large to list; sweep off for this turn');
         try { answer ??= await engines.answer(turn); }
-        finally { mailTurn?.summary(); }
+        finally {
+          mailTurn?.summary();
+          if (guard) {
+            moved = await sweepNewCode({ folder: workspace.folder, scratch: workspace.code.scratch, ...guard })
+              .catch(error => { console.log(`[ai] claude-workspace: sweep failed (${error?.code || 'error'})`); return []; });
+            // Names only, never contents.
+            if (moved.length) console.log(`[ai] claude-workspace: moved ${moved.length} code item(s) to scratch: ${moved.join(', ').slice(0, 400)}`);
+          }
+        }
         let claudeWorkspace;
         if (workspace) {
           const transcript = await workspaceTranscript(projects, workspace.folder, workspace.sessionId);
           if (!transcript) throw new AiError('workspace transcript unavailable', 502);
           claudeWorkspace = { ...record.claudeWorkspace, transcript, historyCount: history.length + 1,
-            recent: [...new Set([...(answer.workspaceFiles ?? []), ...(record.claudeWorkspace.recent ?? [])])].slice(0, 12) };
+            recent: [...new Set([...(answer.workspaceFiles ?? []), ...(record.claudeWorkspace.recent ?? [])])].slice(0, 12),
+            ...(workspace.code && { scratch: workspace.code.scratch }),
+            ...((moved.length || record.claudeWorkspace.moved) &&
+              { moved: [...new Set([...moved, ...(record.claudeWorkspace.moved ?? [])])].slice(0, 24) }) };
         }
         const raw = typeof answer === 'string' ? answer : answer.content;
         // A proposed event leaves the answer's text and is kept, checked, beside it (status 'proposed'); the
         // glasses and the phone review it, and only POST .../event adds it.
         const checked = calendarText ? calendar.proposal(raw, calendarText) : { content: raw };
-        const reply = { role: 'assistant', content: checked.content, engine: record.engine, model: answer?.model ?? record.model,
+        const receipts = mailTurn?.draftReceipts ?? [];
+        const content = [...receipts.map(receipt => receipt.description), checked.content].filter(Boolean).join('\n\n');
+        const reply = { role: 'assistant', content, engine: record.engine, model: answer?.model ?? record.model,
+          ...(receipts.length && { draftId: receipts.at(-1).id }),
           ...(replacedModel && { replacedModel }),
           ...(record.modelLabel && { modelLabel: record.modelLabel }), ...(record.effort !== undefined && { effort: record.effort }),
           ...(documentMode && { documentMode, ...(record.model === 'auto' && { autoModel: true }) }),
@@ -496,7 +534,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
           await save({ ...latest, ...(replacedModel && { model: record.model, modelLabel: undefined, effort: undefined }),
             ...(claudeWorkspace && { claudeWorkspace }),
             error: undefined, quota: undefined, size: undefined, longDocument: cacheableDocument(document),
-            updatedAt: finished, repliedAt: finished,
+            updatedAt: finished, repliedAt: finished, draftSaved: receipts.length > 0,
             title: latest.title || (latest.item ? '' : singleLine(text)),
             history: [...latest.history, question, reply] });
         });
@@ -516,10 +554,21 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
           if (alternative) failureSize.alternative = alternative;
         }
         const finished = now();
+        const receipts = mailTurn?.draftReceipts ?? [];
         const failure = { error: reason, quota, size: failureSize, longDocument: cacheableDocument(document),
-          updatedAt: finished, repliedAt: finished };
-        let failed = { ...record, ...failure };
-        try { await serial(id, () => save(failed = { ...(records.get(id) ?? record), ...failure })); }
+          updatedAt: finished, repliedAt: finished, draftSaved: receipts.length > 0 };
+        const withMoved = latest => moved.length && latest.claudeWorkspace ? { claudeWorkspace: { ...latest.claudeWorkspace,
+          moved: [...new Set([...moved, ...(latest.claudeWorkspace.moved ?? [])])].slice(0, 24) } } : {};
+        let failed = { ...record, ...failure, ...withMoved(record) };
+        try {
+          await serial(id, () => {
+            const latest = records.get(id) ?? record;
+            return save(failed = { ...latest, ...failure, ...withMoved(latest), ...(receipts.length && {
+              history: [...latest.history, question, { role: 'assistant', content: receipts.map(receipt => receipt.description).join('\n\n'),
+                engine: record.engine, model: record.model, draftId: receipts.at(-1).id }],
+            }) });
+          });
+        }
         catch {
           records.set(id, failed);
           console.log(`[ai] ${record.engine} failed: could not save reason`);
@@ -629,9 +678,10 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       const mailNewChats = input.mailNewChats;
       if (mailNewChats !== undefined && typeof mailNewChats !== 'boolean') throw bad();
       if (workspace !== undefined && (!workspace || typeof workspace !== 'object' || Array.isArray(workspace) ||
-          Object.keys(workspace).some(key => key !== 'folder' && key !== 'connectors') ||
+          Object.keys(workspace).some(key => !['folder', 'connectors', 'code'].includes(key)) ||
           (workspace.folder !== undefined && workspace.folder !== null && !validWorkspaceFolder(workspace.folder)) ||
-          (workspace.connectors !== undefined && typeof workspace.connectors !== 'boolean'))) throw bad();
+          (workspace.connectors !== undefined && typeof workspace.connectors !== 'boolean') ||
+          (workspace.code !== undefined && typeof workspace.code !== 'boolean'))) throw bad();
       if (workspace?.folder && !await workingFolder(workspace.folder)) throw new AiError('workspace folder unavailable', 400);
       if (models !== undefined && (!models || typeof models !== 'object' || Array.isArray(models))) throw bad();
       for (const [id, model] of Object.entries(models ?? {})) {
@@ -797,6 +847,11 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       try { await rm(join(folder, id + '.json')); }
       catch (error) { records.set(id, record); throw error; }
       readMarks.delete(id);
+      // Run code and skills: the fallback scratch the bridge made for this chat's session goes with the chat.
+      if (record.claudeWorkspace?.sessionId) {
+        await removeWorkspaceScratch(record.claudeWorkspace.sessionId, workspaceEnv)
+          .catch(error => console.log(`[ai] claude-workspace: scratch not removed (${error?.code || 'error'})`));
+      }
       return { ok: true };
     }));
   }

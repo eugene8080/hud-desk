@@ -393,6 +393,13 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, cacheDir = null,
       },
       'GET /api/markets/quotes': query => readQuotes(query),
       'GET /api/markets/detail': query => readDetail(query),
+      'GET /api/markets/lookup': async query => {
+        const text = query.get('q')?.trim() ?? '';
+        if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’/&-]{0,78}$/u.test(text)) throw new MarketsError('bad request', 400);
+        const provider = chosen(query, await load());
+        if (typeof provider.lookup !== 'function') throw new MarketsError('not-supported', 404);
+        return provider.lookup(text);
+      },
       'GET /api/markets/company': query => readCompany(query),
       'GET /api/markets/intraday': query => readIntraday(query),
     },

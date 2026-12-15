@@ -22,6 +22,7 @@ import { createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.m
 import { patientConnections } from './network.mjs';
 import { leaveOnStop } from './lifecycle.mjs';
 import { createWakeWord, MAX_WAKE_WORD_BYTES, WakeWordError } from './wake-word.mjs';
+import { createVoiceIntent } from './voice-intent.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 import { createAi, createItemContext } from './ai-chat.mjs';
 import { createMailContext } from './ai-mail.mjs';
@@ -418,7 +419,7 @@ export function createBridge({
   // (below) passes config.local.json `markets` (default {}): a test bridge must not look for Python or blpapi. Tests
   // pass marketsOptions.providers (fake providers) and marketsOptions.dir (a temporary settings folder).
   marketsConfig = null, marketsOptions = null,
-  wakeWordFactory = createWakeWord,
+  wakeWordFactory = createWakeWord, voiceIntent = createVoiceIntent(),
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
   const { routes, listThreads, readHistory, orcaAvailable, orcaKnown, orcaRows, peekOrcaRow, summaryThreads } =
@@ -442,7 +443,7 @@ export function createBridge({
   // npm run calendar:connect. Tests pass aiOptions.calendar (a module with stubbed Google, or null for none).
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
   const hud = createHud({ calendar, coding: { listThreads, readHistory } });
-  // Mail and messages in AI Chat (2026-12-15, bridge/ai-mail.mjs): read-only search of the Email module's mailboxes
+  // Mail and messages in AI Chat (2026-12-15, bridge/ai-mail.mjs): search and Gmail drafts in the Email module's mailboxes
   // and Beeper, with a localhost MCP server for the CLI engines. PDF text through the Reader's worker conversion.
   // Tests pass aiOptions.mailContext (or null for none).
   const mailContext = aiOptions && ('mailContext' in aiOptions ? aiOptions.mailContext : (mail || chat) ? createMailContext({
@@ -522,6 +523,7 @@ export function createBridge({
   async function voiceTranscribe(q, pcm, timing) {
     if (!pcm.length) return { text: '' };
     const lang = langOf(q);
+    const prompt = q?.get('prompt')?.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 768);
     const choice = await localCloud.choice('voice');
     const started = Date.now();
     try {
@@ -529,7 +531,7 @@ export function createBridge({
         const engine = choice === 'gemini' ? 'Gemini (cloud)' : 'OpenRouter (cloud)';
         if (timing) timing.engine = engine;
         try {
-          const text = await localCloudDispatch.transcribeCloud(choice, pcm, lang, { quiet: Boolean(timing) });
+          const text = await localCloudDispatch.transcribeCloud(choice, pcm, lang, { quiet: Boolean(timing), ...(prompt && { prompt }) });
           if (!timing) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
           return { text, engine };
         } finally {
@@ -538,7 +540,7 @@ export function createBridge({
       }
       if (timing) timing.engine = 'Whisper';
       const result = await whisperTranscribe(pcm, lang, {
-        mode: choice === 'local-gpu' ? 'local-gpu' : 'local-cpu', waitMs: timing ? 5000 : 0, timing,
+        mode: choice === 'local-gpu' ? 'local-gpu' : 'local-cpu', waitMs: timing ? 5000 : 0, timing, ...(prompt && { prompt }),
       });
       if (!timing) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
       return result;
@@ -775,6 +777,7 @@ export function createBridge({
     const choice = await localCloud.choice('voice');
     if (choice === 'local-cpu' || choice === 'local-gpu') await warmWhisper(choice);
   } });
+  routes['POST /api/wake-intent'] = (_q, input) => voiceIntent(input);
   const direct = (req, res) => {
     // Native Even AI uses the private listener only. The relay and public image handlers never get this route.
     if (isEvenAgentPath(req.url)) {
@@ -782,7 +785,7 @@ export function createBridge({
     }
     return handle(req, res, token, routes, async () => ({
       ...await capabilities(),
-      ...(privateHostAllowed(req.headers) && wakeWord.available() && { wakeWord: true, wakeFollowUp: true }),
+      ...(privateHostAllowed(req.headers) && wakeWord.available() && { wakeWord: true, wakeFollowUp: true, wakeIntent: true }),
     }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord);
   };
   const server = createServer(direct);
@@ -945,6 +948,11 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     if (url.pathname === '/healthz') return send(res, 200, { ok: true });
     if (url.pathname.startsWith('/api/')) {
       if (!authorized(req, token)) return send(res, 401, { error: 'unauthorized' });
+      if (key === 'POST /api/wake-intent') {
+        if (!wakeWord || !privateHostAllowed(req.headers)) return send(res, 403, { error: 'private-route' });
+        if (req.headers['content-type']?.split(';')[0] !== 'application/json') return send(res, 415, { error: 'Expected JSON' });
+        res.setHeader('cache-control', 'no-store');
+      }
       if (key === 'POST /api/wake-word' && wakeWord) {
         if (!privateHostAllowed(req.headers)) return send(res, 403, { error: 'private-route' });
         if (req.headers['content-type'] !== 'application/octet-stream') return send(res, 415, { error: 'Expected PCM' });

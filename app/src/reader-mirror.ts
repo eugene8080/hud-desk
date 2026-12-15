@@ -6,6 +6,7 @@
 import type { ReaderItem } from './api';
 import type { ReaderTab } from './reader-tabs';
 import type { SessionColumns } from './session-list';
+import type { NewsViewField, NewsViewPrefs } from './news-view';
 
 // One row of the glasses list. marker / title / right are the glasses' own columns ('/' never opened, '-' opened, 'o' not
 // fetched; '[Web|20:04|P]' with the phone mark). item: the document behind a Clipped row, so the card keeps its per-row
@@ -14,8 +15,14 @@ import type { SessionColumns } from './session-list';
 // busy: the row's document is in progress (converting, downloading, being fetched): the card shows its working sign.
 export type MirrorHeadline = { id: string; dismiss: () => Promise<void>; refetch?: () => Promise<void> };
 export type MirrorPaper = { id: string; name: string; first: boolean; last: boolean };
-export type MirrorRow = { marker: string; title: string; right: string; busy?: boolean; item?: ReaderItem; pick?: () => void; headline?: MirrorHeadline; paper?: MirrorPaper };
+export type PaperLabels = readonly [full: string, short: string];
+export type MirrorRow = { marker: string; title: string; titleSuffix?: string; right: string; busy?: boolean; item?: ReaderItem; pick?: () => void; headline?: MirrorHeadline; paper?: MirrorPaper; paperLabels?: PaperLabels };
 export type MirrorTab = { tab: ReaderTab; count: number | null; phoneOnly: boolean; allowance?: string };
+export type ReaderNewsControls = {
+  fields: readonly NewsViewField[];
+  preferences: NewsViewPrefs;
+  apply(changes: Partial<NewsViewPrefs>): Promise<void>;
+};
 export type ReaderMirror = {
   tab: ReaderTab;
   // The place inside the tab: '' (the tab's top), a paper's name, a library folder.
@@ -27,6 +34,7 @@ export type ReaderMirror = {
   rows: MirrorRow[];
   // The page's range ('1-7 of 23'), as the glasses show it on row 0.
   count: string;
+  newsControls?: ReaderNewsControls;
 };
 
 export type MirrorRowOptions = {
@@ -39,6 +47,7 @@ export type MirrorRowOptions = {
   items?: readonly (ReaderItem | undefined)[];
   headlines?: readonly MirrorHeadline[];
   papers?: readonly MirrorPaper[];
+  paperLabels?: readonly PaperLabels[];
   // The glasses list's click on column `index` (an index into `columns`).
   pick(index: number): void;
 };
@@ -51,14 +60,17 @@ export function mirrorRows(columns: readonly SessionColumns[], options: MirrorRo
     const item = pickable ? options.items?.[i - options.firstItem] : undefined;
     const headline = pickable ? options.headlines?.[i - options.firstItem] : undefined;
     const paper = pickable ? options.papers?.[i - options.firstItem] : undefined;
+    const paperLabels = pickable ? options.paperLabels?.[i - options.firstItem] : undefined;
     rows.push({
       marker: column.marker ?? '',
       title: column.title ?? '',
+      ...(column.titleSuffix && { titleSuffix: column.titleSuffix }),
       right: column.right ?? '',
       ...(column.busy && { busy: true }),
       ...(item && { item }),
       ...(headline && { headline }),
       ...(paper && { paper }),
+      ...(paperLabels && { paperLabels }),
       ...(pickable && { pick: () => options.pick(i) }),
     });
   }

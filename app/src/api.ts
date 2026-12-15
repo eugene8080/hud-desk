@@ -8,6 +8,7 @@ import type { DailySeriesView, MarketDetail, MarketQuotes, MarketsChange, Market
 import { parseCompanyAnswer } from './markets-company';
 import { parseIntradayAnswer } from './markets-intraday';
 import type { WakeAction, WakePacket } from './wake-word';
+import { marketSearchTerm } from './markets-lookup';
 let token = '';
 let base = '';
 
@@ -160,18 +161,20 @@ export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role:
   size?: { sourceTokens: number; sourceCharacters?: number; unit: 'tokens' | 'characters'; limit: number;
     maxCalls?: number; alternative?: { engine: AiEngineId; model: string } };
   progress?: { done: number; total: number };
-  toolStatus?: { kind: 'read' | 'web' | 'connector' } | { kind: 'write'; file: string };
-  files?: { record: string; folder?: string | null; transcript?: string | null; recent?: string[] };
+  // python / command / skill (2026-12-15): Claude (workspace) with Run code and skills on.
+  toolStatus?: { kind: 'read' | 'web' | 'connector' | 'python' | 'command' } | { kind: 'write'; file: string } | { kind: 'skill'; name: string };
+  // scratch, moved (2026-12-15): the turn's scratch folder and the code files the bridge moved out of a synced folder.
+  files?: { record: string; folder?: string | null; transcript?: string | null; recent?: string[]; scratch?: string; moved?: string[] };
   calendarAvailable?: boolean;
   // mailAvailable (2026-12-15, bridges with capabilities.aiMail): the bridge has mail or Beeper for the switch.
-  mailAvailable?: boolean };
+  mailAvailable?: boolean; draftSaved?: boolean };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource>;
-  ollamaWebNeedsCredits?: boolean; claudeWorkspace?: { folder: string | null; connectors: boolean };
+  ollamaWebNeedsCredits?: boolean; claudeWorkspace?: { folder: string | null; connectors: boolean; code?: boolean; libreOffice?: string | null };
   // mail (2026-12-15): present when the bridge can search mail or Beeper; newChats = Mail and messages on in new chats.
   mail?: { available: boolean; newChats: boolean } };
 export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; efforts?: Partial<Record<AiEngineId, string | null>>;
   webSearch?: Partial<Record<AiEngineId, boolean>>;
-  claudeWorkspace?: { folder?: string | null; connectors?: boolean }; mailNewChats?: boolean;
+  claudeWorkspace?: { folder?: string | null; connectors?: boolean; code?: boolean }; mailNewChats?: boolean;
   openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
@@ -392,7 +395,7 @@ export type NewsPreset = { id: string; name: string; site?: string; kind?: NewsK
 // unread: ready articles not yet opened across feeds (Reader tab row; older bridges omit it).
 export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: NewsPreset[]; unread?: number; canAddFreePapers?: boolean; canMoveFeeds?: boolean; canAddReddit?: boolean };
 export type NewsList = { ok?: boolean; feed: { id: string; name: string; kind?: NewsKind; access?: NewsAccess; allowance?: number; meter?: NewsMeter; teaserPaused?: boolean };
-  items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string };
+  items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string; viewApplied?: true };
 export type NewsChange = { add: { preset: string } | { url: string; name?: string; kind?: 'rss' | 'page' | 'reddit-private' }
   | { kind: 'reddit'; subreddit: string; sort: RedditSort } } | { remove: string } | { preload: number }
   | { move: { id: string; direction: 'up' | 'down' } } | { edit: { id: string; url: string } }
@@ -442,7 +445,7 @@ export const api = {
   // A page the glasses rejected: one line of sizes, no text (bridge logs '[app] page rejected ...'). Older bridges answer 404.
   diagPage: (line: string) => call<{ ok: boolean }>('POST', '/api/diag/page', { line }, 5000),
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeIntent?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
   // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
   // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
   markets: {
@@ -454,6 +457,10 @@ export const api = {
     },
     detail: (symbol: string, provider?: string, options?: { refresh?: boolean }) =>
       call<MarketDetail>('GET', `/api/markets/detail?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}), ...(options?.refresh ? { refresh: '1' } : {}) })}`, undefined, 25_000),
+    lookup: (lookup: import('./markets-lookup').MarketLookup, provider?: string) =>
+      call<import('./markets-lookup').MarketMatch[]>('GET', `/api/markets/lookup?${new URLSearchParams({
+        q: marketSearchTerm(lookup, 'bloomberg'), ...(provider ? { provider } : {}),
+      })}`, undefined, 12_000),
     // Company support can be unknown until the first open. The caller handles an absent route and the
     // answer is checked field by field (app/src/markets-company.ts parseCompanyView).
     // 40 s: the bridge reads several Bloomberg requests for one view.
@@ -536,8 +543,8 @@ export const api = {
     // (fetched now when it has none), the feed's description as a short document, and the settings.
     news: () => call<NewsOverview>('GET', '/api/reader/news', undefined, 20000).then(localizeNewsOverview),
     changeNews: (change: NewsChange) => call<NewsOverview>('POST', '/api/reader/news/settings', change, 20000).then(localizeNewsOverview),
-    newsList: (feed: string, page: number, size?: number) => call<NewsList>('GET',
-      `/api/reader/news/list?${new URLSearchParams({ feed, page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`, undefined, 20000)
+    newsList: (feed: string, page: number, size?: number, view?: import('./news-view').HeadlineView) => call<NewsList>('GET',
+      `/api/reader/news/list?${new URLSearchParams({ feed, page: String(page), ...(size === undefined ? {} : { size: String(size) }), ...view })}`, undefined, 20000)
       .then(answer => ({ ...answer, feed: localizeNewsFeed(answer.feed), ...(answer.error && { error: newsErrorText(answer.error, lang) }) })),
     newsOpen: (feed: string, item: string, labels?: RedditLabels) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/open', { feed, item, labels }, 30000),
     newsRefetch: (feed: string, item: string, labels?: RedditLabels) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/refetch', { feed, item, labels }, 30000),
@@ -666,7 +673,11 @@ export const api = {
   wakeWord: (id: string, action: WakeAction, pcm: Uint8Array) =>
     call<WakePacket>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}`,
       pcm, action === 'start' ? 7500 : 2500, action === 'stop'),
-  transcribe: (pcm: Uint8Array, inputLang = lang, timeout = 0) => call<{ text: string }>('POST', '/api/transcribe', pcm, timeout, false, inputLang),
+  wakeIntent: (messages: { role: string; content: string }[], ids: string[]) =>
+    call<unknown>('POST', '/api/wake-intent', { messages, ids }, 16_000),
+  transcribe: (pcm: Uint8Array, inputLang = lang, timeout = 0, prompt?: string) =>
+    call<{ text: string }>('POST', prompt ? `/api/transcribe?${new URLSearchParams({ prompt })}` : '/api/transcribe',
+      pcm, timeout, false, inputLang),
   // An AI question carries the phone's time zone (2026-12-02): a calendar answer and an event use the user's zone.
   say: (handle: string, text: string) => isAiHandle(handle)
     ? call<{ sent: string }>('POST', aiPath(handle.slice(3)) + '/messages', { text, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })

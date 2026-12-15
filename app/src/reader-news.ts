@@ -8,11 +8,12 @@
 //                '                         [Preview]'    only a teaser came from the PC's own fetch
 //                '                         [Subscriber]' the PC's Chrome got a teaser (listed only with 'Only articles I can read' off)
 //                '                         [Summary]'    the feed has no readable article: a click shows the feed's description
-//   a feed       'Wire                    [Subscribed]'  access type, or for metered '2/5' / '2 used' / 'Used up'
+//   a feed       'Wire {3}                [Subscribed]'  unread after the name, access type or metered budget on the right
 import type { NewsAccess, NewsFeed, NewsHeadline, NewsMeter, RedditLabels } from './api';
 import type { NewsTab } from './reader-tabs';
+import type { PaperLabels } from './reader-mirror';
 import { newsErrorText, t } from './i18n';
-import { glassWidth, moduleButton, type SessionColumns } from './session-list';
+import { formatCount, glassWidth, moduleButton, unreadBraces, type SessionColumns } from './session-list';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 // Same as session-list MENU_HEAD.width: the glasses' native row-0 head (imported width can be undefined in the UI test VM).
@@ -92,8 +93,24 @@ export function feedAccessRight(feed: Pick<NewsFeed, 'access' | 'meter' | 'allow
   return t('newsAccessUsed', String(used));
 }
 
-export const feedColumns = (feed: Pick<NewsFeed, 'name' | 'access' | 'meter' | 'allowance' | 'teaserPaused'>): SessionColumns =>
-  ({ marker: '', title: feed.name, right: `[${feed.teaserPaused ? t('newsPausedShort') : feedAccessRight(feed)}]`, preserveSuffix: false });
+export function feedColumns(feed: Pick<NewsFeed, 'name' | 'access' | 'meter' | 'allowance' | 'teaserPaused' | 'unread'>): SessionColumns {
+  const unread = feed.unread ?? 0;
+  return { marker: '', title: feed.name, right: `[${feed.teaserPaused ? t('newsPausedShort') : feedAccessRight(feed)}]`,
+    preserveSuffix: false, ...(unread > 0 && { titleSuffix: ` ${unreadBraces(formatCount(unread))}` }) };
+}
+
+export function phonePaperLabels(feed: Pick<NewsFeed, 'access' | 'meter' | 'allowance' | 'teaserPaused'>, full: string): PaperLabels {
+  if (feed.teaserPaused) return [full, full];
+  if (feed.access === 'subscription') return [full, `[${t('newsAccessSubCompact')}]`];
+  if (feed.access === 'free-stories') return [full, `[${t('newsAccessStoriesCompact')}]`];
+  if (feed.access === 'metered' && !feed.meter?.exhausted) {
+    const total = feed.meter?.total ?? feed.allowance;
+    const used = feed.meter?.used ?? 0;
+    const budget = total && total > 0 ? `${used}/${total}` : String(used);
+    return [`[${t('readerTabMetered')} ${feedAccessRight(feed)}]`, `[${t('newsAccessMeterCompact')} ${budget}]`];
+  }
+  return [full, full];
+}
 
 // Row 0 of a metered feed's headline list: '[Paper · 2 of 5 used]'. Cut the paper name first to fit.
 export function newsListHead(feed: Pick<NewsFeed, 'name' | 'access' | 'meter' | 'allowance' | 'teaserPaused'>, width = HEAD_WIDTH): string {

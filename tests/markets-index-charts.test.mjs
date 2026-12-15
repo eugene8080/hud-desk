@@ -30,6 +30,7 @@ const loadDesk = () => {
     './markets-twelve-data': twelve,
     './markets-fmp': fmp,
     './markets-combined': combined,
+    './markets-lookup': mods.imports['./markets-lookup'],
     './phone-key-field': mods.imports['./phone-key-field'],
   };
   vm.runInNewContext(transpile('markets-desk.ts'), {

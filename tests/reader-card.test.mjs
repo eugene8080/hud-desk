@@ -46,6 +46,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
     './reader-browse': modules['./reader-browse'], './reader-module': modules['./reader-module'] })[name] });
   // News feeds (2026-12-07): app/src/phone-news.ts and its rows (app/src/reader-news.ts).
   modules['./reader-news'] = load('reader-news.ts', { require: name => ({ './i18n': i18n })[name] });
+  modules['./news-view'] = load('news-view.ts', { require: () => i18n });
   modules['./phone-news'] = load('phone-news.ts', { document, require: name => ({ './api': api, './i18n': i18n, './reader-news': modules['./reader-news'] })[name] });
   // Markets (2026-12-10): app/src/phone-markets.ts and its helpers (app/src/markets.ts).
   modules['./markets-read'] = load('markets-read.ts', { require: () => load('coding-read.ts', {}) });
@@ -2377,6 +2378,48 @@ test('each phone Feed refetch action targets its headline and disables while fet
   await settle();
   assert.deepEqual(calls, ['rates-refetch']);
   assert.equal(refetch('Rates hold steady').disabled, false);
+});
+
+test('the phone Feed places the count and access label inline before both move controls', () => {
+  const c = card();
+  const title = 'Harbour Wire';
+  const pick = () => {};
+  c.phone.setReaderMirror(mirror({ tab: 'news', rows: [
+    { marker: '', title, titleSuffix: ' {3}', right: '[Subscribed]', paperLabels: ['[Subscribed]', '[Sub]'],
+      paper: { id: 'wire', name: title, first: true, last: false }, pick },
+    { marker: '', title: 'Weekly Ledger', right: '[Free]', paperLabels: ['[Free]', '[Free]'], pick },
+  ] }));
+  const [wire, ledger] = c.rows();
+  const line = wire.querySelector('.doc-title-with-suffix');
+  assert.deepEqual([...line.children].map(span => span.textContent), ['Harbour Wire', ' {3}', '[Subscribed]']);
+  assert.equal(line.lastElementChild.dataset.short, '[Sub]');
+  assert.equal(wire.querySelector('.doc-mirror-meta'), null);
+  assert.equal(line.closest('button').parentElement.lastElementChild.className, 'mkt-actions');
+  assert.equal(wire.querySelectorAll('.mkt-actions button').length, 2);
+  assert.equal(ledger.querySelector('.doc-title-suffix'), null);
+  assert.equal(ledger.querySelector('.doc-paper-access').textContent, '[Free]');
+});
+
+test('Reader Sort / Filter sheet opens for a Feed mirror and applies only changed choices', async () => {
+  const c = card();
+  const saves = [];
+  const button = c.document.getElementById('docs-news-view');
+  assert.equal(button.hidden, true);
+  c.phone.setReaderMirror(mirror({ tab: 'news', newsControls: { fields: ['feedSort', 'feedFilter'],
+    preferences: { feedSort: 'order', feedFilter: 'all', headlineSort: 'source', headlineFilter: 'all' },
+    apply: async changes => saves.push(JSON.parse(JSON.stringify(changes))) } }));
+  assert.equal(button.hidden, false);
+  c.click(button);
+  const sheet = c.document.querySelector('.news-view-sheet');
+  const [sort, filter] = sheet.querySelectorAll('select');
+  assert.equal(sort.value, 'order');
+  assert.equal(filter.value, 'all');
+  assert.deepEqual([...filter.options].map(option => option.value), ['all', 'unread', 'ready', 'subscription', 'metered', 'free']);
+  sort.value = 'unread';
+  c.click([...sheet.querySelectorAll('button')].find(button => button.textContent === 'Done'));
+  await settle();
+  assert.deepEqual(saves, [{ feedSort: 'unread' }]);
+  assert.equal(c.document.querySelector('.news-view-sheet'), null);
 });
 
 test('mirror: the card is titled by the tab and place and lists the glasses rows in order, with their markers and |P', async () => {

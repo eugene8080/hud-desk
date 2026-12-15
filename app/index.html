@@ -125,7 +125,7 @@
          the pages are the bottom bar's buttons now. app/src/phone-header.ts fitHeader sets data-word and
          data-black-word per step; the values in the markup are its step 0 (both words), which fits at 360 px
          in every language while the Black screen button is hidden (keys not in use). */
-      .top { position: relative; display: flex; align-items: center; justify-content: space-between; column-gap: 8px; min-height: var(--tap); margin-bottom: var(--gap); }
+      .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; row-gap: 4px; column-gap: 8px; min-height: var(--tap); margin-bottom: var(--gap); }
       .top h3 { flex: none; white-space: nowrap; display: flex; flex-direction: column; font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--s4); line-height: 1.1; }
       .top h3 .ver { font-family: var(--font-body); font-weight: 400; font-size: var(--s1); line-height: 1.3; color: var(--muted); }
       .tabs { display: flex; flex: none; align-items: center; gap: 8px; }
@@ -147,11 +147,10 @@
       #black-screen svg { flex: none; width: 12px; height: 20px; }
       .top[data-word="off"] .key-word, .top[data-black-word="off"] .black-word { display: none; }
       .top[data-word="off"] .tab.key, .top[data-black-word="off"] .tab.tool { padding: 0; }
-      /* The keyboard state's hint under the header's right end, over the page (nothing below moves). */
+      /* Give the translated status its own row so it can wrap above the page cards. */
       .key-hint {
-        position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; max-width: 100%; margin: 0; padding: 8px 12px;
-        font-size: var(--s1); line-height: 1.4; color: var(--text); background: var(--surface-2);
-        border: 1px solid var(--ctl-line); border-radius: var(--r-ctl); pointer-events: none; white-space: pre-line;
+        flex: 0 0 100%; min-width: 0; margin: 0; text-align: end;
+        font-size: var(--s1); line-height: 1.4; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere;
       }
 
       /* ---- Cards ------------------------------------------------------------------------------------ */
@@ -465,6 +464,12 @@
          360 px for up to three engines (tests/phone-style.test.mjs). */
       .doc-head { display: flex; align-items: flex-start; gap: 8px; }
       .doc-head .doc-title { flex: 1 1 auto; min-width: 0; }
+      .doc-title-with-suffix { display: flex; align-items: baseline; gap: .3em; white-space: nowrap; }
+      .doc-title-name { overflow: hidden; text-overflow: ellipsis; }
+      .doc-title-suffix { flex: none; }
+      #docs-list .doc-paper { padding: 0; }
+      .doc-paper .doc-head { align-items: center; gap: 4px; }
+      .doc-paper-access { flex: none; color: var(--muted); font-size: var(--s1); }
       .doc-row { align-items: center; gap: 4px; margin-top: 4px; }
       .doc-row .doc-label { font-size: var(--s1); color: var(--muted); margin-right: 2px; }
       .doc-row .doc-pill { margin: 0; min-height: var(--tap); min-width: var(--tap); padding: 0 6px; font-size: var(--s1); font-weight: 500;
@@ -899,6 +904,11 @@
       .card-h.has-tool { position: relative; }
       .card-toggle .tool-slot { flex: none; width: var(--tap); height: var(--tap); }
       .card-h.has-tool > .card-tool { position: absolute; top: 50%; right: calc(20px + 8px); transform: translateY(-50%); z-index: 1; }
+      #docs-card .card-h:has(#docs-news-view:not([hidden])) .tool-slot { width: calc(2 * var(--tap) + 4px); }
+      #docs-card .card-h > #docs-news-view { right: calc(20px + 12px + var(--tap)); }
+      #docs-news-view.on { background: var(--sel-bg); color: var(--sel-ink); }
+      .news-view-sheet label { display: grid; gap: 4px; margin-block: var(--gap); }
+      .news-view-sheet select { min-height: var(--tap); margin: 0; }
       .card-toggle {
         display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); margin: 0; padding: 0;
         color: var(--text); background: none; border: 0; border-radius: var(--r-ctl); font: inherit; text-align: left;
@@ -1111,7 +1121,7 @@
            per PDF the conversions the bridge offers (Claude and Codex ask first). phone.ts fills it; every
            value from the PC is textContent. -->
       <section class="card" id="docs-card" aria-labelledby="docs-title" hidden>
-        <header class="card-h has-tool"><h4 class="card-t"><button type="button" class="card-toggle" id="docs-toggle" aria-expanded="false" aria-controls="docs-fold"><span class="card-tt" id="docs-title">Documents</span><span class="tool-slot" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="docs-refresh" class="icon-btn card-tool" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <header class="card-h has-tool"><h4 class="card-t"><button type="button" class="card-toggle" id="docs-toggle" aria-expanded="false" aria-controls="docs-fold"><span class="card-tt" id="docs-title">Documents</span><span class="tool-slot" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="docs-news-view" class="icon-btn card-tool" aria-label="Sort / Filter" data-i18n-aria="newsSortFilter" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button><button type="button" id="docs-refresh" class="icon-btn card-tool" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
         <div id="docs-fold" hidden>
           <!-- phone-mirror-reader (2026-12-07): the glasses' Reader tabs (Clipped / Feed / PC Library) and the page range; phone.ts fills both. -->
           <div id="docs-tabs" class="seg" role="tablist" hidden></div>
@@ -1674,6 +1684,15 @@
           <label class="check"><input type="checkbox" role="switch" id="wake-word-enabled" aria-describedby="wake-word-hint wake-status"><span data-i18n="wakeEnabled">Hey Jarvis wake word (prototype)</span></label>
           <p class="note" id="wake-word-hint" data-i18n="wakeHint">Streams the glasses microphone to your PC bridge while listening. Commands are in English.</p>
           <p class="note" id="wake-status" role="status" hidden></p>
+          <label class="row hud-pick"><span class="row-l" data-i18n="wakeUnderstanding">Understanding</span>
+            <select id="wake-understanding" aria-describedby="wake-understanding-hint">
+              <option id="wake-understanding-local" value="local" data-i18n="wakeIntentLocal">Local model (PC)</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="off" data-i18n="hudStartOff">Off</option>
+            </select></label>
+          <p class="note" id="wake-understanding-hint"></p>
+          <label class="check"><input type="checkbox" id="wake-chat-fallback"><span data-i18n="wakeIntentFallback">Send unmatched questions to AI Chat</span></label>
+          <button class="sec" id="wake-phone-talk" type="button" data-i18n="wakeIntentTalk" hidden>Speak a command</button>
           <label class="row hud-pick" id="wake-follow-up-row"><span class="row-l" data-i18n="wakeFollowUp">Follow-up window</span><select id="wake-follow-up"
             data-i18n-aria="wakeFollowUp" aria-label="Follow-up window"><option value="off" data-i18n="hudStartOff">Off</option><option value="5">5 s</option><option value="8" selected>8 s</option><option value="15">15 s</option></select></label>
           <p class="note" id="wake-command-list" lang="en"></p>
@@ -1734,6 +1753,7 @@
           <p id="share-diag" class="note"></p>
           <label data-i18n="diagLabel"></label>
           <pre id="diag">…</pre>
+          <pre id="imu-diagnostics" hidden></pre>
           <h5 data-i18n="batteryLogTitle">Battery log</h5>
           <p class="note" id="battery-log-status"></p>
           <pre id="battery-log-summary"></pre>

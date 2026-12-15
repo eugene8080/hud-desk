@@ -1,8 +1,8 @@
 # Hey Jarvis wake-word prototype
 
-Updated: 2026-12-14 UTC
+Updated: 2026-12-15 UTC
 
-The **Hey Jarvis wake word** switch is off by default in **Settings → Hey Jarvis**. The card also shows the listening status, command examples and battery test. With the switch on, a directly paired PC bridge and the glasses in use, the glasses show a steady **Jarvis** indicator in a fixed home on every screen and the phone displays **Listening**. Say **Hey Jarvis**. Numbers appear beside the available targets and the Jarvis home displays words as they are recognised. Say **Select four**, **Number four**, or **Four** to activate target 4. The app accepts the displayed number in English, including common speech-to-text variants such as **to**, **too** and **for**.
+The **Hey Jarvis wake word** switch is off by default in **Settings → Hey Jarvis**. The card shows the listening status, command examples, Understanding setting and battery test. With the switch on, a directly paired PC bridge and the glasses in use, the glasses show a steady **Jarvis** indicator in a fixed home on every screen and the phone displays **Listening**. Say **Hey Jarvis**. Numbers appear beside the available targets and the Jarvis home displays words as they are recognised. Say **Select four**, **Number four**, or **Four** to activate target 4. When transcription hears an ambiguous word such as **end**, the glasses can ask for confirmation if the corresponding number is visible.
 
 The Settings status shows the reason in red when listening pauses. It distinguishes the glasses showing another screen, the Even app being hidden on the phone, the HUD Desk page being hidden, and HUD Desk closing on the glasses. A disconnected or reconnecting pair of glasses, dictation, and a confirmed not-worn reading can also pause listening. The app trusts a negative wear reading after the sensor has reported that the glasses were worn. When the SDK omits the wear reading on reconnect, the app clears the earlier reading and uses the current connection state.
 
@@ -16,7 +16,7 @@ The foreground simulator check uses `ORCA_GLASS_WAKE_FOREGROUND=1` with `scripts
 
 The glasses' **?** page lists every command on its second page, generated from the same table as the matcher (**Commands** opens it). The 2026-12-15 additions, the short-versus-longer phrase measurement (why "go home" and "stop listening" are shown) and the keyboard-to-voice review are in [voice-commands.md](voice-commands.md).
 
-New chat opens a new AI Chat with the configured default. Say **AI Chat** for that module and **Messaging** for messages. Earlier forms such as **Open Coding** and **Next page** still work. Commands can tolerate one small spelling error in a longer word. The app matches the whole phrase and accepts no dictated messages or arbitrary actions as wake commands.
+New chat opens a new AI Chat with the configured default. Say **AI Chat** for that module and **Messaging** for messages. Earlier forms such as **Open Coding** and **Next page** still work. Commands can tolerate one small spelling error in a longer word. When the whole-phrase match misses, Understanding can select from the commands valid on that screen. See [voice-commands.md](voice-commands.md) for its confirmation policy, the AI Chat fallback setting and voice stock lookup.
 
 **Page 165** jumps directly to that numbered page in a reply, thread, document, Markets view or paged list. Say digits or a number such as **one hundred sixty-five**, through 9,999. Reader uses physical PDF pages when available and rendered pages otherwise. A request beyond the end goes to the last page and shows its number. **85 percent** or **85%** jumps to the corresponding text position in a structured Reader document.
 

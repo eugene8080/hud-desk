@@ -553,8 +553,8 @@ test('HUD_PRIVATE_STYLES=0 build excludes all private style code and lock/licenc
     assert.ok(jsFiles.length >= 1, 'built JS bundle exists');
     const bundle = jsFiles.map(f => readFileSync(join(assetsDir, f), 'utf8')).join('\n');
     for (const forbidden of [
-      'smokedTwin', 'sodiumHaze', 'drawSmokedTwinJarvis', 'Smoked Twin', 'Sodium Haze',
-      'hud-desk-styles', 'ND50Gk7Kx0L4vZGTEWvWl8bvtV5KBZCulRzG2p8vJxE',
+      'smokedTwin', 'sodiumHaze', 'drawSmokedTwinJarvis', 'Smoked Twin', 'Sodium Haze', 'Sodium Band', 'sodiumBand',
+      'hud-desk-styles', 'sorEuuHrRqzVAuK3W2K95OZRq4ft0w9uvxjG_AGrPVU',
     ]) {
       assert.ok(!bundle.includes(forbidden), `HUD_PRIVATE_STYLES=0 bundle must not contain "${forbidden}"`);
     }

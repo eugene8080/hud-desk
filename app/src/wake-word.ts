@@ -1,3 +1,5 @@
+import { parseMarketLookup, type MarketLookup } from './markets-lookup';
+
 export type WakeAction = 'start' | 'score' | 'capture' | 'follow' | 'stop';
 export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'followup' | 'transcribing' | 'unavailable';
 export type WakePacket = { detected: boolean; capture?: boolean; startBytes?: number; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number };
@@ -238,7 +240,7 @@ export function createWakeWord(deps: WakeDeps) {
         const duration = deps.followUpMs?.() ?? 0;
         const now = performance.now();
         const deadline = completed ? now + duration : owner.followUntil ?? 0;
-        if (command !== 'stop' && duration > 0 && deadline > now) beginFollowing(owner, deadline);
+        if (command !== 'stop' && command !== 'powerLevel' && duration > 0 && deadline > now) beginFollowing(owner, deadline);
         else listenAgain();
       }
     }
@@ -246,7 +248,7 @@ export function createWakeWord(deps: WakeDeps) {
 
   function previewCommand(owner: Session, bytes: number) {
     const start = owner.startBytes ?? 0;
-    if (!deps.caption || !owner.commandAudio || bytes - start < 8000 || owner.preview?.pending || owner.preview?.size === bytes) return;
+    if (!owner.detector || !deps.caption || !owner.commandAudio || bytes - start < 8000 || owner.preview?.pending || owner.preview?.size === bytes) return;
     const end = Math.min(bytes, owner.filled) & ~1;
     const pcm = owner.commandAudio.subarray(start, end);
     const preview = { size: end, pending: true, text: Promise.resolve<string | undefined>(undefined) };
@@ -329,6 +331,22 @@ export function createWakeWord(deps: WakeDeps) {
   return {
     phase: () => phase,
     following: () => session?.followUntil !== undefined,
+    // An explicit push-to-talk request needs no wake detector. It shares the
+    // command capture and teardown paths and never opens a background lease.
+    async activate() {
+      if (session || allowed) return;
+      const owner: Session = { id: '', detector: false, mic: true, pending: false,
+        filled: 0, capturedSent: 0, lastAudio: 0, wokeAt: performance.now(), stages: {},
+        commandAudio: new Uint8Array(COMMAND_MS * PCM_BYTES_PER_MS) };
+      session = owner;
+      setPhase('starting');
+      try {
+        if (!await deps.mic(true)) throw new Error('Glasses microphone unavailable');
+        if (session !== owner) return;
+        owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, COMMAND_MS);
+        watchCommandCue(owner, 'command');
+      } catch (error) { retry(owner, error); }
+    },
     update(next: boolean) {
       if (next === allowed) return;
       allowed = next;
@@ -390,26 +408,79 @@ export const WAKE_COMMANDS = {
   menu: ['open menu', 'menu'], recent: ['recent', 'recent places'], commands: ['voice commands', 'commands', 'help'],
   archive: ['archive mail', 'archive'], star: ['star this mail', 'star', 'start this mail', 'star this male'],
 } as const;
+export const WAKE_SECRET_COMMANDS = {
+  powerLevel: ['detect power level', 'check power level', 'scan power level', 'read power level', 'measure power level', 'power level'],
+} as const;
 const COMMANDS = WAKE_COMMANDS;
 export type WakeCommandName = keyof typeof WAKE_COMMANDS;
-export type WakeCommand = WakeCommandName | { select: number } | { page: number } | { percent: number };
+export type WakeSecretCommandName = keyof typeof WAKE_SECRET_COMMANDS;
+export type WakeCommand = WakeCommandName | WakeSecretCommandName | { select: number } | { page: number } | { percent: number }
+  | { stock: MarketLookup };
+export const POWER_LEVEL_MAX = 200_000_000;
+export const POWER_LEVEL_OVERLOAD = 10_000_000;
+
+export function randomPowerLevel(rand: () => number = Math.random): number {
+  const clampUnit = (v: number) => Math.max(0, Math.min(1 - 1e-12, Number.isFinite(v) ? v : 0));
+  const tier = clampUnit(rand());
+  const u = clampUnit(rand());
+  if (tier < 0.15) return Math.floor(u * 5_001);
+  if (tier < 0.45) return 5_001 + Math.floor(u * (90_000 - 5_001 + 1));
+  if (tier < 0.75) return 90_001 + Math.floor(u * (POWER_LEVEL_OVERLOAD - 90_001));
+  return Math.min(POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD + Math.floor(u * (POWER_LEVEL_MAX - POWER_LEVEL_OVERLOAD + 1)));
+}
+
+export function powerLevelJitterSamples(count = 8, rand: () => number = Math.random): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const u = Math.max(0, Math.min(0.9999999, rand()));
+    const exp = 2.4 + u * 5.9;
+    out.push(Math.min(POWER_LEVEL_MAX, Math.max(10, Math.round(Math.pow(10, exp)))));
+  }
+  return out;
+}
 // The numbered forms, as the phone card and the voice commands page write them.
 // '<N>' marks the spoken number, as the Hey Even rows write '<name>' (Eugene, 2026-12-15).
 export const WAKE_NUMBER_PHRASES = { select: 'number <N> · <N>', page: 'page <N>', percent: '<N> percent' } as const;
+export const WAKE_STOCK_PHRASES = ['stock chart for <stock>', '<ticker> chart', 'stock page for <stock>'] as const;
 export const WAKE_COMMAND_PHRASES = Object.values(COMMANDS).map(([phrase]) => phrase);
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
-const NUMBER_ALIASES = new Map([['won', 1], ['to', 2], ['too', 2], ['tree', 3], ['for', 4], ['fore', 4], ['ate', 8]]);
+const NUMBER_ALIASES = new Map([
+  ['won', 1], ['to', 2], ['too', 2], ['tree', 3], ['free', 3], ['for', 4], ['fore', 4],
+  ['fiver', 5], ['sex', 6], ['sicks', 6], ['ate', 8], ['nein', 9], ["nine's", 9], ['end', 10], ['and', 10],
+]);
 const NUMBER_TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 
 function smallNumber(text: string): number | undefined {
-  const exact = NUMBER_ALIASES.get(text) ?? NUMBER_WORDS.indexOf(text);
+  const exact = NUMBER_WORDS.indexOf(text);
   if (exact >= 0) return exact;
   const [tens, units, rest] = text.split(' ');
   if (rest) return;
   const index = NUMBER_TENS.indexOf(tens);
-  const digit = units ? NUMBER_ALIASES.get(units) ?? NUMBER_WORDS.indexOf(units) : 0;
+  const digit = units ? NUMBER_WORDS.indexOf(units) : 0;
   if (index >= 0 && (!units || digit >= 1 && digit <= 9)) return (index + 2) * 10 + digit;
+}
+
+export function wakeNumberCorrection(text: string, visibleTargets: number): number | undefined {
+  if (!visibleTargets || matchWakeCommand(text) !== undefined) return;
+  const phrase = text.normalize('NFKC').toLowerCase().replace(/’/g, "'").trim()
+    .replace(/[.!?,]+$/, '').replace(/^(?:hey jarvis[, ]+|please )+/, '').replace(/ please$/, '')
+    .replace(/^(?:number|select)\s+/, '');
+  const value = NUMBER_ALIASES.get(phrase);
+  if (value !== undefined && value <= visibleTargets) return value;
+}
+
+export function wakeVocabulary(commands: ReadonlySet<string>, targetCount: number) {
+  const names = Object.entries(WAKE_COMMANDS).filter(([id]) => commands.has(id)).map(([, aliases]) => aliases[0]);
+  const numbers = Array.from({ length: Math.max(0, Math.min(99, targetCount)) }, (_, i) => {
+    const n = i + 1;
+    if (n <= 20) return NUMBER_WORDS[n];
+    const tens = NUMBER_TENS[Math.floor(n / 10) - 2];
+    return n % 10 ? tens + ' ' + NUMBER_WORDS[n % 10] : tens;
+  });
+  return `Glasses commands: ${[...names, ...(commands.has('page') ? ['page number'] : []),
+    ...(commands.has('percent') ? ['percent'] : []), ...(commands.has('markets') ? ['stock chart', 'stock page'] : [])].join(', ')}.`
+    + (numbers.length ? ` Numbered choices: ${numbers.join(', ')}.` : '');
 }
 
 function wakeNumber(text: string, max: number): number | undefined {
@@ -431,9 +502,14 @@ function wakeNumber(text: string, max: number): number | undefined {
 }
 
 export function wakeCommandLabel(command: WakeCommand): string {
-  if (typeof command === 'string') return COMMANDS[command][0];
+  if (typeof command === 'string') {
+    return command in COMMANDS
+      ? COMMANDS[command as WakeCommandName][0]
+      : WAKE_SECRET_COMMANDS[command as WakeSecretCommandName][0];
+  }
   if ('select' in command) return `select ${command.select}`;
   if ('page' in command) return `page ${command.page}`;
+  if ('stock' in command) return 'stock lookup';
   return `${command.percent}%`;
 }
 
@@ -464,8 +540,12 @@ export function matchWakeCommand(text: string): WakeCommand | undefined {
   const target = wakeNumber(phrase.replace(/^(?:select|number) /, ''), 99);
   if (target) return { select: target };
   const words = phrase.split(' ');
-  let approximate: keyof typeof COMMANDS | undefined;
-  for (const [command, aliases] of Object.entries(COMMANDS) as [keyof typeof COMMANDS, readonly string[]][]) {
+  const allCommands = [
+    ...Object.entries(COMMANDS),
+    ...Object.entries(WAKE_SECRET_COMMANDS),
+  ] as [WakeCommandName | WakeSecretCommandName, readonly string[]][];
+  let approximate: WakeCommandName | WakeSecretCommandName | undefined;
+  for (const [command, aliases] of allCommands) {
     for (const alias of aliases) {
       if (phrase === alias) return command;
       const expected = alias.split(' ');
@@ -479,5 +559,7 @@ export function matchWakeCommand(text: string): WakeCommand | undefined {
       approximate = command;
     }
   }
-  return approximate;
+  if (approximate) return approximate;
+  const stock = parseMarketLookup(text);
+  if (stock) return { stock };
 }

@@ -1134,7 +1134,7 @@ export function createNews(deps) {
   }
 
   // The headline list: GET /api/reader/news/list?feed=&page=&size=
-  async function list(feedId, page, size) {
+  async function list(feedId, page, size, { sort = 'source', filter = 'all' } = {}) {
     await load();
     const feed = typeof feedId === 'string' && ID.test(feedId) ? feedById(feedId) : null;
     if (!feed) throw fail('not found', 404);
@@ -1151,7 +1151,8 @@ export function createNews(deps) {
     const summaries = !onOpen && summaryMode(fs);
     const onDemand = onOpen || teaserPaused(fs);
     const shown = fs.order.map(key => fs.items[key]).filter(item => item && !item.dismissed && (summaries ? item.inFeed : listed(feed, item)));
-    const rows = shown.slice(page * size, (page + 1) * size).map(item => {
+    const nonDefault = sort !== 'source' || filter !== 'all';
+    const rows = (nonDefault ? shown : shown.slice(page * size, (page + 1) * size)).map(item => {
       const status = stateOf(item);
       // 'summary': opening it shows the feed's description (the Preview document), no page load.
       const state = !onDemand && summaries && (status === 'subscriber' || status === 'failed' || status === 'new') ? 'summary'
@@ -1163,12 +1164,18 @@ export function createNews(deps) {
         // opened: the article's Reader record was opened (the tab row's unread count is the ready ones without it). Older bridges send none.
         ...(status === 'ready' && item.recordId && hooks.info(item.recordId)?.opened && { opened: true }) };
     });
+    const unread = row => row.state === 'ready' && !row.opened;
+    const visible = nonDefault ? rows.filter(row => filter === 'all' || (filter === 'unread' ? unread(row) : row.state === 'ready')) : rows;
+    if (sort === 'unread') visible.sort((a, b) => Number(unread(b)) - Number(unread(a)));
+    if (sort === 'newest') visible.sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
+    const total = nonDefault ? visible.length : shown.length;
     const access = accessOf(feed);
     const allowance = allowanceOf(feed);
     const meter = meterAnswer(feed);
     return { ok: true, feed: { id: feed.id, name: feed.name, ...(isRedditFeed(feed) && { kind: feed.kind }), access, teaserPaused: !onOpen && teaserPaused(fs),
       ...(allowance !== null && { allowance }), ...(meter && { meter }) },
-      items: rows, hasMore: (page + 1) * size < shown.length, total: shown.length,
+      items: nonDefault ? visible.slice(page * size, (page + 1) * size) : visible,
+      hasMore: (page + 1) * size < total, total, ...(nonDefault && { viewApplied: true }),
       refreshedAt: fs.refreshedAt || 0, ...(fs.error && !shown.length && { error: feedError(feed, fs) }) };
   }
 

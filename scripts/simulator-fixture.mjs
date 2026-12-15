@@ -68,7 +68,7 @@ export const api={
   thread:read,history:read,
   activity:async(handle)=>{const r=await fetch('/__fixture/activity?handle='+encodeURIComponent(handle));return r.json();},
   health:async()=>({ok:true}),capabilities:()=>privateRequest('/api/capabilities', Object.fromEntries(
-    [...new URLSearchParams(location.search)].filter(([key])=>key==='legacyModules'||key==='followUp'))),
+    [...new URLSearchParams(location.search)].filter(([key])=>key==='legacyModules'||key==='followUp'||key==='voiceIntent'))),
   diagPage:async()=>({ok:true}),
   chat:{
    networks:()=>privateRequest('/api/chat/networks'),
@@ -93,6 +93,14 @@ export const api={
    saveSettings:change=>privateRequest('/api/markets/settings',null,change),
    quotes:provider=>privateRequest('/api/markets/quotes',provider?{provider}:undefined),
    detail:(symbol,provider)=>privateRequest('/api/markets/detail',{symbol,...(provider?{provider}:{})}),
+   company:async(symbol,provider)=>(await privateRequest('/api/markets/company',{symbol,provider})).company,
+   intraday:async(symbol,provider)=>(await privateRequest('/api/markets/intraday',{symbol,provider})).intraday,
+   daily:(symbol,provider)=>privateRequest('/api/markets/daily',{symbol,provider}),
+   lookup:async(lookup,provider)=>{
+     const result=await privateRequest('/api/markets/lookup',{q:lookup.query,provider});
+     console.log('Jarvis fixture stock lookup '+lookup.view);
+     return result;
+   },
   },
   usage:async()=>(await request()).usage,
   wakeWord:async(id,action,pcm)=>{
@@ -100,6 +108,7 @@ export const api={
     if(result.detected)console.log('Jarvis fixture wake '+performance.now());
     return result;
   },
+  wakeIntent:(messages,ids)=>privateRequest('/api/wake-intent',null,{messages,ids}),
   transcribe:async (pcm,lang,timeout)=>${wakeScenario ? `privateRequest('/__fixture/transcribe',null,{preview:timeout===1600}).then(result=>{
     console.log('Jarvis fixture transcript '+JSON.stringify({at:performance.now(), ...result})); return result;
   })` : '{text:(await request()).transcript}'},
@@ -191,7 +200,11 @@ const server = await createServer({
               body = JSON.parse(raw);
             }
             let result;
-            if (wakeScenario && url.pathname === '/api/wake-word') {
+            if (wakeScenario && url.pathname === '/api/wake-intent') {
+              result = body.ids.includes('email') && body.ids.includes('reader')
+                ? { first: 'email', second: 'reader', confidence: 52, alternative: 45 }
+                : { first: 'UNKNOWN', second: body.ids[0], confidence: 98, alternative: 2 };
+            } else if (wakeScenario && url.pathname === '/api/wake-word') {
               result = { detected: body.action === 'score' && wakeNext };
               if (body.action === 'start') { following = false; followOnset = undefined; }
               if (body.action === 'follow') { following = true; followOnset = undefined; captureLength = 0; result.capture = true; }
@@ -214,7 +227,7 @@ const server = await createServer({
               const { demoCall } = await vite.ssrLoadModule('/src/demo.ts');
               result = url.pathname === '/api/capabilities' && url.searchParams.has('legacyModules') ? { voice: true } : demoCall('en', req.method, req.url, body);
               if (wakeScenario && url.pathname === '/api/capabilities') result = { ...result, voice: true, wakeWord: true,
-                wakeFollowUp: url.searchParams.has('followUp') };
+                wakeFollowUp: url.searchParams.has('followUp'), wakeIntent: url.searchParams.has('voiceIntent') };
             }
             res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(result)); return;
           }

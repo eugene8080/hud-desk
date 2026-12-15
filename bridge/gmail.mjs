@@ -27,6 +27,8 @@ const MODIFY_LABELS = new Set(['UNREAD', 'INBOX', 'STARRED']);
 const TRASH_PATH = new RegExp(`^/threads/${ID}/(?:trash|untrash)$`);
 const SEND_PATH = '/messages/send';
 const MAX_RAW = 200_000;
+export const MAX_DRAFT_RAW = 20 * 1024 * 1024;
+const DRAFT_ID_PATH = new RegExp(`^/drafts/${ID}$`);
 const exactKeys = (object, keys) => {
   const own = Reflect.ownKeys(object);
   return own.length === keys.length && keys.every(key => Object.hasOwn(object, key));
@@ -136,9 +138,7 @@ export function createGmail(clientFile, account, {
     return refreshing;
   }
 
-  async function gmail(method, path, { query, body } = {}) {
-    if (typeof path !== 'string' || /\s/.test(path)) throw new MailError('disallowed', 400);
-    const data = permittedBody(method, path, body);
+  async function api(method, path, query, data) {
     const url = new URL(GMAIL_URL + path);
     if (query) url.search = new URLSearchParams(query).toString();
     let retriedAuth = false;
@@ -174,5 +174,29 @@ export function createGmail(clientFile, account, {
     }
   }
 
+  async function gmail(method, path, { query, body } = {}) {
+    if (typeof path !== 'string' || /\s/.test(path)) throw new MailError('disallowed', 400);
+    return api(method, path, query, permittedBody(method, path, body));
+  }
+
+  // The AI mail feature receives these fixed operations without the general Gmail request function.
+  function draftPath(key) {
+    const path = `/drafts/${key}`;
+    if (typeof key !== 'string' || key.length > 256 || !DRAFT_ID_PATH.test(path)) throw new MailError('disallowed', 400);
+    return path;
+  }
+  async function saveDraft(path, method, raw, threadId) {
+    if (typeof raw !== 'string' || !raw.length || raw.length > MAX_DRAFT_RAW || !/^[A-Za-z0-9_-]+$/.test(raw) ||
+        (threadId !== undefined && (typeof threadId !== 'string' || !new RegExp(`^${ID}$`).test(threadId)))) {
+      throw new MailError('disallowed', 400);
+    }
+    return api(method, path, { fields: 'id' }, JSON.stringify({ message: { raw, threadId } }));
+  }
+  gmail.drafts = Object.freeze({
+    create: (raw, threadId) => saveDraft('/drafts', 'POST', raw, threadId),
+    update: (key, raw, threadId) => saveDraft(draftPath(key), 'PUT', raw, threadId),
+    get: key => api('GET', draftPath(key), { format: 'raw', fields: 'id,message(raw,threadId)' }),
+    list: () => api('GET', '/drafts', { maxResults: '8', fields: 'drafts(id,message(id))' }),
+  });
   return gmail;
 }

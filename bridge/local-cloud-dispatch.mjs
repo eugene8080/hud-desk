@@ -133,13 +133,14 @@ export function createLocalCloudDispatch({
     throw new LocalCloudError('engine failed', 502);
   }
 
-  async function transcribeCloud(choice, pcm, lang = 'en', { quiet = false } = {}) {
+  async function transcribeCloud(choice, pcm, lang = 'en', { quiet = false, prompt } = {}) {
     const started = Date.now();
     const { proxy } = await cloudEnv('voice');
     const wav = wavHeader(pcm);
     const b64 = wav.toString('base64');
     try {
       let text = '';
+      const bias = prompt ? ` Possible vocabulary, only when heard: ${prompt}` : '';
       if (choice === 'gemini') {
         const apiKey = await key('gemini');
         const model = await modelFor('gemini', 'audio');
@@ -148,7 +149,7 @@ export function createLocalCloudDispatch({
           path: `/v1beta/models/${encodeURIComponent(model)}:generateContent`,
           body: {
             contents: [{ role: 'user', parts: [
-              { text: lang === 'ja' ? 'Transcribe this Japanese speech. Return only the transcript.' : TRANSCRIBE_PROMPT },
+              { text: (lang === 'ja' ? 'Transcribe this Japanese speech. Return only the transcript.' : TRANSCRIBE_PROMPT) + bias },
               { inlineData: { mimeType: 'audio/wav', data: b64 } },
             ] }],
           },
@@ -163,7 +164,7 @@ export function createLocalCloudDispatch({
           body: {
             model,
             messages: [{ role: 'user', content: [
-              { type: 'text', text: TRANSCRIBE_PROMPT },
+              { type: 'text', text: TRANSCRIBE_PROMPT + bias },
               { type: 'input_audio', input_audio: { data: b64, format: 'wav' } },
             ] }],
           },

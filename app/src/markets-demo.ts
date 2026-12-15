@@ -394,6 +394,8 @@ export function demoMarkets(method: string, pathname: string, query: URLSearchPa
     }
     case 'GET /api/markets/quotes':
       return { ...envelope(), items: watchlist.map(quote) } satisfies MarketQuotes;
+    case 'GET /api/markets/lookup':
+      return sampleMarkets.lookup();
     case 'GET /api/markets/detail': {
       const symbol = demoSymbol(query.get('symbol'));
       if (!symbol) throw new Error('bad symbol');
@@ -438,6 +440,8 @@ export function demoMarkets(method: string, pathname: string, query: URLSearchPa
 
 // The real Markets module uses the fixed sample list until a usable source is available.
 export const sampleMarkets = {
+  lookup: () => Object.entries(COMPANIES).filter(([symbol]) => symbol.endsWith(' Equity'))
+    .map(([symbol, { name }]) => ({ symbol, name })),
   watchlist: () => [...DEFAULT_LIST],
   quotes: (): MarketQuotes => ({ ...envelope(), items: DEFAULT_LIST.map(quote) }),
   detail: (symbol: string) => demoMarkets('GET', '/api/markets/detail', new URLSearchParams({ symbol }), {}) as MarketDetail,

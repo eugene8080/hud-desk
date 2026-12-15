@@ -189,6 +189,24 @@ class Bloomberg:
         self.session.sendRequest(request, eventQueue=queue)
         return self.drain(queue, soft_security=soft_security)
 
+    def lookup(self, query: str) -> list[dict[str, str]]:
+        session = self.start()
+        if not session.openService("//blp/instruments"):
+            raise WorkerError("not-entitled", "the instrument service did not open")
+        request = session.getService("//blp/instruments").createRequest("instrumentListRequest")
+        request.set("query", query)
+        request.set("maxResults", 12)
+        request.set("yellowKeyFilter", "YK_FILTER_EQTY")
+        results = []
+        for message in self.send(request) or []:
+            if not message.hasElement("results"):
+                continue
+            for result in message.getElement("results").values():
+                if result.hasElement("security") and result.hasElement("description"):
+                    name = " ".join(result.getElementAsString("description").split())
+                    results.append({"symbol": result.getElementAsString("security"), "name": name[:96]})
+        return results[:12]
+
     def ref_request(self, kind: str, securities: list[str], fields: list[str], overrides: dict[str, str]) -> Any:
         session = self.start()
         request = session.getService("//blp/refdata").createRequest(kind)
@@ -474,6 +492,12 @@ def handle(bloomberg: Bloomberg, request: dict) -> dict:
     if op == "ping":
         bloomberg.start()
         return {"session": "ready"}
+    if op == "lookup":
+        query = request.get("query")
+        if (not isinstance(query, str) or not 1 <= len(query) <= 79 or not query[0].isalnum()
+                or not all(c.isalnum() or c in " .'’/&-" for c in query)):
+            raise WorkerError("bad-request", "bad security lookup")
+        return {"results": bloomberg.lookup(query)}
     if op in ("bdp", "bds", "bdh"):
         securities = strings(request.get("securities"), SECURITY_RE, MAX_SECURITIES)
         fields = strings(request.get("fields"), FIELD_RE, MAX_FIELDS)

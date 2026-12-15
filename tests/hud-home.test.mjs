@@ -471,3 +471,68 @@ test('HUD styles: the registry builds every style to the contract; Vector Ledger
   assert.match(f.css({ id: 'robotomono', cap: 8 }), /px "HUDF-robotomono"$/);
   assert.equal(f.ink(0), 'rgb(0,0,0)');
 });
+
+test('custom 2-container middle-band HUD tile slicing and composition preserve pixels and keep outside rows black', () => {
+  const bandRects = [
+    { xPosition: 0, yPosition: 72, width: 288, height: 144 },
+    { xPosition: 288, yPosition: 72, width: 288, height: 144 },
+  ];
+  const full = new Uint8ClampedArray(576 * 288);
+  // Stamp sentinel pixels in both left (x<288) and right (x>=288) halves of the y=72..216 middle band,
+  // spanning both the upper half (y<144) and lower half (y>=144) of the 4 FINE_TILES grid.
+  const pts = [
+    [12, 72, 255], [287, 143, 170], [0, 144, 119], [200, 215, 238],
+    [288, 72, 204], [575, 143, 153], [288, 144, 85], [560, 215, 255],
+  ];
+  for (const [x, y, v] of pts) full[y * 576 + x] = v;
+  const fine4 = render.panelTiles(full);
+  const sliced = render.sliceHudTiles(fine4, bandRects);
+  assert.equal(sliced.length, 2);
+  assert.equal(sliced[0].length, 288 * 144);
+  assert.equal(sliced[1].length, 288 * 144);
+  assert.equal(sliced[0][0 * 288 + 12], 255);
+  assert.equal(sliced[0][71 * 288 + 287], 170);
+  assert.equal(sliced[0][72 * 288 + 0], 119);
+  assert.equal(sliced[0][143 * 288 + 200], 238);
+  assert.equal(sliced[1][0 * 288 + 0], 204);
+  assert.equal(sliced[1][71 * 288 + 287], 153);
+  assert.equal(sliced[1][72 * 288 + 0], 85);
+  assert.equal(sliced[1][143 * 288 + 272], 255);
+
+  const recomposed = render.composeHudTiles(sliced, bandRects);
+  assert.deepEqual(recomposed, fine4, 'sliceHudTiles -> composeHudTiles round-trip is exact for middle-band frames');
+});
+
+test('custom 1-container and 3-container non-overlapping HUD tile layouts slice and compose cleanly', () => {
+  // Single left-middle 288x144 container leaves right half (x >= 288) pure black when recomposed.
+  const oneRect = [{ xPosition: 0, yPosition: 72, width: 288, height: 144 }];
+  const full1 = new Uint8ClampedArray(576 * 288);
+  full1[72 * 576 + 0] = 255;
+  full1[144 * 576 + 150] = 204;
+  full1[215 * 576 + 287] = 170;
+  full1[144 * 576 + 400] = 255; // outside container -> clipped out
+  const sliced1 = render.sliceHudTiles(render.panelTiles(full1), oneRect);
+  assert.equal(sliced1.length, 1);
+  assert.equal(sliced1[0].length, 288 * 144);
+  const comp1 = render.composeHudTiles(sliced1, oneRect);
+  assert.equal(comp1[0][72 * 288 + 0], 255);
+  assert.equal(comp1[2][0 * 288 + 150], 204);
+  assert.equal(comp1[2][71 * 288 + 287], 170);
+  assert.equal(comp1[3][0 * 288 + 112], 0, 'right half outside 1-container stays black');
+
+  // 3 non-overlapping containers (left 156x144 + dedicated 192x96 pop-up + right 156x144).
+  const threeRects = [
+    { xPosition: 0, yPosition: 72, width: 156, height: 144 },
+    { xPosition: 156, yPosition: 96, width: 192, height: 96 },
+    { xPosition: 420, yPosition: 72, width: 156, height: 144 },
+  ];
+  const full3 = new Uint8ClampedArray(576 * 288);
+  full3[90 * 576 + 22] = 255;
+  full3[144 * 576 + 192] = 238;
+  full3[144 * 576 + 340] = 187;
+  full3[180 * 576 + 520] = 221;
+  const fine3 = render.panelTiles(full3);
+  const sliced3 = render.sliceHudTiles(fine3, threeRects);
+  assert.deepEqual(sliced3.map(t => t.length), [156 * 144, 192 * 96, 156 * 144]);
+  assert.deepEqual(render.composeHudTiles(sliced3, threeRects), fine3, '3-container round-trip is exact');
+});
