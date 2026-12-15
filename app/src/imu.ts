@@ -1,8 +1,10 @@
+import type { ImuReportPace } from '@evenrealities/even_hub_sdk';
+
 export const IMU_STEPS = ['still', 'up', 'down', 'left', 'right', 'tiltLeft', 'tiltRight'] as const;
 export const IMU_STEP_MS = 3000;
 export const IMU_SETTLE_MS = 400;
 export const IMU_REPAINT_MS = 600;
-export const IMU_STREAM_GAP_MS = 2200;
+export const IMU_STREAM_GAP_MS = 2000;
 export const IMU_MAX_ROLL_DEG = 25;
 export type ImuStep = typeof IMU_STEPS[number];
 export type ImuVector = readonly [number, number, number];
@@ -17,6 +19,13 @@ export type ImuCalibration =
   | { kind: 'gravity'; pitch: ImuVector; roll: ImuVector; magnitude: number }
   | { kind: 'angles'; pitch: Direction; yaw: Direction; roll: Direction };
 export type ImuReading = 'gravity' | 'angles' | 'rates' | 'unknown';
+export type ImuConfig = { calibration: ImuCalibration; pace: ImuReportPace };
+export const IMU_CALIBRATION_KEY = 'hud-head-motion-calibration';
+// Measured on physical G2, P100 / 10 Hz. Neutral is captured anew whenever the HUD opens.
+export const DEFAULT_G2_IMU: ImuConfig = {
+  calibration: { kind: 'gravity', pitch: [1, 0, 0], roll: [0, 1, 0], magnitude: 1 },
+  pace: 100,
+};
 
 const vec = (fn: (axis: Axis) => number): ImuVector => [fn(0), fn(1), fn(2)];
 const sub = (a: ImuVector, b: ImuVector) => vec(i => a[i] - b[i]);
@@ -24,6 +33,35 @@ const length = ([x, y, z]: ImuVector) => Math.hypot(x, y, z);
 const dot = (a: ImuVector, b: ImuVector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a: ImuVector) => vec(i => a[i] / length(a));
 const clamp = (a: number, cap: number) => Math.max(-cap, Math.min(cap, a));
+
+const gravityMagnitude = (g: number) => (g >= 0.8 && g <= 1.2) || (g >= 8 && g <= 11.5);
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const record = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' ? value as Record<string, unknown> : {};
+
+export function restoreImuConfig(saved: string): ImuConfig {
+  let parsed: Record<string, unknown>;
+  try { parsed = record(JSON.parse(saved)); } catch { return DEFAULT_G2_IMU; }
+  const { pace } = parsed;
+  if (!finite(pace) || pace < 100 || pace > 1000 || pace % 100 !== 0) return DEFAULT_G2_IMU;
+  const calibration = record(parsed.calibration);
+  const unitVector = (value: unknown): value is ImuVector =>
+    Array.isArray(value) && value.length === 3 && value.every(finite) && Math.abs(Math.hypot(...value) - 1) < 0.02;
+  const direction = (value: unknown): value is Direction => {
+    const { axis, span } = record(value);
+    return (axis === 0 || axis === 1 || axis === 2) && finite(span) && span !== 0;
+  };
+  const { kind, pitch, roll, yaw, magnitude } = calibration;
+  if (kind === 'gravity' && unitVector(pitch) && unitVector(roll) && Math.abs(dot(pitch, roll)) < 0.4
+    && finite(magnitude) && gravityMagnitude(magnitude)) {
+    return { pace: pace as ImuReportPace, calibration: { kind, pitch, roll, magnitude } };
+  }
+  if (kind === 'angles' && direction(pitch) && direction(yaw) && direction(roll)
+    && new Set([pitch.axis, yaw.axis, roll.axis]).size === 3) {
+    return { pace: pace as ImuReportPace, calibration: { kind, pitch, yaw, roll } };
+  }
+  return DEFAULT_G2_IMU;
+}
 
 export function imuVector(data?: { x?: number; y?: number; z?: number }): ImuVector | undefined {
   return data && typeof data.x === 'number' && typeof data.y === 'number' && typeof data.z === 'number'
@@ -78,7 +116,7 @@ function classifyImu(held: readonly (Stats | undefined)[], samples: readonly Sam
   const neutral = still.mean;
   const noise = length(still.jitter);
   const gravity = length(neutral);
-  const inGravityRange = (gravity >= 0.8 && gravity <= 1.2) || (gravity >= 8 && gravity <= 11.5);
+  const inGravityRange = gravityMagnitude(gravity);
   const pitch = sub(up.mean, down.mean);
   const roll = sub(tiltRight.mean, tiltLeft.mean);
   const yaw = sub(right.mean, left.mean);
@@ -171,11 +209,68 @@ export function createImuMotion(calibration: ImuCalibration) {
 }
 
 // The SDK has one IMU switch. Serialize commands so a late enable cannot outlive a stop or a new owner.
-export function createImuControl<P>(control: (on: boolean, pace?: P) => Promise<boolean>) {
+export function createImuControl<P>(control: (on: boolean, pace?: P) => Promise<boolean | void>) {
   let pending = Promise.resolve();
   return (pace?: P) => {
     const result = pending.then(() => control(pace !== undefined, pace));
     pending = result.then(() => undefined, () => undefined);
     return result;
+  };
+}
+
+type ImuStreamStatus = 'waiting' | 'refused' | 'noReports' | 'active';
+export type ImuHudStatus = ImuStreamStatus | 'off' | 'style' | 'paused';
+export type ImuHudDebug = { samples: number; enabled?: boolean; offset: MotionOffset };
+
+export function imuHudAvailability(on: boolean, sodiumHaze: boolean, visibleHud: boolean): ImuHudStatus | undefined {
+  if (!on) return 'off';
+  if (!sodiumHaze) return 'style';
+  if (!visibleHud) return 'paused';
+}
+
+// The report deadline starts with the request, so an unresponsive SDK call also gets a visible status.
+export function createImuHudStream(calibration: ImuCalibration, onStatus: (status: ImuStreamStatus) => void,
+  offset: (value: MotionOffset) => void) {
+  let enabled: boolean | undefined;
+  let samples = 0;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout>;
+  let move = createImuMotion(calibration);
+  const expectReports = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      move = createImuMotion(calibration);
+      onStatus('noReports');
+      offset(IMU_CENTER);
+    }, IMU_STREAM_GAP_MS);
+  };
+  onStatus('waiting');
+  expectReports();
+  return {
+    debug: () => ({ samples, enabled }),
+    result(ok: boolean | void) {
+      if (stopped || samples > 0) return;
+      if (typeof ok === 'boolean') enabled = ok;
+      if (ok === false) {
+        clearTimeout(timer);
+        onStatus('refused');
+        offset(IMU_CENTER);
+      }
+    },
+    sample(time: number, value: ImuVector) {
+      // SDK 0.0.16 maps a missing host acknowledgement to false. Reports on the mounted HUD
+      // are stronger evidence that reporting is enabled.
+      if (stopped) return;
+      enabled = true;
+      samples++;
+      onStatus('active');
+      expectReports();
+      const next = move(time, value);
+      if (next) offset(next);
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+    },
   };
 }

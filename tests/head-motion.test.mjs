@@ -8,6 +8,7 @@ const load = appLoader({
   globals: { performance, setInterval, clearInterval },
 });
 const { createImuProbe, createImuMotion, createImuControl, imuVector, IMU_STEP_MS } = load('imu');
+const { restoreImuConfig, DEFAULT_G2_IMU, imuHudAvailability } = load('imu');
 const { createHeadMotionTest } = load('head-motion-test');
 const plain = value => JSON.parse(JSON.stringify(value));
 const angle = Math.PI / 8;
@@ -24,6 +25,70 @@ function replay(stream) {
   }
   return probe.snapshot();
 }
+
+test('fresh G2 mapping uses P100 with up-positive X and right-positive Y around a tilted neutral', () => {
+  const config = restoreImuConfig('');
+  assert.deepEqual(plain(config), { pace: 100, calibration: {
+    kind: 'gravity', magnitude: 1, pitch: [1, 0, 0], roll: [0, 1, 0],
+  } });
+  const move = createImuMotion(config.calibration);
+  for (let now = 0; now <= 1000; now += 100) assert.equal(move(now, [-0.221, -0.040, 0.975]), undefined);
+  let result;
+  for (let now = 1100; now <= 2400; now += 100) result = move(now, [0.42, 0.45, 0.788]) ?? result;
+  assert.deepEqual(plain(result), { x: 12, y: 8, roll: 25 });
+});
+
+test('saved gravity and angle calibrations round-trip with their signed axes and pace', () => {
+  for (const [pace, samples] of [[300, gravity], [700, angles]]) {
+    const config = { pace, calibration: replay(step => samples[step]).calibration };
+    assert.deepEqual(plain(restoreImuConfig(JSON.stringify(config))), plain(config));
+  }
+  for (const saved of ['malformed', 'null', '{"pace":101}', '{"pace":100,"calibration":{"kind":"angles"}}']) {
+    assert.equal(restoreImuConfig(saved), DEFAULT_G2_IMU);
+  }
+});
+
+test('HUD stream reports style, paused, timeout, active and refused, and accepts reports after a void acknowledgement', async () => {
+  assert.equal(imuHudAvailability(false, false, false), 'off');
+  assert.equal(imuHudAvailability(true, false, true), 'style');
+  assert.equal(imuHudAvailability(true, true, false), 'paused');
+  assert.equal(imuHudAvailability(true, true, true), undefined);
+  const statuses = [], offsets = [];
+  let timeout;
+  const { createImuHudStream } = appLoader({ globals: {
+    setTimeout(fn, delay) { assert.equal(delay, 2000); timeout = fn; return 1; },
+    clearTimeout() { timeout = undefined; },
+  } })('imu');
+  const stream = createImuHudStream(DEFAULT_G2_IMU.calibration, s => statuses.push(s), offset => offsets.push(offset));
+  stream.result(undefined);
+  timeout();
+  assert.equal(statuses.at(-1), 'noReports');
+  assert.deepEqual(plain(offsets.at(-1)), { x: 0, y: 0, roll: 0 });
+  stream.sample(2100, [0, 0, 1]);
+  assert.equal(statuses.at(-1), 'active');
+  assert.deepEqual(plain(stream.debug()), { enabled: true, samples: 1 });
+  timeout();
+  assert.equal(statuses.at(-1), 'noReports');
+  stream.stop();
+  stream.result(true);
+  stream.sample(4300, [0, 0, 1]);
+  assert.equal(statuses.at(-1), 'noReports');
+  assert.equal(timeout, undefined);
+
+  // SDK 0.0.16 normalizes a void host response to false before main.ts sees it.
+  const sdkAck = await sdk.EvenAppBridge.prototype.imuControl.call({ callEvenApp: async () => undefined }, true, 100);
+  assert.equal(sdkAck, false);
+  const retry = createImuHudStream(DEFAULT_G2_IMU.calibration, s => statuses.push(s), offset => offsets.push(offset));
+  retry.result(sdkAck);
+  assert.equal(statuses.at(-1), 'refused');
+  assert.equal(retry.debug().enabled, false);
+  retry.sample(100, [0, 0, 1]);
+  assert.equal(statuses.at(-1), 'active');
+  assert.equal(retry.debug().enabled, true);
+  retry.result(false);
+  assert.equal(statuses.at(-1), 'active');
+  retry.stop();
+});
 
 test('guided IMU probe measures observed cadence, still jitter and held means', () => {
   const report = replay((step, ms) => angles[step].map(value => value + (ms % 200 ? -0.1 : 0.1)));

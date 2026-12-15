@@ -110,7 +110,10 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-14 UTC from the newest worklog entries:
+Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_32d1bf458e81`, NOT merged): Sodium Haze
+  starts with the measured G2 mapping, restores saved probe calibrations, and shows IMU status and activity.
+  Simulator injection verified both probe orderings and restart. The updated flow awaits a physical G2 check.
 - 2026-12-14 UTC beta 1.0.354 (app only, bridge 1.0.351): Sodium Haze ladder tags, rolling wings, Daylight pointer.
 - 2026-12-14 UTC worker sodium-haze-2 follow-up (Antigravity Gemini 4 Neon, task `task_43736af9fc02`, NOT merged): built
   Sodium Haze Option A top-cap ladder tags, pitch-only side ladder pointers (no horizontal drift), midline default
