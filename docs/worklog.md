@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.360 (bridge 1.0.360): worker watch-reply (Codex GPT-6.2 Sol, deb815f + 79fd6d6) merged at the HUD Watch session's request: POST /api/watch/chat/reply (quoted reply via Beeper replyToMessageID) and POST /api/watch/chat/react (reactions 👍 🙏 🙂 😄 😂 😉 😞 😢 only), with the watch key, existing write guards and error codes, chatReply / chatReact flags in hello and in GET /api/watch/chat; mock Beeper tests only. Bridge restarted. Same day: Eugene approved publishing 1.0.300 (seven styles) and holding back Smoked Twin and Sodium Haze in a private repository (TODOS.md); billing not planned (docs/market-research.md). Full suite 2,211 passed, 2 skipped (worker). Open: the watch's live check.
+
 2026-12-15 UTC worker watch-reply follow-up (Codex GPT-6, task `task_57e0d0e4e758`, NOT merged). Aligned
 the reaction keys with HUD Watch in this order: 👍 🙏 🙂 😄 😂 😉 😞 😢. Chat detail now includes each
 supported `chatReply` and `chatReact` flag, using the same capability checks as hello. Updated the API

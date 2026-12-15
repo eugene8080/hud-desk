@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.359** (submission build prepared). Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-15. Current beta: **1.0.360** (submission build prepared). Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -826,5 +826,5 @@ Novedades desde 1.0.233: la pantalla HUD Vector Ledger / Capital Maven muestra l
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.359: New since 1.0.233: HUD home in two styles, Vector Ledger and Capital Maven, with customizable time, weather, markets, messages, coding and AI usage. New Markets module: watchlist, intraday charts, forward estimates, earnings beats and misses, segments and analyst ratings. Use free Twelve Data and FMP keys on your phone or Bloomberg through your PC. Claude (workspace) works with documents in a PC folder. Extra dimming throughout the app.
+1.0.360: PC bridge: HUD Watch can reply to a chosen message and add an emoji reaction.
 <!-- whatsnew:end -->
