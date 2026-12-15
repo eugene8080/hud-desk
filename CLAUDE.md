@@ -111,6 +111,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker iris-compare (Antigravity Gemini 4 Neon, task `task_ad84429a388e`, NOT merged):
+  [docs/iris-ocuclaw-comparison.md](docs/iris-ocuclaw-comparison.md) compares IRIS (v2.1.616) and OcuClaw (v2.2.1)
+  against HUD Desk from all 25 exported screenshots and public docs, with a grouped gap table, architectural plans
+  (including ChatGPT/Claude Chrome sync + MCP, Modes/live cues, and expanded `"Hey Even"`), pricing/Pro-gating
+  takeaways, and a ranked Top 5 next-build list. Research only; open: coordinator review and merge.
 - 2026-12-15 UTC worker upstream-prd (task `task_e2c5619cc20b`, NOT merged): `docs/clean-room/upstream-prd.md`
   specifies the independent rewrite, and `docs/clean-room/upstream-inventory.md` maps all 2,080 attributed lines
   and the matching image at `6052e2e`. Independent implementation and the copyright decision are open.

@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker iris-compare (Antigravity Gemini 4 Neon, task `task_ad84429a388e`, NOT merged). Inspected all 25
+of Eugene's exported phone screenshots of IRIS (`com.irispublic.assistant` v2.1.616, including Navigaze cross-promo,
+Even Hub listing, first-run onboarding, Pro trial/pricing/checkout disclosures, and the full Free vs Pro comparison
+table) and OcuClaw (Jev/TypeSafe settings modal, Home "Things to try" starter sheet, and Buy Me a Coffee supporter
+page at HK$110/mo with 20 supporters / 10 monthly members), alongside public pages (`eveniris.com`,
+`eveniris.com/discover`, `eveniris.com/chesly`, `ocuclaw.com`, `ocuclaw.com/features`, `ocuclaw.com/timeline`) and HUD
+Desk's docs on merged `main` `e6b732f`. Wrote [docs/iris-ocuclaw-comparison.md](docs/iris-ocuclaw-comparison.md) with
+a grouped Have/Partial/Missing feature table, architectural gap analysis (highlighting IRIS Pro "Your tools" Chrome
+ChatGPT/Claude sync + MCP, situational Modes / live cues, and expanded `"Hey Even"` integration, with inferences
+marked, effort S/M/L, and value), pricing & Pro-gating takeaways for HUD Desk's premium plan, and a ranked Top 5
+next-build list. No code changes, app tests, live competitor sign-ups, copied competitor assets, beta release, push, or
+merge to main.
+
 2026-12-15 UTC worker upstream-prd (Codex, task `task_e2c5619cc20b`, NOT merged). Wrote the behaviour
 specification and range inventory under `docs/clean-room/`. Re-ran attribution on main `6052e2e` and the prior
 `d7fa22e` audit point. All 2,080 attributed lines in 35 files had identical ranges at both commits, and
