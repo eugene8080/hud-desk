@@ -212,7 +212,9 @@ screen." The phone's Reader page Documents card shows the list the glasses' Read
 - **Rows**: the glasses' rows in the glasses' order: the marker (`/` never opened, `-` opened, `o` not fetched) and the
   right column (`[Web|20:04|P]`). A row that has a document behind it (Clipped, the offline copies) keeps the card's own
   look and actions (share, swipe to delete, Keep on phone, conversions). Feeds, a paper's headlines, library folders and
-  files, Recently opened and the sort row are plain rows. The range of the glasses page (`1-7 of 23`) is under the title.
+  files, Recently opened and the sort row are plain rows. On the phone, each paper occupies one line with its name,
+  unread count, access label or budget, and move arrows. The access label uses its short form when space is tight,
+  then the name shortens if needed. The range of the glasses page (`1-7 of 23`) is under the title.
   The card shows the glasses' page only; the glasses' page turns move it.
 - **Tap**: a document row opens on the glasses (as before). Any other row runs the click the glasses run (open a paper, a
   folder, a headline, a library file). The glasses go to the Reader module first when they are elsewhere.
