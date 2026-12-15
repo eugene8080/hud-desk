@@ -25,7 +25,7 @@ test('wake matching accepts all commands, handles punctuation and small errors, 
   for (const phrase of ['I said open reader', 'do not open reader', 'open ai', '', 'next song', 'open the market today']) {
     assert.equal(matchWakeCommand(phrase), undefined, phrase);
   }
-  for (const [phrase, select] of [['select to', 2], ['too', 2], ['number for', 4], ['Select 12!', 12], ['twenty', 20], ['twenty-one', 21]]) {
+  for (const [phrase, select] of [['select two', 2], ['two', 2], ['number four', 4], ['Select 12!', 12], ['twenty', 20], ['twenty-one', 21]]) {
     assert.equal(matchWakeCommand(phrase)?.select, select);
   }
   for (const phrase of ['select 100', '0', 'send to Alice', 'last 2', 'select 4 and then refresh']) {

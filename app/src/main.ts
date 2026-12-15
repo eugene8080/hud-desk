@@ -28,8 +28,10 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { createWakeWord, parseWakeFollowUp, POWER_LEVEL_OVERLOAD, powerLevelJitterSamples, randomPowerLevel, wakeCommandLabel, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
-import { voiceCommandRows } from './voice-commands';
+import { createWakeWord, parseWakeFollowUp, POWER_LEVEL_OVERLOAD, powerLevelJitterSamples, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { intentMessages, understandVoice, type IntentScreen, type Understanding } from './voice-intent';
+import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
+import { rankedMarketMatches, type MarketLookup, type MarketMatch } from './markets-lookup';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
 import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
@@ -248,7 +250,7 @@ function rebuildPage(page: object, kind = pageKind(current), shouldRun?: () => b
     const isPixelPage = (first.imageObject?.length ?? 0) >= 4 || (current?.kind === 'text' && !!current.hud);
     const isNativeReader = current?.kind === 'text' && !!current.reader && !current.fine && !current.voice;
     const available = Math.min(8 - (first.textObject?.length ?? 0), 12 - (first.containerTotalNum ?? 0));
-    if (kind !== 'boot' && wakeReady && wakeEnabled && !isPixelPage && available > 0) {
+    if (kind !== 'boot' && wakeHomeOn() && !isPixelPage && available > 0) {
       const reserved = first.toJson() as PageLike;
       const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
       const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
@@ -1399,6 +1401,10 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   }
   stopG2SpeedTest();
   stopHeadMotionTest();
+  if (wakeChoice && wakeChoice.picker === current && s !== current) {
+    clearWakeChoice(wakeChoice);
+    wakeWord.interrupt();
+  }
   if (wakePrompt && !wakePrompt.dispatching && current === wakePrompt.owner) {
     if (s === current) return; // Leave the mounted overlay intact during background repaints.
     wakePrompt = undefined;
@@ -1441,7 +1447,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   if (s.kind === 'list') {
     s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
     // Firmware list items have no text colour field. At reduced ink the app draws those choices itself.
-    if (plainList(s)) s.compat = inkLevel < INK_MAX || wakeEnabled && wakeReady;
+    if (plainList(s)) s.compat = inkLevel < INK_MAX || wakeHomeOn();
     snapListCursor(s);
   }
   const previous = current;
@@ -4075,6 +4081,7 @@ const withPhoneAiModule = (offered: GlassModule[], bridgeOffers: boolean) =>
 
 async function updatePhoneAiKey(key: string | null) {
   await phoneAi.setKey(key);
+  renderVoiceUnderstanding();
   modules = withPhoneAiModule(modules, bridgeAiAvailable);
   moduleCache.delete('ai');
   if (listFinding?.module === 'ai') listFinding.pages.clear();
@@ -5310,7 +5317,7 @@ function quoteTicker(symbol: string, result: MarketSecurity): TickerScreen {
 }
 
 async function openMarketDetail(symbol: string, first: MarketSecurity, read: (force?: boolean) => Promise<MarketSecurity>, back: () => unknown,
-  opened?: (result: MarketSecurity) => void, background?: Promise<MarketSecurity>, startedAt?: number) {
+  opened?: (result: MarketSecurity) => void, background?: Promise<MarketSecurity>, startedAt?: number, lookupProvider?: string) {
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', tickerView: quoteTicker(symbol, first) };
   marketDetailScreen = screen;
   let reading = !!background;
@@ -5334,7 +5341,8 @@ async function openMarketDetail(symbol: string, first: MarketSecurity, read: (fo
       await applyDetail(next);
     } finally { reading = false; }
   };
-  const actions = [{ id: 1001, label: tr('refresh'), run: async (up?: Up) => { if (up) await show(screen); await refresh(); } }];
+  const actions = [{ id: 1001, label: tr('refresh'), run: async (up?: Up) => { if (up) await show(screen); await refresh(); } },
+    ...marketLookupActions(screen, symbol, lookupProvider)];
   screen.onClick = () => retryTickerPage(screen, refresh);
   screen.onBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
   await showMarketTicker(screen, actions);
@@ -5542,7 +5550,8 @@ function moveTickerPage(s: TextScreen, step: number, remount?: () => Promise<voi
   return run;
 }
 
-async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, phoneRead?: Promise<MarketSecurity>) {
+async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, phoneRead?: Promise<MarketSecurity>,
+  lookup?: { view: MarketLookup['view']; name: string; active: () => boolean }) {
   const owner = current, revision = moduleRevision, dataRevision = marketsRevision;
   const provider = currentMarketProvider();
   const providers = provider === 'demo' ? [DEMO_MARKETS_PROVIDER] : marketsProviders;
@@ -5550,8 +5559,8 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const source = marketsSource();
   const t0 = Date.now();
   // An absent capability record is inconclusive. Probe the route once on ticker open.
-  const company = companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, providers);
-  const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision;
+  const company = lookup?.view !== 'chart' && companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, providers);
+  const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision && (!lookup || lookup.active());
   const savedOf = (isCompany: boolean) => {
     const key = (isCompany ? 'company:' : 'detail:') + symbol;
     return marketSecurities.get(key) ?? marketsCache.getSecurity(provider, isCompany ? 'company' : 'detail', symbol);
@@ -5576,26 +5585,27 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const leave = up ?? back;
   if (company) {
     const quotes = marketsWatchlist.answer?.provider === provider ? marketsWatchlist.answer : undefined;
-    const name = quotes?.items.find(item => item.symbol === symbol)?.name;
+    const name = lookup?.name ?? quotes?.items.find(item => item.symbol === symbol)?.name;
     const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider === FMP ? FMP_SOURCE : provider === COMBINED ? COMBINED_SOURCE : provider);
     const identity: CompanyRead = { symbol, name, source: label, delayNote: quotes?.delayNote ?? profile?.delayNote, units: 'millions', asOf: '' };
-    return openMarketCompany(identity, provider, request, load, leave, opened, saved, savedOf, t0);
+    return openMarketCompany(identity, provider, request, load, leave, opened, saved, savedOf, t0, lookup?.active);
   }
   if (saved && 'detail' in saved) {
-    return openMarketDetail(symbol, saved, force => load(false, undefined, true, force), leave, opened, request, t0);
+    return openMarketDetail(symbol, saved, force => load(false, undefined, true, force), leave, opened, request, t0, lookup && provider);
   }
   if (owner?.kind === 'list' && owner.module === 'markets') listToast(tr('loadingShort'));
   const first = await request;
   if (!active()) return;
   const kind = 'view' in first ? 'company' : first.daily ? 'daily' : first.intraday ? 'intraday' : 'quote';
   diag(formatMarketTiming(`${displaySymbol(symbol)} ${kind}`, null, Date.now() - t0), true, 'markets-ticker');
-  if (!('view' in first)) return openMarketDetail(symbol, first, force => load(false, undefined, true, force), leave, opened);
-  return openMarketCompany(first.view, provider, Promise.resolve(first), load, leave, opened, first, savedOf, t0);
+  if (!('view' in first)) return openMarketDetail(symbol, first, force => load(false, undefined, true, force), leave, opened, undefined, undefined, lookup && provider);
+  return openMarketCompany(first.view, provider, Promise.resolve(first), load, leave, opened, first, savedOf, t0, lookup?.active);
 }
 
 async function openMarketCompany(identity: CompanyRead, provider: string, first: Promise<MarketSecurity>,
   load: (company: boolean, request?: Promise<MarketSecurity>, includeIntraday?: boolean, force?: boolean) => Promise<MarketSecurity>, back: () => unknown,
-  opened: (result: MarketSecurity) => void, saved?: MarketSecurity, savedOf?: (isCompany: boolean) => MarketSecurity | undefined, startedAt = Date.now()) {
+  opened: (result: MarketSecurity) => void, saved?: MarketSecurity, savedOf?: (isCompany: boolean) => MarketSecurity | undefined,
+  startedAt = Date.now(), lookupActive?: () => boolean) {
   const symbol = identity.symbol, revision = marketsRevision;
   const notice = (message: string, result?: MarketSecurity): TickerScreen => {
     const company = companyScreenOf(identity, provider, result);
@@ -5609,21 +5619,24 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   const initialTicker = hasSaved
     ? companyScreenOf(saved.view, provider, saved)
     : notice(tr('marketsCompanyLoading', displaySymbol(symbol)));
-  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: 0, tickerView: initialTicker };
+  const overview = (ticker: TickerScreen) => Math.max(0, ticker.pages.findIndex(page => page.kind === 'overview'));
+  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: lookupActive ? overview(initialTicker) : 0, tickerView: initialTicker };
   marketCompanyScreen = screen;
   let reading = true;
   const apply = async (request: Promise<MarketSecurity>, opening = false, savedMs: number | null = null, t0 = startedAt) => {
     try {
       const next = await request;
-      if (revision !== marketsRevision) return;
+      if (revision !== marketsRevision || opening && lookupActive && !lookupActive()) return;
       diag(formatMarketTiming(`${displaySymbol(symbol)} company`, savedMs, Date.now() - t0), true, 'markets-ticker');
       if ('detail' in next) {
-        if (current === screen) await openMarketDetail(symbol, next, force => load(false, undefined, true, force), back, opening ? opened : undefined);
+        if (current === screen) await openMarketDetail(symbol, next, force => load(false, undefined, true, force), back,
+          opening ? opened : undefined, undefined, undefined, lookupActive && provider);
         return;
       }
       const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error), next);
       company.pendingPage = screen.tickerView?.pendingPage;
       screen.tickerView = company;
+      if (opening && lookupActive) screen.offset = overview(company);
       await repaintTicker(screen);
       if (opening && current === screen) opened(next);
     } finally { reading = false; }
@@ -5636,6 +5649,7 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   };
   const actions: NonNullable<TextScreen['menuActions']> = [
     { id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } },
+    ...marketLookupActions(screen, symbol, lookupActive && provider),
     // The detail page's double-click restores the company page and its data time.
     { id: MARKETS_COMPANY_DETAIL_ID, label: tr('marketsCoDetail'), run: async up => {
       const owner = current;
@@ -5656,6 +5670,34 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   await showMarketTicker(screen, actions);
   const savedMs = hasSaved ? Date.now() - startedAt : null;
   await apply(first, true, savedMs, startedAt);
+}
+
+function marketLookupActions(screen: TextScreen, symbol: string, provider?: string): NonNullable<TextScreen['menuActions']> {
+  if (!provider) return [];
+  let added = false;
+  let saving = false;
+  return [{ id: 1110, label: tr('wakeStockAdd'), run: async up => {
+    if (saving || added || currentMarketProvider() !== provider) return;
+    saving = true;
+    try {
+      const source = marketsSource();
+      const settings = await source.settings();
+      if (currentMarketProvider() !== provider) return;
+      if (!settings.watchlist.includes(symbol)) {
+        if (settings.watchlist.length >= settings.max) throw new Error('too many symbols');
+        const next = await source.saveSettings({ provider, watchlist: [...settings.watchlist, symbol] });
+        seedMarketsWatchlist(next);
+        moduleCache.delete('markets');
+        phone?.reloadMarkets();
+        void phoneHud?.refreshWatchlist();
+      }
+      added = true;
+      if (up) await show(screen);
+    } catch (error) {
+      if (up) await show(screen);
+      if (current === screen) showVoiceOff(screen, marketsErrorText((error as Error).message), true);
+    } finally { saving = false; }
+  } }];
 }
 
 // A phone tap may switch modules, which reads the watchlist once. The ticker request is shared with the card.
@@ -5712,7 +5754,8 @@ async function askAi(screen: TextScreen, up?: Up) {
   } catch (error) { if (current === owner) await aiNotice(error, cancel); }
 }
 
-async function startDefaultAiChat(back: () => void, source: AiSource | null = null, cancel: () => void = back) {
+async function startDefaultAiChat(back: () => void, source: AiSource | null = null, cancel: () => void = back,
+  question?: string, active = () => true) {
   if (aiStarting) return;
   const owner = current;
   if (!owner) return;
@@ -5720,7 +5763,7 @@ async function startDefaultAiChat(back: () => void, source: AiSource | null = nu
   aiStarting = true;
   try {
     const { engines } = await aiDesk.engines();
-    if (current !== owner || revision !== moduleRevision) return;
+    if (current !== owner || revision !== moduleRevision || !active()) return;
     const resolved = resolveAiDefault(engines, aiDefaultEngine);
     if (!resolved.engine) {
       if (wakeDispatching()) throw new Error(tr('aiNoEngines'));
@@ -5738,9 +5781,18 @@ async function startDefaultAiChat(back: () => void, source: AiSource | null = nu
     const effort = (aiChatEngineOffered || engine.id === PHONE_AI) ? engine.effort : undefined;
     const chat = await aiDesk.create(engine.id, source?.item ?? null, source?.title, model, effort, source?.phoneText);
     if (isPhoneAi(chat.id)) phone?.refreshAiChats();
-    if (current !== owner || revision !== moduleRevision) return;
+    if (current !== owner || revision !== moduleRevision || !active()) {
+      if (question) await aiDesk.delete(chat.id).catch(() => {});
+      return;
+    }
     const notice = resolved.fallback && resolved.saved ? aiDefaultFallbackLine(resolved.saved, engine.id) : undefined;
     const result = await openAi(chat.id, back, chat, notice);
+    if (result === 'opened' && question && active()) {
+      const thread = selectedThread;
+      if (thread?.handle !== 'ai:' + chat.id) return;
+      void sayToThread(thread, question).catch(() => diag('Hey Jarvis: AI Chat question failed', true, 'wake-word'));
+      return true;
+    }
     if (result !== 'failed') return;
     if ((chat.history?.length ?? 0) > 0 || chat.pending || chat.working) return;
     await aiDesk.delete(chat.id).catch(e => diag((e as Error).message));
@@ -10659,6 +10711,11 @@ const MAX_REC_SEC = 60;
 const WAKE_WORD_KEY = 'wake-word-enabled';
 const WAKE_FOLLOW_UP_KEY = 'wake-follow-up';
 const WAKE_IDLE_ANIM_KEY = 'wake-idle-anim';
+const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
+const WAKE_CHAT_FALLBACK_KEY = 'wake-chat-fallback';
+let wakeUnderstanding: Understanding = 'local';
+let wakeIntentReady = false;
+let wakeChatFallback = false;
 let wakeEnabled = false;
 let wakeIdleAnimOn = true;
 let wakeReady = false;
@@ -10689,9 +10746,34 @@ let wakeChatterTimer: ReturnType<typeof setTimeout> | undefined;
 let wakeChatterUntil = 0;
 const wakeReaderRows = new WeakMap<SessionColumns, { tabs: ReaderTab[]; selected: ReaderTab; counts: TabRowCounts; flags: Partial<PhoneOnly> }>();
 let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.items; tiles: WakeTile[]; texts: WakeText[]; targets: WakeTarget[];
-  actionHint?: string; writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
+  targetLabels: string[]; actionHint?: string; writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
+type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; timer?: ReturnType<typeof setTimeout>;
+  run: (index: number, active: () => boolean) => Promise<boolean | void>; labels: string[] };
+let wakeChoice: WakeChoice | undefined;
 
-const wakeHomeOn = () => wakeReady && wakeEnabled;
+const phoneWakeAvailable = () => wakeUnderstanding === 'openrouter' && !wakeReady && phoneAiAvailable()
+  && !['off', 'bridge'].includes(phoneAi.transcriber ?? '');
+
+function renderVoiceUnderstanding() {
+  const local = document.getElementById('wake-understanding-local') as HTMLOptionElement | null;
+  if (local) local.disabled = !wakeIntentReady;
+  const hint = $('wake-understanding-hint');
+  if (hint) hint.textContent = tr(wakeUnderstanding === 'local'
+    ? wakeIntentReady ? 'wakeIntentLocalHint' : 'wakeIntentLocalUnavailable'
+    : wakeUnderstanding === 'openrouter'
+      ? phoneAiAvailable() ? 'wakeIntentRouterHint' : 'wakeIntentRouterKey'
+      : 'wakeIntentOffHint');
+  const talk = $('wake-phone-talk') as HTMLButtonElement | null;
+  if (talk) {
+    talk.hidden = !phoneWakeAvailable();
+    talk.disabled = wakeWord.phase() !== 'idle' && wakeWord.phase() !== 'unavailable';
+  }
+  const fallback = $('wake-chat-fallback') as HTMLInputElement | null;
+  if (fallback) fallback.disabled = wakeUnderstanding === 'off';
+}
+
+const wakeHomeOn = () => wakeReady && wakeEnabled || phoneWakeAvailable()
+  && ['command', 'transcribing', 'followup'].includes(wakeWord.phase());
 
 function wakeListHeadLeft(text: string): string {
   if (!wakeHomeOn()) return text;
@@ -10793,8 +10875,15 @@ function closeManualMic() {
 const wakeWord = createWakeWord({
   mic: wakeMic,
   packet: (...args) => api.wakeWord(...args),
-  transcribe: async (pcm, preview) => (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000)).text.trim(),
-  followUpMs: () => wakeFollowUpReady ? wakeFollowUpSeconds * 1000 : 0,
+  transcribe: async (pcm, preview) => {
+    await wakeCue;
+    if (!wakeReady && !pcm.some(sample => sample !== 0)) return '';
+    const prompt = wakeChoice ? wakeVocabulary(new Set(['stop']), wakeChoice.labels.length)
+      : wakePrompt ? wakeVocabulary(wakeIntentScreen(wakePrompt).commands, wakePrompt.targets.length) : undefined;
+    return (wakeReady ? (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000, prompt)).text
+      : await wakeDeadline(phoneAi.transcribe(pcm, prompt), 25_000, 'Phone transcription timed out')).trim();
+  },
+  followUpMs: () => wakeFollowUpReady ? wakeChoice ? 12_000 : wakeFollowUpSeconds * 1000 : 0,
   followTick: updateWakeFollowCaption,
   caption: text => {
     const ready = wakeCue;
@@ -10989,6 +11078,8 @@ function reconcileWakeWord() {
   syncHeadMotionHud();
   const allowed = wakeEnabled && wakeReady && !wakePauseReason();
   wakeWord.update(allowed);
+  if (wakePauseReason() && !wakeReady && wakeWord.phase() !== 'idle') wakeWord.interrupt();
+  if (wakeChoice && wakePauseReason()) void finishWakeChoice(wakeChoice, -1);
   const mode = wakeBattery.mode();
   if ((mode === 'on' && !allowed) || (mode === 'off' && (wakeEnabled || !wakeForeground() || wakeGlassesDisconnected() || glassesAway()))) {
     wakeBattery.interrupt();
@@ -10998,8 +11089,10 @@ function reconcileWakeWord() {
 }
 
 function renderWakeStatus() {
+  renderVoiceUnderstanding();
   batteryLog.observe();
   const phase = wakeWord.phase();
+  const manual = phoneWakeAvailable() && phase !== 'idle';
   const listening = phase === 'listening' || phase === 'followup';
   const follow = phase === 'followup' && wakeFollowSeconds !== undefined ? wakeFollowLabel(wakeFollowSeconds) : tr('wakeListening');
   const badge = $('wake-indicator');
@@ -11010,9 +11103,9 @@ function renderWakeStatus() {
   }
   const note = $('wake-status');
   if (note) {
-    note.hidden = !wakeEnabled;
-    note.classList.toggle('wake-alert', wakeEnabled && (!wakeReady || phase === 'unavailable' || phase === 'idle'));
-    note.textContent = listening ? follow : tr(!wakeReady || phase === 'unavailable' ? 'wakeUnavailable'
+    note.hidden = !wakeEnabled && !manual;
+    note.classList.toggle('wake-alert', phase === 'unavailable' || wakeEnabled && !manual && (!wakeReady || phase === 'idle'));
+    note.textContent = listening ? follow : tr(!wakeReady && !manual || phase === 'unavailable' ? 'wakeUnavailable'
       : phase === 'command' ? 'wakeSpeak'
       : phase === 'transcribing' ? 'transcribing' : phase === 'starting' ? 'connConnecting' : wakePauseReason() ?? 'wakePaused');
   }
@@ -11066,7 +11159,7 @@ function wakeRowTitle(screen: SessionMenuScreen, row: number, title: string, num
   return number ? `${number}. ${title}` : title;
 }
 
-function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => number): WakeListNumbers {
+function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget, label?: string) => number): WakeListNumbers {
   const numbered: WakeListNumbers = { rows: new Map(), tabs: new Map() };
   const tabs = screen.columns && wakeReaderRows.get(screen.columns[0]);
   const addTabs = () => {
@@ -11074,7 +11167,7 @@ function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => nu
     for (const tab of tabs.tabs) numbered.tabs.set(tab, add(() => {
       closeReaderTabStrip(screen);
       if (tab !== readerTab) return selectReaderTab(tab);
-    }));
+    }, tab));
   };
   if (screen.readerTabChoice !== undefined) { addTabs(); return numbered; }
   const first = !screen.fine && screen.compat && plainList(screen) ? plainListStart(screen.selected ?? 0) : 0;
@@ -11088,7 +11181,8 @@ function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => nu
     if (!listRowSelectable(screen, row) || (row === 0 && screen.pickHead && !screen.module) ||
         (row === screen.items.length - 1 && screen.statusRow)) continue;
     if (row === 0 && screen.module && modules.length < 2) continue;
-    numbered.rows.set(row, add(() => pickGlassListRow(screen, row)));
+    // Settings and picker labels are app UI. A session, document or mail title can be private.
+    numbered.rows.set(row, add(() => pickGlassListRow(screen, row), row === 0 ? 'Module picker' : undefined));
   }
   return numbered;
 }
@@ -11102,7 +11196,7 @@ function wakeNativeText(screen: SessionMenuScreen, numbered: WakeListNumbers): [
   return result;
 }
 
-function wakeHudTiles(tiles: number[][], add: (run: WakeTarget) => number) {
+function wakeHudTiles(tiles: number[][], add: (run: WakeTarget, label?: string) => number) {
   const { report } = hudHome.frame(inkLevel);
   const rail = report.slots.find(slot => slot.kind === 'modules');
   if (!rail) return tiles;
@@ -11115,19 +11209,19 @@ function wakeHudTiles(tiles: number[][], add: (run: WakeTarget) => number) {
     const y0 = target?.y0 ?? (vertical ? top + step * i : top);
     const y1 = target?.y1 ?? (vertical ? top + step * (i + 1) : bottom);
     if (vertical) {
-      return { number: add(() => openFromHud(module)), x: right + 8, y: Math.round((y0 + y1) / 2 - 7) };
+      return { number: add(() => openFromHud(module), module), x: right + 8, y: Math.round((y0 + y1) / 2 - 7) };
     }
     const x = target ? (target.x0 + target.x1) / 2 : left + step * (i + 0.5);
-    return { number: add(() => openFromHud(module)), x, y: y0 >= 16 ? y0 - 15 : y1 + 3 };
+    return { number: add(() => openFromHud(module), module), x, y: y0 >= 16 ? y0 - 15 : y1 + 3 };
   });
   const night = hudHome.isNight();
   const ink = night || inkLevel <= HUD_CRISP_START ? hudMaskInk(inkLevel, night) : glassPixels([255])[0];
   return markWakeTiles(tiles, marks, ink);
 }
 
-function wakeTextActions(screen: TextScreen, add: (run: WakeTarget) => number) {
+function wakeTextActions(screen: TextScreen, add: (run: WakeTarget, label?: string) => number) {
   const labels: string[] = [];
-  const addAction = (label: string, run: WakeTarget) => labels.push(`${add(run)} ${label}`);
+  const addAction = (label: string, run: WakeTarget) => labels.push(`${add(run, label)} ${label}`);
   const reader = screen.reader;
   const actions = reader instanceof ChatReader ? chatPageActions(screen) : [];
   if (reader instanceof ChatReader && actions.length) {
@@ -11144,7 +11238,11 @@ function sameWakePixels(a: ArrayLike<number>, b: ArrayLike<number>) {
 }
 
 async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>) {
-  const add = (run: WakeTarget) => { prompt.targets.push(run); return prompt.targets.length; };
+  const add = (run: WakeTarget, label = '') => {
+    prompt.targets.push(run);
+    prompt.targetLabels.push(label.slice(0, 80));
+    return prompt.targets.length;
+  };
   const owner = prompt.owner;
   let texts: [string, string][] = [];
   let tiles: number[][] | undefined;
@@ -11155,7 +11253,7 @@ async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>) {
       tiles = glassTiles(fineListTiles(model, owner.fine, INK_MAX, owner.selected ?? 0, owner.menuFrame ?? 0));
     } else texts = wakeNativeText(owner, numbered);
   } else if (owner.hud && isTwoBandHud(owner)) {
-    for (const module of modules) add(() => openFromHud(module));
+    for (const module of modules) add(() => openFromHud(module), module);
     owner.twinWakeNumbered = true;
   } else if (owner.hud && isCustomTileHud() && prompt.tiles.length === hudTileDefs().length) {
     const defs = hudTileDefs();
@@ -11736,6 +11834,10 @@ function wakePhaseChanged(phase: WakePhase) {
   syncHudIrisLoops();
   if (!openingCue && !wakePrompt && current?.kind === 'text' && current.hud) void repaintHud(current);
   if (phase === 'listening' && !wakePrompt && !wakeCaption) void paintWakeSteadyHome();
+  if (wakeChoice) {
+    if ((phase === 'idle' || phase === 'unavailable') && wakeReady) void finishWakeChoice(wakeChoice, -1);
+    if (openingCue) return;
+  }
   if (openingCue) {
     wakeBattery.interrupt();
     // Returning to follow-up on the exact same mounted prompt keeps numbered targets untouched (zero flash!).
@@ -11768,7 +11870,7 @@ function wakePhaseChanged(phase: WakePhase) {
         return (item.name.startsWith('fine-') || item.name === 'hud-fast' || !!customNames?.has(item.name)) && item.data
           ? [{ ...item, base: Array.from(item.data) }] : [];
       });
-      const prompt: NonNullable<typeof wakePrompt> = { owner, module: activeModule, page, tiles, texts: [], targets: [], writes: Promise.resolve() };
+      const prompt: NonNullable<typeof wakePrompt> = { owner, module: activeModule, page, tiles, texts: [], targets: [], targetLabels: [], writes: Promise.resolve() };
       wakePrompt = prompt;
       prompt.writes = paintWakeTargets(prompt);
       await prompt.writes;
@@ -11779,7 +11881,7 @@ function wakePhaseChanged(phase: WakePhase) {
     wakeCueRevision++;
     wakeCue = undefined;
     if (wakePrompt) void closeWakePrompt(wakePrompt).catch(error => diag((error as Error).message));
-    else if (wakeCaption && (phase === 'unavailable' || !wakeHomeOn() || wakePauseReason())) void clearWakeCaption(false);
+    else if (wakeCaption && (phase === 'unavailable' || !wakeHomeOn() && !wakeLastResult || wakePauseReason())) void clearWakeCaption(false);
   }
   if (phase === 'unavailable') wakeBattery.interrupt();
 }
@@ -11792,10 +11894,216 @@ function wakeOwnsTargets(screen: Screen) {
   return wakePrompt?.owner === screen && !wakePrompt.dispatching && !wakePrompt.closing;
 }
 
-async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string, inFollowUp = false) {
+function wakeIntentScreen(prompt: NonNullable<typeof wakePrompt>): IntentScreen {
+  const s = prompt.owner;
+  const allowed = new Set<VoiceJarvisId>(['recent', 'stop']);
+  if (s.kind !== 'text' || !s.keysPage || !s.keysVoice) allowed.add('commands');
+  if (s.menuActions?.length && !(s.kind === 'list' && s.textPicker)) allowed.add('menu');
+  const hud = s.kind === 'text' && !!s.hud;
+  if (!hud) { allowed.add('back'); allowed.add('hud'); }
+  for (const id of modules) allowed.add(id);
+  if (modules.length > 1 && !modulePending) { allowed.add('nextModule'); allowed.add('previousModule'); }
+  if (modules.includes('ai')) allowed.add('newChat');
+  if (prompt.targets.length) allowed.add('select');
+  if (s.menuActions?.some(action => action.id === 1001)) allowed.add('refresh');
+  let lastPage: number | undefined;
+  let page: string;
+  if (s.kind === 'list') {
+    if (s.onNextPage && !s.paging) allowed.add('next');
+    if (s.onPreviousPage && !s.paging) allowed.add('previous');
+    lastPage = s.pageJump?.last === undefined ? undefined : s.pageJump.last + 1;
+    page = s.textPicker ? 'picker' : s.module ? 'module list' : 'list';
+  } else {
+    const doc = s.reader instanceof DocReader ? s.reader : undefined;
+    if (!s.voice && (s.hud || s.reader?.coding || s.reader?.refreshOnEnd)) allowed.add('refresh');
+    if (!s.voice && s.reader?.mail && activeModule === 'email') { allowed.add('archive'); allowed.add('star'); }
+    if (!s.voice && doc?.real && doc.structure) allowed.add('percent');
+    const readerCount = s.reader && !s.voice ? readerLayout(s).length : undefined;
+    lastPage = s.tickerView?.pages.length ?? (s.sharePage ? sharePages(s).length : undefined)
+      ?? (doc?.structure?.pages.length || undefined)
+      ?? readerCount;
+    const offset = s.pageTarget ?? s.offset ?? 0;
+    const renderedCount = readerCount ?? lastPage;
+    if (s.keysPage && !s.keysVoice || s.imageView || s.comparison || (renderedCount !== undefined && offset + 1 < renderedCount)) allowed.add('next');
+    if (s.keysPage && s.keysVoice || s.imageView || s.comparison || offset > 0) allowed.add('previous');
+    page = hud ? 'HUD home' : s.tickerView ? 'stock detail' : s.imageView ? 'image' : s.reader?.mail ? 'open mail'
+      : doc ? 'document' : s.keysPage ? 'command help' : s.reader ? 'reader page' : 'text page';
+  }
+  if (lastPage && lastPage > 1) allowed.add('page');
+  const targets = prompt.targetLabels;
+  return { module: hud ? 'hud' : prompt.module, page, commands: allowed, targets, lastPage };
+}
+
+function clearWakeChoice(choice: WakeChoice) {
+  if (wakeChoice !== choice) return;
+  clearTimeout(choice.timer);
+  wakeChoice = undefined;
+}
+
+async function finishWakeChoice(choice: WakeChoice, index: number, voiceActive?: () => boolean) {
+  const { prompt, picker } = choice;
+  if (wakeChoice !== choice || current !== picker) return false;
+  clearWakeChoice(choice);
+  if (!voiceActive) wakeWord.interrupt();
+  const revision = connectionRevision;
+  const moduleAtPick = activeModule;
+  await show(prompt.owner, false, true);
+  if (prompt.owner.kind === 'text' && prompt.owner.hud && current === prompt.owner) hudHome.start();
+  const valid = () => (!voiceActive || voiceActive()) && revision === connectionRevision
+    && !wakePauseReason() && (wakeEnabled || phoneWakeAvailable());
+  if (index < 0 || !valid() || current !== prompt.owner || activeModule !== moduleAtPick) return false;
+  // The picker replaced the page. The numbered actions still refer to the
+  // captured owner, never to the picker's rows or a later module screen.
+  wakePrompt = { ...prompt, page: glassesState.items, closing: false, dispatching: false,
+    tiles: [], texts: [], writes: Promise.resolve() };
+  wakeCue = undefined;
+  return choice.run(index, valid);
+}
+
+async function offerWakeChoice(prompt: NonNullable<typeof wakePrompt>, labels: string[],
+  active: () => boolean, run: WakeChoice['run']) {
+  await closeWakePrompt(prompt);
+  if (!active() || current !== prompt.owner) return false;
+  const choice: WakeChoice = { prompt, labels, run };
+  wakeChoice = choice;
+  const opened = showTextPicker(prompt.owner, labels.map((label, i) => `${i + 1}. ${label}`), 0,
+    i => finishWakeChoice(choice, i), () => finishWakeChoice(choice, -1), tr('wakeIntentConfirm'));
+  // show() sets current before painting. The picker must own all ring input.
+  choice.picker = current ?? undefined;
+  await opened;
+  if (!active() || wakeChoice !== choice || current !== choice.picker) {
+    clearWakeChoice(choice);
+    return false;
+  }
+  choice.timer = setTimeout(() => { void finishWakeChoice(choice, -1); }, 12_000);
+  return true;
+}
+
+function wakeIntentLabel(command: WakeCommand | 'FALLBACK_CHAT') {
+  if (command === 'FALLBACK_CHAT') return tr('wakeIntentChat');
+  if (typeof command === 'string') {
+    const index = VOICE_JARVIS_ORDER.indexOf(command as VoiceJarvisId);
+    if (index >= 0) return tr('voiceJarvisRows').split('\n')[index];
+  }
+  return wakeCommandLabel(command);
+}
+
+async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof wakePrompt>, active: () => boolean) {
+  const source = marketsSource(), provider = currentMarketProvider(), revision = marketsRevision;
+  const valid = () => active() && wakePrompt === prompt && current === prompt.owner && !prompt.closing
+    && provider === currentMarketProvider() && revision === marketsRevision && !wakePauseReason();
+  const open = async (match: MarketMatch, alive: () => boolean) => {
+    const origin = wakePrompt;
+    if (!origin || !alive() || provider !== currentMarketProvider() || revision !== marketsRevision) return false;
+    origin.dispatching = true;
+    try {
+      if (activeModule !== 'markets') { selectModule('markets'); cancelModuleSwitch(); }
+      const stillValid = () => alive() && wakePrompt === origin && !origin.closing && !wakePauseReason();
+      await openMarketSecurity(match.symbol, () => marketsHome(), undefined, undefined, { view: lookup.view, name: match.name, active: stillValid });
+      const opened = current !== origin.owner && stillValid();
+      if (!opened && current === origin.owner && activeModule !== origin.module) { selectModule(origin.module); cancelModuleSwitch(); }
+      if (wakePrompt === origin) await closeWakePrompt(origin, true);
+      if (opened) void showWakeResult('', displaySymbol(match.symbol));
+      return opened;
+    } catch (error) {
+      if (wakePrompt === origin) await closeWakePrompt(origin, true);
+      if (alive() && current === origin.owner) {
+        if (activeModule !== origin.module) { selectModule(origin.module); cancelModuleSwitch(); }
+        void showWakeResult('', marketsErrorText((error as Error).message));
+      }
+      return false;
+    } finally { origin.dispatching = false; }
+  };
+  try {
+    const rows = modules.includes('markets') && source.lookup ? await source.lookup(lookup, provider) : [];
+    if (!valid()) return false;
+    const matches = rankedMarketMatches(lookup, rows);
+    if (matches.length > 1) return offerWakeChoice(prompt, matches.map(match => `${match.symbol} · ${match.name}`),
+      active, (i, alive) => open(matches[i], alive));
+    if (matches.length === 1) {
+      // Switching modules changes the current module during the open.
+      return await open(matches[0], active);
+    }
+    await closeWakePrompt(prompt, true);
+    if (active()) await showWakeResult('', tr('wakeStockMissing'));
+  } catch (error) {
+    if (wakePrompt === prompt && current === prompt.owner && active()) {
+      if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
+      await closeWakePrompt(prompt, true);
+      if (active()) await showWakeResult('', marketsErrorText((error as Error).message));
+    }
+  }
+  return false;
+}
+
+async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string,
+  inFollowUp = false, resolved = false): Promise<boolean | void> {
   await wakeCue;
+  if (wakeChoice && current === wakeChoice.picker) {
+    const choice = wakeChoice;
+    const words = heard.trim().toLowerCase().replace(/[.!?]+$/, '');
+    const index = typeof command === 'object' && 'select' in command
+      ? choice.labels.length === 1 && choice.labels[0] === String(command.select) ? 0 : command.select - 1
+      : ['first', 'second', 'third'].indexOf(words);
+    if (command === 'stop' || command === 'back' || words === 'cancel') return finishWakeChoice(choice, -1, active);
+    if (index >= 0 && index < choice.labels.length) return finishWakeChoice(choice, index, active);
+    return false;
+  }
   const prompt = wakePrompt;
   if (!prompt || !active() || prompt.closing || current !== prompt.owner) return;
+  if (command && typeof command === 'object' && 'stock' in command) return runSpokenStock(command.stock, prompt, active);
+  if (!command && !failed) {
+    const target = wakeNumberCorrection(heard, prompt.targets.length);
+    if (target) return offerWakeChoice(prompt, [String(target)], active,
+      (_index, valid) => runWakeCommand({ select: target }, valid, false, '', false, true));
+  }
+  let understood = false;
+  const parsed = command;
+  const mode = wakeUnderstanding;
+  if (!resolved && !command && !failed && heard.trim()
+    && (mode === 'local' && wakeIntentReady || mode === 'openrouter' && phoneAiAvailable())) {
+    understood = true;
+    const stillCurrent = () => active() && wakePrompt === prompt && !prompt.closing && current === prompt.owner
+      && glassesState.items === prompt.page && activeModule === prompt.module && mode === wakeUnderstanding && !wakePauseReason();
+    const start = performance.now();
+    try {
+      const verdict = await understandVoice(heard, wakeIntentScreen(prompt),
+        mode === 'local' ? request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id))
+          : request => phoneAi.voiceIntent(request), wakeChatFallback && modules.includes('ai'), inFollowUp);
+      if (!stillCurrent()) return;
+      diag(`Hey Jarvis understanding ${mode} ${verdict.kind} ${Math.round(performance.now() - start)}ms`, true, 'wake-word-timing');
+      if (verdict.kind === 'confirm') return offerWakeChoice(prompt, verdict.choices.map(choice => wakeIntentLabel(choice.action!)),
+        active, (i, valid) => runWakeCommand(verdict.choices[i].action as WakeCommand, valid, false, '', false, true));
+      if (verdict.kind === 'run') {
+        if (verdict.choice.action === 'FALLBACK_CHAT') {
+          if (!wakeChatFallback) return false;
+          prompt.dispatching = true;
+          try {
+            if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
+            const sent = await startDefaultAiChat(() => { void aiHome(); }, null, undefined, heard,
+              () => active() && wakeChatFallback && wakePrompt === prompt && !prompt.closing && !wakePauseReason());
+            if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
+            if (active()) {
+              if (!sent && current === prompt.owner && activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
+              void showWakeResult('', tr(sent ? 'wakeIntentChat' : 'wakeFailed'));
+            }
+            return !!sent;
+          } catch {
+            if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
+            if (active() && current === prompt.owner) {
+              if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
+              void showWakeResult('', tr('wakeFailed'));
+            }
+            return false;
+          } finally { prompt.dispatching = false; }
+        }
+        command = verdict.choice.action;
+      }
+    } catch {
+      if (!stillCurrent()) return;
+      diag(`Hey Jarvis understanding ${mode} unavailable`, true, 'wake-word-timing');
+    }
+  }
   if (command && (typeof command !== 'object' || !('select' in command) || prompt.targets[command.select - 1])) {
     prompt.dispatching = true;
     try {
@@ -11813,6 +12121,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
           return true;
         }
         void showWakeResult(heard, typeof changed === 'string' ? changed : wakeCommandLabel(command));
+        if (command === 'stop' && parsed !== 'stop') wakeWord.interrupt();
         return true;
       }
       failed = true;
@@ -11832,11 +12141,12 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
   // In the follow-up window, unrecognised nearby speech never flashes "Not a command" and never closes targets.
   if (inFollowUp && !failed) {
-    showWakeFollowChatter();
+    if (understood) void showWakeResult('', tr('wakeIntentRetry'));
+    else showWakeFollowChatter();
     return false;
   }
   // Initial wake unmatched (or failed command): clear numbered marks and show note in the home for 1.5 s without flashing.
-  const note = tr(failed ? 'wakeFailed' : 'wakeUnknown');
+  const note = tr(failed ? 'wakeFailed' : understood ? 'wakeIntentRetry' : 'wakeUnknown');
   await closeWakePrompt(prompt, true);
   if (active()) await showWakeResult('', note);
   return false;
@@ -11922,6 +12232,7 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
     if (wakeDispatching() && wakePrompt === prompt) await show(s, false, true);
   };
   if (typeof command === 'object') {
+    if ('stock' in command) return false;
     if ('select' in command) {
       await prompt.targets[command.select - 1]();
       return true;
@@ -13377,6 +13688,8 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   if (current?.kind === 'text') reconnectScreen = current.hud ? 'hud' : 'resume';
   phone?.commitSwipeDelete();
   const revision = ++connectionRevision;
+  wakeWord.interrupt();
+  wakeIntentReady = false;
   wakeReady = false;
   reconcileWakeWord();
   const active = () => revision === connectionRevision;
@@ -13586,6 +13899,7 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   aiConnection = connection.state === 'demo' ? 'demo' : 'connected';
   voiceAvailable = capabilities?.voice === true;
   wakeReady = voiceAvailable && capabilities?.wakeWord === true;
+  wakeIntentReady = wakeReady && capabilities?.wakeIntent === true;
   wakeFollowUpReady = wakeReady && capabilities?.wakeFollowUp === true;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
   marketsProviders = capabilities?.markets?.providers ?? [];
@@ -13752,6 +14066,12 @@ async function loadPreferences() {
   aiDefaultEngine = parseAiDefaultEngine(await prefs.get(AI_DEFAULT_ENGINE_KEY));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
+  const understanding = await prefs.get(WAKE_UNDERSTANDING_KEY);
+  wakeUnderstanding = understanding === 'off' || understanding === 'openrouter' ? understanding : 'local';
+  wakeChatFallback = (await prefs.get(WAKE_CHAT_FALLBACK_KEY)) === 'on';
+  const wakeUnderstandingSelect = document.getElementById('wake-understanding') as HTMLSelectElement | null;
+  if (wakeUnderstandingSelect) wakeUnderstandingSelect.value = wakeUnderstanding;
+  ($('wake-chat-fallback') as HTMLInputElement).checked = wakeChatFallback;
   wakeIdleAnimOn = (await prefs.get(WAKE_IDLE_ANIM_KEY)) !== 'off';
   bootAnimOn = bootAnimEnabled(await prefs.get(BOOT_ANIM_KEY));
   setBatteryLog((await prefs.get(BATTERY_LOG_KEY)) === 'on');
@@ -13813,7 +14133,7 @@ async function main() {
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
   glassesTransport = createGlassesTransport(bridge, glassesState);
   const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES)].join(' · ');
+  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES), ...WAKE_STOCK_PHRASES].join(' · ');
   $('battery-log-enabled')?.addEventListener('change', () => {
     const enabled = $('battery-log-enabled').checked;
     setBatteryLog(enabled);
@@ -13830,6 +14150,21 @@ async function main() {
     wakeFollowUpSeconds = parseWakeFollowUp(selected);
     if (wakeWord.following()) wakeWord.interrupt();
     void prefs.set(WAKE_FOLLOW_UP_KEY, selected).catch(error => diag((error as Error).message));
+  });
+  $('wake-understanding')?.addEventListener('change', () => {
+    const value = (document.getElementById('wake-understanding') as HTMLSelectElement | null)?.value;
+    wakeUnderstanding = value === 'off' || value === 'openrouter' ? value : 'local';
+    wakeWord.interrupt();
+    if (wakeChoice) void finishWakeChoice(wakeChoice, -1);
+    renderVoiceUnderstanding();
+    void prefs.set(WAKE_UNDERSTANDING_KEY, wakeUnderstanding).catch(() => {});
+  });
+  $('wake-chat-fallback')?.addEventListener('change', () => {
+    wakeChatFallback = ($('wake-chat-fallback') as HTMLInputElement).checked;
+    void prefs.set(WAKE_CHAT_FALLBACK_KEY, wakeChatFallback ? 'on' : 'off').catch(() => {});
+  });
+  $('wake-phone-talk')?.addEventListener('click', () => {
+    if (phoneWakeAvailable() && !wakePauseReason()) void wakeWord.activate();
   });
   $('wake-idle-anim')?.addEventListener('change', () => {
     const enabled = $('wake-idle-anim').checked;

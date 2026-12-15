@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker voice-intent (Codex, task `task_b64f7cb513e0`). Hey Jarvis checks built-in phrases before
+its screen-constrained classifier. The local provider uses loopback Ollama through the private bridge. The phone
+option uses OpenRouter BYOK and can capture a command without a PC via **Speak a command**. Ambiguous intents,
+inferred mail writes and numbered suggestions ask for confirmation. Sending unmatched questions to a new AI Chat is
+optional and off by default. Direct Jev BYOK was held after its API rejected third-party WebView preflights. The
+G2 simulator confirmed via ring and voice, opened chart and overview for a stock outside the watchlist without adding
+it, and asked before selecting 10 for an injected “Number end.” Stock lookup uses the active provider and debits
+the phone provider's search quota. Local Ollama ranked 70 of 83 loose transcripts correctly at 502 ms median and
+704 ms p95. It ran 46 correct actions and zero wrong automatic actions. On 576 generated clips, the vocabulary
+prompt raised exact bare-number recognition from 224/288 to 244/288. All 288 “number N” clips matched in both
+runs. The local classifier offered 19 correct confirmations from 34 nonempty misses that reached it. TypeScript,
+production app build and Bloomberg worker Python compilation passed. The full suite on merged main passed with
+2,269 passing tests, two skipped and zero failures. The final stock-name ranking cases passed on targeted rerun.
+Bridge code changed. No OpenRouter benchmark
+key was available. Physical G2 and live market provider checks remain open. No beta, push or bridge restart.
+
 2026-12-15 UTC beta 1.0.375 (bridge 1.0.375): worker ai-drafts (Codex GPT-6.2 Sol, aef07431) merged: AI Chat creates and updates Gmail drafts (replies threaded, attachments only from the chat folder or the source email), with no send path; tests cover send isolation and path escapes. Bridge restarted. Open: Eugene's live draft check.
 
 2026-12-15 UTC worker ai-drafts (Codex GPT-6, task `task_e919919a5c9a`). With Mail and messages on, Claude,

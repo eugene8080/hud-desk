@@ -28,6 +28,7 @@ const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const codingBoardExports = appLoader({ stubs: { i18n: i18nExports } })('coding-board');
 const wakeTargets = appLoader()('wake-targets');
 const voiceCommandsExports = appLoader({ stubs: { i18n: i18nExports } })('voice-commands');
+const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-intent');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
 const imu = appLoader()('imu');
@@ -35,6 +36,7 @@ const wakeModules = ['wake-word', 'wake-word-battery', 'battery-log'].map(name =
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
 const marketModules = Object.create(null);
+marketModules['./markets-lookup'] = appLoader()('markets-lookup');
 marketModules['./markets-synthetic.mjs'] = synthetic;
 for (const name of ['coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
@@ -186,7 +188,8 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-s
   { exports: offlineStoreExports, TextEncoder, URL, Intl });
 const aiPhoneExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-phone.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-  { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, btoa, require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : offlineStoreExports });
+  { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, btoa,
+    require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : name === './voice-intent' ? voiceIntentExports : offlineStoreExports });
 const offlineSyncExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-sync.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: offlineSyncExports, setTimeout, require: () => offlineStoreExports });
@@ -289,6 +292,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     ai: options.ai,
     search: options.search,
     wakeWord: options.wakeWord,
+    wakeIntent: options.wakeIntent,
     transcribe: async (pcm, lang) => { transcriptions.push(pcm); return { text: lang === 'en' && options.wakeText || 'A voice test.' }; },
     imageIdle: async () => { imageIdles.push(Date.now()); return { ok: true }; },
     say: async (handle, text) => { sends.push({ handle, text }); return { sent: text }; },
@@ -353,7 +357,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const wakeImports = Object.fromEntries(wakeModules.map(([name, source]) => {
     const exports = {};
     vm.runInNewContext(source, {
-      exports, Uint8Array, crypto: globalThis.crypto, performance,
+      exports, Uint8Array, crypto: globalThis.crypto, performance, require: key => marketModules[key],
       setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; },
       clearTimeout: id => timeouts.delete(id),
       setInterval: (fn, delay) => { timers.set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
@@ -385,6 +389,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './api': bridgeClient,
     // The '?' page 2 rows (2026-12-15), against the same dictionary as the app.
     './voice-commands': voiceCommandsExports,
+    './voice-intent': voiceIntentExports,
     './ai-chat': aiExports,
     './ai-calendar': aiCalendarExports,
     './ai-phone': options.phoneAiBackend ? {
@@ -6470,6 +6475,25 @@ const wakePaging = {
   wakeWord: async (_id, action) => action === 'score' ? { detected: true, capture: true }
     : { detected: false, ...(action === 'capture' && { endBytes: 5120 }) },
 };
+
+test('Jarvis Understanding skips exact commands and executes a valid high-confidence choice', async () => {
+  const calls = [];
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true, wakeIntent: true },
+    wakeIntent: async (messages, ids) => {
+      calls.push({ request: JSON.parse(messages[1].content), ids: [...ids] });
+      return { first: 'previous', second: 'UNKNOWN', confidence: 97, alternative: 3 };
+    },
+  });
+  await sayWake(h, 'Next page.');
+  assert.equal(calls.length, 0);
+  await sayWake(h, 'Turn back one sheet.');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].request.transcript, 'Turn back one sheet.');
+  assert.ok(calls[0].ids.includes('previous'));
+  assert.ok(!calls[0].ids.includes('archive'));
+  assert.doesNotMatch(JSON.stringify(calls[0].request.choices), /Session 0/);
+});
 
 async function sayWake(h, text) {
   h.api.transcribe = async () => ({ text });

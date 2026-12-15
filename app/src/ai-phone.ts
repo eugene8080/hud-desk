@@ -1,6 +1,7 @@
 import type { AiCatalog, AiDetail, AiEngine, AiEngineChoice, AiItem, AiQuota, AiSettings, AiSummary, api } from './api';
 import { createIndexedDbBackend, type OfflineBackend } from './offline-store';
 import { maskApiKey } from './phone-key-field';
+import { intentMessages, intentSchema, parseIntentJson, VOICE_INTENT_MODEL, type IntentRequest } from './voice-intent';
 
 export const PHONE_AI = 'openrouter-phone';
 export const PHONE_AI_KEY_URL = 'https://openrouter.ai/keys';
@@ -615,7 +616,22 @@ export class PhoneAi {
     return this.transcriber === PHONE_AI_TRANSCRIBER_AUDIO && this.modelSupportsAudio(model) ? 'audio' : 'transcribe';
   }
 
-  async transcribe(pcm: Uint8Array) {
+  async voiceIntent(request: IntentRequest): Promise<unknown> {
+    const response = await this.fetcher(ROOT + '/chat/completions', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
+      headers: { Authorization: 'Bearer ' + this.requireKey(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: VOICE_INTENT_MODEL, messages: intentMessages(request), temperature: 0, max_tokens: 96,
+        provider: { require_parameters: true, data_collection: 'deny' },
+        response_format: { type: 'json_schema', json_schema: { name: 'jarvis_intent', strict: true, schema: intentSchema(request.choices) } },
+      }),
+    });
+    if (!response.ok) throw new Error('Phone intent unavailable');
+    const { choices } = await response.json();
+    return choices?.[0]?.finish_reason === 'stop' ? parseIntentJson(choices[0].message?.content) : null;
+  }
+
+  async transcribe(pcm: Uint8Array, prompt?: string) {
     const saved = this.transcriber;
     if (saved === PHONE_AI_TRANSCRIBER_OFF || saved === PHONE_AI_TRANSCRIBER_BRIDGE) throw new PhoneAiError('phone ai voice');
     const key = this.requireKey();
@@ -635,29 +651,33 @@ export class PhoneAi {
     }
     const audio = wavAudio(pcm);
     try {
-      return await this.transcribeWithModel(key, entry, audio);
+      return await this.transcribeWithModel(key, entry, audio, prompt);
     } catch (error) {
       if (!(error instanceof PhoneAiError) || error.message !== 'phone ai region') throw error;
       const next = nextRecommended(entry.id);
       if (!next) throw error;
-      return this.transcribeWithModel(key, next, audio);
+      return this.transcribeWithModel(key, next, audio, prompt);
     }
   }
 
-  private async transcribeWithModel(key: string, { id: model, name, mode }: PhoneAiTranscriber, audio: Audio) {
+  private async transcribeWithModel(key: string, { id: model, name, mode }: PhoneAiTranscriber, audio: Audio, prompt?: string) {
     try {
       let text: string;
       if (mode === 'chat') {
         text = await requestPhoneAi(this.fetcher, key, model, [
           { role: 'system', content: 'Transcribe the spoken audio verbatim. Return only the transcript text.' },
-          { role: 'user', content: [{ type: 'text', text: 'Transcribe this audio.' }, audio] },
+          { role: 'user', content: [{ type: 'text', text: 'Transcribe this audio.' +
+            (prompt ? ` Possible vocabulary, only when heard: ${prompt}` : '') }, audio] },
         ], null, undefined, false);
       } else {
         const result = await authorizedPost(this.fetcher, '/audio/transcriptions', key, {
           model,
           input_audio: audio.input_audio,
           // Keep these picker choices usable where their sole provider serves transcription.
-          ...(!openAiOrGoogleOnly(model) && { provider: { ignore: REGION_LIMITED_STT_PROVIDERS } }),
+          ...((prompt || !openAiOrGoogleOnly(model)) && { provider: {
+            ...(!openAiOrGoogleOnly(model) && { ignore: REGION_LIMITED_STT_PROVIDERS }),
+            ...(prompt && { options: { groq: { prompt } } }),
+          } }),
         }, true, model);
         const payload = await result.json().catch(() => null);
         if (payload?.error) throw responseError(Number(payload.error.code), null, Date.now(), payload, key, true, model);

@@ -184,7 +184,9 @@ function publishedPolicy(markdown, page) {
   const mail = page.includes('<strong>Mail and messages in AI Chat') ? news : news.replace(MAIL_DISCLOSURE + gap, '');
   const code = page.includes('<strong>Claude (workspace) runs code') ? mail : mail.replace(gap + WORKSPACE_CODE_DISCLOSURE, '');
   const reddit = page.includes('<strong>Reddit in Reader.</strong>') ? code : code.replace(REDDIT_DISCLOSURE + gap, '');
-  return page.includes('Premium HUD styles') ? reddit : reddit.replace(gap + PREMIUM_DRAFT_DISCLOSURE, '');
+  const jarvis = page.includes('<strong>Hey Jarvis.</strong>') ? reddit
+    : reddit.replace(/^\*\*Hey Jarvis\.\*\*[^\r\n]+(?:\r?\n){2}/m, '');
+  return page.includes('Premium HUD styles') ? jarvis : jarvis.replace(gap + PREMIUM_DRAFT_DISCLOSURE, '');
 }
 
 test('the privacy page matches the store policy apart from the pending News disclosures', () => {
