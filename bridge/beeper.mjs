@@ -63,6 +63,8 @@ export function readBeeperConfig(config) {
 }
 
 const messagePath = id => `/v1/chats/${encodeURIComponent(id)}/messages`;
+const reactionPath = (id, msg) => `${messagePath(id)}/${encodeURIComponent(msg)}/reactions`;
+export const WATCH_REACTION_KEYS = Object.freeze(['👍', '🙏', '🙂', '😄', '😂', '😉', '😞', '😢']);
 // Mark a whole chat read (https://developers.beeper.com/desktop-api-reference/resources/chats/methods/mark_read).
 const readPath = id => `/v1/chats/${encodeURIComponent(id)}/read`;
 
@@ -77,8 +79,8 @@ const assetURL = value => typeof value === 'string' && value.length <= 4096 &&
 // .../resources/messages/methods/send; added in Desktop API v4.2.499, 2026-01-23): a file is uploaded
 // first, POST /v1/assets/upload/base64 { content, fileName, mimeType } -> { uploadID, ..., error? }, then
 // sent with the message, POST /v1/chats/{chatID}/messages { text?, attachment: { uploadID, fileName,
-// mimeType } } -> { chatID, pendingMessageID }. One attachment per message. These two shapes are the
-// whole growth of the allowlist, and the bridge uploads only the types below. text/plain (2026-12-02,
+// mimeType } } -> { chatID, pendingMessageID }. One attachment per message. The bridge uploads
+// only the types below. text/plain (2026-12-02,
 // task share-article-text): a web article too long for one message goes as a .txt file, which a phone
 // opens with its own text viewer (a .md needs a Markdown app on Android).
 const uploadPath = '/v1/assets/upload/base64';
@@ -125,7 +127,7 @@ const searchCursor = value => value === undefined || (typeof value === 'string' 
 const searchQuery = value => typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_QUERY_CHARS &&
   !/[\u0000-\u001f\u007f]/u.test(value);
 
-// GET accounts, chats and message assets, GET/POST chat messages:
+// GET accounts, chats and message assets, GET/POST chat messages, POST reactions:
 // https://developers.beeper.com/desktop-api-reference/
 function permitted(method, path, body, query) {
   if (method === 'GET' && body === undefined && (path === '/v1/accounts' || path === '/v1/chats')) return undefined;
@@ -143,13 +145,23 @@ function permitted(method, path, body, query) {
       BASE64.test(body.content) && shareFileName(body.fileName) && SHARE_TYPES.has(body.mimeType)) {
     return JSON.stringify({ content: body.content, fileName: body.fileName, mimeType: body.mimeType });
   }
+  // Beeper Desktop GET /v1/spec (API 5.0.0): add a reaction with one reactionKey and receive success: true.
+  const reaction = /^\/v1\/chats\/([^/]+)\/messages\/([^/]+)\/reactions$/.exec(path);
+  if (reaction && method === 'POST' && sameKeys(body, ['reactionKey']) && WATCH_REACTION_KEYS.includes(body.reactionKey)) {
+    const id = decodeSegment(reaction[1]), msg = decodeSegment(reaction[2]);
+    if (validId(id) && validId(msg) && path === reactionPath(id, msg)) return JSON.stringify({ reactionKey: body.reactionKey });
+  }
   const segment = /^\/v1\/chats\/([^/]+)\/messages$/.exec(path)?.[1];
   if (segment) {
     const id = decodeSegment(segment);
     if (validId(id) && path === messagePath(id)) {
       if (method === 'GET' && body === undefined) return undefined;
-      if (method === 'POST' && body && Reflect.ownKeys(body).length === 1 && Object.hasOwn(body, 'text') && text(body.text)) {
+      if (method === 'POST' && sameKeys(body, ['text']) && text(body.text)) {
         return JSON.stringify({ text: body.text });
+      }
+      // A quoted reply uses the same message endpoint, with the message ID in the JSON body.
+      if (method === 'POST' && sameKeys(body, ['text', 'replyToMessageID']) && text(body.text) && validId(body.replyToMessageID)) {
+        return JSON.stringify({ text: body.text, replyToMessageID: body.replyToMessageID });
       }
       // A message with one uploaded file (2026-12-02); its text is optional.
       if (method === 'POST' && (sameKeys(body, ['attachment']) ||
@@ -219,6 +231,9 @@ export function createBeeperClient(tokenFile, {
         const wait = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : 250 * 2 ** attempt;
         await sleep(Math.min(3000, wait));
         continue;
+      }
+      if (response.status >= 500 && (body?.replyToMessageID || body?.reactionKey)) {
+        throw new BeeperError('send-uncertain', 502);
       }
       throw new BeeperError(response.status === 401 || response.status === 403 ? 'beeper-auth' : 'beeper-request', 502);
     }
@@ -462,6 +477,26 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
   }
   const badRequest = () => new BeeperError('bad request', 400);
 
+  function requireWritableChat(chatId) {
+    // Use the same cached read-only flag as chat sharing. Beeper decides if we have no list entry.
+    let cached;
+    try { cached = chats.read(undefined)?.items.get(chatId); } catch { /* list not available */ }
+    if (cached?.readOnly) throw new BeeperError('chat-read-only', 409);
+  }
+
+  async function watchMessageWrite(chatId, path, body, accepted) {
+    requireWritableChat(chatId);
+    let result;
+    try { result = await request('POST', path, { body }); }
+    catch (error) {
+      // A lost or unreadable acknowledgement can follow a queued write. Never replay it.
+      if (error.code === 'beeper-network' || error.code === 'beeper-response') throw new BeeperError('send-uncertain', 502);
+      throw error;
+    }
+    if (!accepted(result)) throw new BeeperError('send-uncertain', 502);
+    return { ok: true };
+  }
+
   // How long a share's text may be in this chat ({ text, caption } in UTF-8 bytes; app/src/chat-article.mjs
   // shareLimits): Beeper's figure for the chat, else its network's, else the conservative default. The
   // chat list sends it with each chat (shareLimit) and share() checks it, so the review on the phone or
@@ -492,10 +527,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       if (remembered.chatId !== chatId) throw new BeeperError('send id used for another chat', 409);
       return remembered.result;
     }
-    // A chat the list marks read-only (Beeper refuses a send there).
-    let cached;
-    try { cached = chats.read(undefined)?.items.get(chatId); } catch { /* not read yet: Beeper decides */ }
-    if (cached?.readOnly) throw new BeeperError('chat-read-only', 409);
+    requireWritableChat(chatId);
     let uncertain = false;
     const result = (async () => {
       const upload = file ? await file() : null;
@@ -835,6 +867,15 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
   }
   return { routes, features, pdf, pdfKey, share, sorts: CHAT_SORTS, translateTargets: CHAT_TRANSLATE_TARGETS, search: true, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
     watchSpeech: speech,
+    async watchReply(chatId, messageId, message) {
+      if (!validId(chatId) || !validId(messageId) || !text(message)) throw badRequest();
+      return watchMessageWrite(chatId, messagePath(chatId), { text: message, replyToMessageID: messageId },
+        result => Boolean(text(result?.pendingMessageID)));
+    },
+    async watchReact(chatId, messageId, key) {
+      if (!validId(chatId) || !validId(messageId) || !WATCH_REACTION_KEYS.includes(key)) throw badRequest();
+      return watchMessageWrite(chatId, reactionPath(chatId, messageId), { reactionKey: key }, result => result?.success === true);
+    },
     // HUD Watch photos (2026-12-08, POST /api/watch/chat/photo in bridge/watch.mjs): the image asset of one message,
     // as Beeper serves it (GET /v1/assets/serve, read only), or null when the message has no image. The same image
     // the glasses show (POST /api/chat/image): a photo, or a sticker or GIF sent as an image file.

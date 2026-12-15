@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker watch-reply follow-up (Codex GPT-6, task `task_57e0d0e4e758`, NOT merged). Aligned
+the reaction keys with HUD Watch in this order: 👍 🙏 🙂 😄 😂 😉 😞 😢. Chat detail now includes each
+supported `chatReply` and `chatReact` flag, using the same capability checks as hello. Updated the API
+contract and mock fixtures. TypeScript and the production app build passed. The full suite passed 2,211
+tests with two skipped. All write tests used mock Beeper. Version bumps, beta and integration are with
+the coordinator.
+
+2026-12-15 UTC worker watch-reply (Codex GPT-6, task `task_a5adf5128bb8`, NOT merged). Added authenticated
+`POST /api/watch/chat/reply` and `POST /api/watch/chat/react`, with `chatReply` and `chatReact` on watch hello.
+Reused the watch ID and text validation and the cached Beeper read-only guard. Checked the request and
+acknowledgement shapes against the local Beeper Desktop `GET /v1/spec` (Client API 5.0.0). Mock tests verified
+quoted replies, the eight allowed reactions, auth and validation, read-only and unavailable chat errors,
+and ambiguous writes without retries or private log content. TypeScript and the production app build passed.
+The full suite passed 2,210 tests with two skipped. All write tests used mock Beeper. The watch client fixture
+expects `😞` instead of `😭` and asks for flags on the chat detail response. This branch follows the dispatch
+contract. Client alignment, version bumps, beta and integration are with the coordinator.
+
 2026-12-15 UTC worker market-research (Codex GPT-6, task `task_2ae4e2e5b846`, NOT merged). Wrote
 [docs/market-research.md](market-research.md) with public hardware, plugin and paid-app evidence, a G2 market
 funnel, first-year revenue scenarios, provider fees, solo support costs and a priced demand test. Public sources
