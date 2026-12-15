@@ -114,6 +114,11 @@ Updated 2026-12-15 UTC from the newest worklog entries:
 - 2026-12-15 UTC worker hosted-feasibility (task `task_562d6a63bad6`, NOT merged) documented a private Linux
   VPS trial, the headless Orca compatibility checks, OcuClaw's hosting model and source-access limits in
   `docs/hosted-feasibility.md`. The trial has not run.
+- 2026-12-15 UTC worker watch-reply follow-up (task `task_57e0d0e4e758`, NOT merged) aligned the final two
+  reaction keys (`😞`, `😢`) with HUD Watch and added reply and reaction capability flags to chat detail.
+- 2026-12-15 UTC worker watch-reply (task `task_a5adf5128bb8`, NOT merged) added quoted chat replies and
+  eight message reactions to the HUD Watch bridge. The `chatReply` and `chatReact` flags and write contract
+  are in `docs/watch-api.md`. Integration and release are with the coordinator.
 - 2026-12-15 UTC worker market-research (task `task_2ae4e2e5b846`, NOT merged) documented the G2 market,
   payment precedents, revenue scenarios and a priced demand test in `docs/market-research.md`.
 - 2026-12-15 UTC beta 1.0.359 (app only, bridge 1.0.358): Vector Ledger and Capital Maven only; the Finance submission build (replaces 1.0.357).
