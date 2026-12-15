@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.364 (bridge 1.0.364): (1) history scrub done, approved by Eugene: worker private-styles (044e461) moved the two unreleased HUD styles to a new private repository (created by the coordinator) and the app loads them only from an ignored private folder (HUD_PRIVATE_STYLES=0 forces a public build); the coordinator rewrote the public history with git filter-repo for the 12 dedicated paths, limited to the 109 commits since 2026-12-14 (an earlier GitHub-signed merge would otherwise have changed every later commit), and force-pushed main (eaabdbd5, same tree as before); tags and releases unchanged; mixed files keep small mentions; GitHub still serves the orphaned commits by direct SHA until it purges them. (2) worker orca-board (Codex GPT-6.2 Sol, 3200c70, cherry-picked onto the new history): Coding Board on glasses and phone from Orca's workspace statuses, status-only moves through Orca (bridge/orca-board.mjs). Betas exclude the private styles. Bridge restarted. Full suite run by the coordinator.
+
 2026-12-15 UTC worker orca-board (Codex GPT-6, task `task_9e525bdbabfe`, NOT merged). Added the Coding
 workspace board on glasses and phone, with nine languages, custom Orca lanes, Pinned, filtered workspace
 sessions and status-only moves. The local Windows pipe supplies the configuration, and CLI-only boards
