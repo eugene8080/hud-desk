@@ -82,10 +82,10 @@ import { SETUP_ADDRESS } from './reader-send';
 import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle, nextSort as nextBrowseSort, parentPath, parseLastFolders, parseSort, recentColumns, rootColumns, shortenLeft, sortRowLabel } from './reader-browse';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
-import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf, redditLabels } from './reader-news';
-import { mirrorRows, mirrorTabs, type MirrorHeadline, type MirrorPaper, type ReaderMirror } from './reader-mirror';
+import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf, phonePaperLabels, redditLabels } from './reader-news';
+import { mirrorRows, mirrorTabs, type MirrorHeadline, type MirrorPaper, type PaperLabels, type ReaderMirror } from './reader-mirror';
 import { buildReaderTabRow, isNewsTab, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, selectedReaderTab, serializePhoneOnly, type NewsTab, type PhoneOnly, type ReaderTab, type TabRowCounts } from './reader-tabs';
-import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeedDetails } from './offline-store';
+import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeed, type OfflineFeedDetails } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 import { detailLines, displaySymbol, marketChoiceLabel, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
@@ -177,7 +177,8 @@ type Screen = (
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
       // The HUD home (2026-12-11): this text screen is the HUD picture (app/src/hud-home/hud-home.ts).
-      hud?: boolean; hudPage?: MirrorState['items']; singleTileJarvisOpen?: boolean; singleTileJarvisState?: HudJarvisState; jarvisBaseTile2?: number[];
+      hud?: boolean; hudPage?: MirrorState['items']; hudPageStyle?: string;
+      singleTileJarvisOpen?: boolean; singleTileJarvisState?: HudJarvisState; jarvisBaseTile2?: number[];
       prismJarvisBase3?: number[]; prismJarvisCaption2?: number[];
       twinBandOrder?: HudBandOrder; twinJarvisOpen?: boolean; twinJarvisState?: HudJarvisState; twinJarvisBeat?: number; twinWakeNumbered?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
@@ -1457,6 +1458,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     s.twinWakeNumbered = false;
   }
   syncHeadMotionHud(false);
+  const mountingHudStyle = s.kind === 'text' && s.hud ? hudHome.style().id : undefined;
   // A module list on the glasses is the page the phone's Sessions, Mail or Chats card shows.
   if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
   // These views own their page index. bodyText clamps an ordinary text screen's offset to its text sections.
@@ -1628,6 +1630,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     if (s.kind === 'text') {
       if (s.hud && current === s) {
         s.hudPage = glassesState.items;
+        s.hudPageStyle = mountingHudStyle;
         syncHeadMotionHud();
         await repaintHud(s, true);
       } else if (fine && !s.voice) await paintFine(s, s.offset ?? 0);
@@ -2315,7 +2318,7 @@ type ListColumns = SessionColumns & { readerTabs?: readonly ReaderTab[] };
 type ListStride = { size: number; limit: number; first: number };
 // mirror (phone-mirror-reader, 2026-12-07): a Reader list publishes what it shows to the phone's Documents card: its tab,
 // the place in the tab (a paper's name), the tab row's lead (columns the card skips) and the documents behind the rows.
-type ReaderMirrorSpec = { tab: ReaderTab; place: string; lead: number; items?: readonly (ReaderItem | undefined)[]; headlines?: readonly MirrorHeadline[]; papers?: readonly MirrorPaper[] };
+type ReaderMirrorSpec = { tab: ReaderTab; place: string; lead: number; items?: readonly (ReaderItem | undefined)[]; headlines?: readonly MirrorHeadline[]; papers?: readonly MirrorPaper[]; paperLabels?: readonly PaperLabels[] };
 type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'> & { stride?: ListStride; mirror?: ReaderMirrorSpec };
 const moduleCache = new Map<GlassModule, { page: number; content: ModuleListContent }>();
 const moduleStrides: Partial<Record<GlassModule, ListStride>> = {};
@@ -2895,7 +2898,7 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   if (module === 'reader' && screen.mirror) {
     const spec = screen.mirror;
     publishReaderMirror(spec.tab, spec.place, mirrorRows(screen.columns ?? [], { skip: spec.lead, firstItem: screen.firstItem ?? 0,
-      itemCount: screen.itemCount ?? 0, items: spec.items, headlines: spec.headlines, papers: spec.papers,
+      itemCount: screen.itemCount ?? 0, items: spec.items, headlines: spec.headlines, papers: spec.papers, paperLabels: spec.paperLabels,
       pick: index => pickFromPhone(() => screen.onPick(index)) }), screen.count ?? '', spec.lead > 0);
   }
   const items = [rowZeroButton(module, screen as SessionMenuScreen), ...screen.items];
@@ -3770,11 +3773,11 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
       const pageCount = Math.max(1, Math.ceil(offlineFeeds.length / size));
       page = Math.max(0, Math.min(page, pageCount - 1));
       const shownFeeds = offlineFeeds.slice(page * size, (page + 1) * size);
-      const body: SessionColumns[] = shownFeeds.map(feed => tab === 'metered' || feed.teaserPaused ? feedColumns(feed)
-        : { marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false });
+      const body = shownFeeds.map(offlineFeedColumns);
+      const paperLabels = body.map((row, i) => offlinePaperLabels(shownFeeds[i], row.right));
       const columns = [tabRow!, ...body];
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-        mirror: { tab, place: '', lead }, count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
+        mirror: { tab, place: '', lead, paperLabels }, count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
         pageJump: listPageJump(page, size, offlineFeeds.length, target => readerOfflineHome(target, readerFirstRow + lead)),
         firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
         onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
@@ -3889,10 +3892,7 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
   const first = state.feedPage * size;
   const shown = feeds.slice(first, first + size);
   const head = moduleButton(tr('newsFeedsHead'));
-  // Offline (merge with news-allowance, 2026-12-07): the phone copy has no access type; the right column shows how many
-  // headlines are saved on the phone.
-  const columns: SessionColumns[] = shown.map(feed => state.tab === 'metered' || feed.teaserPaused ? feedColumns(feed)
-    : { marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false });
+  const columns = shown.map(offlineFeedColumns);
   const items = [head, ...columns.map(compactRow)];
   const cursor = Math.max(1, Math.min(state.feedCursor, items.length - 1));
   state.feedCursor = cursor;
@@ -3912,6 +3912,7 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
       void showOfflineNewsList({ ...state, feed: feed.id, page: 0, cursor: 1, back: () => showOfflineNewsFeeds(state) });
     } }, row => { const at = repage(state.feedPage, row, size, newsPageSize()); state.feedPage = at.page; state.feedCursor = at.row; return showOfflineNewsFeeds(state); });
   publishReaderMirror(state.tab, '', mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length,
+    paperLabels: columns.map((row, i) => offlinePaperLabels(shown[i], row.right)),
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
 }
@@ -4890,7 +4891,19 @@ async function showHud() {
 // Draw the HUD and send the tiles whose pixels changed (none: nothing is sent).
 async function paintHud(s: TextScreen): Promise<boolean> {
   const page = s.hudPage;
-  if (current !== s || page !== glassesState.items) return false;
+  if (current !== s || page !== glassesState.items || s.hudPageStyle !== hudHome.style().id) return false;
+  const send = async (tile: HudImageTile, pixels: number[]) => {
+    const revision = wakeForegroundRevision;
+    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: pixels }), page);
+    if (result === ImageRawDataUpdateResult.success && revision === wakeForegroundRevision
+      && wakeGlassesForeground === 'background' && current === s && s.hudPage === page && page === glassesState.items
+      && s.hudPageStyle === hudHome.style().id && privateHudStyle(s.hudPageStyle)?.motion) {
+      // This acknowledgement is evidence for motion on this HUD only. It does not resume the microphone.
+      motionForegroundRevision = revision;
+      syncHeadMotionHud();
+    }
+    return result;
+  };
   if (isTwoBandHud(s)) {
     const deferFast = () => twinFastAnimator?.deferHudRepaint(() => { if (s.hudPage === page && current === s) void repaintHud(s); });
     const order = s.twinBandOrder ?? hudHome.bandOrder();
@@ -4903,7 +4916,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
         const tile = layout.slow;
         const item = page.find(item => item.kind === 'image' && item.name === tile.containerName);
         if (item?.kind === 'image' && item.data && sameWakePixels(item.data, slow)) return;
-        const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: slow }), page);
+        const result = await send(tile, slow);
         if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
           throw new Error(`Glasses rejected HUD ${tile.containerName} (${result}).`);
         }
@@ -4927,7 +4940,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
       if (current !== s || s.hudPage !== page || glassesState.items !== page) return false;
       if (deferFast()) return true;
       const tile = bandDefs[i];
-      const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: bandPixels[i] }), page);
+      const result = await send(tile, bandPixels[i]);
       if (result === undefined) continue;
       if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected HUD ${tile.containerName} (${result}).`);
       if (i === 1 && s.hudPage === page && isTwoBandHud(s)) twinFastAnimator?.noteExternalTile(bandPixels[1]);
@@ -4985,7 +4998,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
       return true;
     }
     const tile = defs[i];
-    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: mountedTiles[i] }), page);
+    const result = await send(tile, mountedTiles[i]);
     if (result === undefined) continue;
     if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected HUD tile ${i + 1} (${result}).`);
     if (i === jIdx && s.hudPage === page && isSingleTileJarvis(s)) singleTileJarvisAnimator?.noteExternalTile(mountedTiles[jIdx]);
@@ -6256,9 +6269,10 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
           id, name, first: first + index === 0, last: first + index === feeds.length - 1,
         })) : undefined;
         const body = shownFeeds.map(feedColumns);
+        const paperLabels = body.map((row, i) => phonePaperLabels(shownFeeds[i], row.right));
         const columns = [tabRow, ...body];
         const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-          mirror: { tab, place: '', lead, papers }, count: rangeLabel(first, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
+          mirror: { tab, place: '', lead, papers, paperLabels }, count: rangeLabel(first, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
           pageJump: listPageJump(page, size, feeds.length, target => readerHome(target, readerFirstRow + lead)),
           firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
           onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
@@ -7149,12 +7163,27 @@ function selectReaderTab(tab: ReaderTab) {
   positions.reader.page = 0;
   return readerHome(0, 1);
 }
-function offlineNewsCounts(feeds: ReturnType<OfflineStore['feeds']>): Pick<TabRowCounts, 'news' | 'metered'> {
-  const counts = { news: 0, metered: 0 };
-  for (const feed of feeds) counts[newsTabOf(feed)] += feed.headlines.filter(headline => {
+function offlineFeedUnread(feed: OfflineFeed): number {
+  return feed.headlines.filter(headline => {
     const copy = offlineStore?.info(headline.id);
     return copy && !copy.opened;
   }).length;
+}
+
+function offlineFeedColumns(feed: OfflineFeed): SessionColumns {
+  const row = feedColumns({ ...feed, unread: offlineFeedUnread(feed) });
+  // Keep the saved-headline total on the right for non-metered phone copies.
+  if (newsTabOf(feed) === 'news' && !feed.teaserPaused) row.right = `[${feed.headlines.length}]`;
+  return row;
+}
+
+function offlinePaperLabels(feed: OfflineFeed, full: string): PaperLabels {
+  return newsTabOf(feed) === 'metered' ? phonePaperLabels(feed, full) : [full, full];
+}
+
+function offlineNewsCounts(feeds: readonly OfflineFeed[]): Pick<TabRowCounts, 'news' | 'metered'> {
+  const counts = { news: 0, metered: 0 };
+  for (const feed of feeds) counts[newsTabOf(feed)] += offlineFeedUnread(feed);
   return counts;
 }
 
@@ -7476,7 +7505,7 @@ async function openNews(back: () => unknown, tab: NewsTab = 'news') {
   return showNewsFeeds(state);
 }
 
-// Several feeds: one row each, '[ready/items]' on the right, newsPageSize() rows a page (2026-12-07: ten feeds overflowed the
+// Several feeds: one row each, newsPageSize() rows a page (2026-12-07: ten feeds overflowed the
 // screen with a scroll bar; Eugene: "it's okay if you have a second page"). Row 0 is never the cursor.
 async function showNewsFeeds(state: NewsView) {
   const owner = current;
@@ -10837,11 +10866,11 @@ function wakePauseReason(): Key | undefined {
     || (current.kind === 'text' && current.voice)) return 'wakePausedBusy';
 }
 function reconcileWakeWord() {
-  if (headMotionSession && (!wakeForeground() || glassesAway())) {
+  if (headMotionSession && motionPause(headMotionSession.mounting)) {
     const previous = stopHeadMotionTest();
     if (previous) current = headMotionRestore = previous;
   }
-  if (headMotionRestore && wakeForeground() && !glassesAway()) {
+  if (headMotionRestore && !motionPause()) {
     const previous = headMotionRestore;
     headMotionRestore = undefined;
     if (current === previous) resumeHeadMotionPage(previous);
@@ -12171,12 +12200,11 @@ function confirm(w: Workspace, p: Provider, model: string, prompt: number, label
 // keyboard is not connected"; option 1, red fill; then "it just needs to be red even if 'never connected'"):
 // off is red on every phone from the first start (Settings switch on by default; off gives quiet grey);
 // armed is a green dashed outline; working is the accent fill.
-// Its full state text is its aria-label and title; the armed text ('press any key') shows in a hint
-// under the header for the whole armed state, the working text ('tap again if keys stop') for
-// KEY_HINT_MS after keys start to arrive.
+// Its full state text is its aria-label and title. The header status stays visible while armed
+// and briefly reports when keys start or stop arriving.
 let keyState: KeyState = 'off';
 const KEY_HINT_MS = 4000;
-let keyHintTimer: ReturnType<typeof setTimeout> | undefined; // set while the working hint shows
+let keyHintTimer: ReturnType<typeof setTimeout> | undefined;
 let keyWarnOn = true; // Settings switch: red when keys stop (on unless saved 'off')
 // Keeping the screen on while the keyboard is in use (Eugene, 2026-12-02: the keys stopped the moment the
 // phone's screen went off; app/src/key-awake.ts says why only a screen kept on helps). Every key and the
@@ -12270,7 +12298,9 @@ function setKeyState(next: KeyState) {
   if (next === keyState) return;
   keyState = next;
   if (keyHintTimer !== undefined) { clearTimeout(keyHintTimer); keyHintTimer = undefined; }
-  if (next === 'working') keyHintTimer = setTimeout(() => { keyHintTimer = undefined; showKeyFocus(); }, KEY_HINT_MS);
+  if (next === 'working' || (next === 'off' && keyWarnOn)) {
+    keyHintTimer = setTimeout(() => { keyHintTimer = undefined; showKeyFocus(); }, KEY_HINT_MS);
+  }
   showKeyFocus();
 }
 function showKeyFocus() {
@@ -12291,10 +12321,10 @@ function showKeyFocus() {
   }
   const hint = document.getElementById('key-hint');
   if (!hint) return;
-  const shown = keyState === 'armed' || (keyState === 'working' && keyHintTimer !== undefined);
+  const shown = keyState === 'armed' || (keyHintTimer !== undefined && (keyState === 'working' || lookWarn));
   // Second line: how the screen is held once a key or the press has tried (wake lock, video, not available),
   // so a phone test shows which one the Even app's WebView allows.
-  const held = awakeStatus === 'wakeLock' || awakeStatus === 'video' || awakeStatus === 'none';
+  const held = keyState !== 'off' && (awakeStatus === 'wakeLock' || awakeStatus === 'video' || awakeStatus === 'none');
   hint.textContent = shown ? (held ? `${text}\n${tr(AWAKE_TEXT[awakeStatus])}` : text) : '';
   hint.hidden = !shown;
 }
@@ -12327,6 +12357,11 @@ function ensureKeyFocus() {
 function onEvent(e: EvenHubEvent, fromGlasses = true) {
   const systemType = e.sysEvent?.eventType;
   if (systemType === OsEventTypeList.IMU_DATA_REPORT) {
+    if (imuStart) {
+      imuStart.reports++;
+      renderImuDiagnostics();
+      if (imuStart.reports === 1 || Date.now() - imuStart.lastLog >= 10_000) logImuStart();
+    }
     const value = imuVector(e.sysEvent?.imuData);
     if (value) {
       const now = performance.now();
@@ -12630,15 +12665,66 @@ function diag(line: string, retain = false, key?: string) {
 }
 
 const HEAD_MOTION_KEY = 'hud-head-motion';
-const controlImu = createImuControl<ImuReportPace>((on, pace) => bridge.imuControl(on, pace));
+let imuStart: { pace: ImuReportPace; result: string; reports: number; lastLog: number } | undefined;
+function logMotion(line: string) {
+  void api.diagPage(`[diag] Head motion: ${line}`).catch(() => {});
+}
+function logImuStart() {
+  if (!imuStart) return;
+  imuStart.lastLog = Date.now();
+  logMotion(`IMU start (P${imuStart.pace}): ${imuStart.result} | IMU reports received: ${imuStart.reports}`);
+}
+function renderImuDiagnostics() {
+  const output = document.getElementById('imu-diagnostics');
+  if (!output || !imuStart) return;
+  output.hidden = false;
+  output.textContent = `IMU start (P${imuStart.pace}): ${imuStart.result}\nIMU reports received: ${imuStart.reports}`;
+}
+const controlImu = createImuControl<ImuReportPace>(async (on, pace) => {
+  if (pace === undefined) {
+    logImuStart();
+    return bridge.imuControl(on, pace);
+  }
+  imuStart = { pace, result: 'pending', reports: 0, lastLog: 0 };
+  renderImuDiagnostics();
+  logImuStart();
+  try {
+    const accepted = await bridge.imuControl(on, pace);
+    // The SDK maps a missing host acknowledgement to false. Report that separately from a rejected call.
+    imuStart.result = accepted === true ? 'accepted' : 'no positive acknowledgement';
+    return accepted;
+  } catch (error) {
+    imuStart.result = 'error';
+    throw error;
+  } finally {
+    renderImuDiagnostics();
+    logImuStart();
+  }
+});
 let headMotionGui: ReturnType<typeof mountHeadMotionTest>;
-let headMotionSession: { previous: Screen; test: ReturnType<typeof createHeadMotionTest> } | undefined;
+let headMotionSession: { previous: Screen; test: ReturnType<typeof createHeadMotionTest>; mounting: boolean } | undefined;
 let headMotionRestore: Screen | undefined;
 let headMotionOn = false;
 let headMotionCalibration = DEFAULT_G2_IMU;
 let headMotionStatus: ImuHudStatus = 'off';
 let headMotionOffset = IMU_CENTER;
+let motionForegroundRevision: number | undefined;
 let headMotionHud: { owner: TextScreen; config: ImuConfig; stream: ReturnType<ImuHudStreamFactory> } | undefined;
+
+function motionPause(allowBackgroundProbe = false) {
+  if (wakeGlassesForeground === 'exited') return 'glasses app exited';
+  if (document.visibilityState === 'hidden' || !wakePageActive) return 'phone page hidden';
+  if (wakeGlassesDisconnected() || glassesStatus?.isInCase === true) return 'glasses disconnected or in case';
+  // Wear detection can disagree with a connected host actively displaying a page.
+  if (!allowBackgroundProbe && wakeGlassesForeground === 'background' && motionForegroundRevision !== wakeForegroundRevision) {
+    return 'awaiting glasses foreground';
+  }
+}
+
+function refreshMotionPhoneForeground() {
+  // An action in visible Settings is also evidence of a resumed WebView if pageshow was missed.
+  if (document.visibilityState === 'visible') setWakePageActive(true, 'motion settings');
+}
 
 function publishHeadMotionStatus(status: ImuHudStatus) {
   if (headMotionStatus === status) return;
@@ -12652,13 +12738,21 @@ function publishHeadMotionStatus(status: ImuHudStatus) {
   diag(`[diag] Head-motion HUD: ${reason}`, true, HEAD_MOTION_KEY);
 }
 
+let motionBlock: string | undefined;
 function syncHeadMotionHud(repaint = true) {
   const s = current;
   const config = headMotionCalibration;
+  const style = hudHome.style().id;
   // The host must have acknowledged the HUD page before the HUD takes over from the probe.
-  const visibleHud = s?.kind === 'text' && !!s.hudPage && s.hudPage === glassesState.items
-    && wakeForeground() && !glassesAway() && !headMotionSession;
-  const motion = privateHudStyle(hudHome.style().id)?.motion;
+  const block = motionPause() ?? (headMotionSession ? 'calibrating' :
+    s?.kind !== 'text' || !s.hudPage || s.hudPage !== glassesState.items || s.hudPageStyle !== style ? 'HUD page not mounted' : undefined);
+  const visibleHud = !block && s?.kind === 'text';
+  const motion = privateHudStyle(style)?.motion;
+  const nextBlock = headMotionOn && motion ? block : undefined;
+  if (nextBlock !== motionBlock) {
+    motionBlock = nextBlock;
+    if (nextBlock) logMotion(`paused: ${nextBlock}`);
+  }
   const unavailable = imuHudAvailability(headMotionOn, !!motion, visibleHud);
   const owner = !unavailable && visibleHud ? s : undefined;
   if (owner && headMotionHud?.owner === owner && headMotionHud.config === config) return;
@@ -12719,8 +12813,11 @@ function resumeHeadMotionPage(previous: Screen) {
 function toggleHeadMotionTest(pace: ImuReportPace) {
   if (headMotionSession) { closeHeadMotionTest(); return; }
   if (!headMotionGui) return;
-  if (!current || !wakeForeground() || glassesAway() || current.kind === 'text' && current.voice
-    || holding || composing || recording || cancelCapture) {
+  refreshMotionPhoneForeground();
+  const blocked = motionPause(true) ?? (!current ? 'no current page' :
+    (current.kind === 'text' && current.voice || holding || composing || recording || cancelCapture) ? 'input in progress' : undefined);
+  if (!current || blocked) {
+    logMotion(`calibration blocked: ${blocked}`);
     headMotionGui.status(tr('imuUnavailable'));
     return;
   }
@@ -12734,7 +12831,16 @@ function toggleHeadMotionTest(pace: ImuReportPace) {
     return next;
   };
   const test = createHeadMotionTest(headMotionGui, {
-    rebuildPageContainer: page => write(() => glassesTransport.rebuildPageContainer(page)),
+    rebuildPageContainer: page => write(async () => {
+      const revision = wakeForegroundRevision;
+      const accepted = await glassesTransport.rebuildPageContainer(page);
+      if (headMotionSession?.test === test) {
+        headMotionSession.mounting = false;
+        if (accepted && revision === wakeForegroundRevision) motionForegroundRevision = revision;
+      }
+      logMotion(accepted ? 'calibration page accepted' : 'calibration page refused');
+      return accepted;
+    }),
     textContainerUpgrade: data => write(() => bridge.textContainerUpgrade(data)),
   }, controlImu, pace, calibration => {
     if (headMotionSession?.test !== test) return;
@@ -12747,7 +12853,8 @@ function toggleHeadMotionTest(pace: ImuReportPace) {
     }
     closeHeadMotionTest();
   });
-  headMotionSession = { previous, test };
+  // A user-requested calibration can probe a mounted page after a missed FOREGROUND_ENTER.
+  headMotionSession = { previous, test, mounting: true };
   current = null;
   cancelModuleSwitch();
   cancelHudJarvisAnimations();
@@ -13622,8 +13729,15 @@ async function main() {
       offset: headMotionOffset,
     }),
     setHeadMotion: on => {
+      refreshMotionPhoneForeground();
       headMotionOn = on;
       syncHeadMotionHud();
+      const s = current;
+      if (on && s?.kind === 'text' && s.hudPage === glassesState.items && privateHudStyle(hudHome.style().id)?.motion
+        && wakeGlassesForeground === 'background' && !motionPause(true) && motionPause()) {
+        // A still clock frame may have nothing to repaint. An explicit On can revalidate the mounted HUD immediately.
+        void show(s, false, true).catch(e => diag(String(e)));
+      }
       if (!privateHudStyle(hudHome.style().id)?.motion) phoneHud?.render();
       void prefs.set(HEAD_MOTION_KEY, on ? 'on' : 'off').catch(e => diag(String(e)));
     },

@@ -2,7 +2,7 @@
 
 ## Calibrate
 
-Open **Settings → Help → Advanced → Diagnostics** and tap **Calibrate**. Keep the Even app open and wear the connected glasses. The optional **Report pace** control starts at P100 or your last saved pace. The display shows the measured rate in Hz.
+For Sodium Haze or Sodium Band, select the unlocked style in **Settings → HUD home** and tap **Calibrate** beside **Head motion HUD**. Keep the Even app open and wear the connected glasses. The optional **Report pace** control starts at P100 or your last saved pace. The display shows the measured rate in Hz.
 
 Face straight ahead, tilt up, come back to neutral, tilt down, come back to neutral, tilt left, come back to neutral, tilt right, then come back to neutral once more. Aim for about 30° on each tilt. The glasses and phone show the current angle relative to neutral, a progress bar, and the step number. A step normally takes about 2.5 seconds. Hold a tilt between 20° and 40° for one second to qualify. After five seconds the app uses the angle reached and continues. For each neutral, aim to return within 5° of straight ahead.
 
@@ -11,6 +11,10 @@ Tap **Stop calibration** or double-tap the glasses to cancel. The app requests r
 ## Interpret the summary
 
 The phone shows raw X, Y and Z, sample count, arrival rate and initial still-pose min, max and standard deviation. **Show summary** gives the last 1.2 seconds of each held pose, the mean of the five neutral holds, and the change from the preceding neutral for each tilt. **Copy summary** copies these readings. Raw samples stay in memory.
+
+**Settings → Help → Advanced → Diagnostics** shows the latest IMU start result and the number of reports received since that request. A positive count confirms that events reached the app even if the host gave no positive acknowledgement.
+
+The app pauses motion when you leave the HUD, hide the phone page, or disconnect the glasses. If the host misses a foreground event, a newly acknowledged HUD tile can resume motion. Calibrate can open its prompt after a missed foreground event when the host acknowledges the calibration page. The paired bridge log records the pause reason, start result and report counts. It receives no raw motion readings or calibration data.
 
 Each neutral is compared with the mean of the other four. The summary flags any hold that differs by at least 8° and keeps the previous calibration. A successful run saves the pitch and roll mapping, magnitude, report pace and date locally. The gravity sensor measures pitch and roll. Turning about the gravity axis leaves the readings unchanged, so turns are absent from the calibration.
 

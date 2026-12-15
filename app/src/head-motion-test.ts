@@ -165,14 +165,11 @@ export function createHeadMotionTest(gui: NonNullable<Gui>, platform: Platform,
         }));
         if (stopped) return;
         if (!shown) { finish(t('imuUnavailable')); return; }
-        enabling = true;
-        try { refused = await control(pace) === false; } catch {
-          if (!stopped) finish(t('imuRejected'));
-          return;
-        }
-        if (stopped) return;
         start = performance.now();
         probe = createImuProbe(start);
+        enabling = true;
+        // Reports can arrive before the host acknowledges start. Give them the same deadline when it rejects.
+        void control(pace).then(result => { refused = result === false; }, () => { refused = true; });
         tick();
         timer = setInterval(tick, 250);
       } catch {

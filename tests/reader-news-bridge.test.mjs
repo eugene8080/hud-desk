@@ -364,6 +364,13 @@ test('Reddit text, image and video go from unbuilt to fetching to unread to open
   } };
   const h = await fixture(t, options);
   const { data: { feeds: [feed] } } = await h.post(`${route}/settings`, { add: { url: 'https://www.reddit.com/r/fixture_media/new/' } });
+  const { data: { feeds: [, other] } } = await h.post(`${route}/settings`, { add: { url: 'https://www.reddit.com/r/fixture_unopened/new/' } });
+  const assertUnread = async expected => {
+    const { feeds, unread } = (await h.get(route)).data;
+    assert.equal(feeds.find(paper => paper.id === feed.id).unread, expected);
+    assert.equal(feeds.find(paper => paper.id === other.id).unread, 0);
+    assert.equal(unread, feeds.reduce((sum, paper) => sum + paper.unread, 0));
+  };
   const read = async bridge => (await bridge.get(`${route}/list?feed=${feed.id}`)).data.items;
   const initial = await read(h);
   assert.deepEqual(initial.map(item => [item.state, item.opened, item.id, item.reddit.image, !!item.reddit.video]),
@@ -383,10 +390,10 @@ test('Reddit text, image and video go from unbuilt to fetching to unread to open
     });
     assert.equal(doc.redditThread, true);
     assert.deepEqual((await read(h)).find(item => item.key === row.key), { ...row, state: 'ready', id });
-    assert.equal((await h.get(route)).data.unread, 1);
+    await assertUnread(1);
     assert.equal((await h.post('/api/reader/position', { id, position: doc.position, length: doc.text.length })).status, 200);
     assert.equal((await read(h)).find(item => item.key === row.key).opened, true);
-    assert.equal((await h.get(route)).data.unread, 0);
+    await assertUnread(0);
     opened.push(id);
   }
   now += 1500;

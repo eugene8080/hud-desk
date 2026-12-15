@@ -372,6 +372,8 @@ export function createPhone(deps: PhoneDeps) {
   // What the glasses' Reader list shows (main.ts publishes it); null until the glasses drew a Reader list. Kept while the
   // glasses are in another module: the card then shows the last Reader state.
   let mirror: ReaderMirror | null = null;
+  const paperLineObserver = typeof ResizeObserver === 'undefined' ? null
+    : new ResizeObserver(entries => entries.forEach(entry => fitPaperLabel(entry.target)));
   let docsRequest = 0;
   let docsLoading = false;
   let docsTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2748,11 +2750,37 @@ export function createPhone(deps: PhoneDeps) {
 
   // A row with no document behind it (a paper, a headline, a folder, a library file): the glasses' marker and columns; a
   // tap does what a click does on the glasses.
+  function fitPaperLabel(line: Element) {
+    const name = line.querySelector<HTMLElement>('.doc-title-name');
+    const label = line.querySelector<HTMLElement>('.doc-paper-access');
+    if (!name || !label || !line.getBoundingClientRect().width) return;
+    const full = label.dataset.full ?? '';
+    label.textContent = full;
+    // Let flex reserve the count and access label, then check whether the full name fits.
+    if (name.scrollWidth > name.clientWidth) label.textContent = label.dataset.short ?? full;
+  }
+
   function mirrorPlainRow(row: MirrorRow) {
-    const box = el('div', 'doc');
+    const box = el('div', row.paperLabels ? 'doc doc-paper' : 'doc');
     const label = row.title || row.right;
     if (!row.pick) { box.append(el('div', 'muted', [row.marker, label, row.title ? row.right : ''].filter(Boolean).join(' '))); return box; }
-    const title = el('button', `doc-title doc-open${row.marker === '/' ? ' unread' : ''}`, row.title);
+    const splitTitle = row.titleSuffix || row.paperLabels;
+    const title = el('button', `doc-title doc-open${row.marker === '/' ? ' unread' : ''}`, splitTitle ? '' : row.title);
+    if (splitTitle) {
+      const text = el('span', 'doc-title-with-suffix');
+      text.append(el('span', 'doc-title-name', row.title));
+      if (row.titleSuffix) text.append(el('span', 'doc-title-suffix', row.titleSuffix));
+      if (row.paperLabels) {
+        const [full, short] = row.paperLabels;
+        const access = el('span', 'doc-paper-access', full);
+        access.dataset.full = full;
+        access.dataset.short = short;
+        text.append(access);
+        title.setAttribute('aria-label', `${row.title}${row.titleSuffix ?? ''} ${full}`);
+        paperLineObserver?.observe(text);
+      }
+      title.append(text);
+    }
     title.type = 'button';
     title.addEventListener('click', () => {
       const status = byId('docs-status');
@@ -2764,7 +2792,7 @@ export function createPhone(deps: PhoneDeps) {
     head.append(title);
     if (row.paper && !readerAway()) head.append(news.moveControls(row.paper, byId('docs-status'), renderDocs));
     box.append(head);
-    const meta = [row.marker, row.right].filter(Boolean).join(' ');
+    const meta = [row.marker, row.paperLabels ? '' : row.right].filter(Boolean).join(' ');
     if (meta) box.append(el('div', 'muted doc-mirror-meta', meta));
     const refetch = row.headline?.refetch;
     if (refetch) {
@@ -2790,6 +2818,7 @@ export function createPhone(deps: PhoneDeps) {
   function renderDocs() {
     renderDocsHead();
     const list = byId('docs-list');
+    paperLineObserver?.disconnect();
     const away = readerAway();
     byId('docs-swipe-hint').textContent = tr(away ? 'offlineSwipeHint' : 'swipeHint');
     byId('docs-gestures').hidden = away && !mirror?.rows.some(row => row.item || row.pick);
@@ -2800,6 +2829,9 @@ export function createPhone(deps: PhoneDeps) {
       });
       if (!rows.length) { list.replaceChildren(el('p', 'muted', tr(away ? 'offlineReaderIntake' : 'readerEmpty'))); return; }
       list.replaceChildren(...rows.map(row => row.item ? docRow(row.item, row) : mirrorPlainRow(row)));
+      if (document.fonts?.status === 'loading' && rows.some(row => row.paperLabels)) {
+        void document.fonts.ready.then(() => list.querySelectorAll('.doc-paper .doc-title-with-suffix').forEach(fitPaperLabel));
+      }
       return;
     }
     if (!docs) {

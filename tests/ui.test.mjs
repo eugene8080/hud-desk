@@ -370,6 +370,11 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     ...(options.hudJarvisAnimator && { './hud-home/hud-jarvis-anim': options.hudJarvisAnimator,
       './hud-home/styles/jarvis-panel': appLoader()('hud-home/styles/jarvis-panel') }),
     ...(options.hudPhone && { './hud-home/phone-hud': { createPhoneHud: options.hudPhone } }),
+    ...(options.motionStyles && { './hud-home/styles/private-registry': {
+      ...hudModules['./hud-home/styles/private-registry'],
+      privateHudStyles: options.motionStyles,
+      privateHudStyle: id => options.motionStyles.find(style => style.id === id),
+    } }),
     ...marketModules,
     './markets-desk': { ...marketModules['./markets-desk'], createDeskMarkets: (...args) =>
       marketModules['./markets-desk'].createDeskMarkets(...args, options.marketFetch ?? (() => { throw new Error('Unexpected fetch'); })) },
@@ -395,7 +400,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './page-limits': pageLimitsExports,
     './guard-error': guardError,
     './imu': imu,
-    './head-motion-test': { mountHeadMotionTest: () => undefined },
+    './head-motion-test': options.headMotionTest ?? { mountHeadMotionTest: () => undefined },
     './reader-status': statusExports,
     './footer-hint': hintExports,
     './usage-reset': usageResetExports,
@@ -475,7 +480,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     deviceStatus: async raw => { deviceStatus(Status.fromJson(raw)); await flush(); },
     debounce: async () => { for (const [id, { fn }] of timeouts) { timeouts.delete(id); fn(); } await flush(); },
     menu: async id => { event({ menuItemClickEvent: { itemID: id } }); await flush(); },
-    system: async type => { event({ sysEvent: { eventType: type } }); await flush(); },
+    system: async (type, data) => { event({ sysEvent: { eventType: type, ...data } }); await flush(); },
     press: () => { event({ sysEvent: { eventType: 9 } }); },
     release: () => { event({ sysEvent: { eventType: 10 } }); },
     audio: (bytes = 32000, source = 0) => { event({ audioEvent: { audioPcm: new Uint8Array(bytes), source } }); },
@@ -2859,6 +2864,121 @@ test('HUD home: Tab and Shift+Tab move the rail ball and Enter opens the selecte
   await h.key('Tab', { shiftKey: true });
   await h.key('Enter'); await h.debounce();
   assert.equal(h.storage.get('module'), 'coding', 'Shift+Tab moved the ball left');
+});
+
+test('Diagnostics tracks the IMU start result and counts reports even without a positive acknowledgement', async () => {
+  let motion;
+  const calls = [];
+  const start = Promise.withResolvers();
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    motionStyles: [{ id: 'vector-ledger', motion: { createStream: imu.createImuHudStream } }],
+    imuControl: (...args) => { calls.push(args); return start.promise; },
+    hudPhone: (_doc, deps) => {
+      motion = deps;
+      return { render() {}, async refreshWatchlist() {} };
+    },
+  });
+  motion.setHeadMotion(true);
+  await h.flush();
+  assert.deepEqual(calls, [[true, 100]]);
+  const diagnostics = h.elements.get('imu-diagnostics');
+  assert.equal(diagnostics.hidden, false);
+  assert.equal(diagnostics.textContent, 'IMU start (P100): pending\nIMU reports received: 0');
+  await h.system(8, { imuData: { x: 0, y: 0, z: 1 } });
+  start.resolve(false);
+  await h.flush();
+  assert.equal(diagnostics.textContent, 'IMU start (P100): no positive acknowledgement\nIMU reports received: 1');
+  assert.equal(motion.headMotionStatus(), 'active');
+  for (let i = 0; i < 5; i++) await h.system(8, { imuData: { x: 0, y: 0, z: 1 } });
+  assert.equal(h.diagPages.length, 3, 'request, first report and acknowledgement, with no per-report POST');
+  motion.setHeadMotion(false);
+  await h.flush();
+  assert.match(h.diagPages.at(-1), /IMU reports received: 6$/);
+});
+
+test('HUD motion starts on cold open, resumes after leaving the module and follows both style pickers', async () => {
+  const motion = { createStream: imu.createImuHudStream };
+  const motionStyles = [{ id: 'vector-ledger', motion }, {
+    id: 'rain-archive', motion,
+    tiles: [
+      { containerID: 2, containerName: 'band-0', xPosition: 0, yPosition: 72, width: 288, height: 144 },
+      { containerID: 3, containerName: 'band-1', xPosition: 288, yPosition: 72, width: 288, height: 144 },
+    ],
+  }];
+  const requests = [];
+  let phone;
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger', 'hud-head-motion': 'on' },
+    motionStyles,
+    imuControl: async (on, pace) => { requests.push([on, pace, phone.style()]); return true; },
+    hudPhone: (_doc, deps) => { phone = deps; return { render() {}, async refreshWatchlist() {} }; },
+  });
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.deepEqual(requests, [[true, 100, 'vector-ledger']]);
+  await h.deviceStatus({ connectType: 'connected', isWearing: true });
+  await h.deviceStatus({ connectType: 'connected', isWearing: false });
+  assert.equal(requests.length, 1, 'a wear sensor update cannot veto an acknowledged HUD');
+  await h.tap();
+  await h.debounce();
+  assert.equal(requests.at(-1)[0], false);
+  await h.back();
+  assert.deepEqual(requests.at(-1), [true, 100, 'vector-ledger']);
+  await phone.setStyle('rain-archive');
+  await h.flush();
+  assert.equal(h.pages.at(-1).imageObject.length, 2);
+  assert.deepEqual(requests.slice(-2).map(([on, pace]) => [on, pace]), [[false, undefined], [true, 100]]);
+  const menu = h.pages.at(-1).menuObject.menuItems.find(item => item.itemName.startsWith('HUD style'));
+  await h.menu(menu.itemID);
+  assert.equal(requests.at(-1)[0], false);
+  await h.pickRow(1);
+  assert.equal(h.pages.at(-1).imageObject.length, 4);
+  assert.deepEqual(requests.at(-1), [true, 100, 'vector-ledger']);
+
+  await h.system(5);
+  assert.equal(phone.headMotionStatus(), 'paused');
+  const writes = h.images.length;
+  await phone.save({ nyse: { field: 'mail.unread', params: {} } });
+  await h.flush();
+  assert.ok(h.images.length > writes, 'the complication override repaints a HUD tile');
+  assert.equal(phone.headMotionStatus(), 'waiting', 'a new HUD image acknowledgement recovers a missed foreground event');
+  assert.match(h.diagPages.join('\n'), /paused: awaiting glasses foreground/);
+  phone.setHeadMotion(false);
+});
+
+test('Calibrate probes the mounted HUD when the glasses missed foreground enter', async () => {
+  let calibrate, phone, probeStarts = 0;
+  const calibrationStatuses = [];
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    motionStyles: [{ id: 'vector-ledger', motion: { createStream: imu.createImuHudStream } }],
+    imuControl: async () => true,
+    hudPhone: (_doc, deps) => { phone = deps; return { render() {}, async refreshWatchlist() {} }; },
+    headMotionTest: {
+      mountHeadMotionTest(_doc, toggle) { calibrate = toggle; return { status: status => calibrationStatuses.push(status) }; },
+      createHeadMotionTest(_gui, platform) {
+        return { stop() {}, async start() {
+          await platform.rebuildPageContainer({ containerTotalNum: 0 });
+          probeStarts++;
+        } };
+      },
+    },
+  });
+  await h.system(5);
+  h.pagehide();
+  calibrate(100);
+  await h.flush();
+  assert.equal(probeStarts, 1);
+  assert.deepEqual(calibrationStatuses, []);
+  assert.match(h.diagPages.at(-1), /calibration page accepted$/);
+  calibrate(100);
+  await h.flush();
+  await h.system(7);
+  calibrate(100);
+  await h.flush();
+  assert.equal(probeStarts, 1);
+  assert.match(h.diagPages.at(-1), /calibration blocked: glasses app exited$/);
+  assert.equal(phone.headMotionStatus(), 'off');
 });
 
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
@@ -7800,7 +7920,7 @@ test('phone keyboard button: red from the start, dashed wait when armed, green w
   // 2026-11-30 (Eugene: "next to the home button ... just make it go from grey to green"); 2026-12-07:
   // red fill whenever keys are not arriving, from the first start. The button is a
   // header tab whose label is an icon; the state text is its title (and aria-label), and the hint
-  // shows it while armed and for a few seconds once keys arrive.
+  // shows it while armed and briefly when keys start or stop arriving.
   const h = await harness(2);
   const button = h.elements.get('key-focus');
   const hint = h.elements.get('key-hint');
@@ -7828,8 +7948,13 @@ test('phone keyboard button: red from the start, dashed wait when armed, green w
   h.blur();
   assert.equal(button.className, 'tab key warn', 'off again on blur: red');
   assert.equal(button.title, 'BT keyboard not connected: tap');
-  assert.equal(hint.hidden, true);
-  assert.ok(![...h.timeouts.values()].some(t => t.delay === 4000), 'no hint timer left');
+  assert.equal(hint.hidden, false, 'the warning is visible after keys stop');
+  assert.equal(hint.textContent, button.title, 'the warning fits in the same status row');
+  const [warningId, hideWarning] = [...h.timeouts].find(([, t]) => t.delay === 4000);
+  h.timeouts.delete(warningId);
+  hideWarning.fn();
+  assert.equal(hint.hidden, true, 'the warning goes after 4 s');
+  assert.equal(button.className, 'tab key warn', 'the button keeps the warning color');
   // A key that arrives without a press also shows it works.
   await h.keyup('k');
   assert.equal(button.className, 'tab key on');
@@ -14139,6 +14264,7 @@ test('Reader defaults to Feed, mirrors four tabs and moves a paper when its phon
   assert.match(readerRows(h)[0], /^\[Feed.*Metered 3\/10.*Clipped.*PC Library/);
   assert.deepEqual(Array.from(mirror().rows, row => row.title), ['Wire', 'Weekly Gazette']);
   assert.equal(mirror().rows[0].right, '[Paused]');
+  assert.deepEqual(Array.from(mirror().rows, row => Array.from(row.paperLabels)), [['[Paused]', '[Paused]'], ['[Subscribed]', '[Sub]']]);
   papers[0].access = 'metered';
   papers[0].allowance = 2;
   h.phone().newsChanged(await docs.reader.news());
@@ -14164,7 +14290,7 @@ test('the glasses and phone mirror use the same saved paper order on Feed and Me
   const h = await moduleHarness({ capabilities: { modules: ['reader'], readerNews: papers.length },
     storage: { module: 'reader' }, reader: docs.reader });
   const expectOrder = names => {
-    assert.deepEqual(readerRows(h).slice(1), names);
+    assert.deepEqual(readerRows(h).slice(1), names.map(name => `${name} {1}`));
     assert.deepEqual(Array.from(h.phoneState.mirror.rows, row => [row.title, row.paper.first, row.paper.last]),
       [[names[0], true, false], [names[1], false, true]]);
   };
@@ -14179,6 +14305,42 @@ test('the glasses and phone mirror use the same saved paper order on Feed and Me
   h.phone().newsChanged(await docs.reader.news());
   await h.flush();
   expectOrder(['Daily', 'Harbour Post']);
+});
+
+test('Reader feed counts sum to the tab count and fall after opening a ready article', async () => {
+  const docs = readerFixture();
+  const longName = 'The Longshore Gazette and Sunday Maritime Review for the Greater Estuary and North Coast';
+  withNews(docs, { feeds: [
+    { id: NEWS_FEED, name: longName },
+    { id: NEWS_FEED_2, name: 'Weekly Ledger' },
+    { id: 'cccccccccccccccc', name: 'Harbour Wire' },
+  ] });
+  const article = docs.items.find(item => item.id === 'doc-news-1');
+  const news = docs.reader.news;
+  docs.reader.news = async () => {
+    const result = await news();
+    const counts = [Number(!article.opened), 0, 2];
+    return { ...result, unread: counts.reduce((sum, n) => sum + n, 0),
+      feeds: result.feeds.map((feed, index) => ({ ...feed, unread: counts[index] })) };
+  };
+  const h = await moduleHarness({ capabilities: { modules: ['reader'], readerNews: 3 },
+    storage: { module: 'reader' }, reader: docs.reader });
+  const mirror = () => h.phoneState.mirror;
+  const assertCounts = (first, total) => {
+    assert.deepEqual(Array.from(mirror().rows, row => row.titleSuffix), [first, undefined, ' {2}']);
+    assert.equal(mirror().tabs.find(tab => tab.tab === 'news').count, total);
+    assert.match(readerRows(h)[0], new RegExp(`Feed \\{${total}\\}`));
+    assert.equal(readerRows(h)[2], 'Weekly Ledger');
+  };
+  assertCounts(' {1}', 3);
+  assert.match(readerRows(h)[1], /^The Longshore.+… \{1\}$/);
+  assert.equal(mirror().rows[0].title, longName);
+  await h.pickRow(2);
+  await h.pickRow(1);
+  assert.ok(readerOpen(h) && article.opened);
+  await h.back();
+  await h.back();
+  assertCounts(undefined, 2);
 });
 
 test('offline Reader keeps cached metered headlines in their own tab', async () => {
@@ -14316,7 +14478,7 @@ test('News: several feeds show under the News tab; a failed fetch shows its reas
   const h = await newsHarness(docs);
   await readerTabTo(h);
   assert.match(container(h, 'head').content, /^\[Reader\]/);
-  assert.deepEqual(readerRows(h).slice(1), ['Wire', 'Harbour Post']);
+  assert.deepEqual(readerRows(h).slice(1), ['Wire {1}', 'Harbour Post {1}']);
   assert.deepEqual(rightColumn(h).slice(1), ['[Free]', '[Free]'], 'access type on the right (custom feeds default to free)');
   await h.pickRow(2);
   assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0]);
@@ -14331,7 +14493,7 @@ test('News: several feeds show under the News tab; a failed fetch shows its reas
   assert.match(container(h, 'head').content, /^\[Wire\]/, 'back from the preview: the headline list');
   await h.back();
   assert.match(container(h, 'head').content, /^\[Reader\]/, 'then the Reader News tab with the feeds');
-  assert.deepEqual(readerRows(h).slice(1), ['Wire', 'Harbour Post']);
+  assert.deepEqual(readerRows(h).slice(1), ['Wire {1}', 'Harbour Post {1}']);
 });
 
 test('News: without the bridge\'s feeds there is no News tab', async () => {
@@ -14697,7 +14859,7 @@ test('Location row: a paper opened from the filtered Feed tab has the row and sw
   // Two papers with phone copies: the filtered Feed tab then lists the papers (one paper would list its headlines).
   const seed = await seededPhoneCopy(async store => {
     await store.saveDoc({ item: savedItem('lo-news', 'Wire copy'), doc: { text: 'Wire.', position: 0 }, sourceLabel: 'Wire', newsFeed: NEWS_FEED, inFeed: true });
-    await store.saveDoc({ item: savedItem('lo-news-2', 'Harbour copy'), doc: { text: 'Harbour.', position: 0 }, sourceLabel: 'Harbour Post', newsFeed: NEWS_FEED_2, inFeed: true });
+    await store.saveDoc({ item: savedItem('lo-news-2', 'Harbour copy', { opened: true }), doc: { text: 'Harbour.', position: 0 }, sourceLabel: 'Harbour Post', newsFeed: NEWS_FEED_2, inFeed: true });
     await store.setFeeds([
       { id: NEWS_FEED, name: 'Wire', refreshedAt: 1, headlines: [{ key: '5000000000000001', title: 'Wire copy', id: 'lo-news', publishedAt: Date.now() }] },
       { id: NEWS_FEED_2, name: 'Harbour Post', refreshedAt: 1, headlines: [{ key: '5000000000000002', title: 'Harbour copy', id: 'lo-news-2', publishedAt: Date.now() }] },
@@ -14721,6 +14883,10 @@ test('Location row: a paper opened from the filtered Feed tab has the row and sw
   assert.deepEqual(state(), ['news']);
   expectRow('Location: Phone', 'paper, filtered');
   await h.back(); // the Feed tab, filtered
+  assert.match(readerRows(h)[0], /\[Feed \{1\}\|P\]/);
+  assert.deepEqual(readerRows(h).slice(1), ['Wire {1}', 'Harbour Post']);
+  assert.deepEqual(Array.from(h.phoneState.mirror.rows, row => row.titleSuffix), [' {1}', undefined]);
+  assert.deepEqual(Array.from(h.phoneState.mirror.rows, row => Array.from(row.paperLabels)), [['[1]', '[1]'], ['[1]', '[1]']]);
   await h.pickRow(3);
   await h.back();
   assert.match(readerRows(h)[0], /\[Feed/);
@@ -14903,23 +15069,23 @@ test('News: the list of feeds pages under the News tab (10 and 30 feeds, native 
       assert.equal(readerRows(h).length, 1 + Math.min(count, size), `${count} feeds: tab + one page, no scroll bar`);
       assert.equal(container(h, 'menu-count').content.trim(), `1-${Math.min(count, size)} of ${count}`);
       assert.equal(cursorRow(h), 1, 'the tab stays selected after a cycle');
-      assert.equal(readerRows(h)[1], 'Feed number 1');
+      assert.equal(readerRows(h)[1], 'Feed number 1 {1}');
     }
     // From the tab, size downs reach the last feed; one more turns the page (when there is one).
     for (let i = 0; i < size; i++) await h.scroll('down');
     if (count > size) {
       await h.scroll('down');
       if (native) assert.equal(container(h, 'menu-count').content.trim(), `${size + 1}-${Math.min(count, 2 * size)} of ${count}`, 'the second page');
-      if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1}`);
+      if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1} {1}`);
       await h.pickRow(3);
       assert.equal(calls.list.at(-1)[0], feeds[size + 1].id, `${font} ${count}: the second feed of page two`);
       await h.back();
-      if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1}`, 'back on page two');
+      if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1} {1}`, 'back on page two');
       if (native) assert.equal(cursorRow(h), 3, 'Back selects the second paper on page two');
       else assert.deepEqual(cursorRows(listScreen(h), font), [3], 'Back paints the cursor on the second paper');
       if (native) {
         assert.match(container(h, 'head').content, /^\[Reader\]/);
-        assert.equal(readerRows(h)[1], `Feed number ${size + 1}`, 'still on page two after back');
+        assert.equal(readerRows(h)[1], `Feed number ${size + 1} {1}`, 'still on page two after back');
         // Keep swiping up through the tab onto page one.
         for (let i = 0; i < size + 2; i++) await h.scroll('up');
         assert.equal(container(h, 'menu-count').content.trim(), `1-${size} of ${count}`, 'swipes up reach page one');
