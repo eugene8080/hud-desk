@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker hosted-feasibility (task `task_562d6a63bad6`, NOT merged) documented a private Linux
+  VPS trial, the headless Orca compatibility checks, OcuClaw's hosting model and source-access limits in
+  `docs/hosted-feasibility.md`. The trial has not run.
 - 2026-12-15 UTC beta 1.0.360 (bridge 1.0.360): HUD Watch quoted replies and reactions; bridge restarted.
 - 2026-12-15 UTC worker watch-reply follow-up (task `task_57e0d0e4e758`, NOT merged) aligned the final two
   reaction keys (`😞`, `😢`) with HUD Watch and added reply and reaction capability flags to chat detail.

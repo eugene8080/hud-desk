@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker hosted-feasibility (Codex GPT-6, task `task_562d6a63bad6`, NOT merged). Wrote
+[docs/hosted-feasibility.md](hosted-feasibility.md) after reviewing the bridge, the private VPS capacity records,
+and public Orca, Cloudways, OcuClaw and provider documentation. Upstream Orca supports headless Linux. HUD Desk's
+Coding integration still needs an installed-phone and G2 check with the PC off. The report scopes a private trial,
+including a 4 GiB Coding target, explicit source-access limits and waitlist wording tied to measured results. No
+live server checks, resizing, deployments, sign-ups, releases, pushes or merge to main. The coordinator handles
+integration and selection of a trial window.
 2026-12-15 UTC beta 1.0.360 (bridge 1.0.360): worker watch-reply (Codex GPT-6.2 Sol, deb815f + 79fd6d6) merged at the HUD Watch session's request: POST /api/watch/chat/reply (quoted reply via Beeper replyToMessageID) and POST /api/watch/chat/react (reactions 👍 🙏 🙂 😄 😂 😉 😞 😢 only), with the watch key, existing write guards and error codes, chatReply / chatReact flags in hello and in GET /api/watch/chat; mock Beeper tests only. Bridge restarted. Same day: Eugene approved publishing 1.0.300 (seven styles) and holding back Smoked Twin and Sodium Haze in a private repository (TODOS.md); billing not planned (docs/market-research.md). Full suite 2,211 passed, 2 skipped (worker). Open: the watch's live check.
 
 2026-12-15 UTC worker watch-reply follow-up (Codex GPT-6, task `task_57e0d0e4e758`, NOT merged). Aligned
