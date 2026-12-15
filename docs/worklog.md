@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.368 (bridge 1.0.368): worker ai-mail (Claude Opus, 7add855c) merged: read-only Mail and messages in AI Chat through the bridge's own mailboxes and Beeper (not claude.ai connectors), tools over a localhost MCP server for Claude, Claude (workspace) and Codex, function calling for OpenRouter, a bounded pre-step for every engine. Coordinator renamed two test variables. Bridge restarted. Open: live check that Claude Code loads --mcp-config under --safe-mode and Codex runs the tools; Eugene's check.
+
 2026-12-15 UTC worker ai-mail (Claude Opus 5.5, task `task_a89b836fd4e2`, NOT merged). AI Chat can search and read
 the user's mail and Beeper chats, read only, when a chat's new **Mail and messages** switch is on (off by default;
 glasses long-press menu **Mail & chats: On/Off**, nine languages; Settings → AI Chat default for new standalone chats;
