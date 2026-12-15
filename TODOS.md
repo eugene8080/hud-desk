@@ -8,6 +8,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Hold back Smoked Twin and Sodium Haze (Eugene, 2026-12-15, approved).** He publishes the approved 1.0.300
+  (seven styles) for the Finance entry; public builds offer those seven (worker offer-seven); Smoked Twin and Sodium
+  Haze sit behind a developer switch. APPROVED by Eugene in chat 2026-12-15: create a private GitHub repository for
+  held-back and future styles, move the two styles there, and remove them from the public repository's history
+  (git filter-repo + force push) after offer-seven is merged and no worker branch is open. Billing is NOT planned
+  (docs/market-research.md: keep HUD Desk free; FMP affiliate later; hosted trial study: worker hosted-feasibility).
+
 - [ ] **Premium HUD plan (Eugene, 2026-12-15).** Let 1.0.300 (Finance entry, in review since 2026-12-12) be
   approved and published; the upload after it ships only Vector Ledger as a free HUD; the other styles move to a
   private repository built only into the store app, unlocked by an emailed key (docs/premium-styles-research.md:
