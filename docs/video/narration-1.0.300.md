@@ -38,9 +38,9 @@ both narrated 4K cuts (`116.82 s` Tour, `57.62 s` Short) are mastered and verifi
 
 ## 1. Master tour (16:9 4K, 1:56.8 / 116.82 s — narrated with 1.0x voice)
 
-Recorded clips in `.local/video/1.0.300/narration/scene-01.mp3` through `scene-14.mp3` (14 lines, **222 words**,
-**1,368 characters**). Scenes `03`, `04`, `08`, `09`, and `13` were proportionally lengthened so every line fits inside
-its scene at 1.0x speed (`0.25 s` lead-in, `+0.55 s` to `+2.60 s` tail margin).
+Recorded clips in `.local/video/1.0.300/narration/scene-01.mp3` through `scene-14.mp3` (14 lines, **223 words**,
+**1,376 characters**). Scenes `03`, `04`, `08`, `09`, and `13` were proportionally lengthened so every line fits inside
+its scene at 1.0x speed (`0.25 s` lead-in, `+0.55 s` to `+2.10 s` tail margin).
 
 | #  | Clip           | Start – End       | Scene  | Voice  | Lead/Tail | Words | On screen | Spoken line |
 |----|----------------|-------------------|-------:|-------:|----------:|------:|-----------|-------------|
@@ -55,11 +55,11 @@ its scene at 1.0x speed (`0.25 s` lead-in, `+0.55 s` to `+2.60 s` tail margin).
 | 09 | `scene-09.mp3` | `1:06.1 – 1:12.5` | 6.40 s | 5.60 s | 0.25 / +0.55 s | 12 | Pg3/10 Quarterly EPS beats & misses | Swipe again for eight quarters of earnings: estimates, actuals, beats and misses. |
 | 10 | `scene-10.mp3` | `1:12.5 – 1:22.1` | 9.60 s | 7.76 s | 0.25 / +1.59 s | 19 | Pg5 EPS chart -> Pg7 Revenue & Pg8 EBIT segments | Keep swiping for annual earnings bars and stacked segment breakdowns, showing revenue and operating profit across every business line. |
 | 11 | `scene-11.mp3` | `1:22.1 – 1:31.2` | 9.07 s | 8.16 s | 0.25 / +0.66 s | 19 | Pg9/10 ANR consensus chart -> Pg10/10 Broker table | Check Wall Street consensus in one glance: buy, hold, and sell counts, two-year price targets, and individual broker calls. |
-| 12 | `scene-12.mp3` | `1:31.2 – 1:41.3` | 10.13 s | 7.28 s | 0.25 / +2.60 s | 20 | Phone watchlist + Settings > Markets (Twelve Data/FMP/BBG) | Run Markets on your phone with free Twelve Data and FMP keys, no PC needed, or connect Bloomberg via PC. |
+| 12 | `scene-12.mp3` | `1:31.2 – 1:41.3` | 10.13 s | 8.08 s | 0.25 / +1.80 s | 21 | Phone watchlist + Settings > Markets (Twelve Data/FMP/BBG) | Bring your own FMP or Twelve Data key, both with free plans, no PC needed. Or connect Bloomberg through your PC. |
 | 13 | `scene-13.mp3` | `1:41.3 – 1:51.5` | 10.13 s | 8.96 s | 0.25 / +0.92 s | 18 | One beat across Coding, Email, Messaging, Reader, AI Chat | All alongside Coding agents, Email, Messaging with translation, Reader, and AI Chat: six modules built into one app. |
 | 14 | `scene-14.mp3` | `1:51.5 – 1:56.8` | 5.33 s | 3.12 s | 0.25 / +1.96 s | 10 | Outro card: Free on Even Hub: HUD Desk · Finance track | HUD Desk is free on Even Hub. Try it today. |
 
-*(Tour total: 222 spoken words / 96.32 s recorded voice across 116.82 s runtime -> 82.5% spoken coverage, all 14 lines inside their scenes at 1.0x speed, mastered at -14.8 LUFS / -1.0 dBTP, aac_mf 320k.)*
+*(Tour total: 223 spoken words / 97.12 s recorded voice across 116.82 s runtime -> 83.1% spoken coverage, all 14 lines inside their scenes at 1.0x speed, mastered at -14.8 LUFS / -1.0 dBTP, aac_mf 320k.)*
 
 ---
 

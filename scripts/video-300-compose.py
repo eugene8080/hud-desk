@@ -157,19 +157,23 @@ class Background:
 
 # ---- Glasses light & overlays --------------------------------------------------------------------------------------
 def glasses_light_u8(path: Path, scale: int) -> np.ndarray:
-    """Flattens simulator RGBA waveguide onto black and adds a thresholded optical glow (returns uint8 RGB).
-    Thresholding bloom above mid-tone (0.50) keeps translucent filled styles (Smoked Optics, Phosphor Strata,
-    Prism Chassis) and dense stacked ANR charts razor-sharp while preserving the G2 optical halo."""
+    """Flattens simulator 576x288 RGBA waveguide onto black and applies G2 optical lens treatment (Option C):
+    smooth bicubic upscale + 0.32 source-px Gaussian PSF (~0.50 source-px total optical softness) + clean
+    thresholded two-radius green waveguide bloom. Eliminates nearest-neighbour blockiness on curved HUD
+    dials/panels while keeping small text, filled HUD styles, and ANR traces crisp."""
     rgba = Image.open(path).convert("RGBA")
     black = Image.new("RGBA", rgba.size, (0, 0, 0, 255))
     black.alpha_composite(rgba)
-    light = black.convert("RGB").resize((rgba.width * scale, rgba.height * scale), Image.Resampling.NEAREST)
-    sharp = np.asarray(light, dtype=np.float32) / 255.0
-    sharp_curved = np.power(np.clip(sharp, 0.0, 1.0), 1.18)
-    bloom_in = np.clip((sharp - 0.50) / 0.50, 0.0, 1.0)
-    near = cv2.GaussianBlur(bloom_in, (0, 0), sigmaX=1.6 * scale, sigmaY=1.6 * scale)
-    wide = cv2.GaussianBlur(bloom_in, (0, 0), sigmaX=6.5 * scale, sigmaY=6.5 * scale)
-    out = sharp_curved * 0.92 + near * 0.22 + wide * 0.14
+    src = np.asarray(black.convert("RGB"), dtype=np.float32) / 255.0
+    tw, th = rgba.width * scale, rgba.height * scale
+    up = np.clip(cv2.resize(src, (tw, th), interpolation=cv2.INTER_CUBIC), 0.0, 1.0)
+    psf = cv2.GaussianBlur(up, (0, 0), sigmaX=0.32 * scale, sigmaY=0.32 * scale)
+    core = np.power(np.clip(psf * 1.08, 0.0, 1.0), 1.14)
+    tight_in = np.clip((psf - 0.38) / 0.62, 0.0, 1.0)
+    wide_in = np.clip((psf - 0.54) / 0.46, 0.0, 1.0)
+    near = cv2.GaussianBlur(tight_in, (0, 0), sigmaX=1.30 * scale, sigmaY=1.30 * scale)
+    wide = cv2.GaussianBlur(wide_in, (0, 0), sigmaX=5.8 * scale, sigmaY=5.8 * scale)
+    out = core * 0.94 + near * 0.20 + wide * 0.13
     return np.clip(out * 255.0, 0.0, 255.0).astype(np.uint8)
 
 
@@ -1028,14 +1032,14 @@ def build_music_and_narrated(
 
 
 # ---- Contact sheets ------------------------------------------------------------------------------------------------
-def build_contact_sheets(out: Path, version: str) -> None:
+def build_contact_sheets(out: Path, version: str, tour_only: bool = False, short_only: bool = False) -> None:
     contact = out / "contact"
     if not contact.exists():
         return
     label_font = font(BOLD, 22)
 
     # Tour contact sheet (16:9 tiles, 5 cols x 3 rows, crisp 480x270 tiles)
-    tour_shots = sorted(contact.glob("[0-9][0-9].png"))
+    tour_shots = sorted(contact.glob("[0-9][0-9].png")) if not short_only else []
     if tour_shots:
         tw, th, pad, cols = 480, 270, 12, 5
         rows = math.ceil(len(tour_shots) / cols)
@@ -1051,7 +1055,7 @@ def build_contact_sheets(out: Path, version: str) -> None:
         log(f"saved {dst.name} ({len(tour_shots)} tiles)")
 
     # Short contact sheet (16:9 tiles, 4 cols x 2 rows, crisp 640x360 tiles)
-    short_shots = sorted(contact.glob("short-S*.png"))
+    short_shots = sorted(contact.glob("short-S*.png")) if not tour_only else []
     if short_shots:
         tw, th, pad, cols = 640, 360, 14, 4
         rows = math.ceil(len(short_shots) / cols)
@@ -1099,6 +1103,7 @@ def main() -> None:
     only = set(plan["only"]) if plan.get("only") else None
     join_only = bool(plan.get("joinOnly"))
     short_only = bool(plan.get("shortOnly"))
+    tour_only = bool(plan.get("tourOnly"))
     width = int(plan.get("width", 3840))
     height = int(plan.get("height", 2160))
 
@@ -1119,16 +1124,20 @@ def main() -> None:
                 info = tour_r.render_tour_scene(sc, nf, tour_dir)
                 meta["tour"][sc["id"]] = info
 
-        short_r = Renderer(plan, short=True, width=width, height=height)
-        for ssc in plan["shortScenes"]:
-            if only and ssc["id"] not in only:
-                continue
-            nf = resolve_narration(out, ssc.get("narration"), ssc.get("fallbackNarration"))
-            info = short_r.render_short_scene(ssc, nf, short_dir)
-            meta["short"][ssc["id"]] = info
+        if not tour_only:
+            short_r = Renderer(plan, short=True, width=width, height=height)
+            for ssc in plan["shortScenes"]:
+                if only and ssc["id"] not in only:
+                    continue
+                nf = resolve_narration(out, ssc.get("narration"), ssc.get("fallbackNarration"))
+                info = short_r.render_short_scene(ssc, nf, short_dir)
+                meta["short"][ssc["id"]] = info
         meta_file.write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    audio_report: dict = {"resolution": f"{width}x{height}"}
+    report_file = out / "master-report.json"
+    audio_report: dict = json.loads(report_file.read_text(encoding="utf-8")) if report_file.exists() else {}
+    audio_report["resolution"] = f"{width}x{height}"
+    audio_report["glasses_treatment"] = "Option C (bicubic + 0.32px optical PSF + thresholded two-radius waveguide bloom)"
 
     # Join & master Tour
     if not short_only:
@@ -1149,28 +1158,29 @@ def main() -> None:
             )
 
     # Join & master Short (strictly < 58.0 s)
-    short_items = []
-    for ssc in plan["shortScenes"]:
-        info = meta["short"].get(ssc["id"])
-        if info and (short_dir / f"{info['stem']}.mp4").exists():
-            nf = resolve_narration(out, ssc.get("narration"), ssc.get("fallbackNarration"))
-            info["narration"] = str(nf) if nf else None
-            short_items.append(info)
-    if short_items:
-        short_silent = out / f"hud-desk-{version}-short-silent.mp4"
-        concat_clips(ffmpeg, short_dir, short_items, short_silent)
-        dur = probe_seconds(ffmpeg, short_silent)
-        if dur >= SHORT_MAX_SECONDS:
-            raise RuntimeError(f"Short duration {dur:.2f} s exceeds YouTube Short cap ({SHORT_MAX_SECONDS} s)")
-        audio_report["short"] = build_music_and_narrated(
-            ffmpeg, out, short_silent, short_items,
-            out / f"hud-desk-{version}-short-music.mp4",
-            out / f"hud-desk-{version}-short-narrated.mp4",
-            lead=SHORT_NARR_LEAD,
-        )
+    if not tour_only:
+        short_items = []
+        for ssc in plan["shortScenes"]:
+            info = meta["short"].get(ssc["id"])
+            if info and (short_dir / f"{info['stem']}.mp4").exists():
+                nf = resolve_narration(out, ssc.get("narration"), ssc.get("fallbackNarration"))
+                info["narration"] = str(nf) if nf else None
+                short_items.append(info)
+        if short_items:
+            short_silent = out / f"hud-desk-{version}-short-silent.mp4"
+            concat_clips(ffmpeg, short_dir, short_items, short_silent)
+            dur = probe_seconds(ffmpeg, short_silent)
+            if dur >= SHORT_MAX_SECONDS:
+                raise RuntimeError(f"Short duration {dur:.2f} s exceeds YouTube Short cap ({SHORT_MAX_SECONDS} s)")
+            audio_report["short"] = build_music_and_narrated(
+                ffmpeg, out, short_silent, short_items,
+                out / f"hud-desk-{version}-short-music.mp4",
+                out / f"hud-desk-{version}-short-narrated.mp4",
+                lead=SHORT_NARR_LEAD,
+            )
 
-    (out / "master-report.json").write_text(json.dumps(audio_report, indent=2), encoding="utf-8")
-    build_contact_sheets(out, version)
+    report_file.write_text(json.dumps(audio_report, indent=2), encoding="utf-8")
+    build_contact_sheets(out, version, tour_only=tour_only, short_only=short_only)
 
 
 if __name__ == "__main__":

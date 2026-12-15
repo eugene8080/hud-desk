@@ -717,7 +717,7 @@ async function capture(list) {
   }
 }
 
-function compose(ids, { joinOnly = false, shortOnly = false } = {}) {
+function compose(ids, { joinOnly = false, shortOnly = false, tourOnly = false } = {}) {
   const plan = {
     root,
     out: OUT,
@@ -729,6 +729,7 @@ function compose(ids, { joinOnly = false, shortOnly = false } = {}) {
     only: ids,
     joinOnly,
     shortOnly,
+    tourOnly,
   };
   mkdirSync(OUT, { recursive: true });
   const planFile = join(OUT, 'plan.json');
@@ -748,15 +749,16 @@ const sceneArg = valueOf('--scene');
 const selectedIds = sceneArg ? sceneArg.split(',').map(s => s.trim()).filter(Boolean) : null;
 const selectedScenes = selectedIds ? scenes.filter(s => selectedIds.includes(s.id)) : scenes;
 const shortOnly = flag('--short-only');
+const tourOnly = flag('--tour-only');
 
 if (flag('--join')) {
-  compose(null, { joinOnly: true, shortOnly });
+  compose(null, { joinOnly: true, shortOnly, tourOnly });
 } else if (flag('--compose')) {
-  compose(selectedIds, { shortOnly });
+  compose(selectedIds, { shortOnly, tourOnly });
 } else if (flag('--capture')) {
   await capture(selectedScenes);
-  if (!flag('--no-compose')) compose(selectedIds, { shortOnly });
+  if (!flag('--no-compose')) compose(selectedIds, { shortOnly, tourOnly });
 } else {
   await capture(selectedScenes);
-  compose(selectedIds, { shortOnly });
+  compose(selectedIds, { shortOnly, tourOnly });
 }
