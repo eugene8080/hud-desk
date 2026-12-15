@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker free-set (Codex GPT-6.2 Sol, task `task_7cc7d374b144`, NOT merged). Prepared the 1.0.359
+Finance candidate on main's 1.0.358 bridge and Claude (workspace) work. Vector Ledger is the default and
+Capital Maven is the second option in both pickers. A saved unavailable style falls back to Vector Ledger with
+its preferences intact. Capital Maven's renderer, Frosted Iris, crisp dimming and text sizing come from main.
+Verified the glasses context menu and its two choices on official G2 simulator 0.9.5 and switched to Capital
+Maven there, then back through phone Settings. The black-flattened glasses captures passed the blank guard.
+The eight transparent Demo images in `store/screenshots/portal-1359/` start with Capital Maven and Vector Ledger.
+The Markets watchlist, company overview and analyst chart follow, then Coding, Messaging and AI Chat. The
+quarterly EPS image stays in `store/screenshots/portal-1357/`. Sent the contact sheet to Telegram and updated the
+Even Hub description, gallery and notes against public 1.0.233. TypeScript and the production build passed, and
+the full suite had 2,207 passed, two skipped and zero failures. The coordinator handles integration and submission.
+
 2026-12-15 UTC Even Hub Terms of Service reviewed for billing (docs/premium-styles-research.md section G): section 3.4 says developer fees are solely between the user and the developer; 2.6 allows links to developer sites; 2.1 allows independent developer accounts; 3.1 requires our own terms, privacy and support policies; silent on in-app checkout links, refunds and affiliate links. IRIS (PayPal from the Even app) and OcuClaw (affiliate link) are consistent with it.
 
 2026-12-15 UTC beta 1.0.358 (bridge 1.0.358): worker ai-cowork (Codex GPT-6.2 Sol, 2c3fc3a) merged, Eugene's Cowork-style AI Chat: engine Claude (workspace) runs Claude Code in a folder on the PC (default the HUD Desk Chat folder in his personal OneDrive, with its CLAUDE.md: documents only, no scripts), one persistent Claude session per chat (transcript in Claude's own projects folder), web search and fetch plus read/write limited to that folder, no code execution, his Claude connectors behind an off-by-default switch, tool status on the glasses, and the chat record, transcript and folder paths with the newest files on the phone. Bridge restarted. NOT the submission build: Eugene submits 1.0.357. Full suite 2,207 passed, 2 skipped (worker). Open: his G2 and phone check.

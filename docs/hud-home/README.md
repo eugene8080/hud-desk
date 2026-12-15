@@ -308,9 +308,10 @@ A HUD style is a module under `app/src/hud-home/styles/` that implements `HudSty
 holds the rules) and is registered in `styles/index.ts`. The app keeps each style's default layout (design-v2 slot
 shape), applies this phone's overrides per style, maps markets to Demo securities in Demo mode, dims missing data,
 reads only what the slots need, calls `draw(ctx, frame)` and `post(rgba)`, snaps to 16 levels and sends the changed
-tiles. The app offers the IDs in `OFFERED_HUD_STYLES`. The 1.0.357 store build offers Vector Ledger, so its
-glasses long-press menu and phone Settings omit the style picker. If a saved choice is unavailable, the app
-selects Vector Ledger and keeps the slot choices of styles that remain in the registry. Each style keeps
+tiles. The app offers the IDs in `OFFERED_HUD_STYLES`. The 1.0.359 store build offers Vector Ledger first and
+Capital Maven second in the glasses long-press menu and phone Settings. Vector Ledger is the default.
+If a saved choice is unavailable, the app selects Vector Ledger and keeps the slot choices of styles that
+remain in the registry. Each style keeps
 its own overrides (`hud-overrides` for Vector Ledger, `hud-overrides-<id>` for the others) and its own reset.
 The selected style is stored as `hud-style`.
 

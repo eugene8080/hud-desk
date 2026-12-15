@@ -2858,7 +2858,7 @@ test('Sodium Haze uses P100 on a fresh launch and the saved probe pace after res
   }
 });
 
-test('the store HUD quietly restores Vector Ledger and its settings without offering another style', async () => {
+test('the store HUD restores Vector Ledger and can switch to Capital Maven from the glasses menu', async () => {
   const overrides = JSON.stringify({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
   const parkedOverrides = JSON.stringify({ clock: { field: 'date', params: {} } });
   let phone;
@@ -2872,17 +2872,25 @@ test('the store HUD quietly restores Vector Ledger and its settings without offe
     imuControl: async () => assert.fail('Sodium Haze motion must not start'),
   });
   assert.ok(isHudPage(h.pages.at(-1)));
-  assert.deepEqual(Array.from(phone.styles(), ({ id }) => id), ['vector-ledger']);
+  assert.deepEqual(Array.from(phone.styles(), ({ id }) => id), ['vector-ledger', 'capital-maven']);
   assert.equal(phone.style(), 'vector-ledger');
   assert.equal(phone.textSize(), 'larger');
   assert.equal(phone.overrides().nyse.params.exchange, 'TSE');
   assert.equal(h.storage.get('hud-style'), 'vector-ledger');
   assert.equal(h.storage.get('hud-overrides-sodium-haze'), parkedOverrides);
-  await phone.setStyle('capital-maven');
+  await phone.setStyle('sodium-haze');
   assert.equal(phone.style(), 'vector-ledger');
   assert.equal(h.storage.get('hud-style'), 'vector-ledger');
   assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, ({ itemName }) => itemName.split(':')[0]),
-    ['Extra dimming', 'Text size', 'Night mode', 'Edit on phone']);
+    ['Extra dimming', 'HUD style', 'Text size', 'Night mode', 'Edit on phone']);
+  const action = h.pages.at(-1).menuObject.menuItems.find(({ itemName }) => itemName.startsWith('HUD style'));
+  await h.menu(action.itemID);
+  assert.deepEqual(menuItems(h).slice(1), ['[x] Vector Ledger', '[ ] Capital Maven']);
+  await h.pickRow(2);
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(phone.style(), 'capital-maven');
+  assert.equal(phone.textSize(), 'larger');
+  assert.equal(h.storage.get('hud-style'), 'capital-maven');
 });
 
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
