@@ -1463,7 +1463,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
           containerTotalNum: alignedList(s) ? 6 : 2,
           ...menu,
           textObject: alignedList(s) ? [
-            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: wakeListHeadLeft(s.pickHead ?? rowZeroText(s)), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
+            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: nativeListHead(s), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
             new TextContainerProperty({ ...MENU_COUNT, content: nativeRight(rightLabel(s), MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
             new TextContainerProperty({ containerID: 5, containerName: 'menu-input', xPosition: 0, yPosition: 0, width: 576, height: 288, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
             new TextContainerProperty({ ...MENU_CURSOR, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
@@ -2302,6 +2302,7 @@ const rightLabel = (s: SessionMenuScreen) => s.strip !== undefined ? '' : s.find
 // strip is open: the strip, fitted to the head container in the glasses' font.
 const rowZeroText = (s: SessionMenuScreen) => s.strip !== undefined ? moduleStrip(modules, s.strip)
   : s.find !== undefined || wakeHomeOn() ? rowZeroButton(activeModule, s) : rowZeroHeading(rightLabel(s), s);
+const nativeListHead = (s: SessionMenuScreen) => s.strip !== undefined ? rowZeroText(s) : wakeListHeadLeft(s.pickHead ?? rowZeroText(s));
 // The strip in a pixel font: fitted to the room row 0's button has in that font (from the button's x to the right
 // column's end, fineListBase), measured in the font's own widths, so a narrow font keeps more full names.
 function fineStripText(s: SessionMenuScreen, font: FineFont): string {
@@ -2342,7 +2343,7 @@ function snapListCursor(s: SessionMenuScreen) {
 function fineListModel(s: SessionMenuScreen, numbered?: WakeListNumbers): FineList {
   if (s.module || s.pickHead) return {
     // The module strip in the button's place, alone on row 0 (no version, no count, no toast).
-    head: s.strip !== undefined && !s.pickHead ? { button: numbered?.strip ?? fineStripText(s, s.fine!), title: '', count: '' }
+    head: s.strip !== undefined && !s.pickHead ? { button: fineStripText(s, s.fine!), title: '', count: '' }
       : { button: wakeHead(wakePixelButton(s.pickHead ?? rowZeroButton(activeModule, s), s.fine!), numbered?.rows.get(0)), title: s.pickHead || s.find !== undefined || wakeHomeOn() ? '' : rowZeroTitle(), count: s.toast ?? rightLabel(s) },
     // columns[i] is screen row i + 1 (row 0 is the head); headings index screen rows.
     rows: shownColumns(s).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1),
@@ -2357,7 +2358,7 @@ function fineListScreenTiles(s: SessionMenuScreen): number[][] {
   const key = JSON.stringify([s.fine, model]);
   if (s.fineBase?.key !== key) s.fineBase = { key, pixels: fineListBase(model, s.fine!) };
   let tiles = fineListTiles(model, s.fine!, INK_MAX, s.selected ?? 0, s.menuFrame ?? 0, s.fineBase.pixels);
-  if (wakeHomeOn() && wakeWord.phase() === 'listening' && (s.module || s.pickHead) && s.strip === undefined) {
+  if (wakeHomeOn() && wakeWord.phase() === 'listening' && (s.module || s.pickHead) && !hideListWakeHome(s)) {
     tiles = paintPixelListWakeHome(tiles, s.fine!, 'Jarvis', inkByte(INK_MAX), true);
   }
   return glassTiles(tiles);
@@ -2375,7 +2376,7 @@ function paintFineList(s: SessionMenuScreen): Promise<number> {
     const mounted = glassesState.items;
     const t0 = Date.now();
     // What a swipe, a dot step, a toast, a module switch or a strip move on row 0 changes.
-    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${s.readerTabChoice ?? ''}|${inkLevel}`;
+    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${s.readerTabChoice ?? ''}|${hideListWakeHome(s)}|${inkLevel}`;
     let drawn = state();
     let tiles = fineListScreenTiles(s);
     // The cursor's tile first: the left tile of the half its row is in (no row crosses y 144).
@@ -2470,7 +2471,7 @@ function compatibilityText(screen: SessionMenuScreen, selected = screen.selected
   }
   return screen.items.map((item, i) => {
     if ((screen.module || screen.pickHead) && i === 0) {
-      const label = numbered?.strip ?? wakeHead(screen.pickHead ?? rowZeroText(screen), numbered?.rows.get(0));
+      const label = wakeHead(screen.pickHead ?? rowZeroText(screen), numbered?.rows.get(0));
       const left = `${!screen.pickHead && i === selected ? '>' : ' '} ${label}`;
       return left + nativeRight(rightLabel(screen), 576 - glassWidth(left));
     }
@@ -2607,17 +2608,22 @@ function paintModuleHeading(screen: SessionMenuScreen, revision: number, withCou
   if (screen.fine) { if (!screen.cursorWriting) sessionCursorWrites = updateSessionCursor(screen); return; }
   if (headWrite?.screen === screen && headWrite.revision === revision) { headWrite.count ||= withCount; return; }
   const job = headWrite = { screen, revision, count: withCount };
-  sessionCursorWrites = sessionCursorWrites.then(async () => {
+  sessionCursorWrites = sessionCursorWrites.then(() => queueWakeCaption(async () => {
     if (headWrite === job) headWrite = null;
-    if (current !== screen || revision !== moduleRevision) return;
+    const valid = () => current === screen && revision === moduleRevision && !wakeOwnsTargets(screen);
+    if (!valid()) return;
+    const home = glassesState.items.find(item => item.kind === 'text' && item.name === WAKE_LIST_HOME.containerName);
+    // Clear the mounted overlay before the strip occupies its pixels. Restore it only after the strip is gone.
+    if (hideListWakeHome(screen) && !await writeWakeHome(home, ' ')) return;
+    if (!valid()) return;
     const container = screen.compat ? BODY : HEAD;
-    await upgradeText(new TextContainerUpgrade({ containerID: container.containerID, containerName: container.containerName,
-      content: screen.compat ? compatibilityText(screen) : rowZeroText(screen) }));
+    if (!await upgradeText(new TextContainerUpgrade({ containerID: container.containerID, containerName: container.containerName,
+      content: screen.compat ? compatibilityText(screen) : nativeListHead(screen) }))) return;
     // The compact menu draws row 0 and its label in one body text, written just above.
-    if (!job.count || screen.compat || current !== screen || revision !== moduleRevision) return;
-    await upgradeText(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName,
+    if (job.count && !screen.compat && valid()) await upgradeText(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName,
       content: nativeRight(rightLabel(screen), MENU_COUNT.width) }));
-  }).catch(e => diag((e as Error).message));
+    if (job.count && valid() && !wakeCaption && !hideListWakeHome(screen)) await writeWakeHome(home, wakeInitialHomeContent(screen));
+  }));
 }
 
 // ---- The module strip (Eugene, 2026-12-10) ----
@@ -2630,8 +2636,9 @@ function paintModuleHeading(screen: SessionMenuScreen, revision: number, withCou
 // take the swipes in one blank event-capturing text container and draw the cursor themselves), so no page is redrawn.
 function openStrip(screen: SessionMenuScreen) {
   // One module: nothing to choose (a click on row 0 did nothing then before the strip, too).
-  if (modules.length < 2 || current !== screen || !screen.module) return;
+  if (modules.length < 2 || current !== screen || !screen.module || modulePending) return;
   screen.strip = modules.includes(activeModule) ? activeModule : modules[0];
+  if (wakeCaption) void clearWakeCaption();
   paintModuleHeading(screen, moduleRevision, true);
 }
 function moveStrip(screen: SessionMenuScreen, step: -1 | 1) {
@@ -2712,7 +2719,10 @@ async function loadModuleSwitch(owner: Screen | null, revision: number) {
       await showModule(mounted, true);
     } else await showModule(undefined, true);
   } finally {
-    if (revision === moduleRevision) modulePending = false;
+    if (revision === moduleRevision) {
+      modulePending = false;
+      await paintWakeSteadyHome();
+    }
   }
 }
 
@@ -2747,7 +2757,11 @@ function cycleModule(screen: SessionMenuScreen, step: -1 | 1) {
   paintModuleHeading(screen, revision, strip);
   moduleTimer = setTimeout(() => {
     moduleTimer = undefined;
-    if (screen.module === activeModule && activeModule !== 'markets' && moduleCache.has(activeModule)) { modulePending = false; return; }
+    if (screen.module === activeModule && activeModule !== 'markets' && moduleCache.has(activeModule)) {
+      modulePending = false;
+      void paintWakeSteadyHome();
+      return;
+    }
     void finishModuleSwitch(screen, revision).catch(e => diag((e as Error).message));
   }, 400);
 }
@@ -10344,7 +10358,7 @@ let wakePhoneVisible = document.visibilityState !== 'hidden';
 type WakeTile = { id: number; name: string; x: number; y: number; w: number; h: number; base?: number[]; painted?: number[] };
 type WakeText = { id: number; name: string; before: string; painted: string };
 type WakeTarget = () => unknown;
-type WakeListNumbers = { rows: Map<number, number>; tabs: Map<ReaderTab, number>; strip?: string };
+type WakeListNumbers = { rows: Map<number, number>; tabs: Map<ReaderTab, number> };
 const WAKE_LIST_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosition: WAKE_HOME_LIST_NATIVE.x, yPosition: WAKE_HOME_LIST_NATIVE.y,
   width: WAKE_HOME_LIST_NATIVE.width, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
 const WAKE_TEXT_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosition: WAKE_HOME_TEXT_NATIVE.x, yPosition: WAKE_HOME_TEXT_NATIVE.y,
@@ -10393,10 +10407,17 @@ function wakeListHomeRoom(screen: Screen | null): number {
   return Math.max(120, Math.min(base, Math.floor(rightStart - WAKE_LIST_HOME.xPosition - 8)));
 }
 
+const hideListWakeHome = (screen: SessionMenuScreen) => screen.strip !== undefined || (!!screen.module && modulePending);
+
+function writeWakeHome(item: MirrorState['items'][number] | undefined, content: string) {
+  if (item?.kind !== 'text' || item.content === content) return true;
+  return upgradeText(new TextContainerUpgrade({ containerID: item.id, containerName: item.name, content }));
+}
+
 function wakeInitialHomeContent(screen: Screen | null): string {
   if (!wakeHomeOn() || wakeWord.phase() !== 'listening' || !screen) return ' ';
   if (screen.kind === 'list') {
-    if (screen.strip !== undefined) return ' ';
+    if (hideListWakeHome(screen)) return ' ';
     return wakeCentered('Jarvis', Math.min(222, wakeListHomeRoom(screen)));
   }
   if (screen.kind === 'text' && screen.reader && !screen.fine && !screen.voice) {
@@ -10731,14 +10752,6 @@ function wakeRowTitle(screen: SessionMenuScreen, row: number, title: string, num
 
 function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => number): WakeListNumbers {
   const numbered: WakeListNumbers = { rows: new Map(), tabs: new Map() };
-  if (screen.strip !== undefined) {
-    numbered.strip = modules.map(module => {
-      const number = add(() => module === activeModule ? closeStrip(screen) : choosePhoneModule(module));
-      const label = `${number} ${moduleLabel(module)}`;
-      return screen.strip === module ? `[${label}]` : label;
-    }).join('  ');
-    return numbered;
-  }
   const tabs = screen.columns && wakeReaderRows.get(screen.columns[0]);
   const addTabs = () => {
     if (!tabs) return;
@@ -10767,8 +10780,7 @@ function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => nu
 function wakeNativeText(screen: SessionMenuScreen, numbered: WakeListNumbers): [string, string][] {
   if (screen.compat) return [[BODY.containerName, compatibilityText(screen, screen.selected, numbered)]];
   const result: [string, string][] = [];
-  const head = numbered.strip ?? wakeHead(screen.pickHead ?? rowZeroText(screen), numbered.rows.get(0));
-  if (numbered.rows.has(0) || numbered.strip) result.push([HEAD.containerName, head]);
+  if (numbered.rows.has(0)) result.push([HEAD.containerName, wakeHead(screen.pickHead ?? rowZeroText(screen), numbered.rows.get(0))]);
   if (numbered.rows.size || numbered.tabs.size) result.push([BODY.containerName,
     menuNativeText(shownColumns(screen).map((row, i) => ({ ...row, title: wakeRowTitle(screen, i + 1, row.title, numbered) })))]);
   return result;
@@ -10978,6 +10990,9 @@ function clearWakeCaption(restoreSteady = true) {
           await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id, containerName: tile.name, imageData: tile.base }), caption.page);
         }
       }
+      if (restoreSteady && owner?.kind === 'list' && owner.fine && wakeWord.phase() === 'listening') {
+        void paintFineList(owner);
+      }
     }
   });
 }
@@ -11019,6 +11034,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
   const actionHint = wakePrompt?.owner === owner ? wakePrompt.actionHint ?? '' : '';
   return queueWakeCaption(async () => {
     if (current !== owner || glassesState.items !== page) return;
+    if (owner?.kind === 'list' && hideListWakeHome(owner)) return;
     if (owner?.kind === 'text' && owner.hud && owner.hudPage !== page) return;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
 
@@ -11254,6 +11270,7 @@ async function closeWakePrompt(prompt: NonNullable<typeof wakePrompt>, keepCapti
   wakePrompt = undefined;
   if (!keepCaption) await clearWakeCaption();
   await clearWakeMarks(prompt);
+  if (!keepCaption && prompt.owner === current && current.kind === 'list' && current.fine) void paintWakeSteadyHome();
 }
 
 async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
@@ -11320,6 +11337,11 @@ function wakePhaseChanged(phase: WakePhase) {
       await wakeDeadline(pending, 12_000, 'Previous page load timed out');
       if (revision !== wakeCueRevision || !current) return;
       const owner = current;
+      if (owner.kind === 'list' && owner.strip !== undefined) {
+        closeStrip(owner);
+        await sessionCursorWrites;
+        if (owner.strip !== undefined) return;
+      }
       // Firmware list rows cannot be updated individually. Use the already
       // supported compact text layout if this screen predates enabling Jarvis.
       if (owner.kind === 'list' && plainList(owner) && !owner.fine && !owner.compat) await show(owner, false, true);
