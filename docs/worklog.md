@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker ai-mail (Claude Opus 5.5, task `task_a89b836fd4e2`, NOT merged). AI Chat can search and read
+the user's mail and Beeper chats, read only, when a chat's new **Mail and messages** switch is on (off by default;
+glasses long-press menu **Mail & chats: On/Off**, nine languages; Settings → AI Chat default for new standalone chats;
+`POST /api/ai/chats/<id>/mail`, `mailNewChats`, `capabilities.aiMail`). It uses the bridge's own Gmail OAuth / IMAP
+accounts and Beeper, not claude.ai connectors (coordinator message from Eugene, same day). New `bridge/ai-mail.mjs`
+(search_mail, read_mail with attachment list and bounded PDF text, search_chats, read_chat; save_attachment for
+Claude (workspace) only, into `<working folder>\Mail attachments\`, only when the question asks to save) and
+`bridge/ai-mail-mcp.mjs` (127.0.0.1 MCP server, per-turn bearer secret revoked at CLI exit, no Origin, loopback
+Host). Claude, Claude (workspace) and Codex get the tools by MCP, OpenRouter by function calling; every engine gets a
+bounded pre-step search when the question names mail or chats (Cursor, Antigravity, Gemini and Ollama rely on it).
+`bridge/mail.mjs` thread reads now list non-image, non-PDF attachments by name and type. Draft privacy paragraph in
+`store/privacy-and-terms.md` (site/ untouched; `tests/site.test.mjs` exempts it like the Reddit and News drafts).
+Details: docs/ai-chat.md "Mail and messages". Checked: `tests/ai-mail.test.mjs` 16 tests with invented mailboxes
+and chats (search, read, account choice, bounds, no write routes looked up, no mark-read, MCP secret and Origin,
+CLI arguments, OpenRouter tool loop, pre-step for both of Eugene's questions, save only when asked, end to end through
+the bridge with a fake Claude CLI that speaks MCP and a fake Ollama); full suite and tsc and app build, see the
+worker report. NOT done: a live check on the bridge (coordinator, after merge: whether the installed Claude Code keeps
+an explicit `--mcp-config` under `--safe-mode`, and whether Codex runs the MCP tools under `approval_policy=never`;
+the pre-step answers either way); phone-only OpenRouter chats have no mail; Messaging PDFs are named, not read; only
+PDF attachments can be saved; Cursor/Antigravity tools. bridge/ changed: the coordinator bumps the bridge version.
+
 2026-12-15 UTC beta 1.0.366 (bridge 1.0.366): worker watch-photo-cache (Codex GPT-6.2 Sol, 10ede117) merged for the HUD Watch coordinator: per-source cache of prepared watch photo variants; reopening a photo went from 609-777 ms to under 0.1 ms in the worker benchmark, output byte-identical. Bridge restarted.
 
 2026-12-15 UTC worker watch-photo-cache (Codex GPT-6, task `task_859755845a20`). The bridge keeps four

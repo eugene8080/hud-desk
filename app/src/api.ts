@@ -123,7 +123,9 @@ export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; 
 // calendar (2026-12-02, docs/calendar.md): the chat's Calendar switch is on (its questions carry the user's calendar).
 export type AiEngineChoice = { engine: AiEngineId; model: string; effort?: string | null; modelLabel?: string };
 export type AiSummary = AiEngineChoice & { id: string; item: AiItem | null; title: string; updatedAt: number;
-  working?: boolean; unread?: boolean; repliedAt?: number; calendar?: true; hasFiles?: boolean };
+  working?: boolean; unread?: boolean; repliedAt?: number; calendar?: true; hasFiles?: boolean;
+  // mail (2026-12-15, docs/ai-chat.md 'Mail and messages'): the chat's Mail and messages switch is on.
+  mail?: true };
 // An event the AI proposed (bridge/calendar.mjs): checked by the bridge, added only by POST .../event after the
 // user's click (glasses) or Add (phone). start/end: wall times in timeZone ('2026-12-03T15:00'), or the first and
 // last day ('2026-12-10', inclusive) when allDay; startAt/endAt: the same as instants (ms) for display in the
@@ -151,21 +153,25 @@ export type AiQuota = {
 // the bridge refused, with its reason). pendingCalendar: the question being answered carries it.
 // calendarAvailable: a calendar is connected (bridges with capabilities.aiCalendar).
 export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role: 'user' | 'assistant'; content: string; notice?: 'web quota fallback' | 'calendar away';
-  webFallbackReason?: 'out of credits'; calendar?: true; event?: AiEvent; eventError?: string;
+  webFallbackReason?: 'out of credits'; calendar?: true; mail?: true; event?: AiEvent; eventError?: string;
   documentMode?: 'relevant' | 'map-reduce'; autoModel?: true })[];
   engineChanges?: (AiEngineChoice & { after: number })[];
-  working: boolean; elapsedSeconds: number | null; pending?: string; pendingCalendar?: true; error?: string; errorDetail?: string; errorModel?: string; quota?: AiQuota;
+  working: boolean; elapsedSeconds: number | null; pending?: string; pendingCalendar?: true; pendingMail?: true; error?: string; errorDetail?: string; errorModel?: string; quota?: AiQuota;
   size?: { sourceTokens: number; sourceCharacters?: number; unit: 'tokens' | 'characters'; limit: number;
     maxCalls?: number; alternative?: { engine: AiEngineId; model: string } };
   progress?: { done: number; total: number };
   toolStatus?: { kind: 'read' | 'web' | 'connector' } | { kind: 'write'; file: string };
   files?: { record: string; folder?: string | null; transcript?: string | null; recent?: string[] };
-  calendarAvailable?: boolean };
+  calendarAvailable?: boolean;
+  // mailAvailable (2026-12-15, bridges with capabilities.aiMail): the bridge has mail or Beeper for the switch.
+  mailAvailable?: boolean };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource>;
-  ollamaWebNeedsCredits?: boolean; claudeWorkspace?: { folder: string | null; connectors: boolean } };
+  ollamaWebNeedsCredits?: boolean; claudeWorkspace?: { folder: string | null; connectors: boolean };
+  // mail (2026-12-15): present when the bridge can search mail or Beeper; newChats = Mail and messages on in new chats.
+  mail?: { available: boolean; newChats: boolean } };
 export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; efforts?: Partial<Record<AiEngineId, string | null>>;
   webSearch?: Partial<Record<AiEngineId, boolean>>;
-  claudeWorkspace?: { folder?: string | null; connectors?: boolean };
+  claudeWorkspace?: { folder?: string | null; connectors?: boolean }; mailNewChats?: boolean;
   openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
@@ -500,6 +506,8 @@ export const api = {
     calendarContext: (zone: string) => call<AiCalendarContext>('GET', `/api/ai/calendar/context?${new URLSearchParams({ zone })}`, undefined, 20_000),
     setCalendar: (patch: AiCalendarUpdate) => call<AiCalendarStatus>('POST', '/api/ai/calendar', patch, 20_000),
     chatCalendar: (id: string, on: boolean) => call<AiDetail>('POST', aiPath(id) + '/calendar', { on }),
+    // Mail and messages (2026-12-15): the chat's switch; the bridge answers 409 'mail unavailable' without mail or Beeper.
+    chatMail: (id: string, on: boolean) => call<AiDetail>('POST', aiPath(id) + '/mail', { on }),
     addEvent: (id: string, event: string, sendId: string) => call<{ ok: true; event: AiEvent }>('POST', aiPath(id) + '/event', { event, action: 'add', sendId }, 30_000),
     cancelEvent: (id: string, event: string) => call<{ ok: true; event: AiEvent }>('POST', aiPath(id) + '/event', { event, action: 'cancel' }),
   },

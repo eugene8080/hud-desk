@@ -1764,7 +1764,25 @@ export function createPhone(deps: PhoneDeps) {
     });
     const fallbackNote = resolvedDefault.fallback && resolvedDefault.saved && resolvedDefault.engine
       ? [el('p', 'note ai-default-fallback', aiDefaultFallbackLine(resolvedDefault.saved, resolvedDefault.engine.id))] : [];
-    body.replaceChildren(...fallbackNote, ...rows);
+    // Mail and messages (2026-12-15; docs/ai-chat.md): whether new standalone chats start with the switch on. Off by
+    // default. Shown only when the bridge can search mail or Beeper (settings.mail); saved on the bridge.
+    const mailRows: HTMLElement[] = [];
+    if (settings.mail?.available) {
+      const label = el('label', 'check ai-web-switch ai-mail-switch');
+      const toggle = el('input');
+      toggle.type = 'checkbox';
+      toggle.id = 'ai-mail-new-chats';
+      toggle.setAttribute('role', 'switch');
+      toggle.checked = settings.mail.newChats;
+      toggle.addEventListener('change', () => {
+        if (aiRequest) { toggle.checked = settings.mail?.newChats === true; return; }
+        toggle.disabled = true;
+        void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({ mailNewChats: toggle.checked })));
+      });
+      label.append(toggle, el('span', '', tr('aiMailNewChats')));
+      mailRows.push(label, el('p', 'note', tr('aiMailNote')));
+    }
+    body.replaceChildren(...fallbackNote, ...mailRows, ...rows);
     syncPickRows(body);
   }
 
