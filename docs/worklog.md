@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker ai-cowork (Codex, task `task_83676906c079`, NOT merged). Added Claude (workspace)
+alongside Claude in AI Chat, with an existing PC workspace folder from Settings, a saved Claude session per
+chat, opt-in MCP, paths and recent file names on the phone, and tool status on glasses. The labels are
+available in nine languages. Live Claude Code 2.1.322 loaded the scratch folder's CLAUDE.md, wrote a
+Markdown file, blocked writes through both a parent path and a Windows junction, remembered a word after
+resume and declined the Python request. A synthetic MCP server exercised the opt-in permission channel.
+The live checks ran with a scratch workspace and test connectors only. On merged main `8b5de65`, TypeScript
+and the production app build passed, and the full suite passed 2,207 tests with two skipped. Physical G2
+validation and coordinator merge are open. No beta, push or merge to main.
 2026-12-15 UTC beta 1.0.357 (app only, bridge 1.0.351): worker free-set (Codex GPT-6.2 Sol, 008989f) merged, Eugene's decision to withdraw the in-review 1.0.300 (seven styles) so public users never lose styles later: Vector Ledger is the only offered HUD style (one list drives the Settings picker, the glasses menu and the previews; the picker and menu entry hide; a saved other style falls back quietly; Sodium Haze controls hidden; the other styles stay in code, unreachable, until they move to a private repository). Submission material: store/description.txt, store/features.md (what's new since 1.0.233), portal screenshots store/screenshots/portal-1357/ (8, Vector Ledger first). Same day the IRIS / OcuClaw comparison (docs/iris-ocuclaw-comparison.md) and the clean-room spec (docs/clean-room/) were merged. Full suite 2,203 passed, 2 skipped (worker). Open: Eugene's G2 check, then he withdraws 1.0.300, submits 1.0.357 and re-enters the Finance track before 20 Dec 16:00 UTC (reviewed and published).
 
 2026-12-15 UTC worker free-set (Codex GPT-6.2 Sol, task `task_cc34c52f1bc3`, NOT merged). Prepared the 1.0.357

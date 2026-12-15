@@ -1549,6 +1549,42 @@ export function createPhone(deps: PhoneDeps) {
       row.append(pick, custom);
       if (catalog?.models.length) row.append(finder);
       row.append(effortRow, save);
+      if (engine.id === 'claude-workspace' && settings.claudeWorkspace) {
+        const workspace = settings.claudeWorkspace;
+        const form = el('form', 'ai-model-row');
+        const label = el('label', 'ai-key-label', tr('aiWorkspaceFolder'));
+        const input = el('input');
+        input.id = 'ai-workspace-folder';
+        input.type = 'text';
+        input.value = workspace.folder ?? '';
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        label.htmlFor = input.id;
+        const saveFolder = el('button', 'sec', tr('aiSave'));
+        saveFolder.type = 'submit';
+        form.append(label, input, saveFolder);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({
+            claudeWorkspace: { folder: input.value.trim() || null },
+          })), engine.id);
+        });
+        const connectorLabel = el('label', 'check ai-web-switch');
+        const toggle = el('input');
+        toggle.type = 'checkbox';
+        toggle.setAttribute('role', 'switch');
+        toggle.checked = workspace.connectors;
+        toggle.addEventListener('change', () => {
+          if (aiRequest) { toggle.checked = workspace.connectors; return; }
+          toggle.disabled = true;
+          void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({
+            claudeWorkspace: { connectors: toggle.checked },
+          })), engine.id);
+        });
+        connectorLabel.append(toggle, el('span', '', tr('aiWorkspaceConnectors')));
+        controls.append(form, el('p', 'note', tr('aiWorkspaceFolderNote')), connectorLabel,
+          el('p', 'note', tr('aiWorkspaceConnectorsNote')));
+      }
       // The saved model left the engine's catalog: the bridge uses its current model until one is picked.
       if (engine.missingModel) controls.append(el('p', 'note ai-model-missing', tr('aiModelMissing', engine.missingModel, engine.model)));
       if (engine.id === 'antigravity') controls.append(el('p', 'note', tr('aiAntigravityCatalog')));
@@ -2215,17 +2251,65 @@ export function createPhone(deps: PhoneDeps) {
       row.append(chevron());
       row.addEventListener('click', () => { void deps.openAiChat(chat.id); });
       item.append(row);
+      const actions = el('div', 'ai-chat-actions');
       if (switchable) {
-        item.classList.add('ai-chat-switchable');
         const change = el('button', 'sec ai-chat-engine', shownEngine);
         change.type = 'button';
         change.setAttribute('aria-label', tr('aiEngineMenu', engine));
         change.disabled = working;
         change.addEventListener('click', () => { void pickChatEngine(chat); });
-        item.append(change);
+        actions.append(change);
+      }
+      if (chat.hasFiles) {
+        const details = el('button', 'sec', tr('aiWorkspaceDetails'));
+        details.type = 'button';
+        details.setAttribute('aria-label', tr('aiWorkspaceDetailsFor', title));
+        details.addEventListener('click', () => { void showAiChatFiles(chat.id); });
+        actions.append(details);
+      }
+      if (actions.childElementCount) {
+        item.classList.add('ai-chat-switchable');
+        item.append(actions);
       }
       return swipeRow(item, 'ai', chat.id, title, () => deps.deleteAiChat(chat.id));
     }));
+  }
+
+  async function showAiChatFiles(id: string) {
+    const connection = aiConnection;
+    const sheet = el('dialog', 'folder-sheet');
+    const heading = el('h4', '', tr('aiWorkspaceDetails'));
+    sheet.setAttribute('aria-label', heading.textContent!);
+    const status = el('p', 'note', tr('refreshing'));
+    status.setAttribute('role', 'status');
+    const files = el('dl');
+    const close = el('button', 'sec', tr('done'));
+    close.type = 'button';
+    close.addEventListener('click', () => sheet.close());
+    sheet.append(heading, status, files, close);
+    sheet.addEventListener('close', () => sheet.remove());
+    document.body.append(sheet);
+    sheet.showModal();
+    try {
+      const chat = await deps.aiDetail(id);
+      if (!sheet.open) return;
+      if (connection !== aiConnection) { sheet.close(); return; }
+      if (!chat.files) { status.textContent = tr('aiWorkspaceNoPaths'); return; }
+      status.textContent = '';
+      const add = (key: Key, value: string) => {
+        const text = el('dd', 'note', value);
+        text.style.overflowWrap = 'anywhere';
+        text.style.userSelect = 'text';
+        files.append(el('dt', '', tr(key)), text);
+      };
+      add('aiWorkspaceRecord', chat.files.record);
+      if (chat.files.folder !== undefined) {
+        add('aiWorkspaceFolder', chat.files.folder ?? tr('aiWorkspaceMissing'));
+        add('aiWorkspaceTranscript', chat.files.transcript ?? tr('aiWorkspaceNoTranscript'));
+        add('aiWorkspaceFiles', chat.files.recent?.join('\n') || tr('aiWorkspaceNoFiles'));
+        (files.lastElementChild as HTMLElement).style.whiteSpace = 'pre-line';
+      }
+    } catch (error) { status.textContent = aiError((error as Error).message); }
   }
 
   async function pickChatEngine(chat: AiSummary) {

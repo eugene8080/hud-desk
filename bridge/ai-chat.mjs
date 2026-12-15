@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AiError, CATALOG_ENGINES, createAiEngines, ENGINE_IDS, estimateTokens, safeAiFailure, sourceCost, tooLarge } from './ai-engines.mjs';
 import { answerFromDocument, cacheableDocument, documentSize, indexDocument, wholeDocumentRequest } from './ai-long-document.mjs';
 import { quotaLog, safeQuota } from './ai-quota.mjs';
+import { transcriptFolder, validWorkspaceFolder, workingFolder, workspaceProjects, workspaceSettings,
+  workspaceTranscript, WORKSPACE_ENGINE } from './ai-workspace.mjs';
 import { pcZone, validZone } from './calendar.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, snippetOf } from './search.mjs';
 
@@ -97,9 +99,12 @@ async function atomic(file, text) {
 // calendar (2026-12-02, bridge/calendar.mjs): the Google Calendar module, or null. A chat carries the calendar only
 // while its own Calendar switch is on (record.calendar); only standalone chats use the 'New chats' default.
 export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.now, context, provider, calendar = null,
+  workspaceEnv = process.env,
   // Tests pass a short engineCacheMs so SWR age can be exercised without a 10 s sleep.
   engineCacheMs = 10_000, firstEnginesMs = 8_000, ...engineOptions }) {
-  const engines = provider ?? createAiEngines(engineOptions);
+  const engines = provider ?? createAiEngines({ ...engineOptions, workspaceEnv });
+  const projects = workspaceProjects(workspaceEnv);
+  const configuredWorkspace = () => workspaceSettings(settings.claudeWorkspace, workspaceEnv);
   const folder = join(dir, 'chats');
   const settingsFile = join(dir, 'settings.json');
   // When each chat was last opened on the glasses (2026-12-02, read marks below): chat id -> PC-clock time. Its own
@@ -249,7 +254,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   async function phoneSettings() {
     // Fresh: key files and ollamaWebNeedsCredits can change without a cache invalidate (a turn sets the
     // credit flag; a PC key file can change on disk). Capabilities still uses the SWR path via available().
-    const result = await engineSettings({ fresh: true });
+    const result = { ...await engineSettings({ fresh: true }), claudeWorkspace: configuredWorkspace() };
     const codex = result.engines.find(engine => engine.id === 'codex');
     if (!codex) return result;
     const latest = new Map();
@@ -289,20 +294,34 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     !(readMarks.get(record.id) >= record.repliedAt);
   const marks = record => ({ working: pending.has(record.id), unread: isUnread(record) });
   function summary(record) {
-    const { history, engineChanges, error, quota, size, longDocument, ...fields } = record;
-    return { ...fields, ...marks(record) };
+    const { history, engineChanges, error, quota, size, longDocument, claudeWorkspace, ...fields } = record;
+    return { ...fields, ...marks(record), hasFiles: true };
   }
   function detail(record) {
     const run = pending.get(record.id);
-    const { error, quota, size, longDocument, ...fields } = record;
+    const { error, quota, size, longDocument, claudeWorkspace, ...fields } = record;
     const safe = error === 'rate limited' || error === 'quota used up' ? safeQuota(quota) : undefined;
+    const files = { record: resolve(folder, record.id + '.json'),
+      ...(claudeWorkspace || record.engine === WORKSPACE_ENGINE ? {
+        folder: claudeWorkspace?.folder ?? configuredWorkspace().folder,
+        transcript: transcriptFolder(claudeWorkspace?.transcript), recent: claudeWorkspace?.recent ?? [],
+      } : {}) };
     return { ...fields, unread: isUnread(record), working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
-      ...(run ? { pending: run.text, ...(run.calendar && { pendingCalendar: true }), ...(run.progress && { progress: run.progress }) }
+      files,
+      ...(run ? { pending: run.text, ...(run.calendar && { pendingCalendar: true }), ...(run.progress && { progress: run.progress }),
+        ...(run.toolStatus && { toolStatus: run.toolStatus }) }
         : error ? { error: safeAiFailure({ code: error }), ...(safe && { quota: safe }),
           ...(error === 'context too large' && size && { size }) } : {}) };
   }
   // Chat detail for the app: calendarAvailable says whether the long-press menu offers the Calendar switch.
-  const detailFor = async record => ({ ...detail(record), ...(calendar && { calendarAvailable: await calendar.available() }) });
+  const detailFor = async record => {
+    const result = detail(record);
+    const session = record.claudeWorkspace;
+    if (session && !session.transcript && !result.working) {
+      result.files.transcript = transcriptFolder(await workspaceTranscript(projects, session.folder, session.sessionId));
+    }
+    return { ...result, ...(calendar && { calendarAvailable: await calendar.available() }) };
+  };
   async function chatEngine(input, usePreset = false) {
     // Fresh probe: capabilities may serve a stale "available"; generation must not pick a wrong engine.
     const engine = (await safeModels({ fresh: true })).find(row => row.id === input?.engine && row.available);
@@ -354,6 +373,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     const withCalendar = Boolean(record.calendar && calendar);
     const run = { text, startedAt: now(), calendar: withCalendar };
     const webEnabled = settings.webSearch?.[record.engine] !== false;
+    const workspaceConfig = configuredWorkspace();
     pending.set(id, run);
     // The send acknowledgement is immediate. Polling works on both private HTTP and the relay,
     // even when an engine or the local GPU queue takes longer than the request timeout.
@@ -383,12 +403,32 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const calendarText = withCalendar ? await calendar.context({ zone, at: now() }) : null;
         const question = { role: 'user', content: text, ...(withCalendar && { calendar: true }) };
         const history = [...record.history, question];
+        let workspace;
+        if (record.engine === WORKSPACE_ENGINE) {
+          const stored = record.claudeWorkspace;
+          const cwd = await workingFolder(stored?.folder ?? workspaceConfig.folder);
+          if (!cwd || (stored && cwd !== stored.folder)) throw new AiError('workspace folder unavailable', 503);
+          if (!stored) {
+            // Reserve a UUID before Claude can write a transcript, so a bridge restart can find that same session.
+            await serial(id, async () => {
+              const latest = recordOf(id);
+              await save(record = { ...latest, claudeWorkspace: { folder: cwd, sessionId: randomUUID(), historyCount: 0 } });
+            });
+          }
+          const { sessionId, historyCount } = record.claudeWorkspace;
+          const transcript = await workspaceTranscript(projects, cwd, sessionId);
+          if (historyCount > 0 && !transcript) throw new AiError('workspace transcript unavailable', 502);
+          const connectors = workspaceConfig.connectors;
+          workspace = { folder: cwd, sessionId, transcript, connectors };
+        }
         turn = { id: record.engine, model: record.model, key: keyForTurn, source, webEnabled,
           ...(record.effort && { effort: record.effort }),
           ...(record.item?.kind === 'reader' && { quietDiagnostics: true }),
           ...(calendarText && { calendar: { text: calendarText.text, rules: calendarText.rules } }),
           ...(credits && { setOllamaWebNeedsCredits: needed => { credits.needed = needed; } }),
-          history: history.map(message => ({ role: message.role, content: engineContent(message) })) };
+          history: history.slice(workspace?.transcript ? record.claudeWorkspace.historyCount : 0)
+            .map(message => ({ role: message.role, content: engineContent(message) })),
+          ...(workspace && { workspace, onStatus: status => { run.toolStatus = status; } }) };
         let answer, documentMode;
         if (engines.inputBudget) {
           const budget = await engines.inputBudget(turn);
@@ -396,7 +436,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
           const report = mode => console.log(`[ai] ${record.engine} sourceTokens=${size.sourceTokens} limit=${size.limit} ${size.unit} mode=${mode}`);
           if (sourceCost(source ?? '', budget.unit) <= budget.limit) {
             report('fits');
-          } else if (record.item?.kind === 'reader' && source && budget.limit > 0) {
+          } else if (!workspace && record.item?.kind === 'reader' && source && budget.limit > 0) {
             if (!document?.text) document = { ...indexDocument(source, document), revision };
             documentMode = wholeDocumentRequest(text) ? 'map-reduce' : 'relevant';
             answer = await answerFromDocument({ engines, turn, document, mode: documentMode, size,
@@ -407,6 +447,13 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
           }
         }
         answer ??= await engines.answer(turn);
+        let claudeWorkspace;
+        if (workspace) {
+          const transcript = await workspaceTranscript(projects, workspace.folder, workspace.sessionId);
+          if (!transcript) throw new AiError('workspace transcript unavailable', 502);
+          claudeWorkspace = { ...record.claudeWorkspace, transcript, historyCount: history.length + 1,
+            recent: [...new Set([...(answer.workspaceFiles ?? []), ...(record.claudeWorkspace.recent ?? [])])].slice(0, 12) };
+        }
         const raw = typeof answer === 'string' ? answer : answer.content;
         // A proposed event leaves the answer's text and is kept, checked, beside it (status 'proposed'); the
         // glasses and the phone review it, and only POST .../event adds it.
@@ -426,6 +473,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         await serial(id, async () => {
           const latest = records.get(id) ?? record;
           await save({ ...latest, ...(replacedModel && { model: record.model, modelLabel: undefined, effort: undefined }),
+            ...(claudeWorkspace && { claudeWorkspace }),
             error: undefined, quota: undefined, size: undefined, longDocument: cacheableDocument(document),
             updatedAt: finished, repliedAt: finished,
             title: latest.title || (latest.item ? '' : singleLine(text)),
@@ -541,6 +589,12 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       const models = input.models;
       const efforts = input.efforts;
       const webSearch = input.webSearch;
+      const workspace = input.claudeWorkspace;
+      if (workspace !== undefined && (!workspace || typeof workspace !== 'object' || Array.isArray(workspace) ||
+          Object.keys(workspace).some(key => key !== 'folder' && key !== 'connectors') ||
+          (workspace.folder !== undefined && workspace.folder !== null && !validWorkspaceFolder(workspace.folder)) ||
+          (workspace.connectors !== undefined && typeof workspace.connectors !== 'boolean'))) throw bad();
+      if (workspace?.folder && !await workingFolder(workspace.folder)) throw new AiError('workspace folder unavailable', 400);
       if (models !== undefined && (!models || typeof models !== 'object' || Array.isArray(models))) throw bad();
       for (const [id, model] of Object.entries(models ?? {})) {
         if (!ENGINE_IDS.includes(id) || typeof model !== 'string' || model.length > 200 ||
@@ -565,8 +619,9 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const nextKey = input[KEY_FIELDS[id]];
         if (nextKey !== undefined && nextKey !== null && !validKey(nextKey)) throw bad();
       }
-      if (models || webSearch || efforts) {
+      if (models || webSearch || efforts || workspace) {
         const next = { ...settings, ...models, ...(webSearch && { webSearch: { ...settings.webSearch, ...webSearch } }) };
+        if (workspace) next.claudeWorkspace = { ...settings.claudeWorkspace, ...workspace };
         if (efforts || settings.efforts) {
           next.efforts = { ...settings.efforts, ...efforts };
           for (const id of Object.keys(models ?? {})) {

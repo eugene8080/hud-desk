@@ -12,8 +12,8 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { ENGINE_IDS, ENGINE_NAMES } from '../bridge/ai-engines.mjs';
 import { loadI18n } from './load-i18n.mjs';
 
-const EXPECTED = ['local', 'claude', 'codex', 'cursor', 'openrouter', 'antigravity', 'gemini'];
-const EXPECTED_APP = ['local', 'claude', 'codex', 'cursor', 'openrouter', 'openrouter-phone', 'antigravity', 'gemini'];
+const EXPECTED = ['local', 'claude', 'claude-workspace', 'codex', 'cursor', 'openrouter', 'antigravity', 'gemini'];
+const EXPECTED_APP = ['local', 'claude', 'claude-workspace', 'codex', 'cursor', 'openrouter', 'openrouter-phone', 'antigravity', 'gemini'];
 
 // Same loader as tests/ui-languages.test.mjs: transpile one app module to CommonJS and run it in a sandbox.
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
@@ -33,13 +33,13 @@ test('bridge ENGINE_IDS lists the Google engines (Antigravity, Gemini) together 
 });
 
 test('the glasses and phone engine pickers use the same order, whatever order the bridge sends', () => {
-  for (const sent of [[...EXPECTED].reverse(), ['gemini', 'antigravity', 'local', 'openrouter', 'cursor', 'codex', 'claude']]) {
+  for (const sent of [[...EXPECTED].reverse(), ['gemini', 'antigravity', 'local', 'claude-workspace', 'openrouter', 'cursor', 'codex', 'claude']]) {
     const rows = ai.aiEngineRows(sent.map(id => ({ id, model: 'fixture', models: [], available: true })));
     assert.deepEqual(rows.map(row => row.id), EXPECTED);
   }
   // Unavailable engines are left out; the rest keep the order.
   const some = ai.aiEngineRows(EXPECTED.map(id => ({ id, model: 'fixture', models: [], available: id !== 'cursor' && id !== 'local' })));
-  assert.deepEqual(some.map(row => row.id), ['claude', 'codex', 'openrouter', 'antigravity', 'gemini']);
+  assert.deepEqual(some.map(row => row.id), ['claude', 'claude-workspace', 'codex', 'openrouter', 'antigravity', 'gemini']);
 });
 
 test('the app engine ID type keeps bridge order and includes OpenRouter on the phone', () => {
@@ -60,6 +60,7 @@ test('glasses engine rows follow consistent name + payment + PC bridge suffix ru
     assert.deepEqual(enRows.map(row => row.label), [
       'Ollama · free, PC bridge',
       'Claude · your plan, PC bridge',
+      'Claude (workspace) · your plan, PC bridge',
       'Codex · your plan, PC bridge',
       'Cursor · your plan, PC bridge',
       'OpenRouter · your key, PC bridge',

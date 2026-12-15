@@ -1,4 +1,4 @@
-// Stateless chat engines. Provider stdout and error bodies may contain private text.
+// Chat engines. Provider stdout and error bodies may contain private text.
 import { existsSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -17,6 +17,7 @@ import { openRouterCatalog } from './openrouter-models.mjs';
 import { googleQuota, quotaLog, routerQuota } from './ai-quota.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
 import { claudeEfforts, geminiEfforts, geminiThinking, localEfforts, modelGroups, orderedEfforts } from './ai-effort.mjs';
+import { claudeWorkspaceArgs, newestWorkspaceFiles, workingFolder, workspaceOutput, workspaceSettings, WORKSPACE_ENGINE } from './ai-workspace.mjs';
 
 // Key order is the DISPLAY order of the engine lists (phone Settings > AI Chat follows engines()'s order, which
 // follows ENGINE_IDS). Since 2026-12-06 the two Google engines sit together at the bottom (Eugene: "group
@@ -24,7 +25,7 @@ import { claudeEfforts, geminiEfforts, geminiThinking, localEfforts, modelGroups
 // bridge validates ids with includes(), engines() probes all of them in parallel, and capabilities.ai is used
 // only for whether AI Chat is offered. app/src/ai-chat.ts `names` repeats this order for the glasses and phone
 // pickers; keep the two in step (tests/ai-engine-order.test.mjs).
-export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
+export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', [WORKSPACE_ENGINE]: 'Claude (workspace)', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
   antigravity: 'Antigravity', gemini: 'Gemini' };
 export const ENGINE_IDS = Object.keys(ENGINE_NAMES);
 // Engines whose catalog lists every usable model (Claude takes any alias, Gemini's list is a cache).
@@ -66,7 +67,7 @@ const WEB_TOOLS = [
 // https://platform.claude.com/docs/en/build-with-claude/context-windows
 // https://developers.openai.com/api/docs/models/gpt-5.3-codex
 // https://antigravity.google/docs/models/
-const CLI_WINDOWS = { claude: 200_000, codex: 200_000, antigravity: 128_000 };
+const CLI_WINDOWS = { claude: 200_000, [WORKSPACE_ENGINE]: 200_000, codex: 200_000, antigravity: 128_000 };
 const GEMINI_FALLBACK_INPUT = 32_768;
 const ROUTER_FALLBACK_WINDOW = 8192;
 const cursorPermissions = web => ({ allow: web ? ['WebFetch(*)'] : [],
@@ -86,7 +87,7 @@ const AI_FAILURES = new Set(['context too large', 'source unavailable', 'proxy u
   'engine timed out', 'engine did not start', 'web limit reached', 'out of credits', 'web request failed',
   // A turn with the calendar on (2026-12-02, bridge/calendar.mjs) that could not read it.
   'calendar not connected', 'calendar sign-in expired', 'calendar api off', 'calendar unavailable', 'calendar busy',
-  'calendar refused']);
+  'calendar refused', 'workspace folder unavailable', 'workspace transcript unavailable']);
 
 export class AiError extends Error {
   constructor(code, status = 400, quota, retryWithoutWeb = false) {
@@ -535,6 +536,7 @@ export function contextSize(info) {
 }
 
 export function createAiEngines({ readerConfig, localAgents, queue, commands,
+  workspaceEnv = process.env,
   transport = fetch, run = runProcess, router = openRouter, gemini = geminiRequest,
   ollamaWeb = ollamaWebRequest, proxyOptions, home = homedir(), log = line => console.log(line),
   routerModels, routerCatalogNow = Date.now } = {}) {
@@ -544,6 +546,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   // Tests pass proxyOptions.routeFile: null so a real route.json cannot change fixtures.
   const cloud = createCloudRoute({ cloudProxy: readerConfig?.cloudProxy }, proxyOptions);
   const command = id => {
+    if (id === WORKSPACE_ENGINE) id = 'claude';
     if (commands) return commands[id];
     if (id === 'cursor') return cursorCommand();
     if (id === 'antigravity') return antigravityCommand();
@@ -587,7 +590,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   };
   async function models(id, key, codex) {
     if (id === 'local') return localModels();
-    if (id === 'claude') return ['sonnet', 'opus', 'haiku'];
+    if (id === 'claude' || id === WORKSPACE_ENGINE) return ['sonnet', 'opus', 'haiku'];
     if (id === 'codex') {
       return ['auto', ...new Set(codex.filter(row => row.visibility === 'list' &&
         typeof row.slug === 'string' && row.slug !== 'auto').map(row => row.slug))];
@@ -627,12 +630,13 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         if (id === 'gemini') ready = geminiTextId(model) && !!keys[id];
         else if (id === 'openrouter') ready = !!model && !!keys[id];
         else ready = !!command(id);
+        if (ready && id === WORKSPACE_ENGINE) ready = !!await workingFolder(workspaceSettings(settings.claudeWorkspace, workspaceEnv).folder);
       }
       const web = id === 'local' && ready && !!keys.local && !route.invalid && localToolModels.has(model);
       const efforts = Object.fromEntries([...new Set([model, ...catalog])].flatMap(modelId => {
         if (!modelId) return [];
         const reasoning = codex.find(row => row.slug === modelId)?.supported_reasoning_levels;
-        const options = id === 'claude' ? claudeEfforts(modelId)
+        const options = id === 'claude' || id === WORKSPACE_ENGINE ? claudeEfforts(modelId)
           : id === 'codex' ? orderedEfforts(Array.isArray(reasoning) ? reasoning.map(row => row?.effort) : [])
           : id === 'gemini' ? geminiEfforts(cachedGemini(keys[id])?.aliases.get(modelId) ?? modelId)
           : id === 'openrouter' ? routerCatalog?.efforts.get(modelId)
@@ -690,6 +694,26 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       return answer;
     });
   };
+
+  async function runWorkspace(model, prompt, env, web, effort, workspace, onStatus) {
+    const found = command(WORKSPACE_ENGINE);
+    if (!found) throw new AiError('engine unavailable', 503);
+    const cwd = await workingFolder(workspace?.folder);
+    if (!cwd || cwd !== workspace.folder) throw new AiError('workspace folder unavailable', 503);
+    const args = claudeWorkspaceArgs({ model, effort, web, sessionId: workspace.sessionId,
+      resume: !!workspace.transcript, connectors: workspace.connectors });
+    const streamInput = workspace.connectors === true;
+    const input = streamInput ? JSON.stringify({ type: 'user', message: { role: 'user', content: prompt },
+      parent_tool_use_id: null, session_id: workspace.sessionId }) + '\n' : prompt;
+    const output = workspaceOutput(onStatus, streamInput);
+    await run({ file: found.file, args: [...(found.args ?? []), ...args] },
+      { cwd, input, streamInput, env, timeoutMs: AGENT_TIMEOUT_MS, name: ENGINE_NAMES[WORKSPACE_ENGINE],
+        onStdout: output.chunk, failureCode: cliFailure });
+    const { result, written } = output.finish();
+    if (result?.is_error) throw new AiError(cliFailure({ stdout: result.result || '', stderr: '' }), 502);
+    if (!result || result.session_id !== workspace.sessionId) throw new AiError('workspace transcript unavailable', 502);
+    return { content: result.result, workspaceFiles: await newestWorkspaceFiles(cwd, written) };
+  }
 
   async function runAntigravity(model, prompt, env, web = false, quietDiagnostics = false) {
     const found = command('antigravity');
@@ -937,13 +961,16 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   }
 
   async function answer({ id, model, key, source, calendar = null, history, webEnabled = true, setOllamaWebNeedsCredits,
-    quietDiagnostics = false, effort }) {
+    quietDiagnostics = false, effort, workspace, onStatus }) {
     const turn = async web => {
       if (id === 'local') return answerLocal({ model, key, source, calendar, history, webEnabled: web, setOllamaWebNeedsCredits, effort });
-      const messages = turnMessages(source, web, calendar, history);
+      const messages = id === WORKSPACE_ENGINE
+        ? [...dataMessages(source, calendar), ...(calendar ? [{ role: 'user', content: calendar.rules }] : []), ...history]
+        : turnMessages(source, web, calendar, history);
       const prompt = JSON.stringify(messages);
       checkSize(prompt, await cloudLimit(id, model, key, prompt, web), id === 'cursor' ? 'characters' : 'tokens');
       const { proxy, env } = await cloudAccess();
+      if (id === WORKSPACE_ENGINE) return runWorkspace(model, prompt, env, web, effort, workspace, onStatus);
       if ((id === 'gemini' || id === 'openrouter') && !key) throw new AiError('engine unavailable', 503);
       if (id === 'openrouter') return router({ key, proxy, body: {
         model: web ? model : model.replace(/:online$/i, ''), messages, max_tokens: OUTPUT_TOKENS, transforms: [],
@@ -961,6 +988,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         const result = await turn(web);
         const content = typeof result === 'string' ? result : result?.content;
         if (typeof content !== 'string' || !content.trim()) throw new AiError('engine gave no answer', 502);
+        if (id === WORKSPACE_ENGINE) return { ...result, content: content.trim() };
         return result?.model ? { content: content.trim(), model: result.model } : content.trim();
       } catch (error) {
         if (error instanceof AiError) throw error;

@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker ai-cowork (Codex, task `task_83676906c079`, NOT merged): Claude (workspace)
+  uses a PC folder and one Claude Code session per chat. The phone shows the record, transcript folder
+  and recent file names. Scratch verification and the connector settings are in docs/ai-chat.md and docs/worklog.md.
 - 2026-12-15 UTC beta 1.0.357 (app only, bridge 1.0.351): Vector Ledger only (submission candidate for the Finance entry; 1.0.300 to be withdrawn by Eugene).
 - 2026-12-15 UTC worker free-set (task `task_cc34c52f1bc3`, NOT merged): prepared 1.0.357 with Vector Ledger as
   the only offered HUD style. The Finance listing and eight Demo screenshots are in `store/`. Simulator checks

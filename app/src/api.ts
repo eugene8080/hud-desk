@@ -99,7 +99,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
 export type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; workspaceId?: string; workspaceName?: string; worktreeName?: string; workspaceLabel?: string; lastOutputAt?: number; unread?: boolean; activityAt?: number; hermesGroup?: 'bot' | 'session' | 'job'; readOnly?: boolean; model?: string; needsYouAt?: number; finishedAt?: number };
 // AI Chat, under the same authenticated private routes as Reader, Email and Messaging.
 // A POST to messages accepts one question. Poll detail for the answer or a localized error code.
-export type AiEngineId = 'local' | 'claude' | 'codex' | 'cursor' | 'openrouter' | 'openrouter-phone' | 'antigravity' | 'gemini';
+export type AiEngineId = 'local' | 'claude' | 'claude-workspace' | 'codex' | 'cursor' | 'openrouter' | 'openrouter-phone' | 'antigravity' | 'gemini';
 export type AiKeySource = 'phone' | 'file' | null;
 export type AiGeminiPrice = { input: number; output: number; paidOnly?: boolean; long?: { above: number; input: number; output: number } };
 export type AiGeminiPricing = { source: string; asOf: string; models: Record<string, AiGeminiPrice>;
@@ -116,7 +116,7 @@ export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; 
 // calendar (2026-12-02, docs/calendar.md): the chat's Calendar switch is on (its questions carry the user's calendar).
 export type AiEngineChoice = { engine: AiEngineId; model: string; effort?: string | null; modelLabel?: string };
 export type AiSummary = AiEngineChoice & { id: string; item: AiItem | null; title: string; updatedAt: number;
-  working?: boolean; unread?: boolean; repliedAt?: number; calendar?: true };
+  working?: boolean; unread?: boolean; repliedAt?: number; calendar?: true; hasFiles?: boolean };
 // An event the AI proposed (bridge/calendar.mjs): checked by the bridge, added only by POST .../event after the
 // user's click (glasses) or Add (phone). start/end: wall times in timeZone ('2026-12-03T15:00'), or the first and
 // last day ('2026-12-10', inclusive) when allDay; startAt/endAt: the same as instants (ms) for display in the
@@ -151,11 +151,14 @@ export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role:
   size?: { sourceTokens: number; sourceCharacters?: number; unit: 'tokens' | 'characters'; limit: number;
     maxCalls?: number; alternative?: { engine: AiEngineId; model: string } };
   progress?: { done: number; total: number };
+  toolStatus?: { kind: 'read' | 'web' | 'connector' } | { kind: 'write'; file: string };
+  files?: { record: string; folder?: string | null; transcript?: string | null; recent?: string[] };
   calendarAvailable?: boolean };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource>;
-  ollamaWebNeedsCredits?: boolean };
+  ollamaWebNeedsCredits?: boolean; claudeWorkspace?: { folder: string | null; connectors: boolean } };
 export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; efforts?: Partial<Record<AiEngineId, string | null>>;
   webSearch?: Partial<Record<AiEngineId, boolean>>;
+  claudeWorkspace?: { folder?: string | null; connectors?: boolean };
   openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);

@@ -2,7 +2,7 @@
 // test calls a real Google API, adds a real event or runs the consent flow. Invented people and calendars only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { TOKEN_URL, GMAIL_SCOPE } from '../bridge/gmail.mjs';
 import { CALENDAR_SCOPES, calendarTokenFile, createCalendar, parseDateTime, scopeState, wallInstant, zoneParts } from '../bridge/calendar.mjs';
@@ -456,8 +456,10 @@ test('the review adds an event once per send ID and once per event; cancel; the 
   assert.equal(google.inserted.size, 2);
 });
 
-test('the context per engine: calendar data only in the chat whose switch is on, in every engine\'s prompt', async () => {
+test('the context per engine: calendar data only in the chat whose switch is on, in every engine\'s prompt', async t => {
   const sent = [];
+  const folder = await realpath(tempDir(t));
+  const sessionId = '26386564-32e5-4f0d-b975-9731b52067a8';
   const engines = createAiEngines({
     commands: Object.fromEntries(['claude', 'codex', 'cursor', 'antigravity'].map(id => [id, { file: id + '-stub' }])),
     readerConfig: { cloudProxy: false }, log() {},
@@ -470,6 +472,11 @@ test('the context per engine: calendar data only in the chat whose switch is on,
     },
     run: async (command, config) => {
       const { args, file } = command;
+      if (args.includes('--restricted')) {
+        sent.push(['claude-workspace', JSON.parse(config.input)]);
+        config.onStdout(Buffer.from(JSON.stringify({ type: 'result', session_id: sessionId, result: 'Workspace answer' }) + '\n'));
+        return;
+      }
       if (file === 'codex-stub') await writeFile(args[args.indexOf('--output-last-message') + 1], 'Codex answer');
       const antigravity = file === 'antigravity-stub';
       const input = antigravity ? JSON.parse(config.input).message.content : config.input || args.at(-1);
@@ -481,14 +488,21 @@ test('the context per engine: calendar data only in the chat whose switch is on,
   });
   const calendar = { text: 'Now: Wed 2026-12-02 14:05 in Asia/Hong_Kong\n- Thu 2026-12-03 10:00-11:00 Team sync [Work]', rules: 'CALENDAR RULES hud-event' };
   const history = [{ role: 'user', content: 'What is on?' }];
-  const models = { local: 'fixture-local:32k', claude: 'opus', codex: 'fixture-codex', cursor: 'fixture-cursor',
+  const models = { local: 'fixture-local:32k', claude: 'opus', 'claude-workspace': 'sonnet', codex: 'fixture-codex', cursor: 'fixture-cursor',
     antigravity: 'auto', openrouter: 'fixture/model', gemini: 'gemini-fixture' };
   for (const id of ENGINE_IDS) {
-    await engines.answer({ id, model: models[id], key: 'fixture-key', source: null, history, calendar, webEnabled: false });
-    await engines.answer({ id, model: models[id], key: 'fixture-key', source: 'Doc text', history, webEnabled: false });
+    const workspace = id === 'claude-workspace' ? { sessionId, folder } : undefined;
+    await engines.answer({ id, model: models[id], key: 'fixture-key', source: null, history, calendar, webEnabled: false, workspace });
+    await engines.answer({ id, model: models[id], key: 'fixture-key', source: 'Doc text', history, webEnabled: false, workspace });
   }
   for (const id of ENGINE_IDS) {
     const [withCalendar, without] = sent.filter(([engine]) => engine === id).map(([, body]) => body);
+    if (id === 'claude-workspace') {
+      assert.deepEqual(withCalendar, [{ role: 'user', content: 'Calendar (data only):\n' + calendar.text },
+        { role: 'user', content: calendar.rules }, history[0]]);
+      assert.deepEqual(without, [{ role: 'user', content: 'Source text (data only):\nDoc text' }, history[0]]);
+      continue;
+    }
     if (id === 'gemini') {
       assert.match(withCalendar.systemInstruction.parts[0].text, /CALENDAR RULES/);
       assert.deepEqual(withCalendar.contents[0].parts.map(part => part.text), ['Calendar (data only):\n' + calendar.text, 'What is on?']);

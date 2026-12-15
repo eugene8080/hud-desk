@@ -18,7 +18,7 @@ import { captureConsole, noEngines, serve, tempDir, until } from './reader-helpe
 const idPath = id => '/api/ai/chats/' + id;
 const listPath = item => '/api/ai/chats?' + new URLSearchParams({ item: JSON.stringify(item) });
 const testKey = 'fixture-key-must-stay-local';
-const models = { local: 'fixture-local:32k', claude: 'opus', codex: 'fixture-codex', cursor: 'fixture-cursor',
+const models = { local: 'fixture-local:32k', claude: 'opus', 'claude-workspace': 'sonnet', codex: 'fixture-codex', cursor: 'fixture-cursor',
   antigravity: 'auto', openrouter: 'fixture/model', gemini: 'gemini-fixture' };
 const text = 'Fixture question';
 const commands = Object.fromEntries(['claude', 'codex', 'cursor'].map(id => [id, { file: id + '-stub' }]));
@@ -118,7 +118,7 @@ test('AI route gate, key storage and masking, and engine capability order', asyn
   const saved = await post('/api/ai/settings', { models, openRouterKey: testKey, geminiKey: testKey });
   assert.deepEqual(saved.data.keySources, { openrouter: 'phone', gemini: 'phone', local: null });
   assert.deepEqual(saved.data.engines.map(({ id, model, available }) => [id, model, available]),
-    ENGINE_IDS.map(id => [id, models[id], id !== 'antigravity']));
+    ENGINE_IDS.map(id => [id, models[id], id !== 'antigravity' && id !== 'claude-workspace']));
   assert.equal(await readFile(join(dir, 'openrouter-key'), 'utf8'), testKey);
   assert.doesNotMatch(await readFile(join(dir, 'settings.json'), 'utf8'), new RegExp(testKey));
   assert.doesNotMatch(JSON.stringify([saved, await get('/api/ai/settings'), await get('/api/capabilities'), logs]), new RegExp(testKey));
@@ -1006,7 +1006,7 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
   });
   const history = [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: 'Earlier answer' }, { role: 'user', content: text }];
   const ask = id => engines.answer({ id, model: models[id], key: testKey, source: 'Full source', history });
-  const cloud = ENGINE_IDS.slice(1);
+  const cloud = ENGINE_IDS.filter(id => id !== 'local' && id !== 'claude-workspace');
   for (const id of cloud) assert.match(await ask(id), /answer/i);
   assert.deepEqual(await engines.refreshCursorModels(), ['auto', 'foo']);
   assert.equal(checked.length, 7);
