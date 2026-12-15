@@ -12185,12 +12185,11 @@ function confirm(w: Workspace, p: Provider, model: string, prompt: number, label
 // keyboard is not connected"; option 1, red fill; then "it just needs to be red even if 'never connected'"):
 // off is red on every phone from the first start (Settings switch on by default; off gives quiet grey);
 // armed is a green dashed outline; working is the accent fill.
-// Its full state text is its aria-label and title; the armed text ('press any key') shows in a hint
-// under the header for the whole armed state, the working text ('tap again if keys stop') for
-// KEY_HINT_MS after keys start to arrive.
+// Its full state text is its aria-label and title. The header status stays visible while armed
+// and briefly reports when keys start or stop arriving.
 let keyState: KeyState = 'off';
 const KEY_HINT_MS = 4000;
-let keyHintTimer: ReturnType<typeof setTimeout> | undefined; // set while the working hint shows
+let keyHintTimer: ReturnType<typeof setTimeout> | undefined;
 let keyWarnOn = true; // Settings switch: red when keys stop (on unless saved 'off')
 // Keeping the screen on while the keyboard is in use (Eugene, 2026-12-02: the keys stopped the moment the
 // phone's screen went off; app/src/key-awake.ts says why only a screen kept on helps). Every key and the
@@ -12284,7 +12283,9 @@ function setKeyState(next: KeyState) {
   if (next === keyState) return;
   keyState = next;
   if (keyHintTimer !== undefined) { clearTimeout(keyHintTimer); keyHintTimer = undefined; }
-  if (next === 'working') keyHintTimer = setTimeout(() => { keyHintTimer = undefined; showKeyFocus(); }, KEY_HINT_MS);
+  if (next === 'working' || (next === 'off' && keyWarnOn)) {
+    keyHintTimer = setTimeout(() => { keyHintTimer = undefined; showKeyFocus(); }, KEY_HINT_MS);
+  }
   showKeyFocus();
 }
 function showKeyFocus() {
@@ -12305,10 +12306,10 @@ function showKeyFocus() {
   }
   const hint = document.getElementById('key-hint');
   if (!hint) return;
-  const shown = keyState === 'armed' || (keyState === 'working' && keyHintTimer !== undefined);
+  const shown = keyState === 'armed' || (keyHintTimer !== undefined && (keyState === 'working' || lookWarn));
   // Second line: how the screen is held once a key or the press has tried (wake lock, video, not available),
   // so a phone test shows which one the Even app's WebView allows.
-  const held = awakeStatus === 'wakeLock' || awakeStatus === 'video' || awakeStatus === 'none';
+  const held = keyState !== 'off' && (awakeStatus === 'wakeLock' || awakeStatus === 'video' || awakeStatus === 'none');
   hint.textContent = shown ? (held ? `${text}\n${tr(AWAKE_TEXT[awakeStatus])}` : text) : '';
   hint.hidden = !shown;
 }
