@@ -116,6 +116,9 @@ Updated 2026-12-15 UTC from the newest worklog entries:
   against HUD Desk from all 25 exported screenshots and public docs, with a grouped gap table, architectural plans
   (including ChatGPT/Claude Chrome sync + MCP, Modes/live cues, and expanded `"Hey Even"`), pricing/Pro-gating
   takeaways, and a ranked Top 5 next-build list. Research only; open: coordinator review and merge.
+- 2026-12-15 UTC worker upstream-prd (task `task_e2c5619cc20b`, NOT merged): `docs/clean-room/upstream-prd.md`
+  specifies the independent rewrite, and `docs/clean-room/upstream-inventory.md` maps all 2,080 attributed lines
+  and the matching image at `6052e2e`. Independent implementation and the copyright decision are open.
 - 2026-12-15 UTC worker premium-research (task `task_4e5b0807bb48`, NOT merged): docs/premium-styles-research.md
   records the Even Hub policy and payment research, repository options, and 2,080 upstream-attributed text lines
   plus one identical binary at `d7fa22e`. Open: Even's review position on the proposed HUD pack.
