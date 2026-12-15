@@ -8,7 +8,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
-- [ ] **Hold back Smoked Twin and Sodium Haze (Eugene, 2026-12-15, approved).** He publishes the approved 1.0.300
+- [x] **DONE 2026-12-15 (beta 1.0.364): private repository created, two styles moved, public history rewritten and force-pushed (main eaabdbd5); GitHub may serve the orphaned commits by SHA until it purges them.** **Hold back Smoked Twin and Sodium Haze (Eugene, 2026-12-15, approved).** He publishes the approved 1.0.300
   (seven styles) for the Finance entry; public builds offer those seven (worker offer-seven); Smoked Twin and Sodium
   Haze sit behind a developer switch. APPROVED by Eugene in chat 2026-12-15: create a private GitHub repository for
   held-back and future styles, move the two styles there, and remove them from the public repository's history
