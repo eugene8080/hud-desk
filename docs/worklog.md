@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_0b5e3df77faf`, NOT merged). Fixed both
+Sodium Haze ladder readouts in place and limited motion to the centre wings. Pitch offsets clamp at 8 px.
+Roll follows a full circle and holds the previous roll near the pitch poles. Moved Calibrate from Diagnostics
+to the Sodium Haze switch and added the default or saved calibration date. The nine-step guide alternates
+30° pitch and roll targets with five neutral holds, displays the angle and progress, and flags neutral drift
+of at least 8°. Simulator 0.9.5 on merged main `e8c1eed` accepted a dated calibration with injected IMU reports.
+Captured 18° of the 30° target and a full roll in 45° increments. Only the wings changed, including at inverted
+roll, and 360° matched 0° pixel-for-pixel. Sent the guarded roll strip to Telegram. TypeScript and the
+production build passed. The full suite passed 2,201 tests with two skipped, including the Sodium Haze
+golden. Physical G2 validation is open. No beta, push or merge to main.
+
 2026-12-15 UTC beta 1.0.355 (app only, bridge 1.0.351): worker head-motion fix (Codex GPT-6.2 Sol, 1aa6067) merged, Eugene: the Head-motion HUD switch did nothing on 1.0.354, also right after a probe. Causes: (1) the calibration lived only in memory, so a restart left the switch inert; (2) the SDK normalises the glasses' empty imuControl acknowledgement to false, so the HUD never marked motion enabled and dropped every report (19 per probe order in the reproduction) and made no fresh enable call after the probe. Fixes: the measured P100 gravity mapping is the default, probe results are saved and restored, IMU is enabled after the HUD mounts and reports are accepted without the acknowledgement, and the switch shows Active or a reason plus live samples, enabled state and pitch/roll offsets (nine languages). Full suite 2,199 passed, 2 skipped (worker). Open: his G2 check.
 
 2026-12-15 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_32d1bf458e81`, NOT merged). Fixed beta

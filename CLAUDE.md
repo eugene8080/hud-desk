@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker head-motion (task `task_0b5e3df77faf`, NOT merged): Sodium Haze moves only the
+  centre wings with pitch and full-circle roll. Calibration lives beside the switch and guides nine steps
+  with 30° tilt targets and live progress. Simulator and physical G2 status are in docs/head-motion.md.
 - 2026-12-15 UTC beta 1.0.355 (app only, bridge 1.0.351): head-motion HUD fixed, with status under the switch.
 - 2026-12-15 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_32d1bf458e81`, NOT merged): Sodium Haze
   starts with the measured G2 mapping, restores saved probe calibrations, and shows IMU status and activity.

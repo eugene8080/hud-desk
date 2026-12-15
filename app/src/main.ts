@@ -12278,7 +12278,7 @@ function resumeHeadMotionPage(previous: Screen) {
 function toggleHeadMotionTest(pace: ImuReportPace) {
   if (headMotionSession) { closeHeadMotionTest(); return; }
   if (!headMotionGui) return;
-  if (!current || !wakeForeground() || glassesAway() || current.kind === 'text' && current.voice
+  if (hudHome.style().id !== 'sodium-haze' || !current || !wakeForeground() || glassesAway() || current.kind === 'text' && current.voice
     || holding || composing || recording || cancelCapture) {
     headMotionGui.status(tr('imuUnavailable'));
     return;
@@ -12298,7 +12298,8 @@ function toggleHeadMotionTest(pace: ImuReportPace) {
   }, controlImu, pace, calibration => {
     if (headMotionSession?.test !== test) return;
     if (calibration) {
-      headMotionCalibration = { calibration, pace };
+      headMotionCalibration = { calibration, pace, calibratedAt: Date.now() };
+      phoneHud?.render();
       void realPrefs.set(IMU_CALIBRATION_KEY, JSON.stringify(headMotionCalibration))
         .then(saved => { if (saved === false) diag('[diag] Head-motion HUD: calibration save refused', true); })
         .catch(() => diag('[diag] Head-motion HUD: calibration save failed', true));
@@ -13118,6 +13119,7 @@ async function main() {
     setNightMode: setHudNightMode,
     headMotion: () => headMotionOn,
     headMotionStatus: () => headMotionStatus,
+    headMotionCalibration: () => headMotionCalibration === DEFAULT_G2_IMU ? null : headMotionCalibration,
     headMotionDebug: () => ({
       ...(headMotionHud?.stream.debug() ?? { samples: 0, enabled: false }),
       offset: headMotionOffset,
@@ -13709,7 +13711,7 @@ async function main() {
   });
   $('g2-speed-test').addEventListener('click', () => void openG2SpeedTest());
   $('g2-speed-copy').addEventListener('click', () => void copyG2SpeedResults());
-  headMotionGui = mountHeadMotionTest(document, toggleHeadMotionTest);
+  headMotionGui = mountHeadMotionTest(document, toggleHeadMotionTest, headMotionCalibration.pace);
   bridge.onEvenHubEvent(event => onEvent(event));
   ensureKeyFocus();
   showKeyFocus();

@@ -5,7 +5,7 @@
 // (the standard complications that suit its kind) and the field's choice (exchange, index, ticker). A change is
 // saved on this phone over the design and drawn on the glasses at once; 'Reset to v1.2' (the bundled design) clears them. The weather
 // place and unit are set here too. No editing on the glasses (its menu's 'Edit on phone' opens this card).
-import { t as tr, type Key } from '../i18n';
+import { getLang, t as tr, type Key } from '../i18n';
 import type { ImuHudDebug, ImuHudStatus } from '../imu';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
 import { bandOrderOf, checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForSlot, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, jarvisLookOf, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withBandOrder, withJarvisLook, withTextPerspective, type HudBandOrder, type HudJarvisLook, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
@@ -28,6 +28,7 @@ export type PhoneHudDeps = {
   headMotion?(): boolean;
   headMotionStatus?(): ImuHudStatus;
   headMotionDebug?(): ImuHudDebug;
+  headMotionCalibration?(): { calibratedAt?: number } | null;
   setHeadMotion?(on: boolean): void;
   provider(): string;             // the selected Markets source ('demo' in Demo mode)
   providerName(): string;
@@ -321,18 +322,6 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       if (nightMode === 'auto' && !deps.weather?.place()) {
         rows.push(el('p', 'note hud-night-note', tr('hudNightModeFallbackNote')));
       }
-      if (deps.setHeadMotion && (active?.id === 'sodium-haze' || deps.headMotion?.())) {
-        rows.push(select(tr('imuHudSwitch'), [
-          { value: 'off', text: tr('hudNightModeOff') },
-          { value: 'on', text: tr('hudNightModeOn') },
-        ], deps.headMotion?.() ? 'on' : 'off', next => deps.setHeadMotion?.(next === 'on')));
-        const motionStatus = el('p', 'note');
-        motionStatus.id = 'hud-motion-status';
-        motionStatus.setAttribute('role', 'status');
-        const debug = el('p', 'note');
-        debug.id = 'hud-motion-debug';
-        rows.push(motionStatus, debug, el('p', 'note', tr('imuHudHint')));
-      }
       if (active?.perspective) {
         rows.push(select(tr('hudPerspectiveLabel'), [
           { value: 'off', text: tr('hudPerspectiveOff') },
@@ -358,6 +347,24 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
         }));
       }
       style.replaceChildren(...rows);
+      const motion = byId('imu-test');
+      if (motion && motionSwitch) {
+        const sodium = active?.id === 'sodium-haze';
+        motion.hidden = !deps.setHeadMotion || (!sodium && !deps.headMotion?.());
+        for (const option of Array.from(motionSwitch.options)) {
+          option.selected = option.value === (deps.headMotion?.() ? 'on' : 'off');
+        }
+        motion.toggleAttribute('data-other-style', !sodium);
+        for (const id of ['imu-run', 'imu-pace-options', 'hud-motion-hint', 'hud-motion-calibration']) {
+          const node = byId(id);
+          if (node) node.hidden = !sodium;
+        }
+        const source = byId('hud-motion-calibration');
+        const calibration = deps.headMotionCalibration?.();
+        if (source) source.textContent = !calibration ? tr('imuDefaultG2') : calibration.calibratedAt
+          ? tr('imuCalibratedDate', new Intl.DateTimeFormat(getLang(), { dateStyle: 'medium' }).format(calibration.calibratedAt))
+          : tr('imuCalibratedUndated');
+      }
       renderHeadMotionStatus();
     }
     const host = byId('hud-slots');
@@ -434,6 +441,8 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
   }
 
   byId('hud-reset')?.addEventListener('click', () => { typing = ''; status = ''; void deps.save({}); });
+  const motionSwitch = byId('hud-motion-switch') as HTMLSelectElement | null;
+  motionSwitch?.addEventListener('change', () => deps.setHeadMotion?.(motionSwitch.value === 'on'));
 
   return {
     render,

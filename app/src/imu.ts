@@ -1,11 +1,13 @@
 import type { ImuReportPace } from '@evenrealities/even_hub_sdk';
 
-export const IMU_STEPS = ['still', 'up', 'down', 'left', 'right', 'tiltLeft', 'tiltRight'] as const;
-export const IMU_STEP_MS = 3000;
+export const IMU_STEPS = ['still', 'up', 'neutral', 'down', 'neutral', 'tiltLeft', 'neutral', 'tiltRight', 'neutral'] as const;
+export const IMU_STEP_MS = 2500;
+export const IMU_POSE_TIMEOUT_MS = 5000;
+export const IMU_TARGET_DEG = 30;
+export const IMU_NEUTRAL_DRIFT_DEG = 8;
 export const IMU_SETTLE_MS = 400;
 export const IMU_REPAINT_MS = 600;
 export const IMU_STREAM_GAP_MS = 2000;
-export const IMU_MAX_ROLL_DEG = 25;
 export type ImuStep = typeof IMU_STEPS[number];
 export type ImuVector = readonly [number, number, number];
 export type MotionOffset = Readonly<{ x: number; y: number; roll?: number }>;
@@ -18,8 +20,7 @@ type Direction = { axis: Axis; span: number };
 export type ImuCalibration =
   | { kind: 'gravity'; pitch: ImuVector; roll: ImuVector; magnitude: number }
   | { kind: 'angles'; pitch: Direction; yaw: Direction; roll: Direction };
-export type ImuReading = 'gravity' | 'angles' | 'rates' | 'unknown';
-export type ImuConfig = { calibration: ImuCalibration; pace: ImuReportPace };
+export type ImuConfig = { calibration: ImuCalibration; pace: ImuReportPace; calibratedAt?: number };
 export const IMU_CALIBRATION_KEY = 'hud-head-motion-calibration';
 // Measured on physical G2, P100 / 10 Hz. Neutral is captured anew whenever the HUD opens.
 export const DEFAULT_G2_IMU: ImuConfig = {
@@ -31,8 +32,13 @@ const vec = (fn: (axis: Axis) => number): ImuVector => [fn(0), fn(1), fn(2)];
 const sub = (a: ImuVector, b: ImuVector) => vec(i => a[i] - b[i]);
 const length = ([x, y, z]: ImuVector) => Math.hypot(x, y, z);
 const dot = (a: ImuVector, b: ImuVector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: ImuVector, b: ImuVector): ImuVector =>
+  [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: ImuVector) => vec(i => a[i] / length(a));
 const clamp = (a: number, cap: number) => Math.max(-cap, Math.min(cap, a));
+const degrees = (rad: number) => rad * 180 / Math.PI;
+const wrapAngle = (angle: number) => ((angle + 180) % 360 + 360) % 360 - 180;
+const separation = (a: ImuVector, b: ImuVector) => degrees(Math.atan2(length(cross(a, b)), dot(a, b)));
 
 const gravityMagnitude = (g: number) => (g >= 0.8 && g <= 1.2) || (g >= 8 && g <= 11.5);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -52,13 +58,16 @@ export function restoreImuConfig(saved: string): ImuConfig {
     return (axis === 0 || axis === 1 || axis === 2) && finite(span) && span !== 0;
   };
   const { kind, pitch, roll, yaw, magnitude } = calibration;
+  const calibratedAt = finite(parsed.calibratedAt) && parsed.calibratedAt > 0 && parsed.calibratedAt <= 8.64e15
+    ? parsed.calibratedAt : undefined;
+  const timestamp = calibratedAt === undefined ? {} : { calibratedAt };
   if (kind === 'gravity' && unitVector(pitch) && unitVector(roll) && Math.abs(dot(pitch, roll)) < 0.4
     && finite(magnitude) && gravityMagnitude(magnitude)) {
-    return { pace: pace as ImuReportPace, calibration: { kind, pitch, roll, magnitude } };
+    return { pace: pace as ImuReportPace, calibration: { kind, pitch, roll, magnitude }, ...timestamp };
   }
   if (kind === 'angles' && direction(pitch) && direction(yaw) && direction(roll)
     && new Set([pitch.axis, yaw.axis, roll.axis]).size === 3) {
-    return { pace: pace as ImuReportPace, calibration: { kind, pitch, yaw, roll } };
+    return { pace: pace as ImuReportPace, calibration: { kind, pitch, yaw, roll }, ...timestamp };
   }
   return DEFAULT_G2_IMU;
 }
@@ -82,74 +91,90 @@ function stats(samples: readonly Sample[]): Stats | undefined {
 
 export function createImuProbe(start: number) {
   const samples = IMU_STEPS.map((): Sample[] => []);
+  const held: (Stats | undefined)[] = IMU_STEPS.map(() => undefined);
   let first: Sample | undefined;
   let latest: Sample | undefined;
   let count = 0;
-  const stepAt = (now: number) => Math.min(IMU_STEPS.length, Math.floor((now - start) / IMU_STEP_MS));
+  let step = 0, stepStart = start, angle = 0;
+  let inBandSince: number | undefined;
+  const recent = (bucket: readonly Sample[], now: number) => bucket.filter(s => s.time > now - 1200);
   return {
-    stepAt,
     add(time: number, value: ImuVector) {
       if (latest && time < latest.time) return;
-      const bucket = samples[stepAt(time)];
+      const bucket = samples[step];
       if (!bucket) return;
       latest = { time, value };
       first ??= latest;
       count++;
       bucket.push(latest);
+      const neutral = held[step - (step % 2 ? 1 : 2)]?.mean ?? held[0]?.mean ?? first.value;
+      angle = separation(value, neutral);
+      const validGravity = gravityMagnitude(length(value));
+      const inBand = validGravity && (step % 2 ? angle >= 20 && angle <= 40 : angle <= 5);
+      if (inBand) inBandSince ??= time;
+      else inBandSince = undefined;
+    },
+    advance(now: number) {
+      const bucket = samples[step];
+      if (bucket && (now - stepStart >= IMU_POSE_TIMEOUT_MS || (now - stepStart >= IMU_STEP_MS
+        && inBandSince !== undefined && latest && latest.time - inBandSince >= 1000))) {
+        held[step] = stats(recent(bucket, now));
+        step++;
+        stepStart = now;
+        inBandSince = undefined;
+      }
+      return { step, angle, seconds: Math.ceil(Math.max(0, IMU_POSE_TIMEOUT_MS - (now - stepStart)) / 1000) };
     },
     snapshot() {
       const span = latest && first ? latest.time - first.time : 0;
       const still = stats(samples[0]);
-      const held = samples.map((s, i) => stats(s.filter(({ time }) => time - start - i * IMU_STEP_MS >= 1600)));
       return {
         count, latest: latest?.value, hz: span > 0 ? (count - 1) * 1000 / span : 0, still, held,
-        ...classifyImu(held, samples),
+        ...calibrateImu(held),
       };
     },
   };
 }
 
-function classifyImu(held: readonly (Stats | undefined)[], samples: readonly Sample[][]):
-  { reading: ImuReading; calibration?: ImuCalibration } {
-  if (held.some(s => !s || s.count < 2)) return { reading: 'unknown' };
-  const [still, up, down, left, right, tiltLeft, tiltRight] = held as Stats[];
-  const neutral = still.mean;
-  const noise = length(still.jitter);
+function calibrateImu(held: readonly (Stats | undefined)[]): {
+  calibration?: Extract<ImuCalibration, { kind: 'gravity' }>;
+  neutral?: ImuVector;
+  neutralDrift?: readonly { step: number; degrees: number }[];
+  excursions?: readonly ImuVector[];
+} {
+  if (held.some(s => !s || s.count < 2)) return {};
+  const complete = held as readonly Stats[];
+  const neutrals = complete.filter((_, i) => i % 2 === 0);
+  // Weight each neutral hold equally even if some holds received fewer reports.
+  const neutral = vec(i => neutrals.reduce((sum, s) => sum + s.mean[i], 0) / neutrals.length);
   const gravity = length(neutral);
-  const inGravityRange = gravityMagnitude(gravity);
-  const pitch = sub(up.mean, down.mean);
-  const roll = sub(tiltRight.mean, tiltLeft.mean);
-  const yaw = sub(right.mean, left.mean);
-  const stable = (a: Stats, b: Stats, span: number) =>
-    Math.max(noise, length(a.jitter), length(b.jitter)) < span * 0.15;
+  const excursions = complete.flatMap((s, i) => i % 2 ? [sub(s.mean, complete[i - 1].mean)] : []);
+  const result = { neutral, excursions };
+  if (!gravityMagnitude(gravity)) return result;
+  const neutralDrift = neutrals.flatMap(({ mean }, i) => {
+    // Compare each neutral against the other four so a single bad hold cannot hide in the average.
+    const others = vec(axis => neutral[axis] * neutrals.length - mean[axis]);
+    if (!length(mean) || !length(others)) return [];
+    const drift = separation(mean, others);
+    return drift >= IMU_NEUTRAL_DRIFT_DEG ? [{ step: i * 2, degrees: drift }] : [];
+  });
+  if (neutralDrift.length) return { ...result, neutralDrift };
+  const [up, down, tiltLeft, tiltRight] = excursions;
+  const pitch = sub(up, down);
+  const roll = sub(tiltRight, tiltLeft);
   const pitchLength = length(pitch);
   const rollLength = length(roll);
-  if (inGravityRange && held.every(s => Math.abs(length(s!.mean) - gravity) <= gravity * 0.12)
+  const opposed = (positive: ImuVector, negative: ImuVector, direction: ImuVector, span: number) =>
+    dot(positive, unit(direction)) > span * 0.15 && dot(negative, unit(direction)) < -span * 0.15;
+  if (complete.every(s => Math.abs(length(s.mean) - gravity) <= gravity * 0.12
+      && length(s.jitter) < Math.min(pitchLength, rollLength) * 0.15)
     && pitchLength > gravity * 0.18 && rollLength > gravity * 0.18
-    && stable(up, down, pitchLength) && stable(tiltLeft, tiltRight, rollLength)
-    && length(yaw) < Math.min(pitchLength, rollLength) * 0.4
+    && opposed(up, down, pitch, pitchLength) && opposed(tiltRight, tiltLeft, roll, rollLength)
     && Math.abs(dot(unit(pitch), unit(roll))) < 0.4
     && Math.abs(dot(unit(pitch), unit(neutral))) < 0.4 && Math.abs(dot(unit(roll), unit(neutral))) < 0.4) {
-    return { reading: 'gravity', calibration: { kind: 'gravity', pitch: unit(pitch), roll: unit(roll), magnitude: gravity } };
+    return { ...result, calibration: { kind: 'gravity', pitch: unit(pitch), roll: unit(roll), magnitude: gravity } };
   }
-  const pair = (a: Stats, b: Stats, delta: ImuVector): Direction | undefined => {
-    const axis = axes.reduce((best, i) => Math.abs(delta[i]) > Math.abs(delta[best]) ? i : best);
-    const span = delta[axis] / 2;
-    const da = a.mean[axis] - neutral[axis], db = b.mean[axis] - neutral[axis];
-    if (!span || da * db >= 0 || Math.min(Math.abs(da), Math.abs(db)) < Math.abs(span) * 0.25
-      || Math.abs(delta[axis]) < length(delta) * 0.85 || !stable(a, b, Math.abs(span))) return;
-    return { axis, span };
-  };
-  const p = pair(up, down, pitch), y = pair(right, left, yaw), r = pair(tiltRight, tiltLeft, roll);
-  if (p && y && r && new Set([p.axis, y.axis, r.axis]).size === 3) {
-    return { reading: 'angles', calibration: { kind: 'angles', pitch: p, yaw: y, roll: r } };
-  }
-  const transients = samples.slice(1).filter((step, i) => {
-    const steady = held[i + 1]!;
-    const threshold = Math.max(length(sub(steady.mean, neutral)) * 5, length(steady.jitter) * 5, noise * 8, 1e-6);
-    return step.filter(s => length(sub(s.value, neutral)) > threshold).length >= 2;
-  });
-  return { reading: !inGravityRange && transients.length >= 4 ? 'rates' : 'unknown' };
+  return result;
 }
 
 export function createImuMotion(calibration: ImuCalibration) {
@@ -158,6 +183,30 @@ export function createImuMotion(calibration: ImuCalibration) {
   let first = 0, previous = 0, stableSince = 0, painted = -Infinity;
   let candidate = IMU_CENTER;
   let output = IMU_CENTER;
+  const pitchAxis = calibration.kind === 'gravity' ? calibration.pitch : undefined;
+  const lateralAxis = calibration.kind === 'gravity'
+    ? unit(sub(calibration.roll, vec(i => calibration.pitch[i] * dot(calibration.pitch, calibration.roll)))) : undefined;
+  let verticalAxis: ImuVector | undefined;
+  let attitude = { pitch: 0, roll: 0 };
+  let neutralAttitude = attitude;
+  function gravityAttitude(sample: ImuVector, previous: typeof attitude): typeof attitude {
+    const x = dot(sample, pitchAxis!), y = dot(sample, lateralAxis!), z = dot(sample, verticalAxis!);
+    const horizontal = Math.hypot(y, z);
+    const pitch = degrees(Math.atan2(x, horizontal));
+    const invertedPitch = degrees(Math.atan2(x, -horizontal));
+    if (horizontal < length(sample) * 0.08) {
+      // Roll is unobservable at the pole. Keep the last value and track pitch to the nearest branch.
+      return { roll: previous.roll, pitch: Math.abs(wrapAngle(pitch - previous.pitch))
+        <= Math.abs(wrapAngle(invertedPitch - previous.pitch)) ? pitch : invertedPitch };
+    }
+    const roll = degrees(Math.atan2(y, z));
+    const invertedRoll = wrapAngle(roll + 180);
+    const change = (p: number, r: number) =>
+      Math.hypot(wrapAngle(p - previous.pitch), wrapAngle(r - previous.roll));
+    // Gravity alone has two equivalent pitch/roll solutions. Follow the continuous branch.
+    return change(invertedPitch, invertedRoll) < change(pitch, roll)
+      ? { pitch: invertedPitch, roll: invertedRoll } : { pitch, roll };
+  }
   return (time: number, value: ImuVector): MotionOffset | undefined => {
     if (filtered && time <= previous) return;
     if (calibration.kind === 'gravity' && Math.abs(length(value) - calibration.magnitude) > calibration.magnitude * 0.18) {
@@ -173,25 +222,29 @@ export function createImuMotion(calibration: ImuCalibration) {
     if (!neutral) {
       if (time - first >= IMU_SETTLE_MS) {
         neutral = filtered;
+        if (pitchAxis && lateralAxis) {
+          const vertical = cross(pitchAxis, lateralAxis);
+          verticalAxis = dot(vertical, neutral) < 0 ? vec(i => -vertical[i]) : vertical;
+          neutralAttitude = attitude = gravityAttitude(neutral, attitude);
+        }
         stableSince = time;
       }
       return;
     }
     const delta = sub(filtered, neutral);
-    const gravityRad = (direction: ImuVector) =>
-      Math.atan2(dot(filtered!, direction), dot(filtered!, unit(neutral!)))
-      - Math.atan2(dot(neutral!, direction), length(neutral!));
-    const pitch = calibration.kind === 'gravity' ? gravityRad(calibration.pitch) / (Math.PI / 9)
+    if (calibration.kind === 'gravity') {
+      if (length(filtered) < calibration.magnitude * 0.5) return;
+      attitude = gravityAttitude(filtered, attitude);
+    }
+    const pitch = calibration.kind === 'gravity' ? wrapAngle(attitude.pitch - neutralAttitude.pitch) / 20
       : delta[calibration.pitch.axis] / calibration.pitch.span;
-    const horizontal = calibration.kind === 'gravity' ? gravityRad(calibration.roll) / (Math.PI / 9)
-      : delta[calibration.yaw.axis] / calibration.yaw.span;
-    const rollRaw = calibration.kind === 'gravity' ? (gravityRad(calibration.roll) * 180) / Math.PI
-      : (delta[calibration.roll.axis] / calibration.roll.span) * IMU_MAX_ROLL_DEG;
+    const rollRaw = calibration.kind === 'gravity' ? wrapAngle(attitude.roll - neutralAttitude.roll)
+      : wrapAngle(delta[calibration.roll.axis] / calibration.roll.span * 25);
     const pixel = (amount: number, cap: number) => Math.abs(amount) < 0.08 ? 0 : Math.round(clamp(amount * cap, cap));
-    const roll = Math.abs(rollRaw) < 2 ? 0 : Math.round(clamp(rollRaw, IMU_MAX_ROLL_DEG));
-    const next: MotionOffset = { x: pixel(horizontal, 12), y: pixel(pitch, 8), roll };
+    const roll = Math.abs(rollRaw) < 2 ? 0 : wrapAngle(Math.round(rollRaw));
+    const next: MotionOffset = { x: 0, y: pixel(pitch, 8), roll };
     if (Math.abs(next.x - candidate.x) > 1 || Math.abs(next.y - candidate.y) > 1
-      || Math.abs(roll - (candidate.roll ?? 0)) > 1) {
+      || Math.abs(wrapAngle(roll - (candidate.roll ?? 0))) > 1) {
       stableSince = time;
       candidate = next;
     }
@@ -199,7 +252,7 @@ export function createImuMotion(calibration: ImuCalibration) {
     const distance = Math.max(
       Math.abs(next.x - output.x),
       Math.abs(next.y - output.y),
-      Math.abs(roll - (output.roll ?? 0)),
+      Math.abs(wrapAngle(roll - (output.roll ?? 0))),
     );
     if (time - stableSince < IMU_SETTLE_MS || time - painted < IMU_REPAINT_MS
       || distance < (centered ? 1 : 2)) return;

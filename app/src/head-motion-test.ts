@@ -1,12 +1,11 @@
 import {
   ImuReportPace, RebuildPageContainer, TextContainerProperty, TextContainerUpgrade, type EvenAppBridge,
 } from '@evenrealities/even_hub_sdk';
-import { createImuProbe, IMU_STEP_MS, IMU_STEPS, type ImuCalibration, type ImuVector } from './imu';
+import { createImuProbe, IMU_STEPS, IMU_TARGET_DEG, type ImuCalibration, type ImuStep, type ImuVector } from './imu';
 import { t, type Key } from './i18n';
 
-const prompts = ['imuStill', 'imuUp', 'imuDown', 'imuLeft', 'imuRight', 'imuTiltLeft', 'imuTiltRight'] as const;
-const reading: Record<ReturnType<ReturnType<typeof createImuProbe>['snapshot']>['reading'], Key> = {
-  angles: 'imuAngles', gravity: 'imuGravity', rates: 'imuRates', unknown: 'imuUnknown',
+const prompts: Record<ImuStep, Key> = {
+  still: 'imuStill', neutral: 'imuNeutral', up: 'imuUp', down: 'imuDown', tiltLeft: 'imuTiltLeft', tiltRight: 'imuTiltRight',
 };
 export const IMU_PACES = [
   ImuReportPace.P100, ImuReportPace.P200, ImuReportPace.P300, ImuReportPace.P400, ImuReportPace.P500,
@@ -22,11 +21,12 @@ const native = (content: string, yPosition: number, height: number, isEventCaptu
 type Platform = Pick<EvenAppBridge, 'rebuildPageContainer' | 'textContainerUpgrade'>;
 type Gui = ReturnType<typeof mountHeadMotionTest>;
 
-export function mountHeadMotionTest(doc: Document, toggle: (pace: ImuReportPace) => void) {
+export function mountHeadMotionTest(doc: Document, toggle: (pace: ImuReportPace) => void, initialPace = IMU_PACES[0] as ImuReportPace) {
   const root = doc.getElementById('imu-test');
   if (!root) return;
   const pace = root.querySelector<HTMLSelectElement>('#imu-pace')!;
   const button = root.querySelector<HTMLButtonElement>('#imu-run')!;
+  const results = root.querySelector<HTMLElement>('#imu-test-results')!;
   const status = root.querySelector<HTMLElement>('#imu-status')!;
   const live = root.querySelector<HTMLElement>('#imu-live')!;
   const summary = root.querySelector<HTMLTextAreaElement>('#imu-summary')!;
@@ -36,6 +36,7 @@ export function mountHeadMotionTest(doc: Document, toggle: (pace: ImuReportPace)
   for (const n of IMU_PACES) {
     const option = doc.createElement('option');
     option.value = option.textContent = String(n);
+    option.selected = n === initialPace;
     pace.append(option);
   }
   button.addEventListener('click', () => toggle(IMU_PACES.find(p => p === Number(pace.value)) ?? IMU_PACES[0]));
@@ -44,6 +45,7 @@ export function mountHeadMotionTest(doc: Document, toggle: (pace: ImuReportPace)
     reveal.setAttribute('aria-expanded', String(!summary.hidden));
   });
   copy.addEventListener('click', async () => {
+    feedback.hidden = false;
     try {
       await navigator.clipboard.writeText(summary.value);
       feedback.textContent = t('batteryLogCopied');
@@ -60,12 +62,14 @@ export function mountHeadMotionTest(doc: Document, toggle: (pace: ImuReportPace)
     pace.disabled = on;
   }
   return {
-    status(message: string) { status.textContent = message; },
+    status(message: string) { results.hidden = false; status.textContent = message; },
     start() {
+      results.hidden = false;
       running(true);
       status.textContent = t('imuPreparing');
       live.textContent = '';
       summary.value = feedback.textContent = '';
+      feedback.hidden = true;
       summary.hidden = reveal.hidden = copy.hidden = true;
       reveal.setAttribute('aria-expanded', 'false');
     },
@@ -92,6 +96,7 @@ export function createHeadMotionTest(gui: NonNullable<Gui>, platform: Platform,
   let timer: ReturnType<typeof setInterval> | undefined;
   let start = 0;
   let probe: ReturnType<typeof createImuProbe> | undefined;
+  let refused = false;
 
   function stop(message = t('imuStopped'), report?: string) {
     if (stopped) return;
@@ -107,7 +112,7 @@ export function createHeadMotionTest(gui: NonNullable<Gui>, platform: Platform,
   function tick() {
     if (stopped || !probe) return;
     const now = performance.now();
-    const step = probe.stepAt(now);
+    const { step, angle, seconds } = probe.advance(now);
     const snap = probe.snapshot();
     const { count, latest, hz, still } = snap;
     const numbers = `X / Y / Z  ${compact(latest)}\n${hz.toFixed(1)} Hz  ·  n=${count}`;
@@ -117,25 +122,31 @@ export function createHeadMotionTest(gui: NonNullable<Gui>, platform: Platform,
       `${t('imuJitter')}  ${compact(still.jitter)}`,
     ] : [];
     if (step >= IMU_STEPS.length || (!count && now - start >= 3600)) {
-      const message = count ? t(reading[snap.reading]) : t('imuNoEvents');
+      const message = !count ? t(refused ? 'imuRejected' : 'imuNoEvents')
+        : t(snap.neutralDrift ? 'imuDrift' : snap.calibration ? 'imuGravity' : 'imuUnknown');
       gui.update(message, [numbers, ...stillLines].join('\n'));
       const calibration = snap.calibration;
-      const positiveAxes = calibration?.kind === 'angles'
-        ? ([[1, calibration.pitch], [4, calibration.yaw], [6, calibration.roll]] as const)
-          .map(([step, { axis, span }]) => `${t(prompts[step])} → ${'XYZ'[axis]}${span > 0 ? '+' : '−'}`)
-        : calibration?.kind === 'gravity' ? [`|g| ≈ ${calibration.magnitude.toFixed(3)}`] : [];
+      const steps = snap.held.map((s, i) => {
+        const delta = i % 2 ? snap.excursions?.[Math.floor(i / 2)] : undefined;
+        const drift = snap.neutralDrift?.find(d => d.step === i);
+        return `${i + 1}. ${t(prompts[IMU_STEPS[i]], IMU_TARGET_DEG)}  ${compact(s?.mean)}  n=${s?.count ?? 0}`
+          + (delta ? `  Δ ${compact(delta)}` : '') + (drift ? `  ⚠ ${drift.degrees.toFixed(1)}°` : '');
+      });
       const report = [
-        `${t('imuTitle')}  P${pace}`, numbers, message, ...positiveAxes, ...stillLines,
-        'X / Y / Z',
-        ...snap.held.map((s, i) => `${t(prompts[i])}  ${compact(s?.mean)}  n=${s?.count ?? 0}`),
+        `${t('imuTitle')}  P${pace}`, numbers, message, ...stillLines,
+        `${t('imuNeutralMean')}  ${compact(snap.neutral)}`,
+        ...(calibration ? [`|g| ≈ ${calibration.magnitude.toFixed(3)}`] : []),
+        'X / Y / Z', ...steps,
       ].join('\n');
       finish(message, report, snap.calibration);
       return;
     }
-    const prompt = `${step + 1}/${IMU_STEPS.length}  ${t(prompts[step])}`;
-    const seconds = Math.ceil(((step + 1) * IMU_STEP_MS - (now - start)) / 1000);
-    gui.update(`${prompt}  ·  ${seconds}s`, [numbers, ...stillLines].join('\n'));
-    const content = `${prompt}\n${numbers}`;
+    const target = step % 2 ? IMU_TARGET_DEG : 0;
+    const prompt = `${step + 1}/${IMU_STEPS.length}  ${t(prompts[IMU_STEPS[step]], IMU_TARGET_DEG)}`;
+    const filled = Math.round(10 * Math.min(1, Math.max(0, target ? angle / target : 1 - angle / IMU_TARGET_DEG)));
+    const progress = `${Math.round(angle)}° / ${target}°  [${'#'.repeat(filled)}${'-'.repeat(10 - filled)}]`;
+    gui.update(`${prompt}  ·  ${seconds}s`, [progress, numbers, ...stillLines].join('\n'));
+    const content = `${prompt}\n${progress}\n${numbers}`;
     if (writing || content === previousLine) return;
     writing = true;
     previousLine = content;
@@ -155,7 +166,7 @@ export function createHeadMotionTest(gui: NonNullable<Gui>, platform: Platform,
         if (stopped) return;
         if (!shown) { finish(t('imuUnavailable')); return; }
         enabling = true;
-        if (await control(pace).catch(() => false) === false) {
+        try { refused = await control(pace) === false; } catch {
           if (!stopped) finish(t('imuRejected'));
           return;
         }
