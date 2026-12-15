@@ -1,6 +1,6 @@
 # HUD Watch bridge API v1
 
-Updated: 2026-12-13 UTC
+Updated: 2026-12-15 UTC
 
 The HUD Desk bridge serves smaller JSON responses for the Garmin Connect IQ app at `https://<pc>.<tailnet>.ts.net:8443`. On the watch, Garmin Connect sends requests from the phone over Tailscale. The simulator sends them from the PC. Every `/api/watch/*` request on the main bridge, including CORS preflight, must pass the bridge's configured private-host gate. The public relay does not serve these routes. A request that carries `Tailscale-Funnel-Request` (any value) is outside the gate (`403 private-route`), like `cf-ray` today, so a misconfigured Funnel on the private port cannot open mail, chat, coding or the watch routes.
 
@@ -23,10 +23,12 @@ Summary JSON is at most 160 bytes. An inline PNG answer from `POST /api/watch/ch
 ### `GET /api/watch/hello`
 
 ```json
-{ "ok": true, "v": 1, "bridge": "<BRIDGE_VERSION>", "coding": true, "chat": true, "transcribe": true, "langs": ["en", "yue", "auto"] }
+{ "ok": true, "v": 1, "bridge": "<BRIDGE_VERSION>", "coding": true, "chat": true, "chatReply": true, "chatReact": true, "transcribe": true, "langs": ["en", "yue", "auto"] }
 ```
 
 `coding` reports Orca listing availability, `chat` reports Beeper account access, and `transcribe` is true when at least one language is available. `langs` lists the configured speech paths that pass setup checks. FunASR checks its models when it starts, so an inference failure can still return 503.
+
+`chatReply` and `chatReact` indicate that the configured Beeper module supports the corresponding watch routes. Show each action only when its flag and `chat` are true. Older bridges omit both flags.
 
 ### `GET /api/watch/summary`
 
@@ -229,6 +231,14 @@ Send `{ "id": "<chat id>", "msg": "<message id>" }`. The response includes `text
 
 Send `{ "id": "<chat id>", "text": "<message>" }`. The trimmed text must contain 1 to 2,000 UTF-16 code units. The response is `{ "ok": true }`.
 
+### `POST /api/watch/chat/reply`
+
+Send `{ "id": "<chat id>", "msg": "<message id>", "text": "<reply>" }` to quote the selected message. Use the IDs from the chat response verbatim and the same trimmed text limit as `chat/send`. The bridge sends `{ "text": "<reply>", "replyToMessageID": "<message id>" }` to Beeper's `POST /v1/chats/{chatID}/messages`. The response is `{ "ok": true }` once Beeper returns a pending message ID. Keep the reply action on this route so it always carries the quote.
+
+### `POST /api/watch/chat/react`
+
+Send `{ "id": "<chat id>", "msg": "<message id>", "key": "👍" }`. The allowed keys in picker order are 👍 🙏 🙂 😄 😂 😉 😢 😭. Any other key returns 400 `bad-request`. The bridge sends `{ "reactionKey": "<key>" }` to Beeper's `POST /v1/chats/{chatID}/messages/{messageID}/reactions`. The response is `{ "ok": true }` once Beeper confirms it queued the reaction.
+
 ### `POST /api/watch/chat/read`
 
 Send `{ "id": "<chat id>" }`. The response is `{ "ok": true }`.
@@ -306,6 +316,7 @@ All watch errors use the HTTP status and `{ "ok": false, "error": "<code>" }`. D
 
 - Auth & gate: `401 unauthorized`, `403 private-route`, `404 not-found`, `413 too-large`, `502 response-too-large`.
 - Chat & photos: `404 photo-unavailable`, `502 image-failed`, `503 chat-unavailable`, `503 images-unavailable`, plus Beeper error statuses and codes (such as `409 chat-read-only`, `502 beeper-response`, `502 beeper-network`, `503 beeper-stale`).
+- Chat replies and reactions: `409 chat-read-only` when the cached chat is read-only, `502 send-uncertain` when Beeper may have queued the write without a usable acknowledgement, and `503 chat-unavailable` when the Beeper module is unconfigured. Reload the chat before attempting another write after `send-uncertain`. The bridge and watch must never retry it automatically.
 - Dictation: `400 lang-unsupported`, `413 too-large`, `415 bad-audio`, `503 voice-unavailable`.
 
 ## Logs and fixtures
@@ -328,3 +339,4 @@ The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtu
 - Explicit Coding write/read error codes and >= 500 reason logging (2026-12-11, additive v1): `409 terminal-closed`, `409 read-only`, `502 send-uncertain` (must not auto-resend), `503 orca-unavailable`. Watch reason logs use the `/api/diag/page` character allowlist and a 200-character cap.
 - Dictation uploads (2026-12-11, additive v1) add the part route, the final upload query fields and `bytes` on transcribe responses where the recording length is known.
 - Inline chat photos (2026-12-13, additive v1) accept `png: 454` or `png: 320` to deliver an indexed PNG in the authenticated POST response.
+- Quoted chat replies and reactions (2026-12-15, additive v1) add the `chatReply` and `chatReact` flags and separate authenticated POST routes.

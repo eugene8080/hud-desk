@@ -108,8 +108,17 @@ async function serve(t, options = {}) {
       if (url.pathname === '/v1/chats') return Response.json(options.chatList ? await options.chatList(url, chats) : { items: chats });
       if (url.pathname === '/v1/chats/chat-2/messages' && init.method === 'GET') return Response.json({ items: [...messages].reverse() });
       if (url.pathname === '/v1/chats/chat-2/messages' && init.method === 'POST') {
-        writes.push(['chat', JSON.parse(init.body)]);
+        const body = JSON.parse(init.body);
+        if (Object.hasOwn(body, 'replyToMessageID')) {
+          writes.push(['reply', url.pathname, body]);
+          return options.chatWrite ? options.chatWrite('reply') : Response.json({ pendingMessageID: 'fixture-pending' });
+        }
+        writes.push(['chat', body]);
         return Response.json({ pendingMessageID: 'fixture-pending' });
+      }
+      if (url.pathname === '/v1/chats/chat-2/messages/%24fixture%3Aexample.test/reactions' && init.method === 'POST') {
+        writes.push(['react', url.pathname, JSON.parse(init.body)]);
+        return options.chatWrite ? options.chatWrite('react') : Response.json({ success: true });
       }
       if (url.pathname === '/v1/assets/serve' && init.method === 'GET') {
         const id = url.searchParams.get('url').replace('mxc://example.org/', '');
@@ -170,7 +179,8 @@ async function serve(t, options = {}) {
 test('watch key stores only a hash and rotation and revocation take effect on a running bridge', async t => {
   const { get, request, key, keyFile, keys, logs } = await serve(t, { watch: { ffmpeg: () => 'fixture-decoder' } });
   assert.deepEqual((await get('hello')).data, {
-    ok: true, v: 1, bridge: BRIDGE_VERSION, coding: true, chat: true, transcribe: true, langs: ['en', 'yue', 'auto'],
+    ok: true, v: 1, bridge: BRIDGE_VERSION, coding: true, chat: true, chatReply: true, chatReact: true,
+    transcribe: true, langs: ['en', 'yue', 'auto'],
   });
   assert.equal((await get('hello', { bearer: PAIR })).status, 200);
   assert.equal((await get('hello', { bearer: '' })).status, 401);
@@ -488,6 +498,89 @@ test('watch chat list, message page, transcription and writes use bounded fixtur
   assert(!logs.join('\n').includes('Fixture message'));
   assert(!logs.join('\n').includes('voice note'));
   assert(!logs.join('\n').includes('海'));
+});
+
+test('watch quotes the selected message and sends only the offered reactions', async t => {
+  const { post, writes, logs } = await serve(t);
+  const target = { id: 'chat-2', msg: '$fixture:example.test' };
+  const text = 'Private fixture reply 😀';
+  const keys = ['👍', '🙏', '🙂', '😄', '😂', '😉', '😢', '😭'];
+  const reply = { ...target, text: `  ${text}  ` };
+  assert.equal((await post('chat/reply', reply, { bearer: '' })).status, 401);
+  assert.equal((await post('chat/react', { ...target, key: keys[0] }, { host: 'public.example.test' })).status, 403);
+  for (const [route, input] of [
+    ['reply', { ...reply, id: 'chat/2' }],
+    ['reply', { ...reply, msg: '' }],
+    ['reply', { ...reply, msg: 'bad msg' }],
+    ['reply', { ...reply, text: ' ' }],
+    ['reply', { ...reply, text: '😀'.repeat(1001) }],
+    ['reply', { ...reply, extra: true }],
+    ['react', { ...target, msg: '..', key: keys[0] }],
+    ['react', { ...target, key: '👍🏽' }],
+    ['react', { ...target, key: ['👍'] }],
+    ['react', { ...target, extra: true }],
+  ]) {
+    const result = await post(`chat/${route}`, input);
+    assert.equal(result.status, 400);
+    assert.deepEqual(result.data, error('bad-request'));
+  }
+  assert.deepEqual(writes, []);
+  assert.deepEqual((await post('chat/reply', reply)).data, { ok: true });
+  for (const key of keys) assert.deepEqual((await post('chat/react', { ...target, key })).data, { ok: true });
+  assert.deepEqual(writes, [
+    ['reply', '/v1/chats/chat-2/messages', { text, replyToMessageID: target.msg }],
+    ...keys.map(reactionKey => ['react', '/v1/chats/chat-2/messages/%24fixture%3Aexample.test/reactions', { reactionKey }]),
+  ]);
+  for (const privateValue of [text, target.id, target.msg, ...keys]) assert(!logs.join('\n').includes(privateValue));
+});
+
+test('watch reply and react refuse read-only chats and report uncertain writes without replay', async t => {
+  let readOnly = false;
+  let answer = () => { throw new Error('fixture transport error with private data'); };
+  const { get, post, writes, logs } = await serve(t, {
+    chatList: (_url, chats) => ({ items: chats.map(row => ({ ...row, isReadOnly: readOnly })) }),
+    chatWrite: () => answer(),
+  });
+  const target = { id: 'chat-2', msg: '$fixture:example.test' };
+  const reply = () => post('chat/reply', { ...target, text: 'Private fixture reply' });
+  const react = () => post('chat/react', { ...target, key: '👍' });
+  for (const fixture of [answer, () => new Response('private payload'), () => Response.json({ success: false }),
+    () => Response.json({ private: 'private response' }, { status: 502 })]) {
+    answer = fixture;
+    const count = writes.length;
+    for (const send of [reply, react]) {
+      const response = await send();
+      assert.equal(response.status, 502);
+      assert.deepEqual(response.data, error('send-uncertain'));
+    }
+    assert.equal(writes.length, count + 2);
+  }
+  assert(logs.includes('[watch] /api/watch/chat/reply 502 error=send-uncertain reason=send-uncertain'));
+  assert(logs.includes('[watch] /api/watch/chat/react 502 error=send-uncertain reason=send-uncertain'));
+  assert(!logs.join('\n').toLowerCase().includes('private'));
+  readOnly = true;
+  assert.equal((await get('chats')).status, 200);
+  const count = writes.length;
+  for (const send of [reply, react]) {
+    const response = await send();
+    assert.equal(response.status, 409);
+    assert.deepEqual(response.data, error('chat-read-only'));
+  }
+  assert.equal(writes.length, count);
+});
+
+test('watch reply and react capabilities are false without a Beeper module', async t => {
+  const { get, post, writes } = await serve(t, { beeperConfig: false });
+  const hello = (await get('hello')).data;
+  assert.equal(hello.chatReply, false);
+  assert.equal(hello.chatReact, false);
+  const target = { id: 'chat-2', msg: '$fixture:example.test' };
+  for (const [route, input] of [['reply', { ...target, text: 'Fixture reply' }], ['react', { ...target, key: '👍' }]]) {
+    const response = await post(`chat/${route}`, input);
+    assert.equal(response.status, 503);
+    assert.deepEqual(response.data, error('chat-unavailable'));
+  }
+  assert.deepEqual(writes, []);
 });
 
 test('watch puts pinned chats from all Beeper pages first, after network filtering and before the cap', async t => {

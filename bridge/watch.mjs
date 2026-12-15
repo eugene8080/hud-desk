@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { stripVTControlCharacters } from 'node:util';
 import { articlePlainText } from '../app/src/chat-article.mjs';
-import { BeeperError } from './beeper.mjs';
+import { BeeperError, WATCH_REACTION_KEYS } from './beeper.mjs';
 import { BRIDGE_VERSION } from './version.mjs';
 import { WatchError, WATCH_AUDIO_BYTES } from './watch-audio.mjs';
 import { INLINE_PNG_BYTES, parseCrop, PHOTO_PATH } from './watch-photo.mjs';
@@ -400,7 +400,8 @@ export function createWatch({
   return {
     'GET /api/watch/hello': async () => {
       const [coding, chatOn, langs] = await Promise.all([codingAvailable(), chat?.watchAvailable() ?? false, availableLanguages()]);
-      return { ok: true, v: 1, bridge: BRIDGE_VERSION, coding, chat: chatOn, transcribe: langs.length > 0, langs };
+      return { ok: true, v: 1, bridge: BRIDGE_VERSION, coding, chat: chatOn,
+        chatReply: Boolean(chat?.watchReply), chatReact: Boolean(chat?.watchReact), transcribe: langs.length > 0, langs };
     },
     'GET /api/watch/summary': summary,
     'GET /api/watch/coding': async () => {
@@ -568,6 +569,18 @@ export function createWatch({
     },
     'POST /api/watch/chat/send': (_params, input) =>
       chatCall('POST /api/chat/send', null, { chatId: id(input.id), text: messageText(input.text) }),
+    'POST /api/watch/chat/reply': (_params, input) => {
+      const chatId = id(input.id), messageId = id(input.msg), text = messageText(input.text);
+      if (Object.keys(input).length !== 3) throw badRequest();
+      if (!chat?.watchReply) throw new WatchError('chat-unavailable', 503);
+      return chat.watchReply(chatId, messageId, text);
+    },
+    'POST /api/watch/chat/react': (_params, input) => {
+      const chatId = id(input.id), messageId = id(input.msg);
+      if (Object.keys(input).length !== 3 || !WATCH_REACTION_KEYS.includes(input.key)) throw badRequest();
+      if (!chat?.watchReact) throw new WatchError('chat-unavailable', 503);
+      return chat.watchReact(chatId, messageId, input.key);
+    },
     'POST /api/watch/chat/read': (_params, input) =>
       chatCall('POST /api/chat/read', null, { chatId: id(input.id) }),
     [`POST ${AUDIO_PART_PATH}`]: async (params, audio, timing) => {
