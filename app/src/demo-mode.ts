@@ -33,9 +33,10 @@ export type PairingStore = {
 // a demo switch must not turn the warning back on). tests/key-awake.test.mjs checks the
 // names against those modules.
 // reader-tab: the Reader list's Saved/News/PC selection (2026-12-07); shared so a demo switch keeps it.
-export const SHOW_UNRELEASED_HUD_STYLES_KEY = 'show-unreleased-hud-styles';
+export const HUD_LICENCE_KEY = 'hud-licence';
+export const HUD_LICENCE_PICKS_KEY = 'hud-licence-picks';
 export const SHARED_PREF_KEYS: readonly string[] = [
-  'phone-theme', 'phone-key-awake', 'phone-key-warn', 'reader-tab', SHOW_UNRELEASED_HUD_STYLES_KEY,
+  'phone-theme', 'phone-key-awake', 'phone-key-warn', 'reader-tab', HUD_LICENCE_KEY, HUD_LICENCE_PICKS_KEY,
 ];
 
 // Bind a store to one mode so delayed writes still land in the namespace that started them.

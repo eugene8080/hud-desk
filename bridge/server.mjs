@@ -24,6 +24,9 @@ import { leaveOnStop } from './lifecycle.mjs';
 import { createWakeWord, MAX_WAKE_WORD_BYTES, WakeWordError } from './wake-word.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 import { createAi, createItemContext } from './ai-chat.mjs';
+import { createMailContext } from './ai-mail.mjs';
+import { createMailMcp } from './ai-mail-mcp.mjs';
+import { runInWorker } from './reader-worker.mjs';
 import { createCalendar } from './calendar.mjs';
 import { createHud } from './hud.mjs';
 import { AiError } from './ai-engines.mjs';
@@ -439,8 +442,15 @@ export function createBridge({
   // npm run calendar:connect. Tests pass aiOptions.calendar (a module with stubbed Google, or null for none).
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
   const hud = createHud({ calendar, coding: { listThreads, readHistory } });
+  // Mail and messages in AI Chat (2026-12-15, bridge/ai-mail.mjs): read-only search of the Email module's mailboxes
+  // and Beeper, with a localhost MCP server for the CLI engines. PDF text through the Reader's worker conversion.
+  // Tests pass aiOptions.mailContext (or null for none).
+  const mailContext = aiOptions && ('mailContext' in aiOptions ? aiOptions.mailContext : (mail || chat) ? createMailContext({
+    mail, chat, mcp: createMailMcp({ version: BRIDGE_VERSION }),
+    pdfText: bytes => runInWorker('pdfText', { bytes }, { timeoutMs: 60_000 }),
+  }) : null);
   const ai = aiOptions && createAi({ readerConfig, localAgents: localAgentsConfig,
-    queue: imaging.modelQueue, context: createItemContext({ reader, mail, chat }), ...aiOptions, calendar });
+    queue: imaging.modelQueue, context: createItemContext({ reader, mail, chat }), ...aiOptions, calendar, mailContext });
   const aiCloudModel = async (engine, modality) => {
     if (!ai?.modelForModality) {
       return { model: null, supports: false, why: 'AI Chat is not available.' };
@@ -664,7 +674,7 @@ export function createBridge({
   const keptChatFeatures = chat?.features ? keptValue(() => chat.features(), 60_000) : null;
   const keptCloudProxy = reader ? keptValue(() => reader.cloudProxy(), 30_000) : null;
   const capabilities = async () => {
-    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo, readerNews] = await Promise.all([
+    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo, readerNews, evenAgentOn] = await Promise.all([
       keptImageRead(),
       ai ? ai.available().catch(() => []) : Promise.resolve([]),
       orcaKnown(),
@@ -672,6 +682,7 @@ export function createBridge({
       keptCloudProxy ? keptCloudProxy() : Promise.resolve(undefined),
       markets ? markets.capabilities().catch(() => null) : Promise.resolve(null),
       reader?.newsFeeds().catch(() => 0),
+      evenAgent ? evenAgent.configured() : Promise.resolve(false),
     ]);
     return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
       // localCloudAi (2026-12-05): GET/POST /api/local-cloud-ai (Local or cloud AI in phone Settings).
@@ -687,10 +698,15 @@ export function createBridge({
       // aiCalendar (2026-12-02): GET/POST /api/ai/calendar, a chat's Calendar switch and the event review routes.
       // Bridges before it omit the field, and the app offers no Calendars section or Calendar switch.
       ...(ai?.calendar && { aiCalendar: true }),
+      // aiMail (2026-12-15): a chat's Mail and messages switch (POST /api/ai/chats/<id>/mail) and its Settings default.
+      ...(ai?.mail && { aiMail: true }),
       // hudAgenda (2026-12-11): GET /api/hud/agenda (the HUD home's agenda list, bridge/hud.mjs). Bridges before it omit
       // the field, and the HUD dims its agenda list.
       ...(hud.routes['GET /api/hud/agenda'] && { hudAgenda: true }),
       hudCodingMessages: true,
+      // evenAgent (2026-12-15; bridge/even-agent.mjs): the private Hey Even pilot has a key. Absent otherwise and on
+      // bridges before it; the glasses' '?' voice page then leaves out the Hey Even section.
+      ...(evenAgentOn && { evenAgent: true }),
       orca: orcaOn, codingBoard: !!(orcaOn && orcaClient.readBoardWorkspaces), localAgents: agents.capabilities(),
       // search (2026-12-02; bridge/search.mjs): the modules whose content Enter on a list's Ctrl+F query can
       // search (GET /api/<module>/search). Bridges before it omit the field; the app then says to update the

@@ -140,7 +140,7 @@ test('private routes use only the dedicated hashed key and support immediate rot
   const replacement = await key.replace();
   assert.equal((await call(MODELS)).status, 401);
   assert.equal((await call(MODELS, { headers: { authorization: 'Bearer ' + replacement } })).status, 200);
-  assert.match(reply(await ask('and from Nora?', { authorization: 'Bearer ' + replacement })), /Ask for unread/);
+  assert.match(reply(await ask('and from Nora?', { authorization: 'Bearer ' + replacement })), /^Try: "catch me up on messages"/);
   await key.revoke();
   assert.equal((await call(MODELS, { headers: { authorization: 'Bearer ' + replacement } })).status, 404);
 });
@@ -189,7 +189,7 @@ test('Beeper and Gmail use read routes only and logs contain no questions, names
   assert.ok(gmailCalls.some(call => call.q === 'from:"nora@example.com"'));
   now += 120_000;
   const before = fixture.calls.length + gmailCalls.length;
-  assert.match(reply(await ask('and from Nora Example?')), /Ask for unread/);
+  assert.match(reply(await ask('and from Nora Example?')), /^Try: "catch me up on messages"/);
   for (const utterance of ['send a reply to Nora', 'mark the chat read', 'forward an email to Nora', 'delete all messages']) {
     assert.match(reply(await ask(utterance)), /Replying and other changes are unavailable/);
   }

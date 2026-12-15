@@ -12,7 +12,9 @@ The foreground simulator check uses `ORCA_GLASS_WAKE_FOREGROUND=1` with `scripts
 
 | Navigation | Actions on the current view |
 | --- | --- |
-| Coding, Email, Messaging, Reader, AI Chat, Markets, Back to HUD or HUD | Next, Previous, New chat, Refresh, Select N or N, Page N, N percent |
+| Coding, Email, Messaging, Open Reader, AI Chat, Markets, Go home (or Back to HUD), Back, Next module, Previous module, Open menu, Recent, Voice commands | Next, Previous, New chat, Refresh page, Number N, Select N or N, Page N, N percent, Archive mail and Star this mail (an open mail), Stop listening |
+
+The glasses' **?** page lists every command on its second page, generated from the same table as the matcher (**Commands** opens it). The 2026-12-15 additions, the short-versus-longer phrase measurement (why "go home" and "stop listening" are shown) and the keyboard-to-voice review are in [voice-commands.md](voice-commands.md).
 
 New chat opens a new AI Chat with the configured default. Say **AI Chat** for that module and **Messaging** for messages. Earlier forms such as **Open Coding** and **Next page** still work. Commands can tolerate one small spelling error in a longer word. The app matches the whole phrase and accepts no dictated messages or arbitrary actions as wake commands.
 
@@ -24,7 +26,7 @@ Numbers follow the visible rows, including the individual Reader tabs, the in-ap
 
 Every glasses screen gives Jarvis one fixed home so listening, live transcripts, confirmations and errors update in place without floating boxes or shifting page content:
 
-- **Module lists, Reader paper headline lists, Action Menu and pickers (Native and pixel fonts):** the Row 0 middle slot, temporarily replacing the centred app title while Jarvis is on while keeping the left action and right count or Demo status intact.
+- **Module lists, Reader paper headline lists, Action Menu and pickers (Native and pixel fonts):** the Row 0 middle slot, temporarily replacing the centred app title while Jarvis is on while keeping the left action and right count or Demo status intact. The module strip takes the full row, so Jarvis stays hidden while the strip is open and the selected module loads. Listening continues. A wake closes the strip before showing the caption and numbered targets.
 - **Text pages (Reader documents, Coding replies, Email and Messaging threads, AI Chat answers in Native and pixel fonts) and Markets detail:** the bottom status bar to the left of `Pg X/Y`, leaving body text and charts untouched.
 - **HUD Home:** a style-matched instrument panel for each of the seven HUD styles (`Vector Ledger`, `Capital Maven`, `Archival Index`, `Smoked Optics`, `Phosphor Strata`, `Veil Meridian`, `Prism Chassis`) confined to the top panel tiles (`fine-0` and `fine-1`), outside the `keepClear` band, outline-only in Night mode, and keeping fixed outer bounds across Text size `Normal`, `Large` and `Larger`.
 

@@ -98,8 +98,13 @@ async function atomic(file, text) {
 
 // calendar (2026-12-02, bridge/calendar.mjs): the Google Calendar module, or null. A chat carries the calendar only
 // while its own Calendar switch is on (record.calendar); only standalone chats use the 'New chats' default.
+// mailContext (2026-12-15, bridge/ai-mail.mjs createMailContext): mail and Beeper search for AI Chat, or null. A chat
+// carries it only while its own Mail and messages switch is on (record.mail); new standalone chats start with the
+// Settings default (settings.mailNewChats, off unless the user turns it on).
+// Engines that get the mail tools (MCP for the CLIs, function calling for OpenRouter); the others use the pre-step only.
+const MAIL_TOOL_ENGINES = new Set(['claude', WORKSPACE_ENGINE, 'codex', 'openrouter']);
 export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.now, context, provider, calendar = null,
-  workspaceEnv = process.env,
+  mailContext = null, workspaceEnv = process.env,
   // Tests pass a short engineCacheMs so SWR age can be exercised without a 10 s sleep.
   engineCacheMs = 10_000, firstEnginesMs = 8_000, ...engineOptions }) {
   const engines = provider ?? createAiEngines({ ...engineOptions, workspaceEnv });
@@ -254,7 +259,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   async function phoneSettings() {
     // Fresh: key files and ollamaWebNeedsCredits can change without a cache invalidate (a turn sets the
     // credit flag; a PC key file can change on disk). Capabilities still uses the SWR path via available().
-    const result = { ...await engineSettings({ fresh: true }), claudeWorkspace: configuredWorkspace() };
+    const result = { ...await engineSettings({ fresh: true }), claudeWorkspace: configuredWorkspace(),
+      ...(mailContext?.available() && { mail: { available: true, newChats: settings.mailNewChats === true } }) };
     const codex = result.engines.find(engine => engine.id === 'codex');
     if (!codex) return result;
     const latest = new Map();
@@ -308,7 +314,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       } : {}) };
     return { ...fields, unread: isUnread(record), working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
       files,
-      ...(run ? { pending: run.text, ...(run.calendar && { pendingCalendar: true }), ...(run.progress && { progress: run.progress }),
+      ...(run ? { pending: run.text, ...(run.calendar && { pendingCalendar: true }), ...(run.mail && { pendingMail: true }),
+        ...(run.progress && { progress: run.progress }),
         ...(run.toolStatus && { toolStatus: run.toolStatus }) }
         : error ? { error: safeAiFailure({ code: error }), ...(safe && { quota: safe }),
           ...(error === 'context too large' && size && { size }) } : {}) };
@@ -320,7 +327,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     if (session && !session.transcript && !result.working) {
       result.files.transcript = transcriptFolder(await workspaceTranscript(projects, session.folder, session.sessionId));
     }
-    return { ...result, ...(calendar && { calendarAvailable: await calendar.available() }) };
+    return { ...result, ...(calendar && { calendarAvailable: await calendar.available() }),
+      ...(mailContext && { mailAvailable: mailContext.available() }) };
   };
   async function chatEngine(input, usePreset = false) {
     // Fresh probe: capabilities may serve a stale "available"; generation must not pick a wrong engine.
@@ -340,12 +348,16 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   async function create(input) {
     const choice = await chatEngine(input, true);
     if (input.calendar !== undefined && typeof input.calendar !== 'boolean') throw bad();
+    if (input.mail !== undefined && typeof input.mail !== 'boolean') throw bad();
     const item = itemRef(input.item);
     const title = item ? (await context(item, singleLine(input.title))).title : '';
     const withCalendar = Boolean(calendar && !item &&
       (input.calendar === undefined ? await calendar.startsOn() : input.calendar && await calendar.available()));
+    // Mail and messages (2026-12-15): like Calendar, only standalone chats take the Settings default.
+    const withMail = Boolean(mailContext?.available() && !item &&
+      (input.mail === undefined ? settings.mailNewChats === true : input.mail));
     const record = { id: randomUUID(), item, title: singleLine(title), ...choice,
-      updatedAt: now(), history: [], ...(withCalendar && { calendar: true }) };
+      updatedAt: now(), history: [], ...(withCalendar && { calendar: true }), ...(withMail && { mail: true }) };
     await save(record);
     return detailFor(record);
   }
@@ -371,14 +383,15 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     // The user's time zone: the phone's, which the app sends with each question; the PC's for older apps.
     const zone = validZone(input.timeZone) ?? pcZone();
     const withCalendar = Boolean(record.calendar && calendar);
-    const run = { text, startedAt: now(), calendar: withCalendar };
+    const withMail = Boolean(record.mail && mailContext?.available());
+    const run = { text, startedAt: now(), calendar: withCalendar, mail: withMail };
     const webEnabled = settings.webSearch?.[record.engine] !== false;
     const workspaceConfig = configuredWorkspace();
     pending.set(id, run);
     // The send acknowledgement is immediate. Polling works on both private HTTP and the relay,
     // even when an engine or the local GPU queue takes longer than the request timeout.
     void (async () => {
-      let size, turn;
+      let size, turn, mailTurn;
       // Summary work is isolated until the turn saves against the latest record.
       let document = record.longDocument && { ...record.longDocument };
       try {
@@ -401,7 +414,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const source = record.item ? document?.text ?? (await context(record.item, record.title)).text : null;
         // Read fresh for every turn (cached a minute in bridge/calendar.mjs): never stored in the chat file.
         const calendarText = withCalendar ? await calendar.context({ zone, at: now() }) : null;
-        const question = { role: 'user', content: text, ...(withCalendar && { calendar: true }) };
+        const question = { role: 'user', content: text, ...(withCalendar && { calendar: true }), ...(withMail && { mail: true }) };
         const history = [...record.history, question];
         let workspace;
         if (record.engine === WORKSPACE_ENGINE) {
@@ -421,10 +434,17 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
           const connectors = workspaceConfig.connectors;
           workspace = { folder: cwd, sessionId, transcript, connectors };
         }
+        // Searched fresh for every turn (bridge/ai-mail.mjs): never stored in the chat file. save_attachment is offered
+        // only to Claude (workspace), into its working folder.
+        if (withMail) {
+          mailTurn = await mailContext.turn({ engine: record.engine, question: text,
+            folder: workspace?.folder ?? null, toolEngine: MAIL_TOOL_ENGINES.has(record.engine) });
+        }
         turn = { id: record.engine, model: record.model, key: keyForTurn, source, webEnabled,
           ...(record.effort && { effort: record.effort }),
           ...(record.item?.kind === 'reader' && { quietDiagnostics: true }),
           ...(calendarText && { calendar: { text: calendarText.text, rules: calendarText.rules } }),
+          ...(mailTurn && { mail: mailTurn }),
           ...(credits && { setOllamaWebNeedsCredits: needed => { credits.needed = needed; } }),
           history: history.slice(workspace?.transcript ? record.claudeWorkspace.historyCount : 0)
             .map(message => ({ role: message.role, content: engineContent(message) })),
@@ -446,7 +466,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
             throw tooLarge(size);
           }
         }
-        answer ??= await engines.answer(turn);
+        try { answer ??= await engines.answer(turn); }
+        finally { mailTurn?.summary(); }
         let claudeWorkspace;
         if (workspace) {
           const transcript = await workspaceTranscript(projects, workspace.folder, workspace.sessionId);
@@ -545,6 +566,20 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     });
     return detailFor(next);
   }
+  // POST /api/ai/chats/<id>/mail { on } (2026-12-15): the chat's Mail and messages switch (the glasses' long-press
+  // menu). It applies to the next question.
+  async function setChatMail(id, input) {
+    recordOf(id);
+    if (!input || typeof input !== 'object' || typeof input.on !== 'boolean' || Object.keys(input).length !== 1) throw bad();
+    if (input.on && !mailContext?.available()) throw new AiError('mail unavailable', 409);
+    const next = await serial(id, async () => {
+      const { mail: _old, ...rest } = recordOf(id);
+      const changed = input.on ? { ...rest, mail: true } : rest;
+      await save(changed);
+      return changed;
+    });
+    return detailFor(next);
+  }
   const eventOf = (id, eventId) => recordOf(id).history.find(message => message.role === 'assistant' && message.event?.id === eventId)?.event;
   const saveEvent = (id, eventId, patch) => serial(id, async () => {
     const latest = recordOf(id);
@@ -590,6 +625,9 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       const efforts = input.efforts;
       const webSearch = input.webSearch;
       const workspace = input.claudeWorkspace;
+      // mailNewChats (2026-12-15): Settings > AI Chat > Mail and messages in new chats.
+      const mailNewChats = input.mailNewChats;
+      if (mailNewChats !== undefined && typeof mailNewChats !== 'boolean') throw bad();
       if (workspace !== undefined && (!workspace || typeof workspace !== 'object' || Array.isArray(workspace) ||
           Object.keys(workspace).some(key => key !== 'folder' && key !== 'connectors') ||
           (workspace.folder !== undefined && workspace.folder !== null && !validWorkspaceFolder(workspace.folder)) ||
@@ -619,8 +657,9 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const nextKey = input[KEY_FIELDS[id]];
         if (nextKey !== undefined && nextKey !== null && !validKey(nextKey)) throw bad();
       }
-      if (models || webSearch || efforts || workspace) {
-        const next = { ...settings, ...models, ...(webSearch && { webSearch: { ...settings.webSearch, ...webSearch } }) };
+      if (models || webSearch || efforts || workspace || mailNewChats !== undefined) {
+        const next = { ...settings, ...models, ...(webSearch && { webSearch: { ...settings.webSearch, ...webSearch } }),
+          ...(mailNewChats !== undefined && { mailNewChats }) };
         if (workspace) next.claudeWorkspace = { ...settings.claudeWorkspace, ...workspace };
         if (efforts || settings.efforts) {
           next.efforts = { ...settings.efforts, ...efforts };
@@ -716,7 +755,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   function routeFor(method, path) {
     const fixed = routes[method + ' ' + path];
     if (fixed) return wrap(fixed);
-    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete|read|calendar|engine|event))?$/.exec(path);
+    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete|read|calendar|mail|engine|event))?$/.exec(path);
     if (!match) return undefined;
     const [, id, action] = match;
     if (method === 'GET' && !action) return wrap(() => detailFor(recordOf(id)));
@@ -724,6 +763,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     if (method === 'POST' && action === 'messages') return wrap((_q, input) => serial(id, () => send(id, input)));
     if (method === 'POST' && action === 'engine') return wrap((_q, input) => setChatEngine(id, input));
     if (method === 'POST' && action === 'calendar') return wrap((_q, input) => setChatCalendar(id, input));
+    if (method === 'POST' && action === 'mail') return wrap((_q, input) => setChatMail(id, input));
     if (method === 'POST' && action === 'event') return wrap((_q, input) => eventAction(id, input));
     // Opened on the glasses (2026-12-02): { upTo? } = the repliedAt the app was shown, so a turn that finishes
     // between the app's read of the chat and this call stays unread. Without upTo: read up to now. Never moves
@@ -798,7 +838,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     }
     return { model, supports: false, why: `AI Chat's ${engineId} model does not accept ${modality}.` };
   }
-  return { routeFor, calendar: Boolean(calendar),
+  return { routeFor, calendar: Boolean(calendar), mail: Boolean(mailContext?.available()),
     // Warm the SWR list at bridge start (and after settings) so the first capabilities call is not cold.
     warm: () => { void refreshEngines(); },
     available: wrap(async () => (await safeModels()).filter(row => row.available).map(({ id }) => id)),

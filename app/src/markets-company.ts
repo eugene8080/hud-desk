@@ -622,6 +622,23 @@ function pointDaysBack(points: readonly AnalystHistoryPoint[] | undefined, daysB
   return best;
 }
 
+export type AnrPixel = { x: number; y: number };
+
+// Sample once per column, including the last observation. Steep segments use the same
+// number of rows per column as flat segments.
+export function anrLinePixels(points: AnrPixel[]): AnrPixel[] {
+  const pixels: AnrPixel[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    for (let x = a.x; x < b.x; x++) {
+      pixels.push({ x, y: Math.round(a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)) });
+    }
+  }
+  const last = points.at(-1);
+  if (last) pixels.push(last);
+  return pixels;
+}
+
 // Slice ANR history for the chosen period: 5Y uses monthly series (falling back to weekly),
 // while 6M / 1Y / 2Y use weekly series (falling back to monthly, e.g. FMP grades-historical).
 export function anrHistoryForPeriod(

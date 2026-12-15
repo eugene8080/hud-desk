@@ -89,19 +89,29 @@ test('the review page stays within the native page in every language: notes firs
   });
 });
 
-test('the transcript marks each question that carried the calendar, and shows the event under its answer', () => {
+test('the transcript omits per-message [Calendar] prefixes, keeps event lines, and reports context sources once for the status bar', () => {
   inLang('en', () => {
-    const chat = { engine: 'claude', history: [
+    const chat = { engine: 'claude', calendar: true, history: [
       { role: 'user', content: 'What is on tomorrow?' }, { role: 'assistant', content: 'Nothing.' },
       { role: 'user', content: 'Add the dentist at 3', calendar: true }, { role: 'assistant', content: 'I can add it.', event: sampleEvent() },
       { role: 'user', content: 'And two at once', calendar: true }, { role: 'assistant', content: 'Here.', eventError: 'more than one event' },
       { role: 'user', content: 'Only the block', calendar: true }, { role: 'assistant', content: '', event: sampleEvent({ status: 'cancelled' }) },
     ], pending: 'Anything else?', pendingCalendar: true };
     assert.deepEqual(ai.aiTranscript(chat).text.split('\n\n'), [
-      '/ What is on tomorrow?', '> Nothing.', '/ [Calendar] Add the dentist at 3',
+      '/ What is on tomorrow?', '> Nothing.', '/ Add the dentist at 3',
       '> I can add it.\n[Event] Dentist · Thu, 3 Dec 2026 15:00–16:00 · Work: to review',
-      '/ [Calendar] And two at once', '> Here.\n[Event not offered: More than one event]', '/ [Calendar] Only the block',
-      '> [Event] Dentist · Thu, 3 Dec 2026 15:00–16:00 · Work: cancelled', '/ [Calendar] Anything else?']);
+      '/ And two at once', '> Here.\n[Event not offered: More than one event]', '/ Only the block',
+      '> [Event] Dentist · Thu, 3 Dec 2026 15:00–16:00 · Work: cancelled', '/ Anything else?']);
+    assert.deepEqual([...ai.aiContextSources(chat)], ['calendar']);
+    assert.equal(ai.aiContextLabel(ai.aiContextSources(chat)), 'Calendar');
+    assert.deepEqual([...ai.aiContextSources({ calendar: true, mail: true })], ['calendar', 'mail']);
+    assert.equal(ai.aiContextLabel(ai.aiContextSources({ calendar: true, mail: true })), 'Calendar+Mail');
+    assert.deepEqual([...ai.aiContextSources({ mail: true })], ['mail']);
+    assert.equal(ai.aiContextLabel(ai.aiContextSources({ mail: true })), 'Mail');
+    assert.equal(ai.aiTranscript({ engine: 'claude', mail: true, history: [{ role: 'user', content: 'Check my inbox', mail: true }], pending: 'And chats?', pendingMail: true }).text,
+      '/ Check my inbox\n\n/ And chats?');
+    assert.deepEqual([...ai.aiContextSources({ calendar: false })], []);
+    assert.equal(ai.aiContextLabel([]), '');
     assert.equal(ai.aiError('calendar not connected'), 'Calendar not connected: run npm run calendar:connect on the PC');
     assert.equal(ai.aiTurnFailure({ engine: 'gemini', error: 'calendar api off' }), 'Gemini: The Google Calendar API is off in the Google project of this sign-in');
     const auto = ai.aiTranscript({ engine: 'antigravity', history: [{ role: 'assistant', engine: 'antigravity',
@@ -109,8 +119,11 @@ test('the transcript marks each question that carried the calendar, and shows th
     assert.match(auto[0], /^> Long document: .* \(model chosen by Antigravity\)$/);
     assert.equal(auto.at(-1), 'Antigravity · auto');
   });
-  inLang('de', () => assert.match(ai.aiTranscript({ engine: 'local', history: [{ role: 'user', content: 'Was steht an?', calendar: true }] }).text,
-    /^\/ \[Kalender\] Was steht an\?$/));
+  inLang('de', () => {
+    const deChat = { engine: 'local', calendar: true, history: [{ role: 'user', content: 'Was steht an?', calendar: true }] };
+    assert.equal(ai.aiTranscript(deChat).text, '/ Was steht an?');
+    assert.equal(ai.aiContextLabel(ai.aiContextSources(deChat)), 'Kalender');
+  });
 });
 
 // ---- Glasses widths, measured as tests/ui-languages.test.mjs measures them ----
@@ -132,7 +145,7 @@ test('glasses widths in nine languages: menu rows, the review instructions, stat
   const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
   for (const lang of LANGS) inLang(lang, () => {
     // Long-press rows: 210 px and 32 bytes; 180 px, as the simulator cut a 209 px German row (2026-12-02).
-    for (const label of ['aiCalendarOn', 'aiCalendarOff', 'aiEventReviewMenu'].map(key => i18n.t(key))) {
+    for (const label of ['aiCalendarOn', 'aiCalendarOff', 'aiEventReviewMenu', 'aiMailOn', 'aiMailOff'].map(key => i18n.t(key))) {
       expect(w(label) <= 180 && utf8(label) <= 32, `${lang}: menu '${label}' ${w(label)} px ${utf8(label)} B`);
     }
     // The review page's instruction row, native and in every pixel font.
@@ -142,10 +155,16 @@ test('glasses widths in nine languages: menu rows, the review instructions, stat
         expect(fine.fineCells(hint, font) <= fine.fineLayout(font).columns - fine.fineCells(' ', font), `${lang} ${font}: '${hint}'`);
       }
     }
-    for (const note of ['aiCalendarOn', 'aiCalendarOff', 'aiEventAddedNote', 'aiEventCancelledNote', 'aiEventAlreadyAdded'].map(key => i18n.t(key))) {
+    for (const note of ['aiCalendarOn', 'aiCalendarOff', 'aiEventAddedNote', 'aiEventCancelledNote', 'aiEventAlreadyAdded', 'aiMailOn', 'aiMailOff'].map(key => i18n.t(key))) {
       expect(w(`  ${note}`) <= noteRoom(), `${lang}: note '${note}' ${w(`  ${note}`)} of ${noteRoom()} px`);
     }
     expect(w(cal.calendarMark()) <= 140, `${lang}: mark '${cal.calendarMark()}'`);
+    // Status-bar context source + page counter fits to the right of Jarvis (230 px native) and in every pixel font.
+    const statusTail = `${ai.aiContextLabel(['calendar'])} · ${i18n.t('pageCounter', 12, 34)}`;
+    expect(w(statusTail) <= 230, `${lang}: status tail '${statusTail}' ${w(statusTail)} px`);
+    for (const font of fine.FINE_FONTS) {
+      expect(fine.fineCells(statusTail, font) <= fine.fineLayout(font).columns / 2, `${lang} ${font}: '${statusTail}'`);
+    }
   });
   assert.deepEqual(problems, []);
   // The widest switch row is Japanese (5 wide characters), not German: every language stays inside 180 px.

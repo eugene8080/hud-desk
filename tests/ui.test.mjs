@@ -27,6 +27,7 @@ const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const codingBoardExports = appLoader({ stubs: { i18n: i18nExports } })('coding-board');
 const wakeTargets = appLoader()('wake-targets');
+const voiceCommandsExports = appLoader({ stubs: { i18n: i18nExports } })('voice-commands');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
 const imu = appLoader()('imu');
@@ -127,6 +128,7 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chat-shar
 // Demo mode's pairing slot (2026-12-01): the real module.
 const demoModeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/demo-mode.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: demoModeExports, JSON });
+const licenceExports = appLoader({ globals: { crypto: globalThis.crypto, TextDecoder } })('licence.ts');
 // Keyboard keep-awake and the black cover (2026-12-02): the real modules; the stub page has no media element,
 // so the video fallback is absent unless a test passes a navigator with a wake lock (options.navigator).
 const keyAwakeExports = {};
@@ -373,6 +375,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       marketModules['./markets-desk'].createDeskMarkets(...args, options.marketFetch ?? (() => { throw new Error('Unexpected fetch'); })) },
     '@evenrealities/even_hub_sdk': sdk,
     './api': bridgeClient,
+    // The '?' page 2 rows (2026-12-15), against the same dictionary as the app.
+    './voice-commands': voiceCommandsExports,
     './ai-chat': aiExports,
     './ai-calendar': aiCalendarExports,
     './ai-phone': options.phoneAiBackend ? {
@@ -417,6 +421,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
     './demo-mode': demoModeExports,
+    './licence': options.licence ?? licenceExports,
     './key-awake': keyAwakeExports,
     './black-cover': blackCoverExports,
     './glasses-mirror': mirrorExports,
@@ -967,7 +972,7 @@ test('Markets company view on the glasses: click opens the pages, swipe turns th
   const page = h.pages.at(-1);
   assert.equal(page.imageObject.length, 4, 'four image tiles');
   for (const tile of page.imageObject) assert.ok(tile.width === 288 && tile.height === 144, 'each tile within the SDK image limits');
-  assert.deepEqual(Array.from(page.menuObject.menuItems, item => item.itemID), [1001, 1151, 1004, 1006, 1109]);
+  assert.deepEqual(Array.from(page.menuObject.menuItems, item => item.itemID), [1001, 1151, 1004, 1006, 1109, 1099]);
   const first = tiles().length;
   assert.ok(first - before >= 2, 'the first page is sent');
   // A swipe turns to page 2 (Quarterly EPS): only changed tiles are sent; past the last page nothing changes.
@@ -997,7 +1002,7 @@ test('Markets company view on the glasses: click opens the pages, swipe turns th
   await h.pickRow(1);
   await h.flush();
   assert.deepEqual(markets.calls.at(-1), ['detail', 'DEMO500 Index']);
-  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemID), [1001, 1004, 1006, 1109]);
+  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemID), [1001, 1004, 1006, 1109, 1099]);
   await h.tap();
   await h.menu(1001);
   assert.deepEqual(markets.calls.slice(5), Array(3).fill(['detail', 'DEMO500 Index']), 'detail open, click and menu refresh');
@@ -2870,7 +2875,7 @@ test('HUD style and Extra dimming are reachable from the HUD menu and redraw the
     const chosen = styles.findIndex(style => style.id === id);
     await h.menu(menuAction('HUD style'));
     assert.deepEqual(menuItems(h).slice(1).map(label => label.slice(4)),
-      Array.from(styles, style => hudModules['./hud-home/styles'].hudStylePickerName(style, 'Unreleased')));
+      Array.from(styles, style => style.name));
     assert.equal(menuItems(h).slice(1).findIndex(label => label.startsWith('[x]')), styles.findIndex(style => style.id === (h.storage.get('hud-style') ?? 'vector-ledger')));
     await h.pickRow(chosen + 1);
     assert.ok(isHudPage(h.pages.at(-1)));
@@ -3417,6 +3422,49 @@ test('AI Chat Antigravity new-chat flow with effort reaches send', async () => {
   await h.tap();
   assert.deepEqual(h.sends, [{ handle: 'ai:new', text: 'A voice test.' }]);
   assert.deepEqual(messages, [['ai:new', 'A voice test.']]);
+});
+
+test('AI Chat glasses page: Calendar appears once in the status bar, never as a [Calendar] prefix on messages, and clears when turned off', async () => {
+  const calChat = chatRecord({
+    id: 'cal-chat', engine: 'claude', model: 'sonnet', title: 'Tomorrow schedule',
+    calendar: true, calendarAvailable: true, updatedAt: Date.now(), working: false, unread: false,
+    history: [
+      { role: 'user', content: 'Can you check my calendar for tomorrow?', calendar: true },
+      { role: 'assistant', content: 'You are free after 16:00.', engine: 'claude', model: 'sonnet' },
+      { role: 'user', content: 'What about Friday?', calendar: true },
+      { role: 'assistant', content: 'Open all morning.', engine: 'claude', model: 'sonnet' },
+    ],
+  });
+  const fake = fakeAi([calChat]);
+  fake.api.chatCalendar = async (id, on) => {
+    calChat.calendar = on;
+    return structuredClone(calChat);
+  };
+  const h = await moduleHarness({
+    capabilities: { ...aiCaps, aiChatEngine: true, aiCalendar: true, ai: ['claude'], voice: true },
+    storage: { module: 'ai' },
+    ai: fake.api,
+  });
+  await h.pickRow(3); // open the calendar chat (after Select models and New chat)
+  await h.flush(); await h.flush();
+  assert.match(container(h, 'hint').content, /Calendar · Pg\d+\/\d+$/, 'Calendar shown once in the footer status bar');
+  // Reopening jumps to the latest answer; scroll back to read the user questions too.
+  const seen = [container(h, 'body').content];
+  for (let i = 0; i < 3; i++) {
+    await h.scroll('up');
+    await h.flush();
+    seen.push(container(h, 'body').content);
+  }
+  const allBody = seen.join('\n');
+  assert.match(allBody, /\/ Can you check my calendar for tomorrow\?/);
+  assert.match(allBody, /\/ What about Friday\?/);
+  assert.doesNotMatch(allBody, /\[Calendar\]/, 'no [Calendar] prefix on user messages');
+  assert.match(container(h, 'hint').content, /Calendar · Pg\d+\/\d+$/, 'Calendar stays in the footer status bar');
+  // Toggle Calendar off via long-press menu (menuID 1130) -> removed from status bar.
+  await h.menu(1130);
+  await h.flush(); await h.flush();
+  assert.equal(calChat.calendar, false);
+  assert.doesNotMatch(container(h, 'hint').content, /Calendar/, 'Calendar clears from status bar when toggled off');
 });
 
 test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', async () => {
@@ -4083,6 +4131,97 @@ test('Module strip in a pixel font: drawn on row 0 of the top tiles, swipes move
   assert.equal(h.storage.get('module'), 'coding');
 });
 
+test('Jarvis leaves the entire module strip clear in Native, Terminus and Scientifica in all nine languages', async () => {
+  const modules = ['coding', 'email', 'chat', 'reader', 'ai', 'markets'];
+  try {
+    for (const lang of i18nExports.LANGS) {
+      for (const font of ['native', 'terminus', 'scientifica']) {
+        const label = `${lang} / ${font}`;
+        const h = await moduleHarness({
+          capabilities: { ...aiCaps, modules, wakeWord: true },
+          storage: { lang, module: 'coding', 'list-text': font, 'wake-word-enabled': 'on' },
+          wakeWord: async () => ({ detected: false }),
+        });
+        await settle(h);
+        assert.deepEqual([...h.phone().modules().offered], modules, label);
+        const listening = () => h.elements.get('wake-status').textContent;
+        assert.equal(listening(), i18nExports.dictionaryFor(lang).wakeListening, label);
+        const preview = previewGestures(h);
+        if (font === 'native') {
+          assert.equal(container(h, 'jarvis-caption').content.trim(), 'Jarvis', label);
+          const from = h.upgrades.length;
+          await preview.tap([100, 10]);
+          const expected = listExports.moduleStrip(modules, 'coding');
+          assert.equal(container(h, 'head').content, expected, label);
+          assert.ok(listExports.stripFitsNative(expected), label);
+          assert.equal(container(h, 'menu-count').content.trim(), '', label);
+          assert.equal(container(h, 'jarvis-caption').content.trim(), '', label);
+          const writes = h.upgrades.slice(from);
+          const clear = writes.findIndex(write => write.containerName === 'jarvis-caption' && !write.content.trim());
+          assert.ok(clear >= 0 && clear < writes.findIndex(write => write.containerName === 'head'), label);
+          await h.system(4); await settle(h);
+          assert.equal(container(h, 'head').content, expected, `${label} after repaint`);
+          assert.equal(container(h, 'jarvis-caption').content.trim(), '', label);
+          await h.key('Escape');
+          assert.equal(container(h, 'jarvis-caption').content.trim(), 'Jarvis', label);
+        } else {
+          const L = fineExports.fineListLayout(font);
+          const measure = fineExports.fineMeasure(font);
+          const labels = listExports.stripLabels(modules, text => measure(text) <= L.right - L.titleX, measure);
+          const text = listExports.stripText(labels, 0);
+          const expected = fineExports.fineListBase({ head: { button: text, title: '', count: '' }, rows: [] }, font, 15);
+          const row = ([left, right] = shownTiles(h)) => {
+            return Buffer.from(Array.from({ length: L.line }, (_, y) => {
+              const start = (L.top + y) * 288;
+              return [...left.slice(start + L.titleX, start + 288), ...right.slice(start, start + 288)];
+            }).flat());
+          };
+          const before = row();
+          const empty = fineExports.fineListTiles({ rows: [] }, font, 15, -1);
+          const marker = row(wakeTargets.paintPixelListWakeHome(empty, font, 'Jarvis', 255, true));
+          const { x, width } = wakeTargets.WAKE_HOME_LIST_PIXEL;
+          const slot = pixels => Array.from({ length: L.line }, (_, y) => {
+            const start = y * (576 - L.titleX) + x - L.titleX;
+            return [...pixels.subarray(start, start + width)].map(Boolean);
+          });
+          assert.ok(marker.some(Boolean), label);
+          assert.deepEqual(slot(before), slot(marker), `${label} starts with the steady Jarvis glyphs`);
+          await preview.tap([100, L.top + 2]);
+          await settle(h);
+          const strip = Buffer.from(Array.from({ length: L.line }, (_, y) => {
+            const start = (L.top + y) * 576;
+            return Array.from(expected.slice(start + L.titleX, start + 576));
+          }).flat());
+          assert.ok(strip.some(Boolean), label);
+          assert.deepEqual(row(), strip, `${label} contains exactly the strip label pixels`);
+          assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')), label);
+          await h.key('Escape'); await settle(h);
+          assert.deepEqual(row(), before, `${label} restores the original row`);
+        }
+        assert.equal(listening(), i18nExports.dictionaryFor(lang).wakeListening, label);
+      }
+    }
+  } finally { i18nExports.setLang('en'); }
+});
+
+test('Jarvis stays hidden while switching modules and a wake closes the strip before painting its caption', async () => {
+  const h = await moduleHarness({ ...wakePaging, capabilities: { modules: ['coding', 'email'], voice: true, wakeWord: true },
+    mail: mailFixture().fixture });
+  const caption = () => container(h, 'jarvis-caption').content.trim();
+  await h.tap();
+  await h.key('Tab');
+  assert.match(container(h, 'head').content, /^\[Email/);
+  assert.equal(caption(), '');
+  await h.debounce(); await settle(h);
+  assert.equal(caption(), 'Jarvis');
+  await h.tap();
+  assert.match(container(h, 'head').content, /Coding\s+\[Email\]/);
+  await sayWake(h, 'unmatched fixture utterance');
+  assert.match(caption(), /^Jarvis:/);
+  assert.match(container(h, 'head').content, /^\[Email(?: |\])/);
+  assert.doesNotMatch(container(h, 'head').content, /Coding/);
+});
+
 test('Module strip in the compact menu: row 0 of the body text, the range left out; a click switches', async () => {
   const { chat } = chatFixture();
   const h = await harness(15, false, 'tap', '', 0, true, '', '', '', { capabilities: { modules: ['coding', 'chat'] }, chat });
@@ -4325,26 +4464,26 @@ test('Reader menu: Font, Background, Extra dimming, then Convert… for a PDF wi
   const docs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: false } });
   const h = await readerHarness(docs);
   await h.pickRow(2); // the handbook: a PDF made from its text layer
-  assert.deepEqual(labels(h).slice(3), ['Convert…', 'Delete']);
-  assert.deepEqual(ids(h).slice(3), [1110, 1114]);
+  assert.deepEqual(labels(h).slice(3), ['Convert…', 'Delete', 'Keys and voice commands']);
+  assert.deepEqual(ids(h).slice(3), [1110, 1114, 1099]);
   assert.match(labels(h)[0], /^Font: /);
   await h.back();
   await h.pickRow(1); // an article: Delete only
-  assert.deepEqual(labels(h).slice(3), ['Delete']);
+  assert.deepEqual(labels(h).slice(3), ['Delete', 'Keys and voice commands']);
   await h.back();
   await h.pickRow(3); // a failed scan: its reason as the text, Convert… offered
   assert.match(container(h, 'body').content, /^Not converted: scanned PDF: no text layer$/);
-  assert.deepEqual(labels(h).slice(3), ['Convert…', 'Delete']);
+  assert.deepEqual(labels(h).slice(3), ['Convert…', 'Delete', 'Keys and voice commands']);
   // Codex offered, Marker not: the bridge's engines decide.
   const other = readerFixture({ engines: { text: true, marker: false, claude: false, codex: true } });
   const h2 = await readerHarness(other);
   await h2.pickRow(2);
-  assert.deepEqual(labels(h2).slice(3), ['Convert…', 'Delete']);
+  assert.deepEqual(labels(h2).slice(3), ['Convert…', 'Delete', 'Keys and voice commands']);
   // A bridge without readerEngines: the text layer only (here the current engine), so Delete alone.
   const old = readerFixture({ engines: null });
   const h3 = await readerHarness(old);
   await h3.pickRow(2);
-  assert.deepEqual(labels(h3).slice(3), ['Delete']);
+  assert.deepEqual(labels(h3).slice(3), ['Delete', 'Keys and voice commands']);
 });
 
 // The choice page (coordinator, 2026-11-30: 'One Convert… row opening the choice page ..., the current
@@ -4478,18 +4617,18 @@ test('Reader links: the document menu offers Fetch again for a link, Save to Way
   const h = await readerHarness(docs);
   await h.pickRow(2); // the failed link with a teaser opens as a document
   assert.match(container(h, 'body').content, /^The first lines of a story, then a paywall\.$/);
-  assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Save to Wayback…', 'Delete']);
+  assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Save to Wayback…', 'Delete', 'Keys and voice commands']);
   await h.back();
   await h.pickRow(3); // a ready link: Fetch again, no Save to Wayback
-  assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Delete']);
+  assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Delete', 'Keys and voice commands']);
   await h.back();
   await h.pickRow(4); // a folder PDF: no link actions
-  assert.deepEqual(menuLabels(h).slice(3), ['Convert…', 'Delete']);
+  assert.deepEqual(menuLabels(h).slice(3), ['Convert…', 'Delete', 'Keys and voice commands']);
   // An older bridge (no readerArchive): no link actions, and a failed link opens on its old note page.
   const old = linkFixture({ archive: false });
   const h2 = await readerHarness(old);
   await h2.pickRow(2);
-  assert.deepEqual(menuLabels(h2).slice(3), ['Delete']);
+  assert.deepEqual(menuLabels(h2).slice(3), ['Delete', 'Keys and voice commands']);
   await h2.back();
   await h2.pickRow(1);
   assert.match(container(h2, 'body').content, /^Not converted: site refused the fetch, no archive copy$/);
@@ -5734,7 +5873,7 @@ test('Email restores its saved filter, skips account headings, and retries faile
   await h.pickRow(2);
   assert.equal(attempts, 1);
   assert.equal(h.upgrades.findLast(update => update.containerName === 'voice').content, 'not marked read');
-  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName), ['Font: Native ~10x27', 'Background: Dim replies', 'Extra dimming: Off']);
+  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName), ['Font: Native ~10x27', 'Background: Dim replies', 'Extra dimming: Off', 'Keys and voice commands']);
   h.press(); h.release(); await h.flush();
   assert.equal(h.mic.length, 0);
   await h.scroll('up');
@@ -5771,7 +5910,7 @@ test('every live terminal remains reachable through session-list pages', async (
 test('Filter by Agent stays in the list and contextual menu gets the three moved actions', async () => {
   const h = await harness();
   // The display settings follow the module's other actions.
-  assert.deepEqual([...h.pages.at(-1).menuObject.menuItems].map(i => i.itemName), ['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27', 'Extra dimming: Off']);
+  assert.deepEqual([...h.pages.at(-1).menuObject.menuItems].map(i => i.itemName), ['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27', 'Extra dimming: Off', 'Keys and voice commands']);
   const count = h.pages.length;
   await h.menu(9999); await h.system(5);
   assert.equal(h.pages.length, count);
@@ -7542,7 +7681,7 @@ test('Gmail j in a mail reader opens the next thread of the list', async () => {
 test('Ctrl+, lists the long-press menu actions on the glasses; a pick runs one, Esc returns', async () => {
   const h = await harness(2);
   await h.key(',', { ctrlKey: true });
-  assert.deepEqual(menuItems(h), ['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27', 'Extra dimming: Off']);
+  assert.deepEqual(menuItems(h), ['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27', 'Extra dimming: Off', 'Keys and voice commands']);
   await h.key('Escape');
   assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), 'back on the home list');
   // In a reader: Font, Background and Extra dimming; Font opens Compare fonts.
@@ -7613,7 +7752,7 @@ test('one layer at a time: Ctrl+, on the session list and Ctrl+Shift+P go back t
   const h = await harness(3);
   h.api.usage = async () => ({ codex: { provider: 'codex', status: 'ok', weekly: { usedPercent: 25, resetDescription: 'tomorrow' } } });
   h.api.workspaces = async () => [{ id: 'fixture', name: 'Fixture workspace' }];
-  const ctrlComma = () => JSON.stringify(menuItems(h)) === JSON.stringify(['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27', 'Extra dimming: Off']);
+  const ctrlComma = () => JSON.stringify(menuItems(h)) === JSON.stringify(['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27', 'Extra dimming: Off', 'Keys and voice commands']);
   // Usage from Ctrl+,: back returns to the list with the cursor on Usage.
   await h.key(',', { ctrlKey: true });
   await h.key('ArrowDown');
@@ -9116,7 +9255,7 @@ test('contextual actions refresh roster, open workspace picker and display usage
   await h.back(); await h.pick(2);
   // The reader's own menu only switches text size; session-list actions do nothing there.
   assert.equal(JSON.stringify(h.pages.at(-1).menuObject.menuItems.map(i => [i.itemID, i.itemName])),
-    JSON.stringify([[1101, 'Font: Native ~10x27'], [1109, 'Background: Dim replies'], [1107, 'Extra dimming: Off']]));
+    JSON.stringify([[1101, 'Font: Native ~10x27'], [1109, 'Background: Dim replies'], [1107, 'Extra dimming: Off'], [1099, 'Keys and voice commands']]));
   const pages = h.pages.length;
   await h.menu(1002);
   assert.equal(h.pages.length, pages);
@@ -9912,7 +10051,7 @@ test('small text draws the whole screen, status row included, as four tiles and 
   assert.equal(JSON.stringify(page.imageObject.map(i => [i.containerID, i.xPosition, i.yPosition, i.width, i.height])),
     JSON.stringify([[2, 0, 0, 288, 144], [3, 288, 0, 288, 144], [4, 0, 144, 288, 144], [5, 288, 144, 288, 144]]));
   assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)),
-    JSON.stringify(['Font: Terminus 6x12', 'Background: Dim replies', 'Extra dimming: Off']));
+    JSON.stringify(['Font: Terminus 6x12', 'Background: Dim replies', 'Extra dimming: Off', 'Keys and voice commands']));
   // Every possible label fits the menu without truncation (about 210px in the firmware font).
   for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`Font: ${fineExports.fineMenuLabel(f)}`) <= 210, fineExports.fineMenuLabel(f));
   const layout = fineExports.fineLayout('terminus');
@@ -10738,7 +10877,7 @@ test('switching the phone language to Japanese redraws glasses labels and keeps 
   await h.flush();
   try {
     // Session list: contextual menu and filter rows are redrawn in Japanese.
-    assert.deepEqual([...h.pages.at(-1).menuObject.menuItems].map(i => i.itemName), ['セッションを更新', '新規セッション', '使用量', '書体: 標準 ~10x27', '追加減光: オフ']);
+    assert.deepEqual([...h.pages.at(-1).menuObject.menuItems].map(i => i.itemName), ['セッションを更新', '新規セッション', '使用量', '書体: 標準 ~10x27', '追加減光: オフ', 'キーと音声コマンド']);
     assert.match(menuItems(h)[0], /^エージェントで絞り込み/);
     // Reader: Japanese status word, hint and page counter share the one status row.
     await h.pick(2);
@@ -10747,7 +10886,7 @@ test('switching the phone language to Japanese redraws glasses labels and keeps 
     const hint = page.textObject.find(c => c.containerName === 'hint').content.trim();
     assert.match(hint, /^\[長押しで入力\] P1\/1$/);
     assert.ok(listExports.glassWidth(hint) <= 280 - 6);
-    assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)), JSON.stringify(['書体: 標準 ~10x27', '背景: 返信を暗く', '追加減光: オフ']));
+    assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)), JSON.stringify(['書体: 標準 ~10x27', '背景: 返信を暗く', '追加減光: オフ', 'キーと音声コマンド']));
     assert.equal(statusExports.readerStatus('waiting'), '/入力待ち');
     assert.match(statusExports.readerStatus('working', 0, 5000), /思考中\.$/);
     // The hint still shrinks step by step when the row is crowded.
@@ -11428,7 +11567,7 @@ test('list font: its own saved setting, a Font row beside Extra dimming, Compare
   assert.deepEqual([...page.textObject].map(c => [c.containerName, c.isEventCapture, c.content]), [['fine-input', 1, ' ']]);
   assert.deepEqual([...page.imageObject].map(i => i.containerName), ['fine-0', 'fine-1', 'fine-2', 'fine-3']);
   assert.deepEqual([...new Set(h.images.map(i => i.containerName))].sort(), ['fine-0', 'fine-1', 'fine-2', 'fine-3']);
-  assert.deepEqual(menuRows(h), [[1001, 'Refresh sessions'], [1002, 'New Session'], [1003, 'Usage'], [1004, 'Font: Terminus 6x12'], [1006, 'Extra dimming: Off']]);
+  assert.deepEqual(menuRows(h), [[1001, 'Refresh sessions'], [1002, 'New Session'], [1003, 'Usage'], [1004, 'Font: Terminus 6x12'], [1006, 'Extra dimming: Off'], [1099, 'Keys and voice commands']]);
   // Font opens Compare fonts; a double-click goes back to the list unchanged.
   await h.menu(1004);
   assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'fine-native'), 'Compare fonts');
@@ -11441,11 +11580,11 @@ test('list font: its own saved setting, a Font row beside Extra dimming, Compare
   await h.tap();
   assert.equal(h.storage.get('list-text'), 'gohu');
   assert.equal(h.storage.get('reader-text'), 'scientifica', 'the reader keeps its own font');
-  assert.deepEqual(menuRows(h).at(-2), [1004, 'Font: GohuFont 6x11']);
+  assert.deepEqual(menuRows(h).at(-3), [1004, 'Font: GohuFont 6x11']);
   assert.equal(h.pages.at(-1).containerTotalNum, 5);
   // Restored at the next start.
   const again = await harness(25, false, 'tap', '', 0, false, '', '', '', { storage: Object.fromEntries(h.storage) });
-  assert.deepEqual(menuRows(again).at(-2), [1004, 'Font: GohuFont 6x11']);
+  assert.deepEqual(menuRows(again).at(-3), [1004, 'Font: GohuFont 6x11']);
   // Back to Native: Compare fonts' first row. The list is the aligned native page again.
   await again.menu(1004);
   for (let i = 0; i <= fineExports.FONTS_BY_SIZE.indexOf('gohu'); i++) await again.scroll('up');
@@ -11453,10 +11592,10 @@ test('list font: its own saved setting, a Font row beside Extra dimming, Compare
   assert.equal(again.storage.get('list-text'), 'native');
   assert.equal(again.pages.at(-1).containerTotalNum, 6);
   assert.ok(again.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'));
-  assert.deepEqual(menuRows(again).at(-2), [1004, 'Font: Native ~10x27']);
+  assert.deepEqual(menuRows(again).at(-3), [1004, 'Font: Native ~10x27']);
   // A saved font the app no longer offers opens in its replacement, as the reader's does.
   const removed = await listHarness('pixellari');
-  assert.deepEqual(menuRows(removed).at(-2), [1004, 'Font: Helvetica 17']);
+  assert.deepEqual(menuRows(removed).at(-3), [1004, 'Font: Helvetica 17']);
 });
 
 // The phone's Settings card (Glasses reader) has both fonts (coordinator, 2026-11-30: "make sure that
@@ -11473,7 +11612,7 @@ test('phone Menu font: saves the menu font, redraws the glasses list, leaves the
   assert.equal(h.storage.get('list-text'), 'terminus');
   assert.equal(h.storage.get('reader-text'), 'scientifica', 'the reader font is untouched');
   assert.equal(h.pages.at(-1).containerTotalNum, 5, 'the list is drawn again in Terminus at once');
-  assert.deepEqual(menuRows(h).at(-2), [1004, 'Font: Terminus 6x12']);
+  assert.deepEqual(menuRows(h).at(-3), [1004, 'Font: Terminus 6x12']);
   assert.equal(phone.reader().menuFont, 'terminus');
   // An id the app does not offer is refused.
   await phone.setMenuFont('comic-sans'); await h.flush();
@@ -11498,7 +11637,7 @@ test('the glasses list menu keeps "Font: Native ~10x27" in nine languages; the p
       const h = await harness(25, false, 'tap', '', 0, false, '', '', '', { storage: { lang } });
       const d = i18nExports.dictionaryFor(lang);
       const plain = `${d.nativeText} ${fineExports.NATIVE_SIZE}`;
-      const row = menuRows(h).at(-2);
+      const row = menuRows(h).at(-3);
       assert.deepEqual(row, [1004, d.usingFont.replace('{0}', plain)], `${lang}: the glasses menu row`);
       const fastest = d.menuFontNativeFastest.replace('{0}', '').trim();
       assert.ok(fastest && !row[1].includes(fastest), `${lang}: no '${fastest}' on the glasses`);
@@ -11685,7 +11824,7 @@ test('pixel-font lists use Extra dimming, and the long-press picker redraws the 
   assert.deepEqual(cursorRows(listScreen(h), 'terminus'), cursor);
   assert.equal(h.storage.get('reader-ink'), '6');
   assert.equal(h.phone().reader().ink, 6);
-  assert.deepEqual(menuRows(h).at(-1), [1006, 'Extra dimming: 9']);
+  assert.deepEqual(menuRows(h).at(-2), [1006, 'Extra dimming: 9']);
 });
 
 test('Extra dimming follows Font on all five module lists and returns to Ctrl+, on cancel and save', async () => {
@@ -11696,23 +11835,23 @@ test('Extra dimming follows Font on all five module lists and returns to Ctrl+, 
   for (const module of ['coding', 'email', 'chat', 'reader', 'ai']) {
     const h = await moduleHarness({ capabilities: { modules: ['coding', module], ai: ['local'] },
       storage: { module, 'reader-ink': '15' }, chat, reader, mail, ai });
-    assert.deepEqual(menuRows(h).slice(-2), [[1004, 'Font: Native ~10x27'], [1006, 'Extra dimming: Off']], module);
+    assert.deepEqual(menuRows(h).slice(-3), [[1004, 'Font: Native ~10x27'], [1006, 'Extra dimming: Off'], [1099, 'Keys and voice commands']], module);
     await h.key(',', { ctrlKey: true });
-    assert.deepEqual(menuItems(h).slice(-2), ['Font: Native ~10x27', 'Extra dimming: Off'], module);
-    const action = menuItems(h).length - 1;
+    assert.deepEqual(menuItems(h).slice(-3), ['Font: Native ~10x27', 'Extra dimming: Off', 'Keys and voice commands'], module);
+    const action = menuItems(h).length - 2; // Extra dimming, before the '?' page row
     await h.pickRow(action);
     await h.scroll('up');
     await h.back();
     assert.equal(h.storage.get('reader-ink'), '15', module);
-    assert.equal(menuItems(h).at(-1), 'Extra dimming: Off', module);
+    assert.equal(menuItems(h).at(-2), 'Extra dimming: Off', module);
     await h.tap(); // The cursor stays on the Extra dimming action.
     assert.equal(dimmingCursor(h), 'Off', module);
     await h.scroll('up');
     await h.tap();
-    assert.equal(menuItems(h).at(-1), 'Extra dimming: 14', module);
+    assert.equal(menuItems(h).at(-2), 'Extra dimming: 14', module);
     await h.back();
     assert.equal(h.storage.get('reader-ink'), '1', module);
-    assert.deepEqual(menuRows(h).at(-1), [1006, 'Extra dimming: 14'], module);
+    assert.deepEqual(menuRows(h).at(-2), [1006, 'Extra dimming: 14'], module);
     for (const name of ['head', 'menu-count', 'menu-cursor', 'body', 'menu-right']) {
       assert.equal(container(h, name).textColor, fineExports.nativeTextColor(1), module + ' ' + name);
     }
@@ -11724,17 +11863,17 @@ test('Extra dimming is offered while Email loads and redraws compact native list
   let resolveMail;
   mail.threads = () => new Promise(resolve => { resolveMail = resolve; });
   const email = await emailHarness(mail);
-  assert.deepEqual(menuRows(email).at(-1), [1006, 'Extra dimming: Off']);
+  assert.deepEqual(menuRows(email).at(-2), [1006, 'Extra dimming: Off']);
   resolveMail({ items: [], size: 8, total: 0, hasMore: false });
   await email.flush();
-  assert.deepEqual(menuRows(email).at(-1), [1006, 'Extra dimming: Off']);
+  assert.deepEqual(menuRows(email).at(-2), [1006, 'Extra dimming: Off']);
 
   const h = await harness(2, false, 'tap', '', 0, true);
   assert.equal(h.pages.at(-1).containerTotalNum, 3);
   await h.phone().setReaderInk(4);
   assert.equal(h.pages.at(-1).containerTotalNum, 3);
   assert.equal(container(h, 'body').textColor, fineExports.nativeTextColor(4));
-  assert.deepEqual(menuRows(h).at(-1), [1006, 'Extra dimming: 11']);
+  assert.deepEqual(menuRows(h).at(-2), [1006, 'Extra dimming: 11']);
 });
 
 test('Email and Chat lists include both display settings, pickers draw in it, Email pages follow it', async () => {
@@ -11743,17 +11882,17 @@ test('Email and Chat lists include both display settings, pickers draw in it, Em
   const options = { capabilities: { modules: ['coding', 'email', 'chat'] }, mail: fixture, chat };
   const h = await moduleHarness({ ...options, storage: { 'list-text': 'scientifica' } });
   await stripTo(h, 1);
-  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Scientifica 5x11'], [1006, 'Extra dimming: Off']]);
+  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Scientifica 5x11'], [1006, 'Extra dimming: Off'], [1099, 'Keys and voice commands']]);
   // 24 rows: row 0 and Filter by Label leave 22 for threads.
   assert.equal(requests.at(-1).size, 22);
   await stripTo(h, 1);
-  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Scientifica 5x11'], [1006, 'Extra dimming: Off']]);
+  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Scientifica 5x11'], [1006, 'Extra dimming: Off'], [1099, 'Keys and voice commands']]);
   assert.equal(h.pages.at(-1).containerTotalNum, 5);
   // The Font row opens Compare fonts from Chat too; back returns to the Chat list.
   await h.menu(1004);
   assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'fine-native'));
   await h.back();
-  assert.deepEqual(menuRows(h).at(-2), [1004, 'Font: Scientifica 5x11']);
+  assert.deepEqual(menuRows(h).at(-3), [1004, 'Font: Scientifica 5x11']);
   // Filter by Network: a picker, drawn in the list font (tiles, no text rows).
   await h.pickRow(1);
   const picker = h.pages.at(-1);
@@ -11763,7 +11902,7 @@ test('Email and Chat lists include both display settings, pickers draw in it, Em
   const { fixture: nativeMail, requests: nativeRequests } = mailFixture();
   const native = await moduleHarness({ ...options, mail: nativeMail });
   await stripTo(native, 1);
-  assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1004, 'Font: Native ~10x27'], [1006, 'Extra dimming: Off']]);
+  assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1004, 'Font: Native ~10x27'], [1006, 'Extra dimming: Off'], [1099, 'Keys and voice commands']]);
   assert.equal(nativeRequests.at(-1).size, 8);
   assert.equal(native.pages.at(-1).containerTotalNum, 6);
 });
@@ -11771,9 +11910,9 @@ test('Email and Chat lists include both display settings, pickers draw in it, Em
 test('the Reader list includes both display settings and draws in it like the other module lists', async () => {
   const docs = readerFixture();
   const native = await readerHarness(docs);
-  assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1117, 'Delete'], [1004, 'Font: Native ~10x27'], [1006, 'Extra dimming: Off']]);
+  assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1117, 'Delete'], [1004, 'Font: Native ~10x27'], [1006, 'Extra dimming: Off'], [1099, 'Keys and voice commands']]);
   const h = await readerHarness(docs, { storage: { 'list-text': 'terminus' } });
-  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1117, 'Delete'], [1004, 'Font: Terminus 6x12'], [1006, 'Extra dimming: Off']]);
+  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1117, 'Delete'], [1004, 'Font: Terminus 6x12'], [1006, 'Extra dimming: Off'], [1099, 'Keys and voice commands']]);
   assert.equal(h.pages.at(-1).containerTotalNum, 5);
   assert.deepEqual([...h.pages.at(-1).textObject].map(c => c.containerName), ['fine-input']);
   // The '>' on row 0, then one swipe moves it to the first document with one tile write.
@@ -15115,6 +15254,8 @@ test('News gutter offline: / and - from the phone copy under the News tab and in
 // module lists: they get the same two rows ('Font: ...', 'Extra dimming: ...') and every way out returns to the SAME list, page
 // and row. Synthetic feeds and headlines; no network.
 const LIST_MENU_ROWS = [[1004, 'Font: Native ~10x27'], [1006, 'Extra dimming: Off']];
+// Every long-press menu ends with the '?' page (2026-12-15).
+const KEYS_MENU_ROW = [1099, 'Keys and voice commands'];
 
 test('News headline list: long-press has Font, Extra dimming and Fetch again; Back returns to the same row', async () => {
   const docs = readerFixture();
@@ -15123,7 +15264,7 @@ test('News headline list: long-press has Font, Extra dimming and Fetch again; Ba
   await readerTabTo(h); // Saved -> News
   await h.pickRow(2); // the Wire feed: its headline list (a pickHead list)
   assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, [1115, 'Fetch again']]);
+  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, [1115, 'Fetch again'], KEYS_MENU_ROW]);
   for (let i = 0; i < 3; i++) await h.scroll('down');
   assert.equal(cursorRow(h), 4, 'the cursor is on the fourth headline');
   // Back out of Compare fonts: the same list, the same row.
@@ -15268,7 +15409,7 @@ test('Library folder list: long-press has Font and Extra dimming; the choice ret
   const h = await libraryHarness(docs, { 'reader-tab': 'pc' });
   await h.pickRow(3); // Books
   assert.match(container(h, 'head').content, /^\[Books\]/);
-  assert.deepEqual(menuRows(h), LIST_MENU_ROWS);
+  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, KEYS_MENU_ROW]);
   await h.scroll('down');
   await h.scroll('down');
   const row = cursorRow(h);
@@ -15296,13 +15437,13 @@ test('Library roots and Recently opened lists: the same two long-press rows', as
   await h.pickRow(3); // Books
   await h.back(); // the library page (roots)
   assert.match(container(h, 'head').content, /^\[Library\]/);
-  assert.deepEqual(menuRows(h), LIST_MENU_ROWS);
+  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, KEYS_MENU_ROW]);
   await h.menu(1004);
   await h.back();
   assert.match(container(h, 'head').content, /^\[Library\]/);
   await h.pickRow(1); // Recently opened
   assert.match(container(h, 'head').content, /^\[Recently opened\]/);
-  assert.deepEqual(menuRows(h), LIST_MENU_ROWS);
+  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, KEYS_MENU_ROW]);
   await h.menu(1006);
   await h.back();
   assert.match(container(h, 'head').content, /^\[Recently opened\]/);
@@ -15322,7 +15463,7 @@ test('Offline News headline list: the same two long-press rows, back to the same
   await readerTabTo(h); // Saved -> News (two feeds)
   await h.pickRow(2); // Wire: its headline list
   assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.deepEqual(menuRows(h), LIST_MENU_ROWS);
+  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, KEYS_MENU_ROW]);
   await h.scroll('down');
   const row = cursorRow(h);
   assert.equal(row, 2);
@@ -15751,3 +15892,40 @@ if (process.env.HUD_PRIVATE_STYLES === '1') {
   const { register } = await import('./private-hud/ui-cases.mjs');
   register({ test, assert, harness, moduleHarness, isHudPage, menuItems });
 }
+
+// Keys and voice commands in every long-press menu (Eugene, 2026-12-15: "can you make the ? menu appear in the
+// context menu too?"): the row ends the HUD's, a module list's and a reader's menu; it opens the '?' page, a swipe
+// turns to page 2 (voice commands; Hey Even only with capabilities.evenAgent), and back returns to the screen.
+test('long-press Keys and voice commands opens the ? page from the HUD, a list and a reader; page 2 lists voice commands', async () => {
+  const voice = voiceCommandsExports; // the instance the app under test uses
+  const keys = i18nExports.dictionaryFor('en').keysAll.split('\n');
+  const KEYS = [1099, 'Keys and voice commands'];
+  const h = await harness(2, false, 'tap', '', 0, false, '', '', '', { capabilities: { evenAgent: true } });
+  assert.deepEqual(menuRows(h).at(-1), KEYS, 'session list');
+  await h.menu(1099);
+  assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(fineExports.renderKeysPage(keys, 'terminus', 15)), 'page 1: keys');
+  await h.scroll('down');
+  assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(fineExports.renderKeysPage([...voice.voiceCommandRows(true)], 'terminus', 15)),
+    'page 2: Hey Jarvis and Hey Even');
+  await h.scroll('up');
+  assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(fineExports.renderKeysPage(keys, 'terminus', 15)), 'back to page 1');
+  await h.back();
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), 'back returns to the list');
+  await h.pick(2);
+  assert.deepEqual(menuRows(h).at(-1), KEYS, 'reader');
+  // Without the pilot on the bridge, page 2 has no Hey Even section.
+  const plain = await harness(2);
+  await plain.key('?');
+  await plain.key('ArrowRight');
+  assert.equal(JSON.stringify(shownTiles(plain)), JSON.stringify(fineExports.renderKeysPage([...voice.voiceCommandRows(false)], 'terminus', 15)));
+  assert.ok(!voice.voiceCommandRows(false).includes('# Hey Even'));
+  // The HUD's menu.
+  const hud = await moduleHarness({ storage: { 'hud-start': 'on' }, capabilities: { modules: ['coding', 'email', 'chat'] },
+    mail: mailFixture().fixture, chat: chatFixture().chat });
+  assert.ok(isHudPage(hud.pages.at(-1)));
+  assert.deepEqual(menuRows(hud).at(-1), KEYS, 'HUD');
+  // Every menu name fits the firmware's 32 bytes in every language.
+  for (const lang of i18nExports.LANGS) {
+    assert.ok(new TextEncoder().encode(i18nExports.dictionaryFor(lang).keysMenu).length <= 32, lang);
+  }
+});

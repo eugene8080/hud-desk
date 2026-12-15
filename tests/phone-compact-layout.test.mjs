@@ -353,6 +353,50 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
         document.getElementById('test-ai-key-rep').textContent = d.aiReplaceKey;
         document.getElementById('test-ai-key-rem').textContent = d.aiRemoveKey;
 
+        // Populate Recent chats rows (switchable, working, unread, markless older-bridge) to verify single-line alignment.
+        const recentList = document.getElementById('ai-recent-list');
+        if (recentList && !recentList.childElementCount) {
+          recentList.classList.add('has-marks');
+          const specs = [
+            { mark: '/', unread: true, title: 'Can you check my calendar for tomorrow afternoon and see if I am free?', engine: 'Phone · DeepSeek: DeepSeek V3.2' },
+            { mark: '-', unread: false, title: 'Summarize the Q3 product roadmap notes and draft three action items', engine: 'Claude (workspace) · Opus 4.6' },
+            { mark: 'dot', unread: false, title: 'Compare ten-year sovereign bond yields across benchmarks', engine: 'Codex · GPT-5 · Medium' },
+            { mark: '', unread: false, title: 'Older bridge chat without marker', engine: 'Claude · sonnet' },
+          ];
+          for (const spec of specs) {
+            const swipe = document.createElement('div');
+            swipe.className = 'swipe-delete';
+            const item = document.createElement('div');
+            item.className = 'ai-chat ai-chat-switchable swipe-face';
+            const open = document.createElement('button');
+            open.type = 'button';
+            open.className = `row pick-row${spec.unread ? ' unread' : ''}${spec.mark ? '' : ' no-mark'}`;
+            if (spec.mark) {
+              const m = document.createElement('span');
+              m.className = 'glist-m';
+              if (spec.mark === 'dot') { const dot = document.createElement('span'); dot.className = 'dot ok'; m.append(dot); }
+              else m.textContent = spec.mark;
+              open.append(m);
+            }
+            const t = document.createElement('span');
+            t.className = 'row-l';
+            t.textContent = spec.title;
+            open.append(t);
+            const eng = document.createElement('button');
+            eng.type = 'button';
+            eng.className = 'ai-chat-engine';
+            const et = document.createElement('span');
+            et.className = 'ai-chat-engine-text';
+            et.textContent = spec.engine;
+            const ch = document.createElement('span');
+            ch.className = 'chev';
+            eng.append(et, ch);
+            item.append(open, eng);
+            swipe.append(item);
+            recentList.append(swipe);
+          }
+        }
+
         const pairRects = (selA, selB) => {
           const a = document.querySelector(selA);
           const b = document.querySelector(selB);
@@ -410,9 +454,36 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
         );
         const minTap = Math.min(...Object.values(tapHeights));
         const maxSelectPill = Math.max(...Object.values(selectHeights));
+        const recentRows = [...document.querySelectorAll('#ai-recent-list .swipe-delete')].map(el => {
+          const r = el.getBoundingClientRect();
+          const open = el.querySelector('.pick-row').getBoundingClientRect();
+          const title = el.querySelector('.row-l').getBoundingClientRect();
+          const eng = el.querySelector('.ai-chat-engine').getBoundingClientRect();
+          return {
+            rowH: Math.round(r.height),
+            openH: Math.round(open.height),
+            engH: Math.round(eng.height),
+            titleLeft: Math.round(title.left),
+            titleHeight: Math.round(title.height),
+            engLeft: Math.round(eng.left),
+            titleRight: Math.round(title.right),
+          };
+        });
         const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
-        return { pairs, tapHeights, selectHeights, minTap, maxSelectPill, overflow, scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
+        return { pairs, tapHeights, selectHeights, minTap, maxSelectPill, recentRows, overflow, scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
       }, dict, theme);
+    };
+
+    const assertRecentRows = (res, label) => {
+      assert.equal(res.recentRows.length, 4, `${label}: 4 recent rows`);
+      const leftEdges = new Set(res.recentRows.map(r => r.titleLeft));
+      assert.equal(leftEdges.size, 1, `${label}: every title shares one left edge (${JSON.stringify(res.recentRows)})`);
+      for (const row of res.recentRows) {
+        assert.ok(row.rowH >= 44 && row.rowH <= 46, `${label}: single-line row height ${row.rowH}`);
+        assert.ok(row.openH >= 44 && row.engH >= 44, `${label}: 44px tap targets (${row.openH}, ${row.engH})`);
+        assert.ok(row.titleHeight <= 24, `${label}: single-line title height ${row.titleHeight}`);
+        assert.ok(row.titleRight <= row.engLeft + 1, `${label}: title does not collide with engine`);
+      }
     };
 
     // Check 390 px dark (en), 390 px light (en), 390 px dark (de — longest language!)
@@ -421,6 +492,7 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
       assert.equal(res.overflow, false, `${lang} ${theme} 390px overflow: ${res.scrollWidth} > ${res.clientWidth}`);
       assert.ok(res.minTap >= 44, `${lang} ${theme} 390px min tap target ${res.minTap} < 44: ${JSON.stringify(res.tapHeights)}`);
       assert.ok(res.maxSelectPill <= 34, `${lang} ${theme} 390px select pill too tall: ${JSON.stringify(res.selectHeights)}`);
+      assertRecentRows(res, `${lang} ${theme} 390px`);
       for (const [name, info] of Object.entries(res.pairs)) {
         // In German, long path/add/key-action labels may wrap cleanly onto a second line without overflow
         if (lang === 'de' && ['export-path', 'library-path', 'markets-add', 'ai-key-saved-rep'].includes(name)) continue;
@@ -433,6 +505,7 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
       const res = await runCheck(lang, 320, 'dark');
       assert.equal(res.overflow, false, `${lang} 320px overflow: ${res.scrollWidth} > ${res.clientWidth}`);
       assert.ok(res.minTap >= 44, `${lang} 320px min tap target ${res.minTap} < 44`);
+      assertRecentRows(res, `${lang} 320px`);
     }
   } finally {
     if (socket) {

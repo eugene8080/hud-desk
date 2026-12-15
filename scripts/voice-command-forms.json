@@ -1,0 +1,22 @@
+{
+  "note": "One-word Hey Jarvis forms and their multi-word aliases (both accepted by app/src/wake-word.ts). Used by scripts/voice-command-samples.ps1 and scripts/benchmark-voice-command-forms.mjs.",
+  "pairs": [
+    { "short": "next", "long": "next page" },
+    { "short": "previous", "long": "previous page" },
+    { "short": "back", "long": "go back" },
+    { "short": "menu", "long": "open menu" },
+    { "short": "recent", "long": "recent places" },
+    { "short": "star", "long": "star mail" },
+    { "short": "archive", "long": "archive mail" },
+    { "short": "refresh", "long": "refresh page" },
+    { "short": "commands", "long": "voice commands" },
+    { "short": "stop", "long": "stop listening" },
+    { "short": "hud", "long": "back to hud" },
+    { "short": "coding", "long": "open coding" },
+    { "short": "email", "long": "open email" },
+    { "short": "messaging", "long": "open messaging" },
+    { "short": "reader", "long": "open reader" },
+    { "short": "markets", "long": "open markets" },
+    { "short": "four", "long": "select four" }
+  ]
+}

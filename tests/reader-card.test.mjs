@@ -1388,6 +1388,51 @@ test('Home > AI Chat rows show the glasses marks: a dot while working, / unread 
   assert.deepEqual(rows.map(row => row.classList.contains('unread')), [false, true, false, false]);
   assert.deepEqual(rows.map(row => row.getAttribute('aria-label')),
     ['Trail weather · Claude · Thinking', 'Packing list · Ollama · unread', 'Route notes · Codex', 'Older bridge chat · Ollama']);
+  assert.equal(c.document.getElementById('ai-recent-list').classList.contains('has-marks'), true);
+  assert.deepEqual(rows.map(row => row.classList.contains('no-mark')), [false, false, false, true]);
+});
+
+test('Recent chats keeps each row single-line and moves Chat files into the chat sheet / hold menu', async () => {
+  const chat = { id: 'w1', title: 'Roadmap summary', engine: 'claude-workspace', model: 'opus', item: null, updatedAt: 1,
+    working: false, unread: false, hasFiles: true };
+  const fakeApi = { ...listApi, ai: {
+    ...listApi.ai,
+    detail: async () => ({
+      ...chat,
+      files: {
+        record: '/tmp/w1.json',
+        folder: '/tmp/workspace',
+        transcript: '/tmp/transcripts',
+        recent: ['Summary.md', 'Tasks.md'],
+      },
+    }),
+    engines: async () => ({ engines: [{ id: 'claude-workspace', model: 'opus', models: ['opus'], available: true }] }),
+  } };
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'ai'], selected: 'ai' }),
+    aiChats: async () => [{ ...chat }], aiChatEngineOffered: () => true }, fakeApi });
+  await settle();
+  const list = c.document.getElementById('ai-recent-list');
+  // No inline "Chat files" button on the list row itself.
+  assert.equal([...list.querySelectorAll('button')].some(b => b.textContent === 'Chat files'), false);
+  // Tapping the compact right-aligned engine/chevron opens the chat sheet with Chat files.
+  c.click(list.querySelector('.ai-chat-engine'));
+  await settle();
+  const sheet = c.document.querySelector('dialog[aria-label="Engine: Claude (workspace) · opus"]');
+  assert.ok(sheet, 'engine/detail sheet opens');
+  const filesBtn = sheet.querySelector('.ai-chat-files-row');
+  assert.ok(filesBtn, 'Chat files action lives inside the sheet');
+  assert.equal(filesBtn.textContent, 'Chat files');
+  c.click(filesBtn);
+  await settle();
+  const filesDialog = c.document.querySelector('dialog[aria-label="Chat files"]');
+  assert.ok(filesDialog, 'Chat files dialog opens from the sheet');
+  assert.match(filesDialog.textContent, /Summary\.md/);
+  c.click(c.button(filesDialog, 'Done'));
+  await settle();
+  // Contextmenu (desktop hold equivalent) on the row also opens the sheet.
+  list.querySelector('.pick-row').dispatchEvent(new c.document.defaultView.Event('contextmenu', { cancelable: true }));
+  await settle();
+  assert.ok(c.document.querySelector('dialog[aria-label="Engine: Claude (workspace) · opus"]'), 'hold/contextmenu opens the sheet');
 });
 
 test('Home > Networks: Sort Recent / Unread first while the bridge sorts; a tap saves the phone and glasses choice', async () => {

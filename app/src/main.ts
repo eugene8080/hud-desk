@@ -24,11 +24,12 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngine, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
-import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContinue, aiDefaultFallbackLine, aiEffortName, aiEfforts, aiEngineIdsInOrder, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiNewColumns, aiPhoneFailure, aiSelectModelsColumns, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure, parseAiDefaultEngine, resolveAiDefault } from './ai-chat';
+import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiContinue, aiDefaultFallbackLine, aiEffortName, aiEfforts, aiEngineIdsInOrder, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiNewColumns, aiPhoneFailure, aiSelectModelsColumns, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure, parseAiDefaultEngine, resolveAiDefault, type AiContextSource } from './ai-chat';
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { createWakeWord, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { createWakeWord, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { voiceCommandRows } from './voice-commands';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
 import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
@@ -37,7 +38,7 @@ import { runG2SpeedTest } from './g2-speed-test';
 import { createHeadMotionTest, mountHeadMotionTest } from './head-motion-test';
 import { createImuControl, DEFAULT_G2_IMU, IMU_CALIBRATION_KEY, IMU_CENTER,
   imuHudAvailability, imuVector, restoreImuConfig, type ImuHudStreamFactory, type ImuConfig, type ImuHudStatus, type ImuVector } from './imu';
-import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
+import { checkPage, describePage, fitPage, PAGE_LIMITS, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
@@ -50,7 +51,11 @@ import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
-import { DEMO_CODE, SHOW_UNRELEASED_HUD_STYLES_KEY, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
+import { DEMO_CODE, HUD_LICENCE_KEY, HUD_LICENCE_PICKS_KEY, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
+import {
+  PREMIUM_BUY_URL, PREMIUM_PACK_PRICES, parseLicencePicks, premiumStylePrice,
+  serializeLicencePicks, togglePackPick, verifyLicence, type LicenceResult,
+} from './licence';
 import { applyPage as applyMirrorPage, emptyMirror, isBlank, mirrorBridge, NATIVE_LINE, REDDIT_CONTINUATION_NAME, type MirrorState } from './glasses-mirror';
 import { createGlassesTransport } from './glasses-transport';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
@@ -91,7 +96,7 @@ import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
 import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
-import { HUD_STYLE_KEY, UNRELEASED_HUD_STYLES, hudStylePickerName, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
+import { HUD_STYLE_KEY, PREMIUM_HUD_STYLES, isPremiumHudStyle, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
@@ -167,7 +172,7 @@ type Screen = (
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
       strip?: GlassModule; readerTabChoice?: ReaderTab; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; aiSources?: AiContextSource[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; keysVoice?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
@@ -346,6 +351,10 @@ let localCloudAiOffered = false;
 let aiChatEngineOffered = false;
 type AiCalendarView = { chatId: string; on: boolean; available: boolean; event: AiEvent | null };
 let aiCalendarView: AiCalendarView | null = null;
+// Mail and messages in AI Chat (2026-12-15; docs/ai-chat.md): capabilities.aiMail, and the open chat's switch and
+// whether the bridge has mail or Beeper (from each read of its detail, like the Calendar view).
+let aiMailOffered = false;
+let aiMailView: { chatId: string; on: boolean; available: boolean } | null = null;
 // Proposals whose review page has opened by itself once: it does not open again; the menu reopens it.
 const aiEventsOpened = new Set<string>();
 // The review of one proposed event, shared by the glasses page and the phone card: one send ID for both, so a
@@ -507,6 +516,11 @@ let phone: ReturnType<typeof createPhone> | null = null;
 // The phone page's Appearance: Light, Dark or System (app/src/theme.ts), set up once the bridge is up.
 let theme: ReturnType<typeof createTheme> | null = null;
 declare const __APP_VERSION__: string;
+declare const __PUBLIC_ONLY_BUILD__: boolean | undefined;
+const PUBLIC_ONLY_BUILD = typeof __PUBLIC_ONLY_BUILD__ !== 'undefined' && __PUBLIC_ONLY_BUILD__;
+const hasPremiumHudStyles = () => !PUBLIC_ONLY_BUILD && PREMIUM_HUD_STYLES.length > 0;
+let hudLicenceResult: LicenceResult | null = null;
+let hudLicencePicks: string[] = [];
 
 // A phone change redraws whichever filter-dependent glasses page is showing.
 function refreshGlasses() {
@@ -534,6 +548,9 @@ const originToggleLabel = () => originToggleRow(viewOrigin);
 let codingSort: CodingSort = 'recent';
 let codingSortBridge = false;
 let codingBoardOffered = false;
+// Hey Even (2026-12-15): the bridge has a key for the private Even AI custom-agent pilot (capabilities.evenAgent);
+// only then does the '?' voice page list its questions.
+let evenAgentOffered = false;
 const codingSortNow = (): CodingSort => codingSortBridge ? codingSort : 'recent';
 // The session under the Coding list's cursor (none on row 0 or a filter row).
 const codingCursorHandle = () => lastLists.coding?.rowKeys?.[positions.coding.cursor - 1];
@@ -721,16 +738,18 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiMail?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
 
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
+  if (capabilities) evenAgentOffered = capabilities.evenAgent === true;
   // The '/' picker (2026-12-03): the agents whose commands this bridge lists; none from an older bridge.
   if (capabilities) slashAgentsOffered = slashAgents(capabilities.slashCommands);
   if (capabilities) searchModules = new Set((Array.isArray(capabilities.search) ? capabilities.search : [])
     .filter((id): id is GlassModule => ['coding', 'email', 'chat', 'reader', 'ai'].includes(id)));
   // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
   if (capabilities && (capabilities.aiCalendar === true) !== aiCalendarOffered) { aiCalendarOffered = capabilities.aiCalendar === true; phone?.render(); }
+  if (capabilities) aiMailOffered = capabilities.aiMail === true;
   if (capabilities && (capabilities.localCloudAi === true) !== localCloudAiOffered) {
     localCloudAiOffered = capabilities.localCloudAi === true;
     phone?.render();
@@ -1091,17 +1110,27 @@ function readerHint(s: TextScreen, seconds: number | null | undefined, compactFo
   }
   if (!s.reader?.coding) return nativeRight(s.reader?.hold
     ? statusRight(null, false, page, text => glassWidth(text) <= wakeRightRoom) : page, HINT.width);
+  const sources = !s.refreshing ? aiContextLabel(s.aiSources) : '';
+  const rightStatus = (room: number) => {
+    const fits = (text: string) => glassWidth(text) <= room;
+    const readOnly = !!s.reader!.coding!.readOnly;
+    if (sources) {
+      const withSources = statusRight(seconds, !!s.choiceMenu, `${sources} · ${page}`, fits, readOnly);
+      if (fits(withSources)) return withSources;
+    }
+    return statusRight(seconds, !!s.choiceMenu, page, fits, readOnly);
+  };
   if (wakeHomeOn()) {
     // Fixed bottom-middle Jarvis home: right hint fits strictly to the right of WAKE_HOME_TEXT_SLOT_NATIVE,
     // independent of left status length (left status clips before the slot).
-    return nativeRight(statusRight(seconds, !!s.choiceMenu, page, text => glassWidth(text) <= wakeRightRoom, !!s.reader.coding.readOnly), HINT.width);
+    return nativeRight(rightStatus(wakeRightRoom), HINT.width);
   }
   const left = s.activityState === 'working'
     ? Math.max(...(isAiHandle(s.reader.coding.handle) ? [tr('aiThinking')] : workingLabels())
       .map(word => glassWidth(statusLeft(`. ${word}...`, s.model))))
     : glassWidth(statusLeft(s.activityLabel || readerStatus('unknown'), s.model));
   const room = Math.min(VOICE.width - 6 - left - 10, HINT.width - 6);
-  return nativeRight(statusRight(seconds, !!s.choiceMenu, page, text => glassWidth(text) <= room, !!s.reader.coding.readOnly), HINT.width);
+  return nativeRight(rightStatus(room), HINT.width);
 }
 
 function flipReader(s: TextScreen, delta: number, refreshAtEnd = true, remount?: () => Promise<void>, rawPosition?: number): boolean | Promise<boolean> {
@@ -1447,6 +1476,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     content: continuation || clipBytes(screenTitle(s), TEXT_BYTES), isEventCapture: nativeReader ? 1 : 0 });
   // Firmware retains Display off, Brightness and Close alongside these actions.
   // menuFallback: set when the glasses refused this screen's menu (see below); later redraws of the screen keep it.
+  if (s.menuActions) s.menuActions = withKeysMenu(s, s.menuActions);
   const shortName = (label: string) => clipBytes(label, 20).replace(/[^ -~]/g, '.');
   const menu = s.menuActions && !(s.kind === 'text' && s.menuFallback === 'none') ? { menuObject: new MenuContainerProperty({
     menuItems: s.menuActions!.map(action => new MenuItemProperty({ itemID: action.id,
@@ -1458,7 +1488,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
           containerTotalNum: alignedList(s) ? 6 : 2,
           ...menu,
           textObject: alignedList(s) ? [
-            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: wakeListHeadLeft(s.pickHead ?? rowZeroText(s)), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
+            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: nativeListHead(s), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
             new TextContainerProperty({ ...MENU_COUNT, content: nativeRight(rightLabel(s), MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
             new TextContainerProperty({ containerID: 5, containerName: 'menu-input', xPosition: 0, yPosition: 0, width: 576, height: 288, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
             new TextContainerProperty({ ...MENU_CURSOR, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
@@ -1612,7 +1642,7 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
   if (s.tickerView) return paintTickerTiles(s, page);
   if (s.hud) return paintHud(s);
   const t0 = Date.now();
-  const tiles = glassTiles(s.keysPage ? renderKeysPage(tr('keysAll').split('\n'), s.fine!)
+  const tiles = glassTiles(s.keysPage ? renderKeysPage(s.keysVoice ? voiceCommandRows(evenAgentOffered) : tr('keysAll').split('\n'), s.fine!)
     : s.usagePage ? renderUsagePage(s.usagePage, s.fine!)
     : s.sharePage ? shareTiles(s, page)
     : s.imageView ? imageViewTiles(s.imageView)
@@ -1680,7 +1710,17 @@ function fineStatus(s: TextScreen, page: number): FineStatus {
   const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, pages);
   const minutes = s.activityState === 'working' && s.reportedSeconds != null ? `${Math.floor(s.reportedSeconds / 60)}m` : '';
   const room = wakeSlot ? wakeSlot.rightMaxCells : fineLayout(font).columns - leftCells - fineCells(' ', font);
-  const right = [minutes, statusRight(null, !!s.choiceMenu, where, text => fineCells([minutes, text].filter(Boolean).join(' '), font) <= room, !!s.reader.coding.readOnly)].filter(Boolean).join(' ');
+  const sources = !s.refreshing ? aiContextLabel(s.aiSources) : '';
+  const fits = (text: string) => fineCells([minutes, text].filter(Boolean).join(' '), font) <= room;
+  const readOnly = !!s.reader.coding.readOnly;
+  const rightPart = (() => {
+    if (sources) {
+      const withSources = statusRight(null, !!s.choiceMenu, `${sources} · ${where}`, fits, readOnly);
+      if (fits(withSources)) return withSources;
+    }
+    return statusRight(null, !!s.choiceMenu, where, fits, readOnly);
+  })();
+  const right = [minutes, rightPart].filter(Boolean).join(' ');
   return working ? { model: s.model, scanner: s.statusFrame || 0, left: words, right }
     : { left: shownIdleLeft, right };
 }
@@ -1733,7 +1773,7 @@ function readerMenu(screen: TextScreen) {
       ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }]
       : bridgeAway && aiSource(screen) ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => needsPcNotice(screen, tr('aiAsk'), up) }] : []),
     ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
-      ? [...aiEngineMenu(screen), ...aiCalendarMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
+      ? [...aiEngineMenu(screen), ...aiCalendarMenu(screen), ...aiMailMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
   ];
   // The firmware accepts at most ten items and 32 UTF-8 bytes per name (AI Chat included:
   // 'Engine: Antigravity Gemini 4 Hydrogen · Low' is 44 bytes and the glasses reject the page).
@@ -2297,6 +2337,7 @@ const rightLabel = (s: SessionMenuScreen) => s.strip !== undefined ? '' : s.find
 // strip is open: the strip, fitted to the head container in the glasses' font.
 const rowZeroText = (s: SessionMenuScreen) => s.strip !== undefined ? moduleStrip(modules, s.strip)
   : s.find !== undefined || wakeHomeOn() ? rowZeroButton(activeModule, s) : rowZeroHeading(rightLabel(s), s);
+const nativeListHead = (s: SessionMenuScreen) => s.strip !== undefined ? rowZeroText(s) : wakeListHeadLeft(s.pickHead ?? rowZeroText(s));
 // The strip in a pixel font: fitted to the room row 0's button has in that font (from the button's x to the right
 // column's end, fineListBase), measured in the font's own widths, so a narrow font keeps more full names.
 function fineStripText(s: SessionMenuScreen, font: FineFont): string {
@@ -2337,7 +2378,7 @@ function snapListCursor(s: SessionMenuScreen) {
 function fineListModel(s: SessionMenuScreen, numbered?: WakeListNumbers): FineList {
   if (s.module || s.pickHead) return {
     // The module strip in the button's place, alone on row 0 (no version, no count, no toast).
-    head: s.strip !== undefined && !s.pickHead ? { button: numbered?.strip ?? fineStripText(s, s.fine!), title: '', count: '' }
+    head: s.strip !== undefined && !s.pickHead ? { button: fineStripText(s, s.fine!), title: '', count: '' }
       : { button: wakeHead(wakePixelButton(s.pickHead ?? rowZeroButton(activeModule, s), s.fine!), numbered?.rows.get(0)), title: s.pickHead || s.find !== undefined || wakeHomeOn() ? '' : rowZeroTitle(), count: s.toast ?? rightLabel(s) },
     // columns[i] is screen row i + 1 (row 0 is the head); headings index screen rows.
     rows: shownColumns(s).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1),
@@ -2352,7 +2393,7 @@ function fineListScreenTiles(s: SessionMenuScreen): number[][] {
   const key = JSON.stringify([s.fine, model]);
   if (s.fineBase?.key !== key) s.fineBase = { key, pixels: fineListBase(model, s.fine!) };
   let tiles = fineListTiles(model, s.fine!, INK_MAX, s.selected ?? 0, s.menuFrame ?? 0, s.fineBase.pixels);
-  if (wakeHomeOn() && wakeWord.phase() === 'listening' && (s.module || s.pickHead) && s.strip === undefined) {
+  if (wakeHomeOn() && wakeWord.phase() === 'listening' && (s.module || s.pickHead) && !hideListWakeHome(s)) {
     tiles = paintPixelListWakeHome(tiles, s.fine!, 'Jarvis', inkByte(INK_MAX), true);
   }
   return glassTiles(tiles);
@@ -2370,7 +2411,7 @@ function paintFineList(s: SessionMenuScreen): Promise<number> {
     const mounted = glassesState.items;
     const t0 = Date.now();
     // What a swipe, a dot step, a toast, a module switch or a strip move on row 0 changes.
-    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${s.readerTabChoice ?? ''}|${inkLevel}`;
+    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${s.readerTabChoice ?? ''}|${hideListWakeHome(s)}|${inkLevel}`;
     let drawn = state();
     let tiles = fineListScreenTiles(s);
     // The cursor's tile first: the left tile of the half its row is in (no row crosses y 144).
@@ -2465,7 +2506,7 @@ function compatibilityText(screen: SessionMenuScreen, selected = screen.selected
   }
   return screen.items.map((item, i) => {
     if ((screen.module || screen.pickHead) && i === 0) {
-      const label = numbered?.strip ?? wakeHead(screen.pickHead ?? rowZeroText(screen), numbered?.rows.get(0));
+      const label = wakeHead(screen.pickHead ?? rowZeroText(screen), numbered?.rows.get(0));
       const left = `${!screen.pickHead && i === selected ? '>' : ' '} ${label}`;
       return left + nativeRight(rightLabel(screen), 576 - glassWidth(left));
     }
@@ -2602,17 +2643,22 @@ function paintModuleHeading(screen: SessionMenuScreen, revision: number, withCou
   if (screen.fine) { if (!screen.cursorWriting) sessionCursorWrites = updateSessionCursor(screen); return; }
   if (headWrite?.screen === screen && headWrite.revision === revision) { headWrite.count ||= withCount; return; }
   const job = headWrite = { screen, revision, count: withCount };
-  sessionCursorWrites = sessionCursorWrites.then(async () => {
+  sessionCursorWrites = sessionCursorWrites.then(() => queueWakeCaption(async () => {
     if (headWrite === job) headWrite = null;
-    if (current !== screen || revision !== moduleRevision) return;
+    const valid = () => current === screen && revision === moduleRevision && !wakeOwnsTargets(screen);
+    if (!valid()) return;
+    const home = glassesState.items.find(item => item.kind === 'text' && item.name === WAKE_LIST_HOME.containerName);
+    // Clear the mounted overlay before the strip occupies its pixels. Restore it only after the strip is gone.
+    if (hideListWakeHome(screen) && !await writeWakeHome(home, ' ')) return;
+    if (!valid()) return;
     const container = screen.compat ? BODY : HEAD;
-    await upgradeText(new TextContainerUpgrade({ containerID: container.containerID, containerName: container.containerName,
-      content: screen.compat ? compatibilityText(screen) : rowZeroText(screen) }));
+    if (!await upgradeText(new TextContainerUpgrade({ containerID: container.containerID, containerName: container.containerName,
+      content: screen.compat ? compatibilityText(screen) : nativeListHead(screen) }))) return;
     // The compact menu draws row 0 and its label in one body text, written just above.
-    if (!job.count || screen.compat || current !== screen || revision !== moduleRevision) return;
-    await upgradeText(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName,
+    if (job.count && !screen.compat && valid()) await upgradeText(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName,
       content: nativeRight(rightLabel(screen), MENU_COUNT.width) }));
-  }).catch(e => diag((e as Error).message));
+    if (job.count && valid() && !wakeCaption && !hideListWakeHome(screen)) await writeWakeHome(home, wakeInitialHomeContent(screen));
+  }));
 }
 
 // ---- The module strip (Eugene, 2026-12-10) ----
@@ -2625,8 +2671,9 @@ function paintModuleHeading(screen: SessionMenuScreen, revision: number, withCou
 // take the swipes in one blank event-capturing text container and draw the cursor themselves), so no page is redrawn.
 function openStrip(screen: SessionMenuScreen) {
   // One module: nothing to choose (a click on row 0 did nothing then before the strip, too).
-  if (modules.length < 2 || current !== screen || !screen.module) return;
+  if (modules.length < 2 || current !== screen || !screen.module || modulePending) return;
   screen.strip = modules.includes(activeModule) ? activeModule : modules[0];
+  if (wakeCaption) void clearWakeCaption();
   paintModuleHeading(screen, moduleRevision, true);
 }
 function moveStrip(screen: SessionMenuScreen, step: -1 | 1) {
@@ -2707,7 +2754,10 @@ async function loadModuleSwitch(owner: Screen | null, revision: number) {
       await showModule(mounted, true);
     } else await showModule(undefined, true);
   } finally {
-    if (revision === moduleRevision) modulePending = false;
+    if (revision === moduleRevision) {
+      modulePending = false;
+      await paintWakeSteadyHome();
+    }
   }
 }
 
@@ -2742,7 +2792,11 @@ function cycleModule(screen: SessionMenuScreen, step: -1 | 1) {
   paintModuleHeading(screen, revision, strip);
   moduleTimer = setTimeout(() => {
     moduleTimer = undefined;
-    if (screen.module === activeModule && activeModule !== 'markets' && moduleCache.has(activeModule)) { modulePending = false; return; }
+    if (screen.module === activeModule && activeModule !== 'markets' && moduleCache.has(activeModule)) {
+      modulePending = false;
+      void paintWakeSteadyHome();
+      return;
+    }
     void finishModuleSwitch(screen, revision).catch(e => diag((e as Error).message));
   }, 400);
 }
@@ -4334,24 +4388,90 @@ async function redrawHudStyle() {
   await show(s, false, true);
 }
 
-async function setShowUnreleasedHudStyles(toggle: HTMLInputElement) {
-  const on = toggle.checked;
-  toggle.disabled = true;
-  try {
-    const fellBack = hudHome.setShowUnreleasedStyles(on);
-    const saveFallback = fellBack ? prefs.set(HUD_STYLE_KEY, hudHome.style().id) : Promise.resolve();
-    if (!on && headMotionSession) closeHeadMotionTest();
-    syncHeadMotionHud(false);
-    const refreshPicker = hudStylePicker && current === hudStylePicker.screen ? hudStylePicker.refresh() : undefined;
-    await Promise.all([
-      saveFallback.catch(e => diag(String(e))),
-      prefs.set(SHOW_UNRELEASED_HUD_STYLES_KEY, on ? 'on' : 'off').catch(e => diag(String(e))),
-      refreshPicker,
-      redrawHudStyle(),
-    ]);
-  } finally {
-    toggle.disabled = false;
+async function applyHudEntitlements(result: LicenceResult | null, picks: string[]) {
+  hudLicenceResult = result;
+  hudLicencePicks = picks;
+  const unlocked = hasPremiumHudStyles() && result?.ok ? result.unlockedStyles : [];
+  const fellBack = hudHome.setUnlockedPremiumStyles(unlocked);
+  const saveFallback = fellBack ? prefs.set(HUD_STYLE_KEY, hudHome.style().id) : Promise.resolve();
+  if (headMotionSession && !privateHudStyle(hudHome.style().id)?.motion) closeHeadMotionTest();
+  syncHeadMotionHud(false);
+  const refreshPicker = hudStylePicker && current === hudStylePicker.screen ? hudStylePicker.refresh() : undefined;
+  await Promise.all([
+    saveFallback.catch(e => diag(String(e))),
+    refreshPicker,
+    redrawHudStyle(),
+  ]);
+}
+
+async function activateHudLicence(raw: string): Promise<LicenceResult> {
+  if (!hasPremiumHudStyles()) return { ok: false, error: 'unavailable' };
+  const cleaned = raw.replace(/\s+/g, '');
+  if (!cleaned) return { ok: false, error: 'empty' };
+  const res = await verifyLicence(cleaned, {
+    installedPremiumIds: PREMIUM_HUD_STYLES,
+    picks: hudLicencePicks,
+  });
+  if (!res.ok) return res;
+  const nextPicks = res.mode === 'pack' ? res.picks : [];
+  await prefs.set(HUD_LICENCE_KEY, cleaned).catch(() => {});
+  await prefs.set(HUD_LICENCE_PICKS_KEY, serializeLicencePicks(nextPicks)).catch(() => {});
+  await applyHudEntitlements(res, nextPicks);
+  return res;
+}
+
+async function removeHudLicence(): Promise<void> {
+  await prefs.set(HUD_LICENCE_KEY, '').catch(() => {});
+  await prefs.set(HUD_LICENCE_PICKS_KEY, '').catch(() => {});
+  await applyHudEntitlements(null, []);
+}
+
+async function toggleHudPackPick(styleId: string): Promise<{ ok: boolean; reason?: 'limit' | 'unknown' }> {
+  if (!hasPremiumHudStyles() || !hudLicenceResult?.ok || hudLicenceResult.mode !== 'pack') {
+    return { ok: false, reason: 'unknown' };
   }
+  const toggled = togglePackPick(hudLicencePicks, styleId, hudLicenceResult.packCount, PREMIUM_HUD_STYLES);
+  if (!toggled.ok) return { ok: false, reason: toggled.reason };
+  await prefs.set(HUD_LICENCE_PICKS_KEY, serializeLicencePicks(toggled.picks)).catch(() => {});
+  const nextResult: LicenceResult = {
+    ...hudLicenceResult,
+    picks: toggled.picks,
+    unlockedStyles: toggled.picks,
+  };
+  await applyHudEntitlements(nextResult, toggled.picks);
+  return { ok: true };
+}
+
+function phoneHudLicenceView() {
+  if (!hasPremiumHudStyles()) return null;
+  if (!hudLicenceResult) {
+    return {
+      status: 'none' as const,
+      unlockedIds: [] as readonly string[],
+      buyUrl: PREMIUM_BUY_URL,
+      packPrices: PREMIUM_PACK_PRICES,
+    };
+  }
+  if (!hudLicenceResult.ok) {
+    return {
+      status: 'error' as const,
+      error: hudLicenceResult.error,
+      unlockedIds: [] as readonly string[],
+      buyUrl: PREMIUM_BUY_URL,
+      packPrices: PREMIUM_PACK_PRICES,
+    };
+  }
+  return {
+    status: 'active' as const,
+    shortId: hudLicenceResult.shortId,
+    mode: hudLicenceResult.mode,
+    unlockedIds: hudLicenceResult.unlockedStyles,
+    packCount: hudLicenceResult.packCount,
+    picks: hudLicenceResult.picks,
+    expiresAt: hudLicenceResult.payload.exp,
+    buyUrl: PREMIUM_BUY_URL,
+    packPrices: PREMIUM_PACK_PRICES,
+  };
 }
 
 async function setHudTextSize(size: HudTextSize) {
@@ -4646,8 +4766,7 @@ function showHudStyles(owner: Screen, up?: Up) {
   const styles = hudHome.styles();
   if (styles.length < 2) return;
   const selected = styles.findIndex(style => style.id === hudHome.style().id);
-  const unreleased = tr('hudStyleUnreleased');
-  const labels = styles.map((style, i) => `${i === selected ? '[x]' : '[ ]'} ${hudStylePickerName(style, unreleased)}`);
+  const labels = styles.map((style, i) => `${i === selected ? '[x]' : '[ ]'} ${style.name}`);
   let choosing = false;
   const shown = showTextPicker(owner, labels, selected, i => {
     const picker = current;
@@ -5263,9 +5382,12 @@ function tickerTiles(s: TextScreen, index: number): number[][] {
   const at = Math.max(0, Math.min(index, company.pages.length - 1));
   const page = company.pages[at];
   const footer = page.kind === 'intraday' || page.kind === 'daily' ? page.footer : tickerCompanyFooter(company.pages, at, page.footer ?? company.footer);
-  let tiles = renderCompanyPage(page, s.fine!, INK_MAX, at, company.pages.length, footer, company.heading, turnBackground, turnHalo, marketsAnrPeriod);
+  // ANR preserves five distinct chart levels at maximum Extra dimming.
+  const anr = page.kind === 'anr';
+  let tiles = renderCompanyPage(page, s.fine!, anr ? inkLevel : INK_MAX, at, company.pages.length, footer, company.heading, turnBackground, turnHalo, marketsAnrPeriod);
+  if (!anr) tiles = glassTiles(tiles);
   if (wakeHomeOn() && wakeWord.phase() === 'listening') {
-    tiles = paintMarketWakeHome(tiles, 'Jarvis', inkByte(INK_MAX), true, true);
+    tiles = paintMarketWakeHome(tiles, 'Jarvis', inkByte(INK_MAX), true, true, inkLevel);
   }
   return tiles;
 }
@@ -5274,7 +5396,7 @@ async function paintTickerTiles(s: TextScreen, page: number): Promise<boolean> {
   const company = s.tickerView!;
   const mounted = glassesState.items;
   const wasIncomplete = company.pendingPage !== undefined;
-  const start = Date.now(), tiles = glassTiles(tickerTiles(s, page));
+  const start = Date.now(), tiles = tickerTiles(s, page);
   const renderMs = Date.now() - start;
   const status = (content: string) => current === s
     ? upgradeText(new TextContainerUpgrade({ ...MARKET_DRAW_STATUS, content })).catch(() => false)
@@ -5779,7 +5901,7 @@ async function openAi(id: string, back: () => void, known?: AiDetail, notice?: s
       if (snapshot !== chat) t.model = aiPanelModel(aiStatusModel(snapshot));
       const activityState = snapshot.working ? 'working' : 'waiting';
       const transcript = aiTranscript(snapshot, showEngineChange);
-      return { ...transcript, model: t.model, aiModelLabel: aiStatusModel(snapshot), activityState, reportedSeconds: snapshot.elapsedSeconds,
+      return { ...transcript, model: t.model, aiModelLabel: aiStatusModel(snapshot), aiSources: aiContextSources(snapshot), activityState, reportedSeconds: snapshot.elapsedSeconds,
         activityLabel: readerStatus(activityState, 0, 0, true) };
     };
     const source = { title: t.title, coding: t, load,
@@ -5862,6 +5984,7 @@ function confirmAiDelete(chat: AiSummary, back: () => void, deleted: () => void)
 // (Its state is declared near the top, with aiSupported: the phone may read it during start-up.)
 
 function noteAiCalendar(chatId: string, chat: AiDetail, showOnGlasses = true) {
+  aiMailView = { chatId, on: chat.mail === true, available: chat.mailAvailable === true };
   const event = pendingEvent(chat.history);
   const next: AiCalendarView = { chatId, on: chat.calendar === true, available: chat.calendarAvailable === true, event };
   aiCalendarView = next;
@@ -5907,11 +6030,35 @@ function aiCalendarMenu(screen: TextScreen) {
 }
 const AI_CALENDAR_MENU_ID = 1130, AI_EVENT_MENU_ID = 1131;
 
+// Mail and messages (2026-12-15): the chat's switch, offered while the bridge has mail or Beeper (or to switch an
+// 'on' chat off). The next question then searches the user's mail and chats, read only (bridge/ai-mail.mjs).
+function aiMailMenu(screen: TextScreen) {
+  const chatId = screen.reader!.coding!.handle.slice(3);
+  const view = aiMailView?.chatId === chatId ? aiMailView : null;
+  if (!aiMailOffered || !view || (!view.available && !view.on)) return [];
+  return [{ id: AI_MAIL_MENU_ID, label: tr(view.on ? 'aiMailOn' : 'aiMailOff'), run: () => toggleAiMail(screen, chatId, !view.on) }];
+}
+const AI_MAIL_MENU_ID = 1134;
+async function toggleAiMail(screen: TextScreen, chatId: string, on: boolean) {
+  let note: string;
+  try {
+    const chat = await aiDesk.chatMail(chatId, on);
+    aiMailView = { chatId, on: chat.mail === true, available: chat.mailAvailable === true };
+    screen.aiSources = aiContextSources(chat);
+    note = tr(on ? 'aiMailOn' : 'aiMailOff');
+  } catch (e) { note = aiError((e as Error).message); }
+  if (current !== screen) return;
+  await show(screen);
+  if (current === screen) void writePanel(statusNote(note), () => current === screen);
+}
+
 // The switch applies to the next question; the page is shown again so the menu row says the new state.
 async function toggleAiCalendar(screen: TextScreen, chatId: string, on: boolean) {
   let note: string;
   try {
-    noteAiCalendar(chatId, await aiDesk.chatCalendar(chatId, on));
+    const updated = await aiDesk.chatCalendar(chatId, on);
+    noteAiCalendar(chatId, updated);
+    screen.aiSources = aiContextSources(updated);
     note = tr(on ? 'aiCalendarOn' : 'aiCalendarOff');
   } catch (e) { note = calendarError((e as Error).message); }
   if (current !== screen) return;
@@ -9692,9 +9839,9 @@ function showActionMenu(origin: Screen | null = current, selected = 0) {
   const s = origin;
   if (!s || composing || (s.kind === 'list' && s.textPicker) || (s.kind === 'text' && s.voice && s !== marketDetailScreen)) return;
   // A reader's labels name the current font and background: rebuild them, a page may have changed one.
-  if (s.kind === 'text' && s.reader) s.menuActions = readerMenu(s);
+  if (s.kind === 'text' && s.reader) s.menuActions = withKeysMenu(s, readerMenu(s));
   const redraw = s.kind === 'list' ? s.listRedraw : undefined;
-  const actions = (s.menuActions ?? []).map(action =>
+  const actions = (s.menuActions ? withKeysMenu(s, s.menuActions) : []).map(action =>
     action.id === LIST_DIMMING_ACTION && s.kind === 'list' ? extraDimmingAction(LIST_DIMMING_ACTION, redraw ?? showModule) : action);
   if (!actions.length) return;
   const back = () => redraw ? redraw() : s.kind === 'list' && s.module ? showModule() : s.kind === 'text' && s.hud ? showHud() : show(s);
@@ -9718,8 +9865,9 @@ function showActionMenu(origin: Screen | null = current, selected = 0) {
 
 
 // ?: the keys on the glasses; any key or gesture back returns (to the command palette when it
-// opened the page: `up`).
-function showKeys(up?: Up) {
+// opened the page: `up`). Page 2 (2026-12-15) lists the voice commands (voice-commands.ts): a swipe, Right or PgDn
+// turns to it, Left or PgUp back; `voice` opens on it (Hey Jarvis 'commands').
+function showKeys(up?: Up, voice = false) {
   const back = current;
   if (!back || composing || (back.kind === 'text' && back.voice)) return;
   if (back.kind === 'text') back.reading = true;
@@ -9729,7 +9877,18 @@ function showKeys(up?: Up) {
     if (back.kind === 'text') Object.assign(back, { reading: false });
     void show(back).catch(e => diag((e as Error).message));
   };
-  void show({ kind: 'text', title: ' ', text: '', fine: smallFont, keysPage: true, onBack: leave, onClick: leave });
+  return show({ kind: 'text', title: ' ', text: '', fine: smallFont, keysPage: true, keysVoice: voice, onBack: leave, onClick: leave });
+}
+
+// 'Keys and voice commands' in every long-press menu (Eugene, 2026-12-15: "can you make the ? menu appear in the
+// context menu too?"): the '?' page, page 1 keys and page 2 voice commands. Back returns to the screen (or, from the
+// Ctrl+, list, to that list: `up`). Appended last, so each screen's own actions keep their places; left out of
+// pickers (their menus are their own rows), the '?' page itself, and a menu already at the firmware's item limit.
+const KEYS_MENU_ACTION = 1099;
+function withKeysMenu(s: Screen, actions: NonNullable<TextScreen['menuActions']>): NonNullable<TextScreen['menuActions']> {
+  if (actions.some(action => action.id === KEYS_MENU_ACTION) || actions.length >= PAGE_LIMITS.menuItems) return actions;
+  if ((s.kind === 'list' && s.textPicker) || (s.kind === 'text' && (s.keysPage || s.voice))) return actions;
+  return [...actions, { id: KEYS_MENU_ACTION, label: tr('keysMenu'), run: (up?: Up) => showKeys(up) }];
 }
 
 // The Gmail key map outside text boxes. Returns true when the key was used.
@@ -9773,7 +9932,16 @@ function armSpaceDown(shift: boolean) {
 
 function spaceShortPage(shift: boolean) {
   const s = current;
+  if (s?.kind === 'text' && s.keysPage) { void turnKeysPage(s, !shift).catch(e => diag((e as Error).message)); return; }
   if (s?.kind === 'text' && s.reader && !s.voice && !s.comparison) flipReader(s, shift ? -1 : 1);
+}
+
+// The '?' screen has two pages: keys (1) and voice commands (2). Returns true when the page changed.
+async function turnKeysPage(s: TextScreen, voice: boolean): Promise<boolean> {
+  if (!s.keysPage || !!s.keysVoice === voice) return false;
+  s.keysVoice = voice;
+  if (current !== s) return false;
+  return paintFine(s, 0);
 }
 
 // Finish the old cursor writes before the next page reuses the native containers.
@@ -10141,14 +10309,23 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
       try {
         if (chat) {
           const model = aiStatusModel(chat);
+          let statusChanged = false;
           if (model !== screen.aiModelLabel) {
             screen.aiModelLabel = model;
             const label = aiPanelModel(model);
             if (screen.model !== label) {
               screen.model = t.model = label;
-              await inputHint();
-              if (current !== screen) return;
+              statusChanged = true;
             }
+          }
+          const sources = aiContextSources(chat);
+          if (sources.join(',') !== (screen.aiSources ?? []).join(',')) {
+            screen.aiSources = sources;
+            statusChanged = true;
+          }
+          if (statusChanged) {
+            await inputHint();
+            if (current !== screen) return;
           }
           const { text, openingOffset, aiAnswerIndex } = aiTranscript(chat);
           if (!screen.reading && text !== screen.text) {
@@ -10317,7 +10494,7 @@ let wakePhoneVisible = document.visibilityState !== 'hidden';
 type WakeTile = { id: number; name: string; x: number; y: number; w: number; h: number; base?: number[]; painted?: number[] };
 type WakeText = { id: number; name: string; before: string; painted: string };
 type WakeTarget = () => unknown;
-type WakeListNumbers = { rows: Map<number, number>; tabs: Map<ReaderTab, number>; strip?: string };
+type WakeListNumbers = { rows: Map<number, number>; tabs: Map<ReaderTab, number> };
 const WAKE_LIST_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosition: WAKE_HOME_LIST_NATIVE.x, yPosition: WAKE_HOME_LIST_NATIVE.y,
   width: WAKE_HOME_LIST_NATIVE.width, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
 const WAKE_TEXT_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosition: WAKE_HOME_TEXT_NATIVE.x, yPosition: WAKE_HOME_TEXT_NATIVE.y,
@@ -10366,10 +10543,17 @@ function wakeListHomeRoom(screen: Screen | null): number {
   return Math.max(120, Math.min(base, Math.floor(rightStart - WAKE_LIST_HOME.xPosition - 8)));
 }
 
+const hideListWakeHome = (screen: SessionMenuScreen) => screen.strip !== undefined || (!!screen.module && modulePending);
+
+function writeWakeHome(item: MirrorState['items'][number] | undefined, content: string) {
+  if (item?.kind !== 'text' || item.content === content) return true;
+  return upgradeText(new TextContainerUpgrade({ containerID: item.id, containerName: item.name, content }));
+}
+
 function wakeInitialHomeContent(screen: Screen | null): string {
   if (!wakeHomeOn() || wakeWord.phase() !== 'listening' || !screen) return ' ';
   if (screen.kind === 'list') {
-    if (screen.strip !== undefined) return ' ';
+    if (hideListWakeHome(screen)) return ' ';
     return wakeCentered('Jarvis', Math.min(222, wakeListHomeRoom(screen)));
   }
   if (screen.kind === 'text' && screen.reader && !screen.fine && !screen.voice) {
@@ -10704,14 +10888,6 @@ function wakeRowTitle(screen: SessionMenuScreen, row: number, title: string, num
 
 function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => number): WakeListNumbers {
   const numbered: WakeListNumbers = { rows: new Map(), tabs: new Map() };
-  if (screen.strip !== undefined) {
-    numbered.strip = modules.map(module => {
-      const number = add(() => module === activeModule ? closeStrip(screen) : choosePhoneModule(module));
-      const label = `${number} ${moduleLabel(module)}`;
-      return screen.strip === module ? `[${label}]` : label;
-    }).join('  ');
-    return numbered;
-  }
   const tabs = screen.columns && wakeReaderRows.get(screen.columns[0]);
   const addTabs = () => {
     if (!tabs) return;
@@ -10740,8 +10916,7 @@ function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget) => nu
 function wakeNativeText(screen: SessionMenuScreen, numbered: WakeListNumbers): [string, string][] {
   if (screen.compat) return [[BODY.containerName, compatibilityText(screen, screen.selected, numbered)]];
   const result: [string, string][] = [];
-  const head = numbered.strip ?? wakeHead(screen.pickHead ?? rowZeroText(screen), numbered.rows.get(0));
-  if (numbered.rows.has(0) || numbered.strip) result.push([HEAD.containerName, head]);
+  if (numbered.rows.has(0)) result.push([HEAD.containerName, wakeHead(screen.pickHead ?? rowZeroText(screen), numbered.rows.get(0))]);
   if (numbered.rows.size || numbered.tabs.size) result.push([BODY.containerName,
     menuNativeText(shownColumns(screen).map((row, i) => ({ ...row, title: wakeRowTitle(screen, i + 1, row.title, numbered) })))]);
   return result;
@@ -10951,6 +11126,9 @@ function clearWakeCaption(restoreSteady = true) {
           await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: tile.id, containerName: tile.name, imageData: tile.base }), caption.page);
         }
       }
+      if (restoreSteady && owner?.kind === 'list' && owner.fine && wakeWord.phase() === 'listening') {
+        void paintFineList(owner);
+      }
     }
   });
 }
@@ -10992,6 +11170,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
   const actionHint = wakePrompt?.owner === owner ? wakePrompt.actionHint ?? '' : '';
   return queueWakeCaption(async () => {
     if (current !== owner || glassesState.items !== page) return;
+    if (owner?.kind === 'list' && hideListWakeHome(owner)) return;
     if (owner?.kind === 'text' && owner.hud && owner.hudPage !== page) return;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
 
@@ -11227,6 +11406,7 @@ async function closeWakePrompt(prompt: NonNullable<typeof wakePrompt>, keepCapti
   wakePrompt = undefined;
   if (!keepCaption) await clearWakeCaption();
   await clearWakeMarks(prompt);
+  if (!keepCaption && prompt.owner === current && current.kind === 'list' && current.fine) void paintWakeSteadyHome();
 }
 
 async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
@@ -11293,6 +11473,11 @@ function wakePhaseChanged(phase: WakePhase) {
       await wakeDeadline(pending, 12_000, 'Previous page load timed out');
       if (revision !== wakeCueRevision || !current) return;
       const owner = current;
+      if (owner.kind === 'list' && owner.strip !== undefined) {
+        closeStrip(owner);
+        await sessionCursorWrites;
+        if (owner.strip !== undefined) return;
+      }
       // Firmware list rows cannot be updated individually. Use the already
       // supported compact text layout if this screen predates enabling Jarvis.
       if (owner.kind === 'list' && plainList(owner) && !owner.fine && !owner.compat) await show(owner, false, true);
@@ -11467,6 +11652,7 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
     case 'next': case 'previous': {
       const step = command === 'next' ? 1 : -1;
       if (s.kind === 'list') return turnListPage(s, step);
+      if (s.keysPage) return turnKeysPage(s, step > 0);
       if (s.imageView) return moveImage(s, step, remount);
       if (s.comparison) { await moveComparison(s, step, remount); return true; }
       if (s.sharePage) return moveSharePage(s, step, remount);
@@ -11489,6 +11675,39 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
       if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
       await startDefaultAiChat(() => { void aiHome(); });
       return changed();
+    // Esc / u / double-click: back, or the HUD from a page with no way back. Already on the HUD: nothing to do.
+    case 'back':
+      if (s.kind === 'text' && s.hud) return false;
+      if (s.onBack) await Promise.resolve(s.onBack());
+      else await showHud();
+      return changed();
+    // Tab / Shift+Tab from anywhere: the next or previous module's list (the keyboard does it on a module list).
+    case 'nextModule': case 'previousModule': {
+      const target = stepModule(modules, activeModule, command === 'nextModule' ? 1 : -1);
+      if (target === activeModule || modulePending) return false;
+      await finishModuleSwitch(s, selectModule(target));
+      return changed();
+    }
+    // Ctrl+, and Ctrl+E: lists whose rows the follow-up window then numbers ('menu', then 'three').
+    case 'menu':
+      await showActionMenu(s);
+      return changed();
+    case 'recent':
+      await showRecent(1, undefined, s);
+      return changed();
+    // ?: the voice commands page itself.
+    case 'commands':
+      if (s.kind === 'text' && s.keysPage) return turnKeysPage(s, true);
+      await showKeys(undefined, true);
+      return changed();
+    // e and s on an open mail only (never a list row: a spoken command must not act on a row the user did not open).
+    case 'archive': case 'star': {
+      const mail = activeModule === 'email' && s.kind === 'text' && !s.voice ? s.reader?.mail : undefined;
+      if (!mail) return false;
+      const starred = mail.starred;
+      await mailAction(mail, command === 'archive' ? 'archive' : starred ? 'unstar' : 'star');
+      return command === 'archive' ? changed() : mail.starred !== starred;
+    }
     case 'coding': case 'email': case 'chat': case 'reader': case 'ai': case 'markets':
       if (!modules.includes(command)) return false;
       if (activeModule === command && !modulePending) await showModule(undefined, true);
@@ -12120,13 +12339,13 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     if (fromGlasses) confirmWakeForeground('menu input');
     const screen = current;
     if (screen?.kind === 'list' && ((screen.module && !modulePending) || screen.listRedraw)) {
-      const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
+      const action = (screen.menuActions && withKeysMenu(screen, screen.menuActions))?.find(a => a.id === e.menuItemClickEvent!.itemID);
       if (action) {
         closeReaderTabStrip(screen);
         void sessionCursorWrites.then(() => { if (current === screen) action.run(); });
       }
     } else if (screen?.kind === 'text' && ((screen.reader && !screen.voice) || screen === marketDetailScreen || screen === marketCompanyScreen || screen.hud)) {
-      const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
+      const action = (screen.menuActions && withKeysMenu(screen, screen.menuActions))?.find(a => a.id === e.menuItemClickEvent!.itemID);
       if (action) void readerWrites.then(() => { if (current === screen) return action.run(); }).catch(err => diag((err as Error).message));
     }
     return;
@@ -12235,6 +12454,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     return;
   }
   if (s.kind === 'text' && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
+    if (s.keysPage) { void turnKeysPage(s, type === OsEventTypeList.SCROLL_BOTTOM_EVENT).catch(e => diag((e as Error).message)); return; }
     if (s.imageView || s.comparison || s.sharePage || s.tickerView || s.reader) {
       void turnGlassPage(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1, true);
     } else s.reading = true;
@@ -13174,13 +13394,25 @@ async function loadPreferences() {
   const bootAnimSwitch = $('boot-anim');
   if (bootAnimSwitch) bootAnimSwitch.checked = bootAnimOn;
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
-  const showUnreleased = await prefs.get(SHOW_UNRELEASED_HUD_STYLES_KEY) === 'on';
-  const unreleasedSwitch = document.getElementById('show-unreleased-hud-styles') as HTMLInputElement | null;
-  if (unreleasedSwitch) {
-    unreleasedSwitch.parentElement?.toggleAttribute('hidden', UNRELEASED_HUD_STYLES.length === 0);
-    unreleasedSwitch.checked = showUnreleased;
+  hudLicenceResult = null;
+  hudLicencePicks = [];
+  if (hasPremiumHudStyles()) {
+    try {
+      const savedLicence = (await prefs.get(HUD_LICENCE_KEY))?.trim() ?? '';
+      hudLicencePicks = parseLicencePicks(await prefs.get(HUD_LICENCE_PICKS_KEY));
+      if (savedLicence) {
+        const res = await verifyLicence(savedLicence, {
+          installedPremiumIds: PREMIUM_HUD_STYLES,
+          picks: hudLicencePicks,
+        });
+        hudLicenceResult = res;
+        if (res.ok && res.mode === 'pack') hudLicencePicks = res.picks;
+      }
+    } catch {
+      hudLicenceResult = { ok: false, error: 'unavailable' };
+    }
   }
-  hudHome.setShowUnreleasedStyles(showUnreleased);
+  hudHome.setUnlockedPremiumStyles(hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : []);
   await restoreHudStylePrefs(prefs, hudHome.installedStyles(), {
     setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
     setStyle: id => { hudHome.setStyle(id); },
@@ -13209,7 +13441,7 @@ async function main() {
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
   glassesTransport = createGlassesTransport(bridge, glassesState);
   const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, 'select N / N', 'page N', 'N percent'].join(' · ');
+  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES)].join(' · ');
   $('battery-log-enabled')?.addEventListener('change', () => {
     const enabled = $('battery-log-enabled').checked;
     setBatteryLog(enabled);
@@ -13289,6 +13521,29 @@ async function main() {
     overrides: () => hudHome.overrides(),
     save: saveHudOverrides,
     styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand })),
+    allStyles: () => {
+      if (!hasPremiumHudStyles()) {
+        return hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand }));
+      }
+      const unlocked = new Set(hudHome.styles().map(s => s.id));
+      return hudHome.installedStyles().map(s => {
+        const premium = isPremiumHudStyle(s.id);
+        return {
+          id: s.id,
+          name: s.name,
+          resetLabel: s.resetLabel,
+          perspective: s.perspective,
+          twoBand: s.twoBand,
+          ...(premium && { premium: true, locked: !unlocked.has(s.id), price: premiumStylePrice(s.id) }),
+        };
+      });
+    },
+    previewStyle: id => (hasPremiumHudStyles() ? hudHome.previewStyle(id) : null),
+    licence: phoneHudLicenceView,
+    activateLicence: activateHudLicence,
+    removeLicence: removeHudLicence,
+    togglePackPick: toggleHudPackPick,
+    revealLicence: () => { phone?.revealCard?.('part-licence-fold'); },
     style: () => hudHome.style().id,
     setStyle: setHudStyle,
     textSize: () => hudHome.textSize(),
@@ -13888,9 +14143,6 @@ async function main() {
   });
   document.getElementById('no-pc-test')?.addEventListener('change', event => {
     void setNoPcTest(event.target as HTMLInputElement).catch(e => diag((e as Error).message));
-  });
-  document.getElementById('show-unreleased-hud-styles')?.addEventListener('change', event => {
-    void setShowUnreleasedHudStyles(event.target as HTMLInputElement).catch(e => diag(String(e)));
   });
   $('g2-speed-test').addEventListener('click', () => void openG2SpeedTest());
   $('g2-speed-copy').addEventListener('click', () => void copyG2SpeedResults());

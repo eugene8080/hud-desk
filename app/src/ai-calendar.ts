@@ -4,16 +4,16 @@
 //
 // Pure helpers for the glasses and the phone (no screen code here; main.ts draws the glasses pages, phone.ts the
 // cards):
-// - the mark before a question that carried the calendar ('/ [Calendar] What is on tomorrow?'), so the glasses
-//   always show which questions sent the calendar to the chat's engine;
 // - the line under an answer that proposed an event, and why a proposal was refused;
 // - the review page's text: what is added where, in the phone's time zone (the user's), the event's own zone
 //   named when it differs;
 // - the error words for the calendar routes.
+// Active calendar context is shown once in the glasses status bar (ai-chat.ts aiContextSources / aiContextLabel),
+// never prefixed onto every user message.
 import { intlLocale, t, type Key } from './i18n';
 import type { AiEvent } from './api';
 
-// '[Calendar]', before a question that carried the calendar.
+// Bracketed calendar label helper (retained for compatibility; transcript messages no longer carry it).
 export const calendarMark = () => `[${t('aiCalendarMark')}]`;
 
 // The phone's IANA zone (the WebView's): the user's time zone for display.

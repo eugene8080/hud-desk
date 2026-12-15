@@ -425,6 +425,28 @@
       #hud-slots .hud-type input { flex: 1 1 8em; min-width: 0; margin: 0; padding: 4px 8px; font-size: var(--s1); }
       #hud-slots .hud-type button { margin: 0; padding: 0 12px; }
       #hud-reset { margin-top: 8px; }
+      .hud-locked { margin: 8px 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface-2); display: grid; gap: 8px; }
+      .hud-locked-stage { position: relative; border-radius: var(--r-ctl); overflow: hidden; background: #000000; border: 1px solid var(--line); aspect-ratio: 2 / 1; }
+      .hud-locked-canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+      .hud-locked-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+      .hud-locked-badge { padding: 2px 8px; border-radius: 999px; font-size: var(--s1); font-weight: 600; background: var(--chip-bg); color: var(--chip-ink); border: 1px solid var(--chip-line); }
+      .hud-locked-meta { display: grid; gap: 4px; }
+      .hud-locked-price { font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--s2); color: var(--text); }
+      .hud-locked-packs { font-size: var(--s1); color: var(--muted); }
+      .hud-locked-actions, .hud-licence-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 0; }
+      .hud-locked-actions button, .hud-licence-actions button, .hud-locked-actions a.btn-link, .hud-licence-actions a.btn-link { margin-top: 0; }
+      a.btn-link { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); min-width: var(--tap); padding: 0 16px; border-radius: 999px; text-decoration: none; font-size: var(--s2); font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--ctl-line); }
+      #hud-licence { margin-top: 0; padding-top: 0; border-top: 1px solid var(--line); }
+      #part-licence-fold { display: grid; gap: 8px; padding-bottom: 8px; }
+      #part-licence-fold textarea { margin-top: 0; font-family: var(--font-value); font-size: var(--s1); }
+      .hud-licence-summary { display: grid; gap: 4px; padding: 8px; border-radius: var(--r-ctl); background: var(--surface-2); border: 1px solid var(--line); }
+      .hud-licence-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+      .hud-licence-ok { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: var(--s2); color: var(--text); }
+      .hud-licence-ok svg { width: 16px; height: 16px; color: var(--accent); flex: none; }
+      .hud-licence-id { font-size: var(--s1); padding: 2px 8px; border-radius: 999px; background: var(--chip-bg); color: var(--chip-ink); border: 1px solid var(--chip-line); }
+      .hud-licence-picks { display: grid; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+      .hud-licence-picks .check { margin-top: 0; }
+      .hud-licence-error { color: var(--bad-text); }
       .note { color: var(--muted); font-size: var(--s1); line-height: 1.35; margin: 4px 0 0; }
       .note:empty, .muted:empty { margin: 0; line-height: 0; }
       #bridge-update-notice { color: var(--warn-text); }
@@ -503,11 +525,13 @@
          magenta and yellow are under 3:1 on white, so every column carries its total, the legend its values and the
          Numbers table every figure), no orange (Eugene's rule) and no red (a loss reads as red), grey for the sixth. */
       .cv { --cv-s0: #3987e5; --cv-s1: #199e70; --cv-s2: #9085e9; --cv-s3: #d55181; --cv-s4: #c98500; --cv-s5: #7a7a7a;
-        --cv-anr-buy: #227a4d; --cv-anr-hold: #8f8060; --cv-anr-sell: #a63a3a; --cv-anr-tgt: #f2f2f2; --cv-anr-px: #4da3ff;
+        --cv-anr-tgt: var(--text); --cv-anr-px: color-mix(in srgb, var(--text) 53.3%, var(--surface));
+        --cv-anr-buy: color-mix(in srgb, var(--text) 20%, var(--surface));
+        --cv-anr-hold: color-mix(in srgb, var(--text) 13.3%, var(--surface));
+        --cv-anr-sell: color-mix(in srgb, var(--text) 6.7%, var(--surface));
         --cv-anr-sp-pos: rgba(56, 210, 111, 0.35); --cv-anr-sp-neg: rgba(255, 95, 86, 0.35);
         --cv-est-wash: color-mix(in srgb, var(--accent) 18%, transparent); padding: 4px 0 12px; }
       html[data-theme="light"] .cv { --cv-s0: #2a78d6; --cv-s1: #1baf7a; --cv-s2: #6250d6; --cv-s3: #e87ba4; --cv-s4: #eda100; --cv-s5: #8a8a88;
-        --cv-anr-buy: #82cca2; --cv-anr-hold: #d6c9a8; --cv-anr-sell: #e39494; --cv-anr-tgt: #121212; --cv-anr-px: #1b63c9;
         --cv-anr-sp-pos: rgba(13, 107, 59, 0.25); --cv-anr-sp-neg: rgba(179, 38, 30, 0.25); }
       .mkt-open { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 4px 0 0; min-height: var(--tap); text-align: left;
         color: var(--text); background: none; font-weight: 400; border-radius: var(--r-ctl); }
@@ -576,11 +600,10 @@
       .cv-anr-hold, .cv-key.cv-k-anr-hold { fill: var(--cv-anr-hold); background: var(--cv-anr-hold); }
       .cv-anr-sell, .cv-key.cv-k-anr-sell { fill: var(--cv-anr-sell); background: var(--cv-anr-sell); }
       .cv-key.cv-k-anr-tgt { height: 2px; border-radius: 0; background: var(--cv-anr-tgt); }
-      .cv-key.cv-k-anr-px { height: 2px; border-radius: 0; background: var(--cv-anr-px); }
-      .cv-anr-tgt-line { fill: none; stroke: var(--cv-anr-tgt); stroke-width: 2; stroke-linejoin: round; }
-      .cv-anr-px-line { fill: none; stroke: var(--cv-anr-px); stroke-width: 1.75; stroke-linejoin: round; }
-      .cv-anr-tgt-dot { fill: var(--cv-anr-tgt); }
-      .cv-anr-px-dot { fill: var(--cv-anr-px); }
+      .cv-key.cv-k-anr-px { height: 1px; border-radius: 0; background: var(--cv-anr-px); }
+      .cv-anr-halo { fill: var(--surface); }
+      .cv-anr-tgt-line { fill: var(--cv-anr-tgt); }
+      .cv-anr-px-line { fill: var(--cv-anr-px); }
       .cv-anr-sp-pos { fill: var(--cv-anr-sp-pos); }
       .cv-anr-sp-neg { fill: var(--cv-anr-sp-neg); }
       .cv-anr-sp-line { fill: none; stroke: var(--text); stroke-width: 1; }
@@ -817,14 +840,25 @@
         display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
       .swipe-undo button { flex: none; width: auto; margin: 0; padding-inline: 12px; }
       #ai-recent-list .swipe-delete + .swipe-delete { border-top: 1px solid var(--line); }
+      #ai-recent-list .ai-chat { display: flex; align-items: center; flex-wrap: nowrap; min-height: var(--row); gap: 8px; }
       #ai-recent-list .ai-chat > .pick-row { width: 100%; }
-      #ai-recent-list .ai-chat-switchable { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: center; }
-      #ai-recent-list .ai-chat-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-      #ai-recent-list .ai-chat-engine { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
-      #ai-recent-list .row-v { flex: none; max-width: none; }
+      #ai-recent-list .ai-chat-switchable > .pick-row { flex: 1 1 0; width: auto; min-width: 0; }
+      #ai-recent-list .pick-row { flex-wrap: nowrap; gap: 8px; }
+      /* Fixed-width marker column overrides `.row > span` so every row's title shares one left edge. */
+      #ai-recent-list .pick-row > .glist-m { flex: none; width: 16px; display: inline-flex; align-items: center; justify-content: center; margin: 0; }
+      #ai-recent-list.has-marks .pick-row.no-mark { padding-left: 24px; }
+      #ai-recent-list .pick-row > .row-l { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+      #ai-recent-list .pick-row > .row-v { flex: 0 0 auto; min-width: 0; max-width: 38%; font-size: var(--s1); color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #ai-recent-list .ai-chat-engine {
+        display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; flex: 0 0 auto;
+        min-width: var(--tap); min-height: var(--tap); max-width: 38%; margin: 0; padding: 0 0 0 4px;
+        background: none; border: 0; border-radius: 0; font-size: var(--s1); font-weight: 400; line-height: 1.4;
+        color: var(--muted); text-align: right;
+      }
+      #ai-recent-list .ai-chat-engine-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       /* The glasses' marks before the title (2026-12-02): '/', '-' or the dot; the title bold while unread. */
-      #ai-recent-list .pick-row > .glist-m { margin-right: 4px; }
       #ai-recent-list .pick-row.unread .row-l { font-weight: 650; }
+      .folder-sheet .ai-chat-files-row { width: 100%; border-top: 1px solid var(--line); }
 
       /* ---- Sharing (2026-12-01): a Reader document's share panel in its row, the glasses picture's sheet, the
          export folder in Settings > Reader. A warning in the warning colour; a saved path as a lens chip. */
@@ -1235,6 +1269,10 @@
         <div id="hud-slots"></div>
         <button type="button" class="btn" id="hud-reset">Reset to v1.2</button>
         </details>
+        <div id="hud-licence" class="reader-folder" hidden>
+          <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-licence-toggle" aria-expanded="false" aria-controls="part-licence-fold"><span class="card-tt" data-i18n="hudLicenceTitle">Licence</span><span class="chip" id="hud-licence-chip"></span><span class="chev" aria-hidden="true"></span></button></h5>
+          <div id="part-licence-fold" hidden></div>
+        </div>
         </div>
       </section>
       <!-- The connection to the PC in Settings (Eugene, 2026-12-03: "The 'connect to PC' card should be moved to
@@ -1667,7 +1705,6 @@
         </details>
         <details class="settings-advanced">
           <summary data-i18n="settingsAdvanced">Advanced</summary>
-        <label class="check" hidden><input type="checkbox" role="switch" id="show-unreleased-hud-styles"><span data-i18n="showUnreleasedHudStyles">Show unreleased HUD styles</span></label>
         <details>
           <summary data-i18n="evenAgentTitle">Hey Even (test)</summary>
           <p data-i18n="evenAgentIntro"></p>

@@ -15,7 +15,7 @@
 // - text wears the text tokens, never a series colour; each bar has a <title> (its period and value) and each chart an
 //   accessible name that lists the values.
 import { t } from './i18n';
-import { ANR_PERIODS, analystSummaryModel, anrHistoryForPeriod, brokerRatingText, chartDomain, companyFacts, companyPlanNote, companySource, epsChart, ebitChart, forwardTable, quarterTable, segmentChart, stackColumns, targetPriceText, upsideText, valuationTable,
+import { ANR_PERIODS, analystSummaryModel, anrHistoryForPeriod, anrLinePixels, brokerRatingText, chartDomain, companyFacts, companyPlanNote, companySource, epsChart, ebitChart, forwardTable, quarterTable, segmentChart, stackColumns, targetPriceText, upsideText, valuationTable,
   yearTable, type AnalystSummaryModel, type BarChartModel, type CompanyTable, type StackChartModel } from './markets-company';
 import type { AnalystBroker, AnalystHistoryPoint, AnalystPeriod, CompanyRead, DailySeriesView, IntradayView } from './markets-contract';
 import { anrDateTicks, axisNumber, dailyDateTicks, intradayTimeTicks, niceValueTicks, placePeriodLabels, seriesExtent, thinLabels, type XLabel } from './markets-chart-axes';
@@ -141,7 +141,7 @@ function buildAnrChartSvg(
   const barW = Math.max(1.2, slot - (slot >= 4 ? 0.8 : 0));
   const cx = (i: number) => plotLeft + (i + 0.5) * slot;
 
-  // 1. Stacked %Buy / %Hold / %Sell vertical bars (green / tan / red).
+  // 1. Stacked %Buy / %Hold / %Sell vertical bars, with Buy strongest.
   for (let i = 0; i < points.length; i++) {
     const pt = points[i];
     const b = pt.buy ?? 0, h = pt.hold ?? 0, sl = pt.sell ?? 0;
@@ -167,19 +167,25 @@ function buildAnrChartSvg(
       root.append(svg(doc, 'line', { x1: plotRight, x2: plotRight + 4, y1: tick.y, y2: tick.y, class: 'cv-axis' }));
       root.append(svg(doc, 'text', { x: plotRight + 6, y: tick.y, 'text-anchor': 'start', 'dominant-baseline': 'middle', class: 'cv-y cv-y-right' }, tick.text));
     }
-    const pxPts: string[] = [];
-    const tgtPts: string[] = [];
-    let lastPxCoord: [number, number] | null = null;
-    let lastTgtCoord: [number, number] | null = null;
-    points.forEach((p, i) => {
-      const x = cx(i);
-      if (p.price !== undefined) { const y = yOf(p.price); pxPts.push(`${x.toFixed(1)},${y.toFixed(1)}`); lastPxCoord = [x, y]; }
-      if (p.target !== undefined) { const y = yOf(p.target); tgtPts.push(`${x.toFixed(1)},${y.toFixed(1)}`); lastTgtCoord = [x, y]; }
-    });
-    if (pxPts.length >= 2) root.append(svg(doc, 'polyline', { points: pxPts.join(' '), class: 'cv-anr-px-line' }));
-    if (tgtPts.length >= 2) root.append(svg(doc, 'polyline', { points: tgtPts.join(' '), class: 'cv-anr-tgt-line' }));
-    if (lastPxCoord) root.append(svg(doc, 'circle', { cx: lastPxCoord[0], cy: lastPxCoord[1], r: 2.5, class: 'cv-anr-px-dot' }));
-    if (lastTgtCoord) root.append(svg(doc, 'circle', { cx: lastTgtCoord[0], cy: lastTgtCoord[1], r: 2.8, class: 'cv-anr-tgt-dot' }));
+    const series = [
+      { key: 'price', kind: 'px', height: 1 },
+      { key: 'target', kind: 'tgt', height: 2 },
+    ] as const;
+    const lines = series.map(({ key, kind, height }) => ({
+      kind, height, pixels: anrLinePixels(points.flatMap((p, i) => {
+        const value = p[key];
+        return value === undefined ? [] : [{ x: Math.round(cx(i)), y: Math.round(yOf(value)) }];
+      })),
+    }));
+    for (const halo of [true, false]) {
+      for (const { pixels, kind, height } of lines) {
+        if (!pixels.length) continue;
+        root.append(svg(doc, 'path', {
+          d: pixels.map(({ x, y }) => `M${x} ${halo ? y + height : y}h1v${halo ? 1 : height}h-1z`).join(''),
+          'shape-rendering': 'crispEdges', class: `cv-anr-${halo ? 'halo' : kind + '-line'}`,
+        }));
+      }
+    }
   } else {
     for (const [frac, text] of [[0, '100%'], [0.5, '50%'], [1, '0%']] as const) {
       const ty = mainTop + frac * mainH;
@@ -198,23 +204,25 @@ function buildAnrChartSvg(
     const spTop = mainBottom + 6 + spreadLabelH;
     const spBottom = axisBottom;
     const spY = yScale([spreadAxis.min, spreadAxis.max], spTop + 2, spBottom - 2);
-    const zeroY = spY(0);
-    // Draw per-point area segments above/below zero cleanly.
+    const zeroY = Math.round(spY(0));
+    const spreadTop: string[] = [];
+    root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: zeroY, y2: zeroY, class: 'cv-zero' }));
+    // Use shared pixel boundaries for the spread bars and leave a gap when the pair is missing.
+    let continues = false;
     for (let i = 0; i < points.length; i++) {
       const sv = spreads[i];
-      if (sv === undefined) continue;
-      const bx = plotLeft + i * slot;
-      const vy = spY(sv);
-      const yTop = Math.min(vy, zeroY);
-      const h = Math.max(1, Math.abs(vy - zeroY));
+      if (sv === undefined) { continues = false; continue; }
+      const bx = Math.round(plotLeft + i * slot);
+      const end = Math.round(plotLeft + (i + 1) * slot);
+      const vy = Math.round(spY(sv));
       root.append(svg(doc, 'rect', {
-        x: bx.toFixed(2), y: yTop.toFixed(2), width: Math.max(1.2, slot).toFixed(2), height: h.toFixed(2),
+        x: bx, y: Math.min(vy, zeroY), width: end - bx, height: Math.max(1, Math.abs(vy - zeroY)),
         class: sv >= 0 ? 'cv-anr-sp-pos' : 'cv-anr-sp-neg',
       }));
+      spreadTop.push(`${continues ? 'V' : `M${bx} `}${vy + 0.5}H${end}`);
+      continues = true;
     }
-    const spLinePts = points.flatMap((p, i) => (spreads[i] !== undefined ? [`${cx(i).toFixed(1)},${spY(spreads[i]!).toFixed(1)}`] : []));
-    if (spLinePts.length >= 2) root.append(svg(doc, 'polyline', { points: spLinePts.join(' '), class: 'cv-anr-sp-line' }));
-    root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: zeroY, y2: zeroY, class: 'cv-zero' }));
+    root.append(svg(doc, 'path', { d: spreadTop.join(' '), class: 'cv-anr-sp-line' }));
     root.append(svg(doc, 'line', { x1: plotRight, x2: plotRight, y1: spTop, y2: spBottom, class: 'cv-axis' }));
     root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: spBottom, y2: spBottom, class: 'cv-axis' }));
     for (const v of [...new Set([spreadAxis.min, 0, spreadAxis.max])].sort((a, b) => a - b)) {

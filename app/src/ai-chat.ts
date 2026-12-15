@@ -2,7 +2,7 @@ import type { AiDetail, AiEngine, AiEngineChoice, AiEngineId, AiQuota, AiSummary
 import { readMarker } from './coding-read';
 import { intlLocale, t, type Key } from './i18n';
 import { originAgentLabel, type SessionColumns } from './session-list';
-import { calendarMark, eventRefusedLine, eventTranscriptLine } from './ai-calendar';
+import { eventRefusedLine, eventTranscriptLine } from './ai-calendar';
 
 // Key order is the order of the engine rows in the glasses picker and the phone's chat engine sheet
 // (aiEngineRows). Same order as bridge/ai-engines.mjs ENGINE_NAMES: Google's two engines last, together
@@ -118,7 +118,11 @@ const errors = new Map<string, Key>([
   ['calendar not connected', 'aiCalendarNotConnected'], ['calendar sign-in expired', 'aiCalendarSignIn'],
   ['calendar api off', 'aiCalendarApiOff'], ['calendar unavailable', 'aiCalendarUnavailable'], ['calendar busy', 'aiCalendarBusy'],
   ['calendar refused', 'aiCalendarRefused'],
+  // Mail and messages (2026-12-15): switched on where the bridge has no mail or Beeper, or in a phone-only chat.
+  ['mail unavailable', 'aiMailUnavailable'],
 ]);
+// Bracketed mail label helper (retained for compatibility; transcript messages no longer carry it).
+export const mailMark = () => `[${t('aiMailMark')}]`;
 // A code the app knows gets its own sentence. Any other message (a network failure, an HTTP status, an exception
 // from the reader) keeps its reason after 'AI chat failed', so the glasses never show the bare title (2026-12-08:
 // a new Antigravity chat opened with 'AI chat failed' and no reason).
@@ -181,6 +185,20 @@ function aiDocumentProgress(chat: AiDetail) {
   const { done, total } = chat.progress;
   return done === total ? t('aiDocumentCombining') : t('aiDocumentProgress', String(done), String(total));
 }
+// Active context sources for an AI chat (Calendar, Mail), shown once in the glasses status bar
+// rather than prefixed onto every user message.
+export type AiContextSource = 'calendar' | 'mail';
+export function aiContextSources(chat: Pick<AiDetail, 'calendar' | 'pendingCalendar' | 'mail' | 'pendingMail'>): AiContextSource[] {
+  const sources: AiContextSource[] = [];
+  if (chat.calendar === true || chat.pendingCalendar === true) sources.push('calendar');
+  if (chat.mail === true || chat.pendingMail === true) sources.push('mail');
+  return sources;
+}
+export function aiContextLabel(sources?: readonly AiContextSource[] | null): string {
+  if (!sources?.length) return '';
+  return sources.map(source => source === 'calendar' ? t('aiCalendarMark') : t('aiMailMark')).filter(Boolean).join('+');
+}
+
 export function aiTranscript(chat: AiDetail, showEngineChange = false) {
   let text = '';
   let answerOffset: number | undefined, engineChangeOffset: number | undefined, aiAnswerIndex: number | undefined;
@@ -193,7 +211,7 @@ export function aiTranscript(chat: AiDetail, showEngineChange = false) {
       text += t('aiEngineNow', aiStatusModel(changes[changeIndex++]));
     }
   };
-  for (const [index, { role, content, engine, model, effort, modelLabel, notice, webFallbackReason, calendar, event, eventError, documentMode, autoModel }] of chat.history.entries()) {
+  for (const [index, { role, content, engine, model, effort, modelLabel, notice, webFallbackReason, event, eventError, documentMode, autoModel }] of chat.history.entries()) {
     addChanges(index);
     if (text) text += '\n\n';
     // Use the stored role so Markdown quotes inside a question or answer never become reply anchors.
@@ -215,18 +233,16 @@ export function aiTranscript(chat: AiDetail, showEngineChange = false) {
       const mode = t(documentMode === 'relevant' ? 'aiDocumentRelevant' : 'aiDocumentWhole');
       note = (autoModel ? t('aiDocumentAuto', mode, aiEngineName(answerEngine)) : mode) + '\n' + note;
     }
-    // Calendar (2026-12-02): a question that carried the calendar starts with '[Calendar]'; an answer that proposed
-    // an event ends with the event and what became of it (or why the bridge refused it).
-    const mark = role === 'user' && calendar ? calendarMark() + ' ' : '';
+    // Context sources (Calendar, Mail) appear once in the status bar, never as a per-message prefix;
+    // an answer that proposed an event still ends with the event and what became of it.
     const tail = role !== 'assistant' ? '' : event ? eventTranscriptLine(event) : eventError ? eventRefusedLine(eventError) : '';
     const byline = role === 'assistant' && engine ? aiEngineModelLabel({ engine, model: model ?? '', effort, modelLabel }) : '';
-    text += `${role === 'user' ? '/' : '>'} ${mark}${note}${[content, tail, byline].filter(Boolean).join('\n')}`;
+    text += `${role === 'user' ? '/' : '>'} ${note}${[content, tail, byline].filter(Boolean).join('\n')}`;
   }
   addChanges(chat.history.length);
   if (chat.pending) {
     const progress = aiDocumentProgress(chat);
-    text += (text ? '\n\n' : '') + '/ ' + (chat.pendingCalendar ? calendarMark() + ' ' : '') +
-      chat.pending + (progress ? '\n' + progress : '');
+    text += (text ? '\n\n' : '') + '/ ' + chat.pending + (progress ? '\n' + progress : '');
   }
   if (chat.error) text += (text ? '\n\n' : '') + aiTurnFailure(chat);
   // A model switch can show its confirmation immediately. Reopening from the list starts at the latest reply.
