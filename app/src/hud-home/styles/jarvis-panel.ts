@@ -24,6 +24,9 @@ export type HudJarvisMode = 'listening' | 'live' | 'final' | 'followup';
 export type HudJarvisPower = {
   phase: 'scan' | 'lock' | 'overload';
   value: number;
+  progress?: number;
+  spin?: number;
+  triangles?: boolean;
   flash?: boolean;
 };
 export type HudJarvisState = {

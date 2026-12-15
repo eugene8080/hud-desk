@@ -11,7 +11,9 @@ import { appLoader } from './app-loader.mjs';
 const load = appLoader();
 const {
   matchWakeCommand, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES,
-  WAKE_SECRET_COMMANDS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, randomPowerLevel, powerLevelJitterSamples,
+  WAKE_SECRET_COMMANDS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, POWER_LEVEL_BUILD_FRAMES,
+  POWER_LEVEL_LOCK_FRAMES, POWER_LEVEL_TOTAL_FRAMES, POWER_LEVEL_HOLD_MS,
+  randomPowerLevel, buildPowerLevelTimeline, powerLevelJitterSamples,
 } = load('wake-word');
 const { batteryRate } = load('wake-word-battery');
 
@@ -305,21 +307,69 @@ test('secret power-level easter egg matches phrases, stays hidden from shown com
   for (const reject of ['what is his power level today', 'detect power', 'power level up now']) {
     assert.equal(matchWakeCommand(reject), undefined, reject);
   }
-  // Multi-tier generator covers 0 .. 200,000,000 including both below and above OVERLOAD threshold.
-  let seenLow = false, seenMid = false, seenOverload = false;
+  // Multi-tier generator covers 0 .. 200,000,000, skewed so high readings (>= 9M) are rare (~15%) but possible.
+  let seenLow = false, seenMid = false, highCount = 0;
+  const totalSamples = 400;
   let seq = 0;
-  const deterministic = () => ((seq++ * 0.037) % 1);
-  for (let i = 0; i < 120; i++) {
+  const deterministic = () => ((seq++ * 0.0371) % 1);
+  for (let i = 0; i < totalSamples; i++) {
     const v = randomPowerLevel(deterministic);
     assert.ok(Number.isInteger(v) && v >= 0 && v <= POWER_LEVEL_MAX, `in-range integer: ${v}`);
     if (v <= 5_000) seenLow = true;
     else if (v < POWER_LEVEL_OVERLOAD) seenMid = true;
-    else seenOverload = true;
+    else highCount++;
   }
-  assert.ok(seenLow && seenMid && seenOverload, 'covers low, mid, and overload tiers');
+  assert.ok(seenLow && seenMid && highCount > 0, 'covers low, mid, and overload tiers');
+  const highRate = highCount / totalSamples;
+  assert.ok(highRate >= 0.10 && highRate <= 0.22, `skewed high rate near ~15% (got ${(highRate * 100).toFixed(1)}%)`);
+  assert.equal(POWER_LEVEL_OVERLOAD, 9_000_000);
+  assert.equal(POWER_LEVEL_HOLD_MS, 3000);
   assert.equal(randomPowerLevel(() => 0), 0, 'reaches exact lower bound 0');
   assert.equal(randomPowerLevel(() => 1 - 1e-12), POWER_LEVEL_MAX, 'reaches exact upper bound 200,000,000');
   const jitter = powerLevelJitterSamples(8, deterministic);
   assert.equal(jitter.length, 8);
   assert.ok(jitter.every(v => Number.isInteger(v) && v >= 10 && v <= POWER_LEVEL_MAX));
+});
+
+test('power-level ~10 s build-up timeline climbs from low to target, accelerates spin, locks brightly, and flashes 3 triangles only at >= 9M', () => {
+  assert.ok(POWER_LEVEL_TOTAL_FRAMES >= 60 && POWER_LEVEL_TOTAL_FRAMES <= 72, `~60-70 frames for 10 s (got ${POWER_LEVEL_TOTAL_FRAMES})`);
+
+  // 1. Low reading (< 9,000,000): climbs from low seed -> 23,500, NO triangles on any frame
+  let s1 = 0;
+  const lowTl = buildPowerLevelTimeline(23_500, { rand: () => ((s1++ * 0.193) % 1) });
+  assert.equal(lowTl.length, POWER_LEVEL_TOTAL_FRAMES);
+  assert.ok(lowTl[0].value < 1_000, `low timeline starts low (got ${lowTl[0].value})`);
+  assert.ok(lowTl[25].value > lowTl[0].value, 'mid build-up climbs above start');
+  assert.ok(lowTl[POWER_LEVEL_BUILD_FRAMES - 1].value >= 20_000, 'closing-in approaches final 23,500');
+  // Globe spin accelerates during build-up
+  const earlyOmega = lowTl[3].spin - lowTl[2].spin;
+  const lateOmega = lowTl[POWER_LEVEL_BUILD_FRAMES - 2].spin - lowTl[POWER_LEVEL_BUILD_FRAMES - 3].spin;
+  assert.ok(lateOmega > earlyOmega * 2.5, `spin accelerates through build-up (${earlyOmega.toFixed(3)} -> ${lateOmega.toFixed(3)})`);
+  const lowLock = lowTl.slice(POWER_LEVEL_BUILD_FRAMES);
+  assert.equal(lowLock.length, POWER_LEVEL_LOCK_FRAMES);
+  assert.ok(lowLock.every(f => f.phase === 'lock' && f.value === 23_500 && !f.triangles), 'low lock has exact target and 0 triangles');
+
+  // 2. High reading (>= 9,000,000): climbs from low seed -> 148,750,000, flashes triangles ~3x/s for ~2.7 s
+  let s2 = 0;
+  const highTl = buildPowerLevelTimeline(148_750_000, { rand: () => ((s2++ * 0.271) % 1) });
+  assert.equal(highTl.length, POWER_LEVEL_TOTAL_FRAMES);
+  assert.ok(highTl[0].value < 1_000, `high timeline starts low (got ${highTl[0].value})`);
+  assert.ok(highTl[POWER_LEVEL_BUILD_FRAMES - 1].value > 130_000_000, 'high close-in converges near 148,750,000');
+  assert.ok(highTl.slice(0, POWER_LEVEL_BUILD_FRAMES).every(f => f.phase === 'scan' && !f.triangles), 'no triangles during build-up');
+  const highLock = highTl.slice(POWER_LEVEL_BUILD_FRAMES);
+  assert.ok(highLock.every(f => f.phase === 'overload' && f.value === 148_750_000 && f.triangles), 'high lock enables 3 inward triangles');
+  const onCount = highLock.filter(f => f.flash).length;
+  const offCount = highLock.filter(f => !f.flash).length;
+  assert.ok(onCount >= 8 && offCount >= 8, `flashes on/off ~3x/s over ~2.7 s (on=${onCount}, off=${offCount})`);
+  assert.equal(highLock.at(-1).flash, true, 'ends on a visible lit flash frame for hold');
+
+  // 3. Threshold boundary & edge zero
+  const atThreshold = buildPowerLevelTimeline(POWER_LEVEL_OVERLOAD, { rand: () => 0.5 });
+  assert.equal(atThreshold.at(-1).phase, 'overload');
+  assert.equal(atThreshold.at(-1).triangles, true);
+  const belowThreshold = buildPowerLevelTimeline(POWER_LEVEL_OVERLOAD - 1, { rand: () => 0.5 });
+  assert.equal(belowThreshold.at(-1).phase, 'lock');
+  assert.equal(belowThreshold.at(-1).triangles, false);
+  const zeroTl = buildPowerLevelTimeline(0, { rand: () => 0.5 });
+  assert.ok(zeroTl.every(f => f.value >= 0 && !f.triangles) && zeroTl.at(-1).value === 0);
 });
