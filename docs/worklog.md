@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.375 (bridge 1.0.375): worker ai-drafts (Codex GPT-6.2 Sol, aef07431) merged: AI Chat creates and updates Gmail drafts (replies threaded, attachments only from the chat folder or the source email), with no send path; tests cover send isolation and path escapes. Bridge restarted. Open: Eugene's live draft check.
+
 2026-12-15 UTC worker ai-drafts (Codex GPT-6, task `task_e919919a5c9a`). With Mail and messages on, Claude,
 Claude (workspace), Codex and bridge-connected OpenRouter can list, create and edit unsent Gmail drafts. The
 bridge uses the selected mailbox and derives the reply recipients, subject and threading from the source message.
