@@ -31,13 +31,13 @@ music / narration mastering). Outputs live in `.local/video/1.0.300/` (gitignore
 
 ## Look and sound (matching 1.0.233)
 
-- **Through the lens (4K master, 3840x2160, 30 fps, H.264 High crf 10, BT.709, ~16.6 Mbps).** The simulator's 576x288
-  RGBA waveguide frame is flattened on black and rendered with Option C G2 optical lens treatment (smooth bicubic
-  upscale to 3456x1728 alone / 2304x1152 beside phone, `0.32` source-pixel Gaussian PSF for ~0.50 source-pixel total
-  optical softness, plus thresholded two-radius green waveguide bloom) over Eugene's soft-focus darkened
-  conference-room clip (`conference-room-level.mp4`, blurred at 960x540 so no lettering reads), paired with the phone
-  WebView (captured at native 3x DPR, 1080x2280 via CDP `Page.captureScreenshot`, dark mode, rounded bezel, touch
-  ripple, Lanczos-downscaled to 888x1888 / 928x1944).
+- **Through the lens (4K master, 3840x2160, 30 fps, H.264 High crf 10, BT.709, 17.51 Mbps).** The simulator's 576x288
+  RGBA waveguide frame (`v1.0.300` Normal HUD text size) is flattened on black and rendered with Eugene's chosen
+  **treatment B-Normal** (smooth Lanczos upscale to 3456x1728 alone / 2304x1152 beside phone, zero blur, zero bloom,
+  peak `<= 0.92`, true black preserved, optical screen blend) over Eugene's soft-focus darkened conference-room clip
+  (`conference-room-level.mp4`, blurred at 960x540 so no lettering reads), paired with the phone WebView (captured at
+  native 3x DPR, 1080x2280 via CDP `Page.captureScreenshot`, dark mode, rounded bezel, touch ripple, Lanczos-downscaled
+  to 888x1888 / 928x1944).
 - **16:9 landscape Short (Eugene, 2026-12-15).** Both the Tour (116.82 s) and the under-58 s Short (57.62 s) render in
   16:9 landscape at 4K (3840x2160) so the 2:1 wide 576x288 G2 glasses display stays at full 6x integer nearest-neighbour
   (3456x1728) alone and 4x (2304x1152) beside a full-height framed phone (936x1936 / 976x1992) on customization and
@@ -53,7 +53,7 @@ music / narration mastering). Outputs live in `.local/video/1.0.300/` (gitignore
   (`9hb1f7xQcMLB90qbYSY3`, `eleven_v4`, 1.0x natural speed) with lifestyle-style spectral ducking (-11.5 dB mid-high
   above 220 Hz, -2.0 dB bass, -3.0 dB stereo side) at -14.8 LUFS (Tour) and -14.7 LUFS (Short), -1.0 dBTP.
 
-## Master tour: 16:9, 3840x2160 (4K), 30 fps, H.264 High (~16.6 Mbps), 116.82 s
+## Master tour: 16:9, 3840x2160 (4K), 30 fps, H.264 High (17.51 Mbps), 116.82 s
 
 | #  | Clip                 | Chapter         | Target | Phone | Steps (input -> caption)                                                                                         | Data |
 |----|----------------------|-----------------|-------:|:-----:|------------------------------------------------------------------------------------------------------------------|------|
@@ -91,9 +91,9 @@ in landscape and not portrait, can't see the screens"). `video-300-compose.py` r
 
 ## Outputs (gitignored: `.local/video/1.0.300/`)
 
-- `hud-desk-1.0.300-tour-music.mp4` — 4K 16:9 Tour, music-only (116.82 s, 231.1 MB, 16.60 Mbps, -14.0 LUFS)
-- `hud-desk-1.0.300-tour-narrated.mp4` — 4K 16:9 Tour, narrated + ducked music (116.82 s, 231.1 MB, 16.60 Mbps, -14.8 LUFS)
-- `hud-desk-1.0.300-tour-narrated-tg.mp4` — 1080p 2-pass Telegram preview copy (32.4 MB)
+- `hud-desk-1.0.300-tour-music.mp4` — 4K 16:9 Tour, music-only (116.82 s, 243.9 MB, 17.51 Mbps, -14.0 LUFS)
+- `hud-desk-1.0.300-tour-narrated.mp4` — 4K 16:9 Tour, narrated + ducked music (116.82 s, 243.9 MB, 17.51 Mbps, -14.8 LUFS)
+- `hud-desk-1.0.300-tour-narrated-tg.mp4` — 1080p 2-pass Telegram preview copy (32.45 MB)
 - `hud-desk-1.0.300-tour-silent.mp4` — 4K 16:9 Tour, silent captioned master
 - `hud-desk-1.0.300-short-music.mp4` — 4K 16:9 landscape Short, music-only (57.62 s < 58 s, 109.9 MB, 16.00 Mbps, -14.0 LUFS)
 - `hud-desk-1.0.300-short-narrated.mp4` — 4K 16:9 landscape Short, narrated + ducked music (57.62 s < 58 s, 109.9 MB, 16.00 Mbps, -14.7 LUFS)

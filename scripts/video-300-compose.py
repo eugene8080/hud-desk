@@ -157,24 +157,22 @@ class Background:
 
 # ---- Glasses light & overlays --------------------------------------------------------------------------------------
 def glasses_light_u8(path: Path, scale: int) -> np.ndarray:
-    """Flattens simulator 576x288 RGBA waveguide onto black and applies G2 optical lens treatment (Option C):
-    smooth bicubic upscale + 0.32 source-px Gaussian PSF (~0.50 source-px total optical softness) + clean
-    thresholded two-radius green waveguide bloom. Eliminates nearest-neighbour blockiness on curved HUD
-    dials/panels while keeping small text, filled HUD styles, and ANR traces crisp."""
+    """Flattens simulator 576x288 RGBA waveguide onto black and applies treatment B (Eugene's pick):
+    smooth Lanczos upscale only, zero blur, zero bloom, peak <= 0.92, true black preserved."""
     rgba = Image.open(path).convert("RGBA")
     black = Image.new("RGBA", rgba.size, (0, 0, 0, 255))
     black.alpha_composite(rgba)
     src = np.asarray(black.convert("RGB"), dtype=np.float32) / 255.0
     tw, th = rgba.width * scale, rgba.height * scale
-    up = np.clip(cv2.resize(src, (tw, th), interpolation=cv2.INTER_CUBIC), 0.0, 1.0)
-    psf = cv2.GaussianBlur(up, (0, 0), sigmaX=0.32 * scale, sigmaY=0.32 * scale)
-    core = np.power(np.clip(psf * 1.08, 0.0, 1.0), 1.14)
-    tight_in = np.clip((psf - 0.38) / 0.62, 0.0, 1.0)
-    wide_in = np.clip((psf - 0.54) / 0.46, 0.0, 1.0)
-    near = cv2.GaussianBlur(tight_in, (0, 0), sigmaX=1.30 * scale, sigmaY=1.30 * scale)
-    wide = cv2.GaussianBlur(wide_in, (0, 0), sigmaX=5.8 * scale, sigmaY=5.8 * scale)
-    out = core * 0.94 + near * 0.20 + wide * 0.13
-    return np.clip(out * 255.0, 0.0, 255.0).astype(np.uint8)
+    up = np.clip(cv2.resize(src, (tw, th), interpolation=cv2.INTER_LANCZOS4), 0.0, 1.0)
+    return np.clip(up * 0.92 * 255.0, 0.0, 255.0).astype(np.uint8)
+
+
+def screen_blend_inplace(region: np.ndarray, light: np.ndarray) -> None:
+    """Exact optical screen blend onto uint8 RGB region: bg + l - bg*l/255 (never clips or lifts black)."""
+    r16 = region.astype(np.uint16)
+    l16 = light.astype(np.uint16)
+    region[:] = (r16 + l16 - (r16 * l16 + 127) // 255).astype(np.uint8)
 
 
 def dark_mask_small(full_w: int, full_h: int, sw: int, sh: int, box: tuple[int, int, int, int], strength: float = 0.52) -> np.ndarray:
@@ -717,7 +715,7 @@ class Renderer:
                     if a_peek > 0.005:
                         light = (light.astype(np.float32) * (1.0 - 0.50 * a_peek)).astype(np.uint8)
                 region = frame[lay["y"]:lay["y"] + lay["gh"], lay["x"]:lay["x"] + lay["gw"]]
-                cv2.add(region, light[:region.shape[0], :region.shape[1]], dst=region)
+                screen_blend_inplace(region, light[:region.shape[0], :region.shape[1]])
             if phone and tl and tl.phone:
                 blend_u8(frame, self.phone_overlay(at(tl.phone, src_t), lay), lay["px"], lay["py"])
                 for tt, touch in touches:
@@ -1137,7 +1135,7 @@ def main() -> None:
     report_file = out / "master-report.json"
     audio_report: dict = json.loads(report_file.read_text(encoding="utf-8")) if report_file.exists() else {}
     audio_report["resolution"] = f"{width}x{height}"
-    audio_report["glasses_treatment"] = "Option C (bicubic + 0.32px optical PSF + thresholded two-radius waveguide bloom)"
+    audio_report["glasses_treatment"] = "B-Normal (smooth Lanczos upscale only, no blur, no bloom, peak <= 0.92, true black, screen blend)"
 
     # Join & master Tour
     if not short_only:
