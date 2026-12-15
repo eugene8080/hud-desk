@@ -2722,7 +2722,12 @@ export function createPhone(deps: PhoneDeps) {
     const box = el('div', 'doc');
     const label = row.title || row.right;
     if (!row.pick) { box.append(el('div', 'muted', [row.marker, label, row.title ? row.right : ''].filter(Boolean).join(' '))); return box; }
-    const title = el('button', `doc-title doc-open${row.marker === '/' ? ' unread' : ''}`, row.title);
+    const title = el('button', `doc-title doc-open${row.marker === '/' ? ' unread' : ''}`, row.titleSuffix ? '' : row.title);
+    if (row.titleSuffix) {
+      const text = el('span', 'doc-title-with-suffix');
+      text.append(el('span', 'doc-title-name', row.title), el('span', 'doc-title-suffix', row.titleSuffix));
+      title.append(text);
+    }
     title.type = 'button';
     title.addEventListener('click', () => {
       const status = byId('docs-status');

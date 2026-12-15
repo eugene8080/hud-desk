@@ -14164,7 +14164,7 @@ test('the glasses and phone mirror use the same saved paper order on Feed and Me
   const h = await moduleHarness({ capabilities: { modules: ['reader'], readerNews: papers.length },
     storage: { module: 'reader' }, reader: docs.reader });
   const expectOrder = names => {
-    assert.deepEqual(readerRows(h).slice(1), names);
+    assert.deepEqual(readerRows(h).slice(1), names.map(name => `${name} {1}`));
     assert.deepEqual(Array.from(h.phoneState.mirror.rows, row => [row.title, row.paper.first, row.paper.last]),
       [[names[0], true, false], [names[1], false, true]]);
   };
@@ -14179,6 +14179,42 @@ test('the glasses and phone mirror use the same saved paper order on Feed and Me
   h.phone().newsChanged(await docs.reader.news());
   await h.flush();
   expectOrder(['Daily', 'Harbour Post']);
+});
+
+test('Reader feed counts sum to the tab count and fall after opening a ready article', async () => {
+  const docs = readerFixture();
+  const longName = 'The Longshore Gazette and Sunday Maritime Review for the Greater Estuary and North Coast';
+  withNews(docs, { feeds: [
+    { id: NEWS_FEED, name: longName },
+    { id: NEWS_FEED_2, name: 'Weekly Ledger' },
+    { id: 'cccccccccccccccc', name: 'Harbour Wire' },
+  ] });
+  const article = docs.items.find(item => item.id === 'doc-news-1');
+  const news = docs.reader.news;
+  docs.reader.news = async () => {
+    const result = await news();
+    const counts = [Number(!article.opened), 0, 2];
+    return { ...result, unread: counts.reduce((sum, n) => sum + n, 0),
+      feeds: result.feeds.map((feed, index) => ({ ...feed, unread: counts[index] })) };
+  };
+  const h = await moduleHarness({ capabilities: { modules: ['reader'], readerNews: 3 },
+    storage: { module: 'reader' }, reader: docs.reader });
+  const mirror = () => h.phoneState.mirror;
+  const assertCounts = (first, total) => {
+    assert.deepEqual(Array.from(mirror().rows, row => row.titleSuffix), [first, undefined, ' {2}']);
+    assert.equal(mirror().tabs.find(tab => tab.tab === 'news').count, total);
+    assert.match(readerRows(h)[0], new RegExp(`Feed \\{${total}\\}`));
+    assert.equal(readerRows(h)[2], 'Weekly Ledger');
+  };
+  assertCounts(' {1}', 3);
+  assert.match(readerRows(h)[1], /^The Longshore.+… \{1\}$/);
+  assert.equal(mirror().rows[0].title, longName);
+  await h.pickRow(2);
+  await h.pickRow(1);
+  assert.ok(readerOpen(h) && article.opened);
+  await h.back();
+  await h.back();
+  assertCounts(undefined, 2);
 });
 
 test('offline Reader keeps cached metered headlines in their own tab', async () => {
@@ -14316,7 +14352,7 @@ test('News: several feeds show under the News tab; a failed fetch shows its reas
   const h = await newsHarness(docs);
   await readerTabTo(h);
   assert.match(container(h, 'head').content, /^\[Reader\]/);
-  assert.deepEqual(readerRows(h).slice(1), ['Wire', 'Harbour Post']);
+  assert.deepEqual(readerRows(h).slice(1), ['Wire {1}', 'Harbour Post {1}']);
   assert.deepEqual(rightColumn(h).slice(1), ['[Free]', '[Free]'], 'access type on the right (custom feeds default to free)');
   await h.pickRow(2);
   assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0]);
@@ -14331,7 +14367,7 @@ test('News: several feeds show under the News tab; a failed fetch shows its reas
   assert.match(container(h, 'head').content, /^\[Wire\]/, 'back from the preview: the headline list');
   await h.back();
   assert.match(container(h, 'head').content, /^\[Reader\]/, 'then the Reader News tab with the feeds');
-  assert.deepEqual(readerRows(h).slice(1), ['Wire', 'Harbour Post']);
+  assert.deepEqual(readerRows(h).slice(1), ['Wire {1}', 'Harbour Post {1}']);
 });
 
 test('News: without the bridge\'s feeds there is no News tab', async () => {
@@ -14697,7 +14733,7 @@ test('Location row: a paper opened from the filtered Feed tab has the row and sw
   // Two papers with phone copies: the filtered Feed tab then lists the papers (one paper would list its headlines).
   const seed = await seededPhoneCopy(async store => {
     await store.saveDoc({ item: savedItem('lo-news', 'Wire copy'), doc: { text: 'Wire.', position: 0 }, sourceLabel: 'Wire', newsFeed: NEWS_FEED, inFeed: true });
-    await store.saveDoc({ item: savedItem('lo-news-2', 'Harbour copy'), doc: { text: 'Harbour.', position: 0 }, sourceLabel: 'Harbour Post', newsFeed: NEWS_FEED_2, inFeed: true });
+    await store.saveDoc({ item: savedItem('lo-news-2', 'Harbour copy', { opened: true }), doc: { text: 'Harbour.', position: 0 }, sourceLabel: 'Harbour Post', newsFeed: NEWS_FEED_2, inFeed: true });
     await store.setFeeds([
       { id: NEWS_FEED, name: 'Wire', refreshedAt: 1, headlines: [{ key: '5000000000000001', title: 'Wire copy', id: 'lo-news', publishedAt: Date.now() }] },
       { id: NEWS_FEED_2, name: 'Harbour Post', refreshedAt: 1, headlines: [{ key: '5000000000000002', title: 'Harbour copy', id: 'lo-news-2', publishedAt: Date.now() }] },
@@ -14721,6 +14757,9 @@ test('Location row: a paper opened from the filtered Feed tab has the row and sw
   assert.deepEqual(state(), ['news']);
   expectRow('Location: Phone', 'paper, filtered');
   await h.back(); // the Feed tab, filtered
+  assert.match(readerRows(h)[0], /\[Feed \{1\}\|P\]/);
+  assert.deepEqual(readerRows(h).slice(1), ['Wire {1}', 'Harbour Post']);
+  assert.deepEqual(Array.from(h.phoneState.mirror.rows, row => row.titleSuffix), [' {1}', undefined]);
   await h.pickRow(3);
   await h.back();
   assert.match(readerRows(h)[0], /\[Feed/);
@@ -14903,23 +14942,23 @@ test('News: the list of feeds pages under the News tab (10 and 30 feeds, native 
       assert.equal(readerRows(h).length, 1 + Math.min(count, size), `${count} feeds: tab + one page, no scroll bar`);
       assert.equal(container(h, 'menu-count').content.trim(), `1-${Math.min(count, size)} of ${count}`);
       assert.equal(cursorRow(h), 1, 'the tab stays selected after a cycle');
-      assert.equal(readerRows(h)[1], 'Feed number 1');
+      assert.equal(readerRows(h)[1], 'Feed number 1 {1}');
     }
     // From the tab, size downs reach the last feed; one more turns the page (when there is one).
     for (let i = 0; i < size; i++) await h.scroll('down');
     if (count > size) {
       await h.scroll('down');
       if (native) assert.equal(container(h, 'menu-count').content.trim(), `${size + 1}-${Math.min(count, 2 * size)} of ${count}`, 'the second page');
-      if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1}`);
+      if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1} {1}`);
       await h.pickRow(3);
       assert.equal(calls.list.at(-1)[0], feeds[size + 1].id, `${font} ${count}: the second feed of page two`);
       await h.back();
-      if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1}`, 'back on page two');
+      if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1} {1}`, 'back on page two');
       if (native) assert.equal(cursorRow(h), 3, 'Back selects the second paper on page two');
       else assert.deepEqual(cursorRows(listScreen(h), font), [3], 'Back paints the cursor on the second paper');
       if (native) {
         assert.match(container(h, 'head').content, /^\[Reader\]/);
-        assert.equal(readerRows(h)[1], `Feed number ${size + 1}`, 'still on page two after back');
+        assert.equal(readerRows(h)[1], `Feed number ${size + 1} {1}`, 'still on page two after back');
         // Keep swiping up through the tab onto page one.
         for (let i = 0; i < size + 2; i++) await h.scroll('up');
         assert.equal(container(h, 'menu-count').content.trim(), `1-${size} of ${count}`, 'swipes up reach page one');

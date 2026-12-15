@@ -14,7 +14,7 @@ import type { SessionColumns } from './session-list';
 // busy: the row's document is in progress (converting, downloading, being fetched): the card shows its working sign.
 export type MirrorHeadline = { id: string; dismiss: () => Promise<void>; refetch?: () => Promise<void> };
 export type MirrorPaper = { id: string; name: string; first: boolean; last: boolean };
-export type MirrorRow = { marker: string; title: string; right: string; busy?: boolean; item?: ReaderItem; pick?: () => void; headline?: MirrorHeadline; paper?: MirrorPaper };
+export type MirrorRow = { marker: string; title: string; titleSuffix?: string; right: string; busy?: boolean; item?: ReaderItem; pick?: () => void; headline?: MirrorHeadline; paper?: MirrorPaper };
 export type MirrorTab = { tab: ReaderTab; count: number | null; phoneOnly: boolean; allowance?: string };
 export type ReaderMirror = {
   tab: ReaderTab;
@@ -54,6 +54,7 @@ export function mirrorRows(columns: readonly SessionColumns[], options: MirrorRo
     rows.push({
       marker: column.marker ?? '',
       title: column.title ?? '',
+      ...(column.titleSuffix && { titleSuffix: column.titleSuffix }),
       right: column.right ?? '',
       ...(column.busy && { busy: true }),
       ...(item && { item }),
