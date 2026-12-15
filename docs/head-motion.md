@@ -1,30 +1,28 @@
 # G2 head motion
 
-## Run the probe
+## Calibrate
 
-Open **Settings → Help → Advanced → Diagnostics → Head motion test** on the phone. Keep the Even app open and wear the connected glasses. Start at pace **100** (SDK default). The SDK offers P100 through P1000 without documenting the unit. The display shows the measured frequency in Hz.
+Open **Settings → HUD home → Sodium Haze** and tap **Calibrate** beside **Head-motion HUD (test)**. Keep the Even app open and wear the connected glasses. The optional **Report pace** control starts at P100 or your last saved pace. The display shows the measured rate in Hz.
 
-Each prompt lasts three seconds. Face forward and hold still, look up, look down, turn left, turn right, tilt your left ear toward your shoulder, then tilt your right ear toward your shoulder. Move at the start of each prompt and hold the pose until the next one. Keep your gaze level when turning. The phone shows raw X, Y and Z, sample count, arrival rate and still-pose min, max and jitter (population standard deviation). The glasses show the current prompt and compact readings. The summary gives the mean and sample count for the last 1.4 seconds of every pose. Tap **Show summary** and **Copy summary** to share the results. The app stores the last usable calibration and reporting pace locally. Raw samples stay in memory.
+Face straight ahead, tilt up, come back to neutral, tilt down, come back to neutral, tilt left, come back to neutral, tilt right, then come back to neutral once more. Aim for about 30° on each tilt. The glasses and phone show the current angle relative to neutral, a progress bar, and the step number. A step normally takes about 2.5 seconds. Hold a tilt between 20° and 40° for one second to qualify. After five seconds the app uses the angle reached and continues. For each neutral, aim to return within 5° of straight ahead.
 
-Stop on the phone or double-tap the glasses to cancel. The app requests reporting off on completion, cancellation or loss of foreground. Leaving a calibrated Sodium Haze HUD open with its motion option enabled starts a separate reporting session. Reporting can increase battery use.
+Tap **Stop calibration** or double-tap the glasses to cancel. The app requests reporting off on completion, cancellation or loss of foreground. Reporting can increase battery use.
 
 ## Interpret the summary
 
-The SDK 0.0.16 delivers three doubles in system event 8. It does not identify the source, axis order, sign or units.
+The phone shows raw X, Y and Z, sample count, arrival rate and initial still-pose min, max and standard deviation. **Show summary** gives the last 1.2 seconds of each held pose, the mean of the five neutral holds, and the change from the preceding neutral for each tilt. **Copy summary** copies these readings. Raw samples stay in memory.
 
-- Held poses on distinct axes with opposite signs around the still reading suggest angles. The summary names the raw axis and sign for looking up, turning right and tilting right. The HUD uses the measured excursion of the guided poses as its scale.
-- A still vector near 1 or 9.8 with approximately constant magnitude across the held poses, level turns close to neutral, and distinct pitch and roll response suggests gravity. The HUD uses the gravity direction for pitch and lateral tilt. Gravity does not measure yaw.
-- Repeated movement spikes that return near baseline suggest rates. The probe reports that possibility without integrating them into a pose. Poor separation or too few samples leave the mapping unknown.
-
-The probe estimates these patterns from the seven gestures. It cannot establish firmware sensor semantics or angle units. Repeat on a physical G2 at different paces to determine the real event rate and axis signs and to see whether values hold with the head held at an angle.
+Each neutral is compared with the mean of the other four. The summary flags any hold that differs by at least 8° and keeps the previous calibration. A successful run saves the pitch and roll mapping, magnitude, report pace and date locally. The gravity sensor measures pitch and roll. Turning about the gravity axis leaves the readings unchanged, so turns are absent from the calibration.
 
 ## Try Sodium Haze
 
-Set **Settings → HUD home → Sodium Haze → Head-motion HUD (test)** to **On**. The setting starts Off. With no saved calibration it uses the measured G2 mapping at P100, with up-positive X for pitch, right-positive Y for roll, and a gravity magnitude of 1 g. A successful probe replaces that mapping and pace, and the app restores them on restart. Look straight ahead in your normal viewing posture for about half a second when opening the HUD or enabling the option to establish neutral.
+Set **Settings → HUD home → Sodium Haze → Head-motion HUD (test)** to **On**. The setting starts Off. **Default for G2** uses the measured G2 mapping at P100, with up-positive X for pitch, right-positive Y for roll, and a gravity magnitude of 1 g. A successful calibration replaces that mapping and displays its date. Older saved calibrations remain usable and show that the date is unavailable. Adopt your normal viewing posture for about half a second when opening the HUD or enabling the option to establish neutral.
 
 While the option is on, Settings shows **Active** when the HUD receives reports, or gives the current reason it is inactive. It shows the sample count since the current activation, whether the IMU is enabled, and the applied pitch and roll offsets. A missing stream is reported after two seconds. When reports resume the HUD captures neutral again. The latest state also appears in Diagnostics.
 
-The HUD smooths the samples. After about 400 ms with a stable offset, the centre midline wings shift vertically by up to 8 px with pitch and rotate about the clock circle's centre by up to ±25° with head roll (artificial-horizon sign: tilting right rotates the wings counter-clockwise to stay level with the real horizon), while the upper crown Centre pointer is an independent data gauge (default `sun.progress` Daylight) never moved by head motion, and the two side ladder caret boxes slide vertically along their spines by up to 8 px (pitch only, zero horizontal drift). They recenter after a return to neutral or a missing stream. A motion-driven repaint is requested at most every 600 ms. The normal HUD diff sends changed quadrants through its existing serialized image path and gives Jarvis animation priority. The centre keep-clear area stays blank and the Off state matches the shipped Sodium Haze golden.
+Only the centre wings respond. Pitch moves them up or down by up to 8 px. Roll rotates them through a full circle, with the opposite rotation to the head and an inverted wing profile at 180°. At steep roll angles the wings shorten as needed to keep the tips inside the clock band. The app tracks the continuous pitch and roll solution from gravity and holds roll near straight up or down, where the sensor cannot resolve it. The side ladder readouts and Centre pointer follow their selected data fields.
+
+The HUD smooths readings, waits about 400 ms for a stable offset, and requests motion-driven repaints at most every 600 ms. The normal HUD diff updates changed quadrants and gives Jarvis animation priority. The centre keep-clear area stays blank and the Off state matches the shipped Sodium Haze golden.
 
 ## Physical G2 results (beta 1.0.352, 2026-12-14)
 
@@ -46,6 +44,7 @@ remainder. Turning left or right barely changes any axis, so yaw is not measurab
 His neutral is not level (X = -0.221, about 13 degrees), so the HUD must calibrate neutral, as it does. The poses
 spanned about +33 to -44 degrees of pitch and -33 to +26 degrees of roll from neutral. At P100 the rate is 10 Hz,
 enough for drift and settle; a plane-style heading that follows turning cannot be driven by this sensor.
+
 ## Simulator
 
-Official Even Hub Simulator 0.9.5 rejects native `imuControl`. With injected 10 Hz reports based on the physical G2 readings, the app started motion on a fresh install, after probing then enabling it, and after probing with the switch already on. Both probe paths re-enabled reporting after the HUD page was acknowledged. SDK 0.0.16 converts an empty host acknowledgement to `false`. The HUD uses incoming reports to confirm reporting in that case. Reloading the app restored the saved probe pace and calibration. The physical host's acknowledgement and the updated HUD's repaint timing and battery impact still need hardware validation.
+Official Even Hub Simulator 0.9.5 rejects native `imuControl`. With injected 10 Hz reports, the app completed all nine calibration steps, displayed live progress at 18° toward the 30° target, and saved a dated calibration. It rendered the wings every 45° through a full roll, preserved the ladder pixels, and returned pixel-for-pixel to the neutral frame. SDK 0.0.16 converts an empty host acknowledgement to `false`. Incoming reports confirm the stream in that case. The updated calibration, repaint timing and battery impact still need physical G2 validation.

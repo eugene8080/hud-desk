@@ -376,6 +376,11 @@
       /* Settings > HUD home: flat compact hairline rows (no boxed cards), mirror partners side by side, 44 px tap targets. */
       #set-hud-fold > .note { margin: 4px 0; line-height: 1.35; }
       #hud-style { display: grid; gap: 0; margin: 0; }
+      #hud-motion-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      #hud-motion-row label { flex: 1 1 165px; margin: 0; }
+      #hud-motion-row button { margin: 0; }
+      #imu-test[data-other-style] #imu-test-results { display: none; }
+      #imu-pace { width: auto; }
       #hud-style label, #hud-start-row { margin-top: 0; padding: 0; }
       #hud-start-row { margin: 0; border-top: 1px solid var(--line); }
       #hud-style select, #hud-start-row select { margin: 0; min-height: 0; height: 30px; padding: 0 26px 0 10px; font-size: var(--s1);
@@ -1204,6 +1209,29 @@
              and per-slot pickers under Advanced; filled at start. -->
         <!-- The bundled design's style name (a proper name, not translated; app/src/hud-home/hud-design.ts). -->
         <div class="hud-style" id="hud-style"></div>
+        <div id="imu-test" hidden>
+          <div id="hud-motion-row">
+            <label class="row hud-pick" for="hud-motion-switch"><span class="row-l" data-i18n="imuHudSwitch">Head-motion HUD (test)</span><select id="hud-motion-switch"><option value="off" data-i18n="hudNightModeOff">Off</option><option value="on" data-i18n="hudNightModeOn">On</option></select></label>
+            <button type="button" id="imu-run" class="sec" data-i18n="imuRun">Calibrate</button>
+          </div>
+          <p id="hud-motion-calibration" class="note"></p>
+          <p id="hud-motion-status" class="note" role="status"></p>
+          <p id="hud-motion-debug" class="note"></p>
+          <p id="hud-motion-hint" class="note" data-i18n="imuHudHint">Look straight ahead when opening the HUD. Motion reporting can use more battery.</p>
+          <details id="imu-pace-options">
+            <summary data-i18n="imuPace">Report pace</summary>
+            <select id="imu-pace" data-i18n-aria="imuPace" aria-label="Report pace"></select>
+          </details>
+          <div id="imu-test-results" hidden>
+            <p class="note" data-i18n="imuGuide">Follow each prompt and hold the pose until the next prompt.</p>
+            <p class="note" id="imu-status" role="status"></p>
+            <pre id="imu-live" dir="ltr"></pre>
+            <button type="button" id="imu-reveal" class="sec" data-i18n="imuShow" aria-expanded="false" aria-controls="imu-summary" hidden>Show summary</button>
+            <textarea id="imu-summary" data-i18n-aria="imuTitle" aria-label="Head motion calibration" readonly rows="12" dir="ltr" hidden></textarea>
+            <button type="button" id="imu-copy" class="sec" data-i18n="imuCopy" hidden>Copy summary</button>
+            <p class="note" id="imu-copy-status" role="status" hidden></p>
+          </div>
+        </div>
         <label class="row hud-pick" id="hud-start-row"><span class="row-l" data-i18n="hudStartLabel">Start on the HUD</span><select id="hud-start" aria-label="Start on the HUD" data-i18n-aria="hudStartLabel"><option value="on" data-i18n="hudStartOn" selected>On</option><option value="off" data-i18n="hudStartOff">Off</option></select></label>
         <details class="settings-advanced">
           <summary data-i18n="settingsAdvanced">Advanced</summary>
@@ -1665,20 +1693,6 @@
           <p id="g2-speed-status" class="note" role="status" hidden></p>
           <textarea id="g2-speed-results" aria-label="G2 display test results" readonly rows="10" hidden></textarea>
           <button type="button" id="g2-speed-copy" class="sec" hidden>Copy results</button>
-          <div id="imu-test">
-            <h5 data-i18n="imuTitle">Head motion test</h5>
-            <p class="note" data-i18n="imuBattery">Motion reporting can use more battery. Keep the app open during the test.</p>
-            <p class="note" data-i18n="imuGuide">Follow each prompt, look level when turning, then hold the pose until the next prompt.</p>
-            <label for="imu-pace" data-i18n="imuPace">Report pace</label>
-            <select id="imu-pace"></select>
-            <button type="button" id="imu-run" class="sec" data-i18n="imuRun">Start head motion test</button>
-            <p class="note" id="imu-status" role="status"></p>
-            <pre id="imu-live" dir="ltr"></pre>
-            <button type="button" id="imu-reveal" class="sec" data-i18n="imuShow" aria-expanded="false" aria-controls="imu-summary" hidden>Show summary</button>
-            <textarea id="imu-summary" data-i18n-aria="imuTitle" aria-label="Head motion test" readonly rows="12" dir="ltr" hidden></textarea>
-            <button type="button" id="imu-copy" class="sec" data-i18n="imuCopy" hidden>Copy summary</button>
-            <p class="note" id="imu-copy-status" role="status"></p>
-          </div>
         </details>
         </details>
       </div>

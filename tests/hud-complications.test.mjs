@@ -854,6 +854,7 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
   const { document } = parseHTML(html);
   const { hud } = controller();
   let activeId = 'veil-meridian';
+  let calibration;
   const card = phoneHudMod.createPhoneHud(document, {
     design: () => hud.styles().find(s => s.id === activeId).design,
     hud: () => hud.hud,
@@ -862,6 +863,8 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
     styles: () => hud.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective })),
     style: () => activeId,
     setStyle: async id => { activeId = id; card.render(); },
+    setHeadMotion() {},
+    headMotionCalibration: () => calibration,
     provider: () => 'demo', providerName: () => 'Demo', watchlist: async () => [],
     checkTicker: async () => true, unavailable: () => new Set(),
     weather: { place: () => null, error: () => null, unit: () => 'c', useGps: async () => {}, findPlace: async () => {}, setUnit: async () => {} },
@@ -872,8 +875,9 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
   card.render();
   const fold = document.getElementById('set-hud-fold');
   assert.equal(fold.children[0].id, 'hud-style', 'HUD style container is the first child under HUD home title');
-  assert.equal(fold.children[1].id, 'hud-start-row', 'Start on the HUD row sits directly below HUD style rows');
-  assert.equal(fold.children[2].tagName, 'DETAILS', 'Advanced disclosure sits directly after Start on the HUD');
+  assert.equal(fold.children[1].id, 'imu-test', 'Calibration lives beside the motion switch in HUD home');
+  assert.equal(fold.children[2].id, 'hud-start-row');
+  assert.equal(fold.children[3].tagName, 'DETAILS', 'Advanced disclosure sits directly after Start on the HUD');
   assert.equal(document.getElementById('hud-start-hint'), null, 'Start on the HUD hint text is removed');
 
   const topSelects = () => [...fold.querySelectorAll('#hud-style select, #hud-start')].map(s => s.getAttribute('aria-label'));
@@ -888,8 +892,20 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
   activeId = 'vector-ledger';
   card.render();
   assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Start on the HUD']);
-  assert.equal(fold.children[1].id, 'hud-start-row');
-  assert.equal(fold.children[2].tagName, 'DETAILS');
+  assert.equal(fold.children[1].hidden, true, 'calibration stays hidden outside Sodium Haze');
+  assert.equal(fold.children[2].id, 'hud-start-row');
+  assert.equal(fold.children[3].tagName, 'DETAILS');
+
+  activeId = 'sodium-haze';
+  card.render();
+  assert.equal(fold.children[1].hidden, false);
+  assert.ok(document.getElementById('hud-motion-row').querySelector('#hud-motion-switch'));
+  assert.ok(document.getElementById('hud-motion-row').querySelector('#imu-run'));
+  assert.equal(document.getElementById('phone-diagnostics').querySelector('#imu-run'), null);
+  assert.equal(document.getElementById('hud-motion-calibration').textContent, 'Default for G2');
+  calibration = { calibratedAt: Date.parse('2026-12-15T12:00:00Z') };
+  card.render();
+  assert.match(document.getElementById('hud-motion-calibration').textContent, /^Calibrated .*2026/);
 
   // All 9 languages translate Start on the HUD label and On/Off choices, and drop hudStartHint.
   for (const lang of i18n.LANGS) {
