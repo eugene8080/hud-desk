@@ -238,7 +238,7 @@ export function createWakeWord(deps: WakeDeps) {
         const duration = deps.followUpMs?.() ?? 0;
         const now = performance.now();
         const deadline = completed ? now + duration : owner.followUntil ?? 0;
-        if (command !== 'stop' && duration > 0 && deadline > now) beginFollowing(owner, deadline);
+        if (command !== 'stop' && command !== 'powerLevel' && duration > 0 && deadline > now) beginFollowing(owner, deadline);
         else listenAgain();
       }
     }
@@ -390,9 +390,35 @@ export const WAKE_COMMANDS = {
   menu: ['open menu', 'menu'], recent: ['recent', 'recent places'], commands: ['voice commands', 'commands', 'help'],
   archive: ['archive mail', 'archive'], star: ['star this mail', 'star', 'start this mail', 'star this male'],
 } as const;
+export const WAKE_SECRET_COMMANDS = {
+  powerLevel: ['detect power level', 'check power level', 'scan power level', 'read power level', 'measure power level', 'power level'],
+} as const;
 const COMMANDS = WAKE_COMMANDS;
 export type WakeCommandName = keyof typeof WAKE_COMMANDS;
-export type WakeCommand = WakeCommandName | { select: number } | { page: number } | { percent: number };
+export type WakeSecretCommandName = keyof typeof WAKE_SECRET_COMMANDS;
+export type WakeCommand = WakeCommandName | WakeSecretCommandName | { select: number } | { page: number } | { percent: number };
+export const POWER_LEVEL_MAX = 200_000_000;
+export const POWER_LEVEL_OVERLOAD = 10_000_000;
+
+export function randomPowerLevel(rand: () => number = Math.random): number {
+  const clampUnit = (v: number) => Math.max(0, Math.min(1 - 1e-12, Number.isFinite(v) ? v : 0));
+  const tier = clampUnit(rand());
+  const u = clampUnit(rand());
+  if (tier < 0.15) return Math.floor(u * 5_001);
+  if (tier < 0.45) return 5_001 + Math.floor(u * (90_000 - 5_001 + 1));
+  if (tier < 0.75) return 90_001 + Math.floor(u * (POWER_LEVEL_OVERLOAD - 90_001));
+  return Math.min(POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD + Math.floor(u * (POWER_LEVEL_MAX - POWER_LEVEL_OVERLOAD + 1)));
+}
+
+export function powerLevelJitterSamples(count = 8, rand: () => number = Math.random): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const u = Math.max(0, Math.min(0.9999999, rand()));
+    const exp = 2.4 + u * 5.9;
+    out.push(Math.min(POWER_LEVEL_MAX, Math.max(10, Math.round(Math.pow(10, exp)))));
+  }
+  return out;
+}
 // The numbered forms, as the phone card and the voice commands page write them.
 // '<N>' marks the spoken number, as the Hey Even rows write '<name>' (Eugene, 2026-12-15).
 export const WAKE_NUMBER_PHRASES = { select: 'number <N> · <N>', page: 'page <N>', percent: '<N> percent' } as const;
@@ -431,7 +457,11 @@ function wakeNumber(text: string, max: number): number | undefined {
 }
 
 export function wakeCommandLabel(command: WakeCommand): string {
-  if (typeof command === 'string') return COMMANDS[command][0];
+  if (typeof command === 'string') {
+    return command in COMMANDS
+      ? COMMANDS[command as WakeCommandName][0]
+      : WAKE_SECRET_COMMANDS[command as WakeSecretCommandName][0];
+  }
   if ('select' in command) return `select ${command.select}`;
   if ('page' in command) return `page ${command.page}`;
   return `${command.percent}%`;
@@ -464,8 +494,12 @@ export function matchWakeCommand(text: string): WakeCommand | undefined {
   const target = wakeNumber(phrase.replace(/^(?:select|number) /, ''), 99);
   if (target) return { select: target };
   const words = phrase.split(' ');
-  let approximate: keyof typeof COMMANDS | undefined;
-  for (const [command, aliases] of Object.entries(COMMANDS) as [keyof typeof COMMANDS, readonly string[]][]) {
+  const allCommands = [
+    ...Object.entries(COMMANDS),
+    ...Object.entries(WAKE_SECRET_COMMANDS),
+  ] as [WakeCommandName | WakeSecretCommandName, readonly string[]][];
+  let approximate: WakeCommandName | WakeSecretCommandName | undefined;
+  for (const [command, aliases] of allCommands) {
     for (const alias of aliases) {
       if (phrase === alias) return command;
       const expected = alias.split(' ');

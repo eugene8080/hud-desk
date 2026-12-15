@@ -28,7 +28,7 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { createWakeWord, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { createWakeWord, parseWakeFollowUp, POWER_LEVEL_OVERLOAD, powerLevelJitterSamples, randomPowerLevel, wakeCommandLabel, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
 import { voiceCommandRows } from './voice-commands';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
@@ -109,7 +109,8 @@ import {
 import { loadHudFonts } from './hud-home/hud-fonts-load';
 import { createHudJarvisAnimator, type HudJarvisAnimator } from './hud-home/hud-jarvis-anim';
 import {
-  VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS, hasBottomLeftJarvis, hudJarvisRect, type HudJarvisState,
+  VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS,
+  hasBottomLeftJarvis, hudJarvisFrameMs, hudJarvisHideWhenIdle, hudJarvisRect, hudJarvisSupportsPower, type HudJarvisState,
 } from './hud-home/styles/jarvis-panel';
 import { mountPrivateHudMotionControls, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
@@ -4555,7 +4556,11 @@ function singleTileJarvisBases(s: TextScreen): number[][] {
   const defs = hudTileDefs();
   const jIdx = singleTileJarvisIndex();
   if (isCustomTileHud()) {
+    const promptTile = wakePrompt?.owner === s && !wakePrompt.closing
+      ? wakePrompt.tiles.find(t => t.name === defs[jIdx].containerName)?.painted
+      : undefined;
     const mounted = defs.map((tile, i) => {
+      if (i === jIdx && promptTile) return promptTile;
       if (i === jIdx && s.jarvisBaseTile2) return s.jarvisBaseTile2;
       const found = page.find(it => it.kind === 'image' && it.name === tile.containerName);
       return found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(tile.width * tile.height).fill(0);
@@ -4640,16 +4645,19 @@ function nextHudIrisTile(s: TextScreen, state: HudJarvisState, progress: number)
   return isCustomTileHud() ? sliceHudTiles(painted, hudTileDefs())[singleTileJarvisIndex()] : painted[2];
 }
 
-function syncSingleTileJarvisLoop(initialDelayMs = VECTOR_LEDGER_JARVIS_FRAME_MS) {
+function syncSingleTileJarvisLoop(initialDelayMs?: number) {
   const s = current;
   if (!canAnimateSingleTileJarvis(s)) {
     jarvisLoopMode = undefined;
     singleTileJarvisAnimator?.stopLoop();
     return;
   }
+  const styleId = hudHome.style().id;
+  const frameMs = hudJarvisFrameMs(styleId);
+  const hideIdle = hudJarvisHideWhenIdle(styleId);
   const activeState = s.singleTileJarvisState;
-  const shouldSpinActive = !!activeState && (activeState.mode === 'live' || activeState.mode === 'followup');
-  const shouldSpinIdle = !activeState && !wakePrompt && !wakeCaption && wakeIdleAnimOn
+  const shouldSpinActive = !!activeState && (activeState.mode === 'live' || activeState.mode === 'followup') && !activeState.power;
+  const shouldSpinIdle = !hideIdle && !activeState && !wakePrompt && !wakeCaption && wakeIdleAnimOn
     && wakeHomeOn() && wakeWord.phase() === 'listening';
   if (!shouldSpinActive && !shouldSpinIdle) {
     jarvisLoopMode = undefined;
@@ -4667,18 +4675,18 @@ function syncSingleTileJarvisLoop(initialDelayMs = VECTOR_LEDGER_JARVIS_FRAME_MS
     }
     const st = s.singleTileJarvisState;
     if (st) {
-      if (st.mode === 'final') {
+      if (st.mode === 'final' || st.power) {
         jarvisLoopMode = undefined;
         return null;
       }
       return nextHudIrisTile(s, st, 1);
     }
-    if (!wakeIdleAnimOn || !wakeHomeOn() || wakeWord.phase() !== 'listening' || wakePrompt || wakeCaption) {
+    if (hudJarvisHideWhenIdle(hudHome.style().id) || !wakeIdleAnimOn || !wakeHomeOn() || wakeWord.phase() !== 'listening' || wakePrompt || wakeCaption) {
       jarvisLoopMode = undefined;
       return null;
     }
     return nextHudIrisTile(s, { mode: 'listening' }, 0);
-  }, { frameMs: VECTOR_LEDGER_JARVIS_FRAME_MS, initialDelayMs });
+  }, { frameMs, initialDelayMs: initialDelayMs ?? frameMs });
 }
 
 function ensureTwinFastAnimator(s: TextScreen): HudJarvisAnimator {
@@ -4965,9 +4973,10 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   const prism = hudHome.style().id === 'prism-chassis';
   if (prism) s.prismJarvisBase3 = base[3];
   const jarvisIdleFrame = wakeIdleAnimOn ? jarvisIrisFrame : 0;
+  const hideIdle = hudJarvisHideWhenIdle(hudHome.style().id);
   const tiles = isSingleTileJarvis(s) && s.singleTileJarvisState
     ? hudHome.paintJarvis(base, s.singleTileJarvisState, 1, inkLevel, false, jarvisIrisFrame, true)
-    : wakeHomeOn() && wakeWord.phase() === 'listening'
+    : !hideIdle && wakeHomeOn() && wakeWord.phase() === 'listening'
       ? hudHome.paintJarvis(base, { mode: 'listening' }, isSingleTileJarvis(s) ? 0 : undefined, inkLevel, false,
           isSingleTileJarvis(s) ? jarvisIdleFrame : undefined, isSingleTileJarvis(s) ? wakeIdleAnimOn : undefined)
       : base;
@@ -10997,11 +11006,16 @@ function wakeHudTiles(tiles: number[][], add: (run: WakeTarget) => number) {
   if (!rail) return tiles;
   const labels = hudHome.data().modules as string[];
   const [left, top, right, bottom] = rail.box;
-  const step = (right - left) / modules.length;
+  const vertical = (bottom - top) > (right - left);
+  const step = (vertical ? bottom - top : right - left) / modules.length;
   const marks = modules.map((module, i) => {
     const target = report.texts.find(text => text.slot === rail.id && text.text === labels[i]);
+    const y0 = target?.y0 ?? (vertical ? top + step * i : top);
+    const y1 = target?.y1 ?? (vertical ? top + step * (i + 1) : bottom);
+    if (vertical) {
+      return { number: add(() => openFromHud(module)), x: right + 8, y: Math.round((y0 + y1) / 2 - 7) };
+    }
     const x = target ? (target.x0 + target.x1) / 2 : left + step * (i + 0.5);
-    const y0 = target?.y0 ?? top, y1 = target?.y1 ?? bottom;
     return { number: add(() => openFromHud(module)), x, y: y0 >= 16 ? y0 - 15 : y1 + 3 };
   });
   const night = hudHome.isNight();
@@ -11185,12 +11199,27 @@ function clearWakeCaption(restoreSteady = true) {
               });
           const pickTile = (painted: number[][]) => (custom ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
           const animator = ensureSingleTileJarvisAnimator(owner);
-          if (wasOpen && restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening') {
+          const styleId = hudHome.style().id;
+          const hideIdle = hudJarvisHideWhenIdle(styleId);
+          const frameMs = hudJarvisFrameMs(styleId);
+          if (hideIdle) {
+            animator.stopLoop();
+            jarvisLoopMode = undefined;
+            if (wasOpen) {
+              const closeFrames = [
+                pickTile(hudHome.paintJarvis(bases, { mode: 'live', text: '' }, VECTOR_LEDGER_JARVIS_CLOSE_STEPS[0], inkLevel, false, ++jarvisIrisFrame, true)),
+                cleanBase2,
+              ];
+              animator.animate(closeFrames, { frameMs });
+            } else {
+              animator.sendImmediate(cleanBase2);
+            }
+          } else if (wasOpen && restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening') {
             const closeFrames = VECTOR_LEDGER_JARVIS_CLOSE_STEPS.map(p => {
               const f = wakeIdleAnimOn ? ++jarvisIrisFrame : 0;
               return pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, f, wakeIdleAnimOn));
             });
-            animator.animate(closeFrames);
+            animator.animate(closeFrames, { frameMs });
           } else {
             animator.stopLoop();
             jarvisLoopMode = undefined;
@@ -11336,11 +11365,16 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             return;
           }
           const jIdx = singleTileJarvisIndex();
+          const promptTile = customHud && wakePrompt?.owner === owner && !wakePrompt.closing
+            ? wakePrompt.tiles.find(t => t.name === captionDefs[jIdx].containerName)?.painted
+            : undefined;
           const cleanMounted = bases.slice();
-          if (owner.jarvisBaseTile2) cleanMounted[jIdx] = owner.jarvisBaseTile2;
+          if (promptTile) cleanMounted[jIdx] = promptTile;
+          else if (owner.jarvisBaseTile2) cleanMounted[jIdx] = owner.jarvisBaseTile2;
           const cleanFull = customHud ? composeHudTiles(cleanMounted, captionDefs) : cleanMounted;
           const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, captionDefs)[jIdx] : painted[2]);
           const animator = ensureSingleTileJarvisAnimator(owner);
+          const frameMs = hudJarvisFrameMs(hudHome.style().id);
           animator.noteExternalTile(fineImgs[jIdx].data);
           let finalTile2: number[];
           if (!owner.singleTileJarvisOpen) {
@@ -11350,7 +11384,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
               return pickTile(hudHome.paintJarvis(cleanFull, jarvisState, p, inkLevel, false, f, true));
             });
             finalTile2 = openFrames[openFrames.length - 1];
-            animator.animate(openFrames);
+            animator.animate(openFrames, { frameMs });
           } else {
             const f = jarvisState.mode === 'final' ? 0 : ++jarvisIrisFrame;
             if (jarvisState.mode === 'final') {
@@ -11361,7 +11395,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             animator.sendImmediate(finalTile2);
           }
           syncSingleTileJarvisLoop();
-          caption.tiles = [{ ...fineImgs[jIdx], base: cleanMounted[jIdx], painted: finalTile2 }];
+          caption.tiles = [{ ...fineImgs[jIdx], base: owner.jarvisBaseTile2 ?? cleanMounted[jIdx], painted: finalTile2 }];
           if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
           return;
         }
@@ -11446,6 +11480,58 @@ function wakeFollowSecondsUnit(seconds: number) {
 
 function wakeFollowLabel(seconds: number) {
   return `${tr('wakeListening')} · ${wakeFollowSecondsUnit(seconds)}`;
+}
+
+function runPowerLevelEasterEgg(owner: TextScreen, value: number) {
+  clearTimeout(wakeCaptionTimer);
+  const page = glassesState.items;
+  return queueWakeCaption(async () => {
+    if (current !== owner || glassesState.items !== page || owner.hudPage !== page) return;
+    if (!isSingleTileJarvis(owner) || !hudJarvisSupportsPower(hudHome.style().id)) return;
+    const customHud = isCustomTileHud();
+    const defs = customHud ? hudTileDefs() : FINE_TILE_IDS;
+    const images = defs.map(tile => page.find(item => item.name === tile.containerName));
+    if (!images.every(img => img?.kind === 'image' && img.data)) return;
+    const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
+    const jIdx = singleTileJarvisIndex();
+    const cleanMounted = fineImgs.map((img, i) => (i === jIdx && owner.jarvisBaseTile2 ? owner.jarvisBaseTile2 : Array.from(img.data)));
+    const cleanFull = customHud ? composeHudTiles(cleanMounted, defs) : cleanMounted;
+    const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
+    const frameMs = hudJarvisFrameMs(hudHome.style().id);
+    const overload = value >= POWER_LEVEL_OVERLOAD;
+    const frames: number[][] = [];
+    for (const sample of powerLevelJitterSamples(8)) {
+      frames.push(pickTile(hudHome.paintJarvis(cleanFull, {
+        mode: 'live',
+        power: { phase: 'scan', value: sample },
+      }, 1, inkLevel, false, ++jarvisIrisFrame, true)));
+    }
+    const finalState: HudJarvisState = overload
+      ? { mode: 'final', power: { phase: 'overload', value, flash: true } }
+      : { mode: 'final', power: { phase: 'lock', value } };
+    if (overload) {
+      for (let i = 0; i < 6; i++) {
+        frames.push(pickTile(hudHome.paintJarvis(cleanFull, {
+          mode: 'live',
+          power: { phase: 'overload', value, flash: i % 2 === 0 },
+        }, 1, inkLevel, false, ++jarvisIrisFrame, true)));
+      }
+    } else {
+      frames.push(pickTile(hudHome.paintJarvis(cleanFull, finalState, 1, inkLevel, false, ++jarvisIrisFrame, true)));
+      frames.push(pickTile(hudHome.paintJarvis(cleanFull, finalState, 1, inkLevel, false, ++jarvisIrisFrame, true)));
+    }
+    const finalTile = frames[frames.length - 1];
+    owner.singleTileJarvisOpen = true;
+    owner.singleTileJarvisState = finalState;
+    const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+    caption.tiles = [{ ...fineImgs[jIdx], base: cleanMounted[jIdx], painted: finalTile }];
+    const animator = ensureSingleTileJarvisAnimator(owner);
+    animator.stopLoop();
+    jarvisLoopMode = undefined;
+    animator.noteExternalTile(fineImgs[jIdx].data);
+    animator.animate(frames, { frameMs });
+    wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, frames.length * frameMs + 2200);
+  });
 }
 
 function showWakeResult(heard: string, result: string) {
@@ -11615,9 +11701,15 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
       if (!active() || prompt.closing || current !== prompt.owner) return;
       const changed = await wakeDeadline(dispatchWakeCommand(command, prompt, active), 15_000, 'Command page load timed out');
       if (!active() || wakePrompt !== prompt) return;
-      if (changed) {
+      if (changed || changed === 0) {
         await closeWakePrompt(prompt, true);
         if (!active()) return false;
+        if (command === 'powerLevel' && prompt.owner.kind === 'text' && prompt.owner.hud
+          && isSingleTileJarvis(prompt.owner) && hudJarvisSupportsPower(hudHome.style().id)
+          && typeof changed === 'number') {
+          void runPowerLevelEasterEgg(prompt.owner, changed);
+          return true;
+        }
         void showWakeResult(heard, typeof changed === 'string' ? changed : wakeCommandLabel(command));
         return true;
       }
@@ -11721,7 +11813,7 @@ async function jumpWakePage(screen: Screen, requested: number, active: () => boo
   return clampNote(target + 1);
 }
 
-async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>, active: () => boolean): Promise<boolean | string> {
+async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>, active: () => boolean): Promise<boolean | string | number> {
   const s = prompt.owner;
   const changed = () => current !== s || glassesState.items !== prompt.page;
   const remount = async () => {
@@ -11741,6 +11833,12 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
   }
   switch (command) {
     case 'stop': return true;
+    case 'powerLevel': {
+      const value = randomPowerLevel();
+      if (s.kind === 'text' && s.hud && isSingleTileJarvis(s) && hudJarvisSupportsPower(hudHome.style().id)) return value;
+      const formatted = value.toLocaleString('en-US');
+      return value >= POWER_LEVEL_OVERLOAD ? `POWER LEVEL ${formatted} · OVERLOAD` : `POWER LEVEL ${formatted}`;
+    }
     case 'hud': await showHud(); return true;
     case 'next': case 'previous': {
       const step = command === 'next' ? 1 : -1;
