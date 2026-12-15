@@ -23,6 +23,8 @@
 // - Sources (2026-12-10): the downloaded picture of a message stays in memory for 5 minutes after its last use (at
 //   most 4 pictures and 64 MB, least recently used out first), so zooming and panning do not ask Beeper again.
 //   Never written to disk; gone after a restart. Its measured size is kept with it, so the measure pass runs once.
+// - Prepared variants: up to four encoded photos per cached source, least recently used out first. Links are
+//   still issued for each JPEG request and have their own lifetime.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { IMAGE_FORMATS, MAX_IMAGE_BYTES } from './image.mjs';
@@ -38,6 +40,7 @@ export const PHOTO_LINKS = 8;
 export const SOURCE_CACHE_MS = 5 * 60_000;
 export const SOURCE_CACHE_ENTRIES = 4;
 export const SOURCE_CACHE_BYTES = 64 * 1024 * 1024;
+const PREPARED_VARIANTS = 4;
 // 16 random bytes in base64url: 22 characters, no padding.
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 // A decompression bomb (a small PNG that declares 20,000 x 20,000) stops in the decoder. 100 MP is above any phone
@@ -321,18 +324,20 @@ export async function watchPng(ffmpeg, bytes, { side = PHOTO_SIDE, maxBytes = IN
 }
 
 // Downloaded pictures by key ([chat id, message id] in bridge/watch.mjs): kept until idleMs after the last get or set,
-// at most `entries` and `maxBytes` in total, least recently used out first. Memory only. An entry is
-// { bytes, src, used }; src (null until measured) is filled in by createWatchPhotos().prepare.
+// at most `entries` and `maxBytes` of source bytes in total, least recently used out first. Memory only.
+// createWatchPhotos().prepare fills in the measured size and the prepared variants on each kept entry.
 export function createSourceCache({
   now = Date.now, idleMs = SOURCE_CACHE_MS, entries = SOURCE_CACHE_ENTRIES, maxBytes = SOURCE_CACHE_BYTES,
 } = {}) {
   const items = new Map(); // key -> entry, least recently used first (a get moves it to the end)
   let total = 0;
-  const remove = key => {
+  const remove = (key, expected) => {
     const item = items.get(key);
-    if (!item) return false;
+    if (!item || (expected && item !== expected)) return false;
     items.delete(key);
     total -= item.bytes.length;
+    // An in-progress conversion may hold the entry after eviction. It cannot repopulate the cache.
+    item.variants = null;
     return true;
   };
   const prune = () => {
@@ -355,8 +360,9 @@ export function createSourceCache({
     set(key, bytes) {
       prune();
       remove(key);
-      const item = { bytes, src: null, used: now() };
+      const item = { bytes, src: null, used: now(), variants: null };
       if (!Buffer.isBuffer(bytes) || bytes.length > maxBytes) return item;
+      item.variants = new Map(); // variant key -> prepared photo, least recently used first
       items.set(key, item);
       total += bytes.length;
       while (items.size > entries || total > maxBytes) remove(items.keys().next().value);
@@ -396,16 +402,50 @@ export function createWatchPhotos({ ffmpeg = () => null, now = Date.now, convert
     sources,
     // One conversion at a time: several photo requests at once must not start a set of ffmpeg processes each.
     // source: a sources entry (its measured size is kept on it) or plain bytes; crop: parseCrop's shape or null.
-    prepare(source, crop = null, options = {}) {
+    async prepare(source, crop = null, options = {}, timing) {
       const entry = Buffer.isBuffer(source) ? { bytes: source, src: null } : source;
+      const format = options.format === 'png' ? 'png' : 'jpeg';
+      const { side = PHOTO_SIDE, maxBytes = format === 'png' ? INLINE_PNG_BYTES : PHOTO_BYTES } = options;
+      const variantKey = () => {
+        if (!entry.variants || (crop !== null && !validSize(entry.src))) return null;
+        const rect = crop === null ? null : clampCrop(crop, entry.src);
+        // An explicit whole-image crop has the same pixels as no crop, but returns crop metadata.
+        return JSON.stringify([format, String(side), String(maxBytes), rect]);
+      };
+      const reuse = () => {
+        const key = variantKey();
+        const photo = entry.variants?.get(key);
+        if (!photo) return null;
+        entry.variants.delete(key);
+        entry.variants.set(key, photo);
+        if (timing) timing.cache = 'hit';
+        return photo;
+      };
+      const cached = reuse();
+      if (cached) return cached;
+      const queued = performance.now();
       const job = queue.then(async () => {
-        // entry.src is read when the job runs, so a job queued behind the first one reuses its measurement.
-        const encode = convert ?? (options.format === 'png' ? watchPng : watchJpeg);
-        const photo = await encode(ffmpeg(), entry.bytes, { ...options, crop, src: entry.src });
-        if (validSize(photo?.src)) entry.src = { w: photo.src.w, h: photo.src.h };
+        if (timing) timing.queue = Math.round(performance.now() - queued);
+        // An earlier job may have filled this variant or measured the source while this one waited.
+        const cached = reuse();
+        if (cached) return cached;
+        if (timing) timing.cache = 'miss';
+        const encode = convert ?? (format === 'png' ? watchPng : watchJpeg);
+        const started = performance.now();
+        let photo;
+        try { photo = await encode(ffmpeg(), entry.bytes, { ...options, crop, src: entry.src }); }
+        finally { if (timing) timing.convert = Math.round(performance.now() - started); }
+        if (!validSize(photo?.src)) return photo;
+        entry.src = { w: photo.src.w, h: photo.src.h };
+        const key = variantKey();
+        if (key !== null) {
+          entry.variants.set(key, photo);
+          if (entry.variants.size > PREPARED_VARIANTS) entry.variants.delete(entry.variants.keys().next().value);
+        }
         return photo;
       });
-      queue = job.catch(() => {});
+      // The queue only needs completion. Keep the encoded bytes on the source entry or issued link.
+      queue = job.then(() => {}, () => {});
       return job;
     },
     // A new link for one prepared JPEG.
