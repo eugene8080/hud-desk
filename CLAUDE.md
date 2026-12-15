@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC beta 1.0.359 (app only, bridge 1.0.358): Vector Ledger and Capital Maven only; the Finance submission build (replaces 1.0.357).
 - 2026-12-15 UTC worker free-set (task `task_7cc7d374b144`, NOT merged): prepared 1.0.359 for Finance with
   Vector Ledger by default and Capital Maven as the second HUD style. Verified both style pickers on the official
   G2 simulator and prepared the eight Demo images in `store/screenshots/portal-1359/`.
@@ -1564,7 +1565,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.358. When Even Hub
+  1.0.359. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

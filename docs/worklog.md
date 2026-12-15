@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.359 (app only, bridge 1.0.358): worker free-set follow-up (Codex GPT-6.2 Sol, bfb482a) merged, Eugene: the Finance track needs Vector Ledger and Capital Maven. Offered styles: Vector Ledger (default) and Capital Maven; the Settings picker and glasses style menu show only these two; other saved styles fall back to Vector Ledger. Submission material: store/description.txt, store/features.md (what's new since 1.0.233), store/screenshots/portal-1359/ (8, Capital Maven first). This is the submission build (replaces 1.0.357). Full suite 2,207 passed, 2 skipped (worker). Open: his G2 check; he withdraws 1.0.300, submits 1.0.359 and re-enters the Finance track before 20 Dec 16:00 UTC.
+
 2026-12-15 UTC worker free-set (Codex GPT-6.2 Sol, task `task_7cc7d374b144`, NOT merged). Prepared the 1.0.359
 Finance candidate on main's 1.0.358 bridge and Claude (workspace) work. Vector Ledger is the default and
 Capital Maven is the second option in both pickers. A saved unavailable style falls back to Vector Ledger with
