@@ -40,7 +40,7 @@ Choose the default for new chats on the phone in either place (one source of tru
 - **AI Chat page → Recent chats → New chats use**: shows the active default engine, model, and effort; tapping opens a sheet with Engine, Model, Transcription model (for OpenRouter (phone)), and Effort.
 - **Settings → AI Chat**: each engine card shows a **Default** tag when active and a **Use for new chats** button (or **Used for new chats** mark) alongside its model, effort, transcriber, web search, and key controls.
 
-The chosen default engine ID is saved on the phone (`ai-default-engine`); each engine's model, effort, and (for OpenRouter (phone)) transcriber remain stored in that engine's settings. When no default has been chosen yet, or when the saved default engine is unavailable, new chats use the first available engine in canonical order: Local (Ollama), Claude, Claude (workspace), Codex, Cursor, OpenRouter, OpenRouter (phone), and Google's two together at the bottom, Antigravity and Gemini. Phone Settings → AI Chat, the **New chats use** sheet, and the glasses Engine picker all use the same order. Each engine row identifies local use, the cloud plan, or the user's API key. A chat opens empty. A failure on the glasses always shows its reason: a code the app knows has its own sentence, any other message (a network error, an HTTP status) reads `AI chat failed: <reason>`.
+The chosen default engine ID is saved on the phone (`ai-default-engine`); each engine's model, effort, and (for OpenRouter (phone)) transcriber remain stored in that engine's settings. When no default has been chosen yet, or when the saved default engine is unavailable, new chats use the first available engine in canonical order: Local (Ollama), Claude, Claude (workspace), Codex, Codex (workspace), Cursor, OpenRouter, OpenRouter (phone), and Google's two together at the bottom, Antigravity and Gemini. Phone Settings → AI Chat, the **New chats use** sheet, and the glasses Engine picker all use the same order. Each engine row identifies local use, the cloud plan, or the user's API key. A chat opens empty. A failure on the glasses always shows its reason: a code the app knows has its own sentence, any other message (a network error, an HTTP status) reads `AI chat failed: <reason>`.
 
 ### OpenRouter (phone)
 
@@ -117,6 +117,9 @@ Earlier answers keep their own labels. The log line is `[ai] <engine> chat model
 - **Local (Ollama)** uses loopback HTTP at `127.0.0.1:11434`. `GET /api/tags` lists installed models and `POST /api/show` rejects remote aliases and checks the model's `tools` capability. A compatible model with an Ollama web API key gets only `web_search` and `web_fetch` in `POST /api/chat`. The bridge calls the hosted HTTPS API at `ollama.com/api/web_search` or `ollama.com/api/web_fetch` with the key and at most five tool calls per turn. Model inference stays on the PC. The picker says **no web** without a tool-capable model or key. Ollama 0.40.19 has signed-in experimental routes, but this integration uses the API-key route so it can apply the bridge proxy itself. Local inference, Messaging translation, and AI Readout/Labels share the GPU queue. [Ollama web search API](https://docs.ollama.com/capabilities/web-search).
 - **Claude** uses `claude -p --safe-mode --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch --permission-mode dontAsk --strict-mcp-config --no-session-persistence --output-format text --model MODEL` in a private temporary working folder with the prompt on stdin.
 - **Claude (workspace)** starts the installed Claude Code CLI in the configured working folder. It requires Claude Code 2.1.248 or later for `--restricted`. The bridge allows Read, Glob, Grep, Write and Edit, plus WebSearch and WebFetch when the Web search switch is on. Restricted mode confines the built-in file tools and removes command and code tools, including Bash, PowerShell and notebook execution, unless `--tools` names them: **Run code and skills** (below, on by default) names Bash, PowerShell (Windows) and Skill. The process uses `--session-id` for the first turn, `--resume` thereafter and `--output-format stream-json` for replies and tool status. The usual glasses flow shows short status lines such as **Searching the web** and **Writing Report.md**. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference).
+- **Codex (workspace)** starts the installed Codex CLI in the chat's working folder: `codex exec --json` for the first
+  turn, `codex exec resume <thread id>` after it, the prompt on stdin. Flags and the reasons for them are in
+  [Codex (workspace)](#codex-workspace-and-switching-mid-chat) below.
 - **Codex** runs `codex exec --sandbox read-only --ignore-user-config --ephemeral --skip-git-repo-check --color never -c 'approval_policy="never"' -c 'web_search="live"' --cd TEMP --output-last-message TEMP/answer.txt`. It adds `--model MODEL` for an explicit preset and `-c` for each of `features.shell_tool=false`, `features.shell_snapshot=false`, `features.view_image=false`, `features.multi_agent=false`, `features.apps=false`, `features.plugins=false`, `features.hooks=false`, `features.skip_host_skill_discovery=true`, `mcp_servers={}` and `project_doc_max_bytes=0`. The final arguments are `-- -` and the prompt is on stdin. Reader PDF conversion keeps web search disabled.
 - **Cursor** uses `node.exe index.js` from the installed Windows Cursor Agent with `-p --output-format text --mode ask --sandbox disabled --workspace TEMP --trust --model MODEL -- PROMPT`. The Windows CLI requires allowlist mode. On macOS and Linux the bridge uses `--sandbox enabled`. All three platforms use an isolated configuration and a pre-tool hook that permit web search/fetch and deny shell, file reads and writes, and MCP. With the auto preset, the bridge reads the answer and available model metadata from `stream-json`. The catalog uses a separate `--list-models` call when requested. A CLI failure logs recognized wording or status from its first stderr line. Other text is redacted so prompt fragments, paths and credentials stay out of the bridge log. [Cursor run modes](https://cursor.com/docs/agent/security/run-modes).
 - **Antigravity** runs `agy --input-format stream-json --output-format stream-json --print-timeout 900s --sandbox` in a fresh empty workspace and adds `--model MODEL` for an explicit preset. The CLI uses the operating system's keyring for sign-in. The bridge writes its tool hook into a separate temporary home and sends one user message on stdin. It reads the final result event. The bridge uses plan mode and strict permissions that deny shell, file access, URL navigation and MCP. The hook permits only the CLI's built-in `search_web` tool when **Web search** is on and denies every tool when it is off. The bridge deletes the workspace and temporary home after the process exits. Google provider diagnostics are bounded and kept in the local bridge log. [Antigravity headless mode](https://antigravity.google/docs/cli/headless) · [Keyring sign-in](https://antigravity.google/docs/install#local-silent-keyring-sign-in) · [Antigravity tools and hooks](https://antigravity.google/docs/hooks?tab=cli).
@@ -157,8 +160,8 @@ scripts went to Claude Code's per-session scratchpad (`%TEMP%\claude\<key>\<sess
 interactive harness creates and names in its system prompt); about 130 reusable builder scripts, plus
 `__pycache__`, went to a `_build\` subfolder of the project; a few went to ad-hoc folders under `%TEMP%`. So:
 
-- **Scratch location** (`engineScratch`, one function per engine; only Claude (workspace) has one today, and a Codex
-  or Cursor workspace engine adds its own there). For Claude Code: the session's own scratchpad when Claude made one;
+- **Scratch location** (`engineScratch`, one function per engine: Claude (workspace) and, since 2026-12-15, Codex
+  (workspace), below; a Cursor workspace engine would add its own there). For Claude Code: the session's own scratchpad when Claude made one;
   else the folder this chat used before; else `<CLAUDE_CODE_TMPDIR or the OS temp>\claude\workspace\<session id>\
   scratchpad\` (the CLI's temp root, the same shape with `workspace` in place of the internal key). Checked
   2026-12-15 on the bridge PC (Claude Code 2.1.322): the one headless Claude (workspace) session the bridge had run
@@ -212,9 +215,94 @@ and a local folder. No test starts the real Claude CLI. The live check is Eugene
 holding a blank PDF form, ask "fill in the PDF form in my folder", then confirm the filled PDF is in the folder, no
 `.py` is, and Chat files lists the scratch folder.
 
+## Codex (workspace) and switching mid-chat
+
+Added 2026-12-15 UTC (Eugene: switch models and harness mid-session in the Cowork engine). **Codex (workspace)** is
+the installed Codex CLI in the same working folder as Claude (workspace), under the same rules: documents in the
+folder, scripts and environments in the engine's own scratch, **Run code and skills**, Mail and messages and Gmail
+drafts over the bridge's MCP server, web search when the switch is on, no git or GitHub, and the same status lines.
+It uses the Claude (workspace) settings: one **Working folder** and one **Run code and skills** switch, shown on both
+cards in **Settings → AI Chat**. **Use my Claude connectors** is Claude-only. The engine is available when the Codex
+CLI is installed and the working folder exists. Models and efforts come from the Codex model cache, as for Codex.
+
+**Sandbox and approval (the choice and why).** Codex has no separate file-read tool: it reads with its shell and
+writes with `apply_patch` or the shell. So the boundary is the Codex sandbox, not a tool list.
+`codexWorkspaceArgs` (`bridge/ai-workspace.mjs`) sets:
+
+- `sandbox_mode="workspace-write"`: the process can write only in its working root (the working folder) and the
+  listed writable roots. `read-only` would stop document writes; `danger-full-access` would remove the
+  boundary.
+- `sandbox_workspace_write.writable_roots=[<scratch>]` with code on, `[]` with code off, and
+  `exclude_tmpdir_env_var=true`, `exclude_slash_tmp=true`: the scratch is the one place outside the folder it can
+  write.
+- `sandbox_workspace_write.network_access=true` only with code on (pip installs python-docx, openpyxl or python-pptx
+  into a venv in the scratch); off otherwise. Web search is the model's own tool (`web_search="live"` or
+  `"disabled"`, from the Web search switch), not the shell's network.
+- `approval_policy="never"`: in exec mode nobody can approve, so a command the sandbox blocks fails instead of
+  waiting.
+- `--ignore-user-config` and `--ignore-rules`: the user's `config.toml` (MCP servers, hooks, profiles, any full-access
+  sandbox) and exec-policy rules do not load; sign-in still comes from `CODEX_HOME`. On Windows the bridge reads only
+  the `[windows] sandbox` level (`elevated` or `unelevated`) from that file as text and passes it on, because that
+  level needs a one-time setup on the PC.
+- `features.hooks=false`, `multi_agent=false`, `apps=false`, `plugins=false`, `mcp_servers={}` (then the bridge's
+  mail server when Mail and messages is on), skills discovery only with code on,
+  `project_doc_fallback_filenames=["CLAUDE.md"]` (the folder's `AGENTS.md`, or its `CLAUDE.md`, holds the folder's
+  rules for both engines), and the bridge's rules as `developer_instructions`.
+
+With **Run code and skills** off, Codex still has its shell for reading: the off state removes the scratch folder,
+the network and skills, and the rules forbid scripts and programs, but the CLI does not stop a command. Claude
+(workspace) with code off has no command tool at all. The phone card says so.
+
+**Scratch, refusal and sweep.** Codex keeps no per-session scratchpad of its own; its habit is the OS temp folder. The
+Codex scratch is `<TEMP>\codex\workspace\<key>\scratchpad`, `key` a UUID the bridge reserves for the chat before
+the first turn (the Codex thread id arrives with that turn); the folder this chat used before wins. The same checks
+as for Claude apply (outside the working folder and every cloud-sync root after `realpath`). **No refusal hook for
+Codex:** Codex loads hooks from `hooks.json` files in `CODEX_HOME` and the project, and runs them only once trusted
+(or with `--dangerously-bypass-hook-trust`); turning hooks on for a bridge run would also run the user's own global
+hooks. In a cloud-synced folder the after-turn MOVE sweep is the guard, and it runs on every Codex turn there, also
+with code off (the shell can still write a script). The run sets `PYTHONDONTWRITEBYTECODE=1`. Deleting the chat
+removes the Codex scratch.
+
+**Mail and messages.** As for Claude (workspace): a mail turn runs with code off (no scratch, no network), the tools
+come from the bridge's MCP server (`-c mcp_servers.hud_mail.url=…`, `bearer_token_env_var`, `enabled_tools`, the
+per-turn secret in `HUD_MAIL_MCP_TOKEN`, never on the command line), and `save_attachment` and draft attachments
+from the working folder are offered to both workspace engines.
+
+**Status lines** from `codex exec --json` events: a `command_execution` shows **Running Python** (python, pip, uv),
+**Reading workspace files** (cat, Get-Content, rg, ls and the like), **Using skill: pdf** (a command that reads a
+skill's `SKILL.md`) or **Running a command**; a `file_change` shows **Writing Report.md** and adds the file to
+**Recent files written**; `web_search` shows **Searching the web**; a mail tool call shows **Reading workspace
+files**.
+
+**Switching mid-chat.** The Engine menu (glasses long-press → **Engine**, phone: the engine beside the chat) moves an
+idle workspace chat between Claude (workspace) and Codex (workspace), or to and from any other engine, as before.
+
+- **One folder per chat.** The chat keeps the folder of its first workspace turn, whichever engine ran it
+  (`claudeWorkspace.folder` or `codexWorkspace.folder` in the record). Changing Settings later does not move it.
+- **Each engine keeps its own session.** `claudeWorkspace: {folder, sessionId, historyCount, transcript, ...}` and
+  `codexWorkspace: {folder, scratchKey, threadId, historyCount, transcript, ...}`. `historyCount` is how many
+  messages that engine's session has seen. Switching back resumes the engine's own session (`--resume <session id>`
+  or `codex exec resume <thread id>`).
+- **Handoff.** When a workspace engine has turns it did not take part in (a new session in a chat that already has
+  answers, or a resumed session after the other engine answered), it gets those turns, newest first up to 60,000
+  characters (`boundedHistory`; the note says how many oldest messages were left out), and a data message listing
+  the working folder's documents now, newest first, at most 100, code files left out (`folderState`).
+- **Chat files** lists both sessions: Claude's transcript folder and Codex's session file
+  (`CODEX_HOME\sessions\YYYY\MM\DD\rollout-…-<thread id>.jsonl`), the files either engine wrote, the scratch and
+  what moved.
+
+**Tests and the live check.** `tests/ai-codex-workspace.test.mjs` covers the arguments (new, resume, code on and off,
+mail MCP), the Windows sandbox level, the JSON events and status lines, the scratch rules, the handoff helpers, a
+failed turn, the MCP secret, a synced-folder turn with the sweep, and a chat switched Claude → Codex → Codex → Claude
+that keeps one folder, each engine's own session and the full history. All use fake CLIs. The live check is
+Eugene's: in a workspace chat, ask Claude (workspace) to write a short note, switch to Codex (workspace) and ask it to
+extend the note, switch back and ask Claude what Codex changed; then confirm in Chat files that both session files
+are listed and the folder is the same.
+
 ## Context and storage
 
-Standalone chats instruct the engine to answer as a general assistant. Item chats use the supplied text as the main source. When web tools are available, both may search the public web and must say when they do, cite sources and keep private details out of queries. A turn sends the next question and the entire available source when it fits. Stateless engines also receive the completed turns. Claude (workspace) resumes its saved session. The bridge reads source content through the existing GET handlers. A Reader source is the document Markdown. An Email source uses all messages in the thread with sender, date, subject, body and attachment labels. A Messaging source uses the conversation batch available from Beeper, including sender names and available voice-note transcripts.
+Standalone chats instruct the engine to answer as a general assistant. Item chats use the supplied text as the main source. When web tools are available, both may search the public web and must say when they do, cite sources and keep private details out of queries. A turn sends the next question and the entire available source when it fits. Stateless engines also receive the completed turns. Claude (workspace) and Codex (workspace) resume their saved
+sessions and get only the turns those sessions have not seen. The bridge reads source content through the existing GET handlers. A Reader source is the document Markdown. An Email source uses all messages in the thread with sender, date, subject, body and attachment labels. A Messaging source uses the conversation batch available from Beeper, including sender names and available voice-note transcripts.
 
 **Calendar (2026-12-02):** a chat whose Calendar switch is on (the glasses' long-press menu; the phone's
 **Settings → Calendars** sets it for new chats) also sends the user's Google Calendar events from 7 days back to 30
@@ -241,7 +329,7 @@ Mail and messages off. This keeps command runners and external connectors outsid
   (`filename:pdf`), plain words for IMAP. `read_mail` returns the newest 8 messages of a thread, lists every
   attachment by name and type, and adds the text of up to two PDFs (or the one named in `attachment`) through the
   Reader's PDF conversion in a worker thread.
-  - Claude, Claude (workspace) and Codex get them from a local MCP server: one listener on `127.0.0.1` (random port),
+  - Claude, Codex and both workspace engines get them from a local MCP server: one listener on `127.0.0.1` (random port),
     JSON-RPC over HTTP POST `/mcp`, a fresh random bearer secret per turn that is revoked when the CLI exits, no
     Origin header and a loopback Host only. Claude gets `--mcp-config <file in its private temp folder>` with
     `--strict-mcp-config` and the tools by full name in `--allowedTools`; Codex gets
@@ -250,7 +338,7 @@ Mail and messages off. This keeps command runners and external connectors outsid
   - OpenRouter gets them as function calling (up to 8 rounds; the last without tools).
   - Cursor, Antigravity, Gemini and Ollama get no tools: their isolated configurations deny MCP, and Ollama and
     Gemini run without a tool loop for this. They use the pre-step.
-- **Gmail drafts.** Claude, Claude (workspace), Codex and bridge-connected OpenRouter offer `create_draft`,
+- **Gmail drafts.** Claude, Codex, both workspace engines and bridge-connected OpenRouter offer `create_draft`,
   `update_draft` and `list_my_drafts`. Try “Save a reply draft from my work mailbox. Attach Field list.txt from
   this working folder and write ‘See attached.’” The bridge uses the mail id to derive reply or reply-all
   recipients, subject and Gmail threading. A new draft takes a recipient and optionally a subject. Both accept
@@ -258,7 +346,7 @@ Mail and messages off. This keeps command runners and external connectors outsid
   attachments, are kept. Reply recipients and subject stay tied to the source thread. For an IMAP account,
   use its mail client to save drafts.
 - **Draft attachments and confirmation.** Attach up to eight files totaling 10 MB. The bridge accepts attachment
-  names from the source email. Claude (workspace) can also attach regular files whose paths resolve inside
+  names from the source email. Claude (workspace) and Codex (workspace) can also attach regular files whose paths resolve inside
   the chat's working folder. On confirmation from Gmail, the chat lists the recipients, subject and attachment
   names and says the message is in Drafts, unsent. The glasses and phone show **Draft saved**.
 - **Pre-step (every engine).** When the question names mail (`email`, `inbox`, `メール`, …) or chats (`WhatsApp`,
@@ -268,7 +356,7 @@ Mail and messages off. This keeps command runners and external connectors outsid
   results and the newest matching thread (its PDF text when the question names a PDF) as a data message, at most
   16,000 characters (5,000 for Ollama). Tool engines get it too, so an answer has the data even if a CLI does not
   load the tools.
-- **Claude (workspace) saving.** `save_attachment(id, attachment)` is offered only to Claude (workspace) and works
+- **Workspace saving.** `save_attachment(id, attachment)` is offered only to Claude (workspace) and Codex (workspace) and works
   only when the current question asks to save or download (nine languages). It saves a PDF attachment into
   `<working folder>\Mail attachments\` under its own sanitized name (`Form A (2).pdf` if taken); the model never
   names a path. At most 5 saves per turn, 25 MB each.
