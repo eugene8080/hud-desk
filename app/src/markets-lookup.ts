@@ -13,7 +13,7 @@ const venues: Record<string, { fmp: string; twelve: string; names: RegExp }> = {
   SP: { fmp: '.SI', twelve: 'SGX', names: /^(SP|SGX|XSES|SINGAPORE)$/i },
 };
 const exchangeCode = (raw: string) => ({ UK: 'LN', CA: 'CN' })[raw] ?? raw;
-const normalize = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
+const normalize = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
 const tickerKey = (text: string) => /^\d+$/.test(text) ? String(Number(text)) : normalize(text);
 
 export function parseMarketLookup(input: string): MarketLookup | undefined {
@@ -24,7 +24,7 @@ export function parseMarketLookup(input: string): MarketLookup | undefined {
   const tail = /^(?:open |show (?:me )?)?(.+?) (?:stock )?(chart|page)$/i.exec(text);
   const equity = /^([a-z0-9./ -]+) equity$/i.exec(text);
   let query = (requested?.[2] ?? stock?.[1] ?? tail?.[1] ?? (equity && text))?.trim();
-  if (!query || !/^[a-z0-9][a-z0-9 .'/&-]{0,78}$/i.test(query)) return;
+  if (!query || !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’/&-]{0,78}$/u.test(query)) return;
   query = query.replace(/\s+/g, ' ');
   const yellow = / equity$/i.test(query);
   query = query.replace(/ equity$/i, '');

@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createMarkets } from '../bridge/markets.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader({ globals: { AbortSignal } });
@@ -74,4 +78,29 @@ test('Twelve Data symbol discovery preserves a foreign venue and debits one cred
   assert.equal(matches[0].symbol, '700:HKEX');
   assert.equal(rankedMarketMatches(parseMarketLookup('700 HK equity'), matches).length, 1);
   assert.equal(reader.creditsToday(), 1);
+});
+
+test('bridge lookup asks the selected provider once and leaves its watchlist unchanged', async () => {
+  const calls = [];
+  const dir = await mkdtemp(join(tmpdir(), 'jarvis-markets-'));
+  const markets = createMarkets({ dir, providers: [{
+    id: 'bloomberg', name: 'Bloomberg fixture', source: 'Demo',
+    normalize: symbol => symbol,
+    lookup: async query => {
+      calls.push(query);
+      return [{ symbol: 'AVAV US Equity', name: 'AeroVironment Inc' }];
+    },
+  }] });
+  try {
+    const settings = markets.routes['GET /api/markets/settings'];
+    const lookup = markets.routes['GET /api/markets/lookup'];
+    const before = await settings();
+    await assert.rejects(lookup(new URLSearchParams({ q: 'invalid\nquery' })), { status: 400 });
+    const matches = await lookup(new URLSearchParams({ q: 'AVAV US', provider: 'bloomberg' }));
+    assert.equal(matches[0].symbol, 'AVAV US Equity');
+    assert.deepEqual(calls, ['AVAV US']);
+    assert.deepEqual(await settings(), before);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

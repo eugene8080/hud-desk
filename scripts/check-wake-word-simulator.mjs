@@ -132,6 +132,16 @@ async function command(phrase, { surface = 'native', screenshot, duringLoad, rec
 
 try {
   if (voiceIntent) {
+    const menuFont = value => evaluate(`{
+      const font = document.getElementById('menu-font');
+      const option = [...font.options].find(option => ${value === 'native'
+        ? "option.value === 'native'" : "/terminus/i.test(option.textContent) && option.value !== 'native'"});
+      if (!option) throw new Error('Menu font missing');
+      font.value = option.value;
+      font.dispatchEvent(new Event('change'));
+    }`);
+    await menuFont('native');
+    await wait(350);
     const prompt = async () => {
       const since = await mark();
       await trigger('Could you take me to my inbox or the document library?');
@@ -159,17 +169,43 @@ try {
     await confirm('ring', '[Email');
     await confirm('voice', '[Reader');
     const settings = async () => await (await fetch(`${fixture}/api/markets/settings`)).json();
-    const before = (await settings()).watchlist;
-    for (const [utterance, view] of [['Open the stock chart for Relecloud', 'chart'], ['Open the stock page for RLCD US Equity', 'page']]) {
-      const since = await mark();
-      await trigger(utterance);
-      await until(async () => (await logs(since)).some(entry => entry.message === 'Jarvis fixture stock lookup ' + view), `stock ${view} lookup`);
-      await until(async () => (await logs(since)).some(entry => /^Hey Jarvis stock-lookup /.test(entry.message)), `stock ${view} completion`);
-      assert.deepEqual((await settings()).watchlist, before);
-      await shot(`jarvis-stock-${view}`);
-      await until(listening, 'listening after stock lookup');
+    const saveWatchlist = async watchlist => {
+      const response = await fetch(`${fixture}/api/markets/settings`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ watchlist }),
+      });
+      assert.ok(response.ok);
+    };
+    const original = (await settings()).watchlist;
+    const before = original.filter(symbol => symbol !== 'RLCD US Equity');
+    await saveWatchlist(before);
+    try {
+      for (const [utterance, view] of [['Open the stock chart for Relecloud', 'chart'], ['Open the stock page for RLCD US Equity', 'page']]) {
+        const since = await mark();
+        await trigger(utterance);
+        await until(async () => (await logs(since)).some(entry => entry.message === 'Jarvis fixture stock lookup ' + view), `stock ${view} lookup`);
+        await until(async () => (await logs(since)).some(entry => /^Hey Jarvis stock-lookup /.test(entry.message)), `stock ${view} completion`);
+        assert.deepEqual((await settings()).watchlist, before);
+        await shot(`jarvis-stock-${view}`);
+        await until(listening, 'listening after stock lookup');
+      }
+    } finally {
+      await saveWatchlist(original);
     }
-    console.log('Jarvis confirmed by ring and voice, and opened a stock chart and company page without changing the watchlist.');
+    await menuFont('terminus');
+    await wait(350);
+    const coding = await mark();
+    await trigger('Coding.');
+    await until(async () => (await logs(coding)).some(entry => /^Hey Jarvis coding /.test(entry.message)), 'Coding list');
+    await until(listening, 'listening on Coding');
+    const correction = await mark();
+    await trigger('Number end.');
+    await until(async () => native(await logs(correction), 'Native call ', 'rebuildPageContainer')
+      .some(entry => /Did you mean.*1\. 10/.test(JSON.stringify(entry.data))), 'ten confirmation for number end');
+    await shot('jarvis-number-ten');
+    await trigger('Ten.', false, undefined, true);
+    await until(async () => (await logs(correction)).some(entry => /^Hey Jarvis select-10 /.test(entry.message)), 'spoken ten confirmation');
+    await menuFont('native');
+    console.log('Jarvis confirmed by ring and voice, opened two stock views without writing the watchlist, and asked before choosing 10 for “number end”.');
   } else if (foreground) {
     const system = type => evaluate(`window.dispatchEvent(new CustomEvent('evenHubEvent', {
       detail: { sysEvent: { eventType: ${type} } }
@@ -328,5 +364,5 @@ try {
     await writeFile(`${output}/jarvis-settings.png`, Buffer.from(data, 'base64'));
   }
   if (!foreground && !voiceIntent) await writeFile(`${output}/timing-${followUp ? 'follow-up' : corners ? `corners-${corners}` : captions ? 'captions' : baseline ? 'before' : 'after'}.json`, JSON.stringify(measurements, null, 2));
-  console.log(`Verified ${measurements.length} commands through the simulator.`);
+  if (!voiceIntent) console.log(`Verified ${measurements.length} commands through the simulator.`);
 } finally { socket.close(); }

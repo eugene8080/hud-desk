@@ -5,7 +5,13 @@ import { createVoiceIntent } from '../bridge/voice-intent.mjs';
 
 const load = appLoader({ globals: { AbortSignal } });
 const { intentMessages, understandVoice } = load('voice-intent');
-const rows = JSON.parse(await readFile(new URL('../tests/fixtures/voice-intent.json', import.meta.url)));
+const { matchWakeCommand, wakeNumberCorrection } = load('wake-word');
+const numberMisses = process.argv.includes('--number-misses');
+const rows = numberMisses
+  ? JSON.parse(await readFile(new URL('../.local/voice-numbers/results-voice-number-forms.json', import.meta.url)))
+    .filter(row => row.biased.trim() && !matchWakeCommand(row.biased) && !wakeNumberCorrection(row.biased, 12))
+    .map(row => ['numbered', row.biased, 'select_' + row.target])
+  : JSON.parse(await readFile(new URL('../tests/fixtures/voice-intent.json', import.meta.url)));
 const useRouter = process.argv.includes('--openrouter');
 let decide;
 if (useRouter) {
@@ -21,12 +27,12 @@ if (useRouter) {
 const commands = ['hud', 'markets', 'coding', 'email', 'chat', 'reader', 'ai', 'nextModule', 'previousModule',
   'recent', 'menu', 'commands', 'newChat', 'stop', 'refresh', 'select'];
 const screen = page => ({
-  module: ({ hud: 'hud', list: 'reader', doc: 'reader', mail: 'email' })[page],
-  page: ({ hud: 'HUD home', list: 'module list', doc: 'document', mail: 'open mail' })[page],
+  module: ({ hud: 'hud', list: 'reader', doc: 'reader', mail: 'email', numbered: 'coding' })[page],
+  page: ({ hud: 'HUD home', list: 'module list', doc: 'document', mail: 'open mail', numbered: 'module list' })[page],
   commands: new Set([...commands, ...(page !== 'hud' ? ['back'] : []),
     ...(page === 'mail' ? ['archive', 'star'] : []),
     ...(page === 'doc' ? ['next', 'previous', 'page', 'percent'] : [])]),
-  targets: page === 'doc' || page === 'mail' ? [] : ['', '', '', ''],
+  targets: Array(page === 'numbered' ? 12 : page === 'doc' || page === 'mail' ? 0 : 4).fill(''),
   lastPage: page === 'doc' ? 24 : undefined,
 });
 let matches = 0, correctRuns = 0, falseRuns = 0, correctPrompts = 0, prompts = 0, retries = 0, errors = 0;
@@ -44,7 +50,7 @@ for (const [page, transcript, expected] of rows) {
       errors++;
       return null;
     }
-  }, true);
+  }, !numberMisses);
   const elapsed = performance.now() - start;
   intervals.push(elapsed);
   if (first === expected) matches++;

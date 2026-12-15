@@ -6476,6 +6476,25 @@ const wakePaging = {
     : { detected: false, ...(action === 'capture' && { endBytes: 5120 }) },
 };
 
+test('Jarvis Understanding skips exact commands and executes a valid high-confidence choice', async () => {
+  const calls = [];
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true, wakeIntent: true },
+    wakeIntent: async (messages, ids) => {
+      calls.push({ request: JSON.parse(messages[1].content), ids: [...ids] });
+      return { first: 'previous', second: 'UNKNOWN', confidence: 97, alternative: 3 };
+    },
+  });
+  await sayWake(h, 'Next page.');
+  assert.equal(calls.length, 0);
+  await sayWake(h, 'Turn back one sheet.');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].request.transcript, 'Turn back one sheet.');
+  assert.ok(calls[0].ids.includes('previous'));
+  assert.ok(!calls[0].ids.includes('archive'));
+  assert.doesNotMatch(JSON.stringify(calls[0].request.choices), /Session 0/);
+});
+
 async function sayWake(h, text) {
   h.api.transcribe = async () => ({ text });
   h.audio(5120); await h.flush();

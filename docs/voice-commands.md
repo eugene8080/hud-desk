@@ -99,6 +99,31 @@ or voice selection. “Stop listening” still ends the session. The same alias 
 intent provider's candidate list. The transcriber hint reaches Whisper, the bridge's cloud audio chat models and
 OpenRouter transcription endpoints that support provider-specific prompts.
 
+### Number recognition measurement
+
+Four Windows voices at three rates spoke each number from one to twelve, both alone and after “number.”
+Each recording was tested clean and with 15 dB noise. The 576 generated clips went through local CPU Whisper
+base.en on the same PCM twice, first with an empty prompt and then with the current vocabulary and 12 visible
+targets. The experiment used `scripts/voice-command-samples.ps1 -Output .local/voice-numbers/audio -Forms voice-number-forms.json`
+and `node scripts/benchmark-voice-command-forms.mjs voice-number-forms.json --compare-number-prompts`.
+
+| Spoken form | Exact without prompt | Exact with prompt | Correct alias confirmations without / with prompt |
+| --- | ---: | ---: | ---: |
+| Bare number | 224/288 | 244/288 | 15 / 0 |
+| “Number N” | 288/288 | 288/288 | 0 / 0 |
+| “Ten” alone | 22/24 | 22/24 | 0 / 0 |
+| “Number ten” | 24/24 | 24/24 | 0 / 0 |
+
+The prompted run resolved 20 additional bare numbers exactly overall. The largest gains were five (14→24)
+and four (4→14). Twelve dropped from 20 to 14. There were zero wrong numbered selections and zero incorrect
+alias confirmations in the sample. These Windows voices did not produce “end” for ten. The G2 simulator injected
+“Number end,” displayed a confirmation for target 10 and accepted “Ten” before opening it.
+
+`node scripts/benchmark-voice-intent.mjs --number-misses` fed the 34 nonempty prompted misses that passed
+neither the exact parser nor the alias check to the local classifier with 12 visible targets. It offered
+19 correct number confirmations and asked for a retry 15 times. It ran zero automatic actions. Median intent
+latency was 510 ms and p95 was 747 ms. The first request, which loaded the model, took 8,151 ms.
+
 A keyboard action moves to Hey Jarvis when it is (1) a navigation verb or a whole-screen action, (2) expressible as a
 short phrase no other command sounds like, and (3) safe on a false wake (reversible or harmless). An action moves to
 Hey Even when the useful form is a question about state across a module ("what needs me"), not a step.

@@ -203,8 +203,8 @@ class Bloomberg:
                 continue
             for result in message.getElement("results").values():
                 if result.hasElement("security") and result.hasElement("description"):
-                    results.append({"symbol": result.getElementAsString("security"),
-                                    "name": short(result.getElementAsString("description"), 96)})
+                    name = " ".join(result.getElementAsString("description").split())
+                    results.append({"symbol": result.getElementAsString("security"), "name": name[:96]})
         return results[:12]
 
     def ref_request(self, kind: str, securities: list[str], fields: list[str], overrides: dict[str, str]) -> Any:
@@ -494,7 +494,8 @@ def handle(bloomberg: Bloomberg, request: dict) -> dict:
         return {"session": "ready"}
     if op == "lookup":
         query = request.get("query")
-        if not isinstance(query, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .'/&-]{0,78}", query):
+        if (not isinstance(query, str) or not 1 <= len(query) <= 79 or not query[0].isalnum()
+                or not all(c.isalnum() or c in " .'’/&-" for c in query)):
             raise WorkerError("bad-request", "bad security lookup")
         return {"results": bloomberg.lookup(query)}
     if op in ("bdp", "bds", "bdh"):
