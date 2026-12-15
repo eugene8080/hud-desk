@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker upstream-prd (Codex, task `task_e2c5619cc20b`, NOT merged). Wrote the behaviour
+specification and range inventory under `docs/clean-room/`. Re-ran attribution on main `6052e2e` and the prior
+`d7fa22e` audit point. All 2,080 attributed lines in 35 files had identical ranges at both commits, and
+`store/works-eyecatch.png` was the only exact binary match at either. The published range table matched the audit,
+and 43 focused existing tests passed after installing the app dev dependencies in this worktree. The spec records
+interfaces, test coverage and gaps, isolated implementation inputs, and release and notice checks. Implementation, artwork,
+relicensing and release are outside this docs-only task. No push or merge to main.
+
 2026-12-15 UTC Eugene's decisions: (1) premium HUDs: let 1.0.300 through, next upload only Vector Ledger free, other styles to a private repo with key unlocks, history scrub held for his explicit yes (TODOS.md); (2) a clean-room rewrite of the 2,080 remaining upstream lines: worker upstream-prd writes the spec; (3) AI chat as a Cowork-style folder used through Coding's New Session: folder 'HUD Desk Chat' in his personal OneDrive with a CLAUDE.md (documents only, no scripts), to be added in Orca as a folder project by him; (4) worker iris-compare reads his 25 IRIS / OcuClaw screenshots (kept outside the repo).
 
 2026-12-15 UTC worker premium-research (Codex, task `task_4e5b0807bb48`, NOT merged). Checked Even Hub's public
