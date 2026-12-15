@@ -23,7 +23,10 @@ field. The bridge sends one TypeSafe Choice request for unmatched speech and val
 before passing them through the same Jarvis confirmation rules. Missing keys, invalid replies and the seven-second
 timeout leave the built-in path available. The fake HTTP server checked the Choice request, the 255-option limit,
 timeouts, credential controls and route protection. Phone tests verified the PC-only option, wording and key storage.
-The store privacy paragraph is a draft. Bridge files changed. Live TypeSafe checks await a key.
+The full run passed 2,273 tests with two skipped and one failure when the Android picker could see a disabled Jev row.
+The current picker adds the option only on a compatible bridge. The failed check passed in the 103-test focused rerun,
+and the final TypeScript and app build passed. The store privacy paragraph is a draft. Bridge files changed.
+Live TypeSafe checks await a key.
 
 2026-12-15 UTC worker video-300g (Antigravity Gemini 4 Neon, task `task_7a9919d6ac07`, NOT merged). Eugene approved the voice-synced 4K B-Normal Tour ("the synced tour is good"); final 4K masters (`hud-desk-1.0.300-tour-narrated.mp4` and `hud-desk-1.0.300-tour-music.mp4`, `116.82 s`, `3840x2160`, `243.37 MB`, `17.48 Mbps`, `aac_mf` 320k, `-14.8 / -14.0 LUFS`) are finalized and copied to Eugene's promo folder. Merged `main` (`0d5daee6`, beta `1.0.376`) cleanly onto `eugene8080/video-300g` with final capture/compose scripts (`scripts/video-300-fixture.mjs`, `scripts/make-video-300.mjs`, `scripts/video-300-compose.py`) and docs (`docs/video/storyboard-1.0.300.md`, `docs/video/narration-1.0.300.md` with the final `scene-12` line, `docs/worklog.md`). Not done: Short not re-rendered (waits for a later request per Eugene); no ElevenLabs calls; media stays gitignored in `.local/video/1.0.300/`; no push, beta, or merge to `main` (coordinator owns integration).
 
